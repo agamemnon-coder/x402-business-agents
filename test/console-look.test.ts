@@ -76,8 +76,8 @@ describe("one scale, no decoration", () => {
     expect(style).not.toMatch(/text-transform:\s*uppercase/);
     expect(style.indexOf(CONSOLE_LOOK.trim().slice(0, 200))).toBeGreaterThan(style.length / 3);
     expect(CONSOLE_LOOK).not.toMatch(/linear-gradient|radial-gradient/);
-    // A shadow only under what floats: the two menus, and the signed note.
-    expect([...CONSOLE_LOOK.matchAll(/([^{}]+)\{[^{}]*box-shadow: 0/g)].map((m) => m[1]!.trim())).toEqual([".tmenu", ".co-menu", ".purser-note"]);
+    // A shadow only under what floats: the two menus, the signed note, and the one card a person has to act on.
+    expect([...CONSOLE_LOOK.matchAll(/([^{}]+)\{[^{}]*box-shadow: 0/g)].map((m) => m[1]!.trim())).toEqual([".tmenu", ".co-menu", ".purser-note", ".lift"]);
   });
   it("moves nothing for a person who asked for less motion", () => {
     expect(CONSOLE_LOOK).toContain("@media (prefers-reduced-motion: reduce) { *, *::before");

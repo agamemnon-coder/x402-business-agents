@@ -2663,8 +2663,8 @@ async function route(){
       return route()}
     // Jury review, 13 Nov: a skeleton of the page while it loads, not a blank "Loading …" (still said to a screen reader).
     view().replaceChildren(el('div','skel',[el('span','vh',t('loading')),el('i','sk-h'),el('i','sk-l'),el('div','sk-cards',[el('i',''),el('i',''),el('i','')]),el('i','sk-b')]));
-    const m=/^\/invoices\/([^/]+)$/.exec(path);
-    if(m)return await invoiceView(decodeURIComponent(m[1]));
+    const m=/^\/invoices\/([^/]+)(?:\/([a-z]{1,12}))?$/.exec(path);
+    if(m)return await invoiceThread(decodeURIComponent(m[1]),m[2]);
     const sp=/^\/suppliers\/([^/]+)$/.exec(path);
     if(sp)return await payeeView(decodeURIComponent(sp[1]));
     const cxf=/^\/connections\/([a-z-]{2,20})$/.exec(path);

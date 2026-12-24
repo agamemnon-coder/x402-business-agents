@@ -13,6 +13,8 @@
 // comes after them and sets the tokens and the shared parts. It replaced four layers that each repainted the last
 // (consoleTheme.ts, consoleClean.ts, signInLook.ts, and the site's premium skin here).
 
+import { FAMILY, OLDER } from "../../src/ui/family.js";
+
 /** A font size in px on the scale. */
 const step = (px: number): string => (px < 15.6 ? "14px" : px < 17.6 ? "16px" : px < 23 ? "18px" : "var(--t1)");
 /** The largest px a size may reach (a clamp's last value), or null when it is not written in px (em, a variable, inherit). */
@@ -67,14 +69,15 @@ export function flatten(css: string): string {
 }
 
 /**
- * The colours, all of them, in one place: the site's paper and ink by day, its night by night. `ok` is what is on, paid or
+ * The colours under the portal's own names, from the family's one file (src/ui/family.ts): paper and ink by day, night by night. `ok` is what is on, paid or
  * signed; `warn` is what was refused, and reaches the page as --refused only (REFUSED below); `accent` is a link, a focus and the charts' first series (`c2` the second). Every pair of
  * words on a ground passes AA in both (test/console-look.test.ts).
  */
-export const PALETTE = {
-  light: { bg: "#eef3f4", surface: "#ffffff", sunken: "#e2eaec", border: "#c5d1d6", text: "#0b1c2c", muted: "#46596a", accent: "#00706a", "on-accent": "#ffffff", ok: "#00706a", warn: "#c42d08", track: "#b9c8cd", wash: "#dcecea", ser1: "#007f78", ser2: "#46596a" },
-  dark: { bg: "#07121d", surface: "#0b1826", sunken: "#132536", border: "#24394d", text: "#eef4f6", muted: "#a5b8c5", accent: "#3fd0bf", "on-accent": "#07121d", ok: "#3fd0bf", warn: "#ff7a52", track: "#3a536b", wash: "#10302f", ser1: "#3fd0bf", ser2: "#a5b8c5" },
-} as const;
+const paletteOf = <T extends "light" | "dark">(t: T) => {
+  const f = FAMILY[t], o = OLDER.portal[t];
+  return { bg: f.ground, surface: f.sheet, sunken: f.tint, border: f.line, text: f.ink, muted: f.soft, accent: f.tealText, "on-accent": o.onAccent, ok: f.tealText, warn: f.red, track: o.track, wash: o.wash, ser1: f.teal, ser2: f.soft };
+};
+export const PALETTE = { light: paletteOf("light"), dark: paletteOf("dark") };
 const vars = (t: "light" | "dark"): string => `${Object.entries(PALETTE[t]).map(([k, v]) => `--${k === "warn" ? "refused" : k}: ${v};`).join(" ")} color-scheme: ${t};`;
 
 /**
@@ -257,7 +260,7 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 /* A payment's page: its note beside what you can do with it, then what happened. */
 .signed-in #view .dhead { display: block; margin: 0 0 24px; } .signed-in #view .dhead h1 { margin: 0; overflow-wrap: anywhere; } .signed-in #view .dhead .lede { margin: 6px 0 0; max-width: none; } .dhead .dst { color: var(--text); }
 @media (min-width: 861px) { .signed-in #view .back { display: none; } }
-.signed-note { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; margin: 0 0 34px; } .sn-l { min-width: 0; } .purser-note { box-shadow: 0 0 0 1px var(--border), 0 22px 44px -26px rgba(11, 28, 44, .45); }
+.signed-note { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; margin: 0 0 34px; } .sn-l { min-width: 0; } .purser-note { box-shadow: 0 0 0 1px var(--border), 0 22px 44px -26px rgba(11, 28, 44, .45); } .lift { box-shadow: 0 30px 50px -34px rgba(7, 18, 29, .5) !important; }
 .sn-words { margin: 14px 2px 0; font-size: 15px; } .sn-words b { color: var(--text); font-weight: 600; } .signed-in #view .sn-r { margin: 0; padding: 18px; display: grid; gap: 9px; } .sn-r .btn { width: 100%; justify-content: center; } .sn-r p { margin: 5px 0 0; font-size: 15px; } .sn-r details { margin: 0; }
 @media (max-width: 1000px) { .signed-note { grid-template-columns: minmax(0, 1fr); } }
 .happened { margin: 0 0 34px; } .ev-list { list-style: none; margin: 0; padding: 4px 22px; } .ev-list li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--border); margin: 0; } .ev-list li:first-child { border-top: 0; } .ev-list time { color: var(--muted); font-size: 15px; line-height: 1.45; } .ev-list time span { white-space: nowrap; }
@@ -316,7 +319,7 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 .pp-flow .pp-node { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; } .pp-flow .pp-node.key { stroke: var(--ok); animation: none; } .pp-flow .pp-core { fill: var(--text); } .pp-flow .pp-dot { fill: var(--text); filter: none; } .pp-flow .pp-edge, .pp-flow .pp-edge.held { stroke: var(--border); stroke-dasharray: none; } .pp-flow .pp-k { fill: var(--text) !important; font-weight: 500; } .pp-flow .pp-k.held { fill: var(--muted) !important; }
 .pp-assume { align-items: end; } .pp-assume > .pill { order: 3; padding: 0 0 12px; } .pp-assume .btn { min-height: 44px; }
 .pp-day .sch, .pp-key .sch { background: var(--border) !important; } .pp-day .rel, .pp-key .rel { background: var(--text) !important; }
-.acard, .bcard { background-color: #0b1c2c !important; color: #fff !important; } .bcard :is(.bcs, .bcchip) { background: rgba(255, 255, 255, .14); }
+.acard, .bcard { background-color: ${FAMILY.light.ink} !important; color: ${FAMILY.light.sheet} !important; } .bcard :is(.bcs, .bcchip) { background: rgba(255, 255, 255, .14); }
 .co-big { background: var(--text); color: var(--bg); border-radius: 14px; }
 .rg-list { grid-template-columns: minmax(0, 1fr); } .ov-sb.on { background: var(--text); color: var(--bg); }
 .gt-wrap { max-width: none; } .rg-tools { min-width: 0; } .rg-tools > .field { flex: 0 1 240px; min-width: 0; }
