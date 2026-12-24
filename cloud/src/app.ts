@@ -2134,7 +2134,7 @@ export const ROUTES: Route[] = [
     const items = await db(c).select<{ credential_id: string; created_at: string }>("credentials", { user_id: c.params[0]! }, { order: ["created_at"] });
     return json(200, { items: items.map((r) => ({ credential_id: r.credential_id, created_at: r.created_at })) });
   } },
-  { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first).", need: "admin", run: async (c) => {
+  { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, the person's sessions end, and so does every unused invite they opened. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first).", need: "admin", run: async (c) => {
     if (!(c.caller!.kind === "session" && c.caller!.role === "owner")) return err(403, "only a signed-in owner removes a passkey");
     const t = db(c);
     const cred = await t.one<{ user_id: string }>("credentials", { credential_id: c.params[1]!, user_id: c.params[0]! });
@@ -2155,6 +2155,9 @@ export const ROUTES: Route[] = [
         // Incremented in SQL at commit, as enrolPasskey's recovery does (code review 13 Nov: a sign-out and sign-in between
         // a read and a set left a session at the new generation, alive after the removal).
         { sql: "UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ?", params: [t.tenantId, c.params[0]!] },
+        // An outside reading, 24 Dec 2026: an invite a stolen passkey opened made its thief a new passkey for 30 minutes
+        // more. An invite names the person who opened it, not the passkey, so every unused one they opened ends.
+        t.update("enrolments", { created_by_user: c.params[0]!, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
         ...(person?.role === "owner" ? [t.ownerPasskeyRemainsGuard(iso)] : []), ...(cfo ? [t.cfoRemainsGuard(iso)] : [])]);
     } catch (e) {
       if (e instanceof WriteConflict && cfo) throw lastCfo();

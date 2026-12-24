@@ -59,3 +59,23 @@ describe("removing a passkey ends every session of the person, even one made whi
     } finally { c.close(); }
   });
 });
+
+describe("removing a passkey ends every unused invite the person opened (an outside reading, 24 Dec 2026)", () => {
+  it("refused: an invite opened with a stolen owner passkey makes no passkey once that one is removed; another owner's invite still does", async () => {
+    const c = testCloud();
+    try {
+      const t = await c.tenant("acme");
+      const person = async (role: string) => (await c.req("POST", "/v1/users", { key: t.session, body: { display_name: `A ${role}`, role } })).json.id as string;
+      const invite = async (key: string, id: string) => (await c.req("POST", `/v1/users/${id}/enrolment`, { key })).json as { enrolment_id: string; token: string };
+      const second = await person("owner"), stolen = await redeem(c, "acme", await invite(t.session, second));
+      const thief = await login(c, "acme", stolen);
+      const [forOwner, forViewer, honest] = [await person("owner"), await person("viewer"), await person("viewer")];
+      const opened = [await invite(thief.session, forOwner), await invite(thief.session, forViewer), await invite(thief.session, second)];
+      const kept = await invite(t.session, honest);
+      const removed = await c.req("DELETE", `/v1/users/${second}/passkeys/${stolen.credential_id}`, { key: t.session });
+      expect(removed.status).toBe(200);
+      for (const e of opened) expect((await redeem(c, "acme", e)).status).toBe(401);
+      expect((await redeem(c, "acme", kept)).status).toBe(201);
+    } finally { c.close(); }
+  });
+});
