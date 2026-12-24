@@ -3,8 +3,9 @@
 // decision code or wrote the database file could raise a card's limit with nobody's signature (an open risk in
 // docs/zero-trust.md). Now, at the moment a limit would go up, the card sync (src/policy/cards.ts) asks here:
 //   - the last change of that limit on record (the policy.changed entry policy changes write) names a policy_change
-//     proposal that sets it to exactly this value, says that value itself, and names that proposal for the first time
-//     (src/lib/policyRows.ts); and
+//     proposal that ran (EXECUTED) and sets it to exactly this value, says that value itself, and names that proposal
+//     for the first time (src/lib/policyRows.ts). A change's row and its status EXECUTED are written in one transaction
+//     (src/executors/policyChange.ts applyPolicyChanges), so a true row never names a change that did not run; and
 //   - that proposal's stored terms hash to their hash and to the hash on its approval; and
 //   - a stored passkey signature over that hash verifies against an enrolled passkey's public key, here, now
 //     (the same check `npm run verify` makes), not merely an approval row that says "passkey".
@@ -106,8 +107,8 @@ export async function allowedCardLimits(db: DB, agent: string, has: CardLimits |
 
 /**
  * Why `key` may not be set to `value` on the card, or null when that exact value is signed: the last change of the key
- * on record names a policy_change that sets it to exactly this value (`same`), says that value itself, is the first row
- * of the key to name that change, and the change's passkey signature verifies.
+ * on record names a policy_change that ran and sets it to exactly this value (`same`), says that value itself, is the
+ * first row of the key to name that change, and the change's passkey signature verifies.
  * With no change on record, only a value within what the code gives the card (`withinCode`) passes. A raised limit,
  * wider hours, a new merchant category or currency all go through here.
  */
@@ -117,7 +118,7 @@ export async function cardControlRefusal(db: DB, key: string, value: string, wit
   if (!last) return withinCode ? null : `no signed change sets ${key} to ${value}`;
   let row: { proposal_id?: unknown; to?: unknown } | null;
   try { row = JSON.parse(last.payload_json) as typeof row; } catch { row = null; }
-  const p = typeof row?.proposal_id === "string" ? db.prepare("SELECT proposal_id, kind, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(row.proposal_id) as ProposalRow | undefined : undefined;
+  const p = typeof row?.proposal_id === "string" ? db.prepare("SELECT proposal_id, kind, status, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(row.proposal_id) as (ProposalRow & { status: string }) | undefined : undefined;
   if (!p || p.kind !== "policy_change") return `the last change of ${key} names no policy change on record`;
   let to: string | undefined;
   try {
@@ -128,6 +129,7 @@ export async function cardControlRefusal(db: DB, key: string, value: string, wit
   if (typeof to !== "string" || !same(to)) return `the last change of ${key} (${p.proposal_id}) sets ${to ?? "nothing"}, not ${value}`;
   if (row?.to !== to) return `the last change of ${key} does not say what ${p.proposal_id} signed: ${to}`;
   if (repeatsEarlierChange(rows, last)) return `the last change of ${key} is a copy of ${p.proposal_id}, which ran before: a signed change counts once`;
+  if (p.status !== "EXECUTED") return `the last change of ${key} names ${p.proposal_id}, which never ran: it is ${p.status}, not EXECUTED`;
   return signatureRefusal(db, p);
 }
 

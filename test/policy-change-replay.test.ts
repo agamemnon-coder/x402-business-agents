@@ -251,11 +251,53 @@ describe("a card's limit and its other controls", () => {
     expect((await allowedCardLimits(db, "sourcing", has, { ...has, perTxCents: 5000 })).limits.perTxCents).toBe(5000);
   });
 
-  it("a row that says another value than the change it names signed is refused, also the first time it is named", async () => {
+  // The second review of 24 Dec. Each of the card's controls, and how a wider value of it is asked for.
+  const CONTROLS: [string, string, string, (db: DB) => Promise<string | null>][] = [
+    ["card.sourcing.per_tx", "50.00", "20.00", (db) => cardRaiseRefusal(db, "sourcing", "per_tx", 5000)],
+    ["card.sourcing.hours", WIDE, NARROW, (db) => cardControlRefusal(db, "card.sourcing.hours", WIDE, true, (to) => to === WIDE)],
+    ["card.sourcing.mccs", "5734,5817", "5817", (db) => cardControlRefusal(db, "card.sourcing.mccs", "5734,5817", false, (to) => to === "5734,5817")],
+    ["card.sourcing.currencies", "EUR,USD", "USD", (db) => cardControlRefusal(db, "card.sourcing.currencies", "EUR,USD", false, (to) => to === "EUR,USD")],
+  ];
+  /** A change the CFO signs that never runs: the value it replaces moved to `narrow` meanwhile. */
+  function signedNeverRan(db: DB, key: string, wide: string, narrow: string): string {
+    const id = proposePolicyChange(db, { changes: [{ key, to: wide }], reason: "test" }, "human", NOW).proposal_id;
+    approveSigned(db, id, NOW);
+    signs(db, key, narrow);
+    expect(() => executePolicyChange(db, id, NOW)).toThrow();
+    return id;
+  }
+
+  it.each(CONTROLS)("%s: a raise the CFO signed that never ran, with the first row naming it written into the log: refused; signed anew and run, it passes", async (key, wide, narrow, refusal) => {
+    const db = ledger(), id = signedNeverRan(db, key, wide, narrow);
+    expect(db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id)).toEqual({ status: "APPROVED" });
+    forgeRow(db, key, "policy.changed", { key, from: narrow, to: wide, proposal_id: id });
+    set(db, key, wide);
+    expect(verifyAuditChain(db).ok).toBe(true);
+    expect(await refusal(db)).toBe(`the last change of ${key} names ${id}, which never ran: it is APPROVED, not EXECUTED`);
+    if (key === "card.sourcing.per_tx") {
+      const has = { perTxCents: 2000, monthlyCents: 10000, currency: "EUR" as const };
+      expect((await allowedCardLimits(db, "sourcing", has, { ...has, perTxCents: 5000 })).limits).toEqual(has);
+    }
+    set(db, key, narrow);
+    signs(db, key, wide);
+    expect(await refusal(db)).toBeNull();
+  });
+
+  // The status is written EXECUTED here, so that what refuses is the row's own value alone: no copy, a change of this key,
+  // its signature genuine.
+  it.each([["another value", { to: "50.0" }], ["no value", {}]])("the only row naming a signed change of the same limit says %s: refused", async (_what, said) => {
+    const db = ledger(), key = "card.sourcing.per_tx", id = signedNeverRan(db, key, "50.00", "20.00");
+    db.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(id);
+    forgeRow(db, key, "policy.changed", { key, ...said, proposal_id: id });
+    set(db, key, "50.00");
+    expect(await cardRaiseRefusal(db, "sourcing", "per_tx", 5000)).toBe(`the last change of ${key} does not say what ${id} signed: 50.00`);
+  });
+
+  it("a row naming a signed change of another limit is refused, also the first time it is named", async () => {
     const db = ledger(), key = "card.sourcing.per_tx";
     const other = signs(db, "card.sourcing.monthly", "90.00");
     forgeRow(db, key, "policy.changed", { key, to: "50.00", proposal_id: other });
-    expect(await cardRaiseRefusal(db, "sourcing", "per_tx", 5000)).not.toBeNull();
+    expect(await cardRaiseRefusal(db, "sourcing", "per_tx", 5000)).toMatch(/sets nothing, not 50\.00/);
   });
 });
 
