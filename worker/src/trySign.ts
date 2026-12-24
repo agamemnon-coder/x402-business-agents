@@ -1400,13 +1400,16 @@ export class TrySignDesk {
     };
     if (!v.ok) return refuse(v.why, `Refused: the server's verifier did not accept this signature (${v.why === "challenge" ? "it was made for other terms" : v.why}). Nothing changed.`);
     if (sent !== terms) return refuse("terms", "Refused: the signature is not over the terms of this change (another change, or the policy has moved since). Nothing changed.");
-    const latest = (this.sql.exec("SELECT counter FROM ts_creds WHERE world = ? AND id = ?", world.id, cred.id).toArray() as { counter: number }[])[0]?.counter ?? 0;
-    if ((v.counter !== 0 || latest !== 0) && v.counter <= latest) return refuse("counter", "Refused: the signature counter did not move forward (a replay). Nothing changed.");
     const w = (this.sql.exec("SELECT expires FROM ts_worlds WHERE id = ?", world.id).toArray() as { expires: number }[])[0];
     if (!w || w.expires <= this.now().getTime()) return answer(410, { error: "this test world expired while signing; start a new one", expired: true, applied: false });
     if (this.policyOf(world.id).version !== cur.version) return refuse("stale", "Refused: the policy changed meanwhile, so these are not its terms any more. Nothing changed.");
-    this.sql.exec("UPDATE ts_creds SET counter = ? WHERE world = ? AND id = ?", v.counter, world.id, cred.id);
+    if (!this.takeCounter(world.id, cred.id, v.counter)) return refuse("counter", "Refused: the signature counter did not move forward (a replay). Nothing changed.");
     return this.applyPolicy(world.id, cur.version, next, { applied: true, signed: true, verified: true, changes, terms_sha256: sha, reason: "Signed and verified: the looser policy holds in your test world." }, sha);
+  }
+
+  /** Moves a passkey's counter if it still goes up (or stays 0 for one that never counts); the write decides, as in src/passkey/counter.ts. */
+  private takeCounter(world: string, id: string, counter: number): boolean {
+    return this.sql.exec("UPDATE ts_creds SET counter = ? WHERE world = ? AND id = ? AND (counter < ? OR (counter = 0 AND ? = 0)) RETURNING counter", counter, world, id, counter, counter).toArray().length === 1;
   }
 
   private async sign(url: URL, ip: string, world: WorldRow, body: Record<string, unknown>): Promise<Response> {
@@ -1468,21 +1471,19 @@ export class TrySignDesk {
       refused("quote_expired");
       return answer(409, { error: "Quote expired. Get a fresh one and sign again.", expired_at: String(quote.valid_to_at), verified: true, why: "quote_expired", quote_expired: true, terms_sha256: sha });
     }
-    const latest = (this.sql.exec("SELECT counter FROM ts_creds WHERE world = ? AND id = ?", world.id, cred.id).toArray() as { counter: number }[])[0]?.counter ?? 0;
-    if ((v.counter !== 0 || latest !== 0) && v.counter <= latest) {
-      const reason = "refused: the signature counter did not move forward (a replay)";
-      refused("counter");
-      return answer(200, { verified: false, reason, error: reason, why: "counter" });
-    }
     const amount = (p.terms as { amount: string }).amount;
     const bal = this.balancesOf(world.id);
     const again = this.checkTerms(world.id, p.terms, bal, rulesOf(this.policyOf(world.id).policy));
     if (again.check === "fail") { refused("blocked by a rule"); return answer(409, { error: `blocked by a rule: ${again.rule}`, blocked: true, verified: true }); }
+    if (!this.takeCounter(world.id, cred.id, v.counter)) {
+      const reason = "refused: the signature counter did not move forward (a replay)";
+      refused("counter");
+      return answer(200, { verified: false, reason, error: reason, why: "counter" });
+    }
     const execution = {
       id: `test-${hex(random(6))}`, at: new Date(now).toISOString(), amount, currency: TEST_WORLD.currency, payee: (p.terms as { payee: string }).payee,
       ...TrySignDesk.executed(amount, bal, again), fx_quote_id: (quote as { quote_id?: string } | null | undefined)?.quote_id ?? null, by: "stand-in executor: recorded in this test world only; nothing paid or converted at Airwallex, no Alta call",
     };
-    this.sql.exec("UPDATE ts_creds SET counter = ? WHERE world = ? AND id = ?", v.counter, world.id, cred.id);
     this.sql.exec("UPDATE ts_proposals SET status = 'executed', execution = ? WHERE world = ? AND id = ?", JSON.stringify(execution), world.id, p.id);
     // The signature row's data is exactly the proposal and the hash signed: a receipt's verifier recomputes it.
     this.chain(world.id, "signature", { proposal_id: p.id, terms_sha256: sha });
