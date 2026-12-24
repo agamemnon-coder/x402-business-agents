@@ -241,7 +241,7 @@ describe("the site after v4", () => {
     }
     // A trailing slash too (24 Dec 2026), and never off the site: "//evil.com/" trimmed is another host.
     expect([go("/proof/")?.status, go("/proof/")?.headers.get("location")]).toEqual([301, "/proof"]);
-    for (const away of ["//evil.com/", "//evil.com.", "/\\evil.com/"]) expect(go(away)?.headers.get("location") ?? null, away).not.toMatch(/evil/);
+    for (const away of ["//evil.com/", "//evil.com.", "/\\evil.com/"]) expect(go(away)?.headers.get("location") ?? "", away).not.toMatch(/evil/);
     // Anything else is answered as before, and a POST is not redirected.
     expect(go("/proof")?.status).toBe(200);
     expect(go("/no/such/page")).toBeNull();
