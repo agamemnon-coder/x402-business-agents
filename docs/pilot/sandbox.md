@@ -109,7 +109,8 @@ A company that asked to go on or to talk is not closed while nobody answered it:
 deleted, and the platform's owner is told every 3 days. Once answered it has at least 7 days more. The upper limit is 60
 days after the day it would have closed, however often it asks; its pages and the notice of the end say that day. A
 request still open at the limit stays on the Companies page until the company's data is deleted
-([pilotEnd.ts](../../cloud/src/pilotEnd.ts)).
+([pilotEnd.ts](../../cloud/src/pilotEnd.ts)). If the person who asked is erased, their address and words go and the request
+itself waits on.
 
 A note in the Pilot desk (`POST /v1/feedback`) counts as such a request when it is a question, or when the pilot is in its
 last week, over, or out of invoices. It stands in the same list and waits until the owner of Purser ticks it as answered.

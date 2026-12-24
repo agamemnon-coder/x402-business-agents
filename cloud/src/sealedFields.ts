@@ -245,7 +245,7 @@ export async function resealAll(sql: Sql, now: Date = new Date()): Promise<Resea
     const col = SEALED_FIELDS[table];
     const rows = await sql.all<{ tenant_id: string; id: string; v: string }>(`SELECT tenant_id, id, ${col} AS v FROM ${table}`);
     for (const r of rows) {
-      if (typeof r.v !== "string" || isEnvelope(r.v)) continue;
+      if (typeof r.v !== "string" || !r.v || isEnvelope(r.v)) continue; // empty: nothing to seal
       if ((await ownKey(r.tenant_id)) || (isSealed(r.v) && (await current(r.tenant_id, "fields", r.v)))) { named(r.tenant_id, r.v); continue; }
       const done = await reseal({ table, column: col, keyCol: "id", tenantId: r.tenant_id, key: r.id, v: r.v, purpose: "fields", aad: fieldAad(table, r.tenant_id, r.id) });
       if (done) out.fields[table]++;
@@ -317,7 +317,7 @@ export async function moveToCustomerKey(sql: Sql, tenantId: string, now: Date = 
   for (const table of Object.keys(SEALED_FIELDS) as SealedTable[]) {
     const col = SEALED_FIELDS[table];
     for (const r of await sql.all<{ id: string; v: string }>(`SELECT id, ${col} AS v FROM ${table} WHERE tenant_id = ?`, [tenantId])) {
-      if (typeof r.v === "string" && !isEnvelope(r.v)) await move(table, col, "id", r.id, r.v, "fields", fieldAad(table, tenantId, r.id));
+      if (typeof r.v === "string" && r.v && !isEnvelope(r.v)) await move(table, col, "id", r.id, r.v, "fields", fieldAad(table, tenantId, r.id));
     }
   }
   for (const table of TOKEN_TABLES) {

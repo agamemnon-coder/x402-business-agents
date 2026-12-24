@@ -108,11 +108,11 @@ describe("a request to go on, or to talk", () => {
     expect(sent.every((s) => s.url === "https://ntfy.sh/purser-ops-test")).toBe(true);
   });
 
-  it("is gone when the person is erased, and when the company leaves", async () => {
+  it("keeps nothing of the person once they are erased (test/pilot-waits.test.ts: the request itself waits on), and is gone when the company leaves", async () => {
     await addPerson(c, "firm-one", p.session, "owner", "Second Owner");
     await ask(GO); await ask(TALK, q.session);
     await eraseUser(c.env.sql, p.id, p.owner, "test", c.clock.now);
-    expect(await rows()).toEqual([]);
+    expect(await rows()).toEqual([expect.objectContaining({ contact: "", suits: "", question: "", by_user: "[erased]" })]);
     c.clock.now = new Date(t0 + 31 * DAY);
     // While it waits for an answer nothing is closed (test/pilot-waits.test.ts); answered, it goes with the company.
     await c.env.sql.run("UPDATE pilot_next SET handled_at = ? WHERE tenant_id = ?", [c.clock.now.toISOString(), q.id]);

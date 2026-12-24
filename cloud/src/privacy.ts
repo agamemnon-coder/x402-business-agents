@@ -125,8 +125,9 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       ...targets.ids.map((id) => db.delete("alert_targets", { id })),
       // The devices they get "a payment waits" on (22 Dec 2026): before, they stayed after the erasure.
       db.delete("headless_push_subs", { user_id: userId }),
-      // How they asked to be reached at the end of a pilot (24 Dec 2026).
-      db.delete("pilot_next", { by_user: userId }),
+      // How they asked to be reached at the end of a pilot, and their words (24 Dec 2026). The bare row stays: the request
+      // is the company's, and without it the closing day would jump back to one already past (./pilotEnd.ts closeDays).
+      db.update("pilot_next", { by_user: userId }, { contact: "", suits: "", question: "", by_user: "[erased]" }),
       // Their linked sign-in identities (Google, Microsoft, Apple) go with their passkeys, and a linking they had begun.
       db.delete("identity_links", { user_id: userId }),
       { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },

@@ -8,12 +8,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ANSWERED_DAYS, CLOSE_DAYS, REMIND_DAYS, runPilotEnds, WAIT_DAYS, type PilotEndEnv } from "../cloud/src/pilotEnd.js";
 import { closingOf, NextAsk, pilotEnds, saveAsk } from "../cloud/src/pilotNext.js";
 import { pilotWindow, requireOpenPilot } from "../cloud/src/pilotWindow.js";
-import { OFFBOARD_GRACE_DAYS, offboardEndedPilot, purgeExpired } from "../cloud/src/privacy.js";
+import { eraseUser, OFFBOARD_GRACE_DAYS, offboardEndedPilot, purgeExpired } from "../cloud/src/privacy.js";
 import { NL_EXACT, NL_JS, NL_PATTERNS } from "../cloud/src/consoleNl.js";
 import { PILOT_JS, PILOT_WORDS } from "../cloud/src/consolePilot.js";
 import { OPS_WORDS } from "../cloud/src/consolePilotOps.js";
 import { TODAY_JS, TODAY_WORDS } from "../cloud/src/consoleToday.js";
-import { ADMIN_TOKEN, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, ADMIN_TOKEN, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import "./support/fieldSealKey.js";
 
 const DAY = 86_400_000, ask = (kind: "go_on" | "talk" = "go_on") => NextAsk.parse({ kind, ...(kind === "go_on" ? { want: "more_time" } : {}), reach: "phone", contact: "+31 20 555 01 23" });
@@ -151,6 +151,26 @@ describe("a firm that goes on by another way than the form", () => {
       expect(open.length).toBeGreaterThan(0); expect((await answer(open[0]!.id)).status).toBe(200);
     }
     expect(await dates()).toMatchObject({ waits: false });
+  });
+});
+
+describe("the person who asked is erased", () => {
+  it.each([["waiting", false], ["answered", true]] as const)("(%s) nothing of the person stays, and the company is not closed on the next run", async (_, done) => {
+    await addPerson(c, "firm-asks", p.session, "owner", "Second Owner");
+    await run(30);
+    const id = await saveAsk(c.env.sql, p.id, p.owner, NextAsk.parse({ ...ask(), suits: "Tuesday", question: "Ask for Robin" }), at(43));
+    at(60); if (done) await answer(id);
+    const before = await dates();
+    await eraseUser(c.env.sql, p.id, p.owner, "test", c.clock.now);
+    expect(await dates()).toEqual(before);
+    expect(await run(61)).toMatchObject({ closed: 1 }); expect(await closed()).toBeNull(); // only the quiet firm went
+    const left = await c.env.sql.all<Record<string, unknown>>("SELECT * FROM pilot_next WHERE tenant_id = ?", [p.id]);
+    expect(left).toEqual([expect.objectContaining({ id, contact: "", suits: "", question: "", by_user: "[erased]" })]);
+    if (!done) {
+      const x = (await pilotEnds(c.env.sql, c.clock.now)).find((e) => e.tenant_id === p.id)!;
+      expect(x).toMatchObject({ waits: true, todo: "answer_go_on", requests: [{ contact: "" }] });
+      expect((await answer(id)).status).toBe(200); expect(await dates()).toMatchObject({ waits: false, closes_on: on(61 + ANSWERED_DAYS) });
+    }
   });
 });
 
