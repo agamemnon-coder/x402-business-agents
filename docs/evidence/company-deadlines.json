@@ -293,17 +293,6 @@
       "source": "docs/compliance/transfers.md"
     },
     {
-      "id": "review:docs/accessibility-statement.md",
-      "kind": "review",
-      "title": {
-        "en": "Read again: Accessibility statement",
-        "nl": "Lees opnieuw: Accessibility statement"
-      },
-      "due": "2027-05-30",
-      "when": "When the axe run changes, and at least on 30 May 2027",
-      "source": "docs/accessibility-statement.md"
-    },
-    {
       "id": "review:docs/compliance/breach-register.md",
       "kind": "review",
       "title": {
@@ -478,6 +467,17 @@
       "due": "2027-06-22",
       "when": "22 June 2027, and when Anthropic's terms, the United States' law or the data sent changes",
       "source": "docs/compliance/templates/tia-anthropic.md"
+    },
+    {
+      "id": "review:docs/accessibility-statement.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Accessibility statement",
+        "nl": "Lees opnieuw: Accessibility statement"
+      },
+      "due": "2027-06-24",
+      "when": "When a check below changes, and at least on 24 June 2027",
+      "source": "docs/accessibility-statement.md"
     },
     {
       "id": "law:2027-06-30",

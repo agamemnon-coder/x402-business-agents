@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:faa17990-7cfa-5220-9348-d4e1448f6078",
+  "serialNumber": "urn:uuid:84cae7dc-7174-5f75-955f-acb76ef952b3",
   "version": 1,
   "metadata": {
     "component": {
@@ -480,6 +480,9 @@
             "location": "src/policy/agentTokens.ts"
           },
           {
+            "location": "src/policy/billCall.ts"
+          },
+          {
             "location": "src/policy/callbackVerify.ts"
           },
           {
@@ -717,6 +720,9 @@
             "location": "cloud/src/blobSweep.ts"
           },
           {
+            "location": "cloud/src/breach/page.ts"
+          },
+          {
             "location": "cloud/src/cardSignature.ts"
           },
           {
@@ -741,9 +747,6 @@
             "location": "cloud/src/consoleStart.ts"
           },
           {
-            "location": "cloud/src/consoleWelcome.ts"
-          },
-          {
             "location": "cloud/src/crypto.ts"
           },
           {
@@ -757,6 +760,9 @@
           },
           {
             "location": "cloud/src/envelope.ts"
+          },
+          {
+            "location": "cloud/src/everyone.ts"
           },
           {
             "location": "cloud/src/evidenceSink.ts"
@@ -777,6 +783,9 @@
             "location": "cloud/src/holdActions.ts"
           },
           {
+            "location": "cloud/src/keepsReport.ts"
+          },
+          {
             "location": "cloud/src/keyLogView.ts"
           },
           {
@@ -787,6 +796,9 @@
           },
           {
             "location": "cloud/src/oidc.ts"
+          },
+          {
+            "location": "cloud/src/parts/page.ts"
           },
           {
             "location": "cloud/src/pwa.ts"
@@ -982,6 +994,9 @@
           },
           {
             "location": "src/pwa/appPage.ts"
+          },
+          {
+            "location": "cloud/src/parts/page.ts"
           }
         ]
       },
