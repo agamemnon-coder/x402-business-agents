@@ -29,6 +29,7 @@ import { cashRailOf } from "../payouts/sepa.js";
 import { aloneLimit } from "../world/settings.js";
 import { planPracticeAlone, practiceLimitInForce } from "../policy/practiceAlone.js";
 import { halt } from "../policy/rules.js";
+import { billWordsFinding, MAYBE_A_BILL } from "./billWords.js";
 import { invoiceCase } from "./checks.js";
 import { cloneFinding, codeRequires, limitRule } from "./checkerCore.js";
 import { CHECKER_DECISION } from "./checkerAgent.js";
@@ -126,6 +127,8 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
     const why = inv.findings.filter((f) => f.level !== "warn").map((f) => f.detail).join("; ");
     throw new Error(`${id} is ${inv.status.replace(/_/g, " ")}, not ready to pay${why ? `: ${why}` : ""}`);
   }
+  // Filed on a bill's heading alone (./billWords.ts): only a person's clearance of exactly that makes it payable, however it became ready.
+  if (billWordsFinding(inv.classified_by) && !inv.findings.some((f) => f.code === MAYBE_A_BILL && f.cleared)) throw new Error(`${id} may be a bill and no person has said it is: nothing of it is paid`);
   const held = openCloneHolds(db, id)[0];
   if (held) throw new Error(`${id} is held as a possible copy of another supplier's invoice ${held.other_invoice_id} (${held.hold_id}): a person rejects one or releases the pair first`);
   if (!payableCurrency(inv.currency)) throw new Error(`${id} is in ${inv.currency}; Purser does not pay that currency (pays EUR only in two-decimal currencies SWIFT carries), so a person pays it`);

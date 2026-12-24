@@ -18,7 +18,7 @@ import { apInvoice, type ApStatus, type Finding } from "./store.js";
 
 /** The checks, in the order the page lists them, and the finding codes that mean each one did not pass. */
 export const CHECKS: readonly { key: string; title: string; codes: readonly string[] }[] = [
-  { key: "document", title: "A supplier invoice, readable", codes: ["not_an_invoice", "receipt", "credit_note", "reminder", "no_text", "read_from_scan"] },
+  { key: "document", title: "A supplier invoice, readable", codes: ["not_an_invoice", "maybe_a_bill", "receipt", "credit_note", "reminder", "no_text", "read_from_scan"] },
   { key: "fields", title: "Every field read, and the amounts add up", codes: ["missing_fields", "sum_mismatch", "totals_mismatch", "ambiguous_total", "reference_wrong", "corrected"] },
   { key: "duplicate", title: "Not paid or filed before", codes: ["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "paid_claim", "direct_debit"] },
   { key: "supplier", title: "A supplier on file", codes: ["new_supplier", "unknown_vendor", "lookalike_vendor", "mixed_scripts", "payee_blocked"] },

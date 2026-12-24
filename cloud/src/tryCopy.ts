@@ -435,6 +435,7 @@ export const WHY = {
     credit_note: { head: "Held: this is a credit note.", rule: "A credit note is never paid; a person sets it against the supplier's invoices." },
     reminder: { head: "Held: this is a payment reminder.", rule: "A reminder is never paid on its own." },
     receipt: { head: "Held: this is a receipt.", rule: "A receipt is for a payment already made: nothing to pay." },
+    maybe_a_bill: { head: "Held: we think this is a bill, and a person says if it is.", rule: "It does not say so in words Purser is sure of. Nothing is paid until a person says yes; then the CFO signs it." },
     not_an_invoice: { head: "Held: this is not an invoice.", rule: "Only invoices are paid; a person looks at anything else." },
     corrected: { head: "Held: a person changed what was read.", rule: "What a person types is checked like what Purser reads, and a person compares it with the document before anything is paid." },
     read_from_scan: { head: "Held: read from a scan.", rule: "A scan is paid only when two independent readings agree on every field, and always with a signature." },

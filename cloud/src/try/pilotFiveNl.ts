@@ -137,6 +137,7 @@ const FINDING_NL: Record<keyof typeof FINDING_WORDS, string> = {
   possible_split: "Lijkt één rekening die in tweeën is geknipt om onder een limiet te blijven",
   credit_note: "Een creditnota: niets te betalen",
   receipt: "Een bon: al betaald",
+  maybe_a_bill: "Wij denken dat dit een rekening is: iemand zegt of dat klopt",
   not_an_invoice: "Dit is geen factuur",
   no_text: "Geen leesbare tekst in de pdf",
   text_not_read: "Een deel van de tekst was niet te lezen",
