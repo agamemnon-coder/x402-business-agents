@@ -16,13 +16,11 @@
 
 export const DELEGATIONS_JS = String.raw`
 const AGD_W={en:{h:'Delegation chains',lede:'Sub-passports an agent cut from its passport for a sub-agent: never wider than the link above it. Revoking one refuses it and every link below it.',
-  none:'No sub-passports yet.',none_sub:'An agent registers the sub-passport it cut for a sub-agent with Purser; it shows here under its passport.',
   live:'live',active:'active',revoked:'revoked',expired:'expired',revoke:'Revoke',confirm:'Revoke this sub-passport and every link below it? This cannot be undone.',
   done:'Revoked: it and every link below it are refused from now on.',fail:'The sub-passports could not be read.',link:'link {n}',
   limits:'per payment {p} · day {d} · month {m}',until:'until {t}',scopes:'Scopes:',no_scopes:'none',registered:'registered {t}',
   cfo_only:'An owner or the CFO revokes a sub-passport.',other:'passport {sha}',tree:'Sub-passports of {agent}'},
 nl:{h:'Delegatieketens',lede:'Subpaspoorten die een agent uit zijn paspoort sneed voor een subagent: nooit ruimer dan de schakel erboven. Eén intrekken weigert die en elke schakel eronder.',
-  none:'Nog geen subpaspoorten.',none_sub:'Een agent registreert het subpaspoort dat hij voor een subagent sneed bij Purser; het staat dan hier onder zijn paspoort.',
   live:'geldig',active:'geldig',revoked:'ingetrokken',expired:'verlopen',revoke:'Intrekken',confirm:'Dit subpaspoort en elke schakel eronder intrekken? Dit kan niet ongedaan worden.',
   done:'Ingetrokken: het en elke schakel eronder worden vanaf nu geweigerd.',fail:'De subpaspoorten konden niet gelezen worden.',link:'schakel {n}',
   limits:'per betaling {p} · dag {d} · maand {m}',until:'tot {t}',scopes:'Rechten:',no_scopes:'geen',registered:'geregistreerd {t}',
