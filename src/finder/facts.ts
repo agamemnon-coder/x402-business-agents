@@ -4,6 +4,7 @@
 // supplier's: it is data here, never an instruction, and what does not read stays out (no guess, no finding). It never
 // reads a bank account. Pure: no database, no model, no clock.
 
+import { createHash } from "node:crypto";
 import { accountsMasked } from "../lib/personalData.js";
 import { creditNumbers } from "../ap/creditNo.js";
 import { TOTALS } from "../ap/period.js";
@@ -48,7 +49,7 @@ export interface Facts {
   euro: boolean;
   /** The place, car, meter or project the invoice as a whole is for, and its contract, folded; "": not said. */
   place: string;
-  /** The participant, employee or policy it is for, folded: two invoices alike for two of them are no double bill. */
+  /** The participant, employee or policy it is for, as a short hash (it may be a person's name, and is only ever compared): two invoices alike for two of them are no double bill. */
   who: string;
   contract: string;
   /** The jobs and deliveries it names above its lines (a packing slip), folded. */
@@ -459,6 +460,7 @@ const LAST = /\b(eindafrekening|eindfactuur|eindnota|slotfactuur|slottermijn|laa
 const INDEXED = /\b(index\w*|geindexeerd\w*|nieuwe? (?:tarie\w*|prij\w*)|prijs(?:aanpassing|wijziging|verhoging)|tarief(?:aanpassing|wijziging|verhoging)|price (?:change|increase|adjustment)|new (?:price|rate)s?|preis(?:anpassung|erhohung)|neuer preis)\b/;
 
 const PLACE = /^(vestiging|locatie|filiaal|pand|object|aansluiting|ean|meter(?:nummer)?|kenteken|afleveradres|leveradres|werkadres|uitvoeringsadres|project(?:nummer)?|site|branch|location|standort|kennzeichen|lieferadresse|delivery address)\b\s*(?:nr\.?|no\.?|nummer)?\s*[:#]?\s*(.{2,80})$/;
+const hashed = (x: string) => (x ? createHash("sha256").update(x).digest("hex").slice(0, 16) : "");
 /** Whom or what one invoice of several alike is for. */
 const WHO = /^(deelnemer|cursist|medewerker|werknemer|kandidaat|passagier|reiziger|patient|participant|attendee|employee|passenger|teilnehmer|mitarbeiter|polis|police|policy)\b\s*(?:nr\.?|no\.?|nummer|number)?\s*[:#]?\s*(.{2,80})$/;
 const CONTRACT = /\b(?:contract|abonnement|overeenkomst|polis|vertrag|agreement|subscription)(?:s)?\s?-?(?:nummer|nr\.?|no\.?|number|id)?\s*[:#]?\s*([a-z]{0,6}[-./]?\d[\w./-]*)/;
@@ -477,9 +479,9 @@ const CUSTOMER = /^\s*(?:klant|t\.?\s?n\.?\s?v\.?|aan|t\.?a\.?v\.?|inlener|afnem
 /** A supplier's name without the invoice number or the slogan some print behind it. */
 const nameOnly = (name: string) => name.replace(/^(\s*)[~*=_#|]+\s*/, "$1").replace(/^(\s*)(?:from|van|von|supplier|leverancier)\s*:\s*/i, "$1").replace(/\s+[~*=_]+(?:\s.*)?$/u, "").replace(/(\b(?:b\.?v|n\.?v|gmbh|ltd|v\.?o\.?f)\b\.?),\s.*$/i, "$1").replace(/(?:\s\p{L}){5,}\s*$/u, "").replace(/(\b(?:b\.?v|n\.?v|gmbh|ltd|v\.?o\.?f)\b\.?)\s+[-–—|]\s.*$/i, "$1").replace(/\s(?:[-–—|]\s\p{Ll}|[|·•]\s).*$/u, "").replace(/\s(?:\d{5}|\d{4} ?[A-Z]{2})\s\p{Lu}.*$/u, "").replace(/\s+(?:verzamel|verkoop|credit)?(?:factuur|nota|invoice|rechnung)(?:nummer|nr\.?|datum)?(?=[\s:]|$).*$/i, "").trim();
 /** "Factuur van De Firma". */
-const BY = /^(?:factuur|nota|invoice|rechnung)\s+(?:van|from|von)\s+(\p{Lu}.*)$/iu;
+const BY = /^(?:[Ff]actuur|FACTUUR|[Nn]ota|NOTA|[Ii]nvoice|INVOICE|[Rr]echnung|RECHNUNG)\s+(?:van|VAN|from|FROM|von|VON)\s+(\p{Lu}.*)$/u;
 /** "Factuur 26-1519 De Firma": the number first, the name behind it. */
-const NUMBER_FIRST = /^(?:factuur|creditnota|nota|invoice|rechnung)\s+[\w./-]*\d[\w./-]*\s+(?=\p{Lu})(\p{L}{3}.*)$/iu;
+const NUMBER_FIRST = /^(?:[Ff]actuur|FACTUUR|[Cc]reditnota|CREDITNOTA|[Nn]ota|NOTA|[Ii]nvoice|INVOICE|[Rr]echnung|RECHNUNG)\s+[\w./-]*\d[\w./-]*\s+(\p{Lu}\p{L}{2}.*)$/u;
 /** A date, a label or a number that a reading may take for the name. */
 const NO_NAME = new RegExp(`^(?:pagina|page|iban|datum|issued|order|ordernr|nummer|date|no|nr|bij|aan|(?:invoice|factuur|notice) ?(?:number|nummer|nr|no)?|factuurdatum)\\b|^${DATE}|\\||^[a-z]{0,5}[-/ ]?\\d[\\d/-]*$`);
 /** The heads of a table's columns, and nothing else. */
@@ -528,7 +530,7 @@ export function readFacts(whole: string, doc: { kind: string; issue: string; tot
   }).slice(0, DEDUCTED_CAP);
   const said = (re: RegExp) => { for (const l of all) { if (amountsOn(l).length) continue; const m = re.exec(fold(l)); if (m) return (m[2] ?? m[1]!).replace(/\s+/g, " ").trim().slice(0, 80); } return ""; };
   return {
-    v: FACTS_VERSION, self, bill, head, sums, span, euro: !OTHER_MONEY.test(text) && EURO_VAT.test(text), place: said(PLACE), who: said(WHO), contract: said(CONTRACT), jobs: sorted(all.flatMap((l) => (amountsOn(l).length ? [] : [...fold(l).matchAll(JOB)].map((m) => m[2]!)))).slice(0, 40), lines: lines.slice(0, 200), months, deducted,
+    v: FACTS_VERSION, self, bill, head, sums, span, euro: !OTHER_MONEY.test(text) && EURO_VAT.test(text), place: said(PLACE), who: hashed(said(WHO)), contract: said(CONTRACT), jobs: sorted(all.flatMap((l) => (amountsOn(l).length ? [] : [...fold(l).matchAll(JOB)].map((m) => m[2]!)))).slice(0, 40), lines: lines.slice(0, 200), months, deducted,
     discount: invoice ? discountOf(all, doc.issue, of.total, of.subtotal) : null,
     renewal: invoice ? renewalOf(all) : null,
     promised: invoice && !deducted.length && self !== "credit_note" ? withVat(promisedOf(all), of) : null,

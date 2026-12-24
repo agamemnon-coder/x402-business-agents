@@ -68,6 +68,19 @@ describe("over one company's ledger", () => {
     expect((await run()).found).toHaveLength(1);
   });
 
+  it("compares a huurnota the inbox filed as other: only as a maybe, never one to pay, and nothing else changes", async () => {
+    const huur = (t: string) => t.replace("FACTUUR", "HUURNOTA").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");
+    const { db } = await ledger(RISE.map((t, i) => huur(i === 11 ? t.replace("03-12-2026", "20-12-2026") + "\nBij betaling binnen 14 dagen 2% korting." : t)));
+    expect((db.prepare("SELECT DISTINCT doc_kind AS k FROM ap_invoices").all() as { k: string }[]).map((x) => x.k)).toEqual(["other"]);
+    const before = everything(db), r = await finderRun(db, new Date(NOW), {});
+    expect(r.reading.of).toBe(12);
+    expect(r.found.map((f) => [f.kind, f.cents, f.unsure.includes("not_filed")])).toEqual([["price_up", 14400, true]]);
+    expect(everything(db)).toEqual(before);
+    // Even with a status and findings that would let an invoice be paid, its kind alone keeps it from being told as one.
+    db.prepare("UPDATE ap_invoices SET status = 'ready', findings_json = '[]'").run();
+    expect((await finderRun(db, new Date(NOW), {})).found.map((f) => f.kind)).not.toContain("early_discount");
+  });
+
   it("never says that paper is missing, or a credit unused, while a paper of that supplier could not be read as an invoice", async () => {
     const credit = bill({ no: "TL-C1", day: "2026-08-20", what: "Storing vergoed", cents: 6400 }).replace("FACTUUR", "CREDITNOTA").replace("Factuurnummer", "Creditnotanummer").replace("Factuurdatum", "Creditdatum");
     const letter = bill({ no: "TL-X1", day: "2026-06-03", what: "Iets anders", cents: 900 }).replace("FACTUUR", "BRIEF").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");

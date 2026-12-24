@@ -35,7 +35,7 @@ export interface Doc {
 }
 
 /** Why it says "looks like". */
-export type Unsure = "words_changed" | "two_contracts" | "two_suppliers" | "no_period" | "no_invoice_named" | "big_step" | "maybe_ended" | "irregular_use";
+export type Unsure = "words_changed" | "two_contracts" | "two_suppliers" | "no_period" | "no_invoice_named" | "big_step" | "maybe_ended" | "irregular_use" | "not_filed";
 export interface Evidence { id: string; no: string; date: string; words: string; cents: number | null }
 export interface Found {
   kind: Kind;

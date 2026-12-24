@@ -80,7 +80,7 @@ function stateOf(i: ApInvoiceRow, paid: ReadonlySet<string>, facts: Facts): Doc[
 }
 
 /** Nothing that asks for a person first: only then may a sentence say "pay". The engine adds its own holds (EngineHost.mayPay). */
-const readyToPay = (i: ApInvoiceRow) => (i.status === "ready" || i.status === "waiting_cfo") && !i.findings.some((f) => f.code !== "new_supplier" && (f.level === "block" || f.level === "review" || f.code === "instructions_in_document" || f.code === "direct_debit"));
+const readyToPay = (i: ApInvoiceRow) => i.doc_kind !== "other" && (i.status === "ready" || i.status === "waiting_cfo") && !i.findings.some((f) => f.code !== "new_supplier" && (f.level === "block" || f.level === "review" || f.code === "instructions_in_document" || f.code === "direct_debit"));
 
 export interface FinderAsk {
   /** Invoices the company says it paid, or turned down, in its own process. */
@@ -167,7 +167,9 @@ async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [
     const from = f.kind === "credit" ? f.invoices[0]?.date : f.kind === "missing" && f.detail.month ? `${f.detail.month}-01` : undefined, who = new Set(f.invoices.map((x) => plain(byId.get(x.id)!)));
     return !!from && unread.some(([name, came]) => who.has(name) && came >= addDays(from, f.kind === "credit" ? -120 : -45) && (f.kind === "credit" || came <= addDays(from, 31 * (f.detail.step ?? 1) + 62)));
   };
-  result.found = all.found.filter((f) => !explained(f)); result.reading.unread = all.found.length - result.found.length;
+  // The inbox did not check a paper it filed as "other" (its account, its sender): what rests on one only "looks like".
+  const loose = (f: Found): Found => (f.invoices.some((x) => byId.get(x.id)?.doc_kind === "other") ? { ...f, unsure: [...f.unsure, "not_filed"] } : f);
+  result.found = all.found.filter((f) => !explained(f)).map(loose); result.reading.unread = all.found.length - result.found.length;
   db.prepare("DELETE FROM ap_finder_facts WHERE doc_sha256 = ?").run(COMPARING);
   me.last = { of: same, result };
   return told(result);
