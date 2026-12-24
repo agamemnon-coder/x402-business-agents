@@ -27,12 +27,13 @@ await c.env.sql.run("UPDATE tenants SET name='Veldhoven Bikes' WHERE id=?", [t.i
 await c.req("POST", "/v1/sandbox/generate", { key, body: { pack: "mixed", n: 20 } });
 const phone = new FakeAuthenticator("platform"), start = await c.req("POST", "/v1/engine/passkey/start", { key });
 await c.req("POST", "/v1/engine/passkey/finish", { key, body: { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: TEST_ORIGIN, rpId: RP }) } });
-type Item = { id: string; status: string; payable: boolean };
+type Item = { id: string; status: string; payable: boolean; total: string };
 const items = async () => (await c.req("GET", "/v1/engine/invoices", { key })).json.items as Item[];
 const statusOf = async (id: string) => (await items()).find((i) => i.id === id)!.status;
-const ready = (await items()).filter((i) => i.status === "ready" && i.payable).map((i) => i.id);
+// The largest first: Welcome shows the four largest that wait for a signature.
+const ready = (await items()).filter((i) => i.status === "ready" && i.payable).sort((a, b) => Number(b.total) - Number(a.total)).map((i) => i.id);
 if (ready.length < 6) throw new Error(`only ${ready.length} ready invoices`);
-const batch = ready.splice(0, 3), unfiled = ready.pop()!;
+const batch = ready.splice(-3), unfiled = ready.pop()!; ready.splice(3);
 await c.req("POST", "/v1/engine/batch", { key, body: { invoice_ids: batch } });
 
 const PORT = 8800 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`;
@@ -49,12 +50,12 @@ const server = createServer(async (req, res) => {
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const REASON = "Wrong supplier <img src=x onerror=alert(1)>";
-const SAY = { en: { no: "Do not pay this", back: "Take back", said: /said not to pay this/, taken: /took the payment request back/, happened: /do not pay this/, unknown: /does not know who asked for this/, unchecked: /could not check it yet/ },
-  nl: { no: "Betaal dit niet", back: "Terugnemen", said: /niet betaald wordt/, taken: /nam het betaalverzoek terug/, happened: /betaal dit niet/, unknown: /weet niet wie dit heeft aangevraagd/, unchecked: /nog niet controleren/ } } as const;
+const SAY = { en: { reopenable: /not final/, final: /is final/, short: /Taken back/, counted: /Rejected\s*[1-9]|[1-9]\d*\s*Rejected/, no: "Do not pay this", back: "Take back", said: /said not to pay this/, taken: /took the payment request back/, happened: /do not pay this/, unknown: /does not know who asked for this/, unchecked: /could not check it yet/ },
+  nl: { reopenable: /niet definitief/, final: /is definitief/, short: /Teruggenomen/, counted: /Afgewezen\s*[1-9]|[1-9]\d*\s*Afgewezen/, no: "Betaal dit niet", back: "Terugnemen", said: /niet betaald wordt/, taken: /nam het betaalverzoek terug/, happened: /betaal dit niet/, unknown: /weet niet wie dit heeft aangevraagd/, unchecked: /nog niet controleren/ } } as const;
 
 /** The owner's own request, as their session files it (the page's origin is not the test client's). */
 const file = async (id: string) => { const e = c.env.engine!(t.id), r = await e.propose(id, undefined, undefined, t.owner); if (!r.ok) throw new Error(`${id}: ${r.reason}`); await e.sync(); };
-let turn = 0;
+let turn = 0, rowsSeen = 0;
 for (const lang of ["en", "nl"] as const) {
   c.env.origin = TEST_ORIGIN; await c.req("POST", "/v1/company", { key, body: { language: lang } }); c.env.origin = ORIGIN;
   for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
@@ -80,6 +81,7 @@ for (const lang of ["en", "nl"] as const) {
     const under = await p.evaluate(() => document.querySelector("#pay .btn.sign")!.getBoundingClientRect().bottom <= document.querySelector("#pay .wd")!.getBoundingClientRect().top);
     ok(under, `${at}: under the signing button`);
     ok(await p.locator("#pay .acts .btn.sign").isEnabled(), `${at}: signing is still offered`);
+    ok(S.reopenable.test(await text("#pay .wd-final")), `${at}: before any press it says the no is not final`);
     await shot("1-waiting", "#pay .wd"); await narrow("the waiting payment");
 
     await p.click("#pay [data-act=say_no]");
@@ -107,7 +109,21 @@ for (const lang of ["en", "nl"] as const) {
     await p.waitForFunction(() => !document.querySelector("#pay .wd-form") && document.querySelector("#pay .btn.primary"));
     await p.waitForTimeout(400);
     ok(await statusOf(id) === "ready" && S.taken.test(await text("#pay")), `${at}: taken back, it is ready again and the card says who took it back`);
+    ok(S.taken.test(await text(".dhead")), `${at}: so does the head of its page`);
     await shot("5-taken-back"); await narrow("the request taken back");
+    await p.goto(`${ORIGIN}/#/welcome`); await p.waitForSelector("#wl-lane-sign .wl-row"); await p.waitForTimeout(500);
+    const row = await p.evaluate((href) => [...document.querySelectorAll(".wl-row")].find((a) => a.getAttribute("href") === href)?.textContent ?? "", `#/invoices/${id}`);
+    ok(!row || S.short.test(row), `${at}: Welcome says it was taken back (${row || "not among the first rows"})`);
+    if (row) rowsSeen++;
+    await shot("9-welcome", "#wl-lane-sign"); await narrow("Welcome");
+    await p.goto(`${ORIGIN}/#/register`); await p.waitForSelector(".vx-figs"); await p.waitForTimeout(300);
+    const counted = await p.evaluate(() => document.querySelector(".vx-figs")!.textContent ?? "");
+    ok(S.counted.test(counted), `${at}: Approvals counts the no as rejected (${counted})`);
+    await shot("10-approvals", ".vx-figs"); await narrow("Approvals");
+    const held = (await items()).find((i) => i.status === "needs_review" || i.status === "blocked")!.id;
+    await p.goto(`${ORIGIN}/#/invoices/${held}`); await p.waitForSelector("#ways .ways-final");
+    ok(S.final.test(await text("#ways .ways-final")), `${at}: on a held invoice it says, before any press, that the no is final`);
+    await shot("11-held", "#ways"); await narrow("the held invoice");
 
     // The batch was filed by the owner's session, so its filer is known; this one Purser filed by itself.
     const other = unfiled, e = c.env.engine!(t.id), anon = await e.propose(other); if (!anon.ok) throw new Error(anon.reason); await e.sync();
@@ -130,6 +146,7 @@ await e.withdrawRequest(anon.proposal.id, { as: "no", by: "Owner", by_id: t.owne
     await ctx.close();
   }
 }
+ok(rowsSeen > 0, `Welcome showed the invoice taken back in ${rowsSeen} walks`);
 await browser.close(); server.close(); c.close();
 console.log(failed ? `\nwithdraw check: ${failed} problem(s)` : "\nwithdraw check: all passed");
 process.exit(failed ? 1 : 0);

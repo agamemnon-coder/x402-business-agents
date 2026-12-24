@@ -2,15 +2,17 @@
 // what it says, in both languages, and that it says nothing nobody said. The buttons themselves: test/browser/withdraw.check.ts.
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
+import { WAYS_WORDS } from "../cloud/src/consoleWays.js";
 import { WITHDRAW_JS, WITHDRAW_WORDS } from "../cloud/src/consoleWithdraw.js";
 
 type Page = {
   wdSaid(w: unknown): string;
   wdOn(i: object, mine: object | null): { withdrawn?: unknown };
   wdWaits(i: object | null): boolean;
+  wdState(i: object | null): { say: string; short: string; closed: boolean } | null;
   wdHappened(e: { event: string; fields?: { by?: string } }): unknown[] | null;
 };
-const page = (lang: "en" | "nl") => runInNewContext(`${WITHDRAW_JS};({wdSaid,wdOn,wdWaits,wdHappened})`, { L: { lang }, stamp: (x: string) => x }) as Page;
+const page = (lang: "en" | "nl") => runInNewContext(`${WITHDRAW_JS};({wdSaid,wdOn,wdWaits,wdHappened,wdState})`, { L: { lang }, stamp: (x: string) => x }) as Page;
 const plain = (x: unknown): unknown => JSON.parse(JSON.stringify(x));
 
 describe("the words of a no and of a request taken back", () => {
@@ -26,6 +28,20 @@ describe("the words of a no and of a request taken back", () => {
     expect(page("nl").wdSaid(no)).toBe("Robin zei op T1 dat dit niet betaald wordt.");
     expect(page("en").wdSaid(back)).toBe("Someone took the payment request back on T2. Nothing is paid.");
     expect(JSON.stringify(WITHDRAW_WORDS)).not.toMatch(/refused|geweigerd/i);
+  });
+
+  it("say a bill's state once, for every screen: the sentence, the few words of a row, and whether it is closed", () => {
+    const back = { status: "ready", withdrawn: { as: "take_back", by: "Robin", at: "T1", closed: false } }, no = { status: "rejected", withdrawn: { as: "no", by: "Robin", at: "T1", closed: true } };
+    expect(plain(page("en").wdState(back))).toEqual({ say: "Robin took the payment request back on T1. Nothing is paid.", short: "Taken back, not sent to sign", closed: false });
+    expect(plain(page("nl").wdState(no))).toEqual({ say: "Robin zei op T1 dat dit niet betaald wordt.", short: "Niet betalen, zei een mens", closed: true });
+    expect([page("en").wdState({ status: "ready" }), page("en").wdState(null)]).toEqual([null, null]);
+  });
+
+  it("say before the press whether a no is final: a held bill's is, a clean one's is not", () => {
+    for (const l of ["en", "nl"] as const) {
+      expect(WITHDRAW_WORDS[l].no_final).toMatch(l === "en" ? /^This is not final: .*open it again\.$/ : /^Dit is niet definitief: .*weer openen\.$/);
+      expect(WAYS_WORDS[l].stop_final).toMatch(l === "en" ? /^.*is final: nobody can open it again\.$/ : /^.*is definitief: niemand kan hem weer openen\.$/);
+    }
   });
 
   it("say nothing when nobody said anything, or for another event", () => {

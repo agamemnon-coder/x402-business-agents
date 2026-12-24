@@ -40,7 +40,9 @@ export class ValueRefused extends Error {
 
 /** The audit events that are an approval or signature decision on a proposal (src/policy/approvals.ts). */
 export const APPROVAL_EVENTS = ["proposal.approved", "proposal.rejected", "proposal.cosigned", "proposal.factor_signed", "proposal.within_limit", "approval.too_late", "proposal.withdrawn"] as const;
-type ApprovalEvent = (typeof APPROVAL_EVENTS)[number];
+/** The register's: also a held invoice a person said not to pay (its subject is the invoice). */
+const REGISTER_EVENTS = [...APPROVAL_EVENTS, "ap.do_not_pay"] as const;
+type ApprovalEvent = (typeof REGISTER_EVENTS)[number];
 
 const OUTCOME: Record<ApprovalEvent, { code: string; words: string }> = {
   "proposal.approved": { code: "approved", words: "Approved: the exact terms signed" },
@@ -50,6 +52,7 @@ const OUTCOME: Record<ApprovalEvent, { code: string; words: string }> = {
   "proposal.within_limit": { code: "within_limit", words: "Within the limit to pay alone: approved by Purser's code, no signature needed" },
   "approval.too_late": { code: "too_late", words: "Signed after the terms expired: refused" },
   "proposal.withdrawn": { code: "withdrawn", words: "Closed by a person before anybody signed" },
+  "ap.do_not_pay": { code: "rejected", words: "A person said not to pay it" },
 };
 
 // ---- Parsing what the records hold ------------------------------------------------------------------------------------
@@ -168,8 +171,8 @@ export function shadowOf(inv: { status: string; currency: string; total: string 
   return { would, why, did, match };
 }
 
-async function approvalRows(db: TenantDb, where: Where = {}, limit = READ_ROWS): Promise<AuditRow[]> {
-  return db.select<AuditRow>("audit_rows", { event: { in: [...APPROVAL_EVENTS] }, ...where }, { order: ["seq"], desc: true, limit });
+async function approvalRows(db: TenantDb, where: Where = {}, limit = READ_ROWS, events: readonly string[] = APPROVAL_EVENTS): Promise<AuditRow[]> {
+  return db.select<AuditRow>("audit_rows", { event: { in: [...events] }, ...where }, { order: ["seq"], desc: true, limit });
 }
 
 /** A person's own actions on invoices in Purser's audit log: a hold released, an invoice rejected (actor human). */
@@ -357,14 +360,14 @@ export async function approvalsRegister(db: TenantDb, q: URLSearchParams): Promi
   if (rawBefore !== null && !/^\d{1,12}$/.test(rawBefore)) throw new BadRequest("before is an audit row's number, like 120");
   if (rawLimit !== null && !/^\d{1,6}$/.test(rawLimit)) throw new BadRequest("limit is a number from 1 to 200");
   const limit = Math.max(1, Math.min(VALUE_LIST_CAP, Number(rawLimit ?? VALUE_LIST_CAP)));
-  const rows = await approvalRows(db, rawBefore !== null ? { seq: { op: "<", v: Number(rawBefore) } } : {}, limit + 1);
+  const rows = await approvalRows(db, rawBefore !== null ? { seq: { op: "<", v: Number(rawBefore) } } : {}, limit + 1, REGISTER_EVENTS);
   // The amount of a payment's proposal: its invoice's total (the invoice that names the proposal), when the row has none.
   const invoices = await db.select<InvoiceRow>("invoices", {}, { order: ["received_at"], desc: true, limit: READ_ROWS });
   const byProposal = new Map<string, InvoiceRow>();
   for (const r of invoices) { const b = parsedBody(r.body_json); if (b?.proposal_id && !byProposal.has(b.proposal_id)) byProposal.set(b.proposal_id, r); }
   const items = rows.slice(0, limit).map((a) => {
     const p = parsed(ApprovalPayload, a.payload_json);
-    const inv = a.subject ? byProposal.get(a.subject) : undefined;
+    const held = a.event === "ap.do_not_pay", inv = held ? invoices.find((r) => r.id === a.subject) : a.subject ? byProposal.get(a.subject) : undefined;
     const fromRow = p?.amount && p.currency ? { currency: p.currency, cents: toCents(p.amount) } : null;
     // The amount the row itself records is the signed one; otherwise the invoice's total, labelled as such (a payment
     // can be signed for less, an agreed early-payment discount), never shown as the amount signed.
@@ -373,14 +376,15 @@ export async function approvalsRegister(db: TenantDb, q: URLSearchParams): Promi
     const cur = money && CUR.test(money.currency) ? money.currency : null;
     const o = OUTCOME[a.event as ApprovalEvent] ?? { code: "other", words: a.event };
     return {
-      seq: a.seq, at: a.ts, event: a.event, outcome: o.code, outcome_words: p?.as === "no" ? "A person said no to it before anybody signed" : p?.as === "take_back" ? "Taken back before anybody signed" : o.words,
+      seq: a.seq, at: a.ts, event: a.event, // A person who said no is a rejection, whichever way they said it; a request taken back is not.
+      outcome: p?.as === "no" ? "rejected" : o.code, outcome_words: p?.as === "no" ? "A person said no to it before anybody signed" : p?.as === "take_back" ? "Taken back before anybody signed" : o.words,
       who: clean(p?.approver ?? p?.by ?? (a.actor === "system" ? "Purser's code" : a.actor), 200), method: p?.method ? clean(p.method, 40) : null,
-      proposal_id: a.subject ? clean(a.subject, 120) : null, terms_sha256: p?.terms_sha256 ?? null, policy_version: typeof p?.policy_version === "string" ? clean(p.policy_version, 40) : p?.policy_version ?? null, batch: p?.batch ? clean(p.batch.id, 80) : null,
+      proposal_id: a.subject && !held ? clean(a.subject, 120) : null, terms_sha256: p?.terms_sha256 ?? null, policy_version: typeof p?.policy_version === "string" ? clean(p.policy_version, 40) : p?.policy_version ?? null, batch: p?.batch ? clean(p.batch.id, 80) : null,
       currency: cur, amount_cents: cur ? money?.cents ?? null : null, amount: cur && money && money.cents !== null ? fromCents(money.cents) : null, amount_source: cur && money?.cents != null ? amountSource : null,
       invoice_id: inv ? clean(inv.id, 120) : null, invoice_no: inv ? clean(inv.invoice_no, 120) : null, vendor: inv ? clean(inv.vendor, 200) : null, row_hash: a.row_hash,
     };
   });
-  return { items, more: rows.length > limit, next_before: rows.length > limit ? items.at(-1)!.seq : null, events: APPROVAL_EVENTS };
+  return { items, more: rows.length > limit, next_before: rows.length > limit ? items.at(-1)!.seq : null, events: REGISTER_EVENTS };
 }
 
 // ---- Suppliers ----------------------------------------------------------------------------------------------------------
@@ -543,7 +547,7 @@ export function valueRoutes<C extends ValueCtx>(kit: ValueKit<C>): ValueRoute<C>
       await requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now);
       return kit.json(200, await importPayments(c.db!, c.caller!, (await kit.body(c, CsvBody, CSV_MAX_BYTES + 1000)).csv, c.now));
     } },
-    { method: "GET", path: "/v1/approvals/register", summary: "The approvals register: every approval and signature decision in the company's audit log (approved, rejected, first of two signatures or keys, within the CFO's limit by code, signed too late), newest first: who, when, the method, the terms' SHA-256, the amount (integer cents) and its invoice, the outcome, the audit row's number and hash. `limit` (1 to 200, the default) and `before` (an audit row's number) page it; `next_before` is the next page's. Reads only.", need: "read", run: async (c) =>
+    { method: "GET", path: "/v1/approvals/register", summary: "The approvals register: every approval and signature decision in the company's audit log (approved, rejected, a payment or a held invoice a person said not to pay, a request taken back, first of two signatures or keys, within the CFO's limit by code, signed too late), newest first: who, when, the method, the terms' SHA-256, the amount (integer cents) and its invoice, the outcome, the audit row's number and hash. `limit` (1 to 200, the default) and `before` (an audit row's number) page it; `next_before` is the next page's. Reads only.", need: "read", run: async (c) =>
       kit.json(200, await approvalsRegister(c.db!, c.url.searchParams)) },
     { method: "GET", path: "/v1/suppliers/summary", summary: "The suppliers, from the company's suppliers on file, its own supplier list and its invoices: each one's invoice count (held and paid among them), totals per currency in integer cents, the last invoice and status (its status on file, on_your_list, or not_on_file), and for a listed one its country, the account's last four and whether the last invoice's account matches it (by the account's hash when both have one, else its last four); the most recent first, at most 200 (`more` beyond). `q` (at most 80 characters) searches by name. Reads only.", need: "read", run: async (c) =>
       kit.json(200, await suppliersSummary(c.db!, c.url.searchParams)) },

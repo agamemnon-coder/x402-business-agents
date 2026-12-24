@@ -73,7 +73,7 @@ import { payoutUnderWay } from "../policy/signedApproval.js";
 import { adoptionRefused } from "../payouts/adoptable.js";
 import { secureTimes } from "../time/secureClock.js";
 import { withFiler } from "./filedBy.js";
-import { billMark, outOfTheWay, TAKEN_BACK, withdrawnView, type WithdrawnView } from "../policy/saidNo.js";
+import { billMark, everWithdrawn, outOfTheWay, TAKEN_BACK, withdrawnView, type WithdrawnView } from "../policy/saidNo.js";
 import { reopenBill, withdrawOptions, withdrawPending, type Withdrawer, type Withdrawn, type WithdrawOptions } from "../policy/withdraw.js";
 import { proposeViaRefusal, withRequester, type ProposeVia } from "./requestedBy.js";
 import { approvalRule, challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
@@ -405,6 +405,8 @@ export interface InvoiceView {
   issue_date?: string; paid_at?: string | null;
   /** What a person last said of its payment before it was signed (src/policy/saidNo.ts): while it stands. */
   withdrawn?: WithdrawnView;
+  /** A person took its payment back or said no to it, ever: code never pays it alone (src/ap/pay.ts), whatever alone_limit says. */
+  person_signs?: true;
   /** When it came in (14 Nov: /try's finish says how long from upload to paid, from these two). */
   received_at?: string;
   findings: FindingView[];
@@ -1158,6 +1160,7 @@ export class EngineHost {
       ...((d) => (d ? { debit_hold: d } : {}))(this.debitOf(inv, held)),
       ...(own ? { own_bank: own } : {}),
       ...((w) => (w ? { withdrawn: w } : {}))(withdrawnView(this.deps.db, inv)),
+      ...(everWithdrawn(this.deps.db, inv.id) ? { person_signs: true as const } : {}),
       ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv)),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
       ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.copyLinkOf(inv.id)) : {}),

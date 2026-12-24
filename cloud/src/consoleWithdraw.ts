@@ -10,7 +10,7 @@ export const WITHDRAW_WORDS = {
     back_s: "Nobody can sign this request after this. The invoice is ready again, for a new request.", back_go: "Yes, take it back",
     no_batch: "This closes the whole batch: none of its {n} payments can be signed, and their invoices stay closed until the CFO or an owner opens them again.", back_batch: "This takes back the whole batch of {n} payments. Their invoices are ready again.",
     no_done: "This is not paid.", back_done: "Taken back. Nothing is paid.", no_before: "{who} said no to it before, on {when}.", back_before: "{who} took it back before, on {when}.",
-    said_no: "{who} said not to pay this on {when}.", said_back: "{who} took the payment request back on {when}. Nothing is paid.", someone: "Someone", closed: "Nothing is paid, and it stays closed until the CFO or an owner opens it again.",
+    said_no: "{who} said not to pay this on {when}.", said_back: "{who} took the payment request back on {when}. Nothing is paid.", someone: "Someone", s_no: "A person said not to pay it", s_back: "Taken back, not sent to sign", no_final: "This is not final: the CFO or an owner can open it again.", closed: "Nothing is paid, and it stays closed until the CFO or an owner opens it again.",
     closed_h: "Not paid", open: "Open it again", open_s: "It is checked again from the start. Nothing is paid until somebody signs a new request.", open_done: "Open again. It was checked from the start.", wait_h: "Not checked yet", wait_s: "This was opened again, but Purser could not check it yet. Nothing is paid until it is checked.", wait_go: "Check it now",
     h_no: "{who} said: do not pay this", h_back: "{who} took the payment request back", h_open: "{who} opened it again", h_s: "Nothing is paid.", lost: "No answer came. Open the page again to see how it stands before you try once more.",
   },
@@ -20,7 +20,7 @@ export const WITHDRAW_WORDS = {
     back_s: "Niemand kan dit verzoek hierna nog tekenen. De factuur staat weer klaar voor een nieuw verzoek.", back_go: "Ja, terugnemen",
     no_batch: "Dit sluit de hele groep: geen van de {n} betalingen kan nog worden getekend, en de facturen blijven dicht tot de CFO of een eigenaar ze weer opent.", back_batch: "Dit neemt de hele groep van {n} betalingen terug. De facturen staan weer klaar.",
     no_done: "Dit wordt niet betaald.", back_done: "Teruggenomen. Er is niets betaald.", no_before: "{who} zei al nee, op {when}.", back_before: "{who} nam het al terug, op {when}.",
-    said_no: "{who} zei op {when} dat dit niet betaald wordt.", said_back: "{who} nam het betaalverzoek terug op {when}. Er is niets betaald.", someone: "Iemand", closed: "Er is niets betaald, en hij blijft dicht tot de CFO of een eigenaar hem weer opent.",
+    said_no: "{who} zei op {when} dat dit niet betaald wordt.", said_back: "{who} nam het betaalverzoek terug op {when}. Er is niets betaald.", someone: "Iemand", s_no: "Niet betalen, zei een mens", s_back: "Teruggenomen, niet ter ondertekening", no_final: "Dit is niet definitief: de CFO of een eigenaar kan hem weer openen.", closed: "Er is niets betaald, en hij blijft dicht tot de CFO of een eigenaar hem weer opent.",
     closed_h: "Niet betaald", open: "Weer openen", open_s: "Hij wordt opnieuw helemaal gecontroleerd. Er wordt niets betaald tot iemand een nieuw verzoek tekent.", open_done: "Weer open. Hij is opnieuw gecontroleerd.", wait_h: "Nog niet gecontroleerd", wait_s: "Deze is weer geopend, maar Purser kon hem nog niet controleren. Er wordt niets betaald tot hij gecontroleerd is.", wait_go: "Nu controleren",
     h_no: "{who} zei: betaal dit niet", h_back: "{who} nam het betaalverzoek terug", h_open: "{who} opende hem weer", h_s: "Er is niets betaald.", lost: "Er kwam geen antwoord. Open de pagina opnieuw om te zien hoe het ervoor staat voordat je het nog eens probeert.",
   },
@@ -34,6 +34,8 @@ const WD_W=` + json(WITHDRAW_WORDS) + String.raw`;
 const wdw=(k,v)=>{let s=WD_W[L.lang==='nl'?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 /** What a person said of this invoice's payment, in one sentence; '' when nobody did, or it no longer stands. w: the engine's withdrawn. Pure. */
 const wdSaid=(w)=>w?wdw(w.as==='no'?'said_no':'said_back',{who:w.by||wdw('someone'),when:stamp(w.at)}):'';
+/** How a bill stands after a person closed or took back its payment, for every screen: {say: the sentence, short: a row's few words, closed}; null when nobody did. i: the engine's view, or wdOn's. Pure. */
+const wdState=(i)=>{const w=i&&i.withdrawn;return w?{say:wdSaid(w),short:wdw(w.as==='no'?'s_no':'s_back'),closed:!!w.closed}:null};
 /** The read model's invoice with what the engine says a person said of it, while the two agree on where it stands. Pure. */
 const wdOn=(i,mine)=>mine&&mine.withdrawn&&mine.status===i.status?Object.assign({},i,{withdrawn:mine.withdrawn}):i;
 /** The same as a line of what happened: [words, sentence, tone], or null for another event. Pure. */
@@ -58,7 +60,7 @@ function wdBox(moved){
           hoKeep(r.again?wdw(r.as==='no'?'no_before':'back_before',{who:r.by||wdw('someone'),when:stamp(r.at)}):wdw(k+'_done'),r.again?'info':'ok');await moved()}
         catch(e){if(e instanceof Expired)return;go.disabled=undo.disabled=i.disabled=false;err.replaceChildren(note(answerLost(e)?wdw('lost'):e.message,'bad'))}};
       form.replaceChildren(el('p','wd-say',lines>1?wdw(k+'_batch',{n:lines}):wdw(k+'_s')),fld(wdw('why'),i),el('p','fine',wdw('why_s')),el('div','acts',[go,undo]),err);form.hidden=false;acts.hidden=true;undo.focus()}
-    acts.append(...[may.no?offer('no'):null,may.take_back?offer('take_back'):null].filter(Boolean));box.replaceChildren(...[acts,may.filer_known===false?el('p','fine wd-who',wdw('unknown')):null,form].filter(Boolean));box.hidden=false}
+    acts.append(...[may.no?offer('no'):null,may.take_back?offer('take_back'):null].filter(Boolean));if(may.no)acts.append(el('p','fine wd-final',wdw('no_final')));box.replaceChildren(...[acts,may.filer_known===false?el('p','fine wd-who',wdw('unknown')):null,form].filter(Boolean));box.hidden=false}
   return {box,show}}
 /** In the card's parts: right under the signing button, or last. */
 const wdPlace=(kids,box)=>{const at=kids.findIndex((k)=>k&&k.classList&&k.classList.contains('acts'));kids.splice(at<0?kids.length:at+1,0,box);return kids};
@@ -74,7 +76,7 @@ function wdClosed(o){
 `;
 
 export const WITHDRAW_CSS = `
-.wd { margin-top: 12px; } .wd-acts { display: flex; flex-wrap: wrap; gap: 4px 18px; } .wd-acts[hidden] { display: none; } .wd-said { margin-bottom: 14px; }
+.wd { margin-top: 12px; } .wd-acts { display: flex; flex-wrap: wrap; gap: 4px 18px; } .wd-acts[hidden] { display: none; } .wd-said { margin-bottom: 14px; } .wd-final { flex: 1 0 100%; margin: 0; }
 .wd-form { border-top: 1px solid var(--border); padding-top: 14px; } .wd-form .wd-say { margin: 0 0 12px; max-width: 72ch; } .wd-form textarea { width: 100%; } .wd-form .fine { margin: 4px 0 0; } .wd-form .acts { margin-top: 14px; }
 @media (max-width: 760px) { .wd-form .acts .btn { width: 100%; min-height: 44px; } .wd-acts { justify-content: center; } }
 `;

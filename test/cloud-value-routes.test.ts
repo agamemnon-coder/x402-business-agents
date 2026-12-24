@@ -124,6 +124,14 @@ describe("the approvals register: GET /v1/approvals/register", () => {
     expect(items.some((i) => i.event === "ap.status" || i.event === "proposal.created")).toBe(false);
   });
 
+  it("counts a held bill a person said not to pay as rejected, with who said it and its invoice", async () => {
+    await seedA();
+    await audit(A, "2026-11-06T10:00:00Z", "human", "ap.do_not_pay", "AP-0003", { by: "Carla", was: "blocked", reason: "not ours" });
+    const items = (await c.req("GET", "/v1/approvals/register", { key: A.session })).json.items as unknown as Record<string, unknown>[];
+    expect(items[0]).toMatchObject({ outcome: "rejected", outcome_words: "A person said not to pay it", who: "Carla", invoice_id: "AP-0003", proposal_id: null, amount_source: "invoice_total" });
+    expect(JSON.stringify(items[0])).not.toContain("not ours");
+  });
+
   it("pages by before, refuses a malformed one, and reads only the caller's company", async () => {
     await seedA();
     const p1 = (await c.req("GET", "/v1/approvals/register?limit=2", { key: A.key })).json as unknown as { items: { seq: number }[]; more: boolean; next_before: number };

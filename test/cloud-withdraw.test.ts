@@ -48,7 +48,7 @@ afterAll(() => c.close());
 
 describe("who", () => {
   it("refuses a key, a reader, a clerk, an outside sign-in and another company, and changes nothing", async () => {
-    const { p } = await filed();
+    const { id, p } = await filed();
     const outside = await listedSession(c, { tenantId: A.id, userId: A.owner, role: "owner", via: "oidc" });
     for (const as of ["no", "take_back"]) {
       expect((await withdraw(p.id, A.key, { as })).status, `key ${as}`).toBe(403);
@@ -65,6 +65,7 @@ describe("who", () => {
     expect((await withdraw(p.id, A.session, { as: "no", by: "somebody else" })).status).toBe(400);
     expect((await withdraw(p.id, A.session, { as: "no", reason: "x".repeat(301) })).status).toBe(400);
     expect((await c.req("GET", `/v1/engine/proposals/${p.id}`, { key: A.session })).json.proposal).toMatchObject({ status: "PENDING_APPROVAL" });
+    expect((await inv(id)) as object).not.toHaveProperty("person_signs");
     const may = async (key: string) => (await c.req("GET", `/v1/engine/proposals/${p.id}/withdraw`, { key })).json;
     expect(await may(A.session)).toMatchObject({ take_back: true, no: true, filer_known: true });
     expect(await may(cfo.session)).toMatchObject({ take_back: false, no: true });
@@ -123,12 +124,23 @@ describe("do not pay", () => {
     const report = JSON.stringify(buildAuditReport(ledger()));
     expect(report).toMatch(/Carla said no to it on \d{4}-\d\d-\d\d, before anybody signed: nothing ran/);
     expect(report).not.toContain("IGNORE PREVIOUS");
-    const register = (await c.req("GET", "/v1/approvals/register", { key: A.session })).json.items as { proposal_id: string; outcome_words: string; who: string }[];
-    expect(register.find((x) => x.proposal_id === p.id)).toMatchObject({ who: "Carla", outcome_words: "A person said no to it before anybody signed" });
+    const register = (await c.req("GET", "/v1/approvals/register", { key: A.session })).json.items as { proposal_id: string; outcome: string; outcome_words: string; who: string }[];
+    expect(register.find((x) => x.proposal_id === p.id)).toMatchObject({ who: "Carla", outcome: "rejected", outcome_words: "A person said no to it before anybody signed" });
     expect(ENDS_OF_PROPOSAL).toContain("proposal.withdrawn");
     expect((await reopen(id, cfo.session)).status).toBe(200);
     expect((await inv(id)).status).toBe("ready");
     expect((await reopen(id, cfo.session)).status).toBe(409);
+  });
+  it("a request taken back is no rejection, and its bill says a person signs it from then on", async () => {
+    const { id, p } = await filed();
+    await withdraw(p.id, A.session, { as: "take_back" });
+    const register = (await c.req("GET", "/v1/approvals/register", { key: A.session })).json.items as { proposal_id: string; outcome: string }[];
+    expect(register.find((x) => x.proposal_id === p.id)).toMatchObject({ outcome: "withdrawn" });
+    expect(await inv(id)).toMatchObject({ status: "ready", person_signs: true });
+    // Every bill somebody ever withdrew, and no other.
+    const marked = new Set((ledger().prepare("SELECT subject FROM audit_log WHERE event IN ('ap.said_no', 'ap.taken_back')").all() as { subject: string }[]).map((x) => x.subject));
+    const all = (await c.req("GET", "/v1/engine/invoices", { key: A.session })).json.items as { id: string; person_signs?: true }[];
+    expect(all.filter((x) => x.person_signs).map((x) => x.id).sort()).toEqual([...marked].sort());
   });
   it("tells every owner", async () => {
     const { id, p } = await filed();

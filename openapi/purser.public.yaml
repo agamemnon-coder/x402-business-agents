@@ -8781,7 +8781,7 @@ paths:
       operationId: listApprovalDecisions
       tags:
         - Company
-      summary: "The approvals register: every approval and signature decision in the company's audit log (approved, rejected, first of two signatures or keys, within the CFO's limit by code, signed too late), newest first: who, when, the method, the terms' SHA-256, the amount (integer cents) and its invoice, the outcome, the audit row's number and hash. `limit` (1 to 200, the default) and `before` (an audit row's number) page it; `next_before` is the next page's. Reads only."
+      summary: "The approvals register: every approval and signature decision in the company's audit log (approved, rejected, a payment or a held invoice a person said not to pay, a request taken back, first of two signatures or keys, within the CFO's limit by code, signed too late), newest first: who, when, the method, the terms' SHA-256, the amount (integer cents) and its invoice, the outcome, the audit row's number and hash. `limit` (1 to 200, the default) and `before` (an audit row's number) page it; `next_before` is the next page's. Reads only."
       security:
         - bearer:
             - read

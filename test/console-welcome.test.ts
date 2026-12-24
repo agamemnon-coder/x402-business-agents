@@ -56,8 +56,15 @@ describe("the first steps of a sandbox company", () => {
     for (const x of [{ total: "500.01" }, { currency: "GBP", total: "10.00" }, { practice: false, total: "10.00" }, { status: "waiting_cfo", total: "900.00" }, { total: "10.00", findings: [{ code: "unusual_amount", level: "warn" }] }]) expect(lane(inv(x), {}), JSON.stringify(x)).toBe("sign");
     for (const status of ["blocked", "needs_review", "needs_vendor"]) expect(lane(inv({ status }), { "AP-1": "alone" }), status).toBe("stop");
     expect([lane(inv({ status: "rejected" }), {}), lane(inv({ doc_kind: "credit_note" }), {})]).toEqual([null, null]);
+    // One a person took back or said no to before: code never pays it alone (src/ap/pay.ts), so it is not in Purser's lane.
+    expect(lane(inv({ person_signs: true }), {})).toBe("sign");
     // Paid: by what the record says, not by its size.
     expect([lane(inv({ status: "paid" }), { "AP-1": "signed" }), lane(inv({ status: "paid", total: "900.00" }), { "AP-1": "alone" })]).toEqual(["sign", "pays"]);
+  });
+
+  it("a request taken back says so in Welcome and at the top of its page, and waits for nobody's Face ID", () => {
+    expect(page).toMatch(/const says=\(k,i\)=>[^;]*wdState\(i\)\?wdState\(i\)\.short:[^;]*'r_sign'/);
+    expect(page).toMatch(/if\(s==='ready'\)return wd\?wd\.say\+' '\+pmw\('ready'\):pmw\('ready'\)/);
   });
 
   it("says why a ready invoice is not paid yet, and claims a limit only where there is one", () => {
@@ -69,6 +76,8 @@ describe("the first steps of a sandbox company", () => {
     for (const x of [{ currency: "GBP" }, { total: "20.00" }]) expect(why(lim(false, x))).toEqual({ alone: false, why: "n_rule" });
     expect(why({ currency: "EUR", total: "750.00", alone_limit: null })).toEqual({ alone: false, why: "n_none" });
     expect(why({ currency: "EUR", total: "750.00", alone_limit: null, practice: true })).toEqual({ alone: false, why: "n_prac EUR500" });
+    // Withdrawn before: a person signs it within any limit, and nothing says it is too large.
+    for (const x of [lim(true, { person_signs: true }), { currency: "EUR", total: "20.00", alone_limit: null, practice: true, person_signs: true }]) expect(why(x, { currency: "EUR", amount: "500.00" })).toEqual({ alone: false, why: "n_person" });
     // The practice limit is on: Purser's own practice invoice within it is paid without a signature, so nothing says one is needed.
     const pl = { currency: "EUR", amount: "500.00" }, small = { currency: "EUR", total: "500.00", alone_limit: null, practice: true };
     expect(why(small, pl)).toEqual({ alone: true, why: "n_alone EUR500" });

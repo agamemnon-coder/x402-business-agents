@@ -33,6 +33,7 @@ export const WAYS_WORDS = {
     carry_s: "This ends the hold, not more. Say how you checked it; that is kept with the invoice.", carry_f: "How you checked it (10 characters or more)",
     reasons_1: "You carry on over this reason", reasons_n: "You carry on over these {n} reasons", recorded: "The exact words you confirm",
     carry_done: "Recorded. {id} is no longer held; its payment still needs a signature.", carry_now: "{id} now reads: {status}.",
+    stop_final: "“Do not pay this” is final: nobody can open it again.",
     stop_s: "This is final: the invoice is never paid here. Say why; that is kept with it. Every owner is told.", stop_f: "Why it is not paid", stop_go: "Yes, do not pay this", stop_done: "{id} is not paid. That is final.",
     e_short: "Say in a few words why.",
   },
@@ -59,6 +60,7 @@ export const WAYS_WORDS = {
     carry_s: "Dit heft alleen het aanhouden op. Zeg hoe je het nakeek; dat blijft bij de factuur bewaard.", carry_f: "Hoe je het nakeek (10 tekens of meer)",
     reasons_1: "Je gaat door over deze reden", reasons_n: "Je gaat door over deze {n} redenen", recorded: "De precieze woorden die je bevestigt",
     carry_done: "Vastgelegd. {id} wordt niet meer aangehouden; de betaling vraagt nog een handtekening.", carry_now: "{id} staat nu op: {status}.",
+    stop_final: "“Deze niet betalen” is definitief: niemand kan hem weer openen.",
     stop_s: "Dit is definitief: de factuur wordt hier nooit betaald. Zeg waarom; dat blijft erbij bewaard. Elke eigenaar krijgt bericht.", stop_f: "Waarom hij niet betaald wordt", stop_go: "Ja, niet betalen", stop_done: "{id} wordt niet betaald. Dat is definitief.",
     e_short: "Zeg in een paar woorden waarom.",
   },
@@ -118,7 +120,7 @@ function waysCard(v,o){
     h.reasons.length?el('ul','ways-why',h.reasons.map((r)=>el('li','',el('span','',wyReason(r))))):null,
     el('h2','ways-now',wyw('now')),el('p','lead',wyw(w.say,{of:d&&d.of||''})),
     waysFixed(h)?waysSee():null,
-    acts.length?el('div','acts',acts):null,form.box,no].filter(Boolean));
+    acts.length?el('div','acts',acts):null,w.stop?el('p','fine ways-final',wyw('stop_final')):null,form.box,no].filter(Boolean));
   return box}
 /** On a phone the document is under the card: one tap to it. */
 function waysSee(){const b=btn(wyw('see'),'','file-text');b.classList.add('ways-see');b.onclick=()=>{const d=$('#as-received');if(d){d.tabIndex=-1;d.scrollIntoView({block:'start'});d.focus({preventScroll:true})}};return b}
