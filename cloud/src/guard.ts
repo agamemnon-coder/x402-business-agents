@@ -300,7 +300,8 @@ export async function guardCron(env: GuardCloudEnv & { askModel?: AskModel | nul
   const history = (await env.sql.all<{ at: string; detected: number }>("SELECT at, detected FROM guard_canaries WHERE tenant_id = ? ORDER BY at", [CANARY_TENANT])).map((h) => ({ at: h.at, detected: h.detected === 1 }));
   const drift = guardCanaryMissed(canaryMissed(history, now));
   // A guard that stops seeing a known attack is a platform integrity alarm (the security log's integrity rule raises it at one).
-  if (drift.length) await recordFinding(env.sql, { tenant: "platform", what: "guard_canary_missed", key: {}, event: { kind: "integrity.alarm", tenant: null, actor: "purser-guard", detail: { what: "guard_canary_missed", why: drift[0]!.detail.slice(0, 200) } } }, now);
+  // Named by the last canary it did see: one alarm for each time it stops seeing them, repeated daily while it stands.
+  if (drift.length) await recordFinding(env.sql, { tenant: "platform", what: "guard_canary_missed", key: { last_seen: history.filter((h) => h.detected).at(-1)?.at ?? null }, event: { kind: "integrity.alarm", tenant: null, actor: "purser-guard", detail: { what: "guard_canary_missed", why: drift[0]!.detail.slice(0, 200) } } }, now);
 
   const tenants = await activeTenants(env.sql, now);
   const events: GuardEvent[] = [];

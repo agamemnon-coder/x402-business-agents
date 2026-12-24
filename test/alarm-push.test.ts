@@ -6,6 +6,9 @@ import { sendAlarmPushes, type AlarmPushEnv } from "../cloud/src/alarmPush.js";
 import { recordFinding, recordSecurityEvent, STANDING_REPEAT_MS, type Finding, type SecurityEvent } from "../cloud/src/securityLog.js";
 import { makeSecurityCheckpoint, runSecurityCheckpoints } from "../cloud/src/securityCheckpoints.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
+import { guardCron } from "../cloud/src/guard.js";
+import { CANARY_TENANT } from "../src/guard/canary.js";
+import { revocationMirroring } from "../cloud/src/keylog/revocations.js";
 import { newHoneytoken } from "../cloud/src/auth.js";
 import { alarmRules, SECURITY_KINDS } from "../src/lib/securityEvents.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -109,6 +112,23 @@ describe("what gives no push", () => {
     await c.env.sql.run("UPDATE security_events SET actor = 'somebody' WHERE tenant_id = ?", [A.id]);
     for (let d = 1; d < 6; d++) { await runSecurityCheckpoints(c.env.sql, at(d * STANDING_REPEAT_MS)); await push(d * STANDING_REPEAT_MS + 1_000); }
     expect(sent).toHaveLength(1);
+  });
+
+  it("a guard that keeps missing its canary: one push; one that saw it again and then misses it is a new alarm", async () => {
+    const day = async (d: number, detected: 0 | 1) => {
+      await c.env.sql.run("INSERT INTO guard_canaries (tenant_id, at, detected, note) VALUES (?, ?, ?, '')", [CANARY_TENANT, at(d * STANDING_REPEAT_MS).toISOString(), detected]);
+      await guardCron(c.env, at(d * STANDING_REPEAT_MS + 1_000));
+      await push(d * STANDING_REPEAT_MS + 2_000);
+      return sent.length;
+    };
+    await guardCron(c.env, at(-STANDING_REPEAT_MS));
+    expect([await day(1, 1), await day(2, 0), await day(3, 0), await day(4, 1), await day(5, 0)]).toEqual([0, 1, 1, 1, 2]);
+  });
+
+  it("each failure to keep a person's stop or a revoked key is an alarm of its own, also with the same words as the last", async () => {
+    const api = revocationMirroring({ act: () => Promise.resolve(1) }, { db: () => new Proxy({}, { get: () => { throw new Error("away"); } }) as never, sql: c.env.sql, tenantId: A.id, known: () => new Set() });
+    for (let i = 0; i < 2; i++) await expect(api.act()).rejects.toThrow(/reported as failed/);
+    expect(await c.env.sql.all("SELECT 1 FROM security_log WHERE kind = 'integrity.alarm'")).toHaveLength(2);
   });
 
   it("what every new company does once: its first checkpoints, and a payment before it chose who hears of it; the same later is loud", async () => {

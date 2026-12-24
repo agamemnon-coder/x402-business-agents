@@ -14,7 +14,7 @@ import type { DB } from "../../../src/db/open.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
 import { keepPersonStop, PERSON_STOP_EVENTS, personStopLifted, standingPersonStop } from "../../../src/policy/personStop.js";
 import { logEvent } from "../log.js";
-import { recordFinding } from "../securityLog.js";
+import { recordSecurityEvent } from "../securityLog.js";
 import type { Sql } from "../store.js";
 
 export const STOPS_TABLE = "CREATE TABLE IF NOT EXISTS payment_stops (tenant_id TEXT NOT NULL, stop_id TEXT NOT NULL, stopped_at TEXT NOT NULL, stopped_by_id TEXT, lifted_at TEXT, PRIMARY KEY (tenant_id, stop_id))";
@@ -65,7 +65,7 @@ export function stopMirroring<T extends object>(api: T, o: { sql: Sql; tenantId:
           try { await mirror(e.db, o.sql, o.tenantId, e.stops); } catch (x) {
             const why = (x as Error).message.slice(0, 200);
             logEvent("error", "person_stop_mirror_failed", { tenant: o.tenantId, error: why });
-            try { await recordFinding(o.sql, { tenant: o.tenantId, what: "person_stop_mirror_missing", key: { detail: why }, event: { kind: "integrity.alarm", tenant: o.tenantId, actor: "purser", detail: { what: "person_stop_mirror_missing", detail: why } } }, (o.now ?? (() => new Date()))(), alarmRules(undefined)); } catch { /* D1 is what failed */ }
+            try { await recordSecurityEvent(o.sql, { kind: "integrity.alarm", tenant: o.tenantId, actor: "purser", detail: { what: "person_stop_mirror_missing", detail: why } }, (o.now ?? (() => new Date()))(), alarmRules(undefined)); } catch { /* D1 is what failed */ }
           }
         }
       }
