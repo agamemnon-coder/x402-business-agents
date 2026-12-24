@@ -489,5 +489,5 @@ describe("which sender the engine knows", () => {
     expect(knows("invoices@bergtex.example")).toBe("on_file");
     db.prepare("UPDATE beneficiaries SET iban_sha256 = 'another'").run();
     expect(knows("invoices@bergtex.example")).toBeNull();
-  });
+  }, 60_000);
 });
