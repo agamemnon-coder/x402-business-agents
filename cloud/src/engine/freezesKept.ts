@@ -15,10 +15,10 @@ import type { Sql } from "../store.js";
 import type { OtherLedger } from "./heldAtOpen.js";
 
 /** The frozen payees the guard may write a row for: none while the ledger may be another company's. */
-export const frozenForRows = async (frozen: string[], otherLedger: OtherLedger | undefined): Promise<string[]> =>
+export const frozenForRows = async (frozen: string[], otherLedger: OtherLedger | null): Promise<string[]> =>
   frozen.length && await otherLedger?.() ? [] : frozen;
 
-export async function reapplyKeptFreezes(a: { db: DB; sql: Sql; tenantId: string; otherLedger?: OtherLedger; now?: () => Date }): Promise<string[]> {
+export async function reapplyKeptFreezes(a: { db: DB; sql: Sql; tenantId: string; otherLedger: OtherLedger | null; now?: () => Date }): Promise<string[]> {
   let rows: { target: string }[];
   try {
     rows = await a.sql.all<{ target: string }>("SELECT DISTINCT target FROM guard_actions WHERE tenant_id = ? AND action = 'freeze_payee' AND status = 'active' ORDER BY target", [a.tenantId]);

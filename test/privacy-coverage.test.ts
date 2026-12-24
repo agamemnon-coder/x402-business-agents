@@ -28,8 +28,12 @@ const RENAMED = new Set<string>();
 for (const f of readdirSync("cloud/migrations").filter((n) => n.endsWith(".sql")).map((n) => `cloud/migrations/${n}`)) for (const m of readFileSync(f, "utf8").matchAll(/ALTER TABLE ([a-z_0-9]+) RENAME TO/g)) RENAMED.add(m[1]!);
 const SCHEMA = schemaTables();
 const cloudTables = [...SCHEMA].filter(([t, v]) => [...v.files].some((f) => f.startsWith("cloud/")) && !RENAMED.has(t));
+/** Tables of a company's own engine object, not of the cloud's database, that name the company all the same, and what deletes them. */
+const IN_THE_ENGINE: Record<string, string> = {
+  engine_refused_open: "in the company's engine object, whose whole storage goes when the engine is wiped (cloud/src/engine/hostWorker.ts wipe)",
+};
 /** A company's rows are named by tenant_id, or in a few tables by a column called tenant (review, 21 Dec: awx_act_spend). */
-const tenantTables = cloudTables.filter(([, v]) => v.columns.has("tenant_id") || v.columns.has("tenant")).map(([t]) => t);
+const tenantTables = cloudTables.filter(([, v]) => v.columns.has("tenant_id") || v.columns.has("tenant")).map(([t]) => t).filter((t) => !Object.hasOwn(IN_THE_ENGINE, t));
 
 const PURGED = new Set<string>([...TENANT_TABLES, ...LAZY_TENANT_TABLES, ...EDGE_TENANT_TABLES, ...PURGE_ACCESS_TABLES, ...PURGE_BY_TENANT_COLUMN]);
 const byTenantColumn = new Set<string>(PURGE_BY_TENANT_COLUMN);

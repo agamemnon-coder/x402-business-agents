@@ -219,23 +219,72 @@ describe("an engine whose company key is not accepted (cloud/src/engine/heldAtOp
     expect(await kept(w)).toEqual([{ stop_id: id("a"), lifted_at: expect.any(String) as string }]);
   });
 
-  it("a stop set in it after it opened is written at once; one it held, also under a newer one, is not; a person's own stop D1 refused is written after the next action", async () => {
+  it("a stop set in it after it opened is written at once; one it held, also under a newer one, is not; a person's own stop D1 refused is written after the next action, and answered as theirs", async () => {
     const w = await world(), db = openDb(":memory:"), d1 = { down: false };
     const sql: Sql = { ...w.c.env.sql, run: (q, p) => (d1.down && /INTO payment_stops/.test(q) ? Promise.reject(new Error("D1 timed out")) : w.c.env.sql.run(q, p)) };
     setPersonStop(db, { id: id("b"), by: "Someone else", by_id: "u_other" }, at);
     const open = await reapplyKeptStops({ db, sql, tenantId: w.t.id, otherLedger: async () => "another key" });
-    const api = stopMirroring({ look: async () => null, paymentStop: async (a: { by_id: string }) => setPersonStop(db, { id: id("d"), by: "Olga", by_id: a.by_id }, at) }, { sql, tenantId: w.t.id, at: () => ({ db, stops: open.known }) });
+    const api = stopMirroring({ look: async () => null, paymentStop: async (a: { by: string; by_id: string }) => setPersonStop(db, { id: id("d"), ...a }, at) }, { sql, tenantId: w.t.id, at: () => ({ db, stops: open.known }) });
     await api.look();
     expect(await kept(w)).toEqual([]);
     d1.down = true;
-    expect(await api.paymentStop({ by_id: "u_olga" })).toMatchObject({ already: true });
+    expect(await api.paymentStop({ by: "Olga", by_id: "u_olga" })).toMatchObject({ already: false, stop: { id: id("b"), by: "Olga", by_id: "u_olga" } });
     expect(await kept(w)).toEqual([]);
     d1.down = false;
     await api.look();
     const rows = await sql.all("SELECT stop_id, stopped_by_id FROM payment_stops", []);
     expect(rows).toEqual([{ stop_id: id("b"), stopped_by_id: "u_olga" }]);
     lift(db, id("b"));
-    await api.paymentStop({ by_id: "u_olga" });
+    await api.paymentStop({ by: "Olga", by_id: "u_olga" });
     expect((await kept(w)).map((r) => r.stop_id).sort()).toEqual([id("b"), id("d")]);
+  });
+
+  /** An engine opened on `db` with a key that is not accepted; opened again, it knows only what `db` and D1 hold. */
+  const refusedEngine = async (w: World, db: DB, sql: Sql, stop: string, key = { other: true }) => {
+    const open = await reapplyKeptStops({ db, sql, tenantId: w.t.id, otherLedger: async () => (key.other ? "another key" : null) });
+    return stopMirroring({ look: async () => null, paymentStop: async (a: { by: string; by_id: string }) => setPersonStop(db, { id: stop, ...a }, at) }, { sql, tenantId: w.t.id, at: () => ({ db, stops: open.known }) });
+  };
+  const rows = (sql: Sql) => sql.all("SELECT stop_id, stopped_by_id FROM payment_stops ORDER BY stop_id", []);
+
+  it("a stop a person set in it that D1 refused is not taken for one it held when it opens again: it is written, whatever it held at first", async () => {
+    for (const held of [false, true]) {
+      const w = await world(), db = openDb(":memory:"), d1 = { down: false };
+      const sql: Sql = { ...w.c.env.sql, run: (q, p) => (d1.down && /INTO payment_stops/.test(q) ? Promise.reject(new Error("D1 timed out")) : w.c.env.sql.run(q, p)) };
+      if (held) setPersonStop(db, { id: id("c"), by: "Someone else", by_id: "u_other" }, at);
+      const first = await refusedEngine(w, db, sql, id("d"));
+      if (held) lift(db, id("c"));
+      d1.down = true;
+      expect(await first.paymentStop({ by: "Olga", by_id: "u_olga" })).toMatchObject({ already: false, stop: { id: id("d") } });
+      expect(await rows(sql)).toEqual([]);
+      // Evicted before anything else happened. The next open has D1 again.
+      d1.down = false;
+      await refusedEngine(w, db, sql, id("e"));
+      expect(await rows(sql)).toEqual([{ stop_id: id("d"), stopped_by_id: "u_olga" }]);
+      open?.close(); open = null;
+    }
+  });
+
+  it("nor is their stop lost when it stood stopped already: opened again it is written in their name, and pressing twice names them, never who set the one it held", async () => {
+    const w = await world(), db = openDb(":memory:"), d1 = { down: false };
+    const sql: Sql = { ...w.c.env.sql, run: (q, p) => (d1.down && /INTO payment_stops/.test(q) ? Promise.reject(new Error("D1 timed out")) : w.c.env.sql.run(q, p)) };
+    setPersonStop(db, { id: id("b"), by: "Someone else", by_id: "u_other" }, at);
+    const first = await refusedEngine(w, db, sql, id("d"));
+    d1.down = true;
+    await first.paymentStop({ by: "Olga", by_id: "u_olga" });
+    d1.down = false;
+    const again = await refusedEngine(w, db, sql, id("e"));
+    expect(await rows(sql)).toEqual([{ stop_id: id("b"), stopped_by_id: "u_olga" }]);
+    expect(await again.paymentStop({ by: "Piet", by_id: "u_piet" })).toMatchObject({ already: true, stop: { id: id("b"), by: "Olga", by_id: "u_olga" } });
+    expect(await rows(sql)).toEqual([{ stop_id: id("b"), stopped_by_id: "u_olga" }]);
+  });
+
+  it("what it held stays held at every open, and is written once the key is accepted", async () => {
+    const w = await world(), db = openDb(":memory:"), sql = w.c.env.sql, key = { other: true };
+    setPersonStop(db, { id: id("b"), by: "Someone else", by_id: "u_other" }, at);
+    for (let i = 0; i < 3; i += 1) await (await refusedEngine(w, db, sql, id("d"), key)).look();
+    expect(await rows(sql)).toEqual([]);
+    key.other = false;
+    await refusedEngine(w, db, sql, id("d"), key);
+    expect(await rows(sql)).toEqual([{ stop_id: id("b"), stopped_by_id: "u_other" }]);
   });
 });

@@ -29,8 +29,8 @@ describe("revocations mirrored from the engine's own rows (P07-023)", () => {
       const db = openDb(":memory:");
       keyRow(db, "key-active", "ACTIVE"); keyRow(db, "key-gone", "REVOKED");
       const known = new Set<string>();
-      expect(await mirrorRevocations({ db, sql: c.env.sql, tenantId: acme, known, now: new Date() })).toEqual(["key-gone"]);
-      expect(await mirrorRevocations({ db, sql: c.env.sql, tenantId: acme, known, now: new Date() })).toEqual([]);
+      expect(await mirrorRevocations({ db, sql: c.env.sql, tenantId: acme, known, held: null, now: new Date() })).toEqual(["key-gone"]);
+      expect(await mirrorRevocations({ db, sql: c.env.sql, tenantId: acme, known, held: null, now: new Date() })).toEqual([]);
       expect(await revocationsKeptOutside(c.env.sql, acme)).toEqual(["key-gone"]);
       expect(await revocationsKeptOutside(c.env.sql, beta)).toEqual([]);
     } finally { c.close(); }
@@ -43,7 +43,7 @@ describe("revocations mirrored from the engine's own rows (P07-023)", () => {
       const db = openDb(":memory:");
       keyRow(db, "phone", "ACTIVE");
       const api = { revoke: async () => { db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = 'phone'").run(); return { revoked: true }; }, read: async () => ({ ok: true }) };
-      const good = revocationMirroring(api, { db: () => db, sql: c.env.sql, tenantId: t, known: () => new Set() });
+      const good = revocationMirroring(api, { db: () => db, sql: c.env.sql, tenantId: t, known: () => new Set(), held: () => null });
       expect(await good.revoke()).toEqual({ revoked: true });
       expect(await revocationsKeptOutside(c.env.sql, t)).toEqual(["phone"]);
       // D1 down: the same revocation's answer is an error naming the missing safeguard (the key is revoked in the engine).
@@ -51,17 +51,17 @@ describe("revocations mirrored from the engine's own rows (P07-023)", () => {
       keyRow(db2, "phone", "ACTIVE");
       const api2 = { revoke: async () => { db2.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = 'phone'").run(); return { revoked: true }; }, read: async () => ({ ok: true }) };
       const known = new Set<string>();
-      const down = revocationMirroring(api2, { db: () => db2, sql: brokenSql(), tenantId: t, known: () => known });
+      const down = revocationMirroring(api2, { db: () => db2, sql: brokenSql(), tenantId: t, known: () => known, held: () => null });
       await expect(down.revoke()).rejects.toBeInstanceOf(RevocationMirrorError);
       await expect(down.read()).rejects.toThrow(/restore safeguard could not be written/);
       expect(status(db2, "phone")).toBe("REVOKED");
       // With nothing new to mirror, an outage of D1 does not stop the engine's other actions.
-      const none = revocationMirroring(api2, { db: () => db2, sql: brokenSql(), tenantId: t, known: () => new Set(["phone"]) });
+      const none = revocationMirroring(api2, { db: () => db2, sql: brokenSql(), tenantId: t, known: () => new Set(["phone"]), held: () => null });
       expect(await none.read()).toEqual({ ok: true });
       // An action that throws still mirrors what it revoked before throwing, then throws its own error.
       const db3 = openDb(":memory:");
       keyRow(db3, "lost", "ACTIVE");
-      const half = revocationMirroring({ go: async () => { db3.prepare("UPDATE passkeys SET status = 'REVOKED'").run(); throw new Error("later step failed"); } }, { db: () => db3, sql: c.env.sql, tenantId: t, known: () => new Set() });
+      const half = revocationMirroring({ go: async () => { db3.prepare("UPDATE passkeys SET status = 'REVOKED'").run(); throw new Error("later step failed"); } }, { db: () => db3, sql: c.env.sql, tenantId: t, known: () => new Set(), held: () => null });
       await expect(half.go()).rejects.toThrow("later step failed");
       expect(await revocationsKeptOutside(c.env.sql, t)).toContain("lost");
     } finally { c.close(); }
@@ -69,7 +69,7 @@ describe("revocations mirrored from the engine's own rows (P07-023)", () => {
 
   it("the open fails when D1 cannot be read: no engine acts without the kept list", async () => {
     const host = { reapplyRevocations: () => Promise.reject(new Error("not reached")) };
-    await expect(reapplyKeptRevocations({ sql: brokenSql(), tenantId: "t_acme_123456", host })).rejects.toThrow(/D1 is unavailable/);
+    await expect(reapplyKeptRevocations({ sql: brokenSql(), tenantId: "t_acme_123456", otherLedger: null, host })).rejects.toThrow(/D1 is unavailable/);
   });
 
   it("with the key log off, the restored engine revokes the kept key again when it opens; the owners are told", { timeout: 60_000 }, async () => {
@@ -106,8 +106,8 @@ describe("revocations mirrored from the engine's own rows (P07-023)", () => {
     try {
       const t = (await c.tenant("acme")).id;
       const host = { reapplyRevocations: () => Promise.reject(new Error("not reached")), stoppedAtOpen: { keys: ["usb-key-0123456789"], voided: ["P-0001"] } };
-      await reapplyKeptRevocations({ sql: c.env.sql, tenantId: t, host });
-      await reapplyKeptRevocations({ sql: c.env.sql, tenantId: t, host: { ...host, stoppedAtOpen: { keys: [], voided: [] } } });
+      await reapplyKeptRevocations({ sql: c.env.sql, tenantId: t, otherLedger: null, host });
+      await reapplyKeptRevocations({ sql: c.env.sql, tenantId: t, otherLedger: null, host: { ...host, stoppedAtOpen: { keys: [], voided: [] } } });
       const told = await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'security_key.stopped'", [t]);
       expect(told.map((e) => JSON.parse(e.detail_json) as unknown)).toMatchObject([{ keys: "usb-key-0123", voided: "P-0001" }]);
     } finally { c.close(); }
@@ -122,13 +122,13 @@ describe("revocations mirrored from the engine's own rows (P07-023)", () => {
       const db = openDb(":memory:");
       keyRow(db, "key-gone", "REVOKED");
       const refusing = (what: string): Sql => ({ ...c.env.sql, run: (q, p) => (q.includes(what) ? Promise.reject(new Error("D1 is unavailable")) : c.env.sql.run(q, p)), batch: (s) => (s.some((x) => x.sql.includes(what)) ? Promise.reject(new Error("D1 is unavailable")) : c.env.sql.batch(s)) });
-      await expect(reapplyKeptRevocations({ db, sql: brokenSql(), tenantId: t, host })).rejects.toThrow(/D1 is unavailable/);
-      await expect(reapplyKeptRevocations({ db, sql: refusing("INTO approval_key_revocations"), tenantId: t, host })).rejects.toThrow(/D1 is unavailable/);
+      await expect(reapplyKeptRevocations({ db, sql: brokenSql(), tenantId: t, otherLedger: null, host })).rejects.toThrow(/D1 is unavailable/);
+      await expect(reapplyKeptRevocations({ db, sql: refusing("INTO approval_key_revocations"), tenantId: t, otherLedger: null, host })).rejects.toThrow(/D1 is unavailable/);
       // Telling never fails the open; what was not written stays to be told.
-      await reapplyKeptRevocations({ db, sql: refusing("INTO security_events"), tenantId: t, host });
+      await reapplyKeptRevocations({ db, sql: refusing("INTO security_events"), tenantId: t, otherLedger: null, host });
       expect(told).toBe(0);
-      await reapplyKeptRevocations({ db, sql: c.env.sql, tenantId: t, host });
-      await reapplyKeptRevocations({ db, sql: c.env.sql, tenantId: t, host });
+      await reapplyKeptRevocations({ db, sql: c.env.sql, tenantId: t, otherLedger: null, host });
+      await reapplyKeptRevocations({ db, sql: c.env.sql, tenantId: t, otherLedger: null, host });
       expect(told).toBe(1);
       const events = await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'security_key.stopped'", [t]);
       expect(events.map((e) => JSON.parse(e.detail_json) as unknown)).toMatchObject([{ keys: "usb-key-0123", voided: "P-0001" }]);
@@ -153,6 +153,27 @@ describe("revocations mirrored from the engine's own rows (P07-023)", () => {
       expect((await revocationsKeptOutside(sql, t)).sort()).toEqual(["key-here", "key-theirs"]);
       await reapplyKeptRevocations({ db, sql, tenantId: t, host, otherLedger });
       expect(await told()).toBe(1);
+    } finally { c.close(); }
+  });
+
+  it("in such an engine a key a person revoked that D1 refused is written at the next open; what it held, and a key an open switched off, still are not", async () => {
+    const c = testCloud();
+    try {
+      const t = (await c.tenant("acme")).id, db = openDb(":memory:"), d1 = { down: false };
+      const sql: Sql = { ...c.env.sql, run: (q, p) => (d1.down && q.includes("INTO approval_key_revocations") ? Promise.reject(new Error("D1 is unavailable")) : c.env.sql.run(q, p)) };
+      const host = { reapplyRevocations: () => Promise.resolve({ revoked: [], voided: [] }), stoppedAtOpen: { keys: [] as string[], voided: [] as string[] } };
+      const start = () => reapplyKeptRevocations({ db, sql, tenantId: t, host, otherLedger: async () => "another key" });
+      keyRow(db, "key-theirs", "REVOKED");
+      const open = await start();
+      const api = revocationMirroring({ revoke: async () => { keyRow(db, "key-here", "REVOKED"); } }, { db: () => db, sql, tenantId: t, known: () => open.known, held: () => open.held });
+      d1.down = true;
+      await expect(api.revoke()).rejects.toThrow(RevocationMirrorError);
+      d1.down = false;
+      keyRow(db, "usb-key-theirs", "REVOKED");
+      host.stoppedAtOpen.keys.push("usb-key-theirs");
+      await start();
+      await start();
+      expect(await revocationsKeptOutside(sql, t)).toEqual(["key-here"]);
     } finally { c.close(); }
   });
 
