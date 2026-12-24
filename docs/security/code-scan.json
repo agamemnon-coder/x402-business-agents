@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 237,
+  "network": 238,
   "process": 144,
   "file-write": 476,
   "dynamic-code": 15,
@@ -1048,6 +1048,9 @@
    "credential": 1
   },
   "cloud/src/books/xero.ts": {
+   "network": 1
+  },
+  "cloud/src/breach/page.ts": {
    "network": 1
   },
   "cloud/src/cardSignature.ts": {
