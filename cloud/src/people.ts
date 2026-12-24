@@ -74,7 +74,7 @@ async function keysBehind(db: TenantDb, userId: string): Promise<number> {
 
 const LAST_OWNER = "the company must keep an owner who can sign in: add or reactivate another owner (with a passkey) first";
 /** The company's last CFO (as ./auth.ts companyHasCfo counts one) keeps the role (money-path review, 12 Dec 2026). */
-const LAST_CFO = "this is the company's last CFO: a role change would let an owner approve at once; erase them, or add another CFO who signs in first";
+const LAST_CFO = "this is the company's last CFO: a role change would let an owner approve at once; erase them (an owner then approves 72 hours later), or add another CFO who signs in first";
 export const lastCfo = (): PersonRefused => new PersonRefused(409, LAST_CFO, "last_cfo");
 
 /** Whether a person counts as a CFO for ./auth.ts companyHasCfo (role cfo, not erased, a passkey: deactivated or not). */

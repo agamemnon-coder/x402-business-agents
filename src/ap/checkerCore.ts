@@ -183,6 +183,8 @@ export interface InvoiceCase {
   history: HistoryInvoice[];
   /** What the payment ledger already holds for this invoice (paid, a payout on its way, a payment waiting), in code's words; null when nothing. */
   alreadyInLedger: string | null;
+  /** Another supplier said on its own known number that this invoice's account is not its own (src/policy/callbackVerify.ts deniedByAnother). */
+  deniedBy?: { vendor: string; task: string };
   /** The open request to add this invoice's supplier, if any. */
   supplierRequest: { id: string; status: string } | null;
   /** Earlier invoices a person said this one is no copy of (same supplier and total: monthly rent, a subscription). */
@@ -693,6 +695,8 @@ function examine(c: InvoiceCase): Examined {
       phrases.push(`${win.splitDays} days`);
     }
   }
+
+  if (c.deniedBy) f.push({ code: "account_denied", level: "review", detail: `the account this invoice asks to be paid to was denied by ${c.deniedBy.vendor} in call-back ${c.deniedBy.task}: that supplier said it is not theirs. Call ${r.vendor || "this supplier"} on a number you already had before anything is paid` });
 
   // Who is paid: the invoice-fraud check against the suppliers on file (changed bank details, a lookalike name, another
   // account holder). A supplier that is simply new waits for a person's verification and the CFO's Face ID.

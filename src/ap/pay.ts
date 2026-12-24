@@ -5,6 +5,7 @@
 // with Face ID before an executor pays. Nothing here moves money or approves anything. syncPayments follows each
 // proposal: paid once the ledger's transfer is PAID.
 
+import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { apAgentsOn } from "../config/agents.js";
 import { followPayouts, liveRequestId, type FollowOptions } from "../payouts/follow.js";
@@ -516,6 +517,14 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       if (!paid) {
         // Sent, then failed at Airwallex before it was paid (a follow-up read it: src/payouts/follow.ts). The invoice
         // was waiting for good; it goes to a person, and nothing is sent again under this approval.
+        // An own-bank file an owner gave back (src/payouts/ownBank.ts givesBack): the bank has nothing of it, so the bill
+        // leaves that payment. It waits for a person's own passkey (src/lib/holdClear.ts), then for a new signature.
+        if (payout?.status === "CANCELLED" && payout.failure_type === FILE_GIVEN_BACK) {
+          const why = failedPayoutReason(db, p.request_id!, inv.proposal_id!, "");
+          changed.push(setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: [...asHeld(inv.findings).filter((f) => f.code !== FILE_GIVEN_BACK), { code: FILE_GIVEN_BACK, level: "review", detail: why.slice(0, 500) }], reason: why.slice(0, 500) }, now));
+          clearStaleNote(db, inv.id);
+          continue;
+        }
         if (payout && (payout.status === "FAILED" || payout.status === "CANCELLED")) {
           // Its replacement was not sent because the payee at Airwallex was another account (src/policy/payeeAtBank.ts): the
           // bill says so, and a second look by code does not make it ready.
@@ -571,6 +580,8 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
 
 /** Why a payout that was sent did not stay paid: Airwallex's own failure type when it gave one. */
 function failedPayoutReason(db: DB, requestId: string | null, proposalId: string, what: string, failureType: string | null = null): string {
+  const given = requestId ? db.prepare("SELECT failure_reason FROM transfers WHERE request_id = ? AND failure_type = ?").get(requestId, FILE_GIVEN_BACK) as { failure_reason: string | null } | undefined : undefined;
+  if (given) return `the file under ${proposalId} for your own bank was given back: an owner recorded that the bank has nothing of it (${given.failure_reason ?? "it could not be handed out again"}); check this bill, then it can be paid with a new signature`;
   const type = failureType ?? (requestId ? (db.prepare("SELECT failure_type FROM transfers WHERE request_id = ?").get(requestId) as { failure_type: string | null } | undefined)?.failure_type ?? null : null);
   return `the payout under ${proposalId} ${what}${type ? ` (${type})` : ""}; Purser sends nothing again for this invoice: a person checks the supplier's bank details with the supplier and decides what happens next`;
 }

@@ -5386,6 +5386,31 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/security/cfo-gone/confirm":
+    post:
+      operationId: confirmCfoGone
+      tags:
+        - Access
+      summary: "The company's last CFO was erased, so an owner's approval counts only 72 hours later: a second owner confirms it sooner. A signed-in owner after a fresh passkey assertion, never whoever erased the CFO, never someone who was not yet an owner with this passkey 72 hours before (409), never a key. Every owner is told. 404 when nothing waits."
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/export":
     get:
       operationId: exportCompany
@@ -5396,6 +5421,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
+      x-purser-step-up: "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -5419,7 +5445,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -5449,6 +5475,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
+      x-purser-step-up: "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -6955,7 +6982,7 @@ paths:
       operationId: clearOwnBankCheck
       tags:
         - Engine (payments)
-      summary: "Record what the bank said of the flagged bank statement lines of a payment from the company's own bank: it paid the bill, or it did not (a signed-in owner, with their passkey over exactly that answer, those lines and this reason: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_check; never a key, an agent or a model): { answer (paid or not_paid), reason }. Answers { own_bank }, what the payment then says. The lines stay as recorded; the payment stays filed, so no second file and no other payment of the bill becomes possible. After paid the file is never handed out again; after not_paid the same file may be, with a warning that the bank may still hold it, unless another line still shows the payment. A not_paid that was wrong is put right with paid; both stay on record, and paid is never taken back. 409 when nothing asks for a check, or another line came in since. Audited; every owner is told."
+      summary: "Record what the bank said of the flagged bank statement lines of a payment from the company's own bank: it paid the bill, or it did not (a signed-in owner, with their passkey over exactly that answer, those lines and this reason: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_check; never a key, an agent or a model): { answer (paid or not_paid), reason }. Answers { own_bank }, what the payment then says. The lines stay as recorded; the payment stays filed, so no second file and no other payment of the bill becomes possible, but for one case: a file that may never be handed out again (the key that signed it was revoked, or the supplier's account was replaced) and no statement line shows. Then not_paid says the bank has nothing of it, and the bill is given back for a new proposal and a new signature. After paid the file is never handed out again; after not_paid the same file may be, with a warning that the bank may still hold it, unless another line still shows the payment. A not_paid that was wrong is put right with paid; both stay on record, and paid is never taken back. 409 when nothing asks for a check, or another line came in since. Audited; every owner is told."
       parameters:
         - name: id
           in: path

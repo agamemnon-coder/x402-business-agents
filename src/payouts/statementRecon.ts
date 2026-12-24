@@ -105,13 +105,16 @@ interface Payout { proposal_id: string; request_id: string; terms_sha256: string
  */
 export const firstPossibleDay = (filedAt: string): string => new Date(Date.parse(filedAt) - 3_600_000).toISOString().slice(0, 10);
 
-/** The FILED bank-file payout of this ledger whose EndToEndId is exactly `e2e`, or null. */
+/**
+ * The bank-file payout of this ledger whose EndToEndId is exactly `e2e`, or null: FILED, or given back by an owner (a line
+ * that names such a file after all says the bank had it: src/policy/letGo.ts then stops the bill's next payment).
+ */
 function payoutOf(db: DB, e2e: string): Payout | null {
   // EndToEndId is the terms hash's first 35 hex characters (bankFileIds): anything else cannot be one of Purser's.
   if (!/^[0-9a-f]{35}$/.test(e2e)) return null;
   const rows = db.prepare(`SELECT b.proposal_id, b.request_id, b.terms_sha256, b.filed_at, p.terms_json FROM bank_files b
       JOIN transfers t ON t.request_id = b.request_id JOIN proposals p ON p.proposal_id = b.proposal_id
-      WHERE substr(b.terms_sha256, 1, 35) = ? AND t.status = 'FILED' AND t.method = ? AND t.approval_sha256 = b.terms_sha256 AND p.terms_sha256 = b.terms_sha256`)
+      WHERE substr(b.terms_sha256, 1, 35) = ? AND t.status IN ('FILED', 'CANCELLED') AND t.method = ? AND t.approval_sha256 = b.terms_sha256 AND p.terms_sha256 = b.terms_sha256`)
     .all(e2e, BANK_FILE_METHOD) as { proposal_id: string; request_id: string; terms_sha256: string; filed_at: string; terms_json: string }[];
   const mine = rows.filter((r) => bankFileIds(r.terms_sha256, r.request_id).endToEndId === e2e);
   // Two payouts under one EndToEndId would be a hash prefix collision: none is chosen.

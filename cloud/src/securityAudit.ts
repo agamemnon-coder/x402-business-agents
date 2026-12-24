@@ -72,6 +72,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   // 21 Dec 2026 (GDPR Art. 16): an owner's correction of a person's name or e-mail is a change to who is reached.
   "POST /v1/users/{id}/profile": "access.change",
   "POST /v1/users/{id}/deactivate": "access.change",
+  "POST /v1/security/cfo-gone/confirm": "access.change",
   "POST /v1/users/{id}/reactivate": "access.change",
   "POST /v1/users/{id}/role": "access.change",
   "GET /v1/access-review.csv": "data.export",

@@ -97,9 +97,9 @@ import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.j
 import { proofBundle } from "./proofBundle.js";
 import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, begunWithoutFile, type BankFileTerms } from "../payouts/bankFile.js";
 import { ownBankWords, type BankAnswer, type FlaggedLine } from "../lib/ownBankWords.js";
-import { outsideOf } from "../payouts/outside.js";
+import { laterAttemptRefusal, outsideOf } from "../payouts/outside.js";
 import { unmatchedLines, unmatchedWarning, type UnmatchedLine } from "../payouts/unmatchedLines.js";
-import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileReadRefusal, fileWarning, openFlags, ownAccountView, ownBankState, reopens, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
+import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileMaybeBooked, fileReadRefusal, fileWarning, givesBack, openFlags, ownAccountView, ownBankState, reopens, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
 import { paymentDossier, type PaymentDossier } from "../dossier/dossier.js";
@@ -3694,9 +3694,9 @@ export class EngineHost {
       // Asked last: a stop or a block set while the pilot's window was read holds too.
       return over ? over.replace("no payment was filed or sent", "the file is not handed out") : fileReadRefusal(db, proposalId, this.now());
     };
-    const why = await no();
+    const outside = outsideOf(this.deps.rails?.rail), why = await no() ?? await laterAttemptRefusal(outside, f.request_id);
     if (why) return { refused: why };
-    try { await outsideOf(this.deps.rails?.rail)?.made({ requestId: f.request_id, termsSha256: f.terms_sha256, at: this.now() }); } catch {
+    try { await outside?.made({ requestId: f.request_id, termsSha256: f.terms_sha256, at: this.now() }); } catch {
       return { refused: "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes" };
     }
     // Read again after the wait: a stop or a block set meanwhile holds.
@@ -3772,11 +3772,12 @@ export class EngineHost {
   }
 
   /** The flagged statement lines that keep a payment on "check", for the confirmation that clears exactly those (src/payouts/ownBank.ts). */
-  ownBankFlags(proposalId: string, answer: BankAnswer): { lines: FlaggedLine[]; reopens: boolean } {
-    return { lines: openFlags(this.deps.db, proposalId, answer), reopens: reopens(this.deps.db, proposalId) };
+  ownBankFlags(proposalId: string, answer: BankAnswer): { lines: FlaggedLine[]; reopens: boolean; gives_back?: true; maybe?: true } {
+    const lines = openFlags(this.deps.db, proposalId, answer);
+    return { lines, reopens: reopens(this.deps.db, proposalId), ...(!lines.length && answer === "not_paid" && givesBack(this.deps.db, proposalId) ? { gives_back: true as const, ...(fileMaybeBooked(this.deps.db, proposalId) ? { maybe: true as const } : {}) } : {}) };
   }
 
-  /** An owner records what the bank said of those lines: it paid, or it did not. Who may ask is the route's: a signed-in owner's passkey over exactly that answer and them. It frees no second payment. */
+  /** An owner records what the bank said of those lines: it paid, or it did not. Who may ask is the route's: a signed-in owner's passkey over exactly that answer and them. It frees no second payment, but for a file that may never go out again (givesBack). */
   clearOwnBankCheck(a: { proposal_id: string; flags: string[]; answer: BankAnswer; reason: string; by: string }): Promise<{ ok: true; state: OwnBankState } | { ok: false; reason: string }> {
     return this.act(async () => clearOwnBankCheck(this.deps.db, a, this.now()));
   }

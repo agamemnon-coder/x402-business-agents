@@ -60,7 +60,7 @@ describe("retention on the Worker's own stores", () => {
     expect((await c.req("POST", `/v1/users/${u}/erase`, { key: t.session })).status).toBe(200);
     expect(JSON.stringify((await c.req("GET", "/v1/export", { key: t.key })).json)).not.toMatch(/Accountant Person|acc@example\.test/);
     expect(await c.env.blobs.list(`t/${t.id}/`)).toEqual(docsBefore);
-    expect(await rows(t.id)).toBe(before + 1); // the erasure's own record
+    expect(await rows(t.id)).toBe(before + 2); // the erasure's own record, and the export's: every owner is told
   });
 
   it("a closed company is purged only after its 30-day grace period, documents and mail included, and no other company", async () => {

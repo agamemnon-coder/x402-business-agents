@@ -39,6 +39,7 @@ import { classifyDocument, ruleSignals, type DocKind } from "./classify.js";
 import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./coderAgent.js";
 import { CLEARED_FINDING } from "../lib/holdClear.js";
 import { PAYEE_AT_BANK } from "../policy/payeeAtBank.js";
+import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import { asHeld, contentSha256, dropClearance, forgetChangedPairs, holdAsked, realIbanOf, recordClearance, settleClearance, standingClearance, withClearance } from "./holdClearance.js";
 import { needsNote, writeReviewNote } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
@@ -684,8 +685,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       const sent = before.find((x) => x.code === "sender_unverified");
       if (sent) findings.push(sent);
       // Nor what Airwallex had for the payee when a payment of it was stopped (src/policy/payeeAtBank.ts): a person looks.
-      const moved = before.find((x) => x.code === PAYEE_AT_BANK);
-      if (moved) findings.push(moved);
+      // Nor that an owner gave its own-bank file back (src/ap/pay.ts): a second look by code never makes that payable again.
+      findings.push(...before.filter((x) => x.code === PAYEE_AT_BANK || x.code === FILE_GIVEN_BACK));
       // 21 Dec 2026: nor does who read it: a reading the parser made in place of Claude (src/ap/read.ts AiHold) stays a
       // hold on every check, so a second look never makes it payable on the parser's reading alone.
       for (const held of before.filter((x) => x.code === AI_HOLD_CODE.unavailable || x.code === AI_HOLD_CODE.refused)) findings.push(held);

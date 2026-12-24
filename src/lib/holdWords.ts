@@ -55,6 +55,17 @@ export function clearCheckWords(proposal: string, answer: BankAnswer, lines: rea
     };
 }
 
+/** The bank has nothing of a file that may never be handed out again: the bill is given back. */
+export function giveBackWords(proposal: string, maybe = false): HoldWords {
+  // An unnamed line of this amount on the statement (src/payouts/unmatchedLines.ts): said before the passkey, never decided on.
+  const en = maybe ? "Your bank's statement shows a payment of this amount without Purser's reference: it may be this one. " : "";
+  const nl = maybe ? "Je bankafschrift toont een betaling van dit bedrag zonder kenmerk van Purser: dat kan deze zijn. " : "";
+  return {
+    en: `${en}You record that your bank has nothing of the file for ${proposal}, after you asked them. That file is never handed out again, and the bill can be paid with a new signature. If someone still uploads the old file, or your bank has it after all, the bill is paid twice. Every owner is told. Confirm with your passkey (Face ID); then it is recorded.`,
+    nl: `${nl}Je legt vast dat je bank niets heeft van het bestand voor ${proposal}, nadat je het ze vroeg. Dat bestand wordt nooit meer gegeven, en de factuur kan met een nieuwe handtekening betaald worden. Uploadt iemand het oude bestand nog, of heeft je bank het toch, dan wordt de factuur dubbel betaald. Elke eigenaar krijgt bericht. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
+  };
+}
+
 /** "I checked it, carry on": ending the hold on one invoice, for the reasons shown under these words. */
 export function clearHoldWords(id: string, reasons: number): HoldWords {
   return {

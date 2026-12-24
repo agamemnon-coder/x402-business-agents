@@ -7,6 +7,7 @@
 // implementation for this ledger, for the Checker agent's tools and for a Worker. Every database lookup is here: this
 // module builds the case from the ledger (invoiceCase) and hands it over.
 
+import { deniedByAnother } from "../policy/callbackVerify.js";
 import type { Precedent } from "../learning/precedent.js";
 import { invoicePrecedents } from "../learning/records.js";
 import { ibanSha } from "../agents/invoice.js";
@@ -136,6 +137,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const blocked = blockedPayees(db);
   const floors = [...new Set([fundingCurrency(db), r.currency].filter(payableCurrency))];
   const pending = r.vendor ? db.prepare("SELECT add_id, status FROM payee_adds WHERE vendor = ? AND status <> 'APPLIED' ORDER BY created_at DESC").get(r.vendor) as { add_id: string; status: string } | undefined : undefined;
+  const denied = accountSha256 ? deniedByAnother(db, r.vendor, accountSha256) : null;
   const collects = ctx.docSha ? collectsOf(db, ctx.docSha) : null;
 
   return {
@@ -159,6 +161,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     history,
     // Already paid or on its way through the payment ledger, under the supplier's number for it (src/ap/ledgerKey.ts).
     alreadyInLedger: r.invoice_no ? handledInLedger(db, r.invoice_no, r.vendor, ctx.now, accountSha256) : null,
+    ...(denied ? { deniedBy: { vendor: denied.vendor, task: denied.task_id } } : {}),
     supplierRequest: pending ? { id: pending.add_id, status: pending.status } : null,
     // A pair a person answered is answered from both sides (22 Dec 2026: an earlier invoice meets its later copy too).
     clearedTwins: ctx.selfId ? (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ? UNION SELECT invoice_id FROM ap_duplicate_clearances WHERE twin_id = ?").all(ctx.selfId, ctx.selfId) as { twin_id: string }[]).map((x) => x.twin_id) : [],

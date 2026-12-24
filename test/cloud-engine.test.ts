@@ -550,7 +550,7 @@ describe("erasing a person and purging a closed company reach the company's engi
       const start = await e.req("POST", "/v1/engine/passkey/start", { key: t.session });
       expect((await e.req("POST", "/v1/engine/passkey/finish", { key: t.session, body: { code: start.json.code, credential: own.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
       // A staged export holds the person's data as it was: the erase ends it, and its parts leave the store.
-      expect((await e.req("POST", "/v1/export/staged", { key: other })).status).toBe(201);
+      expect((await e.req("POST", "/v1/export/staged", { key: t.key })).status).toBe(201);
       const parts = async () => (await e.env.blobs.list(`exports/${t.id}/`)).length;
       expect(await parts()).toBeGreaterThan(0);
 

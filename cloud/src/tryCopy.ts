@@ -402,6 +402,7 @@ export const WHY = {
     bank_details_invalid: { head: "Refused: the bank details are not valid.", rule: "Bank details that fail their checks are never paid to." },
     no_bank_details: { head: "Held: no account to pay to.", rule: "Without an IBAN or account number, a person checks how this supplier is paid." },
     payee_blocked: { head: "Refused: this supplier is blocked.", rule: "A supplier the CFO's policy blocks is never paid." },
+    account_denied: { head: "Held: another supplier said this account is not theirs.", rule: "An account one supplier denied on the phone is not paid under another name before a person has called." },
     account_currency: { head: "Held: the currency is not the account's.", rule: "A supplier's account on file receives one currency; a person checks which to pay." },
     currency_not_paid: { head: "Held: Purser does not pay this currency.", rule: "Purser pays two-decimal currencies that SWIFT carries; a person pays this one by hand." },
     unusual_amount: { head: "Flagged: an unusual amount.", rule: `More than ${UNUSUAL_FACTOR} times the median of this supplier's earlier invoices is flagged.` },

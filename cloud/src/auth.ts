@@ -2,6 +2,7 @@
 // revocable, expiring); people sign in with a passkey and get a short session token. The platform admin token (a Worker
 // secret) only creates tenants. Every check fails closed.
 
+import { ownersWait } from "./cfoGone.js";
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
 import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
@@ -151,6 +152,8 @@ export interface Caller {
    * that has no CFO who can sign in: the owner approves, and the console says so). Absent: they may not.
    */
   approves?: "cfo" | "owner_without_cfo";
+  /** An owner whose company lost its last CFO to an erasure: from when their approval counts (./cfoGone.ts). */
+  approvesFrom?: string;
   /** A key's expiry (ISO), for its renewal notice (./keyExpiry.ts; ASVS V2.3.3). */
   expiresAt?: string | null;
   /** A passkey session's id (./sessions.ts; ASVS V3.3.4), when it has one. */
@@ -348,7 +351,9 @@ export async function liveKey(sql: Sql, keyId: string, secret: string | null, no
  * not approve, except in a company with no CFO who can sign in (a non-erased cfo with a passkey), so a company of one
  * owner keeps working; the console shows that note.
  */
-export function scopesOf(role: Role, o: { companyHasCfo: boolean }): Set<Scope> {
+/** `waits`: the last CFO was erased and the wait runs (./cfoGone.ts): nobody approves, an owner nor a CFO made since. */
+export function scopesOf(role: Role, o: { companyHasCfo: boolean; waits?: boolean }): Set<Scope> {
+  if (o.waits && (role === "owner" || role === "cfo")) return new Set<Scope>(role === "owner" ? ["read", "admin"] : ["read"]);
   if (role === "owner") return new Set<Scope>(o.companyHasCfo ? ["read", "admin"] : ["read", "admin", "approve"]);
   if (role === "cfo") return new Set<Scope>(["read", "approve"]);
   if (role === "clerk") return new Set<Scope>(["read", "ap"]);
@@ -358,8 +363,8 @@ export function scopesOf(role: Role, o: { companyHasCfo: boolean }): Set<Scope> 
 /** Why a person whose role holds these scopes may approve, or null (Caller.approves). */
 const approvesAs = (role: Role, scopes: Set<Scope>): NonNullable<Caller["approves"]> | null => !scopes.has("approve") ? null : role === "cfo" ? "cfo" : "owner_without_cfo";
 /** What a role may do with a passkey session: for a page of someone signed in with an account (GET /v1/me raises_to). */
-export function raisesTo(role: Role, companyHasCfoNow: boolean): { scopes: Scope[]; approves: ReturnType<typeof approvesAs> } {
-  const scopes = scopesOf(role, { companyHasCfo: companyHasCfoNow });
+export function raisesTo(role: Role, companyHasCfoNow: boolean, waits = false): { scopes: Scope[]; approves: ReturnType<typeof approvesAs> } {
+  const scopes = scopesOf(role, { companyHasCfo: companyHasCfoNow, waits });
   return { scopes: [...scopes], approves: approvesAs(role, scopes) };
 }
 
@@ -444,9 +449,12 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date, o
   }
   if (p.m !== undefined) throw new AuthError(401, "bad session");
   const hasCfo = p.r === "owner" ? await companyHasCfo(sql, p.t) : false;
-  const scopes = scopesOf(p.r, { companyHasCfo: hasCfo });
+  // The last CFO was erased: approving waits, or a second owner confirms (./cfoGone.ts). A CFO now was made one since (the
+  // wait starts only when nobody else counted as one), so the owner who erased the last one could have made them: they wait too.
+  const waits = (p.r === "cfo" || (p.r === "owner" && !hasCfo)) && !TRY_TENANT_ID.test(p.t) ? await ownersWait(sql, p.t, now) : null;
+  const scopes = scopesOf(p.r, { companyHasCfo: hasCfo, waits: !!waits });
   const approves = approvesAs(p.r, scopes);
-  return { tenantId: p.t, kind: "session", principal: p.u, scopes, role: p.r, user: p.u, sessionId: sid, sessionEndsAt, ...(approves ? { approves } : {}) };
+  return { tenantId: p.t, kind: "session", principal: p.u, scopes, role: p.r, user: p.u, sessionId: sid, sessionEndsAt, ...(approves ? { approves } : {}), ...(waits ? { approvesFrom: waits.until } : {}) };
 }
 
 /** A read-only session for a person who signed in with a linked identity (cloud/src/oidc.ts finishSignIn). */
@@ -588,6 +596,7 @@ export function need(c: Caller, scope: Scope): void {
   if (c.via && c.role && !hasScope(c.scopes, scope) && hasScope(scopesOf(c.role, { companyHasCfo: false }), scope)) throw new PasskeyRequired(scope === "approve" ? "approve payments" : "do this");
   if (scope === "approve" && !hasScope(c.scopes, scope)) {
     throw new AuthError(403, c.kind === "key" ? "a key never approves: approving is a signed-in CFO's passkey over the exact terms"
+      : c.approvesFrom ? `the company's last CFO was erased: ${c.role === "cfo" ? "a new CFO's" : "an owner's"} approval counts from ${c.approvesFrom}, or once a second owner confirms it (docs/security/approver-continuity.md)`
       : c.role === "owner" ? "this company has a CFO: the CFO approves payments, not an owner (separation of duties; docs/security/roles.md)"
         : "only the CFO approves payments (or an owner, in a company with no CFO)");
   }

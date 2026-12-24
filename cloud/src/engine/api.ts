@@ -307,7 +307,7 @@ export interface EngineApi {
   /** v1.7.0: the SEPA credit transfer file (pain.001.001.09) an approved bank_file_payment was executed as; null when none was filed. It makes no file; `by` who takes it goes on an audit row, and it is refused while the emergency stop is on, for a blocked payee and once a statement line shows it. */
   bankFile(proposalId: string, by: ImportBy): Promise<BankFileView | { refused: string } | null>;
   /** The flagged bank statement lines that keep a payment on "check" (src/payouts/ownBank.ts openFlags). */
-  ownBankFlags(proposalId: string, answer: BankAnswer): Promise<{ lines: FlaggedLine[]; reopens: boolean }>;
+  ownBankFlags(proposalId: string, answer: BankAnswer): Promise<{ lines: FlaggedLine[]; reopens: boolean; gives_back?: true; maybe?: true }>;
   /** What the bank said of exactly those lines (it paid, or it did not); the route takes an owner's passkey over it. No second payment comes free. */
   clearOwnBankCheck(a: { proposal_id: string; flags: string[]; answer: BankAnswer; reason: string; by: string }): Promise<{ ok: true; state: OwnBankState } | { ok: false; reason: string }>;
   /** The company's own account that bank files are paid from (src/payouts/ownBank.ts): the last four digits only. */

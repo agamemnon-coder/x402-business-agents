@@ -15,7 +15,7 @@ import type { Asker } from "../src/ap/read.js";
 import { checkThenProposePayeeAdd, executePayeeAdd, recordPayeeAddVerification, requestPayeeAdd, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { MANUFACTURER } from "../src/agents/euroBill.js";
 import { openDb, type DB } from "../src/db/open.js";
-import { addSupplierContact, openCallbackTask, recordCallbackOutcome, statementToSign, textOfSource, type CallbackOutcome } from "../src/policy/callbackVerify.js";
+import { addSupplierContact, deniedByAnother, openCallbackTask, recordCallbackOutcome, statementToSign, textOfSource, type CallbackOutcome } from "../src/policy/callbackVerify.js";
 import { DE } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -94,6 +94,62 @@ describe("a supplier's denial of a new supplier's account", () => {
     deny(addId, invoiceId);
     await expect(checkThenProposePayeeAdd(db, standInBank(), addId, "treasury", now)).rejects.toThrow(`${VENDOR} answered DENIED_BY_SUPPLIER on its known contact (CB-0001) for the account …6199: the change is not the supplier's; nothing is proposed or changed`);
     expect(db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE kind = 'payee_add'").get()).toEqual({ n: 0 });
+  });
+
+  /** The same account under a new name: its invoice, and the request to add that supplier, verified by a person. */
+  async function secondName(vendor = "Speicher Sued GmbH") {
+    const out = await ingestDocument(db, deps, { bytes: await pdfOf(DE.replaceAll(VENDOR, vendor).replace(/2026-(\d+)/, "2026-9$1")), filename: "second.pdf", source: "upload" });
+    if (out.kind !== "invoice") throw new Error(out.kind);
+    expect(out.invoice.reading).toMatchObject({ vendor, iban: IBAN });
+    return out.invoice;
+  }
+  const verify = (id: string, vendor: string) => recordPayeeAddVerification(db, id, { by: "the CFO", how: `called ${vendor} on +49 40 9988 1100 from our 2025 framework contract; they confirmed the IBAN`, actor: "human", address: ADDRESS }, now);
+
+  it("follows the account to another supplier's name: the invoice is held, and neither proposal nor execution puts it on file", async () => {
+    const { addId, invoiceId } = await requested();
+    deny(addId, invoiceId);
+    const inv = await secondName();
+    expect(inv.status).toBe("needs_review");
+    expect(inv.findings).toContainEqual(expect.objectContaining({ code: "account_denied", level: "review", detail: expect.stringContaining(`denied by ${VENDOR} in call-back CB-0001`) as string }));
+    const id = requestPayeeAdd(db, { vendor: "Speicher Sued GmbH", iban: IBAN, bic: "SOGEDEFFXXX", source: null }, "treasury", now).add_id;
+    verify(id, "Speicher Sued");
+    await expect(checkThenProposePayeeAdd(db, standInBank(), id, "treasury", now)).rejects.toThrow(`this account was denied by ${VENDOR} in call-back CB-0001`);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE kind = 'payee_add'").get()).toEqual({ n: 0 });
+  });
+
+  it("recorded after the CFO signed the other name: nothing is added at Airwallex", async () => {
+    const { addId, invoiceId } = await requested();
+    const id = requestPayeeAdd(db, { vendor: "Speicher Sued GmbH", iban: IBAN, bic: "SOGEDEFFXXX", source: null }, "treasury", now).add_id;
+    verify(id, "Speicher Sued");
+    const p = await checkThenProposePayeeAdd(db, standInBank(), id, "treasury", now);
+    approve(p.proposal_id);
+    deny(addId, invoiceId);
+    await expect(executePayeeAdd(db, awx, p.proposal_id, { now: () => now }, now)).rejects.toThrow(`this account was denied by ${VENDOR} in call-back CB-0001`);
+    expect(db.prepare("SELECT 1 FROM beneficiaries WHERE name = 'Speicher Sued GmbH'").get()).toBeUndefined();
+  });
+
+  it("a ledger that never had a call-back files the invoice; one whose call-backs cannot be read adds no payee", async () => {
+    const none = () => expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'callback_tasks'").get()).toBeUndefined();
+    none();
+    expect(deniedByAnother(db, "Speicher Sued GmbH", ibanSha(IBAN))).toBeNull();
+    none();
+    const { addId, invoiceId } = await requested();
+    deny(addId, invoiceId);
+    const id = requestPayeeAdd(db, { vendor: "Speicher Sued GmbH", iban: IBAN, bic: "SOGEDEFFXXX", source: null }, "treasury", now).add_id;
+    verify(id, "Speicher Sued");
+    db.exec("ALTER TABLE callback_tasks RENAME COLUMN recorded_at TO unreadable");
+    expect(() => deniedByAnother(db, "Speicher Sued GmbH", ibanSha(IBAN))).toThrow(/no such column/);
+    await expect(checkThenProposePayeeAdd(db, standInBank(), id, "treasury", now)).rejects.toThrow();
+    expect(db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE kind = 'payee_add'").get()).toEqual({ n: 0 });
+  });
+
+  it("\"the details differ\" stays with its own supplier: another name is not held by it", async () => {
+    const { addId, invoiceId } = await requested();
+    deny(addId, invoiceId, "DETAILS_DIFFER");
+    expect((await secondName()).findings.map((f) => f.code)).not.toContain("account_denied");
+    const id = requestPayeeAdd(db, { vendor: "Speicher Sued GmbH", iban: IBAN, bic: "SOGEDEFFXXX", source: null }, "treasury", now).add_id;
+    verify(id, "Speicher Sued");
+    expect((await checkThenProposePayeeAdd(db, standInBank(), id, "treasury", now)).kind).toBe("payee_add");
   });
 
   it("refuses the execution when recorded after the CFO signed: nothing is added at Airwallex, the supplier is not on file", async () => {

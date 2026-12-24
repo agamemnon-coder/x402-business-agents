@@ -2,6 +2,7 @@
 // the OpenAPI document (/v1/openapi.json), so the two cannot disagree. Every tenant route works through the caller's
 // TenantDb; a route never names a tenant itself.
 
+import { CFO_GONE, CFO_GONE_CONFIRMED, CfoGoneRefused, confirmCfoGone, ownersWait, tellErasedCfo } from "./cfoGone.js";
 import { edgeKey } from "./netKey.js";
 import { cardActionThroughFreeze, freezeState, frozenAnswer, passesFreeze, setFreeze } from "./platformFreeze.js";
 import { oncePerDb } from "./oncePerDb.js";
@@ -684,6 +685,10 @@ async function revokeApprovalKeys(c: Ctx, id: string, reason: string): Promise<{
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
   await toldOwners(c, kind, detail);
 }
+
+/** Every owner hears that the company's export was made, by whom, with a session or a key, and how many documents it lists (24 Dec 2026). */
+const tellExport = (c: Ctx, documents: string, exportId?: string): Promise<void> =>
+  tellOwners(c, "company.exported", { with: c.caller!.kind === "key" ? "an API key" : "a signed-in session", documents, ...(exportId ? { export: exportId } : {}) });
 
 /** Tells every owner, as tellOwners; true only when the security event every owner reads was written, for a route that must fail closed untold. */
 async function toldOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<boolean> {
@@ -1621,10 +1626,12 @@ export const ROUTES: Route[] = [
       // person's passkey raises it: has_passkey says whether they made one yet).
       ...(c.caller!.kind === "session" ? { signed_in_with: c.caller!.via ?? "passkey" } : {}),
       // raises_to: what this person's role may do once their passkey confirms it is them, so a page can offer it.
-      ...(c.caller!.via && c.caller!.role ? { raises_to: raisesTo(c.caller!.role, await companyHasCfo(c.env.sql, c.caller!.tenantId)) } : {}),
+      ...(c.caller!.via && c.caller!.role ? { raises_to: raisesTo(c.caller!.role, await companyHasCfo(c.env.sql, c.caller!.tenantId), !!(await ownersWait(c.env.sql, c.caller!.tenantId, c.now))) } : {}),
       ...(c.caller!.via && c.caller!.user ? { has_passkey: (await db(c).count("credentials", { user_id: c.caller!.user })) > 0 } : {}),
       // Why this person may approve (docs/security/roles.md): "cfo", or "owner_without_cfo" (the console's note); null: they may not.
       approves: c.caller!.approves ?? null,
+      // The last CFO was erased: from when an owner's or a new CFO's approval counts, unless a second owner confirms (./cfoGone.ts).
+      ...(c.caller!.approvesFrom ? { approves_from: c.caller!.approvesFrom } : {}),
       user: c.caller!.user ? { id: c.caller!.user, display_name: person?.display_name ?? null, role: person?.role ?? null, language: isDemoTenant(c.caller!.tenantId) ? null : person?.language ?? null } : null,
       // The demo's shared guest has no language of its own: the page keeps the choice in the browser (POST /v1/me/language).
       language: !isDemoTenant(c.caller!.tenantId) && (person?.language === "en" || person?.language === "nl") ? person.language : companyLanguage,
@@ -2190,7 +2197,14 @@ export const ROUTES: Route[] = [
     const id = c.params[0]!;
     // A repeat erase finishes what an earlier one could not (the engine's part); the cloud's part is done only once.
     const already = (await db(c).one<{ erased_at: string | null }>("users", { id }))?.erased_at;
-    const out = already ? null : await eraseUser(c.env.sql, c.caller!.tenantId, id, c.caller!.principal, c.now);
+    const before = already ? null : await db(c).one<{ role: Role; email: string | null }>("users", { id });
+    const out = already ? null : await eraseUser(c.env.sql, c.caller!.tenantId, id, c.caller!.principal, c.now, c.caller!.user);
+    // A CFO is told at the address the erasure just blanked, and every owner that their approval waits (./cfoGone.ts).
+    if (out && before?.role === "cfo") {
+      await tellErasedCfo(before.email, c.env.alerts, { tenantId: c.caller!.tenantId, person: id, now: c.now });
+      const w = await ownersWait(c.env.sql, c.caller!.tenantId, c.now);
+      if (w && w.at === c.now.toISOString()) await tellPersonChange(c, CFO_GONE, { person: id, owners_approve_from: w.until });
+    }
     // The company's engine knows the passkey a person enrolled by their id (cloud/src/engine/routes.ts): it goes too.
     let engineFailed = false;
     // Its sign-in passkeys and API keys went with the erasure: every owner is told (./ownerNotice.ts).
@@ -2210,13 +2224,21 @@ export const ROUTES: Route[] = [
     if (engineFailed) return err(502, `${id} is erased, but the engine could not revoke the person's approval passkey yet: erase again to finish`);
     return out ? json(200, out) : err(409, `${id} was already erased`);
   } },
+  { method: "POST", path: "/v1/security/cfo-gone/confirm", summary: "The company's last CFO was erased, so an owner's approval counts only 72 hours later: a second owner confirms it sooner. A signed-in owner after a fresh passkey assertion, never whoever erased the CFO, never someone who was not yet an owner with this passkey 72 hours before (409), never a key. Every owner is told. 404 when nothing waits.", need: "admin", run: async (c) => {
+    const out = await confirmCfoGone(c.env.sql, c.caller!, c.now);
+    await tellPersonChange(c, CFO_GONE_CONFIRMED, { confirmed_by: c.caller!.user });
+    return json(200, out);
+  } },
   { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read.", need: "admin", run: async (c) => {
     need(c.caller!, "read");
-    return json(200, await exportTenant(c.env.sql, c.caller!.tenantId));
+    const all = await exportTenant(c.env.sql, c.caller!.tenantId);
+    await tellExport(c, String((all.documents_to_fetch as unknown[]).length));
+    return json(200, all);
   } },
   { method: "POST", path: "/v1/export/staged", summary: "Build the company's export into the store in parts (one at a time, kept a day); returns a 15-minute, single-use signed link to its manifest, which needs no key: manifest_link (a bare URL and the x-purser-export-link header to send, for a program) or manifest_url (the same signature in the query, for a browser). Needs admin and read.", need: "admin", run: async (c) => {
     need(c.caller!, "read");
     const x = await stageExport(c.env.sql, c.env.blobs, c.caller!.tenantId, c.caller!.principal, c.now, { ...(c.env.exportPartRows ? { partRows: c.env.exportPartRows } : {}), ...(c.env.exportMaxBytes !== undefined ? { maxBytes: c.env.exportMaxBytes } : {}) });
+    await tellExport(c, String(await db(c).count("documents")), x.id);
     const l = await signedLink(c.env.origin, c.env.sessionSecret, c.caller!.tenantId, x.id, "manifest", c.now);
     return json(201, { id: x.id, status: "ready", parts: x.parts.length, bytes: x.bytes, expires_at: x.expires_at, sig_scheme: x.sig_scheme, manifest_url: l.url, manifest_link: l.link, link_expires_at: l.expires_at });
   } },
@@ -2575,7 +2597,10 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       const supplierKey = caller.purpose?.startsWith(A2A_SUPPLIER_PREFIX) === true;
       if (supplierKey && !A2A_SUPPLIER_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "a supplier's agent key speaks A2A at POST /v1/a2a only: it files its own invoices and reads how they stand; it never reads the books, proposes, approves or pays");
       if (!supplierKey && A2A_SUPPLIER_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "POST /v1/a2a takes a supplier's agent key only (made in Purser Cloud by an owner); the public A2A skills are at POST /v1/agents/a2a");
-      if (!mayAsStarter(caller, `${req.method} ${hit.r.path}`)) need(caller, hit.r.need);
+      // An owner or a new CFO whose approval waits (./cfoGone.ts) may already make the approval key they will sign with: it cools off as
+      // any key does, and every approval stays refused until the wait ends.
+      const makesKey = !!caller.approvesFrom && (hit.r.path === "/v1/engine/passkey/start" || hit.r.path === "/v1/engine/passkey/finish");
+      if (!makesKey && !mayAsStarter(caller, `${req.method} ${hit.r.path}`)) need(caller, hit.r.need);
       // A sandbox company (./pilot.ts) never binds a live account or key, nor takes a runner's own payments: refused here.
       await refuseLiveForSandbox(env.sql, caller.tenantId, `${req.method} ${hit.r.path}`);
       // The starter key makes the first owner's passkey and nothing else (red team round 5): who it is, the company's
@@ -2661,6 +2686,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof KybRefused) return json(e.code === "kyb_sanctions_hit" || e.code === "kyb_country" ? 403 : 409, { error: e.message, code: e.code });
     if (e instanceof StarterLinkRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof PilotRefused) { const r = json(e.status, { error: e.message, code: e.code }); if (e.status === 429) r.headers.set("retry-after", "3600"); return r; }
+    if (e instanceof CfoGoneRefused) return err(e.status, e.message);
     if (e instanceof PrivacyRefused) return err(409, e.message);
     if (e instanceof PersonRefused) return e.code ? json(e.status, { error: e.message, code: e.code }) : err(e.status, e.message);
     if (e instanceof ExportRefused) return err(e.status, e.message);
