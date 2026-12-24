@@ -12,8 +12,10 @@
 //     decision, and the guard's steps from the audit log;
 //   - the rail: each transfer's id, request id and status;
 //   - the audit rows of this payment with their hashes, the chain's head, and the latest signed checkpoint;
-//   - how to check it offline (src/dossier/verify.ts, npm run dossier -- --verify).
-// Read only: it runs SELECTs and verifies; it writes nothing. Account numbers appear only as the ledger keeps them in the
+//   - how to check it offline (src/dossier/verify.ts, npm run dossier -- --verify);
+//   - the company's signature over all of the above with its audit checkpoint key, or the plain words that it has none
+//     (src/dossier/signature.ts).
+// Read only: it runs SELECTs, verifies and signs its own text; it changes no payment and no row of the ledger. Account numbers appear only as the ledger keeps them in the
 // terms (last four, BIC); audit payloads are stored masked already. Test money only.
 
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
@@ -28,6 +30,7 @@ import { approvalHashOf, coseP256 } from "../metal/ownersExecute.js";
 import { approvalSignatureRefusal } from "../policy/signedApproval.js";
 import { policyAt, policySha } from "../policy/versions.js";
 import { RECEIPT_FORMAT } from "../try/receipt.js";
+import { dossierSigner, signDossier, type CompanySignature } from "./signature.js";
 
 export const DOSSIER_FORMAT = "purser.payment-dossier/v1";
 export const DOSSIER_NOTE = "A payment's authorisation dossier, read from Purser's ledger: test money only (the Airwallex sandbox or a simulated bank); nothing in it moved real money.";
@@ -80,6 +83,8 @@ export interface PaymentDossier {
     checkpoint: (Checkpoint & { signature_valid: boolean; covers_rows: boolean; matches_ledger: boolean }) | null;
   };
   verify: string[];
+  /** The company's signature over the whole dossier; absent in a dossier made before 24 December 2026. */
+  company_signature?: CompanySignature;
 }
 
 /** The keys of the CFO policy a payment's dossier shows: the limits and the approval rules, and this payee's own. */
@@ -88,6 +93,17 @@ const MAX_ROWS = 400;
 
 const parse = <T>(s: string | null | undefined, fallback: T): T => { try { return s ? JSON.parse(s) as T : fallback; } catch { return fallback; } };
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+
+/** The payment as the exact terms state it: what the payment block shows, and what the offline check holds it to. */
+export function paymentOfTerms(kind: string, terms: Record<string, unknown>): Pick<PaymentDossier["payment"], "payee" | "account" | "amount" | "currency" | "reference" | "invoice_no"> {
+  return {
+    payee: str(terms.beneficiary_name) ?? str(terms.vendor) ?? "",
+    account: kind === "supplier_payment"
+      ? [str(terms.account), str(terms.clearing)].filter((x): x is string => !!x).join(" · ")
+      : str(terms.iban_last4) ? `•••• ${str(terms.iban_last4)}${str(terms.bic) ? ` · BIC ${str(terms.bic)}` : ""}` : "",
+    amount: str(terms.amount) ?? "", currency: str(terms.currency) ?? "", reference: str(terms.reference), invoice_no: str(terms.invoice_no),
+  };
+}
 
 /** The proposal an id names: a proposal (P-…), an inbox invoice (AP-…), or a transfer's id or request id. */
 function proposalIdOf(db: DB, id: string): string | null {
@@ -151,10 +167,18 @@ export function checkpointOf(db: DB, maxSeq: number): PaymentDossier["audit"]["c
 const STEP = /^(proposal|payment|payout|transfer|execution|guard|fx|airwallex|approval|hold|cooldown|confirmation)\./;
 
 /**
- * The dossier of the payment `id` names (a proposal, its invoice, or its transfer), or null when the ledger holds no
- * such payment. Reads only.
+ * The dossier of the payment `id` names (a proposal, its invoice, or its transfer), signed as a whole with the company's
+ * audit checkpoint key, or saying plainly that it is not signed; null when the ledger holds no such payment.
  */
 export function paymentDossier(db: DB, id: string, now = new Date()): PaymentDossier | null {
+  if (!proposalIdOf(db, id)) return null;
+  const by = dossierSigner(db); // first: it also writes this process's own checkpoint when one is due
+  const d = readDossier(db, id, now);
+  return d && signDossier(d, by);
+}
+
+/** The same dossier without a signature, for a record that signs its own text (src/evidence/disputePack.ts). Reads only. */
+export function readDossier(db: DB, id: string, now = new Date()): PaymentDossier | null {
   const pid = proposalIdOf(db, id);
   if (!pid) return null;
   const p = db.prepare("SELECT proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at, policy_version FROM proposals WHERE proposal_id = ?").get(pid) as
@@ -165,10 +189,8 @@ export function paymentDossier(db: DB, id: string, now = new Date()): PaymentDos
   try { recomputed = sha256Hex(JSON.stringify(sortKeys(terms))); } catch { recomputed = null; }
   let signed = p.terms_sha256;
   try { signed = approvalHashOf(p); } catch { /* terms whose on-chain digest does not follow: the hash itself is shown */ }
-  const payee = str(terms.beneficiary_name) ?? str(terms.vendor) ?? "";
-  const account = p.kind === "supplier_payment"
-    ? [str(terms.account), str(terms.clearing)].filter((x): x is string => !!x).join(" · ")
-    : str(terms.iban_last4) ? `•••• ${str(terms.iban_last4)}${str(terms.bic) ? ` · BIC ${str(terms.bic)}` : ""}` : "";
+  const shown = paymentOfTerms(p.kind, terms);
+  const payee = shown.payee;
 
   // Who approved, with each passkey's signed assertion.
   const keys = new Map((db.prepare("SELECT credential_id, public_key, rp_id, origin, label FROM passkeys").all() as { credential_id: string; public_key: string; rp_id: string; origin: string; label: string }[]).map((k) => [k.credential_id, k]));
@@ -220,7 +242,7 @@ export function paymentDossier(db: DB, id: string, now = new Date()): PaymentDos
     format: DOSSIER_FORMAT, note: DOSSIER_NOTE, made_at: now.toISOString(),
     payment: {
       proposal_id: p.proposal_id, kind: p.kind, status: p.status, created_at: p.created_at, created_by: p.created_by, expires_at: p.expires_at,
-      payee, account, amount: str(terms.amount) ?? "", currency: str(terms.currency) ?? "", reference: str(terms.reference), invoice_no: str(terms.invoice_no),
+      ...shown,
     },
     terms: {
       terms, sha256: p.terms_sha256, recomputed_sha256: recomputed, match: recomputed === p.terms_sha256, signed_sha256: signed,
@@ -233,9 +255,10 @@ export function paymentDossier(db: DB, id: string, now = new Date()): PaymentDos
     rail: { transfers },
     audit: { rows, chain: verifyAuditChain(db), checkpoint: checkpointOf(db, maxSeq) },
     verify: [
-      "npm run dossier -- --verify <this file> [--trust <checkpoint public key>]: checks it offline with Node's own crypto, no network: the terms hash to terms.sha256; each passkey signature verifies over SHA-256(\"purser/approve/v1\" || that hash) with its public key; each audit row hashes to its row_hash from its prev_hash; the checkpoint's signature verifies.",
-      "Pin the checkpoint key: audit.checkpoint.public_key must be the company's published audit checkpoint key (--trust); without a pinned key a checkpoint shows only that someone signed it.",
-      "That these rows are in the company's whole, unbroken audit chain: npm run verify-audit on the company's ledger or audit export, with the same key trusted; its row at audit.checkpoint.entries must hash to audit.checkpoint.head.",
+      "npm run dossier -- --verify <this file> --trust <the company's audit checkpoint key>: checks it offline with Node's own crypto, no network: the terms hash to terms.sha256; the payment block is what those terms say; each passkey signature verifies over SHA-256(\"purser/approve/v1\" || that hash) with its public key; each audit row hashes to its row_hash from its prev_hash; the checkpoint's signature verifies; and the company's key signed this whole dossier (company_signature).",
+      "Get the key from the company itself (Purser Cloud: GET /v1/audit/checkpoint-keys), never from this file: anyone can make a dossier and sign it with a key of their own. Only with the company's key given can the answer be VALID.",
+      "A dossier the company did not sign can be consistent, never VALID: its rows are only this payment's, so a genuine checkpoint beside them does not show that they are in the company's log.",
+      "The company's whole, unbroken audit chain: npm run verify-audit on its ledger or audit export, with the same key trusted; compare this dossier's rows with the rows there by seq and row_hash.",
       "The transfer: rail.transfers[].transfer_id is the rail's own id (the Airwallex sandbox, or a simulated bank); look it up there. Test money only.",
     ],
   };

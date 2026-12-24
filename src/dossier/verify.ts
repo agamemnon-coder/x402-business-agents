@@ -1,30 +1,59 @@
 // Checks a payment dossier (src/dossier/dossier.ts) offline, from its own text, with Node's own crypto: no network, no
-// ledger, no key of ours. npm run dossier -- --verify <file> [--trust <checkpoint public key>]. Each check on its own
-// line; ok only when every one passes. What it proves and what it does not: DOSSIER_MEANS.
+// ledger, no key of ours. npm run dossier -- --verify <file> --trust <the company's audit key>. Each check on its own
+// line. Three answers, and only the first is ok:
+//   valid      every check passes, and the company's key, pinned by the reader, signed the whole dossier;
+//   not_tied   nothing in the paper contradicts itself, but nothing shows that it is the company's: no pinned key, no
+//              company signature, or no signed checkpoint. Anyone can make a paper that only agrees with itself;
+//   not_valid  something was changed, does not verify, or is signed by another key than the pinned one.
+// Why a genuine checkpoint beside the rows is not enough (24 Dec 2026): the rows are this payment's only, so they do not
+// run on to the head the checkpoint signed, and a list of hashes in between proves nothing (src/audit/log.ts
+// checkChainLinks). What a valid dossier proves and what it does not: DOSSIER_MEANS.
 
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
-import { isIntent, signatureValid, type Checkpoint } from "../audit/checkpoint.js";
+import { isIntent, keyIdOf, normalisePublicKey, signatureValid, splitTrusted, type Checkpoint } from "../audit/checkpoint.js";
 import { verifyAuditRowsFrom, type AuditRowStored } from "../audit/log.js";
 import { canonicalTerms, verifyReceipt, type ReceiptCheck } from "../try/receipt.js";
 import { createHash } from "node:crypto";
-import { DOSSIER_FORMAT, type PaymentDossier } from "./dossier.js";
+import { DOSSIER_FORMAT, paymentOfTerms, type PaymentDossier } from "./dossier.js";
+import { checkCompanySignature } from "./signature.js";
 
-export interface DossierResult { ok: boolean; checks: ReceiptCheck[] }
+/** not_tied: the check found no fault, but it does not show that the dossier is the company's either. */
+export interface DossierCheck extends ReceiptCheck { not_tied?: true }
+export type DossierVerdict = "valid" | "not_tied" | "not_valid";
+export interface DossierResult { ok: boolean; verdict: DossierVerdict; checks: DossierCheck[] }
 
 export const DOSSIER_MEANS = [
-  "Proves: these exact terms were signed by the holder of each listed passkey's key (user verified, on the stated site); the audit rows are unchanged since they were hashed; the checkpoint was signed by the key it names.",
-  "Does not prove on its own: who holds a passkey, that the rows are all of the payment's rows, or that the checkpoint key is the company's (pin it with --trust; run npm run verify-audit on the company's ledger for the whole chain). Test money only.",
+  "Proves: the company's audit key (the one you pinned) signed this whole dossier as it is, so this is what the company's ledger said when it was made; these exact terms were signed by the holder of each listed passkey's key (user verified, on the stated site); the audit rows are unchanged since they were hashed.",
+  "Does not prove on its own: who holds a passkey, that the rows are all of the payment's rows, or that the rail moved the money (look the transfer up there; run npm run verify-audit on the company's ledger for the whole chain). Test money only.",
 ];
+
+/** The closing words of a check, never more than was checked. */
+export function closingWords(r: DossierResult, file: string): string {
+  if (r.verdict === "valid") return `VALID: ${file}\n${DOSSIER_MEANS.join("\n")}`;
+  const open = `${file} (${r.checks.filter((c) => !c.ok).map((c) => c.check).join(", ")})`;
+  if (r.verdict === "not_valid") return `NOT VALID: ${open}`;
+  return r.checks.some((c) => c.check === "company signature" && c.ok)
+    ? `CONSISTENT, NOT TIED TO THE COMPANY'S AUDIT LOG: ${open}\nThe company's key signed this paper, but it holds no signed checkpoint of the company's audit log. Ask the company for the dossier again.`
+    : `CONSISTENT, NOT TIED TO THE COMPANY: ${open}\nThe dossier agrees with itself, and that is all: anyone can make such a paper about a payment that never was. Do not take it as the company's word. Ask the company for its audit checkpoint key (never take it from the file) and for a dossier signed with it.`;
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** Checks a dossier; `trusted`: the checkpoint public keys (raw Ed25519, base64url) the reader pins. Never throws. */
+/** Checks a dossier; `trusted`: the company's audit public keys (Ed25519, and its ML-DSA one) the reader pins. Never throws. */
 export function verifyDossier(input: unknown, o: { trusted?: string[] } = {}): DossierResult {
-  const checks: ReceiptCheck[] = [];
+  try { return checkDossier(input, o); } catch (e) { return { ok: false, verdict: "not_valid", checks: [{ check: "format", ok: false, detail: `a field is missing or of the wrong type: ${(e as Error).message}` }] }; }
+}
+
+function checkDossier(input: unknown, o: { trusted?: string[] }): DossierResult {
+  const checks: DossierCheck[] = [];
   const add = (check: string, ok: boolean, detail: string) => { checks.push({ check, ok, detail }); return ok; };
-  const done = (): DossierResult => ({ ok: checks.length > 0 && checks.every((c) => c.ok), checks });
+  const untied = (check: string, detail: string) => { checks.push({ check, ok: false, detail, not_tied: true }); };
+  const done = (): DossierResult => {
+    const ok = checks.length > 0 && checks.every((c) => c.ok);
+    return { ok, verdict: ok ? "valid" : checks.length > 0 && checks.every((c) => c.ok || c.not_tied) ? "not_tied" : "not_valid", checks };
+  };
   const d = input as Partial<PaymentDossier>;
-  const shaped = isObj(d) && d.format === DOSSIER_FORMAT && isObj(d.terms) && isObj(d.terms.terms) && typeof d.terms.sha256 === "string" && Array.isArray(d.approvals) && isObj(d.audit) && Array.isArray(d.audit.rows);
+  const shaped = isObj(d) && d.format === DOSSIER_FORMAT && isObj(d.payment) && isObj(d.terms) && isObj(d.terms.terms) && typeof d.terms.sha256 === "string" && Array.isArray(d.approvals) && isObj(d.audit) && Array.isArray(d.audit.rows);
   if (!add("format", shaped, shaped ? DOSSIER_FORMAT : `not a ${DOSSIER_FORMAT} dossier (a field is missing or of the wrong type)`)) return done();
   const D = d as PaymentDossier;
 
@@ -33,6 +62,10 @@ export function verifyDossier(input: unknown, o: { trusted?: string[] } = {}): D
     const h = createHash("sha256").update(canonicalTerms(D.terms.terms)).digest("hex");
     add("terms hash", h === D.terms.sha256, h === D.terms.sha256 ? `the terms hash to ${h}` : `the terms hash to ${h}, not to ${D.terms.sha256}: the terms were changed`);
   } catch (e) { add("terms hash", false, (e as Error).message); }
+  // The payment block a person reads first is what those terms say, by the derivation that wrote it (paymentOfTerms).
+  const said = paymentOfTerms(String(D.payment.kind), D.terms.terms);
+  const differs = (Object.keys(said) as (keyof typeof said)[]).filter((k) => D.payment[k] !== said[k]);
+  add("payment block", differs.length === 0, differs.length ? differs.map((k) => `${k} is ${JSON.stringify(D.payment[k] ?? null)}, the terms say ${JSON.stringify(said[k])}`).join("; ") : `${said.currency} ${said.amount} to ${said.payee}, as the terms say`);
   const bad = D.approvals.filter((a) => a.approved_sha256 !== D.terms.sha256);
   add("approval binds the terms", bad.length === 0, bad.length ? `${bad.length} approval(s) name another hash than the terms'` : `${D.approvals.length} approval(s), each over ${D.terms.sha256.slice(0, 16)}…`);
 
@@ -66,22 +99,41 @@ export function verifyDossier(input: unknown, o: { trusted?: string[] } = {}): D
     add("approval in the log", ok, ok ? `row ${approvedRow!.seq} records the approval of these terms` : "no audit row records the approval of these terms");
   }
 
-  // 4. The checkpoint: signed by the key it names (pinned when the reader gives keys), covering these rows, and the
-  // chain head the dossier states when it is the checkpoint's.
+  // 4. Whose paper it is: the company's key, pinned by the reader, signed the whole dossier (src/dossier/signature.ts).
+  let pins: { ed: string[]; pq: string[] };
+  try { pins = splitTrusted((o.trusted ?? []).map(normalisePublicKey)); } catch (e) { add("pinned key", false, `a pinned key is not a public key: ${(e as Error).message}`); return done(); }
+  const pinned = pins.ed.length + pins.pq.length > 0;
   const cp = D.audit.checkpoint;
-  if (!cp) add("checkpoint", true, "no signed checkpoint in this dossier (checkpoints are off for this ledger): the rows rest on their hashes alone");
+  const s = checkCompanySignature(D, isObj(cp) ? cp : null);
+  if (s.state === "bad") add("company signature", false, s.detail);
+  else if (s.state !== "good") untied("company signature", s.detail);
+  else if (!pinned) untied("company signature", `${s.detail}, but whose key that is, is not checked: pass --trust with the key the company gave you`);
   else {
-    // The checkpoint exactly as it was signed: without what the dossier added beside it.
-    const { signature_valid: _s, covers_rows: _c, matches_ledger: _m, ...signed } = cp;
-    let sig: boolean;
-    try { sig = !isIntent(signed as Checkpoint) && signatureValid(signed as Checkpoint); } catch { sig = false; }
-    const pinned = o.trusted?.length ? o.trusted.includes(cp.public_key) : null;
-    const maxSeq = rows.reduce((m, r) => Math.max(m, r.seq), 0);
-    const head = D.audit.chain && D.audit.chain.ok && D.audit.chain.rows === cp.entries ? D.audit.chain.head === cp.head : true;
-    const atEntries = rows.find((r) => r.seq === cp.entries);
-    const rowHead = atEntries ? atEntries.row_hash === cp.head : true;
-    const ok = sig && pinned !== false && cp.entries >= maxSeq && head && rowHead;
-    add("checkpoint", ok, !sig ? "the checkpoint's signature does not verify" : pinned === false ? `the checkpoint is signed by key ${cp.key_id}, which is not a trusted key` : cp.entries < maxSeq ? `the checkpoint covers rows 1 to ${cp.entries}, not row ${maxSeq}` : !head || !rowHead ? "the checkpoint's head is not the chain's" : `checkpoint ${cp.n} covers rows 1 to ${cp.entries}, head ${cp.head.slice(0, 16)}…, signed by key ${cp.key_id}${pinned ? " (trusted)" : " (not pinned: pass --trust)"}`);
+    const theirs = pins.ed.includes(s.publicKey) && (pins.pq.length === 0 || (s.pqPublicKey !== null && pins.pq.includes(s.pqPublicKey)));
+    add("company signature", theirs, theirs ? `${s.detail}: the pinned key` : `signed by key ${s.keyId}, which is not a pinned key (${pins.ed.map(keyIdOf).join(", ") || "no Ed25519 key pinned"})`);
   }
+  const vouched = checks.at(-1)!.ok;
+
+  // 5. The checkpoint: its signature, its key, and whether the listed rows are under it. They are when they run, row by
+  // row with their bodies, on to the row whose hash the checkpoint signed; else only the company's signature says so.
+  if (!isObj(cp)) { untied("checkpoint", "no signed checkpoint in this dossier: its rows rest on their own hashes alone"); return done(); }
+  // The checkpoint exactly as it was signed: without what the dossier added beside it.
+  const { signature_valid: _s, covers_rows: _c, matches_ledger: matches, ...signed } = cp;
+  let sig: boolean;
+  try { sig = !isIntent(signed as Checkpoint) && signatureValid(signed as Checkpoint); } catch { sig = false; }
+  const chain = D.audit.chain;
+  const maxSeq = rows.at(-1)?.seq ?? 0;
+  const run = rows.length > 0 && rows.every((r, i) => i === 0 || r.seq === rows[i - 1]!.seq + 1) && maxSeq === cp.entries;
+  const fault = !sig ? "the checkpoint's signature does not verify"
+    : pinned && !pins.ed.includes(cp.public_key) ? `the checkpoint is signed by key ${cp.key_id}, which is not a trusted key`
+    : !isObj(chain) || !chain.ok ? "the dossier says the ledger's own hash chain did not verify when it was read"
+    : matches === false || chain.rows < cp.entries || (chain.rows === cp.entries && chain.head !== cp.head) || rows.some((r) => r.seq === cp.entries && r.row_hash !== cp.head) ? "the checkpoint's head is not the chain's"
+    : null;
+  const named = `checkpoint ${cp.n} (rows 1 to ${cp.entries}, head ${String(cp.head).slice(0, 16)}…)`;
+  if (fault) add("checkpoint", false, fault);
+  else if (!pinned) untied("checkpoint", `${named} is signed by key ${cp.key_id}, which is not pinned: pass --trust`);
+  else if (run) add("checkpoint", true, `${named} is genuine (trusted key ${cp.key_id}), and the listed rows run unbroken to it`);
+  else if (vouched) add("checkpoint", true, `${named} is genuine (trusted key ${cp.key_id}); the rows listed are this payment's only${maxSeq > cp.entries ? `, row ${maxSeq} written after that checkpoint` : ""}, and the company's signature on this dossier vouches for them`);
+  else untied("checkpoint", `${named} is genuine (trusted key ${cp.key_id}), but these rows are not shown to be under it: it can be copied beside any rows`);
   return done();
 }

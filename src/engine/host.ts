@@ -3717,7 +3717,7 @@ export class EngineHost {
     return this.act(async () => setOwnAccount(this.deps.db, a, this.now()));
   }
 
-  /** A payment's authorisation dossier (src/dossier/dossier.ts): read only; null when this company holds no such payment. */
+  /** A payment's authorisation dossier (src/dossier/dossier.ts), signed whole with this company's audit checkpoint key when it has one: read only; null when this company holds no such payment. */
   dossier(id: string): PaymentDossier | null {
     return paymentDossier(this.deps.db, id, this.now());
   }

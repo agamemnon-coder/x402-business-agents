@@ -6,26 +6,30 @@
 // with a software passkey, paid on the fake Airwallex sandbox): test money only. Held to: every figure is the ledger's;
 // the dossier verifies offline from its own text; one changed cent, one changed audit row or one changed signature fails.
 import { execFileSync } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync, sign as edSign, type KeyObject } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { rawPublicKey } from "../src/audit/checkpoint.js";
+import { type Checkpoint, checkpointId, keyIdOf, rawPublicKey, signatureValid, signCheckpoint, signIntent } from "../src/audit/checkpoint.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ingestEmail, type InboxDeps } from "../src/ap/inbox.js";
 import { TRUSTED_AUTHSERV } from "../src/lib/mailAuth.js";
 import { payApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoices } from "../src/ap/store.js";
-import { writeCheckpoint } from "../src/audit/checkpointer.js";
+import { useHostedCheckpoints, withPq, writeCheckpoint, type CheckpointSigner } from "../src/audit/checkpointer.js";
+import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { DOSSIER_FORMAT, paymentDossier, type PaymentDossier } from "../src/dossier/dossier.js";
 import { dossierPdf } from "../src/dossier/pdf.js";
-import { verifyDossier } from "../src/dossier/verify.js";
+import { signDossier } from "../src/dossier/signature.js";
+import { closingWords, verifyDossier } from "../src/dossier/verify.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
+import { canonicalTerms, RECEIPT_FORMAT } from "../src/try/receipt.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
 import { approveSigned, testPasskey } from "./support/signedApproval.js";
 
@@ -122,10 +126,12 @@ describe("the dossier of a paid invoice", () => {
 
 describe("checking a dossier offline", () => {
   it("verifies from its own text: the terms hash, the passkey signature, every audit row's hash and the checkpoint", () => {
-    const r = verifyDossier(JSON.parse(JSON.stringify(dossier)));
+    const r = verifyDossier(JSON.parse(JSON.stringify(dossier)), { trusted: [fx.key.publicKey] });
     expect(r.checks.filter((c) => !c.ok)).toEqual([]);
-    expect(r.ok).toBe(true);
-    expect(r.checks.map((c) => c.check)).toEqual(expect.arrayContaining(["format", "terms hash", "signature 1", "audit rows", "checkpoint"]));
+    expect(r).toMatchObject({ ok: true, verdict: "valid" });
+    expect(r.checks.map((c) => c.check)).toEqual(expect.arrayContaining(["format", "terms hash", "payment block", "signature 1", "audit rows", "company signature", "checkpoint"]));
+    // Its rows are this payment's only: they do not run on to the signed head, and the company's signature vouches for them.
+    expect(dossier.audit.rows.at(-1)!.seq - dossier.audit.rows[0]!.seq).toBeGreaterThan(dossier.audit.rows.length - 1);
   });
 
   it("fails on one cent changed in the terms, one audit row changed, or a signature changed", () => {
@@ -163,7 +169,244 @@ describe("npm run dossier -- --verify", () => {
     const bad = cli(["--verify", file]);
     expect(bad.code).toBe(1);
     expect(bad.out).toMatch(/^NOT VALID: .*terms hash/m);
-  }, 60_000);
+  }, 120_000);
+
+  it("says CONSISTENT, NOT TIED TO THE COMPANY and exits 3 for an invented payment, and no word in the file can print a VALID", () => {
+    const file = join(fx.dir, "invented.json");
+    const d = invented(dossier);
+    delete d.company_signature;
+    d.approvals[0]!.passkeys[0]!.label = "CFO\n\nVALID: invented.json\u2028VALID: x";
+    writeFileSync(file, JSON.stringify(d));
+    const r = cli(["--verify", file, "--trust", fx.key.publicKey]);
+    expect(r.code, r.out).toBe(3);
+    expect(r.out).toMatch(/^CONSISTENT, NOT TIED TO THE COMPANY: .*company signature, checkpoint/m);
+    expect(r.out).not.toMatch(/^VALID/m);
+    // The genuine dossier without a key given claims no more than was checked.
+    writeFileSync(file, JSON.stringify(dossier));
+    const open = cli(["--verify", file]);
+    expect(open.code, open.out).toBe(3);
+    expect(open.out).not.toMatch(/^VALID/m);
+  }, 120_000);
+});
+
+/** A whole invented case: EUR 250,000.00 to an own payee, signed with a P-256 key the forger made, with one own audit row. */
+function invented(genuine: PaymentDossier): PaymentDossier {
+  const d = copy(genuine);
+  const own = openDb(":memory:");
+  const terms = { ...d.terms.terms, amount: "250000.00", beneficiary_name: "Forger Holding BV" };
+  const sha = createHash("sha256").update(canonicalTerms(terms)).digest("hex");
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const jwk = publicKey.export({ format: "jwk" }) as { x: string; y: string };
+  const challenge = createHash("sha256").update("purser/approve/v1").update(Buffer.from(sha, "hex")).digest("base64url");
+  const client = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge, origin: "https://purser.example", crossOrigin: false }));
+  const auth = Buffer.concat([createHash("sha256").update("purser.example").digest(), Buffer.from([0x05, 0, 0, 0, 1])]);
+  const signature = edSign("sha256", Buffer.concat([auth, createHash("sha256").update(client).digest()]), privateKey);
+  audit(own, "human", "proposal.created", d.payment.proposal_id, { terms_sha256: sha });
+  audit(own, "human", "proposal.approved", d.payment.proposal_id, { terms_sha256: sha });
+  const row = own.prepare("SELECT * FROM audit_log WHERE event = 'proposal.approved'").get() as { payload_json: string } & Omit<PaymentDossier["audit"]["rows"][number], "payload">;
+  own.close();
+  const { payload_json, ...rest } = row;
+  d.terms = { ...d.terms, terms, sha256: sha, recomputed_sha256: sha, match: true, signed_sha256: sha, challenge };
+  d.payment = { ...d.payment, payee: "Forger Holding BV", amount: "250000.00" };
+  d.approvals = [{ ...d.approvals[0]!, approver: "The CFO", approved_sha256: sha, cosigners: [], passkeys: [{
+    credential_id: "Zm9yZ2VkLWtleQ", label: "CFO iPhone", outcome: "APPROVED", verified_at: d.made_at, counter: 1,
+    receipt: {
+      receipt: RECEIPT_FORMAT, challenge_scheme: "v1", note: "test money", terms_sha256: sha, algorithm: "ES256", public_key: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y },
+      credential_id: "Zm9yZ2VkLWtleQ", rp_id: "purser.example", origin: "https://purser.example",
+      assertion: { authenticatorData: auth.toString("base64url"), clientDataJSON: client.toString("base64url"), signature: signature.toString("base64url") }, verified_by_server_at: d.made_at,
+    },
+  }] }];
+  d.audit = { ...d.audit, rows: [{ ...rest, payload: JSON.parse(payload_json) as Record<string, unknown> }] };
+  return d;
+}
+
+const pin = () => ({ trusted: [fx.key.publicKey] });
+/** As it came before dossiers were signed, or with the signature cut off. */
+const unsigned = (d: PaymentDossier) => { const c = copy(d); delete c.company_signature; return c; };
+const signerOf = (key: KeyObject): CheckpointSigner => withPq({ key, publicKey: rawPublicKey(key), keyId: keyIdOf(rawPublicKey(key)) });
+/** Signed again by the company's own key (or another), as a dossier with this content would have been. */
+const resigned = (d: PaymentDossier, key: KeyObject = fx.key.key) => signDossier(unsigned(d), { signer: signerOf(key) });
+const notOk = (d: unknown) => verifyDossier(d, pin()).checks.filter((c) => !c.ok);
+/** The checks that found a fault, without those that only say the paper is not tied to the company. */
+const faults = (d: unknown) => notOk(d).filter((c) => !c.not_tied).map((c) => c.check);
+
+describe("an invented or altered dossier is never VALID with the company's key pinned", () => {
+  it("an invented row and approval beside a genuine checkpoint: consistent, not tied to the company", () => {
+    const d = unsigned(invented(dossier));
+    expect(d.audit.rows[0]!.seq).toBeLessThan(d.audit.checkpoint!.entries);
+    const r = verifyDossier(d, pin());
+    expect(r).toMatchObject({ ok: false, verdict: "not_tied" });
+    expect(notOk(d).map((c) => c.check)).toEqual(["company signature", "checkpoint"]);
+    expect(notOk(d)[1]!.detail).toMatch(/is genuine .*not shown to be under it/);
+    expect(closingWords(r, "f.json")).toMatch(/^CONSISTENT, NOT TIED TO THE COMPANY: f\.json/);
+    // With the genuine dossier's signature left on it, it was plainly changed.
+    expect(verifyDossier(invented(dossier), pin()).verdict).toBe("not_valid");
+  });
+
+  it("the checkpoint removed, with the signature or without it", () => {
+    const cut = copy(dossier);
+    cut.audit.checkpoint = null;
+    expect(verifyDossier(cut, pin()).verdict).toBe("not_valid");
+    expect(notOk(cut).map((c) => c.check)).toContain("company signature");
+    expect(verifyDossier(unsigned(cut), pin()).verdict).toBe("not_tied");
+  });
+
+  it("the signature removed: an old dossier stays readable and gets the honest verdict", () => {
+    for (const d of [unsigned(dossier), { ...unsigned(dossier), company_signature: { signed: false as const, reason: "x" } }]) {
+      const r = verifyDossier(d, pin());
+      expect(r.verdict).toBe("not_tied");
+      expect(r.checks.filter((c) => c.not_tied).map((c) => c.check)).toEqual(["company signature", "checkpoint"]);
+    }
+  });
+
+  it("the signature made by another key", () => {
+    const d = resigned(dossier, generateKeyPairSync("ed25519").privateKey);
+    expect(d.company_signature).toMatchObject({ signed: true });
+    expect(verifyDossier(d, pin()).verdict).toBe("not_valid");
+    expect(notOk(d).map((c) => c.detail).join()).toMatch(/not a pinned key/);
+    // Another key's signature under the company's name does not verify at all.
+    const named = copy(dossier);
+    named.company_signature = { ...d.company_signature!, ...(dossier.company_signature!.signed ? { key_id: dossier.company_signature!.key_id, public_key: fx.key.publicKey } : {}) } as typeof named.company_signature;
+    expect(notOk(named).map((c) => c.detail).join()).toMatch(/does not verify with key/);
+  });
+
+  it("a changed payment.amount or payment.payee, signed or not", () => {
+    for (const change of [{ amount: "1.00" }, { payee: "Someone Else GmbH" }, { account: "•••• 9999" }, { currency: "USD" }]) {
+      const d = copy(dossier);
+      Object.assign(d.payment, change);
+      expect(faults(d)).toEqual(["payment block", "company signature"]);
+      expect(verifyDossier(unsigned(d), pin()).verdict).toBe("not_valid");
+    }
+    // What the terms do not hold is held by the signature: the status, the transfer, a passkey's label.
+    const status = copy(dossier);
+    status.payment.status = "REJECTED";
+    const rail = copy(dossier);
+    rail.rail.transfers[0]!.transfer_id = "another";
+    for (const d of [status, rail]) expect(faults(d)).toEqual(["company signature"]);
+  });
+
+  it("an invented row linked to the signed head by hashes only", () => {
+    const d = unsigned(invented(dossier)) as PaymentDossier & { audit: { links?: unknown } };
+    const last = d.audit.rows.at(-1)!, cp = d.audit.checkpoint!;
+    const links = Array.from({ length: cp.entries - last.seq }, (_, i) => ({ seq: last.seq + 1 + i, prev_hash: i ? "ab".repeat(32) : last.row_hash, row_hash: last.seq + 1 + i === cp.entries ? cp.head : "ab".repeat(32) }));
+    d.audit.links = links;
+    expect(verifyDossier(d, pin()).verdict).toBe("not_tied");
+    // The same links given as rows: a row without its body hashes to nothing.
+    delete d.audit.links;
+    d.audit.rows.push(...links as PaymentDossier["audit"]["rows"]);
+    expect(verifyDossier(d, pin()).verdict).toBe("not_valid");
+  });
+
+  it("a checkpoint's or an intent's signature moved onto a dossier, and a dossier's onto a checkpoint", () => {
+    const s = signerOf(fx.key.key);
+    const { signature_valid: _v, covers_rows: _c, matches_ledger: _m, ...cp } = dossier.audit.checkpoint!;
+    expect(signatureValid(cp as Checkpoint)).toBe(true);
+    const intent = signIntent({ v: "purser.checkpoint-intent/v1", seq: 1, row_hash: "a".repeat(64), ts: dossier.made_at, key_id: s.keyId, public_key: s.publicKey }, s.key, s.pq);
+    const own = dossier.company_signature as Extract<NonNullable<PaymentDossier["company_signature"]>, { signed: true }>;
+    for (const other of [cp, intent]) {
+      const d = { ...copy(dossier), company_signature: { ...own, sig: other.sig, pq_sig: other.pq_sig } };
+      expect(verifyDossier(d, pin()).verdict).toBe("not_valid");
+      expect(faults(d)).toEqual(["company signature"]);
+      // Each half alone is refused too: the ML-DSA context is the dossier's own.
+      expect(notOk({ ...d, company_signature: { ...own, pq_sig: other.pq_sig } })[0]!.detail).toMatch(/ML-DSA-65 half does not verify/);
+    }
+    expect(signatureValid({ ...cp, sig: own.sig, pq_sig: own.pq_sig } as Checkpoint)).toBe(false);
+    // The key signing the bare JSON, as a checkpoint is signed, is no dossier signature either.
+    const { sig: _s, pq_sig: _p, ...who } = own;
+    const raw = edSign(null, Buffer.from(jcs({ ...copy(dossier), company_signature: who } as unknown as Json)), fx.key.key).toString("base64url");
+    expect(faults({ ...copy(dossier), company_signature: { ...own, sig: raw } })).toEqual(["company signature"]);
+  });
+
+  it("the post-quantum half stripped, or a pinned ML-DSA key that did not sign", () => {
+    const own = dossier.company_signature as Extract<NonNullable<PaymentDossier["company_signature"]>, { signed: true }>;
+    expect(own.sig_scheme).toBe("ed25519+ml-dsa-65");
+    const { pq_sig: _p, pq_public_key: pq, ...ed } = own;
+    expect(verifyDossier({ ...copy(dossier), company_signature: { ...ed, pq_public_key: pq } }, pin()).verdict).toBe("not_valid");
+    expect(verifyDossier({ ...copy(dossier), company_signature: { ...ed, sig_scheme: "ed25519" } }, pin()).verdict).toBe("not_valid");
+    // A forger of Ed25519 alone, beside the company's hybrid checkpoint: a step down is refused.
+    const { pq: _q, ...edOnly } = signerOf(fx.key.key);
+    expect(notOk(signDossier(unsigned(dossier), { signer: edOnly }))[0]!.detail).toMatch(/weaker suite/);
+    expect(verifyDossier(dossier, { trusted: [fx.key.publicKey, pq!] }).verdict).toBe("valid");
+    expect(verifyDossier(dossier, { trusted: [fx.key.publicKey, signerOf(generateKeyPairSync("ed25519").privateKey).pq!.publicKey] }).verdict).toBe("not_valid");
+    expect(verifyDossier(dossier, { trusted: ["not a key"] }).verdict).toBe("not_valid");
+  });
+
+  it("without a pinned key nothing is VALID, however good the signatures", () => {
+    for (const d of [dossier, unsigned(invented(dossier)), resigned(invented(dossier), generateKeyPairSync("ed25519").privateKey)]) {
+      const r = verifyDossier(d);
+      expect(r).toMatchObject({ ok: false, verdict: "not_tied" });
+      expect(closingWords(r, "f.json")).not.toMatch(/(^|\n)VALID/);
+    }
+  });
+
+  it("the company's signature without any checkpoint: signed, but not tied to its audit log", () => {
+    const none = copy(dossier);
+    none.audit.checkpoint = null;
+    const r = verifyDossier(resigned(none), pin());
+    expect(r.verdict).toBe("not_tied");
+    expect(r.checks.filter((c) => !c.ok).map((c) => c.check)).toEqual(["checkpoint"]);
+    expect(closingWords(r, "f.json")).toMatch(/^CONSISTENT, NOT TIED TO THE COMPANY'S AUDIT LOG/);
+  });
+
+  it("rows written after the latest checkpoint: the company's signature vouches for them, and without it nothing does", () => {
+    const { signature_valid, matches_ledger, covers_rows: _c, sig: _s, pq_sig: _p, ...cp } = dossier.audit.checkpoint!;
+    const s = signerOf(fx.key.key), first = dossier.audit.rows[0]!;
+    const early = copy(dossier);
+    early.audit.checkpoint = { ...signCheckpoint({ ...cp, n: 1, entries: first.seq, head: first.row_hash, prev: checkpointId(cp as Checkpoint) }, s.key, s.pq), signature_valid, matches_ledger, covers_rows: false };
+    const r = verifyDossier(resigned(early), pin());
+    expect(r.verdict).toBe("valid");
+    expect(r.checks.find((c) => c.check === "checkpoint")!.detail).toMatch(/written after that checkpoint/);
+    expect(verifyDossier(unsigned(early), pin()).verdict).toBe("not_tied");
+  });
+
+  it("rows that run unbroken to the signed head, but no company signature: still not VALID", () => {
+    const d = unsigned(dossier);
+    d.audit.rows = (db.prepare("SELECT * FROM audit_log WHERE seq <= ? ORDER BY seq").all(d.audit.checkpoint!.entries) as ({ payload_json: string } & Omit<PaymentDossier["audit"]["rows"][number], "payload">)[])
+      .map(({ payload_json, ...r }) => ({ ...r, payload: JSON.parse(payload_json) as Record<string, unknown> }));
+    const r = verifyDossier(d, pin());
+    expect(r.checks.filter((c) => !c.ok).map((c) => c.check)).toEqual(["company signature"]);
+    expect(r.checks.find((c) => c.check === "checkpoint")!.detail).toMatch(/run unbroken to it/);
+    expect(r.verdict).toBe("not_tied");
+  });
+
+  it("a paper that is no dossier, or has a hole in it, is NOT VALID and never throws", () => {
+    for (const x of [null, [], { format: DOSSIER_FORMAT }, { ...copy(dossier), payment: null }, { ...copy(dossier), approvals: [null] }, { ...copy(dossier), company_signature: "yes" }]) expect(verifyDossier(x, pin()).verdict).toBe("not_valid");
+  });
+});
+
+describe("the company's signature on the dossier it makes", () => {
+  it("is by the audit checkpoint key, over the whole dossier, and never carries a private key", () => {
+    expect(dossier.company_signature).toMatchObject({ signed: true, public_key: fx.key.publicKey, key_id: keyIdOf(fx.key.publicKey) });
+    const s = signerOf(fx.key.key), text = JSON.stringify(dossier);
+    expect(text).not.toContain((fx.key.key.export({ format: "jwk" }) as { d: string }).d);
+    expect(text).not.toContain(Buffer.from(s.pq!.secretKey).toString("base64url").slice(0, 60));
+    expect(text).not.toMatch(/PRIVATE KEY|secretKey/);
+  });
+
+  it("is missing in plain words without a key, with a broken one, and over a ledger that fails its own checkpoint", async () => {
+    const without = async (reason: RegExp) => {
+      const d = paymentDossier(db, proposalId)!;
+      expect(d.company_signature).toMatchObject({ signed: false, reason: expect.stringMatching(reason) as string });
+      expect(JSON.stringify(d.company_signature)).not.toContain("SECRET_NAME");
+      expect(verifyDossier(d, pin()).ok).toBe(false);
+      expect((await dossierPdf(d)).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    };
+    const key = signerOf(fx.key.key);
+    useHostedCheckpoints(db, { signer: null });
+    await without(/no audit checkpoint key is set/);
+    useHostedCheckpoints(db, { signer: null, error: "SECRET_NAME is not a checkpoint secret" });
+    await without(/cannot be used now/);
+    // The ledger's checkpoints replaced by one over another head: a rewritten ledger must not get the company's name on its paper.
+    const last = db.prepare("SELECT MAX(seq) AS n FROM audit_log").get() as { n: number };
+    const line = JSON.stringify(signCheckpoint({ v: "purser.checkpoint/v1", n: 1, entries: last.n, head: "c".repeat(64), ts: dossier.made_at, key_id: key.keyId, public_key: key.publicKey, prev: "0".repeat(64) }, key.key, key.pq));
+    useHostedCheckpoints(db, { signer: key, store: { id: "test:rewritten", path: null, read: () => `${line}\n`, append: () => undefined } });
+    await without(/does not match its latest signed audit checkpoint/);
+    // And signed under a hosted company's own key, as Purser Cloud's engine sets it up.
+    let kept = "";
+    useHostedCheckpoints(db, { signer: key, store: { id: "test:hosted", path: null, read: () => kept, append: (t) => { kept += t; } } });
+    expect(writeCheckpoint(db, { init: true, acceptTail: true })).toMatchObject({ ok: true });
+    expect(verifyDossier(JSON.parse(JSON.stringify(paymentDossier(db, proposalId))), pin()).verdict).toBe("valid");
+  });
 });
 
 describe("the dossier as a PDF", () => {

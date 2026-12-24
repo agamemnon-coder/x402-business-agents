@@ -20,7 +20,7 @@ import { checkpointSigner, type CheckpointSigner } from "../audit/checkpointer.j
 import { HYBRID_SCHEMES, levelOf, PQ_CONTEXT, pqSign, pqSignerFor, type HybridScheme } from "../audit/pq.js";
 import { openText } from "../audit/seal.js";
 import type { DB } from "../db/open.js";
-import { checkpointOf, paymentDossier, type DossierReceipt } from "../dossier/dossier.js";
+import { checkpointOf, readDossier, type DossierReceipt } from "../dossier/dossier.js";
 import { fromCents } from "../lib/money.js";
 import { minimiseForModel } from "../lib/modelMinimise.js";
 import { redactSecrets } from "../lib/redact.js";
@@ -183,7 +183,7 @@ function accountHashPaths(v: unknown, path = "terms", depth = 0): string[] {
 
 /** An agent's payment (a proposal, its invoice, or its transfer), from its dossier (src/dossier/dossier.ts). */
 function paymentBody(db: DB, id: string, now: Date): Omit<EvidenceBody, "signer"> | null {
-  const d = paymentDossier(db, id, now);
+  const d = readDossier(db, id, now); // the pack signs its own text (signEvidence)
   if (!d) return null;
   const terms = d.terms.terms;
   const hashed = accountHashPaths(terms);

@@ -314,7 +314,7 @@ export interface EngineApi {
   ownAccount(): Promise<OwnAccountView>;
   /** Sets it, a published test IBAN only. The route lets a signed-in owner alone ask, after a fresh passkey assertion. */
   setOwnAccount(a: { name: string; iban: string; bic: string; by: string }): Promise<{ ok: true; account: OwnAccountView } | { ok: false; reason: string }>;
-  /** A payment's authorisation dossier (src/dossier/dossier.ts), for an auditor or a bank dispute: read only; null when the engine holds no such payment. */
+  /** A payment's authorisation dossier (src/dossier/dossier.ts), for an auditor or a bank dispute, signed whole with the company's audit checkpoint key (company_signature; or saying plainly that it is not signed): read only; null when the engine holds no such payment. */
   dossier(id: string): Promise<PaymentDossier | null>;
   /** The same dossier as an A4 PDF (src/dossier/pdf.ts); null when the engine holds no such payment. */
   dossierPdf(id: string): Promise<Uint8Array | null>;
