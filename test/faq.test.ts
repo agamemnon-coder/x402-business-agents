@@ -3,6 +3,8 @@
 // and /nl/faq show exactly those words, tell search engines no others, and the portal and Ask Purser read the same file.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { consolePage } from "../cloud/src/console.js";
+import { FAQ_JS, HELP_PATHS, helpResponse } from "../cloud/src/consoleFaq.js";
 import { FAQ, FAQ_GROUPS, FAQ_SCREEN_DEFAULT, FAQ_SCREENS, answerText, ASK_ORDER, type FaqLang } from "../src/lib/faq.js";
 import { INDEXABLE_PATHS, sitemapXml } from "../src/lib/siteIndex.js";
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
@@ -99,5 +101,33 @@ describe.each([["en", "/faq"], ["nl", "/nl/faq"]] as const)("the page in %s", (l
     const words = un(html.slice(html.indexOf("<main"), html.indexOf("</main>")));
     expect(ld.mainEntity).toHaveLength(onPage.length);
     ld.mainEntity.forEach((m, i) => { expect(words).toContain(m.name); expect(m.acceptedAnswer.text).toBe(answerText(onPage[i]!, lang)); });
+  });
+});
+
+describe("the portal's \"?\": its answers come when it is used", () => {
+  const page = consolePage("n", { origin: "https://app.example", rpId: "app.example", mailDomain: "" });
+  it("the portal's page carries no answer, only the two addresses", () => {
+    for (const id of new Set([...FAQ_SCREEN_DEFAULT, ...Object.values(FAQ_SCREENS).flat()])) for (const lang of ["en", "nl"] as const)
+      expect(page.includes(JSON.stringify(answerText(FAQ.find((f) => f.id === id)!, lang)).slice(1, -1)), `${id} ${lang}`).toBe(false);
+    expect(FAQ_JS.length).toBeLessThan(5_000);
+    for (const p of HELP_PATHS) expect(page).toContain(`${p}?v=`);
+  });
+  it("each language's file has every page's questions, word for word from the one source, and only safe addresses", async () => {
+    for (const lang of ["en", "nl"] as const) {
+      const at = new RegExp(`/assets/help-${lang}\\.json\\?v=[0-9a-f]{12}`).exec(page)![0], res = helpResponse(new URL(at, "https://app.example"))!;
+      expect(res.headers.get("cache-control")).toContain("immutable");
+      const d = (await res.json()) as { q: Record<string, string[]>; at: Record<string, string[]>; rest: string[] };
+      expect(d.at).toEqual(FAQ_SCREENS); expect(d.rest).toEqual(FAQ_SCREEN_DEFAULT);
+      for (const id of [...d.rest, ...Object.values(d.at).flat()]) {
+        const f = FAQ.find((x) => x.id === id)!;
+        expect(d.q[id]!.slice(0, 2)).toEqual([f.q[lang], answerText(f, lang)]);
+        expect(d.q[id]![3]).toMatch(/^(#\/|https:\/\/)/);
+      }
+    }
+  });
+  it("a page from before an update still gets the words, not kept; any other path is not Help's", () => {
+    expect(helpResponse(new URL("https://app.example/assets/help-en.json?v=old"))!.headers.get("cache-control")).toBe("no-cache");
+    expect(helpResponse(new URL("https://app.example/assets/help-de.json"))).toBeNull();
+    expect(helpResponse(new URL("https://app.example/assets/constructor"))).toBeNull();
   });
 });
