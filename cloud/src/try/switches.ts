@@ -47,11 +47,13 @@ export const NUMBERS: Record<string, { ceiling: number; fallback: number }> = {
   cap_day_micros_trial: { ceiling: 50_000_000, fallback: 0 },
   cap_all_micros_trial: { ceiling: 100_000_000, fallback: 0 },
   cap_action_micros: { ceiling: 500_000, fallback: 0 },
-  // Of cap_all_micros, max_inflight and cap_day_micros_ask, visitors stop at three quarters: the rest is kept for the
-  // companies' own work (24 Dec 2026, ../engine/spend.ts visitorsPart). The totals here hold for everyone together.
+  // Of cap_all_micros, max_inflight and cap_day_micros_ask, visitors stop at three quarters (of all time: of what was left
+  // when the two were first counted apart): the rest is kept for the companies' own work (24 Dec 2026,
+  // ../engine/spend.ts visitorsPart). The totals here hold for everyone together.
   max_inflight: { ceiling: 20, fallback: 0 },
   // Ask Purser (cloud/src/ask/limits.ts, 20 Nov): Claude's day for the chat and one address's day, in micro-dollars (0:
-  // no live answers); the questions per address and hour and for everyone a day, with defaults (they only narrow).
+  // no live answers); the questions per address and hour, and a day for all visitors and as many again for all
+  // companies (counted apart, so twice this in all), with defaults (they only narrow).
   cap_day_micros_ask: { ceiling: 5_000_000, fallback: 0 },
   cap_ask_addr_micros: { ceiling: 200_000, fallback: 0 },
   ask_per_address_hour: { ceiling: 300, fallback: 30 },

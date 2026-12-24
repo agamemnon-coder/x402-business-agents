@@ -24,21 +24,34 @@ const amount = (v: unknown): number => {
 
 // ---- The companies' part (24 Dec 2026) ----
 // All time and the turns in flight are one pool for the whole deployment, so visitors could use up what a company's own
-// reading needs. A quarter is kept: anonymous work stops before it. No total rises.
+// reading needs. A quarter is kept: anonymous work stops before it. No total rises. Both sides are counted from the
+// deploy on; what "all" held before is neither's, so visitors have three quarters of what was left then, and the demo
+// does not stop at the deploy for what companies spent before it.
 
-/** What companies spent, a part of the scope "all"; everything else in "all", also from before this row existed, counts as visitors'. */
-export const COMPANY_PART = "all:company";
+/** What companies and what visitors spent of the scope "all", each since these rows exist. */
+export const ALL_SHARE = { companies: "all:company", visitors: "all:visitors" } as const;
 /** What anonymous work may use of a cap that companies share. */
 export const visitorsPart = (cap: number): number => cap - Math.ceil(cap / 4);
 /** The actions in flight anonymous work may have; with one turn in all there is nothing to keep. */
 export const visitorsTurns = (turns: number): number => (turns < 2 ? turns : visitorsPart(turns));
-/** One ceiling on a scope; `less`: without what this other scope counted of it. */
-export interface Ceiling { scope: string; less?: string; cap: number }
-/** One ceiling in SQL, for `micros` more. */
-export const underCeiling = (c: Ceiling, micros: number): { sql: string; params: unknown[] } => ({
-  sql: `COALESCE((SELECT micros FROM try_spend WHERE scope = ?), 0)${c.less ? " - COALESCE((SELECT micros FROM try_spend WHERE scope = ?), 0)" : ""} + ? <= ?`,
-  params: [c.scope, ...(c.less ? [c.less] : []), micros, c.cap],
-});
+/** One ceiling on a scope; with `share`, the visitors' part of it: three quarters of what neither side had used before. */
+export interface Ceiling { scope: string; share?: { companies: string; visitors: string }; cap: number }
+/** The rows a ceiling reads. */
+const scopesOf = (caps: Ceiling[]): string[] => [...new Set(caps.flatMap((c) => (c.share ? [c.scope, c.share.companies, c.share.visitors] : [c.scope])))];
+/** What is left under a ceiling, by what its rows say. */
+const leftUnder = (c: Ceiling, spent: Map<string, number>): number => {
+  const at = (scope: string) => spent.get(scope) ?? 0;
+  if (!c.share) return c.cap - at(c.scope);
+  const before = at(c.scope) - at(c.share.companies) - at(c.share.visitors);
+  return visitorsPart(Math.max(0, c.cap - before)) - at(c.share.visitors);
+};
+/** The same ceiling in SQL, for `micros` more (whole numbers: 4 x used <= 3 x left is visitorsPart). */
+export const underCeiling = (c: Ceiling, micros: number): { sql: string; params: unknown[] } => {
+  const at = "COALESCE((SELECT micros FROM try_spend WHERE scope = ?), 0)";
+  if (!c.share) return { sql: `${at} + ? <= ?`, params: [c.scope, micros, c.cap] };
+  const { companies, visitors } = c.share;
+  return { sql: `4 * (${at} + ?) <= 3 * (? - (${at} - ${at} - ${at}))`, params: [visitors, micros, c.cap, c.scope, companies, visitors] };
+};
 
 /** Closes every open reservation older than ten minutes at its full amount; the number closed. */
 export async function expireStale(sql: Sql, now: Date): Promise<number> {
@@ -59,13 +72,10 @@ export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendS
     who.pool === "trial"
       ? { scope: "all:trial", cap: amount(switches.cap_all_micros_trial), reason: "all_time_cap" }
       : { scope: "all", cap: amount(switches.cap_all_micros), reason: "all_time_cap" },
-    ...(visitors ? [{ scope: "all", less: COMPANY_PART, cap: visitorsPart(amount(switches.cap_all_micros)), reason: "all_time_cap" as const }] : []),
+    ...(visitors ? [{ scope: "all", share: ALL_SHARE, cap: amount(switches.cap_all_micros), reason: "all_time_cap" as const }] : []),
   ];
   const spentOn = async (scopes: string[]): Promise<Map<string, number>> =>
     new Map((await sql.all<{ scope: string; micros: number }>(`SELECT scope, micros FROM try_spend WHERE scope IN (${scopes.map(() => "?").join(", ")})`, scopes)).map((r) => [r.scope, r.micros]));
-
-  const used = (spent: Map<string, number>, c: Ceiling): number => (spent.get(c.scope) ?? 0) - (c.less ? spent.get(c.less) ?? 0 : 0);
-  const scopesOf = (caps: Ceiling[]): string[] => [...new Set(caps.flatMap((c) => (c.less ? [c.scope, c.less] : [c.scope])))];
 
   return {
     /**
@@ -79,11 +89,11 @@ export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendS
       const t = now();
       await expireStale(sql, t);
       const actionCap = amount(switches.cap_action_micros);
-      const caps = capsAt(t.toISOString().slice(0, 10)).map((c) => ({ ...c, keep: opts.spare ? Math.max(actionCap, Math.ceil(c.cap / 10)) : 0 }));
+      const caps = capsAt(t.toISOString().slice(0, 10)).map((c) => ({ ...c, keep: opts.spare ? Math.max(actionCap, Math.ceil((c.share ? visitorsPart(c.cap) : c.cap) / 10)) : 0 }));
       const maxInflight = Math.max(0, mayTake - (opts.spare ? 1 : 0));
-      const grow = [...new Set(caps.map((c) => c.scope)), ...(who.pool === "pilot" ? [COMPANY_PART] : [])];
+      const grow = [...new Set(caps.map((c) => c.scope)), ...(who.pool === "pilot" ? [ALL_SHARE.companies] : visitors ? [ALL_SHARE.visitors] : [])];
       const spent = await spentOn(scopesOf(caps));
-      const left = caps.map((c) => ({ ...c, left: c.cap - used(spent, c) }));
+      const left = caps.map((c) => ({ ...c, left: leftUnder(c, spent) }));
       const out = left.find((c) => c.left <= 0);
       if (out) return { ok: false, reason: out.reason };
       const micros = Math.min(actionCap, ...left.map((c) => c.left));
@@ -94,7 +104,7 @@ export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendS
       }
 
       const id = crypto.randomUUID();
-      const under = caps.map((c) => underCeiling({ ...c, cap: c.cap - c.keep }, micros));
+      const under = caps.map((c) => underCeiling(c, micros + c.keep));
       // One batch, one transaction: the row only when every cap and the actions in flight allow it; each scope grows
       // only when the row is there. Two reservations racing cannot both pass a cap only one fits.
       await sql.batch([
@@ -114,7 +124,7 @@ export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendS
         const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM try_resv WHERE state = 'open'"))?.n ?? 0;
         if (open >= maxInflight) return { ok: false, reason: "busy" };
         const now2 = await spentOn(scopesOf(caps));
-        return { ok: false, reason: caps.find((c) => used(now2, c) + micros > c.cap - c.keep)?.reason ?? "busy" };
+        return { ok: false, reason: caps.find((c) => micros + c.keep > leftUnder(c, now2))?.reason ?? "busy" };
       }
       return {
         ok: true,

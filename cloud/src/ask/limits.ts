@@ -2,7 +2,7 @@
 // same pattern as /try's Claude caps (cloud/src/engine/spend.ts):
 //   - per address: ASK_PER_MINUTE a minute (fixed) and ask_per_address_hour an hour (a switch with a default), on the
 //     address keyed with the day's salt (cloud/src/try/start.ts addressKey): no address is stored;
-//   - for everyone: ask_per_day questions a UTC day (a switch with a default);
+//   - ask_per_day questions a UTC day for all visitors, and as many for all companies (a switch with a default);
 //   - Claude: only while both switches `claude` (the demo's kill switch) and `ask` are on, and each live answer first
 //     reserves its worst case (every round of the agent at its longest prompt and its full output, ./model.ts) under
 //     three caps, in micro-dollars: cap_day_micros_ask (the chat's day), cap_ask_addr_micros (one address's day) and
@@ -13,7 +13,7 @@ import { oncePerDb } from "../oncePerDb.js";
 import { bump, withinRate } from "../auth.js";
 import { randomToken } from "../crypto.js";
 import { TenantDb } from "../tenant.js";
-import { COMPANY_PART, expireStale, underCeiling, visitorsPart, visitorsTurns, type Ceiling } from "../engine/spend.js";
+import { ALL_SHARE, expireStale, underCeiling, visitorsTurns, type Ceiling } from "../engine/spend.js";
 import { addressKey, addressPrefix48 } from "../try/start.js";
 import { num, on, readSwitches, type Switches } from "../try/switches.js";
 import type { Sql } from "../store.js";
@@ -101,7 +101,10 @@ export async function setAskCompanyLive(sql: Sql, tenantId: string, live: boolea
 /** Who asks: a visitor of the public chat, or a signed-in company's person. */
 export type Asker = "visitor" | "company";
 
-/** The day's questions, counted for all visitors and for all companies apart; over the switch's number no model is asked. */
+/**
+ * The day's questions, counted for all visitors and for all companies apart, so both together may ask twice the switch's
+ * number; over it no model is asked for that side. What a day costs is bounded by cap_day_micros_ask, for both together.
+ */
 export async function askDayOpen(sql: Sql, s: Switches, now: Date, by: Asker = "visitor"): Promise<boolean> {
   const day = Math.floor(now.getTime() / 86_400_000) * 86_400;
   return (await bump(sql, by === "company" ? "ask-day-company" : "ask-day", day, 1)) <= num(s, "ask_per_day");
@@ -128,14 +131,14 @@ export async function reserveAnswer(sql: Sql, s: Switches, ip: string, now: Date
   if (!on(s, "claude") || !on(s, "ask")) return { ok: false, reason: "switch_off" };
   const day = now.toISOString().slice(0, 10);
   const addr = await addressKey(sql, ip, now);
-  const dayTotal = `ask:day:${day}`, dayCompany = `ask:day:company:${day}`, visitor = by === "visitor";
+  const dayTotal = `ask:day:${day}`, dayShare = { companies: `ask:day:company:${day}`, visitors: `ask:day:visitors:${day}` }, visitor = by === "visitor";
   const caps: Ceiling[] = [
     { scope: dayTotal, cap: num(s, "cap_day_micros_ask") },
     { scope: `ask:addr:${addr}:${day}`, cap: num(s, "cap_ask_addr_micros") },
     { scope: "all", cap: num(s, "cap_all_micros") },
-    ...(visitor ? [{ scope: dayTotal, less: dayCompany, cap: visitorsPart(num(s, "cap_day_micros_ask")) }, { scope: "all", less: COMPANY_PART, cap: visitorsPart(num(s, "cap_all_micros")) }] : []),
+    ...(visitor ? [{ scope: dayTotal, share: dayShare, cap: num(s, "cap_day_micros_ask") }, { scope: "all", share: ALL_SHARE, cap: num(s, "cap_all_micros") }] : []),
   ];
-  const grow = [...new Set(caps.map((c) => c.scope)), ...(visitor ? [] : [dayCompany, COMPANY_PART])];
+  const grow = [...new Set(caps.map((c) => c.scope)), ...(visitor ? [dayShare.visitors, ALL_SHARE.visitors] : [dayShare.companies, ALL_SHARE.companies])];
   const turns = visitor ? visitorsTurns(num(s, "max_inflight")) : num(s, "max_inflight");
   if (caps.some((c) => c.cap <= 0)) return { ok: false, reason: "budget" };
   await expireStale(sql, now);

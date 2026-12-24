@@ -46,11 +46,25 @@ describe("a part of Claude's money and turns that visitors cannot take", () => {
     expect((await drain(() => d1Spend(sql, ON, pilot, () => T0).reserve())).spent).toBe(50_000);
   });
 
-  it("what was spent before this counter existed counts as the visitors'", async () => {
-    const sql = await fresh();
-    await sql.run("INSERT INTO try_spend (scope, micros) VALUES ('all', 750000)", []);
-    expect(await d1Spend(sql, ON, visitor(), () => T0).reserve()).toEqual({ ok: false, reason: "all_time_cap" });
-    expect((await d1Spend(sql, ON, pilot, () => T0).reserve()).ok).toBe(true);
+  it("what was spent before these counters existed is nobody's: visitors may use three quarters of what is left, a company the rest", async () => {
+    for (const [before, visitors, companies] of [[800_000, 150_000, 50_000], [0, 750_000, 250_000]] as const) {
+      const sql = await fresh();
+      await sql.run("INSERT INTO try_spend (scope, micros) VALUES ('all', ?)", [before]);
+      expect(await drain(() => d1Spend(sql, ON, visitor(), () => T0).reserve())).toEqual({ spent: visitors, reason: "all_time_cap" });
+      expect(await drain(() => d1Spend(sql, ON, pilot, () => T0).reserve())).toEqual({ spent: companies, reason: "all_time_cap" });
+      expect(await sql.first("SELECT micros FROM try_spend WHERE scope = 'all'")).toEqual({ micros: 1_000_000 });
+    }
+  });
+
+  it("the chat's visitors and the demo's share one part, and nothing left before is nothing left now", async () => {
+    const sql = await fresh(), s = { ...ASK, cap_all_micros: String(ASK_ACTION_MICROS * 10) };
+    await sql.run("INSERT INTO try_spend (scope, micros) VALUES ('all', ?)", [ASK_ACTION_MICROS * 2]);
+    let n = 0;
+    expect(await drain(() => reserveAnswer(sql, s, `203.0.113.${n++}`, T0))).toEqual({ spent: ASK_ACTION_MICROS * 6, reason: "budget" });
+    expect(await d1Spend(sql, { ...ON, cap_all_micros: ASK_ACTION_MICROS * 10 }, visitor(), () => T0).reserve()).toEqual({ ok: false, reason: "all_time_cap" });
+    const full = await fresh();
+    await full.run("INSERT INTO try_spend (scope, micros) VALUES ('all', 1000000)", []);
+    for (const who of [visitor(), pilot]) expect(await d1Spend(full, ON, who, () => T0).reserve()).toEqual({ ok: false, reason: "all_time_cap" });
   });
 
   it("visitors hold every turn they may: a pilot's reading still gets one, and the total number of turns stays", async () => {
