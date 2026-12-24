@@ -47,4 +47,25 @@ describe("the card of a call about a held bill", () => {
     expect(textOf(n)).toMatch(/Bakker B\.V\. zei op 12 jan(uari)? 2027: dit is niet ons rekeningnummer\. Open AP-0001/);
     expect(textOf(draw({ vendor: "Bakker B.V.", at: "2027-01-12T10:00:00Z", invoice_id: "AP-0001" }, "AP-0001")!)).not.toContain("Open");
   });
+
+  it("who noted it stands in the warning; another supplier's no reads differently; only an owner who can sign sees the way to withdraw", () => {
+    const draw = page<(d: object | null, here: string, o?: object) => FakeElement>("billDenied", "nl"), d = { note_id: "BC-0001", vendor: "Bakker B.V.", at: "2027-01-12T10:00:00Z", invoice_id: "AP-0001", person: "Anna" };
+    const own = draw(d, "AP-0001", { vendor: "Bakker B.V." }), other = draw(d, "AP-0002", { vendor: "Molen B.V.", owner: true });
+    expect(textOf(own)).toContain("Bakker B.V. zei op");
+    expect(textOf(own)).toContain("Genoteerd door Anna");
+    expect(own.descendants().filter((e) => e.tagName === "button")).toHaveLength(0);
+    expect(textOf(other)).toContain("Een andere leverancier, Bakker B.V., is op");
+    expect(other.descendants().filter((e) => e.tagName === "button").map((b) => textOf(b))).toEqual(["Trek het in met Face ID"]);
+    const gone = draw({ ...d, withdrawn: { at: "2027-01-13T10:00:00Z", person: "Olga" } }, "AP-0001", { vendor: "Bakker B.V.", owner: true });
+    expect(textOf(gone)).toMatch(/Genoteerd door Anna\. Ingetrokken op 13 jan(uari)? 2027 door Olga/);
+    expect(gone.descendants().filter((e) => e.tagName === "button")).toHaveLength(0);
+  });
+
+  it("a note about an erased contact says that, not that its signature fails; a withdrawn one shows both", () => {
+    const n = { outcome: "NOT_THEIRS", recorded_at: "2026-12-01T10:00:00Z", person: "Anna", stands: false, contact_erased: true, withdrawn: { at: "2026-12-02T10:00:00Z", person: "Olga", stands: true } };
+    const text = textOf(page<(b: object, o: object) => FakeElement>("billCallCard", "nl")(bill({ contacts: [phone], notes: [n] }), { key: true }));
+    expect(text).toContain("Het contact is gewist");
+    expect(text).not.toContain("klopt niet meer");
+    expect(text).toMatch(/Ingetrokken op 2 dec(ember)? 2026 door Olga/);
+  });
 });
