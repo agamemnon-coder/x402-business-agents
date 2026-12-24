@@ -21,7 +21,7 @@ import { apInvoices } from "../src/ap/store.js";
 import { useHostedCheckpoints, withPq, writeCheckpoint, type CheckpointSigner } from "../src/audit/checkpointer.js";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
-import { DOSSIER_FORMAT, paymentDossier, type PaymentDossier } from "../src/dossier/dossier.js";
+import { DOSSIER_FORMAT, paymentDossier, readDossier, type PaymentDossier } from "../src/dossier/dossier.js";
 import { dossierPdf } from "../src/dossier/pdf.js";
 import { signDossier } from "../src/dossier/signature.js";
 import { closingWords, verifyDossier } from "../src/dossier/verify.js";
@@ -469,6 +469,43 @@ describe("an approval that does not stand is never VALID, though the company's k
     expect(detailOf(alone, "approval stands")).toMatch(/policy/);
     expect(detailOf(dossier, "approval stands")).toMatch(/passkey/);
     for (const x of [waiting.own, own, db3]) x.close();
+  });
+});
+
+describe("a dossier read while the runner writes to the same ledger", () => {
+  it("shows one moment: the checkpoint never counts more rows than the chain beside it", () => {
+    const file = join(fx.dir, "busy.sqlite");
+    const { own: reader, id } = pendingLedger(openDb(file));
+    const runner = openDb(file);
+    runner.pragma("busy_timeout = 0");
+    let text = "", armed = false, inside = false, wrote = 0, locked = 0;
+    // The runner pays between any two steps of the read: a money row and its checkpoint, at every look at the checkpoints.
+    const store = { id: "test:busy", path: null, append: (t: string) => { text += t; }, read: () => {
+      if (armed && !inside) {
+        inside = true;
+        try { audit(runner, "system", "transfer.created", "another payment", { n: wrote }, now); wrote += 1; } catch (e) {
+          if ((e as { code?: string }).code !== "SQLITE_BUSY") throw e;
+          locked += 1;
+        } finally { inside = false; }
+      }
+      return text;
+    } };
+    for (const h of [reader, runner]) useHostedCheckpoints(h, { signer: signerOf(fx.key.key), store });
+    expect(writeCheckpoint(runner, { init: true, acceptTail: true })).toMatchObject({ ok: true });
+    armed = true;
+    const d = JSON.parse(JSON.stringify(paymentDossier(reader, id))) as PaymentDossier;
+    const unsignedRead = readDossier(reader, id)!;
+    armed = false;
+    expect(wrote + locked).toBeGreaterThan(0);
+    for (const x of [d, unsignedRead]) {
+      expect(x.audit.chain.ok && x.audit.chain.rows).toBeGreaterThanOrEqual(x.audit.checkpoint!.entries);
+      expect(x.audit.checkpoint).toMatchObject({ signature_valid: true, matches_ledger: true });
+    }
+    expect(d.company_signature).toMatchObject({ signed: true });
+    expect(notOk(d)).toEqual([]);
+    // The runner is not held up afterwards.
+    audit(runner, "system", "transfer.created", "another payment", { after: true }, now);
+    reader.close(); runner.close();
   });
 });
 

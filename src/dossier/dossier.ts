@@ -172,13 +172,26 @@ const STEP = /^(proposal|payment|payout|transfer|execution|guard|fx|airwallex|ap
  */
 export function paymentDossier(db: DB, id: string, now = new Date()): PaymentDossier | null {
   if (!proposalIdOf(db, id)) return null;
-  const by = dossierSigner(db); // first: it also writes this process's own checkpoint when one is due
-  const d = readDossier(db, id, now);
+  dossierSigner(db); // first: outside a transaction it also writes this process's own checkpoint when one is due
+  // Then who signs and what is signed, at one moment of the ledger: what passed the check is what gets the signature.
+  const { by, d } = atOneMoment(db, () => ({ by: dossierSigner(db), d: readDossier(db, id, now) }));
   return d && signDossier(d, by);
 }
 
+/**
+ * Runs `read` while nothing else writes to the ledger. Purser writes an audit row and a checkpoint only while it holds
+ * the ledger's write lock (src/audit/log.ts, src/audit/checkpointer.ts), so with that lock held the rows, the chain and
+ * the checkpoint file belong together. Without it, a runner that paid in between made an honest dossier NOT VALID, its
+ * checkpoint counting more rows than its chain (found 24 Dec 2026). `read` writes nothing.
+ */
+const atOneMoment = <T>(db: DB, read: () => T): T => db.transaction(read).immediate();
+
 /** The same dossier without a signature, for a record that signs its own text (src/evidence/disputePack.ts). Reads only. */
 export function readDossier(db: DB, id: string, now = new Date()): PaymentDossier | null {
+  return atOneMoment(db, () => readNow(db, id, now));
+}
+
+function readNow(db: DB, id: string, now: Date): PaymentDossier | null {
   const pid = proposalIdOf(db, id);
   if (!pid) return null;
   const p = db.prepare("SELECT proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at, policy_version FROM proposals WHERE proposal_id = ?").get(pid) as

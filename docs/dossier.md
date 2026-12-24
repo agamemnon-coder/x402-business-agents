@@ -85,6 +85,9 @@ is `NOT VALID` with the company's own signature on it (tested), as the execution
 answer comes for an honest payment whose approval no longer stands, for example because the CFO's key was revoked before
 the payment began: it is not a payment anyone should read as approved.
 
+The dossier is read at one moment: while it is read, nothing else can write to the ledger, so a runner that pays at the
+same time cannot leave a checkpoint in it that counts more rows than its chain (tested).
+
 What `VALID` means is that the company's own ledger said this when the dossier was made. It does not prove who holds a
 passkey, that these are all of the payment's rows, or that the bank moved the money. For the whole chain, run
 `npm run verify-audit` on the company's ledger or audit export with the same key trusted, and compare the rows. The
