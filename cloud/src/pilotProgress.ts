@@ -14,7 +14,7 @@ import { agreementOf } from "./pilotAgreement.js";
 import type { Sql } from "./store.js";
 
 type State = "done" | "open" | "outside";
-export const STEP_IDS = ["request", "agreement", "sandbox", "passkey", "second_approver", "policy", "contacts", "invoices", "payment", "walkthrough"] as const;
+export const STEP_IDS = ["request", "agreement", "sandbox", "passkey", "alerts", "second_approver", "policy", "contacts", "invoices", "payment", "walkthrough"] as const;
 export type StepId = (typeof STEP_IDS)[number];
 export interface ProgressStep { n: number; id: StepId; step: string; state: State; missing: string[]; last_at: string | null; href: string | null }
 /** The first step still open in Purser Cloud, and where it is done; null when every step records here can show is done. */
@@ -27,14 +27,16 @@ const STEPS: readonly { n: number; id: StepId; step: string; kinds: readonly str
   // Purser makes the company a sandbox (POST /v1/admin/tenants); the company cannot, so no page does it.
   { n: 3, id: "sandbox", step: "Sandbox company created", kinds: [], mode: true, href: null },
   { n: 4, id: "passkey", step: "Owner's passkey enrolled, its post-quantum leg bound", kinds: ["approval_key.added", "approval_key.pq_bound"], href: "#/settings?at=continuity" },
-  { n: 5, id: "second_approver", step: "A second approver with their own passkey", kinds: ["approval_key.added"], people: 2, href: "#/settings?at=people" },
+  // Without a channel a signed payment waits until it is confirmed once more: set before the first signature.
+  { n: 5, id: "alerts", step: "An alert channel, told when a payment is signed", kinds: ["alert.target_added"], href: "#/connections?at=alerts" },
+  { n: 6, id: "second_approver", step: "A second approver with their own passkey", kinds: ["approval_key.added"], people: 2, href: "#/settings?at=people" },
   // The CFO's policy signed with the passkey (policy.signed, ./engine/routes.ts), or a change a key proposed and an owner
   // confirmed (change.confirmed): either one.
-  { n: 6, id: "policy", step: "Policy set and signed", kinds: ["policy.signed", "change.confirmed"], any: true, href: "#/settings?at=security" },
-  { n: 7, id: "contacts", step: "Supplier contacts for call-backs added", kinds: ["supplier_contact.added"], href: "#/callbacks" },
-  { n: 8, id: "invoices", step: "First invoices in the inbox", kinds: [], rows: "intake", href: "#/sandbox" },
-  { n: 9, id: "payment", step: "First approved payment on the sandbox (the proof download is the company's own check)", kinds: [], rows: "payments", href: "#/pilot" },
-  { n: 10, id: "walkthrough", step: "Walkthrough: a payment cancelled in its window, the emergency stop, a call-back", kinds: ["payment.cancelled", "emergency_stop.on", "callback.recorded"], href: "#/settings?at=estop" },
+  { n: 7, id: "policy", step: "Policy set and signed", kinds: ["policy.signed", "change.confirmed"], any: true, href: "#/settings?at=security" },
+  { n: 8, id: "contacts", step: "Supplier contacts for call-backs added", kinds: ["supplier_contact.added"], href: "#/callbacks" },
+  { n: 9, id: "invoices", step: "First invoices in the inbox", kinds: [], rows: "intake", href: "#/sandbox" },
+  { n: 10, id: "payment", step: "First approved payment on the sandbox (the proof download is the company's own check)", kinds: [], rows: "payments", href: "#/pilot" },
+  { n: 11, id: "walkthrough", step: "Walkthrough: a payment cancelled in its window, the emergency stop, a call-back", kinds: ["payment.cancelled", "emergency_stop.on", "callback.recorded"], href: "#/settings?at=estop" },
 ];
 /** The walkthrough's three parts are done in three places: its link goes to the first part still missing. */
 const WALKTHROUGH_HREF: Readonly<Record<string, string>> = { "payment.cancelled": "#/register", "emergency_stop.on": "#/settings?at=estop", "callback.recorded": "#/callbacks" };
