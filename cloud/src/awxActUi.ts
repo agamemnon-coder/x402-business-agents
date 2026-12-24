@@ -127,14 +127,22 @@ async function awxSign(p){
   const allow=myAllow(eng,mine);
   await pqWraps();
   const legged=allow.some((a)=>!!pqLegOf(b64u(a.id)));
+  // What is on file for each supplier, read again (./everyone.ts signSay): a batch whose card was not drawn is not signed.
+  const say=BATCH_SAY.get(p);if(!say)throw new Error(evw('undrawn'));
+  const moved=await say.again();if(moved)throw new Error(moved);
   const c=await approvalCredential(p,allow,legged,pqExt());
   return engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)})}
+// Why a press signed nothing: one at a time, so an earlier reason never stands beside a new one.
+function pressSaid(box,text){for(const n of [...box.children])if(n.dataset.press)n.remove();if(text){const n=note(text,'bad');n.dataset.press='1';box.append(n)}}
 // What a person sees of a batch before the button (./batchCard.ts), from the engine's reading of the signed terms: what holds
 // for the whole of it, the totals, every line with its own warnings, and the SHA-256 that is signed. o.sign: the button, when
-// this person may sign; no button, and why, when a line cannot be shown or the batch cannot be signed.
-function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):null);
-  return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,[]),'warn'):null,batchView(p),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(o.more||[]),
-    no?note(no,'bad'):o.sign?el('div','acts',[o.sign]):o.wait||null].filter(Boolean)}
+// this person may sign; no button, and why, when a line cannot be shown or the batch cannot be signed. Each line shows the
+// supplier's account on file, and the button waits for it, as on the payment card.
+const BATCH_SAY=new WeakMap();
+function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):null),card=batchView(p);let say=null;if(o.over&&card)ranOut([p],()=>card.isConnected,o.over);
+  if(!no&&o.sign){say=signSay(signTerms(p),o.sign,{id:'sign-say-'+p.id,again:()=>signTerms(p),frees:mayFree,slots:fileSlots([...card.querySelectorAll('.bt-line')])});BATCH_SAY.set(p,say)}
+  return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,[]),'warn'):null,card,dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(o.more||[]),
+    say,no?note(no,'bad'):o.sign?el('div','acts',[o.sign]):o.wait||null].filter(Boolean)}
 // On Invoices: Pay all ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only.
 function awxBar(o){
   // Hidden until Airwallex says it is on for this company: a card about a bank that is off only raises questions.
@@ -145,9 +153,9 @@ function awxBar(o){
       if(!ids.length){said.replaceChildren(note(aw('pay_all_none')));return}
       const r=await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}});AWX.p=null;
       const p=r.proposal;const sign=btn(aw('sign'),'primary','scan-face');
-      sign.onclick=async()=>{sign.disabled=true;try{const a=await awxSign(p),held=a.status==='approved'?await decidedBox(p.id,o.reload):null;said.replaceChildren(held||note(a.message,a.status==='approved'?'ok':'bad'));if(a.settled&&a.settled.error)said.append(note(a.settled.error,'warn'));AWX.p=null;await o.reload()}
-        catch(e){if(!(e instanceof Expired))said.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{sign.disabled=false}};
-      said.replaceChildren(el('p','sub',aw('batch_lede')),...batchAbove(p,{sign,more:(r.not_planned||[]).map((x)=>note(x.id+': '+x.reason,'warn'))}))}
+      sign.onclick=async()=>{sign.disabled=true;pressSaid(said);try{const a=await awxSign(p),held=a.status==='approved'?await decidedBox(p.id,o.reload):null;said.replaceChildren(held||note(a.message,a.status==='approved'?'ok':'bad'));if(a.settled&&a.settled.error)said.append(note(a.settled.error,'warn'));AWX.p=null;await o.reload()}
+        catch(e){if(!(e instanceof Expired))pressSaid(said,e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message)}finally{sign.disabled=false}};
+      said.replaceChildren(el('p','sub',aw('batch_lede')),...batchAbove(p,{sign,over:()=>{said.replaceChildren();return o.reload()},more:(r.not_planned||[]).map((x)=>note(x.id+': '+x.reason,'warn'))}))}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{all.disabled=false}};
   const amt=el('input','field');amt.value='10.00';amt.inputMode='decimal';amt.setAttribute('aria-label',aw('amount'));amt.maxLength=6;
   const inn=btn(aw('in_go'),'','arrow-down-left');
