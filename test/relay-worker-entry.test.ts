@@ -354,7 +354,7 @@ describe("inside one instance, the desk for the path", () => {
 
   it("the try-sign instance answers its spend today, and Try Purser's desk answers /api/try", async () => {
     const { obj } = object();
-    expect(await (await obj.fetch(go(LIVE_AGENTS_PATH))).json()).toEqual({ usd: 0, budget_usd: 50 });
+    expect(await (await obj.fetch(go(LIVE_AGENTS_PATH))).json()).toEqual({ usd: 0, budget_usd: 5 });
     const tried = await obj.fetch(go("/api/try", { method: "POST", body: "not json", headers: { "content-type": "application/json" } }));
     expect(tried.status).toBe(400);
     expect(await tried.json()).toEqual({ error: 'send {"text": "..."}' });
@@ -429,7 +429,7 @@ describe("inside one instance, the desks made with keys and switches on", () => 
     const { obj } = object({ AIRWALLEX_CLIENT_ID: "id", AIRWALLEX_API_KEY: "key", TRY_TALK: "on" });
     const res = await obj.fetch(go("/api/try-sign/no-such-step", { method: "POST", body: "{}", headers: { "content-type": "application/json", origin: BASE } }));
     expect(res.status).toBe(404);
-    expect(await (await obj.fetch(go(LIVE_AGENTS_PATH))).json()).toEqual({ usd: 0, budget_usd: 50 });
+    expect(await (await obj.fetch(go(LIVE_AGENTS_PATH))).json()).toEqual({ usd: 0, budget_usd: 5 });
   });
 
   it("the relay instance with push keys and its own alarm rules serves the push key, behind the viewer link", async () => {
