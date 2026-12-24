@@ -8835,6 +8835,73 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/finder":
+    get:
+      operationId: getFindings
+      tags:
+        - Company
+      summary: "Money and missing paper in the company's own invoices, found by code and never by a model: { on (false: this company has no engine), reading: { of, done, unopened, older, cut } (documents are read some at a time: ask again until done, nothing is found before; older: too many to compare, left out; cut: too much text to compare every word), items: [{ id, kind (price_up, twice, early_discount, credit, missing, renewal), vendor, currency, cents (integer, null where no euros belong to it), basis (once, year), unsure (why it only looks like it; empty: certain), rests_on (how many invoices), what, by (the last day), detail, invoices: [{ id, no, date, words, cents }], paper ({ id, date } of one that was not taken for an invoice and makes this a maybe) }], answered (what a person said right or wrong to), quiet, money: { confirmed, open } per currency, a year and once apart, each euro counted once }. It changes no invoice, check or payment. Supplier text in it is untrusted."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/finder/answers":
+    post:
+      operationId: answerFinding
+      tags:
+        - Company
+      summary: "A signed-in person's answer to one finding (a key is refused, 403): { id, answer: right, wrong, or open to take it back }. Only \"right\" counts as money found; what is turned down does not come back, and after two of the same kind for the same supplier the Finder stops raising them. 404 not_found for a finding that is not there now. It changes no invoice, check or payment."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                id:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                answer:
+                  type: string
+                  enum:
+                    - right
+                    - wrong
+                    - open
+              required:
+                - id
+                - answer
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/shadow/decisions":
     get:
       operationId: getShadowDecisions

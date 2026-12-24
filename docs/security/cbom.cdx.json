@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:2f2605da-aae8-58a2-bedf-035183b59ffb",
+  "serialNumber": "urn:uuid:e5ae4eac-3683-50ed-b6b4-a14d935748e5",
   "version": 1,
   "metadata": {
     "component": {
@@ -325,6 +325,12 @@
           },
           {
             "location": "src/finance/exceptions.ts"
+          },
+          {
+            "location": "src/finder/facts.ts"
+          },
+          {
+            "location": "src/finder/ledger.ts"
           },
           {
             "location": "src/fraudintel/transport.ts"
