@@ -102,7 +102,7 @@ ${centHtml("nl")}`;
 </div></main>`;
   const faqLd = { "@context": "https://schema.org", "@type": "FAQPage", inLanguage: "nl", mainEntity: NL_FAQ.map(([q, ans]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: ans } })) };
   return page({
-    title: "Purser in het Nederlands", path: NL_PATH, lang: "nl", tab: null, css: `${CSS}${PAPER_PAGE_CSS}${PAPER_CSS}`, js: "", stage: false, scripts: paperTag(), body, 
+    title: "Purser in het Nederlands", path: NL_PATH, lang: "nl", footerSays: "Purser. Alleen sandbox en testgeld.", tab: null, css: `${CSS}${PAPER_PAGE_CSS}${PAPER_CSS}`, js: "", stage: false, scripts: paperTag(), body, 
     description: "Purser AI: AI-agents betalen leveranciersfacturen binnen de limieten van de CFO; daarboven tekent de CFO met Face ID voor precies die betaling. Agentic banking, alleen testgeld.",
     jsonLd: [{ "@context": "https://schema.org", "@type": "WebPage" }, faqLd],
     source: `Source: src/redesign/nl.ts, the awards from ${AWARDS_RECORD} (Airwallex's announcement).`,

@@ -149,9 +149,12 @@ const siLink=(words,href)=>{const a=el('a','',words);a.href=href;return a};
 const keyOf=(v)=>{const s=String(v||'').trim(),m=/[#?&]k=(pck_[A-Za-z0-9_-]{10,200})(?:&|$)/.exec(s);return m?m[1]:s};
 // The key typed on the log-in page, on its way to the start page: in memory only, taken once.
 let keyIn='';
+/** What is wrong with a field, said where it is: the words are its description, and the mark goes with the next change. */
+function siWrong(f,status,words){status.id='si-st';status.replaceChildren(note(words,'bad'));f.setAttribute('aria-invalid','true');f.setAttribute('aria-describedby','si-st');f.focus();
+  f.addEventListener('input',()=>{f.removeAttribute('aria-invalid');f.removeAttribute('aria-describedby')},{once:true})}
 /** The field for a pilot key, on the log-in card: the start page checks it. */
 function pilotKeyField(status){const k=el('input','field');k.id='pilot-key';k.type='password';k.autocomplete='off';k.placeholder='pck_…';k.spellcheck=false;const l=el('label','',si('pkey'));l.htmlFor='pilot-key';
-  const b=btn(si('pkey_go'),'big');b.id='pilot-key-go';b.onclick=()=>{const v=keyOf(k.value);if(!/^pck_[A-Za-z0-9_-]{10,200}$/.test(v)){status.replaceChildren(note(si('pkey_bad'),'bad'));k.focus();return}keyIn=v;k.value='';go('#/start')};
+  const b=btn(si('pkey_go'),'big');b.id='pilot-key-go';b.onclick=()=>{const v=keyOf(k.value);if(!/^pck_[A-Za-z0-9_-]{10,200}$/.test(v)){siWrong(k,status,si('pkey_bad'));return}keyIn=v;k.value='';go('#/start')};
   k.onkeydown=(e)=>{if(e.key==='Enter')b.click()};return el('div','si-key',[l,k,b])}
 // Signing up: an account at one of the three fills in the pilot form on the site; its Send stays the person's own press.
 function signUpView(){
@@ -170,7 +173,7 @@ function signInView(){
   const slug=el('input','field');slug.id='slug';slug.autocomplete='organization';slug.placeholder='your-company';slug.spellcheck=false;
   try{slug.value=localStorage.getItem('purser.cloud.slug')||''}catch(e){}
   const sl=el('label','',si('slug'));sl.htmlFor='slug';const sb=btn(si('slug_go'),'big');sb.id='slug-go';
-  sb.onclick=()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}siPasskey(sb,status,s)};
+  sb.onclick=()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){siWrong(slug,status,t('cs.slug_rule'));return}siPasskey(sb,status,s)};
   slug.onkeydown=(e)=>{if(e.key==='Enter')sb.click()};
   const more=el('details','lost',[el('summary','',si('more')),el('div','si-more',[el('div','si-key',[sl,slug,sb]),CFG.guest?guestButton():null,lostPasskey()])]);
   siCard([el('h1','',si('h')),...idps,idps.length?el('div','or',si('or')):null,pk,status,el('div','or',si('or')),pilotKeyField(status),

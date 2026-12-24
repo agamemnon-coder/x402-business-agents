@@ -164,7 +164,7 @@ export const PILOT_LEAD = "Free 30-day pilot. Test money only.";
 export const PILOT_MORE = "Add details";
 /** The words the form says while it sends, when a field still needs filling in, and when the request did not go through. */
 export const PILOT_SENDING = "Sending…";
-export const PILOT_MISSING = "Please fill in the fields marked in red.";
+export const PILOT_MISSING = "Please fill in: {fields}.";
 export const PILOT_FAILED = "Not sent. Please try again, or use the contact on the privacy page (the link below).";
 export const PILOT_SIGNIN_FAILED = "Sign-in did not finish. Please fill in the form.";
 /** Said under the sign-in buttons (21 Dec 2026, the owner): a sign-in is the request, so the person knows before clicking. */
@@ -307,11 +307,22 @@ export const PILOT_JS = `(function () {
   // The comment's count (15 Dec 2026), as text.
   var note = form.elements.namedItem("comments"), count = document.getElementById("pilot-count");
   if (note && count) note.addEventListener("input", function () { count.textContent = Array.from(note.value).length + " / " + note.maxLength; });
+  form.addEventListener("input", function (e) { var f = e.target; if (f && f.validity && f.validity.valid && f.getAttribute("aria-invalid")) { f.removeAttribute("aria-invalid"); f.removeAttribute("aria-describedby"); } });
+  // While the form is open over the page, nothing behind it takes the focus or is read; closing it gives the page back.
+  if (pop && pop.addEventListener) pop.addEventListener("toggle", function (e) {
+    pop.setAttribute("aria-modal", String(e.newState === "open"));
+    for (var n = pop; n && n !== document.body; n = n.parentElement) Array.prototype.forEach.call(n.parentElement.children, function (x) { if (x !== n && !/^(SCRIPT|STYLE)$/.test(x.tagName)) x.inert = e.newState === "open"; });
+  });
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     if (busy || done) return;
     form.classList.add("tried");
-    if (!form.reportValidity()) { say(${JSON.stringify(PILOT_MISSING)}, "bad"); return; }
+    // What is missing is named, and tied to its field: a colour alone tells nothing to who can't see it (24 Dec 2026).
+    if (!form.reportValidity()) {
+      var wrong = Array.prototype.filter.call(form.elements || [], function (f) { return f.willValidate && !f.validity.valid; });
+      wrong.forEach(function (f) { f.setAttribute("aria-invalid", "true"); f.setAttribute("aria-describedby", "pilot-status"); });
+      say(${JSON.stringify(PILOT_MISSING)}.replace("{fields}", wrong.map(function (f) { var l = f.labels && f.labels[0]; return ((l && l.querySelector("span")) || l || { textContent: f.name }).textContent.trim(); }).join(", ")), "bad"); return;
+    }
     busy = true; if (btn) btn.disabled = true; say(${JSON.stringify(PILOT_SENDING)}, "wait"); emit("pilot:state", { state: "sending" });
     // Not sent: too many tries (429), no connection (the fetch itself failed), or any other refusal; what was typed stays.
     function failed(x) {

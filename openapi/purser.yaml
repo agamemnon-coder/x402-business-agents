@@ -8905,7 +8905,7 @@ paths:
       operationId: getProposalTerms
       tags:
         - Engine (payments)
-      summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; 404 for a proposal the company's engine does not hold. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number."
+      summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; for a signed-in person who may approve also payee_on_file, one answer for each payment, never part of what is signed: { state (match, differs, none), account (the supplier's whole account number on file, only when it is the account in the terms) }; 404 for a proposal the company's engine does not hold. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number."
       parameters:
         - name: id
           in: path

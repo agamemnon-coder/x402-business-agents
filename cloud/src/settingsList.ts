@@ -13,6 +13,7 @@ import { CO_WORDS } from "./consoleCompany.js";
 import { OWN_BANK_PAGE_WORDS } from "./consoleOwnBank.js";
 import { SHADOW_WORDS } from "./consoleShadow.js";
 import { SECURITY_WORDS } from "./securityCentreView.js";
+import { EVERYONE_WORDS } from "./everyone.js";
 
 /** Words as [English, Dutch]. */
 export type Both = readonly [string, string];
@@ -28,6 +29,7 @@ export const SETTINGS: readonly SettingsGroup[] = [
   { key: "profile", group: "you", icon: "scan-face", h: k("cs.set.s.profile"), sub: ["Your name, role and language", "Je naam, rol en taal"], cards: [
     { id: "profile", h: k("cs.set.s.profile"), see: "all", find: "name role account naam rol" },
     { id: "my-language", h: k("cs.language_mine"), see: "person", row: true, find: "language taal english dutch engels nederlands" },
+    { id: "easy-reading", h: from(EVERYONE_WORDS, "easy"), see: "all", row: true, find: "accessibility large text contrast motion toegankelijk grote letters contrast beweging" },
   ] },
   { key: "signin", group: "you", icon: "link-2", h: k("cs.set.s.signin"), sub: ["Google, Microsoft or GitHub", "Google, Microsoft of GitHub"], cards: [
     { id: "identities", h: k("cs.oidc.title"), see: "account", ask: "identities", find: "google microsoft github login inloggen koppelen" },
