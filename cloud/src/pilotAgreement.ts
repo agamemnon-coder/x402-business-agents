@@ -33,6 +33,7 @@ import { logEvent } from "./log.js";
 import { PilotRefused } from "./pilot.js";
 import { companyClaudeOff } from "./pilotReads.js";
 import type { Sql } from "./store.js";
+import { missingAgreements, providerName } from "./subprocessorAgreements.js";
 import { TenantDb } from "./tenant.js";
 import { isTryTenant } from "./try/start.js";
 
@@ -207,6 +208,7 @@ export const AGREEMENT_MISSING = "Your own invoices cannot come in yet: Purser h
 export const AGREEMENT_WITHDRAWN = "Your own invoices cannot come in any more: the record of your pilot agreement was withdrawn. Nothing was taken in. What is already here stays. Ask your contact at Purser; until then you can work with practice invoices.";
 export const AGREEMENT_DRAFT = "Your own invoices cannot come in yet: Purser has no final text on record for the pilot agreement you signed; it is a draft, or has open points. Nothing was taken in. Purser finishes the text and asks you to sign it; until then you can work with practice invoices.";
 export const LEAK_CONTACT_MISSING = "Your own invoices cannot come in yet: Purser has not recorded whom to call at your company when data may have leaked. Nothing was taken in. Give your contact at Purser a name, an e-mail address and a phone number; until then you can work with practice invoices.";
+export const SUBPROCESSOR_MISSING = (name: string): string => `Your own invoices cannot come in yet: Purser has not recorded its agreement with ${name}, a service the data processing agreement names. Nothing was taken in. This is for Purser to finish, not for you; until then you can work with practice invoices.`;
 export const TRANSFER_MISSING = "Your own invoices cannot come in yet: Purser's record of a service that would handle them is not complete. Nothing was taken in. This is for Purser to finish, not for you; until then you can work with practice invoices.";
 
 /** The register's row ids the gate asks for, and when. */
@@ -237,7 +239,7 @@ const DEPLOYED: TransferRows = new Map((REGISTER.providers as { id: string; tran
 /** What stands in the way of a company's own invoices, or "open": for its own pages (GET /v1/me, the pilot's steps). */
 type OwnInvoices = "open" | GateCode;
 
-interface GateState { state: OwnInvoices; provider?: TouchingService; gaps?: string[]; old: { provider: TouchingService; checked: string }[] }
+interface GateState { state: OwnInvoices; provider?: string; gaps?: string[]; old: { provider: TouchingService; checked: string }[] }
 
 async function gateState(sql: Sql, tenantId: string, now: Date, rows: TransferRows): Promise<GateState> {
   // Not asked: the demo company, and the public trial's and the pilot in 5 minutes' companies (t_try_). Those can bring a
@@ -249,8 +251,12 @@ async function gateState(sql: Sql, tenantId: string, now: Date, rows: TransferRo
   // Final only when the record says so: a record without its texts is not known to be, so it is closed.
   if (agreement.draft !== false) return { state: "agreement_draft", old: [] };
   if (!(await leakContactOf(sql, tenantId))) return { state: "leak_contact_missing", old: [] };
+  const touching = await servicesTouching(sql, tenantId);
+  // Every provider the data processing agreement names, whether or not this invoice would reach it: that is its promise.
+  const [without] = await missingAgreements(sql, touching);
+  if (without) return { state: "subprocessor_agreement_missing", provider: without, old: [] };
   const old: GateState["old"] = [];
-  for (const id of await servicesTouching(sql, tenantId)) {
+  for (const id of touching) {
     const row = rows.get(id), gaps = transferGaps(row);
     if (gaps.length) return { state: "transfer_record_missing", provider: id, gaps, old };
     if (transferCheckOld(row, now)) old.push({ provider: id, checked: row!.checked ?? "" });
@@ -269,6 +275,10 @@ export async function requireOwnInvoicesOpen(sql: Sql, tenantId: string, now: Da
   if (g.state === "agreement_withdrawn") throw new PilotRefused(403, "agreement_withdrawn", AGREEMENT_WITHDRAWN);
   if (g.state === "agreement_draft") throw new PilotRefused(403, "agreement_draft", AGREEMENT_DRAFT);
   if (g.state === "leak_contact_missing") throw new PilotRefused(403, "leak_contact_missing", LEAK_CONTACT_MISSING);
+  if (g.state === "subprocessor_agreement_missing") {
+    logEvent("error", "subprocessor_agreement_missing", { tenant: tenantId, provider: g.provider! }, now);
+    throw new PilotRefused(403, "subprocessor_agreement_missing", SUBPROCESSOR_MISSING(providerName(g.provider!)));
+  }
   if (g.state === "transfer_record_missing") {
     logEvent("error", "transfer_record_missing", { tenant: tenantId, provider: g.provider!, missing: g.gaps!.join(", ") }, now);
     throw new PilotRefused(403, "transfer_record_missing", TRANSFER_MISSING);

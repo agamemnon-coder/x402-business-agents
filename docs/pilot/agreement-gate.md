@@ -18,6 +18,7 @@ Each missing part refuses by itself, with its own code and words. Practice invoi
 | `agreement_withdrawn` | The record was withdrawn | Purser and the company |
 | `agreement_draft` | The text that was signed is a draft or has open notes for a lawyer, or its texts are not on record | Purser finishes the text and has it signed |
 | `leak_contact_missing` | Nobody is on record to call at the company when data may have leaked | The company gives a name, an e-mail address and a phone number |
+| `subprocessor_agreement_missing` | Purser's own agreement with one of the services the data processing agreement names is not recorded; the answer names the service | Purser |
 | `transfer_record_missing` | The transfer to a service that would touch the invoice is not recorded in full | Purser |
 
 ## Recording it
@@ -153,6 +154,21 @@ These are not asked, and can send an invoice that is **already in** to Claude, u
 
 Reading a document again when a person asks for it (`POST /v1/engine/invoices/{id}/read-again`) does ask the check;
 typing what the document says does not, because nothing is sent.
+
+## Purser's own agreements
+
+The [data processing agreement](../compliance/templates/dpa.md#annex-iii-subprocessors) promises the company that Purser
+has an agreement with each subprocessor it names. So real invoices wait until **every** one of them is on record: who it
+is with, which document, its date, and who read it. A service that would touch the invoice and is not in the annex
+(Amazon Bedrock, where it is switched on) needs one too. Nothing recorded means practice invoices only.
+
+On the platform page: **Purser's agreements with its services** (`GET /v1/admin/subprocessor-agreements`, `POST
+/v1/admin/subprocessor-agreements/{id}`), by a person with a fresh passkey check, as for the pilot agreement. One that ends
+is withdrawn there; that closes the way in for every company until a new one is recorded.
+
+The annex names 22 services, among them some that a company's invoice never reaches. A service added to the annex closes
+the way in until its agreement is recorded; a shorter list means a new version of the data processing agreement. The
+record does not say that an agreement is sufficient.
 
 ## The services that would touch the invoice
 

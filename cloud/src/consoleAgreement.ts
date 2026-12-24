@@ -17,6 +17,10 @@ export const AGREEMENT_WORDS = {
     g_why_agreement_withdrawn: "The record of your pilot agreement was withdrawn: ask your contact at Purser.",
     g_why_agreement_draft: "Purser first finishes the text of the pilot agreement and asks you to sign it. The text on record is a draft or has open points.",
     g_why_leak_contact_missing: "Purser first records whom to call at your company about a data leak: give your contact at Purser a name, an e-mail address and a phone number.",
+    g_why_subprocessor_agreement_missing: "Purser first records its agreement with each service that handles your data. You need to do nothing.",
+    sp_show: "Purser's agreements with its services", sp_all: "All {n} are on record.", sp_left: "{n} missing: no company's own invoices come in.", sp_has: "with {who}, agreed on {day}, read by {read}", sp_none: "not on record", sp_gone: "withdrawn on {day}", sp_opt: "only where it is switched on",
+    counterparty: "Company named in the agreement", document: "Document: title and version, or link", agreed_on: "Day it was agreed", read_by: "Who read it", sp_confirm: "This agreement is in place and was read.", e_sp_confirm: "Tick that the agreement is in place and was read.",
+    sp_wd_ask: "Withdraw the agreement with {name}? No company's own invoices come in until a new one is recorded.",
     g_why_other: "Purser first completes its own records. Ask your contact at Purser.",
     g_why_transfer_record_missing: "Purser first finishes its own record of a service it uses. You need to do nothing.",
     g_page: "Your own invoices cannot come in yet. {why}", g_after: "They show here once they can come in.", g_addr: " Your address for invoices: ",
@@ -34,6 +38,10 @@ export const AGREEMENT_WORDS = {
     g_why_agreement_withdrawn: "De vastlegging van je pilotovereenkomst is ingetrokken: vraag je contactpersoon bij Purser.",
     g_why_agreement_draft: "Purser maakt eerst de tekst van de pilotovereenkomst af en vraagt je die te tekenen. De tekst die is vastgelegd is een concept of heeft open punten.",
     g_why_leak_contact_missing: "Purser legt eerst vast wie het bij jouw bedrijf moet bellen bij een datalek: geef je contactpersoon bij Purser een naam, een e-mailadres en een telefoonnummer.",
+    g_why_subprocessor_agreement_missing: "Purser legt eerst zijn overeenkomst vast met elke dienst die je gegevens verwerkt. Jij hoeft niets te doen.",
+    sp_show: "Pursers overeenkomsten met zijn diensten", sp_all: "Alle {n} zijn vastgelegd.", sp_left: "{n} ontbreken: van geen enkel bedrijf komen eigen facturen binnen.", sp_has: "met {who}, afgesproken op {day}, gelezen door {read}", sp_none: "niet vastgelegd", sp_gone: "ingetrokken op {day}", sp_opt: "alleen waar het aanstaat",
+    counterparty: "Bedrijf dat in de overeenkomst staat", document: "Document: titel en versie, of link", agreed_on: "Dag van de afspraak", read_by: "Wie het las", sp_confirm: "Deze overeenkomst is er en is gelezen.", e_sp_confirm: "Vink aan dat de overeenkomst er is en is gelezen.",
+    sp_wd_ask: "De overeenkomst met {name} intrekken? Van geen enkel bedrijf komen eigen facturen binnen tot er een nieuwe is vastgelegd.",
     g_why_other: "Purser maakt eerst de eigen vastlegging af. Vraag je contactpersoon bij Purser.",
     g_why_transfer_record_missing: "Purser maakt eerst de eigen vastlegging af van een dienst die het gebruikt. Jij hoeft niets te doen.",
     g_page: "Je eigen facturen kunnen nog niet binnenkomen. {why}", g_after: "Ze staan hier zodra ze binnen kunnen komen.", g_addr: " Je adres voor facturen: ",
@@ -76,6 +84,25 @@ function agreementCell(c,send){if(c.closed||/^t_(demo|try_)/.test(c.id))return n
       catch(e){said.replaceChildren(note(e&&e.code==='agreement_person'?agw('e_person'):e.message,'bad'))}finally{save.disabled=false}};
     box.replaceChildren(el('div','agr-g',[add('version'),el('label','agr-f',[el('span','',agw('language')),lang]),add('signed_on','date'),add('signatory_name'),add('signatory_role'),add('leak_name'),add('leak_email','email'),add('leak_phone','tel')]),el('label','fine agr-ok',[ok,' ',agw('confirm')]),el('div','row2',[save,no]),said);F.version.focus()};
   draw(c.agreement);return box}
+/** The request from what was typed for one service's agreement, or {error,field}. Pure. */
+function subprocessorBody(f){const out={};for(const k of ['counterparty','document','agreed_on','read_by']){const v=String(f[k]||'').trim();if(!v)return {error:agw('e_missing',{field:agw(k)}),field:k};out[k]=v}
+  if(f.confirmed!==true)return {error:agw('e_sp_confirm'),field:'confirmed'};out.confirmed=true;return {body:out}}
+/** Purser's own agreement with each service its data processing agreement names: what is on record, and a small form for each. */
+function subprocessorsBox(send){const box=el('div','agr'),b=btn(agw('sp_show'),'','shield-check'),out=el('div','');const P='/v1/admin/subprocessor-agreements';
+  const bad=(said,e)=>said.replaceChildren(note(e&&e.code==='agreement_person'?agw('e_person'):e.message,'bad'));
+  const load=async()=>{const j=await send(P),n=j.items.filter((x)=>x.in_annex).length;out.replaceChildren(note(j.missing?agw('sp_left',{n:j.missing}):agw('sp_all',{n}),j.missing?'warn':'ok'),el('ul','',j.items.map((x)=>row(x))))};
+  const row=(x)=>{const li=el('li',''),a=x.agreement,live=a&&!a.withdrawn_at,show=()=>{
+      const rec=el('button','linkish',agw(live?'replace':'record'));rec.type='button';rec.setAttribute('aria-label',agw(live?'replace':'record')+': '+x.name);rec.onclick=form;const wd=live?el('button','linkish',agw('withdraw')):null;if(wd){wd.type='button';wd.setAttribute('aria-label',agw('withdraw')+': '+x.name);wd.onclick=ask}
+      li.replaceChildren(...[el('b','',x.name),x.in_annex?'':' ('+agw('sp_opt')+')',': ',live?agw('sp_has',{who:a.counterparty,day:a.agreed_on,read:a.read_by}):a?agw('sp_gone',{day:a.withdrawn_at.slice(0,10)}):agw('sp_none'),' ',rec,wd?' ':null,wd].filter((k)=>k!=null&&k!==''))};
+    const act=(label,run)=>{const said=el('div','');said.setAttribute('role','status');const yes=btn(label,'primary r sm','check'),no=el('button','linkish',agw('cancel'));no.type='button';no.onclick=show;
+      yes.onclick=async()=>{yes.disabled=true;said.replaceChildren();try{if(await run(said)!==false)await load()}catch(e){bad(said,e)}finally{yes.disabled=false}};return [el('div','row2',[yes,no]),said]};
+    const ask=()=>li.replaceChildren(el('p','fine',agw('sp_wd_ask',{name:x.name})),...act(agw('wd_yes'),()=>send(P+'/'+encodeURIComponent(x.id)+'/withdraw',{confirmed:true})));
+    const form=()=>{const F={},add=(k,type)=>{const i=el('input','field');i.type=type||'text';i.id='pf-sp-'+k+'-'+x.id;i.autocomplete='off';F[k]=i;return el('label','agr-f',[el('span','',agw(k)),i])},ok=el('input','');ok.type='checkbox';ok.id='pf-sp-confirmed-'+x.id;F.confirmed=ok;
+      li.replaceChildren(el('b','',x.name),el('div','agr-g',[add('counterparty'),add('document'),add('agreed_on','date'),add('read_by')]),el('label','fine agr-ok',[ok,' ',agw('sp_confirm')]),...act(agw('save'),(said)=>{
+        const r=subprocessorBody({counterparty:F.counterparty.value,document:F.document.value,agreed_on:F.agreed_on.value,read_by:F.read_by.value,confirmed:ok.checked});if(r.error){said.replaceChildren(note(r.error,'bad'));F[r.field].focus();return false}
+        return send(P+'/'+encodeURIComponent(x.id),r.body)}));F.counterparty.focus()};
+    show();return li};
+  b.onclick=async()=>{b.disabled=true;try{await load()}catch(e){bad(out,e)}finally{b.disabled=false}};box.append(b,out);return box}
 /** For an incident: whom to call at each company (GET /v1/admin/leak-contacts), asked for with the admin's passkey when pressed; it stays on this page only. */
 function leakContactsBox(send){const box=el('div','agr'),b=btn(agw('lc_show'),'','users'),out=el('div','');out.setAttribute('role','status');
   b.onclick=async()=>{b.disabled=true;out.replaceChildren();try{const j=await send('/v1/admin/leak-contacts');

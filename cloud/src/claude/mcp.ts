@@ -107,6 +107,7 @@ export const ERROR_CODES = {
   agreement_withdrawn: "The record of this company's pilot agreement was withdrawn, so no new invoice of its own is taken in; nothing was filed. The company asks its contact at Purser.",
   agreement_draft: "Purser has no final text on record for the pilot agreement this company signed, so none of its own invoices are taken in; nothing was filed. Purser finishes the text and has it signed.",
   leak_contact_missing: "Purser has not recorded whom to call at this company when data may have leaked, so none of its own invoices are taken in; nothing was filed. The company gives Purser a name, an e-mail address and a phone number.",
+  subprocessor_agreement_missing: "Purser has not recorded its agreement with a service the data processing agreement names, so no company's own invoices are taken in; nothing was filed. Purser finishes it.",
   transfer_record_missing: "Purser's own record of a service that would handle the invoice is not complete, so none are taken in; nothing was filed. Purser finishes it.",
   invoice_quota: "The company's monthly invoice quota is used; nothing was filed. The platform owner can raise it.",
   rate_limited: "Too many submissions with this token in the last minute; wait a minute. Nothing was filed.",

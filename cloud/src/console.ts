@@ -2573,7 +2573,7 @@ function platformView(){
       const redraw=async()=>{const again=await adminCall('/v1/admin/companies');if(again.r.ok)await draw(again.j,null)};
       const notes=el('div','',fb?[fb]:[]);
       out.replaceChildren(...(untold?[untold]:[]),...pkTabs([{k:'keys',box:el('div','',[pilotKeysCard(opsCall,cs.map((c)=>c.slug),redraw,keys),progressCard(opsCall,far,redraw)])},
-        {k:'companies',n:cs.length,box:el('div','',[tiles,el('section','section',[leakContactsBox(opsCall)]),el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])])])},...(fb?[{k:'notes',box:notes}]:[])]))};
+        {k:'companies',n:cs.length,box:el('div','',[tiles,el('section','section',[leakContactsBox(opsCall),subprocessorsBox(opsCall)]),el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])])])},...(fb?[{k:'notes',box:notes}]:[])]))};
       draw(j,null)}
     catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
   tok.onkeydown=(e)=>{if(e.key==='Enter')b.click()};

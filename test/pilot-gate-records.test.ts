@@ -6,8 +6,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { ADMIN_STEP_UP_HEADER } from "../cloud/src/adminPasskeys.js";
 import { AGREEMENT_JS, AGREEMENT_WORDS } from "../cloud/src/consoleAgreement.js";
-import { NL_EXACT } from "../cloud/src/consoleNl.js";
-import { AGREEMENT_DRAFT, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, agreementOf, isDraftVersion, ownInvoicesState } from "../cloud/src/pilotAgreement.js";
+import { NL_EXACT, NL_PATTERNS } from "../cloud/src/consoleNl.js";
+import { AGREEMENT_DRAFT, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, SUBPROCESSOR_MISSING, agreementOf, isDraftVersion, ownInvoicesState, requireOwnInvoicesOpen, useBedrockSetting } from "../cloud/src/pilotAgreement.js";
+import { DPA_SUBPROCESSORS } from "../src/compliance/dpaSubprocessors.js";
+import { personalDataRecipients } from "../src/compliance/templates.js";
 import { GATE_CODES } from "../src/compliance/gateCodes.js";
 import { bindingTexts } from "../src/redesign/legal.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
@@ -187,6 +189,82 @@ describe("whom to call at the company when data leaks", () => {
     expect(out).toMatchObject([{ tenant_id: T.id, name: "Test Contact" }]);
     expect(JSON.stringify(out)).not.toMatch(/recorded_by|platform:/);
   }, 60_000);
+});
+
+describe("an agreement with every subprocessor the data processing agreement names", () => {
+  const full = { counterparty: "Example Ltd", document: "Data processing addendum, version 3", agreed_on: "2026-11-02", read_by: "Test Reader", confirmed: true };
+  const record = (id: string, body: unknown = full, key?: string, up?: string | null) => admin("POST", `/v1/admin/subprocessor-agreements/${id}`, body, key, up);
+  const list = async () => (await admin("GET", "/v1/admin/subprocessor-agreements")).json as { items: { id: string; name: string; missing: string | null; agreement: Record<string, unknown> | null }[]; missing: number };
+  let T: TestTenant;
+  beforeAll(async () => { T = await c.tenant("rec-sub", { pilot: true }); });
+
+  it("the list is Annex III: every provider it names, and no other", () => {
+    expect([...DPA_SUBPROCESSORS].sort()).toEqual(personalDataRecipients().map((p) => p.id).sort());
+    const dpa = readFileSync("docs/compliance/templates/dpa.md", "utf8"), annex = dpa.slice(dpa.indexOf("<!-- subprocessors:start"), dpa.indexOf("<!-- subprocessors:end"));
+    expect([...annex.matchAll(/^\| \*\*(.+?)\*\* \|/gm)].map((m) => m[1])).toEqual(personalDataRecipients().map((p) => p.name));
+  });
+
+  it("nothing recorded: practice only; each missing one refuses by itself and is named, in English and Dutch", async () => {
+    const all = await c.env.sql.all<Record<string, string>>("SELECT * FROM subprocessor_agreements");
+    expect(all).toHaveLength(DPA_SUBPROCESSORS.length);
+    await c.env.sql.run("DELETE FROM subprocessor_agreements");
+    await closed(T, "subprocessor_agreement_missing", /agreement with Airwallex/);
+    expect((await c.req("POST", "/v1/sandbox/generate", { key: T.session, body: { pack: "mixed", n: 1, seed: "sub" } })).status).toBe(201);
+    await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+    expect(await state(T)).toBe("open");
+    for (const p of personalDataRecipients()) {
+      await c.env.sql.run("UPDATE subprocessor_agreements SET withdrawn_at = 'x' WHERE provider = ?", [p.id]);
+      await expect(requireOwnInvoicesOpen(c.env.sql, T.id, c.clock.now), p.id).rejects.toMatchObject({ status: 403, code: "subprocessor_agreement_missing", message: SUBPROCESSOR_MISSING(p.name) });
+      expect(NL_PATTERNS.map(([re, to]) => [new RegExp(re).exec(SUBPROCESSOR_MISSING(p.name)), to] as const).find(([m]) => m)?.[0]?.[1], p.name).toBe(p.name);
+      await c.env.sql.run("UPDATE subprocessor_agreements SET withdrawn_at = NULL WHERE provider = ?", [p.id]);
+    }
+    expect(await state(T)).toBe("open");
+  }, 60_000);
+
+  it("a service that would touch the invoice and is not in the annex needs one too", async () => {
+    expect(DPA_SUBPROCESSORS as readonly string[]).not.toContain("aws-bedrock");
+    useBedrockSetting(true);
+    try { expect(await state(T)).toBe("subprocessor_agreement_missing"); expect((await list()).items.find((x) => x.id === "aws-bedrock")).toBeTruthy(); } finally { useBedrockSetting(false); }
+    expect(await state(T)).toBe("open");
+  });
+
+  it("only a person records one, whole: who, which document, its date, who read it; it is in the platform's log, without the reader's name", async () => {
+    await c.env.sql.run("DELETE FROM subprocessor_agreements WHERE provider = 'resend'");
+    const byKey = await record("resend", full, A.key, A.keyUp);
+    expect([byKey.status, byKey.json.code]).toEqual([403, "agreement_person"]);
+    expect((await record("resend", full, A.session, null)).json.code).toBe("admin_step_up_required");
+    for (const own of [T.session, T.key]) expect((await record("resend", full, own, null)).status).toBeGreaterThanOrEqual(401);
+    for (const bad of [{ ...full, confirmed: false }, { ...full, counterparty: "" }, { ...full, document: " " }, { ...full, agreed_on: "soon" }, { ...full, agreed_on: "2099-01-01" }, { ...full, read_by: undefined }, { ...full, extra: 1 }]) expect((await record("resend", bad)).status, JSON.stringify(bad)).toBe(400);
+    for (const id of ["nobody", "elevenlabs", "constructor"]) expect((await record(id)).status, id).toBe(404);
+    const before = await list();
+    expect(before.missing).toBe(1);
+    expect(before.items.find((x) => x.id === "resend")).toMatchObject({ name: "Resend", agreement: null, missing: expect.stringMatching(/Resend/) });
+    expect(await state(T)).toBe("subprocessor_agreement_missing");
+    const ok = await record("resend");
+    expect(ok.status, JSON.stringify(ok.json)).toBe(201);
+    expect(ok.json).toMatchObject({ missing: 0, agreement: { counterparty: "Example Ltd", document: full.document, agreed_on: "2026-11-02", read_by: "Test Reader", recorded_by: "platform:gate-records-admin" } });
+    expect(await state(T)).toBe("open");
+    const audit = JSON.stringify(await c.env.sql.all("SELECT * FROM security_log"));
+    expect(audit).toContain("subprocessor");
+    expect(audit).not.toContain("Test Reader");
+  }, 60_000);
+
+  it("one that ends is withdrawn by a person: it closes the gate for every company, and its row stays", async () => {
+    const off = (key?: string, up?: string | null) => admin("POST", "/v1/admin/subprocessor-agreements/resend/withdraw", { confirmed: true }, key, up);
+    expect((await off(A.key, A.keyUp)).json.code).toBe("agreement_person");
+    expect(await state(T)).toBe("open");
+    expect((await off()).json).toMatchObject({ missing: 1, agreement: { withdrawn_at: c.clock.now.toISOString(), read_by: "Test Reader" } });
+    expect(await state(T)).toBe("subprocessor_agreement_missing");
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM subprocessor_agreements WHERE provider = 'resend'"))!.n).toBe(1);
+    expect((await admin("POST", "/v1/admin/subprocessor-agreements/twilio-x/withdraw", { confirmed: true })).status).toBe(404);
+    expect((await record("resend")).status).toBe(201);
+    expect(await state(T)).toBe("open");
+  }, 60_000);
+
+  it("a table that cannot be read closes the gate", async () => {
+    await c.env.sql.run("ALTER TABLE subprocessor_agreements RENAME TO sub_away");
+    try { await expect(state(T)).rejects.toThrow(/no such table/); } finally { await c.env.sql.run("ALTER TABLE sub_away RENAME TO subprocessor_agreements"); }
+  });
 });
 
 describe("every refusal of the gate is known everywhere", () => {

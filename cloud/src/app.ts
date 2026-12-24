@@ -134,6 +134,7 @@ import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
 import { extendPilotWindow, pilotOver } from "./pilotWindow.js";
+import { recordSubprocessorAgreement, SubprocessorAgreementBody, subprocessorAgreements, withdrawSubprocessorAgreement } from "./subprocessorAgreements.js";
 import { AgreementBody, agreementOf, isGateRefusal, leakContacts, leakContactOf, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen, withdrawAgreement } from "./pilotAgreement.js";
 import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
 import { cloudScreen, sanctionsHealth, seedSanctionsList, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, storeSanctionsList, type CloudScreen } from "./sanctionsList.js";
@@ -1309,6 +1310,26 @@ export const ROUTES: Route[] = [
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId)) return notFound("company");
     const row = await agreementOf(c.env.sql, tenantId);
     return row ? json(200, { agreement: row, leak_contact: await leakContactOf(c.env.sql, tenantId) }) : notFound("pilot agreement");
+  } },
+  { method: "GET", path: "/v1/admin/subprocessor-agreements", summary: "For the platform owner: Purser's own agreement with each subprocessor the data processing agreement names (Annex III), as recorded: { items: [{ id, name, in_annex, missing (in words what is not on record, or null), agreement or null }], missing (how many of the annex's) }. While one is missing no company's own invoices are taken in (403 subprocessor_agreement_missing; docs/pilot/agreement-gate.md).", need: "platform", run: async (c) => json(200, await subprocessorAgreements(c.env.sql)) },
+  { method: "POST", path: "/v1/admin/subprocessor-agreements/{id}", summary: "For the platform owner in person: records Purser's agreement with one subprocessor, by its id in the third-party register: { counterparty, document (its title and version, or a link), agreed_on (YYYY-MM-DD, not in the future), read_by (who read it for Purser), confirmed: true }. An admin session and that admin's fresh passkey check; a key is refused (403 agreement_person). Recording again replaces the row. Answers 201 { agreement, missing (how many are still to do) }, or 404 for a provider the agreement does not name.", need: "platform", run: async (c) => {
+    requireAdminPerson(c);
+    const b = await body(c, SubprocessorAgreementBody, 4_000), id = c.params[0]!, by = `platform:${c.audit.admin ?? "legacy"}`;
+    const agreement = await recordSubprocessorAgreement(c.env.sql, id, b, by, c.now);
+    if (!agreement) return notFound("such subprocessor");
+    logEvent("info", "subprocessor_agreement_recorded", { provider: id, agreed_on: agreement.agreed_on, by }, c.now);
+    c.audit.detail = { subprocessor: id, agreed_on: agreement.agreed_on };
+    return json(201, { agreement, missing: (await subprocessorAgreements(c.env.sql)).missing });
+  } },
+  { method: "POST", path: "/v1/admin/subprocessor-agreements/{id}/withdraw", summary: "For the platform owner in person: an agreement with a subprocessor that ended ({ confirmed: true }). Its row stays, marked withdrawn; no company's own new invoices are taken in until a new one is recorded. The same session and passkey check as recording. Answers { agreement, missing }, or 404 with none on record.", need: "platform", run: async (c) => {
+    requireAdminPerson(c);
+    await body(c, z.object({ confirmed: z.literal(true) }).strict(), 1_000);
+    const id = c.params[0]!, by = `platform:${c.audit.admin ?? "legacy"}`;
+    const agreement = await withdrawSubprocessorAgreement(c.env.sql, id, by, c.now);
+    if (!agreement) return notFound("agreement with that subprocessor");
+    logEvent("warn", "subprocessor_agreement_withdrawn", { provider: id, by }, c.now);
+    c.audit.detail = { subprocessor: id, withdrawn: true };
+    return json(200, { agreement, missing: (await subprocessorAgreements(c.env.sql)).missing });
   } },
   { method: "GET", path: "/v1/admin/leak-contacts", summary: "For the platform admin during an incident (docs/compliance/incident-response.md): whom to call at each company when its data may have leaked: { items: [{ id, slug, name, closed, contact: { name, email, phone, recorded_at } or null }] }, closed companies too until they are purged, never the demo or a trial. A named admin with a fresh passkey check; works under the platform freeze.", need: "platform", run: async (c) => json(200, { items: await leakContacts(c.env.sql) }) },
   { method: "POST", path: "/v1/admin/tenants/{id}/mail-route", summary: "For the platform owner: makes (or confirms) a company's mail address, <slug>@<MAIL_DOMAIN> routed to this Worker by a literal Cloudflare Email Routing rule; it is made when the company is made, and this asks again. Answers { mail: { address, routed, created } or { address, routed: false, why } }. It only adds a rule for this address; it never changes or deletes one.", need: "platform", run: async (c) => {

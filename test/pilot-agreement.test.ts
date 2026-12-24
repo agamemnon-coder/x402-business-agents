@@ -479,6 +479,9 @@ describe("the third-party register's rows", () => {
     await alertTo(S, "whatsapp");
     await expect(gate(S, all({ twilio: undefined }))).rejects.toMatchObject({ code: "transfer_record_missing" });
     useBedrockSetting(true);
+    // Its own agreement comes first; with that on record, the transfer record is what is missing.
+    await expect(gate(S, all({ "aws-bedrock": undefined }))).rejects.toMatchObject({ code: "subprocessor_agreement_missing" });
+    await c.env.sql.run("INSERT INTO subprocessor_agreements (provider, counterparty, document, agreed_on, read_by, recorded_by, recorded_at) VALUES ('aws-bedrock', 'Test Provider', 'Test document', '2026-01-01', 'Test Reader', 'platform:test', '2026-01-01T00:00:00.000Z')");
     await expect(gate(S, all({ "aws-bedrock": undefined }))).rejects.toMatchObject({ code: "transfer_record_missing" });
     // Claude turned off by the company: neither of its two routes is asked.
     await c.env.sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', 'u', '2026-11-01T00:00:00.000Z')", [S.id]);
