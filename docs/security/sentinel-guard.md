@@ -248,13 +248,19 @@ not have is not sent and stays SUBMITTING (`test/guard-freeze-payee.test.ts`, `t
   | The other owners since the alarm began | Who may let it go |
   | --- | --- |
   | one still has the same access | that owner, at once |
-  | each one got a new way in since (a passkey, an approval key, a recovery, another e-mail address, a linked account) | one of them, 72 hours after the stop (`LIFT_WAIT_HOURS`) |
+  | each one got a new way in since (a passkey, an approval key, a recovery, another e-mail address, a linked account), or is in a later finding about the same thing | one of them, 72 hours after the stop (`LIFT_WAIT_HOURS`) |
   | each one lost their access, and not by each other or themselves | nobody, until that owner has it back |
   | there never was another owner, or they left by themselves | the owner in the finding, 72 hours after the stop |
 
   So whoever holds the account gains nothing by changing something small about the other owner, or by deactivating them.
   A corrected name is no change of access. The refusal says which it is, is logged, and leaves everything as it was. If
   the rule cannot be checked, nothing is let go. The same rule holds for the "no" to a proposed emergency stop.
+  - **Who is in the finding** is read from the first event behind the stop that is about an owner, however long ago it was.
+    So when another owner adds a key later and the same supplier changes again, that owner is still another owner and may
+    let go after the wait; the first person may not, also not then. The same goes when both events came before the stop.
+  - **Two owners who are both in it.** The guard only knows which came first, not who is honest. When the other owner's
+    own key change came before the thief's, that owner is the first person: they may not let go, and the thief may after
+    72 hours. Deactivate a person you do not trust within that time: then nobody can let go what was stopped.
   - **The first key.** Only the very first approval key of a company in its first week, while it has no other owner, does
     not count, or its only owner would be locked out on the first day. Each further key does.
   - **The alarm pause** keeps its own rule, because it ends by itself within the hour.
@@ -271,7 +277,10 @@ not have is not sent and stays SUBMITTING (`test/guard-freeze-payee.test.ts`, `t
   - The record is written after the sending, with how many people or channels took it. When nobody did, it says so, on
     the Security page too, and the guard tries again at the next pass and then at growing intervals.
   - When a high or critical one did reach somebody but an owner's own mail failed, the record keeps who was missed, and
-    only those owners are tried again, at the same intervals (`guard_actions.missed`). A failed alert target (Slack, a
+    only those owners are tried again, at the same intervals (`guard_actions.missed`). That holds for this one message, for
+    a day from when it first reached somebody (`first_at`). After that, or when it became more severe, or when the hourly
+    cap was reached and nobody has read that yet, it is a new message to everybody with a count of its own. So one owner
+    whose mail always fails takes no alarm away from the others. A failed alert target (Slack, a
     chat hook) is not tried again once somebody was reached, and a mail server that takes a message and drops it later
     counts as reached.
 - **See it:** the command centre `#/security` shows a **Sentinel Guard** section first: one card for each finding, in the

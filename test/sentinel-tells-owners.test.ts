@@ -5,7 +5,10 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cloudPort, guardCron } from "../cloud/src/guard.js";
 import { recordSecurityEvent } from "../cloud/src/securityLog.js";
+import { audit } from "../src/audit/log.js";
+import { openDb } from "../src/db/open.js";
 import { guardPass, type ActionRecord, type AlertResult, type GuardPort } from "../src/guard/guard.js";
+import { runnerGuardPass } from "../src/guard/runner.js";
 import { toGuardEvent, type GuardEvent, type GuardFinding } from "../src/guard/types.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
@@ -102,6 +105,43 @@ describe("the guard may only stop or tell: its whole reach, by name", () => {
     expect([...body.matchAll(/^ {2}([a-zA-Z]+)\(/gm)].map((m) => m[1])).toEqual(REACH);
     expect(Object.keys(cloudPort({ sql: {} as never })).sort()).toEqual([...REACH].sort());
     expect(REACH.join(" ")).not.toMatch(/approve|pay\b|release|lift|undo|resume|unfreeze/i);
+  });
+});
+
+describe("on the runner", () => {
+  function runner() {
+    const db = openDb(":memory:"), sent: { at: string; text: string }[] = [];
+    let now = NOW, up = true, asked = 0;
+    const notify = async (m: { text: string }) => { asked++; if (up) sent.push({ at: now.toISOString(), text: m.text }); return [{ channel: "email" as const, ok: up, detail: "" }]; };
+    const put = (event: string, subject: string, payload: Record<string, unknown>) => audit(db, "awx-executor", event, subject, payload, new Date(now.getTime() - 60_000));
+    return { db, sent, put, set: (x: boolean) => { up = x; }, asked: () => asked, later: (m: number) => { now = new Date(now.getTime() + m * 60_000); }, pass: () => runnerGuardPass(db, { now, notify: notify as never }) };
+  }
+  const swap = (r: ReturnType<typeof runner>, k: string) => { r.put("payee.changed", `chg-${k}`, { vendor: "Bakker BV" }); r.put("proposal.created", `P-${k}`, { kind: "invoice_payment", payees: ["Bakker BV"] }); };
+  it("a message that reached nobody a month ago does not slow the new alarm down", async () => {
+    const r = runner();
+    r.set(false);
+    swap(r, "1");
+    for (let i = 0; i < 8; i++) { await r.pass(); r.later(120); }
+    r.later(29 * 24 * 60);
+    swap(r, "2");
+    await r.pass();
+    r.set(true);
+    r.later(5);
+    await r.pass();
+    expect(r.sent).toHaveLength(1);
+  });
+  it("the hourly cap while nobody can be reached: not asked at every pass, and the message says how many were not stopped", async () => {
+    const r = runner();
+    r.set(false);
+    swap(r, "1");
+    await r.pass();
+    for (let i = 0; i < 20; i++) r.put("proposal.created", `P-c${i}`, { kind: "invoice_payment", payees: ["Bakker BV"] });
+    for (let i = 0; i < 6; i++) { r.later(5); await r.pass(); }
+    expect(r.asked()).toBeLessThan(6);
+    r.set(true);
+    for (let i = 0; i < 4; i++) { r.later(5); await r.pass(); }
+    expect(r.sent).toHaveLength(1);
+    expect(r.sent[0]!.text).toMatch(/12 more were not stopped/);
   });
 });
 

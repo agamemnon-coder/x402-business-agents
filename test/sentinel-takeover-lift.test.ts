@@ -162,6 +162,17 @@ describe("two owners", () => {
     expect(await lift(f!.id, A.owner)).toMatchObject(NO);
     expect(await lift(f!.id, B.id)).toMatchObject({ ok: true });
   });
+  it("the other owner's own key came first: they are the first person; they deactivate the one they do not trust, and then nobody lets it go", async () => {
+    await event("approval_key.added", B.id, { person: B.id, how: "endorsed", credential: "cred-b" }, 70);
+    await takeover(A.owner);
+    const [f] = await active();
+    expect(await lift(f!.id, B.id)).toMatchObject(NO);
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ...NO, why: expect.stringMatching(/UTC/) });
+    await deactivatePerson(c.env.sql, { tenantId: A.id, userId: A.owner, by: B.id, caller: { kind: "session", principal: B.id }, now: c.clock.now });
+    later(WAITED);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    expect(await lift(f!.id, B.id)).toMatchObject(NO);
+  });
   it("the first alarm does not fade: days later, when only the other owner's own key is recent, the first person still may not", async () => {
     // The freeze is an ordinary finding's, so only the detectors say that a takeover names this supplier.
     await audit("payee.changed", "c0", { vendor: "Bakker BV" }, 90);

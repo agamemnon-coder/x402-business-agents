@@ -21,9 +21,9 @@ import { allAnswered } from "./plan.js";
 import { readGuardRecords } from "./records.js";
 import { onRandomnessFailure } from "../crypto/random.js";
 import { onPqDisagreement } from "../crypto/pqVerify.js";
-import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "./guard.js";
+import { CAP_ALERT, guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "./guard.js";
 import { guardModel, TRIAGE_TOOL, TriageAnswer, type TriageAsk } from "./triage.js";
-import { atLeast, toGuardEvent, type GuardAction, type GuardEvent } from "./types.js";
+import { atLeast, GUARD_ACTIONS_PER_HOUR, toGuardEvent, type GuardAction, type GuardEvent } from "./types.js";
 import type { PauseOutcome } from "./guard.js";
 import { ALARM_PAUSE_TRIGGERS, armAlarmPause, recordAlarmPauseExpiries, type AlarmIn, type AlarmTrigger } from "../policy/alarmPause.js";
 import { alarmPauseNotice, notifyOwner, type OwnerNotify } from "../ops/alarmNotice.js";
@@ -118,18 +118,20 @@ export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string,
     pauseAgent: (_t, agent, a) => restrict("pause_agent", agent, a),
     freezePayee: (_t, payee, a) => restrict("freeze_payee", payee, a),
     requireStepUp: (_t, a) => restrict("require_step_up", a.target, a),
-    async alertOwners(_t, a, fs) {
+    async alertOwners(_t, a, fs, extra) {
       const now = o.now(), title = `Sentinel Guard: ${fs.map((f) => `${f.kind} (${f.severity})`).join(", ")}`.slice(0, 250);
       // How many channels took it: the CLI's webhook, and for a high or critical finding the owner's own channels. With
       // neither set nobody can be told: not known, as before 24 Dec, so it is not tried again and again.
-      const to: Promise<number>[] = [];
-      if (o.alert) to.push(o.alert(title, a.why).then(() => 1));
+      const to: Promise<number>[] = [], why = `${a.why}${extra?.capped ? `. The guard stops at most ${GUARD_ACTIONS_PER_HOUR} things an hour by itself: ${extra.capped} more were not stopped` : ""}`;
+      if (o.alert) to.push(o.alert(title, why).then(() => 1));
       if (o.notify && fs.some((f) => atLeast(f.severity, "high"))) {
-        to.push(o.notify({ key: `guard:${a.finding.slice(0, 120)}:${now.toISOString()}`, kind: "alert", subject: `Purser: ${title}`, text: a.why }, now).then((ds) => ds.filter((d) => d.ok).length));
+        to.push(o.notify({ key: `guard:${a.finding.slice(0, 120)}:${now.toISOString()}`, kind: "alert", subject: `Purser: ${title}`, text: why }, now).then((ds) => ds.filter((d) => d.ok).length));
       }
       const got = await Promise.all(to.map((p) => p.catch(() => 0))), told = got.length ? got.reduce((x, y) => x + y, 0) : null;
       for (const f of fs) {
-        const again = db.prepare("UPDATE guard_actions SET told = ?, tries = tries + 1, at = ?, severity = ? WHERE action = 'alert_owners' AND finding = ? AND told = 0").run(told, now.toISOString(), f.severity, f.id.slice(0, 200));
+        // The same row only for another try of the last day; an older one is another alarm, and a cap nobody read yet has a row of its own.
+        const again = db.prepare("UPDATE guard_actions SET told = ?, tries = tries + 1, at = ?, severity = ? WHERE action = 'alert_owners' AND finding = ? AND told = 0 AND at > ? AND (? <> ? OR target = ?)")
+          .run(told, now.toISOString(), f.severity, f.id.slice(0, 200), new Date(now.getTime() - 86_400_000).toISOString(), a.target, CAP_ALERT, CAP_ALERT);
         if (!again.changes) record({ action: "alert_owners", target: a.target, finding: f.id.slice(0, 200), why: f.summary, from: a.from, severity: f.severity }, told);
         audit(db, "purser-guard", "guard.alert", f.id.slice(0, 200), { severity: f.severity, kind: f.kind, why: f.summary.slice(0, 300), told }, now);
       }
