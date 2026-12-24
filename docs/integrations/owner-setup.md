@@ -241,7 +241,7 @@ First: `OAUTH_TOKEN_KEY` (1.0). Last: name what you switch on in `PURSER_BILL_SO
 | | |
 |---|---|
 | Register | Entra admin center, App registrations, New: accounts in **any organizational directory**, platform **Web**, the three redirect URIs, a client secret (note the day it ends). |
-| Permissions | Microsoft Graph, **delegated**: `Files.Read` (OneDrive), `Sites.Selected` (SharePoint), `Mail.Read` (Outlook), `offline_access`. Leave out what you do not switch on. |
+| Permissions | Microsoft Graph, **delegated**: `Files.Read` (OneDrive), `Sites.Selected` and `openid` (SharePoint), `Mail.Read` (Outlook), `offline_access`. Leave out what you do not switch on. |
 | Set | `SOURCES_MICROSOFT_CLIENT_ID`, `SOURCES_MICROSOFT_CLIENT_SECRET` (secrets). For one company only: `SOURCES_MICROSOFT_TENANT` (*var*, its tenant id). |
 | Review | Publisher verification, or people at most other companies cannot consent themselves and their administrator must. |
 | SharePoint | The customer's administrator gives the app `read` on one site (Graph: `POST /sites/{id}/permissions`). |

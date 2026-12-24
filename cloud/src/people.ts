@@ -59,6 +59,9 @@ function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
     db.update("api_keys", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
     db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
     db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+    // A folder or mailbox they connected (./sources/): its tokens are theirs, so Purser reads it no more; an owner signs in again.
+    { sql: "DELETE FROM bill_source_states WHERE tenant_id = ? AND user_id = ?", params: [db.tenantId, userId] },
+    { sql: "UPDATE bill_sources SET status = 'again', access_sealed = NULL, access_expires_at = NULL, refresh_sealed = NULL, refreshing_until = 0, looking_until = 0, updated_at = ? WHERE tenant_id = ? AND connected_by = ?", params: [iso, db.tenantId, userId] },
   ];
 }
 

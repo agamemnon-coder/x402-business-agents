@@ -36,7 +36,7 @@ describe("authorization URLs ask for the least, with PKCE", () => {
   it("every integration's scopes are read-only but Sheets' and Xero's two, and none is on the never-asked list", () => {
     expect(WORKPLACE_SCOPES).toEqual({
       gmail: ["https://www.googleapis.com/auth/gmail.readonly"], drive: ["https://www.googleapis.com/auth/drive.readonly"], sheets: ["https://www.googleapis.com/auth/spreadsheets"],
-      googleSignIn: ["openid", "email"], outlook: ["offline_access", "https://graph.microsoft.com/Mail.Read"], sharepoint: ["offline_access", "https://graph.microsoft.com/Sites.Selected"], dropbox: ["files.metadata.read", "files.content.read"], onedrive: ["offline_access", "https://graph.microsoft.com/Files.Read"],
+      googleSignIn: ["openid", "email"], outlook: ["offline_access", "https://graph.microsoft.com/Mail.Read"], sharepoint: ["openid", "offline_access", "https://graph.microsoft.com/Sites.Selected"], dropbox: ["files.metadata.read", "files.content.read"], onedrive: ["offline_access", "https://graph.microsoft.com/Files.Read"],
       xero: ["offline_access", "accounting.manualjournals", "accounting.contacts"],
     });
     for (const s of Object.values(WORKPLACE_SCOPES).flat()) expect(NEVER_ASKED as readonly string[]).not.toContain(s);

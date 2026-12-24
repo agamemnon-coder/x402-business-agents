@@ -493,7 +493,8 @@ export default {
         if (r.companies) logEvent("info", "pilot_drip", r);
       } catch (e) { logEvent("error", "pilot_drip_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
-    // New bills in the folders and mailboxes companies connected (./sources/look.ts), on every cron.
+    // New bills in the folders and mailboxes companies connected (./sources/look.ts), on every cron, and there the very last:
+    // it waits on other companies' servers, so it has a time limit of its own and keeps no other job from its turn.
     const sources = async () => {
       try {
         const r = await lookIntoSources(env, new Date());
@@ -504,7 +505,7 @@ export default {
     // two weeks later, and the receipts of those whose data is gone.
     const pilotEnds = async () => {
       try {
-        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine }, new Date());
+        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine, sources: env.sources }, new Date());
         if (r.told || r.closed || r.confirmed) logEvent("info", "pilot_ends", r);
       } catch (e) { logEvent("error", "pilot_ends_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
@@ -520,7 +521,7 @@ export default {
     // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
     const frozen = (await freezeState(env.sql)).on;
     if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); await hooks(); if (!frozen) { await drip(); await sources(); } return; }
-    if (!frozen) { await drip(); await sources(); }
+    if (!frozen) await drip();
     await recoveryRevocations();
     await closedKeys();
     await ship();
@@ -631,11 +632,12 @@ export default {
     await guard();
     // P15-010: and the object store (./blobSweep.ts): a key in any object, any object outside a company's own places, of
     // a company gone or of an export past its day is a finding; accounts and addresses are counted per place. Last of
-    // the daily jobs: it reads up to 500 objects, and if that runs the invocation into its CPU limit, the prunes, the
+    // the daily jobs but the folders: it reads up to 500 objects, and if that runs the invocation into its CPU limit, the prunes, the
     // key-expiry warnings, the evidence forwarding and the guard above have already run.
     await edge("blob_sweep_failed", async () => {
       const r = await sweepCloudBlobs(env.sql, env.blobs, new Date());
       logEvent(r.findings.length ? "error" : "info", "blob_sweep", { objects: r.objects, read: r.read, partial: r.partial, window: r.window, holding: r.holding, findings: r.findings.length, first: r.findings.slice(0, 20) });
     });
+    await sources();
   },
 };

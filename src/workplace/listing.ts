@@ -20,7 +20,12 @@ import { GRAPH_API, GRAPH_DOWNLOAD_HOSTS, GRAPH_ID, graphId, nextOf } from "./gr
 import { callBytes, callJson, clean, decodeBase64, safeId, WorkplaceError, type CallOptions } from "./http.js";
 
 export type ReadCall = Pick<CallOptions, "token" | "fetch">;
-/** One file (or message) as listed. `version` changes when its content does; a message never changes. */
+/**
+ * One file (or message) as listed. `version` changes when its content does; a message never changes. It is always the
+ * same one property, never the next best: OneDrive works out a file's quickXorHash some time after it came in, and a
+ * version that turned from cTag into that hash would make a file Purser left alone look new. cTag is there from the
+ * start ("an eTag for the content of the item", graph/api/resources/driveitem, read 24 Dec 2026).
+ */
 export interface ListedFile { id: string; name: string; mime: string; size: number | null; version: string }
 /** A folder to choose: `ref` is what is kept; `inside`: it may hold folders of its own. */
 export interface FolderChoice { ref: string; name: string; inside: boolean }
@@ -64,7 +69,7 @@ export async function listDriveFolder(o: ReadCall, ref: string): Promise<ListedF
   do {
     const p = new URLSearchParams({ q, fields: "nextPageToken,files(id,name,mimeType,size,md5Checksum,modifiedTime)", pageSize: "1000", ...SHARED, ...(page ? { pageToken: page } : {}) });
     const list = await callJson(`${DRIVE}/files?${p}`, DriveList, o);
-    for (const f of list.files ?? []) out.push({ id: safeId("a Drive file id", f.id), name: clean(f.name), mime: clean(f.mimeType, 100), size: f.size ? Number(f.size) : null, version: f.md5Checksum ?? f.modifiedTime ?? "" });
+    for (const f of list.files ?? []) out.push({ id: safeId("a Drive file id", f.id), name: clean(f.name), mime: clean(f.mimeType, 100), size: f.size ? Number(f.size) : null, version: f.md5Checksum ?? "" });
     if (out.length > MAX_LISTED || (list.nextPageToken && !list.files?.length)) throw tooMany("the folder");
     page = list.nextPageToken;
   } while (page);
@@ -84,8 +89,11 @@ export async function driveFolder(o: ReadCall, ref: string): Promise<FolderChoic
 }
 
 export const fetchDriveFile = (o: ReadCall, id: string, max: number): Promise<Uint8Array> => callBytes(`${DRIVE}/files/${safeId("a Drive file id", id)}?alt=media&supportsAllDrives=true`, max, o);
-/** Whose Drive it is: an id, never the address. */
-export const driveAccount = async (o: ReadCall): Promise<string> => (await callJson(`${DRIVE}/about?fields=user(permissionId)`, z.object({ user: z.object({ permissionId: z.string().min(1).max(200) }) }), o)).user.permissionId;
+/** Whose Drive it is: its id, and the address when Google gives it (the only thing Drive and Gmail both say of one account). */
+export const driveAccount = async (o: ReadCall): Promise<{ id: string; email: string | null }> => {
+  const { user } = await callJson(`${DRIVE}/about?fields=user(permissionId,emailAddress)`, z.object({ user: z.object({ permissionId: z.string().min(1).max(200), emailAddress: z.string().max(320).optional() }) }), o);
+  return { id: user.permissionId, email: user.emailAddress?.toLowerCase() || null };
+};
 
 // ---- Gmail: one label --------------------------------------------------------------------------------------------------
 
@@ -128,12 +136,12 @@ export const gmailAccount = async (o: ReadCall): Promise<string> => (await callJ
 // ---- OneDrive and SharePoint -------------------------------------------------------------------------------------------
 
 const Item = z.object({
-  id: z.string().max(512), name: z.string().max(4096), size: z.number().int().nonnegative().optional(), cTag: z.string().max(1024).optional(), eTag: z.string().max(1024).optional(),
-  file: z.object({ mimeType: z.string().max(255).nullable().optional(), hashes: z.object({ quickXorHash: z.string().max(200).nullable().optional() }).passthrough().nullable().optional() }).passthrough().optional(),
+  id: z.string().max(512), name: z.string().max(4096), size: z.number().int().nonnegative().optional(), cTag: z.string().max(1024).optional(),
+  file: z.object({ mimeType: z.string().max(255).nullable().optional() }).passthrough().optional(),
   folder: z.object({ childCount: z.number().optional() }).passthrough().optional(), parentReference: z.object({ driveId: z.string().max(512).optional() }).passthrough().optional(),
 });
 const Items = z.object({ value: z.array(Item).max(1000), "@odata.nextLink": z.string().max(8192).optional() });
-const ITEM_FIELDS = "id,name,size,cTag,eTag,file,folder,parentReference";
+const ITEM_FIELDS = "id,name,size,cTag,file,folder,parentReference";
 
 /** A folder in a drive as Purser keeps it: the drive's id and the folder's, both Graph's own. */
 export function driveItemRef(ref: string): { drive: string; item: string } {
@@ -151,7 +159,7 @@ export async function listDriveItems(o: ReadCall, ref: string): Promise<ListedFi
     for (const f of page.value) {
       if (!f.file) continue;
       graphId("a drive item id", f.id);
-      out.push({ id: f.id, name: clean(f.name), mime: clean(f.file.mimeType, 100), size: f.size ?? null, version: f.file.hashes?.quickXorHash ?? f.cTag ?? f.eTag ?? "" });
+      out.push({ id: f.id, name: clean(f.name), mime: clean(f.file.mimeType, 100), size: f.size ?? null, version: f.cTag ?? "" });
     }
     url = nextOf(page["@odata.nextLink"], GRAPH_API);
     if (out.length > MAX_LISTED || (url && n >= 20)) throw tooMany("the folder");

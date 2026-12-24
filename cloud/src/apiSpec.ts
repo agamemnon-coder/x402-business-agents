@@ -273,6 +273,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/sources/{provider}/finish": "finishBillSource",
   "GET /v1/sources/{provider}/folders": "listBillSourceFolders",
   "POST /v1/sources/{provider}/folder": "chooseBillSourceFolder",
+  "POST /v1/sources/{provider}/again": "retryBillSourceFile",
   "DELETE /v1/sources/{provider}": "disconnectBillSource",
   "POST /v1/connect/{provider}/start": "startConnect",
   "GET /v1/connect/{provider}/callback": "connectCallback",

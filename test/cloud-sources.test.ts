@@ -10,7 +10,7 @@ import { eicarForTests } from "../src/lib/fileScan.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeProviders, type FakeFile, type P } from "./fakes/billSources.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { ORIGIN, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, ORIGIN, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const KEY = Buffer.alloc(32, 7).toString("base64");
 const ALL: P[] = ["gdrive", "onedrive", "sharepoint", "dropbox", "outlook", "gmail"];
@@ -41,6 +41,7 @@ const view = async (t: TestTenant, p: P) => ((await as(t, "GET", "/v1/sources"))
 const invoices = async (t: TestTenant) => (await as(t, "GET", "/v1/engine/invoices")).json.items as { id: string; status: string; findings?: { code: string }[] }[];
 const row = (t: TestTenant, p: P) => c.env.sql.first<Record<string, unknown>>("SELECT * FROM bill_sources WHERE tenant_id = ? AND provider = ?", [t.id, p]);
 const rows = (t: TestTenant) => c.env.sql.all<{ id: string; state: string; attempts: number }>("SELECT * FROM bill_source_files WHERE tenant_id = ?", [t.id]);
+const told = (kind: string, t: TestTenant = A) => c.env.sql.all<{ detail_json?: string }>("SELECT * FROM security_events WHERE tenant_id = ? AND kind = ?", [t.id, kind]);
 /** The engine with one method of its own. */
 const engineWith = (upload: (real: EngineApi, doc: Parameters<EngineApi["upload"]>[0]) => ReturnType<EngineApi["upload"]>) => (id: string) => { const real = c.env.engine!(id); return new Proxy(real, { get: (t, k) => (k === "upload" ? (doc: Parameters<EngineApi["upload"]>[0]) => upload(real, doc) : (t as unknown as Record<string | symbol, unknown>)[k]) }); };
 
@@ -85,7 +86,7 @@ describe("off by default, and asks the least", () => {
       if (SOURCES[p].app === "google") expect(u.searchParams.get("access_type")).toBe("offline");
     }
     const ms = "offline_access https://graph.microsoft.com/";
-    expect(asked).toEqual({ gdrive: "https://www.googleapis.com/auth/drive.readonly", gmail: "https://www.googleapis.com/auth/gmail.readonly", onedrive: `${ms}Files.Read`, sharepoint: `${ms}Sites.Selected`, outlook: `${ms}Mail.Read`, dropbox: "files.metadata.read files.content.read" });
+    expect(asked).toEqual({ gdrive: "https://www.googleapis.com/auth/drive.readonly", gmail: "https://www.googleapis.com/auth/gmail.readonly", onedrive: `${ms}Files.Read`, sharepoint: `openid ${ms}Sites.Selected`, outlook: `${ms}Mail.Read`, dropbox: "files.metadata.read files.content.read" });
     expect(granted("outlook", "mail.read openid")).toBe(true);
     expect(granted("outlook", "Mail.ReadBasic")).toBe(false);
   });
@@ -265,22 +266,28 @@ describe("the look", () => {
     await connect(A, "gdrive");
     f.files.gdrive = [await file("gdrive", 1)];
     await look({ engine: engineWith(async (r, d) => { await r.upload(d); throw new Error("the Worker went away"); }) });
-    expect(await rows(A)).toMatchObject([{ state: "taking", attempts: 1 }]);
+    expect(await rows(A)).toMatchObject([{ state: "taking", attempts: 0, misses: 1 }]);
     later(6);
     expect(await look()).toMatchObject({ taken: 1 });
     expect(await rows(A)).toMatchObject([{ state: "filed" }]);
     expect(await invoices(A)).toHaveLength(1);
   });
 
-  it("a crash before filing: taken in at the next look; one that fails five times is refused and the rest goes on", async () => {
+  it("the engine away for one bill: the rest goes on, and it is tried for days before the owners are told, once", async () => {
     await connect(A, "gdrive");
     f.files.gdrive = [await file("gdrive", 1), await file("gdrive", 2)];
     const bad = Buffer.from(f.files.gdrive[0]!.bytes);
     const engine = engineWith((r, d) => { if (Buffer.from(d.bytes).equals(bad)) throw new Error("engine fault"); return r.upload(d); });
-    for (let i = 0; i < 6; i++) { await look({ engine }); later(7 * 60); }
+    expect(await look({ engine })).toMatchObject({ taken: 1, failed: 1 });
+    // The folder itself answers, so it is looked at again as soon as ever.
+    expect(await row(A, "gdrive")).toMatchObject({ problem: "filing", failures: 0 });
+    for (let i = 0; i < 18; i++) { later(7 * 60); await look({ engine }); }
+    expect((await rows(A)).map((r) => r.state).sort()).toEqual(["filed", "taking"]);
+    for (let i = 0; i < 3; i++) { later(7 * 60); await look({ engine }); }
     expect((await rows(A)).map((r) => r.state).sort()).toEqual(["filed", "refused"]);
     A.session = await freshSession(A);
-    expect((await view(A, "gdrive")).files.find((x) => x.state === "refused")!.note).toBe("could not be filed after 5 tries");
+    expect((await view(A, "gdrive")).files.find((x) => x.state === "refused")!.note).toBe("Purser could not file it for three days");
+    expect(await told("source.file_refused")).toHaveLength(1);
   });
 
   it("two looks at once: one has the folder", async () => {
@@ -478,9 +485,247 @@ describe("sign-in ends, limits, leaving", () => {
   });
 });
 
+// The review of 24 Dec 2026: one refusal for each point.
+describe("one bad file stops nothing", () => {
+  const content = (u: URL, n: number) => u.pathname.endsWith(`/drive-file-${n}`) && u.searchParams.get("alt") === "media";
+
+  it("a 403 or 404 on one download, a body that breaks off: the good bill behind it is filed, the bad one given up after five tries", async () => {
+    await connect(A, "gdrive");
+    f.files.gdrive = await Promise.all([1, 2, 3, 4].map((n) => file("gdrive", n)));
+    f.before.push((u) => (content(u, 1) ? Response.json({ error: { code: 403, errors: [{ reason: "fileNotDownloadable" }], message: "Only files with binary content can be downloaded." } }, { status: 403 })
+      : content(u, 2) ? new Response("gone", { status: 404 })
+      : content(u, 3) ? new Response(new ReadableStream({ pull(x) { x.error(new Error("the line dropped")); } }), { status: 200 }) : null));
+    expect(await look()).toMatchObject({ taken: 1 });
+    expect((await invoices(A))).toHaveLength(1);
+    expect(await row(A, "gdrive")).toMatchObject({ status: "connected", failures: 0 });
+    for (let i = 0; i < 5; i++) { later(7 * 60); await look(); }
+    A.session = await freshSession(A);
+    expect(Object.fromEntries((await view(A, "gdrive")).files.map((x) => [x.name, x.state]))).toEqual({ "invoice-1.pdf": "refused", "invoice-2.pdf": "refused", "invoice-3.pdf": "taking", "invoice-4.pdf": "filed" });
+    expect((await view(A, "gdrive")).files.find((x) => x.name === "invoice-1.pdf")!.note).toBe("the service does not let Purser read this file after 5 tries");
+    // Told once: both were given up in the same look. No file name in it.
+    expect(await told("source.file_refused")).toHaveLength(1);
+    expect(JSON.stringify(await told("source.file_refused"))).not.toContain("invoice-1");
+  });
+
+  it("a Google document named invoice.pdf is refused unread", async () => {
+    await connect(A, "gdrive");
+    f.files.gdrive = [await file("gdrive", 1, { name: "invoice.pdf", mime: "application/vnd.google-apps.document" }), await file("gdrive", 2)];
+    expect(await look()).toMatchObject({ taken: 1, refused: 1, failed: 0 });
+    expect(f.contentCalls()).toHaveLength(1);
+    expect((await view(A, "gdrive")).files.find((x) => x.name === "invoice.pdf")!.note).toBe("a Google document, not a file: save it as a PDF in the folder");
+  });
+
+  it("a file that ends the Worker each time: counted before it is fetched, given up unread the sixth time, and it takes no other look down", async () => {
+    await connect(A, "gdrive"); await connect(B, "dropbox");
+    f.files.gdrive = [await file("gdrive", 1)];
+    let hung = 0;
+    // The Worker gone in the middle: the call never comes back and nothing after it runs.
+    f.before.push((u) => (content(u, 1) ? (hung++, new Promise<never>(() => undefined)) : null));
+    const limits = { lookMs: 150, totalMs: 5000 };
+    for (let i = 0; i < 5; i++) {
+      f.files.dropbox.push(await file("dropbox", 20 + i));
+      expect(await look({ limits }), String(i)).toMatchObject({ taken: 1, failed: 1 });
+      // Claimed forward: it does not stand first in line again.
+      expect(Number((await row(A, "gdrive"))!.next_look_at)).toBeGreaterThan(c.clock.now.getTime());
+      later(31);
+    }
+    expect(hung).toBe(5);
+    f.files.gdrive.push(await file("gdrive", 2));
+    expect(await look({ limits })).toMatchObject({ taken: 1, failed: 0 });
+    expect(hung).toBe(5);
+    A.session = await freshSession(A);
+    expect((await view(A, "gdrive")).files.find((x) => x.state === "refused")!.note).toBe("Purser stopped each time it took this file in, 5 times");
+    expect(await invoices(A)).toHaveLength(1);
+  });
+
+  it("a look has a time limit, and so has the whole run", async () => {
+    await connect(A, "gdrive");
+    f.files.gdrive = [await file("gdrive", 1)];
+    f.before.push((u) => (u.host === "www.googleapis.com" ? new Promise<never>(() => undefined) : null));
+    const t = Date.now();
+    expect(await look({ limits: { lookMs: 60_000, totalMs: 100 } })).toMatchObject({ taken: 0 });
+    expect(Date.now() - t).toBeLessThan(5000);
+  });
+
+  it("mails and large files come one at a time, and a mail has its own limit", async () => {
+    await connect(A, "gmail"); await connect(B, "outlook");
+    f.files.gmail = [await file("gmail", 1)]; f.files.outlook = [await file("outlook", 2)];
+    let at = 0, most = 0;
+    const engine = engineWith(async (r, d) => { most = Math.max(most, ++at); await new Promise((ok) => setTimeout(ok, 20)); try { return await r.upload(d); } finally { at--; } });
+    expect(await look({ engine })).toMatchObject({ taken: 2 });
+    expect(most).toBe(1);
+    f.files.gmail.push(await file("gmail", 3, { bytes: Buffer.concat([mail(await bill(3)), Buffer.alloc(LOOK.maxMailBytes, 0x20)]) }));
+    later(5);
+    expect(await look()).toMatchObject({ taken: 0, refused: 1 });
+    expect((await view(A, "gmail")).files.find((x) => x.state === "refused")!.note).toBe("larger than 10 MB");
+  });
+});
+
+describe("an outage loses no bill", () => {
+  it("423, 408, 409 and 5xx count as no try of the file: hours later it comes in", async () => {
+    await connect(A, "gdrive");
+    f.files.gdrive = [await file("gdrive", 1)];
+    const say = [423, 408, 409, 500, 503, 502, 504, 423];
+    f.before.push((u) => (u.searchParams.get("alt") === "media" && say.length ? new Response("busy", { status: say.shift()! }) : null));
+    for (let i = 0; i < 8; i++) { expect(await look(), String(i)).toMatchObject({ taken: 0, refused: 0 }); later(7 * 60); }
+    expect(await rows(A)).toMatchObject([{ state: "taking", attempts: 0, misses: 8 }]);
+    expect(await look()).toMatchObject({ taken: 1 });
+    expect(await told("source.file_refused")).toHaveLength(0);
+  });
+
+  it("Try again: an owner with a fresh passkey, only for a file Purser gave up on, in their own company; every owner is told", async () => {
+    await connect(A, "gdrive");
+    f.files.gdrive = [await file("gdrive", 1), { id: "drive-notes", name: "notes.docx", mime: "application/vnd.openxmlformats", bytes: Buffer.from("x") }];
+    let shut = true;
+    f.before.push((u) => (shut && content(u, 1) ? new Response("no", { status: 403 }) : null));
+    for (let i = 0; i < 6; i++) { await look(); later(7 * 60); }
+    A.session = await freshSession(A); B.session = await signIn(c, "beta", B.ownerPasskey);
+    const files = (await view(A, "gdrive")).files as { name: string; again?: string }[], again = files.find((x) => x.name === "invoice-1.pdf")!.again!;
+    expect(again).toMatch(/^[0-9a-f]{64}$/);
+    expect(files.find((x) => x.name === "notes.docx")).not.toHaveProperty("again");
+    const other = (await rows(A)).find((r) => r.id !== again)!.id, ask = (t: TestTenant, id: string) => as(t, "POST", "/v1/sources/gdrive/again", { file: id });
+    expect((await ask(A, other)).json).toMatchObject({ code: "no_retry" });
+    expect((await ask(A, "../x")).status).toBe(400);
+    expect((await ask(B, again)).json).toMatchObject({ code: "not_connected" });
+    expect((await c.req("POST", "/v1/sources/gdrive/again", { key: A.key, body: { file: again } })).status).toBe(403);
+    later(6);
+    expect((await c.req("POST", "/v1/sources/gdrive/again", { key: A.session, body: { file: again } })).json).toMatchObject({ code: "step_up_required" });
+    shut = false;
+    expect((await ask(A, again)).json).toEqual({ again: true });
+    expect((await ask(A, again)).json).toMatchObject({ code: "no_retry" });
+    expect(await told("source.file_again")).toHaveLength(1);
+    expect(await look()).toMatchObject({ taken: 1 });
+    expect(await row(A, "gdrive")).toMatchObject({ taken: 1, refused: 1 });
+  });
+  const content = (u: URL, n: number) => u.pathname.endsWith(`/drive-file-${n}`) && u.searchParams.get("alt") === "media";
+
+  it("a folder brings in so much a day; the rest waits, unlost, for the next", async () => {
+    await connect(A, "gdrive");
+    c.clock.now = new Date(`${c.clock.now.toISOString().slice(0, 10)}T10:00:00Z`);
+    f.files.gdrive = [await file("gdrive", 1), await file("gdrive", 2)];
+    const cap = LOOK.perDay as { files: number }, was = cap.files;
+    cap.files = 1;
+    try {
+      expect(await look()).toMatchObject({ taken: 1 });
+      expect(await row(A, "gdrive")).toMatchObject({ problem: "daily" });
+      later(61);
+      expect(await look()).toMatchObject({ taken: 0 });
+      expect(f.contentCalls()).toHaveLength(1);
+      later(24 * 60);
+      expect(await look()).toMatchObject({ taken: 1 });
+      expect(await row(A, "gdrive")).toMatchObject({ problem: null });
+    } finally { cap.files = was; }
+  });
+
+  it("OneDrive working out a file's hash later does not make a file left alone new", async () => {
+    f.files.onedrive = [await file("onedrive", 1, { hashed: false })];
+    await connect(A, "onedrive");
+    await look();
+    f.files.onedrive[0]!.hashed = true;
+    later(5);
+    expect(await look()).toMatchObject({ taken: 0, refused: 0 });
+    expect(await rows(A)).toEqual([]);
+  });
+});
+
+describe("whose access ends at the provider", () => {
+  const off = async (t: TestTenant, p: P) => (await as(t, "DELETE", `/v1/sources/${p}`)).json;
+
+  it("the same Google account in two companies, and for Drive and Gmail: only the last one out ends it, and neither learns of the other", async () => {
+    f.account = "one";
+    await connect(A, "gdrive"); await connect(B, "gdrive"); await connect(B, "gmail");
+    // Gmail's address and Drive's name one account ("One@" and "one@").
+    const said = await off(A, "gdrive");
+    expect(said).toMatchObject({ disconnected: true, revoked_at_provider: false });
+    expect(JSON.stringify(said)).not.toMatch(/beta|another company|other compan/i);
+    expect(await off(B, "gdrive")).toMatchObject({ revoked_at_provider: false });
+    expect(f.revoked).toHaveLength(0);
+    expect(await off(B, "gmail")).toMatchObject({ revoked_at_provider: true });
+    expect(f.revoked).toHaveLength(1);
+  });
+
+  it("another person's account is no reason to keep it; an account that cannot be told is", async () => {
+    await connect(B, "gdrive");
+    f.account = "two";
+    await connect(A, "gdrive");
+    expect(await off(A, "gdrive")).toMatchObject({ revoked_at_provider: true });
+    f.noEmail = true;
+    await connect(A, "gdrive");
+    expect(await off(A, "gdrive")).toMatchObject({ revoked_at_provider: false });
+    f.noEmail = false;
+    // Neither key nor account can be read from a row.
+    for (const r of await c.env.sql.all<{ account_key: string }>("SELECT account_key FROM bill_sources")) expect(r.account_key).toMatch(/^[0-9a-f]{12}:[\w-]{43}$/);
+  });
+
+  it("a second sign-in without the read box ticked does not end the connection that stands", async () => {
+    await connect(A, "gdrive");
+    f.scope = "openid";
+    expect((await as(A, "POST", "/v1/sources/gdrive/finish", await begin(A, "gdrive"))).json).toMatchObject({ code: "scope" });
+    expect(f.revoked).toHaveLength(0);
+    f.files.gdrive = [await file("gdrive", 1)];
+    expect(await look()).toMatchObject({ taken: 1 });
+  });
+
+  it("SharePoint: another account clears the chosen folder", async () => {
+    await connect(A, "sharepoint");
+    expect((await as(A, "POST", "/v1/sources/sharepoint/finish", await begin(A, "sharepoint"))).json).toEqual({ folder_kept: true });
+    f.account = "two";
+    expect((await as(A, "POST", "/v1/sources/sharepoint/finish", await begin(A, "sharepoint"))).json).toEqual({ folder_kept: false });
+    expect(await row(A, "sharepoint")).toMatchObject({ folder_ref: null });
+  });
+});
+
+describe("the person who connected it leaves", () => {
+  for (const [how, path, body] of [["deactivated", "deactivate", {}], ["given another role", "role", { role: "viewer" }], ["erased", "erase", {}]] as const) {
+    it(`${how}: no more bills from their folder, the access ended, the remaining owners told`, async () => {
+      const bea = await addPerson(c, "alpha", A.session, "owner", "Bea Owner");
+      const hers = { ...A, session: bea.session, ownerPasskey: bea.passkey } as TestTenant;
+      await connect(hers, "gdrive"); await connect(A, "dropbox");
+      await as(hers, "POST", "/v1/sources/gmail/start");
+      const r = await as(A, "POST", `/v1/users/${bea.id}/${path}`, path === "erase" ? { confirm: bea.id } : body);
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      const left = await row(A, "gdrive");
+      if (left) expect(left).toMatchObject({ status: "again", access_sealed: null, refresh_sealed: null });
+      expect(await c.env.sql.all("SELECT 1 AS x FROM bill_source_states WHERE user_id = ?", [bea.id])).toEqual([]);
+      expect(f.revoked).toHaveLength(1);
+      expect(await told("source.stopped")).toHaveLength(1);
+      f.files.gdrive = [await file("gdrive", 1)]; f.files.dropbox = [await file("dropbox", 2)];
+      later(5);
+      // The other owner's own folder goes on.
+      expect(await look()).toMatchObject({ looked: 1, taken: 1 });
+    });
+  }
+
+  it("closing the company ends the access at the provider too, and works when the provider is away", async () => {
+    await connect(A, "gdrive"); await connect(B, "gdrive"); await connect(A, "dropbox");
+    expect((await as(A, "POST", "/v1/close", { confirm: "alpha" })).status).toBe(200);
+    // Dropbox's ended; Google's still serves the other company's.
+    expect(f.revoked).toHaveLength(1);
+    f.before.push((u) => (/revoke$/.test(u.pathname) ? new Response("down", { status: 503 }) : null));
+    expect((await as(B, "POST", "/v1/close", { confirm: "beta" })).status).toBe(200);
+    expect(await row(B, "gdrive")).toBeNull();
+  });
+});
+
+describe("a bill from a folder is never paid alone", () => {
+  it("the invoice says which service and folder it came from (the refusals: test/fetched-bill.test.ts)", async () => {
+    await connect(A, "dropbox");
+    f.files.dropbox = [await file("dropbox", 1)];
+    await look();
+    const id = (await view(A, "dropbox")).files[0]!.invoice_id!;
+    const inv = (await invoices(A)).find((x) => x.id === id);
+    expect(JSON.stringify(inv)).toContain('"origin":{"via":"dropbox","name":"Dropbox","folder":"Bills"}');
+  });
+});
+
 it("the cron looks after the freeze check, and the Worker is off without its settings", () => {
   const w = readFileSync("cloud/src/worker.ts", "utf8");
   expect(w).toContain("if (!frozen) { await drip(); await sources(); } return; }");
+  // On the daily one it comes after every other job, the sweep of deleted files included, and never during a freeze.
+  const daily = w.slice(w.indexOf("if (!frozen) { await drip(); await sources(); } return; }"));
+  expect(daily.lastIndexOf("await sources();")).toBeGreaterThan(daily.indexOf('"blob_sweep_failed"'));
+  expect(daily.indexOf('"daily_jobs_frozen"')).toBeGreaterThan(0);
+  expect(daily.lastIndexOf("await sources();")).toBeGreaterThan(daily.indexOf('"daily_jobs_frozen"'));
 });
 
 describe("the console's card", () => {

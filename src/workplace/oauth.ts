@@ -46,7 +46,8 @@ export const WORKPLACE_SCOPES = {
   outlook: ["offline_access", `${GRAPH}/Mail.Read`],
   onedrive: ["offline_access", `${GRAPH}/Files.Read`],
   // SharePoint: only the sites the company's own administrator grants Purser's app, one by one (Sites.Selected).
-  sharepoint: ["offline_access", `${GRAPH}/Sites.Selected`],
+  // It lists no person and no drive, so openid says which account signed in (an id only, no name or address).
+  sharepoint: ["openid", "offline_access", `${GRAPH}/Sites.Selected`],
   // Dropbox: the app is registered for its own app folder only, so these two reach nothing else.
   dropbox: ["files.metadata.read", "files.content.read"],
   xero: ["offline_access", "accounting.manualjournals", "accounting.contacts"],

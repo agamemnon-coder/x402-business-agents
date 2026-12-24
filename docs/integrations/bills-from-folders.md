@@ -18,18 +18,28 @@ Files that were already there stay out, unless you tick "Also take in what is al
 ## What Purser does, and does not
 
 - It reads that one folder, not the folders inside it, and never moves, changes or deletes anything there.
-- Each file goes the way an upload goes: the same size limit (15 MB), the same check of what the file really is, the
+- Each file goes the way an upload goes: the same size limit (15 MB; an e-mail from a mailbox 10 MB), the same check of what the file really is, the
   same checks of the invoice. Nothing that comes in this way approves or pays anything.
-- PDFs, photos and e-invoices are taken in. A saved e-mail (`.eml`) in a folder is refused: forward it instead.
+- PDFs, photos and e-invoices are taken in. A saved e-mail (`.eml`) in a folder is refused: forward
+  it instead. So is a Google document: save it as a PDF.
+- **The CFO signs every bill that came in this way**, whatever the amount: code never pays one alone. Others can put files
+  in your folder too, a supplier for example, so nobody at your company chose to hand it in. A check done again or a
+  correction does not change this (`src/policy/fetchedBill.ts`).
 - An invoice from a mailbox always waits for a person (`sender_unverified`): a connected mailbox has no result about the
   sender that Purser itself received.
-- Each file is filed once, and the invoice shows the folder it came from. What was refused is listed with the reason.
-- At most 5 files per company in each look and 2,000 files in the folder; the rest follows at the next look, a fuller
-  folder is refused when chosen.
+- Each file is filed once. The invoice, and the card where it is signed, say which service and folder it came from. What was refused is listed with the reason.
+- At most 5 files per company in each look, 500 files and 500 MB a day, and 2,000 files in the folder. The rest follows
+  later; a fuller folder is refused when chosen.
+- One bad file does not stop the others. Purser tries it five times, then gives up on it. A file the service or Purser
+  could not deliver is tried for three days. Then the owners are told, once, and can press **Try again**.
 - If the provider does not answer, Purser waits longer each time (5 minutes, up to 6 hours). If the permission has ended,
   the owners are told once and the card says to sign in again.
 - **Disconnect** removes the tokens. Purser also ends the permission at Google and Dropbox; Microsoft has no call for it,
-  so remove Purser from your Microsoft account's apps yourself. The bills already in Purser stay.
+  so remove Purser from your Microsoft account's apps yourself. If the same account still serves another connection,
+  Purser ends nothing there, because Google would end them all; the card then says how to do it yourself. The bills
+  already in Purser stay.
+- When the person who connected it is deactivated, gets another role or is erased, Purser stops reading and tells the
+  other owners. One of them signs in again.
 
 ## The right asked, and why nothing smaller
 
@@ -39,7 +49,7 @@ Read from each vendor's own pages on 24 December 2026.
 |---|---|---|---|
 | Dropbox | An **App folder** app with `files.metadata.read`, `files.content.read` | Purser's own folder in your Dropbox, nothing else | This is the smallest [1] |
 | OneDrive | `Files.Read` | The signed-in person's own files | `Files.SelectedOperations.Selected` needs an administrator; `Files.Read.Selected` is for Office file handlers only; the app folder right also writes [2] |
-| SharePoint | `Sites.Selected` | Only the sites an administrator gave this app | This is the smallest for a site; `Files.Read.All` would cover all [2][3] |
+| SharePoint | `Sites.Selected`, `openid` | Only the sites an administrator gave this app | This is the smallest for a site; `Files.Read.All` would cover all [2][3]. `openid` tells which account signed in: an id, no name |
 | Google Drive | `drive.readonly` | All files the person can see | See below [4] |
 | Outlook | `Mail.Read` | The whole mailbox | `Mail.ReadBasic` leaves out the body and the attachments [2] |
 | Gmail | `gmail.readonly` | The whole mailbox | `gmail.metadata` gives no body, and is restricted too [5] |

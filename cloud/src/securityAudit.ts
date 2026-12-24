@@ -81,6 +81,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "DELETE /v1/connect/{provider}": "access.change",
   "POST /v1/sources/{provider}/finish": "access.change",
   "POST /v1/sources/{provider}/folder": "access.change",
+  "POST /v1/sources/{provider}/again": "access.change",
   "DELETE /v1/sources/{provider}": "access.change",
   "POST /v1/close": "access.change",
   "POST /v1/offboarding": "access.change",

@@ -33,6 +33,7 @@ import { correctionOf, correctionState, correctionView, type CorrectFirst } from
 import type { CorrectionFields } from "../lib/correctionFields.js";
 import { checkWaits, findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { directDebitRefusal, directDebitWarnings, heldBills, heldThrough, latestNotice, type Held } from "../policy/debitHold.js";
+import { fetchedFrom, fetchedSaid, type FetchedFrom } from "../policy/fetchedBill.js";
 import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
@@ -411,6 +412,8 @@ export interface InvoiceView {
    */
   checks_passed?: ("not_paid_before" | "bank_on_file" | "known_supplier")[];
   doc_sha256: string;
+  /** 24 Dec 2026: the folder or mailbox Purser fetched it from; code never pays such a bill alone (src/policy/fetchedBill.ts). Absent for any other. */
+  origin?: FetchedFrom;
   proposal: ProposalView | null;
   /**
    * 22 Dec 2026: another supplier's invoice with the same number and total (src/policy/cloneHold.ts, the Checker's
@@ -995,7 +998,7 @@ export class EngineHost {
   /**
    * `sender_auth`: for an e-mail the cloud received, Cloudflare's SPF, DKIM and DMARC verdict in words (cloud/src/mailAuth.ts);
    * anything but a pass holds its invoices for a person (src/ap/inbox.ts, finding sender_unverified).
-   * `origin`: the folder or mailbox Purser fetched it from (src/lib/billOrigin.ts), kept with the document; it changes no check.
+   * `origin`: the folder or mailbox Purser fetched it from (src/lib/billOrigin.ts), kept with the document: such a bill is never paid alone (src/policy/fetchedBill.ts).
    */
   upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; origin?: BillOrigin }): Promise<UploadResult> {
     return this.act(() => this.ingest(doc));
@@ -1148,6 +1151,7 @@ export class EngineHost {
       doc_sha256: inv.doc_sha256,
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
       alone_limit: this.aloneLimitOf(inv),
+      ...((o) => (o ? { origin: o } : {}))(fetchedFrom(this.deps.db, inv.doc_sha256)),
       ...(same ? { same_invoice: same } : {}),
       ...(HELD.has(inv.status) ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
       ...((d) => (d ? { debit_hold: d } : {}))(this.debitOf(inv, held)),
@@ -1362,12 +1366,14 @@ export class EngineHost {
     const bill = billId ? apInvoice(this.deps.db, billId) : null, lines = bill ? this.strayLines(bill) : [];
     // All that is said before a signature, in each language whole: a reader of the other one misses no warning.
     const strays = (lang: "en" | "nl") => lines.map((l) => unmatchedWarning(l, lang));
+    // 24 Dec 2026: and the folder or mailbox Purser fetched it from (src/policy/fetchedBill.ts).
+    const from = bill ? fetchedFrom(this.deps.db, bill.doc_sha256) : null;
     // 22 Dec 2026: the same for a bill the supplier collects itself (src/policy/debitHold.ts).
     const debit = p.status === "PENDING_APPROVAL" || p.status === "APPROVED" ? directDebitWarnings(this.deps.db, p.proposal_id) : [];
     const saidIn = (lang: "en" | "nl") => {
       const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang) : null;
       // Each line's own warnings stand at that line; a reader of text only finds them here too, with the line's invoice number.
-      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...held, ...debit, ...strays(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
+      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...held, ...debit, ...(from ? [fetchedSaid(from, lang)] : []), ...strays(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
     };
     const said = saidIn(this.deps.company.lang), saidOther = saidIn(other);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => this.passkeyBeside(p, r.credential_id)) : [];
@@ -1387,7 +1393,8 @@ export class EngineHost {
     const whole = card.problem !== undefined || (hashIs(terms, sha) && lines.every((l) => hashIs(l.terms, l.terms_sha256)));
     return { ...card, ...(whole ? {} : { problem: t(lang, "ph.batch_changed") }), lines: card.lines.map((l) => {
       const row = this.deps.db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(l.id) as { id: string } | undefined, inv = row ? apInvoice(this.deps.db, row.id) : null;
-      const found = inv ? [...this.strayLines(inv).map((x) => unmatchedWarning(x, lang)), ...findingsTold(inv).map((f) => findingWords(f, lang))] : [];
+      const from = inv ? fetchedFrom(this.deps.db, inv.doc_sha256) : null;
+      const found = inv ? [...(from ? [fetchedSaid(from, lang)] : []), ...this.strayLines(inv).map((x) => unmatchedWarning(x, lang)), ...findingsTold(inv).map((f) => findingWords(f, lang))] : [];
       return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...directDebitWarnings(this.deps.db, l.id), ...found] };
     }) };
   }

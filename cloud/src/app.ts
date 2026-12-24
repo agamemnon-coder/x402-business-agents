@@ -132,6 +132,7 @@ import { pqRoutes } from "./pqStatus.js";
 import { sandboxTreasury } from "./pilotTreasury.js";
 import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
+import { heldGrants, letGo, sourcesLeft } from "./sources/leave.js";
 import type { SourcesEnv } from "./sources/providers.js";
 import { SOURCES_BODIES, sourcesRoutes } from "./sources/routes.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
@@ -2097,7 +2098,9 @@ export const ROUTES: Route[] = [
     await precheckPersonChange(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, change: "deactivate" });
     const engine = await revokeApprovalKeys(c, id, "deactivated");
     if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
+    const held = await heldGrants(c.env.sql, c.env.sources, c.caller!.tenantId, id);
     const out = await deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
+    await sourcesLeft(c.env, c.caller!.tenantId, held, c.caller!.principal, c.now);
     await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked) });
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
@@ -2121,7 +2124,9 @@ export const ROUTES: Route[] = [
     // An engine that cannot be reached leaves nothing changed.
     const engine = await revokeApprovalKeys(c, id, "role changed");
     if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
+    const held = await heldGrants(c.env.sql, c.env.sources, c.caller!.tenantId, id);
     const out = await changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now });
+    await sourcesLeft(c.env, c.caller!.tenantId, held, c.caller!.principal, c.now);
     await tellPersonChange(c, "person.role_changed", { person: id, from: out.from, to: out.to, keys_revoked: String(out.keys_revoked) });
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
@@ -2196,7 +2201,9 @@ export const ROUTES: Route[] = [
     const id = c.params[0]!;
     // A repeat erase finishes what an earlier one could not (the engine's part); the cloud's part is done only once.
     const already = (await db(c).one<{ erased_at: string | null }>("users", { id }))?.erased_at;
+    const held = already ? [] : await heldGrants(c.env.sql, c.env.sources, c.caller!.tenantId, id);
     const out = already ? null : await eraseUser(c.env.sql, c.caller!.tenantId, id, c.caller!.principal, c.now);
+    await sourcesLeft(c.env, c.caller!.tenantId, held, c.caller!.principal, c.now);
     // The company's engine knows the passkey a person enrolled by their id (cloud/src/engine/routes.ts): it goes too.
     let engineFailed = false;
     // Its sign-in passkeys and API keys went with the erasure: every owner is told (./ownerNotice.ts).
@@ -2235,7 +2242,8 @@ export const ROUTES: Route[] = [
     return new Response(typeof r.body === "string" ? r.body : new Uint8Array(r.body), { status: r.status, headers: { ...JSON_HEADERS, ...(r.status === 200 ? { "content-disposition": `attachment; filename="${c.params[0]!}-${c.params[1]!}.json"` } : {}) } });
   } },
   { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7). The approval keys in its engine go right after: approval_keys says removed, or pending while they wait for the engine or a legal hold.", need: "admin", run: async (c) => {
-    const id = c.caller!.tenantId, out = await closeTenant(c.env.sql, id, c.now, Boolean(c.env.engine));
+    const id = c.caller!.tenantId, held = await heldGrants(c.env.sql, c.env.sources, id), out = await closeTenant(c.env.sql, id, c.now, Boolean(c.env.engine));
+    await letGo(c.env.sql, c.env.sources, held);
     const keys = c.env.engine ? await dropClosedKeys(c.env, c.now, id) : null;
     return json(200, { ...out, ...(keys ? { approval_keys: keys.done === 1 ? "removed" : "pending" } : {}) });
   } },
@@ -2243,7 +2251,9 @@ export const ROUTES: Route[] = [
     const caller = c.caller!;
     if (caller.kind !== "session" || caller.role !== "owner" || caller.via) throw new AuthError(403, "only a signed-in owner offboards the company, with their passkey");
     const b = await body(c, OffboardBody);
+    const held = await heldGrants(c.env.sql, c.env.sources, caller.tenantId);
     const out = await offboardTenant(c.env.sql, { tenantId: caller.tenantId, by: caller.principal, confirm: b.confirm, exportId: b.export_id, now: c.now, engine: Boolean(c.env.engine), ...(b.archive_years ? { archiveYears: b.archive_years } : {}) });
+    await letGo(c.env.sql, c.env.sources, held);
     // The company's engine holds each person's approval passkey: dropped now that the company is closed, never before (a
     // legal hold or a refusal above leaves them as they are). An engine that fails is asked again by the job (./closing.ts).
     const keys = c.env.engine ? await dropClosedKeys(c.env, c.now, caller.tenantId) : null;
