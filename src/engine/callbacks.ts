@@ -7,6 +7,7 @@
 // called by the engine host (src/engine/host.ts) inside its action queue. Nothing here approves or pays anything.
 
 import { createHash } from "node:crypto";
+import { ibanSha } from "../agents/invoice.js";
 import type { DB } from "../db/open.js";
 import { ensurePayeeCoolingTables, type CoolingRow } from "../policy/payeeCooling.js";
 import {
@@ -86,6 +87,20 @@ export function accountById(db: DB, id: string): CoolingRow | null {
   if (!isAccountId(id)) return null;
   ensurePayeeCoolingTables(db);
   return (db.prepare("SELECT * FROM payee_cooling WHERE cooling_id = ?").get(id) as CoolingRow | undefined) ?? null;
+}
+
+/**
+ * The phone number on file a call-back about this bill can have been made to, by its contact's id: one the master data
+ * held before the bill came and not taken from it (../policy/callbackVerify.ts phoneFor). Null: there is none, so nobody rang a number "on file".
+ */
+export function phoneOnFileFor(db: DB, invoiceId: string): string | null {
+  ensureCallbackTables(db);
+  const i = db.prepare("SELECT vendor, received_at, reading_json FROM ap_invoices WHERE id = ?").get(invoiceId) as { vendor: string; received_at: string; reading_json: string | null } | undefined;
+  if (!i) return null;
+  const iban = (() => { try { const v = (JSON.parse(i.reading_json ?? "{}") as { iban?: unknown } | null)?.iban; return typeof v === "string" ? v.replace(/\s/g, "") : ""; } catch { return ""; } })();
+  const { found: _later, ...change } = changeToVerify(db, { vendor: i.vendor, accountSha256: iban ? ibanSha(iban) : "", accountLast4: iban.slice(-4), changeRef: invoiceId, requestedAt: i.received_at, source: invoiceId });
+  // A number a person found later serves the signed call-back of its own account; it was not "on file" when this bill came.
+  return phoneFor(db, { ...change, requestedAt: i.received_at })?.contact_id ?? null;
 }
 
 const contactsOf = (db: DB): ContactRow[] => db.prepare("SELECT * FROM supplier_contacts ORDER BY vendor, added_at, contact_id").all() as ContactRow[];

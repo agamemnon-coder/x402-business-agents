@@ -18,6 +18,7 @@
 // keyed mark, for whom. Each call asks again whether that address is on the list, and what lets every record leave at once
 // asks for a sign-in of the last minutes.
 import { z } from "zod";
+import { COMMON_HEADERS } from "./core.js";
 import { PILOT_INVOICE_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_SUBJECT_PATH, PILOT_TEST_NOTICE_PATH } from "../../src/business/pilotRequest.js";
 import { GROWTH_PATH } from "../../src/growth/api.js";
 import { COMPANY_PATH } from "../../src/company/api.js";
@@ -175,7 +176,7 @@ const OUT = "?out", ACCESS_OUT = "/cdn-cgi/access/logout";
 /** /inbox's page answer with a new session cookie when Access vouches for the visitor; any other answer unchanged. */
 export async function withInboxSession(req: Request, res: Response, env: Env, keys: KeySource, now: number): Promise<Response> {
   const cfg = accessConfig(env), at = new URL(req.url);
-  if (at.pathname === "/inbox" && at.search === OUT) return new Response(null, { status: 303, headers: { location: cfg ? ACCESS_OUT : "/inbox", "cache-control": "no-store", "set-cookie": `${INBOX_SESSION_COOKIE}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict` } });
+  if (at.pathname === "/inbox" && at.search === OUT) return new Response(null, { status: 303, headers: { ...COMMON_HEADERS, location: cfg ? ACCESS_OUT : "/inbox", "set-cookie": `${INBOX_SESSION_COOKIE}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict` } });
   const secret = str(env.PILOT_INBOX_KEY);
   const token = req.headers.get("cf-access-jwt-assertion");
   if (at.pathname !== "/inbox" || res.status !== 200 || !cfg || secret.length < INBOX_KEY_MIN || !token) return res;

@@ -131,7 +131,7 @@ import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
 import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
-import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
+import { accountById, assertionTaken, callbackQueue, phoneOnFileFor, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
 export type { CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
 import { recordNotaryRevocations } from "../notary/guard.js";
@@ -1729,6 +1729,11 @@ export class EngineHost {
     return callbackQueue(this.deps.db);
   }
 
+  /** The contact id of the phone number on file a call about this bill can have been made to, or null (reads only). */
+  phoneOnFile(invoiceId: string): string | null {
+    return phoneOnFileFor(this.deps.db, invoiceId);
+  }
+
   /** A contact added to a supplier's master data by a signed-in person (`by`: their id); never from an invoice or an e-mail. */
   callbackContactAdd(a: { by: string; vendor: string; kind: string; value: string; source: string; source_ref?: string | null }): Promise<{ ok: true; contact: ContactView } | { ok: false; reason: string }> {
     return this.act(async () => {
@@ -2771,6 +2776,11 @@ export class EngineHost {
   /** Follows the payments, books them, archives and feeds the read model. Safe to repeat: a second run adds nothing. */
   sync(): Promise<Settled> {
     return this.act(() => this.settle(null));
+  }
+
+  /** Work on the read model itself (cloud/src/engine/booksRepair.ts), in the engine's queue: no feed runs beside it. */
+  onReadModel<T>(work: (db: DB, now: Date) => Promise<T>): Promise<T> {
+    return this.act(() => work(this.deps.db, this.now()));
   }
 
   /** Each step runs whether the one before it failed or not (each is safe to repeat); what failed is named in error. */

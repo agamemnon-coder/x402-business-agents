@@ -74,11 +74,13 @@ export interface Camt053 { version: string; msgId: string; createdAt: string; st
 
 const AMOUNT = /^(0|[1-9]\d{0,14})(\.\d{1,5})?$/;
 const CCY = /^[A-Z]{3}$/;
-const ID35 = z.string().min(1).max(35).regex(/^[^\s<>&]+(?: [^\s<>&]+)*$/, "an identifier without markup or line breaks");
+/** Characters nobody sees (controls, direction marks, zero-width): in no identifier, and taken out of a text (24 Dec 2026). */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+const ID35 = z.string().min(1).max(35).regex(/^[^\s<>&]+(?: [^\s<>&]+)*$/, "an identifier without markup or line breaks").refine((s) => s.search(UNSEEN) < 0, "an identifier without hidden characters");
 const IBAN = z.string().regex(/^[A-Z]{2}\d{2}[A-Z0-9]{1,30}$/, "an IBAN").refine(ibanValid, "an IBAN with a valid checksum");
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date").refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s), "a real date");
 const Amt = z.object({ value: z.string().regex(AMOUNT, "an amount as a plain decimal"), ccy: z.string().regex(CCY, "a currency as an ISO 4217 code") }).strict();
-const Text = (max: number) => z.string().max(max * 4).transform((s) => s.replace(/\s+/g, " ").trim().slice(0, max));
+const Text = (max: number) => z.string().max(max * 4).transform((s) => s.replace(/\s+/g, " ").replace(UNSEEN, "").trim().slice(0, max));
 
 const RawTx = z.object({
   endToEndId: ID35.nullable(),

@@ -8,7 +8,7 @@ import { EXTRAS_CSS, EXTRAS_JS, EXTRAS_WORDS, PAGE_CLEAN_CSS, PANEL_FRAME_CSS, P
 import { ASK_BUTTON_JS } from "../cloud/src/ask/page.js";
 import { ASK_FAQ, ldScript } from "../cloud/src/geo.js";
 
-const page = async (q = "") => { const r = askPageResponse(new URL(`https://cloud.test/ask${q}`)); return { r, html: await r.text() }; };
+const page = async (q = "") => { const r = askPageResponse(new URL(`https://cloud.test/ask${q}`), false, null, "https://cloud.test"); return { r, html: await r.text() }; };
 
 // The chart's figures, as the page's script finds them (the function's own source, run here).
 const figsSrc = /const figs = \(cards, text\) => \{[\s\S]*?\n\};/.exec(EXTRAS_JS)![0];

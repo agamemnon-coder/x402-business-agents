@@ -9,14 +9,13 @@ import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/confi
 import { CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TRIAL_DEFAULTS, type CompanyDefaults } from "../../../src/policy/companyDefaults.js";
 import { useDocStore, type DocStore } from "../../../src/ap/docStore.js";
 import { openDb, type DB } from "../../../src/db/open.js";
-import { feedCloud } from "../../../src/engine/feed.js";
 import { EngineHost, parserOnly } from "../../../src/engine/host.js";
 import { bankToText, standInBank } from "../../../src/engine/standInBank.js";
 import type { Blobs, Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
 import { SAMPLES } from "./samples.gen.js";
-import { cloudTarget } from "./target.js";
+import { readModel, type ReadModel } from "./readModel.js";
 import { blobVault } from "./vaultR2.js";
 import { rpAllowed } from "../hostOrigin.js";
 import { airwallexActions, memoryActStore } from "../../../src/engine/awxActions.js";
@@ -73,6 +72,8 @@ export interface NodeEngineEnv {
   ledgerFor?: (tenantId: string) => DB | null;
   /** Tests only, with ledgerFor: the documents that copy reads, instead of none. */
   docsFor?: (tenantId: string) => DocStore;
+  /** How owners are told that the engine's feed is refused (./feedAlarm.ts), as the Durable Object tells them; absent: as keyLog.notice, or in the console only. */
+  notice?: Omit<OwnerNoticeEnv, "sql">;
   /**
    * The key log's secret (the Worker's PURSER_CLOUD_CHECKPOINT_KEY; ../keylog/setup.ts), and how owners are told: each
    * company's approver-key log is on, as in the Durable Object. Absent: off, as before.
@@ -96,7 +97,7 @@ function memoryDocs(): DocStore {
 }
 
 /** trial: a trial company (../try/pilotFiveCompany.ts): no Airwallex sandbox transfer of its payments (the simulated bank alone). */
-interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string>; stops: StopsKnown; trial: boolean }
+interface Engine { db: DB; host: EngineHost; books: ReadModel; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string>; stops: StopsKnown; trial: boolean }
 
 /** The company's engine, made on first use: its name and language are read once, and the treasury's test money is seeded. */
 async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
@@ -107,7 +108,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   useDocStore(db, env.docsFor?.(tenantId) ?? memoryDocs());
   const kept = { text: null as string | null };
   const bank = standInBank({ load: () => kept.text, save: (text) => { kept.text = text; } });
-  const target = cloudTarget(tenant, env.blobs, env.now ?? (() => new Date()), env.sql);
+  const books = readModel({ tenant, blobs: env.blobs, now: env.now ?? (() => new Date()), sql: env.sql, notice: env.notice ?? env.keyLog?.notice });
   const notes = new Map<string, string>();
   const fx = env.liveFx
     ? withLiveFx(bank, { company: tenantId, source: env.liveFx.source, allowed: env.liveFx.allowed, db, keep: { get: (id) => notes.get(id) ?? null, set: (id, n) => { notes.set(id, n); } } })
@@ -129,7 +130,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     db, over, reader: parserOnly, rails: awx.rails, payeeVerifier: awx.verifier, afterMoney: () => { kept.text = bankToText(bank); },
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
-    vault: blobVault(env.blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
+    vault: blobVault(env.blobs, tenantId), feed: books.feed,
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT } : {}),
     companyDefaults: companyDefaultsFor(tenantId, env.companyDefaults ?? CLOUD_COMPANY_DEFAULTS),
     demoCompany: isDemoCompany(tenantId),
@@ -146,7 +147,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   await reapplyKeptFreezes({ db, sql: env.sql, tenantId, ...(env.now ? { now: env.now } : {}) });
   await host.seed();
   env.onLedger?.(tenantId, db);
-  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, stops: keptStops.known, trial: "maxDocuments" in pilotFive };
+  return { db, host, books, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, stops: keptStops.known, trial: "maxDocuments" in pilotFive };
 }
 
 /** A visitor's test company (t_try_...) holds at most this many documents, whatever route brings them. */
@@ -220,6 +221,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       guardFrozen: async () => (await host()).guardFrozen(),
       alarmPause: async (a) => (await host()).alarmPause(a),
       sync: async () => (await host()).sync(),
+      booksPlan: async () => { const h = await host(); return (await engines.get(tenantId)!).books.actions(h).booksPlan(); },
+      booksRepair: async (a) => { const h = await host(); return (await engines.get(tenantId)!).books.actions(h).booksRepair(a); },
       events: async (after, limit) => (await host()).events(after, limit),
       vaultFiles: async () => (await host()).vaultFiles(),
       vaultFile: async (path) => (await host()).vaultFile(path),
@@ -309,6 +312,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       shadow: async (csv, o) => (await host()).shadow(csv, o),
       importBankStatement: async (xml, by, onlyWithFile) => (await host()).importBankStatement(xml, by, onlyWithFile),
       callbacks: async () => (await host()).callbacks(),
+      phoneOnFile: async (id) => (await host()).phoneOnFile(id),
       callbackContactAdd: async (a) => (await host()).callbackContactAdd(a),
       callbackPhoneFound: async (a) => (await host()).callbackPhoneFound(a),
       callbackContactExport: async (id) => (await host()).callbackContactExport(id),

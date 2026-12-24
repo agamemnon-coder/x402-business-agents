@@ -11,7 +11,7 @@
 // It tells; it never approves or undoes anything, and it carries no link, token or code (a notice someone forges could
 // otherwise lead an owner to a page of theirs). Telling never fails the request it is about: a failure is logged.
 import type { AlertProviders } from "./alerts.js";
-import { maskTarget } from "./alerts.js";
+import { flattened, maskTarget, noLinks } from "./alerts.js";
 import { randomToken } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { notify, type Outbound } from "./monitor.js";
@@ -25,6 +25,12 @@ const NEXT = "If you did not expect it, sign in to Purser Cloud and look at Sett
 const NOTICE_NEXT: Record<string, string> = {
   "payments.stopped": "Was this not you? Sign in to Purser Cloud, open Settings, Your sessions, and sign out every other session. Whoever stopped them can only stop payments: starting again needs an approval passkey.",
 };
+
+NOTICE_NEXT["key.ended_with_passkey"] = "Whatever used a stopped key, such as the import from your own computer or a connected assistant, does nothing until it gets a new one: sign in to Purser Cloud, open Settings, API keys, and make it there. Revoke a key that goes on if you do not know it.";
+const BOOKS_NEXT = "No payment is made or signed by this: what you sign on the approval page comes from the engine itself. Until it is put right, do not go by the invoices, payments and books on the other pages. Look in Settings, API keys, and revoke a sync key you do not know. Purser sees this alarm too and can put the books back.";
+NOTICE_NEXT["books.feed_refused"] = BOOKS_NEXT;
+NOTICE_NEXT["books.feed_changed"] = BOOKS_NEXT;
+NOTICE_NEXT["books.repaired"] = "Nothing was paid, signed or approved by it, and the rows taken out are kept. Look in Settings, API keys, and revoke a sync key you do not know.";
 
 /** What happened, in the words of the e-mail's subject (a kind not listed reads "A security setting changed"). */
 export const NOTICE_WORDS: Record<string, string> = {
@@ -75,6 +81,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "security.passkey_aaguids_set": "The models of authenticator approval keys may be enrolled from were set",
   "security.passkey_aaguids_cleared": "The list of authenticator models for approval keys was cleared",
   "key.revoked": "An API key was revoked",
+  "key.ended_with_passkey": "API keys stopped, because a passkey of the person who made them was removed",
   "payments.stopped": "All payments were stopped",
   "payments.started": "Payments were started again with an approval passkey",
   "payment.cancelled": "An approved payment was cancelled before it was paid",
@@ -90,6 +97,9 @@ export const NOTICE_WORDS: Record<string, string> = {
   "chat_hook.removed": "A Slack or Teams webhook was removed",
   "security.step_up_on": "Ask again before sensitive changes was switched on",
   "security.step_up_off": "Ask again before sensitive changes was switched off",
+  "books.feed_refused": "Your company's books in Purser Cloud stand still: what its engine writes is refused",
+  "books.feed_changed": "Rows in your company's books are not what Purser's engine wrote",
+  "books.repaired": "Purser put your company's books back to what its engine wrote",
   "audit.checkpoint_reset": "The audit checkpoints of the company's engine started afresh",
   "approval_key.logged": "An approval key event was written to the company's key log",
   "keylog.alarm": "The company's approval key log raised an alarm",
@@ -106,6 +116,17 @@ export const NOTICE_WORDS: Record<string, string> = {
   "sandbox.reset": "The company's sandbox was reset",
   "ask.switched_on": "Ask Purser was switched on for the company",
   "ask.switched_off": "Ask Purser was switched off for the company",
+};
+
+/** Facts whose words someone else chose: a supplier's name from a bill, the name a key was given, a typed reason. */
+const FREE_WORDS = new Set(["name", "vendor", "reason", "why", "detail", "note", "stopped", "go_on"]);
+/**
+ * A fact as it goes into the e-mail (24 Dec 2026): on one line, so nobody's words can pass for a sentence of Purser's own
+ * below it, and in words someone else chose no link either, as the e-mail itself says.
+ */
+const factLine = (k: string, v: string): string => {
+  const one = flattened(v, /(?!)/g).trim();
+  return `${k.replace(/_/g, " ")}: ${(FREE_WORDS.has(k) ? noLinks(one) : one).slice(0, 400)}`;
 };
 
 export interface NoticeResult { event_id: string | null; owners: string[]; /** The security event every owner reads was written (a caller that must not go on untold checks it). */ recorded?: boolean; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
@@ -134,7 +155,7 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
     const email = env.alerts?.email;
     if (email) {
       const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
-      const facts = Object.entries(n.detail).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
+      const facts = Object.entries(n.detail).filter(([, v]) => v).map(([k, v]) => factLine(k, v!)).join("\n");
       const text = n.say ?? `${words} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\nEvery owner of the company gets this notice. ${NOTICE_NEXT[n.kind] ?? NEXT}\nThis notice approves nothing and carries no link.`;
       for (const o of owners) {
         if (!o.email) continue;

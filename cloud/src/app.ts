@@ -24,7 +24,7 @@ import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, 
 import { registerCsv } from "../../src/money/registerShape.js";
 import { SCHEMA } from "./schema.js";
 import { splitScript, type Blobs, type Sql } from "./store.js";
-import { engineWritesBooks, FED_TABLE } from "./engine/feedMark.js";
+import { engineWritesBooks, FED_TABLE, feedAlarms } from "./engine/feedMark.js";
 import { applySync, hasBooks, invoiceRewritten, newDocument, SyncBatch, SyncRefused, syncState } from "./sync.js";
 import { readAuthorityMap } from "./authorityMap.js";
 import { readCompliance } from "./compliance.js";
@@ -32,7 +32,7 @@ import { receivablesOf, treasuryOf } from "./moneyLoop.js";
 import { QuotaExceeded, reserveStorage, type StorageQuota } from "./storageQuota.js";
 import { endSession, listSessions } from "./sessions.js";
 import { WriteConflict } from "./tenant.js";
-import { signedByEnded, TenantDb } from "./tenant.js";
+import { signedByEnded, TenantDb, type Stmt } from "./tenant.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
@@ -490,6 +490,26 @@ function platformOf(c: Ctx): AwxPlatformEnv {
 function connectOf(c: Ctx): ConnectEnv {
   if (!c.env.connect) throw new ConnectRefused(404, "connecting accounts by OAuth is not switched on");
   return c.env.connect;
+}
+/** Keys the platform gave a person, which whoever had their passkey cannot have made: a passkey's removal leaves them (a recovery under way goes on). */
+const PLATFORM_KEYS = ["recovery", "first-owner"];
+const NOT_THE_PLATFORMS = "(purpose IS NULL OR purpose NOT IN ('recovery', 'first-owner'))";
+/** The live API keys behind a person: the ones they made and the ones those made (they carry the same person). */
+async function keysBehindPerson(t: TenantDb, person: string, iso: string): Promise<{ id: string; name: string; scopes: string; parent_key: string | null }[]> {
+  type K = { id: string; name: string; scopes: string; parent_key: string | null; expires_at: string | null; purpose: string | null };
+  const both = await Promise.all([t.select<K>("api_keys", { created_by_user: person, revoked_at: null }, { order: ["id"] }), t.select<K>("api_keys", { created_by: person, revoked_at: null }, { order: ["id"] })]);
+  return [...new Map(both.flat().filter((k) => k.expires_at && k.expires_at > iso && !PLATFORM_KEYS.includes(k.purpose ?? "")).map((k) => [k.id, { id: k.id, name: k.name, scopes: k.scopes, parent_key: k.parent_key }])).values()];
+}
+/** Key names for a notice: one line each, cut short. */
+const keyNames = (ks: { id: string; name: string; scopes: string }[]): string => (ks.slice(0, 20).map((k) => `${k.name.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").slice(0, 80)} (${k.scopes}, ${k.id})`).join("; ") || "none") + (ks.length > 20 ? ` and ${ks.length - 20} more` : "");
+/** The engine of an open company the platform names, for its books' check and repair; 404 where there is none. */
+async function booksEngine(c: Ctx) {
+  const id = c.params[0]!;
+  const t = /^t_[A-Za-z0-9_-]{6,64}$/.test(id) ? await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [id]) : null;
+  const used = t && !t.closed_at && c.env.engine ? (await feedAlarms(c.env.sql)).has(id) || await c.env.sql.first("SELECT 1 AS x FROM engine_companies WHERE tenant_id = ?", [id]).catch(() => null) : null;
+  if (!used) throw new RecoveryRefused(404, "no open company of this id has an engine here");
+  // In a box: an engine's stub answers to any name, `then` too, so a promise may not hold it bare.
+  return { engine: c.env.engine!(id) };
 }
 function chatProductOf(c: Ctx): ChatProduct {
   const p = c.params[0]!;
@@ -1327,6 +1347,22 @@ export const ROUTES: Route[] = [
       detail: { owner: b.owner_id, request: r.id, check: b.check, requested_by: by, expires_at: r.expires_at } }, c.now);
     return json(202, { request_id: r.id, status: "awaiting_second_admin", owner_id: b.owner_id, check: b.check, requested_by: by, expires_at: r.expires_at, note: "no recovery key yet: a second, different platform admin approves with POST /v1/admin/tenants/{id}/recovery/{request}/approve" });
   } },
+  { method: "GET", path: "/v1/admin/tenants/{id}/books", summary: "A company's books in the read model beside its engine's own ledger: { plan } says how many rows the engine did not write, on the chains and among the suppliers, invoices, payments and transactions, which rows of its own differ, and plan_sha256, what a repair is asked with (null: nothing to repair). 409 with a code when no repair may be made (runner_books, engine_behind, no_key_pushed). engine_head unknown: it was never noted how far the engine had come, so a repair also needs engine_not_restored. Reads only.", need: "platform", run: async (c) => {
+    const { engine } = await booksEngine(c);
+    const r = await engine.booksPlan();
+    return r.ok ? json(200, { plan: r.plan }) : json(409, { error: r.reason, code: r.code });
+  } },
+  { method: "POST", path: "/v1/admin/tenants/{id}/books/repair", summary: "Put a company's books in the read model back to its engine's ledger, after a sync key wrote into them: { reason, plan_sha256, engine_not_restored? } from GET /v1/admin/tenants/{id}/books. A named platform admin with a fresh passkey step-up (x-purser-admin-step-up), in every deployment; never an owner, a sync key or an agent. Rows the engine did not write are set aside, never deleted; its own stay; a runner's books are refused; an engine restored to an older copy is refused, and one of which that cannot be known needs engine_not_restored: true (409 origin_unknown); the same plan a second time is refused (409); at most 200 rows a call, `left` says how many remain. It pays, signs and approves nothing. Every owner is told, with the reason.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ reason: z.string().trim().min(3).max(300), plan_sha256: z.string().regex(/^[0-9a-f]{64}$/), engine_not_restored: z.literal(true).optional() }).strict(), 2_000);
+    const by = `platform:${c.audit.admin ?? "admin"}`, tenantId = c.params[0]!;
+    const { engine } = await booksEngine(c);
+    const r = await engine.booksRepair({ by, reason: b.reason, plan_sha256: b.plan_sha256, engine_not_restored: b.engine_not_restored });
+    if (!r.ok) return json(409, { error: r.reason, code: r.code });
+    c.audit.detail = { ...(c.audit.detail ?? {}), company: tenantId, repair: r.repair_id, taken_out: r.taken_out, put_right: r.put_right, left: r.left, engine_head: r.plan.engine_head, change_reason: b.reason };
+    await tellEveryOwner(c.env, tenantId, { kind: "books.repaired", actor: by, hook: "books.repaired",
+      detail: { repair: r.repair_id, reason: b.reason, rows_taken_out: String(r.taken_out), rows_put_right: String(r.put_right), books_up_to_date: r.fed && r.left === 0 ? "yes" : "not yet", ...(r.plan.engine_head === "unknown" ? { stated_by_purser: "the engine was not restored to an older copy" } : {}) } }, c.now);
+    return json(200, { repair_id: r.repair_id, plan: r.plan, taken_out: r.taken_out, put_right: r.put_right, left: r.left, fed: r.fed, error: r.error });
+  } },
   { method: "POST", path: "/v1/admin/tenants/{id}/recovery/{request}/approve", summary: "The second platform admin approves an owner's recovery request: a named admin key other than the one that asked, while the request is open. Only then is the one-time recovery key issued for that owner, good for one day and one passkey enrolment of that owner; redeemed, the owner's old passkeys, sessions and approval keys end (what those approval keys approved that has not run goes back for a new signature), and a new approval key they enrol cools off before it approves. One open recovery per company; the company's webhook and security events record both admins.", need: "platform", run: async (c) => {
     const by = namedAdmin(c.audit.admin);
     const tenantId = c.params[0]!;
@@ -2027,11 +2063,12 @@ export const ROUTES: Route[] = [
     if (!k) return notFound("key");
     // The keys it made go with it (red team round 4: they kept working after their maker's revoke).
     const children = await descendantKeys(t, c.params[0]!);
+    const some = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / 90) }, (_, i) => ids.slice(i * 90, i * 90 + 90)); // D1 takes 100 values a statement
     const iso = c.now.toISOString();
     // So do the invites they started (red team round 5: an invite outlived the key that made it).
     await t.apply([...(k.revoked_at ? [] : [t.update("api_keys", { id: c.params[0]! }, { revoked_at: iso })]),
-      ...(children.length ? [t.update("api_keys", { id: { in: children }, revoked_at: null }, { revoked_at: iso })] : []),
-      t.update("enrolments", { created_by: { in: [c.params[0]!, ...children] }, used_at: null, cancelled_at: null }, { cancelled_at: iso })]);
+      ...some(children).map((ids) => t.update("api_keys", { id: { in: ids }, revoked_at: null }, { revoked_at: iso })),
+      ...some([c.params[0]!, ...children]).map((ids) => t.update("enrolments", { created_by: { in: ids }, used_at: null, cancelled_at: null }, { cancelled_at: iso }))]);
     return json(200, { id: c.params[0], revoked: true, also_revoked: children });
   } },
   { method: "GET", path: "/v1/users", summary: "The company's people and their roles, each with their last sign-in, their passkeys (a count), their linked accounts (linked_accounts: the providers) and deactivated_at (null: active); paginated (limit, cursor).", need: "admin", run: async (c) => {
@@ -2145,7 +2182,7 @@ export const ROUTES: Route[] = [
     const items = await db(c).select<{ credential_id: string; created_at: string }>("credentials", { user_id: c.params[0]! }, { order: ["created_at"] });
     return json(200, { items: items.map((r) => ({ credential_id: r.credential_id, created_at: r.created_at })) });
   } },
-  { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions and open invites (the ones they started too) end: invite them again after it, not before. Their auditor's links end, and what they signed for an agent's ask goes back to the CFO. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first).", need: "admin", run: async (c) => {
+  { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions and open invites (the ones they started too) end: invite them again after it, not before. Their auditor's links end, and what they signed for an agent's ask goes back to the CFO. The API keys behind the person end too, except those named in ?keep_keys= (ids, comma separated; 409 keep_keys_unknown or keep_keys_parent): { removed, keys_ended, keys_kept }, and every owner is told by name. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first).", need: "admin", run: async (c) => {
     if (!(c.caller!.kind === "session" && c.caller!.role === "owner")) return err(403, "only a signed-in owner removes a passkey");
     const t = db(c);
     const cred = await t.one<{ user_id: string }>("credentials", { credential_id: c.params[1]!, user_id: c.params[0]! });
@@ -2159,6 +2196,21 @@ export const ROUTES: Route[] = [
     const cfo = person?.role === "cfo" && !person.erased_at;
     if (cfo && (await t.count("credentials", { user_id: c.params[0]! })) <= 1 && (await cfosBesides(c.env.sql, t.tenantId, c.params[0]!)) === 0) throw lastCfo();
     const iso = c.now.toISOString();
+    // The API keys behind the person end with the passkey (24 Dec 2026): whoever had it could have made one, and a key
+    // outlives the sessions. The owner removing it may name the ones to keep, in this same call with its fresh passkey
+    // check; every other one ends, one made meanwhile too, and every owner is told which ended and which go on.
+    const keep = [...new Set((c.url.searchParams.get("keep_keys") ?? "").split(",").filter(Boolean))];
+    const theirs = await keysBehindPerson(t, c.params[0]!, iso);
+    const unknown = keep.filter((k) => !theirs.some((x) => x.id === k));
+    if (keep.length > 90 || unknown.length) return json(409, { error: "keep_keys names a key that is not a live key of this person, or whose own maker key ends: look at the list again", code: "keep_keys_unknown" });
+    // A key made by a key dies with it (./auth.ts liveKey), so it goes on only when its whole chain does.
+    // The chain may run through another person's key: a raised one carries the person who confirmed it.
+    // Read once, however many keys there are: whoever had the passkey can have made any number of them.
+    const all = await t.select<{ id: string; name: string; scopes: string; parent_key: string | null; expires_at: string | null; revoked_at: string | null }>("api_keys", {});
+    const dies = new Set(await descendantKeys(t, theirs.filter((k) => !keep.includes(k.id)).map((k) => k.id), all));
+    const orphan = theirs.find((k) => keep.includes(k.id) && dies.has(k.id));
+    if (orphan) return json(409, { error: `the key ${orphan.name} was made by a key that would end, and ends with it: keep both or neither`, code: "keep_keys_parent" });
+    const endKeys = (by: "created_by_user" | "created_by"): Stmt => ({ sql: `UPDATE api_keys SET revoked_at = ? WHERE tenant_id = ? AND ${by} = ? AND revoked_at IS NULL AND ${NOT_THE_PLATFORMS}${keep.length ? ` AND id NOT IN (${keep.map(() => "?").join(", ")})` : ""}`, params: [iso, t.tenantId, c.params[0]!, ...keep] });
     try {
       // Removed, the person's sessions ended (one made with that passkey ends with it), and checked at commit that some
       // owner still has a passkey (the company is never left without one), and a CFO's that the company still has a CFO.
@@ -2172,13 +2224,19 @@ export const ROUTES: Route[] = [
         t.update("enrolments", { created_by_user: c.params[0]!, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
         // What they signed for an agent and the auditor's links they made go too: whoever had the passkey could have made them.
         ...signedByEnded(t, c.params[0]!, iso),
+        endKeys("created_by_user"), endKeys("created_by"),
         ...(person?.role === "owner" ? [t.ownerPasskeyRemainsGuard(iso)] : []), ...(cfo ? [t.cfoRemainsGuard(iso)] : [])]);
     } catch (e) {
       if (e instanceof WriteConflict && cfo) throw lastCfo();
       if (e instanceof WriteConflict) return err(409, "this is the last owner passkey of the company: enrol another owner passkey first");
       throw e;
     }
-    return json(200, { removed: c.params[1], sessions_ended: c.params[0] });
+    const named = (kept: boolean) => theirs.filter((k) => keep.includes(k.id) === kept).map((k) => ({ id: k.id, name: k.name, scopes: k.scopes }));
+    const theirIds = new Set(theirs.map((k) => k.id)), others = all.filter((k) => dies.has(k.id) && !theirIds.has(k.id) && k.revoked_at === null);
+    const [ended, kept] = [[...named(false), ...others.filter((k) => k.expires_at && k.expires_at > iso).map((k) => ({ id: k.id, name: k.name, scopes: k.scopes }))], named(true)];
+    // Never a silently dead import: its own notice, by name, besides the passkey's (./securityAudit.ts tellOwners).
+    if (ended.length || kept.length) await tellOwners(c, "key.ended_with_passkey", { person: c.params[0]!, stopped: keyNames(ended), ...(kept.length ? { go_on: keyNames(kept) } : {}) });
+    return json(200, { removed: c.params[1], sessions_ended: c.params[0], keys_ended: ended, keys_kept: kept });
   } },
   { method: "DELETE", path: "/v1/users/{id}/identities/{provider}", summary: "Remove a person's linked Google, Microsoft, GitHub or Apple account (a signed-in owner only, with a fresh passkey check): it signs in no more, all of the person's sessions end, and their open invites stop, the passkey an accepted invite still had to make included: invite them again if they need one. For an invite somebody else used first, or an account that is no longer the person's. The person and every owner are told.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "removes a person's linked account");
@@ -2441,7 +2499,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     }
     // Ask Purser's page and its button module (cloud/src/ask/page.ts), on every deployment.
     // The page says plainly whether Claude answers here now (its model set, the switches claude and ask on).
-    if ((req.method === "GET" || req.method === "HEAD") && (url.pathname === ASK_PATH || url.pathname === ASK_BUTTON_PATH)) return url.pathname === ASK_PATH ? askPageResponse(url, await askLive(env), url.searchParams.get("embed") === "1" ? null : await demoWaiting({ sql: env.sql, ...(env.blobs ? { blobs: env.blobs } : {}), origin: env.origin ?? "" })) : askButtonResponse();
+    if ((req.method === "GET" || req.method === "HEAD") && (url.pathname === ASK_PATH || url.pathname === ASK_BUTTON_PATH)) return url.pathname === ASK_PATH ? askPageResponse(url, await askLive(env), url.searchParams.get("embed") === "1" ? null : await demoWaiting({ sql: env.sql, ...(env.blobs ? { blobs: env.blobs } : {}), origin: env.origin ?? "" }), env.origin) : askButtonResponse();
     // An agent's card on a phone, by its signed link (./agentPhoneCard.ts): read only, no script.
     // Awaited here (as every answer below is), so a failure inside lands in this function's catch, never escapes it.
     if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/card/")) return await phoneCardResponse(url, env, now);

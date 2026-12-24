@@ -99,8 +99,8 @@ self.addEventListener("fetch", (event) => {
 });
 
 // Web Push (the site's relay, worker/src/webPush.ts): what waits for the CFO's signature, and the page to sign it on.
-// Only a path on this site is opened; anything else opens the dashboard.
-const here = (u) => (typeof u === "string" && /^\\/(?!\\/)[\\x21-\\x7e]*$/.test(u) ? u : "/?dashboard");
+// Only a path on this site is opened (a browser reads "/\\host" as it reads "//host": another site); anything else opens the dashboard.
+const here = (u) => (typeof u === "string" && /^\\/(?![\\/\\\\])[\\x21-\\x7e]*$/.test(u) ? u : "/?dashboard");
 self.addEventListener("push", (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch (e) { d = {}; }

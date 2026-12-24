@@ -20,7 +20,7 @@ import { SimulateQuery, simulatePayment } from "../../../src/lib/policySimulator
 import { Intent, intentOf, ruleDraftOf, TALK_HELP, type AskSource } from "../../../src/headless/terms.js";
 import { withinRate } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
-import { headersOf, senderAuthOf, senderAuthWords } from "../mailAuth.js";
+import { fromAddress, headersOf, senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import { PilotRefused, reserveIntake } from "../pilot.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
@@ -206,7 +206,7 @@ export async function receiveAskMail(env: TalkEnv & { mailDomain?: string }, mai
   const froms = headersOf(mail.raw).filter((h) => h.name === "from");
   if (froms.length !== 1) return quarantine("not exactly one From line: not taken");
   const fromLine = froms[0]!.value;
-  const headerFrom = (/<([^<>\s]+@[^<>\s]+)>/.exec(fromLine)?.[1] ?? fromLine).trim().toLowerCase();
+  const headerFrom = fromAddress(fromLine);
   if (!headerFrom || headerFrom !== mail.from.trim().toLowerCase()) return quarantine("the From line is not the sender: not taken");
   const allowed = await db.one<{ id: string }>("headless_email_senders", { sender_sha256: senderKey(headerFrom), removed_at: null });
   if (!allowed) return quarantine("sender not on the company's allow-list");

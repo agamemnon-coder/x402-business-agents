@@ -620,6 +620,24 @@ Someone else got into a company's account (a stolen phone with an unlocked passk
 Purser Cloud moves no real money. Its hands-on deployment runs the engine on test money and a simulated bank. A compromised cloud account cannot pay anyone real; real payments still need the CFO's
 passkey on the runner.
 
+### A company's books stand still, or hold rows its engine did not write (added 24 December)
+
+The company's owners got an e-mail ("Your company's books in Purser Cloud stand still"), `GET /v1/admin/companies` shows
+`books` on that company, and the security log has a `tamper.alarm`. Nothing was paid by it: what a person signs comes from
+the engine itself, not from these pages.
+
+1. Find the key that wrote: the company's owner looks in Settings, API keys, and revokes a sync key they do not know.
+2. Read what is wrong: `GET /v1/admin/tenants/{id}/books`. It changes nothing. A 409 says why no repair may be made:
+   `runner_books` (a runner wrote these books: they are the runner's), `engine_behind` (the engine's own ledger may be the
+   older one: go to Restore first; an engine that was restored on purpose keeps this answer, and there is no way yet to
+   take it back, so its books are then not repaired this way), `no_key_pushed` (no key ever wrote there: look for another cause before anything else).
+3. Repair with the plan you read: `POST /v1/admin/tenants/{id}/books/repair` with `{ reason, plan_sha256 }`, signed in as a
+   named admin with a fresh passkey step-up. When the plan says `engine_head: unknown` (books hit before 24 December), look
+   up first whether this engine was ever restored: restored rows look like foreign ones. Only if it was not, add
+   `engine_not_restored: true`; the owners read that you stated it. `left` above 0: read the plan again and repeat.
+   A `plan_changed` means that somebody still writes there: back to 1.
+4. The rows taken out are in `books_set_aside` under the repair's id. The owners are told, with your reason.
+
 ### Owner recovery: the only owner lost their passkey
 
 **Not usable yet (22 December 2026): it takes two platform admins and there is one.** Until a second person holds a named

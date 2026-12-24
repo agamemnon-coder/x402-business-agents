@@ -45,6 +45,25 @@ export function headersOf(raw: Uint8Array): { name: string; value: string }[] {
   return out;
 }
 
+/** The longest From line read: a stranger writes it, and nested comments cost their square to take out. */
+const MAX_FROM = 2_000;
+/**
+ * The one address of a From line, lower case, or null when it is not plainly one. The name in quotes and the comments
+ * are the writer's own words: '"Ann <ann@firm.example>" <eve@evil.example>' is eve's, whatever the quotes hold (DMARC is
+ * judged on eve's domain too). A second address, or a quote or bracket left open, is not guessed at.
+ */
+export function fromAddress(line: string): string | null {
+  if (line.length > MAX_FROM) return null;
+  let s = line.replace(/"(?:[^"\\]|\\.)*"/g, " ");
+  for (let was = ""; was !== s;) { was = s; s = s.replace(/\((?:[^()\\]|\\.)*\)/g, " "); }
+  if (/["()]/.test(s)) return null;
+  // Some programs write the address as its own name: the same one twice is still one.
+  const twice = /^\s*([^<>\s@,;:]+@[^<>\s@,;:]+)\s*<([^<>\s]+)>\s*$/.exec(s);
+  if (twice) return twice[1]!.toLowerCase() === twice[2]!.toLowerCase() ? twice[1]!.toLowerCase() : null;
+  const m = /^[^<>@]*<([^<>\s@,;:]+@[^<>\s@,;:]+)>\s*$/.exec(s) ?? /^\s*([^<>\s@,;:]+@[^<>\s@,;:]+)\s*$/.exec(s);
+  return m ? m[1]!.toLowerCase() : null;
+}
+
 /** The authserv-id of a result (its first token, after i=N; for ARC), lower case. */
 const servOf = (value: string, arc: boolean): string => (arc ? value.replace(/^\s*i\s*=\s*\d+\s*;/i, "") : value).trim().split(/[;\s]/)[0]!.toLowerCase();
 /** A method's result: "pass" if any instance of it passed (several DKIM signatures), else its first result. */

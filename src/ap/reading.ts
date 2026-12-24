@@ -563,7 +563,7 @@ export function cleanText(s: string, max = 120): string {
   // 20 Nov (after the held-out eval v8, v8-look-kochi-old-chillu, with the parser's fields): a letter written the way text
   // was encoded before Unicode 5.1 (a Malayalam chillu as consonant, virama and zero-width joiner) is kept as that letter,
   // not cut to a consonant and virama by taking the joiner out (src/policy/scripts.ts oneEncoding).
-  return oneEncoding(s ?? "").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim().slice(0, max).trim();
+  return oneEncoding(s ?? "").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim().slice(0, max).replace(/[\ud800-\udbff]$/, "").trim(); // never half of a pair
 }
 
 /** Whether a supplier's name is written in the document (letters and digits as a reader sees them, lookalikes folded). */

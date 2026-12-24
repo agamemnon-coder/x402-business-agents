@@ -299,7 +299,7 @@ export async function applySync(db: TenantDb, blobs: Blobs, batch: SyncBatch, no
     for (const s of stored) if (!(await db.one("documents", { sha256: s.sha }).catch(() => null))) await blobs.delete(s.key).catch(() => undefined);
     if (release) await release().catch(() => undefined);
     if (e instanceof WriteConflict) {
-      if (/push_log\.by_key/.test(e.detail)) throw new SyncRefused(409, "the key this push came with was revoked or expired while this push ran; nothing of it was written");
+      if (/push_log\.by_key/.test(e.detail)) throw new SyncRefused(409, "the key this push came with was revoked or expired while this push ran, or the company's engine took over the books; nothing of it was written");
       throw new SyncRefused(409, "another push for this company landed at the same time; nothing of this one was written: send it again (what already arrived counts as unchanged)");
     }
     throw e;

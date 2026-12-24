@@ -41,6 +41,12 @@ signed (`pain001`): `MsgId` and `PmtInfId` are derived from the terms hash, `End
 `CreDtTm` is the approval's time, and the full hash is in the remittance (`Ustrd`), so one approval cannot yield two
 different files. `FILED` means written and handed out, not paid.
 
+**Asked again when it is handed out** (24 December 2026, `fileReadRefusal`). Only the upload moves money, so each time the
+file is asked for, Purser asks what it asked before making it: the terms still have the signed hash, the file still says
+them (its amount, both accounts, its `EndToEndId`), the passkey that signed is still active, and the signed account is
+still the supplier's on file. A phone replaced or reported lost after signing closes the file for good: the bill keeps its
+one file, so no second one is made, and a person pays it at the bank after checking it with the supplier.
+
 **Never twice from a restored ledger, in Purser Cloud** (22 December 2026, `src/payouts/outside.ts`). A ledger brought back
 to an earlier copy has forgotten what it paid, and no bank refuses a second file. So before a bill is planned from the
 own bank, and again before its file is made, Purser asks what a restore does not take back:

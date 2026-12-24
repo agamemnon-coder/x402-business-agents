@@ -27,7 +27,6 @@ import { doDb, type DoStorage } from "../../../src/db/doSql.js";
 import LEDGER from "../../../src/db/ledger.sql";
 import { prepareDb } from "../../../src/db/migrate.js";
 import SCHEMA from "../../../src/db/schema.sql";
-import { feedCloud } from "../../../src/engine/feed.js";
 import { EngineHost, parserOnly } from "../../../src/engine/host.js";
 import { hasMlDsaKey } from "../../../src/passkey/ledger.js";
 import { loadPasskeyMlDsa } from "../../../src/passkey/mlDsa.js";
@@ -55,7 +54,7 @@ import { canaryReporting } from "./canaryAlarm.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
 import { resendEmail } from "../alerts.js";
 import { SAMPLES } from "./samples.gen.js";
-import { cloudTarget } from "./target.js";
+import { readModel } from "./readModel.js";
 import { blobVault } from "./vaultR2.js";
 import { rpAllowed } from "../hostOrigin.js";
 import { airwallexActions, type ActNote, type ActStore } from "../../../src/engine/awxActions.js";
@@ -197,7 +196,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const bank = keptAsItActs(standInBank(bankStore), bankStore);
   const keepBank = () => state.set("bank", bankToText(bank));
   const blobs = cloudBlobs(env, sql);
-  const target = cloudTarget(new TenantDb(sql, tenantId), blobs, () => new Date(), sql);
+  const books = readModel({ tenant: new TenantDb(sql, tenantId), blobs, now: () => new Date(), sql, notice });
   const own = { rpId: env.RP_ID, origin: env.ORIGIN };
   // A test company with the AwxFx binding: its quotes asked of the Airwallex sandbox (./liveFx.ts), under the switch
   // awx_fx; each quote it locks noted (live, or the recorded rate and why) in the object's own table, and logged.
@@ -255,7 +254,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     db, over, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
     rp: { rpId: env.RP_ID, origin: env.ORIGIN }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
-    vault: blobVault(blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
+    vault: blobVault(blobs, tenantId), feed: books.feed,
     ...withClaude(env, sql, tenantId),
     // The hands-on demo: the sample invoices, and a visitor's test company holds at most 8 documents.
     // Speed (12 Nov): on Pay no Claude review note for a try company; code writes it (the Payer agent's reason is on screen).
@@ -331,6 +330,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     guardFrozen: async () => host.guardFrozen(),
     alarmPause: async (a) => host.alarmPause(a),
     sync: async () => kept(host.sync()),
+    ...books.actions(host),
     events: async (after, limit) => host.events(after, limit),
     vaultFiles: async () => host.vaultFiles(),
     vaultFile: async (path) => host.vaultFile(path),
@@ -413,6 +413,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     importBankStatement: async (xml, by, onlyWithFile) => host.importBankStatement(xml, by, onlyWithFile),
     keyLog: async (q) => keyLogAnswer(db, q ?? {}, new Date()),
     callbacks: async () => host.callbacks(),
+    phoneOnFile: async (id) => host.phoneOnFile(id),
     callbackContactAdd: async (a) => host.callbackContactAdd(a),
     callbackPhoneFound: async (a) => host.callbackPhoneFound(a),
     callbackContactExport: async (id) => host.callbackContactExport(id),

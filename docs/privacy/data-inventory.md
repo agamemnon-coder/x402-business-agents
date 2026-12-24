@@ -70,6 +70,7 @@ chains: a changed byte would break the chain, so they are kept or deleted whole,
 | Table / store | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
 | `vendors` (+ `object_history`) | Suppliers: name, bank details (IBAN, BIC), address, contacts; each earlier version | Financial; personal for sole traders and contacts | Legal obligation (c) | With the books: the purge day (below) | `purgeExpired` |
+| `books_set_aside`, `books_repairs` | Rows a sync key wrote into a company's books that its engine never did, as they stood, set aside by the platform's repair; who repaired, why and how many rows (24 Dec 2026) | Financial; may name a supplier | Legal obligation (c) | With the books: the purge day (below) | `purgeExpired` |
 | `invoices`, `payments`, `transactions` | Invoices, payments and the transactions register | Financial | Legal obligation (c) | With the books: the purge day (below) | `purgeExpired` |
 | `ledger_entries`, `ledger_lines` | The general ledger (hash-chained) | Financial | Legal obligation (c) | With the books: the purge day (below) | `purgeExpired` |
 | `audit_rows` | The runner's audit log (hash-chained): who did what, by role or agent | Financial audit evidence | Legal obligation (c) | With the books: the purge day (below) | `purgeExpired` |

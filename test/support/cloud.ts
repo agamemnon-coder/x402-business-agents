@@ -99,7 +99,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   if (opts.engine) {
     // Loaded on first use: the engine is a large graph, and a cloud test that never asks for it does not pay for it.
     let engines: Promise<(tenantId: string) => EngineApi> | null = null;
-    const load = () => (engines ??= import("../../cloud/src/engine/node.js").then((m) => m.nodeEngines({ sql, blobs: env.blobs, rpId: RP, origin: ORIGIN, now: () => clock.now, ...(opts.livePayout ? { livePayout: opts.livePayout } : {}), ...(opts.onLedger ? { onLedger: opts.onLedger } : {}), ...(opts.ledgerFor ? { ledgerFor: opts.ledgerFor } : {}), ...(opts.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }),
+    const load = () => (engines ??= import("../../cloud/src/engine/node.js").then((m) => m.nodeEngines({ notice: { get outbound() { return env.outbound; }, get alerts() { return env.alerts; }, retryDelayMs: 0 }, sql, blobs: env.blobs, rpId: RP, origin: ORIGIN, now: () => clock.now, ...(opts.livePayout ? { livePayout: opts.livePayout } : {}), ...(opts.onLedger ? { onLedger: opts.onLedger } : {}), ...(opts.ledgerFor ? { ledgerFor: opts.ledgerFor } : {}), ...(opts.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }),
       // Key transparency (cloud/src/keylog/setup.ts): each company's key log on, its owners told through the test's outbound.
       ...(opts.keyLogSecret ? { keyLog: { secret: opts.keyLogSecret, notice: { outbound: (u: string, i: RequestInit) => (env.outbound ? env.outbound(u, i) : Promise.resolve(new Response("{}"))), retryDelayMs: 0 } } } : {}) })));
     // Every method passes the call on, as the Worker's stub of a company's Durable Object does.

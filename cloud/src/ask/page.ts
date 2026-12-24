@@ -1125,14 +1125,14 @@ const nonce = () => {
   return btoa(s);
 };
 
-/** GET /ask (and ?embed=1). `live`: Claude answers on this deployment now (its model is set and its switches are on). */
-export function askPageResponse(url: URL, live = false, waiting: number | null = null): Response {
+/** GET /ask (and ?embed=1). `live`: Claude answers on this deployment now (its model is set and its switches are on). `origin`: this deployment's own (./../hostOrigin.ts), never the Host a request came with. */
+export function askPageResponse(url: URL, live = false, waiting: number | null = null, origin: string = SITE_ORIGIN): Response {
   const n = nonce();
   const p = url.searchParams;
   // The console's page, from the button's address (?ctx=invoice&id=…&demo=1): checked, or none.
   const context = parseContext({ kind: p.get("ctx"), id: p.get("id") ?? undefined, demo: p.get("demo") === "1" });
   // The person's language, as the console's button passes it (?lang=nl); English otherwise.
-  return new Response(askPage(n, { embed: p.get("embed") === "1", live, context, waiting, lang: p.get("lang") === "nl" ? "nl" : "en", origin: url.origin }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": askCsp(n) } });
+  return new Response(askPage(n, { embed: p.get("embed") === "1", live, context, waiting, lang: p.get("lang") === "nl" ? "nl" : "en", origin }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": askCsp(n) } });
 }
 
 /** GET /ask/button.js: the module, cached an hour, loadable by this origin's pages. */

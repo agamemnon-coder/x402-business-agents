@@ -3,6 +3,7 @@
 // waiting, and Purser's platform fees that were taken. Everything comes from the rows the companies' runners pushed
 // (the transactions register) and the awx_accounts table; nothing is estimated. Never a key, never an account number.
 import type { Sql } from "./store.js";
+import { feedAlarms, type FeedAlarm } from "./engine/feedMark.js";
 import { companyMode, PILOT_DEFAULTS } from "./pilot.js";
 import { agreementsByCompany } from "./pilotAgreement.js";
 import { pilotWindow } from "./pilotWindow.js";
@@ -25,6 +26,8 @@ export interface CompanyRow {
   waiting: number;
   fees: Totals;
   last_push: string | null;
+  /** Its engine's feed of the books is refused, or rows of it were changed (./engine/feedAlarm.ts), since when; null: nothing wrong. */
+  books: FeedAlarm | null;
 }
 
 const cents = (s: unknown): number => { const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(s ?? "")); if (!m) return 0; const v = Number(m[2]) * 100 + Number((m[3] ?? "").padEnd(2, "0")); return m[1] ? -v : v; };
@@ -62,11 +65,12 @@ export async function platformCompanies(sql: Sql, now: Date = new Date()): Promi
     const m = t.closed_at ? null : await companyMode(sql, t.id), k = m?.sandbox ? m.caps ?? PILOT_DEFAULTS : null;
     limits.set(t.id, k ? { invoice_max_eur: k.invoice_max_cents / 100, day_eur: k.day_cents / 100, month_eur: k.month_cents / 100, budget_eur: k.budget_cents / 100, invoice_quota: m!.invoice_quota } : null);
   }
+  const alarms = await feedAlarms(sql);
   const companies = tenants.map((t): CompanyRow => {
     const a = accounts.get(t.id); const p = per.get(t.id);
     return { id: t.id, start: started.has(t.id) || t.closed_at ? null : { link_until: links.get(t.id) ?? null }, limits: limits.get(t.id) ?? null, pilot: windows.get(t.id) ?? null, agreement: agreements.get(t.id) ?? null, slug: t.slug, name: t.name, created_at: t.created_at, closed: !!t.closed_at,
       airwallex: a ? { account_id: a.account_id, status: a.status } : null,
-      payouts: { count: p?.count ?? 0, totals: p ? out(p.payouts) : {} }, waiting: p?.waiting ?? 0, fees: p ? out(p.fees) : {}, last_push: pushes.get(t.id) ?? null };
+      payouts: { count: p?.count ?? 0, totals: p ? out(p.payouts) : {} }, waiting: p?.waiting ?? 0, fees: p ? out(p.fees) : {}, last_push: pushes.get(t.id) ?? null, books: alarms.get(t.id) ?? null };
   });
   return { companies, totals: { companies: companies.length, active_accounts: companies.filter((x) => x.airwallex?.status === "active").length, payouts: out(all.payouts), fees: out(all.fees) } };
 }
