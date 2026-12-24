@@ -25,11 +25,12 @@ changed cent and the approval no longer matches. Every answer to a supplier's ag
 | `POST /v1/agents/a2a` | anyone (public) | `agent_spend_check`, `agent_kya`, `agent_trust`, `agent_receipt`, `agent_ap2_mandate`, `payment_simulate`, `agent_permission_check`, `agent_verify`, `agent_status_list` |
 | `POST /v1/a2a` | a supplier's agent, with its supplier agent key | `invoice_submit`, `invoice_status`, and every public skill above |
 
-The agent card is at `/.well-known/agent-card.json` (and `/.well-known/agent.json`). Its `additionalInterfaces` names
-both endpoints (transport `JSONRPC`); the skills `invoice-submit` and `invoice-status` name the `supplierAgentKey`
+The agent card is at `/.well-known/agent-card.json` (and `/.well-known/agent.json`). Its `url` is the public endpoint and
+speaks A2A (`preferredTransport` `JSONRPC`); its `additionalInterfaces` names both endpoints (transport `JSONRPC`); the MCP
+server is named under `x-purser`, because it does not speak A2A; the skills `invoice-submit` and `invoice-status` name the `supplierAgentKey`
 scheme in their own `security`; `supportsAuthenticatedExtendedCard` is true: `agent/getAuthenticatedExtendedCard` at
-`POST /v1/a2a` answers the card and whom the key speaks for (`x-purser-counterparty`: the company, the supplier, the
-key's end). `test/a2a-counterparty.test.ts` holds this page, the card and the code to the same skills.
+`POST /v1/a2a` answers the card with that address as its `url`, and whom the key speaks for (`x-purser-counterparty`: the
+company, the supplier, the key's end). Both cards are signed when the deployment has its card key, and say so when not. `test/a2a-counterparty.test.ts` holds this page, the card and the code to the same skills.
 
 ## A supplier's agent
 
@@ -66,7 +67,7 @@ Hand the key to the supplier over a channel you trust; the supplier's agent send
     "parts": [{ "kind": "data", "data": { "skill": "invoice_submit", "invoice": {
       "supplier": { "name": "Stockline Data GmbH", "iban": "DE02120300000000202051", "bic": "BYLADEM1001" },
       "invoice_no": "INV-2026-0042", "issue_date": "2026-11-02", "due_date": "2026-12-02",
-      "lines": [{ "description": "Stock data licence, monthly", "quantity": 1, "unit_price": "890.00" }],
+      "lines": [{ "description": "Stock data licence, monthly", "quantity": 1, "unit_price": "240.00" }],
       "vat_rate": 0, "vat_case": "reverse_charge" } } }] } } }
 ```
 
@@ -82,7 +83,7 @@ The answer is an A2A Task:
 { "kind": "task", "id": "tsk_…", "contextId": "ctx_…",
   "status": { "state": "working", "timestamp": "…", "message": { "role": "agent", "parts": [{ "kind": "text", "text": "The company has the invoice. … Nothing sent over A2A approves, proposes or pays. …" }] } },
   "artifacts": [{ "artifactId": "inv_…", "name": "invoice", "parts": [{ "kind": "data", "data": {
-    "task_id": "tsk_…", "invoice_no": "INV-2026-0042", "supplier": "Stockline Data GmbH", "amount_cents": 89000,
+    "task_id": "tsk_…", "invoice_no": "INV-2026-0042", "supplier": "Stockline Data GmbH", "amount_cents": 24000,
     "currency": "EUR", "due_date": "2026-12-02", "status": "processing", "status_words": "…", "approval": "…" } }] }],
   "metadata": { "skill": "invoice_submit", "message_id": "inv-2026-0042-v1", "test_money": true, "approves_payments": false } }
 ```
@@ -131,6 +132,9 @@ whatever the reason (the reason stays with the company):
   "parts": [{ "kind": "data", "data": { "skill": "invoice_status", "task_id": "tsk_…" } }] } } }
 ```
 
+Asked twice, the same state gives the same answer: `status.timestamp` is when the state began (when it was paid, for a
+paid invoice), and the message keeps its `messageId`.
+
 Read from the company's record each time; the amount is the record's, in integer cents, never the message's. A
 supplier is told one state until its invoice is paid or rejected: whether Purser's checks passed it, held it, or it waits
 for the CFO is the company's (told to a sender, it would show how to get past a fraud check, and the CFO's limit).
@@ -152,7 +156,12 @@ or an invoice id is `-32001` task not found, never "forbidden". A new key for th
 - Any public skill (below) in a data part: answered as the public endpoint answers it.
 - Another method: `-32601`; a part that does not read, an unknown skill or field: `-32602`, with `error.data.code`
   (`invalid_invoice`, `another_supplier`, `message_replayed`, `sandbox_real_iban`, `sandbox_only`, `unknown_skill`).
-- At most 30 requests a minute per key (`rate_limited`); a body over 40,000 bytes is refused before it is read.
+- A body that is not JSON: `-32700`; a wrong JSON-RPC envelope: `-32600`. Both come with HTTP 200 and your `id` when it
+  can be read. A body over 40,000 bytes is refused before it is read (HTTP 400).
+- At most 30 requests a minute per key: `-32000` with `error.data` `{ "code": "rate_limited", "retry_after_seconds" }` and
+  the same number in the header `Retry-After`. Nothing was filed.
+- `contextId`: Purser gives each task its own. Leave it out on a new message. For a task you already have, send its
+  `taskId` and its `contextId`. Anything else is `-32602` `context_mismatch`; a task that is not yours is `-32001`.
 - `-32000` `not_taken`: a cap, the quota or the pilot (above); `sandbox_only`: the company is no longer a sandbox or pilot.
 
 ## A buyer's or a shop's agent: the public skills

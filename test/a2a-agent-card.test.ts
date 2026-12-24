@@ -39,7 +39,7 @@ describe("the A2A Agent Card", () => {
     expect(b.json).toEqual(a.json);
     const card = a.json as unknown as Card;
     expect(validate(card)).toEqual([]);
-    expect(card).toMatchObject({ name: "Purser", url: `${ORIGIN}/mcp`, documentationUrl: `${ORIGIN}/api` });
+    expect(card).toMatchObject({ name: "Purser", url: `${ORIGIN}/v1/agents/a2a`, preferredTransport: "JSONRPC", documentationUrl: `${ORIGIN}/api` });
   });
 
   it("finds a missing field (the validator itself)", () => {

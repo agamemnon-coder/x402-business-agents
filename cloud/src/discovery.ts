@@ -143,17 +143,24 @@ export const AGENT_SKILLS: AgentSkill[] = [
   },
 ];
 
-/** The A2A Agent Card (protocol 0.3 fields). Built from the origin only: it names no company and holds no secret. */
-/** The card; signed (A2A 0.3 signatures, ./cardSignature.ts) when a signer is given, else it says it is unsigned. */
-export function agentCard(origin: string, version = "dev", signer: CardSigner | null = null): Record<string, unknown> {
+/**
+ * The A2A Agent Card (protocol 0.3 fields). Built from the origin only: it names no company and holds no secret. Signed
+ * (A2A 0.3 signatures, ./cardSignature.ts) when a signer is given, else it says it is unsigned. Its url speaks A2A: the
+ * public endpoint, or for the extended card (`counterparty`: whom a supplier's key speaks for, ./a2aCounterparty.ts) that
+ * key's own endpoint. MCP is not A2A, so it is named under x-purser, never as an interface.
+ */
+export function agentCard(origin: string, version = "dev", signer: CardSigner | null = null, counterparty: Record<string, unknown> | null = null): Record<string, unknown> {
+  const open = `${origin}/v1/agents/a2a`, supplier = `${origin}/v1/a2a`;
+  const speaks = counterparty ? [supplier, open] : [open, supplier];
   const card: Record<string, unknown> = {
     protocolVersion: "0.3.0",
     name: "Purser",
-    description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card is for discovery: call the skills over MCP (url) or the REST API (OpenAPI). A2A task messaging (JSON-RPC message/send, additionalInterfaces) answers eight skills for other agents: an agent passport's spend check (a sub-agent's too, with its delegation chain), Know Your Agent, a company's agent trust, an agent-to-agent receipt, a dry run of a payment, an agent's non-money permission check, the verifier's check of a passport or its credential, and a company's revocation status list. A supplier's agent, with the supplier agent key a company made for it, also sends that company its own invoices and asks how they stand (POST /v1/a2a: message/send, tasks/get; the authenticated extended card says whom its key speaks for).",
-    url: `${origin}/mcp`,
-    additionalInterfaces: [{ url: `${origin}/v1/agents/a2a`, transport: "JSONRPC" }, { url: `${origin}/v1/a2a`, transport: "JSONRPC" }],
+    description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card's address (url) speaks A2A: JSON-RPC message/send there answers eight skills for other agents: an agent passport's spend check (a sub-agent's too, with its delegation chain), Know Your Agent, a company's agent trust, an agent-to-agent receipt, a dry run of a payment, an agent's non-money permission check, the verifier's check of a passport or its credential, and a company's revocation status list. A supplier's agent, with the supplier agent key a company made for it, also sends that company its own invoices and asks how they stand (POST /v1/a2a: message/send, tasks/get; the authenticated extended card says whom its key speaks for).",
+    url: speaks[0],
+    preferredTransport: "JSONRPC",
+    additionalInterfaces: speaks.map((url) => ({ url, transport: "JSONRPC" })),
     // A2A 1.0's name for the same thing (21 Dec 2026): where A2A task messaging answers, its binding and protocol version.
-    supportedInterfaces: [{ url: `${origin}/v1/agents/a2a`, protocolBinding: "JSONRPC", protocolVersion: "0.3" }, { url: `${origin}/v1/a2a`, protocolBinding: "JSONRPC", protocolVersion: "0.3" }],
+    supportedInterfaces: speaks.map((url) => ({ url, protocolBinding: "JSONRPC", protocolVersion: "0.3" })),
     version,
     provider: { organization: "Purser (open source, MIT)", url: REPO },
     documentationUrl: `${origin}/api`,
@@ -177,6 +184,9 @@ export function agentCard(origin: string, version = "dev", signer: CardSigner | 
     skills: AGENT_SKILLS,
     // POST /v1/a2a answers agent/getAuthenticatedExtendedCard for a supplier's agent key: this card, and whom it speaks for.
     supportsAuthenticatedExtendedCard: true,
+    // The company's own agents connect here instead: the MCP server and the REST API, with a key or a connector token.
+    "x-purser": { mcp: { url: `${origin}/mcp`, transport: "streamable-http" }, openapi: `${origin}/openapi.json`, rest_base: `${origin}/v1`, approves_payments: false },
+    ...(counterparty ? { "x-purser-counterparty": counterparty } : {}),
   };
   return signer ? signAgentCard(card, signer) : card;
 }

@@ -421,7 +421,7 @@ describe("findings 4 and 5: what a refusal tells the supplier, and the limits", 
     const T = await pilot("a2a-rate");
     const k = (await supplierKey(T, "Stockline Data GmbH")).key;
     for (let i = 0; i < 30; i++) expect((await rpc(k, "tasks/get", { id: NO_TASK })).json.error!.code).toBe(A2A_ERRORS.taskNotFound);
-    expect((await rpc(k, "tasks/get", { id: NO_TASK })).json.error).toMatchObject({ code: A2A_ERRORS.invalidRequest, data: { code: "rate_limited" } });
+    expect((await rpc(k, "tasks/get", { id: NO_TASK })).json.error).toMatchObject({ code: A2A_ERRORS.notTaken, data: { code: "rate_limited", retry_after_seconds: expect.any(Number) } });
   }, 60_000);
 
   it("refuses a body over 40,000 bytes, and files nothing", async () => {
