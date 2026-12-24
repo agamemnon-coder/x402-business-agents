@@ -2273,7 +2273,7 @@ async function settingsView(q){
   }
   async function drawPeople(){
     const u=await api('/v1/users?limit=200');
-    const tbl=el('table','table ppl',[el('thead','',[el('tr','',[el('th','',t('cs.person')),el('th','',t('cs.role')),el('th','',t('cs.last_sign_in')),el('th','',t('cs.status')),el('th','')])])]);const tb=el('tbody','');
+    const tbl=el('table','table ppl',[el('thead','',[el('tr','',[el('th','',t('cs.person')),el('th','',t('cs.role')),el('th','',t('cs.last_sign_in')),el('th','',t('cs.status')),el('th','',el('span','vh',evw('acts')))])])]);const tb=el('tbody','');
     // A person's lifecycle (cloud/src/people.ts): deactivate or reactivate, and the role; each asks for the owner's
     // passkey (api() runs the step-up when the server asks for it), and the table is drawn again from the server.
     const personAct=async(b,path,body)=>{b.disabled=true;try{await api(path,{method:'POST',body});await drawPeople()}catch(e){if(!(e instanceof Expired)){b.disabled=false;people.append(note(e.message,'bad'))}}};
@@ -2303,7 +2303,7 @@ async function settingsView(q){
   }
   async function drawKeys(){
     const k=await api('/v1/keys?limit=200');
-    const tbl=el('table','table',[el('thead','',[el('tr','',[el('th','',t('cs.key')),el('th','',t('cs.may')),el('th','',t('cs.expires')),el('th','')])])]);const tb=el('tbody','');
+    const tbl=el('table','table',[el('thead','',[el('tr','',[el('th','',t('cs.key')),el('th','',t('cs.may')),el('th','',t('cs.expires')),el('th','',el('span','vh',evw('acts')))])])]);const tb=el('tbody','');
     for(const x of k.items.filter(y=>!/^claude/.test(y.purpose||''))){const live=!x.revoked_at&&x.expires_at>new Date().toISOString();const acts=el('td','r acts');
       if(live){const rv=btn(t('cs.revoke'),'danger','x');rv.onclick=async()=>{if(!confirm(t('cs.revoke_confirm',{name:data('key',x.name)})))return;try{await api('/v1/keys/'+encodeURIComponent(x.id),{method:'DELETE'});await drawKeys()}catch(e){if(!(e instanceof Expired))keys.append(note(e.message,'bad'))}};acts.append(rv)}
       tb.append(el('tr','',[el('td','',[el('b','',data('key',x.name)),el('span','sub',' '+x.id)]),el('td','',String(x.scopes||'').split(/[ ,]+/).filter(Boolean).map(sc=>tk('cs.scope.'+sc,sc)).join(', ')),el('td','',live?day(x.expires_at):[el('span','pill bad',x.revoked_at?t('cs.revoked'):t('cs.expired'))]),acts]))}
