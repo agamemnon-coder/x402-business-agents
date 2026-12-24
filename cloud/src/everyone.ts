@@ -16,8 +16,8 @@
 
 export const EVERYONE_WORDS = {
   en: {
-    pay: "You pay {amount}.", to: "To {payee}.", account: "Account: {account}.", ends: "The account ends in {last4}.", known: "It is the account we know for this supplier.",
-    file: "On file for this supplier: {account}.", file_differs: "Careful: this is not the account on file for this supplier.", file_none: "The full number is not on file.", file_error: "The number on file could not be read.", file_short: "On file: {account}",
+    pay: "You pay {amount}.", to: "To {payee}.", account: "Account: {account}.", ends: "The account ends in {last4}.",
+    file: "On file for this supplier: {account}.", file_differs: "Careful: this is not the account on file for this supplier.", file_none: "The full number is not on file.", file_error: "The number on file could not be read.", file_wait: "Checking the account on file.", file_changed: "This press signed nothing. What is on file for this supplier's account has just changed. Read it again, and press again if you agree.", file_lost: "This press signed nothing. The number on file could not be read just now. Press again if you want to sign without it.", file_short: "On file: {account}",
     invoice: "For invoice {no}.", due: "The invoice asks for payment by {day}.", until: "You can sign until {time} on {day}, your time.", test: "This is test money. No real money moves.",
     batch: "You sign {n} payments at once.", together: "Together {amount}.", line: "Payment {i}. {amount} to {payee}.",
     h: "What you sign", read: "Read it to me", stop: "Stop reading", easy: "Easy reading", no_voice: "This device has no English voice of its own. Purser does not send the payment to a voice on the internet.",
@@ -25,8 +25,8 @@ export const EVERYONE_WORDS = {
     easy_sub: "Larger text, more contrast, short sentences and no movement. Kept for you, in this browser.", skip: "Skip to the page", ending: "ending in {last4}", acts: "What you can do",
   },
   nl: {
-    pay: "Je betaalt {amount}.", to: "Aan {payee}.", account: "Rekening: {account}.", ends: "De rekening eindigt op {last4}.", known: "Het is de rekening die we van deze leverancier kennen.",
-    file: "Bekend van deze leverancier: {account}.", file_differs: "Let op: dit is niet de rekening die we van deze leverancier kennen.", file_none: "Het volledige nummer is niet bekend.", file_error: "Het bekende nummer kon niet worden gelezen.", file_short: "Bekend: {account}",
+    pay: "Je betaalt {amount}.", to: "Aan {payee}.", account: "Rekening: {account}.", ends: "De rekening eindigt op {last4}.",
+    file: "Bekend van deze leverancier: {account}.", file_differs: "Let op: dit is niet de rekening die we van deze leverancier kennen.", file_none: "Het volledige nummer is niet bekend.", file_error: "Het bekende nummer kon niet worden gelezen.", file_wait: "De bekende rekening wordt nagekeken.", file_changed: "Met deze druk is niets getekend. Wat er van de rekening van deze leverancier bekend is, is zojuist veranderd. Lees het opnieuw en druk opnieuw als je akkoord bent.", file_lost: "Met deze druk is niets getekend. Het bekende nummer kon nu niet worden gelezen. Druk opnieuw als je zonder dat nummer wilt tekenen.", file_short: "Bekend: {account}",
     invoice: "Voor factuur {no}.", due: "De factuur vraagt betaling voor of op {day}.", until: "Je kunt tekenen tot {time} op {day}, jouw tijd.", test: "Dit is testgeld. Er gaat geen echt geld weg.",
     batch: "Je tekent {n} betalingen in een keer.", together: "Samen {amount}.", line: "Betaling {i}. {amount} aan {payee}.",
     h: "Wat je tekent", read: "Lees het voor", stop: "Stop met voorlezen", easy: "Makkelijk lezen", no_voice: "Dit apparaat heeft zelf geen Nederlandse stem. Purser stuurt de betaling niet naar een stem op internet.",
@@ -57,7 +57,7 @@ const sayPlain=(s)=>String(s).replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u034F\u
 const saySigns=(s)=>s.split('').join(' ');
 // An account number digit by digit, in groups of four; "ends in" when only its last four are known. {see, say}.
 function sayAccount(raw,lang){const s=sayPlain(raw).trim(),bare=s.replace(/ /g,'');if(!bare)return null;
-  const last=/^(?:IBAN)?(?:\u2026|\u2022+|\.{2,}|\*+)?([0-9A-Za-z]{4})$/.exec(bare),mask=/^(?:IBAN [0-9A-Z]{4}|account )\u2026([0-9A-Za-z]{4})((?:, .+)?)$/.exec(s);
+  const last=/^(?:IBAN)?(?:\u2026|\u2022+|\.{2,}|\*+)?([0-9A-Za-z]{4})$/.exec(bare),mask=/^(?:IBAN [0-9A-Z]{4}|account )\u2026([0-9A-Za-z]{1,4})((?:, .+)?)$/.exec(s);
   // Its last four and its bank: "account \u20266789, ABA 021000021 (US)".
   if(mask)return {see:sayw(lang,'ends',{last4:mask[1]+mask[2]}),say:sayw(lang,'ends',{last4:saySigns(mask[1])+mask[2].replace(/\d{2,}/g,saySigns)})};
   if(last)return {see:sayw(lang,'ends',{last4:last[1]}),say:sayw(lang,'ends',{last4:saySigns(last[1])})};
@@ -65,24 +65,24 @@ function sayAccount(raw,lang){const s=sayPlain(raw).trim(),bare=s.replace(/ /g,'
   return {see:sayw(lang,'account',{account:g?g.join(' '):s}),say:sayw(lang,'account',{account:g?g.map(saySigns).join(', '):s})}}
 // The account on file for the supplier (f, the server's answer beside the terms), next to the signed one (raw): its whole
 // number only when it ends in the signed last four, else a sentence that says why not. {state, see, say, short}; null: not told.
-function sayFile(raw,f,lang){if(!f||typeof raw!=='string')return null;const n=typeof f.account==='string'?f.account.replace(/ /g,''):'',last=/\u2026([0-9A-Za-z]{4})(?![0-9A-Za-z])/.exec(raw)||/([0-9A-Za-z]{4})$/.exec(raw.trim());
-  const ok=f.state==='match'&&!!last&&/^[0-9A-Za-z]{5,34}$/.test(n)&&n.slice(-4)===last[1],k=ok?'file':f.state==='none'?'file_none':'file_differs';
+function sayFile(raw,f,lang){if(!f||typeof raw!=='string')return null;const n=typeof f.account==='string'?f.account.replace(/ /g,''):'',last=/\u2026([0-9A-Za-z]{1,4})(?![0-9A-Za-z])/.exec(raw)||/([0-9A-Za-z]{4})$/.exec(raw.trim());
+  const ok=f.state==='match'&&!!last&&/^[0-9A-Za-z]{1,34}$/.test(n)&&(last[1].length<4?n:n.slice(-4))===last[1],k=ok?'file':f.state==='none'?'file_none':'file_differs';
   if(!ok){const s=sayw(lang,k);return {state:k,see:s,say:s,short:s}}
   const g=n.match(/.{1,4}/g),see=g.join(' ');return {state:k,see:sayw(lang,k,{account:see}),say:sayw(lang,k,{account:g.map(saySigns).join(', ')}),short:sayw(lang,'file_short',{account:see})}}
 const sayDay=(iso,lang)=>{const d=new Date(String(iso).length===10?iso+'T12:00:00':iso);return isNaN(d)?null:d.toLocaleDateString(lang==='nl'?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'})};
 const sayTime=(iso,lang)=>new Date(iso).toLocaleTimeString(lang==='nl'?'nl-NL':'en-GB',{hour:'2-digit',minute:'2-digit'});
-// The payment in short sentences, from its signed terms (t). more: due (the invoice's date), known (the engine's check that
-// the account is the one on file), file (the account on file for each payment, in order: sayFile). Empty when the amount or the payee cannot be read: half a payment is not said.
+// The payment in short sentences, from its signed terms (t). more: due (the invoice's date), file (the
+// account on file for each payment, in order: sayFile; without it, that it could not be read). Empty when the amount or the payee cannot be read: half a payment is not said.
 function sayTerms(t,lang,more){const x=more||{},out=[],put=(k,v)=>{const s=sayw(lang,k,v);out.push({see:s,say:s})};
   if(!t||typeof t!=='object')return out;
   const of=(p)=>{const cr=p&&p.kind==='bank_file_payment'&&p.creditor?p.creditor:null,name=p?(cr?cr.name:p.beneficiary_name||p.payee||p.vendor):null,acct=p?(cr?cr.iban_last4:p.account||p.iban_last4):null;
-    return {amount:p?sayAmount(p.currency,p.amount,lang):null,payee:typeof name==='string'&&name.trim()?sayPlain(name):null,raw:acct,account:typeof acct==='string'?sayAccount(acct,lang):null}},fileOf=(p,i)=>p.account?sayFile(p.raw,(x.file||[])[i],lang):null;
+    return {amount:p?sayAmount(p.currency,p.amount,lang):null,payee:typeof name==='string'&&name.trim()?sayPlain(name):null,raw:acct,account:typeof acct==='string'?sayAccount(acct,lang):null}},none=()=>{const s=sayw(lang,'file_error');return {see:s,say:s}},fileOf=(p,i)=>!p.account?null:x.file?sayFile(p.raw,x.file[i],lang):none();
   if(t.kind==='payment_batch'){const ls=(Array.isArray(t.lines)?t.lines:[]).map((l)=>of(l&&l.terms)),sums=Object.keys(t.totals||{}).sort().map((c)=>sayAmount(c,t.totals[c],lang));
     if(!ls.length||ls.some((l)=>!l.amount||!l.payee)||!sums.length||sums.some((s)=>!s))return [];
     put('batch',{n:ls.length});put('together',{amount:sums.join(lang==='nl'?' en ':' and ')});
     ls.forEach((l,i)=>{const s=sayw(lang,'line',{i:i+1,amount:l.amount,payee:l.payee});const f=fileOf(l,i);out.push({see:s+(l.account?' '+l.account.see:'')+(f?' '+f.see:''),say:s+(l.account?' '+l.account.say:'')+(f?' '+f.say:'')})})}
   else{const p=of(t);if(!p.amount||!p.payee)return [];
-    put('pay',{amount:p.amount});put('to',{payee:p.payee});if(p.account){out.push(p.account);const f=fileOf(p,0);if(f)out.push({see:f.see,say:f.say});else if(x.known)put('known')}
+    put('pay',{amount:p.amount});put('to',{payee:p.payee});if(p.account){out.push(p.account);const f=fileOf(p,0);if(f)out.push({see:f.see,say:f.say})}
     const no=typeof t.invoice_no==='string'?t.invoice_no:'',end=' \u00B7 '+(t.vendor||'');if(no)put('invoice',{no:sayPlain(t.vendor&&no.endsWith(end)?no.slice(0,-end.length):no)});
     const due=x.due?sayDay(x.due,lang):null;if(due)put('due',{day:due})}
   const ends=typeof t.expires_at==='string'?sayDay(t.expires_at,lang):null;if(ends)put('until',{time:sayTime(t.expires_at,lang),day:ends});
@@ -150,10 +150,13 @@ function keepFocus(root){
 
 /**
  * The block at the button that signs: signSay(terms, button, more) puts the payment's sentences (SAY_JS) before it, for a
- * screen reader always, in sight in Easy reading and while they are read aloud. more: due, known, h (the heading's tag),
+ * screen reader always, in sight in Easy reading and while they are read aloud. more: due, h (the heading's tag),
  * file (the account on file for each payment, src/engine/payeeOnFile.ts), slots (fileSlots: where it is shown beside the
- * payee), apart (the two buttons are not in the block but in box.tools, for the card's title line). terms: the terms, or a
- * promise of {terms, file}.
+ * payee), apart (the two buttons are not in the block but in box.tools, for the card's title line), again (reads {terms,
+ * file} once more). terms: the terms, or a promise of {terms, file}: until it is in, or for 8 seconds, the button waits.
+ * box.again(), right before the passkey is asked: null when the account on file is still what the page shows, else it is
+ * shown as it is now and the answer is what to say: that press signs nothing. No answer is a state like any other, said
+ * once: it stops nobody who presses again.
  */
 export const READ_JS = String.raw`
 // --- What you sign, in short sentences, and aloud (cloud/src/everyone.ts) ----------------------------------------------------
@@ -162,7 +165,7 @@ let evStop=()=>{};window.addEventListener('hashchange',()=>evStop());window.addE
 // The device's voices: some browsers have them only after a moment.
 const evVoices=()=>new Promise((ok)=>{const s=window.speechSynthesis;if(!s)return ok([]);const v=s.getVoices();if(v.length)return ok(v);const done=()=>ok(s.getVoices());s.addEventListener('voiceschanged',done,{once:true});setTimeout(done,1000)});
 // "…3000" to the eye, "ending in 3 0 0 0" to the ear: the nodes of a line of text with an account's last four in it.
-const evEnds=(text)=>text.split(/(\u2026[0-9A-Z]{4}\b)/).filter(Boolean).flatMap((x)=>{if(!/^\u2026[0-9A-Z]{4}$/.test(x))return [document.createTextNode(x)];const s=evEl('span','',x);s.setAttribute('aria-hidden','true');return [s,evEl('span','vh',' '+evw('ending',{last4:saySigns(x.slice(1))})+' ')]});
+const evEnds=(text)=>text.split(/(\u2026[0-9A-Z]{1,4}\b)/).filter(Boolean).flatMap((x)=>{if(!/^\u2026[0-9A-Z]{1,4}$/.test(x))return [document.createTextNode(x)];const s=evEl('span','',x);s.setAttribute('aria-hidden','true');return [s,evEl('span','vh',' '+evw('ending',{last4:saySigns(x.slice(1))})+' ')]});
 function easyBtn(){const b=evEl('button','ev-btn ev-easy',evw('easy'));b.type='button';b.setAttribute('aria-pressed',String(easyOn()));b.onclick=()=>easySet(!easyOn());return b}
 const otherWay=()=>evEl('p','fine ev-other',evw('other_way'));
 // The account on file, in sight beside the payee of the terms (at: an element for each payment), its height kept while it is read.
@@ -174,7 +177,7 @@ const signedEnds=(t)=>(t.kind==='payment_batch'?(t.lines||[]).map((l)=>l&&l.term
 function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang();box.id='sign-say';
   const said=evEl('div','vh'),seen=evEl('ol','ev-lines'),why=evEl('p','ev-why'),read=evEl('button','ev-btn ev-read',evw('read'));said.id='sign-say-text';seen.setAttribute('aria-hidden','true');seen.hidden=!easyOn();why.setAttribute('role','status');read.type='button';
   const row=evEl('div','ev-row');row.append(read,easyBtn());if(more&&more.apart){row.append(why);box.tools=row}box.append(evEl((more&&more.h)||'h3','vh',evw('h')),said,seen,...(box.tools?[]:[row,why]));let lines=[];
-  const slots=(more&&more.slots)||[],fill=(tm,file)=>{const f=file||(more&&more.file);lines=sayTerms(tm,lang,Object.assign({},more,{file:f}));const ends=signedEnds(tm);slots.forEach((s,i)=>f&&!f[i]?s.remove():fillFile(s,ends[i],f&&f[i]));read.hidden=!lines.length;said.replaceChildren(...lines.map((l)=>evEl('p','',l.say)));seen.replaceChildren(...lines.map((l)=>evEl('li','',l.see)));if(lines.length)button.setAttribute('aria-describedby',said.id)};
+  let shown=null,last=null;const slots=(more&&more.slots)||[],fill=(tm,file)=>{const f=shown=file||null;last=tm;lines=sayTerms(tm,lang,Object.assign({},more,{file:f}));const ends=signedEnds(tm);slots.forEach((s,i)=>f&&!f[i]?s.remove():fillFile(s,ends[i],f&&f[i]));read.hidden=!lines.length;said.replaceChildren(...lines.map((l)=>evEl('p','',l.say)));seen.replaceChildren(...lines.map((l)=>evEl('li','',l.see)));if(lines.length)button.setAttribute('aria-describedby',said.id)};
   let run=0;const quiet=()=>{run++;if(window.speechSynthesis)speechSynthesis.cancel();read.textContent=evw('read');seen.dataset.reading='off';seen.hidden=!easyOn();for(const li of seen.children)li.classList.remove('on');evStop=()=>{}};
   read.onclick=async()=>{if(seen.dataset.reading==='on')return quiet();evStop();const mine=++run;why.textContent='';const v=pickVoice(await evVoices(),lang);if(mine!==run||!box.isConnected)return;
     if(!v){why.textContent=evw('no_voice');return}
@@ -183,7 +186,12 @@ function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang()
       const u=new SpeechSynthesisUtterance(lines[i].say);u.voice=v;u.lang=v.lang;u.rate=.95;u.onend=()=>next(i+1);u.onerror=()=>{if(mine===run)quiet()};box._u=u;speechSynthesis.speak(u)};next(0)};
   // A press on the button that signs ends the voice: the device's own prompt may speak.
   button.addEventListener('click',()=>evStop());
-  if(terms&&typeof terms.then==='function'){read.hidden=true;terms.then((r)=>fill(r.terms,r.file),()=>slots.forEach((s)=>fillFile(s)))}else fill(terms);
+  const inTime=(ask,ms)=>Promise.race([ask,new Promise((ok,no)=>setTimeout(()=>no(new Error('no answer in time')),ms))]);
+  if(terms&&typeof terms.then==='function'){const off=button.disabled,wait=evw('file_wait');read.hidden=true;button.disabled=true;slots.forEach((s)=>{s.textContent=wait});if(!slots.length)why.textContent=wait;
+    inTime(terms,8000).then((r)=>fill(r.terms,r.file),()=>{slots.forEach((s)=>fillFile(s));if(slots.length){said.replaceChildren(evEl('p','',evw('file_error')));button.setAttribute('aria-describedby',said.id)}}).finally(()=>{if(why.textContent===wait)why.textContent='';button.disabled=off})}
+  else fill(terms,more&&more.file);
+  box.again=async()=>{let r=null;try{r=await inTime(more.again(),5000)}catch(e){}const f=(r&&r.file)||null;if(JSON.stringify(f)===JSON.stringify(shown))return null;
+    fill(r?r.terms:last,f);return evw(f?'file_changed':'file_lost')};
   return box}
 `;
 

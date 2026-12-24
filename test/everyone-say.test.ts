@@ -7,7 +7,7 @@ type Line = { see: string; say: string };
 const S = new Function(`${SAY_JS}\nreturn { sayAmount, sayAccount, sayTerms, pickVoice };`)() as {
   sayAmount: (cur: string, value: string, lang: "en" | "nl") => string | null;
   sayAccount: (raw: string, lang: "en" | "nl") => Line | null;
-  sayTerms: (t: Record<string, unknown>, lang: "en" | "nl", more?: { due?: string; known?: boolean; file?: { state: string; account?: string }[] }) => Line[];
+  sayTerms: (t: Record<string, unknown>, lang: "en" | "nl", more?: { due?: string; file?: { state: string; account?: string }[] | null }) => Line[];
   pickVoice: (voices: { lang: string; localService: boolean; default?: boolean; name: string }[], lang: string) => { name: string } | null;
 };
 const TERMS = { kind: "invoice_payment", amount: "1850.00", currency: "EUR", beneficiary_name: "Bergtex Textil GmbH", iban_last4: "3000", invoice_no: "BER-2026-1 · Bergtex Textil GmbH", vendor: "Bergtex Textil GmbH", expires_at: "2026-12-24T16:27:37Z", test_money: true };
@@ -40,19 +40,19 @@ describe("an account as a voice reads it", () => {
 
 describe("what a person is about to sign", () => {
   it("names the amount, the payee, the account, the invoice, the date and the test money, in that order", () => {
-    const s = heard(S.sayTerms(TERMS, "en", { due: "2027-01-09", known: true }));
-    const at = ["You pay 1,850 euros.", "To Bergtex Textil GmbH.", "The account ends in 3 0 0 0.", "It is the account we know for this supplier.", "For invoice BER-2026-1.", "The invoice asks for payment by 9 January 2027.", "You can sign until", "This is test money. No real money moves."].map((x) => s.indexOf(x));
+    const s = heard(S.sayTerms(TERMS, "en", { due: "2027-01-09", file: [] }));
+    const at = ["You pay 1,850 euros.", "To Bergtex Textil GmbH.", "The account ends in 3 0 0 0.", "For invoice BER-2026-1.", "The invoice asks for payment by 9 January 2027.", "You can sign until", "This is test money. No real money moves."].map((x) => s.indexOf(x));
     expect(at.every((x) => x >= 0), s).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
   it("the whole number on file beside the signed last four, named as on file", () => {
-    const s = heard(S.sayTerms(TERMS, "en", { known: true, file: [{ state: "match", account: "DE89370400440532013000" }] }));
+    const s = heard(S.sayTerms(TERMS, "en", { file: [{ state: "match", account: "DE89370400440532013000" }] }));
     expect(s).toContain("The account ends in 3 0 0 0. On file for this supplier: D E 8 9, 3 7 0 4, 0 0 4 4, 0 5 3 2, 0 1 3 0, 0 0. For invoice");
     expect(heard(S.sayTerms(TERMS, "nl", { file: [{ state: "match", account: "DE89370400440532013000" }] }))).toContain("De rekening eindigt op 3 0 0 0. Bekend van deze leverancier: D E 8 9, 3 7 0 4,");
   });
   it("another account on file is said so, and its number is not, whatever the server calls it", () => {
     for (const file of [[{ state: "differs" }], [{ state: "match", account: "NL91ABNA0417164300" }], [{ state: "match" }]]) {
-      const s = heard(S.sayTerms(TERMS, "en", { known: true, file }));
+      const s = heard(S.sayTerms(TERMS, "en", { file }));
       expect(s).toContain("The account ends in 3 0 0 0. Careful: this is not the account on file for this supplier.");
       expect(s).not.toMatch(/4 3 0 0|account we know/);
     }
@@ -62,6 +62,24 @@ describe("what a person is about to sign", () => {
     const s = heard(S.sayTerms({ ...rest, account: "account \u20266789, ABA 021000021 (US)" }, "en", { file: [{ state: "match", account: "000123456789" }] }));
     expect(s).toContain("The account ends in 6 7 8 9, ABA 0 2 1 0 0 0 0 2 1 (US). On file for this supplier: 0 0 0 1, 2 3 4 5, 6 7 8 9.");
     expect(S.sayAccount("IBAN DE89\u20263000", "en")!.say).toBe("The account ends in 3 0 0 0.");
+  });
+  it("no answer about the account on file: it says so, and never that the account is known", () => {
+    for (const more of [{}, { file: null }, { file: undefined }]) {
+      const s = heard(S.sayTerms(TERMS, "en", more));
+      expect(s).toContain("The account ends in 3 0 0 0. The number on file could not be read."); expect(s).not.toMatch(/we know/);
+    }
+    expect(heard(S.sayTerms({ kind: "payment_batch", count: "1", totals: { EUR: "10.00" }, lines: [{ terms: { ...TERMS, amount: "10.00" } }] }, "nl"))).toContain("Het bekende nummer kon niet worden gelezen.");
+    // Terms that pay no supplier on file: nothing about one.
+    expect(heard(S.sayTerms(TERMS, "en", { file: [] }))).not.toMatch(/on file|we know/);
+  });
+  it("a short US account number is said whole, and never as another account", () => {
+    const { iban_last4: _, ...rest } = TERMS;
+    for (const [n, said] of [["1234", "1 2 3 4"], ["123", "1 2 3"], ["7", "7"]] as const) {
+      const at = { ...rest, account: `account \u2026${n}, ABA 021000021 (US)` };
+      expect(heard(S.sayTerms(at, "en", { file: [{ state: "match", account: n }] })), n).toContain(`The account ends in ${said}, ABA 0 2 1 0 0 0 0 2 1 (US). On file for this supplier: ${said}.`);
+      // A longer number that only ends the same is another one: the terms would show its last four.
+      if (n.length < 4) expect(heard(S.sayTerms(at, "en", { file: [{ state: "match", account: "9" + n }] })), n).toContain("Careful: this is not the account on file");
+    }
   });
   it("no whole number on file is said so", () => {
     expect(heard(S.sayTerms(TERMS, "en", { file: [{ state: "none" }] }))).toContain("The account ends in 3 0 0 0. The full number is not on file.");
