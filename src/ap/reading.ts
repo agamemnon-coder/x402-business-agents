@@ -447,6 +447,105 @@ export function totalLineCurrency(text: string): string {
   return !c.unknown && c.known.length === 1 ? c.known[0]! : "";
 }
 
+// ── What the document prints between its subtotal and its total ──
+
+/** Money written without two decimals ("EUR 300", "300,- €"), on a line with no two-decimal amount. */
+export const LOOSE_MONEY = /(?:[€$£]|\b(?:eur|usd|gbp|chf|sek|nok|dkk|pln)\b)\s*\d|\d\s*(?:[€$£]|\b(?:eur|usd|gbp|chf|sek|nok|dkk|pln)\b)|\d,-/i;
+const CURRENCIES = /[€$£]|\b(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|PLN|CZK|HKD|SGD|AUD|CAD|JPY|CNY|NZD|TRY|HUF|RON|BGN)\b/g;
+const SYMBOL: Readonly<Record<string, string>> = { "€": "EUR", $: "USD", "£": "GBP" };
+/** Whether the line names another currency than the invoice's. */
+export const otherCurrency = (line: string, currency: string) => [...line.matchAll(CURRENCIES)].some((m) => (SYMBOL[m[0]] ?? m[0]) !== currency);
+
+/** Whether the amount on the line is written as negative: a minus or "CR" before or after it, or in brackets. */
+export function negative(line: string, a: Found): boolean {
+  const before = line.slice(0, a.start);
+  const after = line.slice(a.end);
+  return /[-−–—]\s*(?:[€$£]|[A-Z]{3})?\s*$/u.test(before) || /^\s*-(?!\s*\d)/.test(after)
+    || (/\(\s*(?:[€$£]|[A-Z]{3})?\s*$/u.test(before) && /^\s*\)/.test(after)) || /^\s*CR\b/.test(after);
+}
+
+/** The labels a line between the subtotal and the total may start with, beside a VAT line. Anything else is not known to code. */
+const starts = (words: string, led: string) => new RegExp(`^(?:[+\\-\u2013\u2022*]\\s*)?(?:(?:${led})\\s+)?(?:${words})${NOT_LETTER}`, "iu");
+const ADDED = starts("verzend(?:ing|kosten)|bezorg(?:ing|kosten)|transportkosten|vracht(?:kosten)?|porto(?:kosten)?|(?:shipping|delivery|postage|freight|carriage)(?:\\s+(?:costs?|fees?|charges?|(?:and|&)\\s+handling))?|versand(?:kosten)?|lieferkosten|fracht(?:kosten)?|frais\\s+de\\s+port|handling(?:skosten|\\s+fee)?|administratiekosten|orderkosten|verpakkingskosten|packaging|verpackung(?:skosten)?|(?:brandstof|milieu|energie|spoed)?toeslag|(?:fuel\\s+)?surcharge|zuschlag|toeristenbelasting|(?:tourist|city)\\s+tax|kurtaxe|statiegeld|emballage|pfand|(?:bottle|refundable)\\s+deposit", "plus|zzgl\\.?");
+const TAKEN_OFF = starts("(?:\\d{1,2}(?:[.,]\\d{1,2})?\\s*%\\s*)?(?:(?:klant|kwantum|staffel|actie|totaal)?korting|(?:(?:volume|trade|loyalty)\\s+)?discount|rebate|rabatt|nachlass|remise)|(?:retour|teruggave|returned)\\s+(?:statiegeld|emballage|pfand)|aanbetaling|aanbetaald|vooruitbetaling|vooruitbetaald|(?:reeds|al)\\s+(?:betaald|voldaan)|voorschot|down\\s+payment|deposit\\s+(?:paid|received)|advance\\s+payment|prepaid|already\\s+paid|paid\\s+on\\s+account|anzahlung|bereits\\s+(?:bezahlt|gezahlt)|acompte", "minus|less|af|abzgl\\.?");
+const ROUNDED = starts("afronding(?:sverschil)?|rounding|rundung(?:sdifferenz)?", "plus|minus");
+/** The most a rounding line may add or take off, in cents: cash is rounded to five cents. */
+const MOST_ROUNDED = 5;
+const TAX_WORDS = "(?:vat|btw|mwst\\.?|ust\\.?|tax|umsatzsteuer)";
+/** "21% btw € 21,00": the rate before the word. And the line that says what all rates come to. */
+const RATE_FIRST = new RegExp(`^\\d{1,2}(?:[.,]\\d{1,2})?\\s*%\\s*${TAX_WORDS}${NOT_LETTER}`, "iu");
+const TAX_IN_ALL = new RegExp(`^(?:tota(?:al|l)\\s+${TAX_WORDS}|${TAX_WORDS}\\s+tota(?:al|l))${NOT_LETTER}`, "iu");
+
+/** What the document prints from its subtotal to its total, when every line of it is one code knows and they add up. */
+export interface PrintedTotals {
+  /** Each amount that is added up, in cents, in the order printed; one taken off is below zero. */
+  parts: number[];
+  /** The subtotals printed among them. */
+  subtotals: string[];
+  /** All its VAT lines together; "" when it prints none. */
+  tax: string;
+}
+
+const twoDecimals = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+
+/**
+ * The lines from the subtotal to the total, added up (24 Dec 2026: two VAT rates, shipping, a discount and statiegeld are
+ * ordinary, and "subtotal plus tax" blocked them all). An answer only when every line with an amount between the two
+ * starts with a label code knows, each amount can be read, and together they are the total, to the cent. Null for
+ * everything else, so the invoice stays blocked: a cent off, a line that does not say what it is, another currency, a VAT
+ * total that is not its rates, a later subtotal that is not the sum so far. Nothing is guessed to make it fit.
+ */
+export function printedTotals(text: string, total: string, currency = ""): PrintedTotals | null {
+  const ls = amountLines(text ?? ""), due = chosenTotal(ls);
+  if (!due || due.amount !== total || due.amounts.length !== 1 || due.amounts[0]!.split) return null;
+  const from = ls.findIndex((l) => labelled(l)?.kind === "subtotal"), end = ls.indexOf(due.line);
+  if (from < 0 || from >= end) return null;
+
+  // Each line as what it says it is, and its amount; one that cannot be read as such ends it.
+  type Part = { is: "subtotal" | "total" | "rate" | "tax" | "other"; cents: number };
+  const lines: Part[] = [];
+  for (const l of ls.slice(from, end)) {
+    const x = labelled(l), amounts = amountsOn(l), known = [ADDED, TAKEN_OFF, ROUNDED].find((re) => re.test(l));
+    if (!amounts.length) {
+      if (LOOSE_MONEY.test(l) || (known && /\d/.test(l))) return null;
+      continue;
+    }
+    if (amounts.some((a) => a.split) || (currency && otherCurrency(l, currency))) return null;
+    const last = amounts.at(-1)!, value = toCentsPlain(last.amount), signed = negative(l, last) ? -value : value;
+    const one = new Set(amounts.map((a) => a.amount)).size === 1;
+    // A VAT line prints what it is over too ("BTW 9% over € 120,00 € 10,80"): its own amount is the last, as everywhere.
+    if (x?.kind === "tax" || RATE_FIRST.test(l)) lines.push({ is: TAX_IN_ALL.test(l) ? "tax" : "rate", cents: signed });
+    else if (!one) return null;
+    else if (x) lines.push({ is: x.kind === "total" ? "total" : "subtotal", cents: signed });
+    else if (!known || (known === ROUNDED && value > MOST_ROUNDED)) return null;
+    else lines.push({ is: "other", cents: known === TAKEN_OFF ? -value : signed });
+  }
+
+  // One subtotal, or one for each rate, with or without the one over all of them.
+  const rest = lines.findIndex((x) => x.is !== "subtotal"), subs = lines.slice(0, rest < 0 ? lines.length : rest).map((x) => x.cents);
+  if (!subs.length) return null;
+  const add = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0), again = subs.at(-1)!;
+  const begins = [subs, ...(subs.length > 1 && (again * 2 === add(subs) || subs.every((x) => x === again)) ? [[again]] : [])];
+  for (const start of begins) {
+    const parts = [...start], rates: number[] = [];
+    let said: number | null = null, fits = true;
+    for (const x of lines.slice(subs.length)) {
+      const sum = add(parts), vat = add(rates);
+      if (x.is === "rate" && said === null) { rates.push(x.cents); parts.push(x.cents); }
+      // What the rates come to together must be just that; with no rates before it, it is the VAT itself.
+      else if (x.is === "tax" && said === null) { said = x.cents; if (!rates.length) parts.push(x.cents); else if (x.cents !== vat) fits = false; }
+      else if (x.is === "other") parts.push(x.cents);
+      // A later subtotal or total says the sum so far (a subtotal: with or without the VAT above it), or nothing adds up.
+      else if (x.is === "total" ? x.cents !== sum : x.is !== "subtotal" || (x.cents !== sum && x.cents !== sum - (said ?? vat))) fits = false;
+    }
+    if (!fits || add(parts) !== toCentsPlain(total)) continue;
+    const vat = said ?? add(rates);
+    if (vat < 0) return null;
+    return { parts, subtotals: lines.filter((x) => x.is === "subtotal" && x.cents >= 0).map((x) => twoDecimals(x.cents)), tax: said === null && !rates.length ? "" : twoDecimals(vat) };
+  }
+  return null;
+}
+
 /** A line that names the document rather than its issuer (a heading above the letterhead). */
 const HEADING = /^(?:(?:tax\s+)?invoice|factuur|rechnung|credit\s*note|creditnota|gutschrift|payment\s+reminder|reminder|betalingsherinnering|herinnering|aanmaning|zahlungserinnerung|mahnung|receipt|kwitantie|quittung)\b/i;
 
@@ -514,6 +613,12 @@ export function parseApFallback(text: string): ApReading {
   // number as written.
   const als = amountLines(text ?? "");
   const total = chosenTotal(als);
+  // Digits split by a mark that is no separator ("3‘400.00") are never read as the digits after it: left for a person.
+  const asked = total && !total.amounts.at(-1)!.split ? total.amount : "", currency = invoiceCurrency(als, total);
+  // Where all its printed lines add up to the total, the VAT is every VAT line together, and the subtotal the one that VAT
+  // is over; else the first line of each, as before, and the checks say what does not add up.
+  const sums = asked ? printedTotals(text, asked, currency) : null;
+  const subtotal = sums?.subtotals.find((x) => toCentsPlain(x) + toCentsPlain(sums.tax || "0.00") === toCentsPlain(asked)) ?? labelledAmount(als, "subtotal")?.amount ?? "";
   // A number is read only when it ends where the word ends: "ВTX-2026-21" (a Cyrillic В) or "BTX-2026-2１" is not read
   // as part of itself; such a number is left empty for a person (red team round 2). 20 Nov (after the held-out eval v12:
   // "TŁ-2026-0151" was not read): Latin letters with marks (Ł, Ș, Ç) are a number's letters too, other alphabets' are not.
@@ -540,11 +645,10 @@ export function parseApFallback(text: string): ApReading {
     invoice_no: invoiceNo,
     issue_date: issued,
     due_date: due,
-    currency: invoiceCurrency(als, total),
-    subtotal: labelledAmount(als, "subtotal")?.amount ?? "",
-    tax: labelledAmount(als, "tax")?.amount ?? "",
-    // Digits split by a mark that is no separator ("3‘400.00") are never read as the digits after it: left for a person.
-    total: total && !total.amounts.at(-1)!.split ? total.amount : "",
+    currency,
+    subtotal,
+    tax: sums?.tax || (labelledAmount(als, "tax")?.amount ?? ""),
+    total: asked,
     iban,
     bic,
     ...accountOf(bankText, iban, bic),

@@ -16,7 +16,7 @@
 // Status: built and tested against a stand-in shaped like these pages; not yet run against a Xero demo company.
 
 import { accessToken, ConnectRefused, type ConnectEnv } from "../connect.js";
-import { bills, type Bill } from "../connections.js";
+import { bills, netAndTax, type Bill } from "../connections.js";
 import { fromB64, sha256Hex } from "../crypto.js";
 import { logEvent } from "../log.js";
 import type { Sql } from "../store.js";
@@ -46,7 +46,7 @@ const clean = (s: string, n = 200) => [...s].map((ch) => (ch.charCodeAt(0) < 32 
 
 /** One Purser supplier invoice as a Xero draft bill. */
 export function xeroBill(b: Bill): Record<string, unknown> {
-  const net = b.subtotal ?? b.total, tax = b.tax ?? "0.00";
+  const { net, tax } = netAndTax(b);
   return {
     Type: "ACCPAY", Contact: { Name: clean(b.vendor, 255) || "Unknown supplier" }, InvoiceNumber: clean(b.invoice_no, 255), Reference: `Purser ${b.id}`,
     ...(b.issue_date ? { Date: b.issue_date.slice(0, 10) } : {}), DueDate: b.due_date.slice(0, 10), CurrencyCode: b.currency, Status: "DRAFT", LineAmountTypes: "Exclusive",

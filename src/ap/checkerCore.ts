@@ -33,7 +33,7 @@ import { lineTotals } from "./lineTotals.js";
 import { deliveryDates, itemLines, periodsDiffer, sameLines, servicePeriods } from "./period.js";
 import { bicsPrinted } from "./bic.js";
 import { referenceHeld } from "./paymentRef.js";
-import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, realDate, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
+import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, printedTotals, realDate, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
 
 // ── The case ──
 
@@ -452,6 +452,15 @@ function wordsFinding(c: InvoiceCase, { code, detail }: { code: (typeof WORDS_FI
 export const cloneFinding = (other: { id: string; vendor: string; invoiceNo: string }, mine: { currency: string; total: string }): Finding =>
   ({ code: "possible_duplicate", level: "review", of: other.id, other_supplier: true, detail: `${other.id} from another supplier, ${other.vendor}, carries the same invoice number ${other.invoiceNo} and the same total ${mine.currency} ${mine.total}: one may be a copy of the other's invoice under another name and account; a person checks with both suppliers on contacts already on file before this one is paid` });
 
+/**
+ * Where the subtotal and the tax alone are not the total: every line the document prints between them, when code knows
+ * each and they add up to the cent (reading.ts printedTotals), and what was read is what is printed there. Else null.
+ */
+function printedParts(c: InvoiceCase): number[] | null {
+  const { reading: r, text } = c.invoice, sums = printedTotals(text, r.total, r.currency);
+  return sums && sums.tax === r.tax && sums.subtotals.includes(r.subtotal) ? sums.parts : null;
+}
+
 /** The checks, with what they worked out on the way (the tools show it). */
 function examine(c: InvoiceCase): Examined {
   const { reading: r, text } = c.invoice;
@@ -483,7 +492,7 @@ function examine(c: InvoiceCase): Examined {
 
   f.push(...bank.findings);
 
-  if (MONEY.test(r.subtotal) && MONEY.test(r.tax) && MONEY.test(r.total) && toCents(r.subtotal) + toCents(r.tax) !== toCents(r.total)) {
+  if (MONEY.test(r.subtotal) && MONEY.test(r.tax) && MONEY.test(r.total) && toCents(r.subtotal) + toCents(r.tax) !== toCents(r.total) && !printedParts(c)) {
     f.push({ code: "sum_mismatch", level: "block", detail: `the subtotal ${r.subtotal} plus tax ${r.tax} is ${fromCents(toCents(r.subtotal) + toCents(r.tax))}, not the total ${r.total}` });
   }
 
@@ -1297,7 +1306,10 @@ function totalsAnswer(c: InvoiceCase, x: Examined): string {
   const mismatch = detailsOf(x.findings, "sum_mismatch")[0];
   const total = money(r.currency, r.total);
   if (mismatch) said.push(closed(`Code's sum: ${mismatch}`));
-  else if (MONEY.test(r.subtotal) && MONEY.test(r.tax) && MONEY.test(r.total)) said.push(`The subtotal ${money(r.currency, r.subtotal)} plus tax ${money(r.currency, r.tax)} is ${total}: the total adds up.`);
+  else if (MONEY.test(r.subtotal) && MONEY.test(r.tax) && MONEY.test(r.total) && toCents(r.subtotal) + toCents(r.tax) !== toCents(r.total)) {
+    const parts = printedParts(c) ?? [];
+    said.push(`The lines the document prints from its subtotal to its total, ${parts.map((n, i) => `${n < 0 ? "less " : i ? "plus " : ""}${money(r.currency, fromCents(Math.abs(n)))}`).join(", ")}, add up to ${total}: the total adds up.`);
+  } else if (MONEY.test(r.subtotal) && MONEY.test(r.tax) && MONEY.test(r.total)) said.push(`The subtotal ${money(r.currency, r.subtotal)} plus tax ${money(r.currency, r.tax)} is ${total}: the total adds up.`);
   else if (MONEY.test(r.total)) said.push(`The reading gives no subtotal and tax to add up; the total is ${total}.`);
   else said.push("The reading gives no total that is a plain amount.");
   if (MONEY.test(r.total) && c.invoice.text) said.push(`The total ${total} is ${amountsIn(c.invoice.text).has(r.total) ? "" : "not "}written in the document.`);

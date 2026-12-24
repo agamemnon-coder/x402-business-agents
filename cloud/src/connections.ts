@@ -102,10 +102,19 @@ export async function bills(db: TenantDb, from: string | null, to: string | null
     .filter((b) => (!from || (b.issue_date ?? "") >= from) && (!to || (b.issue_date ?? "") <= to));
 }
 
+/** A bill's net and VAT, always the whole total between them: with shipping, statiegeld or a discount on the invoice its printed subtotal is not. */
+export function netAndTax(b: Bill): { net: string; tax: string } {
+  const c = (x: string | undefined) => (/^\d+\.\d{2}$/.test(x ?? "") ? Number(x!.replace(".", "")) : null);
+  const total = c(b.total), tax = c(b.tax) ?? 0, net = c(b.subtotal);
+  if (total === null || (net !== null && net + tax === total)) return { net: b.subtotal || b.total, tax: b.tax || "0.00" };
+  if (tax === 0 || tax >= total) return { net: b.total, tax: "0.00" };
+  return { net: `${Math.floor((total - tax) / 100)}.${String((total - tax) % 100).padStart(2, "0")}`, tax: b.tax! };
+}
+
 /** One file: the header row each product documents, one row per invoice (one line each: net, VAT, account). */
 export async function billsCsv(db: TenantDb, format: CsvFormat, from: string | null, to: string | null): Promise<string> {
   const all = await bills(db, from, to);
-  const net = (b: Bill) => b.subtotal ?? b.total, tax = (b: Bill) => b.tax ?? "0.00";
+  const net = (b: Bill) => netAndTax(b).net, tax = (b: Bill) => netAndTax(b).tax;
   const what = (b: Bill) => `${b.vendor} invoice ${b.invoice_no} (Purser ${b.id})`;
   if (format === "xero") {
     // Xero, "Import bills and credit notes": one row per line, grouped by InvoiceNumber; dates DD/MM/YYYY; amounts
