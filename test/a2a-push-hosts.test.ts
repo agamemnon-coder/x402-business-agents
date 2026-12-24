@@ -65,7 +65,13 @@ describe("the list of push hosts", { timeout: 60_000 }, () => {
   });
   it("taken off twice at once: on the security record once", async () => {
     await call("POST", A.session, { host: "twice.stockline.test" }, up);
-    await Promise.all([1, 2].map(() => call("DELETE", A.session, undefined, up, `${PATH}/twice.stockline.test`)));
+    // Both have seen it on the list before either takes it off.
+    const sql = c.env.sql, all = sql.all.bind(sql);
+    let seen = 0, both = (): void => undefined;
+    const met = new Promise<void>((r) => { both = r; });
+    sql.all = (async (q: string, p: never) => { const rows = await all(q, p); if (/FROM a2a_push_hosts/.test(q)) { if (++seen === 2) both(); await met; } return rows; }) as typeof sql.all;
+    try { await Promise.all([1, 2].map(() => call("DELETE", A.session, undefined, up, `${PATH}/twice.stockline.test`))); } finally { sql.all = all; }
+    expect(seen).toBe(2);
     const rows = (await c.env.sql.all<{ d: string }>("SELECT detail_json AS d FROM security_events WHERE tenant_id = ? AND kind = 'a2a.push_host_removed'", [A.id])).filter((r) => r.d.includes("twice.stockline.test"));
     expect(rows).toHaveLength(1);
   });
