@@ -4,7 +4,7 @@
 // company's figures never show; an ordinary company has neither route; a body that is not the two questions is refused.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { checkFigures, moneyFigures, type Invoice } from "../cloud/src/pilotFigures.js";
-import { claudeUse, savedHeadline, savingsOf, SIGN_MINUTES, TimeTold, toldOf } from "../cloud/src/savings.js";
+import { claudeUse, MIN_FINISHED, savedHeadline, savingsOf, SIGN_MINUTES, TimeTold, toldOf } from "../cloud/src/savings.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -32,7 +32,14 @@ describe("the figures", () => {
   });
   it("nothing finished: no share and no month; an invoice faster than a signature saves nothing, never less than nothing", () => {
     expect(savingsOf(told, [inv("1", "ready")], new Set(), null)).toMatchObject({ share: null, month: null, saved_minutes: 0, rows: [], period: null });
-    expect(savingsOf(toldOf({ invoices: 600, invoices_per: "month", hours: 5, hours_per: "month" }), [inv("1", "paid", { proposal: "P" })], new Set(), null)).toMatchObject({ saved_minutes: 0, month: { saved_minutes: 0 } });
+    expect(savingsOf(toldOf({ invoices: 600, invoices_per: "month", hours: 5, hours_per: "month" }), ["1", "2", "3", "4", "5"].map((id) => inv(id, "paid", { proposal: "P" })), new Set(), null)).toMatchObject({ saved_minutes: 0, month: { saved_minutes: 0 } });
+  });
+  it(`no month is projected from fewer than ${MIN_FINISHED} finished practice invoices: the counted minutes stay, own and open ones do not help`, () => {
+    const paid = (n: number) => Array.from({ length: n }, (_, i) => inv(String(i), "paid", { proposal: "P" })), rest = [inv("8", "ready"), { ...inv("9", "paid"), group: "yours" as const }];
+    expect(MIN_FINISHED).toBe(5);
+    expect(savingsOf(told, [...paid(1), ...rest], new Set(["P"]), null)).toMatchObject({ month: null, saved_minutes: 30, share: 1 });
+    expect(savingsOf(told, [...paid(4), ...rest], new Set(["P"]), null)).toMatchObject({ month: null, saved_minutes: 120 });
+    expect(savingsOf(told, paid(5), new Set(["P"]), null)).toMatchObject({ month: { saved_minutes: 1800 }, saved_minutes: 150 });
   });
   it("a clean own invoice with a real account is never fraud; with a supplier not on file it waits, it did not pass; a real double one is stopped", () => {
     const own = (id: string, status: string, ...codes: [string, string][]): Invoice => ({ ...inv(id, status), group: "yours", findings: codes.map(([code, level]) => ({ code, level })) });

@@ -26,7 +26,7 @@ import { closedDays, LAST_WEEK, phaseOf, pilotDates, type PilotDates } from "./p
 import { kybOf } from "./pilotKyb.js";
 import { PILOT_ROLES } from "./pilotProgram.js";
 import { pilotWindow } from "./pilotWindow.js";
-import { closingSavings, savedHeadline, type Savings } from "./savings.js";
+import { closingSavings, MIN_FINISHED, savedHeadline, type Savings } from "./savings.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Sql } from "./store.js";
 import { TenantDb, type Stmt } from "./tenant.js";
@@ -113,9 +113,6 @@ export interface Closing {
   /** Nothing of its own went in, and no practice invoice was paid or fewer than MIN_FINISHED were finished: too little to judge Purser on, and the page says so. */
   little: boolean;
 }
-
-/** Fewer finished practice invoices than this say nothing about a whole month. */
-export const MIN_FINISHED = 5;
 
 /** Where a pilot company stands at its end, from its own records; null for any other company. */
 export async function closingOf(sql: Sql, tenantId: string, now: Date, o: { open?: boolean } = {}): Promise<Closing | null> {

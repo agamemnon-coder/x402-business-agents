@@ -28,7 +28,7 @@ export interface Savings {
   saved_minutes: number;
   /** Of the minutes the finished invoices would have taken by hand; null when nothing is finished. */
   share: number | null;
-  /** The company's month, if every invoice went as these did. */
+  /** The company's month, if every invoice went as these did; null under MIN_FINISHED finished ones. */
   month: { before_minutes: number; after_minutes: number; saved_minutes: number } | null;
   stopped: { n: number; cents: Record<string, number> };
   ai: { reads: number; tokens: number } | null;
@@ -42,6 +42,8 @@ export interface Savings {
 
 /** A look at the amount and the payee, and Face ID: what a signed payment still costs a person. */
 export const SIGN_MINUTES = 1;
+/** Fewer finished practice invoices than this say too little to project a month from (24 Dec 2026): the pages and the PDF then say only what was counted. */
+export const MIN_FINISHED = 5;
 const WEEKS_A_MONTH = 52 / 12;
 
 const count = (max: number) => z.number().positive().max(max);
@@ -102,7 +104,7 @@ export function savingsOf(told: Savings["told"], invoices: readonly Invoice[], a
   const done = seen.alone + seen.signed + seen.held, saved = Math.round((seen.alone * saves.alone + seen.signed * saves.signed) * 10) / 10, share = done && each > 0 ? saved / (done * each) : null;
   const before = told.minutes_per_month, monthly = share === null ? 0 : Math.floor(before * share), dates = [...rows, ...own_rows].map((r) => r.date).sort();
   return {
-    told, sign_minutes: SIGN_MINUTES, seen, saved_minutes: saved, share, month: share === null ? null : { before_minutes: before, after_minutes: before - monthly, saved_minutes: monthly }, stopped, ai, rows, own, own_rows,
+    told, sign_minutes: SIGN_MINUTES, seen, saved_minutes: saved, share, month: share === null || done < MIN_FINISHED ? null : { before_minutes: before, after_minutes: before - monthly, saved_minutes: monthly }, stopped, ai, rows, own, own_rows,
     period: dates.length ? { from: dates[0]!, to: dates.at(-1)! } : null,
   };
 }

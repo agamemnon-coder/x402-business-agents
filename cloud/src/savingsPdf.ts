@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import PDFDocument from "pdfkit";
 import { PDF_CUTS, PDF_LETTERS } from "./pdfLetters.gen.js";
-import { savedHeadline, type OwnRow, type SavedRow, type Savings } from "./savings.js";
+import { MIN_FINISHED, savedHeadline, type OwnRow, type SavedRow, type Savings } from "./savings.js";
 
 export { savedHeadline };
 
@@ -30,7 +30,7 @@ export const SAVINGS_PDF_WORDS = {
     invoice: "invoice", invoices: "invoices",
     working: "The working", in_minutes: "minutes",
     a: "Your month by hand, {n} {invoices}", b: "Practice by hand, {n} {invoices}", c: "Saved on practice invoices",
-    result: "Projected a month", in_hours: "In hours", none_finished: "No invoice of the test is finished yet",
+    result: "Projected a month", in_hours: "In hours", none_finished: "No invoice of the test is finished yet", few: "A month needs {n} finished invoices.",
     ai: "Claude's part: {n} {reads}, {t} tokens", read: "read", reads: "reads",
     days: "Your month: {n} working days of 8 hours", by_hand: "By hand", left: "Left with Purser",
     col_date: "Date", col_supplier: "Supplier", col_invoice: "Invoice", col_amount: "Amount", col_how: "How it went", col_min: "Minutes", col_hand: "by hand", col_saved: "saved", col_ref: "Payment",
@@ -56,7 +56,7 @@ export const SAVINGS_PDF_WORDS = {
     invoice: "factuur", invoices: "facturen",
     working: "De berekening", in_minutes: "minuten",
     a: "Je maand met de hand, {n} {invoices}", b: "Oefenen met de hand, {n} {invoices}", c: "Bespaard op oefenfacturen",
-    result: "Doorgerekend per maand", in_hours: "In uren", none_finished: "Nog geen factuur uit de test is afgerond",
+    result: "Doorgerekend per maand", in_hours: "In uren", none_finished: "Nog geen factuur uit de test is afgerond", few: "Voor een maand zijn {n} afgeronde facturen nodig.",
     ai: "Het deel van Claude: {n} {reads}, {t} tokens", read: "leesbeurt", reads: "leesbeurten",
     days: "Je maand: {n} werkdagen van 8 uur", by_hand: "Met de hand", left: "Over met Purser",
     col_date: "Datum", col_supplier: "Leverancier", col_invoice: "Factuur", col_amount: "Bedrag", col_how: "Hoe het ging", col_min: "Minuten", col_hand: "zelf", col_saved: "bespaard", col_ref: "Betaling",
@@ -289,7 +289,7 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
   const hash = savingsHash(o), H = [...Buffer.from(hash, "hex")];
   const sheet = new Sheet(`${w.title}: ${company}`, lang, new Date(o.asOf)), { doc } = sheet;
   const n = (v: number) => grouped(v, lang), invoices = (v: number) => (v === 1 ? w.invoice : w.invoices);
-  const month = s.share === null ? null : s.month, each = s.told.minutes_per_invoice, finished = s.seen.alone + s.seen.signed + s.seen.held;
+  const each = s.told.minutes_per_invoice, finished = s.seen.alone + s.seen.signed + s.seen.held, month = s.share === null || finished < MIN_FINISHED ? null : s.month;
   const before = Math.round(s.month?.before_minutes ?? s.told.minutes_per_month), saved = month ? Math.max(0, Math.round(month.saved_minutes)) : 0, after = Math.max(0, before - saved);
 
   // The ledger, first as lines, so that every page knows how many there are.
@@ -519,17 +519,20 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
       sheet.text(f, whole ? R - frac : R, at, { ...FIG, cut, align: "right" });
     };
     sum("A", fill(w.a, { n: n(s.told.invoices_per_month), invoices: invoices(s.told.invoices_per_month) }), before, top + 18);
-    if (month) {
+    if (finished) {
       sum("B", fill(w.b, { n: n(finished), invoices: invoices(finished) }), finished * each, top + 32);
       sum("C", w.c, s.saved_minutes, top + 46);
+    }
+    if (month) {
       sheet.rule(R - 52, R, top + 51, .5);
       sheet.text("A × C ÷ B", wx, top + 63, { ...BODY, cut: "strong" });
       sheet.text(w.result, wx + 54, top + 63, { ...BODY, cut: "strong" });
       sheet.text(n(saved), R - frac, top + 63, { ...FIG, cut: "strong", align: "right" });
       sheet.rule(R - 52, R, top + 68, .6); sheet.rule(R - 52, R, top + 70, .6);
       sheet.text(w.in_hours, wx + 54, top + 82, BODY); sheet.text(exact(saved, lang), R, top + 82, { ...BODY, align: "right" });
-    } else sheet.text(w.none_finished, wx, top + 32, BODY);
-    if (s.ai) sheet.text(fill(w.ai, { n: n(s.ai.reads), reads: s.ai.reads === 1 ? w.read : w.reads, t: n(s.ai.tokens) }), wx, top + (month ? 98 : 46), sized(fill(w.ai, { n: n(s.ai.reads), reads: w.reads, t: n(s.ai.tokens) }), R - wx, BODY, 7.5));
+    } else if (finished) { const few = fill(w.few, { n: n(MIN_FINISHED) }); sheet.text(few, wx, top + 63, sized(few, R - wx, BODY, 7.5)); }
+    else sheet.text(w.none_finished, wx, top + 32, BODY);
+    if (s.ai) sheet.text(fill(w.ai, { n: n(s.ai.reads), reads: s.ai.reads === 1 ? w.read : w.reads, t: n(s.ai.tokens) }), wx, top + (month ? 98 : finished ? 79 : 46), sized(fill(w.ai, { n: n(s.ai.reads), reads: w.reads, t: n(s.ai.tokens) }), R - wx, BODY, 7.5));
 
     days(L, top, 262);
   }

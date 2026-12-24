@@ -6,9 +6,10 @@ import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { CLOSING_JS, CLOSING_WORDS } from "../cloud/src/consoleClosing.js";
 import { FIGURE_WORDS } from "../cloud/src/consoleShadow.js";
+import { MIN_FINISHED } from "../cloud/src/savings.js";
 import { SAVINGS_PDF_WORDS } from "../cloud/src/savingsPdf.js";
 import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
-import { WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
+import { WELCOME_JS, WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
 import { WANTS } from "../cloud/src/pilotNext.js";
 import { endWords } from "../cloud/src/pilotEnd.js";
 
@@ -71,7 +72,10 @@ describe("the closing page", () => {
 
   it("hours a month are said to be projected, and from how many practice invoices, on the closing page and the Welcome page", () => {
     for (const [w, re] of [[CLOSING_WORDS.en, /project|as your \{n\}/], [CLOSING_WORDS.nl, /doorgerekend|zoals je \{n\}/]] as const) { for (const k of ["p_hours", "prac_time"] as const) { expect(w[k]).toMatch(re); expect(w[k]).toContain("{n}"); } expect(w.s_saved).toMatch(re); expect(w.prac_few).toContain("{n}"); }
-    for (const [w, re] of [[WELCOME_WORDS.en, /project/i], [WELCOME_WORDS.nl, /doorgerekend/i]] as const) for (const k of ["t_basis", "t_basis1", "s_saved_h"] as const) expect(w[k], k).toMatch(re);
+    for (const [w, re] of [[WELCOME_WORDS.en, /project/i], [WELCOME_WORDS.nl, /doorgerekend/i]] as const) for (const k of ["t_basis", "s_saved_h"] as const) expect(w[k], k).toMatch(re);
+    // Under five there is no month (./savings.ts), and the Welcome page says when there will be one, never "from your first payment".
+    expect(MIN_FINISHED).toBe(5); expect(WELCOME_WORDS.en.t_none).toContain("five practice invoices"); expect(WELCOME_WORDS.nl.t_none).toContain("vijf oefenfacturen");
+    expect(WELCOME_JS).toContain("return s&&s.month&&"); expect(WELCOME_JS).toContain("if(!s||!s.month||");
   });
 
   it("a company that did little is led to what is worth trying; the report as a PDF only when an invoice is in it", () => {

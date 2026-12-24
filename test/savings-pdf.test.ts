@@ -86,14 +86,25 @@ describe("what Purser saved you, as a statement", () => {
     for (const t of [lang === "nl" ? "per maand terug" : "a month back", w.left, w.result, w.total + ","]) expect(text).not.toContain(t);
   });
 
+  it.each(LANGS)("under five finished practice invoices it names no month, only the minutes it counted; with five it does (%s)", async (lang) => {
+    const w = SAVINGS_PDF_WORDS[lang], back = lang === "nl" ? "per maand terug" : "a month back", few = w.few.replace("{n}", "5");
+    for (const n of [1, 4]) {
+      const { text } = await read(await make(made(n, 0, 0, 2), lang)), minutes = (n * 25.3).toFixed(1).replace(".", lang === "nl" ? "," : ".");
+      for (const t of [w.early, few, w.c, minutes, `Supplier alone ${n - 1}`]) expect(text, t).toContain(t);
+      for (const t of [back, w.left, w.result, w.none_finished, "A × C ÷ B", lang === "nl" ? "Doorgerekend" : "Projected"]) expect(text, t).not.toContain(t);
+    }
+    const { text } = await read(await make(made(5, 0, 0, 0), lang));
+    expect(text).toContain(back); expect(text).toContain(w.result); expect(text).not.toContain(w.early); expect(text).not.toContain(few);
+  });
+
   it("everything held for a person: no time saved; one that was paid after all keeps its payment", async () => {
-    const s = made(0, 0, 4, 0); s.rows[1]!.ref = "P-0042";
+    const s = made(0, 0, 5, 0); s.rows[1]!.ref = "P-0042";
     const { text } = await read(await make(s));
     expect(text).toContain("No time saved on practice invoices.");
     expect(text).not.toContain("a month back");
-    expect(text).toContain("Held for you, 4 invoices");
+    expect(text).toContain("Held for you, 5 invoices");
     expect(text).toContain("P-0042");
-    expect((await read(await make(s, "nl"))).text).toContain("Voor je tegengehouden, 4 facturen");
+    expect((await read(await make(s, "nl"))).text).toContain("Voor je tegengehouden, 5 facturen");
   });
 
   it("never adds one currency to another, and shows no sum of an amount it cannot read", async () => {
