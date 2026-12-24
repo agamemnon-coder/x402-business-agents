@@ -29,9 +29,10 @@ import { simulatePqMissing } from "../src/audit/pq.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { SEAL_KEY_ENV, useEnrolmentSealKey } from "../src/passkey/seal.js";
-import { ensurePqLegTables } from "../src/passkey/pqLeg.js";
+import { ensurePqLegTables, finishPqLeg, legById, pqBindHash, recordPqAssertion, startPqLeg } from "../src/passkey/pqLeg.js";
 import { SEAL_KEY_FILE } from "../src/passkey/sealKeyFile.js";
 import { assertionSha256, challengeFor } from "../src/passkey/webauthn.js";
+import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "../src/policy/pqPolicyRule.js";
 import { approvalSignatureRefusal } from "../src/policy/signedApproval.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
@@ -42,6 +43,7 @@ import { FakeAirwallex } from "./fakes/airwallex.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { canonicalTerms, RECEIPT_FORMAT } from "../src/try/receipt.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
+import { SoftLeg } from "./support/pqLeg.js";
 import { approveSigned, cosePublicKeyOf, TEST_ORIGIN, TEST_RP, testPasskey } from "./support/signedApproval.js";
 import { withTestDefaults } from "./support/testDefaults.js";
 
@@ -698,6 +700,104 @@ describe("how many people an approval needed is read from the rules in force whe
     expect(detailOf(d, "approval stands")).toMatch(/post-quantum/);
     own.close();
   });
+});
+
+describe("whether an approval needed the post-quantum key is read from the rules in force when it was approved", () => {
+  const C = { origin: TEST_ORIGIN, rpId: TEST_RP };
+  const later = (n: number) => new Date(now.getTime() + n * 1000);
+  /** A new company (hybrid approvals on from its first post-quantum key) whose CFO's passkey has one bound. */
+  async function company() {
+    const own = openDb(":memory:");
+    const hw = testPasskey(own, "max", now);
+    const leg = new SoftLeg(-49), pin = new SoftLeg(-49, { uv: "pin" });
+    // One post-quantum key that says how it was unlocked: the same credential, by PRF or by PIN.
+    Object.assign(pin, { seed: leg.seed, credentialId: leg.credentialId, id: leg.id, publicKey: leg.publicKey, spkiSha256: leg.spkiSha256 });
+    const w = startPqLeg(own, { partner: hw.credentialId, ...C }, now);
+    const credential = await leg.register({ challenge: w.challenge, ...C });
+    const ch = challengeFor(pqBindHash(hw.credentialId, leg.id, leg.spkiSha256));
+    expect(await finishPqLeg(own, { partner: hw.credentialId, credential, partner_binding: hw.sign({ challenge: ch, ...C, counter: 1 }), pq_binding: await leg.sign({ challenge: ch, ...C }) }, now)).toMatchObject({ ok: true });
+    let tick = 0;
+    /** The post-quantum key's signature over a proposal's exact terms, stored as the engine stores it. */
+    const signPq = async (id: string, by: SoftLeg) => {
+      const { terms_sha256: sha } = own.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
+      recordPqAssertion(own, { proposalId: id, termsSha256: sha, leg: legById(own, leg.id)!, pq: await by.sign({ challenge: challengeFor(sha), ...C }), counter: 0 }, later(tick));
+    };
+    /** The CFO's signed policy change, with both keys, run. */
+    const change = async (key: string, to: string) => {
+      const id = proposePolicyChange(own, { changes: [{ key, to }], reason: "the CFO's choice" }, "human", later(++tick)).proposal_id;
+      approveSigned(own, id, later(++tick), "max");
+      await signPq(id, leg);
+      executePolicyChange(own, id, later(++tick));
+      return id;
+    };
+    /** A payment signed with the passkey (and `by`), and paid. */
+    const paid = async (by: SoftLeg | null) => {
+      const id = nextProposalId(own);
+      createProposal(own, { terms: { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: later(3600).toISOString(), amount: "120.00", currency: "EUR", vendor: "Bergtex Textil GmbH", invoice_no: `BTX-${id}` } as Terms, createdBy: "treasury" }, later(++tick));
+      approveSigned(own, id, later(++tick), "max");
+      if (by) await signPq(id, by);
+      own.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(id);
+      return id;
+    };
+    /** The checks of its dossier that fail (the company's key signs it), and what today's rules, the guard's, say. */
+    const judged = (id: string) => { writeCheckpoint(own); const d = JSON.parse(JSON.stringify(paymentDossier(own, id))) as PaymentDossier; return { failed: notOk(d).map((c) => c.check), why: detailOf(d, "approval stands"), today: approvalSignatureRefusal(own, id) }; };
+    return { own, leg, pin, change, paid, judged };
+  }
+
+  it("signed with the passkey alone while the CFO had switched the requirement off: VALID, also once it is on again; the guard asks today's rule", async () => {
+    const c = await company();
+    await c.change(PQ_REQUIRED_KEY, "off");
+    const id = await c.paid(null);
+    expect(c.judged(id)).toMatchObject({ failed: [], today: null });
+    await c.change(PQ_REQUIRED_KEY, "on");
+    expect(c.judged(id)).toMatchObject({ failed: [], today: expect.stringMatching(/post-quantum/) as string });
+    // One signed after that, without the key, is refused by both.
+    expect(c.judged(await c.paid(null))).toMatchObject({ failed: ["approval stands"], today: expect.stringMatching(/post-quantum/) as string });
+    c.own.close();
+  }, 60_000);
+
+  it("signed with the passkey alone while the requirement was on: NOT VALID, also once the CFO switches it off", async () => {
+    const c = await company();
+    const id = await c.paid(null), both = await c.paid(c.leg);
+    expect(c.judged(both).failed).toEqual([]);
+    expect(c.judged(id).failed).toEqual(["approval stands"]);
+    await c.change(PQ_REQUIRED_KEY, "off");
+    expect(c.judged(id)).toMatchObject({ failed: ["approval stands"], why: expect.stringMatching(/post-quantum/) as string, today: null });
+    expect(c.judged(both).failed).toEqual([]);
+    c.own.close();
+  }, 60_000);
+
+  it("a post-quantum key unlocked with a PIN counts when the CFO allowed that at the approval, whatever is set later", async () => {
+    const c = await company();
+    const early = await c.paid(c.pin);
+    expect(c.judged(early)).toMatchObject({ failed: ["approval stands"], why: expect.stringMatching(/unlocked with a PIN/) as string });
+    await c.change(PQ_PIN_FALLBACK_KEY, "on");
+    const id = await c.paid(c.pin);
+    expect(c.judged(id)).toMatchObject({ failed: [], today: null });
+    expect(c.judged(early)).toMatchObject({ failed: ["approval stands"], today: null });
+    await c.change(PQ_PIN_FALLBACK_KEY, "off");
+    expect(c.judged(id)).toMatchObject({ failed: [], today: expect.stringMatching(/unlocked with a PIN/) as string });
+    c.own.close();
+  }, 60_000);
+
+  it("only a change the CFO signed, where it ran, loosens what was asked then: not a setting, a row or an old change written again", async () => {
+    const c = await company();
+    const looser = (key: string, to: string, change: string) => {
+      c.own.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, to, now.toISOString());
+      forgeRow(c.own, key, "policy.changed", { key, to, proposal_id: change });
+    };
+    looser(PQ_REQUIRED_KEY, "off", "P-9999");
+    expect(c.judged(await c.paid(null)).failed).toEqual(["approval stands"]);
+    looser(PQ_PIN_FALLBACK_KEY, "on", "P-9999");
+    expect(c.judged(await c.paid(c.pin)).failed).toEqual(["approval stands"]);
+    // The CFO's own changes of before, since taken back, written into the log a second time.
+    c.own.prepare("UPDATE settings SET value = 'on' WHERE key = ?").run(PQ_REQUIRED_KEY);
+    const off = await c.change(PQ_REQUIRED_KEY, "off");
+    await c.change(PQ_REQUIRED_KEY, "on");
+    looser(PQ_REQUIRED_KEY, "off", off);
+    expect(c.judged(await c.paid(null)).failed).toEqual(["approval stands"]);
+    c.own.close();
+  }, 60_000);
 });
 
 describe("a dossier read while the runner writes to the same ledger", () => {

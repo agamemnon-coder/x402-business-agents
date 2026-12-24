@@ -41,7 +41,7 @@ import { ruleAtApproval } from "./ruleAtApproval.js";
 import { typedApprovalRefusal } from "./typedApproval.js";
 import { personName } from "../lib/personName.js";
 import { countPeople, sameHolder, signerOf, type Signer } from "./samePeople.js";
-import { firstLegAfter, pqLegRefusal } from "../passkey/pqLegGuard.js";
+import { pqLegRefusal } from "../passkey/pqLegGuard.js";
 import { isSpcAssertion } from "../passkey/spc.js";
 import { browserConfirmRequired, BROWSER_CONFIRMED_KEY } from "./browserConfirmed.js";
 
@@ -315,7 +315,7 @@ export function resumeRefusal(db: DB, proposalId: string): string | null {
  * Why the approval on record for `proposalId` does not stand on what only its approver could have made, or null when it
  * does (see the top of this file). Reads the ledger and verifies signatures; writes nothing. `asApproved` is for a
  * payment's dossier only (src/dossier/dossier.ts), never for anything that lets money move: once the payment has begun,
- * what the approval needed (how many people, a post-quantum signature) is what was asked when it was given
+ * what the approval needed (how many people, a post-quantum signature and how its key was unlocked) is what was asked when it was given
  * (src/policy/ruleAtApproval.ts), so a rule the CFO tightens later does not call a payment made before it unsigned.
  */
 export function approvalSignatureRefusal(db: DB, proposalId: string, o: { asApproved?: boolean } = {}): string | null {
@@ -337,8 +337,7 @@ export function approvalSignatureRefusal(db: DB, proposalId: string, o: { asAppr
     // terms must verify too: the hardware passkey's alone is refused, as the leg's alone is.
     const refusal = passkeyRefusal(db, p, a, !begun, 0, then);
     if (refusal !== null) return refusal;
-    const rule = then ? ruleAtApproval(db, proposalId) : null;
-    return rule && firstLegAfter(db, rule) ? null : pqLegRefusal(db, proposalId, p.terms_sha256, !begun);
+    return pqLegRefusal(db, proposalId, p.terms_sha256, !begun, then ? ruleAtApproval(db, proposalId) : null);
   }
   // A typed hash prefix, or any other method written into the row: decide() makes no such approval, so none runs.
   const typed = typedApprovalRefusal(db);

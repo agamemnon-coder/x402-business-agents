@@ -1,8 +1,9 @@
-// How many people an approval needed when it was given. The execution guard asks today's policy, which is right before
-// money moves; a payment's dossier (src/dossier/dossier.ts) also asks about payments that ran long ago, and there today's
-// policy called an honest one invalid: the CFO signed EUR 3,000.00 alone, it was paid, and four eyes from EUR 1,000.00
-// was set a month later (found 24 Dec 2026). So for a payment that has begun the dossier reads the rules as they were:
-// the policy version in force at the approval, and what the payee had been paid by then.
+// What an approval needed when it was given: how many people, and whether the post-quantum key beside the passkey
+// (src/passkey/pqLegGuard.ts reads its two settings at this place). The execution guard asks today's policy, which is
+// right before money moves; a payment's dossier (src/dossier/dossier.ts) also asks about payments that ran long ago, and
+// there today's policy called an honest one invalid: the CFO signed EUR 3,000.00 alone, it was paid, and four eyes from
+// EUR 1,000.00 was set a month later (found 24 Dec 2026). So for a payment that has begun the dossier reads the rules as
+// they were: the policy version in force at the approval, and what the payee had been paid by then.
 //
 // Taken from the audit log, not from the rows beside it: the approval's own audit row names the version, the last
 // policy.version row before it is that version, and its rules still hash to what that row recorded. Where one of these

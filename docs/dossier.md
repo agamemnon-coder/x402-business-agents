@@ -101,8 +101,14 @@ The execution guard asks today's policy before money moves, and the dossier of a
 Once a payment is executing, executed, or failed with a payout that may be out, the dossier asks how many people had to
 sign when it was approved: the policy version in force then, and what the payee had been paid by then. So a payment one
 person signed and that was paid stays `VALID` when the CFO sets four eyes afterwards, and one that needed two people and
-has one signature is `NOT VALID`, also after four eyes is switched off (both tested). In the same way a payment signed
-before the company's first post-quantum key needs no post-quantum signature.
+has one signature is `NOT VALID`, also after four eyes is switched off (both tested).
+
+The post-quantum key beside the passkey is judged the same way, also for both of its settings: whether its signature was
+required (`approval.pq_required`, in force from the company's first such key) and whether a key unlocked with a PIN
+counted (`approval.pq_pin_fallback`). A payment signed with the passkey alone while the CFO had switched the requirement
+off stays `VALID` once it is on again, and one signed that way while it was on is `NOT VALID`, also after it is switched
+off (tested both ways, for both settings). Only a change the CFO signed loosens this, from the row where it ran: a setting
+or a log row written into the file, or an old change written into the log again, does not (tested).
 
 The version is taken from the audit log (`src/policy/ruleAtApproval.ts`): the approval's own row names it, it is the last
 version recorded before that row, and its rules hash to what the log recorded. Where that does not hold, for example an
