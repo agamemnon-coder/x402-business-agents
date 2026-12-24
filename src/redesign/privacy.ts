@@ -410,7 +410,7 @@ export function privacyPage(): string {
   // where it goes; the rights, objection included, and the authority; what the browser keeps. Folded, so the page stays short.
   const own = CONTROLLER_ACTIVITIES.map((a) => `<tr><th scope="row"><b>${esc(a.name)}</b></th><td>${esc(a.purpose)}</td><td>${esc(plain(a.basis))}${a.interests ? `<br><small>${esc(`Our interest: ${a.interests}`)}</small>` : ""}</td><td>${esc(plain(a.retention))}</td><td class="w">${esc(activityTransfers(a))}</td></tr>`).join("");
   const ownTable = `<details class="fold"><summary>${esc("Purposes, bases, retention, transfers")}</summary><table class="pv-sp"><thead><tr><th scope="col">${esc("What")}</th><th scope="col">${esc("Why")}</th><th scope="col">${esc("Legal basis")}</th><th scope="col">${esc("Kept")}</th><th scope="col">${esc("Outside the EEA")}</th></tr></thead><tbody>${own}</tbody></table></details>`;
-  const controller = sec("controller", "file-text", "When Purser decides", `<p class="sub">${esc("For this site, the demo, Ask Purser, pilot requests and security, Purser itself decides.")}</p>
+  const controller = sec("controller", "file-text", "When Purser decides", `<p class="sub">${esc("For this site, the demo, Ask Purser, pilot requests and security, Purser decides.")}</p>
     <p>${esc(NO_TRACKING_LINE)}</p>
     ${ownTable}
     ${foldHtml("Your rights and complaints", [

@@ -38,8 +38,10 @@ export function where(method: string, url: string): string {
 /** A provider's own short error words from a JSON error body (Google, Graph, Xero shapes), cut to 200 characters. */
 export function providerMessage(body: string): string {
   try {
-    const j = JSON.parse(body) as { error?: unknown; error_description?: unknown; Message?: unknown; message?: unknown };
+    const j = JSON.parse(body) as { error?: unknown; error_summary?: unknown; error_description?: unknown; Message?: unknown; message?: unknown };
     const e = j.error;
+    // Dropbox: a short tag path such as "path/not_found/..".
+    if (typeof j.error_summary === "string") return j.error_summary.replace(/[\p{Cc}\p{Cf}]/gu, " ").slice(0, 200);
     const m = typeof e === "object" && e !== null ? (e as { message?: unknown }).message : typeof j.error_description === "string" ? j.error_description : j.Message ?? j.message ?? (typeof e === "string" ? e : "");
     return typeof m === "string" ? m.replace(/[\p{Cc}\p{Cf}]/gu, " ").slice(0, 200) : "";
   } catch {
@@ -90,20 +92,53 @@ export interface CallOptions {
   body?: string;
   /** null: no Authorization header (a pre-authenticated download URL, a public key set). */
   token: TokenSource | null;
+  /** Hosts (and their subdomains) a redirect may lead to besides the call's own address; the token never goes along. */
+  redirectHosts?: readonly string[];
   fetch?: Fetch;
 }
 
-/** One call: the bearer token, a time limit, the status mapped to an error kind. The answer's body is not read here. */
+/** The most redirects one call follows. */
+const MAX_REDIRECTS = 3;
+
+/**
+ * Where a redirect leads, or a refusal. Only the call's own origin, or https on a host the caller named: a provider's
+ * answer (or a file's owner) never points Purser at an address of its choosing, and never at one inside a network.
+ */
+export function redirectTarget(location: string | null, from: string, hosts: readonly string[] = []): string {
+  const no = (why: string) => new WorkplaceError("refused", `${where("GET", from)}: it leads to ${why}; it is not followed`);
+  let u: URL;
+  try { u = new URL(location ?? "", from); } catch { throw no("an address that cannot be read"); }
+  if (!location) throw no("no address");
+  if (u.username || u.password) throw no("an address with a login in it");
+  if (u.origin === new URL(from).origin) return u.toString();
+  const host = u.hostname.toLowerCase();
+  if (u.protocol !== "https:" || u.port !== "" || !hosts.some((h) => host === h || host.endsWith(`.${h}`))) throw no("another address than the provider's own");
+  return u.toString();
+}
+
+/**
+ * One call: the bearer token, a time limit, the status mapped to an error kind. The answer's body is not read here.
+ * Redirects are followed by hand (a GET only, redirectTarget): to another origin goes no token and no header of the call.
+ */
 export async function call(url: string, o: CallOptions): Promise<Response> {
   const method = o.method ?? "GET";
   const at = where(method, url);
   const headers: Record<string, string> = { accept: "application/json", ...(o.headers ?? {}) };
   if (o.token) headers.authorization = `Bearer ${await o.token()}`;
-  let res: Response;
-  try {
-    res = await (o.fetch ?? fetch)(url, { method, headers, ...(o.body !== undefined ? { body: o.body } : {}), redirect: "follow", signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
-  } catch (e) {
-    throw new WorkplaceError("network", `${at}: ${(e as Error).name === "TimeoutError" ? "no answer in time" : "the call failed"}`);
+  const signal = AbortSignal.timeout(CALL_TIMEOUT_MS);
+  let to = url, sent = headers, res: Response;
+  for (let hop = 0; ; hop++) {
+    try {
+      res = await (o.fetch ?? fetch)(to, { method, headers: sent, ...(o.body !== undefined ? { body: o.body } : {}), redirect: "manual", signal });
+    } catch (e) {
+      throw new WorkplaceError("network", `${at}: ${(e as Error).name === "TimeoutError" ? "no answer in time" : "the call failed"}`);
+    }
+    if (![301, 302, 303, 307, 308].includes(res.status)) break;
+    await res.body?.cancel().catch(() => {});
+    if (method !== "GET" || hop >= MAX_REDIRECTS) throw new WorkplaceError("refused", `${at}: ${method === "GET" ? "it redirects too often" : "it redirects"}; it is not followed`, res.status);
+    const next = redirectTarget(res.headers.get("location"), to, o.redirectHosts);
+    if (new URL(next).origin !== new URL(to).origin) sent = { accept: headers.accept ?? "*/*" };
+    to = next;
   }
   if (!res.ok) {
     const body = new TextDecoder().decode(await readCapped(res, 64 * 1024, at).catch(() => new Uint8Array(0)));

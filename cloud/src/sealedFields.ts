@@ -154,8 +154,8 @@ export async function openFieldOrNull(table: SealedTable, tenantId: string, rowI
   }
 }
 
-/** The OAuth tokens' sealed columns (./connect.ts), each bound to its company, provider and field. */
-const TOKEN_TABLES = ["oauth_connections", "books_connections"] as const;
+/** The OAuth tokens' sealed columns (./connect.ts, ./sources/store.ts), each bound to its company, provider and field. */
+const TOKEN_TABLES = ["oauth_connections", "books_connections", "bill_sources"] as const;
 const TOKEN_COLUMNS = { access_sealed: "access", refresh_sealed: "refresh" } as const;
 
 export interface ResealReport {
@@ -268,6 +268,7 @@ export async function resealAll(sql: Sql, now: Date = new Date()): Promise<Resea
   // A connection being made holds its PKCE verifier sealed for ten minutes: its data key is kept too.
   try {
     for (const r of await sql.all<{ tenant_id: string; v: string }>("SELECT tenant_id, verifier_sealed AS v FROM oauth_states WHERE verifier_sealed IS NOT NULL")) named(r.tenant_id, r.v);
+    for (const r of await sql.all<{ tenant_id: string; v: string }>("SELECT tenant_id, verifier_sealed AS v FROM bill_source_states")) named(r.tenant_id, r.v);
   } catch (e) { unreadable(e); }
   if (complete) out.destroyed = await destroyRetiredDeks(sql, inUse, now);
   for (const [tenantId, has] of own) {

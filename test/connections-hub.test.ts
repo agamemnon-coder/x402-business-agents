@@ -12,6 +12,7 @@ import { CONNECTIONS_LOGOS_JS, CONNECTIONS_VIEW_JS } from "../cloud/src/connecti
 import { createHash } from "node:crypto";
 import { consolePage } from "../cloud/src/console.js";
 import { CONNECT_HUB_DOC, CONNECT_HUB_LABEL, homePage } from "../src/redesign/home.js";
+import { CONNECTIONS_NL } from "../cloud/src/consoleNl.js";
 import { CONNECTION_PRODUCTS } from "../cloud/src/connectionProducts.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 
@@ -205,7 +206,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
       const li = inProduct.has(c.id) ? wayOf(card, c.name)! : rowOf(card, c.name);
       expect({ name: c.name, there: !!li }).toEqual({ name: c.name, there: true });
       const hrefs = find(li, (n) => n.tag === "a").map((a) => a.href);
-      expect({ name: c.name, status: statusOf(li), doc: hrefs.includes(c.doc), record: c.record ? hrefs.includes(c.record) : true, needs: text(find(li, (n) => n.cls === "cx-needs")[0] ?? el("p", "", "")).includes(c.needs ?? ""), what: text(li).includes(c.what) })
+      expect({ name: c.name, status: statusOf(li), doc: hrefs.includes(c.doc), record: c.record ? hrefs.includes(c.record) : true, needs: text(find(li, (n) => n.cls === "cx-needs")[0] ?? el("p", "", "")).trim().includes(c.needs ?? ""), what: text(li).includes(c.what) })
         .toEqual({ name: c.name, status: [SAID[c.kind]], doc: true, record: true, needs: true, what: true });
       if (!inProduct.has(c.id)) {
         const short = text(find(li, (n) => n.cls === "cx-short")[0]!);
@@ -213,6 +214,15 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
       }
     }
     for (const a of find(card, (n) => n.tag === "a")) expect([a.target, a.rel]).toEqual(["_blank", "noopener"]);
+  });
+
+  it("tells how to connect in at most three steps, numbered, in English and in Dutch", () => {
+    const steps = new Function(`${CONNECTIONS_VIEW_JS}\nreturn cxSteps;`)() as (s: string) => string[];
+    for (const c of everything) for (const [lang, needs] of [["en", c.needs], ["nl", CONNECTIONS_NL[c.id]!.needs]] as const) {
+      const n = steps(needs); expect({ id: c.id, lang, n: n.length, ok: n.length >= 1 && n.length <= 3 }).toEqual({ id: c.id, lang, n: n.length, ok: true });
+      expect(n.join(" ")).toBe(needs);
+    }
+    expect(find(rowOf(render("en"), "Calendar"), (n) => n.tag === "ol").map((o) => o.kids.length)).toEqual([2]);
   });
 
   it("one row per product, every way's status on it, the weaker never hidden by the better", () => {
@@ -265,7 +275,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
   it("orders the page: Connected, Your books, Your bank, Your AI (MCP, Claude, ChatGPT; the rest folded, said untried), More folded", () => {
     const card = render("en", { action: (x: { id: string }) => (x.id === "rest" ? el("button", "btn", "Make a key") : null) });
     expect(find(card, (n) => n.tag === "h2").map(text)).toEqual(["Connected", "Add a connection"]);
-    expect(find(card, (n) => n.tag === "h3").map(text)).toEqual(["Your books", "Your bank", "Your AI"]);
+    expect(find(card, (n) => n.tag === "h3").map(text)).toEqual(["Bills in", "Your books", "Your bank", "Your AI"]);
     expect(find(card, (n) => n.tag === "h4").map(text)).toEqual(["Chat, e-mail and alerts", "Developers", "Sign-in", "Payment rails"]);
     const ai = find(card, (n) => n.tag === "section" && n.cls === "cx-g").find((g) => text(find(g, (n) => n.tag === "h3")[0]!) === "Your AI")!;
     const firstList = find(ai, (n) => n.tag === "ul")[0]!;
@@ -378,7 +388,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     expect(page).toContain("connectionsViewOf(cat,t,tk,el,{mine:");
     for (const card of ["claudeCard(m,owner)", "webhookCard()", "alertsCard(may)", "chatCard()", "feedsCard()", "drawConn()", "drawInts()", "drawAwx()"]) expect({ card, there: page.includes(card) }).toEqual({ card, there: true });
     // 22 Dec 2026 (the owner): each form in its own view, opened from its row; none on the overview; an old ?at= link lands on its form.
-    expect(html).toContain("const CX_FORMS=['claude','webhook','chat','alerts','feeds','connect','integrations','awx','own-bank'];");
+    expect(html).toContain("const CX_FORMS=['claude','webhook','chat','alerts','feeds','connect','integrations','awx','own-bank','sources'];");
     expect(page).toContain("location.hash=CX_FORMS.includes(id)?'#/connections/'+id:'#/settings?at='+id");
     expect(page).toContain("if(!one&&CX_FORMS.includes(at0)){history.replaceState(null,'','#/connections/'+at0);one=at0}");
     expect(page).toContain("view().replaceChildren(head(t('cs.nav.connections'),t('cs.cxp.lede')),grid);");

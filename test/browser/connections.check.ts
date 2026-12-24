@@ -1,7 +1,7 @@
 // Purser Cloud's Connections page in Chromium (22 Dec 2026, the owner: "clean, like Cloudflare's dashboard";
 // cloud/src/connectionsView.ts): a test cloud in this process, a company signed in as its owner, at 1440 and 390 px,
 // light and dark. The title and its one sentence; a search field; "Connected" with this company's own rows; "Add a
-// connection" with Your books, Your bank, Your AI and More folded; every row with its status in words; no counter boxes,
+// connection" with Bills in, Your books, Your bank, Your AI and More folded; every row with its status in words; no counter boxes,
 // no pills, no sideways scroll; the search narrows the rows; axe finds no serious or critical violation.
 // npx tsx test/browser/connections.check.ts [screenshot dir] [axe.min.js]
 import { CONNECTION_PRODUCTS } from "../../cloud/src/connectionProducts.js";
@@ -64,7 +64,7 @@ for (const scheme of ["light", "dark"] as const) for (const width of [1440, 390]
   const noStatus = await page.$$eval(".connections li.cx-row", (ls) => ls.filter((li) => !li.querySelector(".cx-st")).length);
   ok(noStatus === 0, `${tag}: every row says its status on the row itself`);
   const heads = await page.$$eval(".connections h2.cx-h, .connections h3.cx-gh", (hs) => hs.map((h) => h.textContent));
-  ok(heads.join("|") === "Connected|Add a connection|Your books|Your bank|Your AI", `${tag}: Connected, then Your books, Your bank, Your AI (${heads.join(", ")})`);
+  ok(heads.join("|") === "Connected|Add a connection|Bills in|Your books|Your bank|Your AI", `${tag}: Connected, then Bills in, Your books, Your bank, Your AI (${heads.join(", ")})`);
   const connected = await page.$$eval(".connections .cx-on li.cx-row b", (bs) => bs.map((b) => b.textContent));
   ok(connected.join("|") === "API keys", `${tag}: Connected holds what the company made: its API key, nothing from the catalogue (${connected.join(", ")})`);
   const tall = await page.evaluate(() => document.documentElement.scrollHeight);

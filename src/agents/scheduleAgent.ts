@@ -10,6 +10,7 @@ import type { z } from "zod";
 import { audit } from "../audit/log.js";
 import { claudeClient, MODELS } from "../claude/reader.js";
 import { scheduleAgentOn } from "../config/ledgerAgents.js";
+import { OWN_BANK_ACCOUNT } from "../config/gl.js";
 import type { DB } from "../db/open.js";
 import { ageing, cashByCurrency } from "../ledger/reports.js";
 import { fromCents, toCents } from "../lib/money.js";
@@ -27,7 +28,8 @@ export function scheduleCaseFor(db: DB, today: string): ScheduleCase {
   const items = ageing(db, "payables", today).items;
   const note = (ref: string) => (db.prepare("SELECT e.description FROM ledger_entries e JOIN ledger_lines l ON l.entry_id = e.entry_id WHERE l.account = '2100' AND l.doc_ref = ? AND l.credit_cents > 0 ORDER BY e.entry_id LIMIT 1").get(ref) as { description: string } | undefined)?.description ?? "";
   const cash: Record<string, number> = {};
-  for (const r of cashByCurrency(db)) cash[r.currency] = (cash[r.currency] ?? 0) + r.balance_cents;
+  // The company's own bank is left out: Purser books only its bank files there and does not know its balance.
+  for (const r of cashByCurrency(db)) if (r.account !== OWN_BANK_ACCOUNT) cash[r.currency] = (cash[r.currency] ?? 0) + r.balance_cents;
   const floors: Record<string, number> = {};
   for (const [cur, key] of [["EUR", "eur_floor"], ["USD", "usd_floor"]] as const) { const v = money(policyValue(db, key)); if (v !== null) floors[cur] = v; }
   return {

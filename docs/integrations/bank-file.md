@@ -117,7 +117,7 @@ cannot say that the file was made.
 <statement file>` (or `POST /v1/engine/bank-statements` in Purser Cloud, for an owner or the approver) reads a
 CAMT.053, an MT940 or a bank's CSV strictly and matches each debit to a `FILED` bank file payout only on the exact EndToEndId, amount, currency
 and creditor IBAN: booked, pending, returned (with its reason), or flagged (amount, currency or IBAN mismatch, an unknown
-EndToEndId, a duplicate booking, a reversed return, a line dated before the file was made, a statement restating an entry differently). It records and flags only: no money moves, no file is resent, no payout or terms
+EndToEndId, a duplicate booking, a reversed return, a line dated before the file was made, a statement restating an entry differently). The import only records and flags: no money moves, no file is resent, no payout or terms
 change, and the same statement twice changes nothing. [bank-statements.md](bank-statements.md), [camt053.md](camt053.md).
 
 ## Verification of Payee
@@ -131,8 +131,9 @@ before (`test/payee-check-terms.test.ts` verifies a committed v1 receipt).
 
 ## Limits
 
-- **The books do not follow the statement yet.** A booked line is shown on the bill and in its history, but the invoice's
-  own status, the ledger, the pilot's cash forecast and the open total still count the bill as open. The page says so.
+- **The books follow the statement, and only the statement.** A booked line makes the bill count as paid; what an owner
+  records with their passkey ("the bank paid it") closes the file but books nothing ([bank-statements.md](bank-statements.md#what-the-books-do)).
+- **T:0 and a connected accounting program are not told** of a payment from the own bank, or of its return.
 - **A company without Airwallex cannot add a supplier for real yet.** Paying from the own bank needs a payee on file, and
   adding one runs through the Airwallex sandbox or its stand-in, so a new supplier waits there.
 - A statement that shows the money came back leaves the bill blocked for a second payment: a person asks the bank. A

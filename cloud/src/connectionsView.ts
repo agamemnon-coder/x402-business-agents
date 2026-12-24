@@ -26,10 +26,11 @@ export const CONNECTIONS_VIEW_JS = String.raw`
 // --- Connections ----------------------------------------------------------------------------------------------------
 // The groups a company reads by what it wants to connect, in this order; "more" is folded. A connection whose id is not
 // listed goes under developers.
-const CX_GROUPS=[['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','bc-odoo','t0','peppol-ubl','peppol-network']],
-  ['bank',['airwallex','iso20022']],
+const CX_GROUPS=[['in',['inbox','bills-dropbox','bills-google-drive','bills-microsoft','bills-mailbox']],
+  ['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','bc-odoo','peppol-ubl','peppol-network']],
+  ['bank',['airwallex','bank-statements']],
   ['ai',['claude','mcp','chatgpt','ms-copilot','gh-copilot','lechat','cursor','vscode','gemini','windsurf','awx-codemode']]];
-const CX_MORE=[['msg',['inbox','slack-teams','alerts']],['dev',['rest','webhook','export','sdks','zapier-make','n8n','a2a']],['signin',['sign-in','workplace']],['rails',['alta','visa-airi','agent-api']]];
+const CX_MORE=[['msg',['slack-teams','alerts','calendar-link','sheet-link']],['dev',['iso20022','rest','webhook','export','sdks','zapier-make','n8n','power-automate','a2a']],['signin',['sign-in','workplace']],['rails',['t0','alta','visa-airi','agent-api']]];
 const cxSlug=(s)=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
 // A catalogue label, said plainly; and how far it goes, for the order inside a group (what works first).
 const CX_STATUS={live:'works',sandbox:'test',testnet:'test',built_run_once_in_a_sandbox:'test',format_export:'file',built_not_tested_live:'built',planned:'planned'};
@@ -43,7 +44,7 @@ const CX_LOGO={airwallex:['airwallex'],alta:['alta'],claude:['claude'],mcp:['mcp
   alerts:['slack','teams'],workplace:['google','microsoft']};
 // Visa in text only (review, 21 Nov): no Visa mark on Purser's pages outside /visa's attribution.
 const CX_MARK={'visa-airi':'Visa',t0:'T:0','peppol-ubl':'P','peppol-network':'P',iso20022:'ISO'};
-const CX_ICON={'agent-api':'credit-card',rest:'link-2',webhook:'zap',a2a:'sparkles',export:'download'};
+const CX_ICON={'agent-api':'credit-card',rest:'link-2',webhook:'zap',a2a:'sparkles',export:'download','bank-statements':'landmark','calendar-link':'calendar-range','bills-dropbox':'inbox','bills-google-drive':'inbox','bills-microsoft':'inbox','bills-mailbox':'mail','sheet-link':'file-text','power-automate':'zap'};
 // "Connected" (22 Dec 2026, review): only what this company really switched on or used, read from its own data
 // (GET /v1/connections/mine: its keys, its connector tokens, its webhook, its chat channels, its alert targets, the
 // accounts it connected by OAuth). The cloud's mail domain is the platform's, not the
@@ -60,6 +61,7 @@ const CX_PRODUCTS=${JSON.stringify(CONNECTION_PRODUCTS.map((p) => [p.id, p.name,
 // Your AI: these first; the others, never tried live, in one closed fold that says so.
 const CX_AI_FIRST=['mcp','claude','chatgpt'];
 // A row's title without the catalogue's "(API)": the row's status and details say how it connects.
+const cxSteps=(s)=>String(s||'').split(/(?<=[.!?]) (?=[A-Z])/);
 const cxName=(n)=>String(n||'').replace(/ \(API\)$/,'');
 function cxGroup(id){for(const [k,ids] of [...CX_GROUPS,...CX_MORE])if(ids.includes(id))return k;return 'dev'}
 function connectionsViewOf(cat,t,tk,el,o){
@@ -79,7 +81,9 @@ function connectionsViewOf(cat,t,tk,el,o){
   const rows=[];
   const keep=(li,words)=>{rows.push([li,words.join(' ').toLowerCase()]);return li};
   const refs=(x)=>el('p','cx-refs',[link(x.doc,t('cs.cx.guide')),x.record?' · ':null,link(x.record,t('cs.cx.record'))]);
-  const facts=(x)=>[el('p','',x.what),x.needs?el('p','cx-needs',[el('b','',t('cs.cx.needs')+' '),x.needs]):null,refs(x)];
+  // What it takes, as numbered steps, one sentence each and never more than three (test/connections-hub.test.ts); one sentence needs no number.
+  const need=(s)=>{if(!s)return [];const steps=cxSteps(s);return [el('p','cx-needs-h',[el('b','',t('cs.cx.needs'))]),steps.length>1?el('ol','cx-needs',steps.map((x)=>el('li','',x+' '))):el('p','cx-needs',s)]};
+  const facts=(x)=>[el('p','',x.what),...need(x.needs),refs(x)];
   const row=(it)=>{
     const x=it.x,st=statusOf(it),short=tk('cs.cx.short.'+x.id,'');
     const li=el('li','cx-row'+(st==='planned'?' planned':''),[mark(x),el('div','cx-tx',[el('b','',cxName(x.name)),el('span','cx-short',short),el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(x)])]),

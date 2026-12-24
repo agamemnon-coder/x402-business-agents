@@ -119,15 +119,16 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
   const vendors = (db.prepare("SELECT beneficiary_id, name, iban_last4, bic, currency, method, status FROM beneficiaries ORDER BY name").all() as Record<string, string>[])
     .map((b) => ({ id: b.beneficiary_id!, name: b.name!, status: b.status!.toLowerCase(), updated_at: now, body: { name: b.name, iban_last4: b.iban_last4, bic: b.bic, currency: b.currency, method: b.method, status: b.status } }));
   // 22 Dec: an invoice whose bank file was made is signed, so the read model says that and not "waits for the CFO"
-  // (src/payouts/ownBank.ts); it says paid only when the invoice itself does.
+  // (src/payouts/ownBankState.ts). It says paid only when the invoice itself does: once the bank's statement booked it.
   const bankFiles = has(db, "bank_files") && has(db, "bank_statement_entries") && has(db, "bank_statement_clears");
   const inv = invoices.map((i) => {
-    const own = bankFiles && i.status === "waiting_cfo" && i.proposal_id ? ownBankState(db, i.proposal_id) : null;
-    const status = own ? BANK_FILE_STATUS : i.status;
+    const own = bankFiles && (i.status === "waiting_cfo" || i.status === "paid") && i.proposal_id ? ownBankState(db, i.proposal_id) : null, paid = i.status === "paid";
+    if (own?.state === "booked" && paid) own.in_books = true;
+    const status = own && !paid ? BANK_FILE_STATUS : i.status;
     return {
       id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, due_date: i.due_date, currency: i.currency, total: i.total, status, doc_sha256: i.doc_sha256,
       // The reading masked (last four and the account hash): the full account never leaves the runner (seam review L2).
-      received_at: i.received_at, updated_at: i.updated_at, body: { ...publicInvoice(i), ...(own ? { status, status_words: ownBankWords(own, "en"), review_note: `${ownBankWords(own, "en")}: the CFO signed it, and it became a file for the company's own bank.`, own_bank: own } : {}) } as unknown as Record<string, unknown>,
+      received_at: i.received_at, updated_at: i.updated_at, body: { ...publicInvoice(i), ...(own && !paid ? { status, status_words: ownBankWords(own, "en"), review_note: `${ownBankWords(own, "en")}: the CFO signed it, and it became a file for the company's own bank.` } : {}), ...(own ? { own_bank: own } : {}) } as unknown as Record<string, unknown>,
     };
   });
   const payments = (db.prepare("SELECT request_id, transfer_id, invoice_no, amount, currency, method, fee_actual, status, updated_at FROM transfers ORDER BY updated_at").all() as Record<string, string | null>[])

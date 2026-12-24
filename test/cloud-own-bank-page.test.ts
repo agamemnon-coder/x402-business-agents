@@ -17,7 +17,7 @@ import { OWN_BANK_WORDS, ownBankWords, type OwnBankStateName } from "../src/lib/
 import { consolePage } from "../cloud/src/console.js";
 import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 
-interface Own { state: OwnBankStateName; on?: string | null; flag?: string | null; reopened?: true; reopens?: true; lines?: { key: string; flag: string; amount: string; currency: string; on: string | null }[] }
+interface Own { state: OwnBankStateName; on?: string | null; flag?: string | null; reopened?: true; reopens?: true; in_books?: true; lines?: { key: string; flag: string; amount: string; currency: string; on: string | null }[] }
 interface Page {
   obState(o: Own): string; obSays(o: Own): [string, boolean?][]; payState(i: object, p: object | null): string;
   happenedOf(i: object, evs: object[], x: object | null): { b: string; s: string; bad: boolean; no?: boolean }[]; trailOf(i: object, entries: object[] | null): [string, string, string, string][];
@@ -48,10 +48,15 @@ describe("where a bank file stands, in one sentence", () => {
     expect(EN.obState({ state: "booked", on: "2026-12-03" })).toMatch(/^Your bank booked it on /);
     expect(NL.obState({ state: "booked", on: "2026-12-03" })).toMatch(/^Je bank boekte hem op /);
   });
-  it("the paid step stays open however the statement reads: the books do not follow it", () => {
+  it("the paid step follows the books, and the words say whether they hold it", () => {
     for (const o of STATES) expect(EN.trailOf(inv({ own_bank: { on: null, flag: null, ...o } }), [])[3]![2], o.state).toBe("now");
-    expect(EN.obSays({ state: "booked", on: "2026-12-03" })[0]![0]).toMatch(/books do not follow your bank statement yet/);
-    expect(NL.obSays({ state: "booked", on: "2026-12-03" })[0]![0]).toMatch(/boeken volgen je bankafschrift nog niet/);
+    expect(EN.obSays({ state: "booked", on: "2026-12-03" })[0]![0]).toMatch(/books do not hold it yet, so this invoice still counts as open there/);
+    expect(NL.obSays({ state: "booked", on: "2026-12-03" })[0]![0]).toMatch(/In Pursers boeken staat dat nog niet, dus daar is deze factuur nog open/);
+    expect(EN.obSays({ state: "booked", on: "2026-12-03", in_books: true })[0]![0]).toMatch(/counts as paid in Purser's books/);
+    expect(NL.obSays({ state: "booked", on: "2026-12-03", in_books: true })[0]![0]).toMatch(/In Pursers boeken telt deze factuur als betaald/);
+    // What an owner recorded is not the bank's statement: the books never follow it, and the page says so.
+    expect(EN.obSays(CONFIRMED)[0]![0]).toMatch(/books follow only your bank's own statement, so this invoice still counts as open/);
+    expect(NL.obSays(CONFIRMED)[0]![0]).toMatch(/volgen alleen het afschrift van je bank zelf, dus daar staat deze factuur nog open/);
   });
   it("what an owner recorded of the bank reads as such: paid is never \"not paid yet\", and not paid warns before a second upload", () => {
     expect([EN.obState(CONFIRMED), NL.obState(CONFIRMED)]).toEqual(["Your bank paid it, an owner recorded", "Je bank heeft hem betaald, legde een eigenaar vast"]);

@@ -91,6 +91,8 @@ const COLUMNS = {
   headless_kyb: ["id", "company_json", "ubos_json", "status", "updated_at", "updated_by"],
   // A2A tasks a supplier's agent started over POST /v1/a2a (21 Dec 2026; cloud/src/a2aCounterparty.ts): which supplier,
   // which key, the message's id and hash, and the invoice it filed. No invoice text; never restored into another company.
+  // Every file seen in a folder or mailbox the company connected, and what became of it (24 Dec 2026; cloud/src/sources/).
+  bill_source_files: ["id", "provider", "name", "state", "note", "doc_sha256", "invoice_id", "attempts", "seen_at"],
   a2a_tasks: ["id", "counterparty", "key_id", "message_id", "request_sha256", "skill", "state", "invoice_id", "invoice_no", "doc_sha256", "filed_kind", "failure", "created_at", "updated_at"],
   // Secret read-only links and the webhook's events on their way (24 Dec 2026; cloud/src/feeds.ts, webhookOutbox.ts):
   // never restored into another company; the links' hashes never leave in an export.

@@ -41,7 +41,14 @@ export const AP_CHART: Record<string, string> = {
   "1515": "Foreign VAT to reclaim (EU refund)",
   "2100": "Accounts payable (supplier invoices)",
   "1203": "Bank: Airwallex, other currencies (one balance per currency)",
+  "1205": "Bank: your own account (what its statements show of bank files)",
 };
+
+/**
+ * The company's own bank account, which bank files are paid from (src/payouts/bankFile.ts). Purser books on it only the
+ * payments its statements show as booked, so its balance is not what is in the bank: cash figures leave it out.
+ */
+export const OWN_BANK_ACCOUNT = "1205";
 
 /**
  * The rest of the stored ledger's accounts (src/ledger/): receivables, stock, VAT owed, retained earnings and cost of

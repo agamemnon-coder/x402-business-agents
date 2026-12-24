@@ -218,6 +218,43 @@ Airwallex (connect, `AIRWALLEX_OAUTH_CLIENT_ID`/`_SECRET`, `<origin>/v1/connect/
 `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`; Resend: `RESEND_API_KEY`, `ALERT_EMAIL_FROM`): see
 [real-customers.md](../real-customers.md) and [cloud.md](../cloud.md).
 
+### 1.13 Bills from a folder or mailbox (Google Drive, OneDrive, SharePoint, Dropbox, Outlook, Gmail)
+
+Built, not tested live. Off until you do this; start with Dropbox or OneDrive, which ask the least. For e-mail, forwarding
+(1.1) needs none of it. Why these rights and no smaller ones: [bills-from-folders.md](bills-from-folders.md).
+
+First: `OAUTH_TOKEN_KEY` (1.0). Last: name what you switch on in `PURSER_BILL_SOURCES` (*var*), for example
+`dropbox,onedrive`. The redirect URI is always `<origin>/v1/sources/<name>/callback`, with `<name>` as in that list:
+`gdrive`, `onedrive`, `sharepoint`, `dropbox`, `outlook`, `gmail`.
+
+**Google (`gdrive`, `gmail`)**
+
+| | |
+|---|---|
+| Register | Google Cloud console, a project of its own (not the sign-in's), enable the Google Drive API and the Gmail API, OAuth consent screen, then an OAuth client of type **Web application** with both redirect URIs. |
+| Scopes | `drive.readonly` and `gmail.readonly`, both **restricted** by Google. |
+| Set | `SOURCES_GOOGLE_CLIENT_ID`, `SOURCES_GOOGLE_CLIENT_SECRET` (secrets). |
+| Review | For other companies: Google's verification and a yearly security assessment by an assessor Google approves, because the data goes through Purser's server. Google says it can take several weeks; the assessor sets the price, so ask first. Without it: test users only. An **Internal** app inside one Google Workspace needs neither. |
+
+**Microsoft (`onedrive`, `sharepoint`, `outlook`)**
+
+| | |
+|---|---|
+| Register | Entra admin center, App registrations, New: accounts in **any organizational directory**, platform **Web**, the three redirect URIs, a client secret (note the day it ends). |
+| Permissions | Microsoft Graph, **delegated**: `Files.Read` (OneDrive), `Sites.Selected` (SharePoint), `Mail.Read` (Outlook), `offline_access`. Leave out what you do not switch on. |
+| Set | `SOURCES_MICROSOFT_CLIENT_ID`, `SOURCES_MICROSOFT_CLIENT_SECRET` (secrets). For one company only: `SOURCES_MICROSOFT_TENANT` (*var*, its tenant id). |
+| Review | Publisher verification, or people at most other companies cannot consent themselves and their administrator must. |
+| SharePoint | The customer's administrator gives the app `read` on one site (Graph: `POST /sites/{id}/permissions`). |
+
+**Dropbox (`dropbox`)**
+
+| | |
+|---|---|
+| Register | dropbox.com/developers, Create app, Scoped access, **App folder** (never Full Dropbox), the redirect URI. |
+| Permissions | `files.metadata.read` and `files.content.read`, nothing that writes. |
+| Set | `SOURCES_DROPBOX_CLIENT_ID` (App key), `SOURCES_DROPBOX_CLIENT_SECRET` (App secret), secrets. |
+| Review | None to start. When 50 people have connected, you have two weeks to ask Dropbox for production status. |
+
 ## Part 2: what each customer does in Purser Cloud (one click)
 
 Each company's owner, signed in with their passkey, in **Settings**. "Your connections" at the top shows each one as

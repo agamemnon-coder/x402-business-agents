@@ -10,6 +10,7 @@ import { apInvoice, apInvoices, type ApInvoiceRow } from "../ap/store.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { postingDay } from "../ledger/core.js";
+import { bankFileBooked } from "../payouts/ownBankState.js";
 import { balanceSheet, profitAndLoss, quarterRange, trialBalance, vatOverview, type VatOverview } from "../ledger/reports.js";
 
 const MONEY = /^\d+\.\d{2}$/;
@@ -52,6 +53,8 @@ export interface ReceiptData {
   key: string; id: string; vendor: string; invoice_no: string; invoice_date: string; due_date: string; reference: string;
   currency: string; amount: string; paid_at: string; proposal_id: string; terms_sha256: string;
   transfer_id: string | null; fee: string | null; method: string;
+  /** Paid from the company's own bank account (its last four digits): booked there by the bank's own statement line. */
+  own_bank?: { iban_last4: string };
   fx: { rate: string; bought: string; sold: string } | null;
   approval: { approver: string; method: string; at: string; signed_sha256: string } | null;
   cosigner: string | null;
@@ -65,6 +68,8 @@ export interface ReceiptData {
 interface PaidTerms {
   kind?: string; amount: string; currency: string; reference: string; method: string; transfer_request_id?: string;
   iban_last4?: string; bic?: string; account?: string; clearing?: string | null;
+  /** A payment from the company's own bank (src/payouts/bankFile.ts) names both accounts this way. */
+  creditor?: { iban_last4: string; bic: string }; debtor?: { iban: string };
   conversion: { client_rate: string; buy_currency: string; buy_amount: string; sell_currency: string; sell_amount: string } | null;
 }
 
@@ -115,18 +120,19 @@ export function receiptData(db: DB, id: string): ReceiptData | null {
     : db.prepare("SELECT transfer_id, fee_actual FROM transfers WHERE invoice_no = ? AND status = 'PAID' ORDER BY updated_at DESC").get(ledgerInvoiceNo(inv.invoice_no, inv.vendor))) as { transfer_id: string | null; fee_actual: string | null } | undefined;
   const a = db.prepare("SELECT approver, method, created_at, approved_sha256 FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(inv.proposal_id) as { approver: string; method: string; created_at: string; approved_sha256: string } | undefined;
   const co = db.prepare("SELECT approver FROM cosignatures WHERE proposal_id = ? ORDER BY created_at, rowid LIMIT 1").get(inv.proposal_id) as { approver: string } | undefined;
-  const c = terms.conversion;
+  const c = terms.conversion, own = bankFileBooked(db, inv.proposal_id);
   return {
     key: `receipt:${inv.id}`, id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, invoice_date: invoiceDay(inv), due_date: inv.due_date,
     // Dated as the ledger dates the payment: the moment it was marked paid, unless the books put it on another day.
     reference: terms.reference, currency: terms.currency, amount: terms.amount, paid_at: paidAtInBooks(db, inv), proposal_id: inv.proposal_id,
-    terms_sha256: p.terms_sha256, transfer_id: t?.transfer_id ?? null, fee: t?.fee_actual ?? null, method: terms.method,
+    terms_sha256: p.terms_sha256, transfer_id: own?.msg_id ?? t?.transfer_id ?? null, fee: t?.fee_actual ?? null, method: own ? "BANK_FILE" : terms.method,
+    ...(own ? { own_bank: { iban_last4: (terms.debtor?.iban ?? "").slice(-4) } } : {}),
     fx: c ? { rate: c.client_rate, bought: `${c.buy_currency} ${c.buy_amount}`, sold: `${c.sell_currency} ${c.sell_amount}` } : null,
     approval: a ? { approver: a.approver, method: a.method, at: a.created_at, signed_sha256: a.approved_sha256 } : null,
     cosigner: co && a && co.approver !== a.approver ? co.approver : null,
     account: terms.kind === "supplier_payment"
       ? [terms.account, terms.clearing].filter((x): x is string => !!x).join(" · ")
-      : `•••• ${terms.iban_last4 ?? "????"} · BIC ${terms.bic ?? "?"}`,
+      : `•••• ${terms.creditor?.iban_last4 ?? terms.iban_last4 ?? "????"} · BIC ${terms.creditor?.bic ?? terms.bic ?? "?"}`,
   };
 }
 

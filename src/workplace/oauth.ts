@@ -12,6 +12,8 @@
 // - Xero: https://developer.xero.com/documentation/guides/oauth2/pkce-flow and .../auth-flow (authorize
 //   https://login.xero.com/identity/connect/authorize, token https://identity.xero.com/connect/token), scopes at
 //   https://developer.xero.com/documentation/guides/oauth2/scopes (granular scopes for apps made after 2 March 2026).
+// - Dropbox: https://docs.dropboxapi.com/dropbox-api/docs/oauth (authorize https://www.dropbox.com/oauth2/authorize, token
+//   https://api.dropboxapi.com/oauth2/token, PKCE S256, token_access_type=offline for a refresh token). Read 24 Dec 2026.
 //
 // Built and tested against a mock (test/workplace-oauth.test.ts); needs the owner's OAuth app to run live.
 
@@ -20,7 +22,7 @@ import { setting, WorkplaceError, type Fetch, type TokenSource } from "./http.js
 
 export { challengeOf, newPkce, OAuthRefused, randomState };
 
-export type WorkplaceProviderName = "google" | "microsoft" | "xero";
+export type WorkplaceProviderName = "google" | "microsoft" | "xero" | "dropbox";
 
 export interface WorkplaceProvider {
   name: WorkplaceProviderName;
@@ -43,6 +45,10 @@ export const WORKPLACE_SCOPES = {
   googleSignIn: ["openid", "email"],
   outlook: ["offline_access", `${GRAPH}/Mail.Read`],
   onedrive: ["offline_access", `${GRAPH}/Files.Read`],
+  // SharePoint: only the sites the company's own administrator grants Purser's app, one by one (Sites.Selected).
+  sharepoint: ["offline_access", `${GRAPH}/Sites.Selected`],
+  // Dropbox: the app is registered for its own app folder only, so these two reach nothing else.
+  dropbox: ["files.metadata.read", "files.content.read"],
   xero: ["offline_access", "accounting.manualjournals", "accounting.contacts"],
 } as const satisfies Record<string, readonly string[]>;
 export type WorkplaceIntegration = keyof typeof WORKPLACE_SCOPES;
@@ -51,11 +57,13 @@ export type WorkplaceIntegration = keyof typeof WORKPLACE_SCOPES;
 export const NEVER_ASKED = [
   "https://mail.google.com/", `${GOOGLE_API}/gmail.modify`, `${GOOGLE_API}/gmail.send`, `${GOOGLE_API}/drive`,
   `${GRAPH}/Mail.ReadWrite`, `${GRAPH}/Mail.Send`, `${GRAPH}/Files.ReadWrite`, `${GRAPH}/Files.ReadWrite.All`,
+  `${GRAPH}/Files.Read.All`, `${GRAPH}/Sites.Read.All`, `${GRAPH}/Sites.ReadWrite.All`, "files.content.write", "sharing.write",
   "accounting.transactions", "accounting.payments", "accounting.banktransactions",
 ] as const;
 
 export const GOOGLE: WorkplaceProvider = { name: "google", authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth", tokenUrl: "https://oauth2.googleapis.com/token" };
 export const XERO: WorkplaceProvider = { name: "xero", authorizeUrl: "https://login.xero.com/identity/connect/authorize", tokenUrl: "https://identity.xero.com/connect/token" };
+export const DROPBOX: WorkplaceProvider = { name: "dropbox", authorizeUrl: "https://www.dropbox.com/oauth2/authorize", tokenUrl: "https://api.dropboxapi.com/oauth2/token" };
 /** Microsoft for one tenant (its id or domain): "organizations" would let any work account in. */
 export function microsoft(tenant: string): WorkplaceProvider {
   if (!/^[A-Za-z0-9.-]{1,100}$/.test(tenant) || tenant === "common" || tenant === "consumers") throw new WorkplaceError("config", "the Microsoft tenant must be the company's own tenant id or domain");
@@ -74,6 +82,8 @@ export function workplaceAuthorizeUrl(p: WorkplaceProvider, c: Pick<WorkplaceCli
   // Google gives a refresh token only with access_type=offline; prompt=consent shows the scopes each time. Granted
   // scopes are never merged in (no include_granted_scopes), so a token holds only what this integration asked.
   if (p.name === "google" && o.offline) { q.set("access_type", "offline"); q.set("prompt", "consent"); }
+  // Dropbox gives a refresh token only with token_access_type=offline (its short-lived access tokens end after hours).
+  if (p.name === "dropbox" && o.offline) q.set("token_access_type", "offline");
   return `${p.authorizeUrl}?${q.toString()}`;
 }
 
@@ -85,6 +95,8 @@ export interface WorkplaceTokens {
   scope: string;
   /** OpenID Connect only; verify it (./googleSignIn.ts) before trusting a claim in it. */
   idToken: string | null;
+  /** Dropbox names the account the token is for (account_id); the others do not. */
+  accountId: string | null;
 }
 
 const CODE = /^[a-z_]{1,40}$/;
@@ -98,7 +110,7 @@ async function tokenCall(f: Fetch, p: WorkplaceProvider, c: WorkplaceClient, for
   else { body.set("client_id", c.clientId); if (c.clientSecret) body.set("client_secret", c.clientSecret); }
   let res: Response;
   try {
-    res = await f(p.tokenUrl, { method: "POST", headers, body: body.toString(), signal: AbortSignal.timeout(20_000) });
+    res = await f(p.tokenUrl, { method: "POST", headers, body: body.toString(), redirect: "manual", signal: AbortSignal.timeout(20_000) });
   } catch {
     throw new OAuthRefused(0, "no_answer", at);
   }
@@ -110,7 +122,7 @@ async function tokenCall(f: Fetch, p: WorkplaceProvider, c: WorkplaceClient, for
   const accessToken = str(j.access_token, 16_384);
   if (!accessToken) throw new OAuthRefused(502, "no_access_token", at);
   const n = typeof j.expires_in === "number" && Number.isFinite(j.expires_in) && j.expires_in > 0 ? j.expires_in : typeof j.expires_in === "string" && /^\d{1,10}$/.test(j.expires_in) ? Number(j.expires_in) : null;
-  return { accessToken, refreshToken: str(j.refresh_token, 16_384), expiresIn: n, scope: typeof j.scope === "string" ? j.scope.slice(0, 2000) : "", idToken: str(j.id_token, 16_384) };
+  return { accessToken, refreshToken: str(j.refresh_token, 16_384), expiresIn: n, scope: typeof j.scope === "string" ? j.scope.slice(0, 2000) : "", idToken: str(j.id_token, 16_384), accountId: str(j.account_id, 200) };
 }
 
 /** grant_type=authorization_code with the PKCE verifier. */
@@ -157,6 +169,10 @@ export function tokenSourceFromEnv(env: Record<string, string | undefined>, inte
     return refreshingToken({ ...(f ? { fetch: f } : {}), provider: microsoft(setting(env, "PURSER_MS_TENANT_ID")), client, refreshToken, scopes });
   }
   if (integration === "xero") throw new WorkplaceError("config", "Xero's tokens come from xeroTokensFromEnv (src/workplace/xero.ts): its refresh token rotates and is kept in a file");
+  if (integration === "dropbox") {
+    const client = { clientId: setting(env, "PURSER_DROPBOX_CLIENT_ID"), ...(env.PURSER_DROPBOX_CLIENT_SECRET ? { clientSecret: env.PURSER_DROPBOX_CLIENT_SECRET } : {}) };
+    return refreshingToken({ ...(f ? { fetch: f } : {}), provider: DROPBOX, client, refreshToken });
+  }
   const client = { clientId: setting(env, "PURSER_GOOGLE_CLIENT_ID"), ...(env.PURSER_GOOGLE_CLIENT_SECRET ? { clientSecret: env.PURSER_GOOGLE_CLIENT_SECRET } : {}) };
   return refreshingToken({ ...(f ? { fetch: f } : {}), provider: GOOGLE, client, refreshToken });
 }

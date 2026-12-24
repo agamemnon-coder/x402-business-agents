@@ -16,7 +16,7 @@ import { afterCloneRejected, recheck, type InboxDeps, withDebit } from "./inbox.
 import { holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { collectsOf, debitHeld, debitRelease } from "../policy/debitHold.js";
 import { debitDetail, DIRECT_DEBIT, directDebitClaim } from "../policy/directDebit.js";
-import { accrualEntries, accrualPushed, paymentEntries, pushOnce, returnedPayout, returnEntries, reversalEntries, SINK_TOOK, type BookkeepingSink } from "./books.js";
+import { accrualEntries, accrualPushed, ownBankBackEntries, paymentEntries, pushOnce, returnedPayout, returnEntries, reversalEntries, SINK_TOOK, type BookkeepingSink } from "./books.js";
 import { audit } from "../audit/log.js";
 import type { Terms } from "../lib/terms.js";
 import { ensureCoded } from "./coderAgent.js";
@@ -49,6 +49,7 @@ import type { PlanGate, PlannedPayment } from "../payouts/planGate.js";
 import { readOnlyLedger, quoteFreeRail } from "../payouts/probe.js";
 import { unmatchedLines } from "../payouts/unmatchedLines.js";
 import { planFromOwnBank, type OwnBankOutcome } from "../payouts/ownBank.js";
+import { bankFileBooked, ownBankState } from "../payouts/ownBankState.js";
 import { MAX_REFERENCE, payableCurrency, referenceProblem } from "../payouts/routes.js";
 
 export type PayOutcome = InvoiceOutcome | SupplierPaymentOutcome | OwnBankOutcome;
@@ -421,6 +422,9 @@ function clearStaleNote(db: DB, id: string): void {
   db.prepare("UPDATE ap_invoices SET review_note = NULL, review_by = NULL WHERE id = ?").run(id);
 }
 
+const sinkTook = (db: DB, id: string, event: "payment" | "return", sink: BookkeepingSink): boolean =>
+  !!db.prepare(`SELECT 1 FROM ap_sink_events WHERE invoice_id = ? AND event = ? AND sink = ? AND ${SINK_TOOK}`).get(id, event, sink.name);
+
 interface PaidPayout { amount: string; currency: string; approval_sha256: string }
 
 /**
@@ -439,7 +443,7 @@ function bookingProblem(db: DB, proposalId: string, paid: PaidPayout): string | 
 }
 
 /**
- * Follows each invoice waiting for the CFO: paid when its transfer is PAID; rejected; or ready again when its terms ran out.
+ * Follows each invoice waiting for the CFO: paid when its transfer is PAID, or its own bank booked its file; rejected; or ready again when its terms ran out.
  * `bills`: Airwallex Spend Bills (src/ap/billSync.ts). Left out, it follows AIRWALLEX_BILLS (off by default: nothing is
  * called); null turns it off for this sync.
  */
@@ -507,7 +511,9 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       clearStaleNote(db, inv.id);
     } else if (p.status === "EXECUTED") {
       // The payout the signed proposal names, by its request id: never another payout under the same invoice number.
-      const paid = p.request_id ? db.prepare("SELECT amount, currency, approval_sha256 FROM transfers WHERE request_id = ? AND status = 'PAID'").get(p.request_id) as PaidPayout | undefined : undefined;
+      // A file for the company's own bank stays FILED: it counts as paid once the bank's own statement line booked it.
+      const own = bankFileBooked(db, inv.proposal_id!);
+      const paid = p.request_id ? db.prepare("SELECT amount, currency, approval_sha256 FROM transfers WHERE request_id = ? AND status = ?").get(p.request_id, own ? "FILED" : "PAID") as PaidPayout | undefined : undefined;
       if (!paid) {
         // Sent, then failed at Airwallex before it was paid (a follow-up read it: src/payouts/follow.ts). The invoice
         // was waiting for good; it goes to a person, and nothing is sent again under this approval.
@@ -525,8 +531,12 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
         }
         continue;
       }
-      const next = setStatus(db, inv.id, "paid", "awx-executor", { paid_at: now.toISOString(), reason: `paid under ${inv.proposal_id}` }, now);
+      const next = own
+        ? setStatus(db, inv.id, "paid", "system", { paid_at: own.on, reason: `your own bank booked it on ${own.on}, on the statement added, under ${inv.proposal_id}` }, now)
+        : setStatus(db, inv.id, "paid", "awx-executor", { paid_at: now.toISOString(), reason: `paid under ${inv.proposal_id}` }, now);
       clearStaleNote(db, inv.id);
+      // Booked again after a line was checked: a sink that took both the payment and its return takes the payment again.
+      if (own && opts.sink && sinkTook(db, inv.id, "return", opts.sink)) db.prepare("DELETE FROM ap_sink_events WHERE invoice_id = ? AND event IN ('payment', 'return') AND sink = ?").run(inv.id, opts.sink.name);
       // The accrual first if the sink never got it (a supplier added by the executor, a sink that was down), then the payment.
       // With KIT11_AP_AGENTS=on an accrual nothing has booked yet is coded by the Coder agent first (src/ap/coderAgent.ts).
       const coded = await ensureCoded(db, next, { now: () => now });
@@ -544,14 +554,29 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
     changed.push(setStatus(db, inv.id, "needs_review", "awx-executor", { reason: failedPayoutReason(db, null, inv.proposal_id!, "came back after Airwallex had it PAID", back.failure_type) }, now));
     clearStaleNote(db, inv.id);
   }
+  // Paid from the company's own bank, and the bank's line no longer stands: the money came back, or a line asks for a
+  // check. The bill is open again and goes back to where its file holds it: signed, with a file that is never made or
+  // handed out a second time, so nothing pays it by itself and a person looks (src/payouts/ownBank.ts fileReadRefusal).
+  for (const inv of apInvoices(db, { status: "paid" })) {
+    const state = inv.proposal_id ? ownBankState(db, inv.proposal_id)?.state : undefined;
+    if (!state || bankFileBooked(db, inv.proposal_id!)) continue;
+    changed.push(db.transaction(() => {
+      setStatus(db, inv.id, "waiting_cfo", "system", { reason: state === "returned" ? `your own bank sent the money back under ${inv.proposal_id}: open again, a person looks` : `your own bank's line under ${inv.proposal_id} no longer says plainly that it paid: open again, a person looks` }, now);
+      db.prepare("UPDATE ap_invoices SET paid_at = NULL WHERE id = ?").run(inv.id);
+      return apInvoice(db, inv.id)!;
+    }).immediate());
+    clearStaleNote(db, inv.id);
+  }
   // The sink holds the payment only if it took it; then the return goes too, so its books match. Tried on every sync
   // until the sink takes it (independent review, 17 Nov: a sink down at that moment never got it).
   if (opts.sink) {
     for (const inv of apInvoices(db, { status: "needs_review" })) {
       const back = returnedPayout(db, inv);
       if (!back) continue;
-      const took = (event: string) => !!db.prepare(`SELECT 1 FROM ap_sink_events WHERE invoice_id = ? AND event = ? AND sink = ? AND ${SINK_TOOK}`).get(inv.id, event, opts.sink!.name);
-      if (took("payment") && !took("return")) await pushOnce(db, opts.sink, "return", returnEntries(inv, back), inv, now);
+      if (sinkTook(db, inv.id, "payment", opts.sink) && !sinkTook(db, inv.id, "return", opts.sink)) await pushOnce(db, opts.sink, "return", returnEntries(inv, back), inv, now);
+    }
+    for (const inv of apInvoices(db, { status: "waiting_cfo" })) {
+      if (sinkTook(db, inv.id, "payment", opts.sink) && !sinkTook(db, inv.id, "return", opts.sink)) await pushOnce(db, opts.sink, "return", ownBankBackEntries(db, inv, now), inv, now);
     }
   }
   // Each invoice paid as a bill in Airwallex's own accounts payable, marked paid once its transfer is PAID (off by

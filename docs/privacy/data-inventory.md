@@ -60,6 +60,8 @@ tables are also made by their module on first use.
 | `recovery_requests` | Owner recovery by two platform admins: the owner's id, the admins' key ids, the check made | Personal (ids), security | Security (f) | Unapproved: a day after expiry. Approved: a year | Daily job `pruneRecoveryRequests`; deleted at offboarding and the purge |
 | `oauth_states`, `oidc_states`, `oauth_codes`, `oauth_consents` | Short-lived sign-in and connection states (ids, hashes; a sign-in with an account is kept nowhere until it finishes) | Technical | Contract (b) | Minutes | Deleted when used, or when expired on the next use; the company's OAuth and OIDC states also at closing and offboarding |
 | `oauth_connections`, `books_connections` | The company's connected accounts (tokens sealed, encrypted) | Credentials | Contract (b) | While connected | Deleted at disconnection, closing and offboarding |
+| `bill_sources`, `bill_source_states` | The folder or mailbox a company connected for its bills (24 Dec): tokens sealed, a hash of the account, the folder's name, who connected it (an id), when Purser last looked | Credentials | Contract (b) | While connected; a sign-in's state ten minutes | Deleted at disconnection, when the person who connected it is erased, at closing and offboarding; never exported or restored |
+| `bill_source_files` | Every file seen in that folder or mailbox (24 Dec): its name or subject, a hash of the provider's id, taken in or refused and why | Names of files and subjects | Contract (b) | While the company is open | Deleted at closing and offboarding; in the export; not restored into another company |
 
 ### Bookkeeping (statutory)
 
@@ -210,8 +212,8 @@ The secrets the database holds, and how (30 November):
 
 | What | Table, column | How it is held |
 |---|---|---|
-| API keys, enrolment secrets, OAuth states and codes, consent forms, visitor tokens | `api_keys.secret_sha256`, `enrolments.token_sha256`, `oauth_states.state_sha256`, `oauth_codes.code_sha256`, `oauth_consents.token_sha256`, `try_companies.visitor_sha256` | SHA-256 only |
-| The company's OAuth tokens and PKCE verifiers | `oauth_connections`, `books_connections`, `oauth_states.verifier_sealed` | Sealed: AES-256-GCM ([cloud/src/sealed.ts](../../cloud/src/sealed.ts)) |
+| API keys, enrolment secrets, OAuth states and codes, consent forms, visitor tokens | `api_keys.secret_sha256`, `enrolments.token_sha256`, `oauth_states.state_sha256`, `bill_source_states.state_sha256`, `oauth_codes.code_sha256`, `oauth_consents.token_sha256`, `try_companies.visitor_sha256` | SHA-256 only |
+| The company's OAuth tokens and PKCE verifiers | `oauth_connections`, `books_connections`, `bill_sources`, `oauth_states.verifier_sealed`, `bill_source_states.verifier_sealed` | Sealed: AES-256-GCM ([cloud/src/sealed.ts](../../cloud/src/sealed.ts)) |
 | The webhook's signing secret | `webhooks.secret` | Sealed, the same scheme ([cloud/src/sealedFields.ts](../../cloud/src/sealedFields.ts)) |
 | Alert targets: phone numbers, e-mail addresses, chat webhook URLs, a Telegram bot's token and chat number, ntfy topic URLs | `alert_targets.target` | Sealed |
 | Slack, Teams, Google Chat and Discord incoming-webhook URLs; a Telegram bot's token and chat number | `chat_hooks.url` | Sealed |
@@ -476,7 +478,8 @@ Only services the code actually calls with company data are listed. "Opt-in" mea
 | **Slack**, **Microsoft Teams**, **Google Chat**, **Discord**, **Telegram** | An approval alert's message, to the company's own incoming webhook, or its own Telegram bot and chat | Opt-in (chat hook or alert target) | [cloud/src/chatHooks.ts](../../cloud/src/chatHooks.ts), [cloud/src/alerts.ts](../../cloud/src/alerts.ts) | The provider's |
 | **ntfy** | An approval alert's message (amount, payee, why it waits, the link), to the topic the company chose (ntfy.sh or its own server) | Opt-in (alert target) | [cloud/src/alerts.ts](../../cloud/src/alerts.ts) | The provider's, or the company's own server |
 | **Google**, **Microsoft**, **GitHub**, **Apple** (sign-in) | A sign-in request; Purser receives the account's subject and e-mail (GitHub: its id and @name) | Opt-in (a person links an account or accepts an invite with it) | [cloud/src/oidc.ts](../../cloud/src/oidc.ts) | The provider's |
-| **Google Workspace**, **Microsoft 365** (Gmail, Drive, Sheets, Outlook, OneDrive) | The runner reads invoices from the company's mailbox or folder | Opt-in, runner only | [src/workplace/](../../src/workplace/), [src/vault/onedrive.ts](../../src/vault/onedrive.ts) | The provider's |
+| **Google Workspace**, **Microsoft 365** (Gmail, Drive, Sheets, Outlook, OneDrive, SharePoint) | Purser reads invoices from the company's mailbox or folder: the runner, and since 24 December 2026 Purser Cloud from the one folder an owner chose | Opt-in; in Purser Cloud off until the platform sets it up | [src/workplace/](../../src/workplace/), [cloud/src/sources/](../../cloud/src/sources/), [src/vault/onedrive.ts](../../src/vault/onedrive.ts) | The provider's |
+| **Dropbox** | Purser reads invoices from its own app folder in the company's Dropbox (24 December 2026) | Opt-in; in Purser Cloud off until the platform sets it up | [src/workplace/dropbox.ts](../../src/workplace/dropbox.ts), [cloud/src/sources/](../../cloud/src/sources/) | The provider's |
 
 For what Purser itself decides (its own activities, not a company's data; 21 December 2026):
 

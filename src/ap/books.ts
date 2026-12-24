@@ -7,13 +7,14 @@
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { audit } from "../audit/log.js";
-import { AP_CHART, bankAccountFor, CHART, LEDGER_CHART } from "../config/gl.js";
+import { AP_CHART, bankAccountFor, CHART, LEDGER_CHART, OWN_BANK_ACCOUNT } from "../config/gl.js";
 import type { DB } from "../db/open.js";
 import { csvCell } from "../lib/csv.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { VAT_CODES, vatOn } from "../ledger/vat.js";
 import { signedTermsRefusal } from "../ledger/termsLock.js";
 import { liveRequestId } from "../payouts/follow.js";
+import { bankFileBackOn, bankFileBooked } from "../payouts/ownBankState.js";
 import type { ApInvoiceRow, StoredCoding } from "./store.js";
 import { apInvoices } from "./store.js";
 import { paymentDay } from "../vault/data.js";
@@ -205,6 +206,11 @@ export function accrualEntries(inv: ApInvoiceRow): ApEntry[] {
  * currency through money in transit (1590), so every entry balances per currency.
  */
 export function paymentEntries(db: DB, inv: ApInvoiceRow, returned: ReturnedPayout | null = null): ApEntry[] {
+  const own = inv.proposal_id ? bankFileBooked(db, inv.proposal_id) : null;
+  if (own) {
+    const memo = `${inv.vendor} invoice ${inv.invoice_no}, booked by your own bank on ${own.on}, file ${own.msg_id}`, day = inv.paid_at ? paymentDay(db, inv) : own.on;
+    return [line(inv, "payment", day, AP_ACCOUNTS.payable, toCents(own.amount), 0, memo), line(inv, "payment", day, OWN_BANK_ACCOUNT, 0, toCents(own.amount), memo)];
+  }
   // The payout the invoice's signed proposal names, by its request id (code review 13 Nov: by invoice number it could
   // miss the payout, or find another one under the same number). A payout that came back after PAID is booked as it
   // was paid (returnedPayout), then taken back (returnEntries).
@@ -241,6 +247,18 @@ export function paymentEntries(db: DB, inv: ApInvoiceRow, returned: ReturnedPayo
     }
   }
   return out;
+}
+
+/**
+ * A payment from the company's own bank that a sink already holds and the books no longer do (the bank sent the money
+ * back, or its line has to be checked): the same two lines the other way round, on the bank's day for it when it gave one.
+ */
+export function ownBankBackEntries(db: DB, inv: ApInvoiceRow, now: Date): ApEntry[] {
+  const f = db.prepare("SELECT f.request_id, f.msg_id, t.amount FROM bank_files f JOIN transfers t ON t.request_id = f.request_id WHERE f.proposal_id = ?").get(inv.proposal_id) as { request_id: string; msg_id: string; amount: string } | undefined;
+  if (!f) return [];
+  const back = bankFileBackOn(db, f.request_id), day = back ?? now.toISOString().slice(0, 10);
+  const memo = `${inv.vendor} invoice ${inv.invoice_no}, file ${f.msg_id}: ${back ? "your bank sent the money back" : "no longer booked, a person checks the bank's line"}`;
+  return [line(inv, "return", day, OWN_BANK_ACCOUNT, toCents(f.amount), 0, memo), line(inv, "return", day, AP_ACCOUNTS.payable, 0, toCents(f.amount), memo)];
 }
 
 /** The reason the try engine gives the sample it marks paid with no money moved (src/engine/host.ts seedPaidOriginal). */

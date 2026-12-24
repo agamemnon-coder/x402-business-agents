@@ -21,6 +21,7 @@ import { bankAccountFor } from "../config/gl.js";
 import type { DB } from "../db/open.js";
 import { FEED_ACTOR } from "../ledger/feed.js";
 import { baseUnitsToCents, fromCents, toCents } from "../lib/money.js";
+import { bankFilesBooked, bankFileStamp } from "../payouts/ownBankState.js";
 import { POLICY_METHOD } from "../policy/signedApproval.js";
 
 import { RAIL_LABELS, RECONCILIATION_WORDS, totalsOf, type Reconciliation, type Register, type TxRow } from "./registerShape.js";
@@ -70,25 +71,29 @@ export function transactionRegister(db: DB): Register {
   const inbox = new Map<string, { id: string; invoice_no: string; vendor: string; doc: string }>();
   if (has(db, "ap_invoices")) for (const i of apInvoices(db)) inbox.set(ledgerInvoiceNo(i.invoice_no, i.vendor), { id: i.id, invoice_no: i.invoice_no, vendor: i.vendor, doc: `/api/payables/invoices/${i.id}/document` });
 
+  // Files for the company's own bank that its statement shows as booked: their payout rows stay FILED.
+  const ownBank = new Map(bankFilesBooked(db).map((b) => [b.request_id, b]));
+
   // Airwallex transfers: supplier and Kit 11 invoice payouts, with the fee Airwallex charged.
   for (const t of db.prepare(`SELECT t.request_id, t.transfer_id, t.invoice_no, t.amount, t.currency, t.method, t.fee_actual, t.status, t.failure_reason, t.approval_sha256, t.updated_at,
       i.vendor, b.iban_last4 FROM transfers t LEFT JOIN invoices i ON i.invoice_no = t.invoice_no LEFT JOIN beneficiaries b ON b.beneficiary_id = i.beneficiary_id ORDER BY t.updated_at`).all() as
     { request_id: string; transfer_id: string | null; invoice_no: string; amount: string; currency: string; method: string | null; fee_actual: string | null; status: string; failure_reason: string | null; approval_sha256: string; updated_at: string; vendor: string | null; iban_last4: string | null }[]) {
-    const moved = t.status === "SENT" || t.status === "PAID";
+    const own = ownBank.get(t.request_id);
+    const moved = t.status === "SENT" || t.status === "PAID" || !!own;
     const fee = /^([A-Z]{3}) (\d+\.\d{2})$/.exec(t.fee_actual ?? "");
     const ap = inbox.get(t.invoice_no);
     const feeSame = fee && fee[1] === t.currency ? toCents(fee[2]!) : 0;
     drafts.push({
-      id: `transfer:${t.request_id}`, at: t.updated_at, direction: "out",
-      // A file for the company's own bank is no Airwallex transfer, and nothing moved as far as this row knows (src/payouts/bankFile.ts).
+      id: `transfer:${t.request_id}`, at: t.method === "BANK_FILE" ? bankFileStamp(db, t.request_id, t.updated_at) : t.updated_at, direction: "out",
+      // A file for the company's own bank is no Airwallex transfer, and nothing moved until the bank's own statement says so.
       rail: t.method === "BANK_FILE" ? "bank_file" : "airwallex_transfer",
       description: `Invoice ${ap?.invoice_no ?? t.invoice_no}`, counterparty: ap?.vendor ?? t.vendor ?? "", counterparty_account: t.iban_last4 ? `…${t.iban_last4}` : null,
       amount: t.amount, currency: t.currency, eur_equivalent: t.currency === "EUR" ? t.amount : null,
       fee: fee ? { amount: fee[2]!, currency: fee[1]! } : null, moved, status: t.status,
-      status_words: (TRANSFER_WORDS[t.status] ?? words(t.status)) + (t.failure_reason && !moved ? `: ${t.failure_reason}` : ""),
+      status_words: (own ? `paid, your own bank booked it on ${own.on}` : TRANSFER_WORDS[t.status] ?? words(t.status)) + (t.failure_reason && !moved ? `: ${t.failure_reason}` : ""),
       invoice: { ap_id: ap?.id ?? null, supplier_no: ap?.invoice_no ?? t.invoice_no, vendor: ap?.vendor ?? t.vendor ?? "", document: ap?.doc ?? null },
       approval: { required: true, authority: "the CFO's approval of the exact terms", proposal_id: null, terms_sha256: t.approval_sha256, sha: t.approval_sha256 },
-      proof: t.transfer_id, book: { prefix: `transfer|${t.request_id}|`, expectCents: -(toCents(t.amount) + feeSame) },
+      proof: own?.msg_id ?? t.transfer_id, book: { prefix: `transfer|${t.request_id}|`, expectCents: -(toCents(t.amount) + feeSame) },
     });
   }
 

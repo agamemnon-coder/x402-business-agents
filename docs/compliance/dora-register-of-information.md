@@ -6,7 +6,7 @@
 
 **The register a financial entity keeps under DORA Art. 28(3), in the templates of Implementing Regulation (EU) 2024/2956, filled with what this repository shows about Purser and its ICT third parties, and TODO(owner) everywhere else.**
 
-[![providers: 35](https://img.shields.io/badge/providers-35-007f78?style=flat-square&labelColor=0b1c2c)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](https://img.shields.io/badge/fields_to_fill-TODO(owner)-46596a?style=flat-square&labelColor=0b1c2c)](#what-the-owner-fills-in)&nbsp;[![money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#what-it-is)
+[![providers: 36](https://img.shields.io/badge/providers-36-007f78?style=flat-square&labelColor=0b1c2c)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](https://img.shields.io/badge/fields_to_fill-TODO(owner)-46596a?style=flat-square&labelColor=0b1c2c)](#what-the-owner-fills-in)&nbsp;[![money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#what-it-is)
 
 </div>
 
@@ -64,7 +64,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 
 ## B_05.01 Purser's ICT third-party service providers
 
-35 providers the product's code calls (the register's 36 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
+36 providers the product's code calls (the register's 37 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
 
 | Provider (name in the register) | Identification code (LEI) | Legal name | HQ country | Ultimate parent | Annual expense |
 |---|---|---|---|---|---|
@@ -84,6 +84,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 | Odoo | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Microsoft (Entra ID, Graph, Business Central, Teams) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Google (Sign-In, Gmail, Drive, Sheets) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
+| Dropbox | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Apple (Sign in with Apple) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Slack | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | ntfy | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
@@ -124,6 +125,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 | Odoo | TODO(owner) | Bookkeeping sink (opt-in) | optional | none:  | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Any other bookkeeping sink, or none) | none: no provider has been audited by Purser |
 | Microsoft (Entra ID, Graph, Business Central, Teams) | TODO(owner) | Sign-in to Purser Cloud (opt-in); Invoice source and bookkeeping sink (opt-in); Approval alerts to the company's own Teams channel (opt-in) | optional | none: developer apps | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Passkey sign-in without a linked account; other invoice sources) | none: no provider has been audited by Purser |
 | Google (Sign-In, Gmail, Drive, Sheets) | TODO(owner) | Sign-in to Purser Cloud (opt-in); Invoice source (opt-in) | optional | none: developer apps | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Passkey sign-in without a linked account; other invoice sources) | none: no provider has been audited by Purser |
+| Dropbox | TODO(owner) | Invoice source (opt-in) | optional | none: a developer app | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Other invoice sources, or an upload) | none: no provider has been audited by Purser |
 | Apple (Sign in with Apple) | TODO(owner) | Sign-in to Purser Cloud (opt-in) | optional | none: a developer account | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Passkey sign-in without a linked account) | none: no provider has been audited by Purser |
 | Slack | TODO(owner) | Approval alerts with a link to the passkey page, never a way to approve (opt-in) | optional | none:  | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (E-mail or WhatsApp alerts, or the phone's push notification) | none: no provider has been audited by Purser |
 | ntfy | TODO(owner) | Approval alerts to the CFO's phone with a link to the passkey page, never a way to approve (opt-in) | optional | none:  | yes (Restricted) | The provider's, or the company's own server (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (E-mail, WhatsApp, Slack or Teams alerts, or the phone's push notification) | none: no provider has been audited by Purser |
