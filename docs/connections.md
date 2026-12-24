@@ -84,7 +84,21 @@ pie showData
 An owner sets one webhook address (`POST /v1/webhook` with `{ "url": "https://…" }`, a public https host); the answer
 carries its signing secret once. Every event is a POST with `x-purser-signature: t=<unix seconds>,v1=<hex>`, where
 `v1` is HMAC-SHA256 over `` `${t}.${body}` `` under that secret. Check the signature and that `t` is recent before you
-trust a body. Up to three attempts per event; after 20 failed deliveries in a row the webhook turns itself off.
+trust a body: [`examples/webhook-check`](../examples/webhook-check/README.md) does it in Node and Python, ready to copy.
+
+**When your address does not answer 2xx** (since 24 December 2026), Purser tries three times at once. Then it sends the
+event again after 5 minutes, 30 minutes, 2, 6 and 24 hours, each counted from the try before. After that it gives up, and
+the console shows it under Connections, Signed webhook, where an owner can send it once more.
+
+- The event's `id` stays the same on every try; the time and the signature are new. Handle each `id` once.
+- One payment, approval or closed year is one event, also when Purser hears of it twice.
+- Events can arrive late and out of order: read the invoice or proposal again before you act on one.
+- An event that waits is dropped when the webhook is replaced, removed or switched off: it never goes to a new address.
+- At most 200 events wait per company, and at most 100 finished ones are kept, for 14 days.
+- After 20 events in a row that failed their first tries the webhook turns itself off. A test that arrives turns it on again.
+- Not sent again: the goodbye to a replaced webhook, a test, and an event over the hourly limit.
+
+`POST /v1/webhook/test` (in the console: "Send a test") sends one signed `webhook.test` that holds nothing of the company.
 
 Since 12 December 2026 an event also carries `x-purser-signature-pq: t=<unix seconds>,kid=<16 hex>,ml-dsa-65=<base64url>`
 where the cloud has its signing secret: ML-DSA-65 (FIPS 204, post-quantum) over the same `` `${t}.${body}` `` under the

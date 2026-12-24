@@ -13,6 +13,7 @@
 //
 // Run it: PURSER_WEBHOOK_SECRET=… node check.mjs   (listens on 127.0.0.1:8787; put your own https in front of it)
 
+/* global Buffer, console, process */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";

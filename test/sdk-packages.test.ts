@@ -39,7 +39,7 @@ describe("purser-client for npm (sdk/typescript)", () => {
 
     const out = temp("purser-npm-pack-");
     const packed = JSON.parse((await npm(["pack", "--json", "--pack-destination", out], join(ROOT, "sdk/typescript"))).stdout.replace(/^[^[]*/, "")) as { filename: string; files: { path: string }[] }[];
-    expect(packed[0]!.files.map((f) => f.path).sort()).toEqual(["LICENSE", "README.md", ...ADAPTERS.flatMap((a) => [`dist/adapters/${a}.d.ts`, `dist/adapters/${a}.js`]).sort(), "dist/index.d.ts", "dist/index.js", "dist/keylog.d.ts", "dist/keylog.js", "package.json"]);
+    expect(packed[0]!.files.map((f) => f.path).sort()).toEqual(["LICENSE", "README.md", ...ADAPTERS.flatMap((a) => [`dist/adapters/${a}.d.ts`, `dist/adapters/${a}.js`]).sort(), "dist/index.d.ts", "dist/index.js", "dist/keylog.d.ts", "dist/keylog.js", "dist/webhook.d.ts", "dist/webhook.js", "package.json"]);
 
     const app = temp("purser-npm-app-");
     writeFileSync(join(app, "package.json"), JSON.stringify({ name: "app", private: true, type: "module" }));
