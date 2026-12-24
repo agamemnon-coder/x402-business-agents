@@ -58,6 +58,8 @@ describe("the way in says only what is open", () => {
     } finally { c.close(); keyless.close(); }
     expect(SIGNIN_JS).toContain("siLink(si('sign_up'),'#/sign-up'),...(CFG.trial?[' · ',siLink(si('new_a'),TRY_OWN)]:[])");
     expect(SIGNIN_JS).toContain("/business#pilot");
+    // No key is mailed when a pilot is asked for: a person reads the request, and an owner's start link is passed on by hand.
+    for (const w of [SIGNIN_WORDS.en, SIGNIN_WORDS.nl]) expect(w.su_p).not.toMatch(/mail/i);
     expect(SIGNIN_WORDS.en.lang).toBe("Nederlands");
     expect(SIGNIN_WORDS.nl.lang).toBe("English");
     expect(SIGNIN_JS).toContain("if(siKeep)history.replaceState(null,'',siKeep);useLanguage(");

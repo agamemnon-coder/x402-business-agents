@@ -30,7 +30,7 @@ export const SIGNIN_WORDS = {
   en: {
     h: "Log in", with: "Continue with {p}", or: "or", passkey: "Log in with your passkey", new_q: "New here?", new_a: "Try it with your own invoices", new_ask: "Ask for a pilot", sign_up: "Sign up", lang: "Nederlands",
     pkey: "Got a pilot key?", pkey_go: "Start", pkey_bad: "A pilot key starts with pck_. Paste all of it.",
-    su_h: "Sign up", su_p: "Ask for a pilot in one minute. We mail you a key.", su_mail: "Use my e-mail", su_have: "Already have an account?",
+    su_h: "Sign up", su_p: "Ask for a pilot in one minute. A person at Purser reads it and answers you.", su_mail: "Use my e-mail", su_have: "Already have an account?",
     more: "Trouble logging in?", slug: "Company address", slug_go: "Log in", foot: "Sandbox and test money only.", site: "Purser's website",
     opening: "Opening {p}…", again: "Use another {p} account", back: "Back to log in",
     nl_h: "This {p} account isn't linked to a company yet", nl_p: "Purser never guesses your company from an e-mail address. Pick what fits you:",
@@ -61,7 +61,7 @@ export const SIGNIN_WORDS = {
   nl: {
     h: "Inloggen", with: "Verder met {p}", or: "of", passkey: "Inloggen met je passkey", new_q: "Nieuw hier?", new_a: "Probeer het met je eigen facturen", new_ask: "Vraag een pilot aan", sign_up: "Aanmelden", lang: "English",
     pkey: "Heb je een pilotsleutel?", pkey_go: "Start", pkey_bad: "Een pilotsleutel begint met pck_. Plak hem helemaal.",
-    su_h: "Aanmelden", su_p: "Vraag in één minuut een pilot aan. We mailen je een sleutel.", su_mail: "Gebruik mijn e-mail", su_have: "Heb je al een account?",
+    su_h: "Aanmelden", su_p: "Vraag in één minuut een pilot aan. Iemand van Purser leest het en antwoordt je.", su_mail: "Gebruik mijn e-mail", su_have: "Heb je al een account?",
     more: "Lukt inloggen niet?", slug: "Bedrijfscode", slug_go: "Log in", foot: "Alleen sandbox en testgeld.", site: "De website van Purser",
     opening: "{p} wordt geopend…", again: "Gebruik een ander {p}-account", back: "Terug naar inloggen",
     nl_h: "Dit {p}-account is nog niet aan een bedrijf gekoppeld", nl_p: "Purser raadt je bedrijf nooit uit een e-mailadres. Kies wat bij je past:",

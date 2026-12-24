@@ -129,3 +129,13 @@ describe("the confirmation to the visitor", () => {
     expect(pilotConfirm({}, 1000)).toBeNull();
   });
 });
+
+describe("the register of third parties", () => {
+  it("says what the notice to the owner carries: a reference and a link, not the request", () => {
+    for (const f of ["third-parties.json", "third-parties.md", "dora-register-of-information.md"]) {
+      const text = readFileSync(`docs/compliance/${f}`, "utf8");
+      expect(text, f).not.toMatch(/E-mails Purser's owner each stored pilot request/);
+      expect(text, f).toMatch(/that a pilot request came in: its reference and a link, nothing of the person/);
+    }
+  });
+});
