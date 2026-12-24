@@ -22,7 +22,7 @@ interpolated, so any part can be made again by itself.
 | 46.2 | 3.6 | The same table, empty. The pen lies where it lay; evening sun | Your evening is yours again. |
 | 49.8 | 6.0 | The seal at night | The headline, purseragent.com, Ask for a pilot. |
 
-The upright film is a cut of 27 s from the same scenes (`SHORT` in `scenes.js`).
+The upright film is a cut of 27.6 s from the same scenes (`SHORT` in `scenes.js`).
 
 ## Files
 

@@ -4,7 +4,7 @@
 const BEAT = .6;
 const COPY = {
   en: { pile: ["Every month,", "the pile."], read: ["AI reads every bill."], check: ["Code checks every one."], small: ["The small ones", "get paid."], trick: ["One is a trick."], stopped: ["Stopped."], big: ["The big ones", "wait for you."], face: "Face ID", pen: ["You hold", "the pen."], cent: ["One cent", "more?"], refused: ["Refused."], paid: ["Paid."], booked: ["Booked."], proof: ["Proven."], hours: ["Your evening", "is yours again."], end: ["AI pays your invoices.", "Your Face ID", "signs the big ones."], pilot: "Ask for a pilot", test: "Pilot with test money", invoice: "Invoice", total: "Total due", due: "Due", date: "Date", account: "Pay to account ending" },
-  nl: { pile: ["Elke maand", "die stapel."], read: ["AI leest elke rekening."], check: ["Code controleert ze allemaal."], small: ["De kleine worden betaald."], trick: ["Eén is vals."], stopped: ["Gestopt."], big: ["De grote", "wachten op jou."], face: "Face ID", pen: ["Jij houdt", "de pen vast."], cent: ["Eén cent", "meer?"], refused: ["Geweigerd."], paid: ["Betaald."], booked: ["Geboekt."], proof: ["Bewezen."], hours: ["Je avond is", "weer van jou."], end: ["AI betaalt je facturen.", "Jouw Face ID", "tekent de grote."], pilot: "Vraag een pilot aan", test: "Pilot met testgeld", invoice: "Factuur", total: "Te betalen", due: "Vervalt", date: "Datum", account: "Rekening eindigend op" },
+  nl: { pile: ["Elke maand", "die stapel."], read: ["AI leest elke rekening."], check: ["Code controleert alles."], small: ["De kleine worden betaald."], trick: ["Eén is vals."], stopped: ["Gestopt."], big: ["De grote", "wachten op jou."], face: "Face ID", pen: ["Jij houdt", "de pen vast."], cent: ["Eén cent", "meer?"], refused: ["Geweigerd."], paid: ["Betaald."], booked: ["Geboekt."], proof: ["Bewezen."], hours: ["Je avond is", "weer van jou."], end: ["AI betaalt je facturen.", "Jouw Face ID", "tekent de grote."], pilot: "Vraag een pilot aan", test: "Pilot met testgeld", invoice: "Factuur", total: "Te betalen", due: "Vervalt", date: "Datum", account: "Rekening eindigend op" },
 };
 
 const Film = (K, A, lang = "en") => {
@@ -163,7 +163,7 @@ const Film = (K, A, lang = "en") => {
   };
 
   // ---- 7. Paid, booked, proven. ----
-  const paid = (t) => { night(); const g = A.globe, k = E.out(seg(t, 0, 1.6)); if (g) { g.draw(lerp(.55, 2.75, seg(t, 0, 2.4)) + 3.4 * 2, { cx: tall ? .5 : .67, cy: tall ? .60 : .52, r: (tall ? .52 : .50) * (lerp(1.12, 1.02, k) - .008 * t) }); K.over(g.ball); K.over(g.dots); } K.say(t, T.paid, { x: XL, y: tall ? H * .17 : H * .55, px: big * 1.3, in: 0, col: C.white }); test(t, .1, 9, true); };
+  const paid = (t) => { night(); const g = A.globe, k = E.out(seg(t, 0, 1.6)); if (g) { g.draw(lerp(.55, 2.75, seg(t, 0, 2.4)) + 3.4 * 2, { cx: tall ? .5 : .67, cy: tall ? .60 : .52, r: (tall ? .52 : .50) * (lerp(1.12, 1.02, k) - .008 * t) }); K.over(g.ball); K.over(g.dots); } K.say(t, T.paid, { x: XL, y: tall ? H * .17 : H * .55, px: big * (nl ? .96 : 1.3), in: 0, col: C.white }); test(t, .1, 9, true); };
 const booked = (t) => {
     day(); const d = E.sine(seg(t, 0, 2.4)); K.camera(tall ? { cx: .5, cy: .56, R: .92, x: lerp(-.42, .42, E.io(seg(t, .3, 1.9))), y: 0, rx: -.30, ry: -.16, rz: .02, cam: 5 } : { cx: .545, cy: .64, R: lerp(.80, .84, d), x: 0, y: 0, rx: -.30, ry: lerp(.26, .12, d), rz: -.015, cam: 4.8 });
     pageCard(A.done, [.2335, .2572, .9390, .5665], .1, E.io(seg(t, .15, .8)), false); K.say(t, T.booked, { x: XL, y: tall ? H * .17 : H * .215, px: big * 1.1, in: 0 });
@@ -193,7 +193,7 @@ const booked = (t) => {
 
   // ---- The cut. [scene, seconds of the film it stands, where in its own time it starts] ----
   const LONG = [[pile, 6, 0], [line, 4.8, 0], [limit, 2.4, 0], [trick, 3.6, 0], [stopped, 3, 0], [waits, 4.8, 0], [signs, 9.6, 0], [cent, 4.8, 0], [paid, 2.4, 0], [booked, 2.4, 0], [proof, 2.4, 0], [evening, 3.6, 0], [end, 6, 0]];
-  const SHORT = [[pile, 3, 3], [line, 2.4, 0], [trick, 2.4, 1.2], [stopped, 1.8, 0], [waits, 2.4, 2.4], [signs, 6, 3.6], [cent, 3, 1.2], [paid, 1.2, .4], [proof, 1.2, 0], [end, 3.6, .3]];
+  const SHORT = [[pile, 3, 3], [line, 2.4, 0], [trick, 3, .6], [stopped, 1.8, 0], [waits, 2.4, 2.4], [signs, 6, 3.6], [cent, 3, 1.2], [paid, 1.2, .4], [proof, 1.2, 0], [end, 3.6, .3]];
   const cut = tall ? SHORT : nl ? LONG.filter((c) => c[0] !== limit).map((c) => (c[0] === line ? [line, 7.2, 0] : c)) : LONG, total = cut.reduce((s, c) => s + c[1], 0), NAMES = new Map([[pile, "pile"], [line, "line"], [limit, "limit"], [trick, "trick"], [stopped, "stopped"], [waits, "waits"], [signs, "signs"], [cent, "cent"], [paid, "paid"], [booked, "booked"], [proof, "proof"], [evening, "evening"], [end, "end"]]);
   const at = (t) => { let s = 0; for (const c of cut) { if (t < s + c[1] - 1e-6) return [c, t - s + c[2], s]; s += c[1]; } const c = cut[cut.length - 1]; return [c, c[1] + c[2], total - c[1]]; };
   const frame = (t) => { const [c, own] = at(t); c[0](own); };
