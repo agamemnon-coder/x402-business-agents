@@ -3,6 +3,7 @@
 // own script (./support/pageScript.ts).
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
+import { CONSOLE_LOOK } from "../cloud/src/consoleLook.js";
 import { PAYMENT_WORDS } from "../cloud/src/consolePayment.js";
 import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
 import { MESSAGES } from "../src/ui/i18n.js";
@@ -187,5 +188,14 @@ describe.each(["en", "nl"] as const)("one name for a bill that is ready (%s)", (
     expect(p.count(two, [])).toMatchObject({ k: "ready", n: 2 });
     const words = JSON.stringify([T, PAYMENT_WORDS[lang]]) + Object.entries(M[lang]).filter(([k]) => k.startsWith("cs.")).map((x) => x[1]).join("\n");
     expect(words).not.toMatch(/Ready to send|Ready to pay|ready to sign off|Read and sign|Klaar om te (sturen|betalen|laten)|Betaalklaar|Lees en teken/);
+  });
+});
+
+describe("the invoices' list on a small laptop", () => {
+  it("below 1200 the number stands under the name, without initials, and the filters wrap", () => {
+    const at = CONSOLE_LOOK.split("@media").filter((x) => /\(min-width: (861|761)px\) and \(max-width: 1199px\)/.test(x)).join("\n");
+    expect(at).toContain(".row .av2 { display: none; }"); expect(at).toMatch(/\.row > \.no \{ grid-area: 2 \/ 1;/);
+    expect(at).toContain(".ilist-tools > input[type=search]");
+    expect(CONSOLE_LOOK).not.toMatch(/min-width: 900px\) \{ \.ilist-tools \{ flex-wrap: nowrap/);
   });
 });
