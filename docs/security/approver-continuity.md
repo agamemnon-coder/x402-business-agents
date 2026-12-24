@@ -118,7 +118,8 @@ What the pages ask (no page sets `hints`):
 
 - `approval.device_bound` on: a key whose authenticator says it is backup-eligible (a synced passkey) is refused when
   it is enrolled and at every signature (`src/policy/deviceBound.ts`, `src/passkey/process.ts`), also
-  when it signs for a new key. It cannot be switched on while no active approval key is device-bound. A
+  when it signs for a new key. It cannot be switched on while no key could approve after it, and a person's last
+  device-bound key past its cooling-off is not removed while it is on (a synced key beside it does not count). A
   hardware security key is device-bound, so it fits, and it is the recommended backup for such a company. An
   iCloud-synced phone passkey does not fit: under this policy the phone needs a device-bound passkey too.
 - `approval.aaguids` (an allowlist of authenticator models) applies to the second key as well. The model of the safe's

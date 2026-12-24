@@ -33,8 +33,8 @@ import type { CorrectionFields } from "../lib/correctionFields.js";
 import { checkWaits, findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { directDebitRefusal, directDebitWarnings, heldBills, heldThrough, latestNotice, type Held } from "../policy/debitHold.js";
 import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
-import { deviceBoundRefusal } from "../policy/deviceBound.js";
-import { SYNCED_VOUCHES_NOT } from "../policy/deviceBoundWords.js";
+import { deviceBoundOn, deviceBoundRefusal, keysThatMayApprove } from "../policy/deviceBound.js";
+import { LAST_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../policy/deviceBoundWords.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
@@ -2378,6 +2378,10 @@ export class EngineHost {
         if (cooling) return { ok: false as const, reason: `this key is in its cooling-off until ${cooling.until}: another owner or approver stops it; nothing changed` };
         const trusted = this.keysOf(a.by).filter((k) => k.credential_id !== a.credential_id && !this.coolingOf(k.credential_id, now));
         if (!trusted.length) return { ok: false as const, reason: "this is your last approval key that is not cooling off: add another one first (a security key in the company safe, say); nothing changed" };
+        // While the company requires device-bound keys, a synced key beside this one signs nothing: the last of the
+        // person's keys that may still approve stays, else a sole owner could not even switch the setting off again.
+        const may = deviceBoundOn(db) ? keysThatMayApprove(db, now) : [];
+        if (may.includes(a.credential_id) && !trusted.some((k) => may.includes(k.credential_id))) return { ok: false as const, reason: LAST_DEVICE_BOUND_KEY.en };
       }
       const reason = a.mode === "veto" ? `stopped in its cooling-off by another person (${HOW_WORDS[how]})` : "removed by its own person, who keeps another active key";
       // The key and what it signed that has not run go together, in one transaction (voidSignedBy).

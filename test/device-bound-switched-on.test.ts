@@ -4,6 +4,7 @@
 // key. Before, it stood APPROVED, unable to run or be signed again, until someone cancelled it or its terms expired. Left alone: what a
 // device-bound key signed, a payment that is executing, and a FAILED one whose payout may be out.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { consolePage } from "../cloud/src/console.js";
 import { NL_EXACT } from "../cloud/src/consoleNl.js";
 import { AirwallexAmbiguous } from "../src/airwallex/client.js";
 import { useDocStore } from "../src/ap/docStore.js";
@@ -16,7 +17,7 @@ import { processAssertion } from "../src/passkey/process.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { beginExecution } from "../src/policy/approvals.js";
 import { deviceBoundOn, NOT_DEVICE_BOUND } from "../src/policy/deviceBound.js";
-import { NO_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../src/policy/deviceBoundWords.js";
+import { LAST_DEVICE_BOUND_KEY, NO_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../src/policy/deviceBoundWords.js";
 import { approvalSignatureRefusal } from "../src/policy/signedApproval.js";
 import type { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -248,11 +249,11 @@ describe.each([["the setting is switched on", switchOn], ["the key is revoked", 
 });
 
 /** A new device-bound key for `person`, vouched for as `grant` says (an endorsement by one of the active keys, or the host's word). */
-async function addKey(w: World, who: { label: string; person: string }, grant: { by?: FakeAuthenticator; cosigned?: { by: string }; recovered?: { by: string } }) {
+async function addKey(w: World, who: { label: string; person: string }, grant: { by?: FakeAuthenticator; cosigned?: { by: string }; recovered?: { by: string } }, coolingOffMs = 0) {
   const fresh = new FakeAuthenticator("platform", { deviceBound: true });
   const s = await w.host.passkeyStart(undefined, { person: who.person });
   const { by, ...word } = grant;
-  const out = await w.host.passkeyFinish({ code: s.code, credential: fresh.register({ challenge: s.challenge, origin: ORIGIN, rpId: RP }), ...who, coolingOffMs: 0, ...word,
+  const out = await w.host.passkeyFinish({ code: s.code, credential: fresh.register({ challenge: s.challenge, origin: ORIGIN, rpId: RP }), ...who, coolingOffMs, ...word,
     ...(by ? { endorsement: sign(by, endorsementChallenge(fresh.credentialId, fresh.spkiSha256)) } : {}) });
   return { fresh, out };
 }
@@ -273,6 +274,32 @@ describe("vouching for a new key while device-bound approval keys are required",
     expect(refused.out).toMatchObject({ ok: false, code: "endorsement_refused", reason: expect.stringContaining(SYNCED_VOUCHES_NOT) as string });
     expect(keys(w)).toBe(2);
     expect((await addKey(w, CARLA, { by: w.bound })).out).toMatchObject({ ok: true, how: "endorsed" });
+  });
+
+  it("the console then says why and asks the second owner in the same step, with the same new key", async () => {
+    const w = await world();
+    await switchOn(w);
+    const js = consolePage("n", { rpId: RP, rpName: "Purser", origin: ORIGIN } as never), from = js.indexOf("async function approvalPasskey(add){");
+    const code = js.slice(from, js.indexOf("// What the person is told once their new approval key is in", from));
+    const fresh = new FakeAuthenticator("platform", { deviceBound: true }), asked: string[] = [], sent: string[] = [];
+    const credentials = { get: async (o: { publicKey: { allowCredentials?: unknown[] } }) => ({ rawId: o.publicKey.allowCredentials ? "synced" : "dirk" }) };
+    const engineCall = async (path: string, o: { body?: Record<string, unknown> }) => {
+      if (path.endsWith("/start")) return { ...(await w.host.passkeyStart(undefined, { person: "u_carla" })), rp: { id: RP, name: "Purser" }, user: { id: "u", name: "c", displayName: "c" } };
+      const b = o.body!;
+      sent.push(b.cosign ? "cosign" : b.endorsement ? "endorsement" : "plain");
+      const out = await w.host.passkeyFinish({ code: b.code as string, credential: b.credential as never, ...CARLA, coolingOffMs: 0, ...(b.cosign ? { cosigned: { by: "Dirk Owner" } } : b.endorsement ? { endorsement: b.endorsement as never } : {}) });
+      if (!out.ok) throw Object.assign(new Error(out.reason), { code: out.code, body: out });
+      return out;
+    };
+    let challenge = "";
+    const run = new Function("engineCall", "spcCreate", "fromB64u", "pqExt", "registrationOf", "t", "CFG", "confirm", "navigator", "signedOf", "b64u", "assertionOf", "engineStale", "pqAfterCreate", `${code}; return approvalPasskey;`)(
+      engineCall, async (o: { challenge: string }) => fresh.register({ challenge: o.challenge, origin: ORIGIN, rpId: RP }), (x: string) => (challenge = x), () => ({}), (x: unknown) => x, (k: string) => k, { rpId: RP },
+      (q: string) => { asked.push(q); return true; }, { credentials }, () => sign(w.synced, endorsementChallenge(fresh.credentialId, fresh.spkiSha256)), (x: unknown) => x, () => ({}), () => undefined, async () => ({ kind: "classical" })) as () => Promise<unknown>;
+    expect(await run()).toMatchObject({ ok: true, how: "cosigned" });
+    expect(challenge).not.toBe("");
+    expect(sent).toEqual(["plain", "endorsement", "cosign"]);
+    expect(asked[1]).toContain(SYNCED_VOUCHES_NOT);
+    expect(asked[1]).toContain("cs.eng.cosign_q");
   });
 
   it("also one that signs with its flag off: its enrolment says synced", async () => {
@@ -325,5 +352,47 @@ describe("switching it on while no active approval key is device-bound", () => {
     await approve(w, w.synced, { id: p.proposal_id, terms_sha256: p.terms_sha256 });
     expect(statusOf(w, p.proposal_id)).not.toBe("EXECUTED");
     expect(deviceBoundOn(w.db)).toBe(false);
+  });
+});
+
+describe("the company keeps a key that may sign while the setting is on (src/policy/deviceBound.ts keysThatMayApprove)", () => {
+  const drop = (w: World, key: FakeAuthenticator) => w.host.revokeKey({ credential_id: key.credentialId, by: "u_carla", mode: "own" });
+  const active = (w: World, key: FakeAuthenticator) => w.db.prepare("SELECT status FROM passkeys WHERE credential_id = ?").pluck().get(key.credentialId) === "ACTIVE";
+  const SAFE = { label: "Carla CFO (key 2)", person: "u_carla" };
+
+  it("a synced key beside the last device-bound one is not a key that may sign: removing the last is refused in both languages, and it stays", async () => {
+    const w = await world();
+    await switchOn(w);
+    expect(await drop(w, w.bound)).toEqual({ ok: false, reason: LAST_DEVICE_BOUND_KEY.en });
+    expect(NL_EXACT[LAST_DEVICE_BOUND_KEY.en]).toBe(LAST_DEVICE_BOUND_KEY.nl);
+    expect(active(w, w.bound)).toBe(true);
+    // She still approves with it, and the synced key may go.
+    expect((await approve(w, w.bound, await ask(w))).status).toBe("approved");
+    expect(await drop(w, w.synced)).toMatchObject({ ok: true });
+  });
+
+  it("works once a second device-bound key is past its cooling-off, not before", async () => {
+    const w = await world();
+    await switchOn(w);
+    const { out } = await addKey(w, SAFE, { by: w.bound }, 3600_000);
+    expect(out).toMatchObject({ ok: true });
+    expect(await drop(w, w.bound)).toMatchObject({ ok: false, reason: LAST_DEVICE_BOUND_KEY.en });
+    vi.setSystemTime(new Date(Date.now() + 3601_000));
+    expect(await drop(w, w.bound)).toMatchObject({ ok: true });
+  });
+
+  it("with the setting off a synced key counts as before", async () => {
+    const w = await world();
+    expect(await drop(w, w.bound)).toMatchObject({ ok: true });
+  });
+
+  it.each([
+    ["with nobody on record", (w: World) => w.db.prepare("DELETE FROM engine_passkey_people WHERE credential_id = ?").run(w.bound.credentialId)],
+    ["still in its cooling-off", (w: World) => w.db.prepare("UPDATE engine_passkey_trust SET cooling_until = '2026-11-11T00:00:00.000Z' WHERE credential_id = ?").run(w.bound.credentialId)],
+    ["whose seal is broken", (w: World) => w.db.prepare("UPDATE passkeys SET enrolled_at = '2020-01-01T00:00:00.000Z' WHERE credential_id = ?").run(w.bound.credentialId)],
+  ] as const)("a device-bound key %s is not counted when the setting is switched on", async (_n, spoil) => {
+    const w = await world();
+    spoil(w);
+    expect(() => proposePolicyChange(w.db, { changes: [{ key: "approval.device_bound", to: "on" }], reason: "strict" }, "human")).toThrow(NO_DEVICE_BOUND_KEY.en);
   });
 });

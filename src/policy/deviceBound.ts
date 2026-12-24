@@ -68,16 +68,36 @@ export function deviceBoundRefusal(db: DB, key: EnrolledKey, signedAsSynced: boo
   return signedAsSynced || (enrolledAsSynced(key.registration_json) ?? onceSignedAsSynced(db, key.credential_id)) ? NOT_DEVICE_BOUND : null;
 }
 
+const hasTable = (db: DB, name: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
+
+/**
+ * The approval keys that could approve now were approval.device_bound on (24 Dec 2026): active, past the cooling-off,
+ * enrolled as not synced, never signed as synced, the enrolment seal intact, and somebody's: where the company records
+ * whose key each is (Purser Cloud's engine_passkey_people; a runner has no such record), one with nobody on record is
+ * not counted, as no signed-in person can approve with it. "A trusted key is left" means one of these, wherever it is
+ * asked: before the setting goes on (deviceBoundSwitchRefusal), and before a person drops a key while it is on
+ * (src/engine/host.ts revokeKey).
+ */
+export function keysThatMayApprove(db: DB, now: Date): string[] {
+  const people = hasTable(db, "engine_passkey_people") && !!db.prepare("SELECT 1 FROM engine_passkey_people LIMIT 1").get();
+  const owned = people ? db.prepare("SELECT 1 FROM engine_passkey_people WHERE credential_id = ?") : null;
+  const trust = hasTable(db, "engine_passkey_trust") ? db.prepare("SELECT cooling_until FROM engine_passkey_trust WHERE credential_id = ?") : null;
+  return (db.prepare("SELECT * FROM passkeys WHERE status = 'ACTIVE'").all() as PasskeyRow[]).filter((k) => {
+    const until = (trust?.get(k.credential_id) as { cooling_until: string | null } | undefined)?.cooling_until;
+    return !(until && !(Date.parse(until) <= now.getTime())) && (!owned || !!owned.get(k.credential_id))
+      && enrolledAsSynced(k.registration_json) === false && !onceSignedAsSynced(db, k.credential_id) && !sealRefusal(db, k);
+  }).map((k) => k.credential_id);
+}
+
 /**
  * Why approval.device_bound may not be set to `to` now, or null (24 Dec 2026). Once it is on, a synced key approves
  * nothing and vouches for no new key, so with synced keys only nobody could approve again, nor switch it off: a company
- * with one owner would be left with an account recovery alone. So it goes on only while an active approval key says it
- * stays on its device; a key whose enrolment cannot be read says nothing.
+ * with one owner would be left with an account recovery alone. So it goes on only while a key is there that may still
+ * approve after it; a key whose enrolment cannot be read says nothing.
  */
-export function deviceBoundSwitchRefusal(db: DB, to: string): string | null {
+export function deviceBoundSwitchRefusal(db: DB, to: string, now: Date): string | null {
   if (to !== "on" || deviceBoundOn(db)) return null;
-  const active = db.prepare("SELECT * FROM passkeys WHERE status = 'ACTIVE'").all() as PasskeyRow[];
-  return active.some((k) => enrolledAsSynced(k.registration_json) === false && !onceSignedAsSynced(db, k.credential_id) && !sealRefusal(db, k)) ? null : NO_DEVICE_BOUND_KEY.en;
+  return keysThatMayApprove(db, now).length ? null : NO_DEVICE_BOUND_KEY.en;
 }
 
 /** Why a new key may not be enrolled under the policy, or null. */

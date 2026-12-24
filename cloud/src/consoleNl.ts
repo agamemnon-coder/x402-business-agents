@@ -21,7 +21,7 @@ import { RULES, type RuleId } from "../../src/negotiate/rails.js";
 import RUN from "../../docs/runs/2026-11-20-partner-rails.json" with { type: "json" };
 import VIC from "../../docs/runs/2026-11-14-vic-5.json" with { type: "json" };
 import { STOP_WORDS } from "../../src/lib/stopWords.js";
-import { NO_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../../src/policy/deviceBoundWords.js";
+import { LAST_DEVICE_BOUND_KEY, NO_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../../src/policy/deviceBoundWords.js";
 import { ROSTER } from "./agentRoster.js";
 import { ASK_WHERE } from "./pilot.js";
 import { AGREEMENT_MISSING, TRANSFER_MISSING } from "./pilotAgreement.js";
@@ -290,6 +290,7 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   add("no payment was filed or sent", "er is geen betaling ingediend of verstuurd");
   // Device-bound approval keys (src/policy/deviceBound.ts): the switch refused, and a synced key that vouched for a new one.
   add(NO_DEVICE_BOUND_KEY.en, NO_DEVICE_BOUND_KEY.nl);
+  add(LAST_DEVICE_BOUND_KEY.en, LAST_DEVICE_BOUND_KEY.nl);
   add(`${SYNCED_VOUCHES_NOT}. The new key was not enrolled.`, "De sleutel die voor de nieuwe tekende is een gesynchroniseerde passkey, en dit bedrijf vraagt goedkeuringssleutels die op hun eigen apparaat blijven: teken met zo'n sleutel, of laat een tweede eigenaar de nieuwe bevestigen. De nieuwe sleutel is niet toegevoegd.");
   add("the file is not handed out", "het bestand wordt niet uitgegeven");
   add("no practice invoice was released", "er is geen oefenfactuur gekomen");

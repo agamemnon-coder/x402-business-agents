@@ -69,7 +69,7 @@ export async function executePauseChange(db: DB, proposalId: string, chain: Paus
     // A lift of the alarm pause riding along: the owner's passkey only (src/policy/alarmPause.ts).
     const lift = alarmLiftRefusal(db, proposalId, t.changes) ?? personStopLiftRefusal(db, proposalId, t.changes);
     if (lift) throw new Error(lift);
-    checkChanges(db, t.changes);
+    checkChanges(db, t.changes, now);
   }, now);
   const resumes = terms.changes.filter((c) => c.key.startsWith("pause.") && c.to !== "on").map((c) => agentOf(c.key));
   const pauses = terms.changes.filter((c) => c.key.startsWith("pause.") && c.to === "on").map((c) => agentOf(c.key));

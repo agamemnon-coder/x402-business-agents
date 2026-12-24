@@ -1,10 +1,15 @@
 // The allowlist of approval-key models (approval.aaguids, src/policy/deviceBound.ts) as text: read, checked and compared.
 // Pure (no database, no Node modules), so the rules and the loosening check (src/policy/loosens.ts) share it.
 
-/** The words of a refused switch of approval.device_bound to on: no active approval key stays on its device. */
+/** The words of a refused switch of approval.device_bound to on: no approval key may sign after it. */
 export const NO_DEVICE_BOUND_KEY = {
-  en: "none of your company's active approval keys is device-bound, so nobody could approve anything after this: first add an approval key that stays on its device, such as a security key, then switch this on",
-  nl: "geen van de actieve goedkeuringssleutels van je bedrijf blijft op zijn eigen apparaat, dus hierna zou niemand nog iets kunnen goedkeuren: voeg eerst een goedkeuringssleutel toe die op zijn apparaat blijft, zoals een beveiligingssleutel, en zet dit dan aan",
+  en: "none of your company's approval keys is device-bound and past its cooling-off, so nobody could approve anything after this: first add an approval key that stays on its device, such as a security key, wait until its cooling-off is over, then switch this on",
+  nl: "geen van de goedkeuringssleutels van je bedrijf blijft op zijn eigen apparaat en is voorbij zijn wachttijd, dus hierna zou niemand nog iets kunnen goedkeuren: voeg eerst een goedkeuringssleutel toe die op zijn apparaat blijft, zoals een beveiligingssleutel, wacht tot zijn wachttijd voorbij is, en zet dit dan aan",
+} as const;
+/** The words of a refused removal: the last approval key that may still sign while device-bound keys are required. */
+export const LAST_DEVICE_BOUND_KEY = {
+  en: "this is your last approval key that may still approve: your company asks for keys that stay on their own device, and none of your others does so and is past its cooling-off. Add another such key first, a security key for the company safe, say; nothing changed",
+  nl: "dit is je laatste goedkeuringssleutel die nog mag goedkeuren: je bedrijf vraagt sleutels die op hun eigen apparaat blijven, en geen van je andere doet dat en is voorbij zijn wachttijd. Voeg eerst nog zo'n sleutel toe, bijvoorbeeld een beveiligingssleutel voor in de kluis; er is niets veranderd",
 } as const;
 /** The words of a refused endorsement: a synced key vouches for no new key where device-bound keys are required. */
 export const SYNCED_VOUCHES_NOT = "The key that signed for the new one is a synced passkey, and this company requires device-bound approval keys: sign with a device-bound approval key, or let a second owner confirm the new one";

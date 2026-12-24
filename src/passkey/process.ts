@@ -354,7 +354,7 @@ export async function processPolicyRequest(db: DB, item: InboxItem, now = new Da
   // A resend of the same signed change is answered like any repeated approval; another change may not reuse the id.
   if (existing) return existing.terms_sha256 === body.terms_sha256 ? processAssertion(db, asAssertion, now) : refuse("policy_exists", `${terms.proposal_id} already exists`);
   try {
-    checkChanges(db, terms.changes);
+    checkChanges(db, terms.changes, now);
   } catch (e) {
     return refuse("policy_invalid", (e as Error).message);
   }

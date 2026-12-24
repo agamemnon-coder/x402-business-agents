@@ -57,7 +57,7 @@ function signedInName(name: string): string {
 }
 
 /** Every change must be valid against the current policy, and no key may appear twice. */
-export function checkChanges(db: DB, changes: PolicyChange[]): void {
+export function checkChanges(db: DB, changes: PolicyChange[], now = new Date()): void {
   if (changes.length === 0) throw new Error("no change");
   const keys = new Set<string>();
   for (const c of changes) {
@@ -73,8 +73,8 @@ export function checkChanges(db: DB, changes: PolicyChange[]): void {
     // The browser's payment dialog and a post-quantum leg exclude each other (src/policy/browserConfirmed.ts).
     const both = c.key === BROWSER_CONFIRMED_KEY ? browserConfirmedRefusal(db, c.to) : null;
     if (both) throw new Error(both);
-    // Never on while only synced keys approve: nobody could approve anything after it, nor switch it off.
-    const none = c.key === DEVICE_BOUND_KEY ? deviceBoundSwitchRefusal(db, c.to) : null;
+    // Never on while no key may approve after it: nobody could approve anything after it, nor switch it off.
+    const none = c.key === DEVICE_BOUND_KEY ? deviceBoundSwitchRefusal(db, c.to, now) : null;
     if (none) throw new Error(none);
   }
 }
@@ -89,7 +89,7 @@ export function checkChanges(db: DB, changes: PolicyChange[]): void {
  */
 export function proposePolicyChange(db: DB, req: { changes: { key: string; to: string }[]; reason: string; ttlMs?: number; proposedBy?: string; signedInAs?: string; signedInId?: string; learned?: LearnedTerms }, createdBy: Actor, now = new Date()): ProposalRow {
   const changes = req.changes.map((c) => ({ key: c.key, label: ruleFor(db, c.key)?.label ?? c.key, from: policyValue(db, c.key), to: c.to }));
-  checkChanges(db, changes);
+  checkChanges(db, changes, now);
   if (req.proposedBy !== undefined && !PERSON.test(req.proposedBy)) throw new Error(`not a person's name: ${JSON.stringify(req.proposedBy)} (lower-case letters, digits and dashes)`);
   const sod = sodChanges(db, JSON.stringify({ changes }), now);
   // The signed-in person is the proposer where segregation of duties needs one, and only there is the name read: below
@@ -130,7 +130,7 @@ export function executePolicyChange(db: DB, proposalId: string, now = new Date()
     // The alarm pause (src/policy/alarmPause.ts) is lifted early only on the owner's passkey, never a typed hash.
     const lift = alarmLiftRefusal(db, proposalId, t.changes) ?? personStopLiftRefusal(db, proposalId, t.changes);
     if (lift) throw new Error(lift);
-    checkChanges(db, t.changes);
+    checkChanges(db, t.changes, now);
   }, now);
   applyPolicyChanges(db, proposalId, terms, now);
 }
