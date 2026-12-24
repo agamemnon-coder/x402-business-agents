@@ -667,6 +667,11 @@ describe("/status: the latest live runs", () => {
 });
 
 describe("/status on the site", () => {
+  it("draws its states in the theme's own colours, so they can be read on light and on dark (24 Dec 2026)", () => {
+    const css = /<style>([\s\S]*?)<\/style>/.exec(STATUS_PAGE)![1]!, own = [...css.matchAll(/^(?:main\.sp\.sk \{ --st|\.st-chip|li\.ck-g)[^\n]*/gm)].map((m) => m[0]);
+    expect(own.length).toBeGreaterThan(5);
+    for (const line of own) expect(line).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+  });
   const pages = buildPages() as Pages;
   let judge: Server, judgeUrl: string;
   beforeAll(async () => { ({ server: judge, url: judgeUrl } = await startJudge(0)); });

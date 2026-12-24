@@ -116,12 +116,12 @@ export const STATUS_JS = `(function () {
 /** The page's own few rules: the status lines (label left, value right) and the runs' days; the design system's tokens only. */
 const STATUS_CSS = `${KIT_CSS}
 /* 13 Dec 2026 (the owner: an enterprise status page): up is Purser's blue, down red, not known grey; thin type. */
-main.sp.sk { --st-up: var(--muted); --st-down: #ff5d6c; --st-unknown: #8494b8; }
+main.sp.sk { --st-up: var(--muted); --st-down: var(--bad); --st-unknown: var(--muted); }
 #now { padding: clamp(20px, 3vw, 32px); border-radius: 24px; }
 #now h2 {  letter-spacing: -.02em; align-items: center; }
-#now h2 .ic { width: 46px; height: 46px; border-radius: 50%; position: relative; color: var(--st-unknown); background: rgba(132, 148, 184, .14); }
+#now h2 .ic { width: 46px; height: 46px; border-radius: 50%; position: relative; color: var(--st-unknown); background: var(--raise); }
 #now[data-tone="ok"] h2 .ic, #now[data-tone="quiet"] h2 .ic { color: var(--st-up) !important; background: var(--raise); }
-#now[data-tone="alarm"] h2 .ic { color: var(--st-down) !important; background: rgba(255, 93, 108, .14); }
+#now[data-tone="alarm"] h2 .ic { color: var(--st-down) !important; background: var(--raise); }
 
 .kv dd.good { color: var(--st-up) !important; } .kv dd.bad { color: var(--st-down) !important; }
 .st-comps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
@@ -131,16 +131,17 @@ main.sp.sk { --st-up: var(--muted); --st-down: #ff5d6c; --st-unknown: #8494b8; }
 .st-comps b { font-size: 16px; color: var(--text); }
 .st-comps small { color: var(--muted); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .st-comps small a { color: var(--muted); }
-.st-chip { justify-self: start; display: inline-flex; align-items: center; gap: 7px; font-size: 14px; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1px solid rgba(132, 148, 184, .35); color: #b9c3d9; }
-.st-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--st-unknown); }
-.st-chip.up { border-color: var(--line); color: var(--muted); } .st-chip.up::before { background: var(--st-up); }
-.st-chip.down { border-color: rgba(255, 93, 108, .45); color: #ffc2c8; } .st-chip.down::before { background: var(--st-down); }
+.st-chip { justify-self: start; display: inline-flex; align-items: center; gap: 7px; font-size: 14px; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+/* Not known is an open ring, a known state a full dot: told apart without colour. */
+.st-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--st-unknown); }
+.st-chip.up { border-color: var(--line); color: var(--muted); } .st-chip.up::before { background: var(--st-up); box-shadow: none; }
+.st-chip.down { border-color: var(--bad); color: var(--bad); } .st-chip.down::before { background: var(--st-down); box-shadow: none; }
 .st-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; color: var(--muted); font-size: 14px; }
 ul.ck-groups { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
 li.ck-g { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--sk-line, var(--border)); }
-li.ck-g .ck-dot { width: 10px; height: 10px; border-radius: 50%; background: #8494b8; grid-row: span 3; align-self: start; margin-top: 6px; }
-li.ck-g.up .ck-dot { background: var(--muted); } li.ck-g.down .ck-dot { background: #ff5d6c; }
-li.ck-g b { font-size: 16px; } li.ck-g span { font-size: 14px; color: var(--muted); } li.ck-g.down span { color: #ff8f9a; } li.ck-g small { font-size: 14px; color: var(--muted); }
+li.ck-g .ck-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); grid-row: span 3; align-self: start; margin-top: 6px; }
+li.ck-g.up .ck-dot { background: var(--muted); } li.ck-g.down .ck-dot { background: var(--bad); }
+li.ck-g b { font-size: 16px; } li.ck-g span { font-size: 14px; color: var(--muted); } li.ck-g.down span { color: var(--bad); } li.ck-g small { font-size: 14px; color: var(--muted); }
 /* The latest runs as a timeline: a dot per run on one line. */
 #runs ul.pl { position: relative; list-style: none; padding-left: 20px; }
 #runs ul.pl::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
@@ -170,8 +171,8 @@ table.ck thead th { color: var(--muted); font-weight: 600; border-top: 0; }
   table.ck tr { border-top: 1px solid var(--border); padding: 8px 0; }
   table.ck th, table.ck td { border-top: 0; padding: 3px 0; }
   table.ck th[scope="row"] { font-size: 16px; }
-  table.ck td { position: relative; padding-left: 8.5em; }
-  table.ck td::before { content: attr(data-label); position: absolute; left: 0; top: 3px; width: 8em; color: var(--muted); font-weight: 600; }
+  table.ck td { position: relative; padding-left: 11.5em; }
+  table.ck td::before { content: attr(data-label); position: absolute; left: 0; top: 3px; width: 11em; color: var(--muted); font-weight: 600; }
   table.ck td br { display: none; }
 }`;
 
