@@ -146,6 +146,10 @@ describe("onboarding progress: the one next step, in words, with its page", () =
     expect(linksOf(bad)).not.toContain("javascript:alert(1)");
     // Under 75% of the quota, no notice; from 75%, a warning with the reset day.
     expect((await renderView("onboardingView", { "/v1/pilot/progress": progress, "/v1/usage": { ...usage, used: 10 } }, { sandbox: { pilot: true } })).kids.some((k) => /cs\.quota/.test(textOf(k)))).toBe(false);
+    // E-mails that wait for a place (24 Dec 2026) are said at any count of the quota, and only while there are some.
+    const waits = await renderView("onboardingView", { "/v1/pilot/progress": progress, "/v1/usage": { ...usage, used: 0, mail_refused_at_quota: 0, mail_waiting_new_senders: 4 } }, { sandbox: { pilot: true } });
+    expect(textOf(waits.kids[1]!)).toBe('cs.quota.waiting{"n":"4"}');
+    for (const lang of ["en", "nl"] as const) expect((MESSAGES[lang] as Record<string, string>)["cs.quota.waiting"]).toContain("{n}");
     expect(textOf((await renderView("onboardingView", { "/v1/pilot/progress": progress, "/v1/usage": { ...usage, used: 80, mail_refused_at_quota: 0 } }, { sandbox: { pilot: true } })).kids[1]!)).toMatch(/cs\.quota\.near\{"used":"80","quota":"100","reset":"2027-01-01"\}/);
   });
 
@@ -155,7 +159,9 @@ describe("onboarding progress: the one next step, in words, with its page", () =
     expect(onboarding).toMatch(/ppQuota\(U\)/);
     expect(onboarding).toMatch(/feedbackCard\(m\)/);
     const pilot = PILOT_JS.slice(PILOT_JS.indexOf("async function pilotView"), PILOT_JS.indexOf("// --- Onboarding progress"));
-    expect(pilot).toMatch(/ppQuota\(U\)/);
+    expect(pilot).toMatch(/ppQuota\(U\),ppWaiting\(U\)/);
+    // And beside the inbox address in Settings, where an owner looks for an invoice that did not come.
+    expect(consolePage("n0nce", { origin: "https://app.example", rpId: "app.example", mailDomain: "" })).toMatch(/\{id:'invoice-address'\}\),held,/);
     // 18 Dec 2026: the pilot page's feedback is the pilot desk (the corner button on every pilot page, consoleCompany.ts
     // feedbackFab); the page itself ends with Discover more.
     expect(pilot).toMatch(/ppMore\(\)/);
