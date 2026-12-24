@@ -413,8 +413,12 @@ export function kyaCard(body: PassportBody, status: "active" | "revoked" | "expi
   return signKya(card, company);
 }
 
-/** A KYA card, checked against the owning company's published keys; the card's owner must be that signing key. */
-export function verifyKya(input: unknown, ownerCompanyKeys: readonly { ed25519: string; ml_dsa_65: string }[]): { ok: true; body: KyaBody } | Refusal {
+/**
+ * A KYA card, checked against the owning company's published keys; the card's owner must be that signing key. Given a
+ * clock (24 Dec 2026), a card whose passport has ended since it was signed is refused too: give one whenever the card is
+ * relied on now. Without a clock the signature and the owner are checked, and the card's own status is what it says.
+ */
+export function verifyKya(input: unknown, ownerCompanyKeys: readonly { ed25519: string; ml_dsa_65: string }[], o: { now?: Date } = {}): { ok: true; body: KyaBody } | Refusal {
   if (!ownerCompanyKeys?.length) return no("no_company_trust", "no trusted company key given");
   const p = z.object({ body: KyaBody, key: KEY, signature: SIG }).strict().safeParse(input);
   if (!p.success) return no("malformed", "the KYA card cannot be read");
@@ -422,5 +426,11 @@ export function verifyKya(input: unknown, ownerCompanyKeys: readonly { ed25519: 
   const trusted = ownerCompanyKeys.find((k) => k.ed25519 === p.data.key.ed25519 && k.ml_dsa_65 === p.data.key.ml_dsa_65);
   if (!trusted) return no("company_not_trusted", "the card is signed by a key the owning company did not publish");
   const c = verifyComposite("agentKya", enc.encode(canonicalJson(p.data.body)), p.data.key, p.data.signature, trusted);
-  return c.ok ? { ok: true, body: p.data.body } : no(c.code, c.why);
+  if (!c.ok) return no(c.code, c.why);
+  if (o.now !== undefined) {
+    const now = o.now instanceof Date ? o.now.getTime() : NaN;
+    if (!Number.isFinite(now)) return no("clock", "the verifier's clock is not a time");
+    if (now >= ms(p.data.body.passport.valid_until)) return no("expired", `the card's passport ended at ${p.data.body.passport.valid_until}: ask for a new card`);
+  }
+  return { ok: true, body: p.data.body };
 }

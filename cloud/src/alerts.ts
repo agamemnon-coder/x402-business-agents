@@ -468,14 +468,15 @@ export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; fin
  * payee is the agent's text, so it passes noLinks and the alert channel's data-loss rule (plain); the one link is
  * Purser's own console page for the ask. It approves nothing: only the CFO's passkey there can.
  */
-export async function dispatchAgentAsk(env: DispatchEnv, a: { ask_id: string; agent: string; payee: string; amount: string; currency: string; why: string; test_money: boolean }): Promise<Delivery[]> {
+export async function dispatchAgentAsk(env: DispatchEnv, a: { ask_id: string; agent: string; payee: string; amount: string; currency: string; why: string; test_money: boolean; memo?: string }): Promise<Delivery[]> {
   const db = new TenantDb(env.sql, env.tenantId);
   const link = `${env.origin}/#/passports?ask=${encodeURIComponent(a.ask_id)}`;
   const subject = `${a.test_money ? "[TEST MONEY] " : ""}An agent asks for your Face ID: ${a.currency} ${a.amount} to ${plain(a.payee)}`;
   const text = [
     `${a.test_money ? "[TEST MONEY] " : ""}Purser: an agent's payment is over its passport and waits for your Face ID.`,
-    `${plain(a.agent, 60)} asks to pay ${a.currency} ${a.amount} to ${plain(a.payee)}.`,
+    `${plain(a.agent, 130)} asks to pay ${a.currency} ${a.amount} to ${plain(a.payee)}.`,
     `Why: ${plain(a.why, 200)}`,
+    ...(a.memo ? [`Written by the agent, not checked by Purser: ${plain(a.memo, 200)}`] : []),
     `Review it in Purser Cloud: ${link}`,
     "This message cannot approve anything. Only your passkey (Face ID), in Purser Cloud, can.",
   ].join("\n");
