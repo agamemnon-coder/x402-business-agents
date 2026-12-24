@@ -46,6 +46,8 @@ export interface VatRegime {
   reverse_charge: ReverseCharge;
   /** The invoice's own words say the VAT is reverse-charged. */
   states_reverse_charge: boolean;
+  /** The invoice's own words say it is exempt from VAT, and not because the goods leave the country (statesExempt). */
+  states_exemption?: boolean | undefined;
   /** The invoice charges VAT (its tax is above zero). */
   charges_vat: boolean;
   /** ISO alpha-2, or "" when the supplier's record and its VAT id do not say, or disagree. */
@@ -313,6 +315,18 @@ function statesReverse(text: string): boolean {
   return false;
 }
 
+/** The invoice's own words for an exemption: Dutch, English, German, French. */
+const STATES_EXEMPT = /(?:vrijgesteld|vrijstelling)\s+(?:van\s+)?(?:de\s+)?(?:btw|omzetbelasting)|btw[\s-]*(?:vrij(?:gesteld)?|vrijstelling)\b|kleineondernemersregeling|(?:exempt(?:ed)?|exemption)\s+from\s+(?:vat|value\s+added\s+tax)|vat[\s-]*exempt(?:ion)?\b|(?:umsatz|mehrwert)steuer(?:frei|befreit)|von\s+der\s+umsatzsteuer\s+befreit|kleinunternehmer|exon[ée]r[ée]e?s?\s+de\s+(?:la\s+)?tva/gi;
+/** Free of VAT because the goods or the service cross a border: the buyer owes the VAT at home. */
+const CROSSES_BORDER = /intra[\s-]*commun|innergemeinschaftlich|\bexport|\bausfuhr|\buitvoer/i;
+
+/** Whether the text says the invoice is exempt from VAT: one mention its own words do not deny, on an invoice that names no sale over a border. */
+function statesExempt(text: string): boolean {
+  if (CROSSES_BORDER.test(text)) return false;
+  for (const m of text.matchAll(STATES_EXEMPT)) if (!DENIED_BEFORE.test(text.slice(Math.max(0, m.index - 60), m.index))) return true;
+  return false;
+}
+
 /**
  * The hints code works out from the supplier's VAT id and country, the company's country, the invoice's tax and the
  * invoice's own words (a mention of a reverse charge that the invoice does not deny). An invoice that charges VAT has
@@ -323,7 +337,8 @@ function statesReverse(text: string): boolean {
 export function vatRegime(hints: { supplierVatId: string; supplierCountry: string; companyCountry: string; tax: string; text: string }): VatRegime {
   const x = obj(hints);
   const charges = (cents(x.tax) ?? 0) > 0;
-  const states = statesReverse(str(x.text).slice(0, CODER_TEXT_LIMIT).normalize("NFC"));
+  const text = str(x.text).slice(0, CODER_TEXT_LIMIT).normalize("NFC");
+  const states = statesReverse(text);
   const named = /^[A-Za-z]{2}$/.test(str(x.supplierCountry).trim()) ? str(x.supplierCountry).trim().toUpperCase() : "";
   const fromId = vatIdCountry(str(x.supplierVatId));
   // A record of one country and a VAT id of another: code cannot tell which it is.
@@ -334,7 +349,7 @@ export function vatRegime(hints: { supplierVatId: string; supplierCountry: strin
       : country === home ? (states ? "nl" : "none")
         : EU_COUNTRIES.includes(country) ? (states || fromId ? "eu" : "unknown")
           : "non_eu";
-  return { reverse_charge: reverse, states_reverse_charge: states, charges_vat: charges, supplier_country: country };
+  return { reverse_charge: reverse, states_reverse_charge: states, ...(!states && statesExempt(text) ? { states_exemption: true } : {}), charges_vat: charges, supplier_country: country };
 }
 
 /** The case of one invoice, from its reading and text and the company's books: the lines and the regime hints are worked out here. */
@@ -396,7 +411,7 @@ function normal(input: unknown): CodingCase {
     })),
     regime: {
       reverse_charge: kinds.includes(str(regime.reverse_charge)) ? (regime.reverse_charge as ReverseCharge) : "unknown",
-      states_reverse_charge: regime.states_reverse_charge === true, charges_vat: regime.charges_vat === true, supplier_country: str(regime.supplier_country),
+      states_reverse_charge: regime.states_reverse_charge === true, states_exemption: regime.states_exemption === true, charges_vat: regime.charges_vat === true, supplier_country: str(regime.supplier_country),
     },
     engineDefault: { account: str(def.account), rule: str(def.rule), cost_centre: str(def.cost_centre) },
     today: str(c.today),
@@ -448,6 +463,25 @@ function abroadCountry(c: CodingCase): string {
   const home = c.company.country.trim().toUpperCase();
   return supplier && home && supplier !== home ? cleanText(supplier, 40) : "";
 }
+/**
+ * Why a 0% code does not fit an invoice without VAT, or null when it does: the supplier is one of the company's own
+ * country, or the invoice itself says it is exempt. A supplier of another country, or of one code does not know, charges
+ * no VAT mostly because the company owes it (a reverse charge): "without VAT" would leave that out of every return.
+ */
+function zeroRefused(c: CodingCase): string | null {
+  if (c.regime.states_exemption) return null;
+  const supplier = c.regime.supplier_country.trim().toUpperCase(), abroad = abroadCountry(c);
+  if (abroad) return `the supplier is in ${abroad} and the invoice does not say it is exempt from VAT`;
+  if (!supplier || supplier !== c.company.country.trim().toUpperCase()) return "code does not know the supplier's country and the invoice does not say it is exempt from VAT";
+  return c.regime.reverse_charge === "none" ? null : "the VAT of this invoice is reverse-charged";
+}
+/** The one question that settles the VAT of an invoice without any, for the person who codes it. */
+function zeroQuestion(c: CodingCase): string {
+  const abroad = abroadCountry(c), home = c.company.country.trim().toUpperCase() === "NL" ? "the Netherlands" : cleanText(c.company.country.trim().toUpperCase(), 40) || "your own country";
+  return abroad ? `Do you owe the VAT on this invoice yourself (reverse charge)? The supplier is in ${abroad} and the invoice charges no VAT, so no VAT code is set. A person codes the VAT; code does not guess.`
+    : c.regime.supplier_country ? "Why does this invoice charge no VAT? The supplier is in your own country, and no VAT code is set. A person codes the VAT; code does not guess."
+      : `Is this supplier in ${home}? The invoice charges no VAT and does not say why, so no VAT code is set. A person codes the VAT; code does not guess.`;
+}
 /** The company's own input VAT as a sentence names it: "Dutch input VAT" for a Dutch company. */
 const homeVat = (c: CodingCase) => `${c.company.country.trim().toUpperCase() === "NL" ? "Dutch" : cleanText(c.company.country.trim().toUpperCase(), 40)} input VAT`;
 
@@ -477,7 +511,7 @@ export const CODER_RULES = [
   "vat_code_missing",
   /** A reverse-charge code on an invoice that charges VAT, or of a kind code's checks do not show. */
   "reverse_charge_mismatch",
-  /** A 0% code on an invoice that charges VAT. */
+  /** A 0% code on an invoice that charges VAT, or on one without VAT where code cannot show that none is owed (zeroRefused). */
   "zero_rate_mismatch",
   /** The VAT codes do not reproduce the invoice's VAT to the cent, or a rate code is on a line that itself states another VAT rate. */
   "vat_mismatch",
@@ -538,7 +572,8 @@ function coverage(v: View, lineNos: readonly number[]): string | null {
  * cents, or the first rule that refuses them. Per VAT code the rate is applied to the sum of that code's nets and
  * rounded as the ledger rounds; all codes together must give the invoice's VAT exactly, and a rate code fits a line
  * only when the line itself states no other VAT rate. A reverse-charge code and a 0% code charge nothing on the
- * invoice, so they fit only an invoice without VAT; a reverse-charge code also only when the regime shows that kind.
+ * invoice, so they fit only an invoice without VAT; a reverse-charge code also only when the regime shows that kind, and
+ * a 0% code only where code can show that no VAT is owed (zeroRefused).
  * A rate code is the company's own input VAT, so it fits no invoice of a supplier the regime shows in another country.
  * Lines without any VAT code carry the invoice's VAT in proportion to their nets.
  */
@@ -587,6 +622,8 @@ function applyRules(v: View & { amounts: { ok: true; net: number; tax: number; t
       if (kind === "none" || kind === "unknown" || REVERSE_CODES[kind] !== code.code) return { rule: "reverse_charge_mismatch", why: `VAT code ${code.code} is not the reverse charge code's checks show for this invoice (${kind})` };
     } else if (code.rate === 0) {
       if (amounts.tax > 0) return { rule: "zero_rate_mismatch", why: `VAT code ${code.code} charges nothing and the invoice charges ${money(amounts.tax)} of VAT` };
+      const no = zeroRefused(c);
+      if (no) return { rule: "zero_rate_mismatch", why: `VAT code ${code.code} books this invoice without VAT, and ${no}` };
     } else if (amounts.tax === 0) {
       return { rule: "vat_mismatch", why: `VAT code ${code.code} charges ${code.rate}% and the invoice charges no VAT` };
     }
@@ -633,6 +670,7 @@ function holds(v: View, e: EnforcedCoding): boolean {
     if (sum(of.map((l) => l.vat_cents)) !== want) return false;
     if (!code.reverse && code.rate > 0 && v.lines.some((l, i) => r.lines[i]!.vat_code === name && l.vat_rate !== null && l.vat_rate !== code.rate)) return false;
     if (!code.reverse && code.rate > 0 && abroadCountry(c)) return false;
+    if (!code.reverse && code.rate === 0 && zeroRefused(c)) return false;
   }
   return true;
 }
@@ -643,7 +681,8 @@ function holds(v: View, e: EnforcedCoding): boolean {
  * invoice's net, their VAT to the invoice's VAT, net plus VAT is the total (all to the cent), every account may take
  * purchase lines, every cost centre is one of the company's, and every VAT code on a line is a purchase code that
  * reproduces the VAT of its lines to the cent and stands on no line that itself states another VAT rate, and no rate
- * code stands on the invoice of a supplier in another country than the company.
+ * code stands on the invoice of a supplier in another country than the company, and no 0% code where code cannot show
+ * that no VAT is owed.
  */
 export function codingHolds(c: CodingCase, e: EnforcedCoding): boolean {
   try {
@@ -718,11 +757,10 @@ function fallbackOf(v: View): EnforcedCoding {
   const none = applyRules(sound, every(null));
   // The review says what code checked, and no more: why no single code gives the VAT is for a person to find.
   const onNet = `the invoice's VAT ${money(amounts.tax)} on its net ${money(amounts.net)}`;
-  const found = amounts.tax === 0 ? "No VAT code is set: the invoice charges no VAT and code cannot show which rule applies (reverse charge, a 0% supply or an exemption)."
-    : fits.length > 1 ? `More than one VAT code gives ${onNet} (${fits.map((x) => x.code).join(", ")}).`
+  const found = fits.length > 1 ? `More than one VAT code gives ${onNet} (${fits.map((x) => x.code).join(", ")}).`
       : rate && withRate && "rule" in withRate ? `VAT code ${rate.code} gives ${onNet}, but ${withRate.why}.`
         : `No single VAT code gives ${onNet}: the lines may carry different rates, the rate may be a foreign one, or the amounts may differ by rounding.`;
-  const review = abroad && amounts.tax > 0
+  const review = amounts.tax === 0 ? zeroQuestion(c) : abroad
     ? `The supplier is in ${abroad}: the VAT ${money(amounts.tax)} it charges is not ${homeVat(c)}, so no VAT code is set. A person decides how this VAT is booked; code does not guess.`
     : `${found} A person codes the VAT; code does not guess.`;
   const out: EnforcedCoding = { ...base, status: "needs_review", review, lines: "lines" in none ? none.lines : [], reason: `Code's default: ${where}, with no VAT code. A person codes the VAT.` };
@@ -786,7 +824,7 @@ export function enforceCoding(c: CodingCase, coding: unknown): EnforcedCoding {
     if (reason.refusal) return refuse("reason_refused", reason.refusal.why);
     const out: EnforcedCoding = {
       status: got.uncoded ? "needs_review" : "coded", source: "claude", overridden_by: null, refused_because: null,
-      review: got.uncoded ? (amounts.tax > 0 ? `The Coder set no VAT code: the invoice's VAT ${money(amounts.tax)} on its net ${money(amounts.net)} is for a person to code.` : "The Coder set no VAT code: a person decides which VAT rule applies to this invoice without VAT.") : null,
+      review: got.uncoded ? (amounts.tax > 0 ? `The Coder set no VAT code: the invoice's VAT ${money(amounts.tax)} on its net ${money(amounts.net)} is for a person to code.` : zeroQuestion(v.c)) : null,
       reason: reason.reason, lines: got.lines, net_cents: amounts.net, vat_cents: amounts.tax, total_cents: amounts.total,
     };
     return holds(v, out) ? out : refuse("total_mismatch", "the coded lines do not reconcile with the invoice to the cent");
@@ -944,14 +982,14 @@ function vatCodesAnswer(v: View): string {
   const { c, amounts } = v;
   const kind = c.regime.reverse_charge;
   const implied = impliedRate(amounts.net, amounts.tax);
-  const abroad = abroadCountry(c);
+  const abroad = abroadCountry(c), zero = zeroRefused(c);
   const names = [...new Set(c.vatCodes.filter((x) => x.kind === "purchase").map((x) => x.code))];
   const rows = names.map((name) => {
     const code = vatCodeOf(c, name);
     if (!code || code.kind !== "purchase") return null;
     const says = code.reverse
       ? `Reverse charge: ${amounts.tax > 0 ? "refused, because the invoice charges VAT" : kind !== "none" && kind !== "unknown" && REVERSE_CODES[kind] === code.code ? "allowed, code's checks show this kind" : "refused, code's checks do not show this kind"}.`
-      : code.rate === 0 ? `Charges nothing: ${amounts.tax > 0 ? "refused, because the invoice charges VAT" : "allowed"}.`
+      : code.rate === 0 ? `Charges nothing: ${amounts.tax > 0 ? "refused, because the invoice charges VAT" : zero ? `refused, because ${zero}` : "allowed"}.`
         : amounts.tax === 0 ? "Refused: the invoice charges no VAT."
           : abroad ? `Refused: the supplier is in ${abroad}, and its VAT is not ${homeVat(c)}.`
             : `${code.rate}% on the whole net is ${money(vatAt(amounts.net, code.rate))}: ${vatAt(amounts.net, code.rate) === amounts.tax ? "exactly the invoice's VAT" : "not the invoice's VAT"}.`;

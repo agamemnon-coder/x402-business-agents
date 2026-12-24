@@ -14,6 +14,8 @@ import { MODELS } from "../src/claude/reader.js";
 import { AP_CHART, CHART, COST_CENTRE_NAMES, LEDGER_CHART } from "../src/config/gl.js";
 import { VAT_CODES, vatOn } from "../src/ledger/vat.js";
 import { DE, EN, NL } from "./fakes/apInvoices.js";
+import { NL_BANK_FEES, NL_NO_VAT, NL_VERLEGD, US_SAAS } from "./fakes/coderInvoices.js";
+import { CN } from "./fakes/fxInvoices.js";
 import { importGraph } from "./support/importGraph.js";
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8");
@@ -42,7 +44,7 @@ const REVERSE_EU = `${SINGLE}\nUSt-IdNr.: DE147258369\nSteuerschuldnerschaft des
 
 // The company's books as the case carries them: the repository's own chart, VAT codes and cost centres.
 const chart = Object.entries({ ...CHART, ...AP_CHART, ...LEDGER_CHART }).map(([account, name]) => ({ account, name, purchase: /^[56]\d{3}$/.test(account) }));
-const vatCodes = Object.values(VAT_CODES).filter((v) => !v.foreign).map((v) => ({ code: v.code, label: v.label, kind: v.kind, rate: v.rate, reverse: v.reverse === true, deductible: v.deductible === true }));
+const vatCodes = Object.values(VAT_CODES).filter((v) => !v.foreign && !v.notClaimed).map((v) => ({ code: v.code, label: v.label, kind: v.kind, rate: v.rate, reverse: v.reverse === true, deductible: v.deductible === true }));
 const costCentres = Object.entries(COST_CENTRE_NAMES).map(([code, name]) => ({ code, name }));
 
 function caseOf(text: string, over: { country?: string; history?: HistoryCoding[]; account?: string } = {}): CodingCase {
@@ -311,7 +313,7 @@ describe("fallbackCoding: what code alone decides", () => {
   it("an invoice without VAT: no VAT code, because code cannot show which rule applies", () => {
     const out = fallbackCoding(caseOf(SINGLE));
     expect(out).toMatchObject({ status: "needs_review", lines: [{ account: "6900", vat_code: null, net_cents: 185000, vat_cents: 0 }] });
-    expect(out.review).toBe("No VAT code is set: the invoice charges no VAT and code cannot show which rule applies (reverse charge, a 0% supply or an exemption). A person codes the VAT; code does not guess.");
+    expect(out.review).toBe("Is this supplier in the Netherlands? The invoice charges no VAT and does not say why, so no VAT code is set. A person codes the VAT; code does not guess.");
   });
 
   it("uses the supplier's last coding when it still fits", () => {
@@ -510,8 +512,59 @@ describe("enforceCoding: the rules, one by one", () => {
   it("zero_rate_mismatch: a 0% code only when the invoice charges no VAT", () => {
     const c = caseOf(NL);
     refused(c, all(c, "6900", "P0"), "zero_rate_mismatch", "VAT code P0 charges nothing and the invoice charges 84.00 of VAT");
-    const none = caseOf(SINGLE);
-    expect(enforceCoding(none, coding(all(none, "6200", "P0")))).toMatchObject({ status: "coded", source: "claude", overridden_by: null, lines: [{ vat_code: "P0", vat_cents: 0 }], vat_cents: 0, total_cents: 185000 });
+    const none = caseOf(NL_NO_VAT);
+    expect(enforceCoding(none, coding(all(none, "6900", "P0")))).toMatchObject({ status: "coded", source: "claude", overridden_by: null, lines: [{ vat_code: "P0", vat_cents: 0 }], vat_cents: 0, total_cents: 45000 });
+  });
+
+  // 24 Dec 2026: a bill of a German supplier without a VAT id was booked "Purchase without VAT". The VAT the company owes
+  // on it (a reverse charge) was then in nobody's return, and nobody was asked.
+  describe("zero_rate_mismatch: no 0% code while code cannot show that no VAT is owed", () => {
+    const told = (c: CodingCase) => answerCoderTool(c, { name: "vat_codes", input: {} }).text;
+    const p0 = (c: CodingCase) => enforceCoding(c, coding(all(c, "6900", "P0")));
+
+    it.each([
+      ["a German bill without a VAT id", SINGLE, ""],
+      ["software from the United States", US_SAAS, ""],
+      ["the same, the country on file", US_SAAS, "US"],
+      ["goods from China", CN, ""],
+      ["a Dutch bill that says its VAT is reverse-charged", NL_VERLEGD, "NL"],
+      ["a German supplier whose bill is free of VAT as goods sent to another EU country", `${SINGLE}\nSteuerfreie innergemeinschaftliche Lieferung, umsatzsteuerfrei.`, "DE"],
+      ["one that says 0% and no reason", `${SINGLE}\nVAT 0%`, ""],
+    ])("%s", (_name, text, country) => {
+      const c = caseOf(text, { country });
+      expect(c.invoice.tax === "" || c.invoice.tax === "0.00").toBe(true);
+      const out = p0(c);
+      expect(out).toMatchObject({ status: "needs_review", source: "fallback", overridden_by: "zero_rate_mismatch" });
+      expect(out.lines.every((l) => l.vat_code === null)).toBe(true);
+      // What the agent is told beforehand is the rule itself.
+      expect(told(c)).toMatch(/^P0: .* Charges nothing: refused, /m);
+      // Nor from the last coding of that supplier, which is where it would come back every month.
+      expect(fallbackCoding({ ...c, history: [{ invoice_id: "a", invoice_no: "1", date: "2026-10-01", lines: [{ description: WHOLE_INVOICE, account: "6900", vat_code: "P0", cost_centre: "CC300" }] }] }).lines.every((l) => l.vat_code === null)).toBe(true);
+    });
+
+    it("asks one question a person can answer", () => {
+      const c = caseOf(US_SAAS);
+      expect(p0(c).review).toBe("Is this supplier in the Netherlands? The invoice charges no VAT and does not say why, so no VAT code is set. A person codes the VAT; code does not guess.");
+      expect(enforceCoding(c, coding(all(c, "6100", null))).review).toBe(p0(c).review);
+    });
+
+    it.each([
+      ["a Dutch supplier under the small business scheme, with no VAT id", NL_NO_VAT, ""],
+      ["Dutch bank fees that say they are exempt", NL_BANK_FEES, ""],
+      ["a supplier code knows to be Dutch, though the bill gives no reason", NL_BANK_FEES.replace("Vrijgesteld van btw (financiële dienst).", ""), "NL"],
+      ["a foreign service that says it is exempt", `${SINGLE}\nThis service is exempt from VAT.`, "DE"],
+    ])("the honest use: %s keeps its 0%% code", (_name, text, country) => {
+      const c = caseOf(text, { country });
+      expect(p0(c)).toMatchObject({ status: "coded", source: "claude", overridden_by: null });
+      expect(codingHolds(c, p0(c))).toBe(true);
+      expect(told(c)).toContain("P0: Purchase without VAT. Charges nothing: allowed.");
+    });
+
+    it("\"not exempt from VAT\" is no exemption, and the last guard knows the rule", () => {
+      expect(p0(caseOf(`${SINGLE}\nThis service is not exempt from VAT.`)).overridden_by).toBe("zero_rate_mismatch");
+      const c = caseOf(NL_NO_VAT), ok = p0(c);
+      expect(codingHolds({ ...c, regime: { ...c.regime, states_exemption: false } }, ok)).toBe(false);
+    });
   });
 
   it("reverse_charge_mismatch: only on an invoice without VAT, and only the kind the regime shows", () => {
@@ -749,7 +802,7 @@ describe("answerCoderTool: what each tool shows", () => {
     expect(none).toContain("P21: Purchase, 21% (reclaimable). Refused: the invoice charges no VAT.");
     expect(none).toContain("PRC_EU: Purchase from another EU country (reverse charge). Reverse charge: allowed, code's checks show this kind.");
     expect(none).toContain("PRC_NL: Purchase, VAT reverse-charged to us (Netherlands). Reverse charge: refused, code's checks do not show this kind.");
-    expect(none).toContain("P0: Purchase without VAT. Charges nothing: allowed.");
+    expect(none).toContain("P0: Purchase without VAT. Charges nothing: refused, because the supplier is in DE and the invoice does not say it is exempt from VAT.");
     expect(ask(caseOf(MESSY), "vat_codes").text).toContain("The invoice charges VAT 295.38 on a net of 1554.62 (19.00% of the net).");
   });
 
