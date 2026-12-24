@@ -22,7 +22,7 @@
 import { oncePerDb } from "./oncePerDb.js";
 import { canaryDue, canaryMissed, CANARY_TENANT, guardCanaryMissed, runCanary, type CanaryResult } from "../../src/guard/canary.js";
 import { securityEventEvent, securityLogEvent, auditRowEvents } from "../../src/guard/events.js";
-import { FIRST_WEEK_MS, runDetectors } from "../../src/guard/detectors.js";
+import { FIRST_WEEK_MS, FOLLOW_MS, runDetectors, SIGNALS } from "../../src/guard/detectors.js";
 import { allAnswered, supportFor } from "../../src/guard/plan.js";
 import { CAP_ALERT, guardPass, ofTheLastDay, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "../../src/guard/guard.js";
 import { guardModel, type TriageAsk } from "../../src/guard/triage.js";
@@ -603,6 +603,23 @@ async function peopleSince(sql: Sql, t: string, began: string, role: "owner" | "
 }
 
 /**
+ * What the rule below reads: the events from a day before the stop until now that can make or follow a takeover, and no
+ * others, so that a busy company's rows do not push them out. A payment matters only to the hold on it, and in the first
+ * week (src/guard/detectors.ts FIRST_WEEK_MS). `full`: there were more than GUARD_ROWS_MAX of one sort, so nobody knows.
+ */
+async function eventsBehind(sql: Sql, t: string, row: { at: string; action: string; target: string }, started: string | null): Promise<{ events: GuardEvent[]; full: boolean }> {
+  const since = new Date(Date.parse(row.at) - GUARD_WINDOW_HOURS * 3_600_000).toISOString(), kinds = [...SIGNALS.takeover, ...SIGNALS.silencing, ...SIGNALS.bankChange, ...SIGNALS.newPayee], marks = kinds.map(() => "?").join(", ");
+  const held = row.action === "hold_payment" ? row.target : null, begun = started ? new Date(Date.parse(started) + FIRST_WEEK_MS + FOLLOW_MS).toISOString() : "";
+  const log = await sql.all<Parameters<typeof securityLogEvent>[1]>(`SELECT seq, at, kind, detail_json, route, status FROM security_log WHERE tenant_id = ? AND at >= ? AND kind IN (${marks}) ORDER BY seq DESC LIMIT ?`, [t, since, ...kinds, GUARD_ROWS_MAX + 1]);
+  const said = await sql.all<Parameters<typeof securityEventEvent>[1]>(`SELECT id, at, kind, detail_json FROM security_events WHERE tenant_id = ? AND at >= ? AND LOWER(kind) IN (${marks}) ORDER BY at DESC LIMIT ?`, [t, since, ...kinds, GUARD_ROWS_MAX + 1]);
+  const audited = await sql.all<Parameters<typeof auditRowEvents>[1]>(`SELECT seq, ts, actor, event, subject, payload_json FROM audit_rows WHERE tenant_id = ? AND ts >= ? AND LOWER(event) IN (${marks}) ORDER BY seq DESC LIMIT ?`, [t, since, ...kinds, GUARD_ROWS_MAX + 1]);
+  const paid = await sql.all<Parameters<typeof auditRowEvents>[1]>(`SELECT seq, ts, actor, event, subject, payload_json FROM audit_rows WHERE tenant_id = ? AND ts >= ? AND LOWER(event) IN (${SIGNALS.payment.map(() => "?").join(", ")})
+    AND (ts < ? OR subject = ? OR instr(payload_json, ?) > 0) ORDER BY seq DESC LIMIT ?`, [t, since, ...SIGNALS.payment, begun, held, held, GUARD_ROWS_MAX + 1]);
+  const events = [...log.map((r) => securityLogEvent(t, r)), ...said.map((r) => securityEventEvent(t, r)), ...[...audited, ...paid].flatMap((r) => auditRowEvents(t, r))];
+  return { events: events.filter((e): e is GuardEvent => e?.tenant === t), full: [log, said, audited, paid].some((x) => x.length > GUARD_ROWS_MAX) };
+}
+
+/**
  * The way out when nobody else can look: an owner may LIFT_LONG_WAIT_HOURS after everybody was told, never before. The
  * first owner who asks starts it. Told are every owner, the CFOs and the owners who lost their access since (`gone`), at
  * their own address. When one who lost their access could not be told, or none of the others, it does not start and the
@@ -645,7 +662,7 @@ async function afterLongWait(env: GuardCloudEnv, t: string, id: string, by: stri
  *   - left by themselves, or there never was one: an owner of the company after LIFT_WAIT_HOURS.
  * The company's very first approval key, added in its first week while no other owner can sign in, is no reason: every
  * company starts with one. A stop counts when its own finding is one of those, or when such a finding names its target
- * now; A "no" to a proposed emergency stop follows
+ * now; when there is more to read than can be read, only the long wait is left. A "no" to a proposed emergency stop follows
  * the same rule while such a finding stands: it is not for the person it is about. A CFO lets go nothing else.
  */
 async function mayLift(env: GuardCloudEnv, t: string, id: string, by: string, now: Date): Promise<string | null> {
@@ -657,8 +674,14 @@ async function mayLift(env: GuardCloudEnv, t: string, id: string, by: string, no
     ?? await sql.first<{ at: string; action: string; target: string; finding: string }>("SELECT at, 'require_step_up' AS action, tenant_id AS target, finding FROM guard_proposals WHERE tenant_id = ? AND id = ?", [t, id]);
   if (!row || row.action === "alarm_pause") return toOwner(null);
   const started = (await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [t]))?.created_at ?? null;
-  const events = await tenantEvents(sql, t, now, GUARD_WINDOW_HOURS + Math.max(LIFT_WAIT_HOURS, (now.getTime() - Date.parse(row.at)) / 3_600_000));
+  const { events, full } = await eventsBehind(sql, t, row, started);
   const latest = (os: readonly PersonThen[]) => [row.at, ...os.map((o) => o.takenAt ?? "")].reduce((a, b) => (b > a ? b : a));
+  if (full) {
+    if (!owner) return toOwner(null);
+    // Nobody knows who is in it, so everybody who lost their access since a day before the stop has to be told.
+    const lost = (await peopleSince(sql, t, new Date(Date.parse(row.at) - GUARD_WINDOW_HOURS * 3_600_000).toISOString())).filter((o) => !o.now);
+    return afterLongWait(env, t, id, by, latest(lost), lost.map((o) => o.id), lang, now, (until) => liftWords(lang, "unknown", until));
+  }
   // The event that changed who controls the account is the last part of the finding's id.
   const controlOf = (finding: string) => finding.split(":").slice(2).join(":");
   const firstKeys = new Set<string>();
