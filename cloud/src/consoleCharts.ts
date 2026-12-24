@@ -157,7 +157,7 @@ function dueChart(items){
 // Books (21 Nov): the money at a glance above the balance sheet. One empty card when nothing has moved yet.
 function booksCharts(D,items){
   const full=view().clientWidth||960,wide=innerWidth>=980;
-  if(!D||!D.cash||!D.cash.length)return el('section','card dcard chempty-card',[el('div','dh',[el('h2','',t('cs.ch.books_h')),el('p','',t('cs.ch.books_none'))])]);
+  if(!D||!D.cash||!D.cash.length)return el('p','sub chnone',t('cs.ch.books_none'));
   const half=Math.round(wide?full*0.5-48:full-40);
   return el('div','dash bcharts',[
     el('div','dgrid g2',[dcard('cash',t('cs.ch.position_title'),t('cs.dash.cash_sub',{cur:cur(D.currency),date:dday(D.since)}),cashWithTable(D,half)),

@@ -27,11 +27,11 @@ const recList=(h,items,empty)=>el('section','rec-sec',[el('h2','rec-h',h),items.
 const recDay=(iso)=>iso?day(iso):'';
 REC_PAGES.access=async function(body){
   const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
-  if(!owner){body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state',t('cs.rec.acc.owners_only'))]));return}
+  if(!owner){body.replaceChildren(still('people',t('cs.rec.acc.owners_only')));return}
   // Who has access is shown after a fresh passkey check, as the CSV is.
   if(!(S.up&&S.up.exp>Date.now())){const go=btn(t('cs.rec.acc.show'),'primary','scan-face');go.id='rec-show';const o=el('div','');o.setAttribute('role','status');
     go.onclick=async()=>{go.disabled=true;try{await stepUp();await REC_PAGES.access(body)}catch(e){if(!(e instanceof Expired))o.replaceChildren(note(e.message,'bad'))}finally{go.disabled=false}};
-    body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state',t('cs.rec.acc.why_check')),el('div','row2',[go]),o]));return}
+    body.replaceChildren(still('people',t('cs.rec.acc.why_check'),null,[go]),o);return}
   const r=await api('/v1/access-review');
   const last=r.last_sign_off;const due=Date.parse(r.due_at)<=Date.now();
   const state=el('p','rec-state'+(due?' due':''),last?t(due?'cs.rec.acc.last_due':'cs.rec.acc.last',{at:recDay(last.at),by:(r.people.find((p)=>p.id===last.by)||{}).person||last.by,due:recDay(r.due_at)}):t('cs.rec.acc.never',{due:recDay(r.due_at)}));

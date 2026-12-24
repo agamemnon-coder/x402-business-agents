@@ -19,7 +19,7 @@ const mlWhen=(w)=>w?t('cs.cash.in_week',{n:w}):t('cs.cash.now');
 // What the page is read from: the demo company or test money, and the day the runner read it.
 function mlTags(d,asOf,gen){return el('div','ml-tags',[el('span','pill tmoney',t(d.demo?'cs.ml.demo':'cs.ml.test')),el('span','pill',t('cs.ml.as_of',{day:day(asOf)})),gen?el('span','ml-gen',t('cs.ml.read',{at:stamp(gen)})):null])}
 // Nothing pushed yet: what the page will show, and the one command that sends it.
-function mlNone(){return el('div','card panel ml-none',[el('h2','',t('cs.ml.none_h')),el('p','lede',t('cs.ml.none')),el('code','cmd','npm run cloud -- push')])}
+function mlNone(kind,say){const s=still(kind,t(say),t('cs.ml.none_s'),[]);s.classList.add('ml-none');s.append(el('details','ctable',[el('summary','',t('cs.ml.none_how')),el('p','',t('cs.ml.none')),el('code','cmd','npm run cloud -- push')]));return s}
 const mlSum=(rows,f)=>{const m={};for(const r of rows)m[r.currency]=(m[r.currency]||0)+f(r);return m};
 
 // The forecast for one currency: the balance now and at the end of each week as columns (sky; amber below the CFO's
@@ -27,24 +27,31 @@ const mlSum=(rows,f)=>{const m={};for(const r of rows)m[r.currency]=(m[r.currenc
 function fcChart(T,c,W){
   const F=T.forecast,s=F.currencies.find((x)=>x.currency===c);if(!s)return chartEmpty(t('cs.ch.none'));
   const pts=[{w:0,from:T.as_of,to:T.as_of,v:s.opening_cents,i:0,o:0,low:s.opening_cents<s.floor_cents}].concat(F.weeks.map((w)=>{const r=w.rows.find((x)=>x.currency===c);return r?{w:w.week,from:w.from,to:w.to,v:r.closing_cents,i:r.in_cents,o:r.out_cents,low:r.below_floor}:null}).filter(Boolean));
-  const H=Math.max(176,Math.min(236,Math.round(W*0.38))),l=46,r=10,tp=14,b=26;
-  const vals=pts.map((p)=>p.v).concat([s.floor_cents,0]);const min=Math.min(...vals),max=Math.max(1,...vals);
-  const Y=(v)=>tp+(max-v)/((max-min)||1)*(H-tp-b);const step=(W-l-r)/pts.length,bw=Math.max(5,Math.min(26,step*0.56));
+  const H=Math.max(200,Math.min(300,Math.round(W*0.32))),l=48,r=4,tp=26,b=28;
+  const vals=pts.map((p)=>p.v).concat([s.floor_cents,0]);const min=Math.min(...vals),max=Math.max(1,...vals)*1.12;
+  const Y=(v)=>tp+(max-v)/((max-min)||1)*(H-tp-b);const step=(W-l-r)/pts.length;
   const g=sv('svg',{viewBox:'0 0 '+W+' '+H,width:W,height:H,class:'chart mlfc'});
-  for(const v of [min<-max*0.05?min:null,0,max].filter((v)=>v!==null)){const y=Y(v);g.append(sv('line',{x1:l,x2:W-r,y1:y,y2:y,class:v===0?'zero':'grid'}),sv('text',{x:l-8,y:y+4,class:'ax','text-anchor':'end'},[document.createTextNode(v===0?'0':kfmt(v))]))}
-  const every=Math.max(1,Math.ceil(pts.length/Math.max(1,Math.floor((W-l-r)/34))));
-  pts.forEach((p,k)=>{const x=l+step*k+step/2,y0=Y(0),y1=Y(p.v);
-    const col=sv('g',{class:'col'},[sv('rect',{x:l+step*k,y:tp,width:step,height:H-tp-b,class:'hit'}),sv('rect',{x:x-bw/2,y:Math.min(y0,y1),width:bw,height:Math.max(1.5,Math.abs(y1-y0)),rx:2.5,class:'b '+(p.low?'low':k?'fc':'now')})]);
-    if(k%every===0)col.append(sv('text',{x,y:H-8,class:'ax','text-anchor':'middle'},[document.createTextNode(k?t('cs.cash.w_short',{n:p.w}):t('cs.cash.now_short'))]));
+  const X=(k)=>l+step*k,floor=s.floor_cents>0?s.floor_cents:null;
+  // 24 Dec 2026: a balance stands still until money moves, so it is one stepped line from nought up; what is missing under
+  // the CFO's floor is filled in, and only that. The values are the record's own, on one axis.
+  g.append(sv('line',{x1:l,x2:W-r,y1:Y(0),y2:Y(0),class:'zero'}),sv('text',{x:l-10,y:Y(0)+5,class:'ax','text-anchor':'end'},[document.createTextNode('0')]));
+  if(floor!==null){const y=Y(floor);g.append(sv('line',{x1:l,x2:W-r,y1:y,y2:y,class:'floor'}),sv('text',{x:l-10,y:y+5,class:'ax','text-anchor':'end'},[document.createTextNode(kfmt(floor))]),sv('text',{x:W-r,y:y+18,class:'fl','text-anchor':'end'},[document.createTextNode(t('cs.cash.floor_l'))]))}
+  const every=Math.max(1,Math.ceil(pts.length/Math.max(1,Math.floor((W-l-r)/52))));
+  pts.forEach((p,k)=>{const col=sv('g',{class:'col'},[sv('rect',{x:X(k),y:tp,width:step,height:H-tp-b,class:'hit'})]);
+    if(p.low&&floor!==null)col.append(sv('rect',{x:X(k),y:Y(floor),width:step,height:Math.max(1,Y(p.v)-Y(floor)),class:'b low'}));
+    col.append(sv('circle',{cx:X(k)+step/2,cy:Y(p.v),r:5,class:'dot'}));
+    if(k%every===0)col.append(sv('text',{x:X(k)+step/2,y:H-6,class:'ax','text-anchor':'middle'},[document.createTextNode(k?t('cs.cash.w_short',{n:p.w}):t('cs.cash.now_short'))]));
     g.append(col)});
-  if(s.floor_cents>0){const y=Y(s.floor_cents);g.append(sv('line',{x1:l,x2:W-r,y1:y,y2:y,class:'floor'}),sv('text',{x:W-r-2,y:y-5,class:'fl','text-anchor':'end'},[document.createTextNode(t('cs.cash.floor_short',{amt:kfmt(s.floor_cents)}))]))}
+  g.append(sv('path',{class:'fcl',d:pts.map((p,k)=>(k?'V'+Y(p.v).toFixed(1):'M'+X(k)+' '+Y(p.v).toFixed(1))+'H'+X(k+1).toFixed(1)).join('')}));
+  // Said on the line itself: the balance now and at the end, where they differ.
+  const end=pts[pts.length-1],put=(k,v,anchor)=>g.append(sv('text',{x:anchor==='end'?W-r:X(k),y:Y(v)+(pts[k].low?20:-10),class:'val','text-anchor':anchor},[document.createTextNode(mc(c,v))]));
+  put(0,pts[0].v,'start');if(end.v!==pts[0].v)put(pts.length-1,end.v,'end');
   const pick=(cx)=>Math.max(0,Math.min(pts.length-1,Math.floor((svgX(g,W,cx)-l)/step)));
   chartPoint({root:g,n:pts.length,start:0,at:(cx)=>pick(cx),anchor:(i)=>svgAt(g,W,H,l+step*i+step/2,Y(Math.max(0,pts[i].v))),mark:(i)=>colMark(g,i),
     tip:(i)=>{const p=pts[i];return {h:i?t('cs.cash.week_h',{n:p.w,from:dday(p.from),to:dday(p.to)}):t('cs.cash.now_h',{day:dday(T.as_of)}),rows:[i?{k:'fin',l:t('cs.cash.in'),v:mc(c,p.i)}:null,i?{k:'fout',l:t('cs.cash.out'),v:mc(c,p.o)}:null,{k:p.low?'low':'fc',l:i?t('cs.cash.closing'):t('cs.cash.balance'),v:mc(c,p.v)},{l:t('cs.cash.floor_l'),v:mc(c,s.floor_cents)}].filter(Boolean)}}});
   const lows=pts.filter((p)=>p.low).length;
   chartA11y(g,t('cs.cash.fc_title_cur',{cur:c}),t('cs.cash.fc_desc',{cur:c,now:mc(c,s.opening_cents),end:mc(c,s.closing_cents),low:mc(c,s.min_closing_cents),when:mlWhen(s.min_week),floor:mc(c,s.floor_cents),n:lows}));
-  const lg=el('ul','klegend ml-lg',[el('li','',[el('i','fc'),t('cs.cash.lg_close')]),lows?el('li','',[el('i','low'),t('cs.cash.lg_low')]):null,s.floor_cents>0?el('li','',[el('i','floor'),t('cs.cash.lg_floor',{amt:mc(c,s.floor_cents)})]):null]);
-  return el('div','',[el('div','cv ml-chart',[g]),lg,chartTable([t('cs.ch.week'),t('cs.cash.in'),t('cs.cash.out'),t('cs.cash.closing')],pts.map((p,k)=>[k?t('cs.cash.week_h',{n:p.w,from:dday(p.from),to:dday(p.to)}):t('cs.cash.now_h',{day:dday(T.as_of)}),k?mc(c,p.i):'',k?mc(c,p.o):'',mc(c,p.v)+(p.low?' · '+t('cs.cash.lg_low'):'')]))])}
+  return el('div','',[el('div','cv ml-chart',[g]),chartTable([t('cs.ch.week'),t('cs.cash.in'),t('cs.cash.out'),t('cs.cash.closing')],pts.map((p,k)=>[k?t('cs.cash.week_h',{n:p.w,from:dday(p.from),to:dday(p.to)}):t('cs.cash.now_h',{day:dday(T.as_of)}),k?mc(c,p.i):'',k?mc(c,p.o):'',mc(c,p.v)+(p.low?' · '+t('cs.cash.lg_low'):'')]))])}
 
 // The FX advisor: the CFO's threshold, each conversion it filed (waiting for the passkey: said, never a button), and
 // what it made of each currency's exposure.
@@ -55,33 +62,29 @@ function fxProp(p,thr){const wait=FX_WAIT.includes(p.status),tone=wait?'appr':p.
     el('p','mp-what',t('cs.fx.buy',{buy:mc(p.buy_currency,p.buy_cents),sell:mc(p.sell_currency,p.sell_max_cents)})),
     dl([[t('cs.fx.indicative'),mc(p.sell_currency,p.indicative_sell_cents)+' · '+t('cs.fx.rate',{rate:p.rate})],[t('cs.fx.for'),p.week?t('cs.fx.for_w',{cur:p.buy_currency,n:p.week}):''],[wait?t('cs.fx.expires'):t('cs.fx.filed'),wait?stamp(p.expires_at):stamp(p.created_at)]]),
     wait?el('p','mp-pass',[ic('scan-face'),el('span','',thr!==null?t('cs.fx.passkey',{amt:mc('EUR',thr)}):t('cs.fx.passkey_any'))]):null])}
-const FX_TONE={none:'ok',proposal:'appr',below_threshold:'warn',no_threshold:'warn',no_rate:'warn',no_source:'warn',not_priced:'warn'};
 function fxCard(T){
   const fx=T.fx,thr=fx.threshold_eur_cents,open=fx.proposals.filter((p)=>FX_OPEN.includes(p.status)),past=fx.proposals.filter((p)=>!FX_OPEN.includes(p.status)).slice(0,3);
-  const exp=fx.exposures.map((e)=>{const about=e.eur_cents!==null&&e.currency!=='EUR'?' '+t('cs.fx.about',{eur:mc('EUR',e.eur_cents)}):'';
-    const words=e.decision==='none'?t('cs.fx.d.none',{low:mc(e.currency,e.min_closing_cents),when:mlWhen(e.min_week)}):t('cs.fx.d.'+e.decision,{short:mc(e.currency,e.shortfall_cents),when:mlWhen(e.min_week),about,thr:thr!==null?mc('EUR',thr):''});
-    return el('li','x-'+FX_TONE[e.decision],[el('b','cc',e.currency),el('span','',[el('span','pill '+FX_TONE[e.decision],t('cs.fx.p.'+e.decision)),el('span','xw',words)])])});
-  return dcard('ml-fx',t('cs.fx.title'),t('cs.fx.sub'),el('div','',[
-    el('p','ml-thr',[ic('shield-check'),el('span','',thr===null?t('cs.fx.no_thr'):t('cs.fx.thr',{amt:mc('EUR',thr)}))]),
-    ...open.map((p)=>fxProp(p,thr)),open.length?null:el('p','fine',t('cs.fx.none_open')),
-    el('h3','ml-h3',t('cs.fx.exposure')),el('ul','ml-exp',exp),
-    past.length?el('details','ctable',[el('summary','',t('cs.fx.past',{n:past.length})),...past.map((p)=>fxProp(p,thr))]):null]))}
+  return el('section','ml-fx',[...open.map((p)=>fxProp(p,thr)),
+    past.length?el('details','ctable',[el('summary','',t('cs.fx.past',{n:past.length})),...past.map((p)=>fxProp(p,thr))]):null])}
+// What the FX advisor made of one currency, and the CFO's threshold it went by: said under that currency's own line.
+function fxSays(T,c){const e=T.fx.exposures.find((x)=>x.currency===c),thr=T.fx.threshold_eur_cents;if(!e)return null;const about=e.eur_cents!==null&&e.currency!=='EUR'?' '+t('cs.fx.about',{eur:mc('EUR',e.eur_cents)}):'';
+  return el('p','ml-says',[e.decision==='none'?t('cs.fx.d.none',{low:mc(e.currency,e.min_closing_cents),when:mlWhen(e.min_week)}):t('cs.fx.d.'+e.decision,{short:mc(e.currency,e.shortfall_cents),when:mlWhen(e.min_week),about,thr:thr!==null?mc('EUR',thr):''})])}
 
 async function cashView(){const onPage=running();
   title(t('cs.nav.cash'));
   const d=await api('/v1/treasury'),T=d.treasury;
-  if(!T){if(!onPage())return;view().replaceChildren(head(t('cs.cash.title'),t('cs.cash.lede_none')),mlNone());return}
+  if(!T){if(!onPage())return;view().replaceChildren(head(t('cs.cash.title'),null),mlNone('coin','cs.cash.none_h'));return}
   const F=T.forecast,waiting=T.fx.proposals.filter((p)=>FX_WAIT.includes(p.status));
-  const tiles=el('div','tiles ml-tiles',T.cash.map((c)=>{const s=F.currencies.find((x)=>x.currency===c.currency)||{below_floor_weeks:[],min_closing_cents:c.cents,min_week:0};const low=s.below_floor_weeks.length>0||c.cents<c.floor_cents;
-    return tile(t('cs.cash.k_cur',{cur:c.currency}),'coins',mc(c.currency,c.cents),el('span','',[c.floor_cents?t('cs.cash.k_floor',{amt:mc(c.currency,c.floor_cents)})+' · ':'',t(low?'cs.cash.k_low':'cs.cash.k_ok',{amt:mc(c.currency,s.min_closing_cents),when:mlWhen(s.min_week)})]),low?'k-wait':'k-sky')}));
-  tiles.append(tile(t('cs.cash.k_wait'),'scan-face',String(waiting.length),waiting.length?t('cs.cash.k_wait_sub',{ids:waiting.map((p)=>p.proposal_id).join(', ')}):t('cs.cash.k_wait_none'),waiting.length?'k-vio':'k-ok'));
   let pickC=(waiting[0]||{}).buy_currency||(F.currencies.find((c)=>c.below_floor_weeks.length)||F.currencies[0]||{}).currency;
-  const box=el('div','ml-fcbox'),seg=el('div','ml-seg');seg.setAttribute('role','group');seg.setAttribute('aria-label',t('cs.cash.pick'));
-  const draw=()=>{for(const b of seg.children)b.setAttribute('aria-pressed',String(b.dataset.c===pickC));box.replaceChildren(fcChart(T,pickC,Math.max(300,Math.min(820,box.clientWidth||600))))};
-  for(const c of F.currencies){const b=el('button','',c.currency);b.type='button';b.dataset.c=c.currency;b.onclick=()=>{pickC=c.currency;draw()};seg.append(b)}
+  // The balances are the page's figures and its choice at once: a currency opens its own 13 weeks.
+  const box=el('div','ml-fcbox'),seg=el('div','ml-seg ml-cur');seg.setAttribute('role','group');seg.setAttribute('aria-label',t('cs.cash.pick'));
+  const draw=()=>{for(const b of seg.children)b.setAttribute('aria-pressed',String(b.dataset.c===pickC));box.replaceChildren(...[fcChart(T,pickC,Math.max(300,Math.min(1040,box.clientWidth||600))),fxSays(T,pickC)].filter(Boolean))};
+  for(const c of T.cash){const x=F.currencies.find((y)=>y.currency===c.currency)||{below_floor_weeks:[],min_closing_cents:c.cents,min_week:0};const low=x.below_floor_weeks.length>0||c.cents<c.floor_cents;
+    const b=el('button','',[el('span','l',c.currency),el('b','num',mc(c.currency,c.cents)),el('span','x'+(low?' low':''),low?t('cs.cash.under',{amt:mc(c.currency,Math.max(0,c.floor_cents-x.min_closing_cents)),when:mlWhen(x.min_week)}):c.floor_cents?t('cs.cash.k_floor',{amt:mc(c.currency,c.floor_cents)}):'')]);
+    b.type='button';b.dataset.c=c.currency;b.onclick=()=>{pickC=c.currency;draw()};seg.append(b)}
   const left=F.excluded.length?el('details','ctable ml-left',[el('summary','',t('cs.cash.left',{n:F.excluded.length})),el('ul','plain',F.excluded.map((x)=>el('li','',[el('code','idc',x.ref),mc(x.currency,x.cents),el('span','sub',x.why)])))]):null;
-  if(!onPage())return;view().replaceChildren(head(t('cs.cash.title'),t('cs.cash.lede')),mlTags(d,T.as_of,T.generated_at),tiles,
-    el('div','ml-grid fx',[dcard('ml-fc',t('cs.cash.fc_title'),t('cs.cash.fc_sub'),el('div','',[seg,box,left])),fxCard(T)]),
+  if(!onPage())return;view().replaceChildren(head(t('cs.cash.title'),t('cs.cash.lede')),mlTags(d,T.as_of,T.generated_at),fxCard(T),seg,
+    el('section','ml-fc',[el('h2','',t('cs.cash.fc_title')),box,left]),
     el('p','fine ml-foot',[ic('info'),el('span','',t('cs.cash.foot'))]));
   draw();riseIn();
 }
@@ -106,7 +109,7 @@ const mlTh=(cells)=>el('div','ml-r th',cells.map((c,k)=>el('span',typeof c==='ob
 async function receivablesView(){const onPage=running();
   title(t('cs.nav.ar'));
   const d=await api('/v1/receivables'),R=d.receivables;
-  if(!R){if(!onPage())return;view().replaceChildren(head(t('cs.ar.title'),t('cs.ar.lede_none')),mlNone());return}
+  if(!R){if(!onPage())return;view().replaceChildren(head(t('cs.ar.title'),null),mlNone('incoming','cs.ar.none_h'));return}
   const open=R.invoices.filter((i)=>i.status==='OPEN'||i.status==='PARTIAL').sort((a,b)=>b.days_overdue-a.days_overdue||a.due_date.localeCompare(b.due_date)||a.invoice_no.localeCompare(b.invoice_no));
   const late=open.filter((i)=>i.days_overdue>0),matched=R.payments.filter((p)=>p.outcome!=='REVIEW');
   const openBy=mlSum(open,(i)=>i.amount_cents-i.paid_cents),lateBy=mlSum(late,(i)=>i.amount_cents-i.paid_cents),inBy=mlSum(matched,(p)=>p.applied_cents),revBy=mlSum(R.payments,(p)=>p.suspense_cents||0);
@@ -159,17 +162,12 @@ export const MONEY_CSS = `
 .ml-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ml-fcbox { min-width: 0; }
 .ml-chart svg { display: block; width: 100%; height: auto; }
-svg.chart.mlfc .b.fc { fill: var(--sky); } svg.chart.mlfc .b.now { fill: color-mix(in srgb, var(--sky) 50%, var(--surface)); stroke: var(--sky); stroke-width: 1; } svg.chart.mlfc .b.low { fill: var(--warn); }
-svg.chart.mlfc line.floor { stroke: var(--warn); stroke-width: 1.5; stroke-dasharray: 5 4; }
-svg.chart.mlfc text.fl { fill: color-mix(in srgb, var(--warn) 82%, var(--text)); font-size: 11px; font-weight: 650; }
-.klegend.ml-lg { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 8px 0 0; padding: 0; font-size: 12.5px; color: var(--muted); }
-.klegend.ml-lg li { display: inline-flex; align-items: center; gap: 6px; }
-.klegend.ml-lg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
-.klegend i.fc { background: var(--sky); } .klegend i.low { background: var(--warn); } .klegend i.floor { width: 14px; height: 0; border-radius: 0; border-top: 2px dashed var(--warn); }
-.chtip .sw.fc { background: var(--sky); } .chtip .sw.low { background: var(--warn); }
+svg.chart.mlfc .fcl { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linejoin: round; pointer-events: none; } svg.chart.mlfc .b.low { fill: var(--accent); fill-opacity: .26; }
+svg.chart.mlfc .dot { fill: var(--surface); stroke: var(--text); stroke-width: 2.5; opacity: 0; } svg.chart.mlfc .col.hot .dot { opacity: 1; } svg.chart.mlfc .col.dim { opacity: 1; }
+svg.chart.mlfc line.floor { stroke: var(--text); stroke-width: 1.25; stroke-dasharray: 2 4; } svg.chart.mlfc text.fl { fill: var(--muted); font-size: 14px; } svg.chart.mlfc text.ax { font-size: 14px; } svg.chart.mlfc text.val { fill: var(--text); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.chtip .sw.fc { background: var(--text); } .chtip .sw.low { background: var(--accent); }
 .ml-left { margin-top: 12px; } .ml-left ul.plain li { gap: 6px 10px; font-size: 13px; } .ml-left .sub { flex-basis: 100%; color: var(--muted); font-size: 12px; }
-.ml-thr { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 4px; padding: 9px 11px; border-radius: 10px; font-size: 13.5px; background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 82%, var(--text)); }
-.ml-thr .ic, .mp-pass .ic, .ml-rule .ic, .ml-foot .ic { flex: none; margin-top: 1px; display: inline-flex; }
+.mp-pass .ic, .ml-rule .ic, .ml-foot .ic { flex: none; margin-top: 1px; display: inline-flex; }
 .ml-prop { display: grid; gap: 8px; margin: 10px 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); }
 .ml-prop.wait { border-color: color-mix(in srgb, var(--accent) 34%, var(--border)); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 11%, var(--surface)), var(--surface) 72%); box-shadow: inset 3px 0 var(--accent); }
 .mp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -180,11 +178,6 @@ svg.chart.mlfc text.fl { fill: color-mix(in srgb, var(--warn) 82%, var(--text));
 .pill.sky { background: color-mix(in srgb, var(--sky) 15%, transparent); color: color-mix(in srgb, var(--sky) 80%, var(--text)); --pi: var(--i-up); }
 .pill.appr, .pill.sky { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent); }
 .pill.appr::before, .pill.sky::before { content: ""; display: inline-block; width: 12px; height: 12px; margin: 0 5px 0 -2px; vertical-align: -2px; background: currentColor; -webkit-mask: var(--pi) center/contain no-repeat; mask: var(--pi) center/contain no-repeat; }
-.ml-h3 { margin: 16px 0 8px; font-size: 13px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
-.ml-exp { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.ml-exp li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border-radius: 10px; background: var(--sunken); font-size: 13.5px; box-shadow: inset 3px 0 var(--xc, var(--border)); }
-.ml-exp li.x-ok { --xc: var(--ok); } .ml-exp li.x-appr { --xc: var(--accent); } .ml-exp li.x-warn { --xc: var(--warn); } .ml-exp li.x-bad { --xc: var(--bad); }
-.ml-exp li > span { display: grid; gap: 5px; justify-items: start; min-width: 0; } .ml-exp .xw { overflow-wrap: anywhere; line-height: 1.4; }
 b.cc { font: 700 12.5px/1.9 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em; }
 .ml-aged { display: grid; gap: 14px; } .ml-ag { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: start; } .ml-ag .segwrap { min-width: 0; }
 .ml-aged .seg span.s0 { background: var(--sky); } .ml-aged .seg span.s1 { background: color-mix(in srgb, var(--warn) 55%, var(--surface)); } .ml-aged .seg span.s2 { background: var(--warn); } .ml-aged .seg span.s3 { background: color-mix(in srgb, var(--bad) 70%, var(--warn)); } .ml-aged .seg span.s4 { background: var(--bad); }

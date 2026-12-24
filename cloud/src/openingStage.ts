@@ -28,13 +28,13 @@ function pwStage(canvas){
    +'c+=(h1(gl_FragCoord.xy)-.5)/255.;gl_FragColor=vec4(c,1.);}';
   const FC=HEAD+LIT+'uniform sampler2D t;uniform vec2 size;uniform float sweep;uniform float solid;uniform vec2 px;'
    +'float lu(vec2 p){return dot(texture2D(t,p).rgb,vec3(.33,.45,.22));}'
-   +'vec3 env(vec3 r){float a=r.x*.9+r.y*.55+sweep;float s1=smoothstep(.10,.0,abs(a-.05)-.10);float s2=smoothstep(.05,.0,abs(a+.62)-.03);float top=smoothstep(.2,1.,r.z);return vec3(1.,.965,.90)*(s1*1.5+s2*.8)+vec3(.55,.62,.72)*top*.32;}'
+   +'vec3 env(vec3 r){float a=r.x*.9+r.y*.55+sweep;float s1=smoothstep(.10,.0,abs(a-.05)-.10);float s2=smoothstep(.05,.0,abs(a+.62)-.03);float top=smoothstep(.2,1.,r.z);return vec3(.90,.98,1.)*(s1*1.5+s2*.8)+vec3(.55,.62,.72)*top*.32;}'
    +'void main(){vec2 q=(uv-.5)*size;float R=.052*size.x;vec2 b=abs(q)-size*.5+R;float d=length(max(b,0.))+min(max(b.x,b.y),0.)-R;float aa=max(fwidth(d),.0004);float al=1.-smoothstep(-aa,aa*.2,d);if(al<.01)discard;'
-   +'vec3 n=normalize(N);vec3 v=normalize(eye-P);if(solid>.5){float e=pow(max(0.,1.-abs(dot(n,v))),2.);gl_FragColor=vec4(vec3(.10,.105,.115)+vec3(.35,.33,.30)*e,1.)*al;return;}'
+   +'vec3 n=normalize(N);vec3 v=normalize(eye-P);if(solid>.5){float e=pow(max(0.,1.-abs(dot(n,v))),2.);gl_FragColor=vec4(vec3(.10,.105,.115)+vec3(.29,.34,.38)*e,1.)*al;return;}'
    +'vec3 T=normalize(dFdx(P)*dFdy(uv.y)-dFdy(P)*dFdx(uv.y)),B=normalize(cross(n,T));if(dot(n,v)<0.){n=-n;gl_FragColor=vec4(vec3(.045,.047,.052)+env(reflect(-v,n))*.05,1.)*al;return;}'
    +'vec3 c=texture2D(t,uv).rgb;float m=smoothstep(.20,.62,lu(uv));vec2 g=vec2(lu(uv+vec2(px.x,0.))-lu(uv-vec2(px.x,0.)),lu(uv+vec2(0.,px.y))-lu(uv-vec2(0.,px.y)));vec3 nn=normalize(n-(T*g.x-B*g.y)*.55);'
    +'vec3 r=reflect(-v,nn),r0=reflect(-v,n);vec3 e=env(r),e0=env(r0);float fr=.045+.5*pow(1.-max(dot(n,v),0.),4.);float pl=mix(.35+.65*pool(P),1.,day);'
-   +'vec3 o=c*(.62+.25*pl)+m*c*e*1.15*pl+(1.-m)*(e0*fr*1.25+vec3(.012,.013,.016))*pl;float rim=smoothstep(.006,.0,abs(d+.0035)/size.x);o+=rim*(.10+.45*e0)*pl;gl_FragColor=vec4(o+(h1(gl_FragCoord.xy)-.5)/255.,1.)*al;}';
+   +'vec3 o=c*(1.12+.18*pl)*(1.-.38*m)+m*c*e*1.15*pl+(1.-m)*(e0*fr*.95+vec3(.006,.010,.014))*pl;float rim=smoothstep(.006,.0,abs(d+.0035)/size.x);o+=rim*(.10+.45*e0)*pl;gl_FragColor=vec4(o+(h1(gl_FragCoord.xy)-.5)/255.,1.)*al;}';
   const FS='precision highp float;varying vec2 uv;varying vec3 P;varying vec3 N;uniform vec2 size;uniform vec2 box;uniform float sig;uniform float op;uniform vec3 ink;'
    +'float er(float x){float s=sign(x),a=abs(x);x=1.+(.278393+(.230389+.078108*(a*a))*a)*a;x*=x;return s-s/(x*x);}'
    +'void main(){vec2 q=(uv-.5)*size;vec2 s=box*.5;float k=.70710678/sig;float a=.25*(er((q.x+s.x)*k)-er((q.x-s.x)*k))*(er((q.y+s.y)*k)-er((q.y-s.y)*k));gl_FragColor=vec4(ink,1.)*a*op;}';

@@ -175,8 +175,8 @@ async function companyView(){const onPage=running();
   const open=items.filter((i)=>!['paid','rejected','blocked'].includes(i.status)).sort((a,b)=>String(a.due_date||'9').localeCompare(String(b.due_date||'9')));
   const wait=items.filter((i)=>i.status==='waiting_cfo');
   const openC=byCur(x&&x.open_net_cents);
-  const fig=(label,icon,value,sub,href,tone)=>{const a=el('a','card kpi rise'+(tone?' '+tone:''),[el('span','kl',[ic(icon),label]),el('b','num',value),sub?el('span','ks',sub):null]);a.href=href;return a};
-  const kpis=el('div','kpis',[
+  const fig=(label,icon,value,sub,href,tone)=>{const a=el('a','kpi rise'+(tone?' '+tone:''),[el('span','kl',label),el('b','num',value),sub?el('span','ks',sub):null]);a.href=href;return a};
+  const kpis=el('div','kpis co-figs',[
     D&&D.money?fig(cw('k_cash'),'wallet',amt(D,toCents(D.money.net)),D.since?t('cs.dash.net_sub',{date:dday(D.since)}):'','#/transactions',toCents(D.money.net)>=0?'pos':'neg'):null,
     fig(cw('k_open'),'receipt',openC.length?mc(openC[0][0],openC[0][1]):t('cs.nothing_open'),open.length===1?cw('n_inv_1'):cw('n_inv',{n:open.length}),'#/invoices?f=open'),
     fig(cw('k_wait'),'scan-face',String(wait.length),wait.length?byCur(wait.reduce((o,i)=>{o[i.currency]=(o[i.currency]||0)+inC(i);return o},{})).map(([c,v])=>mc(c,v)).join(' · '):t('cs.ov.nothing_waits'),'#/invoices?f=waiting_cfo',wait.length?'wait':''),
@@ -217,7 +217,9 @@ async function companyView(){const onPage=running();
   cardLink(conn,'#/connections',cw('conn_manage'));
   const hero=el('div','co-hero',[el('span','co-big',coName(name).charAt(0).toUpperCase()),el('div','',[el('h1','',coName(name)),el('p','lede',cw('co_lede',{name:coName(name)})),
     el('div','co-chips',[m.demo?el('span','pill warn',[ic('flask'),t('cs.demo.chip')]):null,el('span','pill mono',m.tenant.slug),aw&&!m.demo?el('span','pill'+(aw.status==='active'?' ok':''),'Airwallex · '+tk('cs.awx.status.'+aw.status,aw.status)):null].filter(Boolean))])]);
-  if(!onPage())return;view().replaceChildren(hero,kpis,el('div','dgrid co-g',[profile,lims]),el('div','dgrid co-g',[money,conn]),el('div','dgrid co-g',[openList,recent]),complianceBox());
+  // A part with nothing in it is not on the page; what is there stands on the ground, in pairs.
+  const parts=[profile,lims,open.length?openList:null,txs.length?recent:null,rails.length?money:null,conn].filter(Boolean);for(const p of parts){p.classList.remove('card','dcard');p.classList.add('flat')}
+  if(!onPage())return;view().replaceChildren(hero,kpis,el('div','co-parts',parts),complianceBox());
   riseIn();
 }
 // --- Claude (MCP): its own page once connected -------------------------------------------------------------------------
@@ -411,7 +413,8 @@ nav.apptabs a[hidden] { display: none !important; }
 .co-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .co-chips .pill { display: inline-flex; align-items: center; gap: 5px; }
 .co-chips .pill .ic svg { width: 13px; height: 13px; }
 #view > .kpis + .dgrid, #view > .dgrid + .dgrid { margin-top: 16px; }
-@media (min-width: 980px) { .dgrid.co-g { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.co-parts { display: grid; gap: 0 48px; grid-template-columns: minmax(0, 1fr); } .co-parts > * { position: relative; }
+@media (min-width: 980px) { .co-parts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .dgrid.co-g { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .co-prof dl.read { margin: 0; } .co-prof dl.read dd { overflow-wrap: anywhere; }
 ul.co-bars, ul.co-lim { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 ul.co-bars a, ul.co-lim a { display: grid; gap: 4px; padding: 8px 10px; margin: 0 -10px; border-radius: 10px; text-decoration: none; color: var(--text); }
@@ -428,8 +431,8 @@ a.co-row:hover { background: var(--sunken); }
 .co-row > b.num { white-space: nowrap; font-size: 14px; } .co-row > b.pos { color: var(--ok); } .co-row > .ic { color: var(--faint); }
 div.co-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
 .co-svcs { display: grid; gap: 8px; }
-a.co-svc { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; text-decoration: none; color: var(--text); min-width: 0; }
-a.co-svc:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+a.co-svc { display: flex; align-items: center; gap: 12px; padding: 10px 0; text-decoration: none; color: var(--text); min-width: 0; }
+a.co-svc:hover b { text-decoration: underline; text-underline-offset: 3px; }
 a.co-svc > span:last-child { min-width: 0; display: grid; } a.co-svc .sub { font-size: 12.5px; overflow-wrap: anywhere; }
 .co-svm { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
 @media (max-width: 640px) { .co-hero { align-items: flex-start; } .co-big { width: 44px; height: 44px; font-size: 19px; border-radius: 12px; } .co-row > b.num { font-size: 13px; } }

@@ -8,6 +8,7 @@ import { cardCallCheck, safeCard, safeTx, type CardsPort } from "../src/airwalle
 import { TenantDb } from "../cloud/src/tenant.js";
 import { cardsBlocked, WRITES_PER_DAY } from "../cloud/src/agentCards.js";
 import { UI_JS } from "../cloud/src/consoleUi.js";
+import { WALLET_JS } from "../cloud/src/agentWallet.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { CVV, fakeSandbox, PAN } from "./support/awxCardsFake.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
@@ -209,8 +210,8 @@ describe("live cards in Purser Cloud (cloud/src/agentCards.ts)", () => {
       expect(dump, table).not.toMatch(/"cvv"|"737"|ch_secret_holder/);
     }
     // The Agents tab draws the masked dots and the last four only, never a field for a full number.
-    expect(UI_JS).toContain("•••• •••• •••• ");
-    expect(UI_JS).not.toMatch(/card_number|cvv/i);
+    expect(WALLET_JS).toContain("x.last4?'•••• '+x.last4:'••••'");
+    expect(UI_JS + WALLET_JS).not.toMatch(/card_number|cvv/i);
   });
 
   it("holds the caps: one card an agent, three a company, and the daily writes", async () => {

@@ -120,7 +120,8 @@ try {
   await page.waitForTimeout(1500);
   let drawn = false; for (let n = 0; n < 60 && !drawn; n++) { await page.waitForTimeout(250); drawn = await page.evaluate("(() => { const c = document.querySelector('.purser-note canvas'); if (!c || !c.width) return false; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 400) if (d[i]) return true; return false; })()"); }
   ok(drawn, "the signed note is drawn"); if (shots) await page.screenshot({ path: join(shots, "8a-note.png") }); await look(page, "8-signed", true);
-  ok(await page.locator("#trace li").count() === 5 && await page.locator("#trace .wait").count() === 0, `the payment is followed to the books (${(await page.innerText("#trace")).replace(/\\s+/g, " ").slice(0, 400)})`);
+  const steps = page.locator('#thread [role="tab"]'), way = (await page.innerText("#thread")).replace(/\s+/g, " ");
+  ok(await steps.count() === 6 && (await steps.last().getAttribute("aria-selected")) === "true" && /Signed/.test(way) && /Paid/.test(way) && /Booked Entries/.test(way) && /Paid and proved/.test(way), `the payment is followed to the books and the proof (${way.slice(0, 300)})`);
   await page.click("a.wl-back"); await page.waitForSelector("#wl-small", { timeout: 20_000 }); await look(page, "9-small", true);
   // The same company open in a second tab, on a small invoice, from before the limit is on: its button says a person signs.
   const href = (await page.locator("#wl-lane-pays a[href*='#/invoices/']").first().getAttribute("href"))!, other = await page.context().newPage();
