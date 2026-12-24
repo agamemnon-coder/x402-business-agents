@@ -76,7 +76,7 @@ passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` pla
    made when the window has passed, not before.
 4. **The file.** Only the approver downloads it (`TEST-<message id>.xml`). The bill reads "File ready, not paid yet". The page
    calls it a test file and says not to upload it to a real bank during the pilot.
-5. **The statement.** An owner or the approver adds a camt.053 file. A line that matches what was signed reads "Your bank
+5. **The statement.** An owner or the approver adds a bank statement file (CAMT.053, MT940 or the bank's CSV: [bank-statements.md](bank-statements.md)). A line that matches what was signed reads "Your bank
    booked it on <date>"; one with another amount, currency or account, or dated before the file was made
    (22 December: this payment may already have been made), asks a person to look, and nothing else changes.
 6. **A line that needs a person.** An owner who asked the bank records its answer, "The bank paid it" or "The bank did not pay
@@ -111,14 +111,14 @@ once any line of the bank's statement is on record for the payment (a pending on
 paid it", too), so a second upload is not invited; and while the register outside the ledger
 cannot say that the file was made.
 
-## What the bank booked: camt.053 (built and tested here; no live bank connection)
+## What the bank booked: the bank statement (built and tested here; no live bank connection)
 
 `FILED` means written and handed out, not paid. The bank's own statement says what it booked: `npm run camt053 --
-statement.xml` (or `POST /v1/engine/bank-statements` in Purser Cloud, for an owner or the approver) reads a camt.053
-statement strictly and matches each debit to a `FILED` bank file payout only on the exact EndToEndId, amount, currency
+<statement file>` (or `POST /v1/engine/bank-statements` in Purser Cloud, for an owner or the approver) reads a
+CAMT.053, an MT940 or a bank's CSV strictly and matches each debit to a `FILED` bank file payout only on the exact EndToEndId, amount, currency
 and creditor IBAN: booked, pending, returned (with its reason), or flagged (amount, currency or IBAN mismatch, an unknown
 EndToEndId, a duplicate booking, a reversed return, a line dated before the file was made, a statement restating an entry differently). It records and flags only: no money moves, no file is resent, no payout or terms
-change, and the same statement twice changes nothing. [camt053.md](camt053.md).
+change, and the same statement twice changes nothing. [bank-statements.md](bank-statements.md), [camt053.md](camt053.md).
 
 ## Verification of Payee
 
@@ -149,8 +149,8 @@ before (`test/payee-check-terms.test.ts` verifies a committed v1 receipt).
 - **The command line** (`npm run bank-file -- <proposal>`) follows the same rule for a file asked again, and prints the
   warning on its error output.
 - No EBICS, no bank API, no upload: the company sends the file. Purser does not see the bank's balance (the bank
-  refuses an uncovered file) and learns whether the bank executed it only from a camt.053 statement the company
-  imports ([camt053.md](camt053.md)).
+  refuses an uncovered file) and learns whether the bank executed it only from a bank statement the company
+  imports ([bank-statements.md](bank-statements.md)).
 - EUR and SEPA only, one transaction per file, the supplier's BIC from the payee on file.
 - The supplier's full IBAN is not in the signed terms (its SHA-256 is): it is read from the invoice as filed and must hash
   to the signed value.

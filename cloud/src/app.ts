@@ -351,7 +351,7 @@ const adminRefusal = (e: unknown): Response => { if (e instanceof AdminPasskeyRe
  * The request's body as text, read with a running byte count and stopped past `maxBytes` (red team round 4: without a
  * content-length the whole body was read before its size was checked; 200 MB on a public route).
  */
-async function readCapped(req: Request, maxBytes: number): Promise<string> {
+async function readCapped(req: Request, maxBytes: number, decode = (b: Uint8Array): string => new TextDecoder().decode(b)): Promise<string> {
   if (!req.body) return "";
   const reader = req.body.getReader();
   const parts: Uint8Array[] = [];
@@ -366,17 +366,17 @@ async function readCapped(req: Request, maxBytes: number): Promise<string> {
   const all = new Uint8Array(n);
   let o = 0;
   for (const p of parts) { all.set(p, o); o += p.byteLength; }
-  return new TextDecoder().decode(all);
+  return decode(all);
 }
 
 /** A body that does not say it is JSON (ASVS V13.1.5, V13.2.5): refused with 415 before a byte of it is read. */
 export class UnsupportedMediaType extends Error {}
-/** A body of one of `types` (text/csv for shadow mode), read capped; any other type is refused with 415 before it is read. */
-async function textBody(c: Ctx, types: readonly string[], maxBytes: number): Promise<string> {
+/** A body of one of `types` (text/csv for shadow mode), read capped; any other type is refused with 415 before it is read. `decode`: from bytes to text, UTF-8 without it. */
+async function textBody(c: Ctx, types: readonly string[], maxBytes: number, decode?: (bytes: Uint8Array) => string): Promise<string> {
   const type = (c.req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
   if (!types.includes(type)) throw new UnsupportedMediaType(`send the body with Content-Type: ${types.join(" or ")}`);
   if (Number(c.req.headers.get("content-length") ?? 0) > maxBytes) throw new BadRequest(`the body is larger than ${maxBytes} bytes`);
-  return readCapped(c.req, maxBytes);
+  return readCapped(c.req, maxBytes, decode);
 }
 /** application/json, with any parameters (a charset), in any case; nothing else (not text/json, not application/jsonp). */
 export const isJsonType = (v: string | null): boolean => /^application\/json\s*(?:;|$)/i.test((v ?? "").trim());
