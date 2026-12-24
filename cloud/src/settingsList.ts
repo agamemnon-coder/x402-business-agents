@@ -10,6 +10,7 @@
 
 import { t as tr, type Key } from "../../src/ui/i18n.js";
 import { CO_WORDS } from "./consoleCompany.js";
+import { EVENTS_CARD_WORDS } from "./consoleEvents.js";
 import { OWN_BANK_PAGE_WORDS } from "./consoleOwnBank.js";
 import { SHADOW_WORDS } from "./consoleShadow.js";
 import { SECURITY_WORDS } from "./securityCentreView.js";
@@ -70,6 +71,7 @@ export const SETTINGS: readonly SettingsGroup[] = [
     { id: "security", h: k("cs.sec.step_up"), see: "ownerHere", find: "passkey step-up encryption files own key versleuteling bestanden eigen sleutel" },
     { id: "own-security-key", h: k("cs.sec.key_h"), see: "keyInSecurity", row: true, find: "passkey yubikey hardware key sleutel" },
     { id: "security-settings", h: k("cs.ss.card_h"), see: "engineHere", find: "limit limits four eyes second person cooling-off call-back limiet limieten vier ogen tweede persoon wachttijd terugbellen" },
+    { id: "security-events", h: from(EVENTS_CARD_WORDS, "h"), see: "ownerHere", find: "log history told logboek geschiedenis" },
     { id: "security-centre", h: from(SECURITY_WORDS, "card_h"), see: "centre", find: "sentinel score" },
   ] },
   { key: "shadow", group: "safety", icon: "circle-dot", h: k("cs.set.s.shadow"), cards: [
