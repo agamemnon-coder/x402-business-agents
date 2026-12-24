@@ -55,6 +55,8 @@ const shaHex = (data: Uint8Array | string): string => sha(data).toString("hex");
 /** base64url to bytes; null for a length that cannot be base64 (4n+1) or a character outside the alphabet. */
 const unb64 = (s: string): Buffer | null => (B64.test(s) && s.length % 4 !== 1 ? Buffer.from(s, "base64url") : null);
 const isPlainObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+/** Client data read strictly, as Purser's own checks read it (src/lib/clientData.ts): throws on a byte-order mark and on bytes that are not UTF-8. */
+const clientJson = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
 /** Not made inside a frame on another site: crossOrigin absent or false, nothing else (WebAuthn's client data). */
 const unframed = (cd: Record<string, unknown>): boolean => cd.crossOrigin === undefined || cd.crossOrigin === false;
 
@@ -239,7 +241,7 @@ function fileChecks(raw: unknown): IndependentCheck[] {
   add("terms hash", h !== null && h === s.terms_sha256 && b.canonical === text);
 
   // 2. The challenge is derived from that hash (scheme v1; v0, the raw hash, only in a file made before the switch).
-  const client = ((): unknown => { try { return JSON.parse(new TextDecoder().decode(cdj)); } catch { return null; } })();
+  const client = ((): unknown => { try { return clientJson(cdj); } catch { return null; } })();
   const cd = isPlainObject(client) ? client : null;
   const chBytes = cd && typeof cd.challenge === "string" ? unb64(cd.challenge) : null;
   const ch = chBytes ? chBytes.toString("hex") : null;
@@ -300,7 +302,7 @@ function pqApprovalOk(b: Record<string, unknown>): boolean {
   const text = termsCanonical(b.terms);
   if (!ad || !cdj || !sig || !cose || text === null) return false;
   let cd: unknown, key: unknown;
-  try { cd = JSON.parse(new TextDecoder().decode(cdj)); key = isoCBOR.decodeFirst(new Uint8Array(cose)); } catch { return false; }
+  try { cd = clientJson(cdj); key = isoCBOR.decodeFirst(new Uint8Array(cose)); } catch { return false; }
   if (!isPlainObject(cd) || typeof cd.challenge !== "string" || !(key instanceof Map) || key.get(1) !== 7 || ![-49, -50].includes(key.get(3) as number)) return false;
   const want = sha(Buffer.concat([Buffer.from(APPROVE_TAG, "utf8"), sha(text)]));
   return unb64(cd.challenge)?.equals(want) === true && cd.type === "webauthn.get" && cd.origin === b.origin && unframed(cd)

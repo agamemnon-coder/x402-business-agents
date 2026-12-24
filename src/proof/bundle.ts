@@ -211,6 +211,8 @@ function pvIsObj(v) { return typeof v === "object" && v !== null && !Array.isArr
 function pvB64u(s) { var t = String(s), b; if (t.length % 4 === 1) return null; try { b = atob(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4)); } catch (e) { return null; } var u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
 function pvToB64u(u) { var s = ""; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
 function pvHex(u) { var s = ""; for (var i = 0; i < u.length; i++) s += (u[i] < 16 ? "0" : "") + u[i].toString(16); return s; }
+// Client data as JSON, read strictly (src/lib/clientData.ts): throws on a byte-order mark and on bytes that are not UTF-8.
+function pvClient(u) { return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(u)); }
 function pvUtf8(s) { return new TextEncoder().encode(s); }
 function pvSha(u) { return crypto.subtle.digest("SHA-256", u).then(function (d) { return new Uint8Array(d); }); }
 function pvShaHex(s) { return pvSha(pvUtf8(s)).then(pvHex); }
@@ -328,7 +330,7 @@ function pvPqApproval(b, r) {
   if (!ad || !cdj || !sig || !cose) return add(false, "pq_approval is not a WebAuthn assertion with its public key: a field is missing, unknown or not base64url");
   if (q.credential_id === b.assertion.credential_id || pk.cose === b.public_key.cose) return add(false, "the second signature is by the passkey itself, not by a second key");
   var cd, text;
-  try { cd = JSON.parse(new TextDecoder().decode(cdj)); } catch (e) { cd = null; }
+  try { cd = pvClient(cdj); } catch (e) { cd = null; }
   try { text = pvNoNumbers(b.terms) ? pvJcs(b.terms) : null; } catch (e) { text = null; }
   if (text === null) return add(false, "the terms have no canonical form to check it over");
   return pvShaHex(text).then(function (h) {
@@ -450,7 +452,7 @@ function pvVerify(b) {
 
   var canonical, cd;
   try { canonical = pvNoNumbers(b.terms) ? pvJcs(b.terms) : null; } catch (e) { canonical = null; }
-  try { cd = JSON.parse(new TextDecoder().decode(cdj)); } catch (e) { cd = null; }
+  try { cd = pvClient(cdj); } catch (e) { cd = null; }
 
   return Promise.resolve().then(function () {
     // 1. The terms hash: recomputed here from the terms, never taken from the file.
