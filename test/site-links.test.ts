@@ -38,7 +38,7 @@ describe("every address a public page names", () => {
       if (!res || res.status >= 400) dead.push(`${p}: ${u} -> ${to.pathname}`);
     }
     expect(dead).toEqual([]);
-  });
+  }, 60_000); // every link of every public page: past 5 seconds on a busy machine
 
   it("absoluteLinks leaves a full address, a fragment and data alone", () => {
     expect(absoluteLinks('<a href="home"><a href="#x"><a href="https://a.test/"><a href="mailto:a@b.test"><img src="data:x"><i>url(assets/a.woff2)</i>'))
