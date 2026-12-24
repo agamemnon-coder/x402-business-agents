@@ -98,7 +98,7 @@ export function batchRemovalSha256(batchSha256: string, lineId: string): string 
 
 /**
  * Takes a line out of a waiting batch (the CFO, on the phone, before signing): the batch is superseded, the line's own
- * proposal is superseded too (its invoice is ready to pay again, on its own or in a later batch), and a new batch of the
+ * proposal is superseded too (its invoice is ready again, on its own or in a later batch, and a person signs it: code never pays it alone, ./refusedBefore.ts reads the reason written here), and a new batch of the
  * other lines is filed, with a new hash. Returns the new batch, or null when no line is left.
  */
 export function removeBatchLine(db: DB, batchId: string, lineId: string, by: string, now = new Date()): ProposalRow | null {
@@ -111,7 +111,7 @@ export function removeBatchLine(db: DB, batchId: string, lineId: string, by: str
     const sup = db.prepare("UPDATE proposals SET status = 'SUPERSEDED' WHERE proposal_id = ? AND status = 'PENDING_APPROVAL'");
     if (sup.run(batchId).changes !== 1) throw new Error(`${batchId} is no longer waiting`);
     audit(db, "human", "proposal.superseded", batchId, { reason: `${by} took ${lineId} out of the batch`, terms_sha256: b.terms_sha256 }, now);
-    if (sup.run(lineId).changes === 1) audit(db, "human", "proposal.superseded", lineId, { reason: `taken out of batch ${batchId} by ${by}; it can be filed again` }, now);
+    if (sup.run(lineId).changes === 1) audit(db, "human", "proposal.superseded", lineId, { reason: `taken out of batch ${batchId} by ${by}; it can be filed again, and a person signs it` }, now);
     return lines.filter((id) => id !== lineId);
   }).immediate();
   const waiting = rest.filter((id) => lineRefusal(db, id, now) === null);

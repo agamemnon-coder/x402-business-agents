@@ -18,7 +18,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { recordFee as supplierFee, takePlatformFee } from "../executors/supplierPayment.js";
 import { recordFee as invoiceFee } from "../executors/invoicePayment.js";
-import { anothersPayout, flag, followProblem, notThisTransfer } from "./atBank.js";
+import { anothersPayout, flag, flagChanged, flagged, followProblem, noteRefusedThere, notThisTransfer } from "./atBank.js";
 import { recordRationale } from "./rationale.js";
 import { RETURNED_AFTER_PAID } from "./feeKept.js";
 import type { PlatformFields, SupplierPaymentTerms } from "./plan.js";
@@ -88,14 +88,19 @@ export async function followPayouts(db: DB, rail: PayoutRail, now = new Date(), 
         fresh = await rail.getTransfer(r.transfer_id);
         // The executor read the transfer back itself for one it finished; where an error cut that short, it is checked here.
         const cutShort = !executed || !!db.prepare("SELECT 1 FROM audit_log WHERE event = 'transfer.left_to_follow_up' AND subject = ?").get(r.transfer_id);
-        const other = cutShort ? notThisTransfer(r, fresh) : null;
-        if (other) { flag(db, r, other, now); continue; }
+        const other = notThisTransfer(r, fresh, terms.beneficiary_id);
+        // Edited at Airwallex since (a transfer that waits for its approver there can be): not what was signed, so it never
+        // counts as paid. Ended there without a payment, also after it was paid, that is recorded as any other; code puts
+        // nothing in its place.
+        if (other) flagChanged(db, r, fresh, other, now);
+        const over = fresh.requestId === r.request_id && (fresh.status === "FAILED" || fresh.status === "CANCELLED");
+        if (other && !over) { noteRefusedThere(db, r, fresh.status, now); continue; }
         // Nor did the executor get to the bank's own fee, and its alarm when it is more than was approved.
         if (cutShort && fresh.status === "PAID" && r.fee_actual === null) (r.kind === "supplier_payment" ? supplierFee : invoiceFee)(db, fresh, terms as never, r.approval_sha256);
         if (recheck) audit(db, "awx-executor", "transfer.rechecked", r.transfer_id, { status: fresh.status, read: "read again at Airwallex after a webhook" }, now);
         if (fresh.status !== status) {
-          db.prepare("UPDATE transfers SET status = ?, failure_type = ?, failure_reason = ?, updated_at = ? WHERE transfer_id = ?")
-            .run(fresh.status, fresh.failureType ?? null, fresh.failureReason ?? null, now.toISOString(), r.transfer_id);
+          db.prepare("UPDATE transfers SET status = ?, failure_type = ?, failure_reason = ?, updated_at = ? WHERE request_id = ?")
+            .run(fresh.status, fresh.failureType ?? null, fresh.failureReason ?? null, now.toISOString(), r.request_id);
           audit(db, "awx-executor", "transfer.status", r.transfer_id, { status: fresh.status, read: "followed up at Airwallex" }, now);
           if (status === "PAID" && (fresh.status === "FAILED" || fresh.status === "CANCELLED")) {
             // Airwallex returns the amount less the transfer fee, which it keeps ("Handle failed transfers").
@@ -112,8 +117,9 @@ export async function followPayouts(db: DB, rail: PayoutRail, now = new Date(), 
         continue;
       }
     }
+    noteRefusedThere(db, r, status, now);
     // A first payout failed for good: handed to the hook after the loop, which replaces it once or leaves it to a person.
-    if (replaceOn && executed && !r.replaces_request_id && (status === "FAILED" || status === "CANCELLED")) failedFirst.push(r.proposal_id);
+    if (replaceOn && executed && !r.replaces_request_id && !flagged(db, r.transfer_id) && (status === "FAILED" || status === "CANCELLED")) failedFirst.push(r.proposal_id);
     if (!fee) continue;
     const row = feeRow();
     if (status === "FAILED" || status === "CANCELLED") {

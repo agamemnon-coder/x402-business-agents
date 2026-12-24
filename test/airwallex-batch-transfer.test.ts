@@ -2,6 +2,8 @@
 // the signed batch reaches Airwallex as anything but exactly the signed lines, if a batch whose read-back differs is
 // submitted, if a batch is created twice, if Purser approves or simulates past Airwallex's approval workflow, or if the
 // path runs with its flag off. No network: the in-memory stand-ins only.
+import { allStandAt, whereItStands } from "../src/payouts/atBank.js";
+import { followPayouts } from "../src/payouts/follow.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,6 +66,7 @@ const signed = async () => {
 };
 const lines = (batchId: string) => (JSON.parse(row(batchId).terms_json) as { lines: { proposal_id: string; terms_sha256: string; terms: Record<string, string> }[] }).lines;
 const transfers = () => db.prepare("SELECT request_id, invoice_no, amount, status, transfer_id FROM transfers ORDER BY invoice_no").all() as { request_id: string; invoice_no: string; amount: string; status: string; transfer_id: string | null }[];
+const refusedLines = () => (db.prepare("SELECT subject FROM audit_log WHERE event = 'transfer.refused_at_airwallex' ORDER BY subject").all() as { subject: string }[]).map((r) => r.subject);
 
 describe("one signed batch as ONE Airwallex batch transfer", () => {
   it("creates one batch with exactly the signed lines, reads it back item by item, then submits; it waits IN_APPROVAL", async () => {
@@ -104,6 +107,13 @@ describe("one signed batch as ONE Airwallex batch transfer", () => {
     batches.decideInWebApp(r.awx_batch_id!, "reject");
     expect(await followAirwallexBatch(db, batches, batch.proposal_id)).toMatchObject({ status: "APPROVAL_REJECTED", changed: true });
     expect(transfers().map((t) => t.status)).toEqual(["APPROVAL_REJECTED", "APPROVAL_REJECTED"]);
+    // Said of each line, once, and of the batch; with one line paid it is no longer said of the batch.
+    await followAirwallexBatch(db, batches, batch.proposal_id);
+    expect(refusedLines()).toEqual(lines(batch.proposal_id).map((l) => l.proposal_id).sort());
+    expect(allStandAt(db, batch.proposal_id, "refused_there")).toBe(true);
+    db.prepare("UPDATE transfers SET status = 'PAID', transfer_id = 'tr_1' WHERE rowid = (SELECT MIN(rowid) FROM transfers)").run();
+    expect(allStandAt(db, batch.proposal_id, "refused_there")).toBe(false);
+    expect(whereItStands(db, batch.proposal_id)).toMatch(/1 of 2: rejected at Airwallex.*1 of 2: the bank has paid it/);
   });
 
   it("deletes the batch and submits nothing when an amount at Airwallex differs from the signed line", async () => {
@@ -264,6 +274,37 @@ describe("the review's cases (12 November): never twice, never past a refusal, n
     const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON });
     expect(r.outcome).toBe("NOT_PAID");
     expect(row(batch.proposal_id).status).toBe("NEEDS_REAPPROVAL");
+    expect(refusedLines()).toHaveLength(2);
+  });
+
+  it.each(["one transfer for both lines", "a transfer that carries the other line's request id"] as const)("%s: never two bills booked by it", async (what) => {
+    const batch = await signed();
+    const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON });
+    batches.decideInWebApp(r.awx_batch_id!, "approve");
+    await followAirwallexBatch(db, batches, batch.proposal_id);
+    // Two lines of one supplier and one amount, as the bank answers them.
+    const [a, b] = lines(batch.proposal_id).map((l) => l.terms), idOf = (x: typeof a) => transfers().find((t) => t.request_id === x!.transfer_request_id)!.transfer_id!;
+    const first = idOf(a), second = idOf(b);
+    if (what === "one transfer for both lines") db.prepare("UPDATE transfers SET transfer_id = ? WHERE request_id = ?").run(first, b!.transfer_request_id!);
+    const answers = (own: typeof a) => ({ requestId: a!.transfer_request_id, status: "PAID", currency: "EUR", amountCents: Math.round(Number(own!.amount) * 100), beneficiaryId: own!.beneficiary_id });
+    let asked = 0;
+    const rail = { getTransfer: async (id: string) => ({ id, ...answers(id === second || (what === "one transfer for both lines" && asked++ > 0) ? b : a) }) };
+    await followPayouts(db, rail as never, now);
+    expect(transfers().filter((t) => t.status === "PAID").map((t) => t.request_id)).toEqual([a!.transfer_request_id]);
+  });
+
+  it.each(["the signed payee", "another payee", "no payee named"] as const)("a booked line whose transfer has a request id of its own (%s) goes to a person, not to the books", async (who) => {
+    const batch = await signed();
+    const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON });
+    batches.decideInWebApp(r.awx_batch_id!, "approve");
+    await followAirwallexBatch(db, batches, batch.proposal_id);
+    const at = new Map(lines(batch.proposal_id).map((l) => [transfers().find((t) => t.request_id === l.terms.transfer_request_id)!.transfer_id!, l.terms]));
+    const rail = (own: boolean) => ({ getTransfer: async (id: string) => ({ id, requestId: own ? `own-${id}` : at.get(id)!.transfer_request_id, status: "PAID", currency: "EUR", amountCents: Math.round(Number(at.get(id)!.amount) * 100), beneficiaryId: !own || who === "the signed payee" ? at.get(id)!.beneficiary_id : who === "another payee" ? "ben_999" : null }) });
+    await followPayouts(db, rail(true) as never, now);
+    expect(transfers().filter((t) => t.status === "PAID")).toEqual([]);
+    // Under the request id that was signed it is paid.
+    await followPayouts(db, rail(false) as never, now);
+    expect(transfers().every((t) => t.status === "PAID")).toBe(true);
   });
 
   it("checks the EUR floor again on a re-run before anything is submitted", async () => {

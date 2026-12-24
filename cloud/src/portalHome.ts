@@ -39,14 +39,15 @@ interface Paid { id: string; at: string; payee: string; amount: string; currency
  *   guard        held by Sentinel Guard: an owner decides in the security centre
  *   blocked      decided, and a check refused it before it began (src/policy/blocked.ts; `check`: which). Nothing was paid
  *   unfinished   sending it failed, or its answer was lost: whether it left is not certain
+ *   refused_there  rejected, recalled or blocked in Airwallex's own approval workflow: not paid; a person cancels or resubmits it there
  */
-export type Stand = "signed" | "alone" | "running" | "no_channel" | "guard" | "blocked" | "unfinished";
+export type Stand = "signed" | "alone" | "running" | "no_channel" | "guard" | "blocked" | "unfinished" | "refused_there";
 export interface Standing { stand: Stand; check?: string }
 /** On its way: nothing more is asked of anybody. The other stands wait for a person. */
 export const ON_ITS_WAY: ReadonlySet<Stand> = new Set(["signed", "alone", "running"]);
 const STAND_EVENTS = ["proposal.approved", "proposal.within_limit", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "proposal.cancelled", "proposal.expired", "proposal.rejected",
-  "payment.held_unconfirmed", "payment.hold_released", "guard.hold_set", "guard.hold_lifted", "execution.blocked"];
-interface Seen { signed: boolean; alone: boolean; run: boolean; failed: boolean; untold: boolean; guarded: boolean; check: string | null; byGuard: boolean; batch: string | null }
+  "payment.held_unconfirmed", "payment.hold_released", "guard.hold_set", "guard.hold_lifted", "execution.blocked", "transfer.refused_at_airwallex", "transfer.refusal_ended_at_airwallex"];
+interface Seen { signed: boolean; alone: boolean; run: boolean; failed: boolean; untold: boolean; guarded: boolean; refused: boolean; check: string | null; byGuard: boolean; batch: string | null }
 
 /** Rows about many proposals, some at a time: D1 takes at most 100 values in one query. */
 async function ofSubjects<T>(ids: string[], read: (subject: { in: string[] }) => Promise<T[]>): Promise<T[]> {
@@ -56,7 +57,7 @@ async function ofSubjects<T>(ids: string[], read: (subject: { in: string[] }) =>
 
 /** What the audit log's rows say of each proposal, in their order. */
 async function seenOf(db: TenantDb, ids: string[]): Promise<Map<string, Seen>> {
-  const fresh = (): Seen => ({ signed: false, alone: false, run: false, failed: false, untold: false, guarded: false, check: null, byGuard: false, batch: null }), of = new Map<string, Seen>();
+  const fresh = (): Seen => ({ signed: false, alone: false, run: false, failed: false, untold: false, guarded: false, refused: false, check: null, byGuard: false, batch: null }), of = new Map<string, Seen>();
   for (const { event, subject, payload_json } of await ofSubjects(ids, (subject) => db.select<{ event: string; subject: string; payload_json: string }>("audit_rows", { event: { in: STAND_EVENTS }, subject }, { order: ["seq"] }))) {
     const s = of.get(subject) ?? fresh(); of.set(subject, s);
     if (event === "guard.hold_set") s.guarded = true;
@@ -67,6 +68,7 @@ async function seenOf(db: TenantDb, ids: string[]): Promise<Map<string, Seen>> {
     else if (event === "payment.held_unconfirmed") s.untold = true;
     else if (event === "payment.hold_released") s.untold = false;
     else if (event === "execution.blocked") { s.check = str(obj(payload_json).check) || "other"; s.byGuard = s.guarded; }
+    else if (event === "transfer.refused_at_airwallex" || event === "transfer.refusal_ended_at_airwallex") s.refused = event === "transfer.refused_at_airwallex";
     else if (event === "proposal.failed") { s.failed = true; s.check = null; }
     else if (event === "proposal.executing" || event === "proposal.executed") { s.run = true; s.failed = false; s.check = null; }
     // Decided against, or a signature that no longer counts: it starts over.
@@ -82,9 +84,9 @@ export async function paymentStands(db: TenantDb, waiting: readonly { id: string
   // A line of a signed batch is told, held, stopped and let go with its batch, whose rows carry the batch's own id.
   const batches = await seenOf(db, [...new Set([...of.values()].map((s) => s.batch).filter((b): b is string => !!b))]);
   for (const [p, s] of of) {
-    if (!s.signed && !s.alone && !s.run) continue;
+    if (!s.signed && !s.alone && !s.run && !s.refused) continue;
     const b = s.run || !s.batch ? undefined : batches.get(s.batch), left = s.run && !s.failed, check = s.check ?? b?.check ?? null;
-    const stand: Stand = left ? (s.signed ? "signed" : s.alone ? "alone" : "running")
+    const stand: Stand = s.refused ? "refused_there" : left ? (s.signed ? "signed" : s.alone ? "alone" : "running")
       : s.guarded || b?.guarded ? "guard" : s.untold || b?.untold ? "no_channel" : check ? "blocked" : s.failed || b?.failed ? "unfinished" : s.signed ? "signed" : "alone";
     out.set(pids.get(p)!, { stand, ...(stand === "blocked" ? { check: check! } : {}) });
   }

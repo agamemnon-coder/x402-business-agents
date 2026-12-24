@@ -43,6 +43,7 @@ import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { invoiceRefusal } from "../policy/letGo.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
+import { noteRefusedThere } from "../payouts/atBank.js";
 
 export interface OneBatchResult {
   batch_id: string;
@@ -316,6 +317,8 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     }
     finishExecution(db, batchId, outcome, detail as never, now());
   };
+  /** A line rejected with its batch at Airwallex is said so under its own id (src/payouts/atBank.ts). */
+  const noteLines = (status: string) => { for (const l of lines) noteRefusedThere(db, { proposal_id: l.proposal_id, request_id: l.terms.transfer_request_id, transfer_id: null }, status, now()); };
   const itemsOf = (read: AwxBatchItem[]) => lines.map((l) => {
     const i = read.find((x) => x.requestId === l.terms.transfer_request_id);
     return { proposal_id: l.proposal_id, request_id: l.terms.transfer_request_id, item_id: i?.id ?? null, status: i?.status ?? "missing" };
@@ -401,6 +404,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
           for (const l of lines) db.prepare("UPDATE transfers SET status = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL").run(rowStatus(batch.status), now().toISOString(), l.terms.transfer_request_id);
         }).immediate();
         finishAll("NEEDS_REAPPROVAL", { awx_batch_id: batch.id, status: batch.status, error: `at Airwallex past DRAFTING and not as signed: ${differences.join("; ").slice(0, 260)}` });
+        noteLines(batch.status);
         return { batch_id: batchId, awx_batch_id: batch.id, request_id: requestId, outcome: "NOT_PAID", status: batch.status, differences, items: itemsOf(read) };
       }
     }
@@ -414,6 +418,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     if (!GOING.has(status)) {
       // Rejected, recalled, blocked, cancelled or failed at Airwallex: not paid, and these terms do not run again.
       finishAll("NEEDS_REAPPROVAL", { awx_batch_id: batch.id, status, error: `Airwallex ${describeBatchStatus(status)}` });
+      noteLines(status);
       return { batch_id: batchId, awx_batch_id: batch.id, request_id: requestId, outcome: "NOT_PAID", status, differences: [], items: itemsOf(final) };
     }
     finishAll("EXECUTED", { awx_batch_id: batch.id, status, ...(status === "IN_APPROVAL" ? { waiting_for: "Airwallex approval" } : {}) });
@@ -495,6 +500,7 @@ export async function followAirwallexBatch(db: DB, rail: BatchTransferRail, batc
         db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL AND status <> 'CANCELLED'").run(i.status, now.toISOString(), i.requestId);
       } else if (changed) {
         db.prepare("UPDATE transfers SET status = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL").run(rowStatus(b.status), now.toISOString(), i.requestId);
+        noteRefusedThere(db, { proposal_id: signed.get(i.requestId)!, request_id: i.requestId, transfer_id: null }, b.status, now);
       }
     }
   }).immediate();

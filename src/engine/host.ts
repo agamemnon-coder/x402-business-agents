@@ -121,7 +121,7 @@ import type { PasskeyProof } from "../guard/undo.js";
 import { signedNote, type SignedNote } from "../policy/signedNote.js";
 import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, signedBatchOf, waitingInWindow } from "../policy/cooldown.js";
 import { resumeInterrupted } from "../policy/saga.js";
-import { standsAt, whereItStands } from "../payouts/atBank.js";
+import { allStandAt, standsAt, whereItStands } from "../payouts/atBank.js";
 import { closeDone, settleLeft, unsettled } from "../executors/settleLeft.js";
 import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
@@ -353,7 +353,7 @@ export interface ProposalView {
   again?: PaymentAgain;
 }
 
-export interface PaymentAgain { state: "not_started" | "stopped" | "dead" | "expired" | "unknown" | "mismatch" | "at_bank"; by?: "person" | "code"; check?: string; why?: string }
+export interface PaymentAgain { state: "not_started" | "stopped" | "dead" | "expired" | "unknown" | "mismatch" | "at_bank" | "refused_there"; by?: "person" | "code"; check?: string; why?: string }
 
 /** The kinds that pay: only these are tried again. */
 const PAYS = new Set(["invoice_payment", "supplier_payment", "payment_batch"]);
@@ -1403,6 +1403,10 @@ export class EngineHost {
       if (neverAnew(last)) return { state: "dead", ...this.approvedBy(proposalId), check: last.check, why: last.reason };
     }
     if (!PAYS.has(p.kind)) return null;
+    // Rejected, recalled or blocked in Airwallex's own approval workflow: not paid, and only a person there moves it.
+    if (["EXECUTED", "EXECUTING", "FAILED", "EXPIRED", "NEEDS_REAPPROVAL"].includes(p.status) && allStandAt(db, proposalId, "refused_there")) return { state: "refused_there" };
+    // Edited there since it was signed, or in conflict: never "carried out".
+    if (p.status === "EXECUTED" && p.kind !== BATCH_KIND && standsAt(db, proposalId) === "conflict") return { state: "mismatch" };
     if (["FAILED", "EXPIRED", "EXECUTING"].includes(p.status)) {
       const at = standsAt(db, proposalId), rid = at === "sending" ? payoutUnderWay(db, proposalId) : null;
       if (at === "sending") return p.status === "EXECUTING" ? null : { state: rid && adoptionRefused(db, rid) ? "mismatch" : "unknown" };

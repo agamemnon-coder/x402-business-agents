@@ -14,6 +14,7 @@ import { runErpCli } from "../src/erp/cli.js";
 import { ErpError } from "../src/erp/connector.js";
 import { billSha256, billText, erpMaster, masterRows, moneybirdBills, moneybirdStatus, payErpBills, pullErpBills, setErpMaster, type ErpBillSource } from "../src/erp/master.js";
 import { MoneybirdConnector, type MoneybirdConfig } from "../src/erp/moneybird.js";
+import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { decide } from "../src/policy/approvals.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeMoneybird, TAX } from "./fakes/moneybird.js";
@@ -113,6 +114,22 @@ describe("which bills", () => {
     const again = await pullErpBills(db, awx, source, NOW);
     expect(again.map((l) => l.step)).toEqual(["known"]);
     expect(proposals(db)).toBe(1);
+  });
+
+  it("a bill of which the CFO refused the payment is never paid by code alone when the ERP lists it again under another id", async () => {
+    const { fake, source, db, awx, bergtex } = await setup();
+    setSystemDefaultAloneLimit(db, "500.00", NOW);
+    fake.addBill({ contactId: bergtex, reference: "BT-2026-112", grossCents: 900_00 });
+    const [line] = await pullErpBills(db, awx, source, NOW);
+    expect(line).toMatchObject({ step: "planned" });
+    const { h } = db.prepare("SELECT terms_sha256 AS h FROM proposals WHERE proposal_id = ?").get(line!.proposal_id) as { h: string };
+    decide(db, { proposalId: line!.proposal_id!, decision: "REJECTED", typedPrefix: h.slice(0, 8), approver: "cfo", method: "cli" }, NOW);
+    fake.addBill({ contactId: bergtex, reference: "BT-2026-112", grossCents: 200_00 });
+    fake.addBill({ contactId: bergtex, reference: "BT-2026-113", grossCents: 200_00 });
+    const again = (await pullErpBills(db, awx, source, NOW)).filter((l) => l.step !== "known");
+    expect(again.find((l) => l.number === "BT-2026-113")).toMatchObject({ step: "paid_alone_ok" });
+    expect(again.find((l) => l.number === "BT-2026-112")).toMatchObject({ step: "planned", detail: expect.stringContaining("refused before") as string });
+    expect(status(db, again.find((l) => l.number === "BT-2026-113")!.proposal_id!)).toBe("APPROVED");
   });
 });
 

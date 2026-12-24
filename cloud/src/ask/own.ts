@@ -47,7 +47,7 @@ async function onTheWay(db: TenantDb, lang: AskLang, waiting: readonly { id: str
 /** What an overdue invoice's row adds when its payment is already on its way. */
 const GONE: Record<string, Record<AskLang, string>> = { ...Object.fromEntries(["signed", "filed", "sent"].map((k) => [k, { en: ", already signed", nl: ", al getekend" }])), ...Object.fromEntries(["alone", "alone_filed", "alone_sent"].map((k) => [k, { en: ", Purser is paying it", nl: ", Purser betaalt hem al" }])), ...Object.fromEntries(["running", "running_filed", "running_sent"].map((k) => [k, { en: ", its payment is on its way", nl: ", de betaling is onderweg" }])) };
 /** Held, or not certain: it waits for a person, whoever decided on it first. */
-const STUCK = new Set<Way>(["no_channel", "guard", "blocked", "unfinished"]);
+const STUCK = new Set<Way>(["no_channel", "guard", "blocked", "unfinished", "refused_there"]);
 const WAY: Record<Way, Record<AskLang, string>> = {
   signed: { en: "signed, and its payment is on its way. It is not paid yet", nl: "getekend, en de betaling is onderweg. Hij is nog niet betaald" },
   filed: { en: "signed, and in the file for your bank. It counts as paid once your bank has carried it out", nl: "getekend, en staat in het bestand voor je bank. Hij telt als betaald zodra je bank hem heeft uitgevoerd" },
@@ -62,12 +62,14 @@ const WAY: Record<Way, Record<AskLang, string>> = {
   no_channel: { en: "signed, and held: no alert channel could tell you what you signed. Open it and let it be paid. It is not paid yet", nl: "getekend, en wordt vastgehouden: geen meldkanaal kon je vertellen wat je tekende. Open hem en laat hem betalen. Hij is nog niet betaald" },
   guard: { en: "held by Purser's guard, because something about it stood out. An owner decides in the security centre. It is not paid yet", nl: "vastgehouden door de bewaker van Purser, omdat er iets opviel. Een eigenaar beslist in het beveiligingscentrum. Hij is nog niet betaald" },
   unfinished: { en: "not certain: sending its payment did not finish. Check with your bank before you do anything else. Purser never sends it a second time by itself", nl: "nog onzeker: het versturen van de betaling is niet afgemaakt. Kijk bij je bank voordat je iets anders doet. Purser verstuurt hem niet vanzelf nog een keer" },
+  refused_there: { en: "not paid: it was rejected at Airwallex. Cancel the transfer there, or resubmit it. Purser pays nothing else for it until Airwallex says it is cancelled", nl: "niet betaald: hij is afgewezen bij Airwallex. Annuleer de overboeking daar, of dien haar opnieuw in. Purser betaalt er niets anders voor tot Airwallex zegt dat hij is geannuleerd" },
 };
 const STUCK_ROW: Record<string, Record<AskLang, string>> = {
   no_channel: { en: ": signed, but no alert channel could tell you what you signed", nl: ": getekend, maar geen meldkanaal kon je vertellen wat je tekende" },
   guard: { en: ": Purser's guard stopped it, an owner decides", nl: ": de bewaker van Purser hield hem tegen, een eigenaar beslist" },
   blocked: { en: ": stopped before it was sent. {why}", nl: ": tegengehouden voordat hij weg was. {why}" },
   unfinished: { en: ": sending it did not finish, check with your bank", nl: ": het versturen is niet afgemaakt, kijk bij je bank" },
+  refused_there: { en: ": rejected at Airwallex, cancel or resubmit it there", nl: ": afgewezen bij Airwallex, annuleer hem daar of dien hem opnieuw in" },
 };
 
 /** The limit Purser may pay up to alone, by the ledger's own rule on this company's copy of its audit log. */

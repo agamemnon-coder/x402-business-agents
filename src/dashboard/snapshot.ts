@@ -964,6 +964,9 @@ function describeRow(r: AuditRow, saleOf: (id: string) => { seq: number; price: 
       const n = Number(p.attempts);
       return out(`Airwallex refused the ${str(p.amount)} payout (${why})${n > 1 ? ` after ${n} attempts` : ""}; nothing was paid and the payout is closed. A new proposal with Face ID pays the invoice`, "refusal");
     }
+    case "transfer.terms_changed_at_airwallex": return out(`Transfer ${s} was changed at Airwallex and is not what was signed (${str(p.detail)}); not booked, a person checks it`, "refusal", { awx_id: s || null });
+    case "transfer.refused_at_airwallex": return out(`The payout of ${s} was rejected at Airwallex (${str(p.status)}), not paid: cancel the transfer there, or resubmit it`, "refusal", { awx_id: str(p.transfer_id) || null });
+    case "transfer.refusal_ended_at_airwallex": return out(`The transfer of ${s} is no longer rejected at Airwallex (now ${str(p.status)})`, "info", { awx_id: str(p.transfer_id) || null });
     case "transfer.not_at_bank": return out(`Airwallex holds no transfer under the payout ${s} of invoice ${str(p.invoice_no)}, whose time is over; it is asked once more in an hour`, "info");
     case "transfer.never_sent": return out(`Payout of invoice ${str(p.invoice_no)} (${str(p.proposal_id)}) closed: Airwallex was asked twice, an hour apart, and holds no transfer under it; the invoice can be proposed again, with a new signature`, "info");
     case "transfer.closed_unsent": return out(`Payout of invoice ${str(p.invoice_no)} (${str(p.amount)}, ${str(p.proposal_id)}) closed by your command: Airwallex holds no transfer under it; the invoice can be proposed again`, "approval");

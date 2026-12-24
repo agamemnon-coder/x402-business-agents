@@ -27,6 +27,7 @@ import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
 import { negotiationOf, type InvoicePaymentTerms } from "../agents/euroBill.js";
 import { audit } from "../audit/log.js";
+import { refuseOtherTransfer } from "../payouts/atBank.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { RETURNED_AFTER_PAID } from "../payouts/feeKept.js";
@@ -178,10 +179,11 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
       let found: Transfer | undefined;
       try { found = await rail.findTransferByRequestIdStrict(prior.request_id); } catch { found = undefined; }
       if (!found || !isThis(found, t, prior.request_id)) return stop("replacement_unknown", `the replacement ${prior.request_id} was written but Airwallex does not show it; nothing is sent again under another request_id`);
-      return adopt(db, t, sha, original, found, sim, now);
+      return adopt(db, t, sha, original, found, sim, now, stop);
     }
     let cur: Transfer;
     try { cur = await rail.getTransfer(prior.transfer_id); } catch (e) { return stop("read_failed", `the replacement ${prior.transfer_id} could not be read (${(e as Error).message.slice(0, 120)})`); }
+    if (!isThis(cur, t, prior.request_id)) return changed(db, proposalId, cur, stop);
     note(db, prior.transfer_id, prior.status, cur, now());
     if (DONE.has(cur.status) || NOT_A_FAILURE.has(cur.status)) return stop("replaced_once", `the replacement ${prior.transfer_id} is ${cur.status} too; a payout is replaced once, never twice`);
     return { outcome: "already_replaced", original, request_id: prior.request_id, status: cur.status };
@@ -267,14 +269,21 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
     let found: Transfer | undefined;
     try { found = await rail.findTransferByRequestIdStrict(newId); } catch { found = undefined; }
     if (!found || !isThis(found, t, newId)) return stop("replacement_unknown", `the replacement's outcome is not known (${(e as Error).message.slice(0, 120)}); it stays written under ${newId} and is never sent under another`);
-    return adopt(db, t, sha, original, found, sim, now);
+    return adopt(db, t, sha, original, found, sim, now, stop);
   }
-  return finish(db, t, sha, original, made, false, sim, now);
+  return finish(db, t, sha, original, newId, made, false, sim, now, stop);
 }
 
 /** Airwallex's transfer is this payout under this request_id: the amount, currency and payee the CFO approved. */
 function isThis(found: Transfer, t: Terms, requestId: string): boolean {
   return found.requestId === requestId && found.amountCents === toCents(t.amount) && found.currency === t.currency && (found.beneficiaryId == null || found.beneficiaryId === t.beneficiary_id);
+}
+
+type Stop = (code: StopCode, reason: string) => ReplaceOutcome;
+/** The replacement at Airwallex is not the payment that was signed: flagged, never paid on the row, for a person. */
+function changed(db: DB, proposalId: string, tr: Transfer, stop: Stop): ReplaceOutcome {
+  try { refuseOtherTransfer(db, proposalId, tr); } catch (e) { return stop("not_this_payout", (e as Error).message); }
+  return stop("not_this_payout", `Airwallex's transfer ${tr.id} is not the replacement that was signed (request_id, amount, currency or payee differ)`);
 }
 
 /** The ledger row follows Airwallex's status when it changed. */
@@ -284,33 +293,35 @@ function note(db: DB, transferId: string, was: string, fresh: Transfer, at: Date
   audit(db, "awx-executor", "transfer.status", transferId, { status: fresh.status, read: "read at Airwallex before a replacement" }, at);
 }
 
-function adopt(db: DB, t: Terms, sha: string, original: string, found: Transfer, sim: SandboxSim | null, now: () => Date): Promise<ReplaceOutcome> {
-  return finish(db, t, sha, original, found, true, sim, now);
+function adopt(db: DB, t: Terms, sha: string, original: string, found: Transfer, sim: SandboxSim | null, now: () => Date, stop: Stop): Promise<ReplaceOutcome> {
+  return finish(db, t, sha, original, found.requestId, found, true, sim, now, stop);
 }
 
-async function finish(db: DB, t: Terms, sha: string, original: string, tr: Transfer, adopted: boolean, sim: SandboxSim | null, now: () => Date): Promise<ReplaceOutcome> {
+async function finish(db: DB, t: Terms, sha: string, original: string, newId: string, tr: Transfer, adopted: boolean, sim: SandboxSim | null, now: () => Date, stop: Stop): Promise<ReplaceOutcome> {
   const at = now();
   const first = db.prepare("SELECT transfer_id, failure_type FROM transfers WHERE request_id = ?").get(original) as { transfer_id: string; failure_type: string | null };
   db.transaction(() => {
-    db.prepare("UPDATE transfers SET transfer_id = ?, status = ?, updated_at = ? WHERE request_id = ?").run(tr.id, tr.status, at.toISOString(), tr.requestId);
-    audit(db, "awx-executor", adopted ? "transfer.adopted" : "transfer.created", tr.id, { request_id: tr.requestId, replaces: original, amount: `${t.currency} ${t.amount}`, beneficiary_id: t.beneficiary_id, status: tr.status, approval_sha256: sha }, at);
+    db.prepare("UPDATE transfers SET transfer_id = ?, status = ?, updated_at = ? WHERE request_id = ?").run(tr.id, isThis(tr, t, newId) ? tr.status : "PROCESSING", at.toISOString(), newId);
+    audit(db, "awx-executor", adopted ? "transfer.adopted" : "transfer.created", tr.id, { request_id: newId, replaces: original, amount: `${t.currency} ${t.amount}`, beneficiary_id: t.beneficiary_id, status: tr.status, approval_sha256: sha }, at);
     audit(db, "awx-executor", "transfer.replaced", original, {
-      proposal_id: t.proposal_id, first_transfer: first.transfer_id, failure_type: first.failure_type, replacement_request_id: tr.requestId, replacement_transfer: tr.id,
+      proposal_id: t.proposal_id, first_transfer: first.transfer_id, failure_type: first.failure_type, replacement_request_id: newId, replacement_transfer: tr.id,
       same_terms: { amount: `${t.currency} ${t.amount}`, beneficiary_id: t.beneficiary_id, approval_sha256: sha }, once: "a payout is replaced once; if this one fails too, a person decides",
     }, at);
   }).immediate();
+  if (!isThis(tr, t, newId)) return changed(db, t.proposal_id, tr, stop);
   let cur = tr;
   if (sim && !["IN_APPROVAL", "PAID"].includes(cur.status)) {
     // Sandbox only: the settlement Airwallex simulates, as the executors do (src/executors/supplierPayment.ts).
     for (const to of ["SENT", "PAID"] as const) {
       if (cur.status === to) continue;
       cur = await sim.transitionTransfer(tr.id, to);
+      if (!isThis(cur, t, newId)) return changed(db, t.proposal_id, cur, stop);
       db.prepare("UPDATE transfers SET status = ?, updated_at = ? WHERE transfer_id = ?").run(cur.status, now().toISOString(), tr.id);
       audit(db, "awx-executor", "transfer.status", tr.id, { status: cur.status }, now());
     }
     if (cur.fee) db.prepare("UPDATE transfers SET fee_actual = ? WHERE transfer_id = ?").run(`${cur.fee.currency} ${fromCents(cur.fee.cents)}`, tr.id);
   }
-  return { outcome: "replaced", original, request_id: tr.requestId, transfer: cur, adopted };
+  return { outcome: "replaced", original, request_id: newId, transfer: cur, adopted };
 }
 
 /**

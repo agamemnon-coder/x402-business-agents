@@ -445,7 +445,7 @@ describe("a payment the bank has is never left as failed, and never sent again",
     ["the bank's transfer is one cent more", (c: Company) => { c.awxFake.transfers[0]!.amountCents += 1; }],
     ["the payout row has another amount", (c: Company) => { c.db.prepare("UPDATE transfers SET amount = '1.00'").run(); }],
     ["the terms changed after the signature", (c: Company) => { c.db.prepare("UPDATE proposals SET terms_json = json_set(terms_json, '$.amount', '9999.00')").run(); }],
-  ])("%s: neither the resume nor the settle step moves it, with or without a follow-up first, and nothing asks again", async (_what, change) => {
+  ])("%s: neither the resume nor the settle step moves it, with or without a follow-up first, and nothing asks again", async (what, change) => {
     for (const [left, first] of [[leftBehind, false], [leftBehind, true], [leftExecuting, false], [leftExecuting, true]] as const) {
       const c = await company();
       const tr = await left(c), was = tr.status;
@@ -455,7 +455,7 @@ describe("a payment the bank has is never left as failed, and never sent again",
       await c.acts.settleLeft();
       await c.host.sync();
       expect(tr.status).toBe(was);
-      expect(await invoiceStatus(c)).toBe("waiting_cfo");
+      expect(await invoiceStatus(c)).toBe(what.startsWith("the bank's") ? "needs_review" : "waiting_cfo");
       expect(c.host.unsettled()).toBe(0);
       expect(events(c.db, "airwallex.disagrees")).toBe(1);
       expect(creates(c.calls)).toBe(1);
@@ -743,7 +743,7 @@ describe("a payment the bank has is never left as failed, and never sent again",
       change(tr);
       await c.acts.reconcile();
       await c.acts.reconcile();
-      expect(await invoiceStatus(c)).toBe("waiting_cfo");
+      expect(await invoiceStatus(c)).toBe("needs_review");
       expect(events(c.db, "transfer.follow_refused")).toBe(1);
     }
   });
@@ -1135,5 +1135,148 @@ describe("a closed company's Durable Object", () => {
     cloud.db.exec("DELETE FROM tenants");
     expect((await o.call(A, "retry", [c.p.id])).ok).toBe(false);
     expect(c.awxFake.transfers.length + c.sim.transfers.length).toBe(0);
+  });
+});
+
+describe("a transfer edited at Airwallex while it waited for its approver there", () => {
+  /** Signed, created, and waiting for a person at Airwallex. */
+  async function waitsThere() {
+    const c = await company();
+    c.awxFake.approvalWorkflow = true;
+    await c.acts.approve(c.sign(c.p));
+    expect(statusOf(c.db, c.p.id)).toBe("EXECUTED");
+    const tr = c.awxFake.transfers[0]!;
+    expect(tr.status).toBe("IN_APPROVAL");
+    expect(await invoiceStatus(c)).toBe("waiting_cfo");
+    return { c, tr };
+  }
+  const follow = async (c: Company) => { await c.acts.reconcile(); await c.host.sync(); };
+  const booked = (db: DB) => count(db, "SELECT COUNT(*) AS n FROM ap_invoices WHERE status = 'paid'");
+  type Tr = FakeAirwallex["transfers"][number];
+
+  it.each<[string, (t: Tr) => void]>([
+    ["one cent more", (t) => { t.amountCents += 1; }],
+    ["another payee", (t) => { t.beneficiaryId = "ben_999"; }],
+    ["the same number in another currency", (t) => { (t as { currency: string }).currency = "USD"; }],
+    ["another request id", (t) => { t.requestId = "00000000-0000-4000-8000-000000000000"; }],
+  ])("%s, then PAID: it is not the payment that was signed, so nothing is booked and a person looks", async (_what, edit) => {
+    const { c, tr } = await waitsThere();
+    edit(tr);
+    tr.status = "PAID";
+    await follow(c); await follow(c);
+    expect(booked(c.db)).toBe(0);
+    expect(await invoiceStatus(c)).toBe("needs_review");
+    expect(count(c.db, "SELECT COUNT(*) AS n FROM transfers WHERE status = 'PAID'")).toBe(0);
+    expect(events(c.db, "transfer.terms_changed_at_airwallex")).toBe(1);
+    // The transfer lives: the bill is not paid a second time.
+    const again = await c.acts.propose(c.invoiceId).catch((e: Error) => ({ ok: false as const, reason: e.message }));
+    expect(again.ok).toBe(false);
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it.each([false, true])("the answer to the create names another payee (waiting for its approver there: %s): nothing is settled or booked", async (waits) => {
+    const c = await company();
+    c.awxFake.approvalWorkflow = waits;
+    const fake = c.awxFake as unknown as { createPayoutTransfer: (t: unknown) => Promise<Tr> };
+    const make = fake.createPayoutTransfer.bind(c.awxFake);
+    fake.createPayoutTransfer = async (t) => { const tr = await make(t); c.awxFake.transfers[0]!.beneficiaryId = "ben_999"; return { ...tr, beneficiaryId: "ben_999" }; };
+    await c.acts.approve(c.sign(c.p));
+    await c.acts.resume(); await follow(c);
+    if (waits) { c.awxFake.transfers[0]!.status = "PAID"; await follow(c); }
+    else expect(c.awxFake.transfers[0]!.status).not.toBe("PAID");
+    expect(booked(c.db)).toBe(0);
+    expect(events(c.db, "transfer.terms_changed_at_airwallex")).toBe(1);
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it.each<[string, (t: Tr) => void]>([
+    ["unchanged", () => undefined],
+    ["an answer that names no payee, as adoption takes it", (t) => { (t as { beneficiaryId?: string | null }).beneficiaryId = null; }],
+  ])("honest: IN_APPROVAL, PROCESSING, PAID, %s: booked once, no alarm", async (_what, edit) => {
+    const { c, tr } = await waitsThere();
+    edit(tr);
+    for (const s of ["IN_APPROVAL", "PROCESSING"] as const) { tr.status = s; await follow(c); expect(await invoiceStatus(c)).toBe("waiting_cfo"); }
+    tr.status = "PAID";
+    await follow(c); await follow(c);
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(count(c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.paid'")).toBeLessThanOrEqual(1);
+    expect(events(c.db, "transfer.terms_changed_at_airwallex")).toBe(0);
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it.each(["APPROVAL_REJECTED", "APPROVAL_RECALLED", "APPROVAL_BLOCKED"] as const)("%s at Airwallex: said as not paid, no second payment while the transfer lives; cancelled there, a person decides", async (stopped) => {
+    const { c, tr } = await waitsThere(), again = async () => (await c.host.proposal(c.p.id))!.again;
+    await follow(c);
+    expect(await again() ?? null).toBeNull();
+    tr.status = stopped;
+    await follow(c); await follow(c);
+    expect(await again()).toEqual({ state: "refused_there" });
+    expect(whereItStands(c.db, c.p.id)).toBe("rejected at Airwallex, not paid: cancel the transfer there, or resubmit it");
+    expect(events(c.db, "transfer.refused_at_airwallex")).toBe(1);
+    expect(await invoiceStatus(c)).toBe("waiting_cfo");
+    const more = await c.acts.propose(c.invoiceId).catch((e: Error) => ({ ok: false as const, reason: e.message }));
+    expect(more.ok).toBe(false);
+    expect(creates(c.calls)).toBe(1);
+    tr.status = "CANCELLED";
+    await follow(c);
+    expect(await again() ?? null).toBeNull();
+    expect(await invoiceStatus(c)).toBe("needs_review");
+    expect(booked(c.db)).toBe(0);
+  });
+
+  it("edited, then cancelled there: the hourly look reads it to its end", async () => {
+    const { c, tr } = await waitsThere();
+    tr.amountCents += 1;
+    await follow(c);
+    expect((await c.host.proposal(c.p.id))!.again).toEqual({ state: "mismatch" });
+    tr.status = "CANCELLED";
+    await c.acts.reconcile();
+    expect(count(c.db, "SELECT COUNT(*) AS n FROM transfers WHERE status = 'CANCELLED'")).toBe(1);
+    expect(events(c.db, "transfer.terms_changed_at_airwallex")).toBe(1);
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it("paid, then returned with an amount that differs: the return is recorded, never left as paid", async () => {
+    const c = await company();
+    const tr = await paidAtAirwallex(c);
+    tr.status = "FAILED"; tr.amountCents -= 1;
+    await follow(c); await follow(c);
+    expect(events(c.db, "transfer.returned_after_paid")).toBe(1);
+    expect(await invoiceStatus(c)).toBe("needs_review");
+    expect(events(c.db, "transfer.terms_changed_at_airwallex")).toBe(1);
+  });
+
+  it("rejected there, edited, sent on and paid: never said to be rejected or unpaid any more", async () => {
+    const { c, tr } = await waitsThere();
+    tr.status = "APPROVAL_REJECTED";
+    await follow(c);
+    tr.amountCents += 100; tr.status = "PAID";
+    await follow(c); await follow(c);
+    expect((await c.host.proposal(c.p.id))!.again).toEqual({ state: "mismatch" });
+    expect(whereItStands(c.db, c.p.id)).toContain("does not match");
+    expect(events(c.db, "transfer.refusal_ended_at_airwallex")).toBe(1);
+    expect(booked(c.db)).toBe(0);
+  });
+
+  it("honest: rejected there, resubmitted unchanged and paid: booked once, and no longer said to be rejected", async () => {
+    const { c, tr } = await waitsThere();
+    for (const s of ["APPROVAL_REJECTED", "IN_APPROVAL", "SCHEDULED"] as const) { tr.status = s; await follow(c); }
+    expect((await c.host.proposal(c.p.id))!.again ?? null).toBeNull();
+    expect(events(c.db, "transfer.refusal_ended_at_airwallex")).toBe(1);
+    tr.status = "PAID";
+    await follow(c); await follow(c);
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(events(c.db, "transfer.refused_at_airwallex")).toBe(1);
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it("the hourly comparison sees another currency and another payee on a paid transfer", async () => {
+    const c = await company();
+    const tr = await paidAtAirwallex(c);
+    tr.beneficiaryId = "ben_999";
+    later(HOUR);
+    expect((await c.acts.reconcile()).differences.map((d) => d.outside).join()).toContain("payee");
+    (tr as { currency: string }).currency = "USD";
+    expect((await c.acts.reconcile()).differences.map((d) => d.outside).join()).toContain("USD");
   });
 });

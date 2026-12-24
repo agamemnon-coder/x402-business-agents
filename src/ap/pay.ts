@@ -7,10 +7,11 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { apAgentsOn } from "../config/agents.js";
-import { bookingProblem, type PaidPayout } from "../payouts/atBank.js";
+import { bookingProblem, changedAtBank, type PaidPayout } from "../payouts/atBank.js";
 import { anyConflict, rowConflict } from "../payouts/rowConflict.js";
 import { thrownAway } from "../payouts/thrownAway.js";
 import { copyLinks, familyConflict, familyFileThrown, thrownFileLike } from "./billFamily.js";
+import { relinkLost } from "./lostLink.js";
 import { followPayouts, liveRequestId, type FollowOptions } from "../payouts/follow.js";
 import type { AirwallexRail, PayoutRail } from "../airwallex/port.js";
 import type { BillsRail } from "../airwallex/bills.js";
@@ -319,6 +320,8 @@ function cashHoldsFiled(db: DB, proposalId: string, inv: ApInvoiceRow, now: Date
 
 export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id: string, now = new Date(), reader?: Asker, agents: PayAgents = {}): Promise<PayOutcome & { alone?: PaidAlone; declined?: AloneDeclined }> {
   const own = agents.from === "own_bank";
+  // First of all: a check would take the bill's own lost payment for another bill's.
+  await relinkLost(db, now, [id]);
   // An invoice filed before 22 Dec 2026 (its parser's date was not kept) passed the checks as they were: it is checked
   // once more here, before anything is planned on it. What holds it now holds it, and the refusal below says why.
   const older = db.prepare("SELECT 1 FROM ap_invoices WHERE id = ? AND status = 'ready' AND own_issue_date IS NULL").get(id);
@@ -441,6 +444,7 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
   if (opts.rail) await followPayouts(db, opts.rail, now, opts.replaceFailed ? { replaceFailed: opts.replaceFailed } : {});
   // A proposal past its time that nothing has marked yet is expired first, so its invoice is not left waiting forever.
   expireDue(db, now);
+  await relinkLost(db, now);
   const changed: ApInvoiceRow[] = [];
   for (const inv of apInvoices(db, { status: "waiting_cfo" })) {
     const p = inv.proposal_id ? db.prepare("SELECT status, expires_at, json_extract(terms_json, '$.transfer_request_id') AS request_id FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string; expires_at: string; request_id: string | null } | undefined : undefined;
@@ -455,6 +459,13 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
     // One the bank had (a transfer id) that ended FAILED or CANCELLED goes to a person below, never back to ready by itself.
     // Nor does a closed row under which the bank held a transfer all the same (transfer.row_conflict).
     if (payout && (payout.transfer_id || rowConflict(db, p.request_id!)) && (payout.status === "FAILED" || payout.status === "CANCELLED")) p.status = "EXECUTED";
+    // What the bank has under it is not what was signed (src/payouts/atBank.ts): nothing is booked, a person looks. The payout
+    // on record stays as it is, so nothing is paid a second time while that transfer lives.
+    if (payout?.transfer_id && payout.status !== "FAILED" && payout.status !== "CANCELLED" && changedAtBank(db, payout.transfer_id)) {
+      changed.push(setStatus(db, inv.id, "needs_review", "awx-executor", { reason: `the bank's transfer under ${inv.proposal_id} is not the payment that was signed: it is not booked as paid and nothing is sent again; a person looks at it at the bank` }, now));
+      clearStaleNote(db, inv.id);
+      continue;
+    }
     if (p.status !== "EXECUTED" && payout && payout.status !== "CANCELLED" && payout.status !== "PAID") continue;
     if (p.status !== "EXECUTED" && payout?.status === "PAID") p.status = "EXECUTED";
     if (p.status === "REJECTED") {

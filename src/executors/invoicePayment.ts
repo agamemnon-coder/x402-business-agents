@@ -186,6 +186,9 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
     }
     // Step 2: the payout, under its own request_id (the transfers row is its outbox entry). Step 3: its settlement.
     const transfer = await step(db, proposalId, 2, "transfer", terms.transfer_request_id, () => submitTransfer(db, rail, terms, sha, now, feeRetry), now);
+    // The answer to the create, or to a look-up, is this payment and no other before anything is settled or booked. One that
+    // waits for a person at Airwallex moves nothing; the follow-up (src/payouts/follow.ts) compares it each time it reads it.
+    if (transfer.status !== "IN_APPROVAL") refuseOtherTransfer(db, proposalId, transfer);
     noteApplicationFee(db, terms as unknown as PlatformFields, transfer);
     // Airwallex's own approval workflow (docs/airwallex-approvals.md): the payout waits for a person at Airwallex. Purser's
     // part is done; it never simulates past that wait, and src/airwallex/approvals.ts follows the transfer from here.
@@ -677,6 +680,7 @@ async function settleInSandbox(db: DB, rail: AirwallexRail, sim: SandboxSim, tr:
     if (to === "SENT" && cur.status === "SENT") continue;
     await sim.transitionTransfer(tr.id, to);
     cur = await rail.getTransfer(tr.id);
+    refuseOtherTransfer(db, proposalId, cur);
     db.prepare("UPDATE transfers SET status = ?, failure_type = ?, failure_reason = ?, updated_at = ? WHERE transfer_id = ?")
       .run(cur.status, cur.failureType ?? null, cur.failureReason ?? null, new Date().toISOString(), tr.id);
     audit(db, "awx-executor", "transfer.status", tr.id, { status: cur.status });

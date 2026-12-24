@@ -209,6 +209,8 @@ describe("what the reviewer found (22 Dec 2026)", () => {
       [["proposal.approved", "payment.held_unconfirmed", "payment.hold_released", ["execution.blocked", { check: "payee_changed" }]], "blocked", /not paid.*bank account was changed/i, /niet betaald.*rekeningnummer/i, /One payment is held/],
       [["proposal.approved", ["execution.blocked", { check: "policy_hold" }], "proposal.executing"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
       [["proposal.approved", "guard.hold_set", ["execution.blocked", { check: "other" }], "guard.hold_lifted"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
+      [["proposal.approved", "proposal.executing", "proposal.executed", "transfer.refused_at_airwallex"], "refused_there", /not paid: it was rejected at Airwallex/i, /niet betaald: hij is afgewezen bij Airwallex/i, /One payment is held/],
+      [["proposal.approved", "proposal.executing", "proposal.executed", "transfer.refused_at_airwallex", "transfer.refusal_ended_at_airwallex"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
       [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /did not finish/i, /niet afgemaakt/i, /One payment is held/],
       [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "", /signature/i, /handtekening/i, null],
     ];

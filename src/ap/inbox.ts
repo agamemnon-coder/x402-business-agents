@@ -16,6 +16,7 @@ import { collectsMeta, collectsOf, debitHeld, holdsAnother, keepCollects, latest
 import { notePrinted, printedMeta } from "../policy/printedContacts.js";
 import { attachedDebit, debitDetail, DIRECT_DEBIT, directDebitClaim, type Collects } from "../policy/directDebit.js";
 import { openCloneHolds, placeCloneHold, releaseCloneHolds, type CloneHold } from "../policy/cloneHold.js";
+import { relinkLost } from "./lostLink.js";
 import { closeAsStale } from "../policy/approvals.js";
 import { outsideRecord } from "../policy/outsideRecord.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
@@ -507,6 +508,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     // left alone and audited, never cancelled blind.
     holdFiledClones(db, id, findings, now);
     await recheckUnsent(db, deps, clones);
+    // One that was filed, or marked with its own lost payment (./lostLink.ts), while it was checked was skipped there: held now.
+    holdFiledClones(db, id, apInvoice(db, id)?.findings ?? [], now);
   }
   return { kind: "invoice", invoice: apInvoice(db, id) ?? inv };
 }
@@ -633,16 +636,21 @@ async function book(db: DB, deps: Pick<InboxDeps, "sink" | "now" | "coder" | "ag
 /** The accrual of a bookable invoice, coded first with the agents on: what ingestDocument does last (the autopilot calls it after a restart). */
 export const bookAccrual = book;
 
+const RECHECKED = new Set<string>(["needs_vendor", "needs_review", "blocked", "ready"]);
+
 /**
  * Checks again the invoices waiting for a supplier (after one was added) and any the caller names. An invoice already
  * on its way to payment, paid or rejected is never re-checked.
  */
 export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids?: string[], opts: { byAlarm?: true } = {}): Promise<ApInvoiceRow[]> {
   const now = (deps.now ?? (() => new Date()))();
+  // A bill whose payment was filed and never linked is marked with it first: its own payment is not another bill's.
+  const ready = (ids ?? []).filter((id) => { const x = apInvoice(db, id); return x?.status === "ready" && !x.proposal_id; });
+  if (ready.length) await relinkLost(db, now, ready);
   const targets = ids ? ids.map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => x !== null) : apInvoices(db, { status: "needs_vendor" });
   const out: ApInvoiceRow[] = [], links = anyConflict(db) ? copyLinks(db) : null;
   for (const inv of targets) {
-    if (!["needs_vendor", "needs_review", "blocked", "ready"].includes(inv.status)) continue;
+    if (!RECHECKED.has(inv.status)) continue;
     if (!["invoice", "credit_note", "reminder"].includes(inv.doc_kind)) continue;
     // The bank held a transfer for this bill that is not on record: a second look at the document does not make it payable.
     if (links && familyConflict(db, [inv.id], undefined, links)) { out.push(inv); continue; }
@@ -658,6 +666,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // Nor is a corrected one whose text was read before and is not now: what only its own words say would be over.
       if (correctionOf(db, inv.id)) { out.push(inv); continue; }
     }
+    // While its document was read it may have been filed for payment, paid or rejected: then it is left as it is.
+    const meanwhile = apInvoice(db, inv.id);
+    if (meanwhile && !RECHECKED.has(meanwhile.status)) { out.push(meanwhile); continue; }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
     const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; doc_sha256: string; transcription: string | null } | undefined);
     try { if (scanned) scanned.transcription = readTranscription(db, scanned); } catch (e) { if (e instanceof DocUnopenable) { out.push(inv); continue; } throw e; }

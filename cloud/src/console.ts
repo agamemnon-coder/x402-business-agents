@@ -1109,7 +1109,7 @@ const rowHead=()=>el('div','row th',[el('span','',t('supplier')),el('span','',t(
 // does not wait for a signature. Read with the list; an invoice not in it waits, as its status says.
 let STANDS={};
 const readStands=async(items)=>{STANDS=items.some((i)=>i.status==='waiting_cfo')?((await api('/v1/home').catch((e)=>{if(e instanceof Expired)throw e;return null}))||{}).stands||{}:{}};
-const standChip=(s)=>el('span','st',[ic(['blocked','unfinished'].includes(s)?'triangle-alert':'clock'),td('ls_'+s)]);
+const standChip=(s)=>el('span','st',[ic(['blocked','unfinished','refused_there'].includes(s)?'triangle-alert':'clock'),td('ls_'+s)]);
 function invoiceRow(i){
   const a=el('a','row s-'+String(i.status||'').replace(/[^a-z_]/g,''));a.href='#/invoices/'+encodeURIComponent(i.id);
   const sup=el('span','sup',[av(i.vendor),el('span','sn',i.vendor||t('unknown_supplier'))]);sup.title=i.vendor||'';

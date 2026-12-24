@@ -28,6 +28,7 @@ export const OPS_WORDS = {
     unk_h: "We do not know yet whether this was paid", unk_b: "The bank gave no answer. Do not pay it another way. Purser looks at the bank again and books exactly this payment if it is there. Nothing is sent again from here.",
     unk_test: "This ran on the test bank inside Purser, and its answer never came. Nobody looks that up by itself. Contact Purser before anything is paid.",
     unk_which: "The answer never came, and this page cannot see which bank it ran on. Do not pay it another way. Open this page again in a few minutes. Does it still say this? Contact Purser.",
+    there_h: "Rejected at Airwallex, not paid", there_b: "Somebody rejected, recalled or blocked this transfer in Airwallex. Cancel it there, or resubmit it. Purser sends nothing else for this invoice until Airwallex says it is cancelled.",
     bank_h: "The bank has this payment", bank_b: "It is at the bank. Purser is asking how it ended, and books exactly this payment. Do not pay it by hand. Nothing is sent again from here.",
     mis_h: "The bank answered, and it does not match", mis_b: "The bank has a payment under this payment's number, but not on the approved terms. Nothing more is sent. A person has to look: contact Purser before anything is paid.",
   },
@@ -53,6 +54,7 @@ export const OPS_WORDS = {
     unk_h: "We weten nog niet of dit betaald is", unk_b: "De bank gaf geen antwoord. Betaal het niet op een andere manier. Purser kijkt opnieuw bij de bank en boekt precies deze betaling als ze daar staat. Vanaf hier wordt niets opnieuw gestuurd.",
     unk_test: "Dit liep via de testbank binnen Purser, en het antwoord kwam nooit. Niemand zoekt dat vanzelf op. Neem contact op met Purser voordat er iets wordt betaald.",
     unk_which: "Het antwoord kwam nooit, en deze pagina ziet niet bij welke bank het liep. Betaal het niet op een andere manier. Open deze pagina over een paar minuten opnieuw. Staat dit er dan nog? Neem contact op met Purser.",
+    there_h: "Afgewezen bij Airwallex, niet betaald", there_b: "Iemand heeft deze overboeking in Airwallex afgewezen, teruggehaald of geblokkeerd. Annuleer haar daar, of dien haar opnieuw in. Purser stuurt voor deze factuur niets anders tot Airwallex zegt dat ze is geannuleerd.",
     bank_h: "De bank heeft deze betaling", bank_b: "Ze is bij de bank. Purser vraagt na hoe het afliep en boekt precies deze betaling. Betaal het niet met de hand. Vanaf hier wordt niets opnieuw gestuurd.",
     mis_h: "De bank antwoordde, en het klopt niet", mis_b: "De bank heeft een betaling onder het nummer van deze betaling, maar niet op de goedgekeurde voorwaarden. Er wordt niets meer verstuurd. Een mens moet kijken: neem contact op met Purser voordat er iets wordt betaald.",
   },
@@ -122,6 +124,7 @@ const opsAgain=(a,write,bank,over)=>{const s=a&&a.state,why=a&&a.why?opw('again_
   if(s==='dead'){const k=OP_OTHER.includes(a.check)?'paid':OP_ANEW.includes(a.check)?'dead':'stop';return {h:opw(k+'_h'),b:opw(k+'_b'),by:null,why,tone:'bad',go:null,who:null}}
   if(s==='expired')return {h:opw('exp_h'),b:opw('exp_b'),by:null,why:null,tone:'warn',go:write?'free':null,who:null};
   if(s==='unknown')return {h:opw('unk_h'),b:opw(bank==='airwallex'?'unk_b':bank==='simulated'?'unk_test':'unk_which'),by:null,why:null,tone:'warn',go:null,who:null};
+  if(s==='refused_there')return {h:opw('there_h'),b:opw('there_b'),by:null,why:null,tone:'warn',go:null,who:null};
   if(s==='at_bank')return {h:opw('bank_h'),b:opw('bank_b'),by:null,why:null,tone:'warn',go:null,who:null};
   if(s==='mismatch')return {h:opw('mis_h'),b:opw('mis_b'),by:null,why:null,tone:'bad',go:null,who:null};
   return null};
