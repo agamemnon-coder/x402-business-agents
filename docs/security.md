@@ -439,6 +439,11 @@ nothing inside the account would tell. So a company can give Purser a place outs
   with a fresh passkey assertion, never a key; every owner is told (`evidence_sink.set`, `evidence_sink.removed`, e-mail
   and webhook); a new sink writes nothing before its activation ends (24 hours by default) unless a second owner confirms
   it (`POST /v1/alerts/pending/evidence.main/confirm`). Removing it deletes nothing in the bucket.
+- **Other credentials for the same place** (24 December) could stop the copy as surely as removing it, so they first
+  have to write: the next object of the chain (`sink.credentials`) is put with them, and only when the bucket took it do
+  they replace the old ones, in one write. Refused, the old ones go on and nothing queued is lost
+  (`replaceSinkCredentials`; `test/loosening-waits.test.ts`). It proves that they can write now, not that they keep
+  that right: a sink that fails shows in its state and by its missing objects.
 - **The signed webhook** gets the same security events, in batches (`security.events`, at most one every five minutes,
   in an hourly cap of its own so they never use up the approval alerts'), next to the `audit.checkpoint` events it
   already got.

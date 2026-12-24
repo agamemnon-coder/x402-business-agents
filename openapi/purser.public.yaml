@@ -602,7 +602,7 @@ paths:
       operationId: setEvidenceSink
       tags:
         - Company
-      summary: "Set the company's evidence sink: { endpoint (https origin), bucket, region, prefix, access_key_id, secret_access_key }, credentials that may only PUT under the prefix, ideally to an Object Lock bucket in an account Purser has no part in. Answers the objects' signing secret once (HMAC-SHA256 over each object; the bucket's secret is never answered). A signed-in owner after a fresh passkey assertion, never a key; every owner is told; it writes nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/evidence.main/confirm)."
+      summary: "Set the company's evidence sink: { endpoint (https origin), bucket, region, prefix, access_key_id, secret_access_key }, credentials that may only PUT under the prefix, ideally to an Object Lock bucket in an account Purser has no part in. Answers the objects' signing secret once (HMAC-SHA256 over each object; the bucket's secret is never answered). A signed-in owner after a fresh passkey assertion, never a key; every owner is told; it writes nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/evidence.main/confirm). Other credentials for the same bucket and prefix first write one test object: 409 when the bucket refuses it, and the old ones go on; signing_secret is then null (it stays the same). Another bucket while one receives: 409 remove_first in a company where someone else decides too."
       security:
         - session:
             - admin
@@ -2202,6 +2202,30 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/me/ai-told":
+    post:
+      operationId: recordAiTold
+      tags:
+        - Access
+      summary: "The signed-in person read what the AI gets wrong: { version } as GET /v1/me ai_told_due said it. Kept once per version as their own security event (ai.told) and shown with its date in the access review. Only for oneself, never a key; another version than today's is refused (409). Not having read it blocks nothing."
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/company/pages":
     get:
       operationId: getCompanyPages
@@ -2312,7 +2336,7 @@ paths:
       operationId: getMyData
       tags:
         - Access
-      summary: "The signed-in person's own data (GDPR Arts. 15 and 20), as JSON: their account (name, e-mail, role, language), access (deactivated, last sign-in), linked sign-in accounts, passkeys (ids and dates, never a key), sessions (when, the network cut short, the browser) and the security events their own actions wrote (the newest 500). The company's books are the company's: an owner exports them (GET /v1/export). Sessions only; this company's rows only."
+      summary: "The signed-in person's own data (GDPR Arts. 15 and 20), as JSON: their account (name, e-mail, role, language), access (deactivated, last sign-in), linked sign-in accounts, passkeys (ids and dates, never a key), sessions (when, the network cut short, the browser) and the security events their own actions wrote (the newest 500). A colleague's whole name, address or id is taken out of every text in it; own_words says what may still stand there. The company's books are the company's: an owner exports them (GET /v1/export). Sessions only; this company's rows only."
       security:
         - bearer:
             - read
@@ -2676,7 +2700,7 @@ paths:
       operationId: listAgentModels
       tags:
         - Agent passports (A2A)
-      summary: "Which model each of the company's agents ran and when that changed, from its own audit rows (agent.run, claude.read): per agent the model now, since when, and each earlier model with its first and last run. Read only."
+      summary: "Which model each of the company's agents ran and when that changed, from its own audit rows (agent.run, claude.read): per agent the model now, since when, and each earlier model with its first and last run; and a new model announced before it starts (coming). Read only."
       security:
         - bearer:
             - read
@@ -3704,6 +3728,89 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/waiting":
+    get:
+      operationId: listWaitingChanges
+      tags:
+        - Company
+      summary: "What one person made less strict and that waits a day, or for a second person: settings (Ask again before sensitive changes off, the networks for API keys or the passkey models cleared or widened, the runner's post-quantum proof off, the evidence bucket removed) and signed payment rules. { items: [{ id, kind, what, changes: [{ key, label, from, to }], asked_by, asked_by_name, asked_at, starts_at, statement, mine, can_confirm, too_new }], others: [{ id, name }] }: too_new, you can stop it but not start it, because you decide here (or have your passkey) for less than a day before it was asked for; others are the owners and CFOs with a passkey besides you, now or within the last day; none, and a change starts at once. A signed-in owner or CFO only; never a key."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/waiting/{id}/confirm":
+    post:
+      operationId: confirmWaitingChange
+      tags:
+        - Company
+      summary: "Start a waiting change now, as the second person: { credential_id, assertion }, your own passkey's signature over the item's statement (challenge SHA-256 of \"purser/second-person/v1\" and the statement's SHA-256; no sign-in or approval passes as it). An owner or the CFO who already decided here, with that same passkey, a day before the change was asked for (409 too_new), never who asked for it (409 own_change) and never a key. The signature is kept with the change; every owner and CFO is told."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/waiting/{id}/stop":
+    post:
+      operationId: stopWaitingChange
+      tags:
+        - Company
+      summary: "Stop a waiting change: it never starts and the stricter setting stays. Any signed-in owner or CFO, also who asked for it; never a key. Every owner and CFO is told."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/changes":
     get:
       operationId: listProposedChanges
@@ -4135,6 +4242,35 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/users/{id}/role-rights":
+    get:
+      operationId: getRoleRights
+      tags:
+        - Access
+      summary: "What this person would be able to do in each role, with everyone else as they are now (a signed-in owner): { roles: { owner, cfo, accountant, clerk, viewer } }, each a list of sentence names made from the same rights the API checks. For the line under the role before it is changed; changes nothing."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/access-review.csv":
     get:
       operationId: getAccessReviewCsv
@@ -4236,11 +4372,65 @@ paths:
       operationId: getYourData
       tags:
         - Company
-      summary: "Your data, as the code keeps it: who processes it (the register the compliance documents use), how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for a signed-in owner (never a key) whether a legal hold is set. Reads only."
+      summary: "Your data, as the code keeps it: who gets it (each service of the register the compliance documents use, sorted for this company: always, on and theirs to switch off, or off; place: where it keeps the data, as far as the register records it), which changes are announced before they start, how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for a signed-in owner (never a key) whether a legal hold is set. Reads only."
       security:
         - bearer:
             - read
       x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/records/proof":
+    post:
+      operationId: startProofOfPeriod
+      tags:
+        - Company
+      summary: "Start one file with all proof of a period (a signed-in owner, with a fresh passkey assertion): { period: 2026-11, 2026-Q4 or 2026, lang? }. Answers { id, period, done, of }; POST /v1/records/proof/{id}/next then makes it part by part. 409 chain_broken, with the row, when the audit log does not verify: then no file is made. Purser says what its records say; it is no audit opinion."
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/records/proof/{id}/next":
+    post:
+      operationId: nextProofPart
+      tags:
+        - Company
+      summary: "Make the next part of a proof of a period, for the owner who started it (nobody else: 404): { status: building, done, of } until { status: ready, url, files, bytes, signed }; the url is good once, for 15 minutes. That it was made is in the company's security events before the url is given (503 not_told when it could not be written: ask again), and every owner is told."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
       responses:
         "200":
           description: OK
@@ -4588,6 +4778,36 @@ paths:
       x-purser-needs: admin
       x-purser-session-only: true
       x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/users/{id}/data":
+    get:
+      operationId: exportUserData
+      tags:
+        - Access
+      summary: "One person's data for an owner who answers their question (GDPR Arts. 15 and 20), as JSON: the same file as GET /v1/me/data, also of someone who left or was erased (what is left of them). A signed-in owner with a fresh passkey assertion, never a key. A colleague's whole name, address or id is taken out of every text in it; words the person typed may still name someone in another way (a first name, another spelling, a person outside the company), so it is read before it is passed on (own_words says so). Every owner is told a copy was made, by whom and of whom. 404 for a person of another company."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -5795,6 +6015,30 @@ paths:
         - bearer:
             - read
       x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/person-search":
+    post:
+      operationId: searchInvoicesForPerson
+      tags:
+        - Engine (payments)
+      summary: "The invoices that name a person (GDPR Art. 15; a signed-in owner with their passkey, never a key): { q, after? }, where q is a name, an e-mail address or an IBAN, sent in the body so it is in no address or log. Answers the numbers of the company's own invoices that name them, a part at a time ({ looked } of { total }): send { q, after: next } until next is null, else not all of them were looked at. It looks in the text of each invoice (a scan's as Purser read it), its file name, and the sender and subject of the e-mail it came in; not in the rest of that e-mail, nor at words inside a picture, a form field or a note on the page (searched says so, and why they stay; ?lang=nl in Dutch). not_opened: those that could not be read whole, so nothing is known of them. Written to the company's security events: that a search was made and how much it found, never what was asked. Erases nothing."
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
       responses:
         "200":
           description: OK
@@ -8742,6 +8986,243 @@ paths:
       x-purser-needs: ap
       x-purser-session-only: true
       x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/incidents":
+    get:
+      operationId: listDataBreaches
+      tags:
+        - Company
+      summary: "The company's own record of data breaches, newest first (a signed-in owner or CFO only; a key is refused): each with its lines, whether the 72 hours to tell the authority still run, and the text for the authority ready to copy, in English and Dutch. ?running=1: only the clocks that run, without a word of what happened. Purser sends nothing to the authority."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: recordDataBreach
+      tags:
+        - Company
+      summary: "Write down a data breach (a signed-in owner or CFO; a key is refused): { aware_at (when the company knew; never in the future), what, effects?, done?, data?, people?, people_about?, records_about? }. The 72 hours run from aware_at. The words are kept sealed. Every owner is told that one was opened, not what it says."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                aware_at:
+                  type: string
+                  format: date-time
+                  pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                what:
+                  type: string
+                  minLength: 3
+                  maxLength: 4000
+                effects:
+                  type: string
+                  minLength: 3
+                  maxLength: 4000
+                done:
+                  type: string
+                  minLength: 3
+                  maxLength: 4000
+                data:
+                  maxItems: 8
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                      - name
+                      - contact
+                      - bank
+                      - invoice
+                      - login
+                      - identity
+                      - special
+                      - other
+                people:
+                  maxItems: 4
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                      - staff
+                      - suppliers
+                      - customers
+                      - other
+                people_about:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000000000
+                records_about:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000000000
+              required:
+                - aware_at
+                - what
+              additionalProperties: false
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/incidents/{id}/lines":
+    post:
+      operationId: addDataBreachLine
+      tags:
+        - Company
+      summary: "Add a line to an incident (a signed-in owner or CFO; a key is refused): { kind: added, what, aware_at?, … } when more is known or something was wrong (another aware_at moves the hours, and every owner is told the old and the new end; when that makes a report late, late_reason is asked); { kind: reported, reported_at, reference, late_reason? } when the authority was told (after 72 hours the reason is asked); { kind: not_reported, reason }. A line is never changed or removed. 404 for another company's."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              oneOf:
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: added
+                    what:
+                      type: string
+                      minLength: 3
+                      maxLength: 4000
+                    aware_at:
+                      type: string
+                      format: date-time
+                      pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    late_reason:
+                      type: string
+                      minLength: 3
+                      maxLength: 2000
+                    effects:
+                      type: string
+                      minLength: 3
+                      maxLength: 4000
+                    done:
+                      type: string
+                      minLength: 3
+                      maxLength: 4000
+                    data:
+                      maxItems: 8
+                      type: array
+                      items:
+                        type: string
+                        enum:
+                          - name
+                          - contact
+                          - bank
+                          - invoice
+                          - login
+                          - identity
+                          - special
+                          - other
+                    people:
+                      maxItems: 4
+                      type: array
+                      items:
+                        type: string
+                        enum:
+                          - staff
+                          - suppliers
+                          - customers
+                          - other
+                    people_about:
+                      type: integer
+                      minimum: 0
+                      maximum: 1000000000
+                    records_about:
+                      type: integer
+                      minimum: 0
+                      maximum: 1000000000
+                  required:
+                    - kind
+                    - what
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: reported
+                    reported_at:
+                      type: string
+                      format: date-time
+                      pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    reference:
+                      type: string
+                      minLength: 2
+                      maxLength: 200
+                    late_reason:
+                      type: string
+                      minLength: 3
+                      maxLength: 2000
+                  required:
+                    - kind
+                    - reported_at
+                    - reference
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: not_reported
+                    reason:
+                      type: string
+                      minLength: 3
+                      maxLength: 2000
+                  required:
+                    - kind
+                    - reason
+                  additionalProperties: false
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
       responses:
         "200":
           description: OK
