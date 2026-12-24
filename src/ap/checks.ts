@@ -19,6 +19,7 @@ import { floorCents, fundingCurrency } from "../payouts/plan.js";
 import { payableCurrency, SWIFT_CURRENCIES } from "../payouts/routes.js";
 import { collectsOf, debitRelease } from "../policy/debitHold.js";
 import { skeleton } from "../policy/fraudCore.js";
+import { policyValue } from "../policy/rules.js";
 import { orderExpected } from "./purchaseOrders.js";
 import { aloneLimit, checkWindows } from "../world/settings.js";
 import { suppliersOnFile } from "./bank.js";
@@ -149,6 +150,8 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
       // The CFO's limit to pay an invoice alone: none unless the company sets one (a test company of /try: TRY_ALONE_LIMIT),
       // so every payment waits for the CFO's Face ID; within a limit, src/ap/pay.ts lets the agent pay alone (payAlone).
       aloneLimit: aloneLimit(db),
+      // The amount from which two people must sign, for the split check: absent when the company set none.
+      ...((): { twoPeopleAbove?: { currency: string; amount: string } } => { const v = policyValue(db, "approval.four_eyes_eur"); return /^\d+\.\d{2}$/.test(v) ? { twoPeopleAbove: { currency: "EUR", amount: v } } : {}; })(),
       // 19 Nov, second round: the company's own windows for the duplicate and split checks, where it set them.
       windows: checkWindows(db),
       cashFloors: Object.fromEntries(floors.map((cur) => [cur, fromCents(floorCents(db, cur))])),

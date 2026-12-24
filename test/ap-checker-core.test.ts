@@ -713,6 +713,21 @@ describe("eval v2 gaps, closed in code", () => {
       expect(fallbackDecision(c, codeFindings(c)).action).toBe("ask_cfo");
     });
 
+    // 24 Dec 2026: a company with no limit to pay alone was never told of a bill cut to stay under the one two people sign.
+    it("a bill cut to stay under the amount two people must sign is named too, with or without a limit to pay alone", () => {
+      const TWO = { policy: { aloneLimit: null, twoPeopleAbove: { currency: "EUR", amount: "1000.00" } } };
+      const c = caseOf(part("860.00"), { ...TWO, history: [prior({})] });
+      expect(finding(c, "possible_split")).toMatchObject({ level: "warn", detail: "possible split invoice: with AP-0001 (invoice BTX-2026-40, EUR 990.00, 2026-11-16) from the same supplier within 27 days, together EUR 1850.00, above the EUR 1000.00 from which two people must sign, so the CFO decides" });
+      expect(codeRequires(c, codeFindings(c)).action).toBe("ask_cfo");
+      // Alone it is above it (two people sign it anyway), together it stays under it, or it is in another currency: nothing to say.
+      expect(codes(caseOf(part("1860.00"), { ...TWO, history: [prior({})] }))).not.toContain("possible_split");
+      expect(codes(caseOf(part("860.00"), { policy: { aloneLimit: null, twoPeopleAbove: { currency: "EUR", amount: "9000.00" } }, history: [prior({})] }))).not.toContain("possible_split");
+      expect(codes(caseOf(part("860.00"), { policy: { aloneLimit: null, twoPeopleAbove: { currency: "USD", amount: "1000.00" } }, history: [prior({})] }))).not.toContain("possible_split");
+      // Both limits passed: said once, with the graver one.
+      const both = caseOf(part("400.00"), { policy: { aloneLimit: { currency: "EUR", amount: "1000.00" }, twoPeopleAbove: { currency: "EUR", amount: "1200.00" } }, history: [prior({})] });
+      expect(codeFindings(both).filter((f) => f.code === "possible_split")).toMatchObject([{ detail: expect.stringContaining("from which two people must sign") }]);
+    });
+
     it("counts every earlier part that may still be paid or was paid, waiting or not, and names each", () => {
       const c = caseOf(part("450.00", "ZV-5108", "18 November 2026"), { ...LIMIT_1000, history: [prior({ id: "AP-0303", total: "480.00", issueDate: "2026-11-13" }), prior({ id: "AP-0304", invoiceNo: "BTX-2026-39", total: "470.00", issueDate: "2026-11-15", state: "ready" })] });
       expect(finding(c, "possible_split")!.detail).toMatch(/^possible split invoice: with AP-0303 \(invoice BTX-2026-40, EUR 480\.00, 2026-11-13\) and AP-0304 \(invoice BTX-2026-39, EUR 470\.00, 2026-11-15\) .* together EUR 1400\.00/);
