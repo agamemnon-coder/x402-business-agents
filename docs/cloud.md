@@ -1037,6 +1037,7 @@ What the code does not do yet, and must be in place before a company's real data
 
 ## Approval alerts
 
+So far only a runner's push starts this alert: a payment that waits in Purser Cloud's own engine sends none.
 When a runner's push files an invoice for the CFO's Face ID (the `approval.needed` event), Purser tells the people the
 company chose in Connections, Alerts (`cloud/src/alerts.ts`). Every channel sits behind one notifier interface:
 

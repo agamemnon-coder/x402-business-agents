@@ -72,8 +72,8 @@ pie showData
 | Xero: bills and manual journals (CSV) | format export | export | `/v1/export/csv/xero/bills`, `/v1/export/csv/xero/journals` |
 | QuickBooks Online: bills (CSV) | format export | export | `/v1/export/csv/quickbooks/bills` |
 | Exact Online: Inkoopboekingen and Memoriaalboekingen (CSV) | format export | export | `/v1/export/csv/exact/bills`, `/v1/export/csv/exact/journals` |
-| Exact Online (REST API, from the runner) | built, not tested live | export | each company connects in Settings (`/v1/connect/exact/start`); `src/erp/exact.ts` with `ERP_EXACT_OAUTH=on` |
-| Xero (API): draft bills | built, not tested live | export | each company connects in Settings (`/v1/connect/xero/start`), then `POST /v1/connect/xero/bills` |
+| Exact Online (REST API, from the runner) | built, not tested live | export | each company connects in Connections (`/v1/connect/exact/start`); `src/erp/exact.ts` with `ERP_EXACT_OAUTH=on` |
+| Xero (API): draft bills | built, not tested live | export | each company connects in Connections (`/v1/connect/xero/start`), then `POST /v1/connect/xero/bills` |
 | QuickBooks Online (API): connect only | built, not tested live | export | `/v1/connect/quickbooks/start`; bills push planned: [quickbooks-plan.md](integrations/quickbooks-plan.md) |
 | Moneybird (API, from the runner) | built, run once in a sandbox | export | `src/erp/moneybird.ts`, [moneybird.md](moneybird.md) |
 | ISO 20022 pacs.008 | format export | export | `npm run iso20022` (`src/finance/iso20022.ts`) |
@@ -92,7 +92,9 @@ context `purser.cloud-webhook/v1`, by your company's own key, published at `GET 
 signature; `verifyWebhookPq` in `src/crypto/compositeSig.ts` is the reference check ([post-quantum.md](security/post-quantum.md#purser-clouds-own-records)).
 
 The business events come from the runner's pushes (`POST /v1/sync`): Purser compares each invoice before and after the
-push and raises an event only for a change that push made, so a replayed push raises nothing.
+push and raises an event only for a change that push made, so a replayed push raises nothing. A company whose payments run
+inside Purser Cloud itself (its engine, no runner) raises none of these three events yet: no webhook, chat message or
+"payment waits" alert ([integrations/status.md](integrations/status.md#the-largest-gap)).
 
 | Event | When | `data` |
 |---|---|---|

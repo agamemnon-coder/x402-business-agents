@@ -36,7 +36,7 @@ const FOLDED: Readonly<Record<string, readonly string[]>> = { ai: ["ms-copilot",
 /** Each product in the words of the owner or bookkeeper who looks for it: its name, and what they get. The catalogue's own text is in the row's fold. */
 const PLAIN: Readonly<Record<string, { name: string; line: string }>> = {
   moneybird: { name: "Moneybird", line: "Purser puts your booked bills into Moneybird." },
-  exact: { name: "Exact Online", line: "Download your booked bills for Exact, or let Purser send them there." },
+  exact: { name: "Exact Online", line: "Download your booked bills for Exact. Sending them needs Purser on your own computer." },
   xero: { name: "Xero", line: "Download your booked bills for Xero, or send them there as drafts." },
   quickbooks: { name: "QuickBooks Online", line: "Download your booked bills in the columns QuickBooks asks for." },
   "bc-odoo": { name: "Business Central and Odoo", line: "Purser puts your booked bills into your business software." },
@@ -59,8 +59,8 @@ const PLAIN: Readonly<Record<string, { name: string; line: string }>> = {
   a2a: { name: "A2A", line: "A public card that tells other agents what Purser can do." },
   "awx-codemode": { name: "Airwallex test account, read only", line: "Your AI looks up balances and transfers, and can change nothing." },
   inbox: { name: "Invoices by e-mail", line: "Forward your supplier invoices, and Purser reads them." },
-  alerts: { name: "Alerts by e-mail", line: "A message when a payment waits for your Face ID." },
-  "slack-teams": { name: "Slack and Microsoft Teams", line: "A message when something is paid, waits for you, or the month closes." },
+  alerts: { name: "Alerts by e-mail", line: "A message when a payment waits, if you run Purser yourself." },
+  "slack-teams": { name: "Slack and Microsoft Teams", line: "Messages about your payments, if you run Purser yourself." },
   workplace: { name: "Google Workspace and Microsoft 365", line: "Purser picks up invoices from your mail and your files." },
   peppol: { name: "Peppol invoices", line: "Add a Peppol invoice file, and Purser checks it like a PDF." },
   "sign-in": { name: "Your Google, Microsoft, GitHub or Apple account", line: "Sign in with it to read. Approving still takes your passkey." },
@@ -143,7 +143,7 @@ export const NO_ENDORSEMENT = "Names belong to their owners. No endorsement impl
 
 /** Home's three groups: one line with the few names a CFO knows. Their states come from the list above, in one line under it. */
 export const HOME_GROUPS: readonly { id: string; line: (names: string[]) => string; ids: readonly string[] }[] = [
-  { id: "books", line: (n) => `Purser sends each booked bill to ${listed(n, "or")}.`, ids: ["moneybird", "exact", "xero"] },
+  { id: "books", line: (n) => `Your booked bills can go to ${listed(n, "or")}.`, ids: ["moneybird", "exact", "xero"] },
   { id: "bank", line: () => "You sign, Purser writes a SEPA file, you upload it.", ids: ["bank-file"] },
   { id: "ai", line: ([one, two, mcp, a2a]) => `Ask ${one} or ${two}, over ${mcp} or ${a2a}. It can never approve or pay.`, ids: ["claude", "chatgpt", "mcp", "a2a"] },
 ];

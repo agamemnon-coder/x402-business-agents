@@ -132,7 +132,7 @@ export async function slackCommand(env: TalkEnv & { slackSecret?: string }, head
   const p = SlackCommand.safeParse(Object.fromEntries(new URLSearchParams(body)));
   if (!p.success) throw new HeadlessRefused(400, "bad_request", "not a Slack slash command");
   const tenantId = await linkedCompany(env.sql, "slack", p.data.team_id);
-  if (!tenantId) return { response_type: "ephemeral", text: "This Slack workspace is not linked to a Purser company. An owner links it in Purser Cloud (Settings, Headless)." };
+  if (!tenantId) return { response_type: "ephemeral", text: "This Slack workspace is not linked to a Purser company. An owner links it through Purser's API (POST /v1/headless/channels)." };
   if (!(await withinRate(env.sql, `chat:slack:${p.data.team_id}`, now, { windowSec: 60, max: CHAT_PER_MINUTE }))) throw new HeadlessRefused(429, "rate_limited", "too many messages from this workspace; wait a minute");
   const { intent } = await intentFor(p.data.text, env.talkModel);
   const out = await answerIntent(env, { tenantId, intent, source: "slack", by: `slack:${p.data.team_id}:${p.data.user_id}`, now });

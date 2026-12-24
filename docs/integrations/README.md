@@ -33,6 +33,8 @@ format, and a person or the team's own tooling takes it from there; there is no 
 service. **built, run once in a sandbox**: as it says. **planned**: not built yet; the guide says what it needs. No
 label here is stronger than its record.
 
+**What each one really does today**, checked against the code on 24 December 2026: [status.md](status.md).
+
 **Setting it up.** Each company connects its own systems in Purser Cloud, Connections (each card shows what is
 connected, not connected, or not available yet). What the platform registers once (OAuth apps, redirect URIs, secrets,
 costs, reviews): [owner-setup.md](owner-setup.md). Invoices by e-mail from Gmail or Outlook:
@@ -40,15 +42,16 @@ costs, reviews): [owner-setup.md](owner-setup.md). Invoices by e-mail from Gmail
 
 ## What you can build today
 
-Six things teams wire up in an afternoon. Each one reads or proposes; the CFO's passkey still signs every payment.
+Six things the parts below are for. Only the second has a dated run against the real service so far; the others are built
+and tested against stand-ins. Each one reads or proposes; the CFO's passkey still signs every payment.
 
 | Build this | How | Uses |
 |---|---|---|
-| **Invoices by e-mail, paid after Face ID** | Forward supplier invoices to the company's own inbox address; Purser reads and checks each one and files the payment for the CFO | [the e-mail inbox](email-forwarding.md) (once the mail domain is set up) |
+| **Invoices by e-mail, paid after Face ID** | Forward supplier invoices to the company's own inbox address; Purser reads and checks each one and files the payment for the CFO | [the e-mail inbox](email-forwarding.md) (after the company's signed agreement; no forwarded invoice on record yet) |
 | **"What needs my Face ID?" in Claude or ChatGPT** | Add `/mcp` as a remote MCP server and ask; the `needs_face_id` prompt lists what waits for you | [MCP](#mcp-claude-and-other-ai-clients) |
 | **A Monday CFO brief in Slack** | An n8n schedule, the Purser node (invoices, proposals) and a Slack message | [n8n](#n8n), [Slack and Teams](#slack-and-microsoft-teams-approval-notifications) |
-| **Page the CFO when an approval waits** | Point the `approval.needed` webhook at your pager or chat; check its HMAC-SHA256 signature first | [Webhooks out](#webhooks-out) |
-| **Post paid payments to your ledger** | Take `payment.paid` (and `books.closed`) from the webhook and write them to your ERP | [Webhooks out](#webhooks-out), [Accounting](#accounting) |
+| **Page the CFO when an approval waits** | Point the `approval.needed` webhook at your pager or chat; check its HMAC-SHA256 signature first (only from a company's own runner so far: [status](status.md#the-largest-gap)) | [Webhooks out](#webhooks-out) |
+| **Post paid payments to your ledger** | Take `payment.paid` (and `books.closed`) from the webhook and write them to your ERP (only from a company's own runner so far) | [Webhooks out](#webhooks-out), [Accounting](#accounting) |
 | **Your own agent files payments** | `listPayableInvoices()`, then `proposePayment(id)`, then `getProposal(id)` until the CFO signs | [TypeScript SDK](#typescript-sdk) (`npm i purser-client`) |
 
 ```ts
@@ -69,7 +72,7 @@ Planned, not built yet: each is in [ROADMAP.md](../../ROADMAP.md) and [roadmap-v
 | **Portable agent mandates** | An outside agent carries a short-lived mandate (SD-JWT signed by the CFO's passkey) and presents it over RFC 9421 HTTP signatures |
 | **A native signer app** | The CFO signs on a phone app that shows the parsed terms itself, with hardware attestation |
 | **A transparency log** | Every invoice and refusal gets an inclusion proof in a Merkle-tree log, checkable offline |
-| **QuickBooks bills** | Bills from QuickBooks, as the ERP-is-the-master mode does today | 
+| **QuickBooks bills** | Purser's bills sent to QuickBooks Online ([quickbooks-plan.md](quickbooks-plan.md)); today it is a file | 
 
 ## At a glance
 
@@ -128,8 +131,8 @@ run on record?**
 | Exact Online | ![READY](badges/ready.svg) | format export; built, not tested live | CSV export, connect and the runner's connector; needs Exact's app ([erp.md](../erp.md#exact-online)). |
 | Business Central and Odoo | ![READY](badges/ready.svg) | built, not tested live | The runner's connectors; need a sandbox or trial ([erp.md](../erp.md)). |
 | Slack and Microsoft Teams | ![READY](badges/ready.svg) | built, not tested live | Needs a company's own webhook URL; no real channel has received a post ([setup](#slack-and-microsoft-teams-approval-notifications)). |
-| WhatsApp and e-mail alerts | ![READY](badges/ready.svg) | built, not tested live | Needs Twilio's WhatsApp sandbox or a Resend key ([cloud.md](../cloud.md#approval-alerts)). |
-| Gmail and Outlook (invoices by e-mail) | ![PARTIAL](badges/partial.svg) | built, not tested live | No mail domain routed yet; the SPF, DKIM and DMARC results of incoming mail are read on arrival, tested with header fixtures only ([email-forwarding.md](email-forwarding.md)). |
+| E-mail alerts, and WhatsApp through the API only | ![READY](badges/ready.svg) | built, not tested live | Needs a Resend key, or Twilio's WhatsApp sandbox (the console's form does not offer WhatsApp) ([cloud.md](../cloud.md#approval-alerts)). |
+| Gmail and Outlook (invoices by e-mail) | ![PARTIAL](badges/partial.svg) | built, not tested live | The mail domain is routed since 18 December 2026 ([cloud.md](../cloud.md)); no forwarded invoice is on record. The SPF, DKIM and DMARC results of incoming mail are read on arrival, tested with header fixtures only ([email-forwarding.md](email-forwarding.md)). |
 | Google Workspace and Microsoft 365 | ![READY](badges/ready.svg) | built, not tested live | The runner's polling; needs the owner's OAuth apps ([workplace.md](workplace.md)). |
 | Sign in with Google, Microsoft, GitHub and Apple | ![READY](badges/ready.svg) | built, not tested live | Tested against a stand-in provider; needs the platform's OAuth apps ([owner-setup.md](owner-setup.md#12-sign-in-with-google)). |
 | Peppol invoices (UBL) and ISO 20022 | ![READY](badges/ready.svg) | built, not tested live; format export | Files only, nothing to connect: `npm run peppol:check -- <file.xml>`, `npm run iso20022`. |
@@ -294,8 +297,8 @@ or Make app.
 | Peppol invoices (UBL, BIS Billing 3.0) | built, not tested live | `npm run peppol:check -- <file.xml>` reads a file and names each rule broken; `npm run payables -- add <file.xml>` files it in the payables inbox, checked like a PDF. | [peppol.md](peppol.md) |
 | Peppol network (an Access Point) | planned | Receiving over the network needs a certified Access Point, the owner's choice and registration; nothing is wired yet. | [peppol.md](peppol.md#receiving-over-peppol-the-owners-step) |
 | ISO 20022 pacs.008 | format export | `npm run iso20022` writes a pacs.008.001.08 message for one paid invoice, validated against the official schema. | [connections.md](../connections.md#accounting-exports-format-exports) |
-| Slack and Microsoft Teams messages | built, not tested live | Each company: Connections, **Slack and Teams**, paste its own Slack incoming webhook or Teams Workflow URL, **Send a test**. `approval.needed`, `payment.paid` and `books.closed` then post there; no real channel has received one yet. | [connections.md](../connections.md#slack-and-microsoft-teams) |
-| Invoices by e-mail (forwarded from Gmail or Outlook) | built, not tested live | Forward supplier invoices to the company's Purser address (Settings, Company, Inbox); Gmail's confirmation code shows in Settings. No mail domain is routed yet. | [email-forwarding.md](email-forwarding.md) |
+| Slack and Microsoft Teams messages | built, not tested live | Each company: Connections, **Slack and Teams**, paste its own Slack incoming webhook or Teams Workflow URL, **Send a test**. `approval.needed`, `payment.paid` and `books.closed` then post there, for a company that runs its own runner; no real channel has received one yet. | [connections.md](../connections.md#slack-and-microsoft-teams) |
+| Invoices by e-mail (forwarded from Gmail or Outlook) | built, not tested live | Forward supplier invoices to the company's Purser address (Settings, Company, Inbox); Gmail's confirmation code shows in Settings. It opens once the company's signed agreement is recorded; no real forwarded invoice is on record yet. | [email-forwarding.md](email-forwarding.md) |
 | Sign in with Google, Microsoft, GitHub and Apple | built, not tested live | Each person: Settings, **Sign-in accounts**, **Link (Face ID)**; then "Sign in with …" on the sign-in page, read only. | [owner-setup.md](owner-setup.md#12-sign-in-with-google) |
 | Approval alerts (e-mail, Slack, Teams) | built, not tested live | Purser Cloud: Connections, Alerts. A single runner: `PURSER_SLACK_WEBHOOK_URL` or `PURSER_TEAMS_WEBHOOK_URL`, then `npm run notify:approvals`. The relay runner itself: `PURSER_NOTIFY_SLACK_WEBHOOK` or `PURSER_NOTIFY_TEAMS_WEBHOOK` ([security.md](../security.md#approval-notifications-in-slack-or-teams-face-id-kept-26-november)). | [cloud.md](../cloud.md#approval-alerts), [below](#slack-and-microsoft-teams-approval-notifications) |
 | Google Workspace and Microsoft 365 | built, not tested live | With the owner's OAuth apps: `npx tsx src/cli/workplace.ts poll gmail` (or `drive`, `outlook`, `onedrive`) files invoices through the inbox. | [workplace.md](workplace.md) |

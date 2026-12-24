@@ -225,7 +225,7 @@ export const BUILD_CARDS: readonly { id: string; icon: string; title: string; li
   { id: "b-a2a", icon: "arrow-left-right", title: "A2A", line: "Another agent asks in one JSON-RPC message whether a spend may go.", links: [["docs/integrations/agent-passports.md", "#a2a-one-message-one-answer", "A2A guide"]] },
   { id: "b-passport", icon: "agent", title: "Agent passports", line: "The CFO signs an agent's limits once with Face ID; the agent carries them.", links: [["docs/security/agent-passport.md", "#the-passport-the-cfos-spending-authority-carried-by-the-agent", "How it works"]] },
   { id: "b-kya", icon: "shield-check", title: "Know Your Agent", line: "A card the company signs: who owns the agent, its key, its limits and its record.", links: [["docs/security/agent-passport.md", "#know-your-agent-kya", "KYA"]] },
-  { id: "b-webhooks", icon: "zap", title: "Webhooks", line: "Signed events when a payment is paid, an approval is needed or the books close.", links: [[CONNECTIONS_DOC, "#webhooks", "Webhooks"], [WEBHOOKS_DOC, WEBHOOKS_ANCHOR, "Airwallex webhooks"]] },
+  { id: "b-webhooks", icon: "zap", title: "Webhooks", line: "Signed events when a payment is paid, an approval is needed or the year closes.", links: [[CONNECTIONS_DOC, "#webhooks", "Webhooks"], [WEBHOOKS_DOC, WEBHOOKS_ANCHOR, "Airwallex webhooks"]] },
   { id: "b-sdk", icon: "package", title: "SDK", line: "TypeScript and Python clients: list invoices, propose a payment, read its status. No method approves.", links: [["sdk/typescript/README.md", "", "TypeScript"], ["sdk/python/README.md", "", "Python"]] },
 ];
 function buildCardsHtml(): string {

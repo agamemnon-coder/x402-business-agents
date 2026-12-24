@@ -137,8 +137,8 @@ it reads what the receiving server found. One implementation, `src/lib/mailAuth.
 - **Recorded.** Each document filed from the e-mail keeps the result in `ap_documents.meta_json`: `mail_auth` in words,
   and `mail_auth_by`, `mail_spf`, `mail_dkim`, `mail_dmarc` and `mail_auth_trusted` when the message carried a result.
 
-Tested with header fixtures only (`test/ap-mail-auth.test.ts`, `test/cloud-mail-auth.test.ts`): no mail domain is
-routed yet, so this has not been checked against live mail. The header names and Cloudflare's authserv-id are from
+Tested with header fixtures only (`test/ap-mail-auth.test.ts`, `test/cloud-mail-auth.test.ts`): the mail domain is
+routed since 18 December 2026, but no check against live mail is on record. The header names and Cloudflare's authserv-id are from
 Cloudflare's documentation and the RFCs. Test money only.
 
 ## Paying suppliers abroad
@@ -353,8 +353,8 @@ person; nothing is guessed.
 ## What is real, what is not in v1
 
 - Real: the reading and checks, the documents and the ledger, the payments in the Airwallex sandbox, Face ID.
-- Not yet: paying without Face ID under a limit; a live mailbox (the cloud's e-mail intake is built, no mail domain is
-  set: [go-live.md](go-live.md)); a live link to a bookkeeping package (connectors for Moneybird, Exact Online, Business
+- Not yet: paying without Face ID under a limit; an invoice by live e-mail on record (the cloud's mail
+  domain is routed since 18 December 2026: [cloud.md](cloud.md)); a live link to a bookkeeping package (connectors for Moneybird, Exact Online, Business
   Central and Odoo are built in `src/erp` and tested against the vendors' documented shapes only: [erp.md](erp.md));
   several approvers per supplier; FX booking for the Kit 11 EUR invoice payment's conversions (they are in
   the treasury ledger, not in the payables books).
@@ -363,7 +363,7 @@ person; nothing is guessed.
 
 - **A live mailbox:** a poller hands each message's raw bytes to `ingestEmail` (`src/ap/inbox.ts`); the MIME parsing is
   its own function, `parseEml` (`src/ap/eml.ts`). Purser Cloud already receives each company's mail and the runner pulls
-  it into `ingestEmail` (`npm run cloud -- mail`, [cloud.md](cloud.md)); no mail domain is set yet.
+  it into `ingestEmail` (`npm run cloud -- mail`, [cloud.md](cloud.md)); its mail domain is routed since 18 December 2026.
 - **Bookkeeping packages:** the ERP connectors in `src/erp` ([erp.md](erp.md)) read the inbox's invoices; the CSV file
   sink (`BookkeepingSink`, `src/ap/books.ts`) stays for a plain export. A sink that fails is logged and never stops the
   inbox or a payment.
