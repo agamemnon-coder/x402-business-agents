@@ -6,6 +6,11 @@ fallback model), `src/claude/reader.ts` (why a reading gave nothing usable), `sr
 hold). Every hop after the first is **optional and off unless the owner configures it**; with nothing configured,
 Purser behaves as before, with bounded retries added. Test money only.
 
+Since 24 December 2026 settings alone do not switch (b) or (c) on: while the service's row in
+[third-parties.json](../compliance/third-parties.json) is incomplete (the company, its country, where data goes, the
+legal basis, a link, a date), the code refuses the settings and logs `not_recorded`
+(`src/compliance/recordedServices.ts`, `test/fallback-recorded.test.ts`). Both rows are incomplete today, so both are off.
+
 **No fallback approves or pays.** Every hop's answer goes through the same code checks as Claude's (zod schema, the
 refusal, the model that answered, `readingCheck`, the Checker's `enforce`), and above the CFO's limit the CFO's passkey
 still signs the exact terms (invariant 1). A weaker reader never makes an invoice payable: an invoice read by the parser
