@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 0.2 (draft) | 21 December 2026 | Before it is offered to anyone | No | With nobody |
+| The maintainer | 0.3 (draft) | 24 December 2026 | Before it is offered to anyone | No | With nobody |
 
 > [!IMPORTANT]
 > **Sjabloon, geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No).** De Nederlandse
@@ -44,7 +44,8 @@ ervan af, dan gaat deze overeenkomst voor. *Counsel: open. Purser is een eenmans
    eigenaren van de onderneming horen het vijf dagen voor het einde van de 30 dagen en bij dat einde. Wordt de pilot
    niet verlengd, dan sluit Purser de onderneming **14 dagen** na het einde van de 30 dagen (later als het bericht over
    het einde nog geen eigenaar heeft bereikt; en vroeg de onderneming om verder te gaan of om een gesprek en kreeg zij nog
-   geen antwoord, dan nog later, hoogstens **60 dagen**): inloggen, passkeys, sleutels en meldingsadressen eindigen dan, en de
+   geen antwoord, dan nog later, hoogstens **60 dagen**; na een antwoord blijft zij nog minstens **7 dagen** open, binnen
+   die 60 dagen): inloggen, passkeys, sleutels en meldingsadressen eindigen dan, en de
    gegevens van de onderneming worden **30 dagen** na de sluiting verwijderd. Zolang een legal hold geldt, wordt niets gesloten of verwijderd.
 3. De reikwijdte van de pilot, de deelnemers en wat succes is, staan in **[bijlage A, samen ingevuld]**.
 4. Iedere partij mag de pilot op elk moment per e-mail beëindigen; artikel 7.3 is dan van toepassing.

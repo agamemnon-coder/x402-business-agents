@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 0.2 (draft) | 21 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
+| The maintainer | 0.3 (draft) | 24 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
 
 > [!IMPORTANT]
 > **Template, not legal advice; not reviewed by counsel; nobody has accepted it.** Words in **[brackets]** are filled
@@ -106,7 +106,7 @@ You:
    at their end.
 3. If the pilot is not extended, we close your company **14 days** after the 30 days end (later if the notice of the
    end has not yet reached one of your owners; and if you asked to go on or to talk and have no answer from us yet, later
-   still, at most **60 days**): sign-ins, passkeys, keys and message targets end then, and your data
+   still, at most **60 days**; after our answer it stays open for at least **7 days** more, within those 60 days): sign-ins, passkeys, keys and message targets end then, and your data
    is deleted **30 days** after the closing. Take your export before the closing: once it is closed, nobody signs in to
    take it. Nothing is closed or deleted while a legal hold applies.
 4. A pilot is an evaluation. Clause 15 (no warranty) and clause 16 (liability) apply to it in full.

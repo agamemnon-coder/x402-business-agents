@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 0.2 (draft) | 21 December 2026 | Before it is offered to anyone | No | With nobody |
+| The maintainer | 0.3 (draft) | 24 December 2026 | Before it is offered to anyone | No | With nobody |
 
 > [!IMPORTANT]
 > **Template, not legal advice; not reviewed by counsel.** It is the maintainer's draft for a lawyer to review and
@@ -42,7 +42,7 @@ agreement prevails. *Counsel: open. Purser is an eenmanszaak: the owner signs pe
    pilot at the company's request. The company's owners are told five days before the 30 days end and at their end.
    If the pilot is not extended, Purser closes the company **14 days** after the 30 days end (later if the notice of
    the end has not yet reached an owner; and if the company asked to go on or to talk and has no answer yet, later still,
-   at most **60 days**): sign-ins, passkeys, keys and message targets end then, and the company's
+   at most **60 days**; after an answer it stays open for at least **7 days** more, within those 60 days): sign-ins, passkeys, keys and message targets end then, and the company's
    data is deleted **30 days** after the closing. Nothing is closed or deleted while a legal hold applies.
 3. The pilot's scope, the people who take part and what success looks like are in **[Annex A, filled in together]**.
 4. Either party may end the pilot at any time by e-mail; clause 7.3 then applies.

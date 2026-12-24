@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 0.2 (draft) | 21 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
+| The maintainer | 0.3 (draft) | 24 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
 
 > [!IMPORTANT]
 > **Sjabloon, geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No); door niemand
@@ -107,7 +107,8 @@ U:
    vijf dagen voor het einde van de 30 dagen en opnieuw bij dat einde.
 3. Wordt de pilot niet verlengd, dan sluiten wij uw onderneming **14 dagen** na het einde van de 30 dagen (later als
    het bericht over het einde nog geen van uw eigenaren heeft bereikt; en vroeg u om verder te gaan of om een gesprek en
-   kreeg u nog geen antwoord van ons, dan nog later, hoogstens **60 dagen**): inloggen, passkeys, sleutels en
+   kreeg u nog geen antwoord van ons, dan nog later, hoogstens **60 dagen**; na ons antwoord blijft zij nog minstens
+   **7 dagen** open, binnen die 60 dagen): inloggen, passkeys, sleutels en
    meldingsadressen eindigen dan, en uw gegevens worden **30 dagen** na de sluiting verwijderd. Neem uw export mee
    vóór de sluiting: daarna logt niemand meer in om haar op te halen. Zolang een juridische blokkade (legal hold)
    geldt, wordt niets gesloten of verwijderd.
