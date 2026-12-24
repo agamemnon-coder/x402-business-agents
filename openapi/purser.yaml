@@ -7178,7 +7178,7 @@ paths:
       operationId: listPayableInvoices
       tags:
         - Engine (payments)
-      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; { items }."
+      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; unsettled as on GET /v1/invoices, for each that is not paid; { items }."
       security:
         - bearer:
             - read
