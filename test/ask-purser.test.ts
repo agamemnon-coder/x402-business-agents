@@ -87,4 +87,11 @@ describe("Ask Purser reads amounts with the one reader (src/lib/numbers.ts)", ()
     const p = planTask("Hotel in Munich for 2.5 nights, 1.200 at most", read({ amount_eur: "1200.00" }), now);
     expect(p).toMatchObject({ ok: false, reply: expect.stringMatching(/1\.20 or 1,200\.00/) });
   });
+
+  it("asks when a word of scale or another digit stands at the amount: €250k is not 250.00", () => {
+    for (const t of ["flight to Berlin, €250k", "flight to Berlin, at most 250 thousand euro", "flight to Berlin, €2５0"]) {
+      expect(planTask(t, readTaskFallback(t, now), now), t).toMatchObject({ ok: false, reply: expect.stringMatching(/Write the whole number|How much/) });
+      for (const amount_eur of ["250.00", "2.00", "250000.00"]) expect(planTask(t, read({ amount_eur }), now), t).toMatchObject({ ok: false });
+    }
+  });
 });

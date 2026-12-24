@@ -12,7 +12,7 @@ import { AGENT_NAMES, publish, type AgentName } from "../autonomy/bus.js";
 import { ASK_AGENT_PER_HOUR, TASK_DEFAULT_DAYS, TASK_KINDS, TASK_LINK_PENDING_MAX, TASK_MAX_DAYS, TASK_WITHIN_PER_DAY } from "../config/policy.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
-import { moneyIn, writtenAmount } from "../lib/numbers.js";
+import { changedBeside, moneyIn, writtenAmount } from "../lib/numbers.js";
 import { sha256Hex, type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
@@ -116,6 +116,9 @@ export function planTask(text: string, reading: TaskReading, now: Date): TaskPla
   }
   if (reading.kind === "other" || !(reading.kind in TASK_KINDS)) return no("I can only make task cards for flights, hotels and trains. For anything else, ask the CFO for a change to the policy.");
   const kind = TASK_KINDS[reading.kind];
+  // "€250k" is not 250.00: an amount with a word of scale or another script's digit beside it is asked about.
+  const changed = moneyIn(text).filter((m) => m.currency === "EUR").map((m) => changedBeside(text, m)).find((w) => w !== null);
+  if (changed) return no(`${changed}, for example "at most €250".`);
   if (reading.amount_eur === null) return no(`How much may it cost at most? Write the amount in your message, for example "at most €250".`);
   if (!/^(0|[1-9]\d*)\.\d{2}$/.test(reading.amount_eur)) return no(`${reading.amount_eur} is not an amount in euros.`);
   const cents = toCents(reading.amount_eur);
