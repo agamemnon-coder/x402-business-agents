@@ -221,6 +221,17 @@ describe("an approval alert on every channel", () => {
     expect(d.map((x) => x.status).sort()).toEqual(["capped", "sent"]);
   });
 
+  it("a failed alert stays in the owner's list, however many notes and claims were written after it", async () => {
+    await add("slack", SLACK);
+    const real = c.env.outbound!;
+    c.env.outbound = async (url, init) => (new URL(url).host === "hooks.slack.com" ? new Response("gone", { status: 410 }) : real(url, init));
+    await fileForCfo();
+    for (let i = 0; i < 150; i++) await c.env.sql.run("INSERT INTO alert_deliveries (tenant_id, id, event_key, invoice_id, channel, target_id, target_mask, status, created_at, updated_at) VALUES (?, ?, 'k', 'AP-1', ?, ?, 'm', 'sent', '2027-01-01T00:00:00Z', '2027-01-01T00:00:00Z')",
+      [t.id, `ad_n${i}`, i % 2 ? "event" : "slack", i % 2 ? "event.note" : "chat.slack"]);
+    const s = (await c.req("GET", "/v1/alerts", { key: t.session })).json as { deliveries: { channel: string; status: string }[] };
+    expect(s.deliveries.map((x) => [x.channel, x.status])).toEqual([["slack", "failed"]]);
+  });
+
   it("records no_provider for WhatsApp or e-mail when the cloud has no Twilio or e-mail provider", async () => {
     c.env.alerts = {};
     await add("whatsapp", PHONE);

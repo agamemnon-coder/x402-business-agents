@@ -7,7 +7,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { addTarget, ALERTS_PER_HOUR } from "../cloud/src/alerts.js";
 import { withinRate, type Caller } from "../cloud/src/auth.js";
-import { applyAndTell, fedWhenFiled, tellEnvOf, tellOpenNotes, type TellEnv } from "../cloud/src/businessEvents.js";
+import { applyAndTell, fedWhenFiled, pushAndTell, tellEnvOf, tellOpenNotes, type TellEnv } from "../cloud/src/businessEvents.js";
 import { setChatHook } from "../cloud/src/chatHooks.js";
 import { cloudTarget } from "../cloud/src/engine/target.js";
 import { subscribe, vapidOf } from "../cloud/src/headless/push.js";
@@ -388,6 +388,53 @@ describe("a crash and the freeze", () => {
     await set("body_json = json_set(body_json, '$.proposal_id', ?)", "P-0099");
     await tellOpenNotes(env(), later(15));
     expect(four()).toEqual([1, 1, 1, 1]);
+  });
+
+  it("two pushes that overlap, the older one stored last: told once, everywhere", async () => {
+    await chosen(t.id);
+    const { invoice } = await (await engine(t.id, { tell: () => env({ outbound: async () => new Response("{}") }) })).propose();
+    await moved(invoice, "ready", 1);
+    sent.length = 0;
+    const tdb = new TenantDb(c.env.sql, t.id);
+    const stale = new Map([[invoice, "ready"]]), at2 = later(2).toISOString(), body = JSON.parse((await tdb.one<{ body_json: string }>("invoices", { id: invoice }))!.body_json) as object;
+    // The newer one stores the payment that waits and tells it.
+    await moved(invoice, "waiting_cfo", 3, { proposal: "P-0077" });
+    expect(four()).toEqual([1, 1, 1, 1]);
+    // The older one looked before that, and its store finds a newer row: nothing changes.
+    const older = { invoices: [{ id: invoice, status: "waiting_cfo", updated_at: at2, body: { ...body, status: "waiting_cfo", proposal_id: "P-0077", updated_at: at2 } }], ledger_entries: [] } as unknown as SyncBatch;
+    await pushAndTell(env(), tdb, older, stale, 0, later(3), async () => undefined);
+    await tellOpenNotes(env(), later(10));
+    expect(four()).toEqual([1, 1, 1, 1]);
+    // The other way round: the older is stored first and dies before it tells; the newer one looked before it, and tells.
+    await moved(invoice, "ready", 11);
+    sent.length = 0;
+    await moved(invoice, "waiting_cfo", 12, { proposal: "P-0078", tell: crashed() });
+    const row = (await tdb.one<{ version: number; body_json: string }>("invoices", { id: invoice }))!, at4 = later(13).toISOString();
+    const newer = { ...(JSON.parse(row.body_json) as object), updated_at: at4 };
+    await pushAndTell(env(), tdb, { invoices: [{ id: invoice, status: "waiting_cfo", updated_at: at4, body: newer }], ledger_entries: [] } as unknown as SyncBatch, stale, 0, later(13), () => tdb.apply([
+      tdb.insert("object_history", { kind: "invoice", id: invoice, version: row.version, body_json: row.body_json, body_sha256: "h", replaced_at: at4 }),
+      tdb.update("invoices", { id: invoice }, { updated_at: at4, version: row.version + 1, body_json: JSON.stringify(newer) })]));
+    await tellOpenNotes(env(), later(20));
+    expect(four()).toEqual([1, 1, 1, 1]);
+  });
+
+  it("the notes of a batch are one transaction, however many: all or none, and a refused batch closes every one", async () => {
+    const tdb = new TenantDb(c.env.sql, t.id), n = 1200, iso = at.toISOString();
+    const big = { invoices: Array.from({ length: n }, (_, i) => ({ id: `AP-${i}`, status: "waiting_cfo", updated_at: iso, body: { proposal_id: `P-${i}` } })), ledger_entries: [] } as unknown as SyncBatch;
+    const count = async (status: string) => tdb.count("alert_deliveries", { target_id: "event.note", status });
+    let writes = 0, open = 0;
+    const counting = new TenantDb({ ...c.env.sql, batch: (s) => { writes += s.length; return c.env.sql.batch(s); }, run: () => { throw new Error("one at a time"); } }, t.id);
+    const refused = async () => { open = await count("sending"); throw new Error("refused"); };
+    await expect(pushAndTell(env(), counting, big, new Map(), 0, at, refused)).rejects.toThrow("refused");
+    expect([open, await count("sending"), await count("failed")]).toEqual([n, 0, n]);
+    expect(writes).toBe(6);
+    // The same again counts again, from now; one part that fails takes the others with it, and the push goes on.
+    await expect(pushAndTell(env(), counting, big, new Map(), 0, later(1), refused)).rejects.toThrow("refused");
+    expect([open, await count("failed")]).toEqual([n, n]);
+    const half = new TenantDb({ ...c.env.sql, batch: (s) => c.env.sql.batch(s.map((x, i) => (i === 1 ? { sql: "INSERT INTO no_such_table VALUES (1)", params: [] } : x))) }, t.id);
+    expect(await pushAndTell(env(), half, big, new Map(), 0, later(2), async () => { open = await count("sending"); return "stored"; })).toBe("stored");
+    expect(open).toBe(0);
+    expect(sent).toEqual([]);
   });
 
   it("a webhook event that could not be written is offered again, once, and does not keep the others from being told", async () => {

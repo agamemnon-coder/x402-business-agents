@@ -117,7 +117,7 @@ export async function tellPhones(env: TellEnv, tenantId: string, events: readonl
  * The company's channels, alerts and phones go aside where the deployment can (waitUntil), the alerts before the
  * channels (./chatHooks.ts); the signed webhook's payment.paid, payment.reopened and books.closed are awaited, as a
  * runner's push always did. The webhook needs no claim here: its outbox writes one event once, however often it is
- * offered (./webhookOutbox.ts eventIdOf). `moments`: when each invoice changed, so telling it later is the same event.
+ * offered (./webhookOutbox.ts eventIdOf). `moments`: since when each invoice stands so (dated), so telling it later is the same event.
  * `aside` answers whether nothing threw: only then is an event's note settled.
  */
 async function tell(env: TellEnv, tenantId: string, found: readonly BusinessEvent[], now: Date, moments?: ReadonlyMap<string, string>): Promise<{ aside: Promise<boolean> }> {
@@ -190,14 +190,26 @@ export const firstFill = {
 /** A note of what is about to happen: `event_key` is its kind, `about`, which one (the proposal, the ledger entry) and the moment (or the entry's hash). */
 interface Note { id: string; event_key: string; invoice_id: string; attempts: number; created_at: string }
 
-async function writeNote(db: TenantDb, type: BusinessEvent["type"], about: string, which: string, moment: string, now: Date): Promise<{ note: Note; made: boolean }> {
-  const a = { key: `${type}|${about}|${which}|${moment}`, about, channel: "event", target: NOTE, mask: "a note to tell" };
-  const made = await claim(db, a, now), id = made ?? await claimId(db.tenantId, `${a.key}|${NOTE}`);
-  const note: Note = { id, event_key: a.key, invoice_id: about, attempts: 0, created_at: now.toISOString() };
-  if (made) return { note, made: true };
-  // There already: the batch was refused or stopped before. One given up meanwhile counts again, from now.
-  const again = await db.change(db.update("alert_deliveries", { id, status: "failed" }, { status: "sending", attempts: 0, created_at: now.toISOString(), updated_at: now.toISOString() }));
-  return { note, made: again === 1 };
+/** One statement carries this many notes, as one JSON value: a push of thousands stays a handful of queries. */
+const NOTES_PER_STATEMENT = 500;
+const chunks = <T>(all: readonly T[]): T[][] => Array.from({ length: Math.ceil(all.length / NOTES_PER_STATEMENT) }, (_, i) => all.slice(i * NOTES_PER_STATEMENT, (i + 1) * NOTES_PER_STATEMENT));
+type Found = { type: BusinessEvent["type"]; about: string; which: string; moment: string };
+type Taken = Found & { id: string };
+
+/**
+ * The notes of one batch, all or none, in one transaction. There is no cap that leaves one out: a batch holds at most
+ * 5000 invoices and 5000 entries (./sync.ts SyncBatch), and each of their events is noted. One that is there already
+ * (the batch was refused or stopped before) stays; one given up meanwhile counts again, from now.
+ */
+async function writeNotes(db: TenantDb, found: readonly Found[], now: Date): Promise<Taken[]> {
+  const iso = now.toISOString();
+  const all = await Promise.all(found.map(async (f) => { const key = `${f.type}|${f.about}|${f.which}|${f.moment}`; return { ...f, key, id: await claimId(db.tenantId, `${key}|${NOTE}`) }; }));
+  await db.apply(chunks(all).map((part) => ({
+    sql: `INSERT INTO alert_deliveries (tenant_id, id, event_key, invoice_id, channel, target_id, target_mask, status, attempts, created_at, updated_at)
+      SELECT ?, json_extract(value, '$.id'), json_extract(value, '$.key'), json_extract(value, '$.about'), 'event', ?, 'a note to tell', 'sending', 0, ?, ? FROM json_each(?) WHERE true
+      ON CONFLICT (tenant_id, id) DO UPDATE SET status = 'sending', attempts = 0, created_at = excluded.created_at, updated_at = excluded.updated_at WHERE alert_deliveries.status = 'failed'`,
+    params: [db.tenantId, NOTE, iso, iso, JSON.stringify(part)] })));
+  return all;
 }
 
 /** A note's parts: its kind, which one (the proposal, the ledger entry) and the moment (or the entry's hash). */
@@ -228,17 +240,18 @@ async function tellNote(env: TellEnv, db: TenantDb, n: Note, now: Date): Promise
 }
 async function tellNoteOnce(env: TellEnv, db: TenantDb, n: Note, now: Date): Promise<void> {
   const { type, which, moment } = partsOf(n);
-  let events: BusinessEvent[] = [];
+  let found: BusinessEvent[] = [];
   if (type === "books.closed") {
     const entry = await db.one<{ entry_hash: string; entry_json: string }>("ledger_entries", { entry_id: Number(which) });
-    if (entry?.entry_hash === moment) events = await eventsOf(db, { invoices: [], ledger_entries: [JSON.parse(entry.entry_json)] } as unknown as SyncBatch, new Map(), Number(which) - 1, env.origin);
+    if (entry?.entry_hash === moment) found = await eventsOf(db, { invoices: [], ledger_entries: [JSON.parse(entry.entry_json)] } as unknown as SyncBatch, new Map(), Number(which) - 1, env.origin);
   } else {
     const row = await db.one<{ status: string; body_json: string }>("invoices", { id: n.invoice_id });
     const stands = row && (type === "payment.reopened" ? row.status !== "paid" : row.status === (type === "payment.paid" ? "paid" : "waiting_cfo") && proposalOf(JSON.parse(row.body_json)) === which);
     const was = new Map([[n.invoice_id, type === "payment.reopened" ? "paid" : "before"]]);
-    if (stands && (await isStored(db, n))) events = await eventsOf(db, { invoices: [{ id: n.invoice_id, updated_at: moment }], ledger_entries: [] } as unknown as SyncBatch, was, 0, env.origin);
+    if (stands && (await isStored(db, n))) found = await eventsOf(db, { invoices: [{ id: n.invoice_id, updated_at: moment }], ledger_entries: [] } as unknown as SyncBatch, was, 0, env.origin);
   }
-  const whole = await (await tell(env, db.tenantId, events, now, new Map([[n.invoice_id, moment]]))).aside;
+  const { events, moments } = await dated(db, found);
+  const whole = await (await tell(env, db.tenantId, events, now, moments)).aside;
   const status = !events.length ? "failed" : whole ? "sent" : n.attempts + 1 >= NOTE_TRIES ? "failed" : "sending";
   await db.apply([db.update("alert_deliveries", { id: n.id }, { status, attempts: n.attempts + 1, updated_at: now.toISOString() })]);
 }
@@ -264,9 +277,9 @@ export async function tellOpenNotes(from: TellEnv, now: Date): Promise<{ notes: 
 /** What a batch is compared with: the statuses and the ledger's head before it was stored. */
 interface Before { statuses: ReadonlyMap<string, string>; head: number }
 
-/** Writes a note of each event the batch is about to cause, before it is stored; answers every note's id and which are new. */
-async function takeNotes(db: TenantDb, batch: SyncBatch, b: Before, firstFill: boolean, now: Date): Promise<{ all: Note[]; made: Note[] }> {
-  const found: { type: BusinessEvent["type"]; about: string; which: string; moment: string }[] = [];
+/** The notes of what the batch is about to cause, written before it is stored. */
+async function takeNotes(db: TenantDb, batch: SyncBatch, b: Before, firstFill: boolean, now: Date): Promise<Taken[]> {
+  const found: Found[] = [];
   for (const i of batch.invoices) {
     const was = b.statuses.get(i.id);
     if (i.status === was || (firstFill && !recent(i.updated_at, now))) continue;
@@ -276,36 +289,78 @@ async function takeNotes(db: TenantDb, batch: SyncBatch, b: Before, firstFill: b
   if (!firstFill) for (const e of batch.ledger_entries) {
     if (e.entry_id > b.head && isClosingKey(e.source_key)) found.push({ type: "books.closed", about: `books ${e.source_key!.slice("close-year:".length)}`, which: String(e.entry_id), moment: e.entry_hash });
   }
-  const all: Note[] = [], made: Note[] = [];
-  for (const f of found) {
-    const w = await writeNote(db, f.type, f.about, f.which, f.moment, now);
-    all.push(w.note);
-    if (w.made) made.push(w.note);
-  }
-  return { all, made };
+  return writeNotes(db, found, now);
 }
 
-/** The batch was refused, or lost to another: its notes are closed, but not one whose change is stored all the same. */
-async function withdraw(db: TenantDb, notes: readonly Note[], now: Date): Promise<void> {
-  try { for (const n of notes) if (!(await isStored(db, n))) await settle(db, n.id, "failed", now); } catch (e) { failed(db.tenantId, "events.note_failed", e); }
+/**
+ * The batch was refused, or lost to another: the notes it opened (created_at is its own moment) are closed, but not one
+ * whose change is stored all the same (isStored, as SQL). If this fails, the five-minute job closes them the same way.
+ */
+async function withdraw(db: TenantDb, notes: readonly Taken[], now: Date): Promise<void> {
+  const t = db.tenantId, iso = now.toISOString();
+  try {
+    await db.apply(chunks(notes).map((part) => ({
+      sql: `UPDATE alert_deliveries SET status = 'failed', updated_at = ? WHERE tenant_id = ? AND target_id = ? AND status = 'sending' AND created_at = ? AND id IN (
+        SELECT json_extract(j.value, '$.id') FROM json_each(?) j WHERE CASE WHEN json_extract(j.value, '$.type') = 'books.closed'
+          THEN NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.tenant_id = ? AND l.entry_id = CAST(json_extract(j.value, '$.which') AS INTEGER) AND l.entry_hash = json_extract(j.value, '$.moment'))
+          ELSE NOT EXISTS (SELECT 1 FROM invoices i WHERE i.tenant_id = ? AND i.id = json_extract(j.value, '$.about') AND i.updated_at = json_extract(j.value, '$.moment'))
+            AND NOT EXISTS (SELECT 1 FROM object_history h WHERE h.tenant_id = ? AND h.kind = 'invoice' AND h.id = json_extract(j.value, '$.about') AND json_extract(h.body_json, '$.updated_at') = json_extract(j.value, '$.moment')) END)`,
+      params: [iso, t, NOTE, iso, JSON.stringify(part), t, t, t] })));
+  } catch (e) { failed(t, "events.note_failed", e); }
+}
+
+/** Everyone was told: the batch's notes are closed. */
+const closeNotes = (db: TenantDb, notes: readonly Taken[], now: Date): Promise<void> => db.apply(chunks(notes).map((part) => ({
+  sql: "UPDATE alert_deliveries SET status = 'sent', updated_at = ? WHERE tenant_id = ? AND id IN (SELECT value FROM json_each(?))", params: [now.toISOString(), db.tenantId, JSON.stringify(part.map((n) => n.id))] })));
+
+/**
+ * When what an event says began, from the stored row and its kept versions, never from the batch that noticed it: two
+ * pushes that overlap, and a note told later, then speak of one moment, and each place's claim holds for all of them.
+ * `moments`: since when the invoice has this status under this proposal. A reopened payment's own time, and a paid one's
+ * when its record has none, is since when it is unpaid or paid.
+ */
+async function dated(db: TenantDb, found: readonly BusinessEvent[]): Promise<{ events: BusinessEvent[]; moments: Map<string, string> }> {
+  const moments = new Map<string, string>(), turned = new Map<string, string>(), own = new Map<string, unknown>();
+  for (const id of new Set(found.flatMap((e) => e.data.invoice_id ?? []))) {
+    const row = await db.one<{ status: string; updated_at: string; body_json: string }>("invoices", { id });
+    if (!row) continue;
+    const body = JSON.parse(row.body_json) as { paid_at?: unknown }, proposal = proposalOf(body);
+    const kept = (await db.select<{ body_json: string }>("object_history", { kind: "invoice", id }, { order: ["version"], desc: true })).map((v) => JSON.parse(v.body_json) as { status?: string; updated_at?: string });
+    const since = (same: (v: { status?: string }) => boolean): string => {
+      let at = row.updated_at;
+      for (const v of kept) { if (!same(v) || typeof v.updated_at !== "string") break; at = v.updated_at; }
+      return at;
+    };
+    moments.set(id, since((v) => v.status === row.status && proposalOf(v) === proposal));
+    turned.set(id, since((v) => (v.status === "paid") === (row.status === "paid")));
+    own.set(id, body.paid_at);
+  }
+  const events = found.map((e) => {
+    const id = e.data.invoice_id ?? "", at = turned.get(id);
+    if (!at) return e;
+    if (e.type === "payment.reopened") return { ...e, data: { ...e.data, reopened_at: at } };
+    return e.type === "payment.paid" && !own.get(id) ? { ...e, data: { ...e.data, paid_at: at } } : e;
+  });
+  return { events, moments };
 }
 
 /**
  * After the store: tells what the batch changed, closes its notes, then tells what an earlier crash or freeze left open.
  * Answers once the signed webhook's events are out; `aside` is the rest. Neither ever throws.
  */
-async function tellStored(env: TellEnv, db: TenantDb, batch: SyncBatch, b: Before | null, notes: readonly Note[], firstFill: boolean, now: Date): Promise<{ aside: Promise<void> }> {
+async function tellStored(env: TellEnv, db: TenantDb, batch: SyncBatch, b: Before | null, notes: readonly Taken[], firstFill: boolean, now: Date): Promise<{ aside: Promise<void> }> {
   const tenantId = db.tenantId, threw = (e: unknown) => failed(tenantId, "events.tell_failed", e);
   try {
     // No news is told while the platform is frozen, nor for a company that closed meanwhile; an open note waits.
     const open = await env.sql.first<{ ok: number }>("SELECT 1 AS ok FROM tenants WHERE id = ? AND closed_at IS NULL", [tenantId]);
     if (!open || (await freezeState(env.sql)).on) return { aside: Promise.resolve() };
     const at = new Map(batch.invoices.map((i) => [i.id, i.updated_at]));
-    const events = b ? (await eventsOf(db, batch, new Map(b.statuses), b.head, env.origin)).filter((e) => !firstFill || (e.type === "approval.needed" && recent(at.get(e.data.invoice_id ?? "") ?? "", now))) : [];
-    const told = await tell(env, tenantId, events, now, at);
+    const found = b ? (await eventsOf(db, batch, new Map(b.statuses), b.head, env.origin)).filter((e) => !firstFill || (e.type === "approval.needed" && recent(at.get(e.data.invoice_id ?? "") ?? "", now))) : [];
+    const { events, moments } = await dated(db, found);
+    const told = await tell(env, tenantId, events, now, moments);
     const aside = (async () => {
       // Something threw: the notes stay open, and telling again reaches only who was not reached.
-      if (await told.aside) for (const n of notes) await settle(db, n.id, "sent", now);
+      if (await told.aside) await closeNotes(db, notes, now);
       if (tellsNobody(tenantId)) return;
       const mine = new Set(notes.map((n) => n.id));
       const left = (await db.select<Note>("alert_deliveries", { channel: "event", target_id: NOTE, status: "sending" }, { order: ["attempts", "created_at"], limit: NOTES_PER_RUN }))
@@ -317,10 +372,10 @@ async function tellStored(env: TellEnv, db: TenantDb, batch: SyncBatch, b: Befor
 }
 
 /** Notes, the store, and the notes withdrawn when the store refuses. What the notes do never reaches the store. */
-async function storeWithNotes<T>(db: TenantDb, batch: SyncBatch, b: Before | null, firstFill: boolean, now: Date, apply: () => Promise<T>): Promise<{ applied: T; notes: Note[] }> {
-  let notes: { all: Note[]; made: Note[] } = { all: [], made: [] };
+async function storeWithNotes<T>(db: TenantDb, batch: SyncBatch, b: Before | null, firstFill: boolean, now: Date, apply: () => Promise<T>): Promise<{ applied: T; notes: Taken[] }> {
+  let notes: Taken[] = [];
   if (b && !tellsNobody(db.tenantId)) try { notes = await takeNotes(db, batch, b, firstFill, now); } catch (e) { failed(db.tenantId, "events.note_failed", e); }
-  try { return { applied: await apply(), notes: notes.all }; } catch (e) { await withdraw(db, notes.made, now); throw e; }
+  try { return { applied: await apply(), notes }; } catch (e) { await withdraw(db, notes, now); throw e; }
 }
 
 /**

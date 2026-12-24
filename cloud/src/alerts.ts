@@ -238,8 +238,8 @@ export async function alertSettings(sql: Sql, tenantId: string, providers: Alert
   const targets = await targetsOf(sql, tenantId, now);
   const hook = await db.one<{ disabled_at: string | null }>("webhooks", { id: "main" });
   // The alerts only: the same table also holds the claims of the channels, the phones and the engine's notes (./businessEvents.ts).
-  const deliveries = (await db.select<Record<string, unknown>>("alert_deliveries", {}, { order: ["updated_at", "id"], desc: true, limit: 100 }))
-    .filter((d) => (ALERT_CHANNELS as readonly unknown[]).includes(d.channel) && !String(d.target_id).startsWith("chat.")).slice(0, 20);
+  // Left out in the query itself, so however many of those there are, a failed alert stays in the owner's list.
+  const deliveries = await sql.all<Record<string, unknown>>(`SELECT * FROM alert_deliveries WHERE tenant_id = ? AND channel IN (${ALERT_CHANNELS.map(() => "?").join(", ")}) AND substr(target_id, 1, 5) <> 'chat.' ORDER BY updated_at DESC, id DESC LIMIT 20`, [tenantId, ...ALERT_CHANNELS]);
   return {
     rule: "An alert only tells: the amount, the payee, why it waits and a link to Purser Cloud. Nothing in it approves; only the CFO's passkey (Face ID) in Purser Cloud does.",
     channels: { whatsapp: Boolean(providers?.twilio), email: Boolean(providers?.email), slack: true, teams: true, googlechat: true, discord: true, telegram: true, ntfy: true, webhook: Boolean(hook && !hook.disabled_at) },
