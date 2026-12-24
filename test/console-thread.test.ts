@@ -21,12 +21,11 @@ describe("each step says what its own record says", () => {
   it("before a signature", () => {
     expect(steps(inv("ready"))).toBe("done done next next next next");
     expect(steps(inv("waiting_cfo"))).toBe("done done wait next next next");
-    for (const s of ["needs_review", "needs_vendor"]) expect(steps(inv(s))).toBe("done held next next next next");
+    for (const s of ["needs_review", "needs_vendor", "blocked"]) expect(steps(inv(s))).toBe("done held next next next next");
     expect(steps(inv("waiting_cfo"), null, { held: true }), "held as a possible copy").toBe("done held next next next next");
     expect(steps(inv("something_new")), "a status this page does not know").toBe("done unknown unknown unknown unknown unknown");
   });
   it("a refusal by the checks, or by the person who was asked to sign", () => {
-    expect(steps(inv("blocked"))).toBe("done refused next next next next");
     expect(steps(inv("rejected"))).toBe("done refused next next next next");
     expect(steps(inv("rejected", { proposal_id: "P-1" }))).toBe("done done refused next next next");
     expect(api.of(inv("rejected", { proposal_id: "P-1" }), null).sha, "nobody signed: no pattern to break").toBeNull();
@@ -116,5 +115,60 @@ describe("the Suppliers page", () => {
     const view = await page("#/suppliers/ben_2"), rows = all(view, "a").filter((a) => a.className === "fr-row");
     expect(rows.map((a) => a.href)).toEqual(["#/invoices/AP-3", "#/invoices/AP-2", "#/invoices/AP-1"]);
     expect(rows.map((a) => /Held|Paid/.exec(a.textContent)?.[0])).toEqual(["Held", "Paid", "Paid"]);
+  });
+});
+
+describe("an invoice's own thread", () => {
+  const ok = (json: unknown): PageAnswer => ({ status: 200, json }), all = (n: FakeElement, tag: string) => n.descendants().filter((e) => e.tagName === tag);
+  const NOTHING = { invoice_no: "BTX-1", vendor: "Bergtex Textil GmbH", currency: "EUR", total: "10.00", received_at: "2026-12-01T10:00:00Z", findings: [] };
+  /** The step's words as the page draws them, for one invoice, its register row and its payment request. */
+  const card = async (i: object, o: { row?: object | null; pr?: object; step?: string; lang?: "en" | "nl" } = {}) => {
+    const it = { ...NOTHING, ...i }, asked: string[] = [];
+    const v = open<{ card(i: object, s?: string): Promise<FakeElement>; loc: { hash: string } }>("({card:async(i,s)=>{S={token:'t'};return await threadCard(i,s)},loc:location})", o.lang ?? "en", (m, path) => { asked.push(`${m} ${path}`); return path === "/v1/transactions" ? (o.row === null ? { status: 500, json: { error: "down" } } : ok({ items: o.row ? [o.row] : [], next_cursor: null })) : path === "/v1/me" ? ok({ scopes: ["read", "approve"] }) : path === "/v1/engine/invoices" ? ok({ items: [{ ...it, proposal: o.pr ?? null }] }) : path === "/v1/engine" ? ok({ on: true }) : ok({ proposal: o.pr ?? null, items: [] }); });
+    const el = await v.card(it, o.step);
+    return { el, asked, tabs: all(el, "button").filter((b) => b.getAttribute("role") === "tab"), panel: el.descendants().find((e) => e.getAttribute("role") === "tabpanel")!, hrefs: all(el, "a").map((a) => a.href) };
+  };
+  it("opens at the step that needs a person, else at the last step the record holds", async () => {
+    const on = async (...a: Parameters<typeof card>) => (await card(...a)).tabs.find((b) => b.getAttribute("aria-selected") === "true")!.dataset.step;
+    expect(await on(inv("waiting_cfo"))).toBe("signed");
+    expect(await on(inv("needs_review"))).toBe("checked");
+    expect(await on(inv("blocked"))).toBe("checked");
+    expect(await on(inv("paid"), { row: moved() })).toBe("proof");
+    expect(await on(inv("paid"), { row: moved(), step: "booked" }), "its address").toBe("booked");
+    expect(await on(inv("paid"), { row: moved(), step: "nonsense" }), "an address with no such step").toBe("proof");
+  });
+  it("is one tab stop of six tabs for one named panel", async () => {
+    const { tabs, panel } = await card(inv("waiting_cfo"));
+    expect([tabs.length, tabs.filter((b) => b.tabIndex === 0).length, new Set(tabs.map((b) => b.getAttribute("aria-controls"))).size]).toEqual([6, 1, 1]);
+    expect([panel.id, panel.getAttribute("aria-labelledby")]).toEqual([tabs[0]!.getAttribute("aria-controls"), tabs[2]!.id]);
+  });
+  it("says of each step only what its record holds", async () => {
+    const says = async (step: string, ...[i, o]: Parameters<typeof card>) => (await card(i, { ...o, step })).panel.textContent.replace(/\u00a0/g, " ");
+    expect(await says("paid", inv("paid"), { row: moved({ currency: "EUR", amount: "10.00", at: "2026-12-02T10:00:00Z" }) })).toContain("tr_1");
+    expect(await says("booked", inv("paid"), { row: moved() })).toContain("Entry 4");
+    expect(await says("booked", inv("paid"), { row: null })).toContain("could not");
+    expect(await says("signed", inv("paid"), { row: moved({}, { method: "within_limit", required: false }) })).toContain("nobody signed");
+    expect(await says("signed", inv("paid"), { row: moved({}, { method: "chat" }) })).not.toMatch(/signed with|passkey over/i);
+    expect(await says("signed", inv("paid"), { row: null })).not.toMatch(/passkey over|nobody signed/i);
+    for (const s of ["paid", "booked", "proof"]) expect(await says(s, inv("rejected")), s).toContain("stopped before");
+    expect(await says("paid", inv("waiting_cfo"), { pr: { id: "P-1", status: "FAILED", terms_sha256: sha, signed_note: {} } })).toMatch(/not known/);
+  });
+  it("leaves out of the panel a link to what stands right below it", async () => {
+    for (const s of ["waiting_cfo", "blocked"]) expect(all((await card(inv(s))).panel, "a")).toEqual([]);
+    expect(all((await card(inv("paid"), { row: moved(), step: "booked" })).panel, "a").map((a) => a.href)).toEqual(["#/books"]);
+  });
+  it("says that a possible copy is held for the other invoice, not for a signature", async () => {
+    const said = (await card({ ...inv("waiting_cfo"), same_invoice: { held: true } })).panel.textContent;
+    expect(said).toContain("Another invoice has the same number and total"); expect(said).not.toMatch(/Face ID|signature/);
+  });
+  it("only reads: it asks for no signature and sends nothing", async () => {
+    for (const s of ["waiting_cfo", "paid", "blocked"]) expect((await card(inv(s), { row: moved() })).asked.filter((x) => !x.startsWith("GET "))).toEqual([]);
+  });
+  it("links only to pages the portal has", async () => {
+    const known = new Set([...html.matchAll(/'(\/[a-z-]+)':[a-zA-Z]+View/g)].map((m) => m[1]!));
+    const seen: string[] = [];
+    for (const step of THREAD_STEPS) for (const s of ["paid", "waiting_cfo", "needs_review"]) seen.push(...(await card(inv(s), { row: s === "paid" ? moved() : undefined, step })).hrefs);
+    expect(seen).toContain("#/transactions?invoice=AP-1"); expect(seen).toContain("#/books");
+    for (const h of seen) expect(known.has(h.slice(1).split("?")[0]!) || /^#(as-received|pay|checks|note)$/.test(h), h).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 // A payment, followed from its invoice to the books (23 Dec 2026, the owner: "make sure that the invoices really have
 // transactions that you can trace back"): on a paid invoice's page, five links of one chain, each with its own id and
-// day, and a way to the page it is on. Everything comes from the company's transactions register (GET /v1/transactions,
+// day, and a way to the page it is on. Since 24 Dec 2026 it is the thread of src/ui/thread.ts, for every state of an invoice. Everything comes from the company's transactions register (GET /v1/transactions,
 // src/money/register.ts), which names the invoice, the approval, the bank's own id and the bookings of each payment. A
 // link the register does not hold says so; nothing is guessed.
 
@@ -8,15 +8,29 @@ import { THREAD_CSS, THREAD_JS } from "../../src/ui/thread.js";
 
 export const TRACE_WORDS = {
   en: {
-    h: "Follow the money", s_inv: "Invoice", s_chk: "Checked", s_yes: "Signed", s_alone: "Paid by Purser", s_bank: "At the bank", s_books: "In the books",
-    chk_ai: "Claude read it, Purser checked it", chk: "Read and checked by Purser", yes: "Your passkey, over these exact terms", yes_other: "Approved by a person", alone: "Within the limit, no signature", booked: "{amt} booked", booked_fee: "{amt} booked, {fee} of it is the bank's fee", booked_no: "Not booked yet", entry: "Entry {n}", entries: "Entries {n}", none: "No id yet",
-    see_doc: "See the invoice", see_pay: "See the payment", see_books: "See the entry", inv: "Open the invoice",
+    entry: "Entry {n}", entries: "Entries {n}", inv: "Open the invoice", all: "All six steps",
+    see_doc: "See the invoice", see_why: "See what to do", see_sign: "Go to the payment", see_pay: "See the payment", see_books: "See the entry", see_note: "See the receipt",
+    i_done: "{no}, received on {day}. Purser's own number for it is {id}.", i_plain: "{no}. Purser's own number for it is {id}.",
+    c_ai: "Claude read it. Purser's checks let it through.", c_done: "Purser read it. Its checks let it through.", c_twin: "Another invoice has the same number and total", c_held: "{why}. Nothing is paid while it is held.", c_refused: "{why}. Nothing was paid.",
+    s_you: "Signed with a passkey over exactly these terms. One cent changed, and Purser refuses to pay.", s_alone: "This was inside the limit the CFO set, so nobody signed it. Purser's code let it through.", s_other: "A person approved this. Purser has no passkey signature to show for it here.", s_unknown: "Purser could not read here who approved this.",
+    s_wait: "Exactly {amount} to {payee}. Nothing is paid before you sign.", s_to: "Exactly {amount} to {payee}. Nothing is paid before the person who may sign has signed.", s_half: "One of two people signed. Nothing is paid before the second one signs.", s_next: "Nobody has been asked to sign yet.", s_refused: "The person who was asked to sign said no. Nothing was paid.",
+    p_done: "{amount} left on {day}.", p_plain: "This invoice is paid.", p_id: "The bank's own number", p_bank: "It went to the bank. The bank has not said yet that it is paid.", p_next: "Nothing is paid yet.", p_unknown: "It is not known yet whether this was paid. Do not pay it again.",
+    b_done: "{amt} is in your books.", b_fee: "{amt} is in your books. {fee} of it is the bank's fee.", b_plain: "The payment is in your books.", b_next: "The payment is not in your books yet.", b_unknown: "Purser could not read the entry of this payment here.",
+    r_done: "Paid and proved: the bank's number, the approval and the entry belong to one payment.", r_part: "The bank gave its own number for this payment.", r_next: "There is no proof yet.", r_unknown: "Purser could not read the proof of this payment here.",
+    n_done: "Not done. This payment stopped before this step.", u_step: "Purser does not know this yet.", terms: "Fingerprint of the terms",
     th: { steps: ["Invoice", "Checked", "Signed", "Paid", "Booked", "Proof"], head: "Approval", you: "You sign", to_sign: "To sign", half: "One of two signed", alone: "In your limit", held: "Held", refused: "Refused", bank: "At the bank", unknown: "Unknown", not_yet: "Not yet", not_done: "Not done", steps_of: "The steps of this payment" },
   },
   nl: {
-    h: "Volg het geld", s_inv: "Factuur", s_chk: "Gecontroleerd", s_yes: "Getekend", s_alone: "Betaald door Purser", s_bank: "Bij de bank", s_books: "In de boeken",
-    chk_ai: "Claude las hem, Purser controleerde hem", chk: "Gelezen en gecontroleerd door Purser", yes: "Jouw passkey, over precies deze gegevens", yes_other: "Goedgekeurd door een mens", alone: "Binnen de limiet, zonder handtekening", booked: "{amt} geboekt", booked_fee: "{amt} geboekt, waarvan {fee} bankkosten", booked_no: "Nog niet geboekt", entry: "Boeking {n}", entries: "Boekingen {n}", none: "Nog geen nummer",
-    see_doc: "Bekijk de factuur", see_pay: "Bekijk de betaling", see_books: "Bekijk de boeking", inv: "Open de factuur",
+    entry: "Boeking {n}", entries: "Boekingen {n}", inv: "Open de factuur", all: "Alle zes stappen",
+    see_doc: "Bekijk de factuur", see_why: "Bekijk wat je kunt doen", see_sign: "Ga naar de betaling", see_pay: "Bekijk de betaling", see_books: "Bekijk de boeking", see_note: "Bekijk het bewijs",
+    i_done: "{no}, ontvangen op {day}. Bij Purser heeft hij nummer {id}.", i_plain: "{no}. Bij Purser heeft hij nummer {id}.",
+    c_ai: "Claude las hem. De controles van Purser lieten hem door.", c_done: "Purser las hem. De controles lieten hem door.", c_twin: "Een andere factuur heeft hetzelfde nummer en bedrag", c_held: "{why}. Zolang hij wordt tegengehouden, wordt er niets betaald.", c_refused: "{why}. Er is niets betaald.",
+    s_you: "Getekend met een passkey, over precies deze gegevens. Eén cent anders, en Purser weigert te betalen.", s_alone: "Dit bleef binnen de limiet van de CFO, dus niemand tekende. De code van Purser liet hem door.", s_other: "Een mens keurde dit goed. Purser heeft er hier geen handtekening met een passkey van.", s_unknown: "Purser kon hier niet lezen wie dit goedkeurde.",
+    s_wait: "Precies {amount} aan {payee}. Er wordt niets betaald voordat jij tekent.", s_to: "Precies {amount} aan {payee}. Er wordt niets betaald voordat iemand die mag tekenen dat doet.", s_half: "Een van de twee mensen tekende. Er wordt niets betaald voordat de tweede tekent.", s_next: "Er is nog niemand gevraagd om te tekenen.", s_refused: "Wie moest tekenen, zei nee. Er is niets betaald.",
+    p_done: "{amount} vertrok op {day}.", p_plain: "Deze factuur is betaald.", p_id: "Het nummer van de bank", p_bank: "Hij is naar de bank. De bank heeft nog niet gezegd dat hij betaald is.", p_next: "Er is nog niets betaald.", p_unknown: "Het is nog niet bekend of dit betaald is. Betaal het niet opnieuw.",
+    b_done: "{amt} staat in je boeken.", b_fee: "{amt} staat in je boeken. Daarvan is {fee} bankkosten.", b_plain: "De betaling staat in je boeken.", b_next: "De betaling staat nog niet in je boeken.", b_unknown: "Purser kon de boeking van deze betaling hier niet lezen.",
+    r_done: "Betaald en bewezen: het nummer van de bank, het akkoord en de boeking horen bij één betaling.", r_part: "De bank gaf een eigen nummer aan deze betaling.", r_next: "Er is nog geen bewijs.", r_unknown: "Purser kon het bewijs van deze betaling hier niet lezen.",
+    n_done: "Niet gedaan. Deze betaling stopte vóór deze stap.", u_step: "Purser weet dit nog niet.", terms: "Vingerafdruk van de gegevens",
     th: { steps: ["Factuur", "Gecontroleerd", "Getekend", "Betaald", "Geboekt", "Bewijs"], head: "Akkoord", you: "Jij tekent", to_sign: "Te tekenen", half: "Een van twee getekend", alone: "Binnen je limiet", held: "Tegengehouden", refused: "Geweigerd", bank: "Bij de bank", unknown: "Onbekend", not_yet: "Nog niet", not_done: "Niet gedaan", steps_of: "De stappen van deze betaling" },
   },
 } as const;
@@ -39,8 +53,9 @@ function threadOf(i,x,o){
   const who=()=>{if(a.decision!=='APPROVED')return a.required===false&&a.method==='within_limit'?{by:'alone'}:{};
     return a.required===false?{by:'alone'}:a.method==='passkey'&&a.terms_sha256?{by:'you',sha:a.terms_sha256}:{by:'other'}};
   if(s==='paid')return x&&x.moved?set([D,D,D,D,x.booking&&(x.booking.entry_ids||[]).length?D:N,x.proof?D:N],who()):set([D,D,D,D,U,U]);
-  if(s==='blocked'||s==='rejected')return i.proposal_id&&s==='rejected'?set([D,D,'refused',N,N,N]):set([D,'refused',N,N,N,N]);
-  if(s==='needs_review'||s==='needs_vendor'||o&&o.held)return set([D,'held',N,N,N,N]);
+  if(s==='rejected')return i.proposal_id?set([D,D,'refused',N,N,N]):set([D,'refused',N,N,N,N]);
+  // Blocked is held too: a call-back or a person can still free it (HELD_STATUSES in ./apWork.ts). Only a no is a refusal.
+  if(s==='needs_review'||s==='needs_vendor'||s==='blocked'||o&&o.held)return set([D,'held',N,N,N,N],{twin:!!(o&&o.held)});
   if(s==='ready')return set([D,D,N,N,N,N]);
   if(s!=='waiting_cfo')return set([D,U,U,U,U,U]);
   if(pr&&['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(pr.status))
@@ -63,27 +78,72 @@ function sealLink(i,p){const a=el('a','fr-seal',el('span','pt',PurserThread.tiny
 /** One payment as a row: its number and day, its thread, its amount and its state in a word. */
 function threadRowLink(i,p){const d=el('span','fr-t pt'),a=el('a','fr-row',[el('span','fr-n',[el('b','',i.invoice_no||i.id),el('span','',day(i.received_at||i.issue_date))]),d,el('span','fr-a num',ma(i.currency,i.total)),el('span','fr-w',threadWord(p,i)),el('span','fr-go',ic('chevron-right'))]);
   a.href='#/invoices/'+encodeURIComponent(i.id);PurserThread.on(d,'mini',p,PurserThread.say(p,thw()));return a}
-function traceSteps(i,x){const a=x.approval||{},e=(x.booking&&x.booking.entry_ids)||[],alone=a.required===false,code=(v)=>v?el('code','idc',v):null;
-  return [
-    {k:'s_inv',id:code(i.id),p:[i.invoice_no||'',day(i.received_at||i.issue_date)].filter(Boolean).join(', '),to:'#as-received',go:'see_doc'},
-    {k:'s_chk',p:tcw(/claude/i.test(String(i.read_by||''))?'chk_ai':'chk')},
-    {k:alone?'s_alone':'s_yes',id:code(a.proposal_id),p:tcw(alone?'alone':a.method==='passkey'?'yes':'yes_other'),h:a.terms_sha256},
-    {k:'s_bank',id:x.proof?code(String(x.proof)):tcw('none'),p:ma(x.currency,x.amount)+', '+day(x.at),to:'#/transactions?invoice='+encodeURIComponent(i.id),go:'see_pay'},
-    {k:'s_books',id:e.length?tcw(e.length===1?'entry':'entries',{n:e.join(', ')}):null,p:e.length&&x.booking.booked?tcw(x.fee&&Number(x.fee.amount)>0&&x.fee.currency===x.currency?'booked_fee':'booked',{fee:x.fee?ma(x.fee.currency,x.fee.amount):'',amt:ma(x.currency,String(x.booking.booked).replace('-',''))}):tcw('booked_no'),to:e.length?'#/books':null,go:'see_books',wait:!e.length}]}
-async function traceCard(i){const r=await api('/v1/transactions?limit=200').catch((e)=>{if(e instanceof Expired)throw e;return null}),x=traceRow(i.id,r&&r.items);if(!x)return null;
-  const li=traceSteps(i,x).map((s)=>{const go=s.to?el('a','',tcw(s.go)):null;if(go){go.href=s.to;if(s.to==='#as-received')go.onclick=(e)=>{e.preventDefault();const d=$('#as-received');if(d)d.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})}}
-    return el('li',s.wait?'wait':'',[el('i','tc-d',ic(s.wait?'clock':'check')),el('div','tc-b',[el('b','',tcw(s.k)),s.id?el('span','tc-id',s.id):null,el('span','',s.p),s.h?el('span','tc-id',el('code','idc',s.h.slice(0,16)+'…')):null,go])])});
-  const c=el('section','card tc',[el('h2','',tcw('h')),el('ol','',li)]);c.id='trace';return c}
+/** What one step says, from the same records as its drawing: {s: the sentence, f: facts as [label, code], to, go}. */
+function stepSays(k,i,x,p,pr){const n=PurserThread.KEYS.indexOf(k),at=p.steps[n],a=x&&x.approval||{},e=x&&x.booking&&x.booking.entry_ids||[],nx=(s)=>String(s||'').replace(/[.\s]+$/,'');
+  if(at==='next'&&p.steps.includes('refused'))return {s:tcw('n_done')};
+  if(k==='invoice'){const d=i.received_at||i.issue_date;return {s:tcw(d?'i_done':'i_plain',{no:i.invoice_no||t('no_number'),day:day(d),id:i.id}),to:'#as-received',go:'see_doc'}}
+  if(k==='checked')return at==='done'?{s:tcw(/claude/i.test(String(i.read_by||''))?'c_ai':'c_done')}:at==='unknown'?{s:tcw('u_step')}:{s:tcw(at==='held'?'c_held':'c_refused',{why:nx(p.twin?tcw('c_twin'):(i.findings||[]).length?heldWhy(i):statusWords(i.status,i.status_words))}),...(at==='held'?{to:'#checks',go:'see_why'}:{})};
+  if(k==='signed'){if(at==='wait')return {s:tcw(p.part?'s_half':p.yours?'s_wait':'s_to',{amount:ma(i.currency,i.total),payee:i.vendor||t('unknown_supplier')}),to:'#pay',go:'see_sign'};
+    if(at!=='done')return {s:tcw({refused:'s_refused',next:'s_next'}[at]||'u_step')};
+    return {s:tcw({you:'s_you',alone:'s_alone',other:'s_other'}[p.by]||'s_unknown'),f:p.by==='you'&&p.sha?[[tcw('terms'),p.sha.slice(0,16)+'…',p.sha]]:[]}}
+  if(k==='paid'){if(at!=='done')return {s:tcw({bank:'p_bank',next:'p_next'}[at]||'p_unknown')};
+    return x&&x.moved?{s:tcw(x.at&&x.amount?'p_done':'p_plain',{amount:ma(x.currency,x.amount),day:day(x.at)}),f:x.proof?[[tcw('p_id'),String(x.proof)]]:[],to:'#/transactions?invoice='+encodeURIComponent(i.id),go:'see_pay'}:{s:i.paid_at?tcw('p_plain')+' '+day(i.paid_at)+'.':tcw('p_plain')}}
+  if(k==='booked'){if(at!=='done')return {s:tcw(at==='next'?'b_next':'b_unknown')};
+    const own=x.fee&&Number(x.fee.amount)>0&&x.fee.currency===x.currency;
+    return {s:x.booking.booked&&x.currency?tcw(own?'b_fee':'b_done',{amt:ma(x.currency,String(x.booking.booked).replace('-','')),fee:own?ma(x.fee.currency,x.fee.amount):''}):tcw('b_plain'),f:[[tcw(e.length===1?'entry':'entries',{n:e.join(', ')}),'']],to:'#/books',go:'see_books'}}
+  if(at!=='done')return {s:tcw(at==='next'?'r_next':'r_unknown')};
+  return {s:tcw(a.decision==='APPROVED'&&e.length?'r_done':'r_part'),f:[[tcw('p_id'),String(x.proof)]],...(pr&&pr.signed_note?{to:'#note',go:'see_note'}:{})}}
+/** Where a step's link leads on this page: the document, the payment, what holds it, the signed note. */
+const STEP_AT={'#as-received':'#as-received','#pay':'#pay','#checks':'#view .ways, #view .holds','#note':'#view .note-at'};
+function stepBody(k,i,x,p,pr,near){const o=stepSays(k,i,x,p,pr),out=[el('p','',o.s)];
+  if(o.f&&o.f.length)out.push(el('p','tc-f',o.f.map(([l,v,all])=>{const c=v?el('code','',v):null;if(c&&all)c.title=all;return el('span','',c?[l+' ',c]:l)})));
+  if(o.to&&!(near&&o.to!=='#as-received'&&STEP_AT[o.to])){const a=el('a','',tcw(o.go)),on=STEP_AT[o.to];a.href=o.to;if(on)a.onclick=(e)=>{e.preventDefault();const d=$(on);if(d)d.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})};out.push(a)}
+  return out}
+/** The records one invoice's thread is drawn from. The register is read up to the day it was paid, then as a whole. */
+async function threadOne(id,i){const soft=(e)=>{if(e instanceof Expired)throw e;return null},find=async(q)=>{const r=await api('/v1/transactions?limit=200'+q).catch(soft);return threadRow(id,r&&r.items)};
+  const eng=await engineStatus().catch(soft),[v,m,mine,x0]=await Promise.all([i||api('/v1/invoices/'+encodeURIComponent(id)),me().catch(soft),eng?api('/v1/engine/invoices').then((r)=>(r.items||[]).find((y)=>y.id===id)||null).catch(soft):null,i&&i.paid_at?find('&to='+String(i.paid_at).slice(0,10)):null]);
+  const x=x0||await find(''),pid=v.proposal_id||mine&&mine.proposal&&mine.proposal.id,pr=eng&&pid?await noteOf(pid):null;
+  return {i:v,x,pr,p:threadOf(v,x,{pr:pr||mine&&mine.proposal||null,signer:!m||(m.scopes||[]).includes('approve'),held:!!(mine&&mine.same_invoice&&mine.same_invoice.held)})}}
+/** The step a page opens at: the one in its address, else the one that needs a person, else the last its records hold. */
+function threadAt(p,step){const n=PurserThread.KEYS.indexOf(step);if(n>=0)return n;const w=p.steps.findIndex((s)=>['wait','held','refused','bank'].includes(s));return w>=0?w:Math.max(0,p.steps.lastIndexOf('done'))}
+/** One invoice as its thread: six tabs over one panel, and on a narrow screen six rows that open in place. While something
+ *  still has to happen the rows wait behind one line, so what a person has to do stays first on a phone. */
+let TH=null,TH_STEP='';
+async function threadCard(i,step){const c=el('section','tc','');c.id='thread';c.setAttribute('aria-label',thw().steps_of);const T=PurserThread;
+  const draw=(d,want)=>{const {i,x,p,pr}=d,W=thw(),e=x&&x.booking&&x.booking.entry_ids||[],K=T.KEYS,to=(n)=>{try{history.replaceState(history.state,'','#/invoices/'+encodeURIComponent(i.id)+'/'+K[n])}catch(z){}};
+    const subs=[day(i.received_at||i.issue_date),'',p.steps[2]==='done'&&x&&x.approval&&x.approval.approved_at?day(x.approval.approved_at):'',p.steps[3]==='done'?day(x&&x.at||i.paid_at):'',p.steps[4]==='done'&&e.length?tcw(e.length===1?'entry':'entries',{n:e.join(', ')}):'',''],on=threadAt(p,want);
+    const list=T.steps(p,W,{tabs:'step',on,panel:'step-panel',subs}),panel=el('div','tc-p',''),big=el('div','pt tc-big',list);panel.id='step-panel';panel.setAttribute('role','tabpanel');panel.tabIndex=0;
+    const show=(n)=>{panel.setAttribute('aria-labelledby','step-'+K[n]);panel.replaceChildren(...stepBody(K[n],i,x,p,pr,true))};show(on);T.tabs(list,(n)=>{show(n);to(n)});
+    const rows=T.rows(p,W,{subs}),tall=rows,open=!p.steps.some((s)=>['wait','held','refused','bank'].includes(s))||K.includes(want);
+    [...rows.children].forEach((li,n)=>{const [b,box]=li.children;box.append(...stepBody(K[n],i,x,p,pr));const set=(v)=>{b.setAttribute('aria-expanded',String(v));box.hidden=!v};set(n===on);b.addEventListener('click',()=>{const v=box.hidden;set(v);if(v)to(n)})});
+    const mini=el('span','pt tc-mini',''),more=el('button','tc-all',[mini,el('span','',tcw('all')),ic('chevron-down')]);more.type='button';more.setAttribute('aria-controls','thread-rows');tall.id='thread-rows';tall.classList.add('pt','tc-tall');
+    const fold=(v)=>{c.dataset.open=String(v);more.setAttribute('aria-expanded',String(v))};fold(open);more.onclick=()=>fold(c.dataset.open!=='true');
+    c.replaceChildren(big,panel,more,tall);T.on(big,'big',p);T.on(tall,'tall',p);T.on(mini,'mini',p,T.say(p,W))};
+  draw(await threadOne(i.id,i.status?i:null),step);
+  // Drawn again from the records when the page says something else happened (signed, paid, booked).
+  c.again=async()=>{const d=await threadOne(i.id,null).catch(()=>null);if(d&&c.isConnected)draw(d,'')};return c}
+/** For a paid invoice, from the invoice's own page (./consoleUi.ts drawChain): the thread, once on a page. */
+async function traceCard(i){if(TH&&TH.isConnected){await TH.again();return null}const c=await threadCard(i,TH_STEP);if(TH&&TH.isConnected)return null;TH=c;return c}
+/** An invoice's page (#/invoices/AP-…, and /<step> of its thread; a step nobody knows opens the invoice). The page itself is
+ *  invoiceView's, whole and unchanged; the thread stands under its head, in place of the row of steps. */
+async function invoiceThread(id,step){const live=running();TH=null;TH_STEP=step||'';askContext('/invoices/'+encodeURIComponent(id));
+  const got=threadCard({id},TH_STEP).catch(()=>null);await invoiceView(id);const c=await got;if(!live()||!c)return;
+  const v=view(),at=()=>[...v.children].find((n)=>n.classList.contains('trailc')),head=at();if(!head||TH&&TH.isConnected)return;head.after(c);TH=c;
+  // The page draws its head again when something happened; only another state is worth reading the records again.
+  const says=()=>{const d=v.querySelector('.dhead .dst');return d?d.textContent:''};let last=says();
+  const w=new MutationObserver(()=>{if(!c.isConnected){w.disconnect();return}const now=says();if(now!==last){last=now;c.again()}});w.observe(v,{childList:true})}
 /** On the payments' list: the way back to the invoice this movement paid. */
 const traceBack=(r)=>{if(!(r.invoice&&r.invoice.ap_id))return el('span','');const a=el('a','',ic('chevron-right'));a.href='#/invoices/'+encodeURIComponent(r.invoice.ap_id);a.setAttribute('aria-label',tcw('inv')+': '+(r.counterparty||r.invoice.ap_id));return el('span','tc-go',a)};
 `;
 
 export const TRACE_CSS = THREAD_CSS + `
-.signed-in #view .tc { padding: 22px 24px 24px; margin: 0 0 22px; } .signed-in #view .tc h2 { margin: 0 0 18px; font-size: 17px; } .tc ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; }
-.tc li { position: relative; display: grid; gap: 12px; align-content: start; padding-right: 18px; } .tc li:not(:last-child)::before { content: ""; position: absolute; left: 32px; right: 4px; top: 13px; height: 2px; background: var(--accent); } .tc li:has(+ .wait)::before { background: var(--border) !important; }
-.tc-d { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--accent); color: var(--surface); } .tc-d svg { display: block; width: 16px; height: 16px; } .tc .wait .tc-d { background: var(--sunken); color: var(--muted); }
-.tc-b { display: grid; gap: 5px; min-width: 0; font-size: 15px; overflow-wrap: anywhere; } .tc-b b { font-size: 16px; } .tc-b a { font-weight: 600; } .tc-id { font-size: 14px; } .tc-id code { white-space: normal; } .trow.tc-on { background: var(--accent-soft); } .tc-go a { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--muted); } .tc-go a:hover { background: var(--sunken); color: var(--text); }
-@media (max-width: 900px) { .tc ol { grid-template-columns: minmax(0, 1fr); } .tc li { grid-template-columns: 28px minmax(0, 1fr); gap: 14px; padding: 0 0 20px; } .tc li:last-child { padding-bottom: 0; } .tc li:not(:last-child)::before { left: 13px; right: auto; top: 32px; bottom: 4px; width: 2px; height: auto; } }
+/* An invoice's thread, on the page's own ground. Wide: the tabs and one panel. Narrow: six rows, or one line that opens them. */
+.tc { container-type: inline-size; margin: 0 0 16px; } .tc-big { margin-top: -42px; } .signed-in #view .tc .tc-p > :last-child { margin-bottom: 0; } .signed-in #view:has(#thread) .trailc { display: none; } .tc-mini { flex: 0 1 190px; min-width: 0; min-height: 32px; }
+.tc-p { padding: 12px 0 0; border-top: 1px solid var(--border); margin-top: 4px; } .signed-in #view .tc :is(.tc-p, .pt-in) p { margin: 0 0 8px; max-width: 68ch; font-size: 17px; line-height: 1.5; color: var(--text); } .signed-in #view .tc .tc-f { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 15px; color: var(--muted); } .tc-f code { font-size: 15px; overflow-wrap: anywhere; color: var(--text); background: none; padding: 0; }
+.signed-in #view .tc :is(.tc-p, .pt-in) a { display: inline-flex; align-items: center; min-height: 32px; font-size: 17px; font-weight: 600; } .tc-p:focus-visible { outline: 3px solid var(--accent); outline-offset: 6px; border-radius: 4px; } .pt-in { padding: 0 0 16px; }
+.signed-in #view .tc-all { display: none; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0; border: 0; border-block: 1px solid var(--border); background: none; color: var(--text); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; text-align: left; } .tc-all > span:nth-child(2) { margin-left: auto; white-space: nowrap; } .tc-all > svg { width: 18px; height: 18px; flex: none; color: var(--muted); } .tc[data-open="true"] .tc-all > svg { transform: rotate(180deg); } .tc-tall { display: none; }
+@container (max-width: 719px) { .tc-big, .tc-p { display: none; } .signed-in #view .tc-all { display: flex; } .tc[data-open="true"] .tc-tall { display: block; margin-top: 12px; } }
+.trow.tc-on { background: var(--accent-soft); } .tc-go a { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--muted); } .tc-go a:hover { background: var(--sunken); color: var(--text); }
 /* Payments and suppliers as rows on the page's own ground: a line under each, no boxes. */
 .signed-in #view .fr-top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px 32px; margin: 0 0 22px; } .signed-in #view .fr-top h1 { margin: 0; } .signed-in #view .fr-top input { width: min(320px, 100%); } .fr-find { flex: 0 1 320px; }
 .fr-tabs { display: flex; flex-wrap: wrap; gap: 4px 26px; border-bottom: 1px solid var(--border); } .signed-in #view .fr-tabs button { appearance: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font: inherit; font-size: 17px; font-weight: 560; min-height: 44px; padding: 8px 0; margin: 0 0 -1px; cursor: pointer; }
