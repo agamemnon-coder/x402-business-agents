@@ -10,6 +10,7 @@
 //   - The pilot page's "sign your first payment" step is a link to the invoice; nothing on it approves.
 //   - A pilot company's menu: eight pages, the rest one search away.
 // Refusals: a key, a role without ap, another company's invoice, a body that does not fit, a file with a bad row.
+import { CSV_QUOTED_JS } from "../src/lib/csv.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LAZY_TENANT_TABLES, purgeExpired } from "../cloud/src/privacy.js";
@@ -467,7 +468,7 @@ describe("what the company brings stays data", () => {
     for (const n of evil) expect(text).toContain(n);
     // The approvals register's CSV, the one spreadsheet export, makes each such cell inert.
     const html = consolePage("n0nce", { origin: ORIGIN, rpId: RP, mailDomain: "" });
-    expect(html).toContain(`const rgCell=(v)=>{let s=v==null?'':String(v);if(/^[=+\\-@\\t\\r]/.test(s))s="'"+s;`);
+    expect(html).toContain(CSV_QUOTED_JS);
   });
 
   it("purges the pilot's tables with a closed company, and only that company's", async () => {

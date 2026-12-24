@@ -1,6 +1,7 @@
 // The owner's own inbox for pilot requests (14 Dec 2026, the owner: "build our own platform to receive these requests on
 // the website ... or connect WhatsApp"): /inbox reads GET /api/pilot-requests with the inbox key (PILOT_INBOX_KEY), and
 // each stored request can also go to Telegram or WhatsApp. Fakes only: no network.
+import { CSV_QUOTED_JS } from "../src/lib/csv.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
@@ -140,8 +141,9 @@ describe("/inbox", () => {
 
   it("has the owner's tools: status tabs, search, CSV with the formula guard, the test notice and desktop alerts", () => {
     for (const id of ["ib-t-inbox", "ib-t-done", "ib-t-spam", "ib-t-all", "ib-search", "ib-csv", "ib-test", "ib-alerts", "ib-seen", "ib-lock", "ib-refresh"]) expect(INBOX_PAGE).toContain(`id="${id}"`);
-    // A cell that starts like a formula is prefixed with a quote before it reaches a spreadsheet.
-    expect(INBOX_PAGE).toContain(`if (/^[=+\\-@\\t\\r]/.test(v)) v = "'" + v;`);
+    // Each cell goes through the one guard every export uses (test/csv-cells.test.ts).
+    expect(INBOX_PAGE).toContain(CSV_QUOTED_JS);
+    expect(INBOX_PAGE).toContain("r.received_at].map(csvQuoted)");
     expect(INBOX_PAGE).toContain("Notification.requestPermission()");
     // It looks again only while the tab is visible.
     expect(INBOX_PAGE).toContain('document.visibilityState === "visible"');

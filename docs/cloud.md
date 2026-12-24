@@ -571,7 +571,7 @@ their accounts and what their bank lines add up to), `proof` (the Airwallex id o
 
 `GET /v1/transactions/summary` gives totals per currency of money that moved only (in, out, between own accounts, fees)
 and the checks: movements not reconciled, without approval, without booking or proof. `GET /v1/transactions/export.csv`
-is the same rows as CSV (cells a spreadsheet would read as a formula start with an apostrophe). On the runner the same
+is the same rows as CSV (what a spreadsheet would run as a formula gets an apostrophe, also after a `;` or a tab inside a cell: `src/lib/csv.ts`, the one guard every CSV export uses). On the runner the same
 register is the Transactions page of `npm run payables` (`/transactions`) and `/api/payables/transactions`.
 
 From the runner: `npm run cloud -- push` and `npm run cloud -- mail`, with `PURSER_CLOUD_URL` and `PURSER_CLOUD_KEY`

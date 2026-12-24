@@ -4,12 +4,14 @@
 // read route, page by page. Reading the register approves nothing: a payment above the limit is approved only by the
 // CFO's passkey over its exact terms, on its own page.
 //
-// The CSV is for a spreadsheet: every cell is quoted, and a cell that starts like a formula (= + - @, a tab or a
-// carriage return) is prefixed with an apostrophe, so a supplier's or a person's name never runs as one.
+// The CSV is for a spreadsheet: every cell is quoted, and what a spreadsheet could run as a formula gets an
+// apostrophe (src/lib/csv.ts, the one guard every export uses), so a supplier's or a person's name never runs as one.
 //
 // The script goes into the console at __UI__ (cloud/src/console.ts) after ./consoleShadow.ts, whose shared parts it
 // uses (vxw, vxFig, vxPill, vxMoney, vxLink, vxSeg), and the console's helpers: el, head, title, view, api, btn, fld,
 // note, stateBox, stamp, saveFile, riseIn, Expired, NL. Every value is set as text.
+
+import { CSV_QUOTED_JS } from "../../src/lib/csv.js";
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
@@ -43,9 +45,9 @@ const RGW=` + json(REGISTER_WORDS) + String.raw`;
 const rgw=(k,v)=>vxw(RGW,k,v);
 const RG_COLS=` + json(REGISTER_CSV_COLUMNS) + String.raw`;
 const RG_PAGES=` + String(REGISTER_CSV_PAGES) + String.raw`;
-// One CSV cell: quoted, quotes doubled, and a leading = + - @ tab or CR made inert with an apostrophe.
-const rgCell=(v)=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
-const rgCsv=(items)=>[RG_COLS.join(','),...items.map((r)=>RG_COLS.map((k)=>rgCell(r[k])).join(','))].join('\r\n')+'\r\n';
+// One CSV cell: src/lib/csv.ts, the same guard every export uses.
+` + CSV_QUOTED_JS + String.raw`
+const rgCsv=(items)=>[RG_COLS.join(','),...items.map((r)=>RG_COLS.map((k)=>csvQuoted(r[k])).join(','))].join('\r\n')+'\r\n';
 const rgTone={approved:'ok',within_limit:'ok',rejected:'bad',too_late:'warn'};
 const rgKind=(o)=>o==='approved'?'approved':o==='rejected'||o==='too_late'?'rejected':o==='within_limit'?'alone':'other';
 async function registerView(){const onPage=running();

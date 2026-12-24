@@ -12,6 +12,7 @@
 // session names its role), and revokes the keys behind them: a key made by an owner keeps an owner's scope.
 // Every query names the company's id (TenantDb, or a bound tenant_id).
 
+import { csvQuoted } from "../../src/lib/csv.js";
 import type { Sql } from "./store.js";
 import { randomToken } from "./crypto.js";
 import { ensureSessionsTable } from "./sessions.js";
@@ -188,17 +189,10 @@ export async function accessReview(sql: Sql, tenantId: string): Promise<AccessRo
   }));
 }
 
-/** A CSV cell: quoted, and a leading = + - @ (a spreadsheet formula) made text, so a name never runs as one. */
-const cell = (v: string | number | null): string => {
-  const s = v === null ? "" : String(v);
-  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-  return `"${safe.replace(/"/g, '""')}"`;
-};
-
 /** The access review as CSV (person, role, created, last sign-in, passkeys, status, linked accounts), one person a line. */
 export function accessReviewCsv(rows: AccessRow[]): string {
   const head = ["person", "role", "created", "last_sign_in", "passkeys", "status", "linked_accounts"].join(",");
-  return [head, ...rows.map((r) => [r.person, r.role, r.created, r.last_sign_in, r.passkeys, r.status, r.linked_accounts.join(" ")].map(cell).join(","))].join("\r\n") + "\r\n";
+  return [head, ...rows.map((r) => [r.person, r.role, r.created, r.last_sign_in, r.passkeys, r.status, r.linked_accounts.join(" ")].map(csvQuoted).join(","))].join("\r\n") + "\r\n";
 }
 
 /** The people a GET /v1/users page lists, with their last sign-in, passkeys, linked accounts and whether they are deactivated. */
