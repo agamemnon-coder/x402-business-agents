@@ -119,15 +119,23 @@ describe("whom Purser may write to", () => {
   });
   it("refuses words that turn offers away, and a shop's own offers", () => {
     for (const quote of ["Unsolicited offers sent to this address are deleted", "Aanbiedingen per mail worden verwijderd", "Acquisitie ongewenst, mail ons", "Send us your proposal and it goes straight to spam.", "Gratis offerte via e-mail", "Email us: quotes within 24 hours",
-      "Send us your details to receive a quote", "Welkom bij onze aanbiedingen", `Mail info@${SITE} for our special offers`, "Stuur ons een mail voor uw offerte", "Stuur ons uw offerteaanvraag", "Send us your quote request", "We e-mail your quote within a day."]) {
+      "Send us your details to receive a quote", "Welkom bij onze aanbiedingen", `Mail info@${SITE} for our special offers`, "Stuur ons een mail voor uw offerte", "Stuur ons uw offerteaanvraag", "Send us your quote request", "We e-mail your quote within a day.",
+      `Stuur uw offerte ondertekend terug naar info@${SITE}.`, `Mail uw getekende offerte naar info@${SITE}`, "Send your signed quote back to info@ to confirm your order", "Mail your offer code to info@", "Submit your proposal for a guest lecture", "Mail je offerte wensen", "Offers by e-mail are rarely welcome", "Aanbiedingen zijn nimmer welkom",
+      "Offers can be sent by post only", "Stuur uw aanbieding uitsluitend per post", "Offertes kunnen alleen per post worden ingediend", "Send quotes to your customers in one click"]) {
       expect(no({ quote }), quote).toContain("do not ask for offers");
     }
-    for (const quote of [`Wij ontvangen graag aanbiedingen. Mail ze naar info@${SITE}`, "Offertes voor uw diensten kunt u mailen naar info@", "We welcome proposals from suppliers.", "Proposals can be sent to purchasing@", "Aanbiedingen van leveranciers zijn welkom."]) expect(no({ quote }), quote).toBe("");
+    for (const quote of [`Wij ontvangen graag aanbiedingen. Mail ze naar info@${SITE}`, "Offertes voor uw diensten kunt u mailen naar info@", "We welcome proposals from suppliers.", "Proposals can be sent to purchasing@", "Aanbiedingen van leveranciers zijn welkom.",
+      `Leveranciers kunnen hun offerte sturen naar inkoop@${SITE}`, `U kunt uw aanbieding mailen naar info@${SITE}`, `Please send proposals to info@${SITE}`, "Send your proposal to our purchasing team."]) expect(no({ quote }), quote).toBe("");
   });
 
   it("refuses an e-mail address on the LinkedIn channel: that is an e-mail without the consent it needs", () => {
     expect(no({ quote: undefined, channel: "linkedin" })).toContain("That is an e-mail address");
     expect(no({ quote: undefined, channel: "linkedin", address: `Info <info@${SITE}>`, found: "invited", found_where: "asked at the fair, 3 December" })).toContain("That is an e-mail address");
+  });
+
+  it("refuses one written with words for the sign, too", () => {
+    for (const address of ["info (at) molenaar.example", "info [at] molenaar.example", "info at molenaar.example", "info @ molenaar.example"]) expect(no({ quote: undefined, channel: "linkedin", address }), address).toContain("That is an e-mail address");
+    expect(no({ quote: undefined, channel: "linkedin", address: "the CFO at Molenaar", found: "linkedin", found_where: "" })).toBe("");
   });
 
   it("takes no row of signs as the proof that they invited contact", () => {

@@ -63,10 +63,17 @@ const sameSite = (host: string, site: string): boolean => host === site || host.
 
 // Whether quoted words ask others to send an offer. Code reads words, not meaning: it lets through only the few ways a
 // company says so below, and none of them beside words that turn offers away or that sell. The owner reads it as well.
-const OFFER = String.raw`(?:offers?|proposals?|quotations?|quotes?|pitch(?:es)?|tenders?|aanbieding(?:en)?|offertes?|voorstel(?:len)?)\b(?! (?:requests?|numbers?|aanvra\w+|nummers?)\b)`;
+const THING = "(?:offers?|proposals?|quotations?|quotes?|pitch(?:es)?|tenders?|aanbieding(?:en)?|offertes?|voorstel(?:len)?)";
+// The offer itself, not a word made with it ("your offer code"), nor one for something else ("a proposal for a guest lecture").
+const OFFER = String.raw`${THING}(?=\s*(?:$|[.,;!]|(?:to|at|by|via|from|in|of|naar|aan|per|op|van|are|is|can|may|zijn|kunt|kun|mag|kunnen|mogen|directly|here|hier|rechtstreeks)\b|(?:for|voor) (?:your|uw|je|jouw) (?:products?|services?|diensten|producten)\b))`;
+const YOUR = String.raw`(?:your|their|uw|je|jouw|hun) (?:[\w-]+ ){0,2}`, CAN = "(?:kunt|kun|kunnen|mag|mogen|can|may)";
 const ASKS: readonly RegExp[] = [
   // "Send us your proposal", "Stuur uw voorstel naar", "Suppliers can send their proposal to".
-  String.raw`\b(?:send|submit|e-?mail|address|stuur|sturen|zend|zenden|mail|mailen|richt|dien)(?: (?:us|ons|in|please|graag|dan|gerust|here|hier))* (?:your|their|uw|je|jouw|hun) (?:[\w-]+ ){0,2}${OFFER}`,
+  String.raw`\b(?:send|submit|e-?mail|address|stuur|sturen|zend|zenden|mail|mailen|richt|dien)(?: (?:us|ons|in|please|graag|dan|gerust|here|hier))* ${YOUR}${OFFER}`,
+  // "Please send proposals to info@…": to them, not to a shop's own customers.
+  String.raw`\b(?:send|submit|e-?mail|stuur|mail|zend) (?:any |all |alle )?${OFFER} (?:to|naar) (?:us\b|ons\b|our\b|onze\b|\S+@)`,
+  // "U kunt uw aanbieding mailen naar", "Leveranciers kunnen hun offerte sturen naar".
+  String.raw`\b${CAN}(?: \w+)? ${YOUR}${THING} (?:mailen|sturen|zenden|indienen|richten)\b`,
   // "Offers from suppliers are welcome", "Aanbiedingen zijn welkom".
   String.raw`\b${OFFER}[^.!?]{0,40} (?:are|is|zijn) (?:\w+ )?(?:welcome|welkom)\b`,
   // "We welcome proposals", "Wij ontvangen graag aanbiedingen".
@@ -74,8 +81,9 @@ const ASKS: readonly RegExp[] = [
   // "Offertes voor uw diensten kunt u mailen naar", "Proposals can be sent to".
   String.raw`\b${OFFER}[^.!?:]{0,40} (?:(?:kunt|mag) u|(?:kun|mag) je|kunnen|mogen|can be|may be)[^.!?:]{0,30} (?:mailen|sturen|zenden|indienen|richten|gemaild|gestuurd|ingediend|sent|submitted|e-?mailed|addressed)\b`,
 ].map((re) => new RegExp(re, "i"));
-const SAYS_NO = /\b(?:no|not|never|without|don['\u2019]?t|geen|niet|nooit|zonder|liever|ongewenst\w*|ongevraagd\w*|unsolicited|unwanted|uninvited|unwelcome|onwelkom|spam|delet\w+|verwijder\w*|remov\w+|discard\w*|ignor\w+|genegeerd|negeren|refus\w+|reject\w*|geweigerd|weigeren|stop|stoppen)\b/i;
-const OWN_OFFER = /\b(?:our|onze|request|get|to receive|ask (?:us )?for|vraag|vragen|aanvragen|ontvang)\b|\b(?:we|wij)\b[^.!?]{0,30}\b(?:send|e-?mail|stuur|sturen|mailen)\b/i;
+const SAYS_NO = /\b(?:no|not|never|rarely|seldom|hardly|without|don['\u2019]?t|geen|niet|nooit|nimmer|zelden|nauwelijks|zonder|liever|ongewenst\w*|ongevraagd\w*|unsolicited|unwanted|uninvited|unwelcome|onwelkom|spam|delet\w+|verwijder\w*|remov\w+|discard\w*|ignor\w+|genegeerd|negeren|refus\w+|reject\w*|geweigerd|weigeren|stop|stoppen|(?:by|per) (?:post|brief|letter))\b/i;
+/** A price asked for or answered, not an offer invited: the company's own, or a customer's. */
+const OWN_OFFER = new RegExp(String.raw`\b(?:request|get|to receive|ask (?:us )?for|vraag|vragen|aanvragen|ontvang|signed|getekende?|ondertekende?|back|terug)\b|\b(?:our|onze) (?:[\w-]+ ){0,2}${THING}\b|\b(?:we|wij)\b[^.!?]{0,30}\b(?:send|e-?mail|stuur|sturen|mailen)\b`, "i");
 const asksForOffers = (quote: string): boolean => sentences(quote).some((s) => ASKS.some((re) => re.test(s))) && !SAYS_NO.test(quote) && !OWN_OFFER.test(quote);
 const PHONE = /^\+?[\d\s().-]{6,30}$/;
 
@@ -94,7 +102,7 @@ export function contactRefusals(c: Contact | null, site: string): Refusal[] {
   const invited = c.found === "invited";
   if (invited && c.found_where.replace(/[^\p{L}\p{N}]/gu, "").length < 5) out.push({ rule: "Do 2", why: "Say when and how they invited contact: that is the proof you may be asked for." });
   if (c.channel === "email" && !EMAIL.test(c.address.trim().toLowerCase())) return [...out, { rule: "Do 1", why: "That is not an e-mail address." }];
-  if (c.channel === "linkedin" && /\S@\S/.test(c.address)) return [...out, { rule: "Do 1", why: "That is an e-mail address: choose e-mail, which asks for the consent an e-mail needs." }];
+  if (c.channel === "linkedin" && /\S\s*(?:@|[([]\s*at\s*[)\]]|\sat\s)\s*[^\s@]+\.[a-z]{2,}/i.test(c.address)) return [...out, { rule: "Do 1", why: "That is an e-mail address: choose e-mail, which asks for the consent an e-mail needs." }];
   if (c.channel === "phone" && !PHONE.test(c.address.trim())) return [...out, { rule: "Do 1", why: "That is not a phone number." }];
   if (invited) return out;
   if (c.legal_form === "unknown") out.push({ rule: "Do 2", why: "Look up the legal form in the KvK register first: an eenmanszaak, vof or maatschap counts as a person." });
