@@ -61,6 +61,7 @@ jobs:
     needs: [baseline]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
+    environment: { name: alerts, deployment: false } # where its secret belongs
     timeout-minutes: 10
     permissions:
       contents: read # check out scripts/ops-alert.ts

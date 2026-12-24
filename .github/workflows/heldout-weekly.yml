@@ -35,6 +35,7 @@ jobs:
   key:
     name: key set?
     runs-on: ubuntu-24.04
+    environment: { name: claude, deployment: false } # where its secret belongs
     timeout-minutes: 5
     permissions: {}
     outputs:
@@ -62,6 +63,7 @@ jobs:
     # From main only: the code that runs with the key is the code people reviewed and merged.
     if: needs.key.outputs.present == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    environment: { name: claude, deployment: false } # where its secret belongs
     timeout-minutes: 120
     permissions:
       contents: read # the checkout

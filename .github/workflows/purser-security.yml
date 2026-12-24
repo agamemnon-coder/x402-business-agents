@@ -81,6 +81,7 @@ jobs:
     name: the analyst's briefing
     if: github.event.schedule == '47 5 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.brief)
     runs-on: ubuntu-24.04
+    environment: { name: claude, deployment: false } # where its secret belongs
     timeout-minutes: 20
     permissions:
       contents: read

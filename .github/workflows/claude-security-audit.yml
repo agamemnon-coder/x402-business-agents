@@ -36,6 +36,7 @@ concurrency:
 jobs:
   audit:
     runs-on: ubuntu-24.04
+    environment: { name: claude, deployment: false } # where its secret belongs
     timeout-minutes: 40
     permissions:
       contents: read
@@ -144,6 +145,7 @@ jobs:
     needs: audit
     if: needs.audit.outputs.ran == 'true'
     runs-on: ubuntu-24.04
+    environment: { name: claude, deployment: false } # where its secret belongs
     timeout-minutes: 10
     permissions:
       contents: read # the one-file checkout of scripts/sealed-findings.mjs
