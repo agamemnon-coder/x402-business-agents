@@ -349,7 +349,7 @@
     {
       "id": "telegram",
       "name": "Telegram",
-      "service": "The Telegram Bot API, to the owner's own chat",
+      "service": "The Telegram Bot API, to the owner's own chat, or a company's own bot and chat for its alerts",
       "functions": ["Tells Purser's owner of each stored pilot request (opt-in, PILOT_TELEGRAM_*)"],
       "criticality": "optional",
       "hosts": ["api.telegram.org"],
@@ -377,7 +377,7 @@
     {
       "id": "discord",
       "name": "Discord",
-      "service": "A channel webhook the owner chooses",
+      "service": "A channel webhook the owner chooses, or a company's own for its alerts",
       "functions": ["Tells Purser's owner of each stored pilot request (opt-in, PILOT_DISCORD_WEBHOOK_URL)"],
       "criticality": "optional",
       "hosts": ["discord.com"],

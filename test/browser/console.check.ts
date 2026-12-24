@@ -363,7 +363,7 @@ await page.goto(`${ORIGIN}/#/connections/alerts`);
 // and six minutes on by the cloud's clock, the sign-in no longer counts as a fresh passkey check: adding an address asks the passkey again (the virtual
 // authenticator answers), and the console sends the request once more with the step-up token.
 await page.waitForSelector("#alerts");
-ok(!(await page.locator("#alert-channel option").allTextContents()).some((o) => /whatsapp/i.test(o)), "Settings, Alerts offers e-mail, Slack and Teams, not WhatsApp");
+ok(!(await page.locator("#alert-channel option").allTextContents()).some((o) => /whatsapp/i.test(o)), "Settings, Alerts offers no WhatsApp");
 await page.selectOption("#alert-channel", "email");
 await page.fill("#alert-target", "alerts@example.com");
 await page.click("#alert-add");
