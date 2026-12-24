@@ -10,6 +10,7 @@ import { NL_EXACT, NL_PATTERNS } from "../cloud/src/consoleNl.js";
 import { ADMIN_STEP_UP_ALWAYS } from "../cloud/src/adminPasskeys.js";
 import type { Sql } from "../cloud/src/store.js";
 import { AGREEMENT_DRAFT, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, SUBPROCESSOR_MISSING, agreementOf, agreementsByCompany, isDraftVersion, ownInvoicesState, requireOwnInvoicesOpen, useBedrockSetting, recordAgreement, withdrawAgreement, type AgreementBody } from "../cloud/src/pilotAgreement.js";
+import { pushPayload } from "../cloud/src/headless/push.js";
 import { DPA_SUBPROCESSORS, GATE_SUBPROCESSORS, SUBPROCESSORS } from "../src/compliance/dpaSubprocessors.js";
 import { PROCESSOR_ACTIVITIES } from "../src/compliance/gdpr.js";
 import { personalDataRecipients } from "../src/compliance/templates.js";
@@ -305,6 +306,9 @@ describe("an agreement with every subprocessor an invoice can reach", () => {
     const files = ["src", "cloud/src", "worker/src"].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts")).map((f) => `${d}/${f.replaceAll("\\", "/")}`));
     const text = files.map((f) => [f, readFileSync(f, "utf8").replace(/^\s*(\/\/|\*).*$/gm, "")] as const);
     for (const [id, h] of Object.entries(HOSTS)) expect(text.filter(([f, s]) => h.host.test(s) && f !== "src/compliance/dpaSubprocessors.ts").map(([f]) => f).sort(), id).toEqual(h.read);
+    // What Apple's servers carry for Purser Cloud: a count and fixed words, whatever waits.
+    expect(JSON.parse(pushPayload(3))).toStrictEqual({ title: "Purser", body: "3 waiting for your Face ID", tag: "purser-waiting" });
+    expect(readFileSync("cloud/src/headless/push.ts", "utf8").match(/encryptPush\((?!plain)[^;]*;/g)).toEqual(["encryptPush(pushPayload(waiting), d.p256dh, d.auth);"]);
     const exporting = readdirSync(".github/workflows").filter((f) => /\bd1 export\b/.test(readFileSync(`.github/workflows/${f}`, "utf8")));
     if (exporting.length) expect(SUBPROCESSORS.github.reaches_invoices, exporting.join()).toBe(true);
   });
