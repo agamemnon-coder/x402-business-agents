@@ -76,7 +76,8 @@ existing approval routes and the phone sheet (`?ask=`).
 3. **The CFO signs** the exact terms with Face ID.
 4. **Read it.** `GET /v1/headless/asks/{id}` (or `ask_status` on `/mcp/headless`) carries `payment`: null before step 2,
    then `status`, `status_words` and `paid`, read from the company's engine at that moment. `paid: null` means "not known
-   now, ask again", never "not paid". `executed` stays false: the ask itself never pays.
+   now, ask again", never "not paid". A payment that was signed and then cancelled ends as `cancelled`, once the engine has
+   given its invoice back; ask again for that invoice with a new ask. `executed` stays false: the ask itself never pays.
 
 Both SDKs do the waiting (`waitForAsk`, `wait_for_ask`) and check a webhook's signature (`verifyWebhook`,
 `verify_webhook`). A 429 says in `Retry-After` when to come back. Held by `test/headless-to-paid.test.ts`.

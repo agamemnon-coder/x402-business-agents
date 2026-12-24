@@ -354,7 +354,7 @@ export class Purser {
   /** One ask, by its id: where it stands (waiting, filed, rejected, expired) and, once filed, where its payment stands. */
   async getAsk(id: string): Promise<Ask> { return (await this.#call<{ ask: Ask }>("getHeadlessAsk", id)).ask; }
   /**
-   * Reads an ask until it is decided: paid, rejected, expired or failed (an ask that pays nothing: until a person filed
+   * Reads an ask until it is decided: paid, rejected, expired, cancelled or failed (an ask that pays nothing: until a person filed
    * or rejected it). People decide in between, so this can take days: it gives up after `timeoutMs` (ten minutes by
    * default) with a PurserError wait_timeout, and the ask goes on waiting. It only reads; it approves nothing.
    */
@@ -365,7 +365,7 @@ export class Purser {
       try {
         const a = await this.getAsk(id);
         if (a.status === "rejected" || a.status === "expired") return a;
-        if (a.status === "filed" && (a.payment ? ["paid", "rejected", "expired", "failed"].includes(a.payment.status) : a.kind !== "payment")) return a;
+        if (a.status === "filed" && (a.payment ? ["paid", "rejected", "expired", "cancelled", "failed"].includes(a.payment.status) : a.kind !== "payment")) return a;
       } catch (e) {
         // Too many questions, or the server's fault: ask again when it says. Anything else is the caller's to hear.
         if (!(e instanceof PurserError) || !RETRYABLE(e.status)) throw e;
@@ -394,7 +394,7 @@ export class Purser {
 export type AskKind = "payment" | "supplier" | "limit_change" | "rule" | "pause_agent";
 export interface Ask { id: string; kind: AskKind; status: "waiting" | "filed" | "rejected" | "expired"; terms: unknown; terms_sha256: string; executed: false; signing_link?: string; status_words?: string; payment?: AskPayment | null; [field: string]: unknown }
 /** Where a filed ask's payment stands, read from the company's engine now. paid null: not known now, never "not paid". */
-export interface AskPayment { proposal_id: string; status: "waiting_for_cfo" | "being_paid" | "paid" | "rejected" | "expired" | "failed" | "unknown"; status_words: string; paid: boolean | null; checked_at: string }
+export interface AskPayment { proposal_id: string; status: "waiting_for_cfo" | "being_paid" | "paid" | "rejected" | "expired" | "cancelled" | "failed" | "unknown"; status_words: string; paid: boolean | null; checked_at: string }
 /** How long waitForAsk waits in all, how often it reads, and a signal that stops it. */
 export interface WaitOptions { timeoutMs?: number; everyMs?: number; signal?: AbortSignal }
 export interface TalkAnswer { intent: string; text: string; executed: false; [field: string]: unknown }

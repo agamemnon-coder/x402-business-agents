@@ -139,7 +139,7 @@ An AI asks; the CFO decides with Face ID. A propose key can ask; nothing here ap
 ```ts
 const ask = await purser.ask("payment", { invoice_id: "AP-0004" }); // waiting, executed: false, signing_link for the CFO
 await purser.getAsk(ask.id);                                        // status_words, and payment once a person filed it
-const done = await purser.waitForAsk(ask.id, { timeoutMs: 600_000 }); // done.payment.paid, or rejected, expired, failed
+const done = await purser.waitForAsk(ask.id, { timeoutMs: 600_000 }); // done.payment.paid, or rejected, expired, cancelled, failed
 await purser.talk("would €1,250 to a new supplier pass?");          // a dry run: who must act, and why
 await purser.talk("wat staat er klaar");                            // Dutch too
 await purser.brief();                                               // the day in a few sentences

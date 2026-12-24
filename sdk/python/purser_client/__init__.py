@@ -281,7 +281,7 @@ class Purser:
         return self._call("getHeadlessAsk", ask_id)["ask"]
 
     def wait_for_ask(self, ask_id: str, timeout: float = 600.0, every: float = 5.0) -> Dict[str, Any]:
-        """Reads an ask until it is decided: paid, rejected, expired or failed (an ask that pays nothing: until a person
+        """Reads an ask until it is decided: paid, rejected, expired, cancelled or failed (an ask that pays nothing: until a person
         filed or rejected it). People decide in between, so this can take days: it gives up after timeout seconds with a
         PurserError wait_timeout, and the ask goes on waiting. It only reads; it approves nothing."""
         until = time.monotonic() + timeout
@@ -293,7 +293,7 @@ class Purser:
                 pay = a.get("payment")
                 if a["status"] in ("rejected", "expired"):
                     return a
-                if a["status"] == "filed" and (pay["status"] in ("paid", "rejected", "expired", "failed") if pay else a["kind"] != "payment"):
+                if a["status"] == "filed" and (pay["status"] in ("paid", "rejected", "expired", "cancelled", "failed") if pay else a["kind"] != "payment"):
                     return a
             except PurserError as e:
                 # Too many questions, or the server's fault: ask again when it says. Anything else is the caller's to hear.

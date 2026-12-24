@@ -6,7 +6,7 @@ import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Purser, PurserError, verifyWebhook } from "../sdk/typescript/src/index.js";
 import { MANUFACTURER } from "../src/config/payees.js";
-import { ORIGIN, stepUpHeaders, type TestTenant } from "./support/cloud.js";
+import { ORIGIN, stepUpHeaders, testCloud, type TestTenant } from "./support/cloud.js";
 import { invoiceOf, twoAgents, type TwoAgents } from "./support/twoAgents.js";
 
 const STOCKLINE = { name: "Stockline Data GmbH", iban: "DE02120300000000202051", bic: "BYLADEM1001" };
@@ -101,6 +101,42 @@ describe("where the payment stands", () => {
       expect(away.payment.paid).toBeNull();
     } finally { w.c.env.engine = engine; }
   }, 60_000);
+});
+
+describe("signed, then cancelled by the CFO", () => {
+  it("ends as cancelled, never paid, and waitForAsk comes back; unknown for as long as its payment may still be live", async () => {
+    // A real company's defaults: an approved payment waits ten minutes, and the CFO can cancel it in that time.
+    const v = await twoAgents("ask-cancelled", { cloud: testCloud({ engine: true, tryIt: {}, secureDefaults: true }) });
+    try {
+      const key = await v.supplierKey(STOCKLINE.name), purser = new Purser({ baseUrl: ORIGIN, apiKey: v.buyerKey, retries: 0, fetch: (u, init) => v.c.fetch(u, init) });
+      expect((await v.submit(key, invoiceOf(STOCKLINE, "TOPAID-3", "240.00"), "m-cancel")).result?.status.state).toBe("working");
+      const inv = (await v.invoices())[0]!.id, ask = await purser.ask("payment", { invoice_id: inv });
+      const filed = await v.c.req("POST", `/v1/headless/asks/${ask.id}/file`, { key: v.A.session, headers: await stepUpHeaders(v.c, v.A.session, v.A.ownerPasskey) });
+      const p = (filed.json.proposal as { id: string }).id;
+      expect((await v.person.sign(p)).json).toMatchObject({ status: "approved", settled: null });
+      expect((await purser.getAsk(ask.id)).payment).toMatchObject({ status: "being_paid", paid: false });
+      const no = await v.c.req("POST", `/v1/engine/proposals/${p}/cancel`, { key: v.A.session, headers: await stepUpHeaders(v.c, v.A.session, v.A.ownerPasskey) });
+      expect(no.status, JSON.stringify(no.json)).toBe(200);
+      expect((await v.proposal(p)).status).toBe("NEEDS_REAPPROVAL");
+      const done = await purser.waitForAsk(ask.id, { timeoutMs: 5_000, everyMs: 20 });
+      expect(done.payment).toMatchObject({ proposal_id: p, status: "cancelled", status_words: "Cancelled; nothing was paid on this request", paid: false });
+      expect(await v.paidCount()).toBe(0);
+      // The engine's other words, each as it can stand: its invoice not given back yet is never "cancelled".
+      const engine = v.c.env.engine!;
+      const at = async (status: string, invoice: object) => {
+        v.c.env.engine = (t) => ({ ...engine(t), proposal: async () => ({ id: p, status }), invoice: async () => invoice }) as unknown as ReturnType<typeof engine>;
+        try { const x = (await purser.getAsk(ask.id)).payment!; return [x.status, x.paid]; } finally { v.c.env.engine = engine; }
+      };
+      const mine = { status: "waiting_cfo", proposal: { id: p } };
+      expect(await at("EXECUTING", mine)).toEqual(["being_paid", false]);
+      for (const s of ["NEEDS_REAPPROVAL", "SUPERSEDED"]) {
+        expect(await at(s, mine)).toEqual(["unknown", null]);
+        expect(await at(s, { status: "ready", proposal: null })).toEqual(["cancelled", false]);
+        expect(await at(s, { status: "paid", proposal: { id: p } })).toEqual(["paid", true]);
+      }
+      expect(await at("SOMETHING_NEW", mine)).toEqual(["unknown", null]);
+    } finally { v.c.close(); }
+  }, 120_000);
 });
 
 describe("end to end: ask twice, pay once", () => {

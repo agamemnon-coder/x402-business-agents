@@ -54,7 +54,7 @@ const ASK_WORDS: Record<string, string> = { waiting: "Waiting for a person to fi
 /** Where a filed payment stands, as the engine says now: the code and its words. Only `paid` is money that left (test money). */
 export const PAYMENT_WORDS = {
   waiting_for_cfo: "Waiting for the CFO's Face ID", being_paid: "Signed, being paid", paid: "Paid (test money)", rejected: "Rejected; nothing was paid", expired: "Expired; nothing was paid",
-  failed: "The payment failed; a person looks at it", unknown: "Not known now, ask again",
+  cancelled: "Cancelled; nothing was paid on this request", failed: "The payment failed; a person looks at it", unknown: "Not known now, ask again",
 } as const;
 export type PaymentStatus = keyof typeof PAYMENT_WORDS;
 export interface AskPayment { proposal_id: string; status: PaymentStatus; status_words: string; /** null: not known now, which never means "not paid". */ paid: boolean | null; checked_at: string }
@@ -62,7 +62,9 @@ export interface AskPayment { proposal_id: string; status: PaymentStatus; status
 /**
  * One ask with where its payment stands (24 Dec 2026), read from this company's own engine now; null before a person
  * filed it, and for an ask that pays nothing. Paid only when the engine holds both the proposal as executed and the
- * invoice as paid. An engine that cannot be read is "unknown", never "not paid". The list of asks does not ask the engine.
+ * invoice as paid. One that was signed and cancelled, or replaced, is "cancelled" only once the engine gave its invoice
+ * back (src/ap/pay.ts syncPayments does so only when no payout of it can still be live); before that nobody knows, so it is
+ * "unknown". An engine that cannot be read is "unknown", never "not paid". The list of asks does not ask the engine.
  */
 export async function askNow(r: AskRow, origin: string, now: Date, engine: EngineApi | null) {
   const view = askView(r, origin, now);
@@ -71,13 +73,18 @@ export async function askNow(r: AskRow, origin: string, now: Date, engine: Engin
     let status: PaymentStatus = "unknown";
     try {
       const invoiceId = (JSON.parse(r.terms_json) as { invoice_id?: unknown }).invoice_id;
-      const p = engine ? await engine.proposal(r.engine_proposal_id) : null;
+      const p = engine ? await engine.proposal(r.engine_proposal_id) : null, pay = async () => (typeof invoiceId === "string" ? engine!.invoice(invoiceId) : null);
       if (p?.status === "PENDING_APPROVAL") status = "waiting_for_cfo";
-      else if (p?.status === "APPROVED") status = "being_paid";
+      else if (p?.status === "APPROVED" || p?.status === "EXECUTING") status = "being_paid";
       else if (p?.status === "REJECTED") status = "rejected";
       else if (p?.status === "EXPIRED") status = "expired";
       else if (p?.status === "FAILED") status = "failed";
-      else if (p?.status === "EXECUTED") status = typeof invoiceId === "string" && (await engine!.invoice(invoiceId))?.status === "paid" ? "paid" : "being_paid";
+      else if (p?.status === "EXECUTED") status = (await pay())?.status === "paid" ? "paid" : "being_paid";
+      else if (p?.status === "NEEDS_REAPPROVAL" || p?.status === "SUPERSEDED") {
+        const v = await pay();
+        if (v && v.proposal?.id !== r.engine_proposal_id) status = "cancelled";
+        else if (v?.status === "paid") status = "paid";
+      }
     } catch { status = "unknown"; }
     payment = { proposal_id: r.engine_proposal_id, status, status_words: PAYMENT_WORDS[status], paid: status === "unknown" ? null : status === "paid", checked_at: now.toISOString() };
   }

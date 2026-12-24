@@ -106,6 +106,8 @@ class Mock(BaseHTTPRequestHandler):
         a = {"id": which, "kind": "payment", "status": "waiting", "executed": False, "payment": None}
         if which == "hk_paid" and n > 1:
             a = {**a, "status": "filed", "payment": pay("unknown", None) if n == 2 else pay("waiting_for_cfo", False) if n == 3 else pay("paid", True)}
+        if which == "hk_cancel":
+            a = {**a, "status": "filed", "payment": pay("being_paid", False) if n == 1 else pay("cancelled", False)}
         if which == "hk_no":
             a["status"] = "rejected"
         if which == "hk_limit":
@@ -155,6 +157,7 @@ class ClientTest(unittest.TestCase):
     def test_waits_for_an_ask_and_only_reads(self):
         self.assertIs(self.p.wait_for_ask("hk_paid", every=0.01)["payment"]["paid"], True)
         self.assertEqual(self.p.wait_for_ask("hk_no", every=0.01)["status"], "rejected")
+        self.assertEqual(self.p.wait_for_ask("hk_cancel", timeout=5, every=0.01)["payment"]["status"], "cancelled")
         self.assertEqual(self.p.wait_for_ask("hk_limit", every=0.01)["status"], "filed")
         with self.assertRaises(PurserError) as e:
             self.p.wait_for_ask("hk_wait", timeout=0.05, every=0.01)

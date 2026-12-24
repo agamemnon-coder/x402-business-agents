@@ -74,7 +74,7 @@ An AI asks; the CFO decides with Face ID. A propose key can ask; nothing here ap
 ```python
 ask = purser.ask("payment", {"invoice_id": "AP-0004"})  # waiting, executed False, signing_link for the CFO
 purser.get_ask(ask["id"])                                # status_words, and payment once a person filed it
-done = purser.wait_for_ask(ask["id"], timeout=600)       # done["payment"]["paid"], or rejected, expired, failed
+done = purser.wait_for_ask(ask["id"], timeout=600)       # done["payment"]["paid"], or rejected, expired, cancelled, failed
 purser.talk("would €1,250 to a new supplier pass?")      # a dry run: who must act, and why
 purser.talk("wat staat er klaar")                        # Dutch too
 purser.brief()                                           # the day in a few sentences
