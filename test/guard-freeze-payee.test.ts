@@ -238,7 +238,7 @@ const happened = (t: TestTenant, event: string, payload: object, minutesAgo = 0)
 const later = (minutes: number) => { c.clock.now = new Date(c.clock.now.getTime() + minutes * 60_000); };
 const pass = async (t: TestTenant, e: GuardCloudEnv = env()) => (await guardCron(e, c.clock.now)).report.tenants.find((x) => x.tenant === t.id);
 const frozenIn = (t: TestTenant) => (db(t).prepare("SELECT value FROM settings WHERE key = ?").get(`guard.freeze.${KEY}`) as { value: string } | undefined)?.value === "on";
-const proofOf = (t: TestTenant) => ({ kind: "passkey" as const, tenant: t.id, person: "u_cfo", verified_at: c.clock.now.toISOString(), role: "owner" });
+const proofOf = (t: TestTenant) => ({ kind: "passkey" as const, tenant: t.id, person: t.owner, verified_at: c.clock.now.toISOString(), role: "owner" });
 /** This cloud's database, where one statement fails as long as `down.on`. */
 const failing = (which: RegExp, down: { on: boolean }): GuardCloudEnv["sql"] => new Proxy(c.env.sql, { get: (s, m) => (m === "run" ? async (q: string, a?: never) => { if (down.on && which.test(q)) throw new Error("D1 is overloaded"); return s.run(q, a); }
   : typeof s[m as keyof typeof s] === "function" ? (s[m as keyof typeof s] as (...x: never[]) => unknown).bind(s) : s[m as keyof typeof s]) });
