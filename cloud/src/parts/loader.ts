@@ -6,8 +6,8 @@
 // ./page.ts.
 
 export const PART_WORDS = {
-  en: { h: "This page did not load", p: "Part of Purser did not arrive. Nothing was signed or paid. Check your connection and try again.", b: "Try again" },
-  nl: { h: "Deze pagina is niet geladen", p: "Een deel van Purser is niet aangekomen. Er is niets getekend of betaald. Controleer je verbinding en probeer het opnieuw.", b: "Opnieuw proberen" },
+  en: { h: "This page did not load", p: "Part of Purser did not arrive. Nothing was signed or paid. Check your connection and try again.", b: "Try again", renewed: "Purser was renewed", reload: "This tab is from before the update. Reload it to go on. Nothing was signed or paid.", again: "Reload", typed: "What you typed on the page before; copy it before you reload" },
+  nl: { h: "Deze pagina is niet geladen", p: "Een deel van Purser is niet aangekomen. Er is niets getekend of betaald. Controleer je verbinding en probeer het opnieuw.", b: "Opnieuw proberen", renewed: "Purser is vernieuwd", reload: "Dit tabblad is van vóór de vernieuwing. Laad het opnieuw om verder te gaan. Er is niets getekend of betaald.", again: "Opnieuw laden", typed: "Wat je op de vorige pagina typte; kopieer het voordat je opnieuw laadt" },
 } as const;
 
 /** How long a file may take before the page says it did not come. */
@@ -21,6 +21,12 @@ partHint('shell');try{if(sessionStorage.getItem('purser.cloud.session'))partFor(
 `;
 
 export const LOADER_JS = String.raw`
+// What the person typed on the page they leave (never a password field), for the one case that the next does not come. In
+// this tab's memory only. Listened to before route() does, which takes the page away.
+const PART_TYPING=new WeakSet();let PART_TYPED=[];
+document.addEventListener('input',(e)=>{if(e.target)PART_TYPING.add(e.target)},true);
+addEventListener('hashchange',()=>{PART_TYPED=[...document.querySelectorAll('#view input,#view textarea')].filter((x)=>PART_TYPING.has(x)&&x.value&&(x.tagName==='TEXTAREA'||['text','search','email','tel','url','number','date'].includes(x.type)))
+  .map((x)=>[(x.labels&&x.labels[0]&&x.labels[0].textContent||x.getAttribute('aria-label')||x.placeholder||'').trim(),x.value])});
 const PART_IN=new Set(),PART_ON=new Map();
 // Each late view's own function, once every file it needs has run to its last line. The name itself stays the shell's
 // stand-in, so a file that stopped halfway leaves nothing a second opening could draw.
@@ -43,12 +49,16 @@ function partCss(rules){
 function partIn(id,rules,views){partCss(rules);Object.assign(PART_VIEW,views);PART_IN.add(id)}
 // The words only late files say: in the page's one catalogue before the file's own code runs.
 const partWords=(m)=>{Object.assign(L.m,m)};
-function partFailed(){const b=btn(PARTS.words.b,'primary r','arrow-right');b.id='part-again';b.onclick=()=>location.reload();view().replaceChildren(stateBox('bad','triangle-alert',PARTS.words.h,PARTS.words.p,[b]))}
+// Whether a file of this page is gone from the server: Purser was renewed since this tab was opened.
+async function partGone(name){for(const id of PARTS.views[name]||[])if(!PART_IN.has(id)){try{if((await fetch(PARTS.files[id][0],{cache:'no-store'})).status===404)return true}catch(e){}}return false}
+function partFailed(gone){const w=PARTS.words,b=btn(gone?w.again:w.b,'primary r','arrow-right');b.id='part-again';b.onclick=()=>location.reload();
+  const kept=PART_TYPED.map(([name,value])=>{const x=el('textarea','');x.readOnly=true;x.value=value;return el('label','',[name,x])});
+  view().replaceChildren(stateBox('bad','triangle-alert',gone?w.renewed:w.h,gone?w.reload:w.p,[b]),...(kept.length?[el('div','card',[el('h2','',w.typed),...kept])]:[]))}
 // A late view opened before its files are in: the files, then the view itself; when the person has opened another page
 // meanwhile, nothing.
 async function partView(name,args){const live=running();
   if(!view().querySelector('.skel'))view().replaceChildren(el('div','skel',[el('span','vh',t('loading')),el('i','sk-h'),el('i','sk-l'),el('i','sk-b')]));
-  try{await partsOf(name)}catch(e){if(live())partFailed();return}
+  try{await partsOf(name)}catch(e){const gone=await partGone(name);if(live())partFailed(gone);return}
   if(live())return PART_VIEW[name](...args)}
 `;
 

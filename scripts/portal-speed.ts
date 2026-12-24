@@ -63,12 +63,15 @@ async function visit(w: PortalWorld, page: Page): Promise<Record<string, number>
 }
 /** The time from the click on a menu item to its screen. */
 async function click(page: Page, tab: string): Promise<number> {
-  return page.evaluate((tab) => new Promise<number>((done) => {
+  return page.evaluate(async (tab) => {
     const v = document.getElementById("view")!, t0 = performance.now(), before = v.firstElementChild, a = document.querySelector<HTMLAnchorElement>(`#tabs a[data-tab="${tab}"]`)!;
     if (a) a.click(); else location.hash = `#/${tab}`;
-    const look = () => { if (v.firstElementChild !== before && (window as unknown as { __stands(): boolean }).__stands()) requestAnimationFrame(() => done(performance.now() - t0)); else if (performance.now() - t0 > 15_000) done(-1); else requestAnimationFrame(look); };
-    requestAnimationFrame(look);
-  }), tab);
+    for (;;) {
+      await new Promise((r) => requestAnimationFrame(r));
+      if (v.firstElementChild !== before && (window as unknown as { __stands(): boolean }).__stands()) { await new Promise((r) => requestAnimationFrame(r)); return performance.now() - t0; }
+      if (performance.now() - t0 > 15_000) return -1;
+    }
+  }, tab);
 }
 
 async function measure(m: Machine, menu: boolean): Promise<Record<string, unknown>> {

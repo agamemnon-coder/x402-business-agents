@@ -1,10 +1,10 @@
 // A reader of the console's own script (docs/portal-parts.md): where each top-level statement starts and ends, which names
 // it makes, which words it uses, and the same text without its comments. One pass, no library, fast enough for a Worker's
-// first request; test/portal-parts.test.ts holds its answer to a real parser's (acorn) over the whole script.
+// first request; test/portal-parts.test.ts holds its answer to a real parser's over the whole script.
 //
 // A block is one or more whole top-level statements: a new one starts at the first column of a line, outside every bracket,
 // string and comment, after a statement that ended (";" or "}"). So a module may be written as every one is today: each
-// top-level statement at the start of its line.
+// top-level statement at the start of its line. What it cannot be sure of it refuses, with the place: never a guess.
 
 export interface Block {
   /** Its place in the script. */
@@ -50,11 +50,16 @@ function literalEnd(s: string, at: number): number {
 /** The words of a string that are read as code would be: a name in a string is kept, so nothing asked for by name is missed. */
 function addWords(into: Set<string>, s: string): void { for (const w of s.match(/[A-Za-z_$][\w$]*/g) ?? []) into.add(w); }
 
+const refuse = (src: string, at: number, what: string): never => { throw new Error(`the console's script has ${what} at ${JSON.stringify(src.slice(at, at + 60))}`); };
+
 export function blocksOf(src: string): Block[] {
   const out: Block[] = [];
   let parts: string[] = [], words = new Set<string>(), names: string[] = [], acts = false;
   let depth = 0, from = 0, prev = "", ended = true, fresh = true, member = false;
   // Within a const/let/var statement, a name follows the word or a comma at depth 0 (or stands in its pattern).
+  // For each open bracket: whether it is the condition of an if, while or for ("/" after it starts a regular expression).
+  const conditions: boolean[] = [];
+  let before = "";
   let declaring: "" | "name" | "value" = "", pattern = 0;
   const flush = () => {
     const text = parts.join("").replace(/\n[ \t]*(?=\n)/g, "").trim();
@@ -68,7 +73,8 @@ export function blocksOf(src: string): Block[] {
     if (c === "\n") { i++; fresh = true; continue; }
     if (c === " " || c === "\t" || c === "\r") { i++; if (fresh) fresh = false; continue; }
     if (c === "/" && src[i + 1] === "/") { parts.push(src.slice(from, i)); const e = src.indexOf("\n", i); i = from = e < 0 ? n : e; continue; }
-    if (c === "/" && src[i + 1] === "*") { parts.push(src.slice(from, i), " "); const e = src.indexOf("*/", i + 2); i = from = e < 0 ? n : e + 2; continue; }
+    if (c === "/" && src[i + 1] === "*") { parts.push(src.slice(from, i), " "); const e = src.indexOf("*/", i + 2); if (e < 0) refuse(src, i, "a comment that does not end"); i = from = e + 2; continue; }
+    if (depth === 0 && !ended && fresh && DECLARES.test(src.slice(i, i + 16))) refuse(src, i, "a statement before this one without its ';'");
     if (depth === 0 && ended) {
       // A statement starts: at the first column it starts a block.
       if (fresh) { parts.push(src.slice(from, i)); from = i; flush(); }
@@ -88,12 +94,15 @@ export function blocksOf(src: string): Block[] {
       // ".name" is a property, "...name" a spread.
       if (!member) words.add(w);
       if (declaring === "name" && !/^(?:const|let|var)$/.test(w)) { if (src[i + w.length] !== ":") names.push(w); if (!pattern) declaring = "value"; }
-      i += w.length; prev = BEFORE_REGEX.has(w) ? "(" : "x"; member = false; continue;
+      i += w.length; prev = !member && BEFORE_REGEX.has(w) ? "(" : "x"; before = member ? "" : w; member = false; continue;
     }
+    if (c === "/" && prev === "}") refuse(src, i, "a '/' after a '}', which may divide or start a regular expression,");
+    if ((c === "+" || c === "-") && src[i + 1] === c) { i += 2; if (prev !== "x") prev = c; member = false; continue; }
     if (c === "/" && (prev === "" || /[(,=:[!&|?{};+\-*%<>~^]/.test(prev))) { const e = literalEnd(src, i); i = e; prev = "x"; continue; }
-    if (c === "(" || c === "[" || c === "{") { if (declaring === "name") pattern++; depth++; }
+    if (c === "(" || c === "[" || c === "{") { if (declaring === "name") pattern++; depth++; conditions.push(c === "(" && prev === "x" && /^(?:if|while|for|with)$/.test(before)); }
     else if (c === ")" || c === "]" || c === "}") {
-      depth--;
+      if (--depth < 0) refuse(src, i, "a bracket that nothing opened");
+      if (conditions.pop()) { prev = "("; before = ""; member = false; i++; continue; }
       if (pattern && declaring === "name") { if (!--pattern) declaring = "value"; }
       // A function, a class or a block ends with its bracket; an expression goes on to its ";".
       else if (depth === 0 && c === "}") ended = !declaring;
@@ -101,9 +110,11 @@ export function blocksOf(src: string): Block[] {
     else if (depth === 0 && c === "," && declaring === "value") declaring = "name";
     member = c === "." && src[i + 1] !== "." && src[i - 1] !== ".";
     if (kind(src, i) === 2) { while (/[\w.]/.test(src[i + 1] ?? "")) i++; prev = "x"; i++; continue; }
-    prev = c === ")" || c === "]" || c === "}" ? (c === "}" && ended ? ";" : "x") : c;
+    before = "";
+    prev = c === ")" || c === "]" ? "x" : c === "}" ? (depth === 0 && ended ? ";" : "}") : c;
     i++;
   }
+  if (depth) refuse(src, Math.max(0, n - 60), "a bracket that is not closed");
   parts.push(src.slice(from));
   flush();
   return out;

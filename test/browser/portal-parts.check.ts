@@ -6,12 +6,14 @@
 //   3. each screen opened alone: no rule still waiting in a late file matches anything on it, no word shows as its key, and
 //      no element has a class of the list of unused ones (cloud/src/parts/unusedCss.ts);
 //   4. a list of 1,000 invoices: all rows come in, the first at once; the search, the Tab key and the headings reach them.
+//   5. bills ticked and not drawn yet are in the count and in the payment that is prepared.
 //   npx tsx test/browser/portal-parts.check.ts [en|nl] [list]   ("list": the fourth alone)
 import { createRequire } from "node:module";
 import type { Page } from "playwright";
 import { consolePage } from "../../cloud/src/console.js";
 import { portalOf } from "../../cloud/src/parts/page.js";
 import { UNUSED_CLASSES } from "../../cloud/src/parts/unusedCss.js";
+import { PART_WORDS } from "../../cloud/src/parts/loader.js";
 import { portalWorld, type PortalSession } from "./support/portalWorld.js";
 
 const { chromium } = createRequire(import.meta.url)("playwright") as typeof import("playwright");
@@ -74,6 +76,21 @@ for (const [what, file] of [["the shell", p.shell[lang].path], ["the stylesheet"
   await page.context().close();
 }
 
+// Renewed since this tab was opened: the file is gone. It says so, and shows what was typed on the page before.
+{
+  w.instead.answer = (path) => (away.has(path) ? { status: 404, body: "not found" } : null);
+  const page = await open(w.guest, "invoices", false);
+  await page.waitForSelector("#view input[type=search]");
+  await page.locator("#view input[type=search]").pressSequentially("Bergtex <b>");
+  for (const id of p.views.get("booksView")!) away.add(p.late.get(id)![lang].path);
+  await page.evaluate(() => { location.hash = "#/books"; });
+  await page.waitForSelector("#part-again", { timeout: 10_000 }).catch(() => undefined);
+  const seen = await page.evaluate(() => ({ text: document.getElementById("view")!.innerText, typed: [...document.querySelectorAll<HTMLTextAreaElement>("#view textarea")].map((x) => [x.value, x.readOnly]), buttons: document.querySelectorAll("#view button").length }));
+  ok(seen.text.includes(PART_WORDS[lang].renewed) && seen.buttons === 1, "a file gone after an update: says Purser was renewed, and one button", JSON.stringify(seen).slice(0, 300));
+  ok(JSON.stringify(seen.typed) === JSON.stringify([["Bergtex <b>", true]]), "and shows what was typed on the page before", JSON.stringify(seen.typed));
+  away.clear(); await page.context().close();
+  w.instead.answer = (path) => (away.has(path) ? (changed ? { status: 200, body: "document.title='changed'" } : { status: 503, body: "away" }) : null);
+}
 changed = true;
 for (const [what, file, at] of [["the shell", p.shell[lang].path, "overview"], ["the invoice screen", p.late.get("invoice")![lang].path, "invoices/x"]] as const) {
   away.add(file);
@@ -135,12 +152,46 @@ await inPool(listOnly ? [] : [...[...GUEST, `invoices/${first.items[0]!.id}`].ma
   const atOnce = (await at()).rows;
   await page.waitForFunction(() => !document.querySelector("#view .list")!.getAttribute("aria-busy"), undefined, { timeout: 20_000 });
   ok(atOnce >= 60 && (await at()).rows === 1_000, "clearing the search draws the first rows at once and all of them soon after");
+  // Printing and Ctrl F while rows are still to come: every one is there at once.
+  for (const how of ["print", "find"] as const) {
+    const n = await page.evaluate((how) => {
+      const q = document.querySelector<HTMLInputElement>("#view input[type=search]")!, rows = document.querySelector("#view .list")!.getElementsByTagName("a");
+      q.value = "zzz"; q.dispatchEvent(new Event("input", { bubbles: true })); q.value = ""; q.dispatchEvent(new Event("input", { bubbles: true }));
+      const before = rows.length;
+      if (how === "print") window.dispatchEvent(new Event("beforeprint")); else document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "f", ctrlKey: true, bubbles: true }));
+      return [before, rows.length, [...document.querySelectorAll<HTMLElement>("#view .list > *")].filter((r) => r.style.contentVisibility === "auto").length];
+    }, how);
+    ok(n[0]! < 1_000 && n[1] === 1_000 && (how === "find" || n[2] === 0), `${how}: all rows are in the page at once`, JSON.stringify(n));
+  }
   await page.evaluate(() => { document.querySelectorAll<HTMLElement>("#view .list a.row")[700]!.focus(); });
   await page.keyboard.press("Tab");
   const focus = await page.evaluate(() => { const rows = [...document.querySelectorAll("#view .list a.row")], a = document.activeElement!, r = a.getBoundingClientRect(); return { n: rows.indexOf(a), seen: r.top >= 0 && r.bottom <= innerHeight, h: Math.round(r.height) }; });
   ok(focus.n === 701 && focus.seen && focus.h > 30, "the Tab key goes from row to row, and the row comes into sight", JSON.stringify(focus));
   const found = await page.evaluate(() => (window as unknown as { find(s: string): boolean }).find("T-977"));
   ok(found, "the browser's own search finds a row out of sight");
+  await page.context().close();
+}
+// 5. Paying several at once: a bill that is ticked and not drawn yet is in the count, and in what is asked to be prepared.
+{
+  const one = await (await fetch(`${w.origin}/v1/invoices?limit=1`, { headers: { authorization: `Bearer ${w.guest.token}` } })).json() as { items: Record<string, unknown>[] };
+  const items = Array.from({ length: 200 }, (_x, i) => ({ ...one.items[0], id: `inv_${String(i).padStart(3, "0")}`, invoice_no: `R-${i}`, status: i >= 90 && i < 110 ? "ready" : "paid" }));
+  const page = await open(w.owner, "register", false); await stands(page);
+  let asked: string[] = [];
+  await page.route(/\/v1\/invoices(\?|$)/, (r) => r.fulfill({ json: { items, next_cursor: null } }));
+  await page.route(/\/v1\/engine\/batch$/, (r) => { asked = (r.request().postDataJSON() as { invoice_ids: string[] }).invoice_ids; return r.fulfill({ status: 409, json: { error: "stopped here by the check" } }); });
+  await page.evaluate(() => { location.hash = "#/invoices"; });
+  await page.waitForSelector("#view .list .selrow.th input[type=checkbox]");
+  const at = await page.evaluate(() => {
+    document.querySelector<HTMLInputElement>("#view .list .selrow.th input[type=checkbox]")!.click();
+    const ticked = document.querySelectorAll("#view .list .selrow:not(.th) input:checked").length;
+    return { ticked, count: document.querySelector("#view .selbar")?.textContent ?? "" };
+  });
+  ok(at.ticked < 20 && /\b20\b/.test(at.count), "select all: the count says 20 before every ticked row is drawn", JSON.stringify(at));
+  await page.waitForFunction(() => !document.querySelector("#view .list")!.getAttribute("aria-busy"));
+  ok(await page.locator("#view .list .selrow:not(.th) input:checked").count() === 20, "and the 20 rows stand ticked once they are drawn");
+  await page.locator("#view .selbar button.primary").click();
+  for (let i = 0; i < 40 && !asked.length; i++) await page.waitForTimeout(100);
+  ok(asked.slice().sort().join() === items.slice(90, 110).map((x) => x.id).join(), "the payment asked for is of exactly those 20", asked.join());
   await page.context().close();
 }
 ok(errors.length === 0, "no error on any page", errors.slice(0, 5).join(" ; "));

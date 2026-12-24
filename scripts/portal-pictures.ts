@@ -63,8 +63,8 @@ async function compare(a: string, b: string): Promise<number> {
       continue;
     }
     const d = await page.evaluate(async ([p, q]) => {
-      const load = async (s: string) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const g = c.getContext("2d")!; g.drawImage(i, 0, 0); return { w: i.width, h: i.height, d: g.getImageData(0, 0, i.width, i.height).data }; };
-      const [m, n] = [await load(p!), await load(q!)];
+      const [m, n] = await Promise.all([p!, q!].map(async (s) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const g = c.getContext("2d")!; g.drawImage(i, 0, 0); return { w: i.width, h: i.height, d: g.getImageData(0, 0, i.width, i.height).data }; }));
+      if (!m || !n) throw new Error("no picture");
       if (m.w !== n.w || m.h !== n.h) return { size: `${m.w}x${m.h} | ${n.w}x${n.h}`, px: -1, box: "" };
       let px = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
       for (let i = 0; i < m.d.length; i += 4) if (m.d[i] !== n.d[i] || m.d[i + 1] !== n.d[i + 1] || m.d[i + 2] !== n.d[i + 2]) { px++; const x = (i / 4) % m.w, y = Math.floor(i / 4 / m.w); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }

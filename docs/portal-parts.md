@@ -28,7 +28,7 @@ only when its SHA-384 is the one in the page, and Trusted Types allow only the a
 4. `npx vitest run test/portal-parts.test.ts test/portal-budget.test.ts`, and
    `npx tsx test/browser/portal-parts.check.ts` with the screen in its list.
 
-Three things to know:
+Four things to know:
 
 - **Top level.** Only functions and constants without a side effect can come late. A line that does something when the page
   loads stays in the shell with all it calls, so keep such lines out of a screen's module.
@@ -36,6 +36,8 @@ Three things to know:
   and `SIGNS` in [split.ts](../cloud/src/parts/split.ts)) is in the shell with everything it calls, found by its text. A
   screen that signs calls the shell's function; a view that signs in its own body is not cut off at all. The
   operator's page (`platformView`) is the one exception, named there: it holds its own ceremony whole.
+- **Unusual code.** The reader refuses what it cannot be sure of, with the place: a template with `${}`, a `/` after a `}`, a
+  statement without its `;` before the next one. Write it plainer; the tests fail on it before a merge.
 - **Class names.** A class put together in code (`'s-'+status`) is found by its beginning. One made another way keeps its
   rule in the shell: larger, never wrong.
 
@@ -43,7 +45,8 @@ Three things to know:
 
 The screen shows one sentence ("This page did not load") and "Try again", and nothing else: a screen is drawn only
 after all its files are in, each run to its last line, on every opening, so there is no half screen to sign on. After a
-deploy an open page may ask for a screen of its old version: it gets the same sentence, and "Try again" opens the new one.
+deploy an open page may ask for a screen of its old version, which is gone: it says "Purser was renewed", shows what was
+typed on the page before so it can be copied, and offers "Reload". It never gets a newer file under an old address.
 The same holds for the shell and its stylesheet. If the
 Worker cannot cut the page (a branch wrote something the cutter does not read), it logs `portal.not_cut` and serves the
 whole page as before; `test/portal-parts.test.ts` fails then, so it is seen before a merge.

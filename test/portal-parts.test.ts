@@ -35,7 +35,33 @@ describe("the reader of the console's script", () => {
   it("refuses what it cannot read, instead of guessing", () => {
     expect(() => blocksOf("const a=`x${1}`;")).toThrow(/template/);
     expect(() => blocksOf("const a='x\n';")).toThrow(/does not end/);
+    for (const [what, src, why] of [
+      ["a template in a template", "const a=`x${`y${1}`}`;", /template/], ["a string that does not end", 'const a="x\n";', /does not end/], ["a comment that does not end", "const a=1;/* const b=2;", /comment that does not end/],
+      ["a '/' after a '}'", "function a(){if(1){}/x'/.test('')}", /divide or start/], ["a statement before without its ';'", "const a=1\nfunction b(){}", /without its ';'/],
+      ["a bracket too many", "function a(){}}\nconst b=1;", /nothing opened/], ["a bracket too few", "function a(){\nconst b=1;", /not closed/],
+    ] as const) expect(() => blocksOf(src), what).toThrow(why);
     expect(() => splitScript("function route(){}\nconst a=1;\nconst a=2;")).toThrow(/twice/);
+  });
+});
+
+describe("awkward code it does read", () => {
+  const read = (src: string) => blocksOf(src).map((b) => [b.names.join(), b.text]);
+  it.each([
+    ["a regular expression after a condition", "function a(s){if(s)/['\"{]/.test(s)}\nconst b=1;", ["a", "b"]],
+    ["one after an opening bracket, with a '/' in its set", "const a=[/[/'\"]\\/}/g,(/\\)\\{/)];\nconst b=1;", ["a", "b"]],
+    ["a division after a bracket, and after ++", "const a=(1+2)/3+'}'.length/2;let i=0;const q=i++/2+'/'.length;\nconst b=1;", ["a,i,q", "b"]],
+    ["a property named as a word of the language", "const a=x.in/2/y.return;\nconst b='{';", ["a", "b"]],
+    ["a comment that looks like code, and code that looks like a comment", "const a='/* not one */ // nor this';\n// function c(){ '\n/* const d=`\n*/\nconst b='*/';", ["a", "b"]],
+    ["brackets in strings and templates", "const a='(['+\"{\"+`}\n'\n`;\nconst b=1;", ["a", "b"]],
+    ["names from patterns", "const {a,b:c,d=2}=x,[e,,f]=y;\nasync function* g(){}", ["a,c,d,e,f", "g"]],
+  ])("%s", (_what, src, names) => { expect(read(src).map(([n]) => n)).toEqual(names); new Script(src); });
+  it("a comment goes, a text that looks like one stays", () => {
+    expect(read("const a='/* x */';// y\nconst b=1;/* z */")).toEqual([["a", "const a='/* x */';"], ["b", "const b=1;"]]);
+  });
+  it("a screen or a function it has no place for goes to the shell, not to nowhere", () => {
+    const s = splitScript(`function route(){return aView}\nroute();\nfunction aView(){return '${"a".repeat(3000)}'}\nfunction newView(){return 1}\nfunction nobody(){return 2}`);
+    expect(s.shell.flatMap((b) => b.names)).toEqual(expect.arrayContaining(["newView", "nobody"]));
+    expect([...s.views.keys()]).toEqual(["aView"]);
   });
 });
 
@@ -177,7 +203,7 @@ describe("the document", () => {
 
 describe("the loader", () => {
   /** A page that is only what the loader touches; `come` says which files arrive. */
-  function world(come: (id: string) => boolean, o: { a?: string; gaps?: number } = {}) {
+  function world(come: (id: string) => boolean, o: { a?: string; gaps?: number; status?: number } = {}) {
     const drawn: string[] = [], added: { id: string; integrity: string }[] = [];
     const code = `${HINT_JS.replace("partHint('shell');", "")}${LOADER_JS}
 const btn=()=>({});const stateBox=(k,i,h,p)=>({h,p});const el=()=>({});const t=(k)=>k;const L={m:{}};let RUN=0;const running=()=>{const n=RUN;return()=>n===RUN};
@@ -185,8 +211,8 @@ const box={querySelector:()=>null,replaceChildren:(x)=>drawn.push(x.h||'loading'
 function aView(...a){return PART_VIEW.aView?PART_VIEW.aView(...a):partView('aView',a)}
 ({aView,leave:()=>{RUN++}})`;
     const files: Record<string, string> = { s1: "const shared=1;partIn('s1',[]);", a: o.a ?? "function aViewOwn(x){drawn.push('a '+x+shared)}partIn('a',[],{aView:aViewOwn});" };
-    const g: Record<string, unknown> = { drawn, setTimeout, clearTimeout, console, location: { hash: "", reload() {} }, sessionStorage: { getItem: () => null }, PARTS: { files: { s1: ["/s1", "x"], a: ["/a", "y"] }, views: { aView: ["s1", "a"] }, pages: {}, under: {}, wait: 50, gaps: o.gaps ?? 0, words: PART_WORDS.en } };
-    g.document = { getElementById: () => ({ sheet: { cssRules: [] } }), createElement: () => ({ remove() {} }), head: { append: (x: { src?: string; integrity: string; onload?: () => void; onerror?: () => void }) => {
+    const g: Record<string, unknown> = { drawn, addEventListener() {}, fetch: async () => ({ status: o.status ?? 503 }), setTimeout, clearTimeout, console, location: { hash: "", reload() {} }, sessionStorage: { getItem: () => null }, PARTS: { files: { s1: ["/s1", "x"], a: ["/a", "y"] }, views: { aView: ["s1", "a"] }, pages: {}, under: {}, wait: 50, gaps: o.gaps ?? 0, words: PART_WORDS.en } };
+    g.document = { addEventListener() {}, getElementById: () => ({ sheet: { cssRules: [] } }), createElement: () => ({ remove() {} }), head: { append: (x: { src?: string; integrity: string; onload?: () => void; onerror?: () => void }) => {
       if (!x.src) return;
       const id = x.src.slice(1); added.push({ id, integrity: x.integrity });
       setTimeout(() => { if (come(id)) { try { new Script(files[id]!).runInContext(ctx); } catch { /* the browser reports it and goes on: onload still comes */ } x.onload?.(); } else x.onerror?.(); }, 1);
@@ -222,6 +248,13 @@ function aView(...a){return PART_VIEW.aView?PART_VIEW.aView(...a):partView('aVie
     for (const v of p.views.keys()) expect(names.has(v), v).toBe(true);
     for (const f of p.late.values()) for (const n of blocksOf(text(f.en)).flatMap((b) => b.names)) expect(names.has(n), n).toBe(false);
   });
+  it("says Purser was renewed when the file is gone from the server, and that it did not load otherwise", async () => {
+    for (const [status, says] of [[404, PART_WORDS.en.renewed], [503, PART_WORDS.en.h], [200, PART_WORDS.en.h]] as const) {
+      const w = world((id) => id !== "a", { status });
+      await w.api.aView("one ");
+      expect(w.drawn).toEqual(["loading", says]);
+    }
+  });
   it("draws nothing over the page the person opened meanwhile", async () => {
     for (const come of [true, false]) {
       const w = world(() => come), going = w.api.aView("one ");
@@ -229,6 +262,22 @@ function aView(...a){return PART_VIEW.aView?PART_VIEW.aView(...a):partView('aVie
       await going;
       expect(w.drawn).toEqual(["loading"]);
     }
+  });
+});
+
+describe("what a shared cache may keep", () => {
+  it("no file holds anything of a deployment, a company or a person: two deployments get the same files", async () => {
+    const other = { origin: "https://zebra-77.example", rpId: "zebra-77.example", mailDomain: "post.zebra-77.example", engine: false, trial: true, idps: ["google"], guest: true, tells: { email: true, push: true } };
+    const q = await cutPage(consolePage("PORTAL-NONCE", other as never));
+    expect([...q.files.keys()].sort()).toEqual([...p.files.keys()].sort());
+    for (const f of q.files.values()) expect(Buffer.from(f.body as string).includes("zebra-77"), f.path).toBe(false);
+  });
+  it("the document names every script and the stylesheet with its hash, so the published record covers them all", () => {
+    const own = documentOf(html, p);
+    for (const f of p.files.values()) if (!f.type.startsWith("image/")) { expect(own.includes(f.path), f.path).toBe(true); expect(own.includes(f.sri), f.path).toBe(true); }
+    // A picture is named by its own hash in a file the document names.
+    const all = [own, ...[...p.files.values()].map((f) => (typeof f.body === "string" ? f.body : ""))].join("");
+    for (const f of p.files.values()) if (f.type.startsWith("image/")) expect(all.includes(f.path), f.path).toBe(true);
   });
 });
 
