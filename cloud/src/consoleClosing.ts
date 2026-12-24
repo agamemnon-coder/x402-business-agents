@@ -102,14 +102,17 @@ async function closingView(){const live=running(),m=await me(),[C,T]=await Promi
   // What it did: one sentence of its own figures, the report, and the seal with the one that says most.
   const lead=C.little?pcw('p_little'):[hours?pcw('p_hours',{h:hours,n:C.counted}):'',O.total?pcw(O.total===1?'p_own1':'p_own',{n:O.total}):'',O.stopped?pcw(O.stopped===1?'p_bad1':'p_bad',{n:O.stopped}):''].filter(Boolean).join(' ')||pcw('p_none');
   const h1=el('h1','',pcw('h_'+C.phase,{n:C.days_left})),kids=[h1,el('p','wl-lead',lead)],report=pcw('all');h1.tabIndex=-1;
-  if(told){const b=wlPdf('primary');b.id='pc-pdf';b.lastChild.textContent=pcw('pdf');kids.push(el('div','row2',[b,link(report,'#/exit')]))}
-  else if(C.may_ask&&!C.little){const s=pcSaid(),Q=wlTwo(null),b=btn(pcw('pdf_go'),'primary');b.type='submit';b.id='pc-make';const f=el('form','wl-q',[el('p','pc-ask2',pcw('pdf_ask')),...Q.rows,el('div','row2',[b,link(report,'#/exit')]),s]);
+  // What is still worth trying: the company's own invoice first; nothing once it is over, when nothing new comes in.
+  const tries=over?[]:[C.own_open&&!C.tried.own?['t_own','#/invoices']:null,!C.tried.questions?['t_questions','#/welcome']:null,!C.tried.practice?['t_practice','#/welcome']:null,C.tried.practice&&!C.tried.signed?['t_signed','#/welcome']:null].filter(Boolean).slice(0,3);
+  const pdf=(cls)=>{const b=wlPdf(cls);b.id='pc-pdf';b.lastChild.textContent=pcw('pdf');return b};
+  // Little was tried: the main button is what is worth trying, and a report is offered only when it holds an invoice.
+  if(C.little){const t=tries[0];kids.push(el('div','row2',[t?link(pcw(t[0]),t[1],' primary'):null,link(report,'#/exit'),told&&O.total+P.total?pdf(''):null].filter(Boolean)))}
+  else if(told)kids.push(el('div','row2',[pdf('primary'),link(report,'#/exit')]));
+  else if(C.may_ask){const s=pcSaid(),Q=wlTwo(null),b=btn(pcw('pdf_go'),'primary');b.type='submit';b.id='pc-make';const f=el('form','wl-q',[el('p','pc-ask2',pcw('pdf_ask')),...Q.rows,el('div','row2',[b,link(report,'#/exit')]),s]);
     f.onsubmit=async(e)=>{e.preventDefault();if(!Q.ok()){s.replaceChildren(note(wl('q_bad'),'bad'));Q.first().focus();return}b.disabled=true;try{await Q.send();await closingView()}catch(x){b.disabled=false;if(!(x instanceof Expired))s.replaceChildren(note(x.message,'bad'))}};kids.push(f)}
   else kids.push(el('div','row2',[link(report,'#/exit')]));
   const seal=wlSeal(),name=(m.tenant&&m.tenant.name)||'Purser';if(hours)seal.say(pcw('s_prac'),hours,pcw('s_saved'));else if(O.total)seal.say(pcw('s_own'),String(O.total),pcw('s_checked'));else seal.say('',name,wl('pl_co'));
   seal.ring(over?1:Math.max(.02,1-C.days_left/30));
-  // What is still worth trying: the company's own invoice first; nothing once it is over, when nothing new comes in.
-  const tries=over?[]:[C.own_open&&!C.tried.own?['t_own','#/invoices']:null,!C.tried.questions?['t_questions','#/welcome']:null,!C.tried.practice?['t_practice','#/welcome']:null,C.tried.practice&&!C.tried.signed?['t_signed','#/welcome']:null].filter(Boolean).slice(0,3);
   const trying=tries.length?el('section','pc-s',[el('h2','',pcw('try_h')),el('div','pc-try',tries.map(([k,h])=>{const a=el('a','',[el('b','',pcw(k)),el('span','',[pcw('t_go'),ic('arrow-right')])]);a.href=h;return a}))]):null;trying&&(trying.id='pc-tries');
   // Its own invoices and the practice ones, never in one sum.
   const rows=(xs)=>el('dl','pc-dl',xs.filter(([,n])=>n>0).flatMap(([k,n])=>[el('dt','',pcw(k)),el('dd','num',String(n))]));

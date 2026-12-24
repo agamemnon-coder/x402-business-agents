@@ -74,6 +74,12 @@ describe("the closing page", () => {
     for (const [w, re] of [[WELCOME_WORDS.en, /project/i], [WELCOME_WORDS.nl, /doorgerekend/i]] as const) for (const k of ["t_basis", "t_basis1", "s_saved_h"] as const) expect(w[k], k).toMatch(re);
   });
 
+  it("a company that did little is led to what is worth trying; the report as a PDF only when an invoice is in it", () => {
+    expect(CLOSING_JS).toMatch(/if\(C\.little\)\{const t=tries\[0\]/);
+    expect(CLOSING_JS).toMatch(/link\(pcw\(t\[0\]\),t\[1\],' primary'\)/); expect(CLOSING_JS).toMatch(/told&&O\.total\+P\.total\?/);
+    expect(CLOSING_JS.indexOf("const tries=")).toBeLessThan(CLOSING_JS.indexOf("if(C.little)"));
+  });
+
   it("Home and the messages to the owners lead to it", () => {
     expect(page).toContain("a.href='#/closing'");
     for (const w of [TODAY_WORDS.en, TODAY_WORDS.nl]) expect(Object.keys(w)).toEqual(expect.arrayContaining(["p_n", "p_day", "p_last", "p_data", "p_over", "p_over_ask", "p_over_wait"]));

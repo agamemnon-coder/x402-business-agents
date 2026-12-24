@@ -143,7 +143,7 @@ try {
   const b = await company("pilot-twee", "Studio Lent", "nl"), two = await signIn(b.key); await endsIn(b.id, 6);
   await two.page.evaluate("localStorage.setItem('purser.cloud.language','nl')"); await open(two.page, "/closing", "#pc-next");
   const little = await text(two.page, ".pc"); ok(/nog weinig geprobeerd/i.test(little) && !/\b0 (u|h)\b/.test(little), `little was done, and it says so in Dutch (${little.slice(0, 300)})`);
-  ok(await two.page.locator("#pc-tries a").count() >= 1, "with what is still worth trying"); await look(two.page, "10-little-week", true);
+  ok(await two.page.locator("#pc-tries a").count() >= 1, "with what is still worth trying"); ok(await two.page.locator(".wl-hero .btn.primary").count() === 1 && await two.page.locator(".wl-hero .btn.primary").getAttribute("href") !== "#/exit" && await two.page.locator("#pc-pdf").count() === 0, "the main button is that, and no empty report is offered"); await look(two.page, "10-little-week", true);
   await two.page.click("#pc-talk"); await two.page.fill("#pc-contact", "lente@studio.example"); await two.page.click("#pc-send"); await two.page.waitForSelector("dialog.pkdlg[open]");
   ok((await env.sql.all("SELECT 1 FROM pilot_next WHERE tenant_id = ?", [b.id])).length === 0, "a look around without a passkey sends nothing until there is one");
   await two.page.check("#privacy-ok"); await two.page.click("#pk-first"); await two.page.waitForSelector("#pc-panel h3", { timeout: 30_000 });
