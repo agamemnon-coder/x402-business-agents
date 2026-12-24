@@ -102,7 +102,7 @@ Links point to `main`; they resolve once this page is merged.
 | `OSPS-GV-01.02` roles and responsibilities | Met | [GOVERNANCE.md](../../GOVERNANCE.md#roles-and-responsibilities). |
 | `OSPS-GV-03.02` requirements for acceptable contributions | Met | [CONTRIBUTING.md](../../CONTRIBUTING.md#the-rules-this-repository-keeps), [Code review](../../CONTRIBUTING.md#code-review). |
 | `OSPS-LE-01.01` contributors assert authorisation on every commit | **Not met** | The DCO is asked for ([CONTRIBUTING.md](../../CONTRIBUTING.md#sign-off-developer-certificate-of-origin)) but the check is advisory and most commits carry no sign-off. Owner action 1. |
-| `OSPS-QA-03.01` status checks pass before commits reach main | Met | The ruleset requires 13 checks (`test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`, `formal-dafny`, `reuse`, `sign-off`, `threat-model`, `Dependency review`, `verify-windows`; read from GitHub's API on 2 December 2026). |
+| `OSPS-QA-03.01` status checks pass before commits reach main | Met | The ruleset requires 14 checks (`change-ticket`, `test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`, `formal-dafny`, `reuse`, `sign-off`, `threat-model`, `Dependency review`, `verify-windows`; read from GitHub's API on 11 December 2026). |
 | `OSPS-QA-06.01` an automated test suite before a change is accepted | Met | The full suite runs in the required job `test` on every pull request ([ci.yml](../../.github/workflows/ci.yml)). |
 | `OSPS-SA-01.01` design documentation | Met | [docs/architecture.md](../architecture.md), [docs/how-it-works.md](../how-it-works.md). |
 | `OSPS-SA-02.01` external interfaces | Met | [docs/agent-api.md](../agent-api.md), [openapi/](../../openapi/), [docs/mcp.md](../mcp.md). |

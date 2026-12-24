@@ -1,18 +1,6 @@
-# This month
+# Is each protection still shown to work?
 
-<!-- Made by npm run controls:fresh (src/compliance/fresh.ts). Never edit it: do the thing, then run it again. -->
-
-**December 2026: this month you must do these three things.** Written on 24 December 2026.
-
-1. **Sign Purser up where security holes must be reported.** Without it you cannot report a hole that is being abused within the 24 hours the law gives. It is ENISA's Single Reporting Platform; note the Dutch contact point (CSIRT) too. Due on 31 January 2027. Start here: [regulatory-perimeter.md](regulatory-perimeter.md).
-2. **Send the pilot texts to a lawyer.** Until a lawyer has read them, no company may put a real invoice in. This can take weeks, so start now. Start here: [regulatory-perimeter.md](regulatory-perimeter.md).
-3. **Review who has access.** Someone who no longer needs a login may still have one. It is due every quarter and no review is recorded yet. Go through the four rows and write the date on the page. Start here: [access-recertification.md](../security/access-recertification.md).
-
-2 more things wait; they come up here when one of these is done.
-
-Beside these, every week: the sanctions list. The one in use is good until 31 December 2026; after that Purser holds payments above the limit. Run `npm run sanctions:update`, merge, deploy.
-
-## Is each protection still shown to work?
+<!-- Made by npm run controls:fresh (src/compliance/fresh.ts). Never edit it: renew the record, then run it again. -->
 
 No proof was too old on 24 December 2026. A state with a day in it ends on that day: after it, read the row as too old, whatever it says.
 

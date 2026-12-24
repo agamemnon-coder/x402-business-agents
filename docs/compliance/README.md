@@ -70,8 +70,7 @@ approval and payables pages not yet). New documents: [legitimate-interest.md](le
 templates, and, for continuity, [../ops/backup-and-restore.md](../ops/backup-and-restore.md) and [../ops/slo.md](../ops/slo.md).
 
 24 December (four auditors asked for proof, not paper): each control now names its proof, how old it is and how old it may
-be. `npm run controls:fresh` reads them from the records and writes [this-month.md](this-month.md), at most three things
-for the owner, and the table in [for-your-auditor.md](for-your-auditor.md), the one page to give a customer's auditor. Each
+be. `npm run controls:fresh` reads them from the records and writes the table of [this-month.md](this-month.md) and the table in [for-your-auditor.md](for-your-auditor.md), the one page to give a customer's auditor. Each
 state names the day it ends; no test goes red because a day passed. The dates stand in the one list of
 [deadlines](../evidence/company-deadlines.json).
 

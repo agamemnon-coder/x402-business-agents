@@ -915,7 +915,7 @@ too), `npm run reconcile`, and a person accepts the restored ledger ("The audit 
 ## Uptime and SLO alerts (added 5 December)
 
 The uptime monitor (`src/ops/uptime.ts`) runs in the kit11 Worker every five minutes (`worker/src/uptimeDesk.ts`) and,
-independently, from GitHub Actions (asked for every 15 minutes; GitHub drops most of those runs, about three a day came through in December 2026) (`.github/workflows/uptime-probe.yml`). Each alert is sent once, to
+independently, from GitHub Actions (on a schedule; GitHub does not guarantee its timing, so no interval is promised) (`.github/workflows/uptime-probe.yml`). Each alert is sent once, to
 the channels the owner set (`UPTIME_EMAIL_WEBHOOK_URL` and `_TOKEN`, `UPTIME_NTFY_URL` and `_TOKEN`,
 `UPTIME_SLACK_WEBHOOK_URL`), and its recovery once. An address that stays
 down is told again after 15 minutes and then every half hour, one message for all of them, until it answers or you tap

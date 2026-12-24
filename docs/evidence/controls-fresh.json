@@ -9,25 +9,6 @@
     "old": 0,
     "none": 2
   },
-  "three": [
-    {
-      "title": "Sign Purser up where security holes must be reported",
-      "why": "Without it you cannot report a hole that is being abused within the 24 hours the law gives. It is ENISA's Single Reporting Platform; note the Dutch contact point (CSIRT) too. Due on 31 January 2027.",
-      "where": "docs/compliance/regulatory-perimeter.md#owner-actions-with-deadlines"
-    },
-    {
-      "title": "Send the pilot texts to a lawyer",
-      "why": "Until a lawyer has read them, no company may put a real invoice in. This can take weeks, so start now.",
-      "where": "docs/compliance/regulatory-perimeter.md#tasks-without-a-date"
-    },
-    {
-      "title": "Review who has access",
-      "why": "Someone who no longer needs a login may still have one. It is due every quarter and no review is recorded yet. Go through the four rows and write the date on the page.",
-      "where": "docs/security/access-recertification.md"
-    }
-  ],
-  "more": 2,
-  "sanctions_due": "2026-12-31",
   "controls": [
     {
       "id": "PC-01",

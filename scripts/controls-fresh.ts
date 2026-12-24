@@ -1,6 +1,7 @@
 // npm run controls:fresh: each control's proof, its age and its limit (src/compliance/fresh.ts), written to
-// docs/evidence/controls-fresh.json, the owner's page (docs/compliance/this-month.md) and the table of the page for a
-// customer's auditor. `-- --check` writes nothing and fails when a proof is too old today, or a page flatters.
+// docs/evidence/controls-fresh.json, the table of docs/compliance/this-month.md and the table of the page for a
+// customer's auditor. What the owner must do this month (at most three things) is printed here and stands on the private
+// company desk, on no page: a list of what is not done yet helps a stranger more than a reader. `-- --check` writes nothing and fails when a proof is too old today, or a page flatters.
 import { readFileSync, writeFileSync } from "node:fs";
 import { HONEST_LINE, replaceBlock } from "../src/compliance/controls.js";
 import { flattery, readControls, threeThings, type ControlRead, type State } from "../src/compliance/fresh.js";
@@ -9,14 +10,13 @@ import { dayWords } from "../src/company/when.js";
 import { companyDeadlines, REPO } from "./company-deadlines.js";
 
 export const FRESH_FILE = "docs/evidence/controls-fresh.json", OWNER_PAGE = "docs/compliance/this-month.md", AUDITOR_PAGE = "docs/compliance/for-your-auditor.md";
-export interface Fresh { format: string; note: string; as_of: string; counts: Record<State, number>; three: { title: string; why: string; where: string | null }[]; more: number; sanctions_due: string | null; controls: ControlRead[] }
+export interface Fresh { format: string; note: string; as_of: string; counts: Record<State, number>; controls: ControlRead[] }
 
 export function freshAt(now: number, list: readonly Deadline[] = companyDeadlines()): Fresh {
-  const controls = readControls(REPO, list, now), counts: Record<State, number> = { proven: 0, tested: 0, paper: 0, old: 0, none: 0 }, t = threeThings(list, now);
+  const controls = readControls(REPO, list, now), counts: Record<State, number> = { proven: 0, tested: 0, paper: 0, old: 0, none: 0 };
   for (const c of controls) counts[c.state]++;
   return { format: "purser-controls-fresh/v1", note: "Made by npm run controls:fresh from the committed records. Never edit it: renew the record.", as_of: new Date(now).toISOString().slice(0, 10), counts,
-    three: t.items.map((i) => ({ title: i.title.en, why: i.why.en, where: i.act.do === "open" ? i.act.url.replace(/^.*?\/blob\/main\//, "") : null })), more: t.more,
-    sanctions_due: list.find((d) => d.kind === "sanctions")?.due?.slice(0, 10) ?? null, controls };
+    controls };
 }
 
 export const STATE_WORDS: Record<State, string> = { proven: "proven", tested: "tested only", paper: "on paper only", old: "TOO OLD", none: "not proven" };
@@ -28,14 +28,8 @@ const link = (file: string): string => `[${file.split("/").at(-1)!}](${file.star
 const day = (d: string): string => dayWords(d).en;
 
 export function ownerPage(f: Fresh): string {
-  const month = new Date(`${f.as_of}T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }), old = f.controls.filter((c) => c.state === "old"), L: string[] = [];
-  L.push("# This month", "", `<!-- Made by npm run controls:fresh (src/compliance/fresh.ts). Never edit it: do the thing, then run it again. -->`, "");
-  L.push(`**${f.three.length ? `${month}: this month you must do ${f.three.length === 1 ? "this one thing" : `these ${f.three.length === 2 ? "two" : "three"} things`}.` : `${month}: nothing has to be done this month.`}** Written on ${day(f.as_of)}.`, "");
-  f.three.forEach((t, i) => L.push(`${i + 1}. **${t.title}.** ${t.why}${t.where ? ` Start here: ${link(t.where.split("#")[0]!)}.` : ""}`));
-  L.push("");
-  if (f.more) L.push(`${f.more === 1 ? "One more thing waits" : `${f.more} more things wait`}; ${f.more === 1 ? "it comes" : "they come"} up here when one of these is done.`, "");
-  if (f.sanctions_due) L.push(`Beside these, every week: the sanctions list. The one in use is good until ${day(f.sanctions_due)}; after that Purser holds payments above the limit. Run \`npm run sanctions:update\`, merge, deploy.`, "");
-  L.push("## Is each protection still shown to work?", "");
+  const old = f.controls.filter((c) => c.state === "old"), L: string[] = [];
+  L.push("# Is each protection still shown to work?", "", `<!-- Made by npm run controls:fresh (src/compliance/fresh.ts). Never edit it: renew the record, then run it again. -->`, "");
   L.push(old.length ? `**${old.length} ${old.length === 1 ? "is" : "are"} too old.** Run what the last column says.` : `No proof was too old on ${day(f.as_of)}. ${PAST}`, "");
   L.push(`Of ${f.controls.length} controls: ${f.counts.proven} have a dated record within its limit, ${f.counts.tested} only a test on made-up data, ${f.counts.paper} only a page, ${f.counts.none} nothing that shows it happened, ${f.counts.old} a proof that is too old.`, "");
   L.push("| Control | State | Last shown | Good until | Still open |", "|---|---|---|---|---|");
@@ -73,6 +67,7 @@ if (process.argv[1]?.endsWith("controls-fresh.ts")) {
     writeFileSync(FRESH_FILE, `${JSON.stringify(now, null, 2)}\n`);
     writeFileSync(OWNER_PAGE, ownerPage(now));
     writeFileSync(AUDITOR_PAGE, replaceBlock(readFileSync(AUDITOR_PAGE, "utf8"), "fresh", auditorBlock(now)));
-    console.log(`${OWNER_PAGE} written: ${now.three.map((t) => t.title).join("; ")}. Too old: ${now.counts.old}.`);
+    const t = threeThings(companyDeadlines(), Date.now());
+    console.log(`${OWNER_PAGE} written. Too old: ${now.counts.old}. This month: ${t.items.map((i) => i.title.en).join("; ") || "nothing"}${t.more ? ` (${t.more} more after these)` : ""}.`);
   }
 }

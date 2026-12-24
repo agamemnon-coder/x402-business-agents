@@ -98,13 +98,14 @@ describe("the site's colours, none of the old look", () => {
 });
 
 describe("what the pictures and the badges state is the code's and the records'", () => {
-  it("GOVERNANCE.md: the 13 required checks are CI jobs, one code owner, the DCO check advisory, the second maintainer vacant", () => {
+  it("GOVERNANCE.md: the 14 required checks are CI jobs, as the record of the settings names them, one code owner, the DCO check advisory, the second maintainer vacant", () => {
     const md = read("GOVERNANCE.md").replace(/\s+/g, " ");
     const g = FACTS.governance;
     expect(md).toContain(`requires ${g.requiredChecks.length} checks: ${g.requiredChecks.slice(0, -1).map((c) => `\`${c}\``).join(", ")} and \`${g.requiredChecks.at(-1)}\``);
     // A check is named by its job's id, or by its name: where one is set (dependency-review.yml's "Dependency review").
-    const jobs = ["ci", "dco", "threat-model", "dependency-review", "windows"].flatMap((w) => [...read(`.github/workflows/${w}.yml`).matchAll(/^ {2}([a-z0-9_-]+):\s*$|^ {4}name: (.+)$/gm)].map((m) => (m[1] ?? m[2])!.trim()));
-    expect(g.requiredChecks).toHaveLength(13);
+    const jobs = ["ci", "dco", "threat-model", "change-ticket", "dependency-review", "windows"].flatMap((w) => [...read(`.github/workflows/${w}.yml`).matchAll(/^ {2}([a-z0-9_-]+):\s*$|^ {4}name: (.+)$/gm)].map((m) => (m[1] ?? m[2])!.trim()));
+    expect(g.requiredChecks).toHaveLength(14);
+    expect([...g.requiredChecks].sort()).toEqual([...(JSON.parse(read("docs/evidence/github-settings.json")) as { main: { required_checks: string[] } }).main.required_checks].sort());
     for (const c of g.requiredChecks) expect({ c, job: jobs.includes(c) }).toEqual({ c, job: true });
     const owners = new Set(read(".github/CODEOWNERS").split("\n").filter((l) => l.trim() && !l.startsWith("#")).flatMap((l) => l.trim().split(/\s+/).slice(1)));
     expect([...owners]).toEqual([g.owner]);

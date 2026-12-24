@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AUDITOR_PAGE, auditorBlock, FRESH_FILE, freshAt, OWNER_PAGE, ownerPage, type Fresh } from "../scripts/controls-fresh.js";
-import { REPO } from "../scripts/company-deadlines.js";
+import { companyDeadlines, REPO } from "../scripts/company-deadlines.js";
 import { blockOf, CONTROLS } from "../src/compliance/controls.js";
 import { fileOf, flattery, proofDeadlines, PROOFS, readControls, threeThings, type ControlProof, type RecordProof, type Repo } from "../src/compliance/fresh.js";
 import type { Deadline } from "../src/company/api.js";
@@ -40,9 +40,14 @@ describe("controls:fresh", () => {
     expect(ownerPage(later)).toContain("**TOO OLD**");
     expect(ownerPage(later) + auditorBlock(later)).not.toContain("proven until");
   });
-  it("gives the owner at most three things", () => {
-    expect(page.three.length).toBeLessThanOrEqual(3);
-    for (const t of page.three) expect(t.title + t.why).not.toMatch(/PC-\d|undefined|null/);
+  it("publishes the table only: what the owner still has to do stays on the private company desk", () => {
+    const three = threeThings(companyDeadlines(), DEC).items;
+    expect(three.length).toBeGreaterThan(0);
+    expect(three.length).toBeLessThanOrEqual(3);
+    for (const published of [text(OWNER_PAGE), text(FRESH_FILE), text(AUDITOR_PAGE)]) {
+      for (const t of three) expect(published).not.toContain(t.title.en);
+      expect(published).not.toMatch(/you must do|sanctions:update/);
+    }
   });
   it("the auditor's page calls Purser neither certified nor compliant", () => {
     const words = text(AUDITOR_PAGE).replaceAll("Mapped to, not certified against: certification", "").replace(/\]\([^)]*\)|[\w-]+\.(?:md|test\.ts)/g, "");
