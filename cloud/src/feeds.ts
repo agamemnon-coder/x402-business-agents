@@ -19,7 +19,7 @@ import { CALENDAR_AHEAD_DAYS, CALENDAR_BACK_DAYS, CALENDAR_DONE_DAYS, CALENDAR_M
 import { isDemoTenant } from "./guest/guest.js";
 import { edgeKey } from "./netKey.js";
 import type { Sql } from "./store.js";
-import { TenantDb } from "./tenant.js";
+import { TenantDb, type Stmt } from "./tenant.js";
 import { isTryTenant } from "./try/start.js";
 
 export const FEED_KINDS = ["sheet", "calendar"] as const;
@@ -54,15 +54,34 @@ export async function makeFeed(sql: Sql, caller: Caller, b: z.infer<typeof FeedB
   const id = `fl_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, token = `pcfl_${randomToken(32)}`;
   // The sheet always names the supplier (that is what a list is for); a calendar does only when the owner says so.
   const names = b.kind === "sheet" || b.with_names === true;
-  // The count is in the write itself, so two requests at once never make one link too many.
+  // The count is in the write itself, so two requests at once never make one link too many; so is the maker's own access,
+  // so an owner who is deactivated, demoted or erased at the same moment leaves no link behind.
   const { changes } = await sql.run(`INSERT INTO feed_links (tenant_id, id, kind, token_sha256, with_names, created_by, created_at)
-    SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM feed_links WHERE tenant_id = ? AND kind = ? AND revoked_at IS NULL) < ?`,
-  [db.tenantId, id, b.kind, await sha256Hex(token), names ? 1 : 0, by, iso, db.tenantId, b.kind, FEEDS_PER_KIND]);
+    SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM feed_links WHERE tenant_id = ? AND kind = ? AND revoked_at IS NULL) < ?
+    AND EXISTS (SELECT 1 FROM users u WHERE u.tenant_id = ? AND u.id = ? AND u.role = 'owner' AND u.erased_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = ? AND pa.user_id = ? AND pa.deactivated_at IS NOT NULL)`,
+  [db.tenantId, id, b.kind, await sha256Hex(token), names ? 1 : 0, by, iso, db.tenantId, b.kind, FEEDS_PER_KIND, db.tenantId, by, db.tenantId, by]);
+  if (changes !== 1 && (await db.count("feed_links", { kind: b.kind, revoked_at: null })) < FEEDS_PER_KIND) throw new FeedRefused(403, "not_owner", "only an owner who still has access makes a link");
   if (changes !== 1) throw new FeedRefused(409, "too_many", `there are ${FEEDS_PER_KIND} links of this kind already; stop one first`);
   // Links stopped more than 90 days ago leave the list; the security events keep what happened.
   await db.apply([db.delete("feed_links", { revoked_at: { op: "<", v: dayFrom(now, -90) } })]);
   return { id, kind: b.kind, with_names: names, url: `${origin}/v1/feeds/${token}/${FILE[b.kind]}` };
 }
+
+/**
+ * The links a person made stop with their access (./people.ts, ./privacy.ts): in the same write as their deactivation,
+ * new role or erasure, with one security event that counts them. They had the address, and nobody can take it back.
+ */
+export function endFeedsOf(db: TenantDb, userId: string, by: string, reason: "deactivated" | "role_changed" | "erased", iso: string): Stmt[] {
+  const mine = "FROM feed_links WHERE tenant_id = ? AND created_by = ? AND revoked_at IS NULL";
+  return [
+    { sql: `INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) SELECT ?, ?, ?, 'feed_link.revoked', ?, json_object('person', ?, 'reason', ?, 'links', COUNT(*)) ${mine} HAVING COUNT(*) > 0`,
+      params: [db.tenantId, `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, iso, by, userId, reason, db.tenantId, userId] },
+    db.update("feed_links", { created_by: userId, revoked_at: null }, { revoked_at: iso, revoked_by: by }),
+  ];
+}
+/** How many links endFeedsOf stopped in that write, for the notice to every owner. */
+export const feedsEndedAt = (db: TenantDb, userId: string, iso: string): Promise<number> => db.count("feed_links", { created_by: userId, revoked_at: iso });
 
 /** Stops a link at once. */
 export async function stopFeed(sql: Sql, caller: Caller, id: string, now: Date): Promise<{ id: string; kind: FeedKind }> {

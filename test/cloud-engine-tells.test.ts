@@ -17,6 +17,7 @@ import type { SyncBatch } from "../cloud/src/sync.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { useDocStore, type DocStore } from "../src/ap/docStore.js";
 import { openDb } from "../src/db/open.js";
+import { eventMessage } from "../cloud/src/messageFormats.js";
 import { feedCloud, type FeedTarget } from "../src/engine/feed.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
@@ -238,6 +239,67 @@ describe("who hears nothing", () => {
     await fresh.propose();
     await feedCloud(fresh.db, fresh.target, at);
     expect(waits()).toHaveLength(1);
+  });
+});
+
+/** An invoice's row changes in the cloud as a feed's batch would change it. */
+async function moved(id: string, status: string, minute: number, o: { proposal?: string; tell?: TellEnv } = {}) {
+  const tdb = new TenantDb(c.env.sql, t.id), when = new Date(at.getTime() + minute * 60_000), iso = when.toISOString();
+  const batch = { invoices: [{ id, status, updated_at: iso }], ledger_entries: [] } as unknown as SyncBatch;
+  await applyAndTell(o.tell ?? env(), tdb, batch, when, { firstFill: false, apply: async () => {
+    const r = (await tdb.one<{ body_json: string; status: string; version: number }>("invoices", { id }))!;
+    const body = { ...(JSON.parse(r.body_json) as object), status, updated_at: iso, paid_at: status === "paid" ? "2026-11-10" : null, ...(o.proposal ? { proposal_id: o.proposal } : {}) };
+    if (r.status !== status) await tdb.apply([
+      tdb.insert("object_history", { kind: "invoice", id, version: r.version, body_json: JSON.stringify({ ...(JSON.parse(r.body_json) as object), status: r.status }), body_sha256: "h", replaced_at: iso }),
+      tdb.update("invoices", { id }, { status, updated_at: iso, version: r.version + 1, body_json: JSON.stringify(body) })]);
+  } });
+}
+const told = () => [...of(SLACK).map((s) => (JSON.parse(s.body) as { text: string }).text.split(": ")[0]), ...of(HOOK).map((s) => { const b = JSON.parse(s.body) as { type: string; data: { paid_count?: string } }; return `${b.type} ${b.data.paid_count ?? ""}`.trim(); })];
+
+describe("a payment that comes back", () => {
+  it("paid, reopened and paid again are three messages, also on one day; the same again gives none", async () => {
+    await chosen(t.id);
+    const { invoice } = await (await engine(t.id)).propose();
+    sent.length = 0;
+    const story: [string, number][] = [["paid", 1], ["waiting_cfo", 2], ["paid", 3]];
+    for (const [s, m] of story) await moved(invoice, s, m);
+    expect(told()).toEqual(["[TEST MONEY] Payment paid", "[TEST MONEY] Payment reopened", "[TEST MONEY] Payment paid", "payment.paid 1", "payment.reopened 1", "payment.paid 2"]);
+    // The signed proposal cannot be signed again: no person, phone or alert is asked to.
+    expect([of(DISCORD).length, of(PUSH).length]).toEqual([0, 0]);
+    await moved(invoice, "paid", 4);
+    expect(told()).toHaveLength(6);
+  });
+
+  it("open again under a new proposal does wait for the CFO, and says so too", async () => {
+    await chosen(t.id);
+    const { invoice } = await (await engine(t.id)).propose();
+    await moved(invoice, "paid", 1);
+    sent.length = 0;
+    await moved(invoice, "waiting_cfo", 2, { proposal: "P-0099" });
+    expect(told().filter((x) => /reopened/.test(x!))).toHaveLength(2);
+    expect(waits()).toHaveLength(1);
+  });
+
+  it("a crash before a reopening is told: the next feed tells it, once", async () => {
+    await chosen(t.id);
+    const { invoice } = await (await engine(t.id)).propose();
+    await moved(invoice, "paid", 1);
+    sent.length = 0;
+    const dead = env({ sql: { ...c.env.sql, first: (q, p) => (/FROM tenants WHERE id = \? AND closed_at/.test(q) ? new Promise(() => undefined) : c.env.sql.first(q, p)) }, waitUntil: () => undefined });
+    await moved(invoice, "waiting_cfo", 2, { tell: dead });
+    expect(sent).toEqual([]);
+    for (const m of [8, 14]) {
+      const when = new Date(at.getTime() + m * 60_000);
+      await applyAndTell(env(), new TenantDb(c.env.sql, t.id), { invoices: [], ledger_entries: [] } as unknown as SyncBatch, when, { firstFill: false, apply: async () => null });
+      expect(told()).toEqual(["[TEST MONEY] Payment reopened", "payment.reopened 1"]);
+    }
+  });
+
+  it("is said in both languages, and a kind without words never claims something that did not happen", () => {
+    const e = { type: "payment.reopened", data: { invoice_id: "AP-1", amount: "10.00", currency: "EUR", link: `${ORIGIN}/#/invoices` } } as const;
+    expect(eventMessage(e, "en", ORIGIN, true)).toMatchObject({ title: "[TEST MONEY] Payment reopened", button: { label: "Open Purser", url: `${ORIGIN}/#/invoices/AP-1` } });
+    expect(eventMessage(e, "nl", ORIGIN, true).title).toBe("[TEST MONEY] Betaling heropend");
+    for (const lang of ["en", "nl"] as const) expect(JSON.stringify(eventMessage({ type: "something.new", data: {} } as never, lang, ORIGIN, true))).not.toMatch(/closed|afgesloten|paid|betaald|year/i);
   });
 });
 

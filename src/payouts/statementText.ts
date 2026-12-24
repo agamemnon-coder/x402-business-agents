@@ -142,14 +142,15 @@ export const reasonCode = (s: string): string | null => (/^[A-Za-z0-9]{1,35}$/.t
  *     of the same payment is a next one (n + 1), or has another balance: another name, and flagged;
  *     This takes the bank's whole export: one filtered by hand is not one (docs/integrations/bank-statements.md);
  *   - the first day may start halfway, so its lines get no name here and are told apart by their place in the file, as
- *     before: an overlap there is flagged for a person, never missed.
+ *     before: an overlap there is flagged for a person, never missed. Only when the caller knows the file holds that day
+ *     from its start (`wholeFirstDay`, ./mt940.ts) are they named as the others are.
  */
-export function nameLines(format: string, lines: readonly { entry: StatementEntry; balanceAfter: number; raw: string }[]): void {
+export function nameLines(format: string, lines: readonly { entry: StatementEntry; balanceAfter: number; raw: string }[], wholeFirstDay = false): void {
   const days = lines.map((l) => l.entry.bookingDate);
   if (days.some((d, i) => d === null || (i > 0 && d < days[i - 1]!))) return;
   const seen = new Map<string, number>();
   for (const { entry, balanceAfter, raw } of lines) {
-    if (entry.ref !== null || entry.bookingDate === days[0]) continue;
+    if (entry.ref !== null || (!wholeFirstDay && entry.bookingDate === days[0])) continue;
     const content = JSON.stringify([format, entry.bookingDate, balanceAfter, raw]);
     const n = (seen.get(content) ?? 0) + 1;
     seen.set(content, n);

@@ -85,6 +85,12 @@ describe.each(NAMES)("%s", (name) => {
     }
   });
 
+  it("booked on a day more than two days after the import is flagged; two days ahead is the bank's own calendar", async () => {
+    const late = await filed(own), soon = await filed(own);
+    expect(outcomes(imported(late.db, build([paid(late, { day: "2026-12-13" })])))).toEqual(["dated_ahead"]);
+    expect(outcomes(imported(soon.db, build([paid(soon, { day: "2026-12-12" })])))).toEqual(["booked"]);
+  });
+
   it("the payment twice in one file is flagged as booked twice", async () => {
     const f = await filed(own);
     expect(outcomes(imported(f.db, build([paid(f), paid(f)]))).sort()).toEqual(["booked", "duplicate_booking"]);
@@ -141,6 +147,35 @@ describe("a second export over the same days", () => {
     }
   });
 
+  it("MT940 that opens on an earlier day holds its first day whole: a daily and a weekly file that share it flag nothing", async () => {
+    const f = await filed(ING_IBAN), day = [other(DAY, 50_000), paid(f)];
+    imported(f.db, ingMt940(day, 1_000_000, { opened: "2026-12-02" }));
+    const week = imported(f.db, ingMt940([other("2026-12-02", 700), ...day, other("2026-12-04", -1)], 999_300, { opened: "2026-12-01", no: "00101" }));
+    expect([week.seen_before, week.counts.duplicate_booking]).toEqual([1, 0]);
+    const next = imported(f.db, ingMt940([...day, other("2026-12-07", -2)], 1_000_000, { opened: "2026-12-02", no: "00102" }));
+    expect([next.seen_before, next.counts.duplicate_booking]).toEqual([1, 0]);
+    // Both in one file: read once, and nothing is refused.
+    const g = await filed(ING_IBAN), both = [other(DAY, 50_000), paid(g)];
+    expect(imported(g.db, ingMt940(both, 1_000_000, { opened: "2026-12-02" }) + ingMt940([...both, other("2026-12-04", -1)], 1_000_000, { opened: "2026-12-02", no: "00103" }))).toMatchObject({ seen_before: 1, counts: { booked: 1, duplicate_booking: 0 } });
+  });
+
+  it("the same payment booked a second time on such a first day is still flagged, also when the balance comes back to the same", async () => {
+    for (const between of [[], [other(DAY, 185_000)]]) {
+      const f = await filed(ING_IBAN);
+      imported(f.db, ingMt940([paid(f)], 1_000_000, { opened: "2026-12-02" }));
+      expect(imported(f.db, ingMt940([paid(f), ...between, paid(f)], 1_000_000, { opened: "2026-12-02", no: "00101" })).counts.duplicate_booking).toBe(1);
+    }
+  });
+
+  it("a statement that opens during the day, and one that gives no booking day, name no line of the first day: an overlap is flagged", async () => {
+    const f = await filed(ING_IBAN);
+    imported(f.db, ingMt940([paid(f)], 1_000_000, { opened: "2026-12-02" }));
+    expect(imported(f.db, ingMt940([paid(f)], 1_000_000, { opened: DAY, no: "00101" })).counts.duplicate_booking).toBe(1);
+    const g = await filed(ING_IBAN), valued = (no: string) => ingMt940([paid(g)], 1_000_000, { opened: "2026-12-02", no }).replace(":61:2612031203", ":61:261203");
+    imported(g.db, valued("1"));
+    expect(imported(g.db, valued("2")).counts.duplicate_booking).toBe(1);
+  });
+
   it("the first day of a file may start halfway: an overlap there is flagged, never missed", async () => {
     const f = await filed(RABO_IBAN), { build } = FORMATS["CSV (Rabobank)"]!;
     imported(f.db, build([paid(f)]));
@@ -163,16 +198,37 @@ describe("a second export over the same days", () => {
 });
 
 describe("money back, reversals and direct debits", () => {
-  it("a return the format marks as one is a return; money in that is not marked is not recorded", async () => {
-    for (const name of ["MT940 (ING)", "MT940 (Rabobank)", "CSV (Rabobank)", "CSV (ASN)"]) {
+  it("a return the format marks as one is a return, also when only the text names the payment (ASN)", async () => {
+    for (const name of ["MT940 (ING)", "MT940 (Rabobank)", "CSV (Rabobank)", "CSV (ASN)", "CSV (ASN, older layout)"]) {
       const f = await filed(FORMATS[name]!.own);
       const r = imported(f.db, FORMATS[name]!.build([paid(f), paid(f, { cents: 185_000, day: "2026-12-05", rtrn: "AC04" })]));
-      // ASN gives no EndToEndId: its money back names no payment by itself, so a person looks.
-      expect(r.lines.map((l) => [l.outcome, l.credit_debit]), name).toEqual(name === "CSV (ASN)" ? [["booked", "DBIT"], ["unknown_end_to_end_id", "CRDT"]] : [["booked", "DBIT"], ["returned", "CRDT"]]);
-      if (name !== "CSV (ASN)") expect(r.lines[1]!.return_reason).toBe("AC04");
-      const g = await filed(FORMATS[name]!.own);
-      expect(imported(g.db, FORMATS[name]!.build([paid(g, { cents: 185_000 })]))).toMatchObject({ ignored: 1, lines: [] });
+      expect(r.lines.map((l) => [l.outcome, l.credit_debit, l.proposal_id]), name).toEqual([["booked", "DBIT", f.proposalId], ["returned", "CRDT", f.proposalId]]);
+      if (!name.startsWith("CSV (ASN")) expect(r.lines[1]!.return_reason).toBe("AC04");
     }
+  });
+
+  it("a marked return of one cent less, or from another account, is a mismatch on the payment, never a return", async () => {
+    for (const [over, outcome] of [[{ cents: 184_999 }, "amount_mismatch"], [{ iban: STRANGER_IBAN }, "iban_mismatch"], [{ iban: null }, "iban_mismatch"]] as const) {
+      const f = await filed(ASN_IBAN);
+      const r = imported(f.db, FORMATS["CSV (ASN)"]!.build([paid(f), paid(f, { cents: 185_000, day: "2026-12-05", rtrn: "AC04", ...over })]));
+      expect(r.lines.map((l) => [l.outcome, l.proposal_id]), JSON.stringify(over)).toEqual([["booked", f.proposalId], [outcome, f.proposalId]]);
+    }
+  });
+
+  it.each(NAMES)("%s: money in that is not marked but names the payment is flagged on it, whatever the amount, and never read as its return", async (name) => {
+    for (const cents of [185_000, 100]) {
+      const f = await filed(FORMATS[name]!.own), before = moneyState(f.db);
+      const r = imported(f.db, FORMATS[name]!.build([paid(f), paid(f, { cents, day: "2026-12-05" })]));
+      expect(r.lines.map((l) => [l.outcome, l.proposal_id]).sort()).toEqual([["booked", f.proposalId], ["credit_unmarked", f.proposalId]]);
+      expect(moneyState(f.db)).toBe(before);
+    }
+  });
+
+  it("other money in is not recorded; only a payee's own account and exactly a file's amount is, without naming the payment", async () => {
+    const f = await filed(ING_IBAN), back = (over: Partial<Move>) => other("2026-12-05", 185_000, { iban: SUPPLIER_IBAN, text: "Refund", ...over });
+    const { build } = FORMATS["MT940 (ING)"]!;
+    for (const over of [{ iban: STRANGER_IBAN }, { iban: null }, { cents: 184_999 }, { text: `PURSER ${"f".repeat(64)}`, iban: STRANGER_IBAN }]) expect(imported(f.db, build([back(over)])), JSON.stringify(over)).toMatchObject({ ignored: 1, lines: [] });
+    expect(imported(f.db, build([back({})])).lines).toMatchObject([{ outcome: "unknown_end_to_end_id", credit_debit: "CRDT", proposal_id: null, request_id: null, detail: expect.stringMatching(/may be a payment coming back, or something else/) }]);
   });
 
   it("MT940 marks RC and RD: a reversed credit takes money out and is never a payment, a reversed debit is money back", async () => {

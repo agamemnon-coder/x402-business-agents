@@ -147,7 +147,7 @@ A provider whose two secrets are not both set is simply not shown on the sign-in
 |---|---|
 | Register | **Nothing for the platform.** Each company makes its own incoming webhook (Part 2). A Slack App Directory listing with an "Add to Slack" button would need a Slack app and Slack's review: **planned**, not built. |
 | Cost | Free on Slack's and Microsoft's side for incoming webhooks and the Teams Workflows template (Power Automate licensing applies to some Teams plans: check your licence). |
-| What Purser does then | Posts `approval.needed`, `payment.paid`, `books.closed` to each company's own channel. Never an approve action. |
+| What Purser does then | Posts `approval.needed`, `payment.paid`, `payment.reopened`, `books.closed` to each company's own channel. Never an approve action. |
 | Label | built, not tested live: tested with stand-ins; no real channel has received a post yet. It becomes live once a company's "Send a test" has reached a real Slack or Teams channel. |
 
 ### 1.6 Xero

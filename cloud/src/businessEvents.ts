@@ -109,10 +109,14 @@ export async function tellPhones(env: TellEnv, tenantId: string, events: readonl
 
 /**
  * Tells what happened. The company's channels, alerts and phones go aside where the deployment can (waitUntil); the
- * signed webhook's payment.paid and books.closed are awaited, as a runner's push always did. `once`: the webhook's two
- * events are claimed as well, for a caller that may ask twice.
+ * signed webhook's payment.paid, payment.reopened and books.closed are awaited, as a runner's push always did. `once`: those
+ * are claimed as well, for a caller that may ask twice.
  */
-async function tell(env: TellEnv, tenantId: string, events: readonly BusinessEvent[], now: Date, once: boolean): Promise<{ aside: Promise<unknown> }> {
+async function tell(env: TellEnv, tenantId: string, found: readonly BusinessEvent[], now: Date, once: boolean): Promise<{ aside: Promise<unknown> }> {
+  // The bank sent a payment back: its invoice is open again under the proposal that was signed and paid. Nobody can sign
+  // that one, so "a payment waits for you" would be untrue; payment.reopened says what happened. A new proposal is told.
+  const back = new Set(found.filter((e) => e.type === "payment.reopened").map((e) => `${e.data.invoice_id}|${e.data.proposal_id ?? ""}`));
+  const events = found.filter((e) => e.type !== "approval.needed" || !back.has(`${e.data.invoice_id}|${e.data.proposal_id ?? ""}`));
   const db = new TenantDb(env.sql, tenantId), to = sendEnv(env, tenantId, now), aside: Promise<unknown>[] = [];
   const quietly = (what: string, p: Promise<unknown>) => aside.push(p.catch((x: unknown) => logEvent("warn", what, { tenant: tenantId, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" })));
   if (events.length) quietly("push.dispatch_failed", tellPhones(env, tenantId, events, now));
@@ -121,7 +125,7 @@ async function tell(env: TellEnv, tenantId: string, events: readonly BusinessEve
     if (hasChat) quietly("chat_hook.dispatch_failed", postEvent(to, e));
     // approval.needed reaches the signed webhook as one of the alert's channels, claimed like the others.
     if (e.type === "approval.needed") quietly("alert.dispatch_failed", dispatchApprovalAlert(to, e.data));
-    else if (!once || await claim(db, { key: `${e.type}|${e.data.invoice_id ?? e.data.entry_id ?? ""}|${e.data.paid_at ?? e.data.year ?? ""}`, about: e.data.invoice_id ?? `books ${e.data.year ?? ""}`, channel: "event", target: "event.webhook", mask: "the company's webhook" }, now)) {
+    else if (!once || await claim(db, { key: `${e.type}|${e.data.invoice_id ?? e.data.entry_id ?? ""}|${e.data.paid_at ?? e.data.reopened_at ?? e.data.year ?? ""}|${e.data.paid_count ?? ""}`, about: e.data.invoice_id ?? `books ${e.data.year ?? ""}`, channel: "event", target: "event.webhook", mask: "the company's webhook" }, now)) {
       await notify(env.sql, tenantId, e.type, e.data, now, env.outbound, env.retryDelayMs);
     }
   }
@@ -172,11 +176,12 @@ export async function applyAndTell<T>(from: TellEnv, db: TenantDb, batch: SyncBa
     head = (await db.select<{ entry_id: number }>("ledger_entries", {}, { order: ["entry_id"], desc: true, limit: 1 }))[0]?.entry_id ?? 0;
     looked = true;
     for (const i of batch.invoices) {
-      const type = i.status === "waiting_cfo" && before.get(i.id) !== "waiting_cfo" ? "approval.needed" : i.status === "paid" && before.has(i.id) && before.get(i.id) !== "paid" ? "payment.paid" : null;
-      if (!type || (o.firstFill && !recent(i.updated_at, now))) continue;
+      const was = before.get(i.id);
+      if (i.status === was || (o.firstFill && !recent(i.updated_at, now))) continue;
+      const type = was === "paid" ? "payment.reopened" : i.status === "waiting_cfo" ? "approval.needed" : i.status === "paid" && was ? "payment.paid" : null;
+      if (!type) continue;
       const a = { key: `${type}|${i.id}|${i.updated_at}`, about: i.id, channel: "event", target: NOTE, mask: "a note to tell" };
-      const id = await claim(db, a, now) ?? await claimId(tenantId, `${a.key}|${NOTE}`);
-      notes.push(id);
+      notes.push(await claim(db, a, now) ?? await claimId(tenantId, `${a.key}|${NOTE}`));
     }
   } catch (e) { failed(tenantId, "events.note_failed", e); }
   const applied = await o.apply();
@@ -197,10 +202,11 @@ export async function applyAndTell<T>(from: TellEnv, db: TenantDb, batch: SyncBa
       for (const n of left) {
         const [type, moment] = [n.event_key.split("|")[0], n.event_key.split("|").at(-1)];
         const row = await db.one<{ status: string; updated_at: string }>("invoices", { id: n.invoice_id });
-        const stands = row && row.updated_at === moment && row.status === (type === "payment.paid" ? "paid" : "waiting_cfo");
+        const stands = row && row.updated_at === moment && (type === "payment.reopened" ? row.status !== "paid" : row.status === (type === "payment.paid" ? "paid" : "waiting_cfo"));
         if (stands) {
           const one = { invoices: [{ id: n.invoice_id, updated_at: row.updated_at }], ledger_entries: [] } as unknown as SyncBatch;
-          await (await tell(env, tenantId, await eventsOf(db, one, new Map([[n.invoice_id, "before"]]), 0, env.origin), now, true)).aside;
+          const was = new Map([[n.invoice_id, type === "payment.reopened" ? "paid" : "before"]]);
+          await (await tell(env, tenantId, await eventsOf(db, one, was, 0, env.origin), now, true)).aside;
         }
         await db.apply([db.update("alert_deliveries", { id: n.id }, { status: stands ? "sent" : "failed", updated_at: iso })]);
       }

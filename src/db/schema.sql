@@ -452,7 +452,7 @@ CREATE TABLE IF NOT EXISTS bank_statement_entries (
   end_to_end_id TEXT,
   request_id TEXT REFERENCES transfers(request_id),
   proposal_id TEXT REFERENCES proposals(proposal_id),
-  outcome TEXT NOT NULL CHECK (outcome IN ('booked', 'pending', 'returned', 'amount_mismatch', 'currency_mismatch', 'unknown_end_to_end_id', 'duplicate_booking', 'iban_mismatch', 'return_reversed', 'conflicting_restatement', 'booked_before_file')),
+  outcome TEXT NOT NULL CHECK (outcome IN ('booked', 'pending', 'returned', 'amount_mismatch', 'currency_mismatch', 'unknown_end_to_end_id', 'duplicate_booking', 'iban_mismatch', 'return_reversed', 'conflicting_restatement', 'booked_before_file', 'credit_unmarked', 'dated_ahead')),
   entry_status TEXT NOT NULL CHECK (entry_status IN ('BOOK', 'PDNG', 'INFO')),
   credit_debit TEXT NOT NULL CHECK (credit_debit IN ('CRDT', 'DBIT')),
   reversal INTEGER NOT NULL CHECK (reversal IN (0, 1)),

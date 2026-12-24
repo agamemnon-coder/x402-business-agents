@@ -42,7 +42,7 @@ In Dutch: "Er wacht een betaling op jou". The words follow the company's languag
 | Place | Amount and due day | Supplier and reason | Also told |
 |---|---|---|---|
 | A person's alert | yes | yes, made plain | |
-| A company channel | yes | no | a payment was made; the books of a year were closed |
+| A company channel | yes | no | a payment was made; a payment came back or no longer counts as paid; the books of a year were closed |
 | A phone | no, only how many payments wait | no | |
 
 **Never sent:** an account number, a key, a code, a link that is not Purser's own, or anything that approves. A

@@ -8,7 +8,7 @@
 
 import type { KeyLogAnswer } from "./keylog.js";
 export type { KeyLogAnswer } from "./keylog.js";
-export { verifyWebhook, WebhookError, type WebhookEvent, type WebhookRefusal } from "./webhook.js";
+export { verifyWebhook, WebhookError, type BusinessEventType, type WebhookEvent, type WebhookEventType, type WebhookRefusal } from "./webhook.js";
 
 /** A supplier invoice as the company's records hold it (OpenAPI: Invoice). */
 export interface Invoice {

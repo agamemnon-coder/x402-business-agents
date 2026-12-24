@@ -3,6 +3,7 @@
 // each product's own format (./messageFormats.ts):
 //   approval.needed  a payment waits for the CFO's Face ID   (id, amount, due day; never the payee)
 //   payment.paid     an invoice was paid
+//   payment.reopened an invoice is paid no more (the bank returned it)
 //   books.closed     a year-end closing entry reached the ledger
 // A message only TELLS. Its one button opens the payment's page in Purser; nothing in it approves, and it carries no
 // secret, no key and no bank detail (test/cloud-chat-hooks.test.ts reads every message for them). Nobody can answer:
@@ -72,7 +73,7 @@ export async function chatHooks(sql: Sql, tenantId: string, now: Date = new Date
   };
   return {
     rule: "A message only tells: what happened, the amount and a link to Purser Cloud. Nothing in it approves; only the CFO's passkey (Face ID) in Purser Cloud does.",
-    events: ["approval.needed", "payment.paid", "books.closed"],
+    events: ["approval.needed", "payment.paid", "payment.reopened", "books.closed"],
     hooks: Object.fromEntries(CHAT_PRODUCTS.map((p) => [p, view(p)])) as Record<ChatProduct, Record<string, unknown> | null>,
   };
 }
@@ -146,7 +147,8 @@ const send = (env: ChatEnv, product: ChatProduct, url: string, m: Message) =>
 async function eventKey(db: TenantDb, e: BusinessEvent): Promise<{ key: string; about: string }> {
   const d = e.data;
   if (e.type === "books.closed") return { key: `${e.type}|${d.year ?? ""}|${d.entry_id ?? ""}`, about: `books ${d.year ?? ""}` };
-  const at = e.type === "payment.paid" ? d.paid_at ?? "" : (await db.one<{ updated_at: string }>("invoices", { id: d.invoice_id ?? "" }))?.updated_at ?? "";
+  // Paid, reopened and paid again are three events, also on one day: paid_count tells them apart (./connections.ts).
+  const at = e.type === "payment.paid" || e.type === "payment.reopened" ? `${d.paid_at ?? d.reopened_at ?? ""}|${d.paid_count ?? ""}` : (await db.one<{ updated_at: string }>("invoices", { id: d.invoice_id ?? "" }))?.updated_at ?? "";
   return { key: `${e.type}|${d.invoice_id ?? ""}|${d.proposal_id ?? ""}|${at}`, about: d.invoice_id ?? "" };
 }
 

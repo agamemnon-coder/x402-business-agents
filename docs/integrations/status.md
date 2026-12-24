@@ -15,8 +15,8 @@ is set.
 
 ## The largest gap
 
-Three messages start only when a runner sends its records to Purser Cloud (`POST /v1/sync`): `approval.needed`,
-`payment.paid` and `books.closed`. That covers the webhook, Slack, Teams and the alert "a payment waits".
+Four messages start only when a runner sends its records to Purser Cloud (`POST /v1/sync`): `approval.needed`,
+`payment.paid`, `payment.reopened` and `books.closed`. That covers the webhook, Slack, Teams and the alert "a payment waits".
 
 **A company whose payments run inside Purser Cloud itself gets none of these messages.** Its engine writes the same
 records without starting them (`cloud/src/engine/target.ts`). What such a company does get: the message that a payment

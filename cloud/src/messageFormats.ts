@@ -63,6 +63,8 @@ const WORDS = {
     waits: "A payment waits for you", open: "Open Purser", why: "Why", to: "to", invoice: "Invoice", due: "due",
     foot: "This message cannot approve anything. Only Face ID in Purser approves.",
     paid: "Payment paid", paidLine: (i: string, a: string, p: string | undefined) => `Invoice ${i} was paid: ${a}${p ? ` (approved by the CFO as ${p})` : ""}.`,
+    reopened: "Payment reopened", reopenedLine: (i: string, a: string) => `Invoice ${i}, ${a}, no longer counts as paid. The bank says the money came back, or a line on the statement needs a look.`,
+    other: "Something changed in Purser", otherLine: "Open Purser to see what.",
     closed: (y: string) => `Books closed for ${y}`, closedLine: (y: string, e: string, d: string) => `The year-end closing entry for ${y} is in the ledger (entry ${e}, ${d}).`,
     test: "Purser is connected here", testLine: "You will see here when a payment waits for you.", testFoot: "Nothing posted here can approve a payment. Only Face ID in Purser can.",
   },
@@ -70,6 +72,8 @@ const WORDS = {
     waits: "Er wacht een betaling op jou", open: "Open Purser", why: "Waarom", to: "aan", invoice: "Factuur", due: "te betalen uiterlijk",
     foot: "Dit bericht keurt niets goed. Dat kan alleen met Face ID in Purser.",
     paid: "Betaling gedaan", paidLine: (i: string, a: string, p: string | undefined) => `Factuur ${i} is betaald: ${a}${p ? ` (door de CFO goedgekeurd als ${p})` : ""}.`,
+    reopened: "Betaling heropend", reopenedLine: (i: string, a: string) => `Factuur ${i}, ${a}, telt niet meer als betaald. Volgens de bank is het geld teruggekomen, of een regel op het afschrift moet je even bekijken.`,
+    other: "Er is iets veranderd in Purser", otherLine: "Open Purser om te zien wat.",
     closed: (y: string) => `Boeken afgesloten voor ${y}`, closedLine: (y: string, e: string, d: string) => `De afsluitboeking van ${y} staat in het grootboek (boeking ${e}, ${d}).`,
     test: "Purser is hier verbonden", testLine: "Je ziet hier wanneer er een betaling op jou wacht.", testFoot: "Niets wat hier staat kan een betaling goedkeuren. Dat kan alleen met Face ID in Purser.",
   },
@@ -117,6 +121,12 @@ export function eventMessage(e: BusinessEvent, lang: Lang, origin: string, testM
     return { title: `${tag}${t.paid}`, lines: [t.paidLine(supplierWords(d.invoice_id ?? "", 64), money(d.currency ?? "", d.amount ?? ""), d.proposal_id ? supplierWords(d.proposal_id, 64) : undefined)],
       ...(own ? { button: { label: t.open, url: paymentPage(origin, d.invoice_id) } } : {}) };
   }
+  if (e.type === "payment.reopened") {
+    return { title: `${tag}${t.reopened}`, lines: [t.reopenedLine(supplierWords(d.invoice_id ?? "", 64), money(d.currency ?? "", d.amount ?? ""))],
+      ...(own ? { button: { label: t.open, url: paymentPage(origin, d.invoice_id) } } : {}) };
+  }
+  // A kind this file has no words for yet says only that something changed, never something that did not happen.
+  if (e.type !== "books.closed") return { title: t.other, lines: [t.otherLine], button: { label: t.open, url: `${origin}/` } };
   const year = supplierWords(d.year ?? "", 8);
   return { title: t.closed(year), lines: [t.closedLine(year, supplierWords(d.entry_id ?? "", 20), supplierWords(d.posting_date ?? "", 20))], ...(own ? { button: { label: t.open, url: own } } : {}) };
 }

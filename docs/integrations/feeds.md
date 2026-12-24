@@ -55,12 +55,13 @@ an apostrophe in front.
 | Making and stopping one | A signed-in owner with a fresh passkey check; never a key. Every owner is told, and it is in the security events. |
 | The link | 256 random bits, shown once. Purser keeps only its SHA-256, so nobody can look it up again: make a new one. |
 | How many | 3 live links of each kind per company. |
+| When its maker leaves | A link stops by itself, in the same step, when the owner who made it is deactivated, gets another role or is erased. The other owners are told, so one of them can make a new one. Links other owners made stay. |
 | A wrong, stopped or closed company's link | The same answer 404, always. |
 | Guessing | 20 wrong links a minute per address, then 429. One link is read at most 120 times an hour. |
 | Logs | Purser's logs show `{token}`, never the token. |
 | Storing on the way | `cache-control: private, no-store`, no referrer, not for search engines. |
 
-Whoever has a link can read its file: treat it as a password. Lost one, or somebody left? Stop it and make a new one.
+Whoever has a link can read its file: treat it as a password. Lost one, or somebody who had it left? Stop it and make a new one.
 
 Code: `cloud/src/feeds.ts`, `cloud/src/feedFiles.ts`, `cloud/src/automationRoutes.ts`.
 

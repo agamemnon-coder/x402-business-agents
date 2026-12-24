@@ -76,13 +76,25 @@ export const stopWaiting = (db: TenantDb): Stmt => db.update("webhook_outbox", {
 /**
  * The id of an event that says one thing happened once to one payment, approval or year: the same whoever offers it and
  * however often. Without a payment's or proposal's id the event's own data tells one from the next (an invoice that
- * waits again on another day is new). Null for every other kind: each of those is an event of its own.
+ * waits again on another day is new). A payment that was paid, reopened and paid again is heard each time: paid_count
+ * (./connections.ts) is one higher then, and the same in every replay. Null for every other kind: each of those is an
+ * event of its own.
  */
 export async function eventIdOf(tenantId: string, type: string, data: Record<string, string> | undefined): Promise<string | null> {
-  if (!data || !["payment.paid", "approval.needed", "books.closed"].includes(type)) return null;
-  const own = data.payment_id || data.proposal_id ? [data.invoice_id ?? "", data.proposal_id ?? "", data.payment_id ?? ""] : Object.entries(data).sort(([a], [b]) => (a < b ? -1 : 1));
+  if (!data || !["payment.paid", "payment.reopened", "approval.needed", "books.closed"].includes(type)) return null;
+  const own = data.invoice_id && data.paid_count ? [data.invoice_id, "paid", data.paid_count] : data.payment_id || data.proposal_id ? [data.invoice_id ?? "", data.proposal_id ?? "", data.payment_id ?? ""] : Object.entries(data).sort(([a], [b]) => (a < b ? -1 : 1));
   return `evt_${(await sha256Hex(JSON.stringify(["purser/webhook-event/v1", tenantId, type, own]))).slice(0, 32)}`;
 }
+
+/**
+ * An invoice that is paid no more: its payment.paid that still waits, or that was given up, is not sent any more (one a
+ * send is under way for may still arrive). Only that time it was paid and the ones before: a replay stops nothing newer.
+ */
+export const stopPaid = (db: TenantDb, data: Record<string, string>): Stmt => ({
+  sql: `UPDATE webhook_outbox SET status = 'stopped', next_at = NULL, body = '' WHERE tenant_id = ? AND type = 'payment.paid' AND status IN ('waiting', 'given_up')
+    AND CASE WHEN json_valid(body) THEN json_extract(body, '$.data.invoice_id') = ? AND CAST(COALESCE(json_extract(body, '$.data.paid_count'), '0') AS INTEGER) <= CAST(? AS INTEGER) ELSE 0 END`,
+  params: [db.tenantId, data.invoice_id ?? "", data.paid_count ?? "0"],
+});
 
 /** How an event with this id stands, or null when there is none. */
 export const eventStands = async (db: TenantDb, id: string): Promise<OutboxStatus | null> => (await db.one<OutboxRow>("webhook_outbox", { id }))?.status ?? null;

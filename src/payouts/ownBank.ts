@@ -35,7 +35,7 @@ import { bankFileDebtor, DEBTOR_KEYS, proposeBankFilePayment, type BankFileDocum
 import { outsideOf, ownBankRefusal } from "./outside.js";
 import { payoutBeneficiary } from "./plan.js";
 import { planRequestId } from "./requestId.js";
-import { asks, linesOf, openFlags, ownBankState, type OwnBankState } from "./ownBankState.js";
+import { asks, keepsClosed, linesOf, openFlags, ownBankState, type OwnBankState } from "./ownBankState.js";
 
 export { openFlags, ownBankState, reopens, type OwnBankState } from "./ownBankState.js";
 
@@ -215,7 +215,7 @@ export function fileReadRefusal(db: DB, proposalId: string, now = new Date()): s
   const lines = linesOf(db, proposalId);
   if (lines.some(asks)) return "your bank's statement shows something else than was signed: the file is not handed out until an owner has checked it";
   if (lines.some((l) => l.answer === "paid")) return "an owner recorded that your bank paid this: the file is not handed out again, so it is not paid twice";
-  return lines.some((l) => l.answer === null) ? "your bank's statement already shows this payment: the file is not handed out again, so it is not paid twice" : null;
+  return lines.some(keepsClosed) ? "your bank's statement already shows this payment: the file is not handed out again, so it is not paid twice" : null;
 }
 
 /** What a person reads before signing, in the company's language; accounts by their last four digits. */

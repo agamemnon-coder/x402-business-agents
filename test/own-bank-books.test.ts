@@ -12,6 +12,7 @@ import { insights } from "../src/ap/insights.js";
 import type { ApEntry, BookkeepingSink } from "../src/ap/books.js";
 import { syncPayments } from "../src/ap/pay.js";
 import { apInvoice } from "../src/ap/store.js";
+import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { ledgerRows, lockMonth, verifyLedger, type LedgerEntry } from "../src/ledger/core.js";
 import { syncLedger } from "../src/ledger/feed.js";
@@ -21,11 +22,12 @@ import { transactionRegister } from "../src/money/register.js";
 import { proposeBankFilePayment } from "../src/payouts/bankFile.js";
 import { clearOwnBankCheck, fileReadRefusal, ownBankState } from "../src/payouts/ownBank.js";
 import { importBankStatement } from "../src/payouts/statementRecon.js";
+import { unmatchedLines, unmatchedWarning } from "../src/payouts/unmatchedLines.js";
 import { ledgerOpening } from "../src/treasury/advisor.js";
 import { receiptData } from "../src/vault/data.js";
 import { receiptPdf } from "../src/vault/pdf.js";
-import { bankFileCompany, COMPANY_IBAN, fill, filedBankPayout, STRANGER_IBAN, type Fill } from "./support/bankFileLedger.js";
-import { FORMATS } from "./support/statementFiles.js";
+import { bankFileCompany, COMPANY_IBAN, fill, filedBankPayout, STRANGER_IBAN, SUPPLIER_IBAN, type Fill } from "./support/bankFileLedger.js";
+import { FORMATS, type Move } from "./support/statementFiles.js";
 
 const NOW = new Date("2026-12-02T10:00:00Z"), LATER = new Date("2026-12-10T07:00:00Z");
 const VENDOR = "Bergtex Textil GmbH", NO = "BTX-2026-12", AP = "AP-BTX-1", KEY = ledgerInvoiceNo(NO, VENDOR);
@@ -223,11 +225,124 @@ describe("the bank sent the money back", () => {
   });
 });
 
+describe("money back in a file that does not say so", () => {
+  const move = (f: Filed, over: Partial<Move> = {}): Move => ({ cents: -185_000, day: "2026-12-03", e2e: f.e2e, text: `PURSER ${f.hash}`, ...over });
+  const answer = (f: Filed, said: "paid" | "not_paid") => clearOwnBankCheck(f.db, { proposal_id: f.proposalId, flags: ownBankState(f.db, f.proposalId)!.lines!.map((l) => l.key), answer: said, reason: "asked the bank about it", by: "u-owner" }, LATER);
+
+  it.each(Object.keys(FORMATS))("%s: the bill stops being paid, the books take the entry back, and the file stays closed", async (name) => {
+    const { own, build } = FORMATS[name]!, f = await filed(own), before = payment(f.db);
+    read(f.db, build([move(f)])); await follow(f.db);
+    expect(bill(f).status).toBe("paid");
+    read(f.db, build([move(f, { cents: 185_000, day: "2026-12-05" })], 815_000));
+    expect(ownBankState(f.db, f.proposalId)).toMatchObject({ state: "check", flag: "credit_unmarked" });
+    await follow(f.db); await follow(f.db);
+    expect(bill(f)).toMatchObject({ status: "waiting_cfo", paid_at: null });
+    expect([balance(f.db, "1205"), balance(f.db, "2100"), entries(f.db).length]).toEqual([0, -185_000, 2]);
+    // It came back, says an owner: the bill stays open and no second payment can leave.
+    expect(answer(f, "not_paid")).toMatchObject({ ok: true, state: { state: "unpaid" } });
+    await follow(f.db);
+    expect(bill(f).status).toBe("waiting_cfo");
+    expect(fileReadRefusal(f.db, f.proposalId, LATER)).toMatch(/already shows this payment/);
+    expect(payment(f.db)).toBe(before);
+    sound(f.db);
+  });
+
+  it("ASN marks it: the bill is open for good, whatever is answered later", async () => {
+    const { own, build } = FORMATS["CSV (ASN)"]!, f = await filed(own);
+    read(f.db, build([move(f)])); await follow(f.db);
+    read(f.db, build([move(f, { cents: 185_000, day: "2026-12-05", rtrn: "RTI" })], 815_000)); await follow(f.db);
+    expect(ownBankState(f.db, f.proposalId)).toMatchObject({ state: "returned", on: "2026-12-05" });
+    expect([bill(f).status, balance(f.db, "1205")]).toEqual(["waiting_cfo", 0]);
+    sound(f.db);
+  });
+
+  it("it was for something else, says an owner: the payment is booked again; the bank's own marked return still counts after it", async () => {
+    const f = await filed();
+    debit(f); await follow(f.db);
+    read(f.db, FORMATS["TXT (ABN AMRO)"]!.build([move(f, { cents: 185_000, day: "2026-12-05" })]));
+    await follow(f.db);
+    expect(answer(f, "paid")).toMatchObject({ ok: true, state: { state: "booked" } });
+    await follow(f.db);
+    expect([bill(f).status, balance(f.db, "1205")]).toEqual(["paid", -185_000]);
+    expect(importBankStatement(f.db, fill(RETURN, { E2E: f.e2e, MSG_ID: "STMT-MSG-0002", REF: "BANKREF-IN-0002" }), { kind: "cli", id: null }, new Date("2026-12-11T07:00:00Z")).ok).toBe(true);
+    await follow(f.db);
+    expect(ownBankState(f.db, f.proposalId)!.state).toBe("returned");
+    expect([bill(f).status, balance(f.db, "1205")]).toEqual(["waiting_cfo", 0]);
+    sound(f.db);
+  });
+
+  it("a credit alone, before any booking, never opens the file again", async () => {
+    const f = await filed();
+    read(f.db, FORMATS["TXT (ABN AMRO)"]!.build([move(f, { cents: 185_000 })]));
+    expect(ownBankState(f.db, f.proposalId)!.reopens).toBeUndefined();
+    expect(answer(f, "not_paid")).toMatchObject({ ok: true, state: { state: "unpaid" } });
+    expect(fileReadRefusal(f.db, f.proposalId, LATER)).not.toBeNull();
+    await nothing(f);
+  });
+
+  it("without Purser's reference, from the supplier's account for exactly the amount: shown beside the bill, and nothing changes", async () => {
+    const f = await filed(), txt = FORMATS["TXT (ABN AMRO)"]!, o = { settled: true, filed: true, booked_on: "2026-12-03" };
+    const inv = { vendor: VENDOR, invoice_no: NO, currency: "EUR", total: "1850.00", issue_date: "2026-12-01", iban: SUPPLIER_IBAN };
+    debit(f); await follow(f.db);
+    // Before the payment, one cent off, and from someone else: not shown.
+    read(f.db, txt.build([move(f, { cents: 185_000, day: "2026-12-02", e2e: null, text: "x" }), move(f, { cents: 184_999, day: "2026-12-05", e2e: null, text: "x" }), move(f, { cents: 185_000, day: "2026-12-05", e2e: null, text: "x", iban: STRANGER_IBAN })]));
+    expect(unmatchedLines(f.db, inv, o)).toEqual([]);
+    read(f.db, txt.build([move(f, { cents: 185_000, day: "2026-12-06", e2e: null, text: "Credit" })]));
+    expect(unmatchedLines(f.db, inv, o)).toEqual([{ amount: "1850.00", currency: "EUR", on: "2026-12-06", back: true }]);
+    // A bill that is not booked from its file shows no money in, and never as a payment of it.
+    expect(unmatchedLines(f.db, inv, { settled: false, filed: true })).toEqual([]);
+    expect(unmatchedLines(f.db, inv, { settled: false })).toEqual([]);
+    for (const lang of ["en", "nl"] as const) expect(unmatchedWarning(unmatchedLines(f.db, inv, o)[0]!, lang)).toMatch(/2026-12-06.*(may have come back|kan teruggekomen zijn)/);
+    await follow(f.db);
+    expect([bill(f).status, balance(f.db, "1205"), ownBankState(f.db, f.proposalId)!.state]).toEqual(["paid", -185_000, "booked"]);
+  });
+});
+
+describe("outside books are given back what they took, on the account it was booked on", () => {
+  /** A sink that is down until `up`, and a bill it holds as paid through Airwallex (P-AWX) that came back since. */
+  const held = async () => {
+    const f = await filed(), took: ApEntry[][] = [], sink: BookkeepingSink = { name: "test-books", push: (e) => { took.push(e); } }, early = "2026-12-01T09:00:00.000Z";
+    f.db.pragma("foreign_keys = OFF");
+    const copy = (t: string, where: string, over: Record<string, unknown>) => {
+      const row = { ...(f.db.prepare(`SELECT * FROM ${t} WHERE ${where}`).get() as Record<string, unknown>), ...over }, k = Object.keys(row);
+      f.db.prepare(`INSERT INTO ${t} (${k.join(", ")}) VALUES (${k.map(() => "?").join(", ")})`).run(...Object.values(row));
+    };
+    copy("proposals", `proposal_id = '${f.proposalId}'`, { proposal_id: "P-AWX", terms_sha256: "a".repeat(64), kind: "supplier_payment", terms_json: JSON.stringify({ transfer_request_id: "req-awx" }) });
+    copy("transfers", `request_id = '${f.requestId}'`, { request_id: "req-awx", transfer_id: "tr-awx", status: "FAILED", method: "LOCAL", invoice_no: "BTX-OLD" });
+    f.db.pragma("foreign_keys = ON");
+    audit(f.db, "awx-executor", "ap.status", AP, { from: "waiting_cfo", to: "paid", reason: "paid under P-AWX", proposal_id: "P-AWX" }, new Date(early));
+    f.db.prepare("INSERT INTO ap_sink_events (invoice_id, event, sink, pushed_at) VALUES (?, 'payment', 'test-books', ?)").run(AP, early);
+    return { f, took, sink };
+  };
+  const cameBack = (db: DB) => audit(db, "awx-executor", "transfer.returned_after_paid", "tr-awx", {}, new Date("2026-12-01T12:00:00Z"));
+  const banks = (took: ApEntry[][]) => took.flat().filter((l) => /^12/.test(l.account)).map((l) => [l.event, l.account]);
+
+  it("a payment through Airwallex that came back is taken back on 1200, never on the own bank's 1205", async () => {
+    const { f, took, sink } = await held();
+    // The ledger does not say yet that it came back: nothing is reversed on a guess.
+    await follow(f.db, NOW, sink);
+    expect(banks(took)).toEqual([]);
+    cameBack(f.db);
+    await follow(f.db, NOW, sink); await follow(f.db, NOW, sink);
+    expect(banks(took)).toEqual([["return", "1200"]]);
+  });
+
+  it("booked by the own bank before the outside books took that return: the return first, then the payment on 1205", async () => {
+    const { f, took, sink } = await held();
+    cameBack(f.db); debit(f);
+    await follow(f.db, LATER, sink); await follow(f.db, new Date("2026-12-11T07:00:00Z"), sink);
+    expect(banks(took)).toEqual([["return", "1200"], ["payment", "1205"]]);
+    back(f); await follow(f.db, new Date("2026-12-12T07:00:00Z"), sink);
+    expect(banks(took).slice(2)).toEqual([["return", "1205"]]);
+  });
+});
+
 describe("anything less than the exact line books nothing", () => {
   it.each<[string, Partial<Fill>, string]>([
     ["one cent more", { AMOUNT: "1850.01" }, "amount_mismatch"], ["one cent less", { AMOUNT: "1849.99" }, "amount_mismatch"],
     ["another currency", { CCY: "USD" }, "currency_mismatch"], ["another account", { CREDITOR_IBAN: STRANGER_IBAN }, "iban_mismatch"],
     ["not booked yet", { STATUS: "PDNG" }, "pending"], ["dated before the file was made", { DAY: "2026-11-20" }, "booked_before_file"],
+    ["dated after today", { DAY: "2026-12-20" }, "dated_ahead"],
   ])("%s", async (_n, over, outcome) => {
     const f = await filed();
     expect(debit(f, over).lines[0]!.outcome).toBe(outcome);

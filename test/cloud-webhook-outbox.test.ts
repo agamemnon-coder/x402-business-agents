@@ -158,6 +158,50 @@ describe("a business event offered twice", () => {
   });
 });
 
+describe("a payment that is reopened", () => {
+  const of = (n: string, more: Record<string, string> = {}) => ({ invoice_id: "AP-1", proposal_id: "P-7", amount: "12.50", currency: "EUR", paid_count: n, ...more });
+  const offer = (type: string, d: Record<string, string>, who = t) => notify(c.env.sql, who.id, type, d, clock(), out, 0);
+  const sent = () => calls.map((x) => { const e = JSON.parse(x.body) as { type: string; data: Record<string, string> }; return `${e.type} ${e.data.invoice_id} ${e.data.paid_count}`; });
+
+  it("its payment.paid that waits or was given up is not sent any more; another invoice's and another company's are", async () => {
+    await setHook(); await setHook(other, "https://other.example/purser");
+    answer = () => 500;
+    await offer("payment.paid", of("1")); await offer("payment.paid", of("1", { invoice_id: "AP-2", proposal_id: "P-8" })); await offer("payment.paid", of("1"), other);
+    const first = (await rows()).find((r) => r.body.includes('"AP-1"'))!;
+    calls.length = 0; answer = () => 200;
+    expect(await offer("payment.reopened", of("1"))).toBe(true);
+    pass(RETRY_AFTER_MS[0]); await run();
+    expect(sent().sort()).toEqual(["payment.paid AP-1 1", "payment.paid AP-2 1", "payment.reopened AP-1 1"]);
+    expect(calls.find((x) => x.body.includes('"payment.paid"') && x.body.includes('"AP-1"'))!.url).toBe("https://other.example/purser");
+    expect((await rows()).find((r) => r.id === first.id)).toMatchObject({ status: "stopped", body: "" });
+    // Given up is the same: an owner cannot send it once more.
+    await offer("payment.paid", of("2"));
+    await c.env.sql.run("UPDATE webhook_outbox SET status = 'given_up', body = ? WHERE tenant_id = ? AND type = 'payment.paid' AND status = 'delivered' AND id <> ''", [JSON.stringify({ data: of("2") }), t.id]);
+    await offer("payment.reopened", of("2"));
+    expect((await rows()).filter((r) => r.status === "given_up")).toEqual([]);
+  });
+
+  it("each time is heard, a replay of any of them is silent, and a payment.paid told after its own reopening is not sent", async () => {
+    await setHook();
+    const story: [string, string][] = [["payment.paid", "1"], ["payment.reopened", "1"], ["payment.paid", "2"], ["payment.reopened", "2"], ["payment.paid", "3"]];
+    for (const [type, n] of story) expect(await offer(type, of(n))).toBe(true);
+    for (const [type, n] of story) await offer(type, of(n, { paid_at: "2026-12-01T00:00:00Z" }));
+    expect(sent()).toEqual(story.map(([type, n]) => `${type} AP-1 ${n}`));
+    await offer("payment.reopened", of("1", { invoice_id: "AP-9" }));
+    expect(await offer("payment.paid", of("1", { invoice_id: "AP-9" }))).toBe(false);
+    expect(sent()).toHaveLength(story.length + 1);
+  });
+
+  it("a replayed reopening does not stop the payment.paid of the time after it", async () => {
+    await setHook();
+    await offer("payment.paid", of("1")); await offer("payment.reopened", of("1"));
+    answer = () => 500; await offer("payment.paid", of("2")); answer = () => 200;
+    await offer("payment.reopened", of("1"));
+    calls.length = 0; pass(RETRY_AFTER_MS[0]); await run();
+    expect(sent()).toEqual(["payment.paid AP-1 2"]);
+  });
+});
+
 describe("two runs at once", () => {
   it("send one event once", async () => {
     await setHook();
