@@ -25,6 +25,7 @@ const NEXT = "If you did not expect it, sign in to Purser Cloud and look at Sett
 const NOTICE_NEXT: Record<string, string> = {
   "incident.opened": "Sign in to Purser Cloud, open Records, Incidents, and read it there: the hours to tell the authority are counted there.",
   "incident.decided": "Sign in to Purser Cloud, open Records, Incidents, and read it there.",
+  "incident.clock_moved": "Someone wrote down another time at which your company knew of it, so the hours to tell the authority end at another time. Sign in to Purser Cloud, open Records, Incidents, and read it there.",
   "payments.stopped": "Was this not you? Sign in to Purser Cloud, open Settings, Your sessions, and sign out every other session. Whoever stopped them can only stop payments: starting again needs an approval passkey.",
 };
 
@@ -33,6 +34,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "incident.opened": "A data breach was written down in your company's record",
   "incident.decided": "A data breach in your company's record was decided on",
   "incident.breach_notice": "A data breach at Purser touches your company's data",
+  "incident.breach_more": "There is more about the data breach at Purser that touches your company's data",
+  "incident.clock_moved": "The hours to report a data breach in your company's record end at another time now",
   "agent.model_changed": "An agent now runs another model",
   "access_review.due": "The access review is due",
   "digest.monthly": "Your monthly report",

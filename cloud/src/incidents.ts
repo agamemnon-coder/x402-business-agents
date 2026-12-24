@@ -49,6 +49,7 @@ interface Row { id: string; incident_id: string; seq: number; at: string; by_use
 export interface IncidentLine extends Words { id: string; at: string; by: string; kind: LineKind; aware_at: string | null; people_about: number | null; records_about: number | null; data: string[]; people: string[]; reported_at: string | null; /** Its words do not open here (the key is away): said, never shown empty. */ unreadable?: true }
 export interface Incident {
   id: string; source: "company" | "purser"; purser_ref: string | null; status: "running" | "reported" | "not_reported";
+  /** Purser sent more after the company wrote "not reported": that choice is open again. */ again?: true;
   aware_at: string; due_at: string; /** Past the 72 hours without a decision, or reported after them. */ late: boolean;
   lines: IncidentLine[]; notice_text: { en: string; nl: string };
 }
@@ -63,7 +64,7 @@ const Kinds = { data: z.array(z.enum(DATA_KINDS)).max(DATA_KINDS.length).optiona
 const when = z.string().datetime({ offset: true });
 export const OpenBody = z.object({ aware_at: when, what: text(), effects: text().optional(), done: text().optional(), ...Kinds }).strict();
 export const LineBody = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("added"), what: text(), aware_at: when.optional(), effects: text().optional(), done: text().optional(), ...Kinds }).strict(),
+  z.object({ kind: z.literal("added"), what: text(), aware_at: when.optional(), late_reason: text(2000).optional(), effects: text().optional(), done: text().optional(), ...Kinds }).strict(),
   z.object({ kind: z.literal("reported"), reported_at: when, reference: z.string().trim().min(2).max(200), late_reason: text(2000).optional() }).strict(),
   z.object({ kind: z.literal("not_reported"), reason: text(2000) }).strict(),
 ]);
@@ -87,14 +88,21 @@ async function rowsOf(sql: Sql, tenantId: string, incident?: string): Promise<Ro
   return sql.all<Row>(`SELECT id, incident_id, seq, at, by_user, kind, source, aware_at, people_about, records_about, data_kinds, people_kinds, reported_at, purser_ref, words FROM incident_entries WHERE tenant_id = ?${incident ? " AND incident_id = ?" : ""} ORDER BY at DESC, seq DESC LIMIT ?`, [tenantId, ...(incident ? [incident] : []), MAX_LINES]);
 }
 
-/** Where an incident stands by its lines: the last aware time any line gave, and the last decision. */
-function standing(rows: Row[], now: Date): { status: Incident["status"]; aware_at: string; due_at: string; late: boolean; decided?: Row } {
+/** A line Purser's platform wrote in a company's record (Art. 33(2)); a person's id never looks like this. */
+const fromPurser = (r: Row) => r.by_user.startsWith("platform:");
+
+/**
+ * Where an incident stands by its lines: the last aware time any line gave, and the last decision. When Purser sends more
+ * after the company wrote "not reported", that choice was made without it: the clock shows again until a person decides.
+ */
+function standing(rows: Row[], now: Date): { status: Incident["status"]; aware_at: string; due_at: string; late: boolean; decided?: Row; again?: true } {
   const lines = [...rows].sort((a, b) => a.seq - b.seq);
   const aware_at = lines.filter((r) => r.aware_at).at(-1)!.aware_at!;
   const due = Date.parse(aware_at) + NOTIFY_HOURS * HOUR;
   const decided = lines.filter((r) => r.kind === "reported" || r.kind === "not_reported").at(-1);
-  const status = decided ? (decided.kind as "reported" | "not_reported") : "running";
-  return { status, aware_at, due_at: new Date(due).toISOString(), late: status === "running" ? now.getTime() > due : status === "reported" && Date.parse(decided!.reported_at!) > due, ...(decided ? { decided } : {}) };
+  const again = decided?.kind === "not_reported" && lines.some((r) => r.seq > decided.seq && fromPurser(r));
+  const status = decided && !again ? (decided.kind as "reported" | "not_reported") : "running";
+  return { status, aware_at, due_at: new Date(due).toISOString(), late: status === "running" ? now.getTime() > due : status === "reported" && Date.parse(decided!.reported_at!) > due, ...(decided ? { decided } : {}), ...(again ? { again: true as const } : {}) };
 }
 
 const grouped = (rows: Row[]) => { const m = new Map<string, Row[]>(); for (const r of rows) m.set(r.incident_id, [...(m.get(r.incident_id) ?? []), r]); return m; };
@@ -115,14 +123,14 @@ export async function incidentsOf(sql: Sql, tenantId: string, now: Date): Promis
       lines.push({ id: r.id, at: r.at, by: r.by_user, kind: r.kind, aware_at: r.aware_at, people_about: r.people_about, records_about: r.records_about, data: r.data_kinds ? r.data_kinds.split(" ") : [], people: r.people_kinds ? r.people_kinds.split(" ") : [], reported_at: r.reported_at, ...(w ?? { unreadable: true as const }) });
     }
     const s = standing(rows, now);
-    out.push({ id, source: rows[0]!.source, purser_ref: rows.find((r) => r.purser_ref)?.purser_ref ?? null, status: s.status, aware_at: s.aware_at, due_at: s.due_at, late: s.late, lines, notice_text: { en: authorityText(lines, s.aware_at, "en"), nl: authorityText(lines, s.aware_at, "nl") } });
+    out.push({ id, source: rows[0]!.source, purser_ref: rows.find((r) => r.purser_ref)?.purser_ref ?? null, status: s.status, ...(s.again ? { again: true as const } : {}), aware_at: s.aware_at, due_at: s.due_at, late: s.late, lines, notice_text: { en: authorityText(lines, s.aware_at, "en"), nl: authorityText(lines, s.aware_at, "nl") } });
   }
   return out;
 }
 
 /** The incidents whose clock still runs, without a word of what happened: what Home asks. */
-export async function runningClocks(sql: Sql, tenantId: string, now: Date): Promise<{ id: string; due_at: string; source: string }[]> {
-  return [...grouped(await rowsOf(sql, tenantId))].map(([id, rows]) => ({ id, source: rows[0]!.source, ...standing(rows, now) })).filter((x) => x.status === "running").map((x) => ({ id: x.id, due_at: x.due_at, source: x.source })).sort((a, b) => a.due_at.localeCompare(b.due_at));
+export async function runningClocks(sql: Sql, tenantId: string, now: Date): Promise<{ id: string; due_at: string; source: string; again?: true }[]> {
+  return [...grouped(await rowsOf(sql, tenantId))].map(([id, rows]) => ({ id, source: rows[0]!.source, ...standing(rows, now) })).filter((x) => x.status === "running").map((x) => ({ id: x.id, due_at: x.due_at, source: x.source, ...(x.again ? { again: true as const } : {}) })).sort((a, b) => a.due_at.localeCompare(b.due_at));
 }
 
 /** The company's lines with their words open, for its own export (./privacy.ts exportExtraRows). */
@@ -160,15 +168,21 @@ export async function openIncident(sql: Sql, caller: Caller, b: z.infer<typeof O
 }
 
 /** One more line in an incident of this company: more is known, or the decision. Never a change of a line before it. */
-export async function addLine(sql: Sql, caller: Caller, incident: string, b: z.infer<typeof LineBody>, now: Date): Promise<{ id: string; status: Incident["status"] }> {
+export async function addLine(sql: Sql, caller: Caller, incident: string, b: z.infer<typeof LineBody>, now: Date): Promise<{ id: string; status: Incident["status"]; /** The clock moved: what it was and what it is. */ moved?: { was: string; now: string } }> {
   const rows = await rowsOf(sql, caller.tenantId, incident);
   if (!rows.length) throw new IncidentRefused(404, "not_found", "no such incident");
   const s = standing(rows, now);
   const base = { tenantId: caller.tenantId, incident, seq: Math.max(...rows.map((r) => r.seq)) + 1, by: caller.principal, source: rows[0]!.source, now };
   if (b.kind === "added") {
     if (b.aware_at) notFuture(b.aware_at, now, "when you knew");
-    await write(sql, { ...base, kind: "added", aware_at: b.aware_at ? iso(b.aware_at) : null, people_about: b.people_about, records_about: b.records_about, data: b.data, people: b.people, words: { what: b.what, ...(b.effects ? { effects: b.effects } : {}), ...(b.done ? { done: b.done } : {}) } });
-    return { id: incident, status: s.status };
+    const due = b.aware_at ? new Date(Date.parse(b.aware_at) + NOTIFY_HOURS * HOUR).toISOString() : s.due_at;
+    const reported = s.status === "reported" ? Date.parse(s.decided!.reported_at!) : null;
+    if (b.aware_at && reported !== null && Date.parse(b.aware_at) > reported) throw new IncidentRefused(400, "before_aware", "it was reported before that time: you knew of it by then");
+    const late = reported !== null && reported > Date.parse(due);
+    if (late && !s.late && !b.late_reason) throw new IncidentRefused(400, "late_reason", `with this time it was reported after the ${NOTIFY_HOURS} hours: say why it was late (Art. 33(1) GDPR asks for it)`);
+    if (b.late_reason && !late) throw new IncidentRefused(400, "not_late", "a reason for being late goes with a report that came after the hours");
+    await write(sql, { ...base, kind: "added", aware_at: b.aware_at ? iso(b.aware_at) : null, people_about: b.people_about, records_about: b.records_about, data: b.data, people: b.people, words: { what: b.what, ...(b.effects ? { effects: b.effects } : {}), ...(b.done ? { done: b.done } : {}), ...(b.late_reason ? { late_reason: b.late_reason } : {}) } });
+    return { id: incident, status: s.status, ...(due !== s.due_at ? { moved: { was: s.due_at, now: due } } : {}) };
   }
   if (s.status === "reported") throw new IncidentRefused(409, "already_reported", "this one is reported already: what was sent stays sent. Add a line if there is more to say");
   if (b.kind === "not_reported") {
@@ -228,18 +242,30 @@ export function authorityText(lines: IncidentLine[], awareAt: string, lang: "en"
 
 // ---- Purser tells an affected company (Art. 33(2)) ----------------------------------------------------------------------
 
-/** docs/compliance/incident-response.md, "Template: telling an affected company", filled in. */
-export function noticeToCompany(name: string, b: z.infer<typeof BreachBody>): string {
+/** What a further notice says of the clock: it runs, or ran, from the first one, and what the company already decided. */
+function clockWords(f: { first: string; due_at: string; status: Incident["status"] }, now: Date): string {
+  const over = Date.parse(f.due_at) < now.getTime();
+  return [
+    `The ${NOTIFY_HOURS} hours of Art. 33 in your record ${over ? "ended" : "end"} on ${stamp(f.due_at)}. They were counted from our first notice or the time you wrote down since; this e-mail does not start them again.`,
+    f.status === "reported" ? "You already reported it: tell the authority what is new, if it changes your report (Art. 33(4))."
+      : f.status === "not_reported" ? "You wrote down that you would not report it. That was before this news, so we opened that choice again: please look at it and decide again."
+      : over ? "If you have not told the authority yet, do it now and say why it is late (Art. 33(1))." : "If you tell the authority, do it before that time.",
+  ].join(" ");
+}
+
+/** docs/compliance/incident-response.md, "Template: telling an affected company", filled in; `more`: a further notice. */
+export function noticeToCompany(name: string, b: z.infer<typeof BreachBody>, now: Date, more?: { first: string; due_at: string; status: Incident["status"] }): string {
   const w = KIND_WORDS.en, none = "not known yet";
   const data = (b.data ?? []).map((x) => w.data[x]).join(", "), people = (b.people ?? []).map((x) => w.people[x]).join(", ");
   return [
-    `Personal data breach in Purser Cloud affecting ${name} (${b.reference})`, "",
+    `${more ? "More about the personal data breach" : "Personal data breach"} in Purser Cloud affecting ${name} (${b.reference})`, "",
+    ...(more ? [`We first told you of it on ${stamp(more.first)}. This is what we know now.`, ""] : []),
     "We are writing under clause 8 of our data processing agreement to tell you of a personal data breach that affects your data in Purser Cloud. You are the controller: whether to notify the Autoriteit Persoonsgegevens (Art. 33) and the people concerned (Art. 34) is your decision; we will give you what you need for it.", "",
     `When we became aware: ${stamp(iso(b.aware_at))}`, `What happened: ${b.what}`,
     `Your data affected: ${data || none}; about ${b.records_about ?? "(not known yet)"} records`, `People affected: ${people || none}; about ${b.people_about ?? "(not known yet)"} people`,
     `Likely consequences: ${b.effects ?? none}`, `What we have done: ${b.done ?? none}`, `What we propose: ${b.propose ?? none}`, `Not known yet: ${b.unknown ?? "nothing more to look into"}`,
     `Our contact: ${b.contact ?? "answer this e-mail"}`, "",
-    `It stands in your own record too: sign in to Purser Cloud, Records, Incidents. The ${NOTIFY_HOURS} hours of Art. 33 are counted there from this notice.`, "", "Purser",
+    `It stands in your own record too: sign in to Purser Cloud, Records, Incidents. ${more ? clockWords(more, now) : `The ${NOTIFY_HOURS} hours of Art. 33 are counted there from this notice.`}`, "", "Purser",
   ].join("\n");
 }
 
@@ -249,11 +275,13 @@ export async function breachNotice(env: OwnerNoticeEnv, tenant: { id: string; na
   await incidentTable(env.sql);
   const words: Words = { what: b.what, ...(b.effects ? { effects: b.effects } : {}), ...(b.done ? { done: b.done } : {}), ...(b.propose ? { propose: b.propose } : {}), ...(b.unknown ? { unknown: b.unknown } : {}), purser_aware_at: iso(b.aware_at) };
   const line = { tenantId: tenant.id, by, source: "purser" as const, now, purser_ref: b.reference, people_about: b.people_about, records_about: b.records_about, data: b.data, people: b.people, words };
-  let incident = b.incident, aware = now.toISOString();
+  let incident = b.incident, aware = now.toISOString(), more: Parameters<typeof noticeToCompany>[3];
   if (incident) {
     const rows = (await rowsOf(env.sql, tenant.id, incident)).filter((r) => r.source === "purser");
     if (!rows.length) throw new IncidentRefused(404, "not_found", "no such incident from Purser at this company");
-    aware = standing(rows, now).aware_at;
+    const s = standing(rows, now);
+    aware = s.aware_at;
+    more = { first: rows.reduce((a, x) => (x.at < a ? x.at : a), rows[0]!.at), due_at: s.due_at, status: s.again ? "not_reported" : s.status };
     await write(env.sql, { ...line, incident, seq: Math.max(...rows.map((r) => r.seq)) + 1, kind: "added" });
   } else {
     const had = await env.sql.first<{ incident_id: string }>("SELECT incident_id FROM incident_entries WHERE tenant_id = ? AND purser_ref = ? LIMIT 1", [tenant.id, b.reference]);
@@ -261,7 +289,7 @@ export async function breachNotice(env: OwnerNoticeEnv, tenant: { id: string; na
     incident = newId("inc");
     await write(env.sql, { ...line, incident, seq: 1, kind: "opened", aware_at: aware });
   }
-  const told = await tellEveryOwner(env, tenant.id, { kind: "incident.breach_notice", actor: by, hook: "incident.breach_notice", detail: { incident, reference: b.reference }, say: noticeToCompany(tenant.name, b) }, now);
+  const told = await tellEveryOwner(env, tenant.id, { kind: more ? "incident.breach_more" : "incident.breach_notice", actor: by, hook: more ? "incident.breach_more" : "incident.breach_notice", detail: { incident, reference: b.reference }, say: noticeToCompany(tenant.name, b, now, more) }, now);
   logEvent("warn", "breach_notice_sent", { tenant: tenant.id, reference: b.reference, by, mailed: told.emails.filter((e) => e.status === "sent").length }, now);
   return { incident, due_at: new Date(Date.parse(aware) + NOTIFY_HOURS * HOUR).toISOString(), told };
 }
@@ -279,7 +307,7 @@ export function incidentRoutes<C extends Ctx>(kit: Kit<C>): Route<C>[] {
       throw e;
     }
   };
-  const tell = (c: C, kind: string, incident: string) => tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, hook: kind, detail: { incident } }, c.now);
+  const tell = (c: C, kind: string, incident: string, more: Record<string, string> = {}) => tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, hook: kind, detail: { incident, ...more } }, c.now);
   return [
     { method: "GET", path: "/v1/incidents", summary: `The company's own record of data breaches, newest first (a signed-in owner or CFO only; a key is refused): each with its lines, whether the ${NOTIFY_HOURS} hours to tell the authority still run, and the text for the authority ready to copy, in English and Dutch. ?running=1: only the clocks that run, without a word of what happened. Purser sends nothing to the authority.`, need: "read", run: guard(async (c) => {
       mayRecord(c.caller!);
@@ -293,12 +321,14 @@ export function incidentRoutes<C extends Ctx>(kit: Kit<C>): Route<C>[] {
       await tell(c, "incident.opened", r.id);
       return kit.json(201, r);
     }) },
-    { method: "POST", path: "/v1/incidents/{id}/lines", summary: `Add a line to an incident (a signed-in owner or CFO; a key is refused): { kind: added, what, … } when more is known or something was wrong; { kind: reported, reported_at, reference, late_reason? } when the authority was told (after ${NOTIFY_HOURS} hours the reason is asked); { kind: not_reported, reason }. A line is never changed or removed. 404 for another company's.`, need: "read", run: guard(async (c) => {
+    { method: "POST", path: "/v1/incidents/{id}/lines", summary: `Add a line to an incident (a signed-in owner or CFO; a key is refused): { kind: added, what, aware_at?, … } when more is known or something was wrong (another aware_at moves the hours, and every owner is told the old and the new end; when that makes a report late, late_reason is asked); { kind: reported, reported_at, reference, late_reason? } when the authority was told (after ${NOTIFY_HOURS} hours the reason is asked); { kind: not_reported, reason }. A line is never changed or removed. 404 for another company's.`, need: "read", run: guard(async (c) => {
       mayRecord(c.caller!);
       const b = await kit.body(c, LineBody, 20_000);
-      const r = await addLine(c.env.sql, c.caller!, c.params[0]!, b, c.now);
+      const { moved, ...r } = await addLine(c.env.sql, c.caller!, c.params[0]!, b, c.now);
       c.audit.detail = { ...(c.audit.detail ?? {}), incident: r.id, line: b.kind };
       if (b.kind !== "added") await tell(c, "incident.decided", r.id);
+      // Another time of knowing moves the hours to tell the authority: no one does that unseen by the owners.
+      else if (moved) await tell(c, "incident.clock_moved", r.id, { due_was: moved.was, due_now: moved.now });
       return kit.json(201, r);
     }) },
     { method: "POST", path: "/v1/admin/tenants/{id}/breach-notice", summary: "For the platform operator: tell a company of a data breach at Purser that touches its data (Art. 33(2) GDPR): { confirm_name (its name, typed), reference (INC-2026-001), aware_at, what, effects?, done?, propose?, unknown?, contact?, data?, people?, people_about?, records_about?, incident? (a further notice on the same one) }. Opens an entry in the company's own record and tells every owner in the words of the incident plan; the answer says who got the e-mail.", need: "platform", run: guard(async (c) => {

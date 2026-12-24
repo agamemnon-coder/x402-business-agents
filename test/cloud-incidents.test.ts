@@ -6,7 +6,7 @@ import { ROUTES } from "../cloud/src/app.js";
 import { INCIDENT_SCHEMA, NOTIFY_HOURS } from "../cloud/src/incidents.js";
 import { resealAll } from "../cloud/src/sealedFields.js";
 import { exportTenant, purgeExpired } from "../cloud/src/privacy.js";
-import { ADMIN_TOKEN, addPerson, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { ADMIN_TOKEN, addPerson, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant;
 beforeEach(async () => { c = testCloud(); A = await c.tenant("alpha"); B = await c.tenant("bravo"); });
@@ -14,7 +14,7 @@ afterEach(() => c.close());
 
 const at = (hours: number) => new Date(c.clock.now.getTime() + hours * 3_600_000).toISOString();
 const OPEN = () => ({ aware_at: at(-2), what: "A laptop with the payroll export was lost on a train.", data: ["contact", "bank"], people_about: 12, records_about: 12, effects: "Someone could try to misuse a bank account number.", done: "The laptop was wiped from a distance." });
-type Item = { id: string; status: string; source: string; aware_at: string; due_at: string; late: boolean; lines: { kind: string; by: string; what?: string; reason?: string; reference?: string }[]; notice_text: { en: string; nl: string } };
+type Item = { id: string; status: string; source: string; aware_at: string; due_at: string; late: boolean; again?: true; lines: { kind: string; by: string; what?: string; reason?: string; reference?: string }[]; notice_text: { en: string; nl: string } };
 const list = async (key = A.session) => (await c.req("GET", "/v1/incidents", { key })).json as unknown as { hours: number; items: Item[] };
 const open = async (body: Record<string, unknown> = OPEN(), key = A.session) => c.req("POST", "/v1/incidents", { key, body });
 const line = (id: string, body: Record<string, unknown>, key = A.session) => c.req("POST", `/v1/incidents/${id}/lines`, { key, body });
@@ -102,6 +102,37 @@ describe("the refusals", () => {
     expect((await line(id, { kind: "reported", reported_at: at(0), reference: "AP-1", late_reason: "The person was on leave." })).status).toBe(201);
   });
 
+  it("a line that moves the clock is told to every owner, with the old and the new time and not a word of what happened", async () => {
+    const id = (await open()).json.id as string, was = (await list()).items[0]!.due_at;
+    const cfo = await addPerson(c, "alpha", A.session, "cfo", "Carla");
+    const moved = () => c.env.sql.all<{ actor: string; detail_json: string }>("SELECT actor, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'incident.clock_moved'", [A.id]);
+    expect((await line(id, { kind: "added", what: "A plain extra line." }, cfo.session)).status).toBe(201);
+    expect((await line(id, { kind: "added", what: "The same time again.", aware_at: at(-2) }, cfo.session)).status).toBe(201);
+    expect(await moved()).toEqual([]);
+    expect((await line(id, { kind: "added", what: "We only knew it later.", aware_at: at(0) }, cfo.session)).status).toBe(201);
+    const now = (await list()).items[0]!.due_at, ev = await moved();
+    expect(Date.parse(now) - Date.parse(was)).toBe(2 * 3_600_000);
+    expect(ev).toHaveLength(1);
+    expect(ev[0]!.actor).toBe(cfo.id);
+    expect(JSON.parse(ev[0]!.detail_json)).toMatchObject({ incident: id, due_was: was, due_now: now, owners_told: A.owner });
+    expect(ev[0]!.detail_json).not.toMatch(/only knew|laptop/);
+  });
+
+  it("an earlier time after the report makes it late: the line then takes the reason why, asks for it, and refuses one that is not needed", async () => {
+    const id = (await open()).json.id as string;
+    expect((await line(id, { kind: "reported", reported_at: at(-1), reference: "AP-1" })).status).toBe(201);
+    expect((await line(id, { kind: "added", what: "Nothing late here.", late_reason: "No reason at all." })).status).toBe(400);
+    const bare = await line(id, { kind: "added", what: "We knew days earlier.", aware_at: at(-100) });
+    expect(bare.status).toBe(400);
+    expect(bare.json.code).toBe("late_reason");
+    expect((await line(id, { kind: "added", what: "We knew days earlier.", aware_at: at(-100), late_reason: "The first mail was not read." })).status).toBe(201);
+    const i = (await list()).items[0]!;
+    expect(i).toMatchObject({ status: "reported", late: true });
+    expect(i.notice_text.en).toContain("The first mail was not read.");
+    // Nobody knew it only after the report.
+    expect((await line(id, { kind: "added", what: "Later than the report?", aware_at: at(0) })).json.code).toBe("before_aware");
+  });
+
   it("no route changes or deletes an entry, and the database refuses it too", async () => {
     expect(ROUTES.filter((r) => /\/incidents/.test(r.path)).map((r) => `${r.method} ${r.path}`).sort()).toEqual(["GET /v1/incidents", "POST /v1/incidents", "POST /v1/incidents/{id}/lines"]);
     await open();
@@ -131,6 +162,60 @@ describe("Purser tells a company whose data a breach at Purser touched", () => {
     const more = await send(A.id, { ...notice({ what: "It was open for two days." }), incident: r.json.incident as string });
     expect(more.status).toBe(201);
     expect((await list()).items[0]!.lines.map((l) => l.kind)).toEqual(["opened", "added"]);
+  });
+
+  /** The e-mails of the company's owner, and the clock moved on. */
+  const outbox = async () => {
+    const mails: { to: string; subject: string; text: string }[] = [];
+    c.env.alerts = { email: { send: async (m: { to: string; subject: string; text: string }) => { mails.push(m); return { ok: true }; } } } as unknown as NonNullable<TestCloud["env"]["alerts"]>;
+    await c.env.sql.run("UPDATE users SET email = 'owner@alpha.example' WHERE id = ?", [A.owner]);
+    return mails;
+  };
+  /** Hours later; the owner signs in again (a session lasts 15 minutes). */
+  const later = async (hours: number) => { c.clock.now = new Date(c.clock.now.getTime() + hours * 3_600_000); return signIn(c, "alpha", A.ownerPasskey); };
+  const running = async (key: string) => (await c.req("GET", "/v1/incidents?running=1", { key })).json.running as { id: string; due_at: string; again?: true }[];
+
+  it("a further notice names the first due time, never that its own hours start now", async () => {
+    const mails = await outbox();
+    const first = await send(A.id), due = first.json.due_at as string;
+    const key = await later(48);
+    const more = await send(A.id, { ...notice({ what: "Bank numbers were taken after all." }), incident: first.json.incident as string });
+    expect(more.json.due_at).toBe(due);
+    expect(mails).toHaveLength(2);
+    expect(mails[0]!.text).toContain("are counted there from this notice");
+    const t = mails[1]!.text;
+    expect(t).not.toMatch(/from this notice/);
+    expect(t).toContain(`${due.slice(0, 16).replace("T", " ")} UTC`);
+    expect(t).toMatch(/does not start them again/);
+    expect(t).toContain("Bank numbers were taken after all.");
+    expect(mails[1]!.subject).not.toBe(mails[0]!.subject);
+    expect((await running(key))[0]!.due_at).toBe(due);
+  });
+
+  it("a further notice after 'not reported' opens the decision again: Home shows it, the e-mail says so, and it can be decided again", async () => {
+    const mails = await outbox();
+    const id = (await send(A.id)).json.incident as string;
+    expect((await line(id, { kind: "not_reported", reason: "No one ran a risk from it." })).status).toBe(201);
+    expect(await running(A.session)).toEqual([]);
+    const key = await later(24);
+    await send(A.id, { ...notice({ what: "Bank numbers were taken after all." }), incident: id });
+    expect(await running(key)).toEqual([expect.objectContaining({ id, again: true })]);
+    expect((await list(key)).items[0]!).toMatchObject({ status: "running", again: true });
+    expect(mails.at(-1)!.text).toMatch(/you would not report it.*opened that choice again/);
+    // The company's own later line does not open it; its new decision closes it.
+    expect((await line(id, { kind: "not_reported", reason: "We looked again: the numbers are public." }, key)).status).toBe(201);
+    expect(await running(key)).toEqual([]);
+    expect((await line(id, { kind: "added", what: "We told our supplier too." }, key)).status).toBe(201);
+    expect(await running(key)).toEqual([]);
+  });
+
+  it("a further notice after 'reported' stays reported, and the e-mail says to tell the authority what is new", async () => {
+    const mails = await outbox();
+    const id = (await send(A.id)).json.incident as string;
+    expect((await line(id, { kind: "reported", reported_at: at(0), reference: "AP-7" })).status).toBe(201);
+    await send(A.id, { ...notice({ what: "Bank numbers were taken after all." }), incident: id });
+    expect((await list()).items[0]!.status).toBe("reported");
+    expect(mails.at(-1)!.text).toMatch(/already reported it.*what is new/);
   });
 
   it("refuses a wrong name, the owner, a key, and an entry that is not this company's own from Purser", async () => {
