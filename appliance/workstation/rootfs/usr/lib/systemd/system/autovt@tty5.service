@@ -1,9 +1,15 @@
-# Lost your key? Ctrl+Alt+F5 at the sign-in screen: logind starts autovt@tty5 when someone goes to that empty console,
-# and on this laptop that is the lost-key step, not a text login. It does nothing without the recovery key on paper.
+# Lost your key? Ctrl+Alt+F5 at the sign-in or lock screen: logind starts autovt@tty5 when someone goes to that empty
+# console, and on this laptop that is the lost-key step, not a text login. It does nothing without the recovery key on
+# paper. purser-lost-key says in words what happens, so the console is never just black.
 [Unit]
 Description=Purser: lost your key
 After=systemd-user-sessions.service
 Conflicts=getty@tty5.service
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/systemctl start purser-key-setup@lost.service
+ExecStart=/usr/libexec/purser/purser-lost-key
+StandardInput=null
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/tty5
+TimeoutStartSec=50min

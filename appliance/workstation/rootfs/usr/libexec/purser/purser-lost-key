@@ -1,0 +1,18 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-lost-key (autovt@tty5, root): starts the lost-key step and tells whoever stands there what is going on. It takes
+# no input and opens nothing: the step itself (purser-key-setup@lost) wants the paper key, on the key screen.
+set -uo pipefail
+printf '\033[2J\033[H\n  One moment... The lost-key step is starting.\n\n  Nothing after half a minute? Hold Ctrl and Alt and press F8 (or with Fn).\n'
+# A question some program put on the key screen must not keep the owner out. It is ended; that opens and signs nothing.
+systemctl stop 'purser-key-open@*.service'
+systemctl start purser-key-setup@lost.service && { printf '\n  This step has ended. Hold Ctrl and Alt and press F1 to sign in (or with Fn).\n'; exit 0; }
+code="$(systemctl show -p ExecMainStatus --value purser-key-setup@lost.service)"
+if [ "$code" = 75 ]; then
+    # One of the owner's own steps is never cut off: it may be writing to the disk's locks.
+    printf '\n  Another step of "Your key" is still open on the key screen.\n\n  1. Hold Ctrl and Alt and press F8 (or with Fn). End that step with Esc.\n  2. Hold Ctrl and Alt and press F1. Then try Ctrl, Alt and F5 again.\n'
+else
+    printf '\n  The lost-key step did not work. Nothing was changed.\n\n  1. Hold Ctrl and Alt and press F1 (or with Fn). Then try Ctrl, Alt and F5 again.\n  2. Still not? Restart the laptop and try once more.\n'
+fi
+printf '\n  Your files are safe.\n'
+exit 1

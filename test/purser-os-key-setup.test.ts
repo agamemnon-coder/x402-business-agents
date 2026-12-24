@@ -1,10 +1,14 @@
 // "Your key", the steps (appliance/workstation/src/key/setup.ts) on a made-up laptop (./fakes/keyWorld.ts). Refusals
 // first: one key and no paper switches nothing on; the same key is no spare; a PIN is never tried twice by the program;
 // no step removes a way into the disk that the owner did not ask to remove; a cancel changes nothing.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { KEY_AT_START, nowLost, PAPER_AT_START } from "../appliance/workstation/src/key/facts.js";
+import { matchKept } from "../appliance/workstation/src/key/host.js";
 import { endTrial, keySteps } from "../appliance/workstation/src/key/setup.js";
 import { keyTools, mappingsOf, paperKey } from "../appliance/workstation/src/key/tools.js";
-import { openDeep, openDoor, paperSecret, sealDeep, VaultDoors } from "../appliance/workstation/src/key/vaultKey.js";
+import { make, openDeep, openDoor, paperSecret, sealDeep, VaultDoors } from "../appliance/workstation/src/key/vaultKey.js";
 import type { Reply } from "../appliance/workstation/src/key/screen.js";
 import { FakeKey, KeyWorld, Owner, paperText } from "./fakes/keyWorld.js";
 
@@ -175,7 +179,7 @@ describe("the passwords' lock", () => {
     expect((await steps(w, new Owner([[/most secret/, YES], [/PIN/, PIN]])).showSecret("Bank", sealed.slice(0, -8) + "AAAAAAA=")).ok).toBe(false);
   });
   it("after a lost key the lost one opens nothing, and the passwords stay the same", async () => {
-    const { w, k } = await locked(), old = (w.doors as VaultDoors).doors, s0 = openDoor(old[0]!, paperSecret(PAPER))!; w.record = { ...w.record!, lost: { at: "2026-12-25T00:00:00.000Z" } };
+    const { w, k } = await locked(), old = (w.doors as VaultDoors).doors, s0 = openDoor(old[0]!, paperSecret(PAPER))!; w.record = nowLost(w.record!, "2026-12-25T00:00:00.000Z");
     const fresh = pinned(); w.plugged = [fresh]; expect((await steps(w, new Owner([[/paper/, PAPER], [/PIN/, PIN]])).flow("vault")).ok).toBe(true);
     w.plugged = [k]; expect((await steps(w, new Owner([[/Open/, YES]])).openVault()).ok).toBe(false);
     expect(Buffer.from(openDoor((w.doors as VaultDoors).doors[0]!, paperSecret(PAPER))!.open)).toEqual(Buffer.from(s0.open));
@@ -197,7 +201,7 @@ describe("the paper, the keys and the passwords stay together", () => {
     expect((await steps(w, new Owner([[/paper key/, p], [/Your passwords/, YES], [/PIN/, PIN]])).flow("vault")).ok).toBe(true); expect(await opens(w, p)).toBe(true); expect(w.record!.vault).toMatchObject({ paper: true, keys: 1 }); expect(NEW).not.toBe(p);
   });
   it("lost key, in the page's own order: signing in again first does not leave the lost key's door open", async () => {
-    const { w, k } = await locked(); w.mappings = ""; w.record = { ...w.record!, lost: { at: w.host.now().toISOString() } };
+    const { w, k } = await locked(); w.mappings = ""; w.record = nowLost(w.record!, w.host.now().toISOString());
     const fresh = pinned(); w.plugged = [fresh]; expect((await steps(w, new Owner([[/PIN/, PIN], [/What if/, SECOND], [/paper/, PAPER]])).flow("login")).ok).toBe(true);
     expect((await steps(w, new Owner([[/paper/, PAPER], [/PIN/, PIN]])).flow("vault")).ok).toBe(true); w.plugged = [k]; expect((await steps(w, new Owner([[/Open/, YES]])).openVault()).ok).toBe(false);
   });
@@ -217,8 +221,8 @@ describe("the paper, the keys and the passwords stay together", () => {
     expect((await steps(w, new Owner([[/paper key/, PAPER]])).flow("vault")).ok).toBe(false); expect(await opens(w, p)).toBe(true);
   });
   it("a new paper after a lost key does not hide that the lost key still opens the passwords", async () => {
-    const { w, k } = await locked(); w.record = { ...w.record!, lost: { at: w.host.now().toISOString() } }; const { p } = await newPaper(w, [[/One more thing/, YES], [/Your passwords/, SECOND], [/older paper/, PAPER]]);
-    expect(w.record!.lost!.at > w.record!.vault!.at).toBe(true); w.plugged = [pinned()]; expect((await steps(w, new Owner([[/paper/, p], [/PIN/, PIN]])).flow("vault")).ok).toBe(true);
+    const { w, k } = await locked(); w.record = nowLost(w.record!, w.host.now().toISOString()); const { p } = await newPaper(w, [[/One more thing/, YES], [/Your passwords/, SECOND], [/older paper/, PAPER]]);
+    expect(w.record!.stale.vault).toBe(true); w.plugged = [pinned()]; expect((await steps(w, new Owner([[/paper/, p], [/PIN/, PIN]])).flow("vault")).ok).toBe(true);
     w.plugged = [k]; expect((await steps(w, new Owner([[/Open/, YES]])).openVault()).ok).toBe(false);
   });
   it("a full disk keeps nobody out: the lost-key step and the end of a trial still take the keys off", async () => {
@@ -230,7 +234,7 @@ describe("the paper, the keys and the passwords stay together", () => {
     }
   });
   it("a lost key on the disk: no other key is added before the lost one is off", async () => {
-    const w = withPaper(); w.plugged = [pinned()]; expect((await steps(w, new Owner([[/paper/, PAPER], [/PIN/, PIN]])).flow("disk")).ok).toBe(true); w.record = { ...w.record!, lost: { at: w.host.now().toISOString() } };
+    const w = withPaper(); w.plugged = [pinned()]; expect((await steps(w, new Owner([[/paper/, PAPER], [/PIN/, PIN]])).flow("disk")).ok).toBe(true); w.record = nowLost(w.record!, w.host.now().toISOString());
     w.plugged = [pinned()]; const o = new Owner([[/paper/, PAPER]]); expect((await steps(w, o).flow("disk")).ok).toBe(false); expect(o.last.say[0]).toMatch(/First choose Take keys off/);
     expect((await steps(w, new Owner([[/paper/, PAPER], [/Take keys off/, YES]])).flow("disk-off")).ok).toBe(true); expect((await steps(w, new Owner([[/paper/, PAPER], [/PIN/, PIN]])).flow("disk")).ok).toBe(true);
   });
@@ -279,5 +283,62 @@ describe("signing, practising, a first PIN", () => {
     const w = withPaper(); w.plugged = [pinned()]; const o = new Owner([[/Practise/, YES]]); expect((await steps(w, o).flow("try")).ok).toBe(false); expect(w.record!.practised).toBeNull();
     const p = new Owner([]); expect((await steps(w, p).flow("pin")).ok).toBe(false); expect(p.last.say[0]).toMatch(/never changes or clears/);
     const n = new FakeKey(null); w.plugged = [n]; expect((await steps(w, new Owner([[/Choose a PIN/, "12345"], [/Choose a PIN/, "123456"]])).flow("pin")).ok).toBe(true); expect(n.pin).toBe("123456");
+  });
+});
+
+describe("after the attack of 24 December", () => {
+  const login = async (w: KeyWorld, k: FakeKey) => { w.plugged = [k]; expect((await steps(w, new Owner([[/PIN/, PIN], [/What if/, SECOND], [/paper/, PAPER]])).flow("login")).ok).toBe(true); };
+  it("one key is kept for good only with the paper key typed again in that sitting", async () => {
+    const w = withPaper(); await login(w, pinned());
+    expect((await steps(w, new Owner([[/Did it work/, YES], [/paper key/, CANCEL]])).flow("keep")).ok).toBe(false); expect(w.record!.login!.trial).toBe(true);
+    const o = new Owner([[/Did it work/, YES], [/paper key/, PAPER]]); expect((await steps(w, o).flow("keep")).ok).toBe(true); expect(w.record!.login!.trial).toBe(false); expect(o.last.say[0]).toMatch(/Ctrl and Alt and press F5.*hold Fn too/);
+  });
+  it("going back a version brings no old key back: not one on trial, not a lost one; and a kept key stays asked", async () => {
+    const w = withPaper(); await login(w, pinned()); const old = w.mappings; w.mappings = `${old}guest:abc\n`; expect(endTrial(w.host)).toBe(true);
+    w.mappings = `guest:abc\n${old}`; expect(matchKept(w.host)).toBe(true); expect(w.mappings).toBe("guest:abc\n"); expect(matchKept(w.host)).toBe(false);
+    const v = withPaper(); await login(v, pinned()); const kept = v.mappings; v.mappings = ""; expect(matchKept(v.host)).toBe(true); expect(v.mappings).toBe(kept);
+    expect((await steps(v, new Owner([[/Lost your key/, YES], [/paper key/, PAPER], [/without a key/, YES]])).flow("lost")).ok).toBe(true); v.mappings = kept; expect(matchKept(v.host)).toBe(true); expect(v.mappings).toBe("");
+  });
+  it("a disk without a start PIN gets no key, and the key is asked nothing; a disk that can not be read neither", async () => {
+    const w = withPaper(), k = pinned(); w.plugged = [k]; w.startPin = false; const o = new Owner([[/paper/, PAPER]]); expect((await steps(w, o).flow("disk")).ok).toBe(false); expect(o.last.say[0]).toMatch(/no start PIN yet/); expect(k.asked).toEqual([]); expect(slotsOf(w)).toHaveLength(3);
+  });
+  it("a preview key that gives one secret with and without its PIN opens neither the disk nor the passwords; one with two does", async () => {
+    for (const flow of ["disk", "vault"] as const) {
+      const w = withPaper(); w.plugged = [pinned({ pre: "same" })]; const o = new Owner([[/paper/, PAPER], [/PIN/, PIN]]); expect((await steps(w, o).flow(flow)).ok, flow).toBe(false); expect(o.last.say[0]).toMatch(/without its PIN, so whoever finds it/); expect(w.doors).toBe("none"); expect(slotsOf(w)).toHaveLength(3);
+      w.plugged = [pinned({ pre: "two" })]; expect((await steps(w, new Owner([[/paper/, PAPER], [/PIN/, PIN]])).flow(flow)).ok, flow).toBe(true);
+    }
+  });
+  it("a key the laptop keeps out is named by number with the way out, not asked for again in the same words", async () => {
+    const w = withPaper(); w.usb = '7: block id 1050:0407 serial "" name "Free money" hash "x" parent-hash "y" via-port "3-1" with-interface { 03:01:01 03:00:00 } with-connect-type "hotplug"\n8: block id 0781:5581 serial "" name "Stick" hash "z" with-interface 08:06:50\n';
+    const o = new Owner([[/Put your key in/, YES], [/Put your key in/, CANCEL]]); expect((await steps(w, o).flow("login")).ok).toBe(false);
+    expect(o.last.say[0]).toMatch(/\(1050:0407\)/); expect(o.words).toMatch(/purser-usb-enrol/); expect(o.words).not.toMatch(/Free money|0781/);
+  });
+  it("a disk too full to note the paper key makes none", async () => {
+    const w = new KeyWorld(); w.host.record.write = () => { throw new Error("ENOSPC"); }; const o = new Owner([[/pen and paper/, YES], [/disk password/, "the long disk password"]]);
+    expect((await steps(w, o).flow("paper")).ok).toBe(false); expect(o.last.say[0]).toMatch(/Make room first/); expect(slotsOf(w)).toEqual(["0 password"]);
+  });
+  it("a wrong clock hides no lost key", async () => {
+    const w = withPaper(), k = pinned(); w.plugged = [k]; expect((await steps(w, new Owner([[/paper/, PAPER], [/PIN/, PIN]])).flow("vault")).ok).toBe(true); await login(w, k); w.clock = Date.parse("2001-01-01T00:00:00Z");
+    expect((await steps(w, new Owner([[/Lost your key/, YES], [/paper key/, PAPER], [/without a key/, YES]])).flow("lost")).ok).toBe(true); expect(w.record!.stale).toMatchObject({ vault: true });
+    w.plugged = [pinned()]; expect((await steps(w, new Owner([[/paper/, PAPER], [/PIN/, PIN]])).flow("vault")).ok).toBe(true); expect(w.record!.stale.vault).toBe(false); w.plugged = [k]; expect((await steps(w, new Owner([[/Open/, YES]])).openVault()).ok).toBe(false);
+  });
+  it("the lock from another laptop goes back with this laptop's paper and the old one; a changed copy, a wrong paper or a lock that is there is refused", async () => {
+    const OLD = paperText("the old laptop"), a = make(OLD), other = make("x").doors, w = withPaper();
+    const bad = new Owner([[/paper key/, PAPER], [/other laptop/, SECOND], [/older paper/, OLD]]); expect((await steps(w, bad).restoreVault({ ...a.doors, pub: other.pub })).ok).toBe(false); expect(bad.last.say[0]).toMatch(/was changed/); expect(w.doors).toBe("none");
+    expect((await steps(w, new Owner([[/paper key/, PAPER], [/other laptop/, SECOND], [/older paper/, PAPER], [/older paper/, CANCEL]])).restoreVault(a.doors)).ok).toBe(false); expect(w.doors).toBe("none");
+    const r = await steps(w, new Owner([[/paper key/, PAPER], [/other laptop/, SECOND], [/older paper/, OLD]])).restoreVault(a.doors); expect(r).toMatchObject({ ok: true, v: { key: Buffer.from(a.secrets.open).toString("base64"), pub: a.doors.pub } });
+    expect((await steps(w, new Owner([[/Open/, SECOND], [/paper/, PAPER]])).openVault()).ok).toBe(true); expect((await steps(w, new Owner([])).restoreVault(a.doors)).ok).toBe(false);
+  });
+  it("at start the paper key always gets its turn: the token plugins are off, and the chip and the key are asked by systemd itself", () => {
+    const toml = readFileSync(join(import.meta.dirname, "../appliance/workstation/rootfs/usr/lib/bootc/kargs.d/20-purser-disk-ways-in.toml"), "utf8"), kargs = JSON.parse(/^kargs = (\[.*\])$/m.exec(toml)![1]!) as string[];
+    // Never fido2-device=auto: a disk without a key then does not start at all.
+    // Together or not at all: without the first, plugins off would leave the start PIN unasked; without the second, only the PIN is asked, for ever.
+    expect(kargs).toEqual(["rd.luks.options=tpm2-device=auto", "systemd.setenv=SYSTEMD_CRYPTSETUP_USE_TOKEN_MODULE=0"]);
+    expect(PAPER_AT_START).toMatch(/press Enter with nothing typed/); expect(readFileSync(join(import.meta.dirname, "../appliance/workstation/YOUR-KEY.md"), "utf8")).toMatch(/press Enter with nothing typed[\s\S]*not yet on a real ThinkPad/);
+  });
+  it("no key gets a way into the disk in this version: the step refuses before it asks anything, and the page has no button for it", () => {
+    expect(KEY_AT_START).toBe(false);
+    const w = withPaper(), k = pinned(); w.plugged = [k]; (w.host as { keyAtStart: boolean }).keyAtStart = KEY_AT_START;
+    return steps(w, new Owner([])).flow("disk").then((r) => { expect(r.ok).toBe(false); expect(k.asked).toEqual([]); expect(slotsOf(w)).toHaveLength(3); });
   });
 });

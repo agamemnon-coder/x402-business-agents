@@ -224,6 +224,8 @@ StEntry:focus { box-shadow: inset 0 0 0 2px rgba(110, 168, 255, 0.65); }
 /* The lock screen's Purser status line (lockscreen.js): one glass pill under the bar, in words; nothing in it is reactive. */
 .purser-lock-frame { padding-top: 14px; }
 .purser-lock-status { spacing: 18px; padding: 8px 18px; border-radius: 999px; background-color: rgba(5, 7, 13, 0.66); box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.16); color: #f3f6fc; font-family: "Inter", sans-serif; font-size: 10.5pt; font-weight: 600; font-feature-settings: "tnum"; }
+.purser-lock-stack { spacing: 10px; }
+.purser-lock-help { padding: 8px 18px; border-radius: 14px; background-color: rgba(5, 7, 13, 0.82); color: #f3f6fc; font-family: "Inter", sans-serif; font-size: 12pt; font-weight: 500; text-align: center; }
 .purser-lock-item { spacing: 7px; }
 .purser-lock-dot { width: 7px; height: 7px; border-radius: 4px; background-color: #94a3b8; }
 .purser-lock-dot.ok { background-color: #34d399; }

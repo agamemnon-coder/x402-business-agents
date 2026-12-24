@@ -8,15 +8,18 @@
 //     confirms; and that takes key slots only.
 //   - Waiting is free: a touch not given in time costs nothing and is asked again only when the owner says so.
 import { randomBytes } from "node:crypto";
-import { beforeLost, canDo, loginGuard, paperGuard, type Can, type Flow, type KeyRecord, type Verdict } from "./facts.js";
+import { canDo, loginGuard, LOST_HOW, NOT_AT_START, nowLost, PAPER_AT_START, paperGuard, type Can, type Flow, type KeyRecord, type Verdict } from "./facts.js";
 import { plainText, type Screen, type View } from "./screen.js";
 import { DISK_RP, handleOf, LOGIN_RP, mappingsOf, paperKey, VAULT_RP, withMappings, type KeyTools, type PluggedKey, type Res } from "./tools.js";
-import { addDoor, make, openDeep, openDoor, paperSecret, setPaper, type Secrets, type VaultDoors } from "./vaultKey.js";
+import { addDoor, make, openDeep, openDoor, ownPub, paperSecret, setPaper, type Secrets, type VaultDoors } from "./vaultKey.js";
 
 /** The files of this machine the steps read and write, all root's. A read throws when the file is there but unreadable. */
 export interface Host {
   user: string; now: () => Date;
-  mappings: { read: () => string; write: (text: string) => void };
+  /** May a key get a way into the disk (facts.ts KEY_AT_START)? */
+  keyAtStart: boolean;
+  /** `kept`: the owner's line as this laptop keeps it, whichever version of the system is started; null: never set up. */
+  mappings: { read: () => string; write: (text: string) => void; kept: () => string | null };
   /** Keep the removed login lines for the owner's helper: root only, never shown. */
   setAside: (lines: string) => void;
   record: { read: () => KeyRecord | null; write: (r: KeyRecord) => void };
@@ -41,9 +44,13 @@ export function keySteps({ tools, screen, host }: Deps) {
   const quietly = (f: () => void) => { try { f(); } catch { /* told by the page, which reads what is there */ } };
   /** Exactly one key, and one this step can use. The pam tool takes the first key it finds, so two at once is not an option. */
   async function oneKey(can: (c: Can) => boolean, first = "Put your key in"): Promise<PluggedKey> {
-    for (;;) {
+    for (let asked = false; ;) {
       const ks = await tools.keys(); if (ks === null) return stop("The laptop could not look for keys. " + NOTHING);
-      if (ks.length === 0) { await choose(first, ["Put it in a USB port of this laptop."], "It is in"); continue; }
+      if (ks.length === 0) {
+        const kept = asked ? await tools.keptOut() : [];
+        await choose(first, !asked ? ["Put it in a USB port of this laptop."] : kept.length ? [`The laptop keeps a USB device out (${kept.join(", ")}). It lets in only what it knows.`, "If that is your key: press Esc, open a Terminal, type run0 purser-usb-enrol, and choose its number. If it is a YubiKey, first switch its keyboard off (OTP).", "In Lockdown Mode a key that was taken out works again after a restart with the key in."] : ["The laptop sees no key yet. Take it out, put it in again, or try another port. Esc stops this step."], "It is in");
+        asked = true; continue;
+      }
       if (ks.length > 1) { await choose("There is more than one key in", ["Leave in only the key you want to use now."], "Done"); continue; }
       const i = await tools.info(ks[0]!.dev);
       if (!i) return stop("This key does not answer like a normal FIDO2 key, so it can not be used for this. A key with Purser's own test firmware can only sign approvals. " + NOTHING);
@@ -120,9 +127,12 @@ export function keySteps({ tools, screen, host }: Deps) {
       unlock = await tools.opens(disk, null, t) ? t : paperKey(t) && await tools.opens(disk, null, paperKey(t)!) ? paperKey(t) : null;
       lines = ["That does not open the disk. Wrong typing costs nothing."];
     }
+    // Its date must be noted later. A disk too full for that is found now, before a paper key is made that nobody has.
+    const r0 = host.record.read(); if (!r0) return stop("The laptop could not read its own notes about your key. " + NOTHING);
+    try { host.record.write(r0); } catch { return stop("The laptop's disk is full or can not be written. Make room first. " + NOTHING); }
     const made = await tools.addPaper(disk, unlock), after = await slotsOf(disk), fresh = after.filter((s) => !before.some((b) => b.slot === s.slot));
     if (!made || fresh.length !== 1 || fresh[0]!.type !== "recovery") return stop("The new paper key was not made as it should. Your old ways in still work. Start again later.");
-    const show = async () => { await say({ kind: "show", title: "Write this down", say: ["Write down all 8 groups. After this step nobody can see it again, not even you."], secret: made, primary: "I wrote it down" }); };
+    const show = async () => { await say({ kind: "show", title: "Write this down", say: ["Write down all 8 groups. After this step nobody can see it again, not even you.", "Write this under it: Lost key? Sign-in screen: Ctrl + Alt + F5, or with Fn too."], secret: made, primary: "I wrote it down" }); };
     let p: string;
     try {
       await show(); ({ p } = await typePaper("Now type it over from your paper. This proves the paper is right.", { slots: [fresh[0]!.slot], again: show }));
@@ -180,11 +190,12 @@ export function keySteps({ tools, screen, host }: Deps) {
     note((r) => ({ ...r, login: { at: at(), trial } }));
     host.mappings.write(withMappings(now, host.user, [...had, ...made]));
     if (mappingsOf(host.mappings.read(), host.user).length !== had.length + made.length) return stop("The laptop could not save your key as it should. Do not lock the screen yet. Ask your helper.");
-    return `${had.length + made.length === 1 ? "Your key signs you in from now on, after your password." : `${had.length + made.length} keys can sign you in now, after your password.`} ${trial ? "This is a trial. Lock the screen and unlock it, twice with each key, then choose Keep it. If you can not get in, restart: your password alone works again." : "Try it now: lock the screen and unlock it."}`;
+    return `${had.length + made.length === 1 ? "The sign-in and lock screens ask your key from now on, after your password." : `${had.length + made.length} keys can sign you in now, after your password.`} ${trial ? "This is a trial. Lock the screen and unlock it, twice with each key, then choose Keep it. If you can not get in, restart: your password alone works again." : "Try it now: lock the screen and unlock it."} Lost a key later? ${LOST_HOW}`;
   }
   async function keep(): Promise<string> {
     if (!host.record.read()?.login?.trial) return stop("No key is on trial. " + NOTHING);
     let left = mappingsOf(host.mappings.read(), host.user).map(handleOf); if (!left.length) return stop("No key signs you in now. " + NOTHING);
+    const count = left.length;
     await choose("Did it work?", ["Keep it only if you locked the screen and unlocked it, twice with each key.", "After this a restart no longer brings back your password alone."], "Yes, it worked each time");
     for (let ask = "Put your key in"; left.length; ask = "Put your other key in") {
       const k = await oneKey((c) => c.login, ask), cred = await isOneOf(k, LOGIN_RP, left);
@@ -192,12 +203,15 @@ export function keySteps({ tools, screen, host }: Deps) {
       const r = await touch("Touch your key", [TOUCH], (s) => tools.touchLogin(k.dev, cred, s)); if (!r.ok) return stop("The key did not answer. It stays on trial.");
       left = left.filter((c) => c !== cred);
     }
+    // The trial was the last thing between one key and a lost owner: the rule is asked again here, with what is there now.
+    const paperTyped = count === 1; if (paperTyped) await typePaper("You keep one key only, so your paper key must work.");
+    need(loginGuard({ enrolledBefore: 0, newKeys: count, distinct: true, paperTyped }));
     note((r) => ({ ...r, login: { at: at(), trial: false } }));
-    return "Kept. From now on you need your password and one of your keys.";
+    return `Kept. The sign-in and lock screens ask your password and one of your keys now. Lost a key? ${LOST_HOW}`;
   }
   /** A key is gone and the owner still has another: only the keys touched now go on signing in. */
   async function drop(): Promise<string> {
-    const had = mappingsOf(host.mappings.read(), host.user), kept: string[] = []; if (had.length < 2) return stop("There is no second key to keep. At the sign-in screen, press Ctrl, Alt and F5 together. " + NOTHING);
+    const had = mappingsOf(host.mappings.read(), host.user), kept: string[] = []; if (had.length < 2) return stop(`There is no second key to keep. ${LOST_HOW} ${NOTHING}`);
     await choose("Which keys do you still have?", ["Put them in one after the other and touch each. Every other key then no longer signs you in."], "Start");
     for (;;) {
       const k = await oneKey((c) => c.login, "Put a key in that you still have"), cred = await isOneOf(k, LOGIN_RP, had.map(handleOf));
@@ -211,7 +225,7 @@ export function keySteps({ tools, screen, host }: Deps) {
     need(loginGuard({ enrolledBefore: 0, newKeys: kept.length, distinct: true, paperTyped }));
     const now = host.mappings.read(); if (mappingsOf(now, host.user).join(":") !== had.join(":")) return stop("The list of keys changed while you were busy. " + NOTHING);
     // Noted first: if the laptop stops in between, the page still says what the lost key opens.
-    note((r) => ({ ...r, lost: { at: at() } }));
+    note((r) => nowLost(r, at()));
     host.setAside(`${host.user}:${had.filter((c) => !kept.includes(c)).join(":")}`); host.mappings.write(withMappings(now, host.user, kept));
     if (mappingsOf(host.mappings.read(), host.user).length !== kept.length) return stop("The laptop could not save this as it should. Look at the page Your key.");
     return "The lost key no longer signs you in. It may still open the disk and your passwords: do those steps on the page Your key now.";
@@ -224,7 +238,7 @@ export function keySteps({ tools, screen, host }: Deps) {
     await choose("Sign in without a key", ["From now on your password alone signs you in, until you set up a key again. No key can sign you in until then."], "Yes, do that");
     const now = host.mappings.read(), mine = now.split("\n").filter((l) => l.startsWith(`${host.user}:`)).join("\n");
     // Nothing but the removal itself may stop here, not even a full disk: this is the owner's last way in.
-    quietly(() => note((r) => ({ ...r, lost: { at: at() } }))); quietly(() => host.setAside(mine)); host.mappings.write(withMappings(now, host.user, []));
+    quietly(() => note((r) => nowLost(r, at()))); quietly(() => host.setAside(mine)); host.mappings.write(withMappings(now, host.user, []));
     if (mappingsOf(host.mappings.read(), host.user).length) return stop("The laptop could not change this. Your keys still sign you in.");
     quietly(() => note((r) => ({ ...r, login: null })));
     return "Done. Go back and sign in with your password. Then open Settings, Your key, and follow the steps there for a lost key.";
@@ -232,38 +246,44 @@ export function keySteps({ tools, screen, host }: Deps) {
 
   // --- The disk -----------------------------------------------------------------------------------------------------------
   async function disk(): Promise<string> {
+    if (!host.keyAtStart) return stop(`${NOT_AT_START} ${NOTHING}`);
     const d = await theDisk(), { p } = await typePaper("First your paper key: the disk must always have a way in without the key."); need(paperGuard({ paperTyped: true }));
-    const r0 = host.record.read(); if (r0?.lost && (!r0.disk || beforeLost(r0, r0.disk.at)) && (await slotsOf(d)).some((s) => s.type === "fido2")) return stop("A key you lost can still open the disk. First choose Take keys off, then add the key you have. " + NOTHING);
+    const r0 = host.record.read(); if (r0?.stale.disk && (await slotsOf(d)).some((s) => s.type === "fido2")) return stop("A key you lost can still open the disk. First choose Take keys off, then add the key you have. " + NOTHING);
+    const pinned = await tools.chipPin(d); if (pinned === null) return stop("The laptop could not read how the disk opens. " + NOTHING);
+    // At start the key's question comes first. Without a start PIN an owner is used to typing the long password at the first
+    // question, and that would go to the key as its PIN: after eight it blocks for good.
+    if (!pinned) return stop("The disk has no start PIN yet. Without one, your disk password is easily typed at the key's question, and wrong PINs block a key. Set a start PIN first. " + NOTHING);
     const k = await oneKey((c) => c.disk), creds = await tools.diskCreds(d); if (!creds) return stop("The laptop could not read how the disk opens. " + NOTHING);
     if (await isOneOf(k, DISK_RP, creds)) return stop("This key can open the disk already. " + NOTHING);
     const { pin } = await withPin(k, "The laptop checks it on the key first, once.", "Touch your key", (x, s) => tools.provePin(k.dev, x, s), [TOUCH, "This is the first of two or three touches."]);
+    await pinMatters(k, pin);
     const before = await slotsOf(d);
     const r = await touch("Touch it again", [TOUCH, "The key may blink twice. Touch it each time."], (s) => tools.addKey(d, k.dev, p, pin, s), k);
     const after = await slotsOf(d), kept = before.every((b) => after.some((a) => a.slot === b.slot && a.type === b.type)), added = after.length - before.length;
     if (!kept) return stop("The disk's ways in are not what they were. Do not switch the laptop off. Ask your helper now.");
     if (!r.ok || added !== 1) return stop(added === 0 ? "The key was not added. " + NOTHING : "Something was added, but not as it should. Your other ways in still work.");
-    note((x) => ({ ...x, disk: { at: at() } }));
-    return "Your key and its PIN can open the disk at start. Your start PIN and your paper key still work. When you start with your start PIN, leave the key out until you are signed in.";
+    note((x) => ({ ...x, disk: { at: at() }, stale: { ...x.stale, disk: false } }));
+    return `Your key and its PIN can open the disk at start. Your start PIN and your paper key still work. When you start with your start PIN, leave the key out until you are signed in. ${PAPER_AT_START}`;
   }
   async function diskOff(): Promise<string> {
     const d = await theDisk(), before = await slotsOf(d), keys = before.filter((s) => s.type === "fido2");
     if (!keys.length) return stop("No key opens the disk. " + NOTHING);
     await typePaper("The laptop takes keys off the disk only when your paper key works.");
-    await choose("Take keys off the disk?", [`${keys.length === 1 ? "One key" : `${keys.length} keys`} can open the disk now. After this, none can.`, "Your start PIN and your paper key stay. You can add the key you still have again."], "Take them off");
+    await choose("Take keys off the disk?", [`${keys.length === 1 ? "One key" : `${keys.length} keys`} can open the disk now. After this, none can.`, "Your start PIN and your paper key stay."], "Take them off");
     for (const s of keys) if (!(await tools.wipe(d, s.slot))) break;
     const after = await slotsOf(d), left = after.filter((s) => s.type === "fido2").length;
     if (!before.filter((s) => s.type !== "fido2").every((b) => after.some((a) => a.slot === b.slot && a.type === b.type))) return stop("The disk's ways in are not what they should be. Do not switch the laptop off. Ask your helper now.");
     if (left) return stop(`${left} of ${keys.length} could not be taken off. Your other ways in still work.`);
-    note((x) => ({ ...x, disk: null }));
-    return "No key opens the disk now. Your start PIN and your paper key do.";
+    note((x) => ({ ...x, disk: null, stale: { ...x.stale, disk: false } }));
+    return `No key opens the disk now. Your start PIN and your paper key do. ${PAPER_AT_START}`;
   }
 
   // --- The passwords ------------------------------------------------------------------------------------------------------
-  const saveDoors = (d: VaultDoors) => { host.doors.write(d); note((x) => ({ ...x, vault: { at: at(), keys: Math.max(1, d.doors.length - 1), paper: true } })); };
+  const saveDoors = (d: VaultDoors) => { host.doors.write(d); note((x) => ({ ...x, stale: { ...x.stale, vault: false }, vault: { at: at(), keys: Math.max(1, d.doors.length - 1), paper: true } })); };
   /** Does this paper key open the passwords too? Null: they are not locked, or it was not read. */
   const paperOpensVault = (p: string): boolean | null => { const d = host.doors.read(); return d === null || d === "none" ? null : openDoor(d.doors.find((x) => x.kind === "paper")!, paperSecret(p)) !== null; };
   /** Past the lock without the paper key of now: with a key that opens it, or the older paper. */
-  const otherWayIn = async (now: VaultDoors, title: string): Promise<Secrets> => (await choose(title, ["They were locked with an older paper key."], "Use my key", "Type the older paper key")) === "first" ? byKey(now, "Touch your key", "Your key opens the lock, so your new paper key can be added.") : byPaper(now, "Type the older paper key", "Read it from the older paper.");
+  const otherWayIn = async (now: VaultDoors, title: string): Promise<Secrets> => (await choose(title, ["They were locked with another paper key."], "Use my key", "Type the older paper key")) === "first" ? byKey(now, "Touch your key", "Your key opens the lock, so your new paper key can be added.") : byPaper(now, "Type the older paper key", "Read it from the older paper.");
   async function byPaper(now: VaultDoors, title: string, why: string): Promise<Secrets> {
     const door = now.doors.find((d) => d.kind === "paper")!;
     for (let lines = [why]; ;) {
@@ -287,21 +307,39 @@ export function keySteps({ tools, screen, host }: Deps) {
       const own = openDoor(now.doors.find((x) => x.kind === "paper")!, paperSecret(p)); secrets = own ?? await otherWayIn(now, "Your passwords");
       doors = own ? now : setPaper(now, secrets, p);
       // After a lost key every key's door goes, so the lost one opens nothing; the keys at hand are added again.
-      if (beforeLost(r0, r0?.vault?.at)) doors = { ...doors, doors: doors.doors.filter((d) => d.kind === "paper") };
+      if (r0?.stale.vault) doors = { ...doors, doors: doors.doors.filter((d) => d.kind === "paper") };
       else if (!own) saveDoors(doors); // the new paper counts from here, also when no key is added below
     }
     const k = await oneKey((c) => c.vault);
     // Written before but not noted (the laptop stopped in between), or only the paper was new: then this is the end of it.
     if (await isOneOf(k, VAULT_RP, doors.doors.flatMap((d) => d.cred ?? []))) { saveDoors(doors); return "This key and your paper key open your passwords. Open Passwords once now, so the laptop can change the lock."; }
     const salt = randomBytes(32).toString("base64");
-    const { v } = await withPin(k, "The key needs it to keep your passwords shut.", "Touch your key", async (x, s): Promise<Res<{ cred: string; secret: Uint8Array }>> => {
+    const { v, pin } = await withPin(k, "The key needs it to keep your passwords shut.", "Touch your key", async (x, s): Promise<Res<{ cred: string; secret: Uint8Array }>> => {
       const c = await tools.makeSecret(k.dev, x, s); if (!c.ok) return c;
       const r = await tools.secret(k.dev, c.v, salt, x, s); return r.ok ? { ok: true, v: { cred: c.v, secret: r.v } } : r;
     }, [TOUCH, "It blinks twice. Touch it each time."]);
+    await pinMatters(k, pin);
     const next = addDoor(doors, secrets, v.cred, salt, v.secret), check = openDoor(next.doors.at(-1)!, v.secret);
     if (!check || !Buffer.from(check.open).equals(Buffer.from(secrets.open))) return stop("The new lock did not open in the check. " + NOTHING);
     saveDoors(next);
     return "Your passwords open with your key and its PIN, or with your paper key. Open Passwords once now, so the laptop can change the lock.";
+  }
+  /** A key between FIDO 2.0 and 2.1 may give the same secret with and without its PIN: measured on the key itself, once. */
+  async function pinMatters(k: PluggedKey, pin: string): Promise<void> {
+    const i = await tools.info(k.dev); if (i?.versions.some((v) => /^FIDO_2_[1-9]$/.test(v))) return;
+    const r = await touch("One more check of your key", [TOUCH, "The laptop checks that the key keeps its secret behind the PIN. It blinks three times. Touch it each time."], (s) => tools.pinMatters(k.dev, pin, s), k);
+    if (!r.ok) return stop("The laptop could not check that this key's secret needs its PIN. " + NOTHING);
+    if (!r.v) return stop("This key gives its secret without its PIN, so whoever finds it could use it. It can sign you in, but it can not open the disk or your passwords. " + NOTHING);
+  }
+  /** The lock that came along with the home folder from another laptop, put back: the owner opens it with the old paper or
+   *  a key, and from here this laptop's own paper key opens it. It never replaces a lock that is there. */
+  async function restore(copy: VaultDoors): Promise<{ key: string; pub: string; doors: string }> {
+    if (readDoors() !== "none") return stop("Your passwords have a lock on this laptop already. " + NOTHING);
+    const { p, older } = await typePaper("First the paper key of this laptop."); if (older) return stop("This is an older paper key. Type the newest one. " + NOTHING);
+    const s = openDoor(copy.doors.find((x) => x.kind === "paper")!, paperSecret(p)) ?? await otherWayIn(copy, "Your passwords from the other laptop");
+    if (!ownPub(copy, s)) return stop("This copy of the lock was changed. " + NOTHING);
+    const doors = setPaper(copy, s, p); saveDoors(doors);
+    return { key: Buffer.from(s.open).toString("base64"), pub: doors.pub, doors: JSON.stringify(doors) };
   }
   /** Through a door: the key at hand (PIN and touch), or the paper key for whoever has no key or can not touch it. */
   async function unlock(title: string, why: string): Promise<Secrets> {
@@ -324,7 +362,7 @@ export function keySteps({ tools, screen, host }: Deps) {
     try { const r = await touch("Touch it again", [TOUCH], (s) => tools.makeSigner(host.signer.file, pin, s), k); pub = r.ok ? host.signer.pub() : null; }
     finally { if (!pub) { host.signer.discard(); if (old) host.signer.back(); } }
     if (!pub) return stop("This key could not make a signature key. " + NOTHING);
-    note((x) => ({ ...x, sign: { at: at(), pub } }));
+    note((x) => ({ ...x, sign: { at: at(), pub }, stale: { ...x.stale, sign: false } }));
     return "You can sign now. Each signature asks for a touch and shows here what you sign.";
   }
 
@@ -365,7 +403,8 @@ export function keySteps({ tools, screen, host }: Deps) {
   const used = (what: NonNullable<KeyRecord["used"]>["what"]) => note((r) => ({ ...r, used: { at: at(), what } }));
   return {
     flow: (f: Flow) => run(FLOW[f], (s) => s),
-    openVault: () => run(async () => { const s = await unlock("Open your passwords", "Purser asks to open your passwords on this laptop."); used("vault"); return { key: Buffer.from(s.open).toString("base64") }; }, () => null),
+    openVault: () => run(async () => { const s = await unlock("Open your passwords", "A program on your desktop asks to open your passwords. Did you just ask for this yourself? If not, press Esc."); used("vault"); return { key: Buffer.from(s.open).toString("base64") }; }, () => null),
+    restoreVault: (copy: VaultDoors) => run(() => restore(copy), () => null),
     showSecret: (title: string, sealed: string) => run(async () => { const s = await unlock("Show a most secret password", `For: ${plainText(title, 100)}`); const t = openDeep(s, title, sealed); if (t === null) return stop("The program that asked gave another name than this password has. Nothing was shown."); used("secret"); return { text: t }; }, () => null),
     sign: (ns: string, what: string[], message: Uint8Array) => run(async () => {
       if (!host.signer.there()) return stop("Signing is not set up yet.");

@@ -8,22 +8,28 @@ None of this has run on a real ThinkPad yet. That is what you are testing.
 
 | | Do | You should see | If it goes wrong |
 |---|---|---|---|
-| 1 | Restart the laptop with the new version, no key in. Sign in as always. | Your desktop | Restart. In the start menu, choose the version before it. |
+| 1 | Restart the laptop with the new version, no key in. Sign in as always. | The start asks "TPM2 PIN" if you have a start PIN. Then your desktop. | Restart. In the start menu, choose the version before it. It starts exactly as it did. |
 | 2 | Open Settings, *Your key*. | "No key is in." | Close Settings. Nothing changed. |
 | 3 | *Make one* (recovery key on paper), or *Check my paper* if there is one. For a new one: type the disk password, write the key down, type it over. | "Your paper key works." | Esc stops it. Your start PIN and disk password still open the disk. |
 | 4 | Put your normal key in. If it has no PIN: *Set a PIN*. | The key screen with your three words. It asks for the PIN twice. | Take the key out. It opens nothing on this laptop yet, so a mistake only touches the key. |
 | 5 | *Practise now*, with the key. Do it again and press Esc at the touch. | A clear answer. The second time you are back at once. | Esc, or take the key out. If the screen stays black: hold the power button until the laptop is off, then start it. |
-| 6 | Save your work. Take the key out. | The screen locks. | Your password alone unlocks it. Start your agents again yourself. |
-| 7 | Lock with Super and L. Press Ctrl, Alt and F5 together. | "No key is needed to sign in. Your password is enough." | Ctrl, Alt and F1 brings the sign-in screen. If not: power button, as in step 5. |
+| 6 | Save your work. Take the key out. | The screen locks. | Your password alone unlocks it. If your agents were paused, start them again yourself. |
+| 7 | Lock with Super and L. The lock screen shows a line about a lost key. Hold Ctrl and Alt and press F5. If nothing happens, hold Fn too. | "One moment...", then "No key is needed to sign in. Your password is enough." | Ctrl, Alt and F1 brings the sign-in screen. If not: power button, as in step 5. |
 
-**Then stop, and write down what you saw at each step.** Step 7 matters most: it is the way back for a lost key, and nobody has seen it work on a real laptop.
+Do you have a start PIN, and five more minutes? Then one more:
+
+| | Do | You should see | If it goes wrong |
+|---|---|---|---|
+| 8 | Restart, no key in. At "TPM2 PIN" press Enter with nothing typed. | The question changes to "passphrase or recovery key". Type your paper key. The laptop starts. | It does not change? Hold the power button until the laptop is off, start it and give your right start PIN. No wrong PIN was used. |
+
+**Then stop, and write down what you saw at each step.** Steps 7 and 8 matter most: they are the ways back for a lost key and a forgotten start PIN. Nobody has seen them work on a real laptop.
 
 ## Not tonight
 
-Leave these three buttons alone for now: *Use my key* (sign in), *Add my key* (the disk) and *Lock them with my key* (your passwords). Their ways back are tested with made-up keys only. This is your only laptop, so do them when all of this is true:
+Leave these two buttons alone for now: *Use my key* (sign in) and *Lock them with my key* (your passwords). Their ways back are tested with made-up keys only. This is your only laptop, so do them when all of this is true:
 
 - Every step above went as it should.
 - You have **two** normal keys, and your paper key is right.
 - Someone who can help is with you, with another computer.
 
-Then follow steps 6 to 12 of the [check list](YOUR-KEY.md#check-list-15-minutes-on-the-real-thinkpad).
+Then follow the [check list](YOUR-KEY.md#check-list-the-rest-15-minutes-on-the-real-thinkpad).

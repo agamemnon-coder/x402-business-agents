@@ -5,12 +5,14 @@ import { z } from "zod";
 import { createHash } from "node:crypto";
 import { Look } from "./facts.js";
 import type { Host, KeySteps } from "./setup.js";
+import { parseDoors } from "./vaultKey.js";
 
 export const OPEN_SOCKET = "/run/purser-key-open/open.sock";
 export const MAX_SIGN = 8 * 1024 * 1024;
 const Title = z.string().min(1).max(200);
 export const OpenRequest = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("vault.open") }),
+  z.strictObject({ op: z.literal("vault.restore"), doors: z.string().max(100_000) }),
   z.strictObject({ op: z.literal("vault.secret"), title: Title, sealed: z.string().max(200_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }),
   z.strictObject({ op: z.literal("sign"), ns: z.enum(["git", "file"]), name: Title, message: z.string().max(Math.ceil(MAX_SIGN / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/) }),
   z.strictObject({ op: z.literal("look"), look: Look }),
@@ -27,19 +29,23 @@ export function signedWords(ns: "git" | "file", name: string, bytes: Buffer): st
   return [`${kind}: ${subject || "without a title"}`, `Its SHA-256: ${sum}`];
 }
 
-export interface OpenDeps { calm: { may: () => boolean; cancelled: () => void; fine: () => void }; host: Host; screen: <T>(work: (s: KeySteps) => Promise<T>) => Promise<T | null>; /** The one turn at the key screen, which every writer of the record holds. */ turn: () => (() => void) | null }
+export interface OpenDeps { /** The owner's desktop is in front and not locked. */ unlocked: () => Promise<boolean>; calm: { may: () => boolean; cancelled: () => void; fine: () => void }; host: Host; screen: <T>(work: (s: KeySteps) => Promise<T>) => Promise<T | null>; /** The one turn at the key screen, which every writer of the record holds. */ turn: () => (() => void) | null }
 export async function answer(q: OpenRequest, d: OpenDeps): Promise<OpenAnswer> {
   if (q.op === "look") {
     const done = d.turn(); if (!done) return { ok: false, code: "busy", say: "The key screen is in use. Finish that first." };
     try { const r = d.host.record.read(); if (!r) return { ok: false, code: "not_read", say: "Could not read this." }; d.host.record.write({ ...r, look: q.look }); return { ok: true }; } finally { done(); }
   }
+  // A locked laptop with the key still in it: no question, no three words, and no signature for a touch.
+  const LOCKED = { ok: false as const, code: "locked", say: "The screen is locked. Unlock it first." };
+  if (!(await d.unlocked())) return LOCKED;
   if (!d.calm.may()) return { ok: false, code: "wait", say: "You just cancelled this. Wait a moment, then ask again." };
-  const doors = d.host.doors.read();
-  if (q.op !== "sign" && (doors === "none" || doors === null)) return { ok: false, code: "not_set_up", say: doors === null ? "The laptop could not read the lock of your passwords." : "Your passwords are not locked with a key." };
+  const doors = d.host.doors.read(), copy = q.op === "vault.restore" ? parseDoors(q.doors) : null;
+  if (q.op === "vault.restore" && (doors !== "none" || !copy)) return { ok: false, code: "no_copy", say: doors !== "none" ? "Your passwords have a lock on this laptop already." : "This copy of the lock can not be read." };
+  if (q.op !== "sign" && q.op !== "vault.restore" && (doors === "none" || doors === null)) return { ok: false, code: "not_set_up", say: doors === null ? "The laptop could not read the lock of your passwords." : "Your passwords are not locked with a key." };
   if (q.op === "sign" && !d.host.signer.there()) return { ok: false, code: "not_set_up", say: "Signing is not set up yet." };
-  let r: Awaited<ReturnType<KeySteps["openVault"]>> | Awaited<ReturnType<KeySteps["showSecret"]>> | Awaited<ReturnType<KeySteps["sign"]>> | null;
+  let r: Awaited<ReturnType<KeySteps["openVault"]>> | Awaited<ReturnType<KeySteps["restoreVault"]>> | Awaited<ReturnType<KeySteps["showSecret"]>> | Awaited<ReturnType<KeySteps["sign"]>> | null;
   try {
-    r = await d.screen<NonNullable<typeof r>>((s) => q.op === "vault.open" ? s.openVault() : q.op === "vault.secret" ? s.showSecret(q.title, q.sealed) : (() => { const b = Buffer.from(q.message, "base64"); return s.sign(q.ns, signedWords(q.ns, q.name, b), b); })());
+    r = await d.screen<NonNullable<typeof r>>((s) => q.op === "vault.open" ? s.openVault() : q.op === "vault.restore" ? s.restoreVault(copy!) : q.op === "vault.secret" ? s.showSecret(q.title, q.sealed) : (() => { const b = Buffer.from(q.message, "base64"); return s.sign(q.ns, signedWords(q.ns, q.name, b), b); })());
   } catch { return { ok: false, code: "no_screen", say: "The key screen did not start. Nothing was opened." }; }
   if (r === null) return { ok: false, code: "busy", say: "The key screen is in use. Finish that first." };
   if (!r.ok) { d.calm.cancelled(); /* also what ended by itself: no program may show the screen again and again */ return { ok: false, code: r.why, say: r.why === "cancelled" ? "Cancelled. Nothing was opened or signed." : "Nothing was opened or signed." }; }

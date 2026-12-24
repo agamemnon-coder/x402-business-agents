@@ -7,3 +7,5 @@
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1050", GROUP="purser-vaultui", MODE="0660", TAG-="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="beee", GROUP="purser-vaultui", MODE="0660", TAG-="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="303a", GROUP="purser-vaultui", MODE="0660", TAG-="uaccess"
+# A FIDO key of any other maker, by what it is: systemd's 60-fido-id.rules marks it.
+SUBSYSTEM=="hidraw", ENV{ID_SECURITY_TOKEN}=="1", GROUP="purser-vaultui", MODE="0660", TAG-="uaccess"

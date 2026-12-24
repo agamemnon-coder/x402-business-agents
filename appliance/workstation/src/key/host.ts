@@ -1,13 +1,13 @@
 // The files behind "Your key" on the real machine, and the turn-taking around the key screen. Root only, but for the
 // record (dates and counts). Every write is a new file renamed over the old one, so a power cut leaves one or the other.
 import { execFile } from "node:child_process";
-import { chmodSync, closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { emptyRecord, parseRecord, PLAIN_LOOK, RECORD_FILE } from "./facts.js";
+import { emptyRecord, KEY_AT_START, parseRecord, PLAIN_LOOK, RECORD_FILE } from "./facts.js";
 import { hostRunner } from "./run.js";
 import { socketScreen } from "./screen.js";
 import { keySteps, type Host, type KeySteps } from "./setup.js";
-import { keyTools } from "./tools.js";
+import { keyTools, withMappings } from "./tools.js";
 import { parseDoors } from "./vaultKey.js";
 import { desktopOwner } from "../signin.js";
 
@@ -29,11 +29,19 @@ export function writeWhole(file: string, text: string, mode: number): void {
 const textOr = (f: string, none: string) => (existsSync(f) ? readFileSync(f, "utf8") : none);
 
 export function fileHost(user: string, root = "", now = () => new Date()): Host {
-  const p = (f: string) => join(root || "/", f), dir = p(KEY_PATHS.dir), rec = p(KEY_PATHS.record), doors = join(dir, "vault", `${user}.json`), signer = join(dir, "sign", user);
-  mkdirSync(dir, { recursive: true, mode: 0o755 }); for (const d of ["vault", "sign", "aside"]) mkdirSync(join(dir, d), { recursive: true, mode: 0o700 });
+  const p = (f: string) => join(root || "/", f), dir = p(KEY_PATHS.dir), rec = p(KEY_PATHS.record), doors = join(dir, "vault", `${user}.json`), signer = join(dir, "sign", user), truth = join(dir, "login", user);
+  mkdirSync(dir, { recursive: true, mode: 0o755 }); for (const d of ["vault", "sign", "aside", "login"]) mkdirSync(join(dir, d), { recursive: true, mode: 0o700 });
   return {
-    user, now,
-    mappings: { read: () => textOr(p(KEY_PATHS.mappings), ""), write: (t) => {
+    user, now, keyAtStart: KEY_AT_START,
+    mappings: { read: () => textOr(p(KEY_PATHS.mappings), ""), kept: () => (existsSync(truth) ? readFileSync(truth, "utf8") : null), write: (t) => {
+      // /etc belongs to one version of the system, /var to the laptop: going back a version brings an old /etc back, with a
+      // key on trial or a lost one in it. So the owner's line is kept in /var first, and each start makes /etc match it.
+      const mine = linesOf(t, user);
+      try { writeWhole(truth, mine, 0o600); } catch (e) {
+        if (mine) throw e;
+        // Taking keys off must work on a full disk too: emptying a file asks for no room.
+        try { if (existsSync(truth)) truncateSync(truth); } catch { /* the line in /etc still goes, below */ }
+      }
       // No key left: no file. Older pam_u2f (before 1.3.1) refuses everyone when the file is there without their line.
       if (t.split("\n").some((l) => l.trim() && !l.startsWith("#"))) writeWhole(p(KEY_PATHS.mappings), t, 0o644); else rmSync(p(KEY_PATHS.mappings), { force: true });
     } },
@@ -48,6 +56,25 @@ export function fileHost(user: string, root = "", now = () => new Date()): Host 
       discard: () => { rmSync(signer, { force: true }); rmSync(`${signer}.pub`, { force: true }); },
     },
   };
+}
+/** Only this user's lines of the list of login keys. */
+export const linesOf = (text: string, user: string) => text.split("\n").filter((l) => l.startsWith(`${user}:`)).map((l) => `${l}\n`).join("");
+/** At each start: the owner's line in /etc is made what /var says. True when it was not. Without a kept line (nothing was
+ *  ever set up on this version) /etc is left as it is, and kept from then on. */
+export function matchKept(host: Host): boolean {
+  const now = host.mappings.read(), kept = host.mappings.kept(), mine = linesOf(now, host.user);
+  if (kept === null) { if (mine) host.mappings.write(now); return false; }
+  if (kept === mine) return false;
+  host.mappings.write(withMappings(now, host.user, []) + linesOf(kept, host.user)); return true;
+}
+/** Is the owner's desktop in front of someone now, and not locked? What can not be read counts as locked. The key screen
+ *  is not for whoever finds a locked laptop with a key in it. */
+export async function desktopOpen(user: string, run: (args: string[]) => Promise<string> = (a) => sh("loginctl", a)): Promise<boolean> {
+  try {
+    const id = (await run(["show-user", user, "-p", "Display", "--value"])).trim(); if (!/^[\w-]{1,32}$/.test(id)) return false;
+    const s = (await run(["show-session", id, "-p", "Active", "-p", "LockedHint"])).split("\n").map((l) => l.trim());
+    return s.includes("Active=yes") && s.includes("LockedHint=no");
+  } catch { return false; }
 }
 export const ownerHere = () => desktopOwner(textOr("/etc/group", ""), textOr("/etc/passwd", ""));
 export const uidOf = (user: string) => Number(textOr("/etc/passwd", "").split("\n").find((l) => l.startsWith(`${user}:`))?.split(":")[2] ?? NaN);
@@ -86,8 +113,8 @@ export function calm(run: string = KEY_PATHS.run, now = () => Date.now()) {
 }
 
 const sh = (cmd: string, args: string[]) => new Promise<string>((ok, bad) => execFile(cmd, args, { timeout: 20_000 }, (e, out) => (e ? bad(e) : ok(String(out)))));
-/** `known: false`: whoever is at the laptop has not signed in, so the owner's three words are not shown to them. */
-/** Show the key screen, do the work, and go back to where the owner was, whatever happens. Null: the screen is in use. */
+/** `known: false`: whoever is at the laptop has not signed in, so the owner's three words are not shown to them.
+ *  Show the key screen, do the work, and go back to where the owner was, whatever happens. Null: the screen is in use. */
 export async function withScreen<T>(user: string, work: (s: KeySteps) => Promise<T>, o: { known?: boolean } = {}): Promise<T | null> {
   mkdirSync(KEY_PATHS.run, { recursive: true, mode: 0o750 });
   const release = takeTurn(); if (!release) return null;

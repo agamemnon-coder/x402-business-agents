@@ -55,6 +55,8 @@ const DEEP = { tenant: "purser-os.passwords.most-secret", purpose: "password-vau
  *  it, so the key screen can not be made to ask for one name and give the text of another. */
 export const sealDeep = (pub: string, title: string, text: string, now: Date) => Buffer.from(sealToRecipient({ ...DEEP, plaintext: new Uint8Array(Buffer.from(JSON.stringify({ title, text }), "utf8")), contentType: "text/plain", now }, parsePublicKeyFile(pub))).toString("base64");
 const Deep = z.strictObject({ title: z.string(), text: z.string() });
+/** Is the public half in this file the one of the secret behind its doors? A copy from elsewhere could carry another. */
+export function ownPub(d: VaultDoors, s: Secrets): boolean { try { return openDeep(s, "check", sealDeep(d.pub, "check", "ok", new Date())) === "ok"; } catch { return false; } }
 /** The text, or null when it was sealed under another name. */
 export function openDeep(s: Secrets, title: string, sealed: string): string | null {
   const d = Deep.parse(JSON.parse(Buffer.from(openWithRecipient(new Uint8Array(Buffer.from(sealed, "base64")), parseSecretKeyFile(s.deep), DEEP).plaintext).toString("utf8")));

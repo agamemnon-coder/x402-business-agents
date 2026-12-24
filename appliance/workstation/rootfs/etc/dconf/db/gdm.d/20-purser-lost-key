@@ -1,0 +1,5 @@
+# The way back for a lost key, where someone who can not get in will see it (src/key/facts.ts LOST_HOW). It comes after
+# 00-purser and takes the place of its line. The lock screen has the same words (lockscreen.js).
+[org/gnome/login-screen]
+banner-message-enable=true
+banner-message-text='Lost your key? Have your paper key ready. Hold Ctrl and Alt and press F5. If nothing happens, hold Fn too.'

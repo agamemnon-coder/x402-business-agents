@@ -18,7 +18,7 @@ export const INPUT = "{input}";
 export interface RunResult { code: number | null; out: string; err: string; killed?: boolean }
 export type Runner = (argv: string[], o?: RunOpts) => Promise<RunResult>;
 
-export type Fail = "pin_wrong" | "pin_paused" | "pin_blocked" | "timeout" | "not_this_key" | "cancelled" | "other";
+export type Fail = "pin_wrong" | "pin_paused" | "pin_blocked" | "timeout" | "not_this_key" | "pin_required" | "cancelled" | "other";
 export type Res<T> = { ok: true; v: T } | { ok: false; why: Fail };
 /** What a fido2 tool's error means, from libfido2's own names; the text itself is never passed on. */
 export function classify(r: RunResult): Fail {
@@ -27,6 +27,7 @@ export function classify(r: RunResult): Fail {
   if (/FIDO_ERR_PIN_INVALID|PIN incorrect|incorrect passphrase supplied|device rejected.*PIN/i.test(e)) return "pin_wrong";
   if (/FIDO_ERR_PIN_AUTH_BLOCKED/.test(e)) return "pin_paused";
   if (/FIDO_ERR_PIN_BLOCKED/.test(e)) return "pin_blocked";
+  if (/FIDO_ERR_PIN_REQUIRED/.test(e)) return "pin_required";
   if (/FIDO_ERR_(USER_)?ACTION_TIMEOUT|FIDO_ERR_TIMEOUT|FIDO_ERR_OPERATION_DENIED|FIDO_ERR_KEEPALIVE_CANCEL|FIDO_ERR_USER_PRESENCE_REQUIRED|FIDO_ERR_UP_REQUIRED/.test(e)) return "timeout";
   if (/FIDO_ERR_(NO_CREDENTIALS|INVALID_CREDENTIAL)/.test(e)) return "not_this_key";
   return "other";
@@ -115,6 +116,20 @@ export function keyTools(run: Runner) {
     /** Reads the key's own words and its tries left. Never a PIN. */
     async info(d: string) { const r = await run(["fido2-token", "-I", dev(d)], { timeoutMs: 8_000 }); return r.code === 0 ? parseInfo(r.out) : null; },
     async setPin(d: string, pin: string): Promise<Res<null>> { const r = await run(["fido2-token", "-S", dev(d)], { stdin: `${pin}\n${pin}\n`, timeoutMs: 20_000 }); return r.code === 0 ? { ok: true, v: null } : { ok: false, why: classify(r) }; },
+    /** USB devices the laptop keeps out that could be a security key (they have the plain input interface a key has), by
+     *  number only: a device chooses its own name. */
+    async keptOut(): Promise<string[]> {
+      const r = await run(["usbguard", "list-devices", "--blocked"], { timeoutMs: 8_000 }); if (r.code !== 0) return [];
+      return r.out.split("\n").flatMap((l) => { const m = /^\d+: (?:block|reject) id ([0-9a-f]{4}:[0-9a-f]{4}) /.exec(l); return m && / with-interface .*\b03:00:00\b/.test(l) ? [m[1]!] : []; }).slice(0, 3);
+    },
+    /** Is the key's secret another one without its PIN? Same credential, same salt, with and without. A key that gives none
+     *  without its PIN is right too. */
+    async pinMatters(d: string, pin: string, signal?: AbortSignal): Promise<Res<boolean>> {
+      const c = await make(d, PROOF_RP, pin, true, signal); if (!c.ok) return c;
+      const salt = b64(32), a = await assert(d, PROOF_RP, c.v, { pin, up: true, salt, signal }); if (!a.ok) return a;
+      const b = await assert(d, PROOF_RP, c.v, { up: true, salt, signal }); if (!b.ok) return b.why === "pin_required" ? { ok: true, v: true } : b;
+      const [x, y] = [a.v[4] ?? "", b.v[4] ?? ""].map((s) => Buffer.from(s, "base64")); return x!.length === 32 && y!.length === 32 ? { ok: true, v: !x!.equals(y!) } : { ok: false, why: "other" };
+    },
     /** Does this very key hold this credential? No touch, no PIN. */
     async holds(d: string, rp: string, cred: string): Promise<boolean | null> { const r = await assert(d, rp, cred, { up: false }); return r.ok ? true : r.why === "not_this_key" ? false : null; },
     /** One touch and one use of the PIN the owner just typed: true only when the key accepted exactly that PIN. */
@@ -138,6 +153,11 @@ export function keyTools(run: Runner) {
 
     async disk() { const r = await run(["lsblk", "-Jpo", "NAME,FSTYPE,MOUNTPOINTS"]); return r.code === 0 ? rootDisk(r.out) : null; },
     slots,
+    /** Does the chip open the disk with a start PIN? Null when that was not read. */
+    async chipPin(disk: string): Promise<boolean | null> {
+      const r = await run(["cryptsetup", "luksDump", "--dump-json-metadata", disk]); if (r.code !== 0) return null;
+      try { return Object.values((JSON.parse(r.out) as { tokens?: Record<string, Record<string, unknown>> }).tokens ?? {}).some((t) => t.type === "systemd-tpm2" && t["tpm2-pin"] === true); } catch { return null; }
+    },
     /** Does this text open the disk through this slot? A check only: nothing is opened or changed. */
     async opens(disk: string, slot: number | null, text: string) { const r = await run(["cryptsetup", "open", "--test-passphrase", "--type", "luks2", "--tries", "1", ...(slot === null ? [] : ["--key-slot", String(slot)]), "--key-file", "-", disk], { stdin: text, timeoutMs: 60_000 }); return r.code === 0; },
     async addPaper(disk: string, unlock: string): Promise<string | null> {

@@ -1,0 +1,15 @@
+# How the encrypted disk asks at start: the start PIN first, then the disk password or the paper key. The paper key must
+# always get its turn.
+#
+# Without these two, systemd 262 asks for the start PIN again and again and never for the paper key: libcryptsetup's own
+# token plugins answer "wrong PIN" and the question starts over. Seen in a virtual machine (Fedora 45, a software TPM that
+# allows 32 wrong PINs, as laptops do), and gone with these: after an empty answer, or five wrong start PINs, the
+# question changes to "passphrase or recovery key". A disk with only a password, and a laptop without the chip, start as before.
+#
+#   rd.luks.options=...      for every disk without its own line: the chip and its PIN, asked by systemd-cryptsetup itself.
+#                            NEVER add fido2-device=auto here: a disk without a key then does not start at all (also seen)
+#   systemd.setenv=...       leave the token plugins alone; systemd-cryptsetup then goes on to the next way in
+#
+# So a security key does not open the disk at start in this version (src/key/facts.ts KEY_AT_START).
+kargs = ["rd.luks.options=tpm2-device=auto", "systemd.setenv=SYSTEMD_CRYPTSETUP_USE_TOKEN_MODULE=0"]
+match-architectures = ["x86_64"]

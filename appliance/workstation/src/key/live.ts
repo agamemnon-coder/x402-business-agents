@@ -23,7 +23,7 @@ export function yourKeyLive(o: { dir: string; keyFile: string; repo: string; use
   const gs = (schema: string, key: string) => exec("gsettings", ["get", `org.gnome.desktop.${schema}`, key]).stdout.trim();
   return { holder, calls: (vault: ReturnType<typeof passwordVault>) => yourKeyCalls({
     now: () => new Date(), record, holder, vault,
-    look: async () => { const p = await o.page.read(); return { keys: p.keys.map((k) => ({ name: k.name, info: k.info })), loginKeys: p.unlock.file || !existsSync("/etc/security/purser-u2f-keys") ? p.unlock.credentials.length : null }; },
+    look: async () => { const p = await o.page.read(); return { keys: p.keys.map((k) => ({ name: k.name, info: k.info })), loginKeys: p.unlock.file || !existsSync("/etc/security/purser-u2f-keys") ? p.unlock.credentials.length : null, agentsResume: p.gate.enrolled }; },
     disk: async () => ((await start(["purser-disk-status.service"], 15_000)) ? text("/var/lib/purser/disk-unlock.json") : null),
     desktopLook: () => ({ dark: gs("interface", "color-scheme").includes("dark"), contrast: gs("a11y.interface", "high-contrast") === "true", reader: gs("a11y.applications", "screen-reader-enabled") === "true", scale: Math.min(3, Math.max(0.5, Number(gs("interface", "text-scaling-factor")) || 1)) }),
     start: (unit) => start(["--no-block", unit], 300_000),

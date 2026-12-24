@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, wr
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { changeVaultKey, codeOf, DeepText, vaultOpensWith, type passwordVault } from "../passwords/vault.js";
-import { diskFacts, FlowId, parseRecord, yourKeyView, type KeyRecord, type Look, type YourKeyInput } from "./facts.js";
+import { diskFacts, FlowId, LOST_HOW, parseRecord, yourKeyView, type KeyRecord, type Look, type YourKeyInput } from "./facts.js";
 import { MAX_SIGN, type OpenAnswer, type OpenRequest } from "./open.js";
 import { parseDoors, sealDeep } from "./vaultKey.js";
 
@@ -26,6 +26,10 @@ export function vaultHolder(d: HolderDeps) {
   /** Locked with a key? A record that can not be read counts as yes; so does a vault whose old key file is gone. */
   const on = () => { const r = d.record(); return r === null || r.vault !== null || (!existsSync(d.keyFile) && existsSync(join(d.dir, "vault.pqenc"))); };
   return {
+    /** The lock is made, and the passwords still lie under the old key file: they move at the first opening. */
+    waits: () => d.record()?.vault != null && existsSync(d.keyFile),
+    /** The lock's copy that came with the passwords from another laptop, when this one has no lock and no old key. */
+    copy: (): string | null => { if (d.record()?.vault !== null || existsSync(d.keyFile) || !existsSync(join(d.dir, "vault.pqenc"))) return null; try { const t = readFileSync(join(d.dir, "vault-lock.json"), "utf8"); return t.length <= 100_000 && parseDoors(t) ? t : null; } catch { return null; } },
     on, forget, sweep: () => { check(); }, isOpen: () => !on() || check() !== null, pub: () => check()?.pub ?? null,
     /** For passwordVault(): the key, null for the old key file, or VaultLocked. */
     key: (): Uint8Array | null => { if (!on()) return null; const h = check(); if (!h) throw new VaultLocked(); h.used = d.now(); return h.key; },
@@ -94,7 +98,7 @@ export function signer(o: { home: string; exec: Exec; pub: () => string | null; 
 export interface YourKeyDeps {
   now: () => Date;
   /** Keys plugged in (purser-key-info) and this user's login keys; null for what was not read. */
-  look: () => Promise<Pick<YourKeyInput, "keys" | "loginKeys">>;
+  look: () => Promise<Pick<YourKeyInput, "keys" | "loginKeys" | "agentsResume">>;
   /** Ask root for the disk's list of ways in, then its text. */
   disk: () => Promise<string | null>; record: () => KeyRecord | null;
   /** The desktop's own look now (dark, contrast, text size, screen reader). */
@@ -112,19 +116,19 @@ export function yourKeyCalls(d: YourKeyDeps): Record<YourKeyCall, (body: unknown
   };
   return {
     "yourkey.read": async () => {
-      await dress(null); const [look, disk] = await Promise.all([d.look().catch(() => ({ keys: null, loginKeys: null })), d.disk().catch(() => null)]), now = d.now();
-      return ok({ ...yourKeyView({ now, ...look, disk: diskFacts(disk, now), record: d.record() }), at: now.toISOString(), vaultOpen: d.holder.on() ? d.holder.isOpen() : null, git: d.sign.gitOn() });
+      await dress(null); const [look, disk] = await Promise.all([d.look().catch(() => ({ keys: null, loginKeys: null, agentsResume: null })), d.disk().catch(() => null)]), now = d.now();
+      return ok({ ...yourKeyView({ now, ...look, disk: diskFacts(disk, now), record: d.record(), vaultWaits: d.holder.waits(), lockCopy: d.holder.copy() !== null }), at: now.toISOString(), vaultOpen: d.holder.on() ? d.holder.isOpen() : null, git: d.sign.gitOn() });
     },
     "yourkey.start": async (b) => {
       const f = z.strictObject({ flow: FlowId }).safeParse(b); if (!f.success) return no("bad_request", "This is not a step of this page.");
-      if (f.data.flow === "lost") return no("not_here", "You are signed in already. At the sign-in screen, press Ctrl, Alt and F5 together.");
+      if (f.data.flow === "lost") return no("not_here", `You are signed in already. ${LOST_HOW}`);
       return (await d.start(`purser-key-setup@${f.data.flow}.service`)) ? ok(null, "Look at the key screen.") : no("not_started", "This step did not start. Nothing was changed.");
     },
     "yourkey.sound": async (b) => { const x = z.strictObject({ on: z.boolean() }).safeParse(b); if (!x.success) return no("bad_request", "On or off?"); const r = await dress(x.data.on); return r.ok ? ok(null, x.data.on ? "Sound on" : "Sound off") : no(r.code, r.say); },
     "yourkey.vault_open": async () => {
       if (!d.holder.on()) return no("not_set_up", "Your passwords are not locked with a key.");
       if (d.holder.isOpen()) return ok(null, "Your passwords are open.");
-      const r = await asked({ op: "vault.open" }); if (!r.ok) return no(r.code, r.say);
+      const copy = d.holder.copy(), r = await asked(copy ? { op: "vault.restore", doors: copy } : { op: "vault.open" }); if (!r.ok) return no(r.code, r.say);
       return r.key && r.pub && d.holder.take(new Uint8Array(Buffer.from(r.key, "base64")), r.pub, r.doors) ? ok(null, "Your passwords are open. They close when you lock the screen or take the key out.") : no("not_opened", "The key opened its lock, but your passwords did not open with it. Nothing was changed.");
     },
     "yourkey.vault_close": async () => { d.holder.forget(); return d.holder.on() ? ok(null, "Your passwords are closed.") : no("not_set_up", "Your passwords are not locked with a key."); },
