@@ -151,4 +151,8 @@ for (const w of ["po(paid('pays')?'paid_p':alone?'pays_p':'can_p')", "h(paid('pa
     for (const n of ["Pilot 07", "Pilot 123", "", null, undefined]) { expect(named(n)).toBe(false); expect(firm(n)).toBe("Your company"); }
     for (const n of ["Bakker Techniek", "Pilot", "Pilot 07 Catering", "Pilot Pen B.V."]) expect(firm(n)).toBe(n);
   });
+  it("says a reason once, with a number and every invoice behind it", () => {
+    const group = runInNewContext(`${/const poGroups=.*/.exec(page)![0]};poGroups`) as (xs: string[], why: (x: string) => string) => unknown;
+    expect(JSON.stringify(group(["a1", "b1", "a2"], (x) => x[0]!))).toBe('[["a",["a1","a2"]],["b",["b1"]]]');
+  });
 });

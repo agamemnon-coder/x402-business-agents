@@ -12,7 +12,9 @@
 
 export const OPENING_STAGE_JS = String.raw`
 // --- The stage of the first minute (./openingStage.ts) ---------------------------------------------------------------------
-function pwStage(canvas){
+const pwGap=()=>new Promise((k)=>setTimeout(k,0));
+// Made in parts, one to a turn of the page: a press on Skip gets in between. Null where there is no good WebGL.
+async function pwStage(canvas){
   const gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:true});if(!gl)return null;
   const ani=gl.getExtension('EXT_texture_filter_anisotropic');
   const V3='attribute vec2 a;uniform mat4 vp;uniform vec3 pos;uniform mat3 rot;uniform vec2 size;uniform vec3 curl;varying vec2 uv;varying vec3 N;varying vec3 P;'
@@ -44,7 +46,7 @@ function pwStage(canvas){
   const sh=(type,s)=>{const o=gl.createShader(type);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o};
   const prog=(f)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,V3));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.bindAttribLocation(p,0,'a');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const x=gl.getActiveUniform(p,i).name;u[x]=gl.getUniformLocation(p,x)}return {p,u}};
   gl.getExtension('OES_standard_derivatives');const X='#extension GL_OES_standard_derivatives : enable\n';
-  const PP=prog(FP),PC=prog(X+FC),PS=prog(FS),PD=prog(FD);
+  const G=[];for(const f of [FP,X+FC,FS,FD]){await pwGap();G.push(prog(f))}await pwGap();const [PP,PC,PS,PD]=G;
   const mesh=(nx,ny)=>{const v=[],ix=[];for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++)v.push(i/nx-.5,j/ny-.5);for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i;ix.push(a,a+1,a+nx+1,a+1,a+nx+2,a+nx+1)}const vb=gl.createBuffer(),ib=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(ix),gl.STATIC_DRAW);return {vb,ib,n:ix.length}};
   const FLAT=mesh(1,1),SHEET=mesh(12,18);let vp=new Float32Array(16),eye=[0,0,5],lamp=[0,0,4,3],day=0,cur=null;
   const mul=(a,b)=>{const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o};

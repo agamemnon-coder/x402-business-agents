@@ -169,6 +169,9 @@ try {
   const again = (await page.innerText("#opening .po-end")).replace(/\s+/g, " "), now2 = await record(page);
   ok(now2.length === 10 && /Purser paid /.test(again) === now2.filter((i) => i.status === "paid" && i.id !== big.id).length > 0 && await page.locator(`#opening a.po-go[href$="${big.id}"]`).count() === 0, `again from Help, by the record of now: ${again.slice(0, 260)}`);
   await look(page, "18-again"); await page.keyboard.press("Escape"); await page.waitForSelector("#opening", { state: "detached" });
+  // Skip is pressed in the same turn it appears, before the card is painted: the first minute goes, stays gone, and can be played again.
+  const gone = async () => { await page.click("#helpbtn"); return page.evaluate(() => { document.querySelector<HTMLElement>("#again")!.click(); const early = !!document.querySelector("#opening .po-skip"); document.querySelector<HTMLElement>("#opening .po-skip")?.click(); return early; }); };
+  for (const n of [1, 2]) { const early = await gone(); await page.waitForSelector("#opening", { state: "detached", timeout: 2_000 }); await page.waitForTimeout(600); ok(early && await page.locator("#opening").count() === 0, `Skip before anything is ready closes the first minute, and it stays closed (${n})`); }
 
   // Somebody who asked for less motion, and skips it while the ten are still coming in: the page goes on with the same ten.
   const B = await person(true); let asked = 0;
