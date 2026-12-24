@@ -175,7 +175,7 @@ describe("the site after v4", () => {
   // page. One list for both (src/ui/more.ts); the footer links every page too (src/ui/footerNav.ts).
   it("has For companies, Security, Docs, Log in and Try your invoices in the header of every public page, and every page in the phone's menu", () => {
     expect(tabLinks().map((l) => [l.key, l.label])).toEqual([["business", "For companies"], ["security", "Security"], ["docs", "Docs"]]);
-    expect(MORE_LINKS.map((l) => [l.label, l.href])).toEqual([["For companies", "business"], ["Security", "security"], ["Docs", "docs"], ["Proof", "proof"], ["Purser Cloud", "https://purser-try.max-31b.workers.dev/"], ["For AI agents", "for-agents"], ["Books", "books"], ["Privacy", "privacy"], ["Airwallex", "airwallex"], ["Alta", "alta"], ["Visa", "visa"]]);
+    expect(MORE_LINKS.map((l) => [l.label, l.href])).toEqual([["For companies", "business"], ["Security", "security"], ["Docs", "docs"], ["Proof", "proof"], ["For AI agents", "for-agents"], ["Books", "books"], ["Privacy", "privacy"], ["Airwallex", "airwallex"], ["Alta", "alta"], ["Visa", "visa"]]);
     // The menu lists a page exactly when the site serves it, so it never opens onto a 404.
     for (const l of MORE_LINKS) expect({ l: l.label, ok: /^https:\/\//.test(l.href) || pageResponse(new Request(`https://x.test/${l.href}`), pages as Pages)?.status === 200 }).toEqual({ l: l.label, ok: true });
     for (const [name, html] of Object.entries(PUBLIC)) {
@@ -239,7 +239,10 @@ describe("the site after v4", () => {
       const r = go(from);
       expect({ from, status: r?.status, to: r?.headers.get("location") }).toEqual({ from, status: 302, to });
     }
-    // Only a trailing "." or ","; anything else is answered as before, and a POST is not redirected.
+    // A trailing slash too (24 Dec 2026), and never off the site: "//evil.com/" trimmed is another host.
+    expect([go("/proof/")?.status, go("/proof/")?.headers.get("location")]).toEqual([301, "/proof"]);
+    for (const away of ["//evil.com/", "//evil.com.", "/\\evil.com/"]) expect(go(away)?.headers.get("location") ?? null, away).not.toMatch(/evil/);
+    // Anything else is answered as before, and a POST is not redirected.
     expect(go("/proof")?.status).toBe(200);
     expect(go("/no/such/page")).toBeNull();
     expect(pageResponse(new Request("https://x.test/tour.", { method: "POST" }), p)).toBeNull();

@@ -506,7 +506,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   // search engine keeps one address. The page itself is then answered as usual.
   // Never off the site (code review, 13 Nov): "//evil.com." trimmed is "//evil.com", which a browser reads as another
   // host; the new address must be this site's own path.
-  const trimmed = path.replace(/[.,/]+$/, "");
+  const trimmed = path.replace(/[.,/]+$/, "") || "/";
   if (trimmed !== path && trimmed.startsWith("/") && !/^[/\\]{2}/.test(trimmed)) {
     const here = new URL(req.url), to = new URL(trimmed + here.search, here);
     if (to.origin === here.origin && to.pathname === trimmed) return new Response(null, { status: path.endsWith("/") ? 301 : 302, headers: { ...COMMON_HEADERS, location: trimmed + here.search } });

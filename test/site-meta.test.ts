@@ -73,7 +73,8 @@ describe("every page's head (Q5)", () => {
       // 21 Dec 2026 (search, src/redesign/seoHead.ts): one graph on every public page: the organisation, the website, the
       // application, the page and its breadcrumb; Home keeps its FAQ (test/seo.test.ts holds each node's fields).
       expect({ key, types }).toEqual({ key, types: key === "home" ? ["Organization", "WebSite", "SoftwareApplication", "WebPage", "FAQPage"] : ["Organization", "WebSite", "SoftwareApplication", "WebPage", "BreadcrumbList"] });
-      expect(JSON.stringify(ld)).not.toMatch(/aggregateRating|review|offers|price|customer|award/i);
+      // 24 Dec 2026: Home's FAQ is the list on the page, and one answer there says that no customer pays with Purser yet.
+      expect(JSON.stringify(ld).replace("no customer pays real suppliers with Purser yet", "")).not.toMatch(/aggregateRating|review|offers|price|customer|award/i);
     }
     // Home's own <title> says what Purser does (30 Nov, the owner: descriptive), its preview keeps the brand line. 21 Dec
     // 2026 (search, src/lib/seo.ts): the category first, the brand last.
