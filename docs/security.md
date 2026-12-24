@@ -565,8 +565,9 @@ Seven findings of a security review of Purser Cloud, each fixed with a test that
   export into a new one, not done here. A company recorded in the EU is never reached outside it.
 - **Inbound invoice e-mail is checked for its sender** (`cloud/src/mailAuth.ts`, `src/ap/inbox.ts` `senderFinding`;
   `test/cloud-mail-auth.test.ts`). The Worker reads Cloudflare Email Routing's own SPF, DKIM and DMARC result (the
-  newest ARC instance or the topmost Authentication-Results, authserv-id `mx.cloudflare.net`), never one the sender wrote
-  lower down. Anything but a pass holds the invoice for a person with the finding `sender_unverified`, which the CFO
+  topmost result in the message, authserv-id `mx.cloudflare.net`), never one the sender wrote lower down, whatever number
+  it carries. Since 24 December SPF and DKIM count without DMARC only when one of them passed for the From line's own
+  domain: before, a stranger's own domain passed under a supplier's name. Anything but a pass holds the invoice for a person with the finding `sender_unverified`, which the CFO
   sees; it survives a re-check.
 - **MCP marks supplier-written text as untrusted** (`cloud/src/claude/mcp.ts`; `test/cloud-mcp-untrusted.test.ts`). A tool
   result with a supplier's name, invoice number, invoice text or memo says so in the text the model reads and names the

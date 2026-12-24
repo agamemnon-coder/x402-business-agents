@@ -63,7 +63,7 @@ beforeAll(async () => {
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   const deps: InboxDeps = { dir: fx.dir, reader: parserOnly, now: () => now };
-  await ingestEmail(db, deps, Buffer.concat([Buffer.from(pass), emlWith(await pdfOf(EN), "BTX-2026-21.pdf")]), {}, "email");
+  await ingestEmail(db, deps, Buffer.from(pass + emlWith(await pdfOf(EN), "BTX-2026-21.pdf").toString("latin1").replace("accounts@supplier.example", "billing@bergtex.example"), "latin1"), {}, "email");
   invoiceId = apInvoices(db)[0]!.id;
   // The Payer agent's run on this invoice (no model here: the run is recorded as unavailable, its prompt as it would go).
   await runAgent(db, { agent: "payer", task: invoiceId, model: "claude-test", system: "You are the Payer.", prompt: PROMPT, tools: [] }, null);

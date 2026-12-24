@@ -49,7 +49,7 @@ beforeAll(async () => {
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   const deps: InboxDeps = { dir: fx.dir, reader: parserOnly, now: () => now };
-  await ingestEmail(db, deps, Buffer.concat([Buffer.from(pass), emlWith(await pdfOf(EN), "BTX-2026-21.pdf")]), {}, "email");
+  await ingestEmail(db, deps, Buffer.from(pass + emlWith(await pdfOf(EN), "BTX-2026-21.pdf").toString("latin1").replace("accounts@supplier.example", "billing@bergtex.example"), "latin1"), {}, "email");
   invoiceId = apInvoices(db)[0]!.id;
   const out = await payApInvoice(db, awx, invoiceId, now);
   if (out.kind !== "proposed") throw new Error(`not proposed: ${JSON.stringify(out)}`);

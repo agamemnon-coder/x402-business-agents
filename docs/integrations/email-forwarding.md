@@ -14,7 +14,8 @@ What is built and what is not (20 Nov 2026):
   once, unknown addresses refused (`cloud/src/mail.ts`); and, new, Gmail's forwarding confirmation code shown to the
   company's owners in Settings (below).
 - **Built, tested with header fixtures: sender checks (SPF, DKIM, DMARC).** Purser reads the result Cloudflare Email
-  Routing writes on arrival (`src/lib/mailAuth.ts`), never one the sender wrote. An invoice from a message that fails
+  Routing writes on arrival (`src/lib/mailAuth.ts`), never one the sender wrote, and SPF or DKIM of another domain than the
+  From line's does not count. An invoice from a message that fails
   them, or carries none, waits for a person (`sender_unverified`); a pass lowers no other check. Forwarding breaks SPF
   (the message then comes from Google's or Microsoft's servers); DKIM usually survives, and Gmail and Microsoft 365 add
   ARC seals. Rules and limits: [payables.md](../payables.md).
