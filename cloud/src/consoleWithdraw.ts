@@ -48,7 +48,7 @@ function wdBox(moved){
     if(n!==turn||!may||!(may.no||may.take_back))return;
     const form=el('div','wd-form');form.hidden=true;const acts=el('div','wd-acts');
     const lines=Number(may.payments)||1;
-    const offer=(as)=>{const b=btn(wdw(as==='no'?'no':'back'),'wd-btn');b.dataset.act=as==='no'?'say_no':'take_back';b.onclick=()=>ask(b,as);return b};
+    const offer=(as)=>{const b=btn(wdw(as==='no'?'no':'back'));b.dataset.act=as==='no'?'say_no':'take_back';b.onclick=()=>ask(b,as);return b};
     function ask(from,as){
       const k=as==='no'?'no':'back',i=el('textarea','field');i.maxLength=300;i.rows=2;i.autocomplete='off';
       const err=el('div','');err.setAttribute('role','status');
@@ -57,7 +57,7 @@ function wdBox(moved){
         try{const r=await engineCall(path(may.proposal),{method:'POST',body:Object.assign({as},reason?{reason}:{})});
           hoKeep(r.again?wdw(r.as==='no'?'no_before':'back_before',{who:r.by||wdw('someone'),when:stamp(r.at)}):wdw(k+'_done'),r.again?'info':'ok');await moved()}
         catch(e){if(e instanceof Expired)return;go.disabled=undo.disabled=i.disabled=false;err.replaceChildren(note(answerLost(e)?wdw('lost'):e.message,'bad'))}};
-      form.replaceChildren(el('p','wd-say',lines>1?wdw(k+'_batch',{n:lines}):wdw(k+'_s')),fld(wdw('why'),i),el('p','fine',wdw('why_s')),el('div','acts',[go,undo]),err);form.hidden=false;acts.hidden=true;go.focus()}
+      form.replaceChildren(el('p','wd-say',lines>1?wdw(k+'_batch',{n:lines}):wdw(k+'_s')),fld(wdw('why'),i),el('p','fine',wdw('why_s')),el('div','acts',[go,undo]),err);form.hidden=false;acts.hidden=true;undo.focus()}
     acts.append(...[may.no?offer('no'):null,may.take_back?offer('take_back'):null].filter(Boolean));box.replaceChildren(acts,form);box.hidden=false}
   return {box,show}}
 /** In the card's parts: right under the signing button, or last. */
@@ -72,7 +72,7 @@ function wdClosed(o){
 `;
 
 export const WITHDRAW_CSS = `
-.wd { margin-top: 12px; } .wd-acts { display: flex; flex-wrap: wrap; gap: 4px 18px; } .btn.wd-btn { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); padding-left: 0; padding-right: 0; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; } .btn.wd-btn:hover { color: var(--text); }
+.wd { margin-top: 12px; } .wd-acts { display: flex; flex-wrap: wrap; gap: 4px 18px; } .wd-acts[hidden] { display: none; } .wd-said { margin-bottom: 14px; }
 .wd-form { border-top: 1px solid var(--border); padding-top: 14px; } .wd-form .wd-say { margin: 0 0 12px; max-width: 72ch; } .wd-form textarea { width: 100%; } .wd-form .fine { margin: 4px 0 0; } .wd-form .acts { margin-top: 14px; }
 @media (max-width: 760px) { .wd-form .acts .btn { width: 100%; min-height: 44px; } .wd-acts { justify-content: center; } }
 `;

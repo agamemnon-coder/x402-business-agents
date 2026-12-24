@@ -1,6 +1,6 @@
 # Saying no to a payment, or taking a request back, before it is signed
 
-Status: design, 24 Dec 2026, repaired after a separate review tried to break it. Test money only. It pays nothing, approves nothing and gives nobody a right.
+Built 24 Dec 2026, after a separate review tried to break the design. Test money only. It pays nothing, approves nothing and gives nobody a right.
 
 **Two acts, one route.** `POST /v1/engine/proposals/{id}/withdraw { as, reason? }`
 

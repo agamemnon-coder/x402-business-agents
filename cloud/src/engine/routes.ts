@@ -30,7 +30,6 @@ import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
 import type { GateProposal } from "../guard.js";
 import { askBankWords, clearCheckWords, clearHoldWords, ownAccountWords, rejectionWords, releaseDebitWords, releaseWords } from "../../../src/lib/holdWords.js";
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
-import { REASON_MAX } from "../../../src/policy/withdraw.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import { liveTargetsOf, type ConfirmationMessage } from "../alerts.js";
@@ -212,7 +211,7 @@ const CheckCleared = z.object({ answer: z.enum(BANK_ANSWERS), reason: z.string()
 /** What a confirmation of the company's own account is about, where another act names an invoice or a payee. */
 const OWN_ACCOUNT_TARGET = "own-account";
 /** A payment nobody signed yet: taken back by who filed it, or refused by the CFO or an owner, with their own words if they like. */
-const Withdraw = z.object({ as: z.enum(["take_back", "no"]), reason: z.string().max(REASON_MAX).optional() }).strict();
+const Withdraw = z.object({ as: z.enum(["take_back", "no"]), reason: z.string().max(300).optional() }).strict();
 /** Which way an invoice is paid: as usual without it, or as a file for the company's own bank. */
 const PayFrom = z.object({ from: z.enum(["own_bank"]).optional() }).strict();
 

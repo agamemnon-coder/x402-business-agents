@@ -250,7 +250,8 @@ describe("more refusals from the money-path review", () => {
     } as never;
     const caller = { tenantId: t.id, kind: "session", principal: cfo.id, scopes: new Set(["read", "approve"]), role: "cfo", user: cfo.id } as never;
     const out = await fileAsk(c.env.sql, caller, id, c.clock.now, "https://cloud.test", { engine: () => engine, freshPasskey: async () => true, displayName: "Casey CFO", stopped: async () => null, beforePay: async () => undefined } as never) as Record<string, unknown>;
-    expect(asked).toEqual([["AP-0001", { channel: "ask", key_id: id }]]);
+    // The person who filed it is named, so they can take it back (24 Dec 2026, docs/withdraw.md).
+    expect(asked).toEqual([["AP-0001", { channel: "ask", key_id: id }, undefined, cfo.id]]);
     expect(out).not.toHaveProperty("alone");
     expect(out.proposal).toMatchObject({ id: "P-0001", status: "PENDING_APPROVAL" });
   });

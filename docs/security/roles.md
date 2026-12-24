@@ -86,6 +86,9 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |
 | Stop every payment at once, with the session (22 Dec); the route itself then admits only an owner or whoever may approve; starting again is a policy change approved with one's own passkey | `POST /v1/engine/payment-stop` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
+| Say no to a payment before anybody signed it ("Do not pay this": the CFO or an owner), or take back a request that person filed themselves; no passkey, since it can only stop money and sets nothing else free (24 Dec, [withdraw.md](../withdraw.md)) | `POST /v1/engine/proposals/{id}/withdraw` | yes | yes | yes | yes | yes | yes | none (session only) |
+| See which of the two the caller could do with a payment | `GET /v1/engine/proposals/{id}/withdraw` | yes | yes | yes | yes | yes | yes | read |
+| Open an invoice again that a person said not to pay; the route itself then admits only the CFO or an owner; it is checked from the start and nothing is filed (24 Dec) | `POST /v1/engine/invoices/{id}/reopen` | yes | yes | yes | yes | yes | yes | none (session only) |
 | File a waiting headless ask into the engine as a proposal (approves nothing: the CFO then signs its exact terms) | `POST /v1/headless/asks/{id}/file` | no | yes | yes | no | no | no | never |
 | Reject a waiting headless ask | `POST /v1/headless/asks/{id}/reject` | no | yes | yes | no | no | no | never |
 | Draft a delegation's terms (a record of who may prepare; never makes a deputy an approver) | `POST /v1/headless/delegations/draft` | no | yes | yes | no | no | no | never |

@@ -106,6 +106,9 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
    Airwallex, and its waiting invoices are checked again.
 7. **Paid.** A ready invoice is paid in its own currency (see below) and waits for the CFO's Face ID on the phone. It
    is marked paid once Airwallex's transfer is PAID.
+   Before anybody signed, the person who filed it can take it back (the bill is ready again, for a new payment with a
+   new signature), and the CFO or an owner can say "Do not pay this" (the bill stays closed until one of them opens it
+   again). Neither takes a passkey: both only stop money ([withdraw.md](withdraw.md)).
 8. **Booked.** On receipt, once checked clean: expense and input VAT against accounts payable, in the invoice's
    currency. When paid: accounts payable against that currency's bank account (1200 EUR, 1201 USD, 1202 GBP, 1203 the
    others), the conversion if one was needed (the sold currency out and the bought currency in through money in
@@ -390,6 +393,8 @@ own total line); the CFO signs the batch hash once.
   second waiting batch. The phone lists the batch, not its lines.
 - **Taking a line out**: the passkey signs `batchRemovalSha256(batch hash, line)`; the batch and that line are
   superseded (its invoice is ready again) and a new batch of the rest is filed, with a new hash.
+- **Not paying it**: before anybody signed, the person who filed the batch takes it back, or the CFO or an owner says no to
+  it; every line and every bill goes with it, or nothing does ([withdraw.md](withdraw.md)).
 - **Execution** (`src/executors/paymentBatch.ts`): each line runs through its own executor with every check of a
   single payment and its own request id. A line that fails leaves the others as they are; the batch is then FAILED and
   running it again runs only the lines neither paid nor closed. A line that failed before anything was sent is closed

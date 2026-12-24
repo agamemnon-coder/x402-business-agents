@@ -30,7 +30,7 @@ export type Withdrawn =
   | { ok: true; again: boolean; as: WithdrawAs; by: string; at: string; withdrawn: string[]; bills: string[] }
   | { ok: false; code: WithdrawRefused; reason: string };
 
-export const REASON_MAX = 300;
+const REASON_MAX = 300;
 /** The payments a person withdraws: an invoice's on any rail, a file for the own bank, and a batch of them. */
 const KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", BATCH_KIND]);
 
