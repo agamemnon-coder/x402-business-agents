@@ -3,6 +3,8 @@
 // invoices that can be paid, a paid one is never taken back, and what was agreed is never paid without the CFO's signature.
 import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
+import { PdfNotRead, usePdfReader } from "../src/ap/pdfText.js";
+import { readPdfInline } from "../src/ap/pdfTextInline.js";
 import { MANUFACTURER } from "../src/config/payees.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { sandboxPdf } from "../src/engine/sandboxDocs.js";
@@ -15,7 +17,7 @@ import type { SandboxInvoice } from "../src/sandbox/generator.js";
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-12-01T09:00:00Z")); });
 afterAll(() => { vi.useRealTimers(); });
-afterEach(() => { chaos.at = null; vi.setSystemTime(new Date("2026-12-01T09:00:00Z")); });
+afterEach(() => { chaos.at = null; usePdfReader(null); vi.setSystemTime(new Date("2026-12-01T09:00:00Z")); });
 
 const OFFER = { offer_id: "off_1", percent_bps: 200, pay_by: "2026-12-05" };
 const doc = (cents: number): SandboxInvoice => ({
@@ -87,6 +89,70 @@ describe("an accepted offer cut off while its invoice is filed", { timeout: 60_0
       expect(open[0]!.total, how).toBe(r.ok ? w.amount : "200.00");
       expect(await paidOrFiled(w.open(), w.db), how).toBe(1);
     }
+  });
+});
+
+describe("the agreed document, read late or otherwise than it was made", { timeout: 60_000 }, () => {
+  /** The bill as issued still reads; the one Purser made does not get its turn. */
+  const busy = () => { let reads = 0; usePdfReader(async (...a) => { if (reads++ === 0) return readPdfInline(...a); throw new PdfNotRead("other PDFs were being read for 30 s; this one was not read", false); }); };
+  /** The row the agreed document made, whatever was read from it: the newest. */
+  const agreedRow = (db: DB, original: string) => db.prepare("SELECT id, status, doc_kind FROM ap_invoices WHERE id <> ? ORDER BY id DESC LIMIT 1").get(original) as { id: string; status: string; doc_kind: string };
+  const onlyOriginal = async (w: Awaited<ReturnType<typeof world>>) => {
+    unwarned(w.db);
+    expect((await w.host.propose(agreedRow(w.db, w.id).id)).ok).toBe(false);
+    expect(await w.host.propose(w.id)).toMatchObject({ ok: true });
+  };
+  it("not read when it was accepted: taken back, and never read into a second invoice by the alarm or a person", async () => {
+    const w = await world();
+    busy();
+    expect((await w.host.earlyPaymentAgreed(w.id, OFFER, w.amount)).ok).toBe(false);
+    usePdfReader(null);
+    expect(agreedRow(w.db, w.id).status).toBe("rejected");
+    vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
+    await w.host.readAgain();
+    expect((await w.host.readInvoiceAgain({ invoice_id: agreedRow(w.db, w.id).id, person: "A Person" })).ok).toBe(false);
+    expect(agreedRow(w.db, w.id).status).toBe("rejected");
+    await onlyOriginal(w);
+  });
+  it("its supplier or its number read or corrected otherwise, before or after a crash: taken back, the bill as issued stands", async () => {
+    for (const change of ["vendor = 'Bergtex Textil G.m.b.H.'", "invoice_no = 'CR-100 X'", "vendor = '', invoice_no = ''"]) {
+      const w = await world();
+      let reached = false;
+      chaos.at = (p) => (p === "ap.ingest:stored" ? (reached = true, new Promise<void>(() => undefined)) : undefined);
+      void w.host.earlyPaymentAgreed(w.id, OFFER, w.amount);
+      await vi.waitFor(() => expect(reached).toBe(true));
+      chaos.at = null;
+      const id = agreedRow(w.db, w.id).id, h = w.open();
+      w.db.prepare(`UPDATE ap_invoices SET ${change} WHERE id = ?`).run(id);
+      w.db.prepare("UPDATE ap_invoices SET findings_json = '[]'").run();
+      expect((await h.propose(id)).ok, change).toBe(false);
+      expect(await h.propose(w.id), change).toMatchObject({ ok: true });
+      expect(agreedRow(w.db, w.id).status, change).toBe("rejected");
+    }
+  });
+  it("is payable only as the invoice that took the original's place, whatever row it makes later", async () => {
+    const w = await world();
+    busy();
+    await w.host.earlyPaymentAgreed(w.id, OFFER, w.amount);
+    usePdfReader(null);
+    // As if something else had made it ready since: the document itself is not payable.
+    w.db.prepare("UPDATE ap_invoices SET status = 'ready', doc_kind = 'invoice', vendor = ?, invoice_no = 'CR-100-late', total = ?, currency = 'EUR' WHERE id = ?").run(MANUFACTURER.name, w.amount, agreedRow(w.db, w.id).id);
+    expect(await w.host.propose(agreedRow(w.db, w.id).id)).toMatchObject({ ok: false, reason: expect.stringMatching(/early-payment/) as string });
+  });
+  it("a payment of the bill as issued signed while the offer was half accepted: that one stands, the agreed one is taken back", async () => {
+    const w = await world(130_000), p = await w.host.propose(w.id);
+    if (!p.ok) throw new Error(p.reason);
+    let reached = false;
+    chaos.at = (x) => (x === "ap.ingest:stored" ? (reached = true, new Promise<void>(() => undefined)) : undefined);
+    void w.host.earlyPaymentAgreed(w.id, OFFER, w.amount);
+    await vi.waitFor(() => expect(reached).toBe(true));
+    chaos.at = null;
+    w.db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(p.proposal.id);
+    const h = w.open();
+    expect((await h.earlyPaymentAgreed(w.id, OFFER, w.amount)).ok).toBe(false);
+    expect(agreedRow(w.db, w.id).status).toBe("rejected");
+    expect((await h.propose(agreedRow(w.db, w.id).id)).ok).toBe(false);
+    expect((w.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(p.proposal.id) as { status: string }).status).toBe("APPROVED");
   });
 });
 

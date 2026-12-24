@@ -3117,7 +3117,7 @@ export class EngineHost {
       const { plan } = p;
       if (plan.amount !== amount) return shown(plan.amount);
       const bytes = await sandboxPdf(plan.doc, this.deps.company.name);
-      const start: EarlyStart = { offer_id: offer.offer_id, original_id: o.id, vendor: o.vendor, agreed_no: plan.agreed_no, agreed_amount: plan.amount, iban_last4: o.iban_last4, agreement_sha256: plan.agreement_sha256, agreement: plan.agreement, offer_sha256: plan.offer_sha256, original_invoice_no: o.invoice_no, original_amount: o.total };
+      const start: EarlyStart = { offer_id: offer.offer_id, original_id: o.id, vendor: o.vendor, agreed_no: plan.agreed_no, agreed_amount: plan.amount, doc_sha256: sha256(bytes), agreement_sha256: plan.agreement_sha256, agreement: plan.agreement, offer_sha256: plan.offer_sha256, original_invoice_no: o.invoice_no, original_amount: o.total };
       const before = this.notReplaceable(apInvoice(db, o.id)!, earlyFacts(start));
       if (before) return no(before);
       startEarly(db, start, this.now());
@@ -3139,11 +3139,12 @@ export class EngineHost {
   private settleEarly(): { original_id: string; reason: string }[] {
     const { db } = this.deps, left: { original_id: string; reason: string }[] = [];
     for (const x of openEarly(db)) {
-      const r = db.prepare("SELECT id FROM ap_invoices WHERE vendor = ? AND invoice_no = ? AND status <> 'rejected' ORDER BY id LIMIT 1").get(x.vendor, x.agreed_no) as { id: string } | undefined, a = r ? apInvoice(db, r.id) : null, o = apInvoice(db, x.original_id);
+      // By its document, whatever was read from it (nothing yet, when its PDF waits to be read): taken back too, it is read no more.
+      const r = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ? AND status <> 'rejected'").get(x.doc_sha256) as { id: string } | undefined, a = r ? apInvoice(db, r.id) : null, o = apInvoice(db, x.original_id);
       let why = "the agreed invoice was not filed";
       if (a) {
         // What was filed is what was agreed, to the same account, or it is taken back.
-        const same = o !== null && a.total === x.agreed_amount && a.reading.iban === o.reading.iban;
+        const same = o !== null && a.vendor === x.vendor && a.invoice_no === x.agreed_no && a.total === x.agreed_amount && a.reading.iban === o.reading.iban;
         const done = a.status === "ready" && same ? this.recordNegotiated(a.id, earlyFacts(x)) : { ok: false as const, reason: "the agreed invoice did not pass the checks as ready to pay, as agreed" };
         if (done.ok) continue;
         why = done.reason;
