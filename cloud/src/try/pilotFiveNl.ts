@@ -4,6 +4,7 @@
 // own sentences (./pilotFive.ts, always English) into Dutch. A sentence that is not here stays as it came, never a guess.
 // A name, a number or an account is never translated. test/pilot-five-nl.test.ts holds the tables complete.
 import { PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS, PILOT_FIVE_READS } from "./pilotFiveCompany.js";
+import { FILE_REFUSED } from "../../../src/lib/fileRefusal.js";
 import { FINDING_WORDS, KEPT_WORDS, NEXT_WORDS } from "./pilotFive.js";
 
 export const STEPS_NL = ["Inloggen", "Je limiet", "Je facturen", "Teken er een", "Rapport"] as const;
@@ -205,6 +206,7 @@ export const NL_TRY_EXACT: Readonly<Record<string, string>> = {
   "Due {n}": "Betalen voor {n}", "account ending {n}": "rekening eindigt op {n}",
   "Your trial takes {n} invoices. The first {m} were taken.": "Je proef is voor {n} facturen. De eerste {m} zijn ingelezen.",
   "Not read": "Niet gelezen", "Larger than 15 MB.": "Groter dan 15 MB.", "Not a PDF.": "Geen pdf.",
+  ...Object.fromEntries(Object.values(FILE_REFUSED).map((w) => [w.en, w.nl])),
   "You dropped this one already.": "Deze had je al toegevoegd.", "No invoice found in it.": "Er staat geen factuur in.",
   "Drop an invoice first.": "Voeg eerst een factuur toe.",
   "Making the test copy…": "De testkopie wordt gemaakt…",

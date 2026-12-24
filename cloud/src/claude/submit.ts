@@ -7,6 +7,7 @@
 import type { Caller } from "../auth.js";
 import { withinRate } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
+import { inboxRefusal } from "../engine/inboxRefusal.js";
 import { companyMode, PilotRefused } from "../pilot.js";
 import { BadRequest } from "../read.js";
 import { intakeOne } from "../sandboxRoutes.js";
@@ -69,8 +70,8 @@ export function submitFor(c: SubmitCtx): (args: unknown) => Promise<SubmitOutcom
     } catch (e) {
       if (e instanceof PilotRefused) return no(e.code === "invoice_quota" || e.code === "agreement_missing" || e.code === "transfer_record_missing" ? e.code : e.code === "sandbox_real_iban" ? "invalid_arguments" : "sandbox_only", e.message);
       if (e instanceof BadRequest) return no("invalid_arguments", e.message);
-      const said = e instanceof Error ? e.message : String(e);
-      if (/nothing was filed$/.test(said)) return no("invalid_arguments", said.slice(0, 300));
+      const refused = inboxRefusal(e);
+      if (refused) return no("invalid_arguments", refused.message.slice(0, 300));
       throw e;
     }
   };

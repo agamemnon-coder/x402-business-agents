@@ -68,7 +68,11 @@ where it looked, so the page and the API say it with every answer:
   apostrophe or none ("van 't Hof", "van ’t Hof"). "Hofstra, Marieke" is not found by "Marieke Hofstra": search
   the last name too.
 
-So "not found" is never "no invoice names you". The invoices are searched in parts; the page goes on until all were looked
+A PDF can also show a name that its text does not hold, and no code can tell. So with nothing found the answer says only:
+"Not found in the text Purser can read. Purser can miss a name. Before you answer this person, open the invoices of the
+supplier they work for and look yourself." Do that, and never write to the person that no invoice names them on this
+search alone. The words are in one place, `NOT_FOUND` in [src/lib/personSearch.ts](../../src/lib/personSearch.ts), for
+the page, the API (`not_found`) and the download of a contact person's data. The invoices are searched in parts; the page goes on until all were looked
 at and says so when it was cut off. The answer says why the invoices stay: the company must keep its books (Article 52 lid
 4 AWR), so they are not erased (Article 17(3)(b)). The security events say that a search was made, never what was asked.
 Tests: `test/cloud-person-data.test.ts`, `test/person-search.test.ts`, `test/console-governance.test.ts`.

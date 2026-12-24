@@ -1,6 +1,8 @@
 // What Home and Records say about a data breach, who gets the data and one person's data (cloud/src/consoleGov.ts), with
 // the page's own script (./support/pageScript.ts): Home never says that nothing waits while a clock runs or cannot be read,
 // and a search that could not open every invoice never says that nobody is in them.
+import { NOT_FOUND, notFound, SEARCHED } from "../src/lib/personSearch.js";
+import { MESSAGES } from "../src/ui/i18n.js";
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { GOV_WORDS } from "../cloud/src/consoleGov.js";
@@ -90,6 +92,15 @@ describe("one incident on its page", () => {
 });
 
 describe("the search for one person", () => {
+  it("no answer says a flat \"not found\": every one names the text it looked in, and says to look yourself", () => {
+    // Each sentence the search, its API answer and the erasure of a contact person can say, in both languages.
+    for (const lang of ["en", "nl"] as const) {
+      expect(notFound(lang)).toMatch(/^(Not found in the text Purser can read\.|Niet gevonden in de tekst die Purser kan lezen\.) .*(look yourself|kijk zelf)/);
+      const words = [...Object.entries(GOV_WORDS[lang]).filter(([k]) => k.startsWith("ps_")).map(([, v]) => v), SEARCHED[lang], notFound(lang), ...Object.entries(MESSAGES[lang]).filter(([k]) => k.startsWith("cs.rec.da.c_")).map(([, v]) => String(v))];
+      expect(words.length).toBeGreaterThan(20);
+      for (const w of words) expect(w.replace(NOT_FOUND[lang].said, "")).not.toMatch(/not found|no invoice|none found|nothing found|niet gevonden|geen factuur|niets gevonden/i);
+    }
+  });
   const LOOKED = "We looked at the text of each invoice.";
   const search = async (r: object | object[], lang: "en" | "nl" = "en") => {
     const answers = [r].flat();
@@ -103,7 +114,8 @@ describe("the search for one person", () => {
     for (const lang of ["en", "nl"] as const) {
       const r = await search({}, lang);
       expect(all(r, "b")[0]!.textContent).toBe(GOV_WORDS[lang].ps_none);
-      expect(GOV_WORDS[lang].ps_none).toMatch(/^(Not found in|Niet gevonden in)/);
+      expect(`${GOV_WORDS[lang].ps_none} ${GOV_WORDS[lang].ps_none_then}`).toBe(notFound(lang));
+      expect(r.textContent).toContain(NOT_FOUND[lang].then);
       expect(r.textContent).toContain(LOOKED);
       expect(JSON.stringify(GOV_WORDS[lang])).not.toMatch(/No invoice names this person|staat op geen factuur/);
     }
@@ -123,8 +135,8 @@ describe("the search for one person", () => {
   it("with nothing found and some not opened, it does not say that no invoice names the person", async () => {
     for (const lang of ["en", "nl"] as const) {
       const r = await search({ not_opened: ["AP-1", "AP-2", "AP-3"] }, lang);
-      expect(all(r, "b")[0]!.textContent).toBe(GOV_WORDS[lang].ps_none_open);
-      expect(r.textContent).not.toContain(GOV_WORDS[lang].ps_none);
+      expect(all(r, "b")[0]!.textContent).toBe(NOT_FOUND[lang].said);
+      expect(r.textContent).toContain(NOT_FOUND[lang].then);
       expect(all(r, "a").map((a) => a.textContent)).toEqual(["AP-1", "AP-2", "AP-3"]);
     }
     expect(all(await search({}), "b")[0]!.textContent).toBe(GOV_WORDS.en.ps_none);

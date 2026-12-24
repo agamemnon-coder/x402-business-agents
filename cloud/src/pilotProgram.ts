@@ -20,6 +20,7 @@
 import { z } from "zod";
 import { AuthError, type Caller } from "./auth.js";
 import type { EngineApi } from "./engine/api.js";
+import { inboxRefusal } from "./engine/inboxRefusal.js";
 import { companyMode, PilotRefused, reserveIntake } from "./pilot.js";
 import { ownInvoicesState } from "./pilotAgreement.js";
 import { checkFigures, fraudFigures, loadInvoices, measuredTime, minutesSaved, moneyFigures, periodOf, type Invoice } from "./pilotFigures.js";
@@ -204,9 +205,9 @@ export async function releaseDue(d: DripDeps, tenantId: string, now: Date, max =
       row = { filed: out.kind, invoice_id: out.invoice?.id ?? null, status: out.invoice?.status ?? null, payable: out.invoice ? (out.invoice.payable ? 1 : 0) : null, findings: codesOf(out), doc: /^[0-9a-f]{64}$/.test(out.sha256) ? out.sha256.slice(0, 16) : null };
     } catch (e) {
       await give().catch(() => undefined);
-      const said = e instanceof Error ? e.message : String(e);
-      // The inbox refused it in its own words ("...; nothing was filed"): recorded and passed, never retried forever.
-      if (/nothing was filed$/.test(said)) row = { filed: "refused", invoice_id: null, status: null, payable: null, findings: "", doc: null };
+      // The inbox refused it: recorded and passed, never retried forever (only a virus check that does not answer is asked again).
+      const refused = inboxRefusal(e);
+      if (refused && refused.status !== 503) row = { filed: "refused", invoice_id: null, status: null, payable: null, findings: "", doc: null };
       else { await unclaim(); stopped = "failed"; break; }
     }
     await d.sql.run("INSERT OR REPLACE INTO pilot_releases (tenant_id, seq, released_at, scenario, fraud, filed, invoice_id, status, payable, findings, doc, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

@@ -171,7 +171,13 @@ describe("the search over the invoices", () => {
       expect(r.json).toMatchObject({ not_opened: [], looked: 1, total: 1, next: null });
     }
     expect((await find("bergtex", A.session, "?lang=nl")).json.stays).toMatch(/Deze facturen blijven/);
-    expect((await find("nobody-here@example.com")).json.found_in).toEqual([]);
+    // Nothing found is never a flat "not found": what it is worth, and to look yourself. Found: nothing of it.
+    for (const [lang, said] of [["", /^Not found in the text Purser can read\..*look yourself/], ["?lang=nl", /^Niet gevonden in de tekst die Purser kan lezen\..*kijk zelf/]] as const) {
+      const none = (await find("nobody-here@example.com", A.session, lang)).json;
+      expect(none.found_in).toEqual([]);
+      expect(none.not_found).toMatch(said);
+      expect((await find("bergtex", A.session, lang)).json).not.toHaveProperty("not_found");
+    }
     // Written down that a search was made, never what was searched.
     const ev = await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'person.searched'", [A.id]);
     expect(ev.length).toBeGreaterThan(0);

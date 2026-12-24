@@ -18,8 +18,9 @@ import { cancelRecoveriesOf } from "../recovery.js";
 import { freshPasskey, StepUpRequired } from "../stepUp.js";
 import { boundText, clearCheckOther, HoldChallengeBody, HoldProof, startHoldAction, takeHoldAction, ownAccountText, type HoldStatement } from "../holdActions.js";
 import { BadRequest } from "../read.js";
-import { INVOICES_STAY, PERSON_SEARCH_MIN, SEARCHED } from "../../../src/lib/personSearch.js";
+import { INVOICES_STAY, notFound, PERSON_SEARCH_MIN, SEARCHED } from "../../../src/lib/personSearch.js";
 import { randomToken } from "../crypto.js";
+import { inboxRefusal } from "./inboxRefusal.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
@@ -492,7 +493,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const frozen = (await kit.frozen?.(c)) ?? false, pilot = c.env.sql ? await pilotWindow(c.env.sql, c.caller!.tenantId, c.now, { open: false }) : null;
       return json(200, { ...st, alert_channels, ...(frozen ? { frozen } : {}), ...(pilot ? { pilot_ends_at: pilot.ends_at } : {}), my_passkey: mine, my_passkeys: mineAll, my_security_keys: (st.security_keys ?? []).filter((k) => k.person === c.caller!.user), continuity, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
     }) },
-    { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. Without the admin scope (the AP clerk) the lists are brought up to date here too, as POST /v1/engine/sync does; error says what of that failed. The same file again answers kind duplicate_document. An owner, an admin key or the AP clerk (the ap scope). 403 agreement_missing while the company's signed pilot agreement is not recorded, as on every way in for a company's own invoices: nothing is stored or read.", need: "ap", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. Without the admin scope (the AP clerk) the lists are brought up to date here too, as POST /v1/engine/sync does; error says what of that failed. The same file again answers kind duplicate_document. 422 when the malware scan refuses the file (a PDF with another file inside it, as Factur-X and ZUGFeRD are; a locked one; a script): error says why and what to do, and nothing is filed. An owner, an admin key or the AP clerk (the ap scope). 403 agreement_missing while the company's signed pilot agreement is not recorded, as on every way in for a company's own invoices: nothing is stored or read.", need: "ap", run: on(async (c, e) => {
       const b = await kit.body(c, Upload, UPLOAD_BODY_MAX_BYTES);
       const bytes = documentBytes(b.base64);
       // A pilot's monthly invoice quota (../pilot.ts): counted before it is filed, given back for a duplicate or a refusal.
@@ -511,10 +512,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       } catch (x) {
         if (release) await release().catch(() => undefined);
         if (intake) await intake().catch(() => undefined);
-        // What the inbox refuses (not a PDF, a photo or an e-mail; too large) is said in its own words; anything else is an internal error.
-        const said = x instanceof Error ? x.message : String(x);
-        if (/nothing was filed$/.test(said)) throw new BadRequest(said.slice(0, 500));
-        throw x;
+        // What the inbox refuses (not a PDF, a photo or an e-mail; too large; stopped by the malware scan) is said as such; anything else is an internal error.
+        throw inboxRefusal(x) ?? x;
       }
     }) },
     { method: "GET", path: "/v1/engine/slo", summary: "The company's own service levels for its money (X-PLAN-103; docs/ops/slo.md, SLIs 4 to 6), measured from its engine's ledger over the window (?days=1 to 366, default 30): approval correctness (every payment executed ran on terms whose hash the approval signed: executed, correct, misses by proposal id), reconciliation (runs, clean, with differences, the longest gap in hours) and pay once (bills paid, any paid twice), and whether each objective was met. Each objective is all of them: one miss is a breach. Reads only; this company's own.", need: "read", run: on(async (c, e) => {
@@ -687,12 +686,12 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "payee.bank_asked_again", { person, payee: c.params[0]!.slice(0, 80), result: out.result });
       return json(200, { check_id: out.check_id, result: out.result, matched_name: out.matched_name });
     }) },
-    { method: "GET", path: "/v1/engine/supplier-contacts/{id}/export", summary: "A supplier's contact person's own data (GDPR Art. 15, a signed-in owner, CFO or AP clerk; never a key): every row on file with their number or address, at any supplier (a phone number and an address are separate rows; another country's number is another person), where each came from (source_ref), the call-backs naming them, the invoices whose read text carries them (found_in), and what an erasure leaves (stays). Reads only.", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/engine/supplier-contacts/{id}/export", summary: "A supplier's contact person's own data (GDPR Art. 15, a signed-in owner, CFO or AP clerk; never a key): every row on file with their number or address, at any supplier (a phone number and an address are separate rows; another country's number is another person), where each came from (source_ref), the call-backs naming them, the invoices whose read text carries them (found_in; with none, not_found says what that is worth), and what an erasure leaves (stays). Reads only.", need: "read", run: on(async (c, e) => {
       callbackPerson(c, false);
       const out = await e.callbackContactExport(c.params[0]!);
-      return out ? json(200, { contact_person: out }) : err(404, "no such contact");
+      return out ? json(200, { contact_person: { ...out, ...(out.found_in.length ? {} : { not_found: notFound("en") }) } }) : err(404, "no such contact");
     }) },
-    { method: "POST", path: "/v1/engine/person-search", summary: "The invoices that name a person (GDPR Art. 15; a signed-in owner with their passkey, never a key): { q, after? }, where q is a name, an e-mail address or an IBAN, sent in the body so it is in no address or log. Answers the numbers of the company's own invoices that name them, a part at a time ({ looked } of { total }): send { q, after: next } until next is null, else not all of them were looked at. It looks in the text of each invoice (a scan's as Purser read it), its file name, and the sender and subject of the e-mail it came in; not in the rest of that e-mail, nor at words inside a picture (searched says so, and why they stay; ?lang=nl in Dutch). not_opened: those that could not be read whole (one with another file inside it, a PDF too; a page that is only a picture; hidden text), so nothing is known of them. Written to the company's security events: that a search was made and how much it found, never what was asked. Erases nothing.", need: "read", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/person-search", summary: "The invoices that name a person (GDPR Art. 15; a signed-in owner with their passkey, never a key): { q, after? }, where q is a name, an e-mail address or an IBAN, sent in the body so it is in no address or log. Answers the numbers of the company's own invoices that name them, a part at a time ({ looked } of { total }): send { q, after: next } until next is null, else not all of them were looked at. It looks in the text of each invoice (a scan's as Purser read it), its file name, and the sender and subject of the e-mail it came in; not in the rest of that e-mail, nor at words inside a picture (searched says so, and why they stay; ?lang=nl in Dutch). not_opened: those that could not be read whole (one with another file inside it, a PDF too; a page that is only a picture; hidden text), so nothing is known of them. A part that found nothing says so in not_found: \"Not found in the text Purser can read\", never that no invoice names the person, since a PDF can show a name its text does not hold; look yourself before you answer them. Written to the company's security events: that a search was made and how much it found, never what was asked. Erases nothing.", need: "read", run: on(async (c, e) => {
       const who = c.caller!;
       if (who.kind !== "session" || !who.user || who.role !== "owner" || who.via) throw new AuthError(403, "only a signed-in owner, with their passkey, searches the invoices for a person");
       const { q, after } = await kit.body(c, z.object({ q: z.string().trim().min(1).max(200), after: z.string().regex(/^[A-Za-z0-9-]{1,40}$/).optional() }).strict(), 2_000);
@@ -700,9 +699,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (!out) return err(400, `write at least ${PERSON_SEARCH_MIN} letters of a name, a whole e-mail address or a whole IBAN`);
       await c.db!.apply([c.db!.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "person.searched", actor: who.user, detail_json: JSON.stringify({ found: out.found_in.length, not_opened: out.not_opened.length, looked: out.looked, of: out.total }) })]);
       const lang = c.url.searchParams.get("lang") === "nl" ? "nl" : "en";
-      return json(200, { ...out, searched: SEARCHED[lang], stays: INVOICES_STAY[lang] });
+      return json(200, { ...out, ...(out.found_in.length ? {} : { not_found: notFound(lang) }), searched: SEARCHED[lang], stays: INVOICES_STAY[lang] });
     }) },
-    { method: "POST", path: "/v1/engine/supplier-contacts/{id}/erase", summary: "Erase a supplier's contact person (GDPR Art. 17; a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key): every row with their number or address, in place (value gone, row retired). 409 while a call-back names them: its outcome, signed with a passkey, covers that number's hash and is checked again before every payment to that account, so it is kept with the books. 409 under a legal hold, 503 when the hold cannot be read (nothing is erased). 409 too when the number is on file with two countries (which one?). The answer names the invoices that carry the number (found_in, bookkeeping, not erased; found_stopped when the look stopped at 200), those whose encrypted text did not open (not_opened), and what stays. Every owner is told.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/supplier-contacts/{id}/erase", summary: "Erase a supplier's contact person (GDPR Art. 17; a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key): every row with their number or address, in place (value gone, row retired). 409 while a call-back names them: its outcome, signed with a passkey, covers that number's hash and is checked again before every payment to that account, so it is kept with the books. 409 under a legal hold, 503 when the hold cannot be read (nothing is erased). 409 too when the number is on file with two countries (which one?). The answer names the invoices that carry the number (found_in, bookkeeping, not erased; found_stopped when the look stopped at 200; with none, not_found says what that is worth), those whose encrypted text did not open (not_opened), and what stays. Every owner is told.", need: "admin", run: on(async (c, e) => {
       const who = c.caller!;
       if (who.kind !== "session" || !who.user || who.role !== "owner") throw new AuthError(403, "only a signed-in owner erases a supplier's contact person; a key, an agent or a model cannot");
       if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to erase a contact person");
@@ -715,7 +714,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const out = await e.callbackContactErase({ by: who.user, contact_id: c.params[0]! });
       if (!out.ok) return err(out.code === "not_found" ? 404 : 409, out.reason);
       await kit.tellOwners?.(c, "supplier_contact.erased", { person: who.user, contacts: out.erased.join(" ") });
-      return json(200, { erased: out.erased, found_in: out.found_in, found_stopped: out.found_stopped, not_opened: out.not_opened, stays: out.stays });
+      return json(200, { erased: out.erased, found_in: out.found_in, ...(out.found_in.length ? {} : { not_found: notFound("en") }), found_stopped: out.found_stopped, not_opened: out.not_opened, stays: out.stays });
     }) },
     { method: "GET", path: "/v1/engine/callbacks", summary: "The call-backs (a signed-in owner, CFO or AP clerk; never a key): { on (payee.callback_verify), outcomes (the fixed codes), tasks (open: the supplier, the account's masked IBAN, the change, the contact to call from before the change), waiting (new or changed accounts with no call open or confirmed: the phone number to call, or how a person finds one; by_email when an e-mail confirmed it before, which no longer counts), done (the latest recorded), contacts (the master data) }. Reads only.", need: "read", run: on(async (c, e) => {
       callbackPerson(c, false);

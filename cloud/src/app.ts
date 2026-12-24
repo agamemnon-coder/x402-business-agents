@@ -771,7 +771,7 @@ async function runConfirmedChange(c: Ctx, change: ChangeRow): Promise<Response> 
   try {
     res = await r.run(inner);
   } catch (e) {
-    await noteResult(c.env.sql, c.caller!.tenantId, change.id, e instanceof AuthError ? e.status : e instanceof BadRequest ? 400 : 500);
+    await noteResult(c.env.sql, c.caller!.tenantId, change.id, e instanceof AuthError ? e.status : e instanceof BadRequest ? e.status : 500);
     throw e;
   }
   await noteResult(c.env.sql, c.caller!.tenantId, change.id, res.status);
@@ -2753,7 +2753,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       if (e.tamper) audit.tamper = true;
       return err(e.status, e.message);
     }
-    if (e instanceof BadRequest) return err(400, e.message);
+    if (e instanceof BadRequest) return err(e.status, e.message);
     // An address that is not valid percent-encoding, wherever it was decoded (21 Dec 2026: scanners' paths): the
     // caller's mistake, 400, never a 500. URIError comes only from decodeURI/decodeURIComponent on what was sent.
     if (e instanceof URIError) return err(400, "the address is not valid percent-encoding");

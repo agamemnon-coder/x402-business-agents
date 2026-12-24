@@ -14,7 +14,7 @@ import { z } from "zod";
 import { AuthError, bump, ownAccountGate } from "../auth.js";
 import { randomToken } from "../crypto.js";
 import type { Sql } from "../store.js";
-import { BadRequest } from "../read.js";
+import { inboxRefusal } from "../engine/inboxRefusal.js";
 import type { EngineApi } from "../engine/api.js";
 import type { EngineCtx, EngineKit, EngineRoute } from "../engine/routes.js";
 import { tallyFiled, tallyPay } from "./counter.js";
@@ -59,13 +59,9 @@ async function sandboxCalls(sql: Sql, tenant: string, proposalId: string, since:
   } catch { return 0; }
 }
 
-/** What the inbox refuses (not a PDF, too large, the company's document cap) is said in its own words, as a 400. */
+/** What the inbox refuses (not a PDF, too large, the company's document cap, the malware scan) is said as such, never a 500. */
 async function filed<T>(run: () => Promise<T>): Promise<T> {
-  try { return await run(); } catch (x) {
-    const said = x instanceof Error ? x.message : String(x);
-    if (/nothing was filed$/.test(said)) throw new BadRequest(said.slice(0, 500));
-    throw x;
-  }
+  try { return await run(); } catch (x) { throw inboxRefusal(x) ?? x; }
 }
 
 /** The counter's tallies and who read the invoice (./counter.ts, ./metrics.ts); neither ever fails the request. */

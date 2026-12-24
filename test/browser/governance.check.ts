@@ -184,8 +184,8 @@ const asked = (name: string, says: RegExp, stop: string, lang?: "nl", before?: (
   const said = (await p.locator("#waiting").textContent()) ?? "";
   return [[says.test(said), `why it cannot start sooner is said (${said.slice(0, 400)})`], [(await p.locator("#waiting .wt-i .acts .btn").allTextContents()).join("|") === stop, "it can only be stopped"]];
 } });
-PAGES.push(asks("search-none", "Jan de Boer", /^Not found in your invoices\./), asks("search-none-nl", "Jan de Boer", /^Niet gevonden in je facturen\./, "nl"),
-  asks("search-unread", "Jan de Boer", /^Not found in the invoices we could read\..*could not be read whole/, undefined, unread), asks("search-unread-nl", "Jan de Boer", /^Niet gevonden in de facturen die we konden lezen\..*niet helemaal lezen/, "nl"),
+PAGES.push(asks("search-none", "Jan de Boer", /^Not found in the text Purser can read\.Purser can miss a name\..*look yourself/), asks("search-none-nl", "Jan de Boer", /^Niet gevonden in de tekst die Purser kan lezen\.Purser kan een naam missen\..*kijk zelf/, "nl"),
+  asks("search-unread", "Jan de Boer", /^Not found in the text Purser can read\..*could not be read whole/, undefined, unread), asks("search-unread-nl", "Jan de Boer", /^Niet gevonden in de tekst die Purser kan lezen\..*niet helemaal lezen/, "nl"),
   asks("search-found-nl", "bergtex", /^Deze persoon staat op 2 facturen\./, "nl"),
   asked("waiting-asker", /Who asked for this is new here/, "Stop it", undefined, newAsker), asked("waiting-asker-nl", /Wie dit vroeg is hier nieuw, o/, "Stoppen", "nl"));
 async function answer(p: Page, q: string): Promise<string> {

@@ -8,7 +8,7 @@
 // Each behind its own switch (books_effect, scenarios), off when missing: 404 as if the route were not there.
 import { isClosingKey } from "../../../src/ledger/reports.js";
 import { booksEffect, T0_ROW, type EntryLine } from "../../../src/try/books.js";
-import { BadRequest } from "../read.js";
+import { inboxRefusal } from "../engine/inboxRefusal.js";
 import type { EngineKit, EngineRoute } from "../engine/routes.js";
 import type { TryEngineCtx } from "./engineRoutes.js";
 import { decisionOf } from "../../../src/try/endCard.js";
@@ -59,11 +59,7 @@ export function tryExtraEngineRoutes<C extends TryEngineCtx>(kit: Omit<EngineKit
       const { scenario, company } = pick(SCENARIOS, seed);
       let last = null as Awaited<ReturnType<typeof e.upload>> | null;
       for (const f of scenario.files) {
-        try { last = await e.upload({ bytes: fromB64(f.base64), filename: f.filename, mime: "application/pdf" }); } catch (x) {
-          const said = x instanceof Error ? x.message : String(x);
-          if (/nothing was filed$/.test(said)) throw new BadRequest(said.slice(0, 500));
-          throw x;
-        }
+        try { last = await e.upload({ bytes: fromB64(f.base64), filename: f.filename, mime: "application/pdf" }); } catch (x) { throw inboxRefusal(x) ?? x; }
       }
       await tallyFiled(c.env.sql, last, c.now);
       await noteReader(c.env.sql, last?.invoice?.read_by, c.now);

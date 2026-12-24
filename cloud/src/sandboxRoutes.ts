@@ -14,6 +14,7 @@
 import { z } from "zod";
 import { AuthError, type Caller } from "./auth.js";
 import type { EngineApi, UploadResult } from "./engine/api.js";
+import { inboxRefusal } from "./engine/inboxRefusal.js";
 import { companyMode, PilotRefused, reserveIntake, type IntakeChannel } from "./pilot.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import type { Blobs, Sql } from "./store.js";
@@ -162,9 +163,9 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
             past = e;
             return void outcome.set(inv, { not: { key: inv.key, reason: e.message, code: e.code } });
           }
-          const said = e instanceof Error ? e.message : String(e);
-          if (!/nothing was filed$/.test(said)) throw e;
-          outcome.set(inv, { not: { key: inv.key, reason: said.slice(0, 300), code: "refused" } });
+          const refused = inboxRefusal(e);
+          if (!refused) throw e;
+          outcome.set(inv, { not: { key: inv.key, reason: refused.message.slice(0, 300), code: "refused" } });
         }
       };
       await inLanes(batch, GENERATE_LANES, (inv) => (inv.scenario === "duplicate" ? batch.slice(0, batch.indexOf(inv)).filter((x) => x.supplier.name === inv.supplier.name) : []), one);
