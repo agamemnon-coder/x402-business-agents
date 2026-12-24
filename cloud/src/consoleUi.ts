@@ -276,7 +276,7 @@ function invoiceDoc(i,entries){
   const tot=el('dl','totals',[el('dt','',t('dt.subtotal')),el('dd','num',m1(r.subtotal)),el('dt','',t('dt.vat')),el('dd','num',m1(r.tax)),el('dt','grand',t('dt.total')),el('dd','grand num',m1(r.total||i.total))]);
   const meta=(k,v)=>v?el('div','',[el('span','',k),el('b','',v)]):null;
   return el('section','card paper',[readIsAi(i.read_by)?aiLine(t('cs.inv.ai_read')):null,
-    el('div','pp-top',[el('div','pp-from',[av(r.vendor||i.vendor),el('div','',[el('b','',r.vendor||i.vendor||t('unknown_supplier')),r.vat_id?el('span','sub',t('cs.vat_number')+' '+r.vat_id):null,acct?el('span','sub mono',[acct,r.bic?' · BIC '+r.bic:'',r.bank_country?' · '+r.bank_country:'']):null])]),
+    el('div','pp-top',[el('div','pp-from',[av(r.vendor||i.vendor),el('div','',[el('b','',r.vendor||i.vendor||t('unknown_supplier')),r.vat_id?el('span','sub',t('cs.vat_number')+' '+r.vat_id):null,acct?el('span','sub mono',[...evEnds(acct),r.bic?' · BIC '+r.bic:'',r.bank_country?' · '+r.bank_country:'']):null])]),
       el('div','pp-title',[el('span','',isCn(i)?fxw('credit_h'):t('cs.invoice')),el('b','num',r.invoice_no||i.invoice_no||t('no_number'))])]),
     el('div','pp-meta',[meta(t('dt.invoice_date'),day(r.issue_date||i.issue_date)),meta(t('dt.due_date'),day(r.due_date||i.due_date)),meta(fxw('credits'),i.credits_no),meta(t('dt.reference'),r.reference),meta(t('dt.booked_to'),i.gl_account?(i.gl_account+(i.cost_centre?' · '+i.cost_centre:'')):''),meta(t('cs.inv.our_ref'),i.id)]),
     el('div','scroll',el('table','table lines',[el('thead','',el('tr','',[el('th','',t('cs.inv.line')),el('th','r',t('cs.inv.net')),el('th','r',t('cs.inv.vat_amt'))])),tb])),tot])}
@@ -357,7 +357,7 @@ async function invoiceView(id){
   // What holds it stands in the card on top: here only what that card does not say.
   const told=new Set(ways&&mine.hold?mine.hold.reasons.map((r)=>r.code+'\n'+r.detail):[]),more=fs.filter((f)=>!told.has(f.code+'\n'+f.detail));
   for(const f of more){const m=RES[f.level]||['circle-minus',f.level];fl.append(el('li',f.level,[ic(m[0]),el('span','',[el('b','',m[1]+': '),finding(f)])]))}
-  const checks=ways&&!more.length&&!held()?null:el('div','card panel',[el('h2','',t('dt.checks')),fl]);if(ways&&pay&&pay.dataset.idle==='true')pay.hidden=true;
+  const checks=ways&&!more.length&&!held()?null:el('div','card panel',[el('h2','',t('dt.checks')),fl,printChecksBtn(()=>({i:cur0,mine,passed:!fs.length&&!held(),state:payState(cur0,req,held(),bank,engNow),rows:happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})}))]);if(ways&&pay&&pay.dataset.idle==='true')pay.hidden=true;
   const getDoc=btn(t('cs.download'),'','download');
   getDoc.onclick=async()=>{getDoc.disabled=true;try{await download('/v1/invoices/'+encodeURIComponent(id)+'/document',(i.invoice_no||i.id).replace(/[^\w.-]+/g,'_')+'.pdf')}catch(e){if(!(e instanceof Expired))getDoc.after(note(e.message,'bad'))}finally{getDoc.disabled=false}};
   const pages=el('div','pages',[el('p','wait',t('drawing_document'))]);

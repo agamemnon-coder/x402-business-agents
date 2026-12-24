@@ -310,7 +310,7 @@ describe("what stands above the button", () => {
 /** The approval page's whole script, run as the browser runs it, over the engine's own answer: what stands on the screen. */
 async function approvePage(p: ProposalView, t: T, lang: "en" | "nl"): Promise<{ text: string; button: boolean; bad: string[] }> {
   class N { kids: (N | string)[] = []; dataset: T = {}; className = ""; id = ""; type = ""; dir = ""; isConnected = true; hidden = false; constructor(readonly tag: string) {}
-    append(...k: (N | string)[]) { this.kids.push(...k); } replaceChildren(...k: (N | string)[]) { this.kids = k; } setAttribute() { /* not read here */ } remove() { /* not read here */ }
+    append(...k: (N | string)[]) { this.kids.push(...k); } replaceChildren(...k: (N | string)[]) { this.kids = k; } setAttribute() { /* not read here */ } removeAttribute() { /* not read here */ } addEventListener() { /* nothing is pressed here */ } querySelectorAll(): N[] { return []; } querySelector(): N | null { return null; } remove() { /* not read here */ }
     set textContent(v: string) { this.kids = [v]; } get textContent(): string { return this.kids.map((k) => (typeof k === "string" ? k : k.textContent)).join(" "); }
     all(): N[] { return this.kids.flatMap((k) => (typeof k === "string" ? [] : [k, ...k.all()])); } }
   const html = approveViewPage("n", { origin: ORIGIN, rpId: RPID }), main = new N("main"), words = new N("script"), id = p.id;
@@ -320,11 +320,11 @@ async function approvePage(p: ProposalView, t: T, lang: "en" | "nl"): Promise<{ 
   const answers: Record<string, unknown> = { [`/v1/engine/proposals/${id}`]: { proposal: p }, [`/v1/engine/proposals/${id}/terms`]: { proposal_id: id, status: p.status, terms_sha256: p.terms_sha256, canonical: canonicalTerms(t as Terms), expires_at: at },
     "/v1/engine": { my_passkey: { credential_id: "AAAA", label: "Test CFO" }, my_passkeys: [{ credential_id: "AAAA" }], cancel_window: null, alert_channels: 1 }, "/v1/me": { scopes: ["approve"] } };
   const store = { getItem: (k: string) => (k === "purser.cloud.session" ? JSON.stringify({ token: "t", exp: Date.now() + 60_000 }) : k === "purser.cloud.language" ? lang : null), setItem: () => undefined, removeItem: () => undefined };
-  const document = { getElementById: (x: string) => (x === "av" ? main : x === "av-words" ? words : main.all().find((e) => e.id === x) ?? null), createElement: (x: string) => new N(x), createTextNode: (x: string) => x, documentElement: {}, title: "",
+  const document = { getElementById: (x: string) => (x === "av" ? main : x === "av-words" ? words : main.all().find((e) => e.id === x) ?? null), createElement: (x: string) => new N(x), createTextNode: (x: string) => x, documentElement: { dataset: {} }, body: new N("body"), querySelectorAll: () => [], title: "",
     querySelector: (q: string) => (q.includes("purser-approve") ? { content: meta, getAttribute: () => meta } : null), addEventListener: () => undefined };
   const g: T = { document, sessionStorage: store, localStorage: store, location: { pathname: `/approve/${id}`, origin: ORIGIN, hash: "" }, navigator: { language: lang, credentials: {} }, PublicKeyCredential: function PublicKeyCredential() { /* there */ }, crypto: globalThis.crypto, TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Date, btoa, atob, setTimeout, clearTimeout, URL, addEventListener: () => undefined, console,
     fetch: (path: string) => Promise.resolve({ ok: path in answers, status: path in answers ? 200 : 404, statusText: "none", json: () => Promise.resolve(JSON.parse(JSON.stringify(answers[path] ?? { error: path }))) }) };
-  g.window = g; g.self = g;
+  g.window = g; g.self = g; g.matchMedia = () => ({ matches: false }); g.MutationObserver = class { observe() { /* the focus and what is said: test/browser/everyone.check.ts */ } };
   runInNewContext(`(()=>{${cut('<script type="module" nonce="n">')}\n})()`, g);
   for (let n = 0; n < 200 && !main.all().some((e) => e.className === "act"); n++) await new Promise((r) => setTimeout(r, 5));
   return { text: main.textContent, button: main.all().some((e) => e.id === "av-approve"), bad: main.all().filter((e) => e.className === "note bad").map((e) => e.textContent) };
