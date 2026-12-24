@@ -233,6 +233,14 @@ export const ACTIVITIES: readonly Activity[] = [
     sources: "The company's own website, its listing in the Dutch trade register (KvK), LinkedIn as the owner read it by hand, or the person's own invitation; each first message says which",
     retention: "90 days when nothing was sent, 12 months after the last message or answer, and while a pilot or contract runs, erased at once on a stop or on request; the do-not-contact hashes as long as Purser writes to companies ([inventory](../privacy/data-inventory.md#the-growth-desk-the-sites-worker))",
   },
+  {
+    // 24 Dec 2026 (cloud/src/breach/): the register the GDPR asks of whoever holds data, and what a touched company was told.
+    id: "R19", controller: "purser", name: "Register of data breaches", purpose: "Write down every possible data leak, what was decided and why, and tell each company whose data it touched",
+    basis: "Art. 6(1)(c) legal obligation (GDPR Art. 33(2) and 33(5))", subjects: "The platform admin who decides, by the id of their key; nobody whose data leaked is named",
+    data: "Which company, how many people, suppliers and invoices, times, decisions with their reasons and the admin's id; the forms refuse e-mail addresses, account numbers, phone numbers and keys",
+    rows: ["breach_notices", "breach_events"], recipients: ["cloudflare"],
+    retention: "The register has no end set yet (the owner to choose); what a company was told goes with that company's data",
+  },
 ];
 
 /** The record's activities by who decides: the company using Purser (Purser its processor) or Purser itself. */

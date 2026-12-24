@@ -119,6 +119,7 @@ flowchart LR
 |---|---|---|
 | [ai-policy.md](ai-policy.md) | The AI policy: no model output moves money, roles, oversight, acceptable use, review | ISO/IEC 42001 A.2.2 |
 | [ai-impact-assessment.md](ai-impact-assessment.md) | Per agent and feature: use, affected parties, risks scored, mitigations to controls, residual risk, the risk register | ISO/IEC 42001 A.5.2; EU AI Act Art. 9(2) |
+| [breach-law.md](breach-law.md), [breach-drill.md](breach-drill.md), [breach-card.nl.html](breach-card.nl.html) | When data leaks: the rules with their sources, the practice runs of the breach desk, and the one page to print | GDPR Arts. 33, 34 |
 | [instructions-for-use.md](instructions-for-use.md) | For deployers: what it does and does not, oversight, how to stop it, accuracy as measured | EU AI Act Arts. 13(3), 15(3) |
 | [ai-act-classification.md](ai-act-classification.md) | Each agent and feature against Art. 5, Annex III and Art. 50 | EU AI Act Arts. 5, 6, 50 |
 | [incident-response.md](incident-response.md) | Severity classes tied to audit events, the runbook, communication, the record | SOC 2 CC7.3; ISO/IEC 42001 A.8.4; DORA Arts. 18, 19 |

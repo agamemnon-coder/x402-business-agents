@@ -10296,6 +10296,510 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/admin/breach":
+    get:
+      operationId: getV1AdminBreach
+      tags:
+        - Platform
+      summary: "The breach desk (a named admin with a fresh passkey step-up, in every deployment): the newest 50 cases with their one next step, the early signs of the last 72 hours in the security log, whether the platform is frozen, and the companies to pick from."
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: postV1AdminBreach
+      tags:
+        - Platform
+      summary: "Something may have leaked: { kind, since (or null: unknown), companies ([ids], all, or null: unknown), own_data, ongoing, key_id? }. Opens a case, seals the security log of the period with a fingerprint and freezes what the answers call for (sessions, keys, the platform). { preview: true } only says what that would be; { practice: true } keeps the case apart and freezes nothing. It pays and approves nothing and tells nobody."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum:
+                    - our_device
+                    - device
+                    - api_key
+                    - account
+                    - supplier
+                    - wrong_recipient
+                    - unknown
+                since:
+                  anyOf:
+                    - type: string
+                      format: date-time
+                      pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    - type: "null"
+                companies:
+                  anyOf:
+                    - anyOf:
+                        - maxItems: 200
+                          type: array
+                          items:
+                            type: string
+                            pattern: "^[A-Za-z0-9_-]{1,64}$"
+                        - type: string
+                          const: all
+                    - type: "null"
+                own_data:
+                  type: boolean
+                ongoing:
+                  type: string
+                  enum:
+                    - "yes"
+                    - "no"
+                    - unknown
+                key_id:
+                  anyOf:
+                    - type: string
+                      pattern: "^k[A-Za-z0-9]{12}$"
+                    - type: "null"
+                practice:
+                  type: boolean
+                preview:
+                  type: boolean
+              required:
+                - kind
+                - since
+                - companies
+                - own_data
+                - ongoing
+              additionalProperties: false
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/breach/{id}":
+    get:
+      operationId: getV1AdminBreachById
+      tags:
+        - Platform
+      summary: "One case: its state, the clocks the law starts (a due moment only where the law gives one), the one next step, every line on record and whether the chain of hashes is intact; and whom to call at each touched company, or null where nobody is on file."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: postV1AdminBreachById
+      tags:
+        - Platform
+      summary: "Adds one line to a case: a fact, a company, a count, a decision with its reason (not reporting too), who was told and when, a freeze tried again or lifted, the notice shown to a company, closing. Nothing on record is changed. Refused: personal data or a key in the words, a moment in the future, not reporting while a risk is likely, closing with an open end."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              oneOf:
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: fact
+                    text:
+                      type: string
+                      minLength: 3
+                      maxLength: 500
+                    state:
+                      type: string
+                      enum:
+                        - known
+                        - unknown
+                    share:
+                      type: boolean
+                  required:
+                    - kind
+                    - text
+                    - state
+                    - share
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: company
+                    tenant:
+                      type: string
+                      pattern: "^[A-Za-z0-9_-]{1,64}$"
+                  required:
+                    - kind
+                    - tenant
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: own_data
+                  required:
+                    - kind
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: count
+                    tenant:
+                      type: string
+                      pattern: "^[A-Za-z0-9_-]{1,64}$"
+                  required:
+                    - kind
+                    - tenant
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: freeze
+                    action:
+                      type: string
+                      enum:
+                        - platform_freeze
+                        - end_sessions
+                        - end_new_access
+                        - revoke_key
+                        - revoke_all_keys
+                        - seal_evidence
+                  required:
+                    - kind
+                    - action
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: lift
+                  required:
+                    - kind
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: done
+                    action:
+                      type: string
+                      enum:
+                        - replace_admin_key
+                        - wipe_device
+                        - sign_out_accounts
+                        - rotate_supplier_secret
+                        - ask_supplier
+                        - ask_recipient
+                        - customer_new_key
+                        - customer_remove_passkey
+                  required:
+                    - kind
+                    - action
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: aware
+                    certain:
+                      type: string
+                      enum:
+                        - "yes"
+                        - not_yet
+                    since:
+                      type: string
+                      format: date-time
+                      pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    reason:
+                      type: string
+                      minLength: 10
+                      maxLength: 1000
+                  required:
+                    - kind
+                    - certain
+                    - since
+                    - reason
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: no_breach
+                    reason:
+                      type: string
+                      minLength: 10
+                      maxLength: 1000
+                  required:
+                    - kind
+                    - reason
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: decision
+                    about:
+                      type: string
+                      enum:
+                        - supervisor
+                        - people
+                    report:
+                      type: boolean
+                    risk:
+                      type: string
+                      enum:
+                        - unlikely
+                        - risk
+                        - high
+                    reason:
+                      type: string
+                      minLength: 10
+                      maxLength: 1000
+                  required:
+                    - kind
+                    - about
+                    - report
+                    - risk
+                    - reason
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: told
+                    who:
+                      type: string
+                      enum:
+                        - company
+                        - supervisor
+                        - people
+                    tenant:
+                      anyOf:
+                        - type: string
+                          pattern: "^[A-Za-z0-9_-]{1,64}$"
+                        - type: "null"
+                    when:
+                      type: string
+                      format: date-time
+                      pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    how:
+                      type: string
+                      enum:
+                        - mail
+                        - phone
+                        - form
+                        - letter
+                    ref:
+                      anyOf:
+                        - type: string
+                          maxLength: 60
+                        - type: "null"
+                  required:
+                    - kind
+                    - who
+                    - tenant
+                    - when
+                    - how
+                    - ref
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: show
+                    tenant:
+                      type: string
+                      pattern: "^[A-Za-z0-9_-]{1,64}$"
+                  required:
+                    - kind
+                    - tenant
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: stopped
+                    when:
+                      type: string
+                      format: date-time
+                      pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  required:
+                    - kind
+                    - when
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: closed
+                    reason:
+                      type: string
+                      minLength: 10
+                      maxLength: 1000
+                  required:
+                    - kind
+                    - reason
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    kind:
+                      type: string
+                      const: reopened
+                    reason:
+                      type: string
+                      minLength: 10
+                      maxLength: 1000
+                  required:
+                    - kind
+                    - reason
+                  additionalProperties: false
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/breach/{id}/papers":
+    get:
+      operationId: getV1AdminBreachByIdPapers
+      tags:
+        - Platform
+      summary: "The papers of a case as drafts, in English and Dutch: ?tenant= for one company (the notice to it, the fields of the AP's form for its own report, a message to its people), without it for Purser's own data. What only a person can fill in is marked and counted. Nothing is sent."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/incident":
+    get:
+      operationId: listDataIncidents
+      tags:
+        - Company
+      summary: "What Purser told your company about a data leak that touched your data, newest version of each: what happened, which data and how much, what is unknown, what you must do. For the owner, CFO or accountant, signed in; a key is refused. Empty when nothing was."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/incident/{id}/register.csv":
+    get:
+      operationId: downloadDataIncidentRegister
+      tags:
+        - Company
+      summary: "One such leak as a file for your own register of data breaches (?lang=nl or en): the facts from Purser, and marked places for what only your company can write."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/agents/passports/draft":
     post:
       operationId: draftAgentPassport

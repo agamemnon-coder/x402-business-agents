@@ -226,6 +226,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/security/passkey-aaguids": "getPasskeyAaguids",
   "POST /v1/security/passkey-aaguids": "setPasskeyAaguids",
   "GET /v1/changes": "listProposedChanges",
+  "GET /v1/incident": "listDataIncidents",
+  "GET /v1/incident/{id}/register.csv": "downloadDataIncidentRegister",
   "POST /v1/changes/{id}/challenge": "proposedChangeChallenge",
   "POST /v1/changes/{id}/confirm": "confirmProposedChange",
   "POST /v1/changes/{id}/reject": "rejectProposedChange",

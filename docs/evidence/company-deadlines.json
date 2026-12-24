@@ -73,17 +73,6 @@
       "source": "docs/compliance/marketing-outreach.md"
     },
     {
-      "id": "review:docs/compliance/nis2.md",
-      "kind": "review",
-      "title": {
-        "en": "Read again: NIS2 and the Cyberbeveiligingswet: scope",
-        "nl": "Lees opnieuw: NIS2 and the Cyberbeveiligingswet: scope"
-      },
-      "due": "2027-03-21",
-      "when": "21 March 2027, and when a trigger below is near",
-      "source": "docs/compliance/nis2.md"
-    },
-    {
       "id": "review:docs/compliance/regulatory-perimeter.md",
       "kind": "review",
       "title": {
@@ -93,6 +82,17 @@
       "due": "2027-03-21",
       "when": "21 March 2027; and before the first paid pilot, the first payment with real money, the first sale of a device and the first financial-entity customer",
       "source": "docs/compliance/regulatory-perimeter.md"
+    },
+    {
+      "id": "review:docs/compliance/nis2.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: NIS2 and the Cyberbeveiligingswet: scope",
+        "nl": "Lees opnieuw: NIS2 and the Cyberbeveiligingswet: scope"
+      },
+      "due": "2027-03-24",
+      "when": "24 March 2027, and when a trigger below is near",
+      "source": "docs/compliance/nis2.md"
     },
     {
       "id": "security-txt",

@@ -12,7 +12,7 @@ const PLACES: Record<string, "menu" | { tab: string } | { behind: string }> = {
   overview: "menu", invoices: "menu", suppliers: "menu", receivables: "menu", cash: "menu", transactions: "menu", books: "menu",
   agents: "menu", passports: "menu", tokenisation: "menu", security: "menu", register: "menu", pq: "menu", records: "menu", connections: "menu", pilot: "menu", settings: "menu",
   airwallex: { tab: "connections" }, claude: { tab: "connections" }, sandbox: { tab: "pilot" }, onboarding: { tab: "pilot" }, exit: { tab: "pilot" },
-  archive: { behind: "invoices" }, callbacks: { behind: "suppliers" }, shadow: { behind: "register" }, "security-settings": { behind: "security" }, company: { behind: "settings" }, welcome: { behind: "overview" },
+  archive: { behind: "invoices" }, callbacks: { behind: "suppliers" }, shadow: { behind: "register" }, "security-settings": { behind: "security" }, company: { behind: "settings" }, incident: { behind: "security" }, welcome: { behind: "overview" },
 };
 const html = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "", engine: true });
 const script = /<script type="module" nonce="n">([\s\S]*?)<\/script>/.exec(html)![1]!;

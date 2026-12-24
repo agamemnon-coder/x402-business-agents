@@ -56,6 +56,10 @@ const NOT_CALLED: Record<string, string> = {
   "privacy.claude.com": "a link on /privacy to Anthropic's own page about how long it keeps API data, for people to read",
   "claude.ai": "an origin allowed to call Purser Cloud's connector, not a host Purser calls",
   "claude.com": "an origin allowed to call Purser Cloud's connector, not a host Purser calls",
+  // 24 Dec 2026: where each rule about data breaches was read (src/breach/law.ts); a page links there, nothing calls them.
+  "www.edpb.europa.eu": "links to the EDPB's guidelines, never fetched",
+  "www.autoriteitpersoonsgegevens.nl": "links to the Dutch supervisor's pages and form, never fetched",
+  "wetten.overheid.nl": "links to Dutch law, never fetched",
   "eur-lex.europa.eu": "links to the regulations in the control map",
   // 30 Nov (compliance review item 1): /privacy names where a person may complain (GDPR Art. 77).
   "autoriteitpersoonsgegevens.nl": "a link to the Dutch supervisory authority on /privacy",
