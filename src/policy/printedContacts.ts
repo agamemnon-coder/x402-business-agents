@@ -70,9 +70,14 @@ export const withoutAddresses = (text: string): string => text.replace(EMAIL, " 
 const MAX_DIGITS = 400_000;
 const DIGITS = "printed_digits", ADDRESSES = "printed_addresses";
 
+/** The digits and addresses of one text. A mail's are read once, for all the documents it brings (src/ap/inbox.ts mailSays). */
+export interface PrintedIn { digits: string; addresses: readonly string[] }
+export const printedIn = (text: string): PrintedIn => ({ digits: documentDigits(text), addresses: addressesIn(text) });
+
 /** What a document's record starts with: what its page and its mail print. `texts` in the order they were read. */
-export function printedMeta(texts: readonly string[]): Record<string, string> {
-  const digits = texts.map(documentDigits).filter(Boolean).join(" "), addresses = [...new Set(texts.flatMap(addressesIn))].join(" ");
+export function printedMeta(texts: readonly (string | PrintedIn)[]): Record<string, string> {
+  const read = texts.map((t) => (typeof t === "string" ? printedIn(t) : t));
+  const digits = read.map((r) => r.digits).filter(Boolean).join(" "), addresses = [...new Set(read.flatMap((r) => r.addresses))].join(" ");
   return { ...(digits ? { [DIGITS]: digits.slice(0, MAX_DIGITS) } : {}), ...(addresses ? { [ADDRESSES]: addresses.slice(0, MAX_DIGITS) } : {}) };
 }
 
@@ -80,7 +85,7 @@ type Meta = Record<string, unknown>;
 const metaOf = (json: string | null | undefined): Meta => { try { return JSON.parse(json || "{}") as Meta; } catch { return {}; } };
 
 /** A document filed again by another mail: what that mail prints is added. */
-export function notePrinted(db: DB, docSha: string, texts: readonly string[]): void {
+export function notePrinted(db: DB, docSha: string, texts: readonly (string | PrintedIn)[]): void {
   const row = db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(docSha) as { meta_json: string | null } | undefined;
   const more = printedMeta(texts);
   if (!row || !Object.keys(more).length) return;
@@ -88,7 +93,8 @@ export function notePrinted(db: DB, docSha: string, texts: readonly string[]): v
   let changed = false;
   for (const [k, v] of Object.entries(more)) {
     const had = typeof meta[k] === "string" ? (meta[k] as string) : "";
-    const add = v.split(" ").filter((x) => !had.split(" ").includes(x)).join(" ");
+    // A set: a mail can name some 28,000 addresses, and each was looked for in all of those kept.
+    const kept = new Set(had.split(" ")), add = v.split(" ").filter((x) => !kept.has(x)).join(" ");
     if (add) { meta[k] = `${had} ${add}`.trim().slice(0, MAX_DIGITS); changed = true; }
   }
   if (changed) db.prepare("UPDATE ap_documents SET meta_json = ? WHERE sha256 = ?").run(JSON.stringify(meta), docSha);
