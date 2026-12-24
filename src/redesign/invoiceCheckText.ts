@@ -72,7 +72,8 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       ["Ik heb een factuur misschien dubbel. Hoe zie ik dat?", "Leg de eerdere factuur ernaast. We kijken of het factuurnummer en het bedrag hetzelfde zijn. Kijk ook in je bank of de eerste al betaald is."],
       ["Wordt mijn factuur ergens bewaard?", "Nee. Het bestand wordt in je eigen browser gelezen en niet verstuurd. Sluit je de pagina, dan is het weg."],
       ["Kan ik een foto of scan nakijken?", "Niet als bestand: we lezen geen tekst uit een plaatje. Je kunt de gegevens wel overtypen. Dan lopen dezelfde controles op rekeningnummer, btw-nummer, bedragen en datums."],
-      ["Wat kost het?", "Niets. Je hebt geen account nodig en we vragen geen e-mailadres."] ] },
+      ["Wat kost het?", "Niets. Je hebt geen account nodig en we vragen geen e-mailadres."],
+      ["Wie maakt deze controle?", "Purser, een eenmanszaak in Nederland, KvK 99470160. We maken software die leveranciersfacturen nakijkt en betalingen voorbereidt. Er zijn nog geen klanten en er gaat nog geen echt geld om."] ] },
     more: { p: "Purser kijkt elke leveranciersfactuur zo na, uit zichzelf, voor er betaald wordt. Boven je limiet teken jij. Nu nog alleen met testgeld.", a: "Lees wat Purser doet", pilot: "Vraag een gratis pilot aan" },
   },
   en: {
@@ -130,7 +131,8 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       ["I may have an invoice twice. How do I see that?", "Lay the earlier invoice beside it. We look whether the invoice number and the amount are the same. Also look in your bank whether the first was paid."],
       ["Is my invoice kept anywhere?", "No. The file is read in your own browser and not sent. When you close the page it is gone."],
       ["Can I check a photo or a scan?", "Not as a file: we do not read text from a picture. You can type the details. The same checks then run on the account number, VAT number, amounts and dates."],
-      ["What does it cost?", "Nothing. You need no account and we ask for no e-mail address."] ] },
+      ["What does it cost?", "Nothing. You need no account and we ask for no e-mail address."],
+      ["Who makes this check?", "Purser, a sole proprietorship in the Netherlands, KvK 99470160. We make software that checks supplier invoices and prepares payments. There are no customers yet and no real money moves."] ] },
     more: { p: "Purser looks at every supplier invoice this way, by itself, before anything is paid. Above your limit, you sign. For now with test money only.", a: "Read what Purser does", pilot: "Ask for a free pilot" },
   },
 };
