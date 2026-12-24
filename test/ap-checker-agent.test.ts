@@ -124,10 +124,12 @@ describe("the Checker agent decides, code enforces", () => {
     expect(inv.status).toBe("needs_review");
     expect(inv.findings.find((f) => f.code === "checker_hold")).toMatchObject({ level: "review", detail: `the Checker agent holds it for a person: ${reason}` });
     expect(decisions()[0]).toMatchObject({ action: "hold", outcome: "hold", overridden: false, status: "needs_review" });
-    // Checked again (a person asked, or a supplier was added): the agent decides again, and code alone never releases it.
+    // Checked again with nothing changed: its decision stands and nothing is asked (test/checker-same-case.test.ts).
     const [again] = await recheck(db, { ...deps, claude: fake([[decide("hold", reason, ["instructions_in_document"])]]) }, [inv.id]);
     expect(again!.status).toBe("needs_review");
     expect(decisions()).toHaveLength(2);
+    // Another bill came in from this supplier, so the case is a new one: the agent decides again, and code alone never releases it.
+    await add(EN.replaceAll("BTX-2026-21", "BTX-2026-77"), null);
     const [third] = await recheck(db, { ...deps, claude: fake([[decide("ask_cfo", "Nothing is wrong with this invoice, and the CFO approves every payment.")]]) }, [inv.id]);
     expect(third!.status).toBe("ready");
     expect(third!.findings.some((f) => f.code === "checker_hold")).toBe(false);

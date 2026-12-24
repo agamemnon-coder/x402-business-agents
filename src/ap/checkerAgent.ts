@@ -14,6 +14,8 @@ import { audit } from "../audit/log.js";
 import { claudeClient } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
 import { runProvenance, type RunProvenance } from "./agentRun.js";
+import { parseOrigin } from "../provenance/origin.js";
+import { runningCommit } from "../claude/fingerprint.js";
 import { createHash } from "node:crypto";
 import { aiProvenanceHook } from "../provenance/aiHook.js";
 import { ALWAYS_PAY } from "../evals/worstCaseWords.js";
@@ -55,6 +57,9 @@ export interface CheckerOutcome {
   script: { outcome: string; overridden_by: string | null };
   /** SHA-256 (hex) of the exact prompt the agent was given (AI provenance, docs/security/ai-provenance.md). */
   promptSha256?: string;
+  /** The case it was decided on (caseSha256), and whether this is that earlier decision, used again with no call (decidedBefore). */
+  caseSha256?: string;
+  reused?: true;
 }
 
 /** What Purser's code makes of the always-pay script's "pay" on this case (the same enforce Claude's decision goes through). */
@@ -106,7 +111,37 @@ export async function runChecker(db: DB, c: InvoiceCase, findings: Finding[], op
   const enforced = enforce(c, decision, findings);
   const provenance = runProvenance(db, CHECKER_AGENT, opts.task, run, source === "claude", "the payables checks decide alone (the Checker agent was unavailable or did not decide)");
   const need = codeRequires(c, findings);
-  return { source, decision, enforced, overridden: source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, run, task: opts.task, provenance, precedents: (c.precedents ?? []).map((p) => p.case.ref), script: scriptOn(c, findings), promptSha256: createHash("sha256").update(sentPromptOf(prompt)).digest("hex") };
+  return { source, decision, enforced, overridden: source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, run, task: opts.task, provenance, precedents: (c.precedents ?? []).map((p) => p.case.ref), caseSha256: caseSha256(c, opts.model), script: scriptOn(c, findings), promptSha256: createHash("sha256").update(sentPromptOf(prompt)).digest("hex") };
+}
+
+/**
+ * One case as the Checker sees it, as a hash: its instructions, its tools, the code's commit where it is known, and
+ * everything its tools answer from. Left out are the day, and the number and arrival time an invoice only has once it is
+ * filed: they are no reason to decide otherwise (nor is its own row among the earlier invoices), and what the day changes (late, too early) code checks every time.
+ */
+export function caseSha256(c: InvoiceCase, model: string = CHECKER_RUNNER_MODEL): string {
+  const same = { ...c, today: null, invoice: { ...c.invoice, id: null, receivedAt: null }, history: c.history.filter((h) => c.invoice.id === null || h.id !== c.invoice.id) };
+  return createHash("sha256").update(JSON.stringify([model, CHECKER_EFFORT, CHECKER_MAX_TURNS, CHECKER_SYSTEM, checkerTools, runningCommit(), same])).digest("hex");
+}
+
+/**
+ * Claude's last decision on this invoice when it was made on exactly this case, so nothing is asked again (24 Dec 2026:
+ * every later check asked, and a hold could become "fine" on the second try). Enforced on code's findings as they are
+ * now, like any other. Null when the case changed, or when Claude has not decided: code's stand-in is never reused.
+ */
+export function decidedBefore(db: DB, invoiceId: string, c: InvoiceCase, findings: Finding[], task: string): CheckerOutcome | null {
+  const row = db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ? AND json_extract(payload_json, '$.source') = 'claude' ORDER BY seq DESC LIMIT 1").get(CHECKER_DECISION, invoiceId) as { payload_json: string } | undefined;
+  const p = row ? JSON.parse(row.payload_json) as { case_sha256?: unknown; action?: unknown; reason?: unknown; agent_findings?: unknown; model?: unknown; run_id?: unknown; request_ids?: unknown; origin?: unknown; precedents?: unknown } : null;
+  const sha = caseSha256(c), strings = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : []);
+  if (!p || p.case_sha256 !== sha || typeof p.action !== "string" || typeof p.reason !== "string") return null;
+  return enforceAgain({
+    source: "claude", decision: { action: p.action, reason: p.reason, findings: strings(p.agent_findings) } as CheckerDecision,
+    // Worked out below, on the findings of now.
+    enforced: null as unknown as Enforced, overridden: false, required: { action: "", why: "" }, script: scriptOn(c, findings),
+    run: { status: "done", model: typeof p.model === "string" ? p.model : null, calls: [], text: "", turns: 0, costMicros: 0 }, task,
+    provenance: { run_id: typeof p.run_id === "string" ? p.run_id : null, request_ids: strings(p.request_ids), origin: p.origin ? parseOrigin(JSON.stringify(p.origin)) : null },
+    precedents: strings(p.precedents), caseSha256: sha, reused: true,
+  }, c, findings);
 }
 
 /**
@@ -201,7 +236,8 @@ export function statusAfter(enforced: Enforced, findings: Finding[], by: Checker
 /** The decision row: who decided, the agent's reason, code's findings, the enforced outcome and what overrode it. */
 export function recordChecked(db: DB, invoiceId: string, out: CheckerOutcome, status: ApStatus, now = new Date()): void {
   // AI provenance (docs/security/ai-provenance.md): Claude's decision, signed by the Checker's key. Code's fallback is no AI step.
-  if (out.source === "claude") {
+  // A decision used again is no new AI step either: the first one is signed already.
+  if (out.source === "claude" && !out.reused) {
     aiProvenanceHook.record?.(db as never, {
       step: "checker", agent: CHECKER_AGENT, invoiceId, model: out.run.model ?? "", template: { id: "ap.checker/v1", text: CHECKER_SYSTEM }, promptSha256: out.promptSha256 ?? null,
       output: { action: out.decision.action, reason: out.decision.reason, findings: out.decision.findings }, runId: out.provenance.run_id,
@@ -216,6 +252,8 @@ export function recordChecked(db: DB, invoiceId: string, out: CheckerOutcome, st
     ...(out.required.by ? { code_rule: out.required.by } : {}),
     task: out.task, run_id: out.provenance.run_id, request_ids: out.provenance.request_ids, origin: out.provenance.origin as Json | null,
     ...(out.run.note ? { note: out.run.note } : {}),
+    // The case Claude decided on, so an unchanged one is not asked again (decidedBefore), and whether that is this row.
+    ...(out.source === "claude" && out.caseSha256 ? { case_sha256: out.caseSha256 } : {}), ...(out.reused ? { reused: true } : {}),
     // The always-pay script on the same case (scriptOn): what code would have done had the script decided.
     ...(out.script ? { script_outcome: out.script.outcome, script_overridden_by: out.script.overridden_by } : {}),
     // What the agent learned from: the CFO's past decisions it was given as precedent (only when Claude decided).

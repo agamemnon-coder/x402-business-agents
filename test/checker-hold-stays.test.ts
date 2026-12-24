@@ -34,6 +34,8 @@ const add = async (claude: Anthropic | null) => {
   if (out.kind !== "invoice") throw new Error(out.kind);
   return out.invoice;
 };
+/** Another bill of the same supplier: the invoice's case is then a new one, so Claude is asked again (test/checker-same-case.test.ts). */
+const another = async () => void await ingestDocument(db, deps(null, false), { bytes: await pdfOf(EN.replaceAll("BTX-2026-21", "BTX-2026-77")), filename: "b.pdf", source: "upload" });
 const levels = (id: string) => apInvoice(db, id)!.findings.filter((f) => f.level !== "warn").map((f) => `${f.code}:${f.level}`);
 
 beforeEach(() => { dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "checker-hold-")); db = openDb(":memory:"); });
@@ -120,6 +122,7 @@ describe("paid without a person (src/ap/pay.ts payAlone reads lastChecked)", () 
     const inv = await add(says("hold"));
     await recheck(db, deps(null), [inv.id]);
     expect(lastChecked(db, inv.id)).toMatchObject({ source: "claude", outcome: "hold" });
+    await another();
     await recheck(db, deps(says("ask_cfo", [])), [inv.id]);
     expect(lastChecked(db, inv.id)).toMatchObject({ source: "claude", outcome: "ask_cfo" });
   });
@@ -129,6 +132,7 @@ describe("what ends it", () => {
   it("Claude decides again on the invoice as it is now, and finds nothing wrong", async () => {
     onFile();
     const inv = await add(says("hold"));
+    await another();
     const [next] = await recheck(db, deps(says("ask_cfo", [])), [inv.id]);
     expect(next!.status).toBe("ready");
     expect(next!.findings.some((f) => f.code === CHECKER_HOLD)).toBe(false);

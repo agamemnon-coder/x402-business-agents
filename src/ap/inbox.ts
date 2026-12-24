@@ -31,7 +31,7 @@ import { findInjections } from "../policy/injection.js";
 import { CANARY_FINDING, canaryIn, canaryInText, canaryTrippedFor, tripCanary } from "../policy/canary.js";
 import { checkpoint } from "../policy/saga.js";
 import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./books.js";
-import { CHECKER_HOLD, enforceAgain, recordChecked, runChecker, standingWord, statusAfter, withWord, wordOn, type CheckerOutcome } from "./checkerAgent.js";
+import { CHECKER_HOLD, decidedBefore, enforceAgain, recordChecked, runChecker, standingWord, statusAfter, withWord, wordOn, type CheckerOutcome } from "./checkerAgent.js";
 import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
 import { invoiceCase, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
@@ -108,8 +108,11 @@ const checkTask = (docSha: string) => `ap.check.${docSha.slice(0, 16)}`;
 interface CodeChecks { c: InvoiceCase | null; findings: Finding[] }
 
 /** The Checker agent on the case code's checks ran on (only called with KIT11_AP_AGENTS=on); null when there is no case. */
-async function askChecker(db: DB, deps: Pick<InboxDeps, "claude">, docSha: string, first: CodeChecks): Promise<CheckerOutcome | null> {
+async function askChecker(db: DB, deps: Pick<InboxDeps, "claude">, docSha: string, first: CodeChecks, invoiceId?: string): Promise<CheckerOutcome | null> {
   if (!first.c) return null;
+  // Checked again and nothing changed: what Claude decided on this very case stands, and nothing is asked.
+  const before = invoiceId ? decidedBefore(db, invoiceId, first.c, first.findings, checkTask(docSha)) : null;
+  if (before) return before;
   return runChecker(db, first.c, first.findings, { task: checkTask(docSha), ...(deps.claude !== undefined ? { claude: deps.claude } : {}) });
 }
 
@@ -731,15 +734,15 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       return { c, findings: withClearance(findings, clearance, content) };
     };
     // KIT11_AP_AGENTS=on: the Checker agent decides again on the case as it stands now; code enforces it as on arrival.
-    const ran = agentsFor(deps) ? await askChecker(db, deps, inv.doc_sha256, codeChecks()) : null;
+    const ran = agentsFor(deps) ? await askChecker(db, deps, inv.doc_sha256, codeChecks(), inv.id) : null;
     // While the agent worked the invoice may have been filed for payment, paid or rejected: then it is left as it is.
     if (ran && apInvoice(db, inv.id)?.status !== inv.status) { out.push(apInvoice(db, inv.id) ?? inv); continue; }
     const checked = codeChecks();
     const agent = ran ? enforced(ran, checked) : null;
-    // Unless Claude itself decided on the invoice as it is now, what it last said against it stands (24 Dec 2026: a check by
+    // Unless Claude itself decided on the invoice now (not what it said before, used again), what it last said against it stands (24 Dec 2026: a check by
     // code alone, or by its stand-in, made it ready to pay). A clearance of exactly that reason applies to it as to any other.
     const known = agent ? agent.findings : checked.findings;
-    const findings = agent?.out.source === "claude" ? known : withWord(known, standingWord(db, inv.id) ?? wordOn(before)).map((x) => (x.code === CHECKER_HOLD ? clearedBy(x, clearance, content) : x));
+    const findings = agent?.out.source === "claude" && !agent.out.reused ? known : withWord(known, standingWord(db, inv.id) ?? wordOn(before)).map((x) => (x.code === CHECKER_HOLD ? clearedBy(x, clearance, content) : x));
     const settled = settleClearance(db, inv, clearance, content, findings, now), kept = settled.findings;
     // The status is that of everything on the invoice (24 Dec 2026: a reminder kept its finding and was ready to pay all the same).
     const status = statusOf(kept);
