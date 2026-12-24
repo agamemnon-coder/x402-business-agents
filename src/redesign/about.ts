@@ -4,7 +4,7 @@
 // announcement (./awards.ts), the count of attacks from the red team's newest run (./redTeamRecord.ts); nothing else here
 // is a figure. It claims no customer, no real money and no outside audit, because there are none.
 //
-// No name stands on the page. FOUNDER_ON_ABOUT below is the one place where the owner can add one.
+// The founder's name stands here once (FOUNDER_ON_ABOUT below), and on no other page but /press, which had it before.
 import { ABOUT_PICTURE_CSS, aboutPictureHtml, type AboutPictureWords } from "./aboutPicture.js";
 import { AWARDS, AWARDS_RECORD, PRESS_PATH, prizeText } from "./awards.js";
 import { SIGNED, euros } from "./homeDemo.js";
@@ -17,12 +17,16 @@ import { canonicalUrl } from "../lib/siteIndex.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 
 /**
- * FOR THE OWNER: who made Purser, with a name. null shows "One founder, in the Netherlands". To show a name, write for
- * example { name: "Your name", line: { en: "Founder of Purser, in the Netherlands.", nl: "Oprichter van Purser, in Nederland." } }.
- * Both pages then show it, and nothing else has to change.
+ * Who made Purser, by name. The owner decided on 24 December 2026: the full name stands on /about and /nl/over-ons, and
+ * only there: no photo, address, company number, company form or school with it, and not in the footer, llms.txt or the
+ * structured data (test/about-page.test.ts holds this). null takes it off again: both pages then say "One founder, in the
+ * Netherlands".
  */
 export interface Founder { name: string; line: { en: string; nl: string } }
-export const FOUNDER_ON_ABOUT: Founder | null = null;
+export const FOUNDER_ON_ABOUT: Founder | null = {
+  name: "Max Geurtsen",
+  line: { en: "Builds Purser as its one founder, in the Netherlands.", nl: "Bouwt Purser als enige oprichter, in Nederland." },
+};
 
 type Lang = "en" | "nl";
 const GO_LIVE = "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/go-live.md";

@@ -1,12 +1,13 @@
 // /about and /nl/over-ons (24 Dec 2026, src/redesign/about.ts): who makes Purser and why. The order the owner asked for, the
-// awards and the count of attacks from their committed records, nothing claimed that is not true today, no name until the
-// owner writes one, and one picture drawn in code.
+// awards and the count of attacks from their committed records, nothing claimed that is not true today, the founder's
+// name here and on no other page but /press (the owner, 24 Dec 2026), and one picture drawn in code.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FOUNDER_ON_ABOUT, aboutPage } from "../src/redesign/about.js";
 import { sealPaths } from "../src/redesign/aboutPicture.js";
 import { AWARDS, prizeText } from "../src/redesign/awards.js";
 import { redTeamRun } from "../src/redesign/redTeamRecord.js";
+import { buildPages } from "../src/relay/assets.js";
 import { ABOUT_CSP, ABOUT_NL_CSP, ABOUT_NL_PAGE, ABOUT_PAGE } from "../src/servers/dashboard.js";
 import { SITEMAP_URLS } from "../src/lib/siteIndex.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
@@ -39,7 +40,7 @@ describe.each(PAGES)("%s", (path, html, csp) => {
   });
 
   it("says what is not there yet, and claims no customer, partner, certificate or encryption", () => {
-    for (const w of nl ? ["Eén oprichter, in Nederland", "Nog geen klanten", "Geen echt geld", "Nog geen audit van buiten", "We kenden ze al vóór de test", "Nog geen bedrijf heeft een pilot gedaan"] : ["One founder, in the Netherlands", "No customers yet", "No real money", "No outside audit yet", "We knew them before the run", "No company has done a pilot yet"]) expect(t).toContain(w);
+    for (const w of nl ? ["enige oprichter, in Nederland", "Nog geen klanten", "Geen echt geld", "Nog geen audit van buiten", "We kenden ze al vóór de test", "Nog geen bedrijf heeft een pilot gedaan"] : ["one founder, in the Netherlands", "No customers yet", "No real money", "No outside audit yet", "We knew them before the run", "No company has done a pilot yet"]) expect(t).toContain(w);
     expect(t).not.toMatch(/\bpartners?\b|certified|gecertificeerd|encrypt|versleutel|quantum|KvK|\bB\.?V\.?\b/i);
     expect(t).not.toMatch(/pilots with companies|pilots met bedrijven/i); // reads as companies that already run one
   });
@@ -50,12 +51,18 @@ describe.each(PAGES)("%s", (path, html, csp) => {
     expect(readFileSync("docs/go-live.md", "utf8")).toMatch(/^\| A security test by an outside firm \| Open \|/m); // done one day: change the page with it
   });
 
-  it("names nobody until the owner does, in the text or in the structured data", () => {
-    expect(FOUNDER_ON_ABOUT).toBeNull();
-    expect(html).not.toMatch(/Geurtsen|\bMax\b/);
-    const lang = nl ? "nl" : "en", named = text(aboutPage(lang, { name: "Test Name", line: { en: "Founder of Purser.", nl: "Oprichter van Purser." } }));
-    expect(named).toContain(nl ? "Test Name Oprichter van Purser." : "Test Name Founder of Purser.");
-    expect(named).not.toContain(nl ? "Eén oprichter, in Nederland" : "One founder, in the Netherlands");
+  it("names the founder once, in the row about what is true today, with one line that says no more than the page did", () => {
+    expect(FOUNDER_ON_ABOUT?.name).toBe("Max Geurtsen");
+    expect(html.match(/Geurtsen/gi)).toHaveLength(1); // the whole page: the head, the structured data and the footer too
+    expect(t.match(/Max Geurtsen/g)).toHaveLength(1);
+    expect(body).toContain(`<div class="row"><span class="t"><b>Max Geurtsen</b><span>${nl ? "Bouwt Purser als enige oprichter, in Nederland." : "Builds Purser as its one founder, in the Netherlands."}</span></span></div>`);
+    expect(t).not.toMatch(/student|school|universit|hogeschool/i);
+  });
+
+  it("without a name says one founder, in the Netherlands, as before", () => {
+    const none = text(aboutPage(nl ? "nl" : "en", null));
+    expect(none).toContain(nl ? "Eén oprichter, in Nederland" : "One founder, in the Netherlands");
+    expect(none).not.toMatch(/Geurtsen/i);
   });
 
   it("is one AboutPage about one Organization, in the sitemap, under its own CSP, with no script and no inline style", () => {
@@ -75,6 +82,18 @@ describe.each(PAGES)("%s", (path, html, csp) => {
     expect(pics[0]![1]).toMatch(nl ? /Een tekening.*Face ID/ : /A drawing.*Face ID/);
     expect(body.match(/<g id="ab-seal">/g)).toHaveLength(1);
   });
+});
+
+describe("the founder's name", () => {
+  it("stands on the two About pages and on /press, which had it before, and nowhere else on the site or in llms.txt", () => {
+    const found: string[] = [];
+    const walk = (at: string, v: unknown): void => {
+      if (typeof v === "string") { if (/Geurtsen/i.test(v)) found.push(at); } else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(`${at} ${k}`, x);
+    };
+    walk("", buildPages()); // every page the site serves, and each public page as Markdown
+    expect(found.map((x) => x.trim()).sort()).toEqual(["about", "aboutNl", "markdown /about", "markdown /nl/over-ons", "markdown /press", "press"]);
+    expect(readFileSync("llms.txt", "utf8")).not.toMatch(/Geurtsen/i);
+  }, 60_000); // builds every page once
 });
 
 describe("the seal in the picture", () => {
