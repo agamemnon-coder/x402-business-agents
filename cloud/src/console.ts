@@ -1797,9 +1797,10 @@ async function claudeCard(m,owner){
 // alert only tells: it carries the amount, the payee, why, and a link here; it never approves.
 async function alertsCard(){
   const card=el('div','card panel alerts');card.id='alerts';
-  const list=el('div','');const out=el('div','');const log=el('div','');
+  const list=el('div','');const out=el('div','');const log=el('div','');const mail=el('div','');let mailOn=true;
   async function draw(){
-    const r=await api('/v1/alerts');
+    const r=await api('/v1/alerts');mailOn=!!r.channels.email;
+    mail.replaceChildren(...(r.channels.email?[]:[note(t('cs.alerts.no_mail'),'bad')]));
     const ul=el('ul','plain tokens');
     for(const x of r.targets){const rm=btn(t('cs.remove'),'danger','x');
       rm.onclick=async()=>{rm.disabled=true;try{await api('/v1/alerts/targets/'+encodeURIComponent(x.id),{method:'DELETE'});out.replaceChildren();await draw()}catch(e){if(!(e instanceof Expired)){rm.disabled=false;out.replaceChildren(note(e.message,'bad'))}}};
@@ -1814,9 +1815,9 @@ async function alertsCard(){
   const hint=()=>{val.placeholder=t('cs.alerts.ph.'+ch.value);val.type=ch.value==='email'?'email':'url'};hint();ch.onchange=hint;
   const addB=btn(t('cs.alerts.add'),'primary','scan-face');addB.id='alert-add';
   addB.onclick=async()=>{if(!val.value.trim())return;addB.disabled=true;
-    try{await api('/v1/alerts/targets',{method:'POST',body:{channel:ch.value,target:val.value.trim()}});val.value='';out.replaceChildren(note(t('cs.alerts.added'),'ok'));await draw()}
+    try{await api('/v1/alerts/targets',{method:'POST',body:{channel:ch.value,target:val.value.trim()}});val.value='';out.replaceChildren(note(t(ch.value==='email'&&!mailOn?'cs.alerts.added_no_mail':'cs.alerts.added'),ch.value==='email'&&!mailOn?'bad':'ok'));await draw()}
     catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{addB.disabled=false}};
-  card.replaceChildren(el('h2','',t('cs.alerts.title')),el('p','',t('cs.alerts.lede')),list,
+  card.replaceChildren(el('h2','',t('cs.alerts.title')),el('p','',t('cs.alerts.lede')),mail,list,
     el('div','form-row',[fld(t('cs.alerts.channel'),ch),fld(t('cs.alerts.target'),val),el('div','',[addB])]),
     out,note(t('cs.alerts.keeps')),log);
   try{await draw()}catch(e){if(!(e instanceof Expired))list.replaceChildren(note(e.message,'bad'))}

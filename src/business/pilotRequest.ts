@@ -217,18 +217,6 @@ export function pilotPing(reference: string, atIso: string): { id: string; key: 
   return { id: `pilot:${reference}`, key: "pilot", kind: "info", at: atIso, subject: `New pilot request ${reference}`, text: `Reference: ${reference}\nRead it: https://purseragent.com/inbox` };
 }
 /**
- * The owner's own e-mail of a stored request (10 Dec, the owner: "boom, sent to me"): its subject and its text, with what
- * the owner needs to answer. It goes to the owner's verified address only; the subject carries the reference only (it
- * may show on a locked screen).
- */
-export function pilotNoticeWords(reference: string, v: PilotRequest, atIso: string): { subject: string; text: string } {
-  const more = [v.phone ? `Phone: ${v.phone}` : "", v.residence ? `Based in: ${v.residence}` : "", v.signedInWith ? `Signed in with: ${SIGNIN_LABEL[v.signedInWith]}` : ""].filter(Boolean).map((l) => `\n${l}`).join("");
-  const file = v.invoice ? `\nSample invoice: ${v.invoice.name} (${Math.max(1, Math.round(v.invoice.bytes.length / 1024))} KB), attached to the e-mail and in /inbox` : "";
-  const said = v.comments ? `\n\nTheir comment (their own words, as written):\n${v.comments}` : "";
-  return { subject: `Purser pilot request ${reference}`, text: `New pilot request from /business.\n\nName: ${v.name}\nWork e-mail: ${v.email}${more}\nReceived: ${atIso}\nReference: ${reference}${file}${said}` };
-}
-
-/**
  * The owner's answer to a request (15 Dec 2026, the owner: "a fast reply kit"): what /inbox's Reply opens in the mail
  * program, and what its Copy reply copies. {first}, {ref} and {place} are filled in on the page, from the request, as
  * text; {place} is the line about the time zone, left out when the person gave no place.

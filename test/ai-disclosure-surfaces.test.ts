@@ -2,6 +2,7 @@
 // interaction, and text a model wrote is marked for machines (src/lib/aiMark.ts). This file holds the surfaces fixed on
 // that day; the earlier ones have their own tests (test/cloud-ask.test.ts, test/ai-marking-pages.test.ts,
 // test/approve-client-pages.test.ts). The inventory of every surface is docs/compliance/ai-act-classification.md.
+import { EXTRAS_WORDS } from "../cloud/src/ask/extras.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AI_GENERATED_ATTR } from "../src/lib/aiMark.js";
@@ -51,6 +52,11 @@ describe("Ask Purser (cloud/src/ask/page.ts): an AI, said in those words before 
 });
 
 describe("Talk to Purser by voice (cloud/src/consoleVoice.ts)", () => {
+  it("shows where the voice goes in the panel, before the orb in it can be tapped", () => {
+    expect(VOICE_JS).toContain(EXTRAS_WORDS.en.voiceLine);
+    expect(VOICE_JS).toContain(EXTRAS_WORDS.nl.voiceLine);
+    expect(VOICE_JS).toContain("mk('div', '', [SR ? mk('p', 'pv-line', VW.voiceLine) : null, SR ? orb : null, cap,");
+  });
   it("shows, when the orb opens, that Purser's code answers and the voice is synthetic, and says so when a model read the sentence", () => {
     expect(VOICE_JS).toContain("Purser's code answers. The voice is synthetic, not a person.");
     expect(VOICE_JS).toContain("De code van Purser antwoordt. De stem is synthetisch, geen mens.");

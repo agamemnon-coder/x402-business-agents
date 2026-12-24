@@ -3,7 +3,8 @@
 // Appended to /ask's one module script (page.ts SCRIPT), so it uses that script's own helpers: $, el, mk, C, CFG, q,
 // form, chat, hello, ask(). Everything is built with the DOM (Trusted Types: no markup strings), on this device only:
 // - Voice: the browser's speech-to-text (the Web Speech API; processLocally where the browser can) fills the question box
-//   and sends it; the answer is read aloud with speechSynthesis. A tap stops it. Nothing is recorded or kept.
+//   and sends it; the answer is read aloud with speechSynthesis. A tap stops it. Purser records and keeps no audio. At the
+//   first press one line says where the voice goes, and listening starts only once that line is in sight.
 // - A chart: from the numbers the answer itself shows (its invoice cards, or "label … EUR 1,234.00" lines), a small bar
 //   chart drawn as SVG. No figure is made up: no two figures, no chart.
 // - PDF: the browser's own print to PDF, of the conversation only (print CSS below).
@@ -17,6 +18,7 @@ import { PALETTE } from "../consoleLook.js";
 export const EXTRAS_WORDS = {
   en: {
     mic: "Speak your question", listening: "Listening… tap to stop", speaking: "Reading the answer… tap to stop", noMic: "This browser cannot turn speech into text here.",
+    voiceLine: "Your browser turns your voice into text, on your device or at its maker's service. We get only the text.",
     chart: "Chart", chartOf: "Amounts in this answer", pdf: "Save as PDF", listen: "Listen",
     connect: "Connect an agent", connectHead: "Connect Claude or your agent", connectLine: "Purser as an MCP server: read the books; it never approves or pays.",
     books: "The books (read only)", headless: "Headless agents", copy: "Copy", copied: "Copied", how: "How to connect",
@@ -24,6 +26,7 @@ export const EXTRAS_WORDS = {
   },
   nl: {
     mic: "Spreek je vraag in", listening: "Luistert… tik om te stoppen", speaking: "Leest het antwoord voor… tik om te stoppen", noMic: "Deze browser kan hier geen spraak omzetten in tekst.",
+    voiceLine: "Je browser maakt tekst van je stem, op je apparaat of bij de maker van de browser. Wij krijgen alleen de tekst.",
     chart: "Grafiek", chartOf: "Bedragen in dit antwoord", pdf: "Bewaar als pdf", listen: "Voorlezen",
     connect: "Koppel een agent", connectHead: "Koppel Claude of je agent", connectLine: "Purser als MCP-server: leest de boeken; keurt nooit goed en betaalt nooit.",
     books: "De boeken (alleen lezen)", headless: "Headless agents", copy: "Kopieer", copied: "Gekopieerd", how: "Zo koppel je",
@@ -52,7 +55,7 @@ form.append(tip);
 const chatting = () => {
   const on = !!hello.hidden || chat.childElementCount > 0; document.body.classList.toggle('chatting', on);
   // A company's own panel opens in full: its questions are the way in (22 Dec 2026).
-  const open = on || document.body.classList.contains('own-co') || !!(document.getElementById('xconnect') && !document.getElementById('xconnect').hidden) || !!(document.querySelector('.xtip') && !document.querySelector('.xtip').hidden);
+  const open = on || document.body.classList.contains('own-co') || !!(document.getElementById('xconnect') && !document.getElementById('xconnect').hidden) || !!(document.querySelector('.xtip') && !document.querySelector('.xtip').hidden) || !!(document.querySelector('.xvoice') && !document.querySelector('.xvoice').hidden);
   // In the button's panel: small (the box alone) until there is a conversation (page.ts ASK_BUTTON_JS, #pask-panel.small).
   if (CFG.embed) { try { parent.postMessage({ type: 'purser-ask:size', small: !open }, location.origin); } catch (e) {} }
 };
@@ -61,21 +64,30 @@ new MutationObserver(chatting).observe(hello, { attributes: true, attributeFilte
 // Voice: speech in, the answer read aloud.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = ib('xmic', XW.mic, I.mic); const dots = el('span', 'xdots'); dots.setAttribute('aria-hidden', 'true'); for (let i = 0; i < 5; i++) dots.append(el('i')); mic.append(dots);
-let rec = null, voice = false;
+let rec = null, voice = false, waiting = null;
+const vline = el('p', 'xvoice', XW.voiceLine); vline.hidden = true; vline.setAttribute('role', 'status'); form.append(vline);
+// Shows the line, then calls start once the browser reports it in sight. Returns the way to cancel the wait.
+const listenAfter = (line, start) => {
+  line.hidden = false; chatting(); line.scrollIntoView({ block: 'nearest' });
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting && e.intersectionRatio >= .95)) { io.disconnect(); start(); } }, { threshold: [0, .5, .95, 1] });
+  io.observe(line);
+  return () => io.disconnect();
+};
 const mstate = (s) => { mic.dataset.s = s; const w = s === 'listening' ? XW.listening : s === 'speaking' ? XW.speaking : XW.mic; mic.setAttribute('aria-label', w); mic.title = w; mic.setAttribute('aria-pressed', String(s !== 'idle')); };
-const hush = () => { if (rec) { try { rec.abort(); } catch (e) {} rec = null; } if (window.speechSynthesis) speechSynthesis.cancel(); mstate('idle'); };
+const hush = () => { if (waiting) { waiting(); waiting = null; } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } if (window.speechSynthesis) speechSynthesis.cancel(); mstate('idle'); };
 const speak = (text) => { if (!window.speechSynthesis || !text) { mstate('idle'); return; } speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/\\[(\\d{1,2})\\]/g, '').replace(/\\*\\*/g, '').slice(0, 900)); u.lang = document.documentElement.lang === 'nl' ? 'nl-NL' : 'en-GB'; u.onend = u.onerror = () => mstate('idle'); mstate('speaking'); speechSynthesis.speak(u); };
 if (!SR) { mic.disabled = true; mic.title = XW.noMic; mic.setAttribute('aria-label', XW.noMic); }
 mic.addEventListener('click', () => {
   if (mic.dataset.s && mic.dataset.s !== 'idle') { hush(); return; }
   if (!SR) return;
+  if (waiting) { hush(); return; }
   rec = new SR(); rec.lang = document.documentElement.lang === 'nl' ? 'nl-NL' : 'en-GB'; rec.interimResults = true; rec.maxAlternatives = 1;
   try { rec.processLocally = true; } catch (e) {}
   let heard = '';
   rec.onresult = (e) => { heard = [...e.results].map((r) => r[0].transcript).join(' ').trim(); q.value = heard; q.dispatchEvent(new Event('input')); };
   rec.onerror = () => { rec = null; mstate('idle'); };
   rec.onend = () => { rec = null; if (heard) { voice = true; mstate('idle'); ask(heard); } else mstate('idle'); };
-  mstate('listening'); try { rec.start(); } catch (e) { mstate('idle'); }
+  waiting = listenAfter(vline, () => { waiting = null; mstate('listening'); try { rec.start(); } catch (e) { mstate('idle'); } });
 });
 mstate('idle');
 if (row && sendB) row.insertBefore(mic, sendB);
@@ -136,6 +148,7 @@ export const EXTRAS_CSS = `
 .foot{position:absolute !important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:-1px;padding:0;border:0}
 body:not(.chatting) #ainote{position:static !important;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal;margin:8px 4px 0;font-size:12px;line-height:1.45;color:var(--faint);text-align:center}
 .xtip{margin:8px 4px 0;padding:10px 12px;border-radius:12px;border:1px solid var(--line,var(--border));background:var(--glass,var(--surface));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-size:12.5px;line-height:1.5;color:var(--muted)}.xtip p{margin:0}.xtip p+p{margin-top:6px}
+.xvoice{margin:8px 4px 0;font-size:13px;line-height:1.45;color:var(--muted)}.xvoice[hidden]{display:none}
 .xconnect{margin:6px 12px 0;padding:14px 16px;border-radius:16px;border:1px solid var(--line,var(--border));background:var(--glass,var(--surface));-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);display:grid;gap:8px}
 .xconnect h3{margin:0;font-size:14px;font-weight:650}.xconnect p{margin:0;font-size:12.5px;color:var(--muted)}
 .xurl{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px}.xurl .xl{grid-column:1 / -1;font-size:11.5px;color:var(--faint)}.xurl code{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;padding:6px 8px;border-radius:8px;background:var(--sunken)}

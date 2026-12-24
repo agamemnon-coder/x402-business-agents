@@ -78,7 +78,7 @@ import { pilotScopePage } from "../redesign/pilotScope.js";
 import { pressPage } from "../redesign/press.js";
 import { trustPage } from "../redesign/trust.js";
 import { legalPages, legalTermsStamp } from "../redesign/legal.js";
-import { LEGAL_ROUTES, fillLegal, legalRouteFor, parseLegalEntity } from "../lib/legalEntity.js";
+import { LEGAL_ROUTES, fillLegal, legalEntityProblem, legalRouteFor, parseLegalEntity } from "../lib/legalEntity.js";
 import { invoiceCheckPage } from "../redesign/invoiceCheckPage.js";
 import { CHECK_WORKER_PATH, PDFJS_PATH, checkWorkerCsp } from "../check/bundlePaths.js";
 import { checkWorkerSource } from "../check/bundle.js";
@@ -681,7 +681,8 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.setHeader("Content-Security-Policy", TRUST_CSP);
     res.type("html").send(TRUST_PAGE);
   });
-  const entity = parseLegalEntity(process.env.PURSER_LEGAL_ENTITY);
+  const entity = parseLegalEntity(process.env.PURSER_LEGAL_ENTITY), refused = legalEntityProblem(process.env.PURSER_LEGAL_ENTITY);
+  if (refused) console.warn(refused);
   for (const { path, key } of LEGAL_ROUTES.filter((r) => legalRouteFor(r.path, !!entity))) {
     const entry = LEGAL_PAGES[key]!;
     app.get(path, (_req, res) => {

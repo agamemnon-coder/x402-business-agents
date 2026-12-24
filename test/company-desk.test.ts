@@ -127,17 +127,25 @@ describe("Watch", () => {
     expect((await look({}, { certificateEnds: "2026-12-20T10:00:00Z" })).items[0]!.id).toBe("watch:certificate:ended");
   });
 
+  const ENTITY = JSON.stringify({ legal_name: "Example B.V.", legal_form: "B.V.", kvk: "12345678", email: "legal@example.com" });
+  it("names an entity that is set but refused, and why: a slip there is not only a line in a log", () => {
+    const of = (raw: string) => settingsFrom({ PILOT_SEAL_KEY: "x", PURSER_LEGAL_ENTITY: raw, PILOT_TICKET_KEY: "x" }, 1).missing;
+    expect(of(ENTITY)).toEqual([]);
+    expect(of("not json")).toMatchObject([{ name: "PURSER_LEGAL_ENTITY", for: { en: "a pilot starts without the terms being accepted" } }]);
+    expect(of(JSON.stringify({ ...JSON.parse(ENTITY) as object, vat_id: "000000000B01" }))).toMatchObject([{ name: "PURSER_LEGAL_ENTITY", for: { en: expect.stringContaining("VAT number is refused"), nl: expect.stringContaining("btw-id") } }]);
+  });
+
   it("names a setting that is missing, never the value of one that is set", async () => {
-    const env = { PILOT_SEAL_KEY: "a-secret-value", PURSER_LEGAL_ENTITY: "another-secret", OAUTH_GOOGLE_CLIENT_ID: "third-secret" }, s = settingsFrom(env, 0);
+    const env = { PILOT_SEAL_KEY: "a-secret-value", PURSER_LEGAL_ENTITY: ENTITY, OAUTH_GOOGLE_CLIENT_ID: "third-secret" }, s = settingsFrom(env, 0);
     expect(s.missing.map((m) => m.name)).toEqual(["PILOT_NTFY_URL", "PILOT_TICKET_KEY", "OAUTH_GOOGLE_CLIENT_SECRET"]);
     const r = await look({}, { settings: s });
-    expect(JSON.stringify(r)).not.toMatch(/a-secret-value|another-secret|third-secret/);
+    expect(JSON.stringify(r)).not.toMatch(/a-secret-value|12345678|third-secret/);
     expect(r.items[0]!.why.en).toMatch(/^Until you set them: you are not told of a new pilot request \(PILOT_NTFY_URL\)/);
     expect(r.items[0]!.also).toMatchObject({ do: "copy", text: expect.stringContaining("npx wrangler secret put PILOT_TICKET_KEY") });
   });
 
   it("says that nobody signs in without the list, and what stays shut without a key", () => {
-    const of = (env: Record<string, unknown>) => { const s = settingsFrom({ PILOT_SEAL_KEY: "x", PURSER_LEGAL_ENTITY: "x", PILOT_TICKET_KEY: "x", ...env }, 1, inboxDoors(env)); return { missing: s.missing.map((m) => m.name), rows: setupRows(s.doors!, null) }; };
+    const of = (env: Record<string, unknown>) => { const s = settingsFrom({ PILOT_SEAL_KEY: "x", PURSER_LEGAL_ENTITY: ENTITY, PILOT_TICKET_KEY: "x", ...env }, 1, inboxDoors(env)); return { missing: s.missing.map((m) => m.name), rows: setupRows(s.doors!, null) }; };
     const access = { ACCESS_TEAM_DOMAIN: "made-up.cloudflareaccess.com", ACCESS_AUD: "a".repeat(64) }, key = { PILOT_INBOX_KEY: INBOX };
     const open = of({ ...access, PILOT_INBOX_KEY: "too-short" });
     expect(open.missing).toEqual(["PILOT_INBOX_KEY", "PILOT_OWNER_EMAILS"]);

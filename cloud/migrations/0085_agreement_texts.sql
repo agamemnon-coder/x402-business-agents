@@ -1,0 +1,5 @@
+-- Which text a company accepted (24 Dec 2026; cloud/src/pilotAgreement.ts, docs/pilot/agreement-gate.md): the language, and
+-- the SHA-256 of each text accepted with that version of the pilot agreement, from docs/compliance/binding-texts.json.
+-- For a database made before it (0001_init.sql has the same for a new one). A table of its own beside pilot_agreement,
+-- which stays as it is: a record from before has no row here, nothing is made up, and the version live before this goes on.
+CREATE TABLE IF NOT EXISTS pilot_agreement_texts (tenant_id TEXT NOT NULL PRIMARY KEY, version TEXT NOT NULL, recorded_at TEXT NOT NULL, language TEXT NOT NULL, texts_json TEXT NOT NULL);

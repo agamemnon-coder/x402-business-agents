@@ -1,8 +1,10 @@
 // The agreement gate (22 Dec 2026; docs/pilot/agreement-gate.md): no invoice of a company's own goes into Purser Cloud
 // before the platform's owner recorded the pilot agreement that company signed. Two parts:
 //
-//   the record   one row per company (pilot_agreement, migration 0051): the version of the text, the day, and the name
-//                and role of who signed. Written by a person of the platform, signed in with their own passkey and asked
+//   the record   one row per company (pilot_agreement, migration 0051): the version of the text, its
+//                language and the SHA-256 of each text accepted with it (migration 0085), the day, and the name and
+//                role of who signed. The hashes come from docs/compliance/binding-texts.json, never from the request;
+//                a version that is not in it is refused. Written by a person of the platform, signed in with their own passkey and asked
 //                for it again (cloud/src/app.ts POST /v1/admin/tenants/{id}/agreement); a key alone is refused. One gap: an
 //                admin who has no passkey yet registers the first one with the key, so until then whoever holds the
 //                key can make one and sign in. A new record replaces the old one, and the event names the version it
@@ -18,6 +20,7 @@
 // deleted and nothing already in is hidden: a company from before this gate keeps all it has, and takes in nothing new of
 // its own until its agreement is recorded.
 import { z } from "zod";
+import BINDING from "../../docs/compliance/binding-texts.json" with { type: "json" };
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
 import { kybKeepUntil } from "../../src/compliance/kyb.js";
 import { transferCheckOld, transferGaps, type TransferRow } from "../../src/compliance/transferRecord.js";
@@ -33,8 +36,10 @@ import { isTryTenant } from "./try/start.js";
 const oneLine = (max: number) => z.string().trim().min(2).max(max).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u, "plain text on one line");
 
 export const AgreementBody = z.object({
-  /** The version printed on the signed text (docs/compliance/templates/pilot-agreement.md), e.g. 1.0. */
-  version: z.string().regex(/^\d{1,3}\.\d{1,3}$/, "the version printed on the signed text, e.g. 1.0"),
+  /** The version printed on the signed text (docs/compliance/templates/pilot-agreement.md), e.g. 0.2. */
+  version: z.string().regex(/^\d{1,3}\.\d{1,3}$/, "the version printed on the signed text, e.g. 0.2"),
+  /** The language of the text they signed. The hashes are never asked for: strict() refuses a request that brings one. */
+  language: z.enum(["en", "nl"]),
   signed_on: z.string().date("the day it was signed, YYYY-MM-DD"),
   signatory_name: oneLine(120),
   signatory_role: oneLine(80),
@@ -43,14 +48,37 @@ export const AgreementBody = z.object({
 }).strict();
 export type AgreementBody = z.infer<typeof AgreementBody>;
 
-export interface AgreementRow { version: string; signed_on: string; signatory_name: string; signatory_role: string; recorded_by: string; recorded_at: string; keep_until: string }
+interface AcceptedText { doc: string; version: string; sha256: string }
+const COMMITTED: Readonly<Record<string, Readonly<Record<AgreementBody["language"], readonly AcceptedText[]>>>> = BINDING.agreements;
+
+/** Each text accepted with this version of the agreement in this language, with its committed SHA-256; refused when none is committed. */
+export function acceptedTexts(version: string, language: AgreementBody["language"]): readonly AcceptedText[] {
+  const texts = Object.hasOwn(COMMITTED, version) ? COMMITTED[version]![language] : undefined;
+  if (!texts?.length) throw new PilotRefused(400, "agreement_version", `Purser has no committed text of version ${version} of the agreement: use the version printed on the signed text (${Object.keys(COMMITTED).join(", ")}); nothing was recorded`);
+  return texts;
+}
+
+/** language and texts are null for a record without its texts (made before migration 0085, or by a version that does not keep them). */
+export interface AgreementRow { version: string; language: string | null; texts: readonly AcceptedText[] | null; signed_on: string; signatory_name: string; signatory_role: string; recorded_by: string; recorded_at: string; keep_until: string }
 
 const missingTable = (e: unknown): boolean => /no such table/i.test(e instanceof Error ? e.message : String(e));
+
+/** The language and texts kept with exactly this record: never those of one it replaced. */
+async function textsOf(sql: Sql, tenantId: string, r: { version: string; recorded_at: string }): Promise<Pick<AgreementRow, "language" | "texts">> {
+  try {
+    const t = await sql.first<{ language: string; texts_json: string }>("SELECT language, texts_json FROM pilot_agreement_texts WHERE tenant_id = ? AND version = ? AND recorded_at = ?", [tenantId, r.version, r.recorded_at]);
+    if (t) return { language: t.language, texts: JSON.parse(t.texts_json) as AcceptedText[] };
+  } catch (e) {
+    if (!missingTable(e)) throw e;
+  }
+  return { language: null, texts: null };
+}
 
 /** The company's recorded agreement, or null (none, or a database without the table). Any other failure is thrown. */
 export async function agreementOf(sql: Sql, tenantId: string): Promise<AgreementRow | null> {
   try {
-    return await sql.first<AgreementRow>("SELECT version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until FROM pilot_agreement WHERE tenant_id = ?", [tenantId]);
+    const r = await sql.first<Omit<AgreementRow, "texts" | "language">>("SELECT version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until FROM pilot_agreement WHERE tenant_id = ?", [tenantId]);
+    return r && { ...r, ...(await textsOf(sql, tenantId, r)) };
   } catch (e) {
     if (missingTable(e)) return null;
     throw e;
@@ -70,18 +98,21 @@ export async function agreementsByCompany(sql: Sql): Promise<Map<string, { versi
 /**
  * Records (or replaces) the company's agreement, and the event its owners read, both or neither: a gate opened without a
  * word in the company's own log would be one nobody can explain later. A day still to come is refused: an agreement is
- * recorded once signed. The event says the version and the day, never who signed.
+ * recorded once signed. The event says the version, the language and the day, never who signed.
  */
 export async function recordAgreement(sql: Sql, tenantId: string, b: AgreementBody, by: string, now: Date): Promise<{ agreement: AgreementRow; replaced: string | null }> {
   // Two hours ahead of UTC: just after midnight in the Netherlands the day signed is not tomorrow.
   if (b.signed_on > new Date(now.getTime() + 2 * 3_600_000).toISOString().slice(0, 10)) throw new PilotRefused(400, "agreement_day", "the day signed is still to come: record the agreement once it is signed; nothing was recorded");
+  const texts = acceptedTexts(b.version, b.language);
   const was = await agreementOf(sql, tenantId);
-  const r: AgreementRow = { version: b.version, signed_on: b.signed_on, signatory_name: b.signatory_name, signatory_role: b.signatory_role, recorded_by: by, recorded_at: now.toISOString(), keep_until: kybKeepUntil(now) };
+  const r: AgreementRow = { version: b.version, language: b.language, texts, signed_on: b.signed_on, signatory_name: b.signatory_name, signatory_role: b.signatory_role, recorded_by: by, recorded_at: now.toISOString(), keep_until: kybKeepUntil(now) };
   await sql.batch([{ sql: `INSERT INTO pilot_agreement (tenant_id, version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(tenant_id) DO UPDATE SET version = excluded.version, signed_on = excluded.signed_on, signatory_name = excluded.signatory_name, signatory_role = excluded.signatory_role,
       recorded_by = excluded.recorded_by, recorded_at = excluded.recorded_at, keep_until = excluded.keep_until`,
   params: [tenantId, r.version, r.signed_on, r.signatory_name, r.signatory_role, r.recorded_by, r.recorded_at, r.keep_until] },
-  new TenantDb(sql, tenantId).insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: r.recorded_at, kind: "pilot.agreement_recorded", actor: by, detail_json: JSON.stringify({ version: r.version, signed_on: r.signed_on, replaced: was?.version ?? "none" }) })]);
+  { sql: "INSERT INTO pilot_agreement_texts (tenant_id, version, recorded_at, language, texts_json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET version = excluded.version, recorded_at = excluded.recorded_at, language = excluded.language, texts_json = excluded.texts_json",
+    params: [tenantId, r.version, r.recorded_at, r.language, JSON.stringify(texts)] },
+  new TenantDb(sql, tenantId).insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: r.recorded_at, kind: "pilot.agreement_recorded", actor: by, detail_json: JSON.stringify({ version: r.version, language: r.language, signed_on: r.signed_on, replaced: was?.version ?? "none" }) })]);
   return { agreement: r, replaced: was?.version ?? null };
 }
 
@@ -91,7 +122,10 @@ export async function recordAgreement(sql: Sql, tenantId: string, b: AgreementBo
  */
 export async function pruneAgreements(sql: Sql, now: Date): Promise<number> {
   try {
-    return (await sql.run("DELETE FROM pilot_agreement WHERE keep_until < ? AND NOT EXISTS (SELECT 1 FROM tenants t WHERE t.id = pilot_agreement.tenant_id AND t.closed_at IS NULL)", [now.toISOString().slice(0, 10)])).changes;
+    const gone = (await sql.run("DELETE FROM pilot_agreement WHERE keep_until < ? AND NOT EXISTS (SELECT 1 FROM tenants t WHERE t.id = pilot_agreement.tenant_id AND t.closed_at IS NULL)", [now.toISOString().slice(0, 10)])).changes;
+    // The texts go with their record.
+    try { await sql.run("DELETE FROM pilot_agreement_texts WHERE NOT EXISTS (SELECT 1 FROM pilot_agreement a WHERE a.tenant_id = pilot_agreement_texts.tenant_id)", []); } catch (e) { if (!missingTable(e)) throw e; }
+    return gone;
   } catch (e) {
     if (missingTable(e)) return 0;
     throw e;

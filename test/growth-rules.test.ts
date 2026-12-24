@@ -9,7 +9,7 @@ import { BUILT_BY } from "../src/redesign/press.js";
 import type { Fact } from "../src/growth/agents.js";
 
 const SITE = "molenaar-techniek.example";
-const contact: Contact = { channel: "email", address: `info@${SITE}`, found: "website", found_where: `https://${SITE}/contact`, legal_form: "company" };
+const contact: Contact = { channel: "email", address: `info@${SITE}`, found: "website", found_where: `https://${SITE}/contact`, legal_form: "company", quote: "Bent u leverancier? Stuur uw voorstel naar info@." };
 const sender = growthSender({});
 const facts: Fact[] = [{ id: "invoices", label: "Many supplier invoices", weight: "must", answer: "yes", quote: "We buy parts from 140 suppliers in 9 countries.", from: SITE }];
 const KNOWN = `${facts[0]!.quote}\nMolenaar Techniek`;
@@ -104,9 +104,59 @@ describe("the checker refuses, and says which rule", () => {
 
 describe("whom Purser may write to", () => {
   const no = (over: Partial<Contact>) => contactRefusals({ ...contact, ...over }, SITE).map((r) => r.why).join(" | ");
-  it("a general address the company published on its own site, for a legal person", () => {
-    expect(no({})).toBe("");
-    expect(no({ found: "kvk", found_where: "" })).toBe("");
+  it("a first e-mail to a B.V. only with the page and the words with which it asks for offers", () => {
+    // A plain info@ address, published on its own site, is no consent; nor is an empty quote or the address itself.
+    for (const quote of [undefined, "", "   ", "\u200b"]) expect(no({ quote }), JSON.stringify(quote)).toContain("needs consent, also to a B.V.");
+    for (const quote of [`info@${SITE}`, "Contact: info@molenaar.example", "Offerte", "We make pumps for 40 countries.",
+      // Words about offers that ask for none: a refusal, their own offer to a customer, a customer's request.
+      "Acquisitie wordt niet op prijs gesteld. Stuur geen voorstel.", "Please do not send us proposals.", "Vraag een offerte aan", "Mail ons voor een offerte", "Request a quote", "We send you a proposal within a day.", "Wij sturen u een aanbieding."]) {
+      expect(no({ quote }), quote).toContain("do not ask for offers");
+    }
+    for (const quote of [contact.quote!, "Suppliers can send their proposal to sales@.", "Stuur uw aanbieding naar inkoop@", "Offers from suppliers are welcome."]) expect(no({ quote }), quote).toBe("");
+    // The trade register holds no such words, whatever is typed as the quote.
+    expect(no({ found: "kvk", found_where: "" })).toContain("trade register");
+    expect(no({ found_where: "" })).toContain("Never guess an address");
+  });
+  it("refuses words that turn offers away, and a shop's own offers", () => {
+    for (const quote of ["Unsolicited offers sent to this address are deleted", "Aanbiedingen per mail worden verwijderd", "Acquisitie ongewenst, mail ons", "Send us your proposal and it goes straight to spam.", "Gratis offerte via e-mail", "Email us: quotes within 24 hours",
+      "Send us your details to receive a quote", "Welkom bij onze aanbiedingen", `Mail info@${SITE} for our special offers`, "Stuur ons een mail voor uw offerte", "Stuur ons uw offerteaanvraag", "Send us your quote request", "We e-mail your quote within a day.",
+      `Stuur uw offerte ondertekend terug naar info@${SITE}.`, `Mail uw getekende offerte naar info@${SITE}`, "Send your signed quote back to info@ to confirm your order", "Mail your offer code to info@", "Submit your proposal for a guest lecture", "Mail je offerte wensen", "Offers by e-mail are rarely welcome", "Aanbiedingen zijn nimmer welkom",
+      "Offers can be sent by post only", "Stuur uw aanbieding uitsluitend per post", "Offertes kunnen alleen per post worden ingediend", "Send quotes to your customers in one click",
+      `Stuur uw geaccepteerde offerte naar info@${SITE}`, `Mail your accepted quote to info@${SITE}`, "Aanbiedingen zijn welkom per telefoon", "Offers are welcome by phone", "Aanbiedingen zijn welkom via het leveranciersportaal", "Submit your tender via TenderNed", "Aanbiedingen zijn beperkt welkom"]) {
+      expect(no({ quote }), quote).toContain("do not ask for offers");
+    }
+    for (const quote of [`Wij ontvangen graag aanbiedingen. Mail ze naar info@${SITE}`, "Offertes voor uw diensten kunt u mailen naar info@", "We welcome proposals from suppliers.", "Proposals can be sent to purchasing@", "Aanbiedingen van leveranciers zijn welkom.",
+      `Leveranciers kunnen hun offerte sturen naar inkoop@${SITE}`, `U kunt uw aanbieding mailen naar info@${SITE}`, `Please send proposals to info@${SITE}`, "Send your proposal to our purchasing team."]) expect(no({ quote }), quote).toBe("");
+  });
+
+  it("refuses an e-mail address on the LinkedIn channel: that is an e-mail without the consent it needs", () => {
+    expect(no({ quote: undefined, channel: "linkedin" })).toContain("That is an e-mail address");
+    expect(no({ quote: undefined, channel: "linkedin", address: `Info <info@${SITE}>`, found: "invited", found_where: "asked at the fair, 3 December" })).toContain("That is an e-mail address");
+  });
+
+  it("refuses one written with words for the sign, too", () => {
+    for (const address of ["info (at) molenaar.example", "info [at] molenaar.example", "info at molenaar.example", "info @ molenaar.example"]) expect(no({ quote: undefined, channel: "linkedin", address }), address).toContain("That is an e-mail address");
+    expect(no({ quote: undefined, channel: "linkedin", address: "the CFO at Molenaar", found: "linkedin", found_where: "" })).toBe("");
+  });
+
+  it("takes no row of signs as the proof that they invited contact", () => {
+    expect(no({ found: "invited", found_where: "-----" })).toContain("when and how");
+  });
+
+  it("asks for no such words where they invited contact, or by LinkedIn", () => {
+    expect(no({ quote: undefined, found: "invited", found_where: "asked at the fair, 3 December" })).toBe("");
+    expect(no({ quote: undefined, channel: "linkedin", address: "the CFO", found: "linkedin", found_where: "" })).toBe("");
+  });
+  it("refuses a call to a sole trader without consent, whatever their page says; a legal person may be called", () => {
+    const call = { channel: "phone", address: "+31 20 000 0000" } as const;
+    expect(no({ ...call, legal_form: "person" })).toContain("call them only with their consent");
+    expect(no({ ...call, legal_form: "unknown" })).toContain("KvK register");
+    expect(no({ ...call, legal_form: "person", found: "invited", found_where: "x" })).toContain("when and how");
+    expect(no({ ...call, legal_form: "person", found: "invited", found_where: "asked on the form, 3 December" })).toBe("");
+    expect(no({ ...call, quote: undefined })).toBe("");
+    expect(no({ ...call, address: "their office" })).toContain("not a phone number");
+  });
+  it("one contact at least", () => {
     expect(contactRefusals(null, SITE)).toHaveLength(1);
   });
   it("never a person's address without an invitation", () => {

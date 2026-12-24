@@ -2,8 +2,10 @@
 // here. A draft that breaks a rule is refused with the rule's number in that page's list and a sentence for the owner;
 // the desk then offers neither Copy nor "I sent this" (worker/src/growthDesk.ts). Three parts:
 //
-//   contactRefusals   may Purser write to this contact at all: an address published for contact, an eenmanszaak or a
-//                     personal address only where they invited contact, never a guessed address (Do 1 and 2, Don't 1);
+//   contactRefusals   may Purser write to or call this contact at all: a first e-mail only with consent, also to a B.V. (the
+//                     page and the quoted words with which it asks for offers, or that they invited contact), an
+//                     eenmanszaak or a personal address only where they invited contact, no call to an eenmanszaak
+//                     without consent, never a guessed address (Do 1 and 2, Don't 1 and 6);
 //   timeRefusals      never after a stop, at most two follow-ups, a week apart (Do 4, Don't 4);
 //   textRefusals      who writes (Purser, the name, the KvK number), where the address was found, the way to stop, the
 //                     privacy page, test money, no claim or figure without a committed record (Do 3 to 7, Don't 3 and 7).
@@ -15,7 +17,7 @@ import { CLAIMS, SANDBOX_LINE, NO_CUSTOMERS_LINE, type Lang } from "./claims.js"
 import { sentences } from "./pageText.js";
 
 export type { Lang } from "./claims.js";
-export type Channel = "email" | "linkedin";
+export type Channel = "email" | "linkedin" | "phone";
 /** Where the owner found the contact: on the company's website, in its KvK listing, on LinkedIn, or they asked for it. */
 export type Found = "website" | "kvk" | "linkedin" | "invited";
 /** "company": a legal person (bv, nv, GmbH, Ltd…); "person": an eenmanszaak, vof or maatschap; "unknown": not looked up. */
@@ -23,12 +25,14 @@ export type LegalForm = "company" | "person" | "unknown";
 export type DraftKind = "first" | "followup1" | "followup2";
 export interface Contact {
   channel: Channel;
-  /** The e-mail address, or on LinkedIn whom (a role or a profile). */
+  /** The e-mail address or phone number, or on LinkedIn whom (a role or a profile). */
   address: string;
   found: Found;
   /** The page it stands on ("website"), or when and how they invited contact ("invited"). */
   found_where: string;
   legal_form: LegalForm;
+  /** The words on that page with which the company asks for offers, copied by the owner; a first e-mail needs them. */
+  quote?: string | undefined;
 }
 /** Who sends: always Purser, a person's name and the KvK number (Do 3). */
 export interface Sender { name: string; kvk: string }
@@ -57,28 +61,67 @@ export function isGeneralMailbox(address: string): boolean {
 }
 const sameSite = (host: string, site: string): boolean => host === site || host.endsWith(`.${site}`);
 
+// Whether quoted words ask others to send an offer. Code reads words, not meaning: it lets through only the few ways a
+// company says so below, and none of them beside words that turn offers away or that sell. The owner reads it as well.
+const THING = "(?:offers?|proposals?|quotations?|quotes?|pitch(?:es)?|tenders?|aanbieding(?:en)?|offertes?|voorstel(?:len)?)";
+// The offer itself, not a word made with it ("your offer code"), nor one for something else ("a proposal for a guest lecture").
+const OFFER = String.raw`${THING}(?=\s*(?:$|[.,;!]|(?:to|at|by|via|from|in|of|naar|aan|per|op|van|are|is|can|may|zijn|kunt|kun|mag|kunnen|mogen|directly|here|hier|rechtstreeks)\b|(?:for|voor) (?:your|uw|je|jouw) (?:products?|services?|diensten|producten)\b))`;
+const YOUR = String.raw`(?:your|their|uw|je|jouw|hun) (?:[\w-]+ ){0,2}`, CAN = "(?:kunt|kun|kunnen|mag|mogen|can|may)";
+const ASKS: readonly RegExp[] = [
+  // "Send us your proposal", "Stuur uw voorstel naar", "Suppliers can send their proposal to".
+  String.raw`\b(?:send|submit|e-?mail|address|stuur|sturen|zend|zenden|mail|mailen|richt|dien)(?: (?:us|ons|in|please|graag|dan|gerust|here|hier))* ${YOUR}${OFFER}`,
+  // "Please send proposals to info@…": to them, not to a shop's own customers.
+  String.raw`\b(?:send|submit|e-?mail|stuur|mail|zend) (?:any |all |alle )?${OFFER} (?:to|naar) (?:us\b|ons\b|our\b|onze\b|\S+@)`,
+  // "U kunt uw aanbieding mailen naar", "Leveranciers kunnen hun offerte sturen naar".
+  String.raw`\b${CAN}(?: \w+)? ${YOUR}${THING} (?:mailen|sturen|zenden|indienen|richten)\b`,
+  // "Offers from suppliers are welcome", "Aanbiedingen zijn welkom".
+  String.raw`\b${OFFER}[^.!?]{0,40} (?:are|is|zijn) (?:\w+ )?(?:welcome|welkom)\b`,
+  // "We welcome proposals", "Wij ontvangen graag aanbiedingen".
+  String.raw`\b(?:we|wij) (?:\w+ )?(?:welcome|accept|receive|ontvangen|verwelkomen)(?: (?:graag|your|uw|all|alle))* ${OFFER}`,
+  // "Offertes voor uw diensten kunt u mailen naar", "Proposals can be sent to".
+  String.raw`\b${OFFER}[^.!?:]{0,40} (?:(?:kunt|mag) u|(?:kun|mag) je|kunnen|mogen|can be|may be)[^.!?:]{0,30} (?:mailen|sturen|zenden|indienen|richten|gemaild|gestuurd|ingediend|sent|submitted|e-?mailed|addressed)\b`,
+].map((re) => new RegExp(re, "i"));
+const SAYS_NO = /\b(?:no|not|never|rarely|seldom|hardly|without|don['\u2019]?t|geen|niet|nooit|nimmer|zelden|nauwelijks|zonder|liever|ongewenst\w*|ongevraagd\w*|unsolicited|unwanted|uninvited|unwelcome|onwelkom|spam|delet\w+|verwijder\w*|remov\w+|discard\w*|ignor\w+|genegeerd|negeren|refus\w+|reject\w*|geweigerd|weigeren|stop|stoppen|beperkt|limited|(?:by|per) (?:post|brief|letter|phone|telephone|telefoon)|(?:via|through) (?!e-?mail\b|info\b|\S+@)\S+)\b/i;
+/** A price asked for or answered, not an offer invited: the company's own, or a customer's. */
+const OWN_OFFER = new RegExp(String.raw`\b(?:request|get|to receive|ask (?:us )?for|vraag|vragen|aanvragen|ontvang|signed|accepted|approved|geaccepteerde?|goedgekeurde?|getekende?|ondertekende?|back|terug)\b|\b(?:our|onze) (?:[\w-]+ ){0,2}${THING}\b|\b(?:we|wij)\b[^.!?]{0,30}\b(?:send|e-?mail|stuur|sturen|mailen)\b`, "i");
+const asksForOffers = (quote: string): boolean => sentences(quote).some((s) => ASKS.some((re) => re.test(s))) && !SAYS_NO.test(quote) && !OWN_OFFER.test(quote);
+const PHONE = /^\+?[\d\s().-]{6,30}$/;
+
+/** Why Purser may not e-mail a company first, by the consent it needs (the company's own words); null when it may. */
+function consentRefusal(c: Contact): Refusal | null {
+  if (c.found === "kvk") return { rule: "Do 1", why: "The trade register does not say that they ask for offers. Give the page on their own site that does, with its words." };
+  const quote = (c.quote ?? "").replace(/[\u200b-\u200f\u2060\ufeff]/g, "").trim();
+  if (!quote) return { rule: "Do 1", why: "A first sales e-mail needs consent, also to a B.V.: copy the words with which their page asks for offers. An address alone, info@ too, is not consent." };
+  return asksForOffers(quote) ? null : { rule: "Do 1", why: "Those words do not ask for offers to be sent to them. Copy the sentence that does, or do not e-mail them." };
+}
+
 /** Why Purser may not write to this contact, each with its rule; empty when it may. `site`: the company's own host. */
 export function contactRefusals(c: Contact | null, site: string): Refusal[] {
   if (!c) return [{ rule: "Do 1", why: "Add where to write first: the address, and where you found it." }];
   const out: Refusal[] = [];
   const invited = c.found === "invited";
-  if (invited && c.found_where.trim().length < 5) out.push({ rule: "Do 2", why: "Say when and how they invited contact: that is the proof you may be asked for." });
+  if (invited && c.found_where.replace(/[^\p{L}\p{N}]/gu, "").length < 5) out.push({ rule: "Do 2", why: "Say when and how they invited contact: that is the proof you may be asked for." });
   if (c.channel === "email" && !EMAIL.test(c.address.trim().toLowerCase())) return [...out, { rule: "Do 1", why: "That is not an e-mail address." }];
+  if (c.channel === "linkedin" && /\S\s*(?:@|[([]\s*at\s*[)\]]|\sat\s)\s*[^\s@]+\.[a-z]{2,}/i.test(c.address)) return [...out, { rule: "Do 1", why: "That is an e-mail address: choose e-mail, which asks for the consent an e-mail needs." }];
+  if (c.channel === "phone" && !PHONE.test(c.address.trim())) return [...out, { rule: "Do 1", why: "That is not a phone number." }];
   if (invited) return out;
   if (c.legal_form === "unknown") out.push({ rule: "Do 2", why: "Look up the legal form in the KvK register first: an eenmanszaak, vof or maatschap counts as a person." });
+  if (c.channel === "phone") return c.legal_form === "person" ? [...out, { rule: "Don't 6", why: "An eenmanszaak, vof or maatschap counts as a person: call them only with their consent. Write down when and how they gave it." }] : out;
   if (c.legal_form === "person") {
     out.push({ rule: "Do 2", why: c.channel === "email"
       ? "An eenmanszaak, vof or maatschap counts as a person: write only where they invited contact, or send a LinkedIn connection request by hand instead."
       : "An eenmanszaak, vof or maatschap counts as a person: send a connection request by hand, without a message. Once they accept or ask, choose \"They invited contact\"." });
   }
   if (c.channel === "email") {
-    if (!isGeneralMailbox(c.address.trim())) out.push({ rule: "Do 2", why: "That looks like a person's own address. Use the address the company published for contact (info@, sales@), or write only where they invited contact." });
+    if (!isGeneralMailbox(c.address.trim())) out.push({ rule: "Do 2", why: "That looks like a person's own address. Use the address the company published for offers, or write only where they invited contact." });
     if (c.found === "linkedin") out.push({ rule: "Do 1", why: "An address from LinkedIn is not one the company published for contact." });
     if (c.found === "website") {
       let host = "";
       try { host = new URL(c.found_where).hostname.toLowerCase().replace(/^www\./, ""); } catch { /* not an address: refused below */ }
       if (!host || !sameSite(host, site)) out.push({ rule: "Do 5", why: `Give the page on ${site} where the address stands. Never guess an address.` });
     }
+    const consent = c.found === "linkedin" ? null : consentRefusal(c);
+    if (consent) out.push(consent);
   }
   return out;
 }

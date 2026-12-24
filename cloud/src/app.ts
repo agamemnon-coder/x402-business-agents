@@ -303,6 +303,8 @@ export interface CloudEnv {
    * tester's feedback pings it with the company's address and the kind of note, never the text. Unset: no ping.
    */
   operatorNtfy?: { url: string; token?: string };
+  /** The ids of the honeytokens the owner planted (Worker secret PLANTED_HONEYTOKENS, comma-separated). Only these send a push (./alarmPush.ts). */
+  plantedTokens?: string;
   /** 18 Dec 2026: a new company's mail address made on Cloudflare (./mailRoute.ts), from the Worker secret MAIL_ROUTE_TOKEN. */
   mailRoute?: MailRouteCfg;
   /**
@@ -838,7 +840,7 @@ export const ROUTES: Route[] = [
     // 21 Dec 2026: the official sanctions list the engines screen against (./sanctionsList.ts): ok: false while it is
     // missing (never uploaded) or stale; then payments above the limit to pay alone are held. A warning, not a 503.
     const sanctions = await sanctionsHealth(c.env.sql, c.now);
-    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, ai: c.env.ai?.(await aiOutages(c.env.sql)) ?? null, sanctions });
+    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, mail: { ok: mailReady(c.env) }, ai: c.env.ai?.(await aiOutages(c.env.sql)) ?? null, sanctions });
   } },
   { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes, the webhook (never its secret), and which integrity keys (the audit checkpoint secret, the passkey enrolment seal key) are unset where the engine runs and what is off for each (never a value).", need: "admin", run: async (c) => json(200, { ...(await companyStatus(c.env.sql, c.caller!.tenantId, c.now)), integrity: c.env.integrity ?? null }) },
   { method: "POST", path: "/v1/health/report", summary: "The runner reports its health: alert codes and severities (their words are dropped). Alerts raised or cleared since the last report go to the company's webhook.", need: "sync", run: async (c) => {
@@ -1272,7 +1274,7 @@ export const ROUTES: Route[] = [
     const row = await kybOf(c.env.sql, tenantId);
     return row ? json(200, { kyb: row }) : notFound("business identity check");
   } },
-  { method: "POST", path: "/v1/admin/tenants/{id}/agreement", summary: "For the platform owner in person: records the pilot agreement a company signed (docs/pilot/agreement-gate.md): { version (as printed on the signed text, e.g. 1.0), signed_on (YYYY-MM-DD, not in the future), signatory_name, signatory_role, confirmed: true }. Until it is recorded the company's own invoices, e-mails, files and connected systems are refused (403 agreement_missing); practice invoices work. It takes an admin session (POST /v1/admin/signin) and that admin's fresh passkey check (x-purser-admin-step-up); an admin key or the legacy token alone is refused (403 agreement_person). Recording again replaces the row; the company's owners are told each time. Answers { agreement, replaced (the version before, or null) }.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/tenants/{id}/agreement", summary: "For the platform owner in person: records the pilot agreement a company signed (docs/pilot/agreement-gate.md): { version (as printed on the signed text, e.g. 0.2; one whose text is not committed is refused, 400 agreement_version), language (en or nl), signed_on (YYYY-MM-DD, not in the future), signatory_name, signatory_role, confirmed: true }. Until it is recorded the company's own invoices, e-mails, files and connected systems are refused (403 agreement_missing); practice invoices work. It takes an admin session (POST /v1/admin/signin) and that admin's fresh passkey check (x-purser-admin-step-up); an admin key or the legacy token alone is refused (403 agreement_person). Recording again replaces the row; the company's owners are told each time. With it goes the SHA-256 of each text accepted with that version, from docs/compliance/binding-texts.json; a hash in the request is refused. Answers { agreement, replaced (the version before, or null) }.", need: "platform", run: async (c) => {
     // A person signed in with their own passkey: no key, and so no script or agent that holds one.
     if (!/^Bearer pas\./.test(c.req.headers.get("authorization") ?? "")) throw new PilotRefused(403, "agreement_person", "only a person of the platform, signed in with their own passkey, records an agreement; nothing was recorded");
     const b = await body(c, AgreementBody, 4_000);

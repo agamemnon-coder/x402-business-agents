@@ -41,7 +41,7 @@ export function workerdPeople(req: Req) {
     /** The company's signed agreement recorded: before it, no own invoice goes in (docs/pilot/agreement-gate.md). */
     async agreement(tenantId: string): Promise<void> {
       const a = await (session ??= adminIn());
-      must(await req("POST", `/v1/admin/tenants/${tenantId}/agreement`, { ...a, body: { version: "1.0", signed_on: new Date().toISOString().slice(0, 10), signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true } }), 201, "agreement");
+      must(await req("POST", `/v1/admin/tenants/${tenantId}/agreement`, { ...a, body: { version: "0.2", language: "en", signed_on: new Date().toISOString().slice(0, 10), signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true } }), 201, "agreement");
     },
   };
 }
