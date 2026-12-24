@@ -76,7 +76,7 @@ await page.click("text=Make my passkey");
 await page.waitForSelector("text=Make the key for my computer", { timeout: 20_000 });
 
 // Settings carries the owner's way in.
-await page.goto(`${ORIGIN}/#/settings`);
+await page.goto(`${ORIGIN}/#/settings?at=security-centre`);
 await page.waitForSelector("#sc-open", { timeout: 20_000 });
 ok(true, "an owner's Settings shows the command centre's card");
 await page.click("#sc-open");

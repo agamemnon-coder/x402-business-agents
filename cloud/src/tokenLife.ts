@@ -81,11 +81,13 @@ export function tokenLifeOf(v: VicRecord = VIC as unknown as VicRecord): TokenLi
 export const TOKEN_LIFE_JS = String.raw`
 // --- One purchase, one token (23 Nov) ---------------------------------------------------------------------------------
 const TL_W={en:{
-  lede:'How an agent pays without ever holding your card, from the recorded runs, each with its label.',
+  lede:'How an agent pays without ever holding your card. One recorded purchase, with test money.',
   h:'One purchase, one credential',sub:'Airi\'s single-use credential (Airi reports token_type DPAN; sandbox test card), one recorded run (vic-5): bound to one amount and one merchant, it worked once.',
   sandbox:'Airwallex sandbox · Airi beta · test money',
   why:'If it leaks, it buys one thing, once: not your company\'s card.',
-  s:{issue:'Issued',bind:'Bound',use:'Used once',reuse:'Reuse refused'},
+  s:{issue:'Made for one purchase',bind:'Fixed to it',use:'Paid',reuse:'Tried again: refused'},
+  sh:{issue:'After the CFO\'s Face ID',bind:'{amt}, one shop',use:'Once',reuse:'Before any call to Airwallex'},
+  show:'Show the record',inv_line:'A recorded test on the Alta testnet: one approved invoice, sold to a financier and paid back.',
   sd:{issue:'CFO\'s Face ID, then Airi\'s mandate',bind:'{amt} · one merchant · Purser\'s terms hash read back',use:'Paid at the merchant',reuse:'Before any call to Airwallex'},
   ntok:'Airi credential',bound:'Bound to',at_m:'Merchant',uses:'Uses',card_net:'Airi test card',once:'one use',deleted:'Deleted after the run',not_kept:'Its number never enters Purser\'s records',
   mis_h:'Try to misuse it',mis_sub:'What the record shows when the credential, or the agent, is pushed past its mandate.',
@@ -101,11 +103,13 @@ const TL_W={en:{
   agent:'Sourcing agent',model:'chose the rail',record:'Run record',story:'What happened',
   inv_h:'Invoices as tokens'},
 nl:{
-  lede:'Hoe een agent betaalt zonder ooit je kaart te hebben, uit de vastgelegde runs, elk met zijn label.',
+  lede:'Hoe een agent betaalt zonder ooit je kaart te hebben. Eén vastgelegde aankoop, met testgeld.',
   h:'Eén aankoop, één credential',sub:'De credential van Airi voor één gebruik (Airi meldt token_type DPAN; testkaart in de sandbox), één vastgelegde run (vic-5): gebonden aan één bedrag en één winkel, hij werkte één keer.',
   sandbox:'Airwallex-sandbox · Airi bèta · testgeld',
   why:'Lekt het uit, dan koopt het één ding, één keer: niet de kaart van je bedrijf.',
-  s:{issue:'Uitgegeven',bind:'Gebonden',use:'Eén keer gebruikt',reuse:'Hergebruik geweigerd'},
+  s:{issue:'Gemaakt voor één aankoop',bind:'Daaraan vast',use:'Betaald',reuse:'Nog eens geprobeerd: geweigerd'},
+  sh:{issue:'Na Face ID van de CFO',bind:'{amt}, één winkel',use:'Eén keer',reuse:'Vóór elke aanroep naar Airwallex'},
+  show:'Toon het record',inv_line:'Een vastgelegde test op het Alta-testnet: één goedgekeurde factuur, verkocht aan een financier en terugbetaald.',
   sd:{issue:'Face ID van de CFO, dan het mandaat in Airi',bind:'{amt} · één winkel · hash van Purser teruggelezen',use:'Betaald bij de winkel',reuse:'Vóór elke aanroep naar Airwallex'},
   ntok:'Airi-credential',bound:'Gebonden aan',at_m:'Winkel',uses:'Gebruik',card_net:'Testkaart van Airi',once:'één keer',deleted:'Na de run verwijderd',not_kept:'Het nummer komt nooit in de administratie van Purser',
   mis_h:'Probeer het te misbruiken',mis_sub:'Wat het record laat zien als de credential, of de agent, buiten zijn mandaat gaat.',
@@ -126,20 +130,19 @@ const tlMoney=(c,a)=>cur(c)+gap(c)+a;
 // The lifecycle: four stops on a track, a token travelling along it, lit in turn once the panel is in view.
 function tlTrack(V){
   const amt=tlMoney(V.purchase.currency,V.purchase.amount);
-  const stops=V.steps.map((s,k)=>{const li=el('li','tl-stop '+s.key+(s.ok?' ok':''),[el('span','tl-dot',ic(TL_IC[s.key])),el('b','',tw('s.'+s.key)),el('span','tl-d',tw('sd.'+s.key,{amt})),
-    s.id||s.code?el('code','tl-id',s.code&&s.key==='reuse'?s.code.replace(/^PURSER_/,''):s.id+(s.code?' · '+s.code:'')):null,s.at?el('time','tl-t',stamp(s.at)):null]);li.style.setProperty('--i',String(k));return li});
+  const stops=V.steps.map((s,k)=>{const li=el('li','tl-stop '+s.key+(s.ok?' ok':''),[el('span','tl-dot',ic(TL_IC[s.key])),el('b','',tw('s.'+s.key)),el('span','tl-d',tw('sh.'+s.key,{amt}))]);li.style.setProperty('--i',String(k));return li});
   const ol=el('ol','tl-track',[el('span','tl-rail',el('span','tl-tok')),...stops]);
   return ol}
+// The same four steps as the record has them: the ids (masked), the codes and the times, with the run's own label.
+function tlSteps(V){const amt=tlMoney(V.purchase.currency,V.purchase.amount);
+  return el('section','flat tl-sec',[el('h2','',tw('h')),el('p','',tw('sub')),el('dl','tl-steps',V.steps.flatMap((s)=>[el('dt','',tw('s.'+s.key)),el('dd','',[tw('sd.'+s.key,{amt}),s.id||s.code?el('code','tl-id',s.code&&s.key==='reuse'?s.code.replace(/^PURSER_/,''):s.id+(s.code?' · '+s.code:'')):null,s.at?el('time','tl-t',stamp(s.at)):null])])),
+    el('p','',tw('not_kept')+(V.token.deleted?'. '+tw('deleted'):'')+'.'),el('p','tl-label',[V.label+' · ',ext(V.record,tw('record')),' ',ext(V.story,tw('story'))])])}
 // The credential, as the same card as everywhere (cloud/src/agentWallet.ts metalCard): what it was bound to is on its back.
 function tlTokenCard(V){
   return metalCard({id:'',name:tw('ntok'),last4:V.card.last4,net:tw('card_net'),statusText:tw('used_once'),frozen:false,foot:tw('sandbox'),
     facts:[[tw('bound'),tlMoney(V.purchase.currency,V.purchase.amount)],[tw('at_m'),V.purchase.merchant],[tw('uses'),tw('once')],['token_type',V.token.type||'DPAN']]})}
 function tlHero(V){
-  const sec=el('section','card tl-hero',[
-    el('div','tl-hh',[el('div','',[el('h2','',tw('h')),el('p','tl-sub',tw('sub'))]),el('span','rlabel',tw('sandbox'))]),
-    el('div','tl-body',[el('div','tl-cardw',[tlTokenCard(V),el('p','tl-fine',[ic('shield-check'),' '+tw('not_kept')+(V.token.deleted?' · '+tw('deleted'):'')])]),tlTrack(V)]),
-    el('p','tl-why',[ic('sparkles'),el('b','',tw('why'))]),
-    el('p','fine tl-label',[V.label+' · ',ext(V.record,tw('record')),' ',ext(V.story,tw('story'))])]);
+  const sec=el('section','flat tl-hero',[el('div','tl-body',[el('div','tl-cardw',tlTokenCard(V)),el('div','',[el('p','tl-why',tw('why')),tlTrack(V)])])]);
   // Lit in turn once in view; at once with reduced motion or without an observer.
   const go=()=>sec.classList.add('play');
   if(RM()||!('IntersectionObserver' in window))go();else{const io=new IntersectionObserver((es)=>{if(es.some((e)=>e.isIntersecting)){go();io.disconnect()}},{threshold:.35});io.observe(sec)}
@@ -149,7 +152,7 @@ function tlMisuse(V){
   const tile=(title,amt,code,by)=>el('li','tl-mis',el('details','',[el('summary','',[el('span','tl-x',ic('ban')),el('span','rw',[el('b','',title),el('span','tl-calls',by)]),el('span','re',[el('b','num',amt),el('span','bad',tw('refused'))]),ic('chevron-down')]),el('dl','',[el('dt','',tw('record')),el('dd','',el('code','',code.replace(/^PURSER_/,'')))])]));
   const order=['F1','F2','C','D'];
   const items=order.map((k)=>V.misuse.find((m)=>m.key===k)).filter(Boolean).map((m)=>tile(tw('mis.'+m.key),tlMoney(m.currency,m.amount),m.code,m.calls===0?tw('calls0'):''));
-  return el('section','flat tl-sec',[el('h2','',tw('mis_h')),el('p','sub',tw('mis_sub')),el('ul','rows tl-misl',items)])}
+  return el('section','flat tl-sec',[el('h2','',tw('mis_h')),el('ul','rows tl-misl',items)])}
 function tlCompare(){
   const cols=TL_W[NL?'nl':'en'].cmp,keys=TL_W[NL?'nl':'en'].cmp_k,vals=TL_W[NL?'nl':'en'].cmp_v;
   const head=el('div','tl-cr tl-ch',[el('span',''),...cols.map((c,i)=>el('b','c'+i,c))]);
@@ -165,9 +168,11 @@ function tlTokens(V,A){
 function tlNow(V){
   const col=(h,cls,icon,items)=>el('div','tl-nc '+cls,[el('h3','',[ic(icon),' '+h]),el('ul','',items.map((x)=>el('li','',x)))]);
   return el('section','flat tl-sec',[el('h2','',tw('now_h')),el('div','tl-now',[col(tw('proven'),'ok','circle-check',[tw('p1'),tw('p2'),tw('p3')]),col(tw('notyet'),'wait','clock',[tw('n1'),tw('n2',{cli:'airi-cli '+V.cli}),tw('n3')])])])}
-function tokenLifeSections(L){
-  if(!L||!L.vic)return [];
-  return [tlHero(L.vic),el('div','tl-grid',[tlMisuse(L.vic),tlCompare()]),tlTokens(L.vic,L.agent_tokens),tlNow(L.vic),el('h2','section-h tl-inv',tw('inv_h'))]}
+// The page: the purchase, then what happens when somebody tries to misuse it. Codes, ids and the rest stand behind one door.
+function tokenLifeSections(L,invoice){
+  if(!L||!L.vic)return invoice?[invoice]:[];
+  const door=(h,line,kids)=>el('details','tl-door',[el('summary','',[el('span','rw',[el('b','',h),line?el('span','',line):null]),ic('chevron-down')]),...kids]);
+  return [tlHero(L.vic),tlMisuse(L.vic),el('div','tl-doors',[door(tw('show'),null,[tlSteps(L.vic),tlCompare(),tlTokens(L.vic,L.agent_tokens),tlNow(L.vic)]),invoice?door(tw('inv_h'),tw('inv_line'),[invoice]):null])]}
 `;
 
 export const TOKEN_LIFE_CSS = `

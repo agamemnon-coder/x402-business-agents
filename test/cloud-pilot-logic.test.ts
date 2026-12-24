@@ -73,6 +73,9 @@ function renderPages(answers: Record<string, unknown>, who: unknown): Record<"sh
     setTimeout: () => 0, clearTimeout: () => undefined, $: () => null,
     // The Settings page's Feedback box (cloud/src/consoleCompany.ts), which the pilot programme page shows too.
     feedbackCard: () => mk("section", "feedback"),
+    // A part behind its own line (cloud/src/consoleRecords.ts).
+    inLang: (w: string[]) => w[0],
+    recFold: (h: string, kids: unknown) => mk("details", "rec-fold door", [mk("summary", "", h), ...[kids].flat()]),
   };
   const src = `${SHADOW_JS}\n${EXIT_JS}\n${PILOT_JS}\nreturn { shadowView, exitView, pilotView };`;
   const views = new Function(...Object.keys(env), src)(...Object.values(env)) as Record<string, () => Promise<void>>;

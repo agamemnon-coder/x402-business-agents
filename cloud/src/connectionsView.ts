@@ -76,7 +76,7 @@ function connectionsViewOf(cat,t,tk,el,o){
   const mark=(x)=>tile(x.id,CX_LOGO[x.id],CX_ICON[x.id],CX_MARK[x.id]||String(x.name||'?').slice(0,2));
   // A wordmark cannot be read in a small square and may not be cut: it stands where the name is, whole; the square says what it is.
   const word=(x)=>(CX_LOGO[x.id]||[]).find((k)=>(k==='airwallex'||k==='alta')&&o.logos&&o.logos[k]);
-  const named=(x)=>{const k=word(x),b=el('b',k?'vh':'',cxName(x.name));if(!k)return [b];const i=el('img','k-'+k);i.src=o.logos[k].uri;i.alt='';i.decoding='async';return [el('span','cx-logos cx-word',[i]),b]};
+  const named=(x)=>{const k=word(x),b=el('b',k?'vh':'',cxName(x.name));if(!k)return [b];const i=el('img','k-'+k);i.src=o.logos[k].uri;i.alt=cxName(x.name);i.decoding='async';b.ariaHidden='true';return [el('span','cx-logos cx-word',[i]),b]};
   // The status on the row itself: in words, with a dot that only repeats them.
   const said=(k,soft)=>el('span','cx-st s-'+k+(soft?' soft':''),[el('i',''),t('cs.cx.st.'+k)]);
   const rows=[];
@@ -120,6 +120,9 @@ function connectionsViewOf(cat,t,tk,el,o){
   const ownRow=()=>{const short=own.set?t('cs.cx.own_set',{last4:own.last4}):t('cs.cx.own_none'),st=own.set?'file':'not_set';
     return keep(el('li','cx-row cx-own',[tile('own-bank',null,'landmark','B'),el('div','cx-tx',[el('b','',t('cs.cx.own')),el('span','cx-short',short)]),el('span','cx-sts',[said(st)]),el('div','cx-act',[own.action||null])]),[t('cs.cx.own'),short,t('cs.cx.st.'+st),'iban sepa'])};
   const sections=[],folds=[];
+  // A door: its name, and the logos of what stands behind it (a picture of the list; the names are read inside).
+  const door=(h,ids,kids)=>{const seen=[...new Set(ids.flatMap((id)=>CX_LOGO[id]||[]))].filter((k)=>o.logos&&o.logos[k]&&k!=='alta').slice(0,5);
+    const d=el('details','cx-fold cx-door',[el('summary','',[h,el('span','cx-logos cx-peek',seen.map((k)=>{const i=el('img','k-'+k);i.src=o.logos[k].uri;i.alt='';i.decoding='async';return i}))]),...kids]);folds.push(d);return d};
   const group=(k,sub)=>{
     const here=items.filter((it)=>cxGroup(it.x.id)===k&&!merged.has(it.x.id));
     const prods=k==='books'?CX_PRODUCTS.map(product).filter(Boolean):[];
@@ -132,17 +135,18 @@ function connectionsViewOf(cat,t,tk,el,o){
     const ul=(l)=>el('ul','plain cx-rows',l.map((e)=>e.li||row(e.it)));
     const other=later.length?el('details','cx-fold cx-other',[el('summary','',[el('span','',t('cs.cx.ai_more')),el('span','sub',t('cs.cx.ai_more_sub'))]),ul(later)]):null;
     if(other)folds.push(other);
-    const s=el('section','cx-g'+(sub?' sub':''),[el(sub?'h4':'h3','cx-gh',t('cs.cx.g.'+k)),groupNote[k]?el('p','sub cx-gn',groupNote[k]):null,ul(list),other]);sections.push(s);return s};
+    const h=el(sub?'h4':'h3','cx-gh',t('cs.cx.g.'+k)),inside=[groupNote[k]?el('p','sub cx-gn',groupNote[k]):null,ul(list),other];
+    const s=el('section','cx-g'+(sub?' sub':''),sub?[h,...inside]:[door(h,items.filter((it)=>cxGroup(it.x.id)===k).map((it)=>it.x.id),inside)]);sections.push(s);return s};
   const main=CX_GROUPS.map(([k])=>group(k,false));
   const moreSubs=CX_MORE.map(([k])=>group(k,true)).filter(Boolean);
-  const fold=el('details','cx-fold',[el('summary','',[el('span','',t('cs.cx.g.more')),el('span','sub',t('cs.cx.more_sub'))]),...moreSubs]);folds.push(fold);
-  kids.push(el('section','cx-sec cx-add',[el('h2','cx-h',t('cs.cx.add')),...main,fold]));
+  const fold=door(el('h3','cx-gh',t('cs.cx.g.more')),CX_MORE.flatMap(([k])=>items.filter((it)=>cxGroup(it.x.id)===k).map((it)=>it.x.id)),moreSubs);
+  kids.push(el('section','cx-sec cx-add',[el('h2','cx-h',t('cs.cx.add')),el('p','cx-said',t('cs.cx.add_sub')),...main,fold]));
   kids.push(el('p','sub cx-hub',[link(cat.hub,t('cs.cx.hub'))]));
   search.oninput=()=>{
     const q=String(search.value||'').trim().toLowerCase();
     for(const [li,txt] of rows)li.hidden=!!q&&!txt.includes(q);
     for(const s of [connSec,...sections]){const lis=s.querySelectorAll?[...s.querySelectorAll('li.cx-row')]:[];s.hidden=!!q&&lis.every((li)=>li.hidden)}
-    if(q)for(const f of folds)f.open=true;
+    for(const f of folds)f.open=!!q;
     none.hidden=!q||rows.some(([li])=>!li.hidden);
   };
   return kids;

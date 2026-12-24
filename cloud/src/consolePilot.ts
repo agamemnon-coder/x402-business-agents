@@ -144,6 +144,7 @@ function ppSteps(P,who){const S=P.steps;
     (()=>{const a=el('a','btn primary',[ic('scan-face'),ppw('sign_go')]);a.href='#/invoices/'+encodeURIComponent(N.invoice_id);return a})()]):
     S.sign.signed>0?el('p','sub pp-signed',[ic('circle-check'),ppw('sign_done_s',{n:S.sign.signed})]):null;
   return el('section','card dcard rise pp-stepcard',[el('div','dh',[el('h2','',ppw('steps_h'))]),ol,sign])}
+const ppDoor=(cls,h,sub,kids)=>recFold(h,[el('p','',sub),el('div','',kids)],cls);
 async function pilotView(){const onPage=running();
   title(t('cs.pp.h'));
   const [P,U]=await Promise.all([api('/v1/pilot/program'),ppUsage()]);
@@ -223,11 +224,10 @@ async function pilotView(){const onPage=running();
     svg.append(S2('text',{x:hx+dx*0.9+10,y:y+104,class:'pp-k held'},ppw('f_stopped',{n:C.stopped})));
     return el('section','card pp-flowcard',[el('h2','',ppw('f_h')),svg,el('p','fine',ppw('flow_from',{n:C.invoices}))]);
   })();
-  if(!onPage())return;view().replaceChildren(...[head(t('cs.pp.h'),over?ppw('w_over_lede'):t('cs.pp.lede')),said,ppWindow(P.window),ppQuota(U),ppSteps(P,who),flow,
-    el('div','pp-grid',[dcard('pp-claude',t('cs.pp.claude_h'),P.claude.on?t('cs.pp.claude_on'):t('cs.pp.claude_off'),el('div','',claude)),dcard('pp-drip',t('cs.pp.drip_h'),t('cs.pp.drip_sub'),el('div','',drip))]),
-    dcard('pp-saved',t('cs.pp.saved_h'),t('cs.pp.saved_lede'),el('div','',saved)),
-    dcard('pp-checks',ppw('checks_h'),ppw('checks_sub'),el('div','',checks)),
-    dcard('pp-where',t('cs.pp.where_h'),t('cs.pp.where_sub'),el('div','',where)),
+  if(!onPage())return;view().replaceChildren(...[head(t('cs.pp.h'),over?ppw('w_over_lede'):t('cs.pp.lede')),said,ppWindow(P.window),ppQuota(U),ppSteps(P,who),
+    // One question here: where does my pilot stand. Each of the rest behind its own line.
+    ppDoor('pd-drip',t('cs.pp.drip_h')+(P.started||over?'':inLang([': not started yet',': nog niet gestart'])),t('cs.pp.drip_sub'),drip),ppDoor('pd-checks',ppw('checks_h'),ppw('checks_sub'),checks),ppDoor('pd-saved',t('cs.pp.saved_h'),t('cs.pp.saved_lede'),saved),
+    ppDoor('pd-claude',t('cs.pp.claude_h'),P.claude.on?t('cs.pp.claude_on'):t('cs.pp.claude_off'),claude),ppDoor('pd-where',t('cs.pp.where_h'),t('cs.pp.where_sub'),[flow,...where]),
     // 18 Dec 2026: the rest of Purser, closed until asked for; feedback goes through the pilot desk (the corner button).
     ppLegal(),
     ppMore()].filter(Boolean));

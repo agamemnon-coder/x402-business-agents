@@ -184,9 +184,10 @@ async function booksView(){const onPage=running();
   // open invoices fall due, from GET /v1/dashboard and the invoices; drawn once both are read.
   const charts=el('div','bcharts-slot',[el('div','dgrid g2 chskel',[el('i',''),el('i','')]),el('span','vh',t('loading'))]);charts.setAttribute('aria-busy','true');
   Promise.all([api('/v1/dashboard'),api('/v1/invoices?limit=200')]).then(([D,inv])=>{charts.replaceChildren(booksCharts(D,inv.items||[]));charts.removeAttribute('aria-busy');requestAnimationFrame(()=>{for(const n of charts.querySelectorAll('.rise'))n.classList.add('in')})},(e)=>{charts.removeAttribute('aria-busy');if(!(e instanceof Expired))charts.replaceChildren(note(e.message,'bad'))});
-  if(!onPage())return;view().replaceChildren(...[head(t('cs.nav.ledger'),ME&&ME.demo?t('cs.books.demo_lede2'):t('cs.books.lede2'),[pdfBtn,arch].filter(Boolean)),el('p','fine printhint',t('cs.books.pdf_hint')),charts,ME&&ME.demo?t0CloseCard():null,el('div','split2 books2',[bal,vat]),journal,exportsCard()].filter(Boolean));
+  const second=ME&&ME.demo?recFold(inLang(['Purser\'s own test run, checked by a second ledger','De eigen testrun van Purser, nagekeken door een tweede grootboek']),[t0CloseCard()]):null;
+  if(!onPage())return;view().replaceChildren(...[head(t('cs.nav.ledger'),ME&&ME.demo?t('cs.books.demo_lede2'):t('cs.books.lede2'),[pdfBtn,arch].filter(Boolean)),el('p','fine printhint',t('cs.books.pdf_hint')),bal,recFold(inLang(['Money in and out','Geld erin en eruit']),[charts]),recFold(t('cs.vat_overview'),[vat]),recFold(t('cs.journal'),[journal]),recFold(inLang(['Files for your bookkeeper','Bestanden voor je boekhouder']),[exportsCard()]),ME&&ME.demo?second:null].filter(Boolean));
   // Purser's own recorded run and the demo company's ledger check: only in the demo company, never in someone's own books.
-  if(ME&&ME.demo)partnerBooks(view()).catch(()=>{}); // "Booked in T:0" and its reconcile check (cloud/src/partnerView.ts)
+  if(second)partnerBooks(second).catch(()=>{}); // "Booked in T:0" and its reconcile check (cloud/src/partnerView.ts)
   // The balance sheet from the ledger (GET /v1/reports/balance), one block per currency: what the company owns, owes
   // and is worth, and whether it balances. A block, not a table row, so nothing wraps on a phone (14 Nov).
   api('/v1/reports/balance').then((b)=>{const blocks=[];for(const [c,v] of Object.entries(b.by_currency||{})){
@@ -214,7 +215,7 @@ async function booksView(){const onPage=running();
     if(!tb.children.length)tb.append(el('tr','',[el('td','',t(v.owed_5a_cents||v.input_5b_cents?'cs.no_rubrics':v.uncoded_lines?'cs.vat.none_coded':'cs.nothing_quarter')),el('td',''),el('td',''),el('td','')]));
     tb.append(el('tr','tot',[el('td','',el('b','',t('cs.owed_5a'))),el('td','sh'),el('td','r'),el('td','r',owedOr(v.owed_5a_cents))]),el('tr','tot',[el('td','',el('b','',t('cs.input_5b'))),el('td','sh'),el('td','r'),el('td','r',eur(v.input_5b_cents))]),el('tr','tot',[el('td','',el('b','',t('cs.balance_5c'))),el('td','sh'),el('td','r'),el('td','r',el('b','',owedOr(v.balance_5c_cents)))]));
     tbl.append(tb);
-    vat.replaceChildren(...[el('h2','',t('cs.vat_overview')),el('div','form-row',[fld(t('cs.quarter'),pick)]),el('div','scroll',tbl),
+    vat.replaceChildren(...[el('div','form-row',[fld(t('cs.quarter'),pick)]),el('div','scroll',tbl),
       v.uncoded_lines?note(t('cs.uncoded',{n:v.uncoded_lines}),'warn'):null,el('p','fine',NL?t('cs.vat_notice'):(v.notice||t('cs.vat_notice')))].filter(Boolean));
   }
   pick.onchange=()=>drawVat().catch(e=>{if(!(e instanceof Expired))vat.append(note(e.message,'bad'))});
@@ -222,7 +223,7 @@ async function booksView(){const onPage=running();
   // posting date, newest first; 30 in view, the rest one click away.
   const all=await everyPage('/v1/ledger/entries');const SHOWN=30;
   const drawJournal=(n)=>{const newest=byDateNewest(all);const more=newest.length>n?btn(t('cs.books.journal_all',{n:newest.length}),'linkbtn','chevron-down'):null;if(more)more.onclick=()=>drawJournal(newest.length);
-    journal.replaceChildren(...[el('h2','',t('cs.journal')),el('p','sub',t('cs.books.journal_sub2',{n:Math.min(n,newest.length),total:newest.length})),journalTable(newest.slice(0,n),t('cs.no_entries'),true),more,el('p','fine',t('cs.journal_note'))].filter(Boolean))};
+    journal.replaceChildren(...[el('p','sub',t('cs.books.journal_sub2',{n:Math.min(n,newest.length),total:newest.length})),journalTable(newest.slice(0,n),t('cs.no_entries'),true),more,el('p','fine',t('cs.journal_note'))].filter(Boolean))};
   drawJournal(SHOWN);drawAll=()=>drawJournal(all.length);
   view().dataset.print=[ME&&ME.tenant?ME.tenant.name:'',ME&&ME.demo?t('cs.demo.ribbon'):t('cs.foot')].filter(Boolean).join(' · ');
   await drawVat();
@@ -405,7 +406,7 @@ async function tokensView(){const onPage=running();
     el('p','sub',t('cs.tok.invoice_sub',{no:it.invoice_no,amount:cur(it.currency)+gap(it.currency)+it.amount,pid:it.proposal_id})),facts,
     el('h3','tsec',t('cs.tok.life')),tokLife(tok),el('h3','tsec',t('cs.tok.flow')),tokFlow(tok),hashes,el('p','links',[ext(tok.record,t('cs.tok.record')),' ',ext(tok.story,t('cs.tok.story'))])]);
   // 23 Nov: one purchase, one token first (cloud/src/tokenLife.ts); the invoice token after it.
-  if(!onPage())return;view().replaceChildren(head(t('cs.nav.tokens'),tw('lede')),...tokenLifeSections(r.token_life),invoice);
+  if(!onPage())return;view().replaceChildren(head(t('cs.nav.tokens'),tw('lede')),...tokenLifeSections(r.token_life,invoice));
 }
 `;
 

@@ -62,6 +62,8 @@ async function pass(label: string, width: number, height: number, withWallet: bo
     await page.locator(`#roster-${id} button.rg-open`).click();
     await page.waitForSelector("dialog.dk-drawer[open]", { timeout: 20_000 });
     await page.waitForTimeout(300);
+    // Its token and its payments' ids stand behind a line of their own; opened here as a reader opens them.
+    await page.evaluate(() => { for (const d of document.querySelectorAll<HTMLDetailsElement>("dialog.dk-drawer[open] details")) d.open = true; });
     agents += await page.locator("dialog.dk-drawer[open]").innerText();
     if (shots && id === "support") await page.locator("dialog.dk-drawer[open] .prblock").screenshot({ path: join(shots, `cloud-partner-token-${label}.png`) });
     await page.keyboard.press("Escape");
@@ -93,7 +95,8 @@ async function pass(label: string, width: number, height: number, withWallet: bo
     ok(res.status === 200 && res.type === "application/vnd.apple.pkpass", `${label}: the button's link serves the pass (${res.status} ${res.type})`);
   }
   await page.goto(`${ORIGIN}/#/books`);
-  await page.waitForSelector(".prbooks", { timeout: 20_000 });
+  await page.waitForSelector(".prbooks", { timeout: 20_000, state: "attached" });
+  await page.evaluate(() => { for (const d of document.querySelectorAll<HTMLDetailsElement>("#view details.door, #view details.cx-door")) d.open = true; });
   const books = await page.locator(".prbooks").innerText();
   ok(RUN.payments.every((p) => books.includes(p.t0.t0_id)), `${label}: Books lists every payment's T:0 entry`);
   ok(/T:0 and every rail agree/.test(books), `${label}: Books shows the reconcile check`);

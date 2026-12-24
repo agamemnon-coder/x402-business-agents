@@ -265,7 +265,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
   it("orders the page: Connected, Your books, Your bank, Your AI (MCP, Claude, ChatGPT; the rest folded, said untried), More folded", () => {
     const card = render("en", { action: (x: { id: string }) => (x.id === "rest" ? el("button", "btn", "Make a key") : null) });
     expect(find(card, (n) => n.tag === "h2").map(text)).toEqual(["Connected", "Add a connection"]);
-    expect(find(card, (n) => n.tag === "h3").map(text)).toEqual(["Your books", "Your bank", "Your AI"]);
+    expect(find(card, (n) => n.tag === "h3").map(text)).toEqual(["Your books", "Your bank", "Your AI", "More"]);
     expect(find(card, (n) => n.tag === "h4").map(text)).toEqual(["Chat, e-mail and alerts", "Developers", "Sign-in", "Payment rails"]);
     const ai = find(card, (n) => n.tag === "section" && n.cls === "cx-g").find((g) => text(find(g, (n) => n.tag === "h3")[0]!) === "Your AI")!;
     const firstList = find(ai, (n) => n.tag === "ul")[0]!;
@@ -303,7 +303,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
   });
 
   it("says the bank this company's payments really run on, and never lets Airwallex read as used where they do not", () => {
-    const bankNote = (card: Node) => text(find(card, (n) => n.tag === "section" && n.cls === "cx-g").find((g) => text(find(g, (n) => n.tag === "h3")[0]!) === "Your bank")!.kids.find((k) => typeof k !== "string" && k.cls === "sub cx-gn") as Node);
+    const bankNote = (card: Node) => text(find(find(card, (n) => n.tag === "section" && n.cls === "cx-g").find((g) => text(find(g, (n) => n.tag === "h3")[0]!) === "Your bank")!, (n) => n.cls === "sub cx-gn")[0]!);
     const awx = (card: Node) => statusOf(rowOf(card, "Airwallex"));
     expect(bankNote(render("en"))).toBe("Today Purser pays from the Airwallex sandbox, with test money only.");
     expect(awx(render("en"))).toEqual(["Works with test data"]);

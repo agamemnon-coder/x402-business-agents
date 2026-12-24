@@ -24,6 +24,10 @@ async function recordsView(q,tab){const onPage=running();
 // The name and what stands on the first line (an amount stays on its right, on a phone too); the details under them.
 const recRow=(name,sub,said)=>el('li','rec-row',[el('b','rec-name',name),said!==null&&said!==undefined?el('span','rec-said',said):null,sub?el('span','rec-sub',sub):null]);
 const recList=(h,items,empty)=>el('section','rec-sec',[el('h2','rec-h',h),items.length?el('ul','plain rec-rows',items):el('p','sub',empty)]);
+// Reading matter: its name on a line, the rest behind it.
+const recFold=(h,kids,cls)=>el('details','rec-fold door'+(cls?' '+cls:''),[el('summary','',[el('h2','rec-h',h),ic('chevron-down')]),...kids.filter(Boolean)]);
+// A page on paper hides nothing: every door opens before it prints.
+addEventListener('beforeprint',()=>{for(const d of document.querySelectorAll('#view details.door'))d.open=true});
 const recDay=(iso)=>iso?day(iso):'';
 REC_PAGES.access=async function(body){
   const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
@@ -55,10 +59,10 @@ REC_PAGES.access=async function(body){
         const s=await api('/v1/access-review/sign-off',{method:'POST',body:{challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
         out.replaceChildren(note(t('cs.rec.acc.signed',{due:recDay(s.due_at)}),'ok'));await REC_PAGES.access(body)}
       catch(e){if(e instanceof Expired)return;out.replaceChildren(note(e.status===409?t('cs.rec.acc.changed'):e.message,e.status===409?'':'bad'))}finally{sign.disabled=false}}}
-  const fp=el('p','fine rec-fp',[t('cs.rec.acc.fp')+' ',el('code','',String(r.fingerprint).slice(0,16)+'…')]);
   const change=el('a','',t('cs.rec.acc.change'));change.href='#/settings?at=people';
-  body.replaceChildren(el('section','rec-sec rec-sum',[state,el('div','row2',[sign,change].filter(Boolean)),out,fp]),
-    recList(t('cs.rec.acc.people'),people,t('cs.rec.acc.none')),recList(t('cs.rec.acc.keys'),keys,t('cs.rec.acc.no_keys')),recList(t('cs.rec.acc.agents'),agents,t('cs.rec.acc.no_agents')));
+  body.replaceChildren(el('section','rec-sec rec-sum',[state,el('div','row2',[sign,change].filter(Boolean)),out]),
+    recList(t('cs.rec.acc.people'),people,t('cs.rec.acc.none')),recList(t('cs.rec.acc.keys'),keys,t('cs.rec.acc.no_keys')),recList(t('cs.rec.acc.agents'),agents,t('cs.rec.acc.no_agents')),
+    recFold(inLang(['For your auditor','Voor je accountant']),[el('p','',[t('cs.rec.acc.fp')+' ',el('code','',r.fingerprint)])]));
 };
 // Monthly: this month so far, read now; then each month kept, its SHA-256 beside it. The e-mail switch tells every owner.
 function recDigest(d){
@@ -70,8 +74,8 @@ function recDigest(d){
   const cut=d.capped&&(d.capped.invoices||d.capped.audit||d.capped.exports);
   const total=Object.entries(d.paid_total||{}).map(([c,v])=>mon(c,v)).join(', ');
   return [el('p','rec-state',t('cs.rec.mo.sum',{paid:String(d.paid.length),total:total||'—',held:String(d.held.length),limits:String(d.limits.length),suppliers:String(d.suppliers.length),reads:d.reads===null?t('cs.rec.mo.unknown'):String(d.reads.length)})),cut?el('p','fine',t('cs.rec.mo.capped')):null,
-    recList(t('cs.rec.mo.paid'),paid,t('cs.rec.mo.none')),recList(t('cs.rec.mo.held'),held,t('cs.rec.mo.none')),
-    recList(t('cs.rec.mo.limits'),d.limits.map(chg),t('cs.rec.mo.none')),recList(t('cs.rec.mo.suppliers'),d.suppliers.map(chg),t('cs.rec.mo.none')),reads===null?el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.reads')),el('p','sub',t('cs.rec.mo.reads_unknown'))]):recList(t('cs.rec.mo.reads'),reads,t('cs.rec.mo.none'))];
+    // What did not happen is in the sentence above ("0 held"); only what did has a list.
+    ...[['paid',paid],['held',held],['limits',d.limits.map(chg)],['suppliers',d.suppliers.map(chg)]].map(([k,l])=>l.length?recList(t('cs.rec.mo.'+k),l,''):null),reads===null?el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.reads')),el('p','sub',t('cs.rec.mo.reads_unknown'))]):reads.length?recList(t('cs.rec.mo.reads'),reads,''):null].filter(Boolean);
 }
 REC_PAGES.monthly=async function(body){
   const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
@@ -115,10 +119,10 @@ REC_PAGES.data=async function(body){
       er.onclick=async()=>{if(!confirm(t('cs.rec.da.c_sure',{who:x.vendor})))return;er.disabled=true;try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();const o=await api('/v1/engine/supplier-contacts/'+encodeURIComponent(x.contact_id)+'/erase',{method:'POST',body:{}});await REC_PAGES.data(body);const f=(o.found_in||[]).join(', ')||t('cs.rec.da.c_none'),more=[o.found_stopped?t('cs.rec.da.c_more'):null,(o.not_opened||[]).length?t('cs.rec.da.c_unopened',{list:o.not_opened.join(', ')}):null].filter(Boolean).join('; ');const done=note(t('cs.rec.da.c_done',{n:(o.erased||[]).join(', '),found:f+(more?' ('+more+')':'')}),'');done.setAttribute('role','status');body.prepend(done)}catch(e){if(!(e instanceof Expired))say.replaceChildren(note(e.message,''))}finally{er.disabled=false}};
       const li=recRow(x.vendor,[t(x.kind==='email'?'cs.rec.da.c_email':'cs.rec.da.c_phone'),x.value].join(' · '),'');li.querySelector('.rec-said').replaceChildren(ex,' · ',er);li.append(say);return li}),t('cs.rec.da.no_contacts'))}
   body.replaceChildren(top,people,
-    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.who')),el('p','sub',t('cs.rec.da.who_sub',{at:recDay(r.register_as_of)})),el('ul','plain rec-rows',main.map(prow)),fold]),
-    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.sealed')),el('p','sub',String(r.sealed_said||'')),el('ul','plain rec-rows',(r.sealed||[]).map((k)=>recRow(k.what,[k.where,k.how,k.purge].join(' · '),t(k.sealed?'cs.rec.da.s_yes':'cs.rec.da.s_no'))))]),
-    recList(t('cs.rec.da.long'),r.retention.map((k)=>recRow(k.kind,k.then,k.how_long)),''),
-    recList(t('cs.rec.da.keeps'),r.erasure_keeps.map((k)=>recRow(k.what,k.why,k.how_long)),''));
+    recFold(t('cs.rec.da.who'),[el('p','',t('cs.rec.da.who_sub',{at:recDay(r.register_as_of)})),el('ul','plain rec-rows',main.map(prow)),fold]),
+    recFold(t('cs.rec.da.sealed'),[el('p','',String(r.sealed_said||'')),el('ul','plain rec-rows',(r.sealed||[]).map((k)=>recRow(k.what,[k.where,k.how,k.purge].join(' · '),t(k.sealed?'cs.rec.da.s_yes':'cs.rec.da.s_no'))))]),
+    recFold(t('cs.rec.da.long'),[el('ul','plain rec-rows',r.retention.map((k)=>recRow(k.kind,k.then,k.how_long)))]),
+    recFold(t('cs.rec.da.keeps'),[el('ul','plain rec-rows',r.erasure_keeps.map((k)=>recRow(k.what,k.why,k.how_long)))]));
 };
 // Models (on the Agents page, where people already look): each agent's model now, since when, and the ones before.
 function modelsCard(){
