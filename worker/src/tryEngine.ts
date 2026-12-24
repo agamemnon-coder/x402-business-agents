@@ -46,6 +46,8 @@ export const TRY_ENGINE_PATHS: readonly (readonly [methods: readonly string[], p
   [["POST"], /^\/v1\/engine\/passkey\/pq\/(start|finish)$/],
   [["GET"], /^\/v1\/engine\/passkey\/pq\/wraps$/],
   [["GET", "HEAD"], /^\/assets\/pq-approval-worker\.mjs$/],
+  // pdf.js, for the free invoice check's worker (src/check/worker.ts): a public file, read by the visitor's own browser.
+  [["GET", "HEAD"], /^\/assets\/pdfjs\.mjs$/],
   [["POST"], new RegExp(`^/v1/engine/invoices/${ID}/(pay|clear|reject)$`)],
   [["GET"], new RegExp(`^/v1/engine/proposals/${ID}(/terms)?$`)],
   [["POST"], new RegExp(`^/v1/engine/proposals/${ID}/(approve|pay|retry)$`)],

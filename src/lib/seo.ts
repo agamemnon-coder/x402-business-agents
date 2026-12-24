@@ -35,14 +35,18 @@ export const CATEGORY_PHRASES: { readonly en: readonly string[]; readonly nl: re
   nl: ["AI-agents die leveranciersfacturen betalen", "crediteurenadministratie met AI", "crediteurenadministratie met goedkeuring door de CFO", "agentic banking voor bedrijven", "betalingen door AI-agents met passkey-goedkeuring"],
 };
 
-/** The Dutch landing page and Home: each the other's language alternate (hreflang). */
+/** The pages that exist in English and in Dutch, each pair one another's language alternates (hreflang): Home and /nl, the free invoice check. */
 export const NL_PATH = "/nl";
 export const HOME_PATH = "/home";
-export const HREFLANG_PAGES: readonly { lang: "en" | "nl" | "x-default"; path: string }[] = [
-  { lang: "en", path: HOME_PATH }, { lang: "nl", path: NL_PATH }, { lang: "x-default", path: HOME_PATH },
-];
+export const CHECK_PATHS = { en: "/check", nl: "/nl/factuur-check" } as const;
+const HREFLANG_PAIRS: readonly { en: string; nl: string }[] = [{ en: HOME_PATH, nl: NL_PATH }, CHECK_PATHS];
+/** A page's language alternates, itself among them, English the default; none for a page in one language. */
+export function hreflangOf(path: string): { lang: "en" | "nl" | "x-default"; path: string }[] {
+  const at = path === "/" ? HOME_PATH : path, pair = HREFLANG_PAIRS.find((p) => p.en === at || p.nl === at);
+  return pair ? [{ lang: "en", path: pair.en }, { lang: "nl", path: pair.nl }, { lang: "x-default", path: pair.en }] : [];
+}
 /** The pages that carry the hreflang alternates (both ends of every pair). */
-export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", HOME_PATH, NL_PATH]);
+export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", ...HREFLANG_PAIRS.flatMap((p) => [p.en, p.nl])]);
 
 const R = "src/redesign/";
 /** Every public page by its path (src/lib/siteIndex.ts INDEXABLE_PATHS holds the same paths; test/seo.test.ts both). */
@@ -52,6 +56,9 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
   "/home": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
     description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
   "/nl": { title: "AI-agents betalen leveranciersfacturen, de CFO tekent · Purser AI", name: "Nederlands", lang: "nl", sources: [`${R}nl.ts`] },
+  // 24 Dec 2026: the free invoice check (src/redesign/invoiceCheckPage.ts), in Dutch and in English.
+  "/nl/factuur-check": { title: "Factuur controleren: gratis, in je browser · Purser", name: "Factuur controleren", parent: "/nl", lang: "nl", sources: [`${R}invoiceCheckPage.ts`, `${R}invoiceCheckText.ts`] },
+  "/check": { title: "Check a supplier invoice: free, in your browser · Purser", name: "Check an invoice", sources: [`${R}invoiceCheckPage.ts`, `${R}invoiceCheckText.ts`] },
   "/watch": { title: "Demo video: AI agents pay invoices within CFO limits · Purser", name: "Demo video", sources: [`${R}filmWatch.ts`] },
   "/proof": { title: "Proof: every AI agent payment with its record · Purser", name: "Proof", sources: [`${R}proof.ts`] },
   "/verify": { title: "Verify an AI agent payment's passkey signature · Purser", name: "Verify a payment", sources: ["src/proof/verifyPage.ts"] },
@@ -111,7 +118,7 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
 /** A public page's search entry; undefined for a path that is not a public page. */
 export const seoPage = (path: string): SeoPage | undefined => (Object.hasOwn(SEO_PAGES, path) ? SEO_PAGES[path] : undefined);
 
-/** The <link rel="alternate" hreflang> tags for Home and /nl (each names both, and x-default). */
-export function hreflangLinks(site = SITE_URL): string {
-  return HREFLANG_PAGES.map((h) => `<link rel="alternate" hreflang="${h.lang}" href="${site}${h.path}">`).join("\n");
+/** The <link rel="alternate" hreflang> tags of a page in two languages (each names both, and x-default). */
+export function hreflangLinks(path: string, site = SITE_URL): string {
+  return hreflangOf(path).map((h) => `<link rel="alternate" hreflang="${h.lang}" href="${site}${h.path}">`).join("\n");
 }
