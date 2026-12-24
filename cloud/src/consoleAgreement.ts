@@ -43,7 +43,7 @@ export const AGREEMENT_WORDS = {
     g_why_subprocessor_agreement_missing: "Purser legt eerst zijn overeenkomst vast met elke dienst die je gegevens verwerkt. Jij hoeft niets te doen.",
     sp_show: "Pursers overeenkomsten met zijn diensten", sp_all: "Alle {n} zijn vastgelegd.", sp_left: "{n} ontbreken: van geen enkel bedrijf komen eigen facturen binnen.", sp_has: "met {who}, afgesproken op {day}, gelezen door {read}", sp_none: "niet vastgelegd", sp_gone: "ingetrokken op {day}", sp_opt: "alleen waar het aanstaat", sp_free: "er komt geen factuur",
     counterparty: "Bedrijf dat in de overeenkomst staat", document: "Document: titel en versie, of link", agreed_on: "Dag van de afspraak", read_by: "Wie het las", sp_confirm: "Deze overeenkomst is er en is gelezen.", e_sp_confirm: "Vink aan dat de overeenkomst er is en is gelezen.",
-    sp_wd_free: "De overeenkomst met {name} intrekken? Er komt geen factuur, dus facturen blijven binnenkomen.", sp_wd_ask: "De overeenkomst met {name} intrekken? Van geen enkel bedrijf komen eigen facturen binnen tot er een nieuwe is vastgelegd.",
+    sp_wd_ask: "De overeenkomst met {name} intrekken? Van geen enkel bedrijf komen eigen facturen binnen tot er een nieuwe is vastgelegd.", sp_wd_free: "De overeenkomst met {name} intrekken? Er komt geen factuur, dus facturen blijven binnenkomen.",
     g_why_other: "Purser maakt eerst de eigen vastlegging af. Vraag je contactpersoon bij Purser.",
     g_why_transfer_record_missing: "Purser maakt eerst de eigen vastlegging af van een dienst die het gebruikt. Jij hoeft niets te doen.",
     g_page: "Je eigen facturen kunnen nog niet binnenkomen. {why}", g_after: "Ze staan hier zodra ze binnen kunnen komen.", g_addr: " Je adres voor facturen: ",
