@@ -138,3 +138,79 @@ describe("a plan's results", () => {
     expect((await runPlan(bare, { calls: [{ method: "GET", path: "/transfers" }] })).results[0]).toEqual({ as: "listTransfers", operationId: "listTransfers", ok: true, count: 1, note: OWN_ROWS_NOTE, items: [{ id: T1 }] });
   });
 });
+
+describe("the shared account answers nothing about another company through a narrow question (an outside reading, 24 Dec 2026)", () => {
+  const other = (n: number, over: Record<string, unknown> = {}) => ({ id: `0f0f0f0f-0000-4000-8000-${String(n).padStart(12, "0")}`, status: "PAID", currency: "EUR", source_id: "x", created_at: "2026-12-23T09:00:00+0000", ...over });
+  /** A gateway that filters and pages as Airwallex does, over many rows of others and three of Purser's own. */
+  function airwallex(others: Record<string, unknown>[]) {
+    const own = [
+      { id: T1, status: "PAID", currency: "EUR", request_id: "r-1", created_at: "2026-11-07T12:12:00+0000" },
+      { id: T2, status: "FAILED", currency: "EUR", request_id: "r-2", created_at: "2026-11-08T12:12:00+0000" },
+      { id: T3, status: "PAID", currency: "GBP", request_id: "r-3", created_at: "2026-11-09T12:12:00+0000" },
+    ];
+    const all = [...others, ...own], sent: GatewayRequest[] = [];
+    const p: AwxReadPort = { call: async (r) => {
+      sent.push(r);
+      const q = r.query ?? {}, size = Number(q.page_size ?? 100), at = Number(q.page_num ?? 0) * size;
+      const rows = all.filter((x: Record<string, unknown>) => ["status", "currency", "request_id", "source_id"].every((k) => !q[k] || x[k] === q[k])
+        && (!q.from_created_at || Date.parse(String(x.created_at)) >= Date.parse(q.from_created_at)) && (!q.to_created_at || Date.parse(String(x.created_at)) <= Date.parse(q.to_created_at)));
+      return ok({ items: rows.slice(at, at + size), has_more: at + size < rows.length });
+    } };
+    return { p, sent };
+  }
+  const QUERIES: Record<string, string | number>[] = [{ page_size: 10, page_num: 0 }, { page_size: 10, page_num: 1 }, { page_num: 2, page_size: 1 }, { status: "PAID" }, { status: "PAID", page_size: 10 }, { request_id: "r-2" }, { to_created_at: "2026-12-23T08:59:59Z", page_size: 10 }, { from_created_at: "2026-11-08", to_created_at: "2026-11-30" }, {}];
+
+  it("whatever is asked, the answer and the calls made are the same with none, or many, of the others' payments there", async () => {
+    const few = airwallex([]), many = airwallex(Array.from({ length: 37 }, (_, i) => other(i, i % 2 ? { status: "FAILED" } : {})));
+    for (const query of QUERIES) {
+      const plan: Plan = { calls: [{ method: "GET", path: "/transfers", query }] };
+      few.sent.length = many.sent.length = 0;
+      expect((await runPlan(many.p, plan)).results, JSON.stringify(query)).toEqual((await runPlan(few.p, plan)).results);
+      expect(many.sent).toEqual(few.sent);
+      // Airwallex is asked the same question every time: the caller's own never decides which rows come back.
+      expect(many.sent).toEqual([{ method: "GET", path: "/transfers", query: { page_num: "0", page_size: "100" } }]);
+    }
+  });
+
+  it("the caller's filters and pages hold over Purser's own rows", async () => {
+    const { p } = airwallex([other(1), other(2)]);
+    const ids = async (query: Record<string, string | number>) => ((await runPlan(p, { calls: [{ method: "GET", path: "/transfers", query, select: ["id"] }] })).results[0] as { items: { id: string }[] }).items.map((x) => x.id);
+    expect(await ids({ status: "PAID" })).toEqual([T1, T3]);
+    expect(await ids({ request_id: "r-2" })).toEqual([T2]);
+    expect(await ids({ from_created_at: "2026-11-08", to_created_at: "2026-11-08T23:59:59Z" })).toEqual([T2]);
+    expect(await ids({ page_size: 2, page_num: 1 })).toEqual([T3]);
+    expect(await ids({ page_num: 1 })).toEqual([]);
+  });
+
+  it("reads on past pages full of others' rows, up to its cap, and asks for a list once a plan", async () => {
+    const { p, sent } = airwallex(Array.from({ length: 230 }, (_, i) => other(i)));
+    const r = await runPlan(p, { calls: [{ method: "GET", path: "/transfers" }, { method: "GET", path: "/transfers", query: { status: "FAILED" } }] });
+    expect(r.results.map((x) => x.count)).toEqual([3, 1]);
+    expect(sent.map((x) => x.query!.page_num)).toEqual(["0", "1", "2"]);
+    const full = airwallex(Array.from({ length: 900 }, (_, i) => other(i)));
+    const none = (await runPlan(full.p, { calls: [{ method: "GET", path: "/transfers" }] })).results[0]!;
+    expect(none).toMatchObject({ ok: true, count: 0 });
+    expect(full.sent).toHaveLength(5);
+    // That later rows were not read is said always, never for this answer alone.
+    expect(none.note).toBe(OWN_ROWS_NOTE);
+    expect(OWN_ROWS_NOTE).toMatch(/500/);
+  });
+
+  it("a date or a page that is none is refused before any call", async () => {
+    const { p, sent } = airwallex([]);
+    for (const query of [{ from_created_at: "yesterday" }, { page_num: "-1" }, { page_size: "0" }, { page_size: "ten" }]) await expect(runPlan(p, { calls: [{ method: "GET", path: "/transfers", query }] }), JSON.stringify(query)).rejects.toThrow(AwxReadRefused);
+    expect(sent).toEqual([]);
+  });
+
+  it("account details: every account number is cut to its last four, also in a selection and a filter", async () => {
+    const IBAN = "DE89370400440532013000", ACCOUNT = "9876543210";
+    const p = port({ "/global_accounts": ok({ items: [{ id: "ga", iban: IBAN, account_number: ACCOUNT, swift_code: "COBADEFF", required_features: [{ transfer_method: "LOCAL" }], routing: { value: `${IBAN.slice(0, 4)} ${IBAN.slice(4)}` } }] }) });
+    const { results } = await runPlan(p, { calls: [
+      { method: "GET", path: "/global_accounts" }, { method: "GET", path: "/global_accounts", select: ["iban", "account_number"] },
+      { method: "GET", path: "/global_accounts", where: [{ field: "account_number", equals: ACCOUNT }] }, { method: "GET", path: "/global_accounts", aggregate: { sum: "account_number", group_by: "iban" } },
+    ] });
+    expect(JSON.stringify(results).replace(/ /g, "")).not.toMatch(new RegExp(`${IBAN}|${ACCOUNT}`));
+    expect(results[0]).toMatchObject({ items: [{ id: "ga", iban: "•••• 3000", account_number: "•••• 3210", swift_code: "COBADEFF" }] });
+    expect(results[2]).toMatchObject({ count: 0 });
+  });
+});

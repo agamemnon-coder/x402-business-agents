@@ -173,7 +173,7 @@ describe("/mcp/airwallex", () => {
     // One login, then four GETs, all to the sandbox host.
     expect(sb.sent.map((s) => s.method)).toEqual(["POST", "GET", "GET", "GET", "GET"]);
     expect(sb.sent.every((s) => s.url.startsWith("https://api.sandbox.airwallex.com/api/v1/"))).toBe(true);
-    expect(sb.sent[2]!.url).toBe("https://api.sandbox.airwallex.com/api/v1/transfers?page_size=100");
+    expect(sb.sent[2]!.url).toBe("https://api.sandbox.airwallex.com/api/v1/transfers?page_num=0&page_size=100");
   });
 
   it("execute refuses writes, other paths, traversal and other origins, and then calls nothing", async () => {

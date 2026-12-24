@@ -31,6 +31,9 @@ call that depends on another call's answer.
 The sandbox account is shared by every test company, so `execute` gives only rows of Purser's own recorded runs
 (`src/airwallex/ownRecords.ts`): other rows are left out before a filter or a sum sees them, a transfer or card outside
 the records answers 404 without a call, and no balance is given (a change in it would show another company's payment).
+Airwallex is asked for the first 500 rows of a list in the same way every time; a call's filters and pages then apply to
+Purser's rows alone, so an answer never shows how many other payments there are or when they were made. Account numbers
+and IBANs in the account details are cut to their last four.
 
 ## Read only, enforced on the host
 
