@@ -172,18 +172,32 @@ approval key, then approvals. Now (src/engine/host.ts `passkeyFinish`, cloud/src
   the challenge to sign; a bad endorsement or co-signature is refused (403 `endorsement_refused`).
 - **Who confirms a new approval key** (24 December 2026, `cloud/src/keyVouch.ts`). An owner alone can add a CFO, invite
   them and sign in as them, so that owner must not also be the second person who confirms the key:
-  1. While another CFO, not deactivated, holds an approval key past its cooling-off, only a CFO's own approval key
-     confirms a new one. No owner does: not with a co-signature, not with an approval key from before the company had a
-     CFO, not through a second owner they invited.
-  2. Otherwise an owner may. That is a company's first CFO, or an only CFO who lost their phone. But not the owner who
-     added the person or whose invite they last accepted, while another active owner could.
-  3. A firm with one owner and one CFO is never locked out: under rule 2 that owner may confirm. The key then waits its
-     72 hours, and everyone who holds an approval key is told by e-mail and named in the event (`approvers_told`).
-  When the CFO of rule 1 is gone, an owner deactivates or erases them: the CFO is told, their keys stop, and the next
-  key falls under rule 2. That is also what stays open: an owner who takes the CFO's access away can put their own
-  person in the CFO's place after 72 hours. They cannot do it unseen by the CFO or by the other owners. While no CFO's
-  key works yet, a second owner whom the first one made up can confirm too: every owner is told, and the 72 hours run.
-  The company's very first approval key asks for nobody, as before. `test/cloud-key-vouch.test.ts`.
+  1. While a CFO, not deactivated, holds an approval key past its cooling-off, only a CFO's own approval key confirms a
+     new one. No owner does: not with a co-signature, not with an approval key from before the company had a CFO, not
+     through a second owner they invited. This also covers a new key on that CFO's own account, when they are the only
+     CFO: an owner can put a sign-in passkey of their own on it, but gets no approval key there.
+  2. Otherwise an owner may, for example for a company's first CFO. But not the owner who added the person or whose
+     invite they last accepted, while another active owner could. And never that owner while the person holds an
+     approval key past its cooling-off (this matters in a company without a CFO, where the owners approve).
+  3. Nobody is locked out. In a firm with one owner and one CFO, rule 2 lets that owner confirm the CFO's first key. If
+     the CFO is gone, an owner deactivates or erases them. If only the phone is lost and the CFO has no second key, an
+     owner deactivates and then reactivates them. Their keys stop, and the next key falls under rule 2.
+  Every key confirmed this way waits its 72 hours, and everyone who holds an approval key is told by e-mail and named in
+  the event (`approvers_told`). `test/cloud-key-vouch.test.ts`.
+- **Stopping a key you did not make** (24 December 2026): while a key on your own account is in its cooling-off, you can
+  stop it yourself once another approval key of yours is past its own. Before, only another owner or approver could, and
+  in a firm with one owner that was the owner who had made it.
+- **What stays open** in who confirms a key:
+  - An owner who takes the CFO's access away can put their own person in the CFO's place after 72 hours. An owner who
+    enrolled an approval key before the company had a CFO approves at once when the CFO is erased
+    ([approver-continuity.md](approver-continuity.md), case 6). The CFO is told of the deactivation or the erasure at the
+    e-mail address on record. **A CFO without an address on record gets no e-mail**, and neither does anyone while the
+    company's Purser Cloud has no e-mail provider; then only the owners and the company's log have it. When an owner
+    changes the address first, the old address is told of that.
+  - While no CFO's key is past its cooling-off yet, so also in the first 72 hours of a first CFO's key, an only owner can
+    still confirm a key on the CFO's account, or one for a person of their own. A second owner whom the first one made up
+    can confirm too. Every owner and everyone who holds an approval key is told, and the 72 hours run.
+  - The company's very first approval key asks for nobody, as before.
 - **A CFO signs for an agent** (an agent's passport, or a spend over it) only with an approval key past its cooling-off
   on record, and with a sign-in passkey that is older than that key or than the cooling-off itself (403
   `no_approval_key`, `cooling_off`). So a CFO account an owner has just made, or a passkey put on the CFO's own account,
@@ -192,7 +206,8 @@ approval key, then approvals. Now (src/engine/host.ts `passkeyFinish`, cloud/src
   deployed Worker). An approval it signs in that time is refused (403 `cooling_off`, with the time it ends); nothing is
   paid. A test company of /try waits 0, and the answer says so.
 - **Who is told**: every active owner. A deactivated person gets one notice, that their own access stopped, and no
-  company mail after it (24 December 2026, `cloud/src/ownerNotice.ts`).
+  company mail after it (24 December 2026, `cloud/src/ownerNotice.ts`). An erased person gets one notice too, at the
+  address they had, read before it is erased (`cloud/src/app.ts` `tellErased`). Without an address there is no notice.
 - **Told and logged**: every new key, every refusal and every recovery step is a security event every owner reads in
   the console and an event to the company's alert webhook; refusals are also in the cloud's security log
   (`access.denied` with the reason) and the engine's audit log (`passkey.endorsement_required`,
