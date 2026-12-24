@@ -1,10 +1,9 @@
 // The film's drawing kit: one WebGL2 context, one camera model (the seal's own: src/ui/plate.ts), and no clock of its own.
 // Everything is drawn from the time it is given, so any frame can be made alone, on any worker, in any order.
-/* global PurserPlate, PurserSeal */
+/* global PurserPlate, PurserSeal, document */
+/* eslint-disable @typescript-eslint/no-unused-vars -- one page, three files: scenes.js and render.ts use these names */
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), lerp = (a, b, k) => a + (b - a) * k, seg = (t, a, b) => clamp((t - a) / (b - a));
 const E = { io: (x) => (x < .5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2), out: (x) => 1 - (1 - x) ** 4, in: (x) => x * x * x, soft: (x) => x * x * (3 - 2 * x), sine: (x) => .5 - .5 * Math.cos(Math.PI * x), expo: (x) => (x >= 1 ? 1 : 1 - 2 ** (-11 * x)) };
-/** keys: [time, value or list, ease into it]. Holds before the first and after the last. */
-const track = (t, keys) => { if (t <= keys[0][0]) return keys[0][1]; for (let i = 1; i < keys.length; i++) if (t < keys[i][0]) { const [a, va] = keys[i - 1], [b, vb, e] = keys[i], k = (e || E.io)((t - a) / (b - a)); return Array.isArray(va) ? va.map((v, j) => lerp(v, vb[j], k)) : lerp(va, vb, k); } return keys[keys.length - 1][1]; };
 /** A smooth path through its keys (monotone in time, no stop at a key): for a camera that never halts. */
 const glide = (t, keys) => { const n = keys.length, at = (i) => keys[clamp(i, 0, n - 1)], L = Array.isArray(keys[0][1]), one = (j) => { const v = (i) => (L ? at(i)[1][j] : at(i)[1]); if (t <= keys[0][0]) return v(0); if (t >= keys[n - 1][0]) return v(n - 1); let i = 0; while (t >= keys[i + 1][0]) i++; const h = keys[i + 1][0] - keys[i][0], x = (t - keys[i][0]) / h, m = (q) => (q <= 0 || q >= n - 1 ? 0 : (v(q + 1) - v(q - 1)) / (keys[q + 1][0] - keys[q - 1][0])), a = v(i), b = v(i + 1); return (2 * x ** 3 - 3 * x * x + 1) * a + (x ** 3 - 2 * x * x + x) * h * m(i) + (3 * x * x - 2 * x ** 3) * b + (x ** 3 - x * x) * h * m(i + 1); }; return L ? keys[0][1].map((_, j) => one(j)) : one(0); };
 const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let x = Math.imul(s ^ (s >>> 15), 1 | s); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };

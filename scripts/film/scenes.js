@@ -1,12 +1,13 @@
 // The film, shot by shot. 100 beats a minute: a beat is 0.6 s, a bar 2.4 s. Every cut stands on a beat.
 // Each scene gets its own time in seconds and draws one whole picture. K: ./engine.js. A: the pictures and places it needs.
-/* global Kit, clamp, lerp, seg, E, track, glide, rng, C, PurserPlate */
+/* global clamp, lerp, seg, E, glide, rng, C, PurserPlate, document, Path2D */
 const BEAT = .6;
 const COPY = {
   en: { pile: ["Every month,", "the pile."], read: ["AI reads every bill."], check: ["Code checks every one."], small: ["The small ones", "get paid."], trick: ["One is a trick."], stopped: ["Stopped."], big: ["The big ones", "wait for you."], face: "Face ID", pen: ["You hold", "the pen."], cent: ["One cent", "more?"], refused: ["Refused."], paid: ["Paid."], booked: ["Booked."], proof: ["Proven."], hours: ["Your evening", "is yours again."], end: ["AI pays your invoices.", "Your Face ID", "signs the big ones."], pilot: "Ask for a pilot", test: "Pilot with test money", invoice: "Invoice", total: "Total due", due: "Due", date: "Date", account: "Pay to account ending" },
   nl: { pile: ["Elke maand", "die stapel."], read: ["AI leest elke rekening."], check: ["Code controleert alles."], small: ["De kleine worden betaald."], trick: ["Eén is vals."], stopped: ["Gestopt."], big: ["De grote", "wachten op jou."], face: "Face ID", pen: ["Jij houdt", "de pen vast."], cent: ["Eén cent", "meer?"], refused: ["Geweigerd."], paid: ["Betaald."], booked: ["Geboekt."], proof: ["Bewezen."], hours: ["Je avond is", "weer van jou."], end: ["AI betaalt je facturen.", "Jouw Face ID", "tekent de grote."], pilot: "Vraag een pilot aan", test: "Pilot met testgeld", invoice: "Factuur", total: "Te betalen", due: "Vervalt", date: "Datum", account: "Rekening eindigend op" },
 };
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- used by render.ts, in the same page
 const Film = (K, A, lang = "en") => {
   const { W, H, tall } = K, u = Math.min(W, H) / 2160, T = COPY[lang], nl = lang === "nl", XL = W * (tall ? .085 : .072), big = (tall ? 300 : 268) * u, L = {}; // u: a pixel of the 4K picture
   const day = () => { K.theme(false); K.fill(C.paper); }, night = () => { K.theme(true); K.fill(C.night); };
@@ -124,7 +125,7 @@ const Film = (K, A, lang = "en") => {
   const SEAL0 = { R: tall ? .43 : .415 }, sha = A.sha, asked = A.site.asked, POSE = PurserPlate.Plate.blank(), LAMP = 2.24;
   /** What stands on the seal's middle, turned with it. */
   const hub = (c, f) => { K.camera({ cx: c.x / W, cy: c.y / H, R: c.R / Math.min(W, H), rx: POSE.tiltX, ry: POSE.tiltY, cam: 11 }); f(); };
-  const amount = (roll = 0, alpha = 1, dark = false, bad = false) => { // €1,850.00, its last digit able to turn
+  const amount = (roll = 0, alpha = 1, dark = false) => { // €1,850.00, its last digit able to turn
     const ink = dark ? "#eef4f6" : C.ink, tx = once("amt" + dark, () => paint(1700, 360, (g) => { text(g, nl ? "€ 1.850,0" : "€1,850.0", 1424, 270, 300, 740, ink, "right"); })), nm = once("nm" + dark, () => paint(1200, 150, (g) => { text(g, "Bergtex Textil GmbH", 600, 105, 92, 560, ink, "center"); })), dg = once("dg" + dark, () => paint(230, 720, (g) => { text(g, "0", 8, 270, 300, 740, ink); text(g, "1", 8, 630, 300, 740, dark ? C.badNight : C.bad); }));
     const s = .98 / 1700, z = K.HZ + .0012; K.slab({ tex: nm, x: 0, y: .185, z, w: .74, h: .74 * 150 / 1200, shade: 0, radius: 0, alpha }); K.slab({ tex: tx, x: -.015, y: -.005, z, w: 1700 * s, h: 360 * s, shade: 0, radius: 0, alpha }); K.slab({ tex: dg, rect: [0, .5 * roll, 1, .5 * roll + .5], x: -.015 + (1424 - 850 + 103) * s, y: -.005, z, w: 230 * s, h: 360 * s, shade: 0, radius: 0, alpha, fade: [.12, .10] });
   };
@@ -154,7 +155,7 @@ const Film = (K, A, lang = "en") => {
   };
   // ---- 6. One cent more. The seal no longer fits; put back, it does. ----
   const cent = (t) => {
-    day(); const P = POSE, B = PurserPlate.Plate.B; PurserPlate.Plate.pose(P, "signed", 9, t + 9, false, K.sealPath(sha), K.hand, false); P.enam = 0; P.az = LAMP + .22 * Math.sin((t + 9.6 - 1.5) * .62) + .10 * t;
+    day(); const P = POSE; PurserPlate.Plate.pose(P, "signed", 9, t + 9, false, K.sealPath(sha), K.hand, false); P.enam = 0; P.az = LAMP + .22 * Math.sin((t + 9.6 - 1.5) * .62) + .10 * t;
     const back = E.io(seg(t, 3.5, 3.98)), kick = Math.max(0, t - 2.4), v = kick / .9, broke = v <= 0 ? 0 : 1 - Math.exp(-5.2 * v) * Math.cos(9.5 * v);
     P.mix = t > 1.25 && back < 1 ? Math.max(.0001, E.soft(seg(t, 1.25, 2.3)) * (1 - back)) * 1.04 : 0; P.crack = (back >= .96 ? 0 : 1) * E.soft(seg(t, 2.05, 2.4)); P.split = broke * (1 - back); if (P.split < .0005) P.split = 0; if (kick > 0 && back < 1) { P.tiltY += Math.exp(-4 * kick) * Math.sin(14 * kick) * .022; P.tiltX += Math.exp(-5 * kick) * Math.sin(17 * kick) * .011; } if (t > 3.98) { const q = t - 3.98; P.tiltX += Math.exp(-7 * q) * Math.sin(22 * q) * .012; }
     P.wipe = t > 4.02 && t < 4.8 ? (t - 4.02) / .78 : -1; const k = 1 + REST_ON * 2.3 + .0075 * t, c = { ...REST, R: REST.R * k };
