@@ -22,6 +22,9 @@ import { ensureSchema } from "../cloud/src/app.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import { claudeReadsUsed, withPilotAllowance } from "../cloud/src/pilotReads.js";
 import { ALONE_SAMPLE, SAMPLE_SOURCES, samplePdf } from "../src/engine/tryWorld.js";
+import { onSampleDay } from "./support/sampleDay.js";
+
+onSampleDay();
 
 type Block = { type: "tool_use"; id: string; name: string; input: unknown } | { type: "text"; text: string };
 interface Req { model: string; max_tokens: number; tools?: { name: string }[]; messages: { role: string; content: unknown }[] }

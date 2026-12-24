@@ -89,8 +89,8 @@ dl.lg-imprint dd { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 /** The lines under "What's real?" on every legal page. */
 const REAL = [`Test money only: Purser runs in sandboxes and on a testnet. ${HELD_LINE}`, "Built from the compliance records in the repository; not legal advice, and not reviewed by a lawyer."];
 
-function legalPage(o: { path: string; title: string; description: string; h1: string; lead: string; body: string; source: string; actions?: { href: string; label: string; primary?: boolean; icon?: string }[]; real?: string[] }): string {
-  const hero = heroHtml({ pill: labelPill("Test money only"), h1: o.h1, lead: o.lead, ...(o.actions ? { actions: o.actions } : {}) });
+function legalPage(o: { path: string; title: string; description: string; h1: string; lead: string; body: string; source: string; actions?: { href: string; label: string; primary?: boolean; icon?: string }[]; real?: string[]; lang?: "en" | "nl" }): string {
+  const hero = heroHtml({ pill: labelPill(o.lang === "nl" ? "Alleen testgeld" : "Test money only"), h1: o.h1, lead: o.lead, ...(o.actions ? { actions: o.actions } : {}) });
   const body = `<main class="sp sk lg"><div class="wrap">
   ${hero}
   ${o.body}
@@ -343,6 +343,7 @@ const PAGE_WORDS = {
   nl: { version: "Versie", dated: "Datum", counsel: "Beoordeeld door een advocaat", open: "Open punten voor de advocaat", other: "English", set: "SHA-256 van de voorwaarden", real: ["Alleen testgeld: Purser draait in sandboxes en op een testnet.", "Een sjabloon dat een advocaat nog moet beoordelen; geen juridisch advies."] },
 } as const;
 const YES_NO_NL: Record<string, string> = { No: "Nee", Yes: "Ja" };
+const MONTHS_NL: Record<string, string> = { January: "januari", February: "februari", March: "maart", April: "april", May: "mei", June: "juni", July: "juli", August: "augustus", September: "september", October: "oktober", November: "november", December: "december" };
 
 /** The text a template's page shows (before Purser's details are filled in): what is hashed when the terms are accepted. */
 export function acceptedText(key: string, md = repoText(docOf(key).doc)): string {
@@ -373,15 +374,16 @@ export function legalDocPage(key: string, md = repoText(docOf(key).doc)): string
     must(html.includes(SLOT), `${d.doc}: the placeholder for Purser's details is not in the text the page shows`);
     html = html.replace(SLOT, `<strong>${legalRegion(d.slot.region, esc(d.slot.text.replace(/\*\*/g, "")))}</strong>`);
   }
+  const written = r.lang === "nl" ? ctl.written.replace(/[A-Z][a-z]+/g, (m) => MONTHS_NL[m] ?? m) : ctl.written;
   const open = counselOpen(md.slice(md.indexOf(`\n## ${d.from}`), md.indexOf("\n## See also")));
   const counsel = r.lang === "nl" ? YES_NO_NL[ctl.counsel] ?? ctl.counsel : ctl.counsel;
   const stamp = (ACCEPTED_KEYS as readonly string[]).includes(key) && r.gated ? legalTermsStamp() : null;
-  const meta = `<p class="lg-meta"><span>${esc(w.version)} <b>${esc(ctl.version)}</b></span><span>${esc(w.dated)} <b>${esc(ctl.written)}</b></span><span>${esc(w.counsel)} <b>${esc(counsel)}</b></span>${open ? `<span>${esc(w.open)} <b>${open}</b></span>` : ""}${r.pair ? `<span><a class="pf" href="${esc(r.pair)}" hreflang="${r.lang === "en" ? "nl" : "en"}" lang="${r.lang === "en" ? "nl" : "en"}">${esc(w.other)}</a></span>` : ""}</p>${stamp ? `\n<p class="lg-meta lg-hash"><span>${esc(w.set)} <code>${esc(stamp.sha256)}</code></span></p>` : ""}`;
+  const meta = `<p class="lg-meta"><span>${esc(w.version)} <b>${esc(ctl.version)}</b></span><span>${esc(w.dated)} <b>${esc(written)}</b></span><span>${esc(w.counsel)} <b>${esc(counsel)}</b></span>${open ? `<span>${esc(w.open)} <b>${open}</b></span>` : ""}${r.pair ? `<span><a class="pf" href="${esc(r.pair)}" hreflang="${r.lang === "en" ? "nl" : "en"}" lang="${r.lang === "en" ? "nl" : "en"}">${esc(w.other)}</a></span>` : ""}</p>${stamp ? `\n<p class="lg-meta lg-hash"><span>${esc(w.set)} <code>${esc(stamp.sha256)}</code></span></p>` : ""}`;
   const html2 = legalPage({
-    path: r.path, title: d.title, h1: d.title, lead: d.lead, description: d.description,
+    path: r.path, lang: r.lang, title: d.title, h1: d.title, lead: d.lead, description: d.description,
     body: `${meta}\n<article class="card lg-doc"${r.lang === "nl" ? ' lang="nl"' : ""}>${html}</article>`,
     source: `Source: ${d.doc} (version ${ctl.version}), rendered by src/redesign/legal.ts with the settings of src/lib/legalSettings.ts.`,
-    real: [w.real[0], `${w.version} ${ctl.version}, ${ctl.written}. ${w.counsel}: ${counsel.toLowerCase()}.`, w.real[1]],
+    real: [w.real[0], `${w.version} ${ctl.version}, ${written}. ${w.counsel}: ${counsel.toLowerCase()}.`, w.real[1]],
   });
   // Served at any depth (/nl/...): the page's own relative links and assets made absolute, as /agents/<id>'s are; a Dutch
   // page says so in its root element.

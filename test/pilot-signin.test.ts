@@ -388,7 +388,7 @@ describe("the request keeps the provider's name, and nothing else of the sign-in
 });
 
 describe("the form's sign-in buttons (src/redesign/business.ts)", () => {
-  const pop = /<div class="bzr" id="pilot" popover>[\s\S]*?<form/.exec(BUSINESS_PAGE)![0];
+  const pop = /<div class="bzr" id="pilot" popover role="dialog" aria-labelledby="bzf-h">[\s\S]*?<form/.exec(BUSINESS_PAGE)![0];
 
   it("has a title, one line, and a hidden button per provider, then 'or'; nothing shows until the Worker names a provider", () => {
     expect(pop).toContain(`<h2 id="bzf-h">${PILOT_TITLE}</h2><p class="pr-lead">${PILOT_LEAD}</p>`);

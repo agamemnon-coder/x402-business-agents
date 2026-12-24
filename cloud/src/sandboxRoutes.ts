@@ -42,6 +42,29 @@ export interface SandboxRoute<C extends SandboxCtx> { method: "GET" | "POST"; pa
 
 /** The most invoices one request generates (a Worker request's time is short; generate again for more). */
 export const GENERATE_MAX = 25;
+/**
+ * How many practice invoices are read beside each other (24 Dec 2026): ten one by one, each waiting on Claude, took
+ * minutes. Under the most Claude actions allowed at once across the pilots (./pilotReads.ts max_inflight).
+ */
+export const GENERATE_LANES = 3;
+
+/** Each item once, at most `lanes` at a time, in order; an item starts when what it comes `after` is done. The first failure stops the rest and is thrown. */
+export async function inLanes<T>(items: readonly T[], lanes: number, after: (x: T) => readonly T[], run: (x: T) => Promise<void>): Promise<void> {
+  const waiting = [...items], done = new Set<T>(), open = new Set<Promise<void>>();
+  let failed: { e: unknown } | null = null;
+  while (waiting.length || open.size) {
+    for (let k = 0; !failed && k < waiting.length && open.size < lanes;) {
+      const x = waiting[k]!;
+      if (!after(x).every((y) => done.has(y))) { k++; continue; }
+      waiting.splice(k, 1);
+      const p: Promise<void> = run(x).then(() => { done.add(x); }, (e: unknown) => { failed ??= { e }; }).finally(() => { open.delete(p); });
+      open.add(p);
+    }
+    if (!open.size) break;
+    await Promise.race(open);
+  }
+  if (failed) throw (failed as { e: unknown }).e;
+}
 const Generate = z.object({ pack: z.enum(PACKS), n: z.number().int().min(1).max(GENERATE_MAX), seed: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/).optional() }).strict();
 const Reset = z.object({ confirm: z.literal("RESET", { message: "send { confirm: \"RESET\" }: the sandbox's invoices not yet paid are archived" }) }).strict();
 
@@ -122,26 +145,31 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       const seed = b.seed ?? `s-${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
       const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "Your company";
       const batch = pilotPack({ seed, pack: b.pack, n: b.n, today: c.now.toISOString().slice(0, 10), billTo: company }, { small: PRACTICE_ALONE_LIMIT.cents, big: PRACTICE_NOW_MAX_CENTS });
-      const filed: ReturnType<typeof filedView>[] = [];
-      const notFiled: { key: string; reason: string; code: string }[] = [];
-      for (const inv of batch) {
+      type NotFiled = { key: string; reason: string; code: string };
+      const outcome = new Map<SandboxInvoice, { filed: ReturnType<typeof filedView> } | { not: NotFiled }>();
+      let past: PilotRefused | null = null;
+      const one = async (inv: SandboxInvoice): Promise<void> => {
+        // Past the quota: this one and the rest are not filed; the answer says so.
+        if (past) return void outcome.set(inv, { not: { key: inv.key, reason: past.message, code: past.code } });
         try {
           const out = await intakeOne(c, engine, inv, "generated");
           // A practice invoice (cloud/src/pilotFigures.ts): counted apart from the company's own on every pilot page.
           if (out.invoice) await c.env.sql.run("INSERT OR IGNORE INTO sandbox_generated (tenant_id, invoice_id, scenario, fraud, doc, at) VALUES (?, ?, ?, ?, ?, ?)",
             [c.caller!.tenantId, out.invoice.id, inv.scenario, inv.fraud ? 1 : 0, /^[0-9a-f]{64}$/.test(out.sha256) ? out.sha256.slice(0, 16) : null, c.now.toISOString()]);
-          filed.push(filedView(inv, out));
+          outcome.set(inv, { filed: filedView(inv, out) });
         } catch (e) {
           if (e instanceof PilotRefused && e.code === "invoice_quota") {
-            // Past the quota: this one and the rest are not filed; the answer says so.
-            for (const rest of batch.slice(batch.indexOf(inv))) notFiled.push({ key: rest.key, reason: e.message, code: e.code });
-            break;
+            past = e;
+            return void outcome.set(inv, { not: { key: inv.key, reason: e.message, code: e.code } });
           }
           const said = e instanceof Error ? e.message : String(e);
           if (!/nothing was filed$/.test(said)) throw e;
-          notFiled.push({ key: inv.key, reason: said.slice(0, 300), code: "refused" });
+          outcome.set(inv, { not: { key: inv.key, reason: said.slice(0, 300), code: "refused" } });
         }
-      }
+      };
+      await inLanes(batch, GENERATE_LANES, (inv) => (inv.scenario === "duplicate" ? batch.slice(0, batch.indexOf(inv)).filter((x) => x.supplier.name === inv.supplier.name) : []), one);
+      const all = batch.map((inv) => outcome.get(inv)!);
+      const filed = all.flatMap((o) => ("filed" in o ? [o.filed] : [])), notFiled = all.flatMap((o) => ("not" in o ? [o.not] : []));
       if (!filed.length && notFiled.some((x) => x.code === "invoice_quota")) throw new PilotRefused(429, "invoice_quota", notFiled[0]!.reason);
       // The read model fed once for the batch (the books, the console, an AI reading how one stands).
       if (filed.length) await engine.sync().catch(() => undefined);

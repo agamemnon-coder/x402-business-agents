@@ -15,7 +15,7 @@ import { COMMIT_SLOT, YEAR_SLOT } from "../ui/buildStamp.js";
 import { canonicalUrl } from "../lib/siteIndex.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { TAGLINE_LINE, previewTags } from "../ui/meta.js";
-import { LOGIN_LABEL, LOGIN_URL, MENU_CSS, PILOT_LABEL, PILOT_PATH, headerWord, menuHtml, menuItemOf, tabLinks, type PageKey } from "../ui/more.js";
+import { DEMO_LABEL, DEMO_PATH, LOGIN_LABEL, LOGIN_URL, MENU_CSS, headerWord, menuHtml, menuItemOf, tabLinks, type PageKey } from "../ui/more.js";
 import { TOUR_CSS, TOUR_PAGES, tourJs } from "./tour.js";
 import { ICON_VERSION } from "../ui/brand/mark.js";
 import { ttDefaultJs } from "../ui/trustedTypes.js";
@@ -88,7 +88,7 @@ ${SITE_TOKENS}`;
  * (cloud/src/siteHeader.ts) draw the very same header. It leans on the page for `.wrap`, `.i`, `a` and --gut;
  * siteHeader.ts gives those to the header alone.
  */
-export const HEADER_CSS = `/* Header: the brand, three pages, Log in, Try your invoices; on a phone the brand and a menu that holds the rest. */
+export const HEADER_CSS = `/* Header: the brand, three pages, Log in, Try the demo; on a phone the brand and a menu that holds the rest. */
 /* "Skip to content" (30 Nov audit): the first focusable element, out of sight until the keyboard reaches it. */
 a.skip { position: absolute; left: 12px; top: 14px; z-index: 50; display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 640; font-size: 16px; text-decoration: none; }
 a.skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -241,7 +241,7 @@ export function header(current: PageKey | null, links?: HeaderLinks, /** The pag
   // "Skip to content" (30 Nov audit): first in the header, to the page's <main id="main"> (page() gives the site's pages
   // that id; Purser Cloud's pages carry it themselves). A same-page link, never rewritten by `links`.
   return `<header class="top"><a class="skip" href="#main">${w("Skip to content")}</a><div class="wrap"><a class="brand" href="${to("brand", "home")}" aria-label="Purser, home"><span class="mk">${icon("feather", 20)}</span><span class="nm">Purser</span></a>
-<nav class="tabs" aria-label="${w("Main")}">${tabLinks().map((l) => `<a href="${to(l.key, l.href)}"${l.key === item ? ' class="on" aria-current="page"' : ""}>${w(l.label)}</a>`).join("")}<a class="login" href="${to("login", LOGIN_URL)}">${w(LOGIN_LABEL)}</a></nav><a class="hdr-pilot" href="${to("pilot", PILOT_PATH)}">${w(PILOT_LABEL)}</a>${menuHtml(current, to, lang)}</div></header>`;
+<nav class="tabs" aria-label="${w("Main")}">${tabLinks().map((l) => `<a href="${to(l.key, l.href)}"${l.key === item ? ' class="on" aria-current="page"' : ""}>${w(l.label)}</a>`).join("")}<a class="login" href="${to("login", LOGIN_URL)}">${w(LOGIN_LABEL)}</a></nav><a class="hdr-pilot" href="${to("try", DEMO_PATH)}">${w(DEMO_LABEL)}</a>${menuHtml(current, to, lang)}</div></header>`;
 }
 
 /** What is real in the main run, the run the public pages play: test money, sandbox, what is simulated, the world set-up, the second approver. */
@@ -509,7 +509,7 @@ export function webPageLd(o: { title: string; description: string; url?: string 
   return { "@context": "https://schema.org", "@type": "WebPage", name: pageTitle(o.title), description: o.description, ...(o.url ? { url: o.url } : {}),
     isPartOf: { "@type": "WebSite", name: "Purser", url: SITE_URL },
     about: { "@type": "SoftwareApplication", name: "Purser", applicationCategory: "FinanceApplication", operatingSystem: "Web",
-      description: "Agentic banking for a company's money out: AI agents propose payments within the CFO's limits; above a limit the CFO signs the exact terms with a passkey (Face ID). Agent passports, Know Your Agent and agent-to-agent (A2A) checks. Post-quantum signatures. Test money only.",
+      description: "Agentic banking for a company's money out: AI agents propose payments within the CFO's limits; above a limit the CFO signs the exact terms with a passkey (Face ID). Agent passports, Know Your Agent and agent-to-agent (A2A) checks. Beside the passkey, a second, post-quantum signature where the device can make one. Test money only.",
       url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"], subjectOf: [`${SITE_URL}/llms.txt`, `${SITE_URL}/for-agents`] },
     publisher: { "@type": "Organization", name: "Purser", url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"] } };
 }

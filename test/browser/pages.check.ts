@@ -14,7 +14,7 @@ import { VISA_ICC_LINE } from "../../src/config/brand.js";
 import { VISA_ENTRY_LINE, VISA_H1, VISA_TAP_HEADING, VISA_TITLE } from "../../src/redesign/partners.js";
 import { SEO_PAGES } from "../../src/lib/seo.js";
 import { AWX_PAGE_LABEL } from "../../src/redesign/airwallexProducts.js";
-import { LOGIN_LABEL, MENU_LABEL, moreLinks, PILOT_LABEL, tabLinks } from "../../src/ui/more.js";
+import { LOGIN_LABEL, MENU_LABEL, moreLinks, DEMO_LABEL, tabLinks } from "../../src/ui/more.js";
 import { agentTools } from "../../src/redesign/docs.js";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -77,7 +77,7 @@ const fail = (what: string) => { failures.push(what); console.log(`FAIL  ${what}
 /** The menu on every page, in its order (src/ui/more.ts). */
 // 21 Dec 2026 (the owner's new design): the row is For companies, Security, Docs and Log in, then the one button; the menu
 // beside it is drawn on phones and narrow tablets only and holds every page (src/ui/more.ts menuHtml).
-const MENU = JSON.stringify({ items: [...tabLinks().map((l) => l.label), LOGIN_LABEL], more: ["Home", ...tabLinks().map((l) => l.label), ...moreLinks().map((l) => l.label), LOGIN_LABEL, PILOT_LABEL], pilot: PILOT_LABEL });
+const MENU = JSON.stringify({ items: [...tabLinks().map((l) => l.label), LOGIN_LABEL], more: ["Home", ...tabLinks().map((l) => l.label), ...moreLinks().map((l) => l.label), LOGIN_LABEL, DEMO_LABEL], pilot: DEMO_LABEL });
 // 1.1: the worst case as the README and step 0 say it, read from the policy code (src/policy/exposureSources.ts).
 const { worstCaseWords } = await import("../../src/policy/exposureSources.js");
 const WORST = worstCaseWords();

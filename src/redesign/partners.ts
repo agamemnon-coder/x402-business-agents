@@ -61,7 +61,7 @@ import { T0_CSS, T0_JOURNAL_RECORD, T0_READBACK_RECORD, t0Data, t0SectionHtml } 
 import { RAILS_FILE, railsHtml } from "./booksLedger.js";
 import { OPEN_TARGET_JS, esc, icon, page, pageTitle, setBuiltOn, TRY_URL, withRec } from "./ui.js";
 import { EVIDENCE_WALL_CSS, evidenceLeadHtml, evidenceStripHtml, notLiveLine } from "./evidenceWall.js";
-import { PILOT_PATH } from "../ui/more.js";
+import { DEMO_PATH } from "../ui/more.js";
 
 const CSS = `.pp { padding: 26px 0 24px; }
 .pp .wrap { max-width: 1040px; display: grid; gap: 18px; }
@@ -234,7 +234,7 @@ export function airwallexPage(run: AgentRun = agentRun()): string {
   // light, and the payout path drawn, each step's file linked, before the product cards (./awxKit.ts).
   const onAt = led.indexOf('id="awg-on"'), cut = onAt < 0 ? -1 : led.lastIndexOf("<", onAt);
   const kit = (cut < 0 ? led : `${led.slice(0, cut)}${payoutPathHtml()}\n  ${led.slice(cut)}`).replace(/<main class="pp/, '<main class="sk pp');
-  return page({ title: "Airwallex", description: airwallexDescription(run), tab: "airwallex", css: `${CSS}\n${PRODUCTS_CSS}\n${EVIDENCE_WALL_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${AWX_KIT_CSS}\n${OPENING_CSS}`, body: withOpening("Airwallex", kit), scripts: openingScripts(), invite: PILOT_PATH, source: SOURCE(run), js: OPEN_TARGET_JS + LIVE_CARDS_JS, stage: false, builtOn: builtOnHtml(run) });
+  return page({ title: "Airwallex", description: airwallexDescription(run), tab: "airwallex", css: `${CSS}\n${PRODUCTS_CSS}\n${EVIDENCE_WALL_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${AWX_KIT_CSS}\n${OPENING_CSS}`, body: withOpening("Airwallex", kit), scripts: openingScripts(), invite: DEMO_PATH, source: SOURCE(run), js: OPEN_TARGET_JS + LIVE_CARDS_JS, stage: false, builtOn: builtOnHtml(run) });
 }
 
 /**
@@ -520,7 +520,7 @@ export function claudePage(run: AgentRun = agentRun()): string {
   // 13 Dec 2026 (the owner: the partner pages at the level of the new Home): the site kit's thin type and blues, the silk
   // light, and where Claude works, what it can and cannot do and its guardrails drawn, above the folds (./claudeKit.ts).
   const kit = body.replace('<main class="pp">', '<main class="pp sk">').replace('<div class="folds card">', () => `${claudeKitHtml()}\n<div class="folds card">`);
-  return page({ title: "Claude", description: "How Purser uses Claude: three agents decide the exceptions, each decision a recorded Claude call; routine payments per query are code.", tab: "claude", css: `${CSS}\n${EVIDENCE_CSS}\n${CLAUDE_CSS}\n${HELD_OUT_CSS}\n${IN_PRODUCT_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${CLAUDE_KIT_CSS}`, body: kit, source: SOURCE(run), builtOn: builtOnHtml(run), invite: PILOT_PATH });
+  return page({ title: "Claude", description: "How Purser uses Claude: three agents decide the exceptions, each decision a recorded Claude call; routine payments per query are code.", tab: "claude", css: `${CSS}\n${EVIDENCE_CSS}\n${CLAUDE_CSS}\n${HELD_OUT_CSS}\n${IN_PRODUCT_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${CLAUDE_KIT_CSS}`, body: kit, source: SOURCE(run), builtOn: builtOnHtml(run), invite: DEMO_PATH });
 }
 
 /**
@@ -592,7 +592,7 @@ export function booksPage(run: AgentRun = agentRun()): string {
   const body = booksBody(booksData(), { rails: railsHtml(), t0: t0SectionHtml(t0Data(), { endorse: ENDORSE_NOTE }) });
   return page({ title: "Books", description: "A test company's books, sorted by Claude into a balance sheet and P&L, with the PDF; every payment booked in T:0 at payment time and reconciled against its rail; a demo of one changed cent.", tab: "books", css: `${CSS}\n${BOOKS_CSS}\n${T0_CSS}`, body,
     // The close check's button (src/redesign/t0CloseTile.ts): Purser's books as recorded, and the script that fetches the read-back.
-    data: t0RunData(), js: `${BOOKS_JS}\n${T0_CLOSE_JS}`, stage: false, invite: PILOT_PATH,
+    data: t0RunData(), js: `${BOOKS_JS}\n${T0_CLOSE_JS}`, stage: false, invite: DEMO_PATH,
     source: `Source: ${RUN_FILE} (npm run books:month), ${RAILS_FILE}, ${T0_READBACK_RECORD}, ${T0_JOURNAL_RECORD}, ${PLATFORM_RUN_FILE} and ${MONEYBIRD_RECORD}.`, real: BOOKS_REAL, builtOn: builtOnHtml(run) });
 }
 

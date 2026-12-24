@@ -116,6 +116,7 @@ function sessionBlock(){
   const left=el('span','we'+(ms<5*60000?' soon':''),leftWords(ms));left.setAttribute('role','timer');
   const sub=el('span','ws',[role&&!guest?role+' · ':'',left]);
   w.replaceChildren(el('span','sav',initials(name||'?')),el('span','wtx',[el('b','wn',name||cw('session')),sub]));
+  const ab=$('#acctbtn');if(ab&&name&&ab.textContent!==initials(name))ab.replaceChildren(el('span','sav',initials(name)));
   w.title=[name,ME&&ME.tenant?ME.tenant.name:'',leftWords(ms)].filter(Boolean).join(' · ')}
 // Companies this browser has signed in to (their address and name only: no token, no key), newest first, six at most.
 const CO_SEEN_KEY='purser.cloud.companies';
@@ -205,7 +206,7 @@ async function companyView(){const onPage=running();
   const openList=el('section','card dcard rise co-open',[el('div','dh',[el('h2','',cw('open_h'))]),open.length?el('div','co-rows',open.slice(0,5).map((i)=>row('#/invoices/'+encodeURIComponent(i.id),i.vendor||'',[i.invoice_no||i.id,i.due_date?' · '+sw('due',{day:dday(i.due_date)}):''].join(''),maI(i)))):el('p','sub',cw('open_none'))]);
   cardLink(openList,'#/invoices?f=open',cw('see_all'));
   const txs=(tx&&tx.items)||[];
-  const recent=el('section','card dcard rise co-recent',[el('div','dh',[el('h2','',cw('recent_h'))]),txs.length?el('div','co-rows',txs.slice(0,5).map((r)=>row('#/transactions?from='+String(r.at).slice(0,10)+'&to='+String(r.at).slice(0,10),r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown'),day(r.at)+' · '+tk('rail.'+r.rail,r.rail_label||r.rail),(r.flow==='in'?'+':'−')+ma(r.currency,r.amount),r.flow==='in'?'pos':'',r.counterparty||''))):el('p','sub',cw('recent_none'))]);
+  const recent=el('section','card dcard rise co-recent',[el('div','dh',[el('h2','',cw('recent_h'))]),txs.length?el('div','co-rows',txs.slice(0,5).map((r)=>row('#/transactions?from='+String(r.at).slice(0,10)+'&to='+String(r.at).slice(0,10),r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown'),day(r.at)+' · '+railSaid(r),(r.flow==='in'?'+':'−')+ma(r.currency,r.amount),r.flow==='in'?'pos':'',r.counterparty||''))):el('p','sub',cw('recent_none'))]);
   cardLink(recent,'#/transactions',cw('see_all'));
   // Connected services: what this company has, as the connected tabs and the account know it.
   const svc=[];

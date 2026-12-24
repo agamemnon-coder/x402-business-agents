@@ -172,7 +172,7 @@ export const REGISTRY_CSS = `
   .rg-q { max-width: none; }
   .rg-table thead { display: none; }
   .rg-table, .rg-table tbody, .rg-table tr, .rg-table td { display: block; width: auto; }
-  .rg-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 0; border-top: 1px solid var(--cl-line, var(--border)); align-items: center; }
+  .rg-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 0; border-top: 1px solid var(--cl-line, var(--border)); align-items: center; }
   .rg-table td { border: 0 !important; padding: 0 !important; text-align: left !important; min-width: 0; }
   .rg-table td:nth-child(1) { grid-column: 1 / 3; } .rg-table td:nth-child(7) { grid-column: 3; grid-row: 1; }
   .rg-table td:nth-child(2), .rg-table td:nth-child(5) { grid-column: 1; padding-left: 40px !important; }

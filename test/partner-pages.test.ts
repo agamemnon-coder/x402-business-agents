@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { AGENT_MODELS, airwallexData, claudeData } from "../src/partners/data.js";
 import { AIRWALLEX_PAGE, CLAUDE_PAGE } from "../src/servers/dashboard.js";
 import { navHtml } from "../src/ui/nav.js";
-import { LOGIN_URL, MORE_LINKS, moreLinks, PILOT_PATH, tabLinks } from "../src/ui/more.js";
+import { LOGIN_URL, MORE_LINKS, moreLinks, DEMO_PATH, tabLinks } from "../src/ui/more.js";
 import { loadRecord } from "../src/redesign/run.js";
 import { OPEN_TARGET_JS } from "../src/redesign/ui.js";
 import { AWX_PAGE_LABEL, CONNECTED_KEY, PLATFORM_FACTS_FILE, PLATFORM_FOLD_ID, TWO_LOCKS_KEY, approvalsTile, twoLocksLogs, twoLocksOfRecord, twoLocksState } from "../src/redesign/airwallexProducts.js";
@@ -142,7 +142,7 @@ describe("the partner pages", () => {
     const row = [...full.slice(0, full.indexOf("<details")).matchAll(/<a href="([^"]+)" data-nav="([a-z]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[2], m[3]]);
     expect(row).toEqual([["business", "For companies"], ["security", "Security"], ["docs", "Docs"], ["login", "Log in"]]);
     expect(full).toContain(`href="${LOGIN_URL}"`);
-    expect(full).toContain(`href="${PILOT_PATH}"`);
+    expect(full).toContain(`href="${DEMO_PATH}"`);
     const menu = /<details class="pmore"><summary>Menu<\/summary><div class="pmenu" tabindex="-1">([\s\S]*?)<\/div><\/details>/.exec(full)![1]!;
     for (const l of MORE_LINKS) expect(menu).toContain(`href="${l.href}">${l.label}</a>`);
     const pages = buildPages();

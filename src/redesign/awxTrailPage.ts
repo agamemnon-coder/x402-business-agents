@@ -9,7 +9,7 @@ import { esc, icon, page } from "./ui.js";
 import { AWX_KIT_CSS, trailVisualHtml } from "./awxKit.js";
 import { CALM_CSS } from "./partnerKit.js";
 import { KIT_CSS } from "./siteKit.js";
-import { PILOT_PATH } from "../ui/more.js";
+import { DEMO_PATH } from "../ui/more.js";
 
 export const AWX_CALLS_PATH = "airwallex/calls";
 
@@ -97,7 +97,7 @@ ${t.runs.map((r) => runFold(r, false)).join("\n")}
 export function awxCallsPage(t: Trail = apiTrail()): string {
   // 13 Dec 2026 (the owner: the partner pages at the level of the new Home): the site kit's thin type and blues, the silk
   // light (its one script), the calls by family and the runs over time drawn (./awxKit.ts).
-  const html = page({ title: "Airwallex API calls", description: `Every Airwallex sandbox API call in Purser's recorded runs: ${t.calls} calls, ${transferLine(t)}.`, tab: "airwallex", css: `${AWX_CALLS_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${AWX_KIT_CSS}`, body: awxCallsBody(t), invite: PILOT_PATH,
+  const html = page({ title: "Airwallex API calls", description: `Every Airwallex sandbox API call in Purser's recorded runs: ${t.calls} calls, ${transferLine(t)}.`, tab: "airwallex", css: `${AWX_CALLS_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${AWX_KIT_CSS}`, body: awxCallsBody(t), invite: DEMO_PATH,
     source: `Source: the run records in docs/runs (*airwallex*, airwallex-*.json, 2026-11-07-awx-1/) and docs/demo/airwallex-run.json, read by src/airwallex/apiTrail.ts.` });
   // Served one level down (/airwallex/calls): the page's own relative links and assets made absolute.
   return html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");

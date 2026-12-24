@@ -45,7 +45,7 @@ const CSS = `main { padding: 22px 0 28px; }
 .drop p { margin: 0; }
 .pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .pick input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
-.pick label:focus-within { outline: 2px solid var(--accent); }
+.pick label:focus-within, .pick label:has(+ input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
 textarea { width: 100%; min-height: 96px; box-sizing: border-box; font: 400 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; resize: vertical; }
 .muted { color: var(--muted); } .small { font-size: 16px; }
 .nofile { margin: 0; overflow-wrap: anywhere; } .nofile a { font-weight: 600; }

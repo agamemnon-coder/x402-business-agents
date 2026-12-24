@@ -116,7 +116,7 @@ for(const a of document.querySelectorAll('#tabs a[data-tab]')){a.prepend(ic(TAB_
 for(const g of document.querySelectorAll('#tabs [data-sg]'))g.textContent=sw('g_'+g.dataset.sg);
 for(const a of document.querySelectorAll('#btabs a[data-group]')){const l=a.querySelector('.bl');if(l)l.textContent=sw(a.dataset.group==='more'?'b_more':'g_'+a.dataset.group)}
 {const b=$('#btabs');if(b)b.setAttribute('aria-label',sw('sections'));for(const [id,k] of [['#tabs','pages'],['#crumbs','crumbs']]){const n=$(id);if(n)n.setAttribute('aria-label',sw(k))}const s=$('#demo .dr-short');if(s)s.textContent=sw('demo_short');const o=$('#demo-out .lv');if(o)o.textContent=sw('demo_leave')
-  const r=$('#rqp');if(r)r.replaceChildren(el('b','',sw('rq')),el('span','',sw('rq_sub')));const h=$('#helpbtn');if(h)h.textContent=sw('help');const p=$('#stopbtn');if(p)p.textContent=sw('stop');const c=$('#acctbtn');if(c){c.setAttribute('aria-label',sw('acct'));c.title=sw('acct')}const x=$('#out .ol');if(x)x.textContent=sw('out')}
+  const r=$('#rqp');if(r)r.replaceChildren(el('b','',sw('rq')),el('span','',sw('rq_sub')));const h=$('#helpbtn');if(h){h.setAttribute('aria-label',sw('help'));h.title=sw('help')}const p=$('#stopbtn');if(p)p.querySelector('.tw').textContent=sw('stop');const c=$('#acctbtn');if(c){c.setAttribute('aria-label',sw('acct'));c.title=sw('acct')}const x=$('#out .ol');if(x)x.textContent=sw('out')}
 const groupOf=(tab)=>{const k=NAV_PART_OF[tab]||tab;return NAV_GROUPS.find((g)=>g[1].includes(k))||null};
 const tabAt=(k)=>/^[a-z-]+$/.test(k)?document.querySelector('#tabs a[data-tab='+k+']'):null,tabOn=(k)=>{const a=tabAt(k);return !!a&&!a.hidden};
 // A page's family: the page it is a tab of and the tabs there are, or nothing when it stands alone.
@@ -168,7 +168,7 @@ async function openStop(){const old=$('#estop');if(old&&!old.closest('dialog')){
   document.body.append(d);d.showModal()}
 // Hidden only where there is nothing to stop: signed out, a guest, or an engine that answered without one. An engine that
 // does not answer keeps the button, with the last words known.
-function stopSync(st0){const st=stopKnown(st0),on=!!(CFG.engine&&S&&!S.guest)&&(st?!!st.emergency_stop:ENG.down),stopped=!!(on&&st&&stopOn(st));for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);b.textContent=sw(stopped?'stop_on':'stop')}}
+function stopSync(st0){const st=stopKnown(st0),on=!!(CFG.engine&&S&&!S.guest)&&(st?!!st.emergency_stop:ENG.down),stopped=!!(on&&st&&stopOn(st));for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);(b.querySelector&&b.querySelector('.tw')||b).textContent=sw(stopped?'stop_on':'stop')}}
 {const b=$('#stopbtn');if(b)b.onclick=openStop}
 // More (#/more): what a phone's bottom bar has no room for, and every other page once more, a tap away.
 async function moreView(){const onPage=running();title(sw('more_h'));const m=await me();shell();

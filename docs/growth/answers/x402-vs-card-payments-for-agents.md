@@ -13,7 +13,7 @@ money only.
 
 ## What each one is
 
-| | x402 | Company card |
+| What differs | x402 | Company card |
 |---|---|---|
 | How it is paid | The server answers HTTP 402 with payment requirements; the agent pays and retries with the payment in a header | The agent uses a virtual card issued to it, at a merchant that takes cards |
 | Good for | Per-call API payments, machine to machine | Merchants that take cards, subscriptions, tools |

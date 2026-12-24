@@ -363,7 +363,7 @@ describe("the console's delegation chains (cloud/src/consoleDelegations.ts)", ()
     return { box, calls };
   }
   const root = "a".repeat(64), s1 = "b".repeat(64), s2 = "c".repeat(64);
-  const mandate = (p: number) => ({ currency: "EUR", per_payment_cents: p, per_day_cents: p * 2, per_month_cents: p * 5, valid_from: "2026-12-01T00:00:00.000Z", valid_until: "2027-01-01T00:00:00.000Z" });
+  const mandate = (p: number) => ({ currency: "EUR", per_payment_cents: p, per_day_cents: p * 2, per_month_cents: p * 5, valid_from: "2026-12-01T00:00:00.000Z", valid_until: "2099-01-01T00:00:00.000Z" }); // the page compares it with the reader's clock
   const ds = [
     { sha256: s2, root_sha256: root, parent_sha256: s1, depth: 2, agent_id: "clerk", agent_name: "<img src=x onerror=alert(1)>", mandate: mandate(5_000), scopes: ["read:invoices"], registered_at: "2026-12-20T10:00:00.000Z", revoked_at: null, status: "live" },
     { sha256: s1, root_sha256: root, parent_sha256: root, depth: 1, agent_id: "buyer", agent_name: "Buyer sub-agent", mandate: mandate(20_000), scopes: [], registered_at: "2026-12-20T09:00:00.000Z", revoked_at: null, status: "live" },

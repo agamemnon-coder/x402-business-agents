@@ -21,7 +21,7 @@ ${PAGES} .sk-card { padding: 18px 0 14px; } ${PAGES} .sk-card h3 { font-size: 19
 ${PAGES} :is(.sk-ic, .tr-qs h3 .i) { display: none; }
 ${PAGES} .sk-dg { padding: 26px 0; } ${PAGES} .sk-d .nb { fill: none; } ${PAGES} .sk-d .t-key .nb { fill: var(--raise); }
 ${PAGES} a.sk-card:hover :is(h3, b) { text-decoration: underline; text-underline-offset: 3px; }
-${PAGES} .pp-list { gap: 0; } ${PAGES} .pp-list li { padding: 14px 0; } ${PAGES} .tr-open { padding: 18px 0 18px 20px; font-size: 17px; }
+${PAGES} .pp-list { gap: 0; } ${PAGES} .pp-list li { padding: 14px 0; } ${PAGES} :is(.tr-open, .lg-open), ${PAGES} :is(.tr-open, .lg-open).sk-card { padding: 18px 0 18px 20px; } ${PAGES} .tr-open { font-size: 17px; }
 ${PAGES} .pp-quote + .pp-quote { margin-top: 10px; } ${PAGES} .pp-quote p { font-size: 21px; line-height: 1.4; }
 /* Figures: a number, its words and where it came from, under a rule; nothing to frame. */
 ${PAGES} :is(.ew-t > a, .pstats a, .ptiles a, .scale a, .bk-kpi a, .gtee li, .runs a, .sumc a) { border: 0 !important; border-top: 1px solid var(--line) !important; border-radius: 0 !important; background: none !important; padding-left: 0 !important; padding-right: 0 !important; }

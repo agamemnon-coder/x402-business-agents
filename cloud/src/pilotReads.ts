@@ -170,10 +170,10 @@ export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: str
       };
       if (await companyClaudeOff(sql, tenantId)) return companyOff();
       // 22 Dec 2026 (money-path review): the choice can be made while the action waits for its turn, so it is asked again
-      // before every try (`stop`) and once more when the turn is granted: the turn is then given back unused, and nothing
+      // before every try (`stop`, beside the caller's own reason to stop waiting: the CFO's emergency stop) and once more when the turn is granted: the turn is then given back unused, and nothing
       // is sent. A turn that cannot be given back is closed by the spend's own expiry; it is never used.
       const ask = async (): ReturnType<ClaudeAccess["reserve"]> => {
-        const got = await access.reserve({ ...opts, stop: async () => ((await companyClaudeOff(sql, tenantId)) ? "company_off" : null) });
+        const got = await access.reserve({ ...opts, stop: async () => ((await companyClaudeOff(sql, tenantId)) ? "company_off" : (await opts?.stop?.()) ?? null) });
         if (!got.ok || !(await companyClaudeOff(sql, tenantId))) return got;
         try { await got.reservation.settle(0); } catch { /* expired by spend.ts expireStale */ }
         return { ok: false, reason: "company_off" };

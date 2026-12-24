@@ -19,7 +19,7 @@ import { agentId } from "../src/platform/externalAgents.js";
 import { agentApiServer } from "../src/platform/mcpServer.js";
 import { CLOUD_DEMO_URL, CLOUD_PREVIEW_LINE, CLOUD_OPENAPI_PATH, MCP_COMMAND, MCP_ENV, TOOL_PURPOSE, WORKS_WITH, agentTools, docsPage, readToolCount } from "../src/redesign/docs.js";
 import { COPY_JS } from "../src/redesign/runs.js";
-import { DEMO_CONNECTOR_TOKEN, PILOT_LABEL, PILOT_PATH, PURSER_CLOUD_MCP } from "../src/ui/more.js";
+import { DEMO_CONNECTOR_TOKEN, DEMO_LABEL, DEMO_PATH, PURSER_CLOUD_MCP } from "../src/ui/more.js";
 import { LIVE_RUN_EXPECTED_MS, RUNNER_DOWN_AFTER_MS } from "../src/ops/publicHealth.js";
 import { RUNS_TITLE, liveRuns } from "../src/redesign/runs.js";
 import { STATUS_RUNS, latestRuns, runLabels, statusPage } from "../src/redesign/status.js";
@@ -690,8 +690,8 @@ describe("/status on the site", () => {
     expect(on.csp.docs).toContain(`style-src ${hash(on.docs!, "style")};`);
     for (const [html, built] of [[on.status!, STATUS_PAGE], [on.docs!, DOCS_PAGE]] as const) {
       // 2 Dec (site audit): the header's button stands after the menu, the same whatever the bundle carries.
-      // 21 Dec 2026: the button is the pilot's, "Try your invoices", the same either way; the demo is on Home.
-      expect(html).toContain(`href="${PILOT_PATH}">${PILOT_LABEL}</a>`);
+      // 21 Dec 2026: one button, the same either way; since 24 Dec it is the demo's.
+      expect(html).toContain(`href="${DEMO_PATH}">${DEMO_LABEL}</a>`);
       expect(html).toBe(built);
     }
   });

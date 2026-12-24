@@ -72,9 +72,14 @@ export function apInvoices(db: DB, filter: { status?: ApStatus } = {}): ApInvoic
   return (rows as Row[]).map((r) => shape(r, codings.get(r.id)));
 }
 
-export function nextApId(db: DB): string {
-  const n = (db.prepare("SELECT COUNT(*) AS n FROM ap_invoices").get() as { n: number }).n;
-  return `AP-${String(n + 1).padStart(4, "0")}`;
+/** The next free number. `held`: numbers given to documents still being read (src/engine/host.ts), which nobody else takes. */
+export function nextApId(db: DB, held?: ReadonlySet<string>): string {
+  let n = (db.prepare("SELECT COUNT(*) AS n FROM ap_invoices").get() as { n: number }).n;
+  const taken = db.prepare("SELECT 1 FROM ap_invoices WHERE id = ?");
+  for (;;) {
+    const id = `AP-${String(++n).padStart(4, "0")}`;
+    if (!held?.has(id) && !taken.get(id)) return id;
+  }
 }
 
 /** Moves an invoice to a new status (with its findings, if they changed), and says so in the audit log. */

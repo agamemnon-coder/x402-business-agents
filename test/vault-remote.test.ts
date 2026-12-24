@@ -45,7 +45,8 @@ describe("Google Drive", () => {
     await syncVault(w.db, sink, opts());
     expect(drive.calls.filter((c) => c.startsWith("PATCH")).every((c) => c.endsWith("?uploadType=media"))).toBe(true);
     expect(drive.calls.some((c) => c.startsWith("PATCH"))).toBe(true);
-    const index = JSON.parse(drive.byPath(`${C}/2026/index.json`)!.content.toString()) as { files: { path: string }[] };
+    const year = w.month.slice(0, 4); // the payment's papers are filed under the year they were made in
+    const index = JSON.parse(drive.byPath(`${C}/${year}/index.json`)!.content.toString()) as { files: { path: string }[] };
     expect(index.files.some((f) => f.path.endsWith("(correctie).pdf"))).toBe(true);
   });
 

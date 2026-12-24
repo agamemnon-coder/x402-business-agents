@@ -150,7 +150,7 @@ async function overviewNext(){
   // its globe, goes below the invoices to act on and the figures; wider, it stays beside the header.
   const phone=matchMedia('(max-width: 640px)').matches,net=m.demo?ovNet():null;
   // What needs this person now, first (cloud/src/consoleToday.ts); the figures and charts follow under their own line.
-  const today1=todayTop(m,items,H,{now,pilot,stopped:stopOn(eng),first:eng&&eng.practice_first,box:inSandbox(m)?{time,claude}:null});
+  const {now:today1,later,end}=todayTop(m,items,H,{now,pilot,stopped:stopOn(eng),first:eng&&eng.practice_first,box:inSandbox(m)?{time,claude}:null});
   // Four figures, each from the records; a change or a meter only where the records hold what it compares with.
   // The cash position: the books' opening balance plus what moved since (GET /v1/dashboard money.cash, each day's balance),
   // the ledger's bank when every movement is booked, as Books and Cash & FX show it.
@@ -213,9 +213,9 @@ async function overviewNext(){
   if(phone){const off=wgState(m).hidden;dash.append(...W.filter((w)=>!off.includes(w[0])).map((w)=>w[1]),...(net?[net]:[]))}
   else{wgMount(dash,m,W);if(net)dash.append(net)}
   // What was on this page before stays, folded under its own line: open or closed as this person left it.
-  const rest=items.length||m.demo?el('details','td-rest',[el('summary','',td('rest')),dash,/* A sandbox company never reads Airwallex's account (it would be refused): no card for it. */m.sandbox&&m.sandbox.on?null:awlOverview()]):dash;
+  const rest=items.length||m.demo?el('details','td-rest',[el('summary','',td('rest')),...later,dash,/* A sandbox company never reads Airwallex's account (it would be refused): no card for it. */m.sandbox&&m.sandbox.on?null:awlOverview()]):dash;
   if(rest!==dash){const k='purser.cloud.rest';try{rest.open=localStorage.getItem(k)==='1'}catch(e){}rest.addEventListener('toggle',()=>{try{localStorage.setItem(k,rest.open?'1':'')}catch(e){}})}
-  view().replaceChildren(...today1,rest);PurserSeal.slots(view());
+  view().replaceChildren(el('div','td-page',[...today1,...(rest===dash?later:[]),rest,...end]));PurserSeal.slots(view());
   // The small Earth measures its card, so it is drawn once the card shows.
   if(m.demo){if(rest!==dash&&!rest.open)rest.addEventListener('toggle',()=>ovGlobe(),{once:true});else ovGlobe()}
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});

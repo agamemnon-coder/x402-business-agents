@@ -51,10 +51,11 @@ export const smokePool = async (): Promise<{ pool: string; address: string | nul
  * 22 Dec 2026 (AI first): how long an action a person waits on waits for its turn when the most actions allowed at once
  * (max_inflight, across every company) are already asking Claude. Before, one such moment sent the invoice to Purser's
  * code. No cap is raised: the same reservation is tried again, and after the last try code reads, labelled "busy".
+ * 24 Dec 2026: 25 tries, about 20 seconds (it was 5): practice invoices are read several beside each other, and a company's
+ * own invoice never waits shorter for its turn than those do.
  * Each try asks the platform's switches and the caller's `stop` (the company's own choice) again.
  */
-export const BUSY_WAIT = { tries: 5, ms: 800 } as const;
-
+export const BUSY_WAIT = { tries: 25, ms: 800 } as const;
 export function claudeAccess(o: {
   engineClaude: string | undefined;
   key: string | undefined;
