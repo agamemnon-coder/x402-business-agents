@@ -20,6 +20,9 @@ import { negotiateClaudeOf } from "../cloud/src/try/negotiateRoutes.js";
 import type { Sql } from "../cloud/src/store.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { TEST_CLOUD_DEFAULTS } from "./support/cloud.js";
+import { onSampleDay } from "./support/sampleDay.js";
+
+onSampleDay(new Date("2026-12-21T10:00:00Z")); // NOW below: the trials end on 28 December, and the engine reads the machine's clock
 
 const RP = "cloud.test", ORIGIN = "https://cloud.test";
 const dirs: string[] = [];

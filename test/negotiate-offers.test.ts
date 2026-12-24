@@ -14,6 +14,9 @@ import { CHANGED_IBAN, negotiate, recordedNegotiation, sceneOf, type AgentAnswer
 import { agreedInvoiceNo, agreementOf, agreementSha256, canonicalAgreement, checkPolicy, CFO_POLICY, policyOf, savingOf } from "../src/negotiate/rails.js";
 import { negotiateClaudeOf } from "../cloud/src/try/negotiateRoutes.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud } from "./support/cloud.js";
+import { onSampleDay } from "./support/sampleDay.js";
+
+onSampleDay(new Date("2026-11-08T12:00:00Z")); // the test cloud's own day: the agreement is dated by the cloud and checked by the engine
 
 const TODAY = "2026-11-15";
 const scene = sceneOf(TODAY);

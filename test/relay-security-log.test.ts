@@ -35,7 +35,7 @@ function state(pk: SoftPasskey, health?: unknown): RelayState {
   if (health !== undefined) (s.snapshot as unknown as Record<string, unknown>).health = health;
   return s;
 }
-function relay(o: { securityAlarms?: string; webhookSecret?: string } = {}) {
+function relay(o: { securityAlarms?: string; webhookSecret?: string; now?: () => Date } = {}) {
   const db = new Database(":memory:");
   const r = new Relay(sqlOver(db), { relayToken: TOKEN, now: () => t0, mfa: true, ...o });
   const rows = (kind?: string) => db.prepare(`SELECT * FROM sec_log${kind ? " WHERE kind = ?" : ""} ORDER BY seq`).all(...(kind ? [kind] : [])) as Row[];
@@ -96,7 +96,7 @@ describe("the relay's security event log", () => {
   });
 
   it("is append-only: no update, no deletion of a row younger than 90 days", async () => {
-    const { r, db, rows } = relay();
+    const { r, db, rows } = relay({ now: () => new Date() }); // the trigger reads the database's own clock
     await r.fetch(req("/api/snapshot", { view: "x" }));
     const [row] = rows();
     expect(() => db.prepare("UPDATE sec_log SET kind = 'x' WHERE seq = ?").run(row!.seq)).toThrow(/append-only/);
