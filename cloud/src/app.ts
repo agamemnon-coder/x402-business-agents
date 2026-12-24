@@ -1942,7 +1942,7 @@ export const ROUTES: Route[] = [
     securityOwner(c);
     return json(200, await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c)));
   } },
-  { method: "GET", path: "/v1/changes", summary: "Changes an API key proposed (a key, a person, a passkey enrolment, an erasure): each waits for a signed-in owner's fresh passkey assertion, a day at most. { items: [{ id, route, params, body, proposed_by, proposed_at, expires_at, status, decided_by, decided_at, result_status }] }, newest first.", need: "admin", run: async (c) =>
+  { method: "GET", path: "/v1/changes", summary: "Changes an API key proposed (a key, a person, a passkey enrolment, an erasure): each waits for a signed-in owner's fresh passkey assertion, a day at most. { items: [{ id, route, params, body, proposed_by, proposed_at, expires_at, status, decided_by, decided_at, result_status }] }, newest first. body is null once the change is confirmed, refused or expired and forgotten: what was asked names people.", need: "admin", run: async (c) =>
     json(200, { items: await listChanges(c.env.sql, c.caller!.tenantId, c.now) }) },
   { method: "POST", path: "/v1/changes/{id}/challenge", summary: "The passkey challenge that confirms this change and no other (a signed-in owner; never a key): derived from the change's id and its MAC, one use, five minutes. Answers { challenge_id, challenge, expires_at }; the passkey signs it as a sign-in challenge.", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner confirms a change a key proposed, with their passkey");

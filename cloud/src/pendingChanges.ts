@@ -17,6 +17,9 @@
 //     by someone without that key is refused (change_tampered) before it runs;
 //   - a key's proposal for a key keeps the key's own bounds: no more scope, no later expiry, and the proposing key is its
 //     parent (revoked with it), as a key a key made always was (./auth.ts newApiKey onBehalfOf);
+//   - forgotten: what was asked names people, so the body goes in the same write that decides the change (24 Dec 2026),
+//     the daily job empties one that expired, and erasing a person voids what still waits about them (./privacy.ts
+//     eraseUser). The route, who, when and body_mac stay. Under a legal hold nothing is emptied until it is released;
 //   - every proposal, confirmation and refusal is a security event every owner reads, and goes to the alert webhook.
 // Every query carries the tenant id (./tenant.ts TenantDb): a company sees and confirms its own changes only.
 
@@ -47,6 +50,41 @@ export interface ChangeView {
 
 export class ChangeRefused extends Error {
   constructor(readonly status: 404 | 409 | 413 | 429, readonly code: string, message: string) { super(message); this.name = "ChangeRefused"; }
+}
+
+/**
+ * The body as it stays once a change is decided: empty, or as it was while the company is under a legal hold. In the
+ * deciding UPDATE itself, so no moment exists in which a decided change still names someone.
+ */
+const FORGET = "CASE WHEN EXISTS (SELECT 1 FROM legal_holds h WHERE h.tenant_id = pending_changes.tenant_id) THEN body ELSE '' END";
+/** `set`, and the body forgotten with it. */
+function decided(db: TenantDb, where: Parameters<TenantDb["update"]>[1], set: { status: "confirmed" | "rejected"; decided_by: string; decided_at: string }): ReturnType<TenantDb["update"]> {
+  const u = db.update("pending_changes", where, set);
+  return { ...u, sql: u.sql.replace(" WHERE ", `, body = ${FORGET} WHERE `) };
+}
+
+/** The daily job: every body of a change no one can confirm any more, in every company without a legal hold. */
+export async function forgetChanges(sql: Sql, now: Date): Promise<number> {
+  return (await sql.run("UPDATE pending_changes SET body = '' WHERE body <> '' AND (status <> 'pending' OR expires_at <= ?) AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds)", [now.toISOString()])).changes;
+}
+
+/**
+ * The writes that make an erasure cover the changes too: a change about this person (their id, e-mail address or name
+ * is a value of what was asked) that still waits is void, and its body goes either way. Refused under a legal hold by
+ * the caller, as every erasure is.
+ */
+export async function forgetPersonInChanges(db: TenantDb, p: { id: string; email: string | null; name: string }, now: Date): Promise<ReturnType<TenantDb["update"]>[]> {
+  const same = (v: string) => v.trim().toLowerCase();
+  const theirs = new Set([p.id, p.email ?? "", p.name].map(same).filter(Boolean));
+  const names = (v: unknown): boolean => typeof v === "string" ? theirs.has(same(v)) : v !== null && typeof v === "object" ? Object.values(v).some(names) : false;
+  const read = (s: string): unknown => { try { return JSON.parse(s) as unknown; } catch { return null; } };
+  const out: ReturnType<TenantDb["update"]>[] = [];
+  // A change with no body of its own (an erasure, an invite) names the person in its path.
+  for (const r of await db.select<ChangeRow>("pending_changes")) {
+    if ((r.status !== "pending" && !r.body) || (!names(read(r.body)) && !names(read(r.params_json)))) continue;
+    out.push(db.update("pending_changes", { id: r.id, status: "pending" }, { status: "rejected", decided_by: "purser:person_erased", decided_at: now.toISOString() }), db.update("pending_changes", { id: r.id }, { body: "" }));
+  }
+  return out;
 }
 
 const newId = () => `pc_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
@@ -123,10 +161,10 @@ export async function takeChange(sql: Sql, tenantId: string, id: string, by: str
   // key never confirms its proposals by mistake afterwards).
   const k = await db.one<{ revoked_at: string | null; expires_at: string | null }>("api_keys", { id: r.proposed_by });
   if (!k || k.revoked_at || !k.expires_at || k.expires_at <= iso) {
-    await db.change(db.update("pending_changes", { id, status: "pending" }, { status: "rejected", decided_by: "purser:proposer_key_gone", decided_at: iso }));
+    await db.change(decided(db, { id, status: "pending" }, { status: "rejected", decided_by: "purser:proposer_key_gone", decided_at: iso }));
     throw new ChangeRefused(409, "proposer_key_revoked", "the key that proposed this change was revoked or expired: the change is void");
   }
-  const n = await db.change(db.update("pending_changes", { id, status: "pending", confirm_challenge: o.challengeId, expires_at: { op: ">", v: iso } }, { status: "confirmed", decided_by: by, decided_at: iso }));
+  const n = await db.change(decided(db, { id, status: "pending", confirm_challenge: o.challengeId, expires_at: { op: ">", v: iso } }, { status: "confirmed", decided_by: by, decided_at: iso }));
   if (n !== 1) throw new ChangeRefused(409, "change_not_pending", "this change was confirmed, refused or expired meanwhile");
   return { ...r, status: "confirmed", decided_by: by, decided_at: iso };
 }
@@ -143,7 +181,7 @@ export async function rejectChange(sql: Sql, tenantId: string, id: string, by: s
   const r = await db.one<ChangeRow>("pending_changes", { id });
   if (!r) throw new ChangeRefused(404, "not_found", "no such change");
   const iso = now.toISOString();
-  const n = r.status === "pending" ? await db.change(db.update("pending_changes", { id, status: "pending" }, { status: "rejected", decided_by: by, decided_at: iso })) : 0;
+  const n = r.status === "pending" ? await db.change(decided(db, { id, status: "pending" }, { status: "rejected", decided_by: by, decided_at: iso })) : 0;
   if (n !== 1) throw new ChangeRefused(409, "change_not_pending", `this change is ${viewOf(r, now).status}: it can no longer be refused`);
-  return viewOf({ ...r, status: "rejected", decided_by: by, decided_at: iso }, now);
+  return viewOf((await db.one<ChangeRow>("pending_changes", { id })) ?? r, now);
 }

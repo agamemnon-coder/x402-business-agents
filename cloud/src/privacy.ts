@@ -17,6 +17,7 @@ import { ensureSessionsTable } from "./sessions.js";
 import { FILE_KEY_TABLES, shredFileKeys } from "./sealedFiles.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
 import { unsignAsks } from "./people.js";
+import { forgetPersonInChanges } from "./pendingChanges.js";
 import { TENANT_TABLES, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
 /**
@@ -93,7 +94,7 @@ async function ownAlertTargets(db: TenantDb, tenantId: string, email: string | n
 
 export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number }> {
   const db = new TenantDb(sql, tenantId);
-  const user = await db.one<{ role: string; erased_at: string | null; email: string | null }>("users", { id: userId });
+  const user = await db.one<{ role: string; erased_at: string | null; email: string | null; display_name: string }>("users", { id: userId });
   if (!user) throw new PrivacyRefused(`no person ${userId}`);
   // A legal hold keeps every record as it is, a person's data included, until it is released.
   if (await legalHold(sql, tenantId)) throw new PrivacyRefused("the company's records are under a legal hold: no one's data is erased until the platform releases it");
@@ -115,6 +116,7 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
   const devices = await db.count("headless_push_subs", { user_id: userId });
   const detail = [`name and e-mail erased; ${creds} passkey(s) removed; ${keys} key(s) revoked; ${sessions} session(s) deleted; ${targets.ids.length} e-mail alert target(s) deleted; ${devices} push device(s) deleted`,
     ...(targets.unchecked ? [`${targets.unchecked} e-mail alert target(s) could not be opened to compare and were kept`] : []), "the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive"].join("; ");
+  const aboutThem = await forgetPersonInChanges(db, { id: userId, email: user.email, name: user.display_name }, now);
   // The erasures row goes first and is the guard: written only if, at commit time, the person is not erased yet and is
   // not the last owner. Two owners erasing each other at once: the second to commit fails as a whole.
   try {
@@ -136,6 +138,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
       db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
       unsignAsks(db, userId),
+      // What a key proposed about them names them too: void, and forgotten (24 Dec 2026).
+      ...aboutThem,
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still
       // being built is never kept (its parts leave the store right after, purgeEndedExportParts).
       db.update("exports", { status: "ready" }, { status: "expired", expires_at: iso }),

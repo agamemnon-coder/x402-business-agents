@@ -254,7 +254,7 @@ they would be in R2. Both go through the same wrapper (`cloud/src/sealedFiles.ts
 | The audit chain's rows | Durable Object `audit_log`, D1 `audit_rows.payload_json` | **No** | Hash-chained; free text is sealed beside the chain (above) |
 | The simulated bank and the engine's marks | Durable Object `do_state` | **No** | Test money |
 | File names, object keys (an archive key spells the supplier's name), sizes | D1 `documents.filename`, `cloud_blobs.key`, `sealed_files.blob_key`; `ap_documents` | **No** | |
-| Answers kept for a repeated request (24 hours), changes waiting for an owner, a trial's report | D1 `idempotency_keys.body`, `pending_changes.body`, `pilot_five_reports.body_json` | **No** | |
+| Answers kept for a repeated request (24 hours), changes waiting for an owner (emptied once decided, expired or the person erased; kept under a legal hold), a trial's report | D1 `idempotency_keys.body`, `pending_changes.body`, `pilot_five_reports.body_json` | **No** | |
 | What was sent to the model | Not kept, beyond the prompts beside the audit chain above | | |
 
 This is encryption at rest, not end-to-end encryption: the Worker opens the files to read, check and archive them, and
