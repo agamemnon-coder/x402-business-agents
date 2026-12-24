@@ -711,8 +711,9 @@ makes Purser Cloud verify a certificate chain.
   the console says so; an accountant or viewer reads. No API key holds `approve`. The matrix of roles, scopes and
   actions is [security/roles.md](security/roles.md), held to the code by `test/cloud-roles.test.ts`.
 - **The approval key's life in Purser Cloud** (20 November, review finding 2): a key added while one is active needs
-  an active approval key's signature over its id and public-key hash, or a second owner's passkey co-signature, or a
-  recovery by two platform admins; it then approves nothing for a cooling-off of 72 hours (configurable, never under 24
+  an active approval key's signature over its id and public-key hash, or a second owner's passkey co-signature (not
+  every owner's: [security/roles.md](security/roles.md), "Who confirms a new approval key"), or a recovery by two
+  platform admins; it then approves nothing for a cooling-off of 72 hours (configurable, never under 24
   in the deployed Worker; 0 on /try's test companies, labelled). Refusals are in the security log and the engine's
   audit log; every owner is told through the security events and the alert webhook. Owner recovery takes two named
   admin keys, one to ask and a different one to approve (`test/cloud-key-life.test.ts`,

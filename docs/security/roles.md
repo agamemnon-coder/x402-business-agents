@@ -175,7 +175,11 @@ approval key, then approvals. Now (src/engine/host.ts `passkeyFinish`, cloud/src
   1. While a CFO, not deactivated, holds an approval key past its cooling-off, only a CFO's own approval key confirms a
      new one. No owner does: not with a co-signature, not with an approval key from before the company had a CFO, not
      through a second owner they invited. This also covers a new key on that CFO's own account, when they are the only
-     CFO: an owner can put a sign-in passkey of their own on it, but gets no approval key there.
+     CFO: an owner can put a sign-in passkey of their own on it, but gets no approval key there. The rule goes on while
+     a CFO's new key waits its 72 hours, if a CFO's own key confirmed it. So when the only CFO changes phones, no owner
+     can put another key in the waiting one's place, or confirm one for a person of their own. Nobody confirms a key in
+     those 72 hours; after them the CFO's new key does. It is still best to add a second key, a security key in the
+     company safe, before changing phones: then the CFO also approves payments in those 72 hours.
   2. Otherwise an owner may, for example for a company's first CFO. But not the owner who added the person or whose
      invite they last accepted, while another active owner could. And never that owner while the person holds an
      approval key past its cooling-off (this matters in a company without a CFO, where the owners approve).
@@ -194,14 +198,19 @@ approval key, then approvals. Now (src/engine/host.ts `passkeyFinish`, cloud/src
     e-mail address on record. **A CFO without an address on record gets no e-mail**, and neither does anyone while the
     company's Purser Cloud has no e-mail provider; then only the owners and the company's log have it. When an owner
     changes the address first, the old address is told of that.
-  - While no CFO's key is past its cooling-off yet, so also in the first 72 hours of a first CFO's key, an only owner can
-    still confirm a key on the CFO's account, or one for a person of their own. A second owner whom the first one made up
-    can confirm too. Every owner and everyone who holds an approval key is told, and the 72 hours run.
+  - While no CFO holds a key that is past its cooling-off, or one that a CFO's own key confirmed, an only owner can still
+    confirm a key on the CFO's account, or one for a person of their own. That is so in the first 72 hours of a first
+    CFO's key, and again each time every key of the CFO was stopped: after a deactivation, or when an owner stops the
+    CFO's new key while it waits. Without `{ add: true }` such a key takes the place of the CFO's waiting key, and the
+    CFO cannot stop it themselves while they hold no key past its cooling-off: only an owner can, who may be the one who
+    confirmed it. A second owner whom the first one made up can confirm too. Every owner, and the CFO and everyone who
+    holds an approval key (at the address on record), is told, and the 72 hours run.
   - The company's very first approval key asks for nobody, as before.
 - **A CFO signs for an agent** (an agent's passport, or a spend over it) only with an approval key past its cooling-off
   on record, and with a sign-in passkey that is older than that key or than the cooling-off itself (403
-  `no_approval_key`, `cooling_off`). So a CFO account an owner has just made, or a passkey put on the CFO's own account,
-  signs nothing for an agent.
+  `no_approval_key`, `cooling_off`). So a CFO account an owner has just made signs nothing for an agent. A new passkey on
+  the CFO's own account signs nothing for an agent for 72 hours. The CFO is told by e-mail when it is added, if an
+  address is on record, and an owner can remove it. If nobody removes it, it signs after that.
 - **Cooling-off**: such a key approves nothing for 72 hours (`APPROVAL_KEY_COOLING_HOURS`, never below 24 in the
   deployed Worker). An approval it signs in that time is refused (403 `cooling_off`, with the time it ends); nothing is
   paid. A test company of /try waits 0, and the answer says so.
