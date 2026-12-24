@@ -424,7 +424,7 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     // The keys to the companies' files copied before, put back after (22 Dec).
     expect(log.map((a) => a.slice(0, 3).join(" "))).toEqual(["d1 execute purser-try", "d1 time-travel info", "d1 execute purser-try", "d1 export purser-try", "d1 export purser-try", "d1 export purser-try", "d1 time-travel restore", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try"]);
     expect(log.at(-2)).toContain("--file");
-    expect(r.after.join(" ")).toMatch(/request id[\s\S]*revocation[\s\S]*nonces/);
+    expect(r.after.join(" ")).toMatch(/platform freeze[\s\S]*Deploy the Worker again[\s\S]*request id[\s\S]*revocation[\s\S]*nonces/);
     expect(log[6]).toEqual(["d1", "time-travel", "restore", "purser-try", "--timestamp", "2026-12-05T08:30:00.000Z", "--json", "-c", "cloud/wrangler.try.jsonc"]);
     const w = wranglerOn(new Database(":memory:"));
     const d = await drill(w.exec, "purser-drill", () => NOW);

@@ -233,6 +233,7 @@ export async function forcePayoutsOff(exec: Exec, db: string, now: Date): Promis
 
 /** What the owner does after a restore: what the restored database has forgotten is put back, nothing re-sent. */
 export const AFTER_RESTORE = [
+  "The platform freeze: switch it on again now (the restore brought back the one of the restore point). What a company wrote while this command ran, between the copy and the restore (a bank file, a stop, a revoked key), is in neither. Deploy the Worker again, so every engine opens anew and writes its files, stops and revocations back, and only then lift the freeze.",
   "Payouts: awx_act and awx_act_try were written off right after the restore and read back off (the restore had brought back the switches of the restore point); leave them off. Each company's runner syncs again (its ledger is ahead); reconcile with Airwallex (npm run reconcile, on each runner) so every payout made after the restore point is adopted by its request id (src/payouts/requestId.ts), never sent again.",
   "Revocations: re-apply every revocation made after the restore point (API keys, sessions, passkeys, lost devices): the security log at the sink (LOG_SINK_URL) lists them (key.revoked, passkey.removed, access.change); revoke each again.",
   "Closings, purges and erasures: repeat every closing, purge and personal erasure made after the restore point (company.offboarded and the erasures in the security log at the sink, and the requests themselves): the restore brought those people and companies back.",
