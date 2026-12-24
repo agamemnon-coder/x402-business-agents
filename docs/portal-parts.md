@@ -23,7 +23,8 @@ only when its SHA-384 is the one in the page, and Trusted Types allow only the a
 1. Write `async function paymentsPlanView(){…}` in a script string of its own module and put that string in the console's
    script, as the other views are. A screen is a function whose name ends in `View`.
 2. Name it in `route()`. Nothing else: the Worker sees that only the route calls it, and gives it a file of its own with
-   every function, word and css rule that nobody else uses. What two or three screens share travels in a file of their own.
+   every function, word and css rule that nobody else uses. What a few screens share goes into
+   a file of theirs, or into the first script, whichever costs less; no screen loads more than four files.
 3. Give it an entry in `PORTAL_BUDGET.screens` only if it needs more than 12,000 bytes.
 4. `npx vitest run test/portal-parts.test.ts test/portal-budget.test.ts`, and
    `npx tsx test/browser/portal-parts.check.ts` with the screen in its list.
@@ -57,5 +58,7 @@ It names the part and the bytes it is over. For the shell: look at what the new 
 pulls a whole screen into it. For a screen: a picture as text, or a list of words nobody shows, is the usual cause. Raise
 the number in [budget.ts](../cloud/src/parts/budget.ts) only with the reason in the same commit.
 
-Rules of css nobody uses any more are named in [unusedCss.ts](../cloud/src/parts/unusedCss.ts). The walk fails if a screen
-shows one, and a class the script names again is served again without touching that list.
+Rules of css and words nobody uses any more are named in [unusedCss.ts](../cloud/src/parts/unusedCss.ts) and
+[unusedWords.ts](../cloud/src/parts/unusedWords.ts). The walk fails if a screen shows one, and a class or word the script
+names again is served again without touching those lists. A table `const X={en:{…},nl:{…}}` with the same keys in both
+languages travels in one language, as long as it is asked as `X[NL?'nl':'en']`.

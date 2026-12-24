@@ -51,12 +51,13 @@ describe("one language a file", () => {
   it("every table of words answers in each file as the whole one does in that language", () => {
     const src = blocksOf(one.script), run = (text: string, name: string) => { try { return JSON.stringify(new Script(`${text}\n;${name}`).runInContext(createContext({}))); } catch { return null; } };
     let cut = 0;
+    const alone: string[] = [];
     for (const lang of LANGS) {
       const served = new Map([p.shell, ...p.late.values()].flatMap((f) => blocksOf(text(f[lang])).flatMap((b) => b.names.map((n) => [n, b.text] as const))));
       for (const b of src) for (const n of b.names) {
         if (!new RegExp(`\\b${n} ?= ?\\{\\s*"?(?:en|nl)"?:`).test(b.text) || n === "LS") continue;
         const was = run(b.text, n), is = run(served.get(n)!, n);
-        if (was === null) continue;
+        if (was === null) { alone.push(n); continue; }
         expect(is, n).not.toBeNull();
         const w = JSON.parse(was) as Record<string, Record<string, unknown>>, s = JSON.parse(is!) as typeof w;
         if (is !== was) cut++;
@@ -66,6 +67,13 @@ describe("one language a file", () => {
       }
     }
     expect(cut).toBeGreaterThan(60);
+    // Those that need more than themselves to be made: named, so a new one is looked at.
+    expect([...new Set(alone)].sort()).toEqual([]);
+    // The read-aloud of the signed terms takes its own language: both, in both files.
+    for (const lang of LANGS) for (const n of ["SAY_W", "SAY_CUR"]) {
+      const b = src.find((x) => x.names.includes(n))!, there = blocksOf(text(p.shell[lang])).find((x) => x.names.includes(n))!;
+      expect(run(there.text, n), `${n} ${lang}`).toBe(run(b.text, n));
+    }
   });
   it("a table asked for a language of its own choice keeps both", () => {
     const both = "const T={en:{a:'one'},nl:{a:'een'}};";
@@ -200,6 +208,10 @@ describe("nothing is lost", () => {
       const own = JSON.parse(/const LS=\(\(x\)=>\(\{en:x,nl:x\}\)\)\((\{.*\})\);/.exec(text(p.shell[lang]))![1]!) as { lang: string; m: Record<string, string> };
       const moved = Object.assign({}, ...[...p.late.values()].map((f) => JSON.parse(/^partWords\((\{.*\})\);$/m.exec(text(f[lang]))?.[1] ?? "{}") as object)) as Record<string, string>;
       expect(own.lang).toBe(lang);
+      // What the page's own markup says is there from the start: the menu, and the ribbon that says it is test money.
+      const frame = [...(one.head + one.body).matchAll(/data-t="([^"]+)"/g)].map((m) => m[1]!);
+      expect(frame.length).toBeGreaterThan(5);
+      for (const k of frame) expect(k in own.m, k).toBe(true);
       // All but the words nobody says any more (cloud/src/parts/unusedWords.ts), and none of those is said by the script.
       expect({ ...own.m, ...moved }).toEqual(Object.fromEntries(Object.entries(LS[lang].m).filter(([k]) => !UNUSED_WORDS.has(k) || k in own.m || k in moved)));
       for (const k of UNUSED_WORDS) if (new RegExp(`['"\`]${k.replace(/\./g, "\\.")}['"\`]`).test(code)) expect(k in own.m || k in moved, k).toBe(true);

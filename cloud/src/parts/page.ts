@@ -202,7 +202,7 @@ export async function cutPage(html: string): Promise<Portal> {
   // The catalogue's words only late files say travel with them. Saying the beginning of a key is saying it ('cs.tab.'+k, or
   // 'cs.tab'+n): any beginning of three letters or more that holds a dot or ends in a line.
   const sayers = new Map<string, Set<string>>(), moved = new Map<string, string[]>(), unsaid: string[] = [];
-  for (const s of [{ id: "", strings: shellSays.strings }, ...lateSays]) for (const x of s.strings) { const own = sayers.get(x); if (own) own.add(s.id); else sayers.set(x, new Set([s.id])); }
+  for (const s of [{ id: "", strings: shellSays.strings }, { id: "", strings: frame.strings }, ...lateSays]) for (const x of s.strings) { const own = sayers.get(x); if (own) own.add(s.id); else sayers.set(x, new Set([s.id])); }
   for (const k of Object.keys(catalogue.en.m)) {
     if (!(k in catalogue.nl.m)) continue;
     const by = new Set(sayers.get(k));

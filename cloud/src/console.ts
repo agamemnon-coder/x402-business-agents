@@ -766,7 +766,8 @@ function startView(q){
   title(t('cs.setup'));
   let key='',slug='',info=null,sync=null;
   // An invite link (16 Dec 2026): the company's address and the starter key in the fragment, never sent to a server. They
-  // leave the address bar and the history at once, as the enrolment link's secret does; the page keeps them in memory.
+  // leave the address bar and the history as soon as this page runs, as the enrolment link's secret does; the page keeps
+  // them in memory. Until its file is in they stay in the address, so "Try again" opens the same invite.
   const inv=q&&q.get('c')&&q.get('k')?{c:String(q.get('c')).toLowerCase(),k:String(q.get('k'))}:null;
   // Until the passkey is made, changing the page's language opens the same invite again (siLang, ./consoleSignIn.ts).
   if(inv){history.replaceState(null,'','#/start');siKeep='#/start?c='+encodeURIComponent(inv.c)+'&k='+encodeURIComponent(inv.k)}

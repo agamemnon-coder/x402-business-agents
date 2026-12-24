@@ -95,6 +95,20 @@ for (const [what, file] of [["the shell", p.shell[lang].path], ["the stylesheet"
   away.clear(); await page.context().close();
   w.instead.answer = (path) => (away.has(path) ? (changed ? { status: 200, body: "document.title='changed'" } : { status: 503, body: "away" }) : null);
 }
+// A new company's first page, by an invite, its file away once: the sentence, then the same invite again; then its rules and words.
+{
+  const file = p.late.get("start")![lang].path;
+  away.add(file);
+  const page = await open(null, "start?c=northwind&k=pck_test_only", false);
+  await page.waitForSelector("#part-again", { timeout: 10_000 }).catch(() => undefined);
+  const seen = await page.evaluate(() => ({ text: document.getElementById("view")!.innerText, fields: document.querySelectorAll("#view input").length, at: location.hash }));
+  ok(seen.text.includes(SAID) && seen.fields === 0 && seen.at.includes("c=northwind"), "start: without its file, the sentence, no field, the invite still in the address", JSON.stringify(seen).slice(0, 250));
+  away.clear();
+  await page.click("#part-again");
+  await page.waitForSelector("#view .stepper", { timeout: 10_000 }).catch(() => undefined);
+  ok(await page.locator("#view .stepper").count() === 1 && !(await page.evaluate(() => location.hash)).includes("pck_"), "start: \"Try again\" opens the invite, and its key leaves the address");
+  await page.context().close();
+}
 changed = true;
 for (const [what, file, at] of [["the shell", p.shell[lang].path, "overview"], ["the invoice screen", p.late.get("invoice")![lang].path, "invoices/x"]] as const) {
   away.add(file);
@@ -122,8 +136,8 @@ away.clear();
 const rules = Object.fromEntries([...p.rules].map(([id, r]) => [id, r.map((x) => x.text)]));
 const keys = Object.keys((JSON.parse(/^const LS=(\{[\s\S]*\});?$/.exec(p.split.by.get("LS")!.text)![1]!) as { en: { m: Record<string, string> } }).en.m).filter((k) => k.includes("."));
 const first = await (await fetch(`${w.origin}/v1/invoices?limit=1`, { headers: { authorization: `Bearer ${w.guest.token}` } })).json() as { items: { id: string }[] };
-await inPool(listOnly ? [] : [...[...GUEST, `invoices/${first.items[0]!.id}`].map((at) => ["guest", at] as const), ...OWNER.map((at) => ["owner", at] as const)], 3, async ([who, at]) => {
-  const page = await open(who === "guest" ? w.guest : w.owner, at);
+await inPool(listOnly ? [] : [...[...GUEST, `invoices/${first.items[0]!.id}`].map((at) => ["guest", at] as const), ...OWNER.map((at) => ["owner", at] as const), ...["start", "sign-in", "sign-up"].map((at) => ["nobody", at] as const)], 3, async ([who, at]) => {
+  const page = await open(who === "guest" ? w.guest : who === "owner" ? w.owner : null, at);
   await stands(page).catch(() => ok(false, `${who} ${at} opens`));
   for (let i = 0, n = -1; i < 8 && n !== w.asked.length; i++) { n = w.asked.length; await page.waitForTimeout(250); }
   const r = await page.evaluate(({ rules, keys, unused }) => {
