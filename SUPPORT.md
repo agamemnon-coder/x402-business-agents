@@ -41,9 +41,11 @@ Metal) testnet). There is no paid support and no service-level agreement.
 
 ## What to expect
 
-- **One maintainer, best effort.** Issues and discussions are answered when the maintainer has time; no response time
-  is promised. A clear reproduction (the command, the commit, the output) is answered first.
-- **Security and conduct reports** are the exception: acknowledged within 3 working days ([SECURITY.md](SECURITY.md),
+- **One maintainer, best effort.** Issues and discussions on GitHub are answered when the maintainer has time;
+  no response time is promised. A clear reproduction (the command, the commit, the output) is answered first.
+- **A message through the site, the portal or by e-mail** is read by a person, who aims to answer within 3 working days.
+  That is an aim, not a guarantee, and there is no phone number.
+- **Security and conduct reports** are acknowledged within 3 working days ([SECURITY.md](SECURITY.md),
   [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md#how-a-report-is-handled)).
 - **No help with real money.** Purser has only ever moved test money; running it against live bank accounts or real
   cards is out of scope ([docs/go-live.md](docs/go-live.md) lists what would be needed first).

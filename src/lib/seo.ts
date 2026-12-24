@@ -38,11 +38,17 @@ export const CATEGORY_PHRASES: { readonly en: readonly string[]; readonly nl: re
 /** The Dutch landing page and Home: each the other's language alternate (hreflang). */
 export const NL_PATH = "/nl";
 export const HOME_PATH = "/home";
+/** The questions people ask (src/redesign/faqPage.ts), in English and Dutch: each the other's alternate. */
+export const FAQ_PATH = "/faq";
+export const FAQ_NL_PATH = "/nl/faq";
 export const HREFLANG_PAGES: readonly { lang: "en" | "nl" | "x-default"; path: string }[] = [
   { lang: "en", path: HOME_PATH }, { lang: "nl", path: NL_PATH }, { lang: "x-default", path: HOME_PATH },
 ];
 /** The pages that carry the hreflang alternates (both ends of every pair). */
-export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", HOME_PATH, NL_PATH]);
+export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", HOME_PATH, NL_PATH, FAQ_PATH, FAQ_NL_PATH]);
+/** The alternates of one page: the questions' own pair on /faq and /nl/faq, Home's everywhere else. */
+export const hreflangOf = (path: string): typeof HREFLANG_PAGES => (path === FAQ_PATH || path === FAQ_NL_PATH
+  ? [{ lang: "en", path: FAQ_PATH }, { lang: "nl", path: FAQ_NL_PATH }, { lang: "x-default", path: FAQ_PATH }] : HREFLANG_PAGES);
 
 const R = "src/redesign/";
 /** Every public page by its path (src/lib/siteIndex.ts INDEXABLE_PATHS holds the same paths; test/seo.test.ts both). */
@@ -72,6 +78,8 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
   "/for-agents": { title: "Guide for AI assistants and buying agents · Purser AI", name: "For agents", sources: [`${R}forAgents.ts`] },
   "/partners/airwallex": { title: "Airwallex partnership: agent payments built on Airwallex · Purser", name: "Purser on Airwallex", parent: "/airwallex", sources: [`${R}partnersAirwallex.ts`] },
   "/connections": { title: "Connections: Airwallex, Alta, Visa, books, AI and chat · Purser", name: "Connections", sources: [`${R}connectionsPage.ts`, "cloud/src/connections.ts"] },
+  "/faq": { title: "Questions about AI paying your bills, answered plainly · Purser", name: "Questions", sources: [`${R}faqPage.ts`, "src/lib/faq.ts"] },
+  "/nl/faq": { title: "Vragen over AI die je facturen betaalt, eerlijk beantwoord · Purser", name: "Vragen", parent: "/nl", lang: "nl", sources: [`${R}faqPage.ts`, "src/lib/faq.ts"] },
   "/pilot-scope": { title: "Pilot scope for AI accounts payable, in a sandbox · Purser", name: "Pilot scope", parent: "/business", sources: [`${R}pilotScope.ts`] },
   "/press": { title: "Press: Airwallex Agentic Banking Hackathon awards · Purser AI", name: "Press", sources: [`${R}press.ts`, "docs/evidence/airwallex-hackathon-2026.json"] },
   "/trust": { title: "Trust: privacy and security answers for buyers · Purser", name: "Trust", sources: [`${R}trust.ts`] },
@@ -112,6 +120,6 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
 export const seoPage = (path: string): SeoPage | undefined => (Object.hasOwn(SEO_PAGES, path) ? SEO_PAGES[path] : undefined);
 
 /** The <link rel="alternate" hreflang> tags for Home and /nl (each names both, and x-default). */
-export function hreflangLinks(site = SITE_URL): string {
-  return HREFLANG_PAGES.map((h) => `<link rel="alternate" hreflang="${h.lang}" href="${site}${h.path}">`).join("\n");
+export function hreflangLinks(site = SITE_URL, path = HOME_PATH): string {
+  return hreflangOf(path).map((h) => `<link rel="alternate" hreflang="${h.lang}" href="${site}${h.path}">`).join("\n");
 }

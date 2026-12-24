@@ -148,7 +148,7 @@ function navSync(){
 }
 // A button and the short menu it opens: arrows, Escape, a click elsewhere or another page closes it.
 function popMenu(b,m){if(!b||!m)return;b.setAttribute('aria-expanded','false');
-  const its=()=>[...m.querySelectorAll('a,button')].filter((x)=>!x.hidden&&!x.disabled);
+  const its=()=>[...m.querySelectorAll('a,button,summary')].filter((x)=>!x.hidden&&!x.disabled&&(x.tagName==='SUMMARY'||!x.closest('details:not([open])')));
   const shut=(back)=>{if(m.hidden)return;m.hidden=true;b.setAttribute('aria-expanded','false');if(back)b.focus()};
   b.addEventListener('click',()=>{if(!m.hidden)return shut();m.hidden=false;b.setAttribute('aria-expanded','true');const f=its()[0];if(f)f.focus()});
   m.addEventListener('click',(e)=>{if(e.target.closest('a,button'))shut()});
