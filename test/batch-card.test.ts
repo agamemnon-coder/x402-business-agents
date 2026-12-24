@@ -478,7 +478,7 @@ const note = c.all.findIndex((e) => e.classList.contains("note-warn") && textOf(
     const un = card(ready, [U("sent")], { write: true }); expect(un.buttons).toBeGreaterThan(0); expect(un.text).toMatch(lang === "en" ? /Look at the bank before you/ : /Kijk bij de bank voor je/);
   });
   it("a batch: said at its line, and no button for a batch with one that is out", () => {
-    const above = (p: ProposalView, lang: "en" | "nl") => el("div", "", runInNewContext(`${KEY_STEP_JS};${AWX_JS};batchAbove(p,o)`, { ...dom, NL: lang === "nl", L: { lang }, ME: null, S: {}, p, o: { sign: el("button", "sign", "Sign") }, pmw: (k: string) => k, aiLine: (s: string) => el("p", "ai", s) }));
+    const above = (p: ProposalView, lang: "en" | "nl") => el("div", "", runInNewContext(`${KEY_STEP_JS};${AWX_JS};batchAbove(p,o)`, { ...dom, NL: lang === "nl", L: { lang }, ME: null, S: {}, p, o: { sign: el("button", "sign", "Sign") }, pmw: (k: string) => k, aiLine: (s: string) => el("p", "ai", s), signSay: () => el("div", "say"), mayFree: () => false, signTerms: () => undefined, fileSlots: () => [] }));
     const id = view(twenty).batch_card!.lines[3]!.id;
     for (const lang of ["en", "nl"] as const) for (const state of ["out", "unknown"] as const) {
       const n = above(view(twenty, { ...termsFacts(twenty, lang), batch_card: view(twenty).batch_card, earlier: [{ proposal_id: id, state }] } as never), lang);
