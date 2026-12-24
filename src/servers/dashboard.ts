@@ -5,7 +5,7 @@
 import { TESTNET_NOTE, TESTNET_READ } from "../ui/testnetNote.js";
 import { GLOBE_STILLS, LAND_FILE } from "../ui/engravedGlobe.js";
 import { MOTION_BODY, MOTION_FILE, MOTION_SRI } from "../ui/sealMotion.js";
-import { PLATE_BODY, PLATE_FILE, PLATE_SRI, PLATE_STILLS } from "../ui/plate.js";
+import { PLATE_BODY, PLATE_FILE, PLATE_SERVED, PLATE_SRI } from "../ui/plate.js";
 import { RAIL_STILLS, RAILS_BODY, RAILS_FILE, RAILS_SRI } from "../ui/railScenes.js";
 import { connectionsPage } from "../redesign/connectionsPage.js";
 import { SECURITY_VISUALS } from "../redesign/securityVisuals.js";
@@ -136,7 +136,7 @@ export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   [MOTION_FILE]: { type: "text/javascript; charset=utf-8", body: MOTION_BODY },
   // The seal of Home's live demo, in relief, and the pen (22 Dec 2026, src/ui/plate.ts), with its stills (npx tsx scripts/plate-stills.ts).
   [PLATE_FILE]: { type: "text/javascript; charset=utf-8", body: PLATE_BODY },
-  ...Object.fromEntries(PLATE_STILLS.map(({ file }) => [file, { type: "image/webp", body: readFileSync(new URL(`../ui/${file}`, import.meta.url)) }])),
+  ...Object.fromEntries(PLATE_SERVED.map(({ file }) => [file, { type: "image/webp", body: readFileSync(new URL(`../ui/${file}`, import.meta.url)) }])),
   // The four scenes of "Built on" (22 Dec 2026, src/ui/railScenes.ts): the script, by its hash, and each scene's still picture
   // per theme (npx tsx scripts/rail-stills.ts).
   [RAILS_FILE]: { type: "text/javascript; charset=utf-8", body: RAILS_BODY },

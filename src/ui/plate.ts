@@ -535,9 +535,12 @@ export const plateTag = (): string => `<script src="/assets/${versioned(PLATE_FI
 export const PLATE_KEYS = { ab: "passkey,pq", a: "passkey", b: "pq-passkey" } as const;
 const SCENES = [{ state: "waiting", keys: "ab", name: "waiting" }, ...(["signed", "refused"] as const).flatMap((state) => (["ab", "a", "b"] as const).map((keys) => ({ state, keys, name: `${state}-${keys}` })))] as const;
 export const PLATE_STILLS = SCENES.flatMap((s) => (["light", "dark"] as const).flatMap((theme) => [false, true].map((small) => ({ ...s, theme, small, file: `plate-${s.name}-${theme}${small ? "-small" : ""}.webp` as VersionedAsset }))));
+/** The stills the site serves: Home's example always signs with both signatures (src/redesign/homeDemo.ts), so the pictures of a
+ *  payment signed with one alone stay in the repository and out of the site's bundle (24 Dec 2026: 1.7 MB of it). */
+export const PLATE_SERVED = PLATE_STILLS.filter((x) => x.keys === "ab");
 /** How far a still reaches past the stage's square, in the stage's width: left and right, top, bottom. */
 export const STILL_ROOM = { side: .14, top: .14, bottom: .20 } as const;
-const vars = (theme: string, small: boolean) => `{ ${PLATE_STILLS.filter((x) => x.theme === theme && x.small === small).map((x) => `--s-${x.name}: url("/assets/${versioned(x.file)}");`).join(" ")} }`;
+const vars = (theme: string, small: boolean) => `{ ${PLATE_SERVED.filter((x) => x.theme === theme && x.small === small).map((x) => `--s-${x.name}: url("/assets/${versioned(x.file)}");`).join(" ")} }`;
 export const PLATE_CSS = `
 /* The still stands there from the first paint, goes in the same frame as the first drawing, and comes back when that is lost.
    The browser fetches the first alone; the other two once the page has loaded, the example plays and no drawing has come
@@ -546,7 +549,7 @@ export const PLATE_CSS = `
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .demo ${vars("dark", false)} }
 @media (max-width: 1180px) { :root .demo ${vars("light", true)} :root[data-theme="dark"] .demo ${vars("dark", true)} }
 @media (max-width: 1180px) and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .demo ${vars("dark", true)} }
-.demo { --s-signed: var(--s-signed-ab); --s-refused: var(--s-refused-ab); } .demo[data-keys="passkey"] { --s-signed: var(--s-signed-a); --s-refused: var(--s-refused-a); } .demo[data-keys="pq-passkey"] { --s-signed: var(--s-signed-b); --s-refused: var(--s-refused-b); }
+.demo { --s-signed: var(--s-signed-ab); --s-refused: var(--s-refused-ab); }
 .d-stage::before { content: ""; position: absolute; inset: -14% -14% -20%; background: var(--s-waiting) center / 100% 100% no-repeat; pointer-events: none; }
 .demo:is([data-seal="signed"], [data-seal="signing"]) .d-stage::before { background-image: var(--s-signed); } .demo[data-seal="refused"] .d-stage::before { background-image: var(--s-refused); }
 .demo[data-ahead]:not([data-live]) .d-stage::after { content: ""; position: absolute; width: 1px; height: 1px; opacity: .01; background: var(--s-signed), var(--s-refused); pointer-events: none; }
