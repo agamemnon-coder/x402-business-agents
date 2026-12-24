@@ -84,6 +84,9 @@ describe("GET /v1/search", () => {
   });
 
   it("refuses too few or too many characters, and a caller who is not signed in", async () => {
+    const by = (h: string) => c.req("GET", "/v1/search", { key: A.session, headers: { "x-purser-search": h } });
+    expect((await by(encodeURIComponent("bergtex"))).json).toEqual((await get("/v1/search?q=bergtex")).json);
+    expect((await by("%E0%A4%A")).status).toBe(400);
     expect((await get("/v1/search?q=a")).status).toBe(400);
     expect((await get(`/v1/search?q=${"a".repeat(81)}`)).status).toBe(400);
     expect((await c.req("GET", "/v1/search?q=bergtex")).status).toBe(401);

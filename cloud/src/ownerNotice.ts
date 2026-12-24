@@ -43,6 +43,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "accountant_key.mismatch": "The code typed for an accountant's key was not that key's",
   "accountant_key.checked": "An accountant's key was checked: files can be sealed for it",
   "accountant_key.removed": "An accountant's key was removed",
+  "key.export_allowed": "An API key may now take the company's whole export",
+  "key.export_stopped": "An API key may no longer take the company's whole export",
   "sealed_export.signed": "A file was sealed for an accountant",
   "supplier_contact.added": "A contact was added to a supplier's master data",
   "supplier_contact.erased": "A supplier's contact person was erased",

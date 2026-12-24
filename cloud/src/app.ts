@@ -14,7 +14,7 @@ import { aiOutages, type AiOutage } from "./aiOutage.js";
 import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, EXPORT_GRANT, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -299,7 +299,7 @@ export interface CloudEnv {
   securityAlarms?: string;
   /**
    * The platform operator's own ntfy topic (Worker secrets OPERATOR_NTFY_URL and OPERATOR_NTFY_TOKEN, 18 Dec 2026): a
-   * tester's feedback pings it with the company's address and the kind of note, never the text. Unset: no ping.
+   * tester's feedback pings it with the kind of note only, never the company or the text. Unset: no ping.
    */
   operatorNtfy?: { url: string; token?: string };
   /** 18 Dec 2026: a new company's mail address made on Cloudflare (./mailRoute.ts), from the Worker secret MAIL_ROUTE_TOKEN. */
@@ -452,6 +452,12 @@ const PROPOSAL_BODIES: Record<string, z.ZodType<unknown> | null> = {
   "POST /v1/users/{id}/enrolment": null, "POST /v1/users/{id}/erase": null,
 };
 /** A new API key's request: its name, its scopes (read, sync, admin, propose) and its life in days. */
+const KeyExportBody = z.strictObject({ allow: z.boolean() });
+/** The whole company in one answer or one build: a person's, or a key's that an owner allowed it for (the staged one only). */
+function refuseKeyExport(who: Caller, staged: boolean): void {
+  if (who.kind !== "key" || (staged && who.mayExport)) return;
+  throw new AuthError(403, staged ? "this key may not take the whole export: an owner allows it for this key, with their passkey, in Settings, API keys" : "an API key does not read the whole export here: an owner can allow this key the staged export (POST /v1/export/staged)");
+}
 const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.enum(SCOPES as [Scope, ...Scope[]])).min(1), expires_in_days: z.number().int().min(1).max(KEY_MAX_DAYS).optional() }).strict();
 /** The request bodies the OpenAPI document shows, from the zod schemas the routes parse them with. */
 /** An offboarding's request: the company's address typed again, and the staged export the owner downloaded. */
@@ -2011,6 +2017,15 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, b.required ? "security.sync_pq_required" : "security.sync_pq_optional", { setting: "Post-quantum proof on the runner's sync" }, false);
     return json(200, out);
   } },
+  { method: "POST", path: "/v1/keys/{id}/export", summary: "Allow one API key to take the company's whole export (POST /v1/export/staged), or stop it: { allow: true or false }. No key may without this, whatever its scopes; the key also needs admin and read. A signed-in owner's, with a fresh passkey assertion; never a key; every owner is told.", need: "admin", run: async (c) => {
+    const b = await body(c, KeyExportBody), t = db(c), k = await t.one<{ scopes: string; revoked_at: string | null; purpose: string | null }>("api_keys", { id: c.params[0]! });
+    if (!k || k.revoked_at) return notFound("key");
+    const has = k.scopes.split(" ").filter((s) => s && s !== EXPORT_GRANT);
+    if (b.allow && (k.purpose || !has.includes("admin") || !has.includes("read"))) return err(409, "only a company's own key with admin and read can take the whole export");
+    if ((await t.change(t.update("api_keys", { id: c.params[0]!, scopes: k.scopes, revoked_at: null }, { scopes: [...has, ...(b.allow ? [EXPORT_GRANT] : [])].join(" ") }))) !== 1) return err(409, "the key changed meanwhile; try again");
+    await tellWhoHears(c, b.allow ? "key.export_allowed" : "key.export_stopped", { key_id: c.params[0]! }, true);
+    return json(200, { id: c.params[0], may_export: b.allow });
+  } },
   { method: "DELETE", path: "/v1/keys/{id}", summary: "Revoke an API key.", need: "admin", run: async (c) => {
     const t = db(c);
     const k = await t.one<{ revoked_at: string | null }>("api_keys", { id: c.params[0]! });
@@ -2245,18 +2260,21 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, "sealed_export.signed", { key_id: id, file_id: b.file_id, pack_sha256: b.pack_sha256 }, true);
     return json(200, { statement: s });
   } },
-  { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read; a session's passkey checked again first, as for the staged export.", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read; a signed-in owner's, passkey checked again first; an API key is refused (it takes the staged export, when an owner allowed that key).", need: "admin", run: async (c) => {
     need(c.caller!, "read");
+    refuseKeyExport(c.caller!, false);
     return json(200, await exportTenant(c.env.sql, c.caller!.tenantId));
   } },
-  { method: "POST", path: "/v1/export/staged", summary: "Build the company's export into the store in parts (one at a time, kept a day); returns a 15-minute, single-use signed link to its manifest, which needs no key: manifest_link (a bare URL and the x-purser-export-link header to send, for a program) or manifest_url (the same signature in the query, for a browser). Needs admin and read.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/export/staged", summary: "Build the company's export into the store in parts (one at a time, kept a day); returns a 15-minute, single-use signed link to its manifest, which needs no key: manifest_link (a bare URL and the x-purser-export-link header to send, for a program) or manifest_url (the same signature in the query, for a browser). Needs admin and read; an API key also an owner's permission for that key (POST /v1/keys/{id}/export).", need: "admin", run: async (c) => {
     need(c.caller!, "read");
+    refuseKeyExport(c.caller!, true);
     const x = await stageExport(c.env.sql, c.env.blobs, c.caller!.tenantId, c.caller!.principal, c.now, { ...(c.env.exportPartRows ? { partRows: c.env.exportPartRows } : {}), ...(c.env.exportMaxBytes !== undefined ? { maxBytes: c.env.exportMaxBytes } : {}) });
     const l = await signedLink(c.env.origin, c.env.sessionSecret, c.caller!.tenantId, x.id, "manifest", c.now);
     return json(201, { id: x.id, status: "ready", parts: x.parts.length, bytes: x.bytes, expires_at: x.expires_at, sig_scheme: x.sig_scheme, manifest_url: l.url, manifest_link: l.link, link_expires_at: l.expires_at });
   } },
-  { method: "GET", path: "/v1/export/staged/{id}", summary: "A staged export's state, with a fresh 15-minute link to its manifest while it is ready. Needs admin and read.", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/export/staged/{id}", summary: "A staged export's state, with a fresh 15-minute link to its manifest while it is ready. Needs admin and read; an API key also an owner's permission.", need: "admin", run: async (c) => {
     need(c.caller!, "read");
+    refuseKeyExport(c.caller!, true);
     return json(200, await exportStatus(c.env.sql, c.env.blobs, c.env.origin, c.env.sessionSecret, c.caller!.tenantId, c.params[0]!, c.now));
   } },
   { method: "GET", path: "/v1/export/download/{id}/{part}", summary: "One part (or the manifest) of a staged export, by its signed link (no key): the signature in the x-purser-export-link header, or in the query; each link is good once, for 15 minutes. The manifest carries a signed link per part.", need: "public", run: async (c) => {

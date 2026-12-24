@@ -63,6 +63,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "DELETE /v1/users/{id}/passkeys/{credential}": "passkey.removed",
   "POST /v1/keys": "key.created",
   "DELETE /v1/keys/{id}": "key.revoked",
+  "POST /v1/keys/{id}/export": "policy.change",
   "POST /v1/claude/connectors": "key.created",
   "DELETE /v1/claude/connectors/{id}": "key.revoked",
   "DELETE /v1/users/{id}/identities/{provider}": "access.change",

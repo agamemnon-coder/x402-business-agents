@@ -620,6 +620,8 @@ async function api(path,o){
   if(!o.token&&S&&S.up&&S.up.exp>Date.now())headers['x-purser-step-up']=S.up.token;
   // The page's own poll in the background (o.bg) is not the person acting: it does not keep the session open.
   if(o.bg)headers['x-purser-background']='1';
+  // What a person searches for stays out of the address, which stands in logs (./portalHome.ts SEARCH_HEADER).
+  if(o.search!==undefined)headers['x-purser-search']=encodeURIComponent(o.search);
   // No answer at all (offline, or lost on the way): said in the page's words, never the browser's "Failed to fetch".
   // Still a TypeError: an approval whose answer was lost is told by that name (./approvalAnswer.ts answerLost).
   const r=await fetch(path,{method:o.method||'GET',headers,body:o.xml!==undefined?o.xml:o.body===undefined?undefined:JSON.stringify(o.body)}).catch(()=>{throw new TypeError(t('cs.no_answer'))});
@@ -1271,7 +1273,7 @@ function fileItem(f,open){const b=el('button','linkish',fileName(f.path));b.type
   return el('li','',[b,el('span','fd',folderWords(f.path))])}
 // One file of the archive in the sandboxed frame; the button that opened it is marked.
 function vaultOpener(box,list){return (f,b)=>{for(const x of list.querySelectorAll('button[aria-pressed]'))x.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');
-  box.replaceChildren(el('p','wait',t('drawing_document')));drawPdf('/v1/engine/vault/file?path='+encodeURIComponent(f.path),box,fileName(f.path))}}
+  box.replaceChildren(el('p','wait',t('drawing_document')));drawPdf('/v1/engine/vault/file?id='+encodeURIComponent(f.id),box,fileName(f.path))}}
 function proofCard(i0){
   const box=el('section','card panel proof');box.id='proof';
   box.append(el('h2','',t('cs.eng.proof_h')),el('p','lede',t('loading')));
@@ -2306,6 +2308,7 @@ async function settingsView(q){
     const k=await api('/v1/keys?limit=200');
     const tbl=el('table','table',[el('thead','',[el('tr','',[el('th','',t('cs.key')),el('th','',t('cs.may')),el('th','',t('cs.expires')),el('th','')])])]);const tb=el('tbody','');
     for(const x of k.items.filter(y=>!/^claude/.test(y.purpose||''))){const live=!x.revoked_at&&x.expires_at>new Date().toISOString();const acts=el('td','r acts');
+      if(live&&!x.purpose&&/\\badmin\\b/.test(x.scopes)){const may=/\\bexport\\b/.test(x.scopes),ex=btn(t(may?'cs.key_export_stop':'cs.key_export_allow'),'','download');ex.onclick=async()=>{if(!may&&!confirm(t('cs.key_export_q',{name:data('key',x.name)})))return;ex.disabled=true;try{await api('/v1/keys/'+encodeURIComponent(x.id)+'/export',{method:'POST',body:{allow:!may}});await drawKeys()}catch(e){ex.disabled=false;if(!(e instanceof Expired))keys.append(note(e.message,'bad'))}};acts.append(ex,' ')}
       if(live){const rv=btn(t('cs.revoke'),'danger','x');rv.onclick=async()=>{if(!confirm(t('cs.revoke_confirm',{name:data('key',x.name)})))return;try{await api('/v1/keys/'+encodeURIComponent(x.id),{method:'DELETE'});await drawKeys()}catch(e){if(!(e instanceof Expired))keys.append(note(e.message,'bad'))}};acts.append(rv)}
       tb.append(el('tr','',[el('td','',[el('b','',data('key',x.name)),el('span','sub',' '+x.id)]),el('td','',String(x.scopes||'').split(/[ ,]+/).filter(Boolean).map(sc=>tk('cs.scope.'+sc,sc)).join(', ')),el('td','',live?day(x.expires_at):[el('span','pill bad',x.revoked_at?t('cs.revoked'):t('cs.expired'))]),acts]))}
     tbl.append(tb);
@@ -2317,7 +2320,7 @@ async function settingsView(q){
     keys.replaceChildren(el('h2','',t('cs.api_keys')),el('div','scroll',tbl),el('div','form-row',[fld(t('cs.name'),name),fld(t('cs.may'),scope),fld(t('cs.days'),days),el('div','',[mk])]),out,
       note(t('cs.keys_note')));
   }
-  const exp=btn(t('cs.download_all'),'','download');exp.onclick=()=>download('/v1/export','purser-cloud-export.json').catch(e=>{if(!(e instanceof Expired))dataCard.append(note(e.message,'bad'))});
+  const exp=btn(t('cs.download_all'),'','download');exp.onclick=()=>(S.up&&S.up.exp>Date.now()?Promise.resolve():stepUp()).then(()=>download('/v1/export','purser-cloud-export.json')).catch(e=>{if(!(e instanceof Expired))dataCard.append(note(e.message,'bad'))});
   dataCard.classList.add('set-card');dataCard.replaceChildren(settingsRow(t('cs.your_data'),t('cs.data_lede',{name:m.tenant.name}),exp));
   await Promise.all([drawPeople(),drawKeys()]);
   settingsLand(q);

@@ -1,6 +1,8 @@
 // The accountant's key in Purser Cloud (cloud/src/accountantKeys.ts, docs/security/sealed-export.md): nothing is signed
 // for a key no person checked by phone, a changed key is a new check, one company never reaches another's, and no API key
 // or stale session does any of it. And the whole way: the company seals, only that accountant opens.
+import { readFileSync } from "node:fs";
+import { TenantDb, WriteConflict } from "../cloud/src/tenant.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newAccountantKey, openKeyFile, readPublicFile } from "../src/sealedout/accountantKey.js";
 import { b64u, heard, sha256Hex, spoken, utf8 } from "../src/sealedout/bytes.js";
@@ -130,6 +132,25 @@ describe("an accountant's key", () => {
     expect((await add(A, "Unusable", { publicFile: JSON.stringify({ ...(JSON.parse(mine.publicFile) as object), fingerprint, public_key: b64u(raw) }) })).status).toBe(400);
   });
 
+  it("a removed or replaced key does not come back by a word in the database, and a check that lost its key changes nothing", async () => {
+    const sign = async (x: string) => (await call(A, "POST", `/v1/accountant-keys/${x}/statement`, { file_id: newFileId(), pack_sha256: "a".repeat(64) })).status;
+    const one = (await add(A, "Revive", mine)).json.id as string;
+    expect((await call(A, "POST", `/v1/accountant-keys/${one}/check`, { heard: spoken(mine.fingerprint) })).status).toBe(200);
+    expect(await sign(one)).toBe(200);
+    // A second key's row goes while it is being checked: the first one stays in use.
+    const two = (await add(A, "Revive", other)).json.id as string, db = new TenantDb(c.env.sql, A.id);
+    await expect(db.apply([db.pendingAccountantKeyGuard("ak_gone", "t"), db.update("accountant_keys", { id: one }, { status: "removed" })])).rejects.toThrow(WriteConflict);
+    expect(await sign(one)).toBe(200);
+    expect((await call(A, "POST", `/v1/accountant-keys/${two}/check`, { heard: spoken(other.fingerprint) })).json).toMatchObject({ replaced: [one] });
+    await c.env.sql.run("UPDATE accountant_keys SET status = 'active', label_key = 'x' WHERE tenant_id = ? AND id = ?", [A.id, one]);
+    expect(await sign(one)).toBe(409);
+    expect((await list(A)).keys.find((k) => k.id === one)?.status).toBe("unconfirmed");
+    for (const x of [one, two]) await call(A, "DELETE", `/v1/accountant-keys/${x}`);
+    await c.env.sql.run("UPDATE accountant_keys SET status = 'active' WHERE tenant_id = ? AND id = ?", [A.id, two]);
+    expect(await sign(two)).toBe(409);
+    await call(A, "DELETE", `/v1/accountant-keys/${two}`);
+  });
+
   it("the database itself holds one key in use under a name, and one row for a key", async () => {
     const put = (id: string, key: string, fp: string, status: string) => c.env.sql.run("INSERT INTO accountant_keys (tenant_id, id, label, label_key, public_key, fingerprint, status, added_by, added_at) VALUES (?, ?, 'L', ?, 'k', ?, ?, 'u', 't')", [A.id, id, key, fp, status]);
     await put("ak_i1", "same", "f1", "active");
@@ -147,12 +168,36 @@ describe("an accountant's key", () => {
 });
 
 describe("the whole export", () => {
+  it("is no key's, until an owner allows that one key with their passkey; the key passes it to no other", async () => {
+    const make = async () => { const r = await call(A, "POST", "/v1/keys", { name: "backup", scopes: ["read", "admin"] }); expect(r.status).toBe(201); return { id: r.json.id as string, key: r.json.api_key as string }; };
+    const k = await make(), twin = await make(), staged = (key: string) => c.req("POST", "/v1/export/staged", { key });
+    for (const key of [k.key, twin.key]) { expect((await staged(key)).status).toBe(403); expect((await c.req("GET", "/v1/export", { key })).status).toBe(403); }
+    expect((await c.req("GET", "/v1/invoices", { key: k.key })).status).toBe(200);
+    const path = `/v1/keys/${k.id}/export`;
+    expect((await c.req("POST", path, { key: k.key, body: { allow: true } })).status).toBe(403);
+    expect((await call(B, "POST", path, { allow: true })).status).toBe(404);
+    expect((await call(A, "POST", path, { allow: true })).json).toEqual({ id: k.id, may_export: true });
+    const made = await staged(k.key);
+    expect(made.status).toBe(201);
+    expect((await c.req("GET", `/v1/export/staged/${made.json.id as string}`, { key: twin.key })).status).toBe(403);
+    expect((await staged(twin.key)).status).toBe(403);
+    expect((await c.req("GET", "/v1/export", { key: k.key })).status).toBe(403);
+    expect(await kinds(A)).toContain("key.export_allowed");
+    expect((await call(A, "POST", path, { allow: false })).status).toBe(200);
+    expect((await staged(k.key)).status).toBe(403);
+    const reader = await call(A, "POST", "/v1/keys", { name: "reader", scopes: ["read"] });
+    expect((await call(A, "POST", `/v1/keys/${reader.json.id as string}/export`, { allow: true })).status).toBe(409);
+    expect((await call(A, "POST", "/v1/keys", { name: "x", scopes: ["read", "export"] })).status).toBe(400);
+  });
+
+  it("the page asks for the passkey before it fetches the whole export", () => {
+    expect(readFileSync("cloud/src/console.ts", "utf8")).toMatch(/exp\.onclick=\(\)=>\(S\.up&&S\.up\.exp>Date\.now\(\)\?Promise\.resolve\(\):stepUp\(\)\)\.then\(\(\)=>download\('\/v1\/export'/);
+  });
+
   it("asks a session for its passkey again (GET /v1/export, as the staged export does)", async () => {
-    const s = (await c.req("GET", "/v1/export", { key: A.session })).status;
     expect((await c.req("GET", "/v1/export", { key: A.session, headers: await up(A) })).status).toBe(200);
     c.clock.now = new Date(c.clock.now.getTime() + 6 * 60_000);
     const late = await c.req("GET", "/v1/export", { key: A.session });
-    expect([200, 403]).toContain(s);
     expect([late.status, late.json.code]).toEqual([403, "step_up_required"]);
   });
 });

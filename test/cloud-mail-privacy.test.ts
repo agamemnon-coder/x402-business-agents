@@ -91,7 +91,7 @@ describe("privacy and retention", () => {
     await receiveEmail(c.env.sql, c.env.blobs, message(`northwind@${DOMAIN}`, raw), { domain: DOMAIN, now: c.clock.now });
     await pullMail(db, { dir, reader: parserOnly, now: () => c.clock.now }, { url: "https://cloud.test", key: t.key, fetch: c.fetch });
     await pushToCloud(db, { url: "https://cloud.test", key: t.key, fetch: c.fetch }, c.clock.now);
-    const exp = (await c.req("GET", "/v1/export", { key: t.key })).json as Record<string, unknown[]>;
+    const exp = (await c.req("GET", "/v1/export", { key: t.session })).json as Record<string, unknown[]>;
     expect(exp.invoices).toHaveLength(1);
     expect(exp.audit_rows!.length).toBeGreaterThan(0);
     expect(JSON.stringify(exp)).not.toMatch(/secret_sha256|token_sha256/);
@@ -110,7 +110,7 @@ describe("privacy and retention", () => {
     const row = await c.env.sql.first<{ display_name: string; email: string | null; erased_at: string | null }>("SELECT display_name, email, erased_at FROM users WHERE id = ?", [u]);
     expect(row).toMatchObject({ display_name: "[erased]", email: null });
     expect(row!.erased_at).toBeTruthy();
-    expect(JSON.stringify((await c.req("GET", "/v1/export", { key: t.key })).json)).not.toContain("acc@example.test");
+    expect(JSON.stringify((await c.req("GET", "/v1/export", { key: t.session })).json)).not.toContain("acc@example.test");
     const last = await c.req("POST", `/v1/users/${t.owner}/erase`, { key: t.session });
     expect(last.status).toBe(409);
     expect(last.json.error).toMatch(/last owner/);

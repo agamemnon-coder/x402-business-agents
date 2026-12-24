@@ -53,6 +53,7 @@ function seOwn(){
 function seKeyRow(k,redraw){
   const out=seStatus();
   const rm=btn(t('cs.se.remove'),'danger','x');rm.onclick=async()=>{if(!confirm(t('cs.se.remove_sure',{who:k.label})))return;rm.disabled=true;try{await seFresh();await api('/v1/accountant-keys/'+encodeURIComponent(k.id),{method:'DELETE'});await redraw()}catch(e){seFail(out,e)}finally{rm.disabled=false}};
+  if(k.status==='unconfirmed')return el('div','se-key',[el('b','',k.label),note(t('cs.se.unconfirmed'),'bad'),el('div','row2',[rm]),out]);
   if(k.status!=='active'){
     const heard=el('input','field');heard.autocomplete='off';heard.spellcheck=false;heard.maxLength=60;
     const ok=btn(t('cs.se.check'),'primary');ok.onclick=async()=>{ok.disabled=true;out.replaceChildren();try{await seFresh();await api('/v1/accountant-keys/'+encodeURIComponent(k.id)+'/check',{method:'POST',body:{heard:heard.value}});await redraw()}catch(e){seFail(out,e)}finally{ok.disabled=false}};

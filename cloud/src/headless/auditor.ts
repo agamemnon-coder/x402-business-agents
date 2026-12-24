@@ -18,7 +18,12 @@ import { TenantDb } from "../tenant.js";
 import { HeadlessRefused, type AskRow } from "./asks.js";
 import { delegationChallenge, type DelegationRow } from "./delegation.js";
 
-export const AUDIT_LINK_MAX_DAYS = 30;
+export const AUDIT_LINK_MAX_DAYS = 7;
+/** When a link ends: its own end, and never later than 7 days after it was made (one made before 24 Dec 2026 could be 30). */
+const endOf = (r: { created_at: string; expires_at: string }) => new Date(Math.min(Date.parse(r.expires_at), Date.parse(r.created_at) + AUDIT_LINK_MAX_DAYS * 86_400_000)).toISOString();
+/** The terms as a screen shows them: each full IBAN down to its last four. The file has them whole, for the SHA-256. */
+const IBAN_IN_TERMS = /\b[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b/g;
+const onScreen = (terms: string) => terms.replace(IBAN_IN_TERMS, (m) => `…${m.slice(-4)}`);
 export const AuditLinkBody = z.strictObject({ days: z.number().int().min(1).max(AUDIT_LINK_MAX_DAYS), label: z.string().min(1).max(80).regex(/^[\p{L}\p{N} .,'&()-]+$/u) });
 
 const keyOf = (secret: string) => createHmac("sha256", secret).update("purser/auditor-link/v1").digest();
@@ -51,17 +56,24 @@ async function tenantOfToken(sql: Sql, secret: string, token: string, now: Date)
   if (want.length !== got.length || !timingSafeEqual(want, got)) throw gone();
   const p = { t: m[1]!, l: m[2]! };
   const db = new TenantDb(sql, p.t);
-  const row = await db.one<{ id: string; label: string; expires_at: string; revoked_at: string | null }>("headless_auditor_links", { id: p.l });
-  if (!row || row.revoked_at || Date.parse(row.expires_at) <= now.getTime()) throw gone();
+  const row = await db.one<{ id: string; label: string; created_at: string; expires_at: string; revoked_at: string | null }>("headless_auditor_links", { id: p.l });
+  if (!row || row.revoked_at || Date.parse(endOf(row)) <= now.getTime()) throw gone();
   // A closed company answers no one: its auditor reads the export the company took.
   if (!(await sql.first<{ id: string }>("SELECT id FROM tenants WHERE id = ? AND closed_at IS NULL", [p.t]))) throw gone();
-  return { tenantId: p.t, link: { id: row.id, label: row.label, expires_at: row.expires_at } };
+  return { tenantId: p.t, link: { id: row.id, label: row.label, expires_at: endOf(row) } };
 }
 
-/** What the auditor reads: everything with its hash to recompute or its signature to verify. Read only. */
-export async function auditView(sql: Sql, secret: string, token: string, now: Date) {
+/**
+ * What the auditor reads: everything with its hash to recompute or its signature to verify. Read only. `file`: the
+ * download, with the terms whole; else the screen's, with each IBAN down to its last four. Every opening is a security
+ * event of the company, which its owners read in Purser: the link, screen or file, and when; never the token.
+ */
+export async function auditView(sql: Sql, secret: string, token: string, now: Date, o: { file: boolean }) {
   const { tenantId, link } = await tenantOfToken(sql, secret, token, now);
+  // Written first: an opening that cannot be put on record shows nothing.
   const db = new TenantDb(sql, tenantId);
+  await db.apply([db.insert("security_events", { id: `se_${randomBytes(16).toString("hex")}`, at: now.toISOString(), kind: "auditor_link.opened", actor: link.id, detail_json: JSON.stringify({ link_id: link.id, as: o.file ? "file" : "screen" }) })]);
+  const shown = (terms: string) => (o.file ? terms : onScreen(terms));
   const company = await sql.first<{ name: string; slug: string }>("SELECT name, slug FROM tenants WHERE id = ?", [tenantId]);
   const asks = await db.select<AskRow>("headless_asks", {}, { order: ["proposed_at"], desc: true, limit: 500 });
   const dels = await db.select<DelegationRow>("headless_delegations", {}, { order: ["signed_at"], desc: true, limit: 200 });
@@ -70,10 +82,10 @@ export async function auditView(sql: Sql, secret: string, token: string, now: Da
   const quarantine = await db.select<{ id: string; channel: string; reason: string; at: string }>("headless_quarantine", {}, { order: ["at"], desc: true, limit: 200 });
   const st = (r: AskRow) => (r.status === "waiting" && Date.parse(r.expires_at) <= now.getTime() ? "expired" : r.status);
   return {
-    company: company ? { name: company.name, slug: company.slug } : null, link, read_only: true, money: "test money only (Airwallex sandbox, Alta testnet)",
-    how_to_verify: { asks: "SHA-256 of canonical_terms equals terms_sha256", delegations: "SHA-256 of terms equals terms_sha256; the CFO's passkey (public key x, y; P-256) signed SHA-256(\"purser/delegate/v1\" || terms_sha256) as the WebAuthn challenge", payments: "each payment is the engine's; its approval is the CFO's passkey over SHA-256(\"purser/approve/v1\" || terms_sha256), shown by GET /v1/engine/proposals/{id}/dossier to the company" },
-    asks: asks.map((r) => ({ id: r.id, kind: r.kind, source: r.source, status: st(r), canonical_terms: askCanonical(r.kind as AskKind, JSON.parse(r.terms_json) as Record<string, unknown>), terms_sha256: r.terms_sha256, proposed_by: r.proposed_by, proposed_at: r.proposed_at, filed_at: r.filed_at, engine_proposal_id: r.engine_proposal_id, decided_at: r.decided_at })),
-    delegations: dels.map((d) => ({ id: d.id, terms: d.terms_json, terms_sha256: d.terms_sha256, challenge: delegationChallenge(d.terms_sha256), credential_id: d.credential_id, public_key: (({ x, y }) => ({ x, y }))(creds.find((c) => c.credential_id === d.credential_id) ?? { x: "", y: "" }), signed_at: d.signed_at, revoked_at: d.revoked_at })),
+    company: company ? { name: company.name, slug: company.slug } : null, link, read_only: true, accounts: o.file ? "whole" : "last four characters; ?download=1 gives the file with the whole terms, which the SHA-256 is over", money: "test money only (Airwallex sandbox, Alta testnet)",
+    how_to_verify: { asks: "in the downloaded file (?download=1), SHA-256 of canonical_terms equals terms_sha256", delegations: "SHA-256 of terms equals terms_sha256; the CFO's passkey (public key x, y; P-256) signed SHA-256(\"purser/delegate/v1\" || terms_sha256) as the WebAuthn challenge", payments: "each payment is the engine's; its approval is the CFO's passkey over SHA-256(\"purser/approve/v1\" || terms_sha256), shown by GET /v1/engine/proposals/{id}/dossier to the company" },
+    asks: asks.map((r) => ({ id: r.id, kind: r.kind, source: r.source, status: st(r), canonical_terms: shown(askCanonical(r.kind as AskKind, JSON.parse(r.terms_json) as Record<string, unknown>)), terms_sha256: r.terms_sha256, proposed_by: r.proposed_by, proposed_at: r.proposed_at, filed_at: r.filed_at, engine_proposal_id: r.engine_proposal_id, decided_at: r.decided_at })),
+    delegations: dels.map((d) => ({ id: d.id, terms: shown(d.terms_json), terms_sha256: d.terms_sha256, challenge: delegationChallenge(d.terms_sha256), credential_id: d.credential_id, public_key: (({ x, y }) => ({ x, y }))(creds.find((c) => c.credential_id === d.credential_id) ?? { x: "", y: "" }), signed_at: d.signed_at, revoked_at: d.revoked_at })),
     payments: payments.map((p) => ({ id: p.id, invoice_id: p.invoice_id, status: p.status, updated_at: p.updated_at, body_sha256: p.body_sha256 })),
     refusals: [...asks.filter((r) => st(r) === "rejected" || st(r) === "expired").map((r) => ({ kind: "ask", id: r.id, status: st(r), at: r.decided_at ?? r.expires_at })), ...quarantine.map((q) => ({ kind: "quarantined", id: q.id, channel: q.channel, reason: q.reason, at: q.at }))],
   };

@@ -184,7 +184,7 @@ describe("API keys", () => {
   it("an admin-only key cannot export the company's data", async () => {
     const admin = await key(["admin"]);
     expect((await c.req("GET", "/v1/export", { key: admin })).status).toBe(403);
-    expect((await c.req("GET", "/v1/export", { key: t.key })).status).toBe(200);
+    expect((await c.req("GET", "/v1/export", { key: t.session })).status).toBe(200);
   });
 });
 

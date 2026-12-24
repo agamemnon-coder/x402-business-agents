@@ -117,6 +117,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Start a person's passkey enrolment | `POST /v1/users/{id}/enrolment` | yes | yes | no | no | no | no | admin |
 | See the company's security events | `GET /v1/security/events` | yes | yes | no | no | no | no | admin |
 | Make an API key | `POST /v1/keys` | yes | yes | no | no | no | no | admin |
+| Allow an API key the whole export | `POST /v1/keys/{id}/export` | yes | yes | no | no | no | no | none (session only) |
 | Set the alert webhook | `POST /v1/webhook` | yes | yes | no | no | no | no | admin |
 | Export the company | `POST /v1/export/staged` | yes | yes | no | no | no | no | admin |
 | Add an accountant's key (24 Dec; a signed-in owner, with a fresh passkey check) | `POST /v1/accountant-keys` | yes | yes | no | no | no | no | none (session only) |

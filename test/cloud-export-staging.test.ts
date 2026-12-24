@@ -32,7 +32,7 @@ describe("staged exports", () => {
       expect(manifest.format).toBe("purser-cloud-export/v3-staged");
       // 6 people (the owner and 5) in parts of 2.
       expect(manifest.parts.filter((p) => p.table === "users").map((p) => p.rows)).toEqual([2, 2, 2]);
-      const direct = (await c.req("GET", "/v1/export", { key: t.key })).json as Record<string, unknown[]>;
+      const direct = (await c.req("GET", "/v1/export", { key: t.session })).json as Record<string, unknown[]>;
       const texts: Record<string, unknown[]> = {};
       for (const table of ["users", "credentials", "api_keys", "security_events"]) {
         const rows: unknown[] = [];

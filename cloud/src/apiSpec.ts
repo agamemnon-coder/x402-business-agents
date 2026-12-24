@@ -395,6 +395,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/keys": "listApiKeys",
   "POST /v1/keys": "createApiKey",
   "POST /v1/keys/{id}/pq-channel": "pinRunnerChannelKey",
+  "POST /v1/keys/{id}/export": "allowKeyExport",
   "DELETE /v1/keys/{id}": "revokeApiKey",
   "GET /v1/users": "listUsers",
   "POST /v1/users/{id}/enrolment": "startPasskeyEnrolment",

@@ -346,7 +346,7 @@ describe("recording the agreement", () => {
     // On the platform's page: the version and the day only. In the company's export: what it signed and who signed.
     const row = (await platformCompanies(c.env.sql, c.clock.now)).companies.find((r) => r.id === T.id)!;
     expect(row.agreement).toEqual({ version: "1.1", signed_on: "2026-11-02" });
-    const exported = /"pilot_agreement":\[\{[^\]]*\}\]/.exec(JSON.stringify((await c.req("GET", "/v1/export", { key: T.key })).json))?.[0] ?? "";
+    const exported = /"pilot_agreement":\[\{[^\]]*\}\]/.exec(JSON.stringify((await c.req("GET", "/v1/export", { key: T.session })).json))?.[0] ?? "";
     expect(exported).toContain("Test Signatory");
     expect(exported).not.toMatch(/recorded_by|platform:/);
     const seen = await c.req("GET", `/v1/admin/tenants/${T.id}/agreement`, { key: A.session, headers: { [ADMIN_STEP_UP_HEADER]: A.sessionUp } });

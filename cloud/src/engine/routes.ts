@@ -10,6 +10,7 @@
 //
 // Only the engine's interface is imported (cloud/src/engine/api.ts, types): the engine itself is never part of the
 // Worker's bundle through this file.
+import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { verifyAssertion } from "../../../worker/src/webauthn.js";
 import { AuthError, companyHasCfo, deviceOfAttestKey, hasScope, ownAccountGate, type Caller } from "../auth.js";
@@ -37,6 +38,16 @@ import { liveTargetsOf, type ConfirmationMessage } from "../alerts.js";
 import { shadowHtml, shadowMarkdown } from "../../../src/shadow/report.js";
 
 /** What a handler needs of the request's context (cloud/src/app.ts Ctx is one). */
+/**
+ * An archive file's id for an address (24 Dec 2026): its path names the supplier, the number and the amount, and an
+ * address stands in logs. Keyed (HMAC) per company with the session secret, so nobody can guess a path and check it;
+ * without that secret (never so in Purser Cloud) there is no id to give.
+ */
+function archiveId(c: { env: { sessionSecret?: string }; caller: Caller | null }, path: string): string | null {
+  if (!c.env.sessionSecret || !c.caller) return null;
+  const key = createHmac("sha256", c.env.sessionSecret).update("purser/archive-id/v1").digest();
+  return `f_${createHmac("sha256", key).update(JSON.stringify([c.caller.tenantId, path])).digest("base64url").slice(0, 32)}`;
+}
 export interface EngineCtx {
   env: { engine?: (tenantId: string) => EngineApi; rpId: string; origin: string; approvalKeyCoolingHours?: number; production?: boolean; sql?: Sql; storageQuota?: StorageQuota; sessionSecret?: string };
   req: Request;
@@ -1171,15 +1182,16 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         throw x;
       }
     }) },
-    { method: "GET", path: "/v1/engine/vault", summary: "The files of the company's archive as its indexes list them: { files: [{ path, kind, bytes, sha256, added_at }] }.", need: "read", run: on(async (_c, e) => json(200, { files: await e.vaultFiles() })) },
+    { method: "GET", path: "/v1/engine/vault", summary: "The files of the company's archive as its indexes list them: { files: [{ id, path, kind, bytes, sha256, added_at }] }.", need: "read", run: on(async (c, e) => json(200, { files: (await e.vaultFiles()).map((f) => ({ id: archiveId(c, f.path), ...f })) })) },
     { method: "GET", path: "/v1/engine/keylog", summary: "Key transparency (docs/security/key-transparency.md): the company's approver-key log, every approval key ever enrolled, replaced or revoked and what authorised it, as the engine verified it. { on, state (off, ok, or the alarm: fork, rollback, tampered, bad_head), log_id (blinded), public_keys { ed25519, ml_dsa_65 }, head (the signed tree head: Ed25519 + ML-DSA-65), keys (each with can_approve: these are all the keys that can approve for the company), unlogged (approval keys in the database that the log does not hold: they approve nothing), problems, entries, consistency, inclusion }. ?from=<size> adds the consistency proof from the head of that size a client saw before; ?credential=<id> the inclusion proof of that key's enrolment. purser-client/keylog checks all of it on the client's side. Reads only; this company's log only.", need: "read", run: on(async (c, e) => {
       const from = c.url.searchParams.has("from") ? whole(c, "from", 0, 1_000_000, 0) : undefined;
       const credential = c.url.searchParams.get("credential") ?? undefined;
       if (credential !== undefined && !/^[A-Za-z0-9_-]{8,400}$/.test(credential)) throw new BadRequest("credential is a passkey's credential id (base64url)");
       return json(200, await e.keyLog({ ...(from !== undefined ? { from } : {}), ...(credential ? { credential } : {}) }));
     }) },
-    { method: "GET", path: "/v1/engine/vault/file", summary: "One file of the archive, ?path= as the list gives it; 404 for a path the archive's index does not list.", need: "read", run: on(async (c, e) => {
-      const path = c.url.searchParams.get("path") ?? "";
+    { method: "GET", path: "/v1/engine/vault/file", summary: "One file of the archive, ?id= as the list gives it: an id says nothing of the supplier, the number or the amount, as a path does. ?path= still works for programs made before 24 Dec 2026. 404 for a file the archive's index does not list.", need: "read", run: on(async (c, e) => {
+      const id = c.url.searchParams.get("id");
+      const path = id === null ? c.url.searchParams.get("path") ?? "" : (await e.vaultFiles()).find((f) => archiveId(c, f.path) === id)?.path ?? "";
       const bytes = path && path.length <= 1000 ? await e.vaultFile(path) : null;
       if (!bytes) return err(404, "no file");
       const name = path.slice(path.lastIndexOf("/") + 1).replace(/[^\w.-]+/g, "_");

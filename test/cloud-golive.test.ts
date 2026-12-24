@@ -79,7 +79,7 @@ describe("alert webhooks", () => {
     const got = await c.req("GET", "/v1/webhook", { key: t.key });
     expect(got.json).toMatchObject({ url: "https://hooks.example/purser" });
     expect(JSON.stringify(got.json)).not.toContain(set.json.secret as string);
-    expect(JSON.stringify((await c.req("GET", "/v1/export", { key: t.key })).json)).not.toContain(set.json.secret as string);
+    expect(JSON.stringify((await c.req("GET", "/v1/export", { key: t.session })).json)).not.toContain(set.json.secret as string);
     expect((await c.req("POST", "/v1/webhook", { key: await readKey(), body: { url: "https://hooks.example/x" } })).status).toBe(403);
   });
 

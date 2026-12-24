@@ -45,7 +45,7 @@ beforeEach(async () => {
 afterEach(() => { a.close(); b.close(); rmSync(dir, { recursive: true, force: true }); });
 
 async function backup(): Promise<{ data: Record<string, unknown>; docs: Record<string, Uint8Array> }> {
-  const data = (await a.req("GET", "/v1/export", { key: t.key })).json as Record<string, unknown>;
+  const data = (await a.req("GET", "/v1/export", { key: t.session })).json as Record<string, unknown>;
   const docs: Record<string, Uint8Array> = {};
   for (const d of data.documents_to_fetch as { sha256: string; path: string }[]) docs[d.sha256] = new Uint8Array(await (await a.req("GET", d.path, { key: t.key })).res.arrayBuffer());
   return { data, docs };
@@ -72,7 +72,7 @@ describe("P15-011: the export's data-loss rule never touches what a restore re-c
     expect(await verifyChains(data)).toBeNull();
     const target = await b.tenant("northwind-dlp");
     await importTenant(b.env.sql, b.env.blobs, data, docs, { tenantId: target.id, now: NOW });
-    expect(await verifyChains((await b.req("GET", "/v1/export", { key: target.key })).json as Record<string, unknown>)).toBeNull();
+    expect(await verifyChains((await b.req("GET", "/v1/export", { key: target.session })).json as Record<string, unknown>)).toBeNull();
     // The staged export (the large-company backup) too: joined back, the same rows, and its chains verify.
     const st = await stageExport(a.env.sql, a.env.blobs, t.id, "test", NOW);
     const partOf = async (name: string) => JSON.parse(new TextDecoder().decode((await a.env.blobs.get(`exports/${t.id}/${st.id}/${name}.json`))!)) as unknown[];
@@ -91,7 +91,7 @@ describe("export → import round trip", () => {
     const target = await b.tenant("northwind-restored");
     const r = await importTenant(b.env.sql, b.env.blobs, before.data, before.docs, { tenantId: target.id, now: NOW });
     expect(r.documents).toBe(2);
-    const after = (await b.req("GET", "/v1/export", { key: target.key })).json as Record<string, unknown>;
+    const after = (await b.req("GET", "/v1/export", { key: target.session })).json as Record<string, unknown>;
     // The fresh company's own owner and first key are its own; everything the backup held is back, row for row.
     for (const table of TENANT_TABLES) {
       if (["users", "api_keys", "credentials", "enrolments", "push_log"].includes(table)) continue;

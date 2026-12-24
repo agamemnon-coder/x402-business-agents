@@ -96,7 +96,7 @@ describe("setting a hook", () => {
     // The other company has none.
     expect((await c.req("GET", "/v1/chat-hooks", { key: other.session })).json.hooks).toEqual({ slack: null, teams: null });
     // Not in the export either.
-    expect(JSON.stringify((await c.req("GET", "/v1/export", { key: t.key })).json)).not.toContain("abcdefghijklmnop");
+    expect(JSON.stringify((await c.req("GET", "/v1/export", { key: t.session })).json)).not.toContain("abcdefghijklmnop");
   });
 
   it("refuses a key (a person's decision) and a URL off the list", async () => {

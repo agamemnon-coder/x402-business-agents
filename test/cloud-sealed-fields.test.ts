@@ -164,7 +164,7 @@ describe("what leaves the cloud", () => {
     await c.req("POST", "/v1/webhook", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: "https://hooks.example/purser" } });
     await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { channel: "email", target: EMAIL } });
     await c.req("POST", "/v1/chat-hooks/slack", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: SLACK } });
-    const out = JSON.stringify((await c.req("GET", "/v1/export", { key: t.key })).json);
+    const out = JSON.stringify((await c.req("GET", "/v1/export", { key: t.session })).json);
     expect(out).not.toContain(EMAIL);
     expect(out).not.toContain("abcdefghijklmnop");
     expect(out).not.toMatch(/"v1\.[A-Za-z0-9_-]{16}\.|"v2\.[A-Za-z0-9_-]{8}\./);

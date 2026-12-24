@@ -58,7 +58,7 @@ describe("retention on the Worker's own stores", () => {
     const docsBefore = await c.env.blobs.list(`t/${t.id}/`);
     const before = await rows(t.id);
     expect((await c.req("POST", `/v1/users/${u}/erase`, { key: t.session })).status).toBe(200);
-    expect(JSON.stringify((await c.req("GET", "/v1/export", { key: t.key })).json)).not.toMatch(/Accountant Person|acc@example\.test/);
+    expect(JSON.stringify((await c.req("GET", "/v1/export", { key: t.session })).json)).not.toMatch(/Accountant Person|acc@example\.test/);
     expect(await c.env.blobs.list(`t/${t.id}/`)).toEqual(docsBefore);
     expect(await rows(t.id)).toBe(before + 1); // the erasure's own record
   });

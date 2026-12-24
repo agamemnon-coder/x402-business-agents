@@ -138,6 +138,7 @@ for (const [width, scheme] of [[1440, "light"], [390, "dark"], [390, "light"], [
   await tryFile(own.bytes.slice(0, -1), pass, "a cut file");
   await cp.setInputFiles("#file", own.at); await cp.fill("#passphrase", pass); await cp.click("#open");
   ok(await cp.waitForSelector("#opened", { timeout: 30_000 }).then(() => true, () => false), "offline, from the disk: the passphrase opens the file");
+  ok(/needs":"passphrase/.test(Buffer.from(own.bytes.subarray(0, 200)).toString("latin1")), "the file says in plain words what opens it");
   ok(/does not prove who made it/.test((await cp.textContent("#who"))!), "and it says that such a file does not prove who made it");
   if (shots) await cp.screenshot({ path: join(shots, `offline-opened-${tag}.png`) });
   const zip = await download(cp, () => cp.click("#save-all")), files = unzipStore(Buffer.from(zip.bytes)), got = new Map(files.map((f) => [f.path, sha(f.content)]));

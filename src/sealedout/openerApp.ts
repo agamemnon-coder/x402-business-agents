@@ -77,9 +77,11 @@ function opened(pack: OpenedPack, signedAt?: string): HTMLElement {
     one.addEventListener("click", () => save(f.content, f.path.split("/").at(-1)!));
     list.append(el("li", {}, one, el("span", {}, size(f.content.byteLength)), el("code", {}, pack.index.files[i]!.sha256)));
   }
-  return el("div", { id: "opened" }, el("h3", {}, pack.index.company.name),
-    signedAt ? el("p", { id: "who" }, t(`Signed for the company whose code you typed, on ${signedAt.slice(0, 10)}.`, `Ondertekend voor het bedrijf waarvan je de code typte, op ${signedAt.slice(0, 10)}.`))
-      : el("p", { id: "who", className: "bad" }, t("This file does not prove who made it. If you did not make it yourself, do not trust what is in it.", "Dit bestand bewijst niet wie het maakte. Heb je het niet zelf gemaakt, vertrouw dan niet wat erin staat.")),
+  // The name is whatever the file says: before the sentence about who made it only when a signature stands behind it.
+  const name = pack.index.company.name;
+  const who = signedAt ? [el("h3", {}, name), el("p", { id: "who" }, t(`Signed for the company whose code you typed, on ${signedAt.slice(0, 10)}.`, `Ondertekend voor het bedrijf waarvan je de code typte, op ${signedAt.slice(0, 10)}.`))]
+    : [el("p", { id: "who", className: "bad" }, t("This file does not prove who made it. If you did not make it yourself, do not trust what is in it.", "Dit bestand bewijst niet wie het maakte. Heb je het niet zelf gemaakt, vertrouw dan niet wat erin staat.")), el("p", {}, t(`The file says it is from: ${name}`, `Het bestand zegt dat het van dit bedrijf is: ${name}`))];
+  return el("div", { id: "opened" }, ...who,
     el("p", { id: "opened-count" }, t(`Export ${pack.index.export_id} of ${pack.index.made_at.slice(0, 10)}. ${pack.files.length} files, each with the SHA-256 it was listed with.`, `Export ${pack.index.export_id} van ${pack.index.made_at.slice(0, 10)}. ${pack.files.length} bestanden, elk met de SHA-256 waarmee het op de lijst staat.`)),
     el("p", { className: "fine" }, t("What you save from here is no longer sealed.", "Wat je hier opslaat is niet meer verzegeld.")), zip, list);
 }

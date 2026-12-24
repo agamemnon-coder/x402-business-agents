@@ -37,10 +37,11 @@ CFO; it is revocable at once (`test/headless.test.ts`).
 
 ## Auditor links
 
-An owner or the CFO makes a read-only link for an auditor (1 to 30 days): the asks with their canonical terms and
+An owner or the CFO makes a read-only link for an auditor (1 to 7 days, shown once): the asks with their canonical terms and
 SHA-256, the delegations with their terms, challenge and the CFO's public passkey, payments and refusals. The token is
 `<company>.<link>.<HMAC>`; an altered, ended, revoked or another company's token is 404. Revoked at once by an owner or
-the CFO.
+the CFO. On screen an IBAN shows its last four characters; `?download=1` gives the same record as a file with the whole
+terms, which the SHA-256 is over. Every opening is in the company's security events: which link, screen or file, and when.
 
 ## The CFO's phone
 

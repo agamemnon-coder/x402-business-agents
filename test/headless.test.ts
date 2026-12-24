@@ -3,7 +3,7 @@
 // payment ask inside a delegation the CFO signed; approving is always the CFO's own passkey.
 // Refusals: an API key or another role delegating, a delegation signed over the payment challenge, an expired, revoked,
 // over-the-amount or other-currency delegation, another company's ask or auditor link, a revoked auditor link.
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { passportChallenge, signSpend, type PassportBody } from "../src/agentpass/passport.js";
@@ -168,6 +168,25 @@ describe("auditor links: read only, expiring, revocable, one company's", () => {
     expect(token.length).toBeGreaterThan(20);
     const view = await c.req("GET", `/v1/headless/audit/${token}`);
     expect(view.status, `${token} ${JSON.stringify(view.json)}`).toBe(200);
+    // Seven days at most, an IBAN's last four on the screen, the whole terms in the file, and each opening on record.
+    expect((await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 8, label: "Too long" } })).status).toBe(400);
+    const iban = "DE89370400440532013000";
+    const asked = await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "supplier", terms: { name: "Bergtex", iban, country: "DE", reason: "new" } } });
+    expect(asked.status, JSON.stringify(asked.json)).toBe(201);
+    type View = { asks: { canonical_terms: string; terms_sha256: string }[] };
+    const screen = await c.req("GET", `/v1/headless/audit/${token}`), file = await c.req("GET", `/v1/headless/audit/${token}?download=1`);
+    expect(JSON.stringify(screen.json)).not.toContain(iban);
+    expect(JSON.stringify(screen.json)).toContain("…3000");
+    expect(file.res.headers.get("content-disposition")).toContain("attachment");
+    const whole = (file.json as unknown as View).asks.find((a) => a.canonical_terms.includes(iban))!;
+    expect(createHash("sha256").update(whole.canonical_terms).digest("hex")).toBe(whole.terms_sha256);
+    const seen = await c.env.sql.all<{ kind: string; detail_json: string }>("SELECT kind, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'auditor_link.opened' ORDER BY rowid", [t.id]);
+    expect(seen.map((e) => (JSON.parse(e.detail_json) as { as: string }).as)).toEqual(["screen", "screen", "file"]);
+    expect(JSON.stringify(seen)).not.toContain(token);
+    // A link made before this rule for thirty days ends after seven.
+    await c.env.sql.run("UPDATE headless_auditor_links SET created_at = ?, expires_at = ? WHERE tenant_id = ? AND id = ?", [new Date(c.clock.now.getTime() - 8 * 86_400_000).toISOString(), new Date(c.clock.now.getTime() + 22 * 86_400_000).toISOString(), t.id, l.json.id as string]);
+    expect((await c.req("GET", `/v1/headless/audit/${token}`)).status).toBe(404);
+    await c.env.sql.run("UPDATE headless_auditor_links SET created_at = ? WHERE tenant_id = ? AND id = ?", [c.clock.now.toISOString(), t.id, l.json.id as string]);
     expect((await c.req("POST", `/v1/headless/auditor-links/${l.json.id}/revoke`, { key: cfo.session })).status).toBe(200);
     expect((await c.req("GET", `/v1/headless/audit/${token}`)).status).not.toBe(200);
     expect((await c.req("GET", `/v1/headless/audit/${"a".repeat(token.length)}`)).status).not.toBe(200);

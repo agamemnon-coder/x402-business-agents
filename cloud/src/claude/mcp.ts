@@ -21,6 +21,7 @@ import type { Caller } from "../auth.js";
 import { iconsOf } from "../brand.js";
 import { dashboard, decisionLog } from "../dashboard.js";
 import { BadRequest, insights, listInvoices, listTransactions, oneInvoice, report } from "../read.js";
+import { invoiceForClaude } from "./invoiceFields.js";
 import { auditTrail, cashPosition, cfoPolicy, explain, findPayment, pendingApprovals, quarterOf, spendBy, withStands } from "./insight.js";
 import type { TenantDb } from "../tenant.js";
 import type { EngineApi } from "../engine/api.js";
@@ -240,7 +241,7 @@ export const READ_TOOLS: Tool[] = [
     readOnly: true,
     run: async (c, a) => {
       const page = await listInvoices(c.db, params({ ...a, limit: a.limit ?? 10 })) as { items: Inv[]; next_cursor: string | null };
-      page.items = await withStands(c.db, page.items);
+      page.items = (await withStands(c.db, page.items)).map(invoiceForClaude);
       return answer(`${plural(page.items.length, "invoice")}${a.status ? ` with status ${String(a.status)}` : ""}${page.next_cursor ? "; more with next_cursor" : ""}.`, page as unknown as Json, page.items.map(invLine), page.items.map((i) => RES.invoice(i.id, `${i.vendor} ${i.invoice_no}`)));
     },
   },
@@ -253,7 +254,7 @@ export const READ_TOOLS: Tool[] = [
     args: z.object({ id: ID }).strict(),
     readOnly: true,
     run: async (c, a) => {
-      const found = await oneInvoice(c.db, a.id as string) as Inv | null, inv = found ? (await withStands(c.db, [found]))[0]! : null;
+      const found = await oneInvoice(c.db, a.id as string) as Inv | null, inv = found ? invoiceForClaude((await withStands(c.db, [found]))[0]!) : null;
       if (!inv) return refuse("not_found", `There is no invoice ${String(a.id)} in ${c.company}'s books.`, { next_tool: "list_invoices" });
       const lines = [
         `${inv.vendor} · invoice ${inv.invoice_no}${inv.issue_date ? ` of ${dayWords(inv.issue_date)}` : ""} · due ${dayWords(inv.due_date)}.`,

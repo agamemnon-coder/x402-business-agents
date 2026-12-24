@@ -50,7 +50,7 @@ export interface TestCloud {
 
 export interface TestTenant {
   id: string;
-  /** A full key (read, sync, admin) the owner made; with { bare: true }, the starter key. */
+  /** A full key (read, sync, admin, and the staged export allowed) the owner made; with { bare: true }, the starter key. */
   key: string;
   owner: string;
   /** The starter key the platform handed over (revoked once the owner's passkey exists). */
@@ -183,6 +183,9 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
       const session = s.json.session as string;
       const k = await req("POST", "/v1/keys", { key: session, body: { name: "owner (test, full)", scopes: ["read", "sync", "admin"] } });
       if (k.status !== 201) throw new Error(`owner key: ${JSON.stringify(k.json)}`);
+      // Its owner allowed this key the staged export, as POST /v1/keys/{id}/export records it (test/cloud-accountant-keys.test.ts
+      // holds that a key without it is refused); GET /v1/export takes no key at all.
+      await sql.run("UPDATE api_keys SET scopes = scopes || ' export' WHERE tenant_id = ? AND id = ?", [id, k.json.id as string]);
       return { ...bare, key: k.json.api_key as string, session };
     },
     close() {

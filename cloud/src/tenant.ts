@@ -58,8 +58,8 @@ const COLUMNS = {
   claude_reads: ["doc", "reader", "reason", "started_at", "ms", "practice"],
   sandbox_generated: ["invoice_id", "scenario", "fraud", "doc", "at"],
   // What the company says invoices cost it today (23 Dec; cloud/src/savings.ts).
-  accountant_keys: ["id", "label", "label_key", "public_key", "fingerprint", "status", "added_by", "added_at", "checked_by", "checked_at", "check_sig", "removed_at"],
   time_told: ["id", "invoices", "invoices_per", "hours", "hours_per", "told_by", "told_at"],
+  accountant_keys: ["id", "label", "label_key", "public_key", "fingerprint", "status", "added_by", "added_at", "checked_by", "checked_at", "check_sig", "removed_at"],
   // The company's own say over Claude (17 Dec; cloud/src/pilotReads.ts): purged and exported with the rest; restored with
   // the company, so a company that turned Claude off keeps it off.
   company_claude: ["claude", "set_by", "set_at"],
@@ -485,6 +485,14 @@ export class TenantDb {
    */
   callerGuard(caller: { kind: "key" | "session"; principal: string }, at: string): Stmt {
     return this.pushGuard(`g_${at}_${crypto.randomUUID()}`, caller, at);
+  }
+
+  /** Fails the whole transaction unless this accountant's key still waits for its check (./accountantKeys.ts). */
+  pendingAccountantKeyGuard(id: string, at: string): Stmt {
+    return {
+      sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'accountant-key' FROM accountant_keys WHERE tenant_id = ? AND id = ? AND status = 'pending'), ?)`,
+      params: [this.tenantId, `g_${at}_${crypto.randomUUID()}`, this.tenantId, id, at],
+    };
   }
 
   /** An owner enrolment's guard for a caller that is not a signed-in owner: no owner has a passkey when it commits. */

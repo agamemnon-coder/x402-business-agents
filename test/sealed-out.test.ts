@@ -69,6 +69,11 @@ describe("a company's own sealed export", () => {
     expect(await code(sealOwn({ id, pack, passphrase: "", passkey: prf, now: NOW }))).toBe("weak_passphrase");
     expect(await code(openOwn(reheader(own, (h) => { h.ways = [h.ways[1]!]; }), { passkey: prf }))).toBe("prf_alone");
   });
+  it("says in plain words what opens it, and only what is true", async () => {
+    expect(readHeader(own).header.needs).toBe("passphrase or passkey");
+    expect(readHeader(await sealOwn({ id, pack, passphrase: PASS, now: NOW })).header.needs).toBe("passphrase");
+    for (const w of ["passphrase", "the accountant's own key", undefined]) expect(await code(openOwn(reheader(own, (h) => { (h as { needs?: string }).needs = w; }), { passkey: prf }))).toBe(w === undefined ? "changed" : "malformed");
+  });
   it("refuses a header that asks for a faster or an endless key derivation, another format, or a second spelling", async () => {
     for (const n of [1, 600_000, 2_000_000_000]) expect(await code(openOwn(reheader(own, (h) => { h.ways[0]!.iterations = n; }), { passphrase: PASS }))).toBe("malformed");
     expect(await code(openOwn(reheader(own, (h) => { h.format = "purser.sealed-export/v0"; }), { passkey: prf }))).toBe("malformed");
@@ -94,9 +99,11 @@ describe("a company's own sealed export", () => {
 
 describe("the pack inside", () => {
   it("refuses names that would be written elsewhere or over each other", async () => {
-    for (const p of ["../x", "a/../b", "/etc/x", "a\\b", "C:x", ".hidden", "a//b", "con", "a/NUL.txt", "x.", "a b", ""]) expect(safePath(p), p).toBe(false);
+    for (const p of ["../x.txt", "a/../b.txt", "/etc/x.txt", "a\\b.txt", "C:x.txt", ".hidden.txt", "a//b.txt", "con.txt", "a/NUL.txt", "x.txt.", "a\u00a0b.txt", ".txt", ""]) expect(safePath(p), p).toBe(false);
+    expect(safePath("a/b-1.txt")).toBe(true);
     const f = (path: string) => ({ path, content: utf8("x") });
-    for (const two of [["a", "a"], ["A", "a"], ["a", "a/b"]]) expect(await code(buildPack(about, two.map(f)))).toBe("bad_pack");
+    for (const [two, why] of [[["a.txt", "a.txt"], /same name/], [["A.txt", "a.txt"], /same name/], [["a.txt", "a.txt/b.txt"], /named as a folder/]] as const) await expect(buildPack(about, two.map(f))).rejects.toThrow(why);
+    await expect(buildPack(about, Array.from({ length: 20_001 }, (_, i) => f(`${i}.txt`)))).rejects.toThrow(/more than 20000 files/);
   });
   it("refuses a pack whose index and bytes differ, in either direction", async () => {
     expect(await code(readPack(concat(pack, utf8("x"))))).toBe("bad_pack");
@@ -112,7 +119,7 @@ describe("the pack inside", () => {
 
 describe("a passphrase for a new file", () => {
   it("is not short in disguise, a row of keys, a count, or one word again and again", () => {
-    for (const p of ["1234567890123456", "abcdefghijklmnop", "qwertyuiopasdfgh", "zxcvbnmasdfghjkl", "password12345678", "Northwind1Northwind1", "\ufdfa", "\ud800".repeat(16), "aaaaaaaaaaaaaaaa", "short"]) expect([p, weakPassphrase(p)]).not.toEqual([p, null]);
+    for (const p of ["1234567890123456", "abcdefghijklmnop", "qwertyuiopasdfgh", "zxcvbnmasdfghjkl", "password12345678", "Password123Password123!", "welkom welkom welkom 1", "wachtwoord123456", "1qaz2wsx3edc4rfv", "1q2w3e4r5t6y7u8i", "Northwind1Northwind1", "\ufdfa", "\ud800".repeat(16), "aaaaaaaaaaaaaaaa", "short"]) expect([p, weakPassphrase(p)]).not.toEqual([p, null]);
     for (const p of ["de kat zit op het dak van de buren", "Correct horse 7 battery", newPassphrase(), newPassphrase()]) expect([p, weakPassphrase(p)]).toEqual([p, null]);
   });
 });
@@ -125,7 +132,7 @@ describe("what a pack may hold", () => {
   });
   it("one way of writing its list: no padding, no second key of a name, no day that does not exist, not too many files", async () => {
     expect(await code(readPack(reindex((t) => t)))).toBe("opened");
-    for (const [what, f] of [["padding", (t: string) => `${t}   `], ["twice", (t: string) => t.replace('{"format"', '{"format":"x","format"')], ["day", (t: string) => t.replace(about.made_at, "9999-99-99T99:99:99.999Z")], ["many", (t: string) => t.replace('"files":[', `"files":[${"{},".repeat(20_001)}`)]] as const) expect(await code(readPack(reindex(f))), what).toBe("bad_pack");
+    for (const [what, f] of [["padding", (t: string) => `${t}   `], ["twice", (t: string) => t.replace('{"format"', '{"format":"x","format"')], ["day", (t: string) => t.replace(about.made_at, "9999-99-99T99:99:99.999Z")], ["year", (t: string) => t.replace(about.made_at, "+012026-01-01T00:00:00.000Z")], ["many", (t: string) => t.replace('"files":[', `"files":[${"{},".repeat(20_001)}`)]] as const) expect(await code(readPack(reindex(f))), what).toBe("bad_pack");
   });
 });
 

@@ -293,7 +293,7 @@ describe("export, backup and recovery paths", () => {
     const before = await snapshot(B.id);
     const src = await c.tenant("alpha-backup");
     await company(EN, src.key, "ab", "alpha backup sale");
-    const data = (await c.req("GET", "/v1/export", { key: src.key })).json as Record<string, unknown>;
+    const data = (await c.req("GET", "/v1/export", { key: src.session })).json as Record<string, unknown>;
     const docs: Record<string, Uint8Array> = {};
     for (const d of data.documents_to_fetch as { sha256: string; path: string }[]) docs[d.sha256] = new Uint8Array(await (await c.req("GET", d.path, { key: src.key })).res.arrayBuffer());
     // The backup is edited to say every row is B's, and every stored object B's place: the restore ignores both.

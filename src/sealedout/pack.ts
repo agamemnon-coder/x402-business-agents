@@ -21,7 +21,7 @@ const KIND = /\.(json|txt|pdf|png|jpg|xml|eml|csv|bin)$/;
 export const safePath = (p: string): boolean => p.length <= 240 && KIND.test(p) && p.split("/").every((s) => SEGMENT.test(s) && !RESERVED.test(s));
 
 /** A moment as toISOString writes it, and one that exists. */
-export const isMoment = (s: string): boolean => { const t = Date.parse(s); return !Number.isNaN(t) && new Date(t).toISOString() === s; };
+export const isMoment = (s: string): boolean => { const t = Date.parse(s); return /^\d{4}-/.test(s) && !Number.isNaN(t) && new Date(t).toISOString() === s; };
 const Index = z.strictObject({
   format: z.literal("purser.sealed-export-pack/v1"),
   company: z.strictObject({ id: z.string().check(z.regex(/^t_[A-Za-z0-9_-]{6,64}$/)), name: z.string().check(z.maxLength(300)) }),
@@ -51,6 +51,7 @@ function checkPaths(files: readonly { path: string }[]): void {
 }
 
 export async function buildPack(about: Pick<PackIndex, "company" | "export_id" | "made_at">, files: readonly PackFile[]): Promise<Bytes> {
+  if (files.length > MAX_FILES) throw new SealedOutError("too_large", `the export has more than ${MAX_FILES} files, too many for one sealed file: nothing was saved`);
   checkPaths(files);
   const listed = [];
   for (const f of files) listed.push({ path: f.path, bytes: f.content.byteLength, sha256: await sha256Hex(f.content) });

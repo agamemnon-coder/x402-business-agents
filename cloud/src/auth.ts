@@ -117,6 +117,11 @@ export const SCOPES: Scope[] = ["read", "sync", "admin", "propose"];
  * Whether a caller's scopes cover one: "admin" covers "propose" (an owner may file what an integration may) and "ap"
  * (an owner may do what the AP clerk does).
  */
+/**
+ * The word an owner adds to one key's scopes, with their passkey (POST /v1/keys/{id}/export, 24 Dec 2026): that key may
+ * take the whole company out as a staged export. It is no scope a key is made with, and a key never passes it on.
+ */
+export const EXPORT_GRANT = "export";
 export const hasScope = (scopes: Set<Scope>, s: Scope): boolean => scopes.has(s) || ((s === "propose" || s === "ap") && scopes.has("admin"));
 /**
  * A payment from the company's own bank carries that account's full number in the terms that are signed
@@ -134,6 +139,8 @@ export interface Caller {
   principal: string;
   scopes: Set<Scope>;
   role?: Role;
+  /** A key an owner allowed to take the whole export (EXPORT_GRANT). Absent: it may not, whatever its scopes. */
+  mayExport?: true;
   /** The person behind the call: the signed-in user, or the person a key was made for (inherited down a chain of keys). */
   user: string | null;
   /** 'first-owner': a new company's starter key, good only for the first owner's passkey (red team round 5). */
@@ -338,7 +345,7 @@ export async function liveKey(sql: Sql, keyId: string, secret: string | null, no
   await sql.run("UPDATE api_keys SET last_used_at = ? WHERE id = ?", [now.toISOString(), keyId]);
   // Only the scopes a key may hold: a row that says "approve" (written by hand, or by code before 20 Nov) never approves.
   const scopes = row.scopes.split(" ").filter((x): x is Scope => (SCOPES as string[]).includes(x));
-  return { tenantId: row.tenant_id, kind: "key", principal: keyId, scopes: new Set(scopes), user: row.created_by_user, purpose: row.purpose, expiresAt: row.expires_at };
+  return { tenantId: row.tenant_id, kind: "key", principal: keyId, scopes: new Set(scopes), user: row.created_by_user, purpose: row.purpose, expiresAt: row.expires_at, ...(row.scopes.split(" ").includes(EXPORT_GRANT) ? { mayExport: true as const } : {}) };
 }
 
 /**

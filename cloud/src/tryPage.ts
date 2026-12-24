@@ -2152,7 +2152,7 @@ screen('books',{heading:(arg)=>settledErr(arg)?C.books.headingError:C.books.head
     const want=[...(fs.original?[[B.original,fs.original]]:[]),...fs.receipts.map((f)=>[B.receipt,f])];
     if(!want.length){filed.replaceChildren(wait(B.noFiles));return}
     // Each file fetched with the session, then a link to its blob URL that opens it in a new tab.
-    const got=await Promise.all(want.map(([,f])=>fetchFile('/v1/engine/vault/file?path='+encodeURIComponent(f.path))));
+    const got=await Promise.all(want.map(([,f])=>fetchFile('/v1/engine/vault/file?id='+encodeURIComponent(f.id))));
     if(S.screen!=='books')return;
     const list=el('ul','files');
     want.forEach(([label,f],k)=>{const g=got[k];

@@ -292,14 +292,14 @@ describe("one supplier invoice, from upload to paid, booked and archived, over H
   it("lists the archive and hands out a file the index lists, and only such a file", async () => {
     const r = await c.req("GET", "/v1/engine/vault", { key: reader });
     expect(r.status).toBe(200);
-    const files = r.json.files as { path: string; kind: string; bytes: number; sha256: string; added_at: string }[];
+    const files = r.json.files as { id: string; path: string; kind: string; bytes: number; sha256: string; added_at: string }[];
     expect(files.map((f) => f.kind).sort()).toEqual(["invoice", "receipt", "suppliers"]);
     // The archive is under the company's own prefix in the cloud's document store.
     expect((await c.env.blobs.list(`t/${A.id}/vault/`)).length).toBe(4);
     expect(await c.env.blobs.list(`t/${B.id}/vault/`)).toEqual([]);
 
     for (const f of files) {
-      const got = await c.req("GET", `/v1/engine/vault/file?path=${encodeURIComponent(f.path)}`, { key: reader });
+      const got = await c.req("GET", `/v1/engine/vault/file?id=${encodeURIComponent(f.id)}`, { key: reader });
       expect(got.status, f.path).toBe(200);
       const body = Buffer.from(await got.res.arrayBuffer());
       expect(sha256(body)).toBe(f.sha256);

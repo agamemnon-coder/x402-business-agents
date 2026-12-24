@@ -396,7 +396,7 @@ describe("the events and the archive", () => {
 
   it("vault: the files; one file as an attachment of its own type, named safely; 404 for no path, a path too long, or one the index does not list", async () => {
     const files = [{ path: "2026/a.pdf" }];
-    expect((await run({ method: "GET", path: "/v1/engine/vault", engine: { vaultFiles: async () => files } as unknown as Partial<EngineApi> })).json).toEqual({ files });
+    expect((await run({ method: "GET", path: "/v1/engine/vault", engine: { vaultFiles: async () => files } as unknown as Partial<EngineApi> })).json).toEqual({ files: [{ id: null, ...files[0] }] });
     const kept: Record<string, Uint8Array> = { "2026/Bergtex GmbH/BTX 21.pdf": new Uint8Array([37, 80, 68, 70]), "2026/index.json": new Uint8Array([123, 125]), "2026/ledger.CSV": new Uint8Array([97]), "2026/raw.bin": new Uint8Array([1]), "2026/README": new Uint8Array([2]) };
     const vaultFile = async (p: string) => kept[p] ?? null;
     const get = (path: string) => run({ method: "GET", path: "/v1/engine/vault/file", query: `?path=${encodeURIComponent(path)}`, engine: { vaultFile } as unknown as Partial<EngineApi> });

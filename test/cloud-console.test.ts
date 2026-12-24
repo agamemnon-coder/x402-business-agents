@@ -238,7 +238,7 @@ describe("the console of a cloud with an engine", () => {
     expect(PAYMENT_WORDS.nl.pf_bank).toBe("bij de nagebootste bank, testgeld");
     expect(PAYMENT_WORDS.en.pf_awx).toMatch(/sandbox, test money$/);
     // The archive's files open in the same sandboxed frame, with bytes the page fetched from the vault route.
-    expect(js).toContain("'/v1/engine/vault/file?path='+encodeURIComponent(");
+    expect(js).toContain("'/v1/engine/vault/file?id='+encodeURIComponent(");
     expect(js).toContain("f.setAttribute('sandbox','allow-scripts')");
     expect(js).toContain("PDF_MAX_BYTES");
     // A page of its own, reached from links: the menu keeps its nine items (13 Nov: Agents and Tokenisation joined it;

@@ -19,10 +19,11 @@ export const SALT = 32;
 /** As it is used: one spelling for the same letters (NFKC), without space at either end. */
 const normal = (p: string) => p.normalize("NFKC").trim();
 
-const ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm", "azertyuiop", "1234567890"];
-/** How many characters are more than the next one in the alphabet, a count or a row of keys; one unit of a repeated text. */
+const COMMON = /password|passwort|wachtwoord|welkom|welcome|letmein|geheim|secret|admin|purser/g;
+const ROWS = ["1qaz2wsx3edc4rfv5tgb6yhn7ujm", "1q2w3e4r5t6y7u8i9o0p", "qwertyuiop", "asdfghjkl", "zxcvbnm", "azertyuiop", "1234567890"];
+/** A rough count of the characters that say something: not the next key, letter or number, a common word, or a part said before. */
 function effort(s: string): number {
-  const unit = s.slice(0, (s + s).indexOf(s, 1)), next = (a: string, b: string) => Math.abs(a.codePointAt(0)! - b.codePointAt(0)!) <= 1 || ROWS.some((r) => r.includes(a + b) || r.includes(b + a));
+  const unit = s.slice(0, (s + s).indexOf(s, 1)).replace(COMMON, "\u0000").replace(/(.{4,64})(?=.*\1)/gsu, ""), next = (a: string, b: string) => Math.abs(a.codePointAt(0)! - b.codePointAt(0)!) <= 1 || ROWS.some((r) => r.includes(a + b) || r.includes(b + a));
   return [...unit].filter((ch, i, all) => i === 0 || !next(all[i - 1]!, ch)).length;
 }
 
@@ -33,7 +34,7 @@ export function weakPassphrase(p: string): string | null {
   if (s.length > 1024) return "The passphrase is too long.";
   if (/\p{Cs}/u.test(p)) return "The passphrase has a character that cannot be stored.";
   if (new Set(s.toLowerCase()).size < 8) return "The passphrase repeats the same few characters.";
-  if (effort(s.toLowerCase()) < 10) return "The passphrase is too easy to guess: a row of keys or numbers. Take another one.";
+  if (effort(s.toLowerCase()) < 10) return "The passphrase is too easy to guess: a row of keys or numbers, or a common word. Take another one.";
   return null;
 }
 

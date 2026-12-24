@@ -40,6 +40,8 @@ const Accountant = z.strictObject({ way: z.literal("accountant"), kem: z.literal
 const Header = z.strictObject({
   format: z.literal("purser.sealed-export/v1"),
   kind: z.enum(["own", "accountant"]),
+  // What opens it, in words whoever finds the file can read. A file of the first builds has none, and still opens.
+  needs: z.optional(z.enum(["passphrase", "passphrase or passkey", "the accountant's own key"])),
   id: z.string().check(z.regex(/^[A-Za-z0-9_-]{22}$/)),
   made_on: z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/)),
   bytes: z.int().check(z.nonnegative(), z.maximum(MAX_SEALED)),
@@ -79,17 +81,18 @@ async function contentKeys(fileKey: Uint8Array, headerHash: Uint8Array) {
   return { raw: await hkdf(fileKey, headerHash, "purser.sealed-export/v1|segments"), commitment: await hkdf(fileKey, headerHash, "purser.sealed-export/v1|commitment", COMMIT) };
 }
 
+const needsOf = (ways: readonly Way[]): NonNullable<SealedHeader["needs"]> => ways.some((w) => w.way === "accountant") ? "the accountant's own key" : ways.length > 1 ? "passphrase or passkey" : "passphrase";
 /** One order of the fields, no spaces: the only spelling of a header that is opened. */
 function headerBytes(h: SealedHeader): Bytes {
   const way = (w: Way) => w.way === "passphrase" ? { way: w.way, kdf: w.kdf, iterations: w.iterations, salt: w.salt, nonce: w.nonce, key: w.key }
     : w.way === "passkey-prf" ? { way: w.way, credential_id: w.credential_id, nonce: w.nonce, key: w.key }
       : { way: w.way, kem: w.kem, fingerprint: w.fingerprint, enc: w.enc, nonce: w.nonce, key: w.key };
-  return utf8(JSON.stringify({ format: h.format, kind: h.kind, id: h.id, made_on: h.made_on, bytes: h.bytes, ways: h.ways.map(way) }));
+  return utf8(JSON.stringify({ format: h.format, kind: h.kind, ...(h.needs === undefined ? {} : { needs: h.needs }), id: h.id, made_on: h.made_on, bytes: h.bytes, ways: h.ways.map(way) }));
 }
 
-async function write(h: Omit<SealedHeader, "format" | "bytes">, fileKey: Uint8Array, contents: Uint8Array): Promise<Bytes> {
+async function write(h: Omit<SealedHeader, "format" | "bytes" | "needs">, fileKey: Uint8Array, contents: Uint8Array): Promise<Bytes> {
   if (contents.byteLength > MAX_SEALED) throw new SealedOutError("too_large", `an export of more than ${MAX_SEALED / 1024 / 1024} MB is not sealed in a browser: nothing was saved`);
-  const header = headerBytes({ format: "purser.sealed-export/v1", ...h, bytes: contents.byteLength });
+  const header = headerBytes({ format: "purser.sealed-export/v1", needs: needsOf(h.ways), ...h, bytes: contents.byteLength });
   if (!Header.safeParse(json(header)).success) throw new SealedOutError("malformed", "the file's description is not well formed: nothing was sealed");
   const framed = concat(MAGIC, u32(header.byteLength), header);
   const { raw, commitment } = await contentKeys(fileKey, await sha256(framed));
@@ -138,7 +141,7 @@ async function statementFits(value: unknown, id: string, fingerprint: string, pa
   if (statement.file_id !== id || statement.recipient !== fingerprint) throw new SealedOutError("bad_statement", "the sender signed another file, or for another accountant: nothing was opened");
   if (statement.pack_sha256 !== (await sha256Hex(pack))) throw new SealedOutError("bad_statement", "what is in the file is not what the sender signed: nothing was opened");
   const opened = await readPack(pack);
-  if (opened.index.company.id !== statement.company_id || opened.index.company.name !== statement.company_name) throw new SealedOutError("bad_statement", "the file holds another company's export than the sender signed for: nothing was opened");
+  if (opened.index.company.id !== statement.company_id || opened.index.company.name !== statement.company_name) throw new SealedOutError("bad_statement", "the company in the file is not named as in the sender's statement: another company, or its name changed after the export was made: nothing was opened");
   return { statement, sender, pack: opened };
 }
 
@@ -155,6 +158,7 @@ export function readHeader(file: Uint8Array): { header: SealedHeader; framed: Ui
   const h = r.data, ways = h.ways.map((w) => w.way).join("+");
   if (ways === "passkey-prf") throw new SealedOutError("prf_alone", "a file only a passkey opens is not one Purser makes: refused");
   if (h.kind === "own" ? ways !== "passphrase" && ways !== "passphrase+passkey-prf" : ways !== "accountant") throw malformed();
+  if (h.needs !== undefined && h.needs !== needsOf(h.ways)) throw malformed();
   if (file.byteLength !== at + len + COMMIT + h.bytes + count(h.bytes) * TAG) throw cut();
   return { header: h, framed: file.subarray(0, at + len) };
 }

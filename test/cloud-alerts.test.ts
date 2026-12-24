@@ -254,7 +254,7 @@ describe("alert targets", () => {
 
   it("stay out of the company's export (a webhook URL is a credential)", async () => {
     await add("slack", SLACK);
-    const ex = JSON.stringify((await c.req("GET", "/v1/export", { key: t.key })).json);
+    const ex = JSON.stringify((await c.req("GET", "/v1/export", { key: t.session })).json);
     expect(ex).not.toContain("/services/T000");
     expect(ex).toContain("alert_targets");
   });

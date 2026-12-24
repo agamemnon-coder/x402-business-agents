@@ -22,7 +22,7 @@ import { accountantFingerprint, encapsulate, KEM_PUBLIC } from "../../src/sealed
 import { senderFingerprint, statementBytes, type SealedStatement, type StatementBody } from "../../src/sealedout/statement.js";
 import { randomToken } from "./crypto.js";
 import { companySigner, companyVerifyKeys } from "./pqSigning.js";
-import type { TenantDb } from "./tenant.js";
+import { type TenantDb, WriteConflict } from "./tenant.js";
 
 export class AccountantKeyRefused extends Error {
   constructor(readonly status: 400 | 404 | 409 | 503, message: string) { super(message); }
@@ -44,17 +44,20 @@ const checkedBytes = (tenantId: string, r: Pick<Row, "id" | "label" | "fingerpri
   new TextEncoder().encode(JSON.stringify(["purser.accountant-key-check/v1", tenantId, r.id, r.label, r.fingerprint, r.checked_by, r.checked_at]));
 /** Whether Purser signed this very check: the row's own words are not enough. */
 function checkHolds(tenantId: string, r: Row): boolean {
+  if (r.label_key !== keyOf(r.label)) return false;
   let sig: unknown;
   try { sig = JSON.parse(r.check_sig ?? "null"); } catch { return false; }
   return companyVerifyKeys(tenantId, "accountantKeyCheck").some((k) => verifyComposite("accountantKeyCheck", checkedBytes(tenantId, r), k, sig).ok);
 }
-const unique = (e: unknown) => /UNIQUE constraint/i.test(e instanceof Error ? e.message : String(e));
 const rows = (db: TenantDb) => db.select<Row>("accountant_keys", { status: { in: ["pending", "active"] } }, { order: ["added_at", "id"] });
 
-/** The company's keys that stand, and the code the company reads out to its accountant (null: this cloud signs nothing). */
+/**
+ * The company's keys that stand (`unconfirmed`: the row says checked and no signature of Purser says so: changed by hand,
+ * or signed under a secret since replaced), and the code the company reads out to its accountant (null: this cloud signs nothing).
+ */
 export async function accountantKeys(db: TenantDb, tenantId: string): Promise<{ keys: AccountantKeyView[]; sender_code: string | null }> {
   const signer = companySigner(tenantId, "sealedExport");
-  return { keys: (await rows(db)).map(view), sender_code: signer ? spoken(await senderFingerprint(signer)) : null };
+  return { keys: (await rows(db)).map((r) => ({ ...view(r), ...(r.status === "active" && !checkHolds(tenantId, r) ? { status: "unconfirmed" } : {}) })), sender_code: signer ? spoken(await senderFingerprint(signer)) : null };
 }
 
 export async function addAccountantKey(db: TenantDb, b: z.infer<typeof AddBody>, by: string, now: Date): Promise<AccountantKeyView> {
@@ -65,7 +68,7 @@ export async function addAccountantKey(db: TenantDb, b: z.infer<typeof AddBody>,
   if (have.some((r) => r.fingerprint === key.fingerprint)) throw new AccountantKeyRefused(409, "this key is already on the list");
   if (have.length >= MAX_ACCOUNTANT_KEYS) throw new AccountantKeyRefused(409, `at most ${MAX_ACCOUNTANT_KEYS} accountant keys: remove one first`);
   const r: Row = { id: `ak_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, label: b.label, label_key: keyOf(b.label), public_key: b64u(key.publicKey), fingerprint: key.fingerprint, status: "pending", added_by: by, added_at: now.toISOString(), checked_by: null, checked_at: null, check_sig: null, removed_at: null };
-  try { await db.apply([db.insert("accountant_keys", { ...r })]); } catch (e) { throw unique(e) ? new AccountantKeyRefused(409, "this key is already on the list") : e; }
+  try { await db.apply([db.insert("accountant_keys", { ...r })]); } catch (e) { throw e instanceof WriteConflict ? new AccountantKeyRefused(409, "this key is already on the list") : e; }
   return view(r);
 }
 
@@ -92,17 +95,18 @@ export async function checkAccountantKey(db: TenantDb, tenantId: string, id: str
   // One write, the earlier key first: the index allows one key in use under a name, so of two checks at once one fails whole.
   try {
     await db.apply([
-      ...before.map((x) => db.update("accountant_keys", { id: x, status: "active" }, { status: "removed", removed_at: at })),
+      db.pendingAccountantKeyGuard(id, at),
+      ...before.map((x) => db.update("accountant_keys", { id: x, status: "active" }, { status: "removed", removed_at: at, check_sig: null })),
       db.update("accountant_keys", { id, status: "pending" }, { status: "active", checked_by: by, checked_at: at, check_sig }),
     ]);
-  } catch (e) { throw unique(e) ? new AccountantKeyRefused(409, "another key was checked under this name at the same moment: look at the list and try again") : e; }
+  } catch (e) { throw e instanceof WriteConflict ? new AccountantKeyRefused(409, "the list of keys changed at the same moment: look at it and try again") : e; }
   const after = await standing(db, id);
   if (after.status !== "active") throw new AccountantKeyRefused(409, "this key was removed meanwhile");
   return { matches: true, key: view(after), replaced: before };
 }
 
 export async function removeAccountantKey(db: TenantDb, id: string, now: Date): Promise<void> {
-  const n = await db.change(db.update("accountant_keys", { id, status: { in: ["pending", "active"] } }, { status: "removed", removed_at: now.toISOString() }));
+  const n = await db.change(db.update("accountant_keys", { id, status: { in: ["pending", "active"] } }, { status: "removed", removed_at: now.toISOString(), check_sig: null }));
   if (n !== 1) throw new AccountantKeyRefused(404, "no such accountant key");
 }
 

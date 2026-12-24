@@ -168,13 +168,20 @@ export async function searchRows(db: TenantDb, words: string): Promise<Hit[] | n
   ];
 }
 
-interface HomeCtx { db: TenantDb | null; url: URL; now: Date }
+interface HomeCtx { db: TenantDb | null; url: URL; now: Date; req: Request }
+/** What is searched for, out of the address (an address stands in logs): percent-encoded in this header. ?q= still works. */
+export const SEARCH_HEADER = "x-purser-search";
+function searched(c: HomeCtx): string {
+  const h = c.req.headers.get(SEARCH_HEADER);
+  if (h === null) return c.url.searchParams.get("q") ?? "";
+  try { return decodeURIComponent(h); } catch { return ""; }
+}
 /** `asOf`: the day the figures stand at (the demo company's own end; now for every other). */
 export function portalHomeRoutes<C extends HomeCtx>(kit: { json(status: number, body: unknown): Response; asOf(c: C): Date }): { method: "GET"; path: string; summary: string; need: "read"; run: (c: C) => Promise<Response> }[] {
   return [
     { method: "GET", path: "/v1/home", need: "read", summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone`, and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `stands` (where a payment somebody decided on stands, by invoice: signed, alone (Purser pays it within the limit, nobody signed), no_channel (signed, held until the approver lets it go), guard (held by Sentinel Guard), blocked (stopped after the decision, by the check in `stopped_by`), running (on its way) or unfinished; a line of a batch stands where its batch does; an invoice not in it still needs its signature); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only.",
       run: async (c) => kit.json(200, await homeFigures(c.db!, kit.asOf(c))) },
-    { method: "GET", path: "/v1/search", need: "read", summary: "Finds the company's own invoices (supplier, number, id or exact total), suppliers on file and payments by `q` (2 to 80 characters; % and _ are letters): at most six of each, newest first, with the console page each opens. 400 bad_query otherwise. Reads only.",
-      run: async (c) => { const items = await searchRows(c.db!, c.url.searchParams.get("q") ?? ""); return items ? kit.json(200, { items }) : kit.json(400, { error: "search for 2 to 80 characters", code: "bad_query" }); } },
+    { method: "GET", path: "/v1/search", need: "read", summary: "Finds the company's own invoices (supplier, number, id or exact total), suppliers on file and payments by the x-purser-search header (percent-encoded; it stays out of the address) or `q` (2 to 80 characters; % and _ are letters): at most six of each, newest first, with the console page each opens. 400 bad_query otherwise. Reads only.",
+      run: async (c) => { const items = await searchRows(c.db!, searched(c)); return items ? kit.json(200, { items }) : kit.json(400, { error: "search for 2 to 80 characters", code: "bad_query" }); } },
   ];
 }

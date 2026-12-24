@@ -129,7 +129,7 @@ describe("each company connects its own Xero", () => {
     expect(toA.some((x) => toB.some((y) => y.token === x.token))).toBe(false);
     // Neither the API nor the export shows a token; the stored ones are sealed and bound to their company.
     for (const t of [a, b]) {
-      const seen = JSON.stringify([(await c.req("GET", "/v1/connect", { key: t.session })).json, (await c.req("GET", "/v1/export", { key: t.key })).json, (await c.req("GET", "/v1/connections/mine", { key: t.session })).json]);
+      const seen = JSON.stringify([(await c.req("GET", "/v1/connect", { key: t.session })).json, (await c.req("GET", "/v1/export", { key: t.session })).json, (await c.req("GET", "/v1/connections/mine", { key: t.session })).json]);
       expect(seen).not.toMatch(/xero-(access|refresh)-/);
     }
     const rows = await c.env.sql.all<{ tenant_id: string; access_sealed: string; refresh_sealed: string }>("SELECT tenant_id, access_sealed, refresh_sealed FROM books_connections WHERE provider = 'xero'");

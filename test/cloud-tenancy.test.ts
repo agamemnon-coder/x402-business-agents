@@ -97,7 +97,7 @@ describe("two companies", () => {
     }
     expect((await c.req("GET", "/v1/engine/invoices", { key: A.key })).json).toEqual({ items: [] });
     expect(((await c.req("GET", "/v1/engine/invoices", { key: B.key })).json.items as { id: string }[]).map((i) => i.id)).toEqual([bIds.engineInvoice]);
-    const exp = JSON.stringify((await c.req("GET", "/v1/export", { key: A.key })).json);
+    const exp = JSON.stringify((await c.req("GET", "/v1/export", { key: A.session })).json);
     expect(exp).not.toContain("Zeeland");
     expect(exp).not.toContain(B.id);
   });

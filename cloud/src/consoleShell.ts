@@ -209,7 +209,7 @@ function palette(q0){
       const total=n-(q.length>1&&$('#pask-fab')?1:0);if(!total&&q)kids.unshift(el('li','kn',sw('k_none')));if(failed)kids.push(el('li','kn',sw('k_fail')));
       say.textContent=q?total===1?sw('k_1'):sw('k_n',{n:total}):'';ul.replaceChildren(...kids);pick(opts()[0])};
     inp.oninput=()=>{const q=inp.value.trim(),mine=++seq;clearTimeout(timer);if(q.length<2){found=[];failed=false}d._draw();if(q.length<2)return;
-      timer=setTimeout(async()=>{let r=null;try{r=await api('/v1/search?q='+encodeURIComponent(q.slice(0,80)))}catch(e){}if(mine!==seq)return;failed=!r;found=(r&&r.items)||[];d._draw()},160)};
+      timer=setTimeout(async()=>{let r=null;try{r=await api('/v1/search',{search:q.slice(0,80)})}catch(e){}if(mine!==seq)return;failed=!r;found=(r&&r.items)||[];d._draw()},160)};
     inp.onkeydown=(e)=>{const xs=opts();let i=xs.findIndex((o)=>o.getAttribute('aria-selected')==='true');
       if((e.key==='ArrowDown'||e.key==='ArrowUp')&&xs.length){e.preventDefault();pick(xs[(i+(e.key==='ArrowDown'?1:-1)+xs.length)%xs.length])}
       else if(e.key==='Enter'&&xs[i]){e.preventDefault();xs[i].click()}};

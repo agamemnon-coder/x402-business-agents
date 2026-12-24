@@ -85,7 +85,7 @@ describe("the drill: export, lose the company, open the export on a clean machin
       const t = await c.tenant("northwind-again");
       const docs = Object.fromEntries(files.filter((f) => f.path.startsWith("documents/")).map((f) => [f.path.slice(10, 74), f.content]));
       expect((await importTenant(c.env.sql, c.env.blobs, data, docs, { tenantId: t.id, now: NOW })).documents).toBe(2);
-      expect(await verifyChains((await c.req("GET", "/v1/export", { key: t.key })).json as Record<string, unknown>)).toBeNull();
+      expect(await verifyChains((await c.req("GET", "/v1/export", { key: t.session })).json as Record<string, unknown>)).toBeNull();
     } finally { c.close(); }
   });
 });

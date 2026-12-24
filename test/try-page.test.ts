@@ -366,7 +366,7 @@ describe("the recorded runs on screen 6", () => {
 
 describe("screens 5 and 6 in the page's script", () => {
   it("downloads a file of the archive with the session, as a blob URL, and revokes it after", () => {
-    expect(script).toContain("'/v1/engine/vault/file?path='+encodeURIComponent(");
+    expect(script).toContain("'/v1/engine/vault/file?id='+encodeURIComponent(");
     expect(script).toContain("URL.createObjectURL(");
     expect(script).toContain("URL.revokeObjectURL(");
     expect(script).toContain("'/v1/engine/export'");
