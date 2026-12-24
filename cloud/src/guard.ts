@@ -37,7 +37,7 @@ import { casesOf, factsOf, timeOf, type GuardCase } from "./guardFacts.js";
 import { ENGINE_FROZEN, liftWords, ownerMessage, type Lang } from "./guardWords.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
-import { tellEveryOwner } from "./ownerNotice.js";
+import { NOTICE_WORDS, tellEveryOwner } from "./ownerNotice.js";
 import { recordSecurityEvent } from "./securityLog.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
@@ -51,7 +51,7 @@ export const GUARD_ROWS_MAX = 2000;
 
 /** The guard's tables: every row carries its company's id, and every statement below names it. */
 export const GUARD_SCHEMA = [
-  "CREATE TABLE IF NOT EXISTS guard_actions (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, finding TEXT NOT NULL, why TEXT NOT NULL, origin TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('active', 'done', 'undone')), undone_by TEXT, undone_at TEXT, severity TEXT, since TEXT, told INTEGER, tries INTEGER, PRIMARY KEY (tenant_id, id))",
+  "CREATE TABLE IF NOT EXISTS guard_actions (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, finding TEXT NOT NULL, why TEXT NOT NULL, origin TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('active', 'done', 'undone')), undone_by TEXT, undone_at TEXT, severity TEXT, since TEXT, told INTEGER, tries INTEGER, missed TEXT, PRIMARY KEY (tenant_id, id))",
   "CREATE INDEX IF NOT EXISTS guard_actions_active ON guard_actions (tenant_id, status, action)",
   "CREATE TABLE IF NOT EXISTS guard_incidents (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, finding TEXT NOT NULL, kind TEXT NOT NULL, severity TEXT NOT NULL, title TEXT NOT NULL, explanation TEXT NOT NULL, source TEXT NOT NULL, last_at TEXT, PRIMARY KEY (tenant_id, id))",
   "CREATE TABLE IF NOT EXISTS guard_proposals (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, finding TEXT NOT NULL, why TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('waiting', 'dismissed')), decided_by TEXT, decided_at TEXT, alarms TEXT, PRIMARY KEY (tenant_id, id))",
@@ -61,7 +61,7 @@ export const GUARD_SCHEMA = [
 ];
 
 /** Columns added after the tables were first made (24 Dec): a database from before gets them here, once. */
-const ADDED: Readonly<Record<string, readonly string[]>> = { guard_actions: ["severity TEXT", "since TEXT", "told INTEGER", "tries INTEGER"], guard_incidents: ["last_at TEXT"], guard_proposals: ["alarms TEXT"] };
+const ADDED: Readonly<Record<string, readonly string[]>> = { guard_actions: ["severity TEXT", "since TEXT", "told INTEGER", "tries INTEGER", "missed TEXT"], guard_incidents: ["last_at TEXT"], guard_proposals: ["alarms TEXT"] };
 const createTables = oncePerDb(GUARD_SCHEMA), upToDate = new WeakSet<Sql>();
 export async function guardTables(sql: Sql): Promise<void> {
   await createTables(sql);
@@ -199,34 +199,68 @@ export async function guardLogIntact(sql: Sql, tenantId: string): Promise<boolea
 
 const languageOf = async (sql: Sql, tenantId: string): Promise<Lang> => ((await sql.first<{ language: string | null }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "en" ? "en" : "nl");
 
+/** What came of a message: how many people or channels took it, and the owners (ids) whose own mail did not go. */
+interface Told { told: number; missed: string[] }
+
+/** The e-mail addresses of people who left (deactivated or erased) that nobody who still has access uses, in lower case. */
+async function addressesOfLeavers(sql: Sql, tenantId: string): Promise<Set<string>> {
+  const rows = await sql.all<{ email: string; gone: number }>(`SELECT LOWER(TRIM(u.email)) AS email, (u.erased_at IS NOT NULL OR pa.deactivated_at IS NOT NULL) AS gone
+    FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id WHERE u.tenant_id = ? AND u.email IS NOT NULL`, [tenantId]);
+  const here = new Set(rows.filter((r) => !r.gone).map((r) => r.email));
+  return new Set(rows.filter((r) => r.gone && !here.has(r.email)).map((r) => r.email));
+}
+
 /**
  * One message to the company's alert targets and, with `owners`, to every owner's own e-mail address (./ownerNotice.ts).
- * Answers how many people or channels took it: an owner whose address is also a target counts once. Never throws.
+ * Answers how many people or channels took it (an owner whose address is also a target counts once), and which owners'
+ * own mail did not go. Someone who left the company gets none of it, at neither, so they never count. Never throws.
  */
-async function tell(env: GuardCloudEnv, tenantId: string, m: { key: string; finding: GuardFinding; subject: string; text: string; owners: boolean }, now: Date): Promise<number> {
-  const { sql } = env, reached: string[] = [];
+async function tell(env: GuardCloudEnv, tenantId: string, m: { key: string; finding: GuardFinding; subject: string; text: string; owners: boolean }, now: Date): Promise<Told> {
+  const { sql } = env, reached: string[] = [], missed: string[] = [];
   try {
-    const ds = await dispatchGuardAlert({ sql, tenantId, now, out: env.outbound, providers: env.alerts, retryDelayMs: env.retryDelayMs ?? 0, origin: env.origin ?? "" }, { key: m.key, finding: m.finding.id, subject: m.subject, text: m.text });
+    // Not readable: everybody is told rather than nobody.
+    const not = await addressesOfLeavers(sql, tenantId).catch(() => new Set<string>());
+    const ds = await dispatchGuardAlert({ sql, tenantId, now, out: env.outbound, providers: env.alerts, retryDelayMs: env.retryDelayMs ?? 0, origin: env.origin ?? "" }, { key: m.key, finding: m.finding.id, subject: m.subject, text: m.text, not });
     for (const d of ds) if (d.status === "sent") reached.push(`${d.channel}:${d.target}`);
     // Sent by a pass that stopped before it wrote that down.
     if (ds.some((d) => d.status === "duplicate")) for (const r of await new TenantDb(sql, tenantId).select<{ channel: string; target_mask: string }>("alert_deliveries", { event_key: `guard.alert|${m.key}`, status: "sent" })) reached.push(`${r.channel}:${r.target_mask}`);
   } catch (e) { logEvent("warn", "guard_alert_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
   if (m.owners) {
     const r = await tellEveryOwner(env, tenantId, { kind: "guard.alert", actor: "purser-guard", detail: { finding: m.finding.kind, severity: m.finding.severity }, hook: "guard.alert", say: noLinks(m.text) }, now);
-    for (const e of r.emails) if (e.status === "sent" && !reached.includes(`email:${e.to}`)) reached.push(`email:${e.to}`);
+    // Shown addresses are masked, and two owners may look the same: each address reached above answers for one owner.
+    const above = new Set(reached);
+    for (const e of r.emails) if (e.status !== "sent") missed.push(e.owner); else if (!above.delete(`email:${e.to}`)) reached.push(`email:${e.to}`);
   }
-  return reached.length;
+  return { told: reached.length, missed };
 }
+
+/** The same message to these owners alone, whose own mail did not go before; answers how many took it now and who did not. One who left meanwhile, or has no address any more, is not tried again. */
+async function tellMissed(env: GuardCloudEnv, tenantId: string, ids: readonly string[], m: { key: string; text: string }, now: Date): Promise<Told> {
+  const email = env.alerts?.email, out: Told = { told: 0, missed: [] };
+  if (!email) return { told: 0, missed: [...ids] };
+  const owners = await env.sql.all<{ id: string; email: string }>(`SELECT u.id, u.email FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id
+    WHERE u.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL AND u.email IS NOT NULL AND pa.deactivated_at IS NULL`, [tenantId]);
+  for (const o of owners.filter((x) => ids.includes(x.id))) {
+    let ok: boolean;
+    try { ok = (await email.send({ to: o.email, subject: `[Purser] ${NOTICE_WORDS["guard.alert"]!}`, text: noLinks(m.text), idempotencyKey: `guard.missed|${tenantId}|${m.key}|${o.id}` })).ok; } catch { ok = false; }
+    if (ok) out.told++; else out.missed.push(o.id);
+    logEvent(ok ? "info" : "warn", "guard_missed_owner_email", { tenant: tenantId, owner: o.id, status: ok ? "sent" : "failed" }, now);
+  }
+  return out;
+}
+
+/** The owners a message missed, as a row keeps them: only when it did reach somebody (one that reached nobody goes to everybody again). */
+const missedOf = (t: Told | null): string | null => (t && t.told > 0 && t.missed.length ? JSON.stringify(t.missed) : null);
 
 export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()): GuardPort {
   const { sql } = env;
-  const restrict = async (tenant: string, action: GuardAction, target: string, a: { finding: string; why: string; from: string; severity?: string; since?: string }, now: Date, status: "active" | "done" = "active", told: number | null = null) => {
-    await sql.run("INSERT INTO guard_actions (tenant_id, id, at, action, target, finding, why, origin, status, severity, since, told, tries) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
-      [tenant, newId("ga"), now.toISOString(), action, target.slice(0, 120), a.finding.slice(0, 200), a.why.slice(0, 500), a.from, status, a.severity ?? null, a.since ?? null, told]);
+  const restrict = async (tenant: string, action: GuardAction, target: string, a: { finding: string; why: string; from: string; severity?: string; since?: string }, now: Date, status: "active" | "done" = "active", told: Told | null = null) => {
+    await sql.run("INSERT INTO guard_actions (tenant_id, id, at, action, target, finding, why, origin, status, severity, since, told, missed, tries) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
+      [tenant, newId("ga"), now.toISOString(), action, target.slice(0, 120), a.finding.slice(0, 200), a.why.slice(0, 500), a.from, status, a.severity ?? null, a.since ?? null, told?.told ?? null, missedOf(told)]);
   };
   return {
     async recent(tenant, since) {
-      return sql.all<ActionRecord>("SELECT id, action, target, finding, status, at, undone_at, severity, told, tries FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active' OR undone_at >= ?) ORDER BY at", [tenant, since, since]);
+      return sql.all<ActionRecord>("SELECT id, action, target, finding, status, at, undone_at, severity, told, tries, json_array_length(missed) AS missed FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active' OR undone_at >= ?) ORDER BY at", [tenant, since, since]);
     },
     async proposalWaiting(tenant, alarms) {
       if (await sql.first("SELECT 1 FROM guard_proposals WHERE tenant_id = ? AND status = 'waiting'", [tenant])) return true;
@@ -250,18 +284,30 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
     },
     requireStepUp: (t, a) => restrict(t, "require_step_up", t, a, now()),
     async alertOwners(t, a, fs, o) {
-      const clock = now(), lang = await languageOf(sql, t);
-      const m = ownerMessage(await factsOf(sql, t, fs, clock), lang, { capped: o?.capped ?? 0 });
-      // The try this is, in the key: a target the last try did not reach is asked again, one it did is never asked twice.
-      const before = await sql.first<{ tries: number | null }>("SELECT MAX(tries) AS tries FROM guard_actions WHERE tenant_id = ? AND action = 'alert_owners' AND finding = ? AND told = 0", [t, fs[0]!.id.slice(0, 200)]);
-      const what = (await sha256Hex(fs.map((f) => `${f.id}|${f.severity}`).sort().join("\n"))).slice(0, 24);
-      const told = await tell(env, t, { key: `${what}|${clock.toISOString().slice(0, 10)}|${(before?.tries ?? 0) + 1}`, finding: fs[0]!, ...m, owners: fs.some((f) => atLeast(f.severity, "high")) }, clock);
-      // After the sending, so the record is what came of it: one row for each finding, the same row when it is tried again.
-      for (const f of fs) {
-        const again = await sql.run("UPDATE guard_actions SET told = ?, tries = tries + 1, at = ?, severity = ? WHERE tenant_id = ? AND action = 'alert_owners' AND finding = ? AND told = 0", [told, clock.toISOString(), f.severity, t, f.id.slice(0, 200)]);
-        if (!again.changes) await restrict(t, "alert_owners", a.target, { finding: f.id, why: f.summary, from: a.from, severity: f.severity, ...(f.since ? { since: f.since } : {}) }, clock, "done", told);
+      const clock = now(), lang = await languageOf(sql, t), out = { told: 0, missed: 0 };
+      // Findings told already, at this severity, whose message missed an owner: to those owners alone. All others go to everybody.
+      const before = await sql.all<{ finding: string; severity: GuardSeverity | null; told: number | null; tries: number | null; missed: string | null }>("SELECT finding, severity, told, tries, missed FROM guard_actions WHERE tenant_id = ? AND action = 'alert_owners' AND (told = 0 OR missed IS NOT NULL)", [t]);
+      const rowOf = (f: GuardFinding) => before.find((r) => r.finding === f.id.slice(0, 200));
+      const partly = (f: GuardFinding) => { const r = rowOf(f); return !!r?.missed && atLeast(r.severity ?? f.severity, f.severity); };
+      for (const group of [fs.filter((f) => !partly(f)), fs.filter(partly)]) {
+        if (!group.length) continue;
+        const again = partly(group[0]!);
+        const m = ownerMessage(await factsOf(sql, t, group, clock), lang, { capped: again ? 0 : o?.capped ?? 0 });
+        // The try this is, in the key: a target the last try did not reach is asked again, one it did is never asked twice.
+        const what = (await sha256Hex(group.map((f) => `${f.id}|${f.severity}`).sort().join("\n"))).slice(0, 24);
+        const key = `${what}|${clock.toISOString().slice(0, 10)}|${Math.max(0, ...group.map((f) => rowOf(f)?.tries ?? 0)) + 1}`;
+        const r = again
+          ? await tellMissed(env, t, [...new Set(group.flatMap((f) => JSON.parse(rowOf(f)!.missed!) as string[]))], { key, text: m.text }, clock)
+          : await tell(env, t, { key, finding: group[0]!, ...m, owners: group.some((f) => atLeast(f.severity, "high")) }, clock);
+        // After the sending, so the record is what came of it: one row for each finding, the same row when it is tried again.
+        for (const f of group) {
+          const told = { told: r.told + (again ? rowOf(f)?.told ?? 0 : 0), missed: r.missed };
+          const kept = await sql.run("UPDATE guard_actions SET told = ?, missed = ?, tries = tries + 1, at = ?, severity = ? WHERE tenant_id = ? AND action = 'alert_owners' AND finding = ? AND (told = 0 OR missed IS NOT NULL)", [told.told, missedOf(told), clock.toISOString(), f.severity, t, f.id.slice(0, 200)]);
+          if (!kept.changes) await restrict(t, "alert_owners", a.target, { finding: f.id, why: f.summary, from: a.from, severity: f.severity, ...(f.since ? { since: f.since } : {}) }, clock, "done", told);
+        }
+        out.told += r.told; out.missed += r.missed.length;
       }
-      return { told };
+      return out;
     },
     async openIncident(t, a, f, tri) {
       const clock = now();

@@ -106,6 +106,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "sandbox.reset": "The company's sandbox was reset",
   "ask.switched_on": "Ask Purser was switched on for the company",
   "ask.switched_off": "Ask Purser was switched off for the company",
+  "guard.alert": "An alarm in your company, from Sentinel Guard",
 };
 
 export interface NoticeResult { event_id: string | null; owners: string[]; /** The security event every owner reads was written (a caller that must not go on untold checks it). */ recorded?: boolean; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
@@ -121,7 +122,8 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
   const out: NoticeResult = { event_id: null, owners: [], emails: [] };
   try {
     const t = new TenantDb(env.sql, tenantId);
-    const owners = (await t.select<{ id: string; email: string | null; erased_at: string | null }>("users", { role: "owner" }, { order: ["id"] })).filter((o) => !o.erased_at);
+    const gone = new Set((await t.select<{ user_id: string }>("people_access", { deactivated_at: { op: "<>", v: "" } })).map((a) => a.user_id));
+    const owners = (await t.select<{ id: string; email: string | null; erased_at: string | null }>("users", { role: "owner" }, { order: ["id"] })).filter((o) => !o.erased_at && !gone.has(o.id));
     out.owners = owners.map((o) => o.id);
     const iso = now.toISOString();
     if (n.event !== false) {

@@ -35,9 +35,11 @@ export interface ActionRecord {
   /** An alert: how many people or channels it reached (0: nobody, so it is tried again; absent: not known), after how many tries, `at` being the last. */
   told?: number | null;
   tries?: number | null;
+  /** An alert that did reach somebody: how many owners' own mail did not go, so that they are tried again (absent, null or 0: none). */
+  missed?: number | null;
 }
-/** What came of a message to the owners: how many people or channels took it. */
-export interface AlertResult { told: number }
+/** What came of a message to the owners: how many people or channels took it, and how many owners whose own mail did not go are tried again. */
+export interface AlertResult { told: number; missed?: number }
 
 export interface GuardPort {
   /** This company's actions made, or undone by a person, since `since`, and those that stand (for the cap, so nothing is done twice, and so what a person undid is not done again). */
@@ -54,7 +56,8 @@ export interface GuardPort {
   requireStepUp(tenant: string, a: PlannedAction): Promise<void>;
   /**
    * One message with every one of these findings (`capped`: how many actions the hourly cap left undone), and a record of
-   * each finding with how many people or channels it reached, 0 when nobody. Answers that; an adapter that cannot know
+   * each finding with how many people or channels it reached, 0 when nobody, and which owners' own mail did not go: a
+   * finding that comes back only for those goes to them alone. Answers that; an adapter that cannot know
    * answers nothing.
    */
   alertOwners(tenant: string, a: PlannedAction, fs: readonly GuardFinding[], o?: { capped: number }): Promise<AlertResult | void>;
@@ -109,12 +112,12 @@ const PAUSE_WORDS: Readonly<Record<PauseOutcome, string>> = {
 };
 /** An alert's target when it says the hourly cap was reached (once a day), beside the findings in it. */
 export const CAP_ALERT = "cap";
-/** After a message that reached nobody: about five minutes, then twice as long each time, at most four hours. */
+/** After a message that reached nobody, or missed an owner: about five minutes, then twice as long each time, at most four hours. */
 const RETRY_FIRST_MS = 4 * 60_000, RETRY_MAX_MS = 4 * HOUR;
-/** Whether the alerts of the last day that match still have to be told: none was sent, or each reached nobody and it is time again. */
+/** Whether the alerts of the last day that match still have to be told: none was sent, or each reached nobody or missed an owner, and it is time again. */
 function untold(recent: readonly ActionRecord[], now: Date, match: (r: ActionRecord) => boolean): boolean {
   const rows = recent.filter((r) => r.action === "alert_owners" && Date.parse(r.at) > now.getTime() - DAY && match(r));
-  return rows.every((r) => r.told === 0 && now.getTime() - Date.parse(r.at) >= Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** (Math.max(1, r.tries ?? 1) - 1)));
+  return rows.every((r) => (r.told === 0 || (r.missed ?? 0) > 0) && now.getTime() - Date.parse(r.at) >= Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** (Math.max(1, r.tries ?? 1) - 1)));
 }
 /** An alert about this finding, when it was at least as severe as now: one told at medium does not answer for high. */
 const about = (f: GuardFinding) => (r: ActionRecord) => r.finding === f.id.slice(0, 200) && atLeast(r.severity ?? f.severity, f.severity);
@@ -229,7 +232,7 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
     }
 
     // The owners last (24 Dec), so the message says what is stopped now: one message with every finding not told yet, told
-    // while it was less severe, or whose message reached nobody. A pause tells its own finding (the port records it).
+    // while it was less severe, or whose message reached nobody or missed an owner. A pause tells its own finding (the port records it).
     if (pause === "armed" || pause === "limited") recent = await port.recent(tenant, dayAgo);
     const due = findings.filter((f) => supportFor("alert_owners", tenant, tenant, findings, f.id) && untold(recent, now, about(f)))
       .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || (a.id < b.id ? -1 : 1));
@@ -243,7 +246,8 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
       try { told = await port.alertOwners(tenant, a, due, { capped: notStopped.length }); } catch (e) { failed = `could not be done: ${e instanceof Error ? e.message.slice(0, 160) : "error"}`; }
       if (failed) { refused.push({ action: a, why: failed }); await port.log({ tenant, kind: "guard.refused", action: a.action, target: a.target, finding: top.id, why: failed, from: a.from }, now); }
       else {
-        const result = !told ? "" : told.told ? `told ${told.told} (people or channels) of ` : "reached nobody, tried again later, with ";
+        const missed = told?.missed ?? 0;
+        const result = !told ? "" : told.told ? `told ${told.told} (people or channels)${missed ? `, ${missed} owner${missed === 1 ? "" : "s"} missed and tried again later,` : ""} of ` : "reached nobody, tried again later, with ";
         await port.log({ tenant, kind: "guard.action", action: a.action, target: a.target, finding: top.id, why: `${result}${due.length} finding(s): ${a.why}`, from: a.from }, now);
         done.push(a);
       }

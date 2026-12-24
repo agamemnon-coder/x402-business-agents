@@ -72,6 +72,21 @@ describe("a message that reached nobody is tried again, one that reached somebod
     expect(k.messages).toHaveLength(2);
     expect(k.logs.join("\n")).toMatch(/told 2/);
   });
+  it("somebody was reached and an owner was missed: not done, tried again until nobody is missed", async () => {
+    const rows: ActionRecord[] = [];
+    let missed = 1, asked = 0;
+    const none = async () => undefined;
+    const port: GuardPort = { recent: async () => rows, proposalWaiting: async () => true, holdPayment: none, pauseAgent: none, freezePayee: none, requireStepUp: none, openIncident: none, proposeEmergencyStop: none, pausePayments: async () => "seen", log: async () => "1",
+      alertOwners: async (_t, a, fs) => { asked++; rows.length = 0; rows.push({ id: "r", action: "alert_owners", target: a.target, finding: fs[0]!.id, status: "done", at: NOW.toISOString(), severity: fs[0]!.severity, told: 2, tries: 1, missed }); return { told: 2, missed }; } };
+    const events = [ev("payee.changed", { payee: "Bakker BV" })], later = (m: number) => new Date(NOW.getTime() + m * 60_000);
+    await guardPass(port, events, NOW);
+    await guardPass(port, events, later(1));
+    expect(asked).toBe(1);
+    missed = 0;
+    await guardPass(port, events, later(5));
+    await guardPass(port, events, later(60));
+    expect(asked).toBe(2);
+  });
   it("nobody to reach at all: the tries get further apart, never one every five minutes all day", async () => {
     const k = keeping(() => 0), events = [ev("payee.changed", { payee: "Bakker BV" })];
     for (let m = 0; m < 12 * 60; m += 5) await k.pass(events, m);
@@ -92,7 +107,7 @@ describe("the guard may only stop or tell: its whole reach, by name", () => {
 
 describe("in Purser Cloud", () => {
   let c: TestCloud, A: TestTenant;
-  let mails: { to: string; subject: string; text: string }[], fails: boolean, seq = 0;
+  let mails: { to: string; subject: string; text: string }[], fails: boolean, failsFor: string | null, seq = 0;
   const minutes = (m: number) => { c.clock.now = new Date(c.clock.now.getTime() + m * 60_000); };
   const pass = () => guardCron({ sql: c.env.sql, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: 0 }, c.clock.now);
   const row = (event: string, subject: string, payload: Record<string, unknown>, ago = 5) => {
@@ -109,9 +124,9 @@ describe("in Purser Cloud", () => {
 
   beforeEach(async () => {
     c = testCloud();
-    mails = []; fails = false; seq = 0;
+    mails = []; fails = false; failsFor = null; seq = 0;
     c.env.outbound = async () => new Response("{}", { status: 200 });
-    c.env.alerts = { email: { name: "stand-in", async send(m) { if (fails) return { ok: false, status: 500, retryable: false }; mails.push(m); return { ok: true, status: 200, retryable: false }; } }, testMoney: true };
+    c.env.alerts = { email: { name: "stand-in", async send(m) { if (fails || m.to === failsFor) return { ok: false, status: 500, retryable: false }; mails.push(m); return { ok: true, status: 200, retryable: false }; } }, testMoney: true };
     A = await c.tenant("alpha");
     await c.env.sql.run("UPDATE tenants SET language = 'en' WHERE id = ?", [A.id]);
     await c.env.sql.run("UPDATE users SET email = 'owner@example.com' WHERE tenant_id = ? AND id = ?", [A.id, A.owner]);
@@ -143,6 +158,73 @@ describe("in Purser Cloud", () => {
     await pass();
     expect(mails.map((m) => m.to).sort()).toEqual(["owner@example.com", "second@example.com"]);
     expect((await told()).find((r) => r.finding.startsWith("bank-details-change"))!.told).toBe(2);
+  });
+
+  const leaves = (id: string) => c.env.sql.run("INSERT INTO people_access (tenant_id, user_id, deactivated_at, deactivated_by, last_sign_in_at, updated_at) VALUES (?, ?, ?, 'x', NULL, ?)", [A.id, id, c.clock.now.toISOString(), c.clock.now.toISOString()]);
+  const target = (address: string) => c.env.sql.run("INSERT INTO alert_targets (tenant_id, id, channel, target, created_at, created_by) VALUES (?, 'at_1', 'email', ?, '2026-01-01T00:00:00.000Z', 'x')", [A.id, address]);
+  const bank = async () => (await told()).find((x) => x.finding.startsWith("bank-details-change"))!.told;
+
+  it("an owner who left gets no guard mail, also not at an alert target with their address, and does not count", async () => {
+    await leaves("u_second");
+    await target("second@example.com");
+    await swap();
+    await pass();
+    expect(mails.map((m) => m.to)).toEqual(["owner@example.com"]);
+    expect(await bank()).toBe(1);
+  });
+  it("only an owner who left could be reached: told 0, and the next pass tries again", async () => {
+    await leaves("u_second");
+    await c.env.sql.run("UPDATE users SET email = NULL WHERE tenant_id = ? AND id = ?", [A.id, A.owner]);
+    await swap();
+    await pass();
+    expect(mails).toEqual([]);
+    expect(await bank()).toBe(0);
+    expect((await logged()).join("\n")).toMatch(/reached nobody/);
+    await c.env.sql.run("UPDATE users SET email = 'owner@example.com' WHERE tenant_id = ? AND id = ?", [A.id, A.owner]);
+    minutes(5);
+    await pass();
+    expect(mails.map((m) => m.to)).toEqual(["owner@example.com"]);
+  });
+  it("one owner's mail fails: only that owner is tried again, at growing intervals, until it is taken", async () => {
+    failsFor = "second@example.com";
+    await target("finance@example.com");
+    await swap();
+    await pass();
+    expect(mails.map((m) => m.to).sort()).toEqual(["finance@example.com", "owner@example.com"]);
+    expect((await logged()).join("\n")).toMatch(/1 owner missed/);
+    minutes(5);
+    await pass();
+    expect(mails).toHaveLength(2);
+    failsFor = null;
+    minutes(5);
+    await pass();
+    // The second try was five minutes ago: the third waits longer.
+    expect(mails).toHaveLength(2);
+    minutes(5);
+    await pass();
+    expect(mails.map((m) => m.to)).toEqual([...mails.slice(0, 2).map((m) => m.to), "second@example.com"]);
+    expect(mails[2]!.text).toContain("The bank account of Bakker BV was changed");
+    expect(await bank()).toBe(3);
+    minutes(60);
+    await pass();
+    expect(mails).toHaveLength(3);
+  });
+  it("a missed owner who left since is not tried again", async () => {
+    failsFor = "second@example.com";
+    await swap();
+    await pass();
+    await leaves("u_second");
+    failsFor = null;
+    minutes(5);
+    await pass();
+    minutes(60);
+    await pass();
+    expect(mails.map((m) => m.to)).toEqual(["owner@example.com"]);
+  });
+  it("the subject of the owners' own mail says that it is an alarm", async () => {
+    await swap();
+    await pass();
+    expect(mails[0]!.subject).toMatch(/alarm/i);
   });
 
   it("another company's owners hear nothing of it", async () => {
