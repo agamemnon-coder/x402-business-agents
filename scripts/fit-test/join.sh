@@ -25,6 +25,11 @@ GENERATED=(
   docs/security/cbom.cdx.json cloud/src/ask/pack.gen.ts src/lib/sitemapLastmod.gen.ts
 )
 
+# One long line of names that several branches make longer: union-line.py keeps both sides' names, and refuses the rest.
+LISTS=(cloud/src/console.ts cloud/src/engine/api.ts cloud/src/restore.ts test/cloud-engine-object.test.ts)
+# Copied or counted from another file: recount.py writes them.
+COUNTED=(cloud/src/schema.ts docs/security/data-classification.md)
+
 ref() { echo "refs/remotes/origin/claude/$1"; }
 work=()
 for b in "$BASE" "${ORDER[@]}"; do
@@ -67,7 +72,10 @@ for b in "$BASE" "${work[@]}"; do
     for f in "${GENERATED[@]}"; do
       if git ls-files -u -- "$f" | grep -q .; then git checkout -q --ours -- "$f"; git add -- "$f"; echo "generated:     $f, to be written again"; fi
     done
-    if git ls-files -u -- cloud/src/console.ts | grep -q . && python3 scripts/fit-test/union-line.py cloud/src/console.ts; then git add cloud/src/console.ts; echo "list:          cloud/src/console.ts, both sides' names kept"; fi
+    for f in "${LISTS[@]}"; do
+      if git ls-files -u -- "$f" | grep -q . && python3 scripts/fit-test/union-line.py "$f"; then git add -- "$f"; echo "list:          $f, both sides kept"; fi
+    done
+    if git ls-files -u -- "${COUNTED[@]}" | grep -q . && python3 scripts/fit-test/recount.py; then git add -- "${COUNTED[@]}"; echo "counted again: ${COUNTED[*]}"; fi
     if [ -z "$(git ls-files -u)" ] && [ -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then git commit -q --no-edit; continue; fi
     echo "CLASH in claude/$b: solve it the way both meant it, commit, run this again" >&2; exit 1; }
 done
