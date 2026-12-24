@@ -63,9 +63,35 @@ describe("one card for each finding, with what stands because of it", () => {
     expect(text).toContain("De bankrekening van Bakker BV is gewijzigd, en 6 minuten later is een betaling eraan gevraagd.");
     expect(text).toContain("Betalingen aan Bakker BV staan stil.");
   });
+  it("a second finding about the same supplier never says that nothing is stopped while payments to it are", async () => {
+    await c.env.sql.run("INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, 'se_rec', ?, 'recovery.completed', 'u_x', '{}')", [A.id, new Date(c.clock.now.getTime() - 20 * 60_000).toISOString()]);
+    await row("payee.changed", "chg-2", { vendor: "Newco BV" }, 9);
+    await row("proposal.created", "P-2", { kind: "invoice_payment", payees: ["Newco BV"] }, 4);
+    await guardCron({ sql: c.env.sql }, c.clock.now);
+    const g = await view(), about = g.cases.filter((x) => x.lines.en[0]!.includes("Newco BV"));
+    expect(about.map((x) => x.kind)).toContain("bank-details-change");
+    for (const x of about) { expect(x.lines.en[2]).toContain("Payments to Newco BV are stopped."); expect(x.lines.nl[2]).toContain("Betalingen aan Newco BV staan stil."); }
+    // The gravest first among those with nothing of their own to let go.
+    const quiet = g.cases.filter((x) => !x.stops.length).map((x) => ["critical", "high", "medium", "low"].indexOf(x.severity));
+    expect(quiet).toEqual([...quiet].sort());
+    // One button for one freeze.
+    expect(g.cases.flatMap((x) => x.stops).filter((r) => r.action === "freeze_payee")).toHaveLength(2);
+  });
   it("says when the message about it reached nobody", async () => {
     expect((await view()).cases[0]!.told).toBe(0);
     expect(draw(await view(), false).textContent).toMatch(/reached nobody yet/);
+  });
+  it("a refusal stands in the card whose button was pressed; one 'reached nobody' line when no message arrived", async () => {
+    await row("payee.changed", "chg-3", { vendor: "Newco BV" }, 9);
+    await guardCron({ sql: c.env.sql }, c.clock.now);
+    const g = await view();
+    expect(g.cases.length).toBeGreaterThan(1);
+    const make = new Function("NL", `${GUARD_VIEW_JS}\nreturn guardViewOf`)(false) as (g: GuardView, el: unknown, h: unknown) => FakeElement;
+    const page = make(g, el, { stamp: (x: string) => x, btn: (t: string) => el("button", "btn", t), quiet: () => false, undo: async () => { throw new Error("Another owner has to look."); }, stop: async () => null });
+    expect(page.textContent.match(/reached nobody yet/g)).toHaveLength(1);
+    const card = page.querySelectorAll("li").find((l) => l.querySelectorAll("button").length)!;
+    await (card.querySelectorAll("button")[0] as unknown as { onclick(): Promise<void> }).onclick();
+    expect(card.textContent).toContain("Another owner has to look.");
   });
   it("the top of the page never says 'nothing needs your attention' while a supplier stands still", async () => {
     const top = new Function("NL", `const stamp=(x)=>x,toCents=Number,ma=String;${SECURITY_TOP_JS}\nreturn securityTopOf`)(false) as (m: unknown, o: unknown) => { h: string; open: { h?: string; p?: string }[] };

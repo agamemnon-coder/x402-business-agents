@@ -103,7 +103,8 @@ export interface GuardCase {
 type Row = Standing & { at: string; status: string; severity: GuardSeverity | null; since: string | null; told: number | null };
 type Incident = { at: string; finding: string; severity: GuardSeverity; explanation: string; source: string };
 
-/** The findings an owner should see: those with something that stands, then those with an incident since `since`, newest first. */
+const RANK: readonly GuardSeverity[] = ["low", "medium", "high", "critical"];
+/** The findings an owner should see: those with something that stands, then those with an incident since `since`; the gravest first, then the newest. */
 export async function casesOf(sql: Sql, tenantId: string, since: string): Promise<GuardCase[]> {
   const rows = await sql.all<Row>("SELECT id, action, target, finding, why, at, status, severity, since, told FROM guard_actions WHERE tenant_id = ? AND (status = 'active' OR (at >= ? AND action = 'alert_owners')) ORDER BY at DESC LIMIT 300", [tenantId, since]);
   const incidents = await sql.all<Incident>("SELECT at, finding, severity, explanation, source FROM guard_incidents WHERE tenant_id = ? AND at >= ? ORDER BY at DESC LIMIT 50", [tenantId, since]);
@@ -126,11 +127,12 @@ export async function casesOf(sql: Sql, tenantId: string, since: string): Promis
     const agent = p.stops.find((r) => r.action === "pause_agent")?.target ?? /^[a-z-]+:t_[A-Za-z0-9_-]+:(?:agent|rate):(.+)$/.exec(p.finding)?.[1] ?? null;
     const frozen = p.stops.filter((r) => r.action === "freeze_payee").map((r) => name(r.target));
     const f: WordFacts = { kind: p.kind as WordKind, severity: p.severity, payee: frozen.length > 1 ? named(frozen) : p.payee ? name(p.payee) : null, agent, n: numberIn(p.summary), countries: countriesIn(p.summary),
-      ...paidIn(p.summary), ...controlIn(p.kind, p.finding, p.summary), stopped: stoppedBy(p.stops, name), paid: paid[i] ?? null };
+      ...paidIn(p.summary), ...controlIn(p.kind, p.finding, p.summary), // What stands for this supplier, also when another finding stopped it: the buttons stay with that one.
+      stopped: stoppedBy(active.filter((r) => p.stops.includes(r) || r.action === "alarm_pause" || (r.action === "freeze_payee" && r.target === p.payee)), name), paid: paid[i] ?? null };
     return {
       finding: p.finding, kind: p.kind, severity: p.severity, at: p.at, title: { en: titleOf(p.kind, "en"), nl: titleOf(p.kind, "nl") }, lines: { en: fourLines(f, "en"), nl: fourLines(f, "nl") },
       stops: p.stops.map((r) => ({ id: r.id, action: r.action, target: r.action === "freeze_payee" ? name(r.target) : r.target })), told: p.alert?.told ?? null,
       triage: p.incident?.source === "triage" ? p.incident.explanation : null,
     };
-  }).sort((a, b) => Number(b.stops.length > 0) - Number(a.stops.length > 0) || (a.at < b.at ? 1 : -1));
+  }).sort((a, b) => Number(b.stops.length > 0) - Number(a.stops.length > 0) || RANK.indexOf(b.severity) - RANK.indexOf(a.severity) || (a.at < b.at ? 1 : -1));
 }
