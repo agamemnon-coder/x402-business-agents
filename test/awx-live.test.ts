@@ -433,7 +433,7 @@ describe("the tab's look: the official logo, the Overview card", () => {
     const html = consolePage("n0nce", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "" });
     // 22 Nov: under the company's own figures. 21 Dec 2026: folded with them under "All figures" (cloud/src/consoleOverviewPlus.ts).
     // 22 Dec: a sandbox company never reads Airwallex's account, so it gets no card for it.
-    expect(html).toMatch(/\[el\('summary','',td\('rest'\)\),dash,[^\]]*m\.sandbox&&m\.sandbox\.on\?null:awlOverview\(\)\]/);
+    expect(html).toMatch(/\[el\('summary','',td\('rest'\)\),\.\.\.later,dash,[^\]]*m\.sandbox&&m\.sandbox\.on\?null:awlOverview\(\)\]/);
     expect(html).toContain("const AWL_LOGO=\"data:image/png;base64,");
     expect(html).not.toContain("__AWL_LOGO__");
     const { MESSAGES } = await import("../src/ui/i18n.js");
