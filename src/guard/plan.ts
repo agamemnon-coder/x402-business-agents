@@ -6,8 +6,10 @@
 //     a suggestion without support is dropped and logged).
 //   - The emergency stop is not an action: proposeFor() may only PROPOSE it to the owners, who confirm with the passkey.
 //     The same findings (stopWorthy) arm the alarm pause, at most an hour and three times a day (src/policy/alarmPause.ts).
-//   - capActions() keeps a company's tightening actions under GUARD_ACTIONS_PER_HOUR; past it only alerts go out, so
-//     an attacker cannot use the guard to freeze a company one payment at a time.
+//   - capActions() keeps a company's holds, pauses and freezes under GUARD_ACTIONS_PER_HOUR; past it only alerts go out,
+//     so an attacker cannot use the guard to freeze a company one payment at a time. Nor can they use that hour up (24 Dec):
+//     the asked Face ID check is outside it (one for a company), incidents have an hour of their own, and what stops no
+//     money that is asked for now (`spare`) gets at most half.
 
 import { atLeast, GUARD_ACTIONS_PER_HOUR, SEVERITY_RANK, type FindingKind, type GuardAction, type GuardFinding, type GuardSeverity, type PlannedAction, type PlannedProposal } from "./types.js";
 
@@ -51,12 +53,20 @@ export function supportFor(action: GuardAction, target: string, tenant: string, 
     && targetsOf(f, rule.target).includes(target)) ?? null;
 }
 
-/** Code's playbook: every action its findings support, deduplicated, most severe first. Includes synthetic ones only with `synthetic`. */
+/** What comes first, whatever the finding: the whole company's check, a paused agent, money that waits, the suppliers without a payment, then the records. */
+const STAGE: Readonly<Record<GuardAction, number>> = { require_step_up: 0, pause_agent: 1, hold_payment: 2, freeze_payee: 2, alert_owners: 5, open_incident: 5 };
+const stage = (a: PlannedAction): number => (a.action === "freeze_payee" && a.spare ? 3 : STAGE[a.action]);
+/** Whether this action stops no money that is asked for now: a payee none of the findings saw a payment for, or an incident of a medium finding. */
+const isSpare = (action: GuardAction, target: string, f: GuardFinding, findings: readonly GuardFinding[]): boolean =>
+  (action === "freeze_payee" ? !findings.some((x) => x.tenant === f.tenant && x.paid?.includes(target)) : action === "open_incident" && !atLeast(f.severity, "high"));
+
+/** Code's playbook: every action its findings support, deduplicated, in the order of STAGE, then the most severe finding first. Includes synthetic ones only with `synthetic`. */
 export function playbook(findings: readonly GuardFinding[], o: { synthetic?: boolean } = {}): PlannedAction[] {
   const out: PlannedAction[] = [];
   const seen = new Set<string>();
   const sorted = [...findings].filter((f) => (o.synthetic ? f.synthetic : !f.synthetic)).sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || (a.id < b.id ? -1 : 1));
   for (const f of sorted) {
+    const holds: PlannedAction[] = [], freezes: PlannedAction[] = [];
     for (const action of Object.keys(SUPPORT) as GuardAction[]) {
       const rule = SUPPORT[action];
       if (!(rule.kinds === "any" || rule.kinds.includes(f.kind)) || !atLeast(f.severity, rule.min)) continue;
@@ -65,11 +75,14 @@ export function playbook(findings: readonly GuardFinding[], o: { synthetic?: boo
         const key = `${f.tenant}|${action}|${target}${action === "alert_owners" ? `|${f.id}` : ""}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        out.push({ action, tenant: f.tenant, target, finding: f.id, why: f.summary, from: "detector" });
+        const a: PlannedAction = { action, tenant: f.tenant, target, finding: f.id, why: f.summary, from: "detector", ...(isSpare(action, target, f, sorted) ? { spare: true as const } : {}) };
+        if (stage(a) === 2) (action === "hold_payment" ? holds : freezes).push(a); else out.push(a);
       }
     }
+    // In turns, so neither many payments to one supplier nor one batch to many suppliers leaves the other out.
+    for (let i = 0; i < Math.max(holds.length, freezes.length); i++) out.push(...[freezes[i], holds[i]].filter((a): a is PlannedAction => !!a));
   }
-  return out;
+  return out.sort((a, b) => stage(a) - stage(b));
 }
 
 /**
@@ -101,26 +114,33 @@ export function gateSuggestions(sugs: readonly Suggestion[], tenant: string, fin
     if (!Object.hasOwn(SUPPORT, s.action)) { dropped.push({ suggestion: s, why: `${s.action} is not an action the guard may take` }); continue; }
     const f = supportFor(s.action as GuardAction, s.target, tenant, findings, s.finding_id);
     if (!f) { dropped.push({ suggestion: s, why: "no detector finding of this company, of a matching kind and severity, supports it" }); continue; }
-    kept.push({ action: s.action as GuardAction, tenant, target: s.target, finding: f.id, why: f.summary, from: "triage" });
+    kept.push({ action: s.action as GuardAction, tenant, target: s.target, finding: f.id, why: f.summary, from: "triage", ...(isSpare(s.action as GuardAction, s.target, f, findings) ? { spare: true as const } : {}) });
   }
   return { kept, dropped };
 }
 
 export const TIGHTENING: ReadonlySet<GuardAction> = new Set(["hold_payment", "pause_agent", "freeze_payee", "require_step_up", "open_incident"]);
 
+/** What the hourly cap counts: a hold, a pause, a freeze. The asked Face ID check stands once for a company and is never capped. */
+export const CAPPED: ReadonlySet<GuardAction> = new Set(["hold_payment", "pause_agent", "freeze_payee"]);
+
 /**
- * The cap: of a company's planned actions, at most `perHour - doneThisHour` tightening ones run; the rest become one
- * alert that says the cap was reached. Alerts are never capped.
+ * The cap: of a company's planned actions, at most `perHour - doneThisHour` holds, pauses and freezes run, and at most
+ * `perHour - incidentsThisHour` incidents open; a `spare` one only while more than half of its hour is left, so decoys
+ * never use up what the next payment needs. The rest become one alert that says the cap was reached. Alerts and the asked
+ * Face ID check are never capped.
  */
-export function capActions(planned: readonly PlannedAction[], doneThisHour: number, perHour = GUARD_ACTIONS_PER_HOUR): { run: PlannedAction[]; capped: PlannedAction[] } {
-  let left = Math.max(0, perHour - doneThisHour);
+export function capActions(planned: readonly PlannedAction[], doneThisHour: number, perHour = GUARD_ACTIONS_PER_HOUR, incidentsThisHour = 0): { run: PlannedAction[]; capped: PlannedAction[] } {
+  const left = { stops: perHour - doneThisHour, incidents: perHour - incidentsThisHour }, kept = Math.floor(perHour / 2);
   const run: PlannedAction[] = [], capped: PlannedAction[] = [];
   for (const a of planned) {
-    if (!TIGHTENING.has(a.action)) { run.push(a); continue; }
-    if (left > 0) { run.push(a); left--; } else capped.push(a);
+    const of = CAPPED.has(a.action) ? "stops" : a.action === "open_incident" ? "incidents" : null;
+    if (of === null) { run.push(a); continue; }
+    if (left[of] > (a.spare ? kept : 0)) { run.push(a); left[of]--; } else capped.push(a);
   }
-  if (capped.length && !run.some((a) => a.action === "alert_owners")) {
-    run.push({ action: "alert_owners", tenant: capped[0]!.tenant, target: capped[0]!.tenant, finding: capped[0]!.finding, why: `the guard's hourly cap (${perHour}) was reached: ${capped.length} action(s) not taken, only this alert`, from: "detector" });
+  const first = capped.find((a) => CAPPED.has(a.action));
+  if (first && !run.some((a) => a.action === "alert_owners")) {
+    run.push({ action: "alert_owners", tenant: first.tenant, target: first.tenant, finding: first.finding, why: `the guard's hourly cap (${perHour}) was reached: ${capped.length} action(s) not taken, only this alert`, from: "detector" });
   }
   return { run, capped };
 }

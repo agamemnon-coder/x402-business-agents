@@ -9,7 +9,7 @@
 // the audit chain and as a security event. Undoing any of them is a person's, with the passkey (./undo.ts).
 
 import { runDetectors, type WorkHours } from "./detectors.js";
-import { capActions, playbook, proposeFor, stopWorthy, supportFor, TIGHTENING } from "./plan.js";
+import { CAPPED, capActions, playbook, proposeFor, stopWorthy, supportFor, TIGHTENING } from "./plan.js";
 import { scrubText, triage, type Triage, type TriageAsk } from "./triage.js";
 import { atLeast, GUARD_ACTIONS_PER_HOUR, GUARD_MODEL_DEFAULT, SEVERITY_RANK, type GuardSeverity, type GuardAction, type GuardEvent, type GuardFinding, type PlannedAction, type PlannedProposal } from "./types.js";
 
@@ -181,8 +181,10 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
       const again = recent.some((r) => sameAs(r, a, now)) ? null : afterUndo(a, undone, findings, byId);
       if (again) fresh.push(again); else skipped.push(a);
     }
-    const doneThisHour = recent.filter((r) => TIGHTENING.has(r.action) && Date.parse(r.at) > now.getTime() - HOUR).length;
-    const { run: allowed, capped } = capActions(fresh, doneThisHour, o.perHour ?? GUARD_ACTIONS_PER_HOUR);
+    const thisHour = (counts: (r: ActionRecord) => boolean) => recent.filter((r) => counts(r) && Date.parse(r.at) > now.getTime() - HOUR).length;
+    // In the plan's order, what the model suggested among it: what waits for money before what does not.
+    const { run: allowed, capped } = capActions([...fresh.filter((a) => !a.spare), ...fresh.filter((a) => a.spare)], thisHour((r) => CAPPED.has(r.action)), o.perHour ?? GUARD_ACTIONS_PER_HOUR, thisHour((r) => r.action === "open_incident"));
+    const notStopped = capped.filter((a) => CAPPED.has(a.action));
     const run = allowed.filter((a) => a.action !== "alert_owners");
     for (const a of capped) await port.log({ tenant, kind: "guard.capped", action: a.action, target: a.target, finding: a.finding, why: `hourly cap reached: ${a.why}`, from: a.from }, now);
 
@@ -227,14 +229,14 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
     if (pause === "armed" || pause === "limited") recent = await port.recent(tenant, dayAgo);
     const due = findings.filter((f) => supportFor("alert_owners", tenant, tenant, findings, f.id) && untold(recent, now, about(f)))
       .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || (a.id < b.id ? -1 : 1));
-    if (!due.length && capped.length && untold(recent, now, (r) => r.target === CAP_ALERT)) {
-      due.push(...findings.filter((f) => f.id === capped[0]!.finding).slice(0, 1));
+    if (!due.length && notStopped.length && untold(recent, now, (r) => r.target === CAP_ALERT)) {
+      due.push(...findings.filter((f) => f.id === notStopped[0]!.finding).slice(0, 1));
     }
     if (due.length) {
       const top = due[0]!;
-      const a: PlannedAction = { action: "alert_owners", tenant, target: capped.length ? CAP_ALERT : tenant, finding: top.id, why: due.map((f) => f.summary).join("; ").slice(0, 400), severity: top.severity, ...(top.since ? { since: top.since } : {}), from: "detector" };
+      const a: PlannedAction = { action: "alert_owners", tenant, target: notStopped.length ? CAP_ALERT : tenant, finding: top.id, why: due.map((f) => f.summary).join("; ").slice(0, 400), severity: top.severity, ...(top.since ? { since: top.since } : {}), from: "detector" };
       let told: AlertResult | void = undefined, failed: string | null = null;
-      try { told = await port.alertOwners(tenant, a, due, { capped: capped.length }); } catch (e) { failed = `could not be done: ${e instanceof Error ? e.message.slice(0, 160) : "error"}`; }
+      try { told = await port.alertOwners(tenant, a, due, { capped: notStopped.length }); } catch (e) { failed = `could not be done: ${e instanceof Error ? e.message.slice(0, 160) : "error"}`; }
       if (failed) { refused.push({ action: a, why: failed }); await port.log({ tenant, kind: "guard.refused", action: a.action, target: a.target, finding: top.id, why: failed, from: a.from }, now); }
       else {
         const result = !told ? "" : told.told ? `told ${told.told} (people or channels) of ` : "reached nobody, tried again later, with ";

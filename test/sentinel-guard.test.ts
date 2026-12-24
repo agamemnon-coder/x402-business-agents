@@ -282,8 +282,10 @@ describe("the guard's own actions are capped per company per hour", () => {
     const proposals = Array.from({ length: 15 }, (_, i) => ev({ kind: "payment.anomaly_held", proposal: `P-${i}`, score: 0.95 }));
     const { port, calls, logs } = fakePort();
     await guardPass(port, proposals, NOW, { ask: null, perHour: 10 });
-    const tightening = calls.filter((c) => c.m !== "alert_owners");
-    expect(tightening.length).toBe(10);
+    // Ten holds, and the incidents have an hour of their own (24 Dec): they stop nothing, so they take nothing from it.
+    expect(calls.filter((c) => c.m === "hold_payment").length).toBe(10);
+    expect(calls.filter((c) => !["alert_owners", "hold_payment", "open_incident"].includes(c.m))).toEqual([]);
+    expect(calls.filter((c) => c.m === "open_incident").length).toBeLessThanOrEqual(10);
     expect(calls.some((c) => c.m === "alert_owners")).toBe(true);
     expect(logs.filter((l) => l.kind === "guard.capped").length).toBeGreaterThan(0);
   });

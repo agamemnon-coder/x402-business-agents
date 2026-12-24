@@ -145,6 +145,8 @@ export interface GuardFinding {
   summary: string;
   /** The oldest event behind it: when it began. What the owners read of the ledger is counted from here (cloud/src/guard.ts). */
   since?: string;
+  /** The payees of it that a payment was asked for: stopped before the others (./plan.ts). */
+  paid?: string[];
   /** A payee behind it cannot be frozen (its name has no key): the owners are told in an alert of its own. */
   unfrozen?: true;
   /** Built from the daily canary's synthetic events only. */
@@ -169,6 +171,8 @@ export interface PlannedAction {
   /** The severity of that finding, and when it began: set by the pass for the adapter to keep. */
   severity?: GuardSeverity;
   since?: string;
+  /** It stops no money that is asked for now (a supplier without a payment, an incident of a medium finding): at most half of the hour goes to these. */
+  spare?: true;
   /** "detector": code's playbook; "triage": the model asked for it and a finding supports it. */
   from: "detector" | "triage";
 }
