@@ -33,8 +33,8 @@ import { endSession, listSessions } from "./sessions.js";
 import { WriteConflict } from "./tenant.js";
 import { TenantDb } from "./tenant.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
-import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
-import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
+import { AllowlistBody, keyAllowlist, NetworkRefused, normalRange, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
+import { AaguidBody, AaguidRefused, normalAaguid, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
 import { closeTenant, eraseUser, exportTenant, isTombstoneName, legalHold, offboardTenant, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { FileUnopenable, rekeyFiles } from "./sealedFiles.js";
@@ -65,7 +65,9 @@ import { accountOf, bindingOf, onboardingLink, openAccount, PlatformRefused, rec
 import { accessToken, ConnectRefused, connections, disconnect, finishConnect, receivePartnerEvent, startConnect, type ConnectEnv } from "./connect.js";
 import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
-import { NewSink, removeSink, setSink, SinkRefused, sinkOf, forwardEvidence } from "./evidenceSink.js";
+import { NewSink, removeSink, setSink, SinkRefused, sinkOf, sinkPlace, forwardEvidence } from "./evidenceSink.js";
+import { otherDeciders } from "./deciders.js";
+import { confirmWaiting, ConfirmWaitBody, loosensSetting, requireDecider, settingNow, stopWaiting, waitingList, waitOrNow, WaitRefused, type WaitSetting, type WaitValue } from "./looseningWait.js";
 import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
 import type { EngineApi } from "./engine/api.js";
 import { probeWorkerTls } from "./tlsProbe.js";
@@ -637,6 +639,9 @@ async function tellWhoHears(c: Ctx, kind: string, detail: Record<string, string 
   await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event }, c.now);
 }
 
+/** A setting an owner writes: null to write it now, or the row that waits a day or for a second person (./looseningWait.ts). */
+const waits = (c: Ctx, setting: WaitSetting, to: WaitValue) => waitOrNow(c.env, { tenantId: c.caller!.tenantId, setting, to, by: c.caller!.principal, now: c.now });
+
 /** A removed or replaced target, told on its own channel that it no longer hears; never fails the request. */
 async function tellRemoved(c: Ctx, channel: TargetChannel, target: string, key: string): Promise<void> {
   const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "a company";
@@ -879,11 +884,15 @@ export const ROUTES: Route[] = [
     json(200, { sink: await sinkOf(c.env.sql, c.caller!.tenantId, c.now) }) },
   { method: "POST", path: "/v1/evidence-sink", summary: "Set the company's evidence sink: { endpoint (https origin), bucket, region, prefix, access_key_id, secret_access_key }, credentials that may only PUT under the prefix, ideally to an Object Lock bucket in an account Purser has no part in. Answers the objects' signing secret once (HMAC-SHA256 over each object; the bucket's secret is never answered). A signed-in owner after a fresh passkey assertion, never a key; every owner is told; it writes nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/evidence.main/confirm).", need: "admin", run: async (c) => {
     const b = await body(c, NewSink, 4_000);
+    // Another place while one receives is that one's removal: it waits its day first (./looseningWait.ts).
+    if (loosensSetting(await settingNow(c.env.sql, c.caller!.tenantId, "evidence_sink"), sinkPlace(b)) && (await otherDeciders(c.env.sql, c.caller!.tenantId, c.caller!.user, c.now)).length) return json(409, { error: "the evidence already goes to another place: remove that one first (it waits a day, or for a second person), then set the new one", code: "remove_first" });
     const set = await setSink(c.env.sql, c.caller!.tenantId, b, c.caller!.principal, c.now, activationHours(c.env));
     await tellWhoHears(c, "evidence_sink.set", { host: new URL(set.endpoint).host, bucket: set.bucket, prefix: set.prefix, active_from: set.active_from }, true);
     return json(200, { ...set, note: "the signing secret is shown once" });
   } },
   { method: "DELETE", path: "/v1/evidence-sink", summary: "Remove the company's evidence sink (what it holds stays in the bucket). A signed-in owner after a fresh passkey assertion; every owner is told.", need: "admin", run: async (c) => {
+    const wait = await waits(c, "evidence_sink", "");
+    if (wait) return json(202, { removed: false, waiting: wait });
     const removed = await removeSink(c.env.sql, c.caller!.tenantId);
     if (removed) await tellWhoHears(c, "evidence_sink.removed", {}, true);
     return json(200, { removed });
@@ -892,6 +901,8 @@ export const ROUTES: Route[] = [
     json(200, { step_up: await stepUpOn(c.env.sql, c.caller!.tenantId), files: await filesAtRest(c.env.sql, c.env.blobs, c.caller!.tenantId, { engine: !!c.env.engine, now: c.now }) }) },
   { method: "POST", path: "/v1/security/settings", summary: "Switch \"Ask again before sensitive changes\" on or off: { step_up: boolean }. A signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), whatever the setting; never a key. Recorded in the security events and told to every owner.", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ step_up: z.boolean() }).strict(), 1_000);
+    const wait = await waits(c, "step_up", b.step_up);
+    if (wait) return json(202, { step_up: true, waiting: wait });
     const out = await setStepUp(c.env.sql, c.caller!.tenantId, b.step_up, c.caller!.principal, c.now);
     await tellWhoHears(c, b.step_up ? "security.step_up_on" : "security.step_up_off", { setting: "Ask again before sensitive changes" }, false);
     return json(200, out);
@@ -1937,6 +1948,14 @@ export const ROUTES: Route[] = [
     securityOwner(c);
     return json(200, await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c)));
   } },
+  { method: "GET", path: "/v1/waiting", summary: "What one person made less strict and that waits a day, or for a second person: settings (Ask again before sensitive changes off, the networks for API keys or the passkey models cleared or widened, the runner's post-quantum proof off, the evidence bucket removed) and signed payment rules. { items: [{ id, kind, what, changes: [{ key, label, from, to }], asked_by, asked_by_name, asked_at, starts_at, statement, mine, can_confirm }], others: [{ id, name }] }: others are the owners and CFOs with a passkey besides you, now or within the last day; none, and a change starts at once. A signed-in owner or CFO only; never a key.", need: "read", run: async (c) =>
+    json(200, await waitingList(c.env, c.caller!, c.now)) },
+  { method: "POST", path: "/v1/waiting/{id}/confirm", summary: "Start a waiting change now, as the second person: { credential_id, assertion }, your own passkey's signature over the item's statement (challenge SHA-256 of \"purser/second-person/v1\" and the statement's SHA-256; no sign-in or approval passes as it). An owner or the CFO, never who asked for it (409 own_change) and never a key. The signature is kept with the change; every owner is told.", need: "read", run: async (c) => {
+    requireDecider(c.caller!);
+    const b = await body(c, ConfirmWaitBody, 20_000);
+    return json(200, await confirmWaiting(c.env, c.caller!, c.params[0]!, b, { rpId: c.env.rpId, origin: c.env.origin, now: c.now }));
+  } },
+  { method: "POST", path: "/v1/waiting/{id}/stop", summary: "Stop a waiting change: it never starts and the stricter setting stays. Any signed-in owner or CFO, also who asked for it; never a key. Every owner is told.", need: "read", run: async (c) => json(200, await stopWaiting(c.env, c.caller!, c.params[0]!, c.now)) },
   { method: "GET", path: "/v1/changes", summary: "Changes an API key proposed (a key, a person, a passkey enrolment, an erasure): each waits for a signed-in owner's fresh passkey assertion, a day at most. { items: [{ id, route, params, body, proposed_by, proposed_at, expires_at, status, decided_by, decided_at, result_status }] }, newest first.", need: "admin", run: async (c) =>
     json(200, { items: await listChanges(c.env.sql, c.caller!.tenantId, c.now) }) },
   { method: "POST", path: "/v1/changes/{id}/challenge", summary: "The passkey challenge that confirms this change and no other (a signed-in owner; never a key): derived from the change's id and its MAC, one use, five minutes. Answers { challenge_id, challenge, expires_at }; the passkey signs it as a sign-in challenge.", need: "admin", run: async (c) => {
@@ -1969,6 +1988,8 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/security/ip-allowlist", summary: "Set the networks the company's API keys may call from: { cidrs } of at most 50 IPv4 or IPv6 addresses or CIDR ranges (none wider than /8, or /32 for IPv6); [] clears it. Set, a key call from any other address, or with none, is refused (403 ip_not_allowed). A signed-in owner, after a fresh passkey assertion (x-purser-step-up); never a key. Every owner is told.", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner sets the network the company's keys may call from, with their passkey");
     const b = await body(c, AllowlistBody, 4_000);
+    const wait = await waits(c, "ip_allowlist", [...new Set(b.cidrs.map(normalRange))]);
+    if (wait) return json(202, { cidrs: (await keyAllowlist(c.env.sql, c.caller!.tenantId)).cidrs, enforced: true, waiting: wait });
     const out = await setKeyAllowlist(c.env.sql, c.caller!.tenantId, b.cidrs, c.caller!.principal, c.now);
     await tellOwners(c, out.cidrs.length ? "security.ip_allowlist_set" : "security.ip_allowlist_cleared", { ranges: out.cidrs.join(" ") || null });
     return json(200, { cidrs: out.cidrs, enforced: out.cidrs.length > 0 });
@@ -1980,6 +2001,8 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/security/passkey-aaguids", summary: "Set the models of authenticator approval keys may be enrolled from: { aaguids } of at most 32 AAGUIDs (never the all-zero one, which names no model); [] clears it. Set, a new approval passkey (POST /v1/engine/passkey/finish) or security key (POST /v1/engine/security-key/finish) stating any other AAGUID, or none readable, is refused (403 aaguid_not_allowed) and every owner is told; keys already active stay. A signed-in owner, after a fresh passkey assertion (x-purser-step-up); never a key. Every owner is told.", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner sets the models of authenticator the company's approval keys come from, with their passkey");
     const b = await body(c, AaguidBody, 4_000);
+    const wait = await waits(c, "passkey_aaguids", [...new Set(b.aaguids.map(normalAaguid))]);
+    if (wait) return json(202, { aaguids: (await passkeyAaguids(c.env.sql, c.caller!.tenantId)).aaguids, enforced: true, waiting: wait });
     const out = await setPasskeyAaguids(c.env.sql, c.caller!.tenantId, b.aaguids, c.caller!.principal, c.now);
     await tellOwners(c, out.aaguids.length ? "security.passkey_aaguids_set" : "security.passkey_aaguids_cleared", { aaguids: out.aaguids.join(" ") || null });
     return json(200, { aaguids: out.aaguids, enforced: out.aaguids.length > 0 });
@@ -2018,6 +2041,8 @@ export const ROUTES: Route[] = [
       if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner stops requiring the post-quantum sync proof, with their passkey (a loosening)");
       if (!(await freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }))) throw new StepUpRequired();
     }
+    const wait = await waits(c, "sync_pq", b.required);
+    if (wait) return json(202, { required: true, waiting: wait });
     const out = await setSyncPqRequired(c.env.sql, c.caller!.tenantId, b.required, c.caller!.principal, c.now, `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`);
     await tellWhoHears(c, b.required ? "security.sync_pq_required" : "security.sync_pq_optional", { setting: "Post-quantum proof on the runner's sync" }, false);
     return json(200, out);
@@ -2672,6 +2697,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof ChangeRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof AlertRefused) return err(e.status, e.message);
     if (e instanceof ActivationRefused) return err(e.status, e.message);
+    if (e instanceof WaitRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof SinkRefused) return err(e.status, e.message);
     if (e instanceof ChatHookRefused) return err(e.status, e.message);
     if (e instanceof OidcRefused) return json(e.status, { error: e.message, code: e.code, ...(e.companies ? { companies: e.companies } : {}) });

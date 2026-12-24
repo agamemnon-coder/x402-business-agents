@@ -131,11 +131,13 @@ function todayTop(m,items,H,o){
   const at=(i)=>'#/invoices/'+encodeURIComponent(i.id);
   // A data breach whose hours run is what waits when nothing else does; else it stands above the heading (./consoleGov.ts).
   const B=o.breach||null,solo=!!B&&!B.unread&&!over&&!off&&!Q.k;
-  const h=over?td('over_h'):off?td('stopped'):!Q.k?(solo?B.text:B?gvw('home_pay0'):td('n0')):td({sign:'sign',held:'heldh',ready:'ready'}[Q.k]+(Q.n===1?'1':'n'),{n:tdN(Q.n)});
+  const h=over?td('over_h'):off?td('stopped'):!Q.k?(solo?B.text:B||o.waits?gvw('home_pay0'):td('n0')):td({sign:'sign',held:'heldh',ready:'ready'}[Q.k]+(Q.n===1?'1':'n'),{n:tdN(Q.n)});
   const wk=H&&H.weeks.length?H.weeks[H.weeks.length-1].alone:0;
   const say=(k,n,mid)=>n?td(k+(n===1?'1':''),{n:mid?tdN(n).toLowerCase():tdN(n)}):null;
   const line=over?td('over_p'):off?td('s_stop'):solo?gvw('home_pay0'):[say('s_alone',wk,1),Q.k==='sign'?say('s_held',Q.held.length):null,Q.k==='sign'||Q.k==='held'?say('s_ready',Q.ready.length):null].filter(Boolean).join(' ')||td('sub',{company:m.tenant.name||'',day:stampDay(now)});
   const out=[el('div','head td-h',[el('div','',[el('h1','',h),el('p','lede',line)]),solo?gvLook():null])];if(solo)out[0].id='td-incident';else if(B)out.unshift(gvBox(B));
+  // What one person made less strict and still waits (./consoleWait.ts).
+  if(o.waits)out.unshift(o.waits);
   const ro=readOnlyLine();if(ro)out.push(ro);
   if(idNote&&!String(location.hash).startsWith('#/settings')){out.push(el('div','td-note',note(idNote[0],idNote[1])));idNote=null}
   // The field: a question for Ask Purser, or, where it is off, a search of this company.

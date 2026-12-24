@@ -26,6 +26,8 @@ const NOTICE_NEXT: Record<string, string> = {
   "incident.opened": "Sign in to Purser Cloud, open Records, Incidents, and read it there: the hours to tell the authority are counted there.",
   "incident.decided": "Sign in to Purser Cloud, open Records, Incidents, and read it there.",
   "incident.clock_moved": "Someone wrote down another time at which your company knew of it, so the hours to tell the authority end at another time. Sign in to Purser Cloud, open Records, Incidents, and read it there.",
+  "security.loosening_waits": "If this is not right, sign in to Purser Cloud and stop it: Settings, Security, or Home. The stricter setting holds until it starts.",
+  "policy.waits": "If this is not right, sign in to Purser Cloud and stop it: Settings, Security, or Home. The stricter rule holds until it starts.",
   "payments.stopped": "Was this not you? Sign in to Purser Cloud, open Settings, Your sessions, and sign out every other session. Whoever stopped them can only stop payments: starting again needs an approval passkey.",
 };
 
@@ -107,6 +109,11 @@ export const NOTICE_WORDS: Record<string, string> = {
   "keylog.key_rotated": "The signing key of the company's approval key log changed",
   "evidence_sink.set": "The company's evidence sink was set or changed",
   "evidence_sink.removed": "The company's evidence sink was removed",
+  "security.loosening_waits": "One owner made a setting less strict: it waits a day, or for a second person",
+  "security.loosening_confirmed": "A second person confirmed a change that makes a rule less strict: it started",
+  "security.loosening_stopped": "A change that makes something less strict was stopped before it started",
+  "security.loosening_dropped": "A change that waited no longer held and was not made",
+  "policy.waits": "The signed change makes a payment rule less strict: it waits a day, or for a second person",
   "pilot.agreement_recorded": "Purser recorded your signed pilot agreement",
   "pilot.settings_changed": "The platform changed the company's pilot sandbox settings",
   "pilot.ending": "Your Purser pilot ends soon",

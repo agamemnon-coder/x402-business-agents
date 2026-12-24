@@ -26,7 +26,7 @@ const setMay=(m,s)=>(m.scopes||[]).includes(s),setHere=(m)=>m.kind==='session';
 const SET_SEE={all:()=>true,person:(m)=>setHere(m)&&!!m.user,account:(m)=>setHere(m)&&!m.demo,real:(m)=>!m.demo,owner:(m)=>setMay(m,'admin'),notOwner:(m)=>!setMay(m,'admin'),
   ownerHere:(m)=>setMay(m,'admin')&&setHere(m)&&!m.demo,ownerReal:(m)=>setMay(m,'admin')&&!m.demo,approver:(m)=>!!CFG.engine&&setHere(m)&&!setMay(m,'admin')&&setMay(m,'approve'),
   keyInSecurity:(m)=>!!CFG.engine&&SET_SEE.ownerHere(m)&&setMay(m,'approve'),passkey:(m)=>setHere(m)&&m.signed_in_with==='passkey'&&!m.demo,
-  engine:(m)=>!!CFG.engine&&!m.demo,engineHere:(m)=>!!CFG.engine&&setHere(m),centre:(m)=>securityShown(m),leave:(m)=>offboardingShown(m)};
+  engine:(m)=>!!CFG.engine&&!m.demo,engineHere:(m)=>!!CFG.engine&&setHere(m),centre:(m)=>securityShown(m),decides:(m)=>gvMay(m),leave:(m)=>offboardingShown(m)};
 // What only the API knows, asked once a sign-in, when a search finds such a setting. No answer: it is not offered.
 const SET_ASK={identities:()=>api('/v1/me/identities').then((r)=>!!(r.offered.length||r.linked.length)),engine:()=>engineStatus().then((e)=>!!(e&&e.emergency_stop)),
   continuity:(m)=>engineStatus().then((e)=>continuityShown(m,e)),keylog:async(m)=>!!CFG.engine&&keyLogShown(m,await api('/v1/engine/keylog'))};

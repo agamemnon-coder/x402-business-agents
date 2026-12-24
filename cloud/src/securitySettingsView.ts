@@ -30,7 +30,7 @@ function ssResult(r){
 async function securitySettingsView(){const onPage=running();
   title(t('cs.ss.title'));const m=await me();
   if(!CFG.engine||m.kind!=='session'){if(!onPage())return;view().replaceChildren(head(t('cs.ss.title')),note(t('cs.ss.session_only'),'bad'));return}
-  const area=await api('/v1/engine/policy/security');
+  const [area,waits]=await Promise.all([api('/v1/engine/policy/security'),waitCard(m)]);
   const rules=el('ul','plain ss-rules',[el('li','',t('cs.ss.rule_tight')),el('li','',t('cs.ss.rule_loose')),
     el('li','',area.second_person_eur?t('cs.ss.rule_second',{amount:area.second_person_eur}):t('cs.ss.rule_second_off'))]);
   const cards=area.groups.filter((g)=>SS_GROUPS.includes(g.id)&&g.settings.length).map((g)=>{
@@ -45,7 +45,7 @@ async function securitySettingsView(){const onPage=running();
       catch(e){if(e instanceof Expired)throw e;msg.replaceChildren(note(e.message||String(e),'bad'))}
       finally{save.disabled=false}};
     const c=el('div','card panel ss-group',[el('h2','',t('cs.ss.g.'+g.id)),el('p','sub',t('cs.ss.h.'+g.id)),el('p','muted ss-off',t('cs.ss.off.'+g.id)),...rows,el('div','row2',[save]),msg]);c.id='ss-'+g.id;return c});
-  if(!onPage())return;view().replaceChildren(head(t('cs.ss.title'),t('cs.ss.lede')),el('div','card panel',[rules]),el('div','ss',cards));
+  if(!onPage())return;view().replaceChildren(head(t('cs.ss.title'),t('cs.ss.lede')),waits||'',el('div','card panel',[rules]),el('div','ss',cards));
 }
 function securitySettingsCard(m){
   if(!CFG.engine||!m||m.kind!=='session')return null;

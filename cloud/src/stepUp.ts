@@ -168,6 +168,8 @@ export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/shad
   "POST /v1/engine/payment-stop",
   // 24 Dec 2026: the company's own record of data breaches (./incidents.ts): the route itself admits only an owner or the CFO.
   "POST /v1/incidents", "POST /v1/incidents/{id}/lines",
+  // 24 Dec 2026: what one person made less strict (./looseningWait.ts). Starting it takes the second person's own passkey over that very change, checked in the route; stopping it keeps the stricter setting.
+  "POST /v1/waiting/{id}/confirm", "POST /v1/waiting/{id}/stop",
   // The invoices that name a person (./engine/routes.ts): it only reads, but the question is a person's data, so it is in the body; an owner's alone.
   "POST /v1/engine/person-search"]);
 /**

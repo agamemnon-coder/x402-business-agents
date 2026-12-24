@@ -79,6 +79,9 @@ export function sinkEndpoint(raw: string): string {
 
 const cleanPrefix = (p: string) => (p === "" || p.endsWith("/") ? p : `${p}/`).replace(/^\/+/, "");
 
+/** Where a sink writes, in one line: its host, bucket and prefix (./looseningWait.ts compares it). */
+export const sinkPlace = (s: { endpoint: string; bucket: string; prefix?: string | undefined }): string => `${new URL(sinkEndpoint(s.endpoint)).host}/${s.bucket}/${cleanPrefix(s.prefix ?? "")}`;
+
 /** Sets (or replaces) the company's evidence sink. Its signing secret is answered once; the bucket's secret never. */
 export async function setSink(sql: Sql, tenantId: string, s: NewSink, by: string, now: Date, delayHours: number = TARGET_ACTIVATION_HOURS): Promise<{ endpoint: string; bucket: string; prefix: string; signing_secret: string; active_from: string | null }> {
   const db = new TenantDb(sql, tenantId);

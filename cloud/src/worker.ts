@@ -49,6 +49,7 @@ import { runPilotEnds } from "./pilotEnd.js";
 import { runPilotDrip } from "./pilotProgram.js";
 import { logEvent } from "./log.js";
 import { GUARD_CRON, guardCron } from "./guard.js";
+import { startDue } from "./looseningWait.js";
 import type { ConnectEnv } from "./connect.js";
 import type { OidcEnv } from "./oidc.js";
 import { resendEmail, type AlertProviders } from "./alerts.js";
@@ -478,6 +479,13 @@ export default {
         if (r.companies) logEvent("info", "pilot_drip", r);
       } catch (e) { logEvent("error", "pilot_drip_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // What one owner made less strict and whose day is over (./looseningWait.ts); not while the platform freeze stands.
+    const loosened = async () => {
+      try {
+        const r = await startDue(env, new Date());
+        if (r.started || r.dropped) logEvent("info", "loosenings_started", r);
+      } catch (e) { logEvent("error", "loosenings_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // The end of a pilot (./pilotEnd.ts): its owners told five days before and at the end, the ones not extended closed
     // two weeks later, and the receipts of those whose data is gone.
     const pilotEnds = async () => {
@@ -489,8 +497,8 @@ export default {
     // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
     // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
     const frozen = (await freezeState(env.sql)).on;
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) await drip(); return; }
-    if (!frozen) await drip();
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) { await loosened(); await drip(); } return; }
+    if (!frozen) { await loosened(); await drip(); }
     await recoveryRevocations();
     await closedKeys();
     await ship();

@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { GOV_WORDS } from "../cloud/src/consoleGov.js";
+import { WAIT_WORDS } from "../cloud/src/consoleWait.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { runPage, type PageAnswer } from "./support/pageScript.js";
 
@@ -144,4 +145,38 @@ describe("who gets the data", () => {
     expect(draw({ processors: [], coming: [c] }).textContent).toMatch(/This changes soon.*From 10 January 2027: A becomes B/);
   });
   it("every word is there in both languages", () => { expect(Object.keys(GOV_WORDS.nl).sort()).toEqual(Object.keys(GOV_WORDS.en).sort()); });
+});
+
+describe("what one person made less strict (cloud/src/consoleWait.ts)", () => {
+  const starts = inHours(20);
+  const item = { id: "lw_1", kind: "setting", what: "step_up", changes: [{ key: "step_up", from: true, to: false }], asked_by: "u2", asked_by_name: "Bea Owner", asked_at: starts, starts_at: starts, statement: "purser/second-person/v1\nt_1\nlw_1\nabc", mine: false, can_confirm: true };
+  const card = async (items: object[], others: object[], lang: "en" | "nl" = "en", role = "owner") => {
+    const p = open<(m: unknown) => Promise<FakeElement | null>>("waitCard", lang, (_m, path) => ({ status: 200, json: path.startsWith("/v1/waiting") ? { items, others } : {} }));
+    return p({ ...OWNER, role });
+  };
+
+  it("says when it starts and who asked; only a second person gets the button to start it, everyone who decides can stop it", async () => {
+    const c = (await card([item], [{ id: "u2", name: "Bea Owner" }]))!;
+    expect(c.textContent).toContain("“Ask again before sensitive changes” goes off");
+    expect(c.textContent).toMatch(/Starts (today|tomorrow) at \d\d:\d\d\. Bea Owner asked for this\. Until then nothing changes\./);
+    expect(all(c, "button").map((b) => b.textContent)).toEqual([WAIT_WORDS.en.b_go, WAIT_WORDS.en.b_stop]);
+    const mine = (await card([{ ...item, mine: true, can_confirm: false }], [{ id: "u2", name: "Bea Owner" }]))!;
+    expect(all(mine, "button").map((b) => b.textContent)).toEqual([WAIT_WORDS.en.b_stop]);
+    expect(mine.textContent).toContain("Someone else can start it sooner or stop it.");
+  });
+
+  it("one person alone reads that it starts at once; an accountant gets no card", async () => {
+    expect((await card([], [], "nl"))!.textContent).toContain("Je bent hier de enige die beslist.");
+    expect(await card([item], [], "en", "accountant")).toBeNull();
+  });
+
+  it("Home says it in one line, and says so when it could not be read", () => {
+    const line = open<(m: unknown, r: unknown) => FakeElement | null>("waitLine");
+    expect(line(OWNER, { items: [item], others: [] })!.textContent).toMatch(/A rule gets less strict (today|tomorrow) at/);
+    expect(line(OWNER, { items: [], others: [] })).toBeNull();
+    expect(line(OWNER, null)!.textContent).toContain(WAIT_WORDS.en.home_unread);
+    expect(line({ ...OWNER, role: "viewer" }, null)).toBeNull();
+  });
+
+  it("has every word in both languages", () => { expect(Object.keys(WAIT_WORDS.nl).sort()).toEqual(Object.keys(WAIT_WORDS.en).sort()); });
 });

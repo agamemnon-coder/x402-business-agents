@@ -188,7 +188,8 @@ async function tellOwners(env: CloudEnvLike, tenantId: string, kind: SecurityKin
   // The person whose passkey it was (ASVS V2.5.5): named by the route (detail.person), or, for a new passkey, whoever
   // enrolled it.
   const person = typeof detail?.person === "string" ? detail.person : kind === "passkey.enrolled" && actor && !actor.startsWith("platform:") ? actor : null;
-  await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids }, hook: `security.${kind}`, person }, now);
+  // A removed passkey's event names whose it was: ./deciders.ts counts who could still look within the last day.
+  await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids, ...(kind === "passkey.removed" && person ? { person } : {}) }, hook: `security.${kind}`, person }, now);
 }
 
 /**
