@@ -57,9 +57,12 @@ describe("the site after the rename", () => {
       const main = /<main[\s\S]*<\/main>/.exec(h)![0].replace(/<span class="(?:logo tname|tile tname[^"]*)">Alta<\/span>/g, "");
       // /try names Alta only on its rail tile, which the first mention skips (a fixed-size label).
       if (k === "try" || !/\bAlta\b/.test(visible(main))) continue;
-      const v = visible(main);
-      expect({ k, n: v.split(ALTA_FIRST).length - 1 }).toEqual({ k, n: 1 });
-      expect({ k, first: v.indexOf(ALTA_FIRST) <= v.search(/\bAlta\b/) }).toEqual({ k, first: true });
+      const v = visible(main), dutch = /<html lang="nl"/.test(h);
+      // A page in Dutch says it in Dutch, also beside a longer name ("Alta-testnet (voorheen Metal)"), and never in English.
+      const said = dutch ? [...v.matchAll(/\bAlta(?:-testnet)? \(voorheen Metal\)/g)] : [...v.matchAll(/Alta \(formerly Metal\)/g)];
+      expect({ k, n: said.length }).toEqual({ k, n: 1 });
+      expect({ k, first: said[0]!.index! <= v.search(/\bAlta\b/) }).toEqual({ k, first: true });
+      if (dutch) expect({ k, english: v.includes(ALTA_FIRST) }).toEqual({ k, english: false });
     }
   });
 

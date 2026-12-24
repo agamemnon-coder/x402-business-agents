@@ -39,6 +39,8 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(page({ title: "T", description: "D", tab: "home", css: "", body: "<main></main>", source: "s" }).replace(MOTION_CSS, ""))).toBe(snap.pageSha256);
     // 22 Dec 2026 (Firefox in CI): the menu's scrolling box carries tabindex="-1", so Tab from the open menu lands on Home,
     // not on the box; the menu and the page anew for that attribute alone.
+    // 24 Dec 2026: one door to Purser Cloud. The menu's "Purser Cloud" (the demo deployment's address) is gone, Log in stays: the
+    // header, the menu and the nav anew without that one link, and the page with the footer's links to the answers and the Dutch page.
   });
 
   it("the phone menu's scrolling box is out of the Tab order, its links in it, on every page and in Dutch", () => {

@@ -30,7 +30,7 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
 const NL_TITLES: Readonly<Record<string, string>> = { product: "Product", proof: "Bewijs en vertrouwen", partners: "Gebouwd op", developers: "Ontwikkelaars", legal: "Juridisch", company: "Bedrijf" };
 export const FOOTER_NL: Readonly<Record<string, string>> = {
   "/home": "Start", "/business": "Voor bedrijven", "/books": "Boeken", "/proof": "Bewijs", "/security": "Beveiliging", "/trust": "Vertrouwen", "/status": "Status", "/security#not-finished": "Wat nog niet af is",
-  "/verify": "Controleer een bon", "/runs": "Runs", "/connections": "Alle koppelingen", "/partners/airwallex": "Voor Airwallex", "/docs": "Documentatie", "/answers": "Antwoorden", "/for-agents": "Voor AI-agenten", "/try/full": "De volledige demo",
+  "/verify": "Controleer een bon", "/runs": "Runs", "/connections": "Alle koppelingen", "/partners/airwallex": "Voor Airwallex", "/docs": "Documentatie", "/answers": "Antwoorden", "/for-agents": "Voor AI-agents", "/try/full": "De volledige demo",
   "/legal": "Juridisch", "/privacy": "Privacy", "/subprocessors": "Subverwerkers", "/retention": "Bewaartermijnen", "/incidents": "Incidenten", "/acceptable-use": "Toegestaan gebruik", "/responsible-disclosure": "Kwetsbaarheid melden",
   "/cookies": "Cookies", "/press": "Pers", "/pilot": "Probeer je facturen", "/pilot-scope": "Wat de pilot omvat", "/business#pilot": "Vraag een pilot aan", "/one-pager": "Eén pagina", "/nl": "Nederlands",
 };
