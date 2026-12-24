@@ -424,7 +424,7 @@ async function submit(c: CounterpartyCtx, supplier: string, messageId: string, a
     }
     return attempt(c, engine, await reread(c, id), inv);
   };
-  if (!fix && !seen) await notSentBefore(c, engine, supplier, parsed.data.invoice_no);
+  if (!fix && !seen) await notSentBefore(c, engine, supplier, parsed.data.invoice_no, messageId);
   if (fix) {
     const twin = await correcting(c, engine, supplier, id, fix, parsed.data, () => db.one<TaskRow>("a2a_tasks", { counterparty: supplier, message_id: messageId, request_sha256: sha }));
     if (twin) return taskView(c, twin);
@@ -441,9 +441,10 @@ async function submit(c: CounterpartyCtx, supplier: string, messageId: string, a
  * A number this supplier already sent, whose invoice is neither paid nor rejected: its own earlier task, and nothing is
  * filed. Looked for in this supplier's own tasks only, so it never says what the company received another way.
  */
-async function notSentBefore(c: CounterpartyCtx, engine: EngineApi, supplier: string, no: string): Promise<void> {
+async function notSentBefore(c: CounterpartyCtx, engine: EngineApi, supplier: string, no: string, messageId: string): Promise<void> {
   for (const t of await c.db!.select<TaskRow>("a2a_tasks", { counterparty: supplier, invoice_no: no }, { order: ["created_at"], limit: 50 })) {
-    if (t.state === "failed" || (t.state === "filed" && !t.invoice_id)) continue;
+    // The same message, twice at once: its own task, which file() answers.
+    if (t.message_id === messageId || t.state === "failed" || (t.state === "filed" && !t.invoice_id)) continue;
     const s = t.invoice_id ? (await engine.invoice(t.invoice_id))?.status : null;
     if (s === "paid" || s === "rejected") continue;
     throw new RpcRefused(A2A_ERRORS.invalidParams, "already_sent", `You already sent ${no} as ${t.id}. To put it right, call invoice_correct with replaces_task_id. Nothing was filed.`, { task_id: t.id });

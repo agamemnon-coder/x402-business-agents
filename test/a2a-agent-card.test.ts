@@ -51,7 +51,7 @@ describe("the A2A Agent Card", () => {
     const card = agentCard(ORIGIN) as Card;
     const doc = openApi(ORIGIN) as { paths: Record<string, Record<string, { operationId: string; "x-purser-needs": string }>> };
     const ops = new Map(Object.values(doc.paths).flatMap((m) => Object.values(m)).map((o) => [o.operationId, o["x-purser-needs"]]));
-    expect(AGENT_SKILLS.map((s) => s.id)).toEqual(["read-books", "pending-approvals", "propose-payment", "proposal-status", "agent-spend-check", "agent-kya", "agent-receipt", "agent-trust", "agent-permission-check", "agent-verify", "agent-status-list", "payment-simulate", "invoice-submit", "invoice-status"]);
+    expect(AGENT_SKILLS.map((s) => s.id)).toEqual(["read-books", "pending-approvals", "propose-payment", "proposal-status", "agent-spend-check", "agent-kya", "agent-receipt", "agent-trust", "agent-permission-check", "agent-verify", "agent-status-list", "payment-simulate", "invoice-submit", "invoice-correct", "invoice-status"]);
     for (const s of AGENT_SKILLS) {
       for (const op of s["x-purser"].operations) {
         expect(ops.has(op), op).toBe(true);
