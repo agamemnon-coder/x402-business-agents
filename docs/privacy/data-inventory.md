@@ -500,7 +500,7 @@ terms name, with the day it was read (22 December 2026); for the rest none is re
 invoices are refused until its agreement is recorded and those rows are complete
 ([agreement-gate.md](../pilot/agreement-gate.md)). **Not covered:** the public trial and the pilot in 5 minutes. Where
 Purser switched them on, they take a visitor's own files with no recorded agreement, and Claude reads them (in the pilot
-in 5 minutes the visitor can choose the reader without AI); the files are erased after 24 hours (the trial) or 7 days (the pilot in 5 minutes), unless a
+in 5 minutes the visitor can choose the reader without AI); the files are erased after 24 hours (the full demo, `/try/full`) or 7 days (the trial with your own invoices, `/pilot`), unless a
 legal hold keeps them. The owner must confirm the agreements, and list the subprocessors in
 each company's agreement, before Purser holds real company data. A template agreement, with the
 subprocessors from the register, is [docs/compliance/templates/dpa.md](../compliance/templates/dpa.md); the mechanism

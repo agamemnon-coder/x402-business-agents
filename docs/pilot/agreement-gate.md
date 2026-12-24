@@ -138,8 +138,8 @@ check older than a year is only a warning in the log.
   minutes, when its switch `pilot_five` is on, takes a visitor's own PDFs, and Claude reads them unless the visitor chose
   the reader without AI. The trial takes a visitor's own file only while its switch `own_upload` is on. No agreement is
   recorded for either. Terms are asked for only while the site has `PURSER_LEGAL_ENTITY`; without it the visitor
-  accepts none, and `/terms` answers 404. The files are erased after 24 hours (the trial) or 7 days (the pilot in 5
-  minutes), or sooner when the visitor asks; a legal hold keeps them. Whether real invoices may go in there is the owner's
+  accepts none, and `/terms` answers 404. The files are erased after 24 hours (the full demo, `/try/full`) or 7 days (the
+  trial with your own invoices, `/pilot`, also called the pilot in 5 minutes), or sooner when the visitor asks; a legal hold keeps them. Whether real invoices may go in there is the owner's
   decision.
 - **An agent's own purchase** (`agent_spend_check` over A2A): the amount and the shop an agent with a passport asks to pay.
   It is a purchase to approve, not a supplier's invoice.
