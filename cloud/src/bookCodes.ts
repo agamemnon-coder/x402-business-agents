@@ -140,8 +140,8 @@ export interface BillLine {
   /** Percent, from the VAT code; null where the bill charges none (reverse charge, no VAT). */
   rate: number | null;
   net_cents: number; vat_cents: number;
-  /** False for VAT that may not be claimed back. */
-  claimed: boolean;
+  /** Whether the VAT may be claimed back in the Dutch return: another country's VAT is "abroad". */
+  claimed: "yes" | "no" | "abroad";
   /** Whether `vat_code` is the company's own. */
   own_vat: boolean;
 }
@@ -174,11 +174,14 @@ const accountOf = (l: LedgerLineIn, t: CodeTables): string | null => l.own_accou
 /** A line's cost centre as the company writes it; empty when none of its own stands for ours (a file goes without one). */
 const centreOf = (c: string | null, t: CodeTables): string => !c ? "" : t.cost_centre.codes.length === 0 || t.cost_centre.codes.some((x) => x.code === c) ? c : t.cost_centre.map[c] ?? "";
 
-/** Supplier invoices (no credit note, reminder or unread document, and none rejected or blocked), issued between two days, oldest first. */
+/**
+ * Supplier invoices (no credit note, reminder or unread document), issued between two days, oldest first. Their status is
+ * not asked: whether a bill is in the books is what the ledger says (standingAccruals), and a blocked or rejected one is not.
+ */
 async function bills(db: TenantDb, from: string | null, to: string | null): Promise<Bill[]> {
   const rows = await db.select<{ id: string; body_json: string; status: string }>("invoices", {}, { order: ["id"] });
   return rows.map((r) => ({ ...(JSON.parse(r.body_json) as Bill), id: r.id, status: r.status }))
-    .filter((b) => (b.doc_kind ?? "invoice") === "invoice" && !["rejected", "blocked"].includes(b.status))
+    .filter((b) => (b.doc_kind ?? "invoice") === "invoice")
     .filter((b) => (!from || (b.issue_date ?? "") >= from) && (!to || (b.issue_date ?? "") <= to));
 }
 
@@ -207,7 +210,7 @@ export async function bookedBills(db: TenantDb, from: string | null, to: string 
       lines.push({
         account: account ?? "", account_name: (l.own_account || t.account.codes.length ? nameOf.get(account ?? "") : ACCOUNT_NAMES[l.account]) ?? "", cost_centre: centreOf(l.cost_centre, t),
         vat_code: vat ?? "", own_vat: !!v && Object.hasOwn(t.vat.map, v.code), rate: v && !v.reverse && v.rate > 0 ? v.rate : null,
-        net_cents: l.debit_cents - l.credit_cents - (v?.notClaimed ? charged : 0), vat_cents: charged, claimed: !v?.notClaimed,
+        net_cents: l.debit_cents - l.credit_cents - (v?.notClaimed ? charged : 0), vat_cents: charged, claimed: v?.notClaimed ? "no" : v?.foreign ? "abroad" : "yes",
       });
     }
     // The lines must be the whole bill, to the cent; if not, a code is missing somewhere and nothing is made up for it.

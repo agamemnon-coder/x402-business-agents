@@ -49,6 +49,37 @@ export const VAT_PICK = {
   nl: { P21: "21%", P9: "9%", P21N: "21%, niet aftrekbaar", P9N: "9%, niet aftrekbaar", PRC_NL: "Verlegd, Nederland", PRC_EU: "Verlegd, ander EU-land", PRC_NONEU: "Verlegd, buiten de EU", P0: "Geen btw", PF_DE19: "Duitse btw, 19%" },
 } as const;
 
+/** The server's refusals on these pages (./bookCodes.ts, ./bookRoutes.ts, src/ap/changeBooking.ts), in Dutch: part of NL_PATTERNS (./consoleNl.ts). */
+const NL_KINDS = { "ledger account": "grootboekrekening", "cost centre": "kostenplaats", "VAT code": "btw-code" };
+const KIND_RE = `(${Object.keys(NL_KINDS).join("|")})`, NONE = { saved: "er is niets opgeslagen", imported: "er is niets geïmporteerd" };
+const ON_LINE = "the VAT on this line is (\\S+) on (\\S+)$", ON_LINE_NL = "de btw op deze regel is";
+export const BOOK_CODES_NL: readonly (readonly [string, string])[] = [
+  ...Object.entries(NL_KINDS).map(([en, nl]) => [`^${en}$`, nl] as const),
+  [`^(".*") is not a ${KIND_RE}: up to 20 letters, digits, spaces and \\. _ / -, starting with a letter or a digit; nothing was saved$`, `$1 is geen ⟦$2⟧: hoogstens 20 letters, cijfers, spaties en . _ / -, met een letter of cijfer vooraan; ${NONE.saved}`],
+  [`^${KIND_RE} (.+) is there twice; nothing was saved$`, `⟦$1⟧ $2 staat er twee keer; ${NONE.saved}`],
+  [`^${KIND_RE} (".*") is not on your own list; nothing was saved$`, `⟦$1⟧ $2 staat niet op je eigen lijst; ${NONE.saved}`],
+  [`^Purser has no ${KIND_RE} (".*"); nothing was saved$`, `Purser heeft geen ⟦$1⟧ $2; ${NONE.saved}`],
+  [`^Purser's ${KIND_RE} (.+) stands for two of yours; nothing was saved$`, `⟦$1⟧ $2 van Purser hoort bij twee van jouw codes; ${NONE.saved}`],
+  ["^the first row names the columns: code and name \\(or nummer and omschrijving\\); nothing was imported$", `de eerste rij noemt de kolommen: nummer en omschrijving (of code en name); ${NONE.imported}`],
+  ["^the file has no codes under its first row; nothing was imported$", `onder de eerste rij van het bestand staan geen codes; ${NONE.imported}`],
+  ["^row (\\d+): a code is up to 20 letters, digits, spaces and \\. _ / -; nothing was imported$", `rij $1: een code heeft hoogstens 20 letters, cijfers, spaties en . _ / -; ${NONE.imported}`],
+  ["^row (\\d+): no code; nothing was imported$", `rij $1: er staat geen code; ${NONE.imported}`],
+  ["^row (\\d+): code (.+) is in the file twice, with two names; nothing was imported$", `rij $1: code $2 staat twee keer in het bestand, met twee namen; ${NONE.imported}`],
+  [`^row (\\d+): Purser has no ${KIND_RE} (".*"); nothing was imported$`, `rij $1: Purser heeft geen ⟦$2⟧ $3; ${NONE.imported}`],
+  ["^at most (\\d+) codes of one kind; nothing was imported$", `hoogstens $1 codes per soort; ${NONE.imported}`],
+  ["^account (.+) is not on your own list; nothing was changed$", "rekening $1 staat niet op je eigen lijst; er is niets gewijzigd"],
+  ["^there is no line (\\d+) on this bill(?:; nothing was changed)?$", "er is geen regel $1 op deze factuur; er is niets gewijzigd"],
+  ["^(\\S+) is not an expense account: a bill is booked as a cost$", "$1 is geen kostenrekening: een factuur wordt als kosten geboekt"],
+  ["^(\\S+) is not a VAT code for a purchase$", "$1 is geen btw-code voor een inkoop"],
+  [`^this line is not 9% and 21% together: ${ON_LINE}`, `op deze regel staan geen 9% en 21% samen: ${ON_LINE_NL} $1 over $2`],
+  [`^this is not (\\d+)% VAT: ${ON_LINE}`, `dit is geen $1% btw: ${ON_LINE_NL} $2 over $3`],
+  [`^"(.+)" does not fit: ${ON_LINE}`, `deze btw-code past niet: ${ON_LINE_NL} $2 over $3`],
+  ["^this bill is not in the books$", "deze factuur staat niet in de boeken"],
+  ["^it is already booked this way$", "de factuur is al zo geboekt"],
+  ["^only a signed-in person does the books; a key cannot$", "alleen een ingelogde persoon doet de boeken; een sleutel niet"],
+  ["^this (?:key|sign-in) may not do the books \\(an owner, the accountant or the AP clerk does\\)$", "je mag de boeken niet wijzigen: dat doet een eigenaar, de accountant of de administratie"],
+];
+
 export const BOOK_CODES_JS = String.raw`
 // --- The company's own accounts and codes, and "Change booking" (22 Dec 2026) -----------------------------------------
 const BKW=` + json(BOOK_CODES_WORDS) + String.raw`,BKV=` + json(VAT_PICK) + String.raw`;

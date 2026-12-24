@@ -52,7 +52,11 @@ export function xeroBill(b: BookedBill): Record<string, unknown> {
   return {
     Type: "ACCPAY", Contact: { Name: clean(b.vendor, 255) || "Unknown supplier" }, InvoiceNumber: clean(b.invoice_no, 255), Reference: `Purser ${b.id}`,
     ...(b.issue_date ? { Date: b.issue_date.slice(0, 10) } : {}), DueDate: b.due_date.slice(0, 10), CurrencyCode: b.currency, Status: "DRAFT", LineAmountTypes: "Exclusive",
-    LineItems: b.lines.map((l) => ({ Description: clean(`${b.vendor} invoice ${b.invoice_no} (Purser ${b.id})`, 4000), Quantity: 1, UnitAmount: l.net_cents / 100, ...(l.account ? { AccountCode: l.account } : {}), ...(l.own_vat ? { TaxType: l.vat_code } : {}), TaxAmount: l.vat_cents / 100 })),
+    LineItems: b.lines.map((l) => {
+      // Without the company's own tax type for it, VAT that is no Dutch input VAT is part of the cost: a draft never claims it.
+      const cost = l.claimed !== "yes" && !l.own_vat;
+      return { Description: clean(`${b.vendor} invoice ${b.invoice_no} (Purser ${b.id})`, 4000), Quantity: 1, UnitAmount: (l.net_cents + (cost ? l.vat_cents : 0)) / 100, ...(l.account ? { AccountCode: l.account } : {}), ...(l.own_vat ? { TaxType: l.vat_code } : {}), TaxAmount: cost ? 0 : l.vat_cents / 100 };
+    }),
   };
 }
 

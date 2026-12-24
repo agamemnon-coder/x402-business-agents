@@ -7,6 +7,7 @@ import { ROUTES } from "../cloud/src/app.js";
 import { hasScope, SCOPES, scopesOf } from "../cloud/src/auth.js";
 import { xeroBill } from "../cloud/src/books/xero.js";
 import { bookedBills } from "../cloud/src/bookCodes.js";
+import { NL_EXACT, NL_JS, NL_PATTERNS } from "../cloud/src/consoleNl.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { addPerson, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -127,6 +128,29 @@ describe("the company's own codes", () => {
   });
 });
 
+describe("a refusal on a Dutch page", () => {
+  it("is in Dutch: each one the pages of the codes and of a booking can get", async () => {
+    const nx = new Function("L", "NL", `${NL_JS}; return nx;`)({ x: NL_EXACT, p: NL_PATTERNS }, true) as (s: string) => string;
+    const id = await upload(t.session, bill("BT-1", "100,00", "21,00", "121,00", "21%"), "a.pdf");
+    const line = { line_no: 1, account: "6300", cost_centre: "CC300", vat_code: "P21" };
+    const book = (l: object, key = t.session) => ["POST", `/v1/engine/invoices/${id}/booking`, key, { reason: "x", lines: [{ ...line, ...l }] }] as const;
+    const imp = (csv: string) => ["POST", "/v1/books/codes/import", t.session, { kind: "account", csv }] as const;
+    const codes = (o: object) => ["POST", "/v1/books/codes", t.session, { ...OWN, ...o }] as const;
+    const viewer = await addPerson(c, "acme", t.session, "viewer");
+    const asks = [
+      book({ vat_code: "P9" }), book({ vat_code: "P0" }), book({ vat_code: "P9+P21" }), book({ vat_code: "S21" }), book({ account: "1200" }), book({ account: undefined, own_account: "4500" }), book({ line_no: 7 }), book({ account: "6200" }), book({}, viewer.session),
+      imp("bedrag,datum\n1,2\n"), imp("code,name\n"), imp("code,name\n=1+1,x\n"), imp("code,name\n,x\n"), imp("code,name\n1,a\n1,b\n"), imp("code,name,purser\n4500,x,9999\n"),
+      codes({ codes: [{ code: "+4500", name: "x" }], map: [] }), codes({ codes: [{ code: "1", name: "x" }, { code: "1", name: "y" }], map: [] }), codes({ map: [{ ours: "6100", theirs: "4999" }] }), codes({ map: [{ ours: "6100", theirs: "4500" }, { ours: "6100", theirs: "4600" }] }),
+    ];
+    for (const [m, p, key, body] of asks) {
+      const r = await c.req(m, p, { key, body }), said = String(r.json.error);
+      expect([400, 403, 409], said).toContain(r.status);
+      expect(nx(said), said).not.toBe(said);
+      expect(nx(said), said).not.toMatch(/\b(the|this|not|nothing|account|cost|code of|your|bill)\b/);
+    }
+  });
+});
+
 describe("the files for the bookkeeping, from the booked lines", () => {
   it("one row per booked line, in the company's codes; lunch in a restaurant with its VAT not claimed back; the old booking stays", async () => {
     const id = await upload(t.session, bill("BT-1", "100,00", "21,00", "121,00", "21%"), "a.pdf");
@@ -154,6 +178,44 @@ describe("the files for the bookkeeping, from the booked lines", () => {
     expect(journal).toHaveLength(3);
     expect(journal[1]!.reverses).toBe(journal[0]!.entry_id);
     expect(journal[2]!.lines.map((l) => [l.account, l.debit_cents, l.own_account])).toEqual([["6200", 12_100, "4600"], ["2100", 0, undefined]]);
+  });
+
+  it("VAT that may not be claimed back is never written as a plain rate, which a package would claim, also without a list of the company's own", async () => {
+    const id = await upload(t.session, bill("BT-1", "100,00", "21,00", "121,00", "21%"), "a.pdf");
+    expect((await c.req("POST", `/v1/engine/invoices/${id}/booking`, { key: t.session, body: { reason: "Lunch", lines: [{ line_no: 1, account: "6200", cost_centre: "CC300", vat_code: "P21N" }] } })).status).toBe(200);
+    const cell = async (f: string, h: string) => { const x = await csvOf(`/v1/export/csv/${f}/bills`); return x.rows[1]![x.rows[0]!.indexOf(h)]; };
+    expect(await cell("xero", "*TaxType")).toBe("P21N");
+    expect(await cell("quickbooks", "Line Tax Code")).toBe("P21N");
+    expect(await cell("exact", "BTW-code")).toBe("P21N");
+    expect(await cell("lines", "VAT may be claimed back")).toBe("no");
+    // A Xero draft goes in without a person at the import: the VAT is part of the cost there until the company named its own tax type.
+    const [b] = (await bookedBills(new TenantDb(c.env.sql, t.id), null, null)).bills;
+    expect((xeroBill(b!) as { LineItems: unknown[] }).LineItems).toEqual([expect.objectContaining({ UnitAmount: 121, TaxAmount: 0 })]);
+  });
+
+  it("German VAT is not Dutch VAT: its code stands in the file, and it is not said to be claimable here", async () => {
+    await upload(t.session, bill("BT-1", "100,00", "19,00", "119,00", "19%").replace("NL123456789B01", "DE123456789"), "a.pdf");
+    const x = await csvOf("/v1/export/csv/xero/bills"), l = await csvOf("/v1/export/csv/lines/bills");
+    expect([x.rows[1]![8], x.rows[1]![9]]).toEqual(["PF_DE19", "19.00"]);
+    expect(l.rows[1]![l.rows[0]!.indexOf("VAT may be claimed back")]).toBe("abroad");
+  });
+
+  it("only invoices, never without an amount: a total with no VAT on it asks for a code, and no reminder or document nobody could read", async () => {
+    const bare = bill("BT-2", "48,50", "0,00", "48,50").replace(/Subtotaal.*\n/, "").replace(/BTW .*€.*\n/, "");
+    const ids = [await upload(t.session, bill("BT-1", "100,00", "21,00", "121,00", "21%"), "a.pdf"), await upload(t.session, bare, "b.pdf")];
+    await synced();
+    const row = (await c.env.sql.first<Record<string, string>>("SELECT * FROM invoices WHERE id = ?", [ids[0]!]))!;
+    for (const kind of ["reminder", "unread"]) {
+      const r = { ...row, id: `${row.id}-${kind}`, body_json: JSON.stringify({ ...(JSON.parse(row.body_json!) as object), doc_kind: kind }) };
+      await c.env.sql.run(`INSERT INTO invoices (${Object.keys(r).join(", ")}) VALUES (${Object.keys(r).map(() => "?").join(", ")})`, Object.values(r));
+    }
+    const x = await c.req("GET", "/v1/export/csv/lines/bills", { key: t.key });
+    const rows = (await x.res.text()).trimEnd().split("\r\n").slice(1).map((r) => r.split(","));
+    expect(rows.map((r) => [r.at(-1), r[11], r[12]])).toEqual([[ids[0], "100.00", "21.00"]]);
+    expect(await view(t.key)).toMatchObject({ needs: [{ invoice_id: ids[1], needs: ["vat"] }] });
+    // Said to be without VAT, it is in the file with its whole amount.
+    expect((await c.req("POST", `/v1/engine/invoices/${ids[1]}/booking`, { key: t.session, body: { reason: "No VAT", lines: [{ line_no: 1, account: "6200", cost_centre: "CC300", vat_code: "P0" }] } })).status).toBe(200);
+    expect((await csvOf("/v1/export/csv/lines/bills")).rows.filter((r) => r.at(-1) === ids[1]).map((r) => [r[9], r[11], r[12]])).toEqual([["P0", "48.50", "0.00"]]);
   });
 
   it("a bill with 9% and 21% on one line has no code: left out of every file and on the list, until a person says both rates", async () => {
@@ -189,7 +251,7 @@ describe("the files for the bookkeeping, from the booked lines", () => {
   });
 
   it("reverse charge has no rate and no VAT on the bill, and Xero gets a tax type only when the company named one", () => {
-    const line = { account: "4500", account_name: "", cost_centre: "", vat_code: "PRC_EU", rate: null, net_cents: 10_000, vat_cents: 0, claimed: true, own_vat: false };
+    const line = { account: "4500", account_name: "", cost_centre: "", vat_code: "PRC_EU", rate: null, net_cents: 10_000, vat_cents: 0, claimed: "yes" as const, own_vat: false };
     const b = { id: "AP-0001", vendor: "V", invoice_no: "1", due_date: "2026-12-01", currency: "EUR", total: "100.00", status: "ready", lines: [line, { ...line, vat_code: "INPUT", own_vat: true, net_cents: 5_050, vat_cents: 1_061 }] };
     expect((xeroBill(b) as { LineItems: unknown[] }).LineItems).toEqual([
       { Description: "V invoice 1 (Purser AP-0001)", Quantity: 1, UnitAmount: 100, AccountCode: "4500", TaxAmount: 0 },
