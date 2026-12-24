@@ -71,11 +71,13 @@ only then is the snapshot written again (`UPDATE_MCP_SNAPSHOT=1 npx vitest run t
    tag once the merge commit's CI is green, or run the release again by hand when it is, started on the tag itself
    (`gh workflow run release.yml --ref vX.Y.Z -f tag=vX.Y.Z`; the gate refuses a run by hand started on a branch,
    whose SLSA provenance would name the branch, as v1.6.1's and v1.7.0's do). Every job of ours in release.yml, publish.yml (but `pypi`, below) and mcp-publish.yml blocks outbound
-   traffic to anything but the hosts it lists (Harden-Runner `egress-policy: block`). Then it builds the
-   source tarball (`git archive` of the tag), the runtime bill of materials (CycloneDX) and `SHA256SUMS`, attests them
+   traffic to anything but the hosts it lists (Harden-Runner `egress-policy: block`). Then the job `build`, which may only
+   read, makes the source tarball (`git archive` of the tag) and the runtime bill of materials (CycloneDX) and scans the
+   tarball for secrets; the job `release`, which holds the signing rights and installs no development package, checks
+   both against the tag, writes `SHA256SUMS`, attests them
    through GitHub's artifact attestations (SLSA build provenance and an SBOM attestation, signed with Sigstore through
    the workflow's own OIDC identity) and publishes all of it, with the attestation bundles, on the tag's GitHub
-   release. Its second job, `slsa-provenance`, then runs the SLSA project's generic generator
+   release. Its next job, `slsa-provenance`, then runs the SLSA project's generic generator
    (`slsa-github-generator`, referenced by its release tag `@v2.1.0` as its README requires; every other action is
    pinned by SHA), which adds SLSA Build Level 3 provenance for the tarball and the bill of materials to the same
    release as `x402-business-agents-<tag>.slsa3.intoto.jsonl`. That job was added after `v1.2.0`: the first release
@@ -151,8 +153,9 @@ secret, a size budget) and runs the README's example from the tarball in an empt
   does not call it yet). Input `dry_run` defaults to `true`: the build job builds the three packages, checks them
   (each installed in an empty place and imported; `npm publish --dry-run`) and keeps them as the run's `packages`
   artifact. Nothing is published.
-- With `dry_run` false it publishes only from the tag `vX.Y.Z` of the clients' version (input `ref`, or the ref it runs
-  on), then two jobs publish the build job's files as they are: `npm` (environment `npm`) runs `npm publish
+- With `dry_run` false it publishes only from the tag `vX.Y.Z` of the clients' version, in a run started on that tag
+  (`--ref vX.Y.Z`; a run on a branch that names a tag in `ref` is refused since 24 December 2026), whose commit is on
+  main with every required check passed (job `gate`, `scripts/release-gate.ts` as in release.yml). Then two jobs publish the build job's files as they are: `npm` (environment `npm`) runs `npm publish
   --provenance` for each tarball, and `pypi` (environment `pypi`) runs `pypa/gh-action-pypi-publish`. A version already
   on a registry is skipped, never replaced.
 - No registry token exists: both registries trust this repository's GitHub OIDC token (trusted publishing), and npm

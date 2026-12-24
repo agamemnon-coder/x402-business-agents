@@ -150,7 +150,7 @@ describe("@claude in issues and pull requests", () => {
       expect({ w, in: md.includes(w) }).toEqual({ w, in: true });
     }
     // Said as it is: Dependabot's and forks' pull requests get no AI review, and without the key the review passes.
-    expect(md.replace(/\s+/g, " ")).toContain("Every pull request goes through CI; those from this repository's own branches, except Dependabot's, also through the AI security review, which passes without running while the key is not set (forks never reach it)");
+    expect(md.replace(/\s+/g, " ")).toContain("Every pull request goes through CI; those from this repository's own branches, except Dependabot's, also through the AI security review, which fails, and says so, when the service refuses or the key is not set (forks never reach it)");
     expect(md).not.toContain("Every\npull request goes through CI and the AI security review");
     for (const f of ["src/policy/approvals.ts", "src/policy/signedApproval.ts", "src/payouts/requestId.ts", "docs/assurance.md", "docs/ai-engineering.md"]) expect({ f, there: existsSync(f) }).toEqual({ f, there: true });
   });
