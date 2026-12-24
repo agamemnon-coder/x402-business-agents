@@ -1029,9 +1029,20 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
   fab.append(svg);
   fab.setAttribute('aria-label', C.fab);
   let panel = null;
+  // On a phone the panel covers the page: until it closes, nothing behind it takes the focus or is read (24 Dec 2026,
+  // WCAG 2.4.11). Beside the page, on a wider screen, both stay in use, and it does not say it is modal.
+  const narrow = matchMedia('(max-width: 560px)');
+  let behind = [];
+  const cover = () => {
+    for (const e of behind) e.inert = false;
+    const on = !!panel && !panel.hidden && narrow.matches;
+    behind = on ? [...document.body.children].filter((e) => e !== panel && !e.inert && !/^(SCRIPT|STYLE)$/.test(e.tagName)) : [];
+    for (const e of behind) e.inert = true;
+    if (panel) panel.setAttribute('aria-modal', String(on));
+  };
   const close = () => {
     if (!panel || panel.hidden) return;
-    panel.hidden = true; fab.setAttribute('aria-expanded', 'false'); fab.hidden = false; fab.focus();
+    panel.hidden = true; cover(); fab.setAttribute('aria-expanded', 'false'); fab.hidden = false; fab.focus();
   };
   // Whose panel this is: the session it was opened in. Another session, or none, takes the panel away with all it shows
   // and stops what is still being answered; the next one starts empty.
@@ -1039,7 +1050,7 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
   const session = () => (typeof S !== 'undefined' && S && typeof S.token === 'string' ? S.token : '');
   // A company's panel is a page without an origin (a sandbox without allow-same-origin): it can't reach this page or its storage.
   const wall = () => !!session() && document.body.dataset.askDemo !== '1';
-  const drop = () => { if (!panel) return; if (asking) asking.abort(); asking = null; panel.remove(); panel = null; first = ''; openFor = ''; fab.setAttribute('aria-expanded', 'false'); fab.hidden = false; };
+  const drop = () => { if (!panel) return; if (asking) asking.abort(); asking = null; panel.remove(); panel = null; cover(); first = ''; openFor = ''; fab.setAttribute('aria-expanded', 'false'); fab.hidden = false; };
   const tell = (f, m) => { try { f.contentWindow.postMessage(m, walled ? '*' : ORIGIN); } catch (e) {} };
   const company = async (port, payload) => {
     const end = () => { try { port.postMessage({ end: true }); } catch (e) {} };
@@ -1065,7 +1076,7 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
     if (!panel) {
       first = x || '';
       panel = document.createElement('div');
-      panel.id = 'pask-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', C.title);
+      panel.id = 'pask-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', C.title);
       const f = document.createElement('iframe');
       const cx = ctxNow(), qs = cx ? '&ctx=' + encodeURIComponent(cx.kind) + (cx.id ? '&id=' + encodeURIComponent(cx.id) : '') + (cx.demo ? '&demo=1' : '') : '';
       f.src = ORIGIN + '/ask?embed=1' + qs + (ASK_NL ? '&lang=nl' : ''); f.title = C.title; f.setAttribute('allow', 'clipboard-write; microphone');
@@ -1081,8 +1092,10 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
       if (x) send(f, x);
     }
     fab.setAttribute('aria-expanded', 'true');
-    if (matchMedia('(max-width: 560px)').matches) fab.hidden = true;
+    if (narrow.matches) fab.hidden = true;
+    cover();
   };
+  if (narrow.addEventListener) narrow.addEventListener('change', cover);
   // Signed out, signed in as someone else, or on another page: looked at four times a second while the panel is there.
   setInterval(() => {
     if (!panel) return;
