@@ -61,7 +61,7 @@ tables are also made by their module on first use.
 | `oauth_states`, `oidc_states`, `oauth_codes`, `oauth_consents` | Short-lived sign-in and connection states (ids, hashes; a sign-in with an account is kept nowhere until it finishes) | Technical | Contract (b) | Minutes | Deleted when used, or when expired on the next use; the company's OAuth and OIDC states also at closing and offboarding |
 | `oauth_connections`, `books_connections` | The company's connected accounts (tokens sealed, encrypted) | Credentials | Contract (b) | While connected | Deleted at disconnection, closing and offboarding |
 | `bill_sources`, `bill_source_states` | The folder or mailbox a company connected for its bills (24 Dec): tokens sealed, two hashes of the account (one keyed), the folder's name, who connected it (an id), when Purser last looked | Credentials | Contract (b) | While connected; a sign-in's state ten minutes | Deleted at disconnection, when the person who connected it is erased, at closing and offboarding; never exported or restored |
-| `bill_source_files` | Every file seen in that folder or mailbox (24 Dec): its name or subject, a hash of the provider's id, taken in or refused and why, how often it was tried | Names of files and subjects | Contract (b) | While the company is open | Deleted at closing and offboarding; in the export; not restored into another company |
+| `bill_source_files` | Every file seen in that folder or mailbox (24 Dec): its name or subject, a hash of the provider's id, taken in or refused and why, the invoices it holds, how often it was tried | Names of files and subjects | Contract (b) | While the company is open | Deleted at closing and offboarding; in the export; not restored into another company |
 
 ### Bookkeeping (statutory)
 

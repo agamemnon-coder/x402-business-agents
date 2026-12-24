@@ -12,6 +12,9 @@
 // a file that fails waits its own time while the next one goes on. What nobody answered (the network, a 5xx, the engine
 // away) is not the file's fault and is tried for days. A file given up is told to the owners once, who may try it again.
 //
+// A mail with several bills may stop halfway (24 Dec). What came in stays in and is named, what did not is brought again,
+// and the row says how many of each (partWords in ./store.ts). It never says that nothing came in when something did.
+//
 // Mail is never "verified" here. What Purser trusts about a sender is the check of the server that received the mail
 // for Purser (src/lib/mailAuth.ts). Over a provider's API only the message's own headers come back, Exchange writes
 // Authentication-Results without naming the server that did, and a message can be put into a mailbox by an app or by
@@ -30,13 +33,13 @@ import type { EngineApi } from "../engine/api.js";
 import { logEvent, redact } from "../log.js";
 import type { Outbound } from "../monitor.js";
 import { tellEveryOwner } from "../ownerNotice.js";
-import { PilotRefused, reserveIntake } from "../pilot.js";
+import { countIntake, dropIntake, holdIntake, PilotRefused, type IntakeFile } from "../pilot.js";
 import { isGateRefusal, requireOwnInvoicesOpen } from "../pilotAgreement.js";
 import { QuotaExceeded, reserveStorage, type StorageQuota } from "../storageQuota.js";
-import type { Sql } from "../store.js";
+import type { Sql, SqlValue } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import { SOURCES, type SourcesEnv } from "./providers.js";
-import { fileId, SourcesRefused, sourceRow, withToken, type Problem, type SourceRow } from "./store.js";
+import { fileId, idsOf, partWords, SourcesRefused, sourceRow, withToken, type Problem, type SourceRow } from "./store.js";
 
 export interface LookEnv {
   sql: Sql; sources?: SourcesEnv; engine?: (tenantId: string) => EngineApi; storageQuota?: StorageQuota;
@@ -66,13 +69,11 @@ export const LOOK = {
 const PASSING = new Set([408, 409, 423, 425]);
 /** An e-mail's sender as the inbox is told it (never a pass, see above). */
 export const SENDER_WORDS = "none (read from the mailbox over the provider's API: who sent it was not checked on arrival by Purser)";
-/** The further invoices one e-mail may count for, as ../edge/inbox.ts. */
-const MAIL_ATTACHMENTS = 20;
 
 /** Why this look stops; the files not reached wait for the next. */
 class Stop extends Error { constructor(readonly problem: Problem | null) { super(problem ?? "gone"); } }
 
-interface Taken { taken: number; refused: number; more: boolean; /** Files Purser gave up on in this look. */ gaveUp: number; /** What kept a file from coming in, though the folder itself answers. */ stuck: Problem | null }
+interface Taken { /** Bills that came in, a mail's each. */ taken: number; refused: number; more: boolean; /** Files Purser gave up on in this look. */ gaveUp: number; /** Of those, the ones some bills of which are in: how many bills are, and how many are not (null: not known). */ partly: { files: number; in: number; not: number | null }; /** What kept a file from coming in, though the folder itself answers. */ stuck: Problem | null }
 /** One run's own: whether it must stop starting files, the signal that ends its calls, and the turn of the large files. */
 interface Run { late(): boolean; signal: AbortSignal; alone<T>(work: () => Promise<T>): Promise<T> }
 
@@ -123,7 +124,7 @@ async function lookInto(env: LookEnv, r: SourceRow, now: Date, run: Run): Promis
   // Its next turn moves on with the claim: a look that never ends comes back behind the folders that wait.
   const claimed = await sql.run("UPDATE bill_sources SET looking_until = ?, next_look_at = ? WHERE tenant_id = ? AND provider = ? AND id = ? AND status = 'connected' AND looking_until < ?", [lock, lock, ...where, now.getTime()]);
   if (claimed.changes !== 1) return null;
-  const did: Taken = { taken: 0, refused: 0, more: false, gaveUp: 0, stuck: null };
+  const did: Taken = { taken: 0, refused: 0, more: false, gaveUp: 0, partly: { files: 0, in: 0, not: 0 }, stuck: null };
   let problem: Problem | null = null, gone = false, settled: string | null = r.settled;
   try {
     settled = await takeNew(env, r, lock, now, run, did);
@@ -140,7 +141,7 @@ async function lookInto(env: LookEnv, r: SourceRow, now: Date, run: Run): Promis
     [now.toISOString(), now.getTime() + wait, failures, problem ?? did.stuck, settled, did.taken, did.refused, ...where, lock]);
   await tellOnce(env, r, problem, now);
   // Each file is given up once, so this is said once. How many, never their names: those are other people's text.
-  if (did.gaveUp) await tellEveryOwner(env, r.tenant_id, { kind: "source.file_refused", actor: "purser", detail: { source: SOURCES[r.provider].name, folder: r.folder_name, files: String(did.gaveUp) }, hook: "security.bill_source_stopped" }, now);
+  if (did.gaveUp) await tellEveryOwner(env, r.tenant_id, { kind: "source.file_refused", actor: "purser", detail: { source: SOURCES[r.provider].name, folder: r.folder_name, files: String(did.gaveUp), ...(did.partly.files ? { files_partly_in: String(did.partly.files), bills_in: String(did.partly.in), bills_not_in: did.partly.not === null ? "not known" : String(did.partly.not) } : {}) }, hook: "security.bill_source_stopped" }, now);
   return { ...did, failed: !!problem || !!did.stuck };
 }
 
@@ -172,7 +173,15 @@ async function takeNew(env: LookEnv, r: SourceRow, lock: number, now: Date, run:
   const all = await Promise.all(listed.map(async (f) => ({ f, id: await fileId(r.provider, f) })));
   // A file under way that is no longer there is forgotten: back in the folder, it is a new one.
   const there = new Set(all.map((x) => x.id));
-  for (const x of await t.select<{ id: string }>("bill_source_files", { provider: r.provider, state: "taking" })) if (!there.has(x.id)) await t.change(t.delete("bill_source_files", { id: x.id, state: "taking" }));
+  // One of which some bills are in is not forgotten: they stay counted, once, and the owners hear that the rest is not in.
+  for (const x of await t.select<{ id: string; invoice_ids_json: string; not_in: number | null; counted: number }>("bill_source_files", { provider: r.provider, state: "taking" })) {
+    if (there.has(x.id)) continue;
+    await dropIntake(env.sql, r.tenant_id, { id: x.id, channel: isMailSource(r.provider) ? "mail" : "upload" }, now);
+    const ids = idsOf(x.invoice_ids_json);
+    if (!ids.length && !x.counted) { await env.sql.run("DELETE FROM bill_source_files WHERE tenant_id = ? AND id = ? AND state = 'taking'", [r.tenant_id, x.id]); continue; }
+    await t.change(t.update("bill_source_files", { id: x.id, state: "taking" }, { state: "refused", again: 1, note: partWords(ids.length, x.not_in, false) }));
+    did.refused++; did.gaveUp++; partly(did, ids.length, x.not_in);
+  }
   const sum = await sha256Hex([...there].sort().join("\n"));
   if (sum === r.settled) return sum;
   const baseline = new Set<string>(baselineOf(r.baseline_json));
@@ -187,17 +196,17 @@ async function takeNew(env: LookEnv, r: SourceRow, lock: number, now: Date, run:
     const mail = isMailSource(r.provider), no = mail ? null : refusedUnread(f);
     if (run.late() || (no ? refusals >= LOOK.refusals : files >= LOOK.files)) { did.more = true; left = true; if (run.late()) break; continue; }
     if (no) refusals++; else files++;
-    const take = () => takeOne(env, r, lock, f, id, no, now, run);
+    const take = () => takeOne(env, r, lock, f, id, no, now, run, did);
     const how = !no && (mail || f.size === null || f.size > LOOK.large) ? await run.alone(take) : await take();
-    if (how === "taken") did.taken++;
-    else if (how === "refused") did.refused++;
+    if (how === "refused") did.refused++;
     else if (how === "gave_up") { did.refused++; did.gaveUp++; }
-    else if (how !== "duplicate") left = true;
+    else if (how !== "taken" && how !== "duplicate") left = true;
     if (how === "late") { did.more = true; break; }
     if (how === "provider" || how === "filing") { did.stuck = how; if (++unanswered >= 2) break; } else unanswered = 0;
   }
   return left ? null : sum;
 }
+function partly(did: Taken, bills: number, not: number | null): void { const p = did.partly; p.files++; p.in += bills; p.not = p.not === null || not === null ? null : p.not + not; }
 /** The provider's calls of one look end with the look. */
 const limited = (o: ReadCall, signal: AbortSignal): ReadCall => ({ ...o, fetch: (u, i) => o.fetch!(u, { ...i, signal: i?.signal ? AbortSignal.any([i.signal, signal]) : signal }) });
 function baselineOf(json: string): string[] { try { const v = JSON.parse(json) as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { throw new Stop("filing"); } }
@@ -226,7 +235,7 @@ export function safeName(name: string, bytes: Uint8Array): { filename: string; m
 /** "provider", "filing": nobody answered, so it is tried later; "failed": the file's own fault, tried later; "gave_up": no more. */
 type Outcome = "taken" | "refused" | "duplicate" | "failed" | "gave_up" | "provider" | "filing" | "late";
 
-async function takeOne(env: LookEnv, r: SourceRow, lock: number, f: ListedFile, id: string, no: string | null, now: Date, run: Run): Promise<Outcome> {
+async function takeOne(env: LookEnv, r: SourceRow, lock: number, f: ListedFile, id: string, no: string | null, now: Date, run: Run, did: Taken): Promise<Outcome> {
   // Its turn may have come after the time was up.
   if (run.late()) return "late";
   const { sql } = env, mail = isMailSource(r.provider), t = new TenantDb(sql, r.tenant_id);
@@ -234,18 +243,25 @@ async function takeOne(env: LookEnv, r: SourceRow, lock: number, f: ListedFile, 
   const bucket = (what: string) => `sources:${what}:${r.tenant_id}:${r.provider}`;
   // Marked only while this connection and this look stand: one disconnected, closed or taken over meanwhile takes no more.
   // The try is counted here, before anything is fetched, so one that never ends counts too.
-  const mark = await sql.first<{ attempts: number; misses: number }>(`INSERT INTO bill_source_files (tenant_id, id, provider, name, state, attempts, seen_at)
+  const mark = await sql.first<{ attempts: number; misses: number; invoice_ids_json: string; not_in: number | null; counted: number }>(`INSERT INTO bill_source_files (tenant_id, id, provider, name, state, attempts, seen_at)
     SELECT ?, ?, ?, ?, 'taking', 1, ? WHERE EXISTS (SELECT 1 FROM bill_sources WHERE tenant_id = ? AND provider = ? AND id = ? AND looking_until = ? AND status = 'connected')
-    ON CONFLICT (tenant_id, id) DO UPDATE SET attempts = attempts + 1 WHERE state = 'taking' RETURNING attempts, misses`, [r.tenant_id, id, r.provider, f.name || "(e-mail)", now.toISOString(), ...stands]);
+    ON CONFLICT (tenant_id, id) DO UPDATE SET attempts = attempts + 1 WHERE state = 'taking' RETURNING attempts, misses, invoice_ids_json, not_in, counted`, [r.tenant_id, id, r.provider, f.name || "(e-mail)", now.toISOString(), ...stands]);
   if (!mark) throw new Stop(null);
-  const { attempts, misses: missesBefore } = mark;
-  const end = async (state: "filed" | "duplicate" | "refused", more: { note?: string; name?: string; doc_sha256?: string; invoice_id?: string | null; again?: number } = {}) => {
-    await t.change(t.update("bill_source_files", { id, state: "taking" }, { state, note: more.note ? redact(more.note).slice(0, 300) : null, again: more.again ?? 0, ...(more.name ? { name: more.name } : {}), ...(more.doc_sha256 ? { doc_sha256: more.doc_sha256 } : {}), ...(more.invoice_id ? { invoice_id: more.invoice_id } : {}) }));
+  const { attempts, misses: missesBefore } = mark, place: IntakeFile = { id, channel: mail ? "mail" : "upload" };
+  /** Its bills that are in, and how many are not: of an earlier try, then of this one. */
+  let bills = idsOf(mark.invoice_ids_json), notIn = mark.not_in;
+  const end = async (state: "filed" | "duplicate" | "refused", more: { note?: string; name?: string; doc_sha256?: string; invoice_id?: string | null; invoice_ids_json?: string; again?: number } = {}) => {
+    await dropIntake(sql, r.tenant_id, place, now);
+    await t.change(t.update("bill_source_files", { id, state: "taking" }, { state, note: more.note ? redact(more.note).slice(0, 300) : null, again: more.again ?? 0, ...(more.name ? { name: more.name } : {}), ...(more.doc_sha256 ? { doc_sha256: more.doc_sha256 } : {}), ...(more.invoice_id ? { invoice_id: more.invoice_id, invoice_ids_json: more.invoice_ids_json ?? "[]", not_in: 0 } : {}) }));
   };
-  const refuse = async (note: string, name?: string): Promise<Outcome> => { await end("refused", { note, ...(name ? { name } : {}) }); return "refused"; };
+  const refuse = async (note: string, name?: string): Promise<Outcome> => { await end("refused", { note: bills.length ? `${partWords(bills.length, notIn, false)}: ${note}` : note, ...(name ? { name } : {}) }); return "refused"; };
   /** The whole folder waits, and this try does not count: the reason was not the file's. */
   const wait = async (problem: Problem): Promise<never> => { await sql.run("UPDATE bill_source_files SET attempts = MAX(0, attempts - 1) WHERE tenant_id = ? AND id = ? AND state = 'taking'", [r.tenant_id, id]); throw new Stop(problem); };
-  const giveUp = async (note: string): Promise<Outcome> => { await end("refused", { note, again: 1 }); return "gave_up"; };
+  const giveUp = async (note: string): Promise<Outcome> => {
+    await end("refused", { note: bills.length ? partWords(bills.length, notIn, false) : note, again: 1 });
+    if (bills.length) partly(did, bills.length, notIn);
+    return "gave_up";
+  };
   const later = (ms: number, n: number) => now.getTime() + Math.min(ms * 2 ** Math.min(n, 10), LOOK.backoffMaxMs);
   /** The file's own fault: five tries, an hour apart and more. */
   const failed = async (words: string): Promise<Outcome> => {
@@ -256,7 +272,7 @@ async function takeOne(env: LookEnv, r: SourceRow, lock: number, f: ListedFile, 
   /** Nobody answered: it counts as no try of the file, and is asked again for days. */
   const missed = async (problem: "provider" | "filing"): Promise<Outcome> => {
     const misses = missesBefore + 1;
-    if (misses >= LOOK.misses) return giveUp(problem === "provider" ? "the service did not hand it over for three days" : "Purser could not file it for three days");
+    if (misses >= LOOK.misses) return giveUp(problem === "provider" ? "the service did not hand it over for three days" : "Purser could not finish it for three days");
     await sql.run("UPDATE bill_source_files SET attempts = MAX(0, attempts - 1), misses = ?, retry_at = ? WHERE tenant_id = ? AND id = ? AND state = 'taking'", [misses, later(LOOK.backoffMs, misses - 1), r.tenant_id, id]);
     return problem;
   };
@@ -304,50 +320,66 @@ async function takeOne(env: LookEnv, r: SourceRow, lock: number, f: ListedFile, 
       doc = named;
     }
 
-    const channel = mail ? "mail" : "upload";
-    let intake: (() => Promise<void>) | null = null, release: (() => Promise<void>) | null = null;
+    let release: (() => Promise<void>) | null = null;
     try {
-      intake = await reserveIntake(sql, r.tenant_id, channel, now);
+      await holdIntake(sql, r.tenant_id, place, now);
       release = await reserveStorage(sql, r.tenant_id, bytes.length, 1, now, env.storageQuota);
     } catch (e) {
-      if (intake) await intake().catch(() => undefined);
+      await dropIntake(sql, r.tenant_id, place, now).catch(() => undefined);
       if (isGateRefusal(e)) return wait("agreement");
       if (e instanceof PilotRefused) return wait("quota");
       if (e instanceof QuotaExceeded) return wait("storage");
       throw e;
     }
-    const back = async () => { await release!().catch(() => undefined); await intake!().catch(() => undefined); };
+    const back = async () => { await release!().catch(() => undefined); await dropIntake(sql, r.tenant_id, place, now).catch(() => undefined); };
     // The connection may have gone while the file came in: then it is not filed.
     const still = await sourceRow(sql, r.tenant_id, r.provider);
     if (!still || still.id !== r.id || still.looking_until !== lock) { await back(); throw new Stop(null); }
     const file = () => env.engine!(r.tenant_id).upload({ bytes, ...doc, ...(mail ? { sender_auth: SENDER_WORDS } : {}), origin: { via: r.provider, ref: id, folder: clean(r.folder_name) } });
     let out: Awaited<ReturnType<typeof file>>;
+    // From here until the engine answers, more of it may be in than this row knows.
+    await sql.run("UPDATE bill_source_files SET not_in = NULL WHERE tenant_id = ? AND id = ? AND state = 'taking'", [r.tenant_id, id]);
+    const knew = notIn;
+    notIn = null;
     try {
       out = await file();
     } catch (e) {
       await back();
       const words = e instanceof Error ? e.message : String(e);
-      if (/nothing was filed/.test(words)) return refuse(words.split(/[;,.]? ?nothing was filed/)[0]!, shown);
+      if (/nothing was filed/.test(words)) { notIn = knew; return refuse(words.split(/[;,.]? ?nothing was filed/)[0]!, shown); }
       logEvent("warn", "bill_source_not_filed", { tenant: r.tenant_id, provider: r.provider, error: redact(words).slice(0, 200) }, now);
       return missed("filing");
     }
-    const own = (out.invoice as { id?: unknown } | null)?.id, invoice = typeof own === "string" ? own : (out.already?.[0] ?? null);
-    const done = { ...(shown ? { name: shown } : {}), doc_sha256: out.sha256, invoice_id: invoice };
-    const twice = out.kind === "duplicate_document" || (mail && !own && invoice !== null);
-    if (twice || (mail && !invoice)) {
+    const own = (out.invoice as { id?: unknown } | null)?.id, first = typeof own === "string" ? [own] : [];
+    bills = [...new Set(out.bills ?? [...first, ...(out.already ?? [])])];
+    // Its own bills are the ones this file or mail brought in, in this try or an earlier one: only those count for it.
+    const mine = out.mine ?? (out.kind === "duplicate_document" ? [] : first);
+    notIn = out.unread ?? (out.kind === "duplicate_document" && !bills.length ? 1 : 0);
+    const ids = JSON.stringify(bills), named = shown ?? null;
+    /** Writes what is in and counts it, in one transaction. Its bytes are kept once, with its first bill. */
+    const count = async (set: string, params: SqlValue[]) => {
+      const fresh = await countIntake(sql, r.tenant_id, place, mine.length, { sql: `invoice_id = ?, invoice_ids_json = ?, not_in = ?, name = COALESCE(?, name), ${set}`, params: [bills[0] ?? null, ids, notIn, named, ...params] }, now);
+      did.taken += fresh;
+      if (!fresh || mark!.counted > 0) await release!().catch(() => undefined);
+    };
+    if (notIn > 0) {
+      // Known, but not read yet: the engine reads such a document when it is brought again, so it is no bill yet.
+      logEvent("warn", "bill_source_partly_filed", { tenant: r.tenant_id, provider: r.provider, in: bills.length, not_in: notIn, ...(out.why ? { error: redact(out.why).slice(0, 200) } : {}) }, now);
+      await count("note = NULL", []);
+      return missed("filing");
+    }
+    if (!bills.length) {
       await back();
-      // Known, but never read: the engine reads such a file when it is brought again, so it is no bill yet.
-      if (twice && !invoice) return missed("filing");
-      // A second try after a crash finds its own first: that one is filed, and counted then.
-      if (twice && (attempts > 1 || missesBefore > 0)) { await end("filed", done); return "taken"; }
-      if (twice) { await end("duplicate", { ...done, note: "Purser had this file already" }); return "duplicate"; }
-      await end("refused", { ...done, note: "no invoice in this e-mail" });
+      if (!mail) return missed("filing");
+      await end("refused", { ...(shown ? { name: shown } : {}), doc_sha256: out.sha256, note: "no invoice in this e-mail" });
       return "refused";
     }
-    if (!invoice) { await back(); return missed("filing"); }
-    await end("filed", done);
-    const extra = mail ? Math.max(0, Math.min(Number((out as { filed?: unknown }).filed ?? 1), MAIL_ATTACHMENTS) - 1) : 0;
-    for (let i = 0; i < extra; i++) { try { await reserveIntake(sql, r.tenant_id, channel, now); } catch { break; } }
+    if (!mine.length) {
+      await back();
+      await end("duplicate", { ...(shown ? { name: shown } : {}), doc_sha256: out.sha256, invoice_id: bills[0]!, invoice_ids_json: ids, note: "Purser had this file already" });
+      return "duplicate";
+    }
+    await count("state = 'filed', note = NULL, again = 0, doc_sha256 = ?", [out.sha256]);
     return "taken";
   }
 }

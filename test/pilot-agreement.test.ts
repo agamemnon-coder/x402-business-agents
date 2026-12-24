@@ -31,6 +31,7 @@ import type { Asker } from "../src/ap/read.js";
 import { pushToCloud } from "../src/cloudsync/client.js";
 import { openDb } from "../src/db/open.js";
 import { PLATFORM_PRIVATE_KEY, PLATFORM_PUBLIC_KEY, PURSER_FEE_ACCOUNT } from "./support/platformBinding.js";
+import { holdIntake } from "../cloud/src/pilot.js";
 import { ADMIN_TOKEN, ORIGIN, signInAssertion, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { recordTestAgreement } from "./support/pilotAgreement.js";
 
@@ -495,7 +496,7 @@ describe("no way around the check", () => {
   const HANDS_OVER = /\.(?:upload|fileSandbox)\b(?!['"])|\[\s*["'](?:upload|fileSandbox)["']\s*\]/g;
   /**
    * Each hand-over of a document to the engine in `src` that has no reservation of its own: between the hand-over before
-   * it (or the start of its function or route) and itself there must be an `await reserveIntake(`. One counted as practice
+   * it (or the start of its function or route) and itself there must be an `await reserveIntake(` or `await holdIntake(` (the same gates, for a file from a connected folder or mailbox). One counted as practice
    * ("generated", which the agreement check does not ask) covers only a document handed over as practice.
    */
   const ungated = (src: string): string[] => {
@@ -503,7 +504,7 @@ describe("no way around the check", () => {
     calls.forEach((m, i) => {
       const from = i ? calls[i - 1]!.index + calls[i - 1]![0].length : 0, before = text.slice(from, m.index);
       const own = before.slice(Math.max(before.lastIndexOf("\n}"), before.lastIndexOf("{ method:"), 0));
-      const at = own.lastIndexOf("await reserveIntake("), line = text.slice(m.index).split("\n", 1)[0]!;
+      const at = Math.max(own.lastIndexOf("await reserveIntake("), own.lastIndexOf("await holdIntake(")), line = text.slice(m.index).split("\n", 1)[0]!;
       const practice = /^await reserveIntake\([^\n]*"generated"/.test(own.slice(at));
       if (at < 0 || (practice && !/^\.fileSandbox\([^\n]*, true\);/.test(line))) out.push(line.slice(0, 80));
     });
@@ -533,6 +534,18 @@ describe("no way around the check", () => {
     expect(ungated(practice("fileSandbox(inv, box, undefined, true)"))).toEqual([]);
     expect(ungated(practice("fileSandbox(inv)"))).toEqual([".fileSandbox(inv);"]);
     expect(ungated(practice("upload(doc)"))).toEqual([".upload(doc);"]);
+  });
+
+  it("the place kept for a file from a connected folder or mailbox passes the same gates: no agreement, no place and no count", async () => {
+    const c = testCloud({ engine: false });
+    try {
+      const N = await c.tenant("nodeal", { agreement: false });
+      await c.env.sql.run("INSERT INTO company_modes (tenant_id, id, sandbox, pilot, invoice_quota, set_at, set_by) VALUES (?, 'main', 0, 0, 5, ?, 'test')", [N.id, c.clock.now.toISOString()]);
+      await c.env.sql.run("INSERT INTO bill_source_files (tenant_id, id, provider, name, state, seen_at) VALUES (?, ?, 'gmail', 'x', 'taking', ?)", [N.id, "a".repeat(64), c.clock.now.toISOString()]);
+      for (const channel of ["mail", "upload"] as const) await expect(holdIntake(c.env.sql, N.id, { id: "a".repeat(64), channel }, c.clock.now)).rejects.toMatchObject({ code: "agreement_missing" });
+      expect(await c.env.sql.all("SELECT 1 AS x FROM intake_counts WHERE tenant_id = ? AND n > 0", [N.id])).toEqual([]);
+      expect(await c.env.sql.first("SELECT held FROM bill_source_files WHERE tenant_id = ?", [N.id])).toEqual({ held: null });
+    } finally { c.close(); }
   });
 
   it("an ask is written in one place, and the check stands before the write; every other caller goes through it", () => {
