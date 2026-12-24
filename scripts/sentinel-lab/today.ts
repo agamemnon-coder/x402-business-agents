@@ -9,10 +9,9 @@ import { fromCents } from "../../src/lib/money.js";
 import type { Paid } from "../../src/policy/secondKey.js";
 import { structuringFinding, type WindowPayment } from "../../src/policy/structuringCore.js";
 import { runDetectors } from "../../src/guard/detectors.js";
-import { playbook } from "../../src/guard/plan.js";
 import { toGuardEvent, type GuardEvent } from "../../src/guard/types.js";
 import type { Fact, PaymentFact } from "../../src/guard/watch/facts.js";
-import { join } from "../../src/guard/watch/port.js";
+import { isCalm, nextAlerts, planBeside, type Seen } from "../../src/guard/watch/port.js";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 export const EVERY = 5 * MIN;
@@ -72,14 +71,15 @@ export function rowsOf(tenant: string, f: Fact, path: MoneyPath, how: "rows" | "
   }
 }
 
-export interface Said { at: number; stop: { proposals: string[]; payees: string[]; agents: string[] } | null; evidence: string[] }
+export interface Said { at: number; stop: { proposals: string[]; payees: string[]; agents: string[] } | null; evidence: string[]; /** Whether the owners get a message, and what it is about. */ message: boolean; loud: string[] }
 
 /**
  * The guard's passes over these events: one after each five minutes in which something happened (between them its window
  * only empties, and no detector finds more in less). The same finding is told once a day; a restriction on the same
- * target counts once, as the guard never takes one twice. `joined`: what is left of them beside the pattern watch, given
- * the payments it finds ordinary.
+ * target counts once, as the guard never takes one twice. `joined`: beside the pattern watch, given the
+ * payments it finds ordinary: the same stops, and what is calm is told by no message.
  */
+const factOf = (e: string) => e.replace(/:\d+$/, "");
 export function passes(events: readonly GuardEvent[], joined: ReadonlySet<string> | null = null): Said[] {
   const out: Said[] = [], told = new Map<string, number>(), done = new Map<string, number>();
   let from = 0;
@@ -87,26 +87,25 @@ export function passes(events: readonly GuardEvent[], joined: ReadonlySet<string
     const now = tick(Date.parse(events[i]!.at));
     while (i < events.length && Date.parse(events[i]!.at) <= now) i++;
     while (Date.parse(events[from]!.at) < now - DAY) from++;
-    const all = runDetectors(events.slice(from, i), new Date(now)), findings = joined ? join(all, { findings: [], ordinary: joined, whole: true }) : all;
+    const findings = runDetectors(events.slice(from, i), new Date(now)), seen: Seen | null = joined && { findings: [], ordinary: joined, whole: true };
     if (!findings.length) continue;
-    const plan = playbook(findings), byId = new Map(findings.map((f) => [f.id, f]));
-    const stop = { proposals: [] as string[], payees: [] as string[], agents: [] as string[] }, evidence = new Set<string>();
-    let any = false;
+    const beside = planBeside(findings, seen), plan = [...beside.today, ...nextAlerts(beside.alert.filter((a) => now - (told.get(a.finding) ?? -Infinity) >= DAY), findings)], quiet = new Set(findings.filter((f) => isCalm(f, seen)).map((f) => f.id)), byId = new Map(findings.map((f) => [f.id, f]));
+    const stop = { proposals: [] as string[], payees: [] as string[], agents: [] as string[] }, evidence = new Set<string>(), loud = new Set<string>();
+    let any = false, message = false;
+    const say = (id: string) => { any = true; for (const e of byId.get(id)!.evidence) { evidence.add(e); if (!quiet.has(id)) loud.add(e); } if (!quiet.has(id)) message = true; };
     for (const a of plan) {
       const list = a.action === "hold_payment" ? stop.proposals : a.action === "freeze_payee" ? stop.payees : a.action === "pause_agent" ? stop.agents : null;
       if (list) {
         const k = `${a.action}|${a.target}`;
         // Undone by a person within the day, it comes back only on something new: counted again after a day.
         if (now - (done.get(k) ?? -Infinity) < DAY) continue;
-        done.set(k, now); list.push(a.target); any = true;
-        for (const e of byId.get(a.finding)!.evidence) evidence.add(e);
+        done.set(k, now); list.push(a.target); say(a.finding);
       } else if (a.action === "alert_owners") {
         if (now - (told.get(a.finding) ?? -Infinity) < DAY) continue;
-        told.set(a.finding, now); any = true;
-        for (const e of byId.get(a.finding)!.evidence) evidence.add(e);
+        told.set(a.finding, now); say(a.finding);
       }
     }
-    if (any) out.push({ at: now, stop: stop.proposals.length || stop.payees.length || stop.agents.length ? stop : null, evidence: [...evidence].map((e) => e.replace(/:\d+$/, "")) });
+    if (any) out.push({ at: now, stop: stop.proposals.length || stop.payees.length || stop.agents.length ? stop : null, evidence: [...evidence].map(factOf), message, loud: [...loud].map(factOf) });
   }
   return out;
 }

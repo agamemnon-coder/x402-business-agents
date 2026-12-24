@@ -1,5 +1,5 @@
 // The monthly look at suppliers (docs/security/sentinel-lab.md): what a person should see once a month, because no rule
-// can tell a patient fraud from an ordinary supplier. A pure function over the watch's facts: at most ten rows, the most
+// can tell a patient fraud from an ordinary supplier. A pure function over the watch's facts: at most four rows, the most
 // money first, each one plain sentence in Dutch and in English. It finds and says; it holds, pays and approves nothing.
 //
 // It compares whole calendar months (UTC): the last three, and the same three a year before. Where the company's history
@@ -7,7 +7,12 @@
 
 import type { Fact, PayeeFact, PaymentFact } from "./facts.js";
 
-export const LOOK_ROWS = 10;
+/** A list that is always long is soon not read. These lines keep an honest company near three rows a month (docs/security/sentinel-lab.md). */
+export const LOOK_ROWS = 4;
+/** A known supplier is listed when it got over this much more than a year before, and the rise is worth it: per mille of all that was paid in the three months. */
+export const GROWN_PERCENT = 50, GROWN_WORTH = 10;
+/** The same for all a new supplier was paid. */
+export const NEW_WORTH = 2;
 export type Reason = "new" | "grown" | "more-small-bills" | "one-person";
 export interface Words { nl: string; en: string }
 
@@ -43,9 +48,9 @@ export interface Look {
   /** The first day of the three months, and the day after the last. */
   from: string; to: string;
   rows: LookRow[];
-  /** All of them, the rows beyond ten too: for checking an answer, not for the page. */
+  /** All of them, the rows beyond the four too: for checking an answer, not for the page. */
   every: LookRow[];
-  /** Rows beyond the ten, and rows somebody already knows. */
+  /** Rows beyond the four, and rows somebody already knows. */
   more: number; known: number;
   /** What the list could not look at, and why. */
   notes: Words[];
@@ -90,21 +95,24 @@ export function supplierLook(o: LookInput): Look {
   if (unknown) notes.push({ nl: `Van ${bills(unknown).nl} is de waarde in euro niet bekend; die ${unknown === 1 ? "telt" : "tellen"} niet mee in de bedragen.`, en: `The value in euros of ${bills(unknown).en} is not known, so the amounts leave ${unknown === 1 ? "it" : "them"} out.` });
 
   const span = { nl: `${MONTHS.nl[(m + 9) % 12]} tot en met ${MONTHS.nl[(m + 11) % 12]}`, en: `${MONTHS.en[(m + 9) % 12]} to ${MONTHS.en[(m + 11) % 12]}` };
+  const quarter = sum(pays.filter((p) => at(p) >= from && at(p) < to));
   let known = 0;
   for (const [supplier, all] of by) {
     const add = added.get(supplier), first = Math.min(at(all[0]!), add ? at(add) : Infinity), within = (a: number, b: number) => all.filter((p) => at(p) >= a && at(p) < b);
     const late = within(from, to), year = within(month(15), month(12)), unvalued = all.filter((p) => p.eur_cents === null).length, reasons: Reason[] = [], said: Words[] = [];
     // Everything is new in a company's first months: only what somebody put on file after its first month there.
-    const isNew = first >= from && (start < from || (!!add && at(add) > start + 31 * 86_400_000));
+    // And new for as long as it was paid too little to be listed: else a first bill of nothing would hide it for a year.
+    // Not when a bill before had no known value: that says nothing about how little it was.
+    const was = sum(year), later = start < from ? first > start + 31 * 86_400_000 : !!add && at(add) > start + 31 * 86_400_000;
+    const isNew = first >= from ? start < from || later : later && was === 0 && all.every((p) => at(p) >= month(1) || p.eur_cents !== null) && sum(all.filter((p) => at(p) < month(1))) * 1000 < quarter * NEW_WORTH;
     let paid = sum(late);
-    if (isNew) {
-      paid = sum(all);
+    if (isNew) paid = sum(all);
+    if (isNew && (paid * 1000 >= quarter * NEW_WORTH || unvalued)) {
       const who = o.people?.get(add?.by ?? "") ?? (add?.by && add.by !== "somebody" ? add.by : null), value = euro(paid), n = bills(all.length), blind: Words = unvalued ? { nl: ` (van ${unvalued} is de waarde in euro niet bekend)`, en: ` (the value in euros of ${unvalued} is not known)` } : { nl: "", en: "" }, d = new Date(first), day = d.getUTCDate(), mo = d.getUTCMonth();
       const door: Words = who ? { nl: `door ${plain(who)}`, en: `by ${plain(who)}` } : o.byAgent?.has(supplier) ? { nl: "door een agent van Purser", en: "by one of Purser's agents" } : { nl: "door wie, is niet vastgelegd", en: "by whom is not recorded" };
       reasons.push("new"); said.push({ nl: `is nieuw sinds ${day} ${MONTHS.nl[mo]} (toegevoegd ${door.nl}) en kreeg al ${value.nl} op ${n.nl}${blind.nl}`, en: `is new since ${day} ${MONTHS.en[mo]} (added ${door.en}) and was already paid ${value.en} on ${n.en}${blind.en}` });
     }
-    const was = sum(year);
-    if (!isNew && hasYear && was > 0 && sum(late) * 4 > was * 5) {
+    if (!isNew && hasYear && was > 0 && sum(late) * 100 > was * (100 + GROWN_PERCENT) && (sum(late) - was) * 1000 >= quarter * GROWN_WORTH) {
       const a = euro(sum(late)), b = euro(was), pct = Math.floor((sum(late) / was - 1) * 100);
       reasons.push("grown"); said.push({ nl: `kreeg ${a.nl} van ${span.nl}, ${pct}% meer dan in dezelfde maanden vorig jaar (${b.nl})`, en: `was paid ${a.en} from ${span.en}, ${pct}% more than in the same months last year (${b.en})` });
     }
@@ -123,11 +131,14 @@ export function supplierLook(o: LookInput): Look {
     if (!reasons.length) continue;
     // Known and nothing new to say: left off until the answer ends. A new supplier is paid more every month, so only four
     // times what was known brings it back; any other, a quarter more. Nobody's own answer clears a supplier they alone handle or added.
-    const alone = everybody.size > 1 ? [...new Set([...id(add?.by), ...(one.size === 1 ? one : [])])] : [];
-    if ((o.known ?? []).some((k) => k.supplier === supplier && Date.parse(k.until) > now && !(k.own && alone.length) && unvalued <= k.unvalued && reasons.every((r) => k.reasons.includes(r)) && (isNew ? paid <= k.paid_cents * 4 : paid * 4 <= k.paid_cents * 5))) { known++; continue; }
+    const alone = [...new Set([...id(add?.by), ...(one.size === 1 ? one : [])])];
+    if ((o.known ?? []).some((k) => k.supplier === supplier && Date.parse(k.until) > now && !(k.own && everybody.size > 1 && alone.length) && unvalued <= k.unvalued && reasons.every((r) => k.reasons.includes(r)) && (isNew ? paid <= k.paid_cents * 4 : paid * 4 <= k.paid_cents * 5))) { known++; continue; }
     const name = plain(o.names?.get(supplier) ?? supplier);
     rows.push({ supplier, reasons, paid_cents: paid, unvalued, hands: alone, nl: `${name} ${said.map((x) => x.nl).join("; ")}.`, en: `${name} ${said.map((x) => x.en).join("; ")}.` });
   }
   rows.sort((a, b) => b.paid_cents - a.paid_cents || (a.supplier < b.supplier ? -1 : 1));
+  // What nobody could value may be the most of all: those of these months first, but never more than half of the list.
+  const blind = new Set(rows.filter((r) => by.get(r.supplier)!.some((p) => p.eur_cents === null && at(p) >= from)).slice(0, LOOK_ROWS / 2));
+  rows.sort((a, b) => Number(blind.has(b)) - Number(blind.has(a)));
   return out(known);
 }

@@ -6,10 +6,12 @@
 //          bank-details-change, high  hold_payment, freeze_payee: a known supplier on another account
 //          new-payee, high            hold_payment, freeze_payee: a new supplier
 //
-// The guard adds these to its detectors' findings (docs/security/sentinel-lab.md, "How to plug it in"). A finding never
+// They stand beside the detectors' findings and take nothing from them (planBeside; docs/security/sentinel-lab.md, "How to
+// plug it in"): every stop of the detectors stays, and the watch decides only whether it is told loudly. A finding never
 // approves, pays, releases or loosens anything: a GuardFinding cannot.
 
-import type { FindingKind, GuardFinding } from "../types.js";
+import { capActions, playbook, TIGHTENING } from "../plan.js";
+import { GUARD_ACTIONS_PER_HOUR, SEVERITY_RANK, type GuardAction, type FindingKind, type GuardFinding, type PlannedAction } from "../types.js";
 import type { Fact } from "./facts.js";
 import { watchAll, type Sign, type WatchFinding } from "./watch.js";
 
@@ -23,28 +25,130 @@ export function freezes(f: WatchFinding): boolean {
 }
 
 /**
- * What the detectors say from one day's events and the watch says from a year's payments: a payment the policy already
- * holds for a person, a supplier that is new, an account that changed. Said twice it is noise, and most of today's.
+ * What the detectors say from one day's events and the watch judges from a year's payments: a payment the policy already
+ * holds for a person, a supplier that is new. Never a changed account: that is always told.
  */
-export const SUPERSEDED: ReadonlySet<FindingKind> = new Set(["anomaly-score", "new-payee", "bank-details-change"]);
+export const MAY_BE_CALM: ReadonlySet<FindingKind> = new Set(["anomaly-score", "new-payee"]);
 
 /** What the watch made of a company: null when its ledger could not be read. */
-export interface Seen { findings: readonly GuardFinding[]; /** Payments ordinary to the watch (./watch.ts Watch.weigh). */ ordinary: ReadonlySet<string>; /** False when a late row could not be read (src/policy/watchFacts.ts). */ whole: boolean }
+export interface Seen { findings: readonly GuardFinding[]; /** Payments ordinary to the watch (./watch.ts Watch.weigh). */ ordinary: ReadonlySet<string>; /** False when a late row could not be read (src/policy/watchFacts.ts). */ whole: boolean; }
 
 /**
- * The detectors' findings and the watch's, as one list. A superseded finding under critical gives way only when the watch
- * itself saw every payment it names and found each ordinary, so joining the two does not let through what the detectors
- * alone would have held; a new payee or account without a payment holds nothing yet, and gives way below high. Nothing
- * gives way when the ledger, or a late row of it, could not be read.
+ * Whether a detectors' finding is told calmly: a line on the page, no message. Only when the watch itself saw every
+ * payment it names and found each ordinary. Never a critical one, never one whose payee could not be frozen, and never
+ * when the ledger, or a late row of it, could not be read. It changes nothing but how loudly the finding is told.
  */
-export function join(detected: readonly GuardFinding[], seen: Seen | null): GuardFinding[] {
-  if (!seen) return [...detected];
-  const givesWay = (f: GuardFinding) => {
-    if (!seen.whole || f.severity === "critical" || f.synthetic || !SUPERSEDED.has(f.kind)) return false;
-    const held = f.subject.proposals ?? [];
-    return held.length ? held.every((p) => seen.ordinary.has(p)) : f.kind !== "anomaly-score" && f.severity !== "high";
-  };
-  return [...detected.filter((f) => !givesWay(f)), ...seen.findings];
+export function isCalm(f: GuardFinding, seen: Seen | null): boolean {
+  // A finding lists at most twenty payments: with that many, there may be more.
+  const held = f.subject.proposals ?? [];
+  return !!seen && seen.whole && !f.synthetic && !f.unfrozen && f.severity !== "critical" && MAY_BE_CALM.has(f.kind)
+    && held.length > 0 && held.length < 20 && held.every((p) => seen.ordinary.has(p));
+}
+
+/** What the page says of a calm finding that stopped something; a person lets it go on, with the passkey as for any other. */
+export interface CalmLine { finding: string; proposals: string[]; agents: string[]; payees: string[]; nl: string; en: string }
+export interface Beside {
+  /** Exactly the detectors' own playbook, but for the message: the watch takes nothing out of it. */
+  today: PlannedAction[];
+  /** What the watch adds. */
+  watch: PlannedAction[];
+  /** The detectors' messages to the owners, about whatever is not calm, the most serious first: `nextAlerts` says which goes now. */
+  alert: PlannedAction[];
+  /** The watch's own messages, one per finding: apart, so none takes the place of the detectors' or of another. */
+  watchAlert: PlannedAction[];
+  calm: CalmLine[];
+}
+function calmLine(finding: string, proposals: string[], agents: string[], payees: string[]): CalmLine | null {
+  if (!proposals.length && !agents.length && !payees.length) return null;
+  return { finding, proposals, agents, payees, nl: agents.length ? "Purser heeft de agent gepauzeerd. Het lijkt gewoon. Laat het doorgaan." : "Purser houdt dit vast. Het lijkt gewoon. Laat het doorgaan.", en: agents.length ? "Purser paused the agent. It looks ordinary. Let it go on." : "Purser is holding this. It looks ordinary. Let it go on." };
+}
+const same = (a: PlannedAction, b: PlannedAction) => a.tenant === b.tenant && a.action === b.action && a.target === b.target;
+
+/** One company's plan with the watch beside the detectors. With `seen` null it is the detectors' plan and no other. */
+export function planBeside(detected: readonly GuardFinding[], seen: Seen | null): Beside {
+  const all = playbook(detected), today = all.filter((a) => a.action !== "alert_owners"), added = seen?.findings ?? [];
+  const watch = playbook(added).filter((a) => a.action !== "alert_owners");
+  const alerts = (fs: readonly GuardFinding[]) => playbook(fs).filter((a) => a.action === "alert_owners");
+  const loud = detected.filter((f) => !isCalm(f, seen)).sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || (a.id < b.id ? -1 : 1));
+  const alert = seen ? loud.flatMap((f) => alerts([f])) : alerts(detected), watchAlert = added.flatMap((f) => alerts([f]));
+  const calm = detected.filter((f) => isCalm(f, seen)).flatMap((f): CalmLine[] => {
+    const of = (action: PlannedAction["action"]) => today.filter((a) => a.action === action && a.finding === f.id).map((a) => a.target), l = calmLine(f.id, of("hold_payment"), of("pause_agent"), of("freeze_payee"));
+    return l ? [l] : [];
+  });
+  return { today, watch, alert, watchAlert, calm };
+}
+
+/**
+ * Of the messages not told yet, the one that goes this pass, and every one about a payee that could not be frozen. The
+ * guard alone names its most serious finding or nobody; a finding that was calm and turned loud must not wait behind
+ * one the owners know already.
+ */
+export const nextAlerts = (untold: readonly PlannedAction[], findings: readonly GuardFinding[]): PlannedAction[] => {
+  const always = (a: PlannedAction) => !!findings.find((f) => f.id === a.finding)?.unfrozen, first = untold.find((a) => !always(a));
+  return untold.filter((a) => a === first || always(a));
+};
+
+/** The watch's own tightening actions per company per hour: beside the detectors' cap, never out of it. */
+export const WATCH_ACTIONS_PER_HOUR = 10;
+/** The watch's messages per company per hour. An adapter sends only so many an hour (cloud/src/alerts.ts): the watch must leave room for a critical one. */
+export const WATCH_ALERTS_PER_HOUR = 3;
+/**
+ * The hourly caps, each over its own: `done` counts this hour's tightening actions by whose finding they came from
+ * (ofWatch). So however much the watch adds, the detectors' actions that run are those that would have run without it.
+ */
+export function capBeside(plan: Omit<Beside, "calm">, done: { today: number; watch: number }, perHour = GUARD_ACTIONS_PER_HOUR): { run: PlannedAction[]; capped: PlannedAction[] } {
+  const a = capActions([...plan.today, ...plan.alert], done.today, perHour), b = capActions([...plan.watch.filter((w) => !a.run.some((t) => same(t, w))), ...plan.watchAlert], done.watch, WATCH_ACTIONS_PER_HOUR);
+  // capActions would tell of the watch's full cap every pass: its findings have their own messages, and what was held back is logged.
+  return { run: [...a.run, ...b.run.filter((x) => x.action !== "alert_owners" || plan.watchAlert.includes(x))], capped: [...a.capped, ...b.capped] };
+}
+
+/** Whether a finding's id is the watch's, as a guard's record keeps it. */
+export const ofWatch = (r: { finding: string }): boolean => /^[a-z-]+:.*:watch:/.test(r.finding);
+/**
+ * The records the detectors' own plan is compared with. What a person undid of the watch's answers the watch only: else
+ * lifting a hold of the watch would also lift the detectors' hold on the same payment, which without it had still come.
+ */
+export const recordsForToday = <R extends { finding: string; status: string }>(recent: readonly R[]): R[] => recent.filter((r) => !(r.status === "undone" && ofWatch(r)));
+
+interface Rec { action: GuardAction; target: string; finding: string; status: string; at: string }
+/** The guard's own filter (guard.ts guardPass, sameAs and afterUndo): what of `planned` is new against `records`, supported by `findings`. */
+export type Fresh<R> = (planned: readonly PlannedAction[], records: readonly R[], findings: readonly GuardFinding[]) => PlannedAction[];
+/**
+ * One company's pass, whole: what to do now, what the caps held back, and the calm lines for the page. All that is left to
+ * the caller, for every company with a finding of the detectors or of the watch (`detected` may be empty):
+ *
+ *   - `recent` as the guard reads it, nothing left out: a day's records, those undone since, and those that stand;
+ *   - supportFor right before each action, with the detectors' and the watch's findings together;
+ *   - the alarm pause and proposeFor from the detectors' findings alone, as today;
+ *   - of a model's suggestions only those that tighten, among the detectors' own (`extra`); its alert would undo the calm.
+ *
+ * The records must keep the time of undoing per action, as Purser Cloud's do. With one time per setting (the runner's
+ * recent()) lifting a freeze of the watch would also answer the detectors' older one: not to be wired there before that is mended.
+ *
+ * Not proven here: after a person lifts a hold of the watch, the detectors' own hold on it may come an hour's cap later
+ * than without the watch, and then push another of theirs to the next hour. It is late then, not lost.
+ */
+export function passBeside<R extends Rec>(o: { detected: readonly GuardFinding[]; seen: Seen | null; recent: readonly R[]; fresh: Fresh<R>; now: Date; extra?: readonly PlannedAction[]; perHour?: number }): { run: PlannedAction[]; capped: PlannedAction[]; calm: CalmLine[] } {
+  const plan = planBeside(o.detected, o.seen), added = o.seen?.findings ?? [], mine = recordsForToday(o.recent);
+  const today = [...plan.today, ...(o.extra ?? []).filter((a) => a.action !== "alert_owners" && !plan.today.some((t) => same(a, t)))];
+  const hour = o.recent.filter((r) => TIGHTENING.has(r.action) && Date.parse(r.at) > o.now.getTime() - 3_600_000), watchs = hour.filter(ofWatch).length;
+  // A critical finding is told once more when it was told only once, before its newest evidence: it may have been less then.
+  const grown = !o.seen ? [] : plan.alert.filter((a) => {
+    const f = o.detected.find((x) => x.id === a.finding), told = mine.filter((r) => r.action === "alert_owners" && r.finding === a.finding);
+    return f?.severity === "critical" && told.length === 1 && told[0]!.at < (f.alarm_at ?? f.at);
+  });
+  const alert = nextAlerts(o.fresh(plan.alert, mine, o.detected), o.detected);
+  // One message of the watch a pass, the most serious first; what waits is counted in it, and told in a later pass.
+  const high = (a: PlannedAction) => Number(added.find((f) => f.id === a.finding)?.severity === "high");
+  const waiting = o.fresh(plan.watchAlert, o.recent, added).sort((a, b) => high(b) - high(a)), room = o.recent.filter((r) => r.action === "alert_owners" && ofWatch(r) && Date.parse(r.at) > o.now.getTime() - 3_600_000).length < WATCH_ALERTS_PER_HOUR;
+  const { run, capped } = capBeside({
+    today: o.fresh(today, mine, o.detected), alert: [...alert, ...grown.filter((g) => !alert.some((a) => a.finding === g.finding))],
+    watch: o.fresh(plan.watch, o.recent, added), watchAlert: room ? waiting.slice(0, 1).map((a) => (waiting.length > 1 ? { ...a, why: `${a.why} And ${waiting.length - 1} more to look at.` } : a)) : [],
+  }, { today: hour.length - watchs, watch: watchs }, o.perHour);
+  // A line only says what stands: not what the cap held back, nor what a person lifted already.
+  const stands = (action: GuardAction) => (target: string) => run.some((a) => a.action === action && a.target === target) || o.recent.some((r) => r.status === "active" && r.action === action && r.target === target);
+  const calm = plan.calm.map((l) => calmLine(l.finding, l.proposals.filter(stands("hold_payment")), l.agents.filter(stands("pause_agent")), l.payees.filter(stands("freeze_payee")))).filter((l): l is CalmLine => l !== null);
+  return { run, capped, calm };
 }
 
 export function toGuardFinding(tenant: string, f: WatchFinding, evidence: readonly string[] = f.payments): GuardFinding {
@@ -56,7 +160,7 @@ export function toGuardFinding(tenant: string, f: WatchFinding, evidence: readon
   return { id: `${kind}:${tenant}:${f.id}`, kind, tenant, severity: f.level === "stop" ? "high" : "medium", at: f.at, subject: { ...(nameless ? {} : { payee: f.supplier }), ...agent, proposals: f.payments }, count: f.payments.length, evidence: [...evidence], summary: f.words, synthetic: false, ...(nameless && f.level === "stop" ? { unfrozen: true as const } : {}) };
 }
 
-/** The watch over a company's facts, ready for `join`: its findings of the last day, as the detectors read a day. */
+/** The watch over a company's facts, ready for `planBeside`: its findings of the last day, as the detectors read a day. */
 export function watchSeen(tenant: string, ledger: { facts: readonly Fact[]; whole: boolean }, now: Date): Seen {
   const w = watchAll(ledger.facts, now);
   return { findings: w.findings.map((f) => toGuardFinding(tenant, f)), ordinary: w.ordinary, whole: ledger.whole };

@@ -3,10 +3,9 @@
 // an account number in, or gives the guard anything but a hold, a freeze, a pause or a message.
 import { describe, expect, it } from "vitest";
 import { TIGHTENING, playbook, proposeFor } from "../src/guard/plan.js";
-import type { GuardFinding } from "../src/guard/types.js";
 import { refKey, toFact, type Fact, type FactIn, type PaymentFact } from "../src/guard/watch/facts.js";
 import { closedAfter } from "../src/guard/watch/holidays.js";
-import { join, toGuardFinding, watchSeen } from "../src/guard/watch/port.js";
+import { watchSeen } from "../src/guard/watch/port.js";
 import { nameLike, refLike } from "../src/guard/watch/text.js";
 import { Watch, watch } from "../src/guard/watch/watch.js";
 
@@ -77,6 +76,7 @@ describe("what it stops", () => {
 });
 
 describe("a payment the watch has nothing to judge by is not ordinary", () => {
+  it("a supplier it has known for long: never", () => { const w = new Watch(); for (const f of year()) w.see(f); expect(w.weigh(pay(NOW, { supplier: "coffee", cents: 40_000 })).ordinary).toBe(false); });
   it("before it has learned the company, or without the value in euros", () => {
     const first = pay(NOW, { supplier: "front-ax", cents: 900_000 }), blind = { ...pay(NOW, { supplier: "window-washer", cents: 35_000 }), currency: "USD", eur_cents: null } as PaymentFact;
     const w = new Watch(); for (const f of year()) w.see(f);
@@ -170,28 +170,5 @@ describe("the plug: only what the guard may already do", () => {
     const xs = [pay(NOW - DAY * 5, { supplier: "packaging", cents: 31_234, ref: "pa-2026-0144" }), pay(NOW, { supplier: "packaging", cents: 31_234, ref: "pa-2026-144" })];
     const acts = playbook(found([...year(), ...xs])).map((a) => a.action);
     expect(acts).toContain("hold_payment"); expect(acts).not.toContain("freeze_payee");
-  });
-  const g = (kind: GuardFinding["kind"], severity: GuardFinding["severity"], proposals?: string[]): GuardFinding => ({ id: `${kind}:${severity}`, kind, tenant: "t1", severity, at: now.toISOString(), subject: proposals ? { proposals } : {}, count: 1, evidence: [], summary: "x", synthetic: false });
-  const ids = (xs: GuardFinding[]) => xs.map((f) => f.id);
-  it("the detectors' critical findings and their other kinds stay; with no facts, or a late row unread, everything stays", () => {
-    const all = [g("bank-details-change", "critical"), g("bank-details-change", "medium"), g("new-payee", "low"), g("account-takeover", "high")], w = watch(facts, now).map((f) => toGuardFinding("t1", f)), seen = { findings: w, ordinary: new Set<string>(), whole: true };
-    expect(ids(join(all, seen))).toEqual(["bank-details-change:critical", "account-takeover:high", ...ids(w)]);
-    expect(join(all, null)).toEqual(all);
-    expect(join(all, { ...seen, whole: false })).toEqual([...all, ...w]);
-    const canary = { ...g("new-payee", "high"), synthetic: true };
-    expect(join([canary], { ...seen, findings: [] })).toEqual([canary]);
-  });
-  it("a payment the detectors hold for its amount stays held, unless the watch itself finds it ordinary", () => {
-    const plain = pay(NOW, { supplier: "window-washer", cents: 35_000 }), doubt = pay(NOW, { supplier: "front-ax", cents: 95_000, country: "LT" }), old = pay(NOW, { supplier: "coffee", cents: 40_000 });
-    const seen = watchSeen("t1", { facts: [...year(), plain, doubt, old], whole: true }, now), stays = (...p: string[]) => join([g("anomaly-score", "high", p)], { ...seen, findings: [] }).length === 1;
-    expect(stays(plain.id)).toBe(false);
-    expect(stays(doubt.id)).toBe(true); // a new supplier with something odd about it
-    expect(stays(old.id)).toBe(true); // a supplier it knows: never
-    expect(stays("P-never-seen")).toBe(true);
-    expect(stays(plain.id, "P-never-seen")).toBe(true);
-    // The same for a new payee and a changed account: only a payment the watch saw and found ordinary lets them give way.
-    for (const kind of ["new-payee", "bank-details-change"] as const) for (const [p, left] of [[plain.id, 0], [doubt.id, 1], [old.id, 1], ["P-never-seen", 1]] as const) expect(join([g(kind, "high", [p])], { ...seen, findings: [] })).toHaveLength(left);
-    expect(join([g("new-payee", "high")], { ...seen, findings: [] })).toHaveLength(1);
-    expect(join([g("anomaly-score", "high")], { ...seen, findings: [] })).toHaveLength(1); // names no payment
   });
 });

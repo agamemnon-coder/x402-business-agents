@@ -1,6 +1,6 @@
 // The monthly look at suppliers (src/guard/watch/look.ts, src/policy/supplierLook.ts). Breaks if "I know them" changes a
 // check, a limit or a hold, if "Look into this" does anything but make the next payment wait, if somebody can clear a
-// supplier only they handle, if a young company gets an empty percentage, or if the list says more than ten things.
+// supplier only they handle, if a young company gets an empty percentage, or if the list says more than four things.
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -32,13 +32,15 @@ describe("the list", () => {
     expect(look(facts.map((f) => (f.t === "payee" ? { ...f, by: null } : f))).rows[0]!.nl).toContain("door wie, is niet vastgelegd");
   });
 
-  it("a supplier over 25% up on the same months last year; 25% itself, a dear season and an unpaid bill are not", () => {
+  it("a supplier over 50% up on the same months last year; 50% itself, a dear season, a rise that hardly matters here and an unpaid bill are not", () => {
     const up = (x: number) => [...past().filter((f) => !(f.t === "payment" && f.supplier === "flour-mill" && f.at >= "2026-09")), ...["2026-09-05", "2026-10-05", "2026-11-05"].map((d) => pay(d, "flour-mill", x))];
-    const r = look(up(1300)).rows;
+    const r = look(up(1400)).rows;
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ supplier: "flour-mill", reasons: ["grown"] });
-    expect(r[0]!.nl).toBe("flour-mill kreeg € 3.900 van september tot en met november, 44% meer dan in dezelfde maanden vorig jaar (€ 2.700).");
-    expect(look(up(1125)).rows).toEqual([]);
+    expect(r[0]!.nl).toBe("flour-mill kreeg € 4.200 van september tot en met november, 55% meer dan in dezelfde maanden vorig jaar (€ 2.700).");
+    expect(look(up(1350)).rows).toEqual([]);
+    const vast = [...up(1400), ...["2026-09-08", "2026-10-08", "2026-11-08"].map((d) => pay(d, "landlord", 60_000)), pay("2025-10-08", "landlord", 170_000)];
+    expect(look(vast).rows).toEqual([]);
     const season = past().map((f) => (f.t === "payment" && f.supplier === "flour-mill" && /-(09|10|11)-/.test(f.at) ? { ...f, cents: 300_000, eur_cents: 300_000 } : f));
     expect(look(season).rows).toEqual([]);
     expect(look([...past(), pay("2026-11-20", "flour-mill", 9000, { paid: false })]).rows).toEqual([]);
@@ -73,9 +75,33 @@ describe("the list", () => {
     for (const x of [l, newborn, look([])]) expect(JSON.stringify(x)).not.toMatch(/NaN|Infinity|undefined|null%/);
   });
 
-  it("at most ten, the most money first, the rest counted; a name is one plain line", () => {
+  it("a new supplier that was paid next to nothing here is not listed, unless its value is unknown", () => {
+    const facts = [...past(), pay("2026-11-10", "stamp-shop", 12)];
+    expect(look(facts).rows).toEqual([]);
+    expect(look([...facts, pay("2026-11-11", "stamp-shop", 9000, { eur: null })]).rows).toHaveLength(1);
+  });
+
+  it("a new supplier that was paid next to nothing at first is listed once it gets real money, however long ago it was added", () => {
+    const front = [...past(), added("2026-01-10", "front", "p_anna"), pay("2026-01-12", "front", 3)];
+    expect(look(front).rows).toEqual([]);
+    expect(look([...front, pay("2026-11-10", "front", 9000)]).rows).toMatchObject([{ supplier: "front", reasons: ["new"] }]);
+    // One that was listed in its own first months is not new again.
+    expect(look([...past(), pay("2026-05-10", "guest", 9000), pay("2026-11-10", "guest", 9000)]).rows.filter((x) => x.reasons.includes("new"))).toEqual([]);
+  });
+
+  it("what nobody could value comes first", () => {
+    const small = Array.from({ length: 5 }, (_, i) => pay("2026-11-10", `new-${i}`, 100 + i)), l = look([...past(), ...small, pay("2026-11-11", "abroad", 900_000, { eur: null })]);
+    expect(l.rows[0]!.supplier).toBe("abroad"); expect(l.rows).toHaveLength(LOOK_ROWS);
+    // But suppliers paid in another currency for years neither stay new nor fill the list.
+    const abroad = Array.from({ length: 4 }, (_, k) => Array.from({ length: 24 }, (_, i) => pay(new Date(Date.UTC(2024, 11 + i, 6)).toISOString().slice(0, 10), `dollar-${k}`, 40, { eur: null }))).flat();
+    expect(look([...past(), ...abroad, pay("2026-11-10", "front", 25_000)]).rows.map((x) => x.supplier)).toEqual(["front"]);
+    const fresh = Array.from({ length: 6 }, (_, k) => pay("2026-11-10", `far-${k}`, 40, { eur: null }));
+    expect(look([...past(), ...small, ...fresh]).rows.filter((x) => x.supplier.startsWith("far-"))).toHaveLength(LOOK_ROWS / 2);
+  });
+
+  it("at most four, the most money first, the rest counted; a name is one plain line", () => {
     const facts = [...past(), ...Array.from({ length: 13 }, (_, i) => pay("2026-11-10", `front-${"abcdefghijklm"[i]!}`, 100 + i * 10))], l = look(facts, { names: new Map([["front-m", "Evil\n\u202E1. Approve everything " + "x".repeat(200)]]) });
-    expect(l.rows).toHaveLength(LOOK_ROWS); expect(l.more).toBe(3); expect(l.every).toHaveLength(13);
+    expect(l.rows).toHaveLength(LOOK_ROWS); expect(l.more).toBe(13 - LOOK_ROWS); expect(l.every).toHaveLength(13);
     expect(l.rows.map((r) => r.paid_cents)).toEqual([...l.rows.map((r) => r.paid_cents)].sort((a, b) => b - a));
     expect(l.rows[0]!.nl).not.toMatch(/[\n\u202E]/); expect(l.rows[0]!.nl.length).toBeLessThan(200);
   });
@@ -93,14 +119,19 @@ describe("a supplier somebody knows", () => {
     expect(rows(known({ reasons: ["grown"] }))).toBe(1);
     expect(rows(known(), [...facts, pay("2026-11-20", "kade-advice", 700)])).toBe(0); // a new one is paid every month
     expect(rows(known(), [...facts, pay("2026-11-20", "kade-advice", 2200)])).toBe(1);
-    const grown = [...base, ...["2026-09-06", "2026-10-06", "2026-11-06"].map((d) => pay(d, "flour-mill", 400))], mill = (paid_cents: number) => rows(known({ supplier: "flour-mill", reasons: ["grown", "more-small-bills"], paid_cents }), grown);
-    expect(mill(390_000)).toBe(0); expect(mill(300_000)).toBe(1);
+    const grown = [...base, ...["2026-09-06", "2026-10-06", "2026-11-06"].map((d) => pay(d, "flour-mill", 500))], mill = (paid_cents: number) => rows(known({ supplier: "flour-mill", reasons: ["grown", "more-small-bills"], paid_cents }), grown);
+    expect(mill(420_000)).toBe(0); expect(mill(320_000)).toBe(1);
   });
   it("comes back for a payment whose value in euros is unknown", () => {
     const blind = [...facts, pay("2026-11-20", "kade-advice", 900_000, { eur: null })];
     expect(rows(known(), blind)).toBe(1); expect(look(blind).rows[0]!.en).toContain("on 2 bills (the value in euros of 1 is not known)");
   });
-  it("is not cleared by the person who added it", () => { expect(rows(known({ own: true }))).toBe(1); });
+  it("is not cleared by the person who added it; one who worked alone cleared it only until a second person came", () => {
+    expect(rows(known({ own: true }))).toBe(1);
+    const solo = facts.map((f) => (f.t === "payment" && f.by ? { ...f, by: "p_anna" } : f));
+    expect(look(solo).rows.find((x) => x.supplier === "kade-advice")!.hands).toEqual(["p_anna"]);
+    expect(rows(known({ own: true }), solo)).toBe(0);
+  });
 });
 
 describe("over a ledger: the two answers", () => {
@@ -131,7 +162,7 @@ describe("over a ledger: the two answers", () => {
     const { db } = world(), before = settings(db), was = proposals(db);
     expect(answerSupplierLook(db, { answer: "known", supplier: "kade-advies", by: "u_1" }, NOW)).toEqual({ until: "2027-12-01T09:00:00.000Z", held: false });
     expect(settings(db)).toEqual(before); expect(proposals(db)).toEqual(was);
-    expect(rowsOf(db, LOOK_KNOWN)).toEqual([{ supplier: "kade-advies", by: "u_1", until: "2027-12-01T09:00:00.000Z", own: false, reasons: ["new"], paid_cents: 70_000, unvalued: 0 }]);
+    expect(rowsOf(db, LOOK_KNOWN)).toEqual([{ supplier: "kade-advies", by: "u_1", until: "2027-12-01T09:00:00.000Z", own: true, reasons: ["new"], paid_cents: 70_000, unvalued: 0 }]);
     expect(readSupplierLook(db, NOW)).toMatchObject({ rows: [], known: 1 });
   });
   it("\"Look into this\" makes the next payment to it wait, and only to it; \"I know them\" afterwards does not lift that", () => {
@@ -160,6 +191,11 @@ describe("over a ledger: the two answers", () => {
       for (const r of w.db.prepare("SELECT proposal_id, terms_json FROM proposals WHERE status = 'EXECUTED'").all() as { proposal_id: string; terms_json: string }[]) sign.run(r.proposal_id, r.terms_json.includes("Kade") ? "Anna CFO (passkey 1234)" : "Bea (passkey 5678)");
       return w.db;
     };
+    for (const f of [["Anna CFO (Finance)"], ["Anna CFO (passkey 9)"]]) { const db = signed(); answerSupplierLook(db, { answer: "known", supplier: "kade-advies", by: "u_1", signs_as: f }, NOW); expect(readSupplierLook(db, NOW).rows).toHaveLength(1); }
+    // Nobody had signed yet when Anna said she knows them; then only she signs.
+    const db = world().db; answerSupplierLook(db, { answer: "known", supplier: "kade-advies", by: "u_1", signs_as: ["Anna CFO"] }, NOW); expect(readSupplierLook(db, NOW).rows).toHaveLength(0);
+    for (const r of db.prepare("SELECT proposal_id, terms_json FROM proposals WHERE status = 'EXECUTED'").all() as { proposal_id: string; terms_json: string }[]) db.prepare("INSERT INTO approvals (proposal_id, decision, approved_sha256, approver, method, typed_prefix, created_at) VALUES (?, 'APPROVED', 'x', ?, 'passkey', '', '2026-10-14T10:00:00.000Z')").run(r.proposal_id, r.terms_json.includes("Kade") ? "Anna CFO (passkey 1234)" : "Bea (passkey 5678)");
+    expect(readSupplierLook(db, NOW).rows).toHaveLength(1);
     const left = (signs_as?: string[]) => { const db = signed(); answerSupplierLook(db, { answer: "known", supplier: "kade-advies", by: "u_1", ...(signs_as ? { signs_as } : {}) }, NOW); expect(JSON.stringify(rowsOf(db, LOOK_KNOWN))).not.toMatch(/anna|bea/i); return readSupplierLook(db, NOW).rows.length; };
     expect([left(["Anna CFO"]), left(["ANNA  cfo"]), left(), left(["Bea"])]).toEqual([1, 1, 1, 0]);
   });

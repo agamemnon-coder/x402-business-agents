@@ -43,7 +43,7 @@ export interface LedgerFacts {
   facts: Fact[];
   /** Rows that could not be read as a fact. */
   dropped: number;
-  /** Whether every row of the last two days was read. If not, the detectors' own findings must stand (src/guard/watch/port.ts join). */
+  /** Whether every row of the last two days was read. If not, none of the detectors' findings is told calmly (src/guard/watch/port.ts isCalm). */
   whole: boolean;
 }
 

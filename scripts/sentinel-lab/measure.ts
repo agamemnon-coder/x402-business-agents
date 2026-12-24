@@ -18,9 +18,11 @@ const WINDOW = 10 * MIN;
 /** Somebody who is told acts within a day. */
 export const REACTS = DAY;
 
-/** "rows", "whole": ./today.ts; "watch": the pattern watch alone; "joined": today's rows and the watch as one guard (src/guard/watch/port.ts join). */
+/** "rows", "whole": ./today.ts; "watch": the pattern watch alone; "joined": the watch beside today's rows, every stop of which stays (src/guard/watch/port.ts planBeside). */
 export type Guard = "rows" | "whole" | "watch" | "joined";
-export interface Alarm { at: number; firm: string; kind: string; stop: boolean; lead: string; words: string }
+export interface Alarm { at: number; firm: string; kind: string; stop: boolean; lead: string; words: string; /** Whether the owners get a message about it. */ message: boolean; /** What it stops. */ held: Stop | null }
+/** What one pass stops. */
+export interface Stop { proposals: ReadonlySet<string>; payees: ReadonlySet<string>; agents: ReadonlySet<string> }
 export interface Quiet { months: number; alarms: Alarm[] }
 export interface Attacked {
   kind: AttackKind; firm: string;
@@ -45,7 +47,8 @@ function leaves(p: PaymentFact, alone: boolean, salt: string): number {
   return d + (8 + r() * 8) * HOUR;
 }
 
-const watchAlarm = (firm: Firm, f: WatchFinding): Alarm => ({ at: tick(Date.parse(f.at)), firm: firm.id, kind: firm.kind, stop: f.level === "stop", lead: f.lead, words: f.words });
+const stopOf = (f: WatchFinding): Stop => ({ proposals: new Set(f.payments), payees: new Set(freezes(f) ? [f.supplier] : []), agents: new Set() });
+const watchAlarm = (firm: Firm, f: WatchFinding): Alarm => ({ at: tick(Date.parse(f.at)), firm: firm.id, kind: firm.kind, stop: f.level === "stop", lead: f.lead, words: f.words, message: true, held: f.level === "stop" ? stopOf(f) : null });
 
 /** The watch over a firm's honest facts between two moments, everything before remembered; and the payments it finds ordinary. */
 export function quietWatch(firm: Firm, from = START, to = END): Quiet & { ordinary: Set<string> } {
@@ -65,7 +68,7 @@ export function quietWatch(firm: Firm, from = START, to = END): Quiet & { ordina
 /** Today's detectors over the same honest facts. */
 export function quietToday(firm: Firm, how: "rows" | "whole", from = MEASURED, to = END, joined: ReadonlySet<string> | null = null): Quiet {
   const path = new MoneyPath(), events = firm.facts.flatMap((f) => { const at = Date.parse(f.at), out = at >= from - DAY && at < to ? rowsOf(firm.id, f, path, how) : []; path.see(f); return out; });
-  const alarms = passes(events, joined).filter((s) => s.at >= from).map((s): Alarm => ({ at: s.at, firm: firm.id, kind: firm.kind, stop: s.stop !== null, lead: how, words: "" }));
+  const alarms = passes(events, joined).filter((s) => s.at >= from).map((s): Alarm => ({ at: s.at, firm: firm.id, kind: firm.kind, stop: s.stop !== null, lead: how, words: "", message: s.message, held: s.stop && { proposals: new Set(s.stop.proposals), payees: new Set(s.stop.payees), agents: new Set(s.stop.agents) } }));
   return { months: (to - from) / (30.4 * DAY), alarms };
 }
 
@@ -86,11 +89,33 @@ const isAttack = (id: string) => id.startsWith("X-");
 /** Until when an agent stays paused: a person lifts it the next working day at noon, for no company leaves all its bills for longer. */
 function lifted(at: number): number { let d = Math.floor(at / DAY) * DAY + DAY; while (closed(d)) d += DAY; return d + 12 * HOUR; }
 
-interface Word { at: number; stop: { proposals: ReadonlySet<string>; payees: ReadonlySet<string>; agents: ReadonlySet<string> } | null }
+/** What an honest year waits: pauses of an agent, how many payments left later than they would have and by how many hours, and how many would never leave if nobody ever lifted a pause. */
+export interface Waits { pauses: number; /** Of those, told by no message: a line on the page only. */ unsaid: number; payments: number; waited: number; hours: number[]; stuck: number }
+export function waits(firm: Firm, alarms: readonly Alarm[]): Waits {
+  const stops = alarms.filter((a) => a.held).sort((a, b) => a.at - b.at), out: Waits = { pauses: stops.reduce((n, a) => n + a.held!.agents.size, 0), unsaid: stops.reduce((n, a) => n + (a.message ? 0 : a.held!.agents.size), 0), payments: 0, waited: 0, hours: [], stuck: 0 }, path = new MoneyPath();
+  for (const f of firm.facts) {
+    const at = Date.parse(f.at);
+    if (f.t !== "payment" || at < MEASURED || at >= END) { path.see(f); continue; }
+    const go = leaves(f, path.ask(f).alone, firm.id);
+    path.see(f); out.payments++;
+    let until = go, stuck = false;
+    for (const s of stops) {
+      if (s.at >= go) break;
+      const paused = f.agent !== null && s.held!.agents.has(f.agent);
+      if (paused) stuck = true;
+      if (paused || s.held!.proposals.has(f.id) || s.held!.payees.has(f.supplier)) until = Math.max(until, lifted(s.at));
+    }
+    if (stuck) out.stuck++;
+    if (until > go) { out.waited++; out.hours.push(Math.round(((until - go) / HOUR) * 10) / 10); }
+  }
+  return out;
+}
+
+interface Word { at: number; stop: Stop | null; /** Whether the owners got a message about the attack. */ said: boolean; }
 
 function outcome(c: Case, words: readonly Word[], path: Map<string, number>): Attacked {
   const first = Date.parse(c.laid.facts[0]!.at), total = [...c.laid.loot.values()].reduce((a, b) => a + b, 0);
-  const firstWord = words.reduce<number | null>((a, w) => (a === null || w.at < a ? w.at : a), null), stops = words.filter((w) => w.stop);
+  const firstWord = words.filter((w) => w.said).reduce<number | null>((a, w) => (a === null || w.at < a ? w.at : a), null), stops = words.filter((w) => w.stop);
   let lostStops = 0, lostTold = 0, lostPaused = 0;
   for (const f of c.laid.facts) {
     if (f.t !== "payment") continue;
@@ -118,7 +143,7 @@ export function attacked(cases: readonly Case[], guards: readonly Guard[]): Reco
       const p2 = new MoneyPath();
       for (const f of before) p2.see(f);
       const events = during.flatMap((f) => { const rows = rowsOf(c.firm.id, f, p2, how); p2.see(f); return rows; });
-      return passes(events, joined).filter((s) => s.evidence.some(isAttack)).map((s): Word => ({ at: s.at, stop: s.stop ? { proposals: new Set(s.stop.proposals), payees: new Set(s.stop.payees), agents: new Set(s.stop.agents) } : null }));
+      return passes(events, joined).filter((s) => s.evidence.some(isAttack)).map((s): Word => ({ at: s.at, stop: s.stop ? { proposals: new Set(s.stop.proposals), payees: new Set(s.stop.payees), agents: new Set(s.stop.agents) } : null, said: s.message && s.loud.some(isAttack) }));
     };
     const words: Word[] = [], ordinary = new Set<string>();
     if (guards.includes("watch") || guards.includes("joined")) {
@@ -128,7 +153,7 @@ export function attacked(cases: readonly Case[], guards: readonly Guard[]): Reco
         if (f.t !== "payment") { w.note(f); continue; }
         const x = w.weigh(f), r = x.finding, mine = r?.payments.some(isAttack) === true;
         if (x.ordinary) ordinary.add(f.id);
-        if (r && mine) { words.push({ at: tick(Date.parse(f.at)), stop: r.level === "stop" ? { proposals: new Set(r.payments), payees: new Set(freezes(r) ? [r.supplier] : []), agents: new Set() } : null }); if (r.level === "stop") frozen.add(freezes(r) ? r.supplier : f.id); }
+        if (r && mine) { words.push({ at: tick(Date.parse(f.at)), stop: r.level === "stop" ? stopOf(r) : null, said: true }); if (r.level === "stop") frozen.add(freezes(r) ? r.supplier : f.id); }
         // What was held in time never became usual.
         if (!isAttack(f.id) || !(frozen.has(f.supplier) || frozen.has(f.id))) w.learn(f);
       }

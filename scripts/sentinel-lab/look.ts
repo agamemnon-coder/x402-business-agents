@@ -21,7 +21,7 @@ function year(facts: readonly Fact[], mine: (supplier: string, t: number) => boo
   });
 }
 
-/** The rows an honest firm gets per look, and the rows that did not fit in the ten. */
+/** The rows an honest firm gets per look, and the rows that did not fit in the list. */
 export const honestRows = (firm: Firm): { shown: number[]; more: number } => { const ls = year(firm.facts, () => true); return { shown: ls.map((l) => l.rows.length), more: ls.reduce((a, l) => a + l.more, 0) }; };
 
 export interface Listed {

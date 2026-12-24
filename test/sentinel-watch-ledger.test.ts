@@ -9,7 +9,7 @@ import { guardKeys } from "../src/policy/guardHold.js";
 import { setSetting, type SettingKey } from "../src/world/settings.js";
 import type { PaymentFact } from "../src/guard/watch/facts.js";
 import { ledgerFacts } from "../src/policy/watchFacts.js";
-import { join, watchSeen } from "../src/guard/watch/port.js";
+import { isCalm, watchSeen } from "../src/guard/watch/port.js";
 import { watch } from "../src/guard/watch/watch.js";
 
 /** The IBAN registry's own example, nobody's account. */
@@ -73,7 +73,7 @@ describe("a ledger as facts", () => {
     audit(db, "human", "payee.changed", "x", {}, ago(0.2));
     const cut = ledgerFacts(db, NOW), own = { ...f!, id: "own", kind: "new-payee" as const };
     expect(cut.whole).toBe(false);
-    expect(join([own], { ...watchSeen("t1", cut, NOW), findings: [] })).toEqual([own]);
+    expect(isCalm(own, { ...watchSeen("t1", cut, NOW), ordinary: new Set(own.subject.proposals) })).toBe(false);
   });
   it("a refused, expired or held payment is judged but teaches nothing", () => {
     const db = openDb(":memory:");

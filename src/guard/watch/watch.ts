@@ -80,10 +80,12 @@ export interface WatchState {
   controls: { at: number; what: "recovery" | "alerts_cut" | "key" | "role" }[];
   flags: number[];
   addedBy: Map<string, string>;
+  /** When each supplier's account was last changed. */
+  changed: Map<string, number>;
   /** What somebody was told about each supplier in the last two months. */
   told: Map<string, { sign: Sign; at: number; points: number }[]>;
 }
-export const emptyState = (): WatchState => ({ start: null, n: 0, spent: 0, suppliers: new Map(), countries: new Map(), accounts: new Map(), eur: [], hours: new Array<number>(24).fill(0), closedDays: 0, hand: 0, newAccounts: 0, youngSmall: 0, recent: [], controls: [], flags: [], addedBy: new Map(), told: new Map() });
+export const emptyState = (): WatchState => ({ start: null, n: 0, spent: 0, suppliers: new Map(), countries: new Map(), accounts: new Map(), eur: [], hours: new Array<number>(24).fill(0), closedDays: 0, hand: 0, newAccounts: 0, youngSmall: 0, recent: [], controls: [], flags: [], addedBy: new Map(), changed: new Map(), told: new Map() });
 
 const median = (xs: readonly number[]): number => { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
 /** The chance of `k` or more when `mean` is usual (Poisson). */
@@ -128,7 +130,7 @@ export class Watch {
   /** Everything but a payment: remembered only. */
   note(f: Exclude<Fact, PaymentFact>): void {
     const at = Date.parse(f.at);
-    if (f.t === "payee") { if (f.what === "added" && f.by && !this.s.addedBy.has(f.supplier)) this.s.addedBy.set(f.supplier, f.by); return; }
+    if (f.t === "payee") { if (f.what === "changed") this.s.changed.set(f.supplier, at); if (f.what === "added" && f.by && !this.s.addedBy.has(f.supplier)) this.s.addedBy.set(f.supplier, f.by); return; }
     if (f.t === "control") { this.s.controls = [...this.s.controls.filter((c) => at - c.at <= 7 * DAY), { at, what: f.what }]; return; }
     if (f.t === "flag") { this.s.flags = [...this.s.flags.filter((x) => at - x <= 7 * DAY), at]; return; }
     const bill = [...(this.s.suppliers.get(f.supplier)?.bills ?? [])].reverse().find((b) => b.cents === f.cents && !b.credited);
@@ -286,12 +288,13 @@ export class Watch {
 
   /**
    * The finding, and whether the payment is ordinary to the watch: a new supplier's, with next to nothing to say about it.
-   * Only then does the detectors' own finding give way (./port.ts join): never for a supplier it knows, before it has
-   * learned the company, or without the value in euros, for then it had nothing to judge by.
+   * Only then is the detectors' own finding told calmly (./port.ts isCalm): never for a supplier it knows or whose
+   * account was just changed, before it has learned the company, or without the value in euros: it had nothing to judge by.
    */
-  weigh(p: PaymentFact): { finding: WatchFinding | null; ordinary: boolean } {
+  weigh(p: PaymentFact): Weighed {
     const { seen, also } = this.signs(p), now = Date.parse(p.at), first = this.s.suppliers.get(p.supplier)?.first;
-    const points = seen.reduce((a, x) => a + x.points, 0), ordinary = points < DOUBT_AT && p.eur_cents !== null && this.knows(now) && (first === undefined || now - first < FRESH_DAYS * DAY);
+    const points = seen.reduce((a, x) => a + x.points, 0), ordinary = points < DOUBT_AT && p.eur_cents !== null && this.knows(now) && (first === undefined || now - first < FRESH_DAYS * DAY)
+      && now - (this.s.changed.get(p.supplier) ?? -Infinity) >= FRESH_DAYS * DAY;
     const none = { finding: null, ordinary };
     if (points < TELL_AT) return none;
     const always = points >= STOP_AT && seen.some((x) => STOP_NEEDS.has(x.sign) || (x.sign === "big-first-bill" && x.points >= HUGE_FIRST));
@@ -342,6 +345,7 @@ export class Watch {
 
 const twoSeen = (seen: readonly Seen[]) => seen.some((x) => x.sign === "two-companies");
 
+export interface Weighed { finding: WatchFinding | null; ordinary: boolean; }
 export interface Watched {
   findings: WatchFinding[];
   /** The payments of the last two days that are ordinary to the watch (Watch.weigh). One it never saw is not among them. */

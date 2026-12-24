@@ -78,13 +78,14 @@ export interface LookAnswered {
 export function answerSupplierLook(db: DB, a: LookAnswer, now: Date): LookAnswered {
   if (a.answer !== "known" && a.answer !== "look") throw new Error("the answer is \"I know them\" or \"Look into this\"");
   if (!PERSON.test(a.by)) throw new Error("an answer needs the id of the person who gives it, never a name or an address");
-  const me = new Set([a.by, ...(a.signs_as ?? [])].map((x) => personId(x)));
+  const me = new Set([a.by, ...(a.signs_as ?? []).map((x) => personName(x) || x)].map((x) => personId(x)));
   return db.transaction((): LookAnswered => {
-    // Every row, the ones beyond ten and those already known too: an answer may be changed.
+    // Every row, the ones not shown and those already known too: an answer may be changed.
     const row = supplierRow(db, a.supplier, now);
     if (!row) throw new Error(`${a.supplier} is not on this month's list`);
     if (a.answer === "known") {
-      const own = row.hands.length > 0 && (!a.signs_as?.length || row.hands.some((h) => me.has(h)));
+      // With nobody behind it yet, whoever answers may turn out to be the only one: then it comes back.
+      const own = !row.hands.length || (!a.signs_as?.length || row.hands.some((h) => me.has(h)));
       const until = new Date(now.getTime() + KNOWN_DAYS * DAY).toISOString();
       audit(db, "human", LOOK_KNOWN, a.supplier, { supplier: a.supplier, by: a.by, until, own, reasons: row.reasons, paid_cents: row.paid_cents, unvalued: row.unvalued }, now);
       return { until, held: false };
