@@ -14,10 +14,10 @@ import { loadRecord } from "../redesign/run.js";
 import { proofData, RECEIPT_SAMPLE_FILE } from "../redesign/agentData.js";
 import { T0_READBACK_FILE } from "../accounting/t0Readback.js";
 import ts from "typescript";
-import { checkWorkerSource, checkWorkerVersion, withCheckWorker } from "../check/bundle.js";
+import { checkWorkerSource, checkWorkerVersion } from "../check/bundle.js";
 import { CHECK_WORKER_PATH } from "../check/bundlePaths.js";
 import { CHECK_PATHS } from "../lib/seo.js";
-import { CHECK_PAGES, PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, MOVED, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP as DASHBOARD_CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE as DASHBOARD_PAGE, TRY_CSP, TRY_PAGE, TRY_SIGN_CSP, TRY_SIGN_PAGE, TRY_VERIFY_CSP, TRY_VERIFY_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, ADMIN_KEY_CSP, ADMIN_KEY_PAGE, INBOX_CSP, INBOX_PAGE, PROOF_SAMPLE_TEXT, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, NL_CSP, NL_PAGE, CONNECTIONS_CSP, CONNECTIONS_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, STATUS_CSP, STATUS_PAGE, ALTA_TX_TARGETS, LEGAL_PAGES, ANSWER_PAGES, LEGAL_TERMS } from "../servers/dashboard.js";
+import { servedCheckPage, PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, MOVED, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP as DASHBOARD_CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE as DASHBOARD_PAGE, TRY_CSP, TRY_PAGE, TRY_SIGN_CSP, TRY_SIGN_PAGE, TRY_VERIFY_CSP, TRY_VERIFY_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, ADMIN_KEY_CSP, ADMIN_KEY_PAGE, INBOX_CSP, INBOX_PAGE, PROOF_SAMPLE_TEXT, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, NL_CSP, NL_PAGE, CONNECTIONS_CSP, CONNECTIONS_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, STATUS_CSP, STATUS_PAGE, ALTA_TX_TARGETS, LEGAL_PAGES, ANSWER_PAGES, LEGAL_TERMS } from "../servers/dashboard.js";
 import { legalRouteFor } from "../lib/legalEntity.js";
 import { agentCard, llmsFull, pilotOffer } from "../redesign/forAgents.js";
 import { mcpCard, serverCard } from "../redesign/agentDiscovery.js";
@@ -153,6 +153,7 @@ export function phonePages(client = phoneScript(), css = read("../approve/style.
 export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
   const trySign = trySignOn(env);
   const flow = (html: string) => flowLinks(html, trySign);
+  const checks = { nl: servedCheckPage("nl"), en: servedCheckPage("en") };
   const client = phoneScript();
   const css = read("../approve/style.css");
   const phone = phonePages(client, css);
@@ -207,7 +208,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     legal: Object.fromEntries(Object.entries(LEGAL_PAGES).map(([k, v]) => [k, { page: flow(v.page), csp: v.csp }])) as NonNullable<Pages["legal"]>,
     // /nl (21 Dec 2026, src/redesign/nl.ts): Purser in Dutch, Home's hreflang pair.
     nl: flow(NL_PAGE),
-    check: { nl: { ...CHECK_PAGES.nl, page: withCheckWorker(flow(CHECK_PAGES.nl.page)) }, en: { ...CHECK_PAGES.en, page: withCheckWorker(flow(CHECK_PAGES.en.page)) }, worker: checkWorkerSource() },
+    check: { nl: { ...checks.nl, page: flow(checks.nl.page) }, en: { ...checks.en, page: flow(checks.en.page) }, worker: checkWorkerSource() },
     // The answer pages (21 Dec 2026, src/redesign/answers.ts): /answers and /answers/<slug>, each from docs/growth/answers/.
     answers: Object.fromEntries(Object.entries(ANSWER_PAGES).map(([k, v]) => [k, { page: flow(v.page), csp: v.csp }])),
     legalTerms: LEGAL_TERMS,

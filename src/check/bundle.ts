@@ -16,5 +16,7 @@ export function checkWorkerSource(): string {
 }
 /** The first 12 hex digits of the SHA-256 of the worker's bytes (as src/ui/assetVersions.ts does for the other files). */
 export const checkWorkerVersion = (): string => createHash("sha256").update(checkWorkerSource()).digest("hex").slice(0, 12);
-/** A check page that asks for exactly this worker: a page and a worker of two builds never meet in a browser's cache. The address is in the page's data, not in its script, so the policy's hash stays. */
-export const withCheckWorker = (html: string): string => html.replace(`"worker":"${CHECK_WORKER_PATH}"`, () => `"worker":"${CHECK_WORKER_PATH}?v=${checkWorkerVersion()}"`);
+/** The end of the address: its slashes are written as escapes in a page's script. */
+const FILE = `${CHECK_WORKER_PATH.split("/").at(-1)}"`;
+/** A check page that asks for exactly this worker, in its data and in the one list its Trusted Types policy lets through: a page and a worker of two builds never meet in a browser's cache. The page's own hash is taken after this. */
+export const withCheckWorker = (html: string): string => html.replaceAll(FILE, () => `${FILE.slice(0, -1)}?v=${checkWorkerVersion()}"`);

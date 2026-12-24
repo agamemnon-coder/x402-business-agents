@@ -433,6 +433,8 @@ export const CHECK_PAGES: Record<"nl" | "en", { page: string; csp: string }> = (
   const entry = (lang: "nl" | "en") => { const html = withSeo(invoiceCheckPage(lang), CHECK_PATHS[lang]); return { page: html, csp: `${styleAndScriptCsp(html)}; connect-src 'none'; worker-src 'self'` }; };
   return { nl: entry("nl"), en: entry("en") };
 })();
+/** The two pages as they are served: each names its worker by the hash of its bytes, and its policy is made from that page. */
+export const servedCheckPage = (lang: "nl" | "en"): { page: string; csp: string } => { const page = withCheckWorker(CHECK_PAGES[lang].page); return { page, csp: `${styleAndScriptCsp(page)}; connect-src 'none'; worker-src 'self'` }; };
 /** /answers and /answers/<slug> (21 Dec 2026, src/redesign/answers.ts): each from docs/growth/answers/, each with its own CSP. */
 export const ANSWER_PAGES: Record<string, { page: string; csp: string }> = Object.fromEntries(Object.entries(answerPages()).map(([k, html]) => [k, legalEntry(withSeo(html, k === "index" ? "/answers" : `/answers/${k}`))]));
 /** /for-agents (12 Dec 2026): the guide for AI assistants and buying agents (src/redesign/forAgents.ts). */
@@ -693,8 +695,9 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   });
   for (const lang of ["nl", "en"] as const) {
     app.get(CHECK_PATHS[lang], (_req, res) => {
-      res.setHeader("Content-Security-Policy", CHECK_PAGES[lang].csp);
-      res.type("html").send(withCheckWorker(CHECK_PAGES[lang].page));
+      const { page, csp } = servedCheckPage(lang);
+      res.setHeader("Content-Security-Policy", csp);
+      res.type("html").send(page);
     });
   }
   app.get(CHECK_WORKER_PATH, (req, res) => {
