@@ -1,0 +1,104 @@
+// The account on file at the button that signs (cloud/src/everyone.ts signSay, 24 Dec 2026), run in the pages' own code:
+// the button waits until it is known what is on file, and right before the passkey it is read again. When it is not what
+// the page shows, that press signs nothing. The same for one payment, a batch and the approval page. No network.
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { approveViewPage } from "../cloud/src/approveView.js";
+import { consolePage } from "../cloud/src/console.js";
+import type { PayeeOnFile } from "../src/engine/payeeOnFile.js";
+import type { FakeElement } from "./support/fakeDom.js";
+import { runPage } from "./support/pageScript.js";
+
+type File = PayeeOnFile[] | null | undefined;
+type Read = { terms: object; file: File };
+type Box = FakeElement & { again(): Promise<string | null> };
+type Page = { signSay(terms: object | Promise<Read>, button: FakeElement, more: object): Box; button(): FakeElement; batchAbove(p: object, o: object): FakeElement[]; awxSign(p: object): Promise<unknown> };
+const cfg = { origin: "https://app.example.invalid", rpId: "app.example.invalid" } as never;
+const HTML = consolePage("n", { ...(cfg as object), mailDomain: "", engine: true } as never);
+const page = (o: object = {}) => runPage<Page>(HTML, "({signSay,batchAbove,awxSign,button:()=>document.createElement('button')})", { origin: "https://app.example.invalid", meta: "purser-cloud", stored: { "purser.cloud.language": "en", "purser.cloud.session": JSON.stringify({ token: "test", exp: Date.now() + 3_600_000, slug: "acme" }) }, ...o });
+
+const IBAN = "DE89370400440532013000";
+const TERMS = { kind: "invoice_payment", amount: "1850.00", currency: "EUR", beneficiary_name: "Bergtex Textil GmbH", iban_last4: "3000", invoice_no: "BER-1", vendor: "Bergtex Textil GmbH", test_money: true };
+const SAME: File = [{ state: "match", account: IBAN }], OTHERS: [string, File][] = [["another account", [{ state: "differs" }]], ["none", [{ state: "none" }]], ["another number", [{ state: "match", account: "DE02120300000000203000" }]]];
+const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
+
+describe("the account on file, read again at the press", () => {
+  const drawn = (first: File, then: () => Promise<Read>) => { const p = page(), b = p.button(); return { b, box: p.signSay(TERMS, b, { file: first, again: then }) }; };
+  it("the same answer: nothing to say, and the press goes on", async () => {
+    expect(await drawn(SAME, async () => ({ terms: TERMS, file: SAME })).box.again()).toBeNull();
+  });
+  it.each(OTHERS)("%s: that press signs nothing, the new state is shown, and the next press goes on", async (_what, now) => {
+    const { box } = drawn(SAME, async () => ({ terms: TERMS, file: now }));
+    expect(await box.again()).toMatch(/^This press signed nothing\./);
+    expect(box.textContent).not.toContain("D E 8 9");
+    expect(await box.again()).toBeNull();
+  });
+  it("a read that fails: said once, and it stops nobody who presses again", async () => {
+    for (const fail of [async () => { throw new Error("down"); }, async () => ({ terms: TERMS, file: undefined })]) {
+      const { box } = drawn(SAME, fail as () => Promise<Read>);
+      expect(await box.again()).toMatch(/^This press signed nothing\. The number on file could not be read/);
+      expect(box.textContent).toContain("The number on file could not be read.");
+      expect(await box.again()).toBeNull();
+    }
+  });
+  it("an answer after none was had is new too", async () => {
+    const { box } = drawn(undefined, async () => ({ terms: TERMS, file: SAME }));
+    expect(await box.again()).toMatch(/^This press signed nothing\./); expect(box.textContent).toContain("D E 8 9");
+  });
+});
+
+describe("the button waits for the first answer", () => {
+  it("until it is in; a button that was off stays off", async () => {
+    for (const off of [false, true]) {
+      const p = page(), b = p.button(); let got = (_: Read) => undefined as void; b.disabled = off;
+      p.signSay(new Promise<Read>((ok) => { got = ok; }), b, {});
+      await settle(); expect(b.disabled).toBe(true);
+      got({ terms: TERMS, file: SAME }); await settle(); expect(b.disabled).toBe(off);
+    }
+  });
+  it("not for ever: an error, or no answer in time, gives it back", async () => {
+    const p = page(), b = p.button(); p.signSay(Promise.reject(new Error("down")), b, {}); await settle(); expect(b.disabled).toBe(false);
+    const timers: (() => unknown)[] = [], q = page({ timers }), c = q.button(); timers.length = 0;
+    q.signSay(new Promise<Read>(() => undefined), c, {}); await settle(); expect(c.disabled).toBe(true);
+    for (const f of timers) f(); await settle(); expect(c.disabled).toBe(false);
+  });
+});
+
+describe("a batch (Pay all ready, and the invoices a person ticked)", () => {
+  const canonical = JSON.stringify({ kind: "payment_batch", count: "1", totals: { EUR: "1850.00" }, lines: [{ terms: TERMS }] });
+  const P = { id: "P-0900", kind: "payment_batch", status: "PENDING_APPROVAL", terms_sha256: createHash("sha256").update(canonical).digest("hex"), challenge: "AAAA", facts: [],
+    batch_card: { count: 1, totals: ["EUR 1,850.00"], lines: [{ id: "P-1", payee: "Bergtex Textil GmbH", amount: "EUR 1,850.00", account: "account …3000", warnings: [] }] } };
+  const run = async (files: File[]) => {
+    let asked = 0, posted = 0; const timers: (() => unknown)[] = [];
+    const p = page({ timers, credentials: { get: async () => { asked++; throw Object.assign(new Error("no"), { name: "NotAllowedError" }); } }, answer: (method: string, path: string) => {
+      if (method === "POST") posted++;
+      if (path === "/v1/me") return { status: 200, json: { kind: "session", scopes: ["read", "approve"], user: { id: "u1" }, tenant: { slug: "x" } } };
+      if (path === "/v1/engine") return { status: 200, json: { my_passkey: { credential_id: "AAAA", label: "key", kind: "classical" }, passkeys: [], cancel_window: { minutes: 0 } } };
+      if (path.endsWith("/terms")) return { status: 200, json: { canonical, payee_on_file: files.length > 1 ? files.shift() : files[0] } };
+      return { status: 404, json: { error: "none" } };
+    } });
+    const b = p.button(), kids = p.batchAbove(P, { sign: b }); await settle();
+    return { p, b, kids, text: () => kids.map((k) => k.textContent).join(" "), asked: () => asked, posted: () => posted };
+  };
+  it("each payment is said with the account on file, before the button", async () => {
+    const r = await run([[{ state: "differs" }]]);
+    expect(r.text()).toContain("Careful: this is not the account on file for this supplier."); expect(r.b.disabled).toBe(false);
+  });
+  it("the press reads it again: changed, no passkey is asked and nothing is sent; the same, the passkey is asked", async () => {
+    const r = await run([SAME, [{ state: "differs" }]]);
+    await expect(r.p.awxSign(P)).rejects.toThrow(/^This press signed nothing\./);
+    expect([r.asked(), r.posted()]).toEqual([0, 0]); expect(r.text()).toContain("Careful");
+    await r.p.awxSign(P).catch(() => undefined); expect(r.asked()).toBe(1);
+  });
+  it("a batch whose card was never drawn is not signed", async () => {
+    const r = await run([SAME]); await expect(r.p.awxSign({ ...P })).rejects.toThrow(/again/); expect(r.asked()).toBe(0);
+  });
+});
+
+it("wherever a page asks for the approval passkey, it has read the account on file again first", () => {
+  for (const [html, n] of [[HTML, 2], [approveViewPage("n", cfg), 1]] as const) {
+    const asks = [...html.matchAll(/(?<!function )approvalCredential\((?:p|signed),allow/g)];
+    expect(asks).toHaveLength(n);
+    for (const a of asks) expect(html.slice(Math.max(0, a.index - 900), a.index)).toMatch(/moved=await [^;]*\.again\(\);if\(moved\)/);
+  }
+});
