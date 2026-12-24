@@ -20,20 +20,20 @@ export const REGISTER_CSV_PAGES = 50;
 
 export const REGISTER_WORDS = {
   en: {
-    h: "Approvals", lede: "Every approval and signature decision, from your audit log: who decided, when, the hash of the exact terms, the amount and the outcome.",
+    h: "Approvals", lede: "Every decision on a payment. Each signature draws its own seal.",
     csv: "Export CSV", csv_busy: "Exporting …", csv_done: "Exported {n} decisions.", csv_cut: "Exported the newest {n} decisions; older ones were left out.",
-    listed: "Decisions listed", approved: "Approved", rejected: "Rejected", alone: "Within the limit", other: "Other",
-    all: "All", filter: "Show", when: "When", outcome: "Outcome", who: "Who", amount: "Amount", inv_total: "invoice total, not the amount signed", invoice: "Invoice", terms: "Terms hash", row: "Audit row",
-    older: "Load older", none_h: "No decisions yet", none: "When the CFO signs or rejects a payment, or Purser's code pays one within the limit, it is recorded here.",
-    none_f: "Nothing matches this filter.", note: "Reading the register approves nothing: above the limit only the CFO's passkey over the exact terms does.",
+    approved: "Approved", rejected: "Rejected", alone: "Within the limit", other: "Other",
+    all: "All", filter: "Show", outcome: "Outcome", who: "Who", amount: "Amount", inv_total: "invoice total, not the amount signed", invoice: "Invoice", terms: "Terms hash", row: "Audit row",
+    older: "Load older", none_h: "No payment is decided yet", none: "The first one you sign or reject stands here, with its seal.",
+    note: "Reading the register approves nothing: above the limit only the CFO's passkey over the exact terms does.",
   },
   nl: {
-    h: "Goedkeuringen", lede: "Elk besluit over een goedkeuring of handtekening, uit je auditlog: wie besloot, wanneer, de hash van de exacte voorwaarden, het bedrag en de uitkomst.",
+    h: "Goedkeuringen", lede: "Elk besluit over een betaling. Elke handtekening tekent haar eigen zegel.",
     csv: "Exporteer CSV", csv_busy: "Exporteren …", csv_done: "{n} besluiten geëxporteerd.", csv_cut: "De nieuwste {n} besluiten geëxporteerd; oudere zijn weggelaten.",
-    listed: "Besluiten getoond", approved: "Goedgekeurd", rejected: "Afgewezen", alone: "Binnen de limiet", other: "Overig",
-    all: "Alle", filter: "Toon", when: "Wanneer", outcome: "Uitkomst", who: "Wie", amount: "Bedrag", inv_total: "factuurtotaal, niet het getekende bedrag", invoice: "Factuur", terms: "Hash voorwaarden", row: "Auditregel",
-    older: "Oudere laden", none_h: "Nog geen besluiten", none: "Wanneer de CFO een betaling tekent of afwijst, of de code van Purser er een binnen de limiet betaalt, staat dat hier.",
-    none_f: "Niets past bij dit filter.", note: "Het register lezen keurt niets goed: boven de limiet doet alleen de passkey van de CFO over de exacte voorwaarden dat.",
+    approved: "Goedgekeurd", rejected: "Afgewezen", alone: "Binnen de limiet", other: "Overig",
+    all: "Alle", filter: "Toon", outcome: "Uitkomst", who: "Wie", amount: "Bedrag", inv_total: "factuurtotaal, niet het getekende bedrag", invoice: "Factuur", terms: "Hash voorwaarden", row: "Auditregel",
+    older: "Oudere laden", none_h: "Er is nog geen betaling besloten", none: "De eerste die je tekent of afwijst staat hier, met haar zegel.",
+    note: "Het register lezen keurt niets goed: boven de limiet doet alleen de passkey van de CFO over de exacte voorwaarden dat.",
   },
 } as const;
 
@@ -46,7 +46,6 @@ const RG_PAGES=` + String(REGISTER_CSV_PAGES) + String.raw`;
 // One CSV cell: quoted, quotes doubled, and a leading = + - @ tab or CR made inert with an apostrophe.
 const rgCell=(v)=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
 const rgCsv=(items)=>[RG_COLS.join(','),...items.map((r)=>RG_COLS.map((k)=>rgCell(r[k])).join(','))].join('\r\n')+'\r\n';
-const rgTone={approved:'ok',within_limit:'ok',rejected:'bad',too_late:'warn'};
 const rgKind=(o)=>o==='approved'?'approved':o==='rejected'||o==='too_late'?'rejected':o==='within_limit'?'alone':'other';
 async function registerView(){const onPage=running();
   title(rgw('h'));
@@ -60,28 +59,32 @@ async function registerView(){const onPage=running();
       said.textContent=more?rgw('csv_cut',{n:all.length}):rgw('csv_done',{n:all.length})}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{csv.disabled=false}};
   const top=head(rgw('h'),rgw('lede'),[csv]);
-  if(!items.length){if(!onPage())return;view().replaceChildren(el('div','vx',[top,stateBox('info','file-check',rgw('none_h'),rgw('none'),[])]));return}
-  const figs=el('div','vx-figs');
-  const body=el('tbody','');
-  const row=(r)=>el('tr','',[
-    el('td','num',stamp(r.at)),
-    el('td','',[vxPill(r.outcome_words,rgTone[r.outcome]||'')]),
-    el('td','',[el('span','',r.who),r.method?el('span','vx-sub',r.method):null]),
-    el('td','r num',r.amount_cents==null?'–':[vxMoney(r.currency,r.amount_cents),r.amount_source==='invoice_total'?el('span','vx-sub',rgw('inv_total')):null]),
-    el('td','',r.invoice_id?[vxLink(r.invoice_id,r.invoice_no||r.invoice_id),el('span','vx-sub',r.vendor||'')]:el('span','vx-sub',r.proposal_id||'')),
-    el('td','',r.terms_sha256?(()=>{const c=el('code','vx-hash',r.terms_sha256.slice(0,12)+'…');c.title=r.terms_sha256;return c})():'–'),
-    el('td','num',[String(r.seq),el('span','vx-sub',r.proposal_id||'')])]);
-  const draw=()=>{const n={approved:0,rejected:0,alone:0,other:0};for(const r of items)n[rgKind(r.outcome)]++;
-    figs.replaceChildren(vxFig(rgw('listed'),items.length),vxFig(rgw('approved'),n.approved),vxFig(rgw('rejected'),n.rejected),vxFig(rgw('alone'),n.alone));
-    const rows=items.filter((r)=>filter==='all'||rgKind(r.outcome)===filter);
-    body.replaceChildren(...(rows.length?rows.map(row):[(()=>{const td=el('td','vx-empty',rgw('none_f'));td.colSpan=7;return el('tr','',[td])})()]))};
-  const seg=vxSeg(rgw('filter'),[['all',rgw('all')],['approved',rgw('approved')],['rejected',rgw('rejected')],['alone',rgw('alone')],['other',rgw('other')]],'all',(v)=>{filter=v;draw()});
+  if(!items.length){if(!onPage())return;view().replaceChildren(el('div','vx',[head(rgw('h')),still('seal',rgw('none_h'),rgw('none'),[])]));return}
+  // 24 Dec 2026: a list of signatures, not a table of hashes. Each row carries the small seal of the terms that were
+  // signed (drawn from their hash, ./consoleStill.ts); who, the hash and the audit row fold out of it.
+  const list=el('ul','rows');
+  const word={approved:['ok',rgw('approved')],alone:['quiet',rgw('alone')]};
+  const row=(r)=>{const [tone,w]=r.outcome==='rejected'?['bad',rgw('rejected')]:word[rgKind(r.outcome)]||['quiet',r.outcome_words];
+    const facts=el('dl','');const fact=(k,...v)=>facts.append(el('dt','',k),el('dd','',v));
+    fact(rgw('outcome'),r.outcome_words);fact(rgw('who'),r.who+(r.method&&!String(r.who).includes(r.method)?' · '+r.method:''));
+    if(r.invoice_id)fact(rgw('invoice'),vxLink(r.invoice_id,r.invoice_no||r.invoice_id));
+    if(r.amount_source==='invoice_total')fact(rgw('amount'),rgw('inv_total'));
+    if(r.terms_sha256)fact(rgw('terms'),el('code','',r.terms_sha256));
+    fact(rgw('row'),String(r.seq)+(r.proposal_id?' · '+r.proposal_id:''));
+    return el('li','',el('details','',[el('summary','',[sealMini(r.terms_sha256),
+      el('span','rw',[el('b','',r.vendor||r.proposal_id||rgw('other')),el('span','',stamp(r.at)+(r.invoice_no?' · '+r.invoice_no:''))]),
+      el('span','re',[r.amount_cents==null?null:el('b','',vxMoney(r.currency,r.amount_cents)),el('span',tone,w)]),ic('chevron-down')]),facts]))};
+  const segBox=el('div','');
+  const count=()=>{const n={approved:0,rejected:0,alone:0,other:0};for(const r of items)n[rgKind(r.outcome)]++;return n};
+  const draw=()=>{const n=count(),kinds=Object.keys(n).filter((k)=>n[k]);
+    // A choice of one is no choice: the filter shows only the outcomes there are, each with its number.
+    segBox.replaceChildren(...(kinds.length>1?[vxSeg(rgw('filter'),[['all',rgw('all')+' '+items.length],...kinds.map((k)=>[k,rgw(k)+' '+n[k]])],filter,(v)=>{filter=v;draw()})]:[]));
+    list.replaceChildren(...items.filter((r)=>filter==='all'||rgKind(r.outcome)===filter).map(row))};
   const older=btn(rgw('older'),'','arrow-right');older.hidden=!R.more;
   older.onclick=async()=>{older.disabled=true;try{R=await api('/v1/approvals/register?before='+encodeURIComponent(R.next_before));items.push(...R.items);older.hidden=!R.more;draw()}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{older.disabled=false}};
-  const table=el('div','scroll',el('table','table vx-table',[el('thead','',el('tr','',[el('th','',rgw('when')),el('th','',rgw('outcome')),el('th','',rgw('who')),el('th','r',rgw('amount')),el('th','',rgw('invoice')),el('th','',rgw('terms')),el('th','',rgw('row'))])),body]));
   draw();
-  if(!onPage())return;view().replaceChildren(el('div','vx',[top,said,el('section','vx-card rise',[figs]),el('section','vx-card rise',[seg,table,el('div','row2',[older])]),el('p','vx-fine',rgw('note'))]));
+  if(!onPage())return;view().replaceChildren(el('div','vx',[top,said,segBox,list,el('div','row2',[older]),el('p','vx-fine',rgw('note'))]));
   riseIn();
 }
 `;

@@ -209,7 +209,7 @@ describe("the Security centre's first part", () => {
   });
   it("a payment pause after an alarm is said, with its end", () => {
     const [first] = P.securityTopOf(me, { ...fine, engine: { ...fine.engine, alarm_pause: { id: "x", until: "2026-12-21T22:00:00Z" } } }).open;
-    expect(first).toMatchObject({ k: "p_pause", p: expect.stringContaining("22:00 UTC") });
+    expect(first).toMatchObject({ k: "p_pause", p: expect.stringMatching(/\d\d:00\. An owner/) });
   });
   it("a stopped company says so first", () => {
     expect(P.securityTopOf(me, { ...fine, engine: { ...fine.engine, emergency_stop: { on: true } } }).open[0]!.k).toBe("p_stop");

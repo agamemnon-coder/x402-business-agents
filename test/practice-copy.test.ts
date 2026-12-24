@@ -8,7 +8,7 @@ import { parseApFallback } from "../src/ap/reading.js";
 import { invoicePdf } from "../src/engine/invoicePdf.js";
 import { CLEAN } from "../src/engine/tryWorld.js";
 import type { DB } from "../src/db/open.js";
-import { copyInputs, copyNumbers, copyRangeRefusal, heldByChecks, PRACTICE } from "../src/lib/practiceCopy.js";
+import { copyInputs, copyNumbers, copyRangeRefusal, copyVat, heldByChecks, PRACTICE } from "../src/lib/practiceCopy.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { addPerson, ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -19,7 +19,7 @@ const bill = (vendor: string, no: string, iban: string, total = "1,190.00", net 
   vendor, "Molenweg 4, 1012 AB Amsterdam", `INVOICE ${no}`, `Invoice date: ${day(-3)}`, `Due date: ${day(20)}`,
   `Subtotal EUR ${net}`, `VAT 19% EUR ${vat}`, `Total due EUR ${total}`, `IBAN: ${iban.replace(/(.{4})/g, "$1 ").trim()}`, "BIC: ABNANL2A", `Payment reference: ${no}`,
 ].join("\n");
-interface Inv { id: string; status: string; payable: boolean; invoice_no: string; vendor: string; total: string; currency: string; proposal: unknown; practice_copy?: { of?: string; id?: string }; would?: { route: string; code: string | null } }
+interface Inv { id: string; status: string; payable: boolean; findings?: { code: string }[]; invoice_no: string; vendor: string; total: string; currency: string; proposal: unknown; practice_copy?: { of?: string; id?: string }; would?: { route: string; code: string | null } }
 const ledgers = new Map<string, DB>();
 let c: TestCloud, S: TestTenant, O: TestTenant;
 beforeAll(async () => { c = testCloud({ engine: true, onLedger: (t, db) => { ledgers.set(t, db); } }); S = await c.tenant("bakery", { pilot: true }); O = await c.tenant("ordinary"); }, 120_000);
@@ -107,8 +107,33 @@ describe("the practice copy", { timeout: 60_000 }, () => {
     // The page itself says so, and reads back as the same number.
     const page = (await pdfText(await invoicePdf({ fields: { ...CLEAN, invoiceNo: k.invoice_no, note: PRACTICE.note }, supplierKey: "bergtex", billTo: "Bakery", practice: true }))).text;
     expect(page).toMatch(/Practice copy, test money/);
-    expect(page).toMatch(/Note: Practice copy of an invoice you uploaded/);
+    // Purser's own words on it are words its checks understand (24 Dec 2026): no note, and nothing "cannot be read".
+    expect(page).not.toMatch(/Note:/);
+    expect(k.findings!.map((f) => f.code)).not.toContain("text_not_read");
+    expect(k.findings!.map((f) => f.code)).not.toContain("text_not_checked");
     expect(parseApFallback(page)).toMatchObject({ invoice_no: k.invoice_no });
+  });
+
+  it("prints the bill's own VAT, never a German 19% the bill did not have", async () => {
+    expect(copyVat({ subtotal: "412.80", tax: "37.15", total: "449.95" })).toEqual({ net_cents: 41280, vat_cents: 3715, pct: 9 });
+    // Two rates on one bill: the amounts, without a rate. Not read, or not adding up: the total alone.
+    expect(copyVat({ subtotal: "200.00", tax: "30.00", total: "230.00" })).toMatchObject({ pct: 15 });
+    expect(copyVat({ subtotal: "200.00", tax: "30.50", total: "230.50" })).toMatchObject({ vat_cents: 3050, pct: null });
+    for (const x of [{ subtotal: "", tax: "", total: "230.00" }, { subtotal: "200.00", tax: "29.99", total: "230.00" }, { subtotal: "-1.00", tax: "231.00", total: "230.00" }]) expect(copyVat(x)).toBeNull();
+    const inv = await upload(S, bill("Meelhuis B.V.", "MH-2026-3", REAL, "449.95", "412.80", "37.15").replace("VAT 19%", "VAT 9%"), "nine");
+    const k = (await copy(S, inv.id)).json.invoice as Inv;
+    const row = ledgers.get(S.id)!.prepare("SELECT subtotal, tax, total FROM ap_invoices WHERE id = ?").get(k.id);
+    expect(row).toEqual({ subtotal: "412.80", tax: "37.15", total: "449.95" });
+    const page = async (vat: ReturnType<typeof copyVat>) => (await pdfText(await invoicePdf({ fields: { ...CLEAN, amountCents: 23_050 }, supplierKey: "bergtex", billTo: "Bakery", practice: true, vat }))).text;
+    expect(await page({ net_cents: 20_000, vat_cents: 3_050, pct: null })).toMatch(/VAT EUR 30\.50/);
+    expect(await page(null)).not.toMatch(/VAT|Subtotal/);
+  });
+
+  it("is offered only where one can be made: the invoice says why not, before anyone taps", async () => {
+    const small = await upload(S, bill("Gistkoning B.V.", "GK-2026-1", REAL, "77.56", "65.18", "12.38"), "small");
+    expect(small.would).toMatchObject({ copy: "amount" });
+    const fine = await upload(S, bill("Kaasboer B.V.", "KB-2026-1", REAL, "238.00", "200.00", "38.00"), "fine");
+    expect(fine.would).toMatchObject({ copy: null });
   });
 
   it("the number, the amount and the hold are decided in one place, for the trial and the pilot", () => {
@@ -117,7 +142,7 @@ describe("the practice copy", { timeout: 60_000 }, () => {
     for (const n of copyNumbers("A".repeat(20) + "123456789012345", "AP-0001", PRACTICE)) expect(n.length).toBeLessThanOrEqual(32);
     const inv = { id: "AP-1", invoice_no: "X-1", currency: "EUR", total: "99.99", due_date: null };
     expect([copyRangeRefusal(inv), copyRangeRefusal({ ...inv, total: "100.00" }), copyRangeRefusal({ ...inv, total: "5000.01" }), copyRangeRefusal({ ...inv, total: "100.00", currency: "GBP" })]).toEqual(["amount", null, "amount", "currency"]);
-    expect(copyInputs({ ...inv, total: "100.00", due_date: "2020-01-01" }, { key: "k", iban: "DE89370400440532013000" }, PRACTICE, new Date("2026-12-22T10:00:00Z"))[0]).toMatchObject({ due_date: "2027-01-21", note: expect.stringMatching(/^Practice copy/) });
+    expect(copyInputs({ ...inv, total: "100.00", due_date: "2020-01-01" }, { key: "k", iban: "DE89370400440532013000" }, PRACTICE, new Date("2026-12-22T10:00:00Z"))[0]).toMatchObject({ due_date: "2027-01-21", note: "" });
     for (const [route, code, held] of [["pay_alone", null, false], ["ask_cfo", "unusual_amount", false], ["wait", "new_supplier", false], ["wait", "other", true], ["hold", "possible_duplicate", true], ["block", "duplicate", true]] as const) expect(heldByChecks({ route, code })).toBe(held);
   });
 });

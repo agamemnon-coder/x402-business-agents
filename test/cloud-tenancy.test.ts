@@ -129,6 +129,8 @@ describe("two companies", () => {
       // 22 Dec: a phone number an owner found; the account is looked up in the caller's own engine (test/cloud-callback-routes.test.ts).
       "POST /v1/engine/callbacks/accounts/{id}/phone",
       "GET /v1/engine/callbacks/{id}/statement", "POST /v1/engine/callbacks/{id}/outcome",
+      // 24 Dec 2026: a note of a call about a held bill, by its id in the caller's own engine (another company's: test/cloud-bill-call.test.ts).
+      "GET /v1/engine/bill-calls/{id}/statement", "POST /v1/engine/bill-calls/{id}/note",
       "POST /v1/engine/invoices/{id}/pay", "GET /v1/engine/proposals/{id}",
       // v1.7.0: the bank file a payment was executed as (the approver's only) and a payment's authorisation dossier.
       // 22 Dec 2026: the flagged bank statement lines an owner checked with the bank (test/cloud-own-bank.test.ts tries another company's).
@@ -161,7 +163,9 @@ describe("two companies", () => {
       const phone = r.path === "/v1/engine/callbacks/accounts/{id}/phone";
       const id = phone ? "C-0001" : r.path.includes("/keys/") ? bIds.key : r.path.includes("/users/") ? bIds.user : r.path.includes("/mail/") ? bIds.mail
         : r.path.startsWith("/v1/engine/proposals/") ? bIds.proposal : r.path.startsWith("/v1/engine/payees/") ? bIds.payee : recovery ? "R-00000000000000b0" : reenrol ? "NR-00000000000000b0" : engine ? bIds.engineInvoice : bIds.invoice;
-      const path = r.path.replace(/\{\w+\}/, id!);
+      // 24 Dec: a note of a call names a number and an outcome: ones that fit, so the lookup itself refuses.
+      const billCall = r.path.startsWith("/v1/engine/bill-calls/");
+      const path = r.path.replace(/\{\w+\}/, id!) + (billCall && r.method === "GET" ? "?contact=K-0001&outcome=THEIRS" : "");
       const res = await c.req(r.method, path, { key: A.key, ...(r.method === "POST" ? { body: r.path.endsWith("/done") ? { status: "done" } : {} } : {}) });
       expect([403, 404, 409], `${r.method} ${path}: ${res.status} ${JSON.stringify(res.json)}`).toContain(res.status);
       expect(JSON.stringify(res.json)).not.toContain("Zeeland");
@@ -190,7 +194,7 @@ describe("two companies", () => {
       // Reading it again takes an empty body.
       const correction = r.path === "/v1/engine/invoices/{id}/correction", again = r.path === "/v1/engine/invoices/{id}/read-again";
       const up = recovery || reenrol || contactErase || release || phone ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
-      const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : correction ? { invoice_no: "ANOTHER-1" } : again ? {} : phone ? { value: "+31 20 555 0133", where: "the company register" } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
+      const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : correction ? { invoice_no: "ANOTHER-1" } : again ? {} : phone ? { value: "+31 20 555 0133", where: "the company register" } : billCall ? { contact_id: "K-0001", outcome: "THEIRS", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
       // The pay route is a test company's only: A (a product company) is turned away before any proposal is looked up.
       // A recovery that is not in A's engine is refused by the engine as unknown (409), as one that does not exist.
       if (reenrol) expect([404, 409], `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toContain(signedIn.status);

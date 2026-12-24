@@ -388,7 +388,7 @@ await page.evaluate(() => window.scrollTo(0, 0));
 
 // The phone.
 await page.setViewportSize({ width: 390, height: 844 });
-for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r"], ["#/invoices", "12-telefoon-facturen", ".row:not(.th)"], [`#/invoices/${encodeURIComponent(paidId)}`, "18-telefoon-factuur-met-pdf", "iframe.pdfframe"], ["#/transactions", "14-telefoon-transacties", ".trow:not(.th)"], ["#/books", "13-telefoon-boekhouding", ".card.balance .bsc"], ["#/settings", "15-telefoon-instellingen", "text=API keys"]] as const) {
+for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r"], ["#/invoices", "12-telefoon-facturen", ".row:not(.th)"], [`#/invoices/${encodeURIComponent(paidId)}`, "18-telefoon-factuur-met-pdf", "iframe.pdfframe"], ["#/transactions", "14-telefoon-transacties", ".trow:not(.th)"], ["#/books", "13-telefoon-boekhouding", ".balance .bsc"], ["#/settings", "15-telefoon-instellingen", "text=API keys"]] as const) {
   await page.goto(`${ORIGIN}/${hash}`);
   await page.waitForSelector(wait);
   if (wait === "iframe.pdfframe") await pdfDrawn(page);
@@ -396,7 +396,7 @@ for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok(wide <= 0, `${hash} at 390 px: nothing wider than the phone (${wide} px over)`);
   // 22 Dec 2026: the ledger check of Purser's own recorded run is the demo company's; a company's own books never show it as theirs.
-  if (hash === "#/books") ok(await page.locator(".t0close").count() === 0 && await page.locator(".card.balance .bsc .ast.active").count() >= 1, "a company's own books: its own balance sheet, balanced, and not the check of Purser's recorded run");
+  if (hash === "#/books") ok(await page.locator(".t0close").count() === 0 && await page.locator(".balance .bsc .ast.active").count() >= 1, "a company's own books: its own balance sheet, balanced, and not the check of Purser's recorded run");
   await shot(name);
 }
 // The invite on the phone.
@@ -1037,7 +1037,7 @@ async function engineProof(E: EnginePass) {
   await p.click("#proof .pb.paid summary");
   const paidDl = Object.fromEntries(await p.$$eval("#proof .pb.paid dl dt", (ds) => ds.map((dt) => [dt.textContent ?? "", dt.nextElementSibling?.textContent ?? ""])));
   const fee = /^([A-Z]{3}) (\d+\.\d{2})$/.exec(pm.fee_actual ?? "");
-  ok(!!fee && paidDl["Bank fee"] === enMoney(fee[1]!, fee[2]!) && tx?.fee?.amount === fee[2], `proof: the fee is the payment's own, and the register agrees (${paidDl["Bank fee"]})`);
+  ok(!!fee && paidDl["Made-up bank fee"] === enMoney(fee[1]!, fee[2]!) && tx?.fee?.amount === fee[2], `proof: the fee is the payment's own, and the register agrees (${paidDl["Made-up bank fee"]})`);
   ok(paidDl["Transfer reference"] === pm.transfer_id && pm.transfer_id === tx?.proof && paidDl["Payment id"] === pm.id, `proof: the transfer's reference and the payment's id, last (${paidDl["Transfer reference"]}, ${paidDl["Payment id"]})`);
 
   // Booked.
@@ -1244,8 +1244,8 @@ async function guestPass() {
     // (cloud/src/agentRoster.ts), the three at work here first; its card, authority, decisions and passport in its drawer.
     await p.waitForSelector("table.rg-table tbody tr");
     const regRows = p.locator("table.rg-table tbody tr");
-    ok(await regRows.count() === 9 && await p.locator(".rg-figs .rg-fig").count() >= 3 && /EUR/.test(plain(await regRows.first().innerText())) && await p.locator("article.dk-item, button.dk-face, .dk-tick").count() === 0,
-      `${tag}: Agents is one registry of every agent (9 rows), its key figures above, what each spent in its row; no wall of cards or ticker`);
+    ok(await regRows.count() === 9 && await p.locator(".rg-cards .pcard").count() === 3 && /EUR/.test(plain(await regRows.first().innerText())) && await p.locator("article.dk-item, button.dk-face, .dk-tick").count() === 0,
+      `${tag}: Agents is one registry of every agent (9 rows), the three cards that exist above it, what each spent in its row; no wall of cards or ticker`);
     await p.locator(".rg-seg button[data-g=at_work]").click();
     ok(await regRows.count() === 3, `${tag}: the status filter shows the three at work`);
     if (shots) await p.screenshot({ path: join(shots, `agents-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`), fullPage: true });

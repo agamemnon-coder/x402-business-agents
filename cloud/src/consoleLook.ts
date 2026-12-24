@@ -22,7 +22,7 @@ const pxOf = (v: string): number | null => { const all = [...v.matchAll(/([\d.]+
 const weight = (w: string): string => (Number(w) >= 550 ? "600" : "400");
 
 /** A partner's logo, a payment card's art, a QR code, a drawn page: these keep the colours they were made with. */
-const KEEPS_COLOUR = /logo|\bqr\b|ovs-k|acard|bcard|\.pc-|dk-sw|visa|pdf|canvas|\.pages|awx-?mark|partner/i;
+const KEEPS_COLOUR = /logo|\bqr\b|ovs-k|acard|\.pc-|dk-sw|visa|pdf|canvas|\.pages|awx-?mark|partner/i;
 const LITERAL = /#[0-9a-f]{3,8}\b|rgba?\([^()]*\)/gi;
 /** Lightness (0 to 1) and opacity of a colour as written. */
 function shade(c: string): { l: number; a: number } {
@@ -87,7 +87,7 @@ const vars = (t: "light" | "dark"): string => `${Object.entries(PALETTE[t]).map(
  */
 export const REFUSED = [
   ".st.blocked", ".st.rejected", ".pill.bad", ".vx-pill.bad", ".obadge.bad", ".rg-chip.bad", ".findings li.block", "a.row.s-blocked .why .ic", "a.row.s-rejected .why .ic", ".td-mark.bad", ".ev-list .no b",
-  ".ps[data-state=\"refused\"] .ps-say", ".sn-no", ".note-bad", ".btn.danger", ".tb.is-on", ".frzbar", ".stopbar p",
+  ".ps[data-state=\"refused\"] .ps-say", ".rows .re .bad", ".sn-no", ".note-bad", ".btn.danger", ".tb.is-on", ".frzbar", ".stopbar p",
 ] as const;
 
 /** The look: the last word in the console's one stylesheet. */
@@ -327,7 +327,6 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 .pp-flow .pp-node { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; } .pp-flow .pp-node.key { stroke: var(--ok); animation: none; } .pp-flow .pp-core { fill: var(--text); } .pp-flow .pp-dot { fill: var(--text); filter: none; } .pp-flow .pp-edge, .pp-flow .pp-edge.held { stroke: var(--border); stroke-dasharray: none; } .pp-flow .pp-k { fill: var(--text) !important; font-weight: 500; } .pp-flow .pp-k.held { fill: var(--muted) !important; }
 .pp-assume { align-items: end; } .pp-assume > .pill { order: 3; padding: 0 0 12px; } .pp-assume .btn { min-height: 44px; }
 .pp-day .sch, .pp-key .sch { background: var(--border) !important; } .pp-day .rel, .pp-key .rel { background: var(--text) !important; }
-.acard, .bcard { background-color: ${FAMILY.light.ink} !important; color: ${FAMILY.light.sheet} !important; } .bcard :is(.bcs, .bcchip) { background: rgba(255, 255, 255, .14); }
 .co-big { background: var(--text); color: var(--bg); border-radius: 14px; }
 .rg-list { grid-template-columns: minmax(0, 1fr); } .ov-sb.on { background: var(--text); color: var(--bg); }
 .gt-wrap { max-width: none; } .rg-tools { min-width: 0; } .rg-tools > .field { flex: 0 1 240px; min-width: 0; }
@@ -368,16 +367,18 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 #view .connections .cx-g:first-of-type > .cx-gh { margin-top: 4px; }
 #view .connections p.cx-gn { margin: -4px 0 10px; font-size: 14px; }
 #view .connections ul.cx-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
-#view .connections li.cx-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 216px 172px; align-items: center; gap: 4px 16px; padding: 12px 16px; }
+#view .connections li.cx-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) 216px 172px; align-items: center; gap: 4px 10px; padding: 12px 16px; }
 #view .connections li.cx-row + li.cx-row { border-top: 1px solid var(--border); }
 #view .connections li.cx-row:hover { background: var(--sunken); }
 #view .connections :is(li.cx-row, section, p.cx-none)[hidden] { display: none; }
-/* A mark is one square of 44 px however many logos it holds: two or three side by side, smaller; a wordmark across it. */
-#view .connections li.cx-row > .cx-mark { width: 44px; height: 44px; min-width: 0; border-radius: 10px; align-self: start; padding: 0; gap: 2px; overflow: hidden; }
+/* The marks stand in one column, each logo in its own proportions: a square one in a square, a wordmark on a plate wide enough to read it. */
+#view .connections li.cx-row > .cx-mark { width: 44px; height: 44px; min-width: 0; border-radius: 10px; place-self: start; padding: 0; gap: 4px; overflow: hidden; }
+#view .connections li.cx-row > .cx-mark:is(.n2, .n3) { width: 52px; padding: 0 4px; gap: 3px; }
+#view .connections .cx-word { display: flex; width: fit-content; padding: 3px 6px; margin: 0 0 2px -6px; border-radius: 7px; background: ${FAMILY.light.sheet}; } #view .connections .cx-word img { width: auto; height: 13px; }
 #view .connections li.cx-row > .cx-mark.cx-logos img { width: 22px; height: 22px; }
-#view .connections li.cx-row > .cx-mark.cx-logos.n2 img { width: 17px; height: 17px; }
-#view .connections li.cx-row > .cx-mark.cx-logos.n3 img { width: 12px; height: 12px; }
-#view .connections li.cx-row > .cx-mark.cx-logos.wide img { width: 38px; height: 14px; }
+#view .connections li.cx-row > .cx-mark.cx-logos.n2 img { width: 19px; height: 19px; }
+#view .connections li.cx-row > .cx-mark.cx-logos.n3 img { width: 13px; height: 13px; }
+#view .connections li.cx-row > .cx-mark.cx-logos.wide img { width: 80px; height: 22px; }
 #view .connections .cx-tx { display: block; min-width: 0; }
 #view .connections .cx-tx > b { display: block; font-weight: 600; overflow-wrap: anywhere; }
 #view .connections .cx-short { color: var(--muted); font-size: 14px; }
@@ -421,9 +422,8 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 /* Purser's address for Claude is no secret and nothing refused: the plain card, not the one-time secret's. */
 #view .card.claude .once:has(> code.cmd:only-of-type) { border: 1px solid var(--border); background: var(--surface); }
 @media (max-width: 760px) {
-  #view .connections li.cx-row { grid-template-columns: 40px minmax(0, 1fr); gap: 6px 12px; padding: 12px 14px; }
+  #view .connections li.cx-row { grid-template-columns: 58px minmax(0, 1fr); gap: 6px 12px; padding: 12px 14px; }
   #view .connections li.cx-row > .cx-mark { width: 40px; height: 40px; grid-row: span 3; }
-  #view .connections li.cx-row > .cx-mark.cx-logos.wide img { width: 36px; }
   #view .connections .cx-sts, #view .connections .cx-act { grid-column: 2; }
   #view .connections .cx-act { justify-content: flex-start; } #view .connections .cx-act:empty { display: none; }
   #view .connections input.cx-q { max-width: none; }

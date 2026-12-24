@@ -87,7 +87,7 @@ const TL_W={en:{
   why:'If it leaks, it buys one thing, once: not your company\'s card.',
   s:{issue:'Issued',bind:'Bound',use:'Used once',reuse:'Reuse refused'},
   sd:{issue:'CFO\'s Face ID, then Airi\'s mandate',bind:'{amt} · one merchant · Purser\'s terms hash read back',use:'Paid at the merchant',reuse:'Before any call to Airwallex'},
-  ntok:'Airi credential',dpan:'Airi credential (token_type DPAN)',bound:'Bound to',at_m:'at',once:'one use',deleted:'Deleted after the run',not_kept:'Its number never enters Purser\'s records',
+  ntok:'Airi credential',bound:'Bound to',at_m:'Merchant',uses:'Uses',card_net:'Airi test card',once:'one use',deleted:'Deleted after the run',not_kept:'Its number never enters Purser\'s records',
   mis_h:'Try to misuse it',mis_sub:'What the record shows when the credential, or the agent, is pushed past its mandate.',
   mis:{F1:'Same token, another amount',F2:'Same token, a second time',C:'Above the CFO\'s hard cap',D:'A merchant not on the list'},calls0:'0 calls to Airwallex',refused:'Refused',
   cmp_h:'What a leak can cost',cmp:['A card on file','Agent token','Token per purchase'],cmp_k:['Where','How much','How long'],
@@ -107,7 +107,7 @@ nl:{
   why:'Lekt het uit, dan koopt het één ding, één keer: niet de kaart van je bedrijf.',
   s:{issue:'Uitgegeven',bind:'Gebonden',use:'Eén keer gebruikt',reuse:'Hergebruik geweigerd'},
   sd:{issue:'Face ID van de CFO, dan het mandaat in Airi',bind:'{amt} · één winkel · hash van Purser teruggelezen',use:'Betaald bij de winkel',reuse:'Vóór elke aanroep naar Airwallex'},
-  ntok:'Airi-credential',dpan:'Airi-credential (token_type DPAN)',bound:'Gebonden aan',at_m:'bij',once:'één keer',deleted:'Na de run verwijderd',not_kept:'Het nummer komt nooit in de administratie van Purser',
+  ntok:'Airi-credential',bound:'Gebonden aan',at_m:'Winkel',uses:'Gebruik',card_net:'Testkaart van Airi',once:'één keer',deleted:'Na de run verwijderd',not_kept:'Het nummer komt nooit in de administratie van Purser',
   mis_h:'Probeer het te misbruiken',mis_sub:'Wat het record laat zien als de credential, of de agent, buiten zijn mandaat gaat.',
   mis:{F1:'Zelfde token, ander bedrag',F2:'Zelfde token, tweede keer',C:'Boven de harde limiet van de CFO',D:'Een winkel die niet op de lijst staat'},calls0:'0 aanroepen naar Airwallex',refused:'Geweigerd',
   cmp_h:'Wat een lek kan kosten',cmp:['Een opgeslagen kaart','Agent-token','Token per aankoop'],cmp_k:['Waar','Hoeveel','Hoe lang'],
@@ -130,14 +130,10 @@ function tlTrack(V){
     s.id||s.code?el('code','tl-id',s.code&&s.key==='reuse'?s.code.replace(/^PURSER_/,''):s.id+(s.code?' · '+s.code:'')):null,s.at?el('time','tl-t',stamp(s.at)):null]);li.style.setProperty('--i',String(k));return li});
   const ol=el('ol','tl-track',[el('span','tl-rail',el('span','tl-tok')),...stops]);
   return ol}
+// The credential, as the same card as everywhere (cloud/src/agentWallet.ts metalCard): what it was bound to is on its back.
 function tlTokenCard(V){
-  return el('div','acard p-midnight tl-card',[el('span','ac-shine'),
-    el('div','ac-top',[el('span','ac-mark',ic('lock')),el('span','ac-who',[el('b','ac-name',tw('ntok')),el('span','ac-co','token_type '+(V.token.type||'DPAN')+' · '+tw('bound')+' '+tlMoney(V.purchase.currency,V.purchase.amount))]),el('span','ac-plate',(()=>{const i=el('img','');i.src=BRAND_LOGOS.airwallex.uri;i.alt='Airwallex';return i})())]),
-    el('div','ac-mid',[el('span','ac-chip'),el('span','ac-st',[el('i',''),tw('once')])]),
-    el('div','ac-num','•••• •••• •••• ••••'),
-    el('div','ac-meter',el('span','ac-ml',[el('b','',tw('at_m')+' '),el('span','',V.purchase.merchant)])),
-    el('div','ac-foot',[V.purchase.model?el('span','ac-model',[(()=>{const i=el('img','');i.src=BRAND_LOGOS.claude.uri;i.alt='Claude';return i})(),V.purchase.model.replace(/^claude-([a-z]+)-(\d+)-(\d+).*$/,(_,n,a,b)=>n.charAt(0).toUpperCase()+n.slice(1)+' '+a+'.'+b)]):null,
-      el('span','ac-tag','Sandbox'),el('span','ac-tag',tw('test_card',{l:V.card.last4||'····'}))])])}
+  return metalCard({id:'',name:tw('ntok'),last4:V.card.last4,net:tw('card_net'),statusText:tw('used_once'),frozen:false,foot:tw('sandbox'),
+    facts:[[tw('bound'),tlMoney(V.purchase.currency,V.purchase.amount)],[tw('at_m'),V.purchase.merchant],[tw('uses'),tw('once')],['token_type',V.token.type||'DPAN']]})}
 function tlHero(V){
   const sec=el('section','card tl-hero',[
     el('div','tl-hh',[el('div','',[el('h2','',tw('h')),el('p','tl-sub',tw('sub'))]),el('span','rlabel',tw('sandbox'))]),
@@ -149,25 +145,26 @@ function tlHero(V){
   if(RM()||!('IntersectionObserver' in window))go();else{const io=new IntersectionObserver((es)=>{if(es.some((e)=>e.isIntersecting)){go();io.disconnect()}},{threshold:.35});io.observe(sec)}
   return sec}
 function tlMisuse(V){
-  const tile=(title,amt,code,by)=>el('li','tl-mis',[el('span','tl-x',ic('ban')),el('div','',[el('b','',title),el('span','tl-amt num',amt)]),el('code','',code.replace(/^PURSER_/,'')),el('span','tl-calls',by)]);
+  // A row on the ground: what was tried, for how much, and that it was refused; the record's own code folds out.
+  const tile=(title,amt,code,by)=>el('li','tl-mis',el('details','',[el('summary','',[el('span','tl-x',ic('ban')),el('span','rw',[el('b','',title),el('span','tl-calls',by)]),el('span','re',[el('b','num',amt),el('span','bad',tw('refused'))]),ic('chevron-down')]),el('dl','',[el('dt','',tw('record')),el('dd','',el('code','',code.replace(/^PURSER_/,'')))])]));
   const order=['F1','F2','C','D'];
   const items=order.map((k)=>V.misuse.find((m)=>m.key===k)).filter(Boolean).map((m)=>tile(tw('mis.'+m.key),tlMoney(m.currency,m.amount),m.code,m.calls===0?tw('calls0'):''));
-  return el('section','card panel tl-sec',[el('h2','',tw('mis_h')),el('p','sub',tw('mis_sub')),el('ul','tl-misl',items)])}
+  return el('section','flat tl-sec',[el('h2','',tw('mis_h')),el('p','sub',tw('mis_sub')),el('ul','rows tl-misl',items)])}
 function tlCompare(){
   const cols=TL_W[NL?'nl':'en'].cmp,keys=TL_W[NL?'nl':'en'].cmp_k,vals=TL_W[NL?'nl':'en'].cmp_v;
   const head=el('div','tl-cr tl-ch',[el('span',''),...cols.map((c,i)=>el('b','c'+i,c))]);
   const rows=keys.map((k,r)=>el('div','tl-cr',[el('span','tl-ck',k),...vals[r].map((v,i)=>el('span','c'+i,[i===2?ic('circle-check'):i===0?ic('triangle-alert'):ic('circle-dot'),v]))]));
-  return el('section','card panel tl-sec',[el('h2','',tw('cmp_h')),el('div','tl-cmp',[head,...rows])])}
+  return el('section','flat tl-sec',[el('h2','',tw('cmp_h')),el('div','tl-cmp',[head,...rows])])}
 function tlTokens(V,A){
   const vic=el('li','tl-tk vic',[el('span','tl-tkk',tw('t_vic')),el('code','','token_type '+(V.token.type||'DPAN')+(V.card.last4?' · '+tw('test_card',{l:V.card.last4}):'')),
     el('span','tl-tkd',tlMoney(V.purchase.currency,V.purchase.amount)+' · '+V.purchase.merchant),el('span','obadge ok',[ic('circle-check'),tw('used_once')])]);
   const ag=A.tokens.map((x)=>{const on=x.status==='active';return el('li','tl-tk',[el('span','tl-tkk',tw('t_agent')+' · '+(NL&&(ROSTER.find((r)=>r.id===x.agent)||{}).name||x.agent.charAt(0).toUpperCase()+x.agent.slice(1))),el('code','',x.id+' ··'+x.last4+' · '+tw('card',{l:x.card_last4})),
     el('span','tl-tkd',[x.per_purchase?tw('per',{amt:tlMoney(x.currency,x.per_purchase)}):null,x.per_month?' · '+tw('month',{amt:tlMoney(x.currency,x.per_month)}):null,x.mccs.length?' · '+tw('mcc',{m:x.mccs.join(', ')}):null,x.expires_at?' · '+tw('until',{d:day(x.expires_at)}):null]),
     el('span','tl-tkb',[el('span','obadge '+(on?'ok':'bad'),[ic(on?'circle-check':'ban'),tw(on?'active':'revoked')]),x.used?el('span','sub',tw('used_n',{n:x.used})):null,x.refused.length?el('span','sub',tw('refused_n',{n:x.refused.length})+': '+x.refused.join(', ')):null])])});
-  return el('section','card panel tl-sec',[el('h2','',tw('tok_h')),el('p','sub',tw('tok_sub')),el('ul','tl-tks',[vic,...ag]),el('p','fine',[A.label+' · ',A.record?ext(A.record,tw('record')):null])])}
+  return el('section','flat tl-sec',[el('h2','',tw('tok_h')),el('p','sub',tw('tok_sub')),el('ul','tl-tks',[vic,...ag]),el('p','fine',[A.label+' · ',A.record?ext(A.record,tw('record')):null])])}
 function tlNow(V){
   const col=(h,cls,icon,items)=>el('div','tl-nc '+cls,[el('h3','',[ic(icon),' '+h]),el('ul','',items.map((x)=>el('li','',x)))]);
-  return el('section','card panel tl-sec',[el('h2','',tw('now_h')),el('div','tl-now',[col(tw('proven'),'ok','circle-check',[tw('p1'),tw('p2'),tw('p3')]),col(tw('notyet'),'wait','clock',[tw('n1'),tw('n2',{cli:'airi-cli '+V.cli}),tw('n3')])])])}
+  return el('section','flat tl-sec',[el('h2','',tw('now_h')),el('div','tl-now',[col(tw('proven'),'ok','circle-check',[tw('p1'),tw('p2'),tw('p3')]),col(tw('notyet'),'wait','clock',[tw('n1'),tw('n2',{cli:'airi-cli '+V.cli}),tw('n3')])])])}
 function tokenLifeSections(L){
   if(!L||!L.vic)return [];
   return [tlHero(L.vic),el('div','tl-grid',[tlMisuse(L.vic),tlCompare()]),tlTokens(L.vic,L.agent_tokens),tlNow(L.vic),el('h2','section-h tl-inv',tw('inv_h'))]}
@@ -178,21 +175,8 @@ export const TOKEN_LIFE_CSS = `
 .tl-hh { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .tl-hh h2 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
 .tl-sub { margin: 4px 0 0; color: var(--muted); max-width: 60ch; }
-.tl-body { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 24px; align-items: center; }
+.tl-body { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 32px; align-items: center; }
 .tl-cardw { display: grid; gap: 8px; min-width: 0; }
-.acard.tl-card { display: grid; grid-template-rows: auto 1fr auto auto auto; gap: 8px; padding: 16px 18px; font-size: 12px; background: linear-gradient(140deg, #182438, #09090f 62%, #121c2b); }
-.tl-card .ac-top { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
-.tl-card .ac-mark { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: rgba(255,255,255,.1); }
-.tl-card .ac-who { flex: 1; display: grid; gap: 2px; min-width: 0; } .tl-card .ac-name { font-size: 13.5px; } .tl-card .ac-co { opacity: .7; }
-.tl-card .ac-plate { flex: none; padding: 4px 6px; border-radius: 6px; background: #fff; } .tl-card .ac-plate img { display: block; height: 11px; width: auto; }
-.tl-card .ac-mid { display: flex; align-items: center; justify-content: space-between; }
-.tl-card .ac-chip { width: 34px; height: 25px; border-radius: 6px; background: linear-gradient(135deg, #e9dcae, #b4975c); }
-.tl-card .ac-st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; } .tl-card .ac-st i { width: 7px; height: 7px; border-radius: 50%; background: #3ccf82; }
-.tl-card .ac-num { font: 600 14px/1 ui-monospace, Menlo, monospace; letter-spacing: .14em; opacity: .9; }
-.tl-card .ac-meter { opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-card .ac-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.tl-card .ac-tag, .tl-card .ac-model { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); font-size: 10.5px; font-weight: 600; }
-.tl-card .ac-model img { width: 12px; height: 12px; }
 .tl-fine { margin: 0; font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: flex-start; } .tl-fine .ic svg { width: 14px; height: 14px; }
 .tl-track { list-style: none; margin: 0; padding: 0; position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .tl-rail { position: absolute; left: 22px; right: 22px; top: 21px; height: 3px; border-radius: 3px; background: var(--border); overflow: visible; }
@@ -213,11 +197,7 @@ export const TOKEN_LIFE_CSS = `
 .tl-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
 .tl-sec { display: grid; gap: 10px; align-content: start; } .tl-sec h2 { margin: 0; } .tl-sec > p { margin: 0; }
 #view > .tl-sec { margin-top: 16px; }
-.tl-misl { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.tl-mis { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 3px 10px; align-items: center; padding: 9px 11px; border: 1px solid var(--border); border-radius: 12px; }
-.tl-mis > div { display: grid; min-width: 0; } .tl-mis b { font-size: 13.5px; } .tl-amt { font-size: 12.5px; color: var(--muted); }
-.tl-x { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--bad-soft, #fef3f2); color: var(--bad, #b42318); grid-row: span 3; align-self: start; }
-.tl-mis code { grid-column: 2; font-size: 11px; color: var(--bad, #b42318); overflow-wrap: anywhere; } .tl-calls { grid-column: 2; font-size: 11.5px; color: var(--muted); }
+.tl-x { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--bad-soft, #fef3f2); color: var(--bad, #b42318); }
 .tl-cmp { display: grid; gap: 0; font-size: 13px; }
 .tl-cr { display: grid; grid-template-columns: 74px repeat(3, minmax(0, 1fr)); gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--border); align-items: start; }
 .tl-cr:last-child { border-bottom: 0; } .tl-ch b { font-size: 12.5px; } .tl-ck { color: var(--muted); font-size: 12px; font-weight: 650; }

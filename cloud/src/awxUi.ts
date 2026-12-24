@@ -157,7 +157,7 @@ async function airwallexView(){const onPage=running();
   const more=el('details','card panel awmore',[el('summary','',[el('b','',cw('awx_more')),el('span','sub',cw('awx_more_sub')),ic('chevron-down')]),
     el('div','awgrid',[slots.financial.card,slots.beneficiaries.card,slots.accounts.card,slots.calls.card])]);
   const main=el('div','awmain',[el('div','awgrid aw2 wide1',[slots.balances.card,slots.rates.card]),slots.transfers.card,el('div','awgrid aw2',[slots.issuing.card,evSlot.card]),slots.reconcile.card,more]);
-  const down=el('div','card panel awdownall');down.hidden=true;
+  const down=el('div','awdownall');down.hidden=true;
   if(!onPage())return;view().replaceChildren(top,down,main);
   // The cards rise in one after another; with reduced motion the CSS shows them at once.
   [...AWL_VIEWS.map((k)=>slots[k].card),evSlot.card].forEach((c,n)=>{c.classList.add('rise');c.style.transitionDelay=(n*40)+'ms'});
@@ -171,7 +171,7 @@ async function airwallexView(){const onPage=running();
   const all=[...AWL_VIEWS.map((k)=>slots[k]),evSlot];
   if(all.every((x)=>x.stamp.querySelector('.awbad'))){const again=btn(t('cs.awl.retry'),'','arrow-right');again.onclick=()=>airwallexView();
     const why=(c&&c.reason)||(slots.balances.body.querySelector('.awdown p')||{}).textContent||t('cs.awl.no_answer');
-    down.replaceChildren(el('div','awdown',[el('b','',[ic('triangle-alert'),' '+cw('awx_down_h')]),el('p','sub',String(why)),again]));down.hidden=false;main.hidden=true}
+    const box=still('broken',cw('awx_down_h'),t('cs.awl.why_down'),[again]);box.setAttribute('role','alert');box.classList.add('awdown');box.append(el('details','ctable',[el('summary','',t('cs.awl.why')),el('p','sub',String(why))]));down.replaceChildren(box);top.querySelector('.lede').hidden=true;down.hidden=false;main.hidden=true}
 }
 `.replace("__AWL_LOGO__", () => JSON.stringify(AIRWALLEX_LOGO_DATA_URL));
 

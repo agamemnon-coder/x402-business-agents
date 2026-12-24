@@ -189,7 +189,7 @@ async function pilotView(){const onPage=running();
   const hours=T.minutes_saved==null?'–':(T.minutes_saved/60).toFixed(1)+' h',G=T.groups;
   const meas=(m)=>m.invoices?ppw('t_measured',{m:ppSecs(m.median_ms),n:m.invoices}):ppw('t_unmeasured');
   // Your invoices and the practice ones apart; held for review and stopped labelled as on Shadow mode and the report.
-  const tiles=el('div','tiles pp-tiles',[
+  const tiles=el('div','tiles figs pp-tiles',[
     tile(ppw('t_yours'),'file-text',String(G.yours.invoices_handled),meas(G.yours.measured),'k-sky'),
     tile(ppw('t_practice'),'file-text',String(G.practice.invoices_handled),meas(G.practice.measured),'k-ok'),
     tile(vfw('held_for_review'),'shield-check',String(P.checks.all.held_for_review),vfw('stopped')+': '+P.checks.all.stopped,'k-wait'),

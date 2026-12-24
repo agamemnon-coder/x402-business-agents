@@ -105,7 +105,7 @@ await page.waitForSelector("text=issued with the policy's limits", { timeout: 20
 ok(sandbox.calls.includes("POST /issuing/cards/create"), "the signed action created the card at the sandbox");
 await settle();
 sourcing = await drawer("sourcing");
-ok((await sourcing.innerText()).includes("1902") && (await sourcing.innerText()).includes("Limits match the CFO policy"), "the new card shows its last four and the policy's limits");
+ok((await sourcing.locator(".pcard-b").getAttribute("aria-label"))?.includes("1902") && (await sourcing.innerText()).includes("Limits match the CFO policy"), "the new card shows its last four and the policy's limits");
 
 // One cent over: the limit, then the limit and EUR 0.01, at the sandbox, with Face ID.
 await sourcing.locator("button", { hasText: /Test: (EUR |€)30\.00, then (EUR |€)30\.01/ }).click();
@@ -118,7 +118,7 @@ ok(afterTest.includes("LIMIT_EXCEEDED") && /ctx_\d+/.test(afterTest), "the decli
 // The Support agent: its live card adopted from the sandbox, its older active card frozen in one signed action.
 await page.keyboard.press("Escape");
 const support = await drawer("support");
-ok((await support.innerText()).includes("6203") && (await support.innerText()).includes("still active: to be frozen"), "an adopted live card, and the older card still to be frozen");
+ok((await support.locator(".pcard-b").getAttribute("aria-label"))?.includes("6203") && (await support.innerText()).includes("still active: to be frozen"), "an adopted live card, and the older card still to be frozen");
 await support.locator("button", { hasText: "Freeze older test cards (1)" }).click();
 await page.waitForSelector("text=Older test cards frozen: 1", { timeout: 20_000 });
 await settle();
@@ -133,7 +133,7 @@ await sourcing.locator("button", { hasText: "Freeze card" }).click();
 await page.waitForSelector("text=is frozen", { timeout: 20_000 });
 await settle();
 sourcing = await drawer("sourcing");
-ok((await sourcing.locator(".lcard .bcard.frozen").count()) === 1 && (await sourcing.innerText()).includes("Unfreeze card"), "the card flips to Frozen, and offers Unfreeze");
+ok((await sourcing.locator(".acard.frozen .ac-frost").count()) === 1 && (await sourcing.innerText()).includes("Unfreeze card"), "the card flips to Frozen, and offers Unfreeze");
 await sourcing.locator(".lcard").first().scrollIntoViewIfNeeded();
 await shot("cloud-agents-card-1440");
 
@@ -144,7 +144,7 @@ await page.setViewportSize({ width: 390, height: 844 });
 await page.reload();
 await page.waitForSelector('tr[id^="roster-"]', { timeout: 20_000 });
 sourcing = await drawer("sourcing");
-await page.waitForSelector("dialog.dk-drawer[open] .lcard .bcard", { timeout: 20_000 });
+await page.waitForSelector("dialog.dk-drawer[open] .pcard .acard", { timeout: 20_000 });
 await settle();
 ok(await page.evaluate(() => document.documentElement.scrollWidth <= 390) && await page.evaluate(() => { const d = document.querySelector("dialog.dk-drawer[open] .dk-db"); return !!d && d.scrollWidth <= d.clientWidth + 1; }), "nothing is wider than a phone");
 await sourcing.locator(".lcard").first().scrollIntoViewIfNeeded();

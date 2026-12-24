@@ -39,6 +39,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "invoice.debit_released": "An owner lets a bill be paid that its supplier says it collects",
   "own_account.set": "The company's own bank account for bank files was set",
   "supplier_contact.added": "A contact was added to a supplier's master data",
+  "bill_call.noted": "Somebody noted a call to a supplier about a held bill",
+  "bill_call.refused": "A note of a call to a supplier was refused",
   "supplier_contact.erased": "A supplier's contact person was erased",
   "own_bank.check_cleared": "An owner recorded that a bank statement line was checked with the bank",
   "passkey.enrolled": "A passkey was added",

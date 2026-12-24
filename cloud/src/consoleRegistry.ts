@@ -23,8 +23,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const REGISTRY_WORDS = {
   en: {
-    lede: "Every agent, its model, limits and passport. Open one for its full record.",
-    f_agents: "Agents", f_here: "At work here", f_spend: "Card spend this month", f_spend_s: "of {cap} in limits", f_dec: "Decisions on record", f_pass: "Passports in force",
+    lede: "Every agent, its model, limits and passport. Open one for its full record.", cards: "The agents' cards",
     all: "All", at_work: "At work", stopped: "Paused or revoked", off: "Not run here", search: "Search agents", filter: "Status",
     c_agent: "Agent", c_model: "Model", c_status: "Status", c_spend: "Spend this month", c_pass: "Passport", c_last: "Newest decision",
     no_card: "No card", code_only: "Code only", p_none: "None", p_active: "In force", p_revoked: "Revoked", p_expired: "Expired", p_until: "until {d}",
@@ -35,8 +34,7 @@ export const REGISTRY_WORDS = {
     sandbox: "Agents' cards in the Airwallex sandbox (live run)", design: "Card design", awx: "Agents' cards in the Airwallex sandbox",
   },
   nl: {
-    lede: "Elke agent, zijn model, limieten en paspoort. Open er een voor zijn volledige dossier.",
-    f_agents: "Agents", f_here: "Aan het werk hier", f_spend: "Kaartuitgaven deze maand", f_spend_s: "van {cap} aan limieten", f_dec: "Beslissingen vastgelegd", f_pass: "Geldige paspoorten",
+    lede: "Elke agent, zijn model, limieten en paspoort. Open er een voor zijn volledige dossier.", cards: "De kaarten van de agents",
     all: "Alle", at_work: "Aan het werk", stopped: "Gepauzeerd of ingetrokken", off: "Hier niet gedraaid", search: "Zoek agents", filter: "Status",
     c_agent: "Agent", c_model: "Model", c_status: "Status", c_spend: "Uitgaven deze maand", c_pass: "Paspoort", c_last: "Nieuwste beslissing",
     no_card: "Geen kaart", code_only: "Alleen code", p_none: "Geen", p_active: "Geldig", p_revoked: "Ingetrokken", p_expired: "Verlopen", p_until: "tot {d}",
@@ -60,7 +58,7 @@ function rgPassport(PS,id,now){const ps=((PS&&PS.passports)||[]).filter((p)=>p.a
 function rgPassChip(p){if(!p)return el('span','rg-chip none',agrw('p_none'));
   return el('span','rg-chip '+(p.state==='active'?'ok':p.state==='revoked'?'warn':'off'),[el('i',''),agrw('p_'+p.state),p.state==='active'&&p.mandate&&p.mandate.valid_until?el('small','',' '+agrw('p_until',{d:dday(p.mandate.valid_until)})):null])}
 function rgStatusChip(x){const s=x.face.status;return el('span','rg-chip '+(s==='active'?'ok':s==='paused'||s==='revoked'?'warn':'off'),[el('i',''),x.face.statusText])}
-function rgSpend(x){if(!(x.face.spent!==null&&x.face.cap>0))return el('span','sub',x.face.last4||x.rec&&x.rec.card?'—':agrw('no_card'));
+function rgSpend(x){if(!(x.face.spent!==null&&x.face.cap>0))return el('span','sub',agrw('no_card'));
   const pct=Math.min(100,x.face.spent/x.face.cap*100),bar=el('span','rg-bar'+(x.face.spent>=x.face.cap?' full':''));const f=el('span','');f.style.width=pct.toFixed(1)+'%';bar.append(f);
   bar.setAttribute('role','img');bar.setAttribute('aria-label',Math.round(pct)+'%');
   return el('span','rg-spend',[el('span','rg-sv',[el('b','num',rgMoney(x.face.spent,x.face.currency)),el('span','sub',' / '+cents(x.face.cap))]),bar])}
@@ -89,14 +87,10 @@ async function agentsView(q){const onPage=running();
   const ctx={demo:!!m.demo,CV,P,pass:(id)=>rgPassport(PS,id,now),passBlock:rgPassBlock};
   const deck=await agentDeck(r.agents||[],ctx);shell();
   const items=deck.items;
-  // The key figures: each from a route; the card spend only in the cards' one currency.
-  const cards=items.filter((x)=>x.face.spent!==null&&x.face.cap>0),cc=cards.filter((x)=>x.face.currency===(cards[0]||{face:{}}).face.currency);
-  const sp=cc.reduce((n,x)=>n+x.face.spent,0),capc=cc.reduce((n,x)=>n+x.face.cap,0);
-  const live=((PS&&PS.passports)||[]).filter((p)=>!p.revoked_at&&!(p.mandate&&p.mandate.valid_until&&Date.parse(p.mandate.valid_until)<=now)).length;
-  const fig=(label,value,sub)=>el('div','rg-fig',[el('span','rg-fl',label),el('b','num rg-fv',String(value)),sub?el('span','rg-fs',sub):null]);
-  const figs=el('section','card rg-figs rise',[fig(agrw('f_agents'),items.length),fig(agrw('f_here'),items.filter((x)=>x.at).length),
-    cc.length?fig(agrw('f_spend'),rgMoney(sp,cc[0].face.currency),agrw('f_spend_s',{cap:rgMoney(capc,cc[0].face.currency)})):null,
-    D&&D.agents&&D.agents.decisions!==undefined?fig(agrw('f_dec'),D.agents.decisions):null,PS?fig(agrw('f_pass'),live):null]);
+  // The cards that exist, as cards (cloud/src/agentWallet.ts metalCard); an agent without one is a row of the table only.
+  const cards=el('section','rg-cards');cards.setAttribute('aria-label',agrw('cards'));
+  const drawCards=()=>{cards.replaceChildren(...items.filter((x)=>x.face.last4).map((x)=>{const go=el('button','rg-cn',[el('b','',x.face.name),ic('chevron-right')]);go.type='button';go.setAttribute('aria-haspopup','dialog');go.onclick=()=>openDrawer(x,ctx);
+    return el('div','rg-card',[metalCard(x.face),go,cardMeta(x.face)])}));cards.hidden=!cards.firstChild;fillMeters(cards)};drawCards();
   // Filters: status as a segmented control, and a search on name and role.
   let group='all',needle='';
   const counts={all:items.length,at_work:0,stopped:0,off:0};for(const x of items)counts[rgGroup(x)]++;
@@ -107,23 +101,27 @@ async function agentsView(q){const onPage=running();
   const draw=()=>{for(const b of seg.children)b.setAttribute('aria-pressed',String(b.dataset.g===group));
     const shown=items.filter((x)=>(group==='all'||rgGroup(x)===group)&&(!needle||(x.face.name+' '+(x.r.role||'')).toLowerCase().includes(needle)));
     if(!shown.length){box.replaceChildren(stateBox('info','search',agrw('none_match'),'',[]));return}
+    // A column nobody has anything in is left out: a passport, a decision, a month's spending.
+    const has={spend:items.some((x)=>x.face.spent!==null&&x.face.cap>0),pass:items.some((x)=>ctx.pass(x.r.id)),last:items.some((x)=>x.rec&&(x.rec.decisions||[]).length)};
+    const cols=[['agent',{h:agrw('c_agent')}],['model',{h:agrw('c_model')}],['status',{h:agrw('c_status')}],has.spend?['spend',{h:agrw('c_spend')}]:null,has.pass?['pass',{h:agrw('c_pass')}]:null,has.last?['last',{h:agrw('c_last')}]:null,['go',{h:'',sort:false}]].filter(Boolean);
     const rows=shown.map((x)=>{const p=ctx.pass(x.r.id);const d=x.rec&&(x.rec.decisions||[])[0];
       const more=el('button','wmore rg-open',[ic('chevron-right')]);more.type='button';more.setAttribute('aria-label',agrw('open',{name:x.face.name}));more.setAttribute('aria-haspopup','dialog');more.setAttribute('aria-expanded','false');
       more.onclick=(e)=>{e.stopPropagation();openDrawer(x,ctx)};
-      return {id:'roster-'+x.r.id,cls:'go'+(x.at?'':' rg-dim'),
-        cells:[el('span','rg-name',[el('span','rg-av',ic('bot')),el('span','',[el('b','',x.face.name),x.r.role?el('span','sub',x.r.role):null])]),
-          x.face.model?el('span','mono',modelShort(x.face.model)):el('span','sub',agrw('code_only')),rgStatusChip(x),rgSpend(x),rgPassChip(p),rgLast(x),more],
-        keys:[x.face.name.toLowerCase(),x.face.model||'',['active','paused','revoked','off'].indexOf(x.face.status),x.face.cap>0?x.face.spent/x.face.cap:-1,p?['active','expired','revoked'].indexOf(p.state):9,d?Date.parse(d.at):0,null]}});
-    const tbl=gtable([{h:agrw('c_agent')},{h:agrw('c_model')},{h:agrw('c_status')},{h:agrw('c_spend'),cls:'r'},{h:agrw('c_pass')},{h:agrw('c_last')},{h:'',sort:false,cls:'r'}],rows,'rg-table');
+      const C={agent:[el('span','rg-name',[el('b','',x.face.name),x.r.role?el('span','sub',x.r.role):null]),x.face.name.toLowerCase()],
+        model:[x.face.model?el('span','',modelShort(x.face.model)):el('span','sub',agrw('code_only')),x.face.model||''],
+        status:[rgStatusChip(x),['active','paused','revoked','off'].indexOf(x.face.status)],spend:[rgSpend(x),x.face.cap>0?x.face.spent/x.face.cap:-1],
+        pass:[rgPassChip(p),p?['active','expired','revoked'].indexOf(p.state):9],last:[rgLast(x),d?Date.parse(d.at):0],go:[more,null]};
+      return {id:'roster-'+x.r.id,cls:'go'+(x.at?'':' rg-dim'),cells:cols.map(([k])=>C[k][0]),keys:cols.map(([k])=>C[k][1])}});
+    const tbl=gtable(cols.map(([k,c])=>Object.assign({cls:'c-'+k+(k==='spend'||k==='go'?' r':'')},c)),rows,'rg-table');
     for(const tr of tbl.querySelectorAll('tbody tr')){const x=shown.find((i)=>'roster-'+i.r.id===tr.id);tr.onclick=(e)=>{if(e.target.closest('a,button'))return;openDrawer(x,ctx)}}
     box.replaceChildren(tbl)};
   draw();
-  const sbx=tk0&&tk0.agent_cards?el('details','dk-sandbox',[el('summary','',agrw('sandbox')),sandboxCards(tk0)]):null;
+  const sbx=tk0&&tk0.agent_cards?el('details','dk-fold dk-sandbox',[el('summary','',agrw('sandbox')),el('div','dk-fb',sandboxCards(tk0))]):null;
   const awx=el('a','btn ghost2',[ic('credit-card'),agrw('awx')]);awx.href='#/airwallex';
-  if(!onPage())return;view().replaceChildren(head(t('cs.nav.agents'),agrw('lede')+(m.demo?' '+t('cs.agents.read_only'):''),[deck.designBtn,awx]),figs,
+  if(!onPage())return;view().replaceChildren(head(t('cs.nav.agents'),agrw('lede')+(m.demo?' '+t('cs.agents.read_only'):''),[deck.designBtn,awx]),cards,
     items.length?el('section','card rg-list rise',[el('div','rg-tools',[seg,find]),box]):el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
     modelsCard(),note(t('cs.agents.controls')),sbx);
-  DECK_REDRAW=draw;
+  DECK_REDRAW=()=>{draw();drawCards()};
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
   // A card action (liveCardPanel) redraws the page: its agent's drawer opens again, with the result.
   if(cardMsg&&cardMsg.agent){const x=items.find((i)=>i.r.id===cardMsg.agent);if(x)openDrawer(x,ctx)}
@@ -133,12 +131,9 @@ async function agentsView(q){const onPage=running();
 
 export const REGISTRY_CSS = `
 /* The agent registry (cloud/src/consoleRegistry.ts): thin type, one table, Purser's blues; rose only for a refusal. */
-.rg-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; padding: 0 !important; margin-bottom: 16px; }
-.rg-fig { display: grid; gap: 4px; padding: 16px 20px; border-left: 1px solid var(--cl-line, var(--border)); min-width: 0; }
-.rg-fig:first-child { border-left: 0; }
-.rg-fl { font-size: 12px; color: var(--faint, var(--muted)); letter-spacing: .01em; }
-.rg-fv { font-size: 24px; font-weight: 300; letter-spacing: -.025em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rg-fs { font-size: 12px; color: var(--faint, var(--muted)); }
+.rg-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 28px; margin: 4px 0 36px; } .rg-cards[hidden] { display: none; }
+.rg-card { display: grid; gap: 10px; align-content: start; min-width: 0; max-width: 420px; }
+.rg-cn { display: flex; align-items: center; gap: 6px; justify-self: start; margin: 6px 0 -8px; padding: 0; min-height: 32px; border: 0; background: none; color: var(--text); font: inherit; font-size: 17px; cursor: pointer; } .rg-cn:hover b { text-decoration: underline; text-underline-offset: 3px; } .rg-cn .ic svg { width: 16px; height: 16px; color: var(--muted); }
 .rg-list { padding: var(--cl-pad, 20px); display: grid; gap: 14px; margin-bottom: 14px; }
 .rg-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .rg-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 6%, transparent); border: 1px solid var(--cl-line, var(--border)); }
@@ -146,10 +141,9 @@ export const REGISTRY_CSS = `
 .rg-seg button[aria-pressed="true"] { background: var(--cl-glass-2, var(--surface)); color: var(--text); box-shadow: inset 0 0 0 1px var(--cl-line-hi, var(--border)); }
 .rg-n { font-size: 11.5px; color: var(--faint, var(--muted)); }
 .rg-q { max-width: 240px; min-width: 0; flex: 1 1 180px; }
-.rg-name { display: flex; align-items: center; gap: 10px; min-width: 0; } .rg-name b { font-weight: 500; }
-.rg-av { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--accent); box-shadow: inset 0 0 0 1px var(--cl-line-hi, var(--border)); }
-.rg-av svg { width: 15px; height: 15px; }
+.rg-name { display: grid; gap: 2px; min-width: 0; } .rg-name b { font-weight: 500; }
 .rg-table tr.rg-dim .rg-name b { color: var(--muted); }
+.rg-table .c-go { width: 52px; }
 .rg-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; color: var(--text); }
 .rg-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint, #94a3b8); flex: none; }
 .rg-chip.ok i { background: var(--ok, #007f78); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok, #007f78) 18%, transparent); }
@@ -168,17 +162,13 @@ export const REGISTRY_CSS = `
 .rg-pass { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--cl-line, var(--border)); border-radius: 12px; }
 .rg-pass h3, .rg-pass p { margin: 0; }
 @media (max-width: 760px) {
-  .rg-fig { padding: 12px 14px; } .rg-fv { font-size: 19px; }
   .rg-q { max-width: none; }
   .rg-table thead { display: none; }
   .rg-table, .rg-table tbody, .rg-table tr, .rg-table td { display: block; width: auto; }
-  .rg-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 0; border-top: 1px solid var(--cl-line, var(--border)); align-items: center; }
-  .rg-table td { border: 0 !important; padding: 0 !important; text-align: left !important; min-width: 0; }
-  .rg-table td:nth-child(1) { grid-column: 1 / 3; } .rg-table td:nth-child(7) { grid-column: 3; grid-row: 1; }
-  .rg-table td:nth-child(2), .rg-table td:nth-child(5) { grid-column: 1; padding-left: 40px !important; }
-  .rg-table td:nth-child(3), .rg-table td:nth-child(6) { grid-column: 2 / -1; }
-  .rg-table td:nth-child(4) { grid-column: 1 / -1; padding-left: 40px !important; }
-  .rg-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rg-fig { border-left: 0; border-top: 1px solid var(--cl-line, var(--border)); } .rg-fig:nth-child(-n+2) { border-top: 0; }
+  .rg-table tr { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; position: relative; padding: 14px 44px 14px 0; border-top: 1px solid var(--cl-line, var(--border)); }
+  .rg-table td { border: 0 !important; padding: 0 !important; text-align: left !important; min-width: 0 !important; }
+  .rg-table .c-agent { flex: 1 0 100%; } .rg-table .c-go { position: absolute; right: 0; top: 14px; } .rg-table :is(.c-pass, .c-spend):has(> .sub, > .none) { display: none; }
+  .rg-cards { grid-template-columns: minmax(0, 1fr); gap: 20px; } .rg-card { grid-template-columns: 136px minmax(0, 1fr); gap: 0 16px; align-items: center; max-width: none; } .rg-card > :first-child { grid-row: 1 / span 2; } .rg-card .rg-cn { margin: 0; align-self: end; } .rg-card .dk-meta { align-self: start; } .rg-card .dk-hon::before { content: none !important; }
   .rg-spend { justify-items: start; }
 }
 `;
