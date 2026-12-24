@@ -36,3 +36,14 @@ describe("the invoice number in two words", () => {
     expect(readingCheck({ ...own, invoice_no: "121" }, text)).toMatch(/differs.*invoice no/);
   });
 });
+
+// 24 Dec 2026 (the pilot set): "KP 2026/3317" was read as no number, and "2026 0452" as "2026", the same number as the supplier's next bill.
+describe("an invoice number printed in groups", () => {
+  const of = (line: string) => parseApFallback(["Kantoorvakhandel Pronk B.V.", "Factuur", line, "Factuurdatum: 03-11-2026", "Totaal te betalen € 12,10"].join("\n")).invoice_no;
+  it.each([["Factuurnummer: KP 2026/3317", "KP 2026/3317"], ["Factuurnummer: 2026 0452", "2026 0452"], ["Invoice no. INV 2026-12", "INV 2026-12"], ["Rechnungsnummer: 2026 04 118", "2026 04 118"]])("%s", (line, no) => {
+    expect(of(line)).toBe(no);
+  });
+  it.each([["Factuurnummer: 2026-88 Klantnummer 4410", "2026-88"], ["Factuurnummer DATUM 03-11-2026", ""], ["Factuurnummer: 2026118 03-11-2026", "2026118"], ["Factuurnummer: ZV-4471", "ZV-4471"]])("as before: %s", (line, no) => {
+    expect(of(line)).toBe(no);
+  });
+});

@@ -617,6 +617,17 @@ function vendorLine(ls: readonly string[]): string {
   return named ?? ls.find((l) => /\p{L}/u.test(l) && !HEADING.test(cleanText(l))) ?? "";
 }
 
+/**
+ * 24 Dec 2026 (the pilot set, src/evals/pilotSet.ts): a number printed in groups, "Factuurnummer: KP 2026/3317" or
+ * "2026 0452". The first was read as no number, so an ordinary bill was held; the second as "2026", so a supplier's next
+ * bill had the same number. Only where the groups are all the line holds after its label: a few capitals before a number,
+ * or digits alone; words, a date or a second label on the line are read as before.
+ */
+function spacedNumber(text: string): string {
+  const said = firstMatch(text, /^[ \t]*(?:invoice\s*(?:no\.?|number|nr\.?|#)|factuur[\s-]*(?:nummer|nr\.?|no\.?)|rechnungs?[\s-]*(?:nummer|nr\.?))[ \t]*[:#]?[ \t]*(\S+(?: \S+){1,2})[ \t]*$/im);
+  return /^(?:[A-Z]{1,5} \d[A-Z0-9\-/.]*|\d{2,8}(?: \d{2,8}){1,2})$/.test(said) && !readDate(said.replace(/^[A-Z]+ /, "")) ? said : "";
+}
+
 /** Everything the document's own lines say, without a model. Never throws. */
 export function parseApFallback(text: string): ApReading {
   const ls = lines(text ?? "");
@@ -636,7 +647,7 @@ export function parseApFallback(text: string): ApReading {
   // "TŁ-2026-0151" was not read): Latin letters with marks (Ł, Ș, Ç) are a number's letters too, other alphabets' are not.
   // 22 Dec 2026 (the pilot walk): a credit note's own number, never the one of the invoice it credits (creditNo.ts).
   const credit = creditNumbers(text);
-  const invoiceNo = credit ? credit.own :
+  const invoiceNo = credit ? credit.own : spacedNumber(text) ||
     firstMatch(text, /(?:invoice\s*(?:no\.?|number|nr\.?|#)|factuur[\s-]*(?:nummer|nr\.?|no\.?)(?![a-z])|rechnungs?[\s-]*(?:nummer|nr\.?)(?![a-z])|gutschriftsnummer|gutschriftnummer|gutschrift-?nr\.?|credit\s*note\s*(?:no\.?|number|nr\.?|#)|creditnotanummer|creditnota\s*(?:nr\.?|nummer))\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
     firstMatch(text, /\b(?:invoice|factuur|rechnung)\s+#?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
     // 18 Dec 2026 (live bench): a small business's "Nr. 2026/118" at the start of a line, with no word before it.
