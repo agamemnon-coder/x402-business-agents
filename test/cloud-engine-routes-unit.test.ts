@@ -3,8 +3,15 @@
 // in which words, what it tells the owners, and the storage it gives back when a document is not kept. The routes
 // behind the cloud's real gates and the real engine run in test/cloud-engine.test.ts; these are the answers that one
 // does not reach (a refusal of each kind, a cloud without an engine, the archive's file types).
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { NL_PATTERNS } from "../cloud/src/consoleNl.js";
+import { ingestDocument } from "../src/ap/inbox.js";
+import type { Asker } from "../src/ap/read.js";
+import { openDb } from "../src/db/open.js";
 import { AuthError, type Caller } from "../cloud/src/auth.js";
 import { ensureSchema } from "../cloud/src/app.js";
 import { SlowDown, type EngineApi } from "../cloud/src/engine/api.js";
@@ -129,6 +136,27 @@ describe("POST /v1/engine/documents", () => {
     expect(seen[1]).not.toHaveProperty("mime");
     expect(await storageUse(sql, TENANT)).toMatchObject({ bytes: 70_000, files: 1 });
     sql.close();
+  });
+
+  it("a protected PDF and one with an e-invoice inside are a 400 with the reason, in English and Dutch, and nothing is filed", async () => {
+    const db = openDb(":memory:"), dir = mkdtempSync(join(tmpdir(), "route-scan-"));
+    const reader = { ask: async (_a: unknown, fallback: () => unknown) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as unknown as Asker;
+    const upload = async (f: { bytes: Uint8Array; filename: string }) => ingestDocument(db, { dir, reader, avEnv: {} }, { bytes: Buffer.from(f.bytes), filename: f.filename, source: "upload" });
+    const said = async (object: string) => {
+      const base64 = Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Type /Catalog ${object} >>\nendobj\n%%EOF\n`).toString("base64");
+      const e = await run({ method: "POST", path: "/v1/engine/documents", body: { filename: "factuur.pdf", base64 }, engine: { upload } as unknown as Partial<EngineApi> }).then(() => null, (x: unknown) => x);
+      expect(e).toBeInstanceOf(BadRequest);
+      expect((e as Error).message).not.toMatch(/npm|internal error/);
+      return (e as Error).message;
+    };
+    const dutch = (en: string) => { for (const [re, nl] of NL_PATTERNS) if (new RegExp(re).test(en)) return en.replace(new RegExp(re), nl); return en; };
+    const locked = await said("/Encrypt 9 0 R"), inside = await said("/Names << /EmbeddedFiles 3 0 R >>"), script = await said("/AA << /S /JavaScript >>");
+    expect(locked).toMatch(/^factuur\.pdf was refused by the malware scan: an encrypted PDF, .*send an unencrypted copy.*nothing was filed$/);
+    expect(inside).toMatch(/an e-invoice such as Factur-X\): send the PDF without the attachment, or the XML on its own .*nothing was filed$/);
+    expect(dutch(locked)).toMatch(/^factuur\.pdf is geweigerd door de virusscan: de pdf is beveiligd\. Stuur een kopie zonder beveiliging\. Er is niets ingediend/);
+    expect(dutch(inside)).toMatch(/^factuur\.pdf is geweigerd: er zit een bestand in de pdf \(een e-factuur zoals Factur-X\)\. Stuur de pdf zonder bijlage, of alleen de XML\. Er is niets ingediend/);
+    expect(dutch(script)).toMatch(/^factuur\.pdf is geweigerd door de virusscan: er zit iets in .* Er is niets ingediend/);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM ap_documents").get()).toEqual({ n: 0 });
   });
 
   it("what the inbox refuses is a 400 in its own words; anything else fails the request; the quota is given back either way", async () => {

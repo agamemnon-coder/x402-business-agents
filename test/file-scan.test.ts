@@ -32,13 +32,23 @@ describe("the built-in scan refuses", () => {
     }
   });
 
-  it("a PDF with JavaScript, a launch action, embedded files, XFA or an action that sends data, also behind #xx escapes", async () => {
+  it("a PDF with JavaScript, a launch action, XFA or an action that sends data, also behind #xx escapes", async () => {
     for (const [body, name] of [["/OpenAction << /S /JavaScript /JS (app.alert(1)) >>", "/JavaScript"], ["/AA << /O << /S /Launch /F (cmd.exe) >> >>", "/Launch"],
-      ["/Names << /EmbeddedFiles 3 0 R >>", "/EmbeddedFiles"], ["/AcroForm << /XFA 4 0 R >>", "/XFA"], ["/A << /S /SubmitForm /F (https://x.example) >>", "/SubmitForm"],
+      ["/AcroForm << /XFA 4 0 R >>", "/XFA"], ["/A << /S /SubmitForm /F (https://x.example) >>", "/SubmitForm"],
       ["/OpenAction << /S /J#61vaScript /J#53 (x) >>", "/JavaScript"], ["/A << /S /GoToR /F (other.pdf) >>", "/GoToR"]]) {
       expect(await scanUntrusted(pdf(`1 0 obj\n<< /Type /Catalog ${body} >>\nendobj\n`), "pdf"), body).toEqual({ ok: false, finding: `a PDF with active content (${name})` });
     }
     expect(pdfNames("/J#61vaScript /Fl#61teDecode").has("JavaScript")).toBe(true);
+  });
+
+  it("a PDF with a file attached inside it, in words of its own; a script in it is said first", async () => {
+    const attachment = { ok: false, finding: "a PDF with a file attached inside it (an e-invoice such as Factur-X): send the PDF without the attachment, or the XML on its own" };
+    const names = "1 0 obj\n<< /Type /Catalog /Names << /EmbeddedFiles 3 0 R >> >>\nendobj\n", hidden = (x: string) => flateObj(2, "/Type /ObjStm /N 1 /First 4", `5 0 << ${x} >>`);
+    for (const body of [names, "1 0 obj\n<< /Type /EmbeddedFile >>\nendobj\n", "1 0 obj\n<< /Subtype /FileAttachment >>\nendobj\n", hidden("/EmbeddedFiles 3 0 R")]) expect(await scanUntrusted(pdf(body), "pdf")).toEqual(attachment);
+    expect(await scanUntrusted(pdf("1 0 obj\n<< /Names << /EmbeddedFiles 3 0 R >> /AA << /S /JavaScript /JS (x) >> >>\nendobj\n"), "pdf")).toMatchObject({ finding: "a PDF with active content (/JavaScript)" });
+    expect(await scanUntrusted(pdf(names, hidden("/S /JavaScript /JS (x)")), "pdf")).toMatchObject({ finding: "a PDF with active content in a compressed stream (/JavaScript)" });
+    expect(await scanUntrusted(pdf(hidden("/EmbeddedFiles 3 0 R"), hidden("/S /Launch")), "pdf")).toMatchObject({ finding: "a PDF with active content in a compressed stream (/Launch)" });
+    expect(await scanUntrusted(pdf(names, "trailer << /Encrypt 9 0 R >>"), "pdf")).toMatchObject({ finding: expect.stringMatching(/^an encrypted PDF/) });
   });
 
   it("JavaScript hidden in a compressed object stream", async () => {
@@ -77,7 +87,7 @@ describe("where it runs", () => {
     const db = openDb(":memory:");
     const deps: InboxDeps = { dir, reader: parserOnly, avEnv: {} };
     const bad = pdf(`1 0 obj\n<< /Type /Catalog /OpenAction << /S /JavaScript /JS (x) >> >>\nendobj\n`);
-    await expect(ingestDocument(db, deps, { bytes: bad, filename: "evil.pdf", source: "upload" })).rejects.toThrow(/evil\.pdf was refused by the malware scan: a PDF with active content \(\/JavaScript\); nothing was filed/);
+    await expect(ingestDocument(db, deps, { bytes: bad, filename: "evil.pdf", source: "upload" })).rejects.toThrow(/evil\.pdf was refused by the malware scan: a PDF with active content \(\/JavaScript\) \(kept apart for review as Q-[\w-]+\); nothing was filed$/);
     expect(db.prepare("SELECT COUNT(*) AS n FROM ap_documents").get()).toEqual({ n: 0 });
     // Nothing filed (no docs folder); the refused file is kept apart for review only (P11-029, src/ap/fileQuarantine.ts).
     expect(readdirSync(dir)).toEqual(["quarantine"]);
