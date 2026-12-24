@@ -232,4 +232,3 @@ export function inWords(r: { list: CopyList; name: string }, did: string): strin
     ...(list.missing.length ? [`NOT COMPLETE. Missing: ${list.missing.map((m) => `${m.what} (${m.why})`).join("; ")}`] : ["Complete: nothing that was asked for is missing."]),
   ];
 }
-

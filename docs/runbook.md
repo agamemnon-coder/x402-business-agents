@@ -455,6 +455,19 @@ were already paid ([backup-and-restore.md](ops/backup-and-restore.md#before-real
    The next payment keeps the new key's fingerprint in its place (`engine_key_accepted` in the log). Write down who compared, and when.
    Each owner is then told of the approval keys in that engine. If the company had no `keylog_anchors` row and the engine opened again
    while it was refused, they also get one alarm, `keylog.alarm` ("no anchor for a key log of ... entries"): it belongs to this step.
+4. **When the company has a `keylog_anchors` row** (its key log ran before) and the accepted engine holds an older or an empty
+   key log, no approval key counts yet: a bill can be planned, but its approval makes no payment, no owner is told of the keys,
+   and every owner gets `keylog.alarm` ("it was cut back to ..."). That is the guard against a key log cut back, and only a person ends it:
+   with the owners, compare the approval keys in that engine (Settings, Security) with the ones they know, and stop here if one is not
+   theirs. Then keep a copy of the row with the notes of step 3, and remove that one company's row, from `worker/`:
+
+   ```sh
+   npx wrangler d1 execute purser-cloud --remote -c ../cloud/wrangler.jsonc --command "SELECT * FROM keylog_anchors WHERE tenant_id = '<company id>'"
+   npx wrangler d1 execute purser-cloud --remote -c ../cloud/wrangler.jsonc --command "DELETE FROM keylog_anchors WHERE tenant_id = '<company id>'"
+   ```
+
+   Deploy the Worker again, so that the engine opens again: it logs its keys, and each owner is told of them. A payment signed before
+   this stays refused: plan it again and have it signed again.
 
 ## Purser Cloud (added 9 November)
 

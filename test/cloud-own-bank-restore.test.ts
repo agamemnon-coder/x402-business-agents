@@ -652,6 +652,32 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
     expect(await w.c.env.sql.all("SELECT 1 FROM security_events WHERE tenant_id = ? AND kind = 'keylog.alarm'", [w.t.id])).toHaveLength(again ? 1 : 0);
   }, 90_000);
 
+  it("the key accepted while D1 still has the anchor of a longer key log: no approval key counts, until a person removed that row and the engine opened again (docs/runbook.md, step 4)", async () => {
+    const w = await world(KEY_LOG), before = new Database(snapshot(w));
+    before.exec("DELETE FROM keylog_entries; DELETE FROM keylog_heads");
+    expect(await w.c.env.sql.all("SELECT size FROM keylog_anchors", [])).toEqual([{ size: 1 }]);
+    await w.c.env.sql.run("UPDATE engine_key_prints SET print = ?", ["f".repeat(64)]);
+    w.restore(before.serialize());
+    const id = await plainBill(w);
+    await refused(w, id, true, KEY_WORDS);
+    await w.c.env.sql.run("UPDATE engine_key_prints SET print = 'compared'", []);
+    const p = await planned(w, id);
+    await sign(w, p);
+    expect(files(w)).toBe(0);
+    expect(await w.c.env.sql.all("SELECT size FROM keylog_anchors", [])).toEqual([{ size: 1 }]);
+    expect(JSON.stringify(await w.c.env.sql.all("SELECT detail_json FROM security_events WHERE kind = 'keylog.alarm'", []))).toMatch(/cut back to 0 entries/);
+    // Opening it again changes nothing while the row is there.
+    w.restore(snapshot(w));
+    await w.c.req("GET", "/v1/engine/invoices", { key: w.t.session });
+    expect(files(w)).toBe(0);
+    await w.c.env.sql.run("DELETE FROM keylog_anchors WHERE tenant_id = ?", [w.t.id]);
+    w.restore(snapshot(w));
+    const other = await plainBill(w), paid = await sign(w, await planned(w, other));
+    expect(paid.status, JSON.stringify(paid.json)).toBe(200);
+    expect(files(w), JSON.stringify(paid.json)).toBe(1);
+    expect(await w.c.env.sql.all("SELECT size FROM keylog_anchors", [])).toEqual([{ size: 1 }]);
+  }, 90_000);
+
   it("the key accepted: what the engine held at its open is written then, and an owner can undo the freeze", async () => {
     const { w, copy: plain } = await withAnothersCopy();
     const theirs = new Database(plain) as unknown as DB, stopId = `ps-${"c".repeat(32)}`;

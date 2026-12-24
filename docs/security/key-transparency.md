@@ -119,7 +119,9 @@ Purser now does the same for approval keys.
   alarm.
 - **An alarm:** a `keylog.alarm` (security event, webhook, e-mail) means no passkey approval counts until the log
   verifies again. Read the `kind`. A `fork` or `rollback` after a restore means the database is not the one the cloud
-  last saw: compare it with a backup before doing anything else.
+  last saw: compare it with a backup before doing anything else. One `rollback` is no such case: "no anchor for a key
+  log of ... entries" says that D1 had no head to compare with, so the log is trusted as stored and approvals still
+  count. What a person does after a restore: [runbook.md](../runbook.md#an-engine-that-came-back-with-another-key).
 
 ## Tests
 
