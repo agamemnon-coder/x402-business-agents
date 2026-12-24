@@ -4,6 +4,7 @@
 // 1. Refuses a tree with uncommitted changes, or a commit that is not on origin/main (after fetching it).
 //    And, for purser-try and purser-cloud, a commit that does not hold the one that is live (olderThanLive): they never go
 //    back. A live version that cannot be read is refused too, until a person names it: --live-commit <commit>.
+//    A live version whose health names no commit is read at Cloudflare (liveCommit): GitHub's list lacks a deploy that failed.
 // 2. Builds, then deploys purser-try (cloud/wrangler.try.jsonc), then kit11 (worker/wrangler.jsonc, then its RELAY_TOKEN
 //    secret, as npm run relay:deploy does); purser-cloud (cloud/wrangler.jsonc) only when it is named (--only purser-cloud).
 //    purser-try and purser-cloud get their D1's pending migrations first, after its bookmark is printed. Each with the commit's short sha and the build time stamped in as Worker
@@ -105,7 +106,7 @@ export function olderThanLive(o: { target: Target; sha: string; live: string | n
   if (!o.target.forwardOnly) return null;
   const { name } = o.target, read = o.live ? o.git.full(o.live) : null;
   if (!read && !o.named) {
-    return `${name}: ${o.live ? `its health names ${JSON.stringify(o.live.slice(0, 40))}, which is no commit of this clone` : "which commit is live could not be read"}, so this may be an older version. Look up what is live (docs/runbook.md, "Deploy") and name it: --live-commit <commit>`;
+    return `${name}: ${o.live ? `what is live names ${JSON.stringify(o.live.slice(0, 40))}, which is no commit of this clone` : "which commit is live could not be read"}, so this may be an older version. Ask Cloudflare what it serves (${liveLookUp(o.target)}): the GIT_SHA of that version is the live commit. Not GitHub's list of deployments: one that went live and failed its check is not on it. Then name it: --live-commit <commit> (docs/runbook.md, "Deploy")`;
   }
   const at = read ?? o.git.full(o.named!);
   if (!at) return `${name}: --live-commit ${o.named} is not a commit of this clone`;
@@ -113,6 +114,37 @@ export function olderThanLive(o: { target: Target; sha: string; live: string | n
 }
 /** wrangler, the copy pinned in worker/, started through node (node_modules/.bin/wrangler is a sh script Windows cannot start). */
 export const WRANGLER = "worker/node_modules/wrangler/bin/wrangler.js";
+
+/** The two commands by which a person reads the live commit at Cloudflare. */
+const liveLookUp = (t: Target) => `node ${WRANGLER} deployments status -c ${t.config}, then node ${WRANGLER} versions view <version id> -c ${t.config}`;
+
+/** The commit stamped into a Worker version (stampArgs), from `wrangler versions view <id> --json`; null when it names none. */
+export function versionCommit(json: string): string | null {
+  let v: unknown;
+  try { v = JSON.parse(json); } catch { return null; }
+  const bindings = (v as { resources?: { bindings?: unknown } } | null)?.resources?.bindings;
+  if (!Array.isArray(bindings)) return null;
+  const b = (bindings as ({ type?: unknown; name?: unknown; text?: unknown } | null)[]).find((x) => x?.type === "plain_text" && x.name === "GIT_SHA");
+  return typeof b?.text === "string" && COMMIT.test(b.text) ? b.text : null;
+}
+
+/** Where liveCommit looks: the commit the live health names, and the one stamped into the version Cloudflare serves. */
+export interface LiveCommitDeps { health(t: Target): Promise<string | null>; served(t: Target): string | null; git: CommitGit; tries: number }
+
+/**
+ * The commit that is live now, or null. The health first, a few tries: one lost answer is not a silent version. When it
+ * names none that git knows, Cloudflare's own version: a broken version may be silent, and a deploy that failed its check
+ * is live all the same.
+ */
+export async function liveCommit(t: Target, d: LiveCommitDeps): Promise<string | null> {
+  let said: string | null = null;
+  for (let i = 0; i < d.tries && !said; i++) said = await d.health(t).catch(() => null);
+  return said && d.git.full(said) ? said : d.served(t) ?? said;
+}
+
+/** One line for each Worker this run put live that failed its check and stays: which commit is live now. GitHub never hears of it. */
+export const stayedLive = (deployed: readonly Target[], failed: Readonly<Record<string, readonly string[]>>, sha: string): string[] =>
+  deployed.filter((t) => t.forwardOnly && (failed[t.name] ?? []).length > 0).map((t) => `${t.name} is live at ${sha.slice(0, 12)} although its check failed; GitHub's list of deployments does not show it. The next deploy must hold this commit; if it asks what is live, that is --live-commit ${sha.slice(0, 12)}`);
 
 /**
  * One command of the build or the deploy; `input` goes to its stdin (the relay token), never into its arguments; `stopped`:
@@ -475,10 +507,19 @@ async function healthNow(t: Target): Promise<{ status: number; sha: string | nul
   return { status: res.status, sha: typeof sha === "string" && sha ? sha : null };
 }
 
+/** What wrangler prints for a question that changes nothing, or null when it cannot say. */
+function askWrangler(args: string[]): string | null {
+  const r = spawnSync(process.execPath, [WRANGLER, ...args], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, encoding: "utf8" });
+  return r.status === 0 ? r.stdout : null;
+}
+
 /** The version alone at 100% now, or null: also when wrangler cannot say (a first deploy, a token that may not read it). */
-function servingVersion(t: Target): string | null {
-  const r = spawnSync(process.execPath, [WRANGLER, "deployments", "status", "--json", "-c", t.config], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, encoding: "utf8" });
-  return r.status === 0 ? currentVersionId(r.stdout) : null;
+const servingVersion = (t: Target): string | null => currentVersionId(askWrangler(["deployments", "status", "--json", "-c", t.config]) ?? "");
+
+/** The commit of the version alone at 100% now, or null. */
+function servingCommit(t: Target): string | null {
+  const id = servingVersion(t);
+  return id ? versionCommit(askWrangler(["versions", "view", id, "--json", "-c", t.config]) ?? "") : null;
 }
 
 /** One wrangler step whose output is read (a version id): stdout captured, stderr shown; exits on failure. */
@@ -667,12 +708,11 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     });
     if (treeRefusal) { console.error(`deploy refused: ${treeRefusal}`); process.exit(2); }
     // Never an older version of a target that only goes forward: asked now, and again right before anything of it goes live,
-    // since the build takes minutes and somebody else may deploy meanwhile. A few tries: one lost answer is not a refusal.
+    // since the build takes minutes and somebody else may deploy meanwhile.
     const stopIfOlder = async () => {
       if (buildOnly) return;
       for (const t of chosen.filter((x) => x.forwardOnly)) {
-        let live: string | null = null;
-        for (let i = 0; i < 3 && !live; i++) live = (await healthNow(t).catch(() => null))?.sha ?? null;
+        const live = await liveCommit(t, { health: async (x) => (await healthNow(x)).sha, served: servingCommit, git: commitIn(), tries: 3 });
         const older = olderThanLive({ target: t, sha, live, named, git: commitIn() });
         if (older) { console.error(`deploy refused: ${older}`); process.exit(2); }
       }
@@ -761,7 +801,7 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     // Each Worker this run deployed that does not serve the new commit goes back to the version from before (P10-021), but
     // for those that only go forward.
     const o = { deployed: checkOnly ? [] : chosen, failed: Object.fromEntries(perTarget), argv };
-    for (const line of forwardOnlyFailed(o)) console.error(line);
+    for (const line of [...forwardOnlyFailed(o), ...stayedLive(o.deployed, o.failed, sha)]) console.error(line);
     for (const t of rollbackTargets(o)) {
       console.error(`rolling back: ${t.name} (docs/runbook.md, deploy step 3)`);
       console.error((await rollBack(t, sha, before.get(t.name), { run: runSteps, serving: servingVersion, health: healthNow, tries: 24, wait: () => new Promise((ok) => setTimeout(ok, 5000)) })).line);

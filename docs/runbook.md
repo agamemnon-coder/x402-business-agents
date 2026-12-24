@@ -710,8 +710,12 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
 1. It refuses a tree with uncommitted changes, or a commit that is not on `origin/main` (it fetches `origin` first):
    only merged code goes live. For purser-try and purser-cloud it also refuses a commit that does not hold the one that is
    live: an older version, whatever way it was asked for (`test/deploy-older.test.ts`). When the live health names no commit
-   it refuses too. Look up what is live yourself (the newest deployment of that name on the repository's GitHub page) and
-   name it, from your own computer: `npm run deploy -- --only purser-cloud --live-commit <commit>`.
+   it asks Cloudflare which version it serves; when that says nothing either it refuses. Then look it up yourself, with
+   the wrangler login (`wrangler` is `node worker/node_modules/wrangler/bin/wrangler.js`, from the repository root):
+   `wrangler deployments status -c cloud/wrangler.jsonc` names the version, and
+   `wrangler versions view <version id> -c cloud/wrangler.jsonc` its `GIT_SHA`: that is the live commit. Not GitHub's list
+   of deployments: a deploy that went live and failed its check is not on it, so it can name an older one. Then name it:
+   `npm run deploy -- --only purser-cloud --live-commit <commit>`.
 2. It builds each Worker's bundle once (pdf.js copied into `cloud/public`, the relay's pages generated, then
    `wrangler deploy --dry-run --outdir`, purser-try's assets beside its script) into a temporary folder, and deploys
    exactly those files (`wrangler deploy <script> --no-bundle`, purser-try with `--assets`): purser-try
