@@ -8,7 +8,7 @@
 // No Node modules: the Worker bundles it.
 
 import { TOTALS } from "./period.js";
-import { amountsOn, labelled, type Found } from "./reading.js";
+import { amountsOn, labelled, LOOSE_MONEY, negative, otherCurrency } from "./reading.js";
 
 /** Cents: the lines, what the totals block adds to them, and the total; and whether the two agree. */
 export interface LineTotals {
@@ -35,10 +35,6 @@ const SET_OFF = /\b(deposit|down payment|advance payment|prepaid|already paid|pa
 const DISCOUNT = /\b(discount|rebate|korting|rabatt|nachlass|skonto|remise|descuento|sconto|reduction)\b/;
 /** A price per unit: the line's one amount may be the price of one, not of all. */
 const PER_UNIT = /\d\s*[x×*]\s+(?:[a-z]{3}\s*|[€$£]\s*)?\d|\d\s+[x×*]\s*(?:[a-z]{3}\s*|[€$£]\s*)?\d|@|\b(?:per|je|pro|par|a|à)\s+(?:pc|pcs|piece|unit|stk|stuck|stuk|st|m|kg|h|hr|hour|uur|stunde|month|monat|maand)\b|\/\s*(?:pc|pcs|unit|stk|stuk|st|m|kg|h|hr|month)\b/i;
-/** Money written without two decimals ("EUR 300", "300,- €"), on a line with no two-decimal amount. */
-const LOOSE_MONEY = /(?:[€$£]|\b(?:eur|usd|gbp|chf|sek|nok|dkk|pln)\b)\s*\d|\d\s*(?:[€$£]|\b(?:eur|usd|gbp|chf|sek|nok|dkk|pln)\b)|\d,-/i;
-const CURRENCIES = /[€$£]|\b(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|PLN|CZK|HKD|SGD|AUD|CAD|JPY|CNY|NZD|TRY|HUF|RON|BGN)\b/g;
-const SYMBOL: Readonly<Record<string, string>> = { "€": "EUR", $: "USD", "£": "GBP" };
 /** A column heading: words only ("Description  Amount", "Pos Article Qty Unit price Net"). */
 const HEADING = /^(?:pos\.?|no\.?|nr\.?|#|item|items|article|artikel|description|beschreibung|omschrijving|leistung|bezeichnung|designation|descripcion|descrizione|qty|quantity|menge|anzahl|aantal|unit|units|price|preis|einzelpreis|prijs|amount|betrag|bedrag|montant|importe|importo|net|netto|total|gesamt|totaal|vat|btw|mwst|tax|eur|usd|gbp|[\s/()])+$/;
 
@@ -46,17 +42,6 @@ const cents = (amount: string) => {
   const [whole, rest] = amount.split(".");
   return Number(whole) * 100 + Number(rest);
 };
-
-/** Whether the amount on the line is written as negative: a minus or "CR" before or after it, or in brackets. */
-function negative(line: string, a: Found): boolean {
-  const before = line.slice(0, a.start);
-  const after = line.slice(a.end);
-  return /[-−–—]\s*(?:[€$£]|[A-Z]{3})?\s*$/u.test(before) || /^\s*-(?!\s*\d)/.test(after)
-    || (/\(\s*(?:[€$£]|[A-Z]{3})?\s*$/u.test(before) && /^\s*\)/.test(after)) || /^\s*CR\b/.test(after);
-}
-
-/** Whether the line names another currency than the invoice's. */
-const otherCurrency = (line: string, currency: string) => [...line.matchAll(CURRENCIES)].some((m) => (SYMBOL[m[0]] ?? m[0]) !== currency);
 
 /**
  * The invoice's lines against its total, or null when there is nothing to compare or code cannot read the lines

@@ -21,7 +21,7 @@ const CREDITED = [
   new RegExp(`${WORD}(?:for|re|regarding|against|on|of|to|betreft|inzake|voor|op|bij|zu|zur|zum|auf|für|betrifft)\\s*:?\\s+(?:(?:our|the|your|onze|uw|de|unsere?r?|ihre?r?|der|die)\\s+)?${INVOICE}s?${LABEL}\\s*[:#]?\\s*${NO}`, "iu"),
   new RegExp(`${WORD}(?:original\\s+invoice|credited\\s+invoice|oorspronkelijke\\s+factuur|gecrediteerde\\s+factuur|ursprungsrechnung|ursprüngliche\\s+rechnung)${LABEL}\\s*[:#]?\\s*${NO}`, "iu"),
 ];
-const INVOICE_LABEL = new RegExp(`${WORD}(?:invoice\\s*(?:no\\.?|number|nr\\.?|#)|factuurnummer|factuurnr\\.?|rechnungsnummer|rechnungs-?\\s?nr\\.?)\\s*[:#]?\\s*${NO}`, "iu");
+const INVOICE_LABEL = new RegExp(`${WORD}(?:invoice\\s*(?:no\\.?|number|nr\\.?|#)|factuur[\\s-]*(?:nummer|nr\\.?|no\\.?)(?![a-z])|rechnungs?[\\s-]*(?:nummer|nr\\.?)(?![a-z]))\\s*[:#]?\\s*${NO}`, "iu");
 const same = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
 
 /** A credit note's own number and the number of the invoice it credits, each "" when its lines do not say; null: not a credit note by its own lines. */
