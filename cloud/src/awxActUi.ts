@@ -3,7 +3,7 @@
 //   awxCard(id)          on an invoice: which bank, the payee's beneficiary id, the payee's bank check, the quote and the
 //                        conversion for a shortfall, the transfer (id in full, copyable, its status live), the labels
 //   awxSupplier(i, show) on an invoice waiting for a new supplier: the owner's check, then the CFO's passkey
-//   awxBar(o)            on Invoices: "Pay all ready" (one batch, one signature) and "Money in" (a deposit simulation)
+//   awxBar(o)            on Invoices: "Sign all that are ready" (one batch, one signature) and "Money in" (a deposit simulation)
 //   awxBankNote(id)      in the payment card: which bank this payment runs at, in place of the fixed stand-in line
 // Everything is test money: the Airwallex sandbox or the simulated bank. A guest (read only) sees what was recorded and
 // no button. Words are short and plain; English, and Dutch where the person chose it.
@@ -32,8 +32,8 @@ const AWX_W={
     copy:'Copy',copied:'Copied',guest:'Read only. Airwallex actions run in a signed-in test company.',caps:'Used today at Airwallex: ',of:' of ',
     sup_h:'New supplier',sup_lede:'You need a phone number of this supplier that is not from the invoice or its e-mail. Call them to confirm the account; an e-mail can come from the fraudster. Then Purser asks the payee\'s bank whether the account carries the supplier\'s name, and the CFO signs the new supplier with a passkey.',
     how:'Whom you called, and on which number from your own records',street:'Street',city:'City',postcode:'Postcode',sup_go:'Check and file for the CFO',
-    pay_all:'Pay all ready',pay_all_none:'No invoice is ready to pay.',money_in:'Money in',amount:'Amount (USD)',in_go:'Simulate a deposit',
-    batch_lede:'One signature over the batch total and every line.',sign:'Approve with passkey',in_ok:'Deposit booked: ',
+    pay_all:'Sign all that are ready',pay_all_none:'No bill is ready to sign.',money_in:'Money in',amount:'Amount (USD)',in_go:'Simulate a deposit',
+    in_ok:'Deposit booked: ',
     test_money:'Test money · see the bank below',
     foot:'Purser Cloud · test money only: each payment runs at the Airwallex sandbox or on the simulated bank, approved with a passkey over the exact terms. No real money moves.',
     chip_title:'Test money only: payments run at the Airwallex sandbox or on the simulated bank inside Purser. No real money moves.',
@@ -45,8 +45,8 @@ const AWX_W={
     copy:'Kopieer',copied:'Gekopieerd',guest:'Alleen lezen. Airwallex-acties lopen in een ingelogd testbedrijf.',caps:'Vandaag gebruikt bij Airwallex: ',of:' van ',
     sup_h:'Nieuwe leverancier',sup_lede:'U hebt een telefoonnummer van deze leverancier nodig dat niet uit de factuur of de e-mail erbij komt. Bel om de rekening te bevestigen; een e-mail kan van de fraudeur komen. Dan vraagt Purser de bank van de begunstigde of de rekening op naam van de leverancier staat, en tekent de CFO de nieuwe leverancier met een passkey.',
     how:'Wie u belde, en op welk nummer uit uw eigen administratie',street:'Straat',city:'Plaats',postcode:'Postcode',sup_go:'Controleer en leg voor aan de CFO',
-    pay_all:'Betaal alles wat klaarstaat',pay_all_none:'Geen factuur staat klaar om te betalen.',money_in:'Geld in',amount:'Bedrag (USD)',in_go:'Simuleer een storting',
-    batch_lede:'Eén handtekening over het totaal en elke regel.',sign:'Goedkeuren met passkey',in_ok:'Storting geboekt: ',
+    pay_all:'Teken alles wat klaar is',pay_all_none:'Er is geen factuur klaar om te tekenen.',money_in:'Geld in',amount:'Bedrag (USD)',in_go:'Simuleer een storting',
+    in_ok:'Storting geboekt: ',
     test_money:'Testgeld · zie de bank hieronder',
     foot:'Purser Cloud · alleen testgeld: elke betaling loopt via de Airwallex-sandbox of de nagebootste bank, goedgekeurd met een passkey over de precieze voorwaarden. Er beweegt geen echt geld.',
     chip_title:'Alleen testgeld: betalingen lopen via de Airwallex-sandbox of de nagebootste bank binnen Purser. Er beweegt geen echt geld.',
@@ -135,7 +135,41 @@ async function awxSign(p){
 function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):null);
   return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,[]),'warn'):null,batchView(p),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(o.more||[]),
     no?note(no,'bad'):o.sign?el('div','acts',[o.sign]):o.wait||null].filter(Boolean)}
-// On Invoices: Pay all ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only.
+// What the batch did with each invoice it was given: in it (its line's proposal, then where it stands once signed), or not,
+// with the engine's reason. Who is paid and how much: from the batch's signed lines; the list's own figures only for an
+// invoice that is not in it. rows: the page's invoices by id.
+function batchTable(ids,r,st,rows){const cd=r.proposal&&factsIn(r.proposal).batch_card,line=new Map(((cd&&cd.lines)||[]).map((l)=>[l.id,l])),plan=new Map((r.planned||[]).map((x)=>[x.id,x])),why=new Map((r.not_planned||[]).map((x)=>[x.id,x.reason]));
+  const tb=el('tbody','');
+  for(const id of ids){const i=(rows&&rows.get(id))||{},x=plan.get(id),l=x&&line.get(x.proposal_id);
+    tb.append(el('tr','',[el('td','',[el('b','',l?l.payee:i.vendor||id),el('span','sub',' '+((l&&l.invoice_no)||i.invoice_no||id))]),el('td','num',l?l.amount:!x&&i.total?maI(i):'–'),
+      el('td','',x?[el('span','pill',t('cs.sel.in_batch')),' ',el('code','idc',x.proposal_id)]:[el('span','pill warn',t('cs.sel.not_in'))]),
+      el('td','',x?(st&&st[id]?tk('cs.sel.st.'+st[id],st[id]):t('cs.sel.waits_short')):(why.get(id)||''))]))}
+  return el('div','scroll',[el('table','table seltbl',[el('thead','',[el('tr','',[el('th','',t('supplier')),el('th','',t('amount')),el('th','',t('cs.sel.batch')),el('th','',t('status'))])]),tb])])}
+/** What became of a signed batch, in one sentence: how many of its bills the engine now says are paid. The amount only when
+ *  every one is: then it is the total that was signed. st: each bill's own state, as read back (batchStates). Pure. */
+function batchSaid(p,planned,st){const c=factsIn(p).batch_card,of=planned.length,n=planned.filter((x)=>st[x.id]==='PAID').length;
+  return n===of&&n>0&&c&&c.count===n?t(n===1?'cs.sel.paid_all1':'cs.sel.paid_all',{n,total:c.totals.map((x)=>x.replace(/^EUR /,cur('EUR')+gap('EUR'))).join(' + ')}):t('cs.sel.paid_some',{n,of})}
+/** Where each bill of a batch stands, from the engine: paid once its invoice is, else what its own payment says. Null without an answer. */
+async function batchStates(planned){const ev=await api('/v1/engine/invoices').catch((e)=>{if(e instanceof Expired)throw e;return null});if(!ev)return null;
+  const paid=new Set((ev.items||[]).filter((x)=>x.status==='paid').map((x)=>x.id)),st={};
+  for(const x of planned){if(paid.has(x.id)){st[x.id]='PAID';continue}try{st[x.id]=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(x.proposal_id))).proposal.status}catch(e){if(e instanceof Expired)throw e}}
+  return st}
+/** One filed batch, from its card with the button to what became of every bill. r: the engine's answer ({ proposal, planned,
+ *  not_planned }); ids: what was asked for, so a bill that is not in it says why; moved: reads the page's own list again. */
+async function batchPanel(r,ids,rows,moved){const p=r.proposal,planned=r.planned||[];
+  // Only who approves signs (the CFO, or an owner of a company with no CFO), with their own approval key.
+  const signer=((await me()).scopes||[]).includes('approve'),sign=signer?btn(t('cs.sel.sign'),'primary','scan-face'):null;
+  const panel=el('div','card panel selpanel'),out=ids.filter((x)=>!planned.some((y)=>y.id===x));
+  const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),...(st?[...(extra||[]),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),batchTable(ids,r,st,rows)]
+    :[el('p','sub',t('cs.sel.lede')),...batchAbove(p,{sign,wait:note(t('cs.sel.waits'),'info'),more:out.length?[batchTable(out,r,null,rows)]:[]})]));
+  if(sign)sign.onclick=async()=>{sign.disabled=true;
+    try{const a=await awxSign(p),ok=a.status==='approved',held=ok?await decidedBox(p.id,moved):null,st=await batchStates(planned);
+      // Paid only where the engine says so of that bill; without an answer its words about the signature stand.
+      const said=ok&&st&&!held?note(batchSaid(p,planned,st),planned.every((x)=>st[x.id]==='PAID')?'ok':'warn'):note(a.message,ok?'ok':'bad');
+      show(st||{},held?[]:[said,a.settled&&a.settled.error?note(a.settled.error,'warn'):null].filter(Boolean));if(held)panel.append(held);AWX.p=null;await moved()}
+    catch(e){if(!(e instanceof Expired)){sign.disabled=false;panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
+  show(null);return panel}
+// On Invoices: Sign all that are ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only.
 function awxBar(o){
   // Hidden until Airwallex says it is on for this company: a card about a bank that is off only raises questions.
   const bar=el('div','card panel awx');bar.hidden=true;const said=el('div','');said.setAttribute('role','status');
@@ -144,10 +178,7 @@ function awxBar(o){
     try{const ev=await api('/v1/engine/invoices');const ids=(ev.items||[]).filter((x)=>x.payable&&x.status==='ready').map((x)=>x.id).slice(0,20);
       if(!ids.length){said.replaceChildren(note(aw('pay_all_none')));return}
       const r=await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}});AWX.p=null;
-      const p=r.proposal;const sign=btn(aw('sign'),'primary','scan-face');
-      sign.onclick=async()=>{sign.disabled=true;try{const a=await awxSign(p),held=a.status==='approved'?await decidedBox(p.id,o.reload):null;said.replaceChildren(held||note(a.message,a.status==='approved'?'ok':'bad'));if(a.settled&&a.settled.error)said.append(note(a.settled.error,'warn'));AWX.p=null;await o.reload()}
-        catch(e){if(!(e instanceof Expired))said.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{sign.disabled=false}};
-      said.replaceChildren(el('p','sub',aw('batch_lede')),...batchAbove(p,{sign,more:(r.not_planned||[]).map((x)=>note(x.id+': '+x.reason,'warn'))}))}
+      said.replaceChildren(await batchPanel(r,ids,new Map(ev.items.map((i)=>[i.id,i])),o.reload))}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{all.disabled=false}};
   const amt=el('input','field');amt.value='10.00';amt.inputMode='decimal';amt.setAttribute('aria-label',aw('amount'));amt.maxLength=6;
   const inn=btn(aw('in_go'),'','arrow-down-left');

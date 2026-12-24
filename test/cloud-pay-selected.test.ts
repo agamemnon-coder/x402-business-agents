@@ -63,6 +63,8 @@ describe("pay selected (POST /v1/engine/batch from the Invoices list)", () => {
     expect(ok.status, JSON.stringify(ok.json)).toBe(200);
     expect(ok.json).toMatchObject({ status: "approved" });
     expect((await proposal(batch.id)).status).not.toBe("PENDING_APPROVAL");
+    // What the page then counts as paid is each invoice's own status, read back (cloud/src/awxActUi.ts batchStates).
+    for (const id of [big, small]) expect(await invoiceStatus(id)).toBe("paid");
   });
 
   it("is refused to anyone who may not file payments, past 20 invoices, and with nothing that can be planned", async () => {
@@ -81,7 +83,7 @@ describe("pay selected (POST /v1/engine/batch from the Invoices list)", () => {
     const html = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
     expect(html).toContain("engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}})");
     expect(html).toContain("if(i.status==='ready'){const cb=el('input','');cb.type='checkbox'");
-    expect(html).toContain("function batchTable(ids,r,st)");
+    expect(html).toContain("function batchTable(ids,r,st,rows)");
     // Every status a line can come back with has its words, in both languages: never the engine's own code.
     for (const m of [MESSAGES.en, MESSAGES.nl] as Record<string, string>[]) for (const s of ["PENDING_APPROVAL", "APPROVED", "EXECUTING", "EXECUTED", "FAILED", "NEEDS_REAPPROVAL", "REJECTED", "EXPIRED", "SUPERSEDED"]) expect(m[`cs.sel.st.${s}`], s).toMatch(/^[a-z][^_]+$/);
     // Signed with the approver's own key through the same ceremony as Pay all ready (awxSign), never by the page itself.

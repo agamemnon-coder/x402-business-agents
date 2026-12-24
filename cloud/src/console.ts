@@ -1210,31 +1210,11 @@ async function invoicesView(q,embed){
     if(!n){selBar.replaceChildren(el('span','',t('cs.sel.hint')));return}
     const pay=btn(t((signs?'cs.sel.pay':'cs.sel.send')+(n===1?'1':''),{n}),'primary',signs?'scan-face':null);pay.onclick=()=>paySelected(pay);const clr=btn(t('cs.sel.clear'),'','x');clr.onclick=()=>{SEL.clear();draw()};
     selBar.replaceChildren(el('span','sub',t('cs.sel.count',{n,max:BATCH_MAX})),pay,clr)}
-  // What the batch did with each invoice it was given: in it (its line's proposal, then its status once signed), or
-  // not, with the engine's reason.
-  // Who is paid and how much: from the batch's signed lines; the list's own figures only for an invoice that is not in it.
-  function batchTable(ids,r,st){const by=new Map(all.map((i)=>[i.id,i])),cd=r.proposal&&factsIn(r.proposal).batch_card,line=new Map(((cd&&cd.lines)||[]).map((l)=>[l.id,l])),plan=new Map((r.planned||[]).map((x)=>[x.id,x])),why=new Map((r.not_planned||[]).map((x)=>[x.id,x.reason]));
-    const tb=el('tbody','');
-    for(const id of ids){const i=by.get(id)||{},x=plan.get(id),l=x&&line.get(x.proposal_id);
-      tb.append(el('tr','',[el('td','',[el('b','',l?l.payee:i.vendor||id),el('span','sub',' '+((l&&l.invoice_no)||i.invoice_no||id))]),el('td','num',l?l.amount:!x&&i.total?maI(i):'–'),
-        el('td','',x?[el('span','pill',t('cs.sel.in_batch')),' ',el('code','idc',x.proposal_id)]:[el('span','pill warn',t('cs.sel.not_in'))]),
-        el('td','',x?(st&&st[id]?tk('cs.sel.st.'+st[id],st[id]):t('cs.sel.waits_short')):(why.get(id)||''))]))}
-    return el('div','scroll',[el('table','table seltbl',[el('thead','',[el('tr','',[el('th','',t('supplier')),el('th','',t('amount')),el('th','',t('cs.sel.batch')),el('th','',t('status'))])]),tb])])}
-  async function paySelected(b){const ids=[...SEL];b.disabled=true;selOut.replaceChildren();let r;
+  // The batch of what is ticked, and its card (./awxActUi.ts batchPanel).
+  async function paySelected(b){const ids=[...SEL],rows=new Map(all.map((i)=>[i.id,i]));b.disabled=true;selOut.replaceChildren();let r;
     try{r=await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}})}
-    catch(e){if(e instanceof Expired)return;b.disabled=false;selOut.replaceChildren(el('div','card panel selpanel',[el('h2','',t('cs.sel.result')),note(e.message,'bad'),batchTable(ids,{planned:[],not_planned:(e.body&&e.body.not_planned)||[]},null)]));return}
-    const p=r.proposal;SEL.clear();draw();
-    // Only who approves signs (the CFO, or an owner of a company with no CFO), with their own approval key.
-    const signer=((await me()).scopes||[]).includes('approve');const sign=signer?btn(t('cs.sel.sign'),'primary','scan-face'):null;
-    const panel=el('div','card panel selpanel'),out=ids.filter((x)=>!(r.planned||[]).some((y)=>y.id===x));
-    const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),el('p','sub',t('cs.sel.lede')),...(st?[dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st)]
-      :batchAbove(p,{sign,wait:note(t('cs.sel.waits'),'info'),more:out.length?[batchTable(out,r,null)]:[]})));
-    if(sign)sign.onclick=async()=>{sign.disabled=true;
-      try{const a=await awxSign(p);const st={};
-        for(const x of r.planned||[]){try{st[x.id]=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(x.proposal_id))).proposal.status}catch(e){if(e instanceof Expired)throw e}}
-        const held=a.status==='approved'?await decidedBox(p.id,reload):null;show(st,held?[]:[note(a.message,a.status==='approved'?'ok':'bad')]);if(held)panel.append(held);AWX.p=null;await reload()}
-      catch(e){if(!(e instanceof Expired)){sign.disabled=false;panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
-    show(null);selOut.replaceChildren(panel)}
+    catch(e){if(e instanceof Expired)return;b.disabled=false;selOut.replaceChildren(el('div','card panel selpanel',[el('h2','',t('cs.sel.result')),note(e.message,'bad'),batchTable(ids,{planned:[],not_planned:(e.body&&e.body.not_planned)||[]},null,rows)]));return}
+    SEL.clear();draw();selOut.replaceChildren(await batchPanel(r,ids,rows,reload))}
   let gen=0;
   async function page(){const g=gen;const p=await api('/v1/invoices?limit=200'+(cursor?'&cursor='+encodeURIComponent(cursor):''));if(g!==gen)return;await Promise.all([readStands(all.concat(p.items)),readLimit(all.concat(p.items))]);if(g!==gen)return;all=all.concat(p.items);cursor=p.next_cursor;more.hidden=!cursor;drawSuppliers();draw()}
   more.onclick=()=>page();

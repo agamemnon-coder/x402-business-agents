@@ -242,7 +242,7 @@ describe("the message to Slack or Teams", () => {
 });
 
 describe("what stands above the button", () => {
-  it("Pay all ready and Pay selected: the whole card, then the button; no button when it cannot be signed or a copy is held", () => {
+  it("All that are ready and what is ticked: the whole card, then the button; no button when it cannot be signed or a copy is held", () => {
     const above = (p: ProposalView, o: object) => el("div", "", runInNewContext(`${KEY_STEP_JS};${AWX_JS};batchAbove(p,o)`, { ...dom, NL: false, L: { lang: "en" }, ME: null, S: {}, p, o, pmw: (k: string) => k, aiLine: (s: string) => el("p", "ai", s) }));
     const sign = el("button", "sign", "Sign"), p = view(twenty), n = above(p, { sign, wait: el("p", "wait", "waits") });
     complete(n, p.batch_card!);
@@ -253,10 +253,11 @@ describe("what stands above the button", () => {
       expect(m.all("sign")).toHaveLength(0);
       expect(m.all("note-bad")).toHaveLength(1);
     }
-    // Both places draw exactly this, from the engine's answer; the list's own invoices are only named when they are not in it.
+    // Every place that files a batch shows this one card (batchPanel), from the engine's answer; the list's own invoices are only named when they are not in it.
     const html = consolePage("n", { origin: "https://app.example.invalid", rpId: "app.example.invalid" } as never);
-    expect(html.match(/\bbatchAbove\(p,\{sign/g)).toHaveLength(2);
-    expect(html).toContain("more:out.length?[batchTable(out,r,null)]:[]");
+    expect(html.match(/\bbatchAbove\(p,\{sign/g)).toHaveLength(1);
+    expect(html.match(/await batchPanel\(r,ids,/g)).toHaveLength(2);
+    expect(html).toContain("more:out.length?[batchTable(out,r,null,rows)]:[]");
   });
 
   it("a batch that is held is let go only after the same card, whole; without it there is no button", () => {

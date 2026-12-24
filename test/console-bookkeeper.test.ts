@@ -102,6 +102,41 @@ describe.each(["en", "nl"] as const)("several bills at once, from the list (%s)"
   });
 });
 
+/** A filed batch of n bills, as POST /v1/engine/batch answers it. */
+const filed = (n: number, not_planned: unknown[] = []) => {
+  const lines = Array.from({ length: n }, (_, i) => ({ id: `P-${i}`, payee: `Payee ${i}`, amount: "EUR 478.57", account: `NL.. …0${i}42`, invoice_no: `N-${i}`, warnings: [] }));
+  return { proposal: { id: "P-9", kind: "payment_batch", status: "PENDING_APPROVAL", terms_sha256: "a".repeat(64), facts: [], warnings: [], batch_card: { count: n, totals: ["EUR 1,914.27"], lines } }, planned: lines.map((l, i) => ({ id: `B${i}`, proposal_id: l.id })), not_planned };
+};
+interface Batch { made(r: object, ids: string[]): Promise<FakeElement>; moved: number }
+/** The batch's card, with a signature the engine answers `signed` to, and each invoice's status after it. */
+const batchPage = (lang: Lang, status: (i: number) => string | null, signed: object = { status: "approved", message: "Approved." }, me: object = ME) =>
+  portal<Batch>(`moved:0,made:(r,ids)=>{awxSign=async()=>(${JSON.stringify(signed)});decidedBox=async()=>null;return batchPanel(r,ids,new Map(),async()=>{})}`, lang, (_m, path) => path === "/v1/me" ? ok(me)
+    : path === "/v1/engine/invoices" ? status(0) === null ? no(503, "down") : ok({ items: Array.from({ length: 5 }, (_, i) => bill(`B${i}`, { status: status(i) })) })
+      : path.startsWith("/v1/engine/proposals/") ? ok({ proposal: { status: "FAILED" } }) : undefined);
+
+describe.each(["en", "nl"] as const)("after one signature for several bills (%s)", (lang) => {
+  const W = M[lang], ids = (n: number) => Array.from({ length: n }, (_, i) => `B${i}`);
+  const after = async (status: (i: number) => string | null, r = filed(4), asked = ids(4), signed?: object) => { const box = await batchPage(lang, status, signed).made(r, asked); await press({ view: box }, W["cs.sel.sign"]!); return textOf(box); };
+
+  it("says how many are paid and how much, only when the engine says every one is paid", async () => {
+    const all = await after(() => "paid");
+    expect(all).toMatch(lang === "en" ? /Signed\. 4 bills paid, €\s?1,914\.27\./ : /Getekend\. 4 facturen betaald, €\s?1,914\.27\./);
+    const some = await after((i) => (i < 3 ? "paid" : "waiting_cfo"));
+    expect(some).toContain(W["cs.sel.paid_some"]!.replace("{n}", "3").replace("{of}", "4"));
+    expect(some).toContain(W["cs.sel.st.FAILED"]);
+    expect(some).not.toMatch(/4 (bills paid|facturen betaald)/);
+  });
+  it("counts the bills in the batch, not those asked for, and names the one that was left out", async () => {
+    const said = await after(() => "paid", filed(4, [{ id: "B4", reason: "B4 is held" }]), ids(5));
+    expect(said).toMatch(/4 (bills paid|facturen betaald)/); expect(said).toContain("B4 is held"); expect(said).not.toMatch(/5 (bills|facturen)/);
+  });
+  it("says nothing of paid when the engine did not answer, or when the signature was not enough", async () => {
+    expect(await after(() => null)).toContain("Approved.");
+    for (const x of [await after(() => null), await after(() => "waiting_cfo", filed(4), ids(4), { status: "cosigned", message: "One more person signs." })]) expect(x).not.toMatch(/ (paid|betaald)[,.]/);
+    expect(await after(() => "waiting_cfo", filed(4), ids(4), { status: "cosigned", message: "One more person signs." })).toContain("One more person signs.");
+  });
+});
+
 describe.each(["en", "nl"] as const)("one name for a bill that is ready (%s)", (lang) => {
   const T = TODAY_WORDS[lang], within = { currency: "EUR", amount: "500.00", within: true };
   const items = [bill("A"), bill("B"), bill("C", { status: "needs_review" })];
