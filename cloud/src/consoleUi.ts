@@ -50,12 +50,13 @@ function agentRecord(a,demo,live,CV){
     const spent=c.spent_month!==null&&c.spent_month!==undefined&&c.per_month?toCents(c.spent_month):null,cap=c.per_month?toCents(c.per_month):0;
     const mon=c.month?MONTHS[Number(c.month.slice(5,7))-1]+' '+c.month.slice(0,4):'';
     const bar=spent===null?null:(()=>{const m=el('span','lbar'+(spent>=cap?' full':''));const f=el('span','');f.style.width=(cap>0?Math.min(100,spent/cap*100):0).toFixed(1)+'%';m.append(f);m.setAttribute('role','img');m.setAttribute('aria-label',t('cs.agents.spent_of',{spent:C+cents(spent),cap:C+cents(cap),month:mon}));return m})();
-    settings=el('div','lims',[el('h3','',t('cs.agents.limits_h')),
-      c.per_purchase?limitRow('credit-card',t('cs.agents.lim_purchase'),C+amount(c.per_purchase)):null,
-      c.per_month?limitRow('calendar-range',t('cs.agents.lim_month'),C+amount(c.per_month),spent===null?null:el('div','limm',[bar,el('span','sub',t('cs.agents.spent_of',{spent:C+cents(spent),cap:C+cents(cap),month:mon}))])):null,
-      c.pays_for?el('div','lim cats',[el('span','limic',ic('receipt')),el('div','limb',[el('span','liml',t('cs.agents.lim_merchants')),el('div','chips',c.pays_for.split(/,\s*/).map((w)=>el('span','mchip',w)))])]):null,
+    // Two figures and what they are for, once: the card's back says the same.
+    const fig=(label,value,more)=>el('div','lf',[el('span','lf-l',label),el('b','lf-v num',value),more||null]);
+    settings=el('div','lims',[el('h3','',t('cs.agents.limits_h')),el('div','lfs',[c.per_purchase?fig(t('cs.agents.lim_purchase'),C+amount(c.per_purchase)):null,
+      c.per_month?fig(t('cs.agents.lim_month'),C+amount(c.per_month),spent===null?null:el('div','limm',[bar,el('span','sub',t('cs.agents.spent_of',{spent:C+cents(spent),cap:C+cents(cap),month:mon}))])):null,
+      c.pays_for?el('div','lf',[el('span','lf-l',t('cs.agents.lim_merchants')),el('b','lf-w',c.pays_for)]):null]),
       el('p','fine',[ic('lock'),t('cs.agents.change_note')])]);
-  }else settings=el('div','lims',[el('h3','',t('cs.agents.limits_h')),el('p','sub',t('cs.agents.no_card'))]);
+  }else settings=live&&live.card?null:el('p','sub',t('cs.agents.no_card'));
   const rules=el('div','rules',[el('div','',[el('h3','',t('cs.agents.may')),el('ul','can',a.may.map((x)=>el('li','',[ic('circle-check'),el('span','',x)])))]),
     el('div','',[el('h3','',t('cs.agents.may_not')),el('ul','cannot',a.may_not.map((x)=>el('li','',[ic('ban'),el('span','',x)])))])]);
   const dec=el('div','adec',[el('h3','',t('cs.agents.decisions')),a.decisions.length?el('ul','outs',a.decisions.map((d)=>{const o=OUTCOME[d.outcome]||OUTCOME.note;
@@ -66,7 +67,7 @@ function agentRecord(a,demo,live,CV){
     el('div','',[el('h3','',t('cs.agents.rails')),a.rails.length?el('p','',a.rails.join(', ')):el('p','sub',t('cs.agents.no_rail')),a.spent||a.declined?el('p','sub',t('cs.agents.moved',{n:a.spent,k:a.declined})):null]),
     el('div','',[el('h3','',t('cs.agents.decided')),el('ul','plain',a.decisions.filter((d)=>d.decided_by).map((d)=>el('li','sub',day(d.at)+' · '+d.decided_by)))]),
     a.status_since?el('div','',[el('h3','',t('cs.agents.status_h')),el('p','',tk('cs.agents.status.'+a.status,a.status)+' '+t('cs.agents.since',{day:day(a.status_since)}))]):null])]);
-  return [settings,demo&&a.card?el('p','fine',[ic('flask'),t('cs.agents.card_demo2')]):null,live?liveCardPanel(live,CV):null,rules,dec,learnBlock(a,demo),det].filter(Boolean)}
+  return {main:[live?liveCardPanel(live,CV,!!a.card):null,settings,demo&&a.card&&!(live&&live.card)?el('p','fine',[ic('flask'),t('cs.agents.card_demo2')]):null,rules,dec],more:[[t('cs.agents.learn_h'),learnBlock(a,demo)],[t('cs.agents.details'),det.querySelector('.agrid')]]}}
 // --- The agent's live sandbox card (14 Nov): last four only, live status and limits, newest authorizations with their ids;
 // freeze, unfreeze, limits and a test purchase, each signed with the owner's own passkey over the exact action's hash.
 let cardMsg=null;
@@ -87,37 +88,30 @@ function cardResultText(res){
   if(res.tx)return [res.tx.approved?t('cs.cards.test_ok',{amt:eurc(res.tx.amount_cents)}):t('cs.cards.test_declined',{amt:eurc(res.tx.amount_cents),why:res.tx.failure_reason||res.tx.status}),res.tx.approved?'warn':'ok'];
   return [t('cs.cards.done.'+res.kind,{last4:res.card&&res.card.last4||''}),'ok'];
 }
-function liveCardPanel(x,CV){
+// The card itself is at the top of the drawer (agentWallet.ts metalCard); here is what Airwallex says of it and what one may do.
+function liveCardPanel(x,CV,limitsShown){
   const out=el('div','cmsg');out.setAttribute('aria-live','polite');
   if(cardMsg&&cardMsg.agent===x.agent){out.append(note(cardMsg.text,cardMsg.tone));cardMsg=null}
   const act=(kind,label,icon,cls)=>{const b=btn(label,cls||'',icon);b.onclick=async()=>{for(const q of box.querySelectorAll('button'))q.disabled=true;
     try{const res=await cardAct(kind,x.agent,out);const [text,tone]=cardResultText(res);cardMsg={agent:x.agent,text,tone};await agentsView()}
     catch(e){if(e instanceof Expired)return;out.replaceChildren(note(e.message,'bad'));for(const q of box.querySelectorAll('button'))q.disabled=false}};return b};
   const c=x.card,P=x.policy;
-  const head=el('div','th',[el('h3','',[ic('credit-card'),' '+t('cs.cards.h')]),el('span','rlabel',CV.label)]);
-  const kids=[head];
+  const kids=[];
   if(c){
     const active=c.status==='ACTIVE';
-    const face=el('div','bcard'+(active?'':' frozen'),[el('div','bct',[el('span','bcb','Airwallex'),el('span','bcs',[ic(active?'circle-check':'snowflake'),active?t('cs.cards.active'):c.status==='INACTIVE'?t('cs.cards.frozen'):c.status.charAt(0)+c.status.slice(1).toLowerCase()])]),
-      el('span','bcchip'),el('div','bcn num',[el('span','bcd','•••• •••• •••• '),c.last4||'····']),el('div','bcf',[el('span','',x.name),el('span','bcbr',c.brand||'VISA')])]);
-    const lims=el('div','lims',[
-      limitRow('credit-card',t('cs.agents.lim_purchase'),eurc(c.per_tx_cents)),
-      limitRow('calendar-range',t('cs.agents.lim_month'),eurc(c.monthly_cents)),
-      el('p','fine',[ic(x.in_sync?'circle-check':'triangle-alert'),x.in_sync?t('cs.cards.in_sync'):t('cs.cards.out_of_sync',{per:eurc(P.per_tx_cents),month:eurc(P.monthly_cents)})]),
-      el('p','fine',[ic(x.live?'zap':'clock'),x.live?t('cs.cards.live_at',{at:stamp(x.read_at)}):t('cs.cards.not_live',{why:x.reason||''})]),
-      el('p','fine',t('cs.cards.card_id',{id:c.card_id_last4}))]);
-    kids.push(el('div','atop',[el('div','bcwrap',[face]),lims]));
-    const bar=el('div','cbar');
+    const bar=el('div','cbar');kids.push(bar);
+    if(!limitsShown)kids.push(el('div','lims',[limitRow('credit-card',t('cs.agents.lim_purchase'),eurc(c.per_tx_cents)),limitRow('calendar-range',t('cs.agents.lim_month'),eurc(c.monthly_cents))]));
+    kids.push(el('p','lc-say'+(x.in_sync?'':' off'),[ic(x.in_sync?'circle-check':'triangle-alert'),el('span','',x.in_sync?t('cs.cards.in_sync'):t('cs.cards.out_of_sync',{per:eurc(P.per_tx_cents),month:eurc(P.monthly_cents)}))]),
+      el('p','sub',(x.live?t('cs.cards.live_at',{at:stamp(x.read_at)}):t('cs.cards.not_live',{why:x.reason||''}))+' '+t('cs.cards.card_id',{id:c.card_id_last4})));
     if(CV.can_act){
-      if(active)bar.append(act('freeze',t('cs.cards.freeze'),'snowflake','primary'));
+      if(active)bar.append(act('freeze',t('cs.cards.freeze'),'snowflake'));
       else if(c.status==='INACTIVE')bar.append(act('unfreeze',t('cs.cards.unfreeze'),'circle-check','primary'));
       if(!x.in_sync)bar.append(act('limits',t('cs.cards.sync'),'shield-check'));
-      if(active&&x.in_sync)bar.append(act('edge',t('cs.cards.edge',{amt:eurc(c.per_tx_cents),over:eurc((c.per_tx_cents||0)+1)}),'flask','primary'));
+      if(active&&x.in_sync)bar.append(act('edge',t('cs.cards.edge',{amt:eurc(c.per_tx_cents),over:eurc((c.per_tx_cents||0)+1)}),'flask'));
       else if(active)bar.append(act('test',t('cs.cards.test',{amt:eurc((c.per_tx_cents||0)+500)}),'flask'));
       const stray=(x.older||[]).filter((o)=>!o.frozen).length;
       if(stray)bar.append(act('tidy',t('cs.cards.tidy',{n:stray}),'snowflake'));
     }
-    kids.push(bar);
     if((x.older||[]).length)kids.push(el('div','',[el('h3','',t('cs.cards.older_h')),el('ul','plain',x.older.map((o)=>el('li','sub',t(o.frozen?'cs.cards.older_frozen':'cs.cards.older_active',{last4:o.last4||'····',per:eurc(o.per_tx_cents)}))))]));
     kids.push(el('h3','',t('cs.cards.recent')));
     kids.push(x.transactions.length?el('ul','outs ctx',x.transactions.map((tx)=>el('li','',[el('span','obadge '+(tx.approved?'ok':'bad'),[ic(tx.approved?'circle-check':'ban'),tx.approved?t('cs.cards.approved'):t('cs.cards.declined')]),
@@ -129,7 +123,7 @@ function liveCardPanel(x,CV){
   if(!CV.on)kids.push(el('p','fine',[ic('lock'),t('cs.cards.off',{why:(CV.why||'').replace(/\s*\([a-z_]+\)$/,'')})]));
   else if(!CV.can_act)kids.push(el('p','fine',[ic('lock'),t('cs.cards.owner_only')]));
   kids.push(el('p','fine',[ic('lock'),t('cs.cards.never')]),out);
-  const box=el('div','lcard',kids);return box}
+  const box=el('section','lcard',kids);box.setAttribute('aria-label',t('cs.cards.h')+', '+CV.label);return box}
 // What the agent learns from the CFO's past decisions (14 Nov): the approval rate this month and last, counted from the
 // records; the patterns it suggests, which change nothing until the CFO signs them. Never a trained model.
 function pct(r){return r===null||r===undefined?t('cs.agents.rate_none'):Math.round(r*100)+'%'}
@@ -400,17 +394,14 @@ function tokFlow(tok){
     el('div','tfr',[party('landmark',t('cs.tok.p.financier')),arrow(t('cs.tok.f.advance',{amt:F.discount.price+' '+u})),party('receipt',t('cs.tok.p.creditor'))]),
     el('div','tfr',[party('wallet',t('cs.tok.p.debtor')),arrow(t('cs.tok.f.face',{amt:F.face_value.amount+' '+u})),party('landmark',t('cs.tok.p.holder'))]),
     el('div','tfr burn',[party('sparkles',t('cs.tok.p.token')),arrow(t('cs.tok.f.burn')),el('span','tparty gone',[ic('zap'),t('cs.tok.p.burned')])])])}
-// A sandbox card from the card record, as a card tile: brand, last four, holder, status; its limits and its category.
+// A sandbox card from the card record: the card itself (its limits on its back), and under it the same limits in a line each.
 function sandboxCard(x){
-  const lv=x.limit_values||{},C=lv.currency?cur(lv.currency)+gap(lv.currency):'';
-  const share=lv.per_purchase&&lv.monthly?Math.round(toCents(lv.per_purchase)/toCents(lv.monthly)*100):null;
-  const bar=share===null?null:(()=>{const m=el('span','lbar');const f=el('span','');f.style.width=Math.min(100,share)+'%';m.append(f);m.setAttribute('role','img');m.setAttribute('aria-label',t('cs.tok.share',{n:share}));return m})();
-  const active=x.status==='ACTIVE';
-  return el('div','sbc',[el('div','bcard'+(active?'':' frozen'),[el('div','bct',[el('span','bcb','Airwallex'),el('span','bcs',[ic(active?'circle-check':'snowflake'),active?t('cs.cards.active'):NL&&x.status==='INACTIVE'?t('cs.cards.frozen'):x.status.charAt(0)+x.status.slice(1).toLowerCase()])]),
-      el('span','bcchip'),el('div','bcn num',[el('span','bcd','•••• •••• •••• '),x.last4]),el('div','bcf',[el('span','',x.holder),el('span','bcbr',x.brand)])]),
-    el('div','lims',[lv.per_purchase?limitRow('credit-card',t('cs.agents.lim_purchase'),C+amount(lv.per_purchase)):null,
-      lv.monthly?limitRow('calendar-range',t('cs.agents.lim_month'),C+amount(lv.monthly),bar?el('div','limm',[bar,el('span','sub',t('cs.tok.share',{n:share}))]):null):null,
-      x.merchant_categories.length?el('div','lim cats',[el('span','limic',ic('receipt')),el('div','limb',[el('span','liml',t('cs.tok.mcc')),el('div','chips',x.merchant_categories.map((m)=>el('span','mchip','MCC '+m))),el('span','sub',t('cs.tok.mcc_sub'))])]):null])])}
+  const lv=x.limit_values||{},C=lv.currency?cur(lv.currency)+gap(lv.currency):'',active=x.status==='ACTIVE';
+  const who=(ROSTER.find((r)=>String(x.holder).toLowerCase().startsWith(r.id))||{}).id||'';
+  const facts=[lv.per_purchase?[t('cs.agents.lim_purchase'),C+amount(lv.per_purchase)]:null,lv.monthly?[t('cs.agents.lim_month'),C+amount(lv.monthly)]:null,x.merchant_categories.length?[t('cs.agents.lim_merchants'),'MCC '+x.merchant_categories.join(', ')]:null].filter(Boolean);
+  const said=active?t('cs.cards.active'):x.status==='INACTIVE'?t('cs.cards.frozen'):x.status.charAt(0)+x.status.slice(1).toLowerCase();
+  return el('div','sbc',[metalCard({id:who,name:x.holder,last4:x.last4,statusText:said,frozen:!active,facts,demo:false}),
+    el('p','sbc-s',[el('b','',x.holder),el('span','sub',said)]),el('dl','sbc-l',facts.flatMap(([k,v])=>[el('dt','',k),el('dd','num',v)]))])}
 // The live sandbox run's agent cards (6 Nov), as card tiles with their limits; the Visa credential run is on Tokenisation.
 function sandboxCards(r){
   const lbl=(s)=>el('span','rlabel',s);
@@ -478,17 +469,6 @@ export const UI_CSS = `
 .card.agent { padding: 22px; display: grid; gap: 18px; }
 .agent .ah { grid-template-columns: 40px minmax(0, 1fr) auto; margin: 0; align-items: center; }
 .agent .atop { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; }
-.bcard { position: relative; aspect-ratio: 1.586; border-radius: 16px; padding: 18px 20px; color: #fff; display: grid; grid-template-rows: auto 1fr auto auto; gap: 6px; overflow: hidden;
-  background: radial-gradient(120% 140% at 100% 0%, #007f78 0%, #132536 45%, #111827 100%); box-shadow: 0 10px 30px -14px rgba(19, 37, 54, .6); }
-.bcard::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255,255,255,.14), transparent 40%); pointer-events: none; }
-.bcard.frozen { background: linear-gradient(135deg, #9aa3af, #4b5563); filter: saturate(.4); }
-.bcard .bct { display: flex; justify-content: space-between; align-items: center; }
-.bcard .bcb { font-weight: 700; letter-spacing: .01em; }
-.bcard .bcs { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,.16); }
-.bcard .bcs svg { width: 13px; height: 13px; }
-.bcard .bcchip { width: 38px; height: 28px; border-radius: 6px; background: linear-gradient(135deg, #f5d98b, #c9a24a); align-self: center; }
-.bcard .bcn { font-size: 19px; letter-spacing: .08em; font-variant-numeric: tabular-nums; } .bcard .bcd { opacity: .7; }
-.bcard .bcf { display: flex; justify-content: space-between; font-size: 13px; opacity: .92; } .bcard .bcbr { font-weight: 700; font-style: italic; }
 .lims h3, .rules h3, .adec h3 { margin: 0 0 8px; }
 .lim { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
 .lim:first-of-type { border-top: 0; }
@@ -529,7 +509,7 @@ details.adet summary::before, details.tokdet summary::before { content: ""; widt
 details[open].adet summary::before, details[open].tokdet summary::before { transform: rotate(45deg); }
 details.adet summary { cursor: pointer; font-weight: 650; color: var(--muted); font-size: 14px; min-height: 32px; display: flex; align-items: center; }
 details.adet .agrid { margin-top: 10px; }
-@media (max-width: 860px) { .agent .atop { grid-template-columns: minmax(0, 1fr); } .bcard { max-width: 340px; } }
+@media (max-width: 860px) { .agent .atop { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) { .card.agent { padding: 16px; } .agent .rules { grid-template-columns: 1fr; gap: 14px; }
   ul.outs li { grid-template-columns: minmax(0, 1fr) auto; } ul.outs .otext { grid-column: 1 / -1; grid-row: 2; } }
 .agent .lcard { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--border); }
@@ -633,8 +613,12 @@ ul.thash .tw { display: grid; } ul.thash .tw .sub { font-size: 12px; } ul.thash 
 .tarrow .ta-h::after { content: ""; position: absolute; right: -8px; top: -4px; border: 5px solid transparent; border-left: 8px solid var(--accent); }
 .tfr.burn .tarrow .ta-h { background: repeating-linear-gradient(90deg, var(--muted) 0 6px, transparent 6px 10px); } .tfr.burn .tarrow .ta-h::after { border-left-color: var(--muted); } .tfr.burn .ta-l { background: var(--sunken); color: var(--muted); }
 .sbcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 14px 0 8px; }
-.sbc { display: grid; gap: 10px; align-content: start; } .sbc .bcard { max-width: none; } .sbc .lim { padding: 8px 0; } .sbc .lim.cats .sub { font-size: 12px; }
-@media (max-width: 980px) { .tfacts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sbcs { grid-template-columns: minmax(0, 1fr); } .sbc .bcard { max-width: 340px; } }
+.sbc { display: grid; gap: 10px; align-content: start; }
+.sbc-s { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0 0; } .sbc-l { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; } .sbc-l dt { color: var(--muted); } .sbc-l dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.lfs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 24px; } .lf { display: grid; gap: 4px; align-content: start; min-width: 0; } .lf-l { color: var(--muted); } .lf-v { font-size: 26px; font-weight: 600; line-height: 1.2; } .lf-w { font-weight: 600; line-height: 1.4; padding-top: 6px; }
+.lcard { display: grid; gap: 14px; } .lcard > * { margin: 0 !important; } .lcard small { font-size: 14px; }
+.lc-say { display: flex; gap: 8px; align-items: flex-start; margin: 0; } .lc-say .ic { color: var(--ok); } .lc-say.off, .lc-say.off .ic { color: var(--bad); }
+@media (max-width: 980px) { .tfacts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sbcs { grid-template-columns: minmax(0, 1fr); } .sbc }
 @media (max-width: 760px) {
   .tlife { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .tlife::before, .tlife .tprog { left: 26px; right: auto; top: 30px; bottom: 30px; width: 3px; height: auto; }
