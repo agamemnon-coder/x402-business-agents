@@ -10,13 +10,13 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from "playwright";
+import { makePasskey, onWelcome } from "./pilotEnter.js";
 import { handle } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { MESSAGES } from "../../src/ui/i18n.js";
 import { testCloud } from "../support/cloud.js";
 
 const asked = process.argv.slice(2), nl = process.env.NL === "1";
-const W = nl ? { passkey: "Maak mijn passkey" } : { passkey: "Make my passkey" };
 let failed = 0;
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
 const flat = (x: string) => x.replace(/\s+/g, " ").trim();
@@ -81,9 +81,9 @@ async function company(slug: string) {
   const paid = () => count("SELECT COUNT(*) AS n FROM invoices WHERE tenant_id = ? AND status = 'paid'");
   const start = async (p: Phone) => {
     await p.page.goto(`${ORIGIN}/#/start?c=${slug}&k=${t.starter}${nl ? "&l=nl" : ""}`);
-    await p.page.waitForSelector("#start-name");
+    await onWelcome(p.page);
   };
-  const enter = async (p: Phone) => { await p.page.check("#privacy-ok"); await p.page.click(`text=${W.passkey}`); await p.page.waitForSelector("#first-5", { timeout: 30_000 }); };
+  const enter = async (p: Phone) => { await makePasskey(p.page); };
   /** An invoice typed in: signed it waits, as every payment does but a practice one (which is paid at once). */
   const typed = async (p: Phone) => {
     const key = await p.page.evaluate(() => (JSON.parse(sessionStorage.getItem("purser.cloud.session")!) as { token: string }).token);

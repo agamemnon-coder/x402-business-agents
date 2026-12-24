@@ -194,6 +194,9 @@ const EVENTS: Record<string, Pick> = {
   "proposal.approved": copy("method"),
   // 16 Nov: a payment within the CFO's limit to pay alone, approved by code (src/policy/approvals.ts approveWithinLimit): the limit.
   "proposal.within_limit": copy("method", "limit"),
+  // 23 Dec 2026: the practice limit of a sandbox company, switched on and off by who approves (src/policy/practiceAlone.ts).
+  "practice.limit_on": copy("amount", "currency"),
+  "practice.limit_off": NONE,
   "proposal.rejected": copy("method"),
   "proposal.cosigned": copy("method"),
   "proposal.executing": NONE,

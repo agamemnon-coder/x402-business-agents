@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type BrowserContext, type Page } from "playwright";
+import { makePasskey, onWelcome } from "./pilotEnter.js";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
@@ -131,20 +132,18 @@ try {
   // --- 3. The customer: the link, a passkey, signed in ---------------------------------------------------------------
   const C = await person();
   await C.page.goto(link.replace(/^https?:\/\/[^/]+/, ORIGIN));
-  await C.page.waitForSelector("#start-name", { timeout: 15_000 });
+  await onWelcome(C.page);
   ok(!/k=pck_/.test(C.page.url()), "the key is out of the address bar before the customer does anything");
   await snap(C.page, "04-customer-start");
-  await C.page.check("#privacy-ok");
-  await C.page.click("text=Make my passkey");
-  await C.page.waitForSelector("#first-5", { timeout: 25_000 });
-  ok(true, "the customer's passkey is made and the first five minutes show");
+  await makePasskey(C.page);
+  ok(true, "the customer's passkey is made, and the first steps show");
   await snap(C.page, "05-customer-first-five");
   ok(realErrors(C.errors).length === 0, `the customer's first run logs no error ${realErrors(C.errors).join(" | ").slice(0, 300)}`);
 
   // --- 4. The sandbox: a scenario pack, then the invoices ------------------------------------------------------------
   const full = async (name: string) => { if (shots) { await C.page.waitForTimeout(600); await C.page.screenshot({ path: join(shots, `${name}.png`), fullPage: true }); } };
   await full("05b-customer-first-five-full");
-  await C.page.click("#first-5 ~ a.btn.primary");
+  await C.page.goto(`${ORIGIN}/#/sandbox`);
   await C.page.waitForSelector("text=Generate", { timeout: 15_000 });
   await full("06-sandbox");
   await C.page.click("button:has-text('Generate')");

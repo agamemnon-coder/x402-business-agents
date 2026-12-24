@@ -40,9 +40,27 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
   sandbox's range allows it, its own number (`Practice-copy-…`), a test account, and "Practice copy" on the page, in
   the terms you sign and in the note. The original stays blocked. An invoice that Purser would have held (a duplicate, a
   changed account, a sender it cannot verify) gives no copy.
-- **Reset.** One click (`POST /v1/sandbox/reset`, an owner with Face ID) archives the invoices not yet paid, so the
-  inbox is empty again. It is refused while any payment is still moving, and it never deletes a payment, an approval
+- **Reset.** By API only (`POST /v1/sandbox/reset`, an owner with Face ID): it archives the invoices not yet paid, so the
+  inbox is empty again. The page has no button for it: new packs are read by Claude again, which costs money. It is refused while any payment is still moving, and it never deletes a payment, an approval
   key or the audit trail. The month's invoice count and the test money already moved are kept.
+
+## The first steps
+
+With a pilot key a person is in at once, with no passkey: the key opens a look around (`POST /v1/auth/starter`,
+[roles.md](../security/roles.md)). The Welcome page (`#/welcome`) then takes them through it:
+
+- **What invoices cost you today.** Two questions: how many invoices, and how many hours (`POST /v1/sandbox/time`).
+- **Practice invoices.** Ten of them. Claude reads each one, and the page shows the tokens it used, counted from the
+  company's own audit log (`GET /v1/sandbox/claude`).
+- **Small ones go alone, a big one waits for Face ID.** Whoever approves switches the practice limit on with a passkey:
+  Purser then pays a practice invoice it made itself, up to EUR 500.00, at the made-up bank, at most 60 in all
+  (`POST /v1/sandbox/practice-limit`, [assurance.md](../assurance.md)). The Sandbox page switches it off again. Every
+  other invoice asks for the signature.
+- **Follow the money.** A paid invoice shows its whole way: the document, the checks, who signed, the bank's own
+  reference and the entry in the books.
+- **What it saved.** The hours saved on the invoices Purser finished, against the company's own answer, as a statement
+  to download (`GET /v1/sandbox/time.pdf`). An invoice a person still had to decide on counts for less, and one that
+  waits counts for nothing (`cloud/src/savings.ts`).
 
 ## Bring your own AI
 

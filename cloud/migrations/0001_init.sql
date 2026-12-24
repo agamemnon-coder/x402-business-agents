@@ -830,3 +830,6 @@ CREATE TABLE IF NOT EXISTS engine_file_keys (tenant_id TEXT NOT NULL, id TEXT NO
 -- The signed pilot agreement of a company (22 Dec 2026, 0051_pilot_agreement.sql; cloud/src/pilotAgreement.ts): the
 -- version of the text, the day, who signed. Without a row no invoice of the company's own is taken in.
 CREATE TABLE IF NOT EXISTS pilot_agreement (tenant_id TEXT NOT NULL PRIMARY KEY, version TEXT NOT NULL, signed_on TEXT NOT NULL, signatory_name TEXT NOT NULL, signatory_role TEXT NOT NULL, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL, keep_until TEXT NOT NULL);
+-- What a pilot company says invoices cost it today (23 Dec 2026, 0052_time_told.sql; cloud/src/savings.ts): how many it
+-- gets and the hours they take, a week or a month. Its own answer, changed by asking again; no invoice is in it.
+CREATE TABLE IF NOT EXISTS time_told (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), invoices INTEGER NOT NULL CHECK (invoices >= 1), invoices_per TEXT NOT NULL CHECK (invoices_per IN ('week', 'month')), hours REAL NOT NULL CHECK (hours > 0), hours_per TEXT NOT NULL CHECK (hours_per IN ('week', 'month')), told_by TEXT NOT NULL, told_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));

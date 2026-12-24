@@ -28,7 +28,7 @@ import type { DB } from "../db/open.js";
 import { REFUSAL_EVENTS } from "./refusalEvents.js";
 import { verifyLedger } from "../ledger/core.js";
 import { sha256Hex, termsHash, type Terms } from "../lib/terms.js";
-import { WITHIN_LIMIT } from "../policy/signedApproval.js";
+import { WITHIN_LIMIT } from "../lib/aloneRule.js";
 import { policySha } from "../policy/versions.js";
 import { MONEY_EVENTS } from "../provenance/origin.js";
 import { keyIdOf, normalisePublicKey, rawPublicKey, splitTrusted } from "./checkpoint.js";

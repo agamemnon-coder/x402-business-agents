@@ -47,7 +47,7 @@ const OUTCOME: Record<ApprovalEvent, { code: string; words: string }> = {
   "proposal.rejected": { code: "rejected", words: "Rejected" },
   "proposal.cosigned": { code: "cosigned", words: "First of two signatures" },
   "proposal.factor_signed": { code: "factor_signed", words: "First of two keys" },
-  "proposal.within_limit": { code: "within_limit", words: "Within the CFO's limit: approved by Purser's code, no signature needed" },
+  "proposal.within_limit": { code: "within_limit", words: "Within the limit to pay alone: approved by Purser's code, no signature needed" },
   "approval.too_late": { code: "too_late", words: "Signed after the terms expired: refused" },
 };
 
@@ -97,12 +97,12 @@ export type Did = "marked_paid" | "marked_would_pay" | "marked_rejected" | "csv_
   | "paid_alone" | "paid" | "waiting_cfo" | "held" | "open" | "other";
 export type Match = "agree" | "differs" | "pending" | "unverified";
 
-const WOULD_WORDS: Record<Would, string> = { payable: "Payable within the CFO's limit", held: "Held for review by Purser's checks", needs_cfo: "Needs the CFO's signature" };
+const WOULD_WORDS: Record<Would, string> = { payable: "Payable within the limit to pay alone", held: "Held for review by Purser's checks", needs_cfo: "Needs the CFO's signature" };
 const DID_WORDS: Record<Did, string> = {
   marked_paid: "Paid in your own process (marked by a person)", marked_would_pay: "Would have paid in your own process (marked by a person)",
   marked_rejected: "Rejected in your own process (marked by a person)", csv_paid: "Paid in your own process (your payments file)",
   paid_signed: "Paid after the CFO signed the exact terms", signed: "The CFO signed the exact terms", released: "A person released Purser's hold",
-  rejected: "Rejected by a person", paid_alone: "Paid by Purser's code within the CFO's limit: no person decided", paid: "Paid, with no decision on record",
+  rejected: "Rejected by a person", paid_alone: "Paid by Purser's code within the limit to pay alone: no person decided", paid: "Paid, with no decision on record",
   waiting_cfo: "Waiting for the CFO's signature", held: "Held by Purser, waiting for a person", open: "Not decided yet", other: "Other",
 };
 /** A person's decision, to pay or to reject, or none. */
@@ -142,7 +142,7 @@ export function shadowOf(inv: { status: string; currency: string; total: string 
   const cents = toCents(inv.total);
   let would: Would, why: string;
   if (heldByChecks(checked)) { would = "held"; why = holding.length ? `checks: ${[...new Set(holding.map((f) => f.code || "unnamed"))].slice(0, 6).join(", ")}` : `held as ${inv.status.replace(/_/g, " ")}`; }
-  else if (events.has("proposal.within_limit")) { would = "payable"; why = "approved by code within the CFO's limit"; }
+  else if (events.has("proposal.within_limit")) { would = "payable"; why = "approved by code within the limit to pay alone"; }
   else if (limit && cents !== null && inv.currency === limit.currency && cents <= limit.cents) { would = "payable"; why = `within the limit on record (${limit.currency} ${fromCents(limit.cents)})`; }
   else if (limit) { would = "needs_cfo"; why = cents === null ? "its total is not a plain amount: the CFO signs" : inv.currency === limit.currency ? `above the limit on record (${limit.currency} ${fromCents(limit.cents)})` : `in ${inv.currency}, not the limit's currency (${limit.currency})`; }
   else { would = "needs_cfo"; why = "no limit to pay alone on record: the CFO signs every invoice"; }

@@ -86,6 +86,7 @@ const REVIEWED: Readonly<Record<string, string>> = {
   "cloud/src/engine/node.ts engines": "the engines of a runner in Node, which keeps no request to end",
   "cloud/src/engine/object.ts host": COMPANY,
   "cloud/src/engine/sanctionsLoad.ts running": COMPANY,
+  "cloud/src/savingsPdf.ts done": "a field of the one sheet drawn for one download: made and awaited inside that request, never kept",
   "src/accounting/t0Sink.ts running": COMPANY,
   "src/agents/sourcing.ts recordingQueue": NODE,
   "src/airi/cli.ts checked": "one client's check of a program on this machine's disk: it runs where the program does, never in a Worker",

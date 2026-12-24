@@ -147,7 +147,7 @@ function awlOverview(){
 // payouts with the CFO's hash read back, the agents' cards and the webhooks; the reconciliation's verdict; the ledger,
 // payees, receiving accounts and API calls folded under "More from Airwallex". One short line says what is read; each
 // card's endpoint sits in its heading's tooltip. When the sandbox answers nothing at all, one panel says so, not ten.
-async function airwallexView(){
+async function airwallexView(){const onPage=running();
   title(t('cs.nav.awx'));
   const m=await me();shell();
   const slots={};for(const k of AWL_VIEWS){const [i,h,s]=AWL_META[k];const more=['financial','beneficiaries','accounts','calls'].includes(k);slots[k]=awlCard(k,i,h,more?t(s):null);if(!more)slots[k].card.querySelector('h2').title=t(s)}
@@ -158,7 +158,7 @@ async function airwallexView(){
     el('div','awgrid',[slots.financial.card,slots.beneficiaries.card,slots.accounts.card,slots.calls.card])]);
   const main=el('div','awmain',[el('div','awgrid aw2 wide1',[slots.balances.card,slots.rates.card]),slots.transfers.card,el('div','awgrid aw2',[slots.issuing.card,evSlot.card]),slots.reconcile.card,more]);
   const down=el('div','card panel awdownall');down.hidden=true;
-  view().replaceChildren(top,down,main);
+  if(!onPage())return;view().replaceChildren(top,down,main);
   // The cards rise in one after another; with reduced motion the CSS shows them at once.
   [...AWL_VIEWS.map((k)=>slots[k].card),evSlot.card].forEach((c,n)=>{c.classList.add('rise');c.style.transitionDelay=(n*40)+'ms'});
   requestAnimationFrame(()=>{for(const k of AWL_VIEWS)slots[k].card.classList.add('in');evSlot.card.classList.add('in')});

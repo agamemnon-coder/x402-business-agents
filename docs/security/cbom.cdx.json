@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:98dc5387-2071-59d7-a180-a49d55c85af2",
+  "serialNumber": "urn:uuid:9566a8a5-cf94-539b-86db-9c8b73f89f15",
   "version": 1,
   "metadata": {
     "component": {
@@ -787,6 +787,9 @@
           },
           {
             "location": "cloud/src/pwa.ts"
+          },
+          {
+            "location": "cloud/src/savingsPdf.ts"
           },
           {
             "location": "cloud/src/scene.ts"

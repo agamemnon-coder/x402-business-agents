@@ -16,9 +16,10 @@ import { termsHash, type Terms } from "../src/lib/terms.js";
 import { placeCloneHold, releaseCloneHolds } from "../src/policy/cloneHold.js";
 import { cancelWindowOf, COOLDOWN_KEY } from "../src/policy/cooldown.js";
 import { hashFirst } from "../src/policy/hashFirst.js";
+import { PRACTICE_ALONE_LIMIT } from "../src/config/practice.js";
 import { PRACTICE_MADE, PRACTICE_NOW_MAX_CENTS, PRACTICE_NOW_MAX_PAYMENTS, PRACTICE_PLANNED, practiceNowIfSigned, recordPracticePlanned } from "../src/policy/practiceNow.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { generateBatch, PACKS, practicePack, totalOf, type SandboxInvoice } from "../src/sandbox/generator.js";
+import { generateBatch, PACKS, pilotPack, practicePack, totalOf, type SandboxInvoice } from "../src/sandbox/generator.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { boundProof, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -39,11 +40,13 @@ const company = async (name: string, how: { pilot?: boolean; told?: boolean } = 
   if (how.told) expect((await c.req("POST", "/v1/alerts/targets", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { channel: "email", target: "cfo@example.com" } })).status).toBe(201);
 };
 /** The invoices Purser makes from a seed, as the route makes them today for this company. */
-const batchOf = (seed: string, n = 10) => generateBatch({ seed, pack: "mixed", n, today: c.clock.now.toISOString().slice(0, 10), billTo: `${slug} test company` });
+/** The small practice invoice a pack puts first (EUR 500, PRACTICE_ALONE_LIMIT); the cap for going out at once after a signature is higher. */
+const SMALL = PRACTICE_ALONE_LIMIT.cents;
+const batchOf = (seed: string, n = 10) => pilotPack({ seed, pack: "mixed", n, today: c.clock.now.toISOString().slice(0, 10), billTo: `${slug} test company` }, { small: SMALL, big: PRACTICE_NOW_MAX_CENTS });
 const generate = async (seed: string, n = 10) => { const r = await c.req("POST", "/v1/sandbox/generate", { key: A.session, body: { pack: "mixed", n, seed } }); expect(r.status, JSON.stringify(r.json).slice(0, 300)).toBe(201); };
 type Bill = { id: string; status: string; vendor: string; invoice_no: string; total: string; currency: string };
 const ready = async () => (await get<{ items: Bill[] }>("/v1/engine/invoices")).items.filter((i) => i.status === "ready");
-const small = async () => (await ready()).filter((i) => i.currency === "EUR" && Number(i.total) * 100 <= PRACTICE_NOW_MAX_CENTS);
+const small = async () => (await ready()).filter((i) => i.currency === "EUR" && Number(i.total) * 100 <= SMALL);
 const made = (id: string) => db().prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ?").all(PRACTICE_MADE, id).length;
 const pay = async (invoice: string, body: object = {}) => { const r = await c.req("POST", `/v1/engine/invoices/${invoice}/pay`, { key: A.session, body }); expect(r.status, JSON.stringify(r.json)).toBe(200); return r.json.proposal as Proposal; };
 const approve = (p: Proposal, more: object = {}) => c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: A.session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }), ...more } });
@@ -65,7 +68,7 @@ const upload = async (bytes: Uint8Array, name = "invoice.pdf") => {
   return j.invoice!;
 };
 /** An invoice of this seed that a pilot can pay at once: small, in EUR, a supplier on file, nothing wrong with it. */
-const plain = (seed: string, n = 10): SandboxInvoice | undefined => batchOf(seed, n).find((i) => !i.expect.held && !i.fraud && i.currency === "EUR" && i.supplier.name === "Bergtex Textil GmbH" && i.doc === "invoice" && totalOf(i) <= PRACTICE_NOW_MAX_CENTS);
+const plain = (seed: string, n = 10): SandboxInvoice | undefined => batchOf(seed, n).find((i) => !i.expect.held && !i.fraud && i.currency === "EUR" && i.supplier.name === "Bergtex Textil GmbH" && i.doc === "invoice" && totalOf(i) <= SMALL);
 const seedWith = (tag: string, n = 10) => { for (let k = 0; k < 400; k++) if (plain(`${tag}-${k}`, n)) return `${tag}-${k}`; throw new Error("no seed with a small plain invoice"); };
 
 beforeAll(() => {
@@ -124,15 +127,15 @@ describe("a practice payment goes out at once", () => {
 });
 
 describe("the first payment a new pilot is sent to", () => {
-  const quick = (i: SandboxInvoice) => ["clean", "multi_line"].includes(i.scenario) && !i.expect.held && !i.fraud && i.doc === "invoice" && i.currency === "EUR" && i.supplier.name === "Bergtex Textil GmbH" && totalOf(i) <= PRACTICE_NOW_MAX_CENTS;
+  const quick = (i: SandboxInvoice) => ["clean", "multi_line"].includes(i.scenario) && !i.expect.held && !i.fraud && i.doc === "invoice" && i.currency === "EUR" && i.supplier.name === "Bergtex Textil GmbH" && totalOf(i) <= SMALL;
 
   it("every pack holds one that is payable and at most EUR 500, and is otherwise the pack it was; a fraud pack of at most five stays all traps", () => {
     let mended = 0, packs = 0;
     for (const pack of PACKS) for (const n of [1, 2, 3, 5, 10, 25]) for (let k = 0; k < 150; k++) {
-      const o = { seed: `first-${k}`, pack, n, today: "2026-12-22", billTo: "x" }, was = generateBatch(o), is = practicePack(o, PRACTICE_NOW_MAX_CENTS), what = `${pack} ${n} ${k}`;
+      const o = { seed: `first-${k}`, pack, n, today: "2026-12-22", billTo: "x" }, was = generateBatch(o), is = practicePack(o, SMALL), what = `${pack} ${n} ${k}`;
       packs++;
       expect(is.length, what).toBe(n);
-      expect(is, what).toEqual(practicePack(o, PRACTICE_NOW_MAX_CENTS));
+      expect(is, what).toEqual(practicePack(o, SMALL));
       if (pack === "fraud_week" && n <= 5) { expect(is, what).toEqual(was); continue; }
       expect(is.filter(quick).length, what).toBeGreaterThan(0);
       const moved = is.filter((x, j) => JSON.stringify(x) !== JSON.stringify(was[j]));
@@ -240,7 +243,9 @@ describe("every other payment keeps its wait", () => {
 
   it("above the cap, and after three", async () => {
     await company("grens");
-    for (let k = 0; k < 5; k++) await generate(`cap-${k}`, 25);
+    await generate("cap-1", 25); await generate("cap-2", 25);
+    const base = plain(seedWith("over"))!, over: SandboxInvoice = { ...base, lines: base.lines.map((l) => ({ ...l, qty: Math.ceil((PRACTICE_NOW_MAX_CENTS + 1) / l.unitCents) })) };
+    await c.env.engine!(A.id).fileSandbox(over, undefined, undefined, true);
     const big = (await ready()).find((i) => i.currency === "EUR" && made(i.id) && Number(i.total) * 100 > PRACTICE_NOW_MAX_CENTS);
     expect(big, "a practice invoice above the cap").toBeTruthy();
     const few = (await small()).filter((i) => made(i.id));
@@ -259,8 +264,11 @@ describe("every other payment keeps its wait", () => {
     expect(rows()).toBe(1);
     for (const bank of ["airwallex", "", null]) expect(recordPracticePlanned(db(), p.id, bank, c.clock.now)).toBe(false);
     expect(rows()).toBe(1);
-    // Two rows about one payment: nobody knows which is true.
+    // Asked again: the row that is there stands, never a second one.
     expect(recordPracticePlanned(db(), p.id, "simulated", c.clock.now)).toBe(true);
+    expect(rows()).toBe(1);
+    // Two rows about one payment: nobody knows which is true.
+    audit(db(), "system", PRACTICE_PLANNED, p.id, { terms_sha256: p.terms_sha256, bank: "simulated" }, c.clock.now);
     const { practice_now: _gone, ...now } = (await get<{ proposal: Proposal }>(`/v1/engine/proposals/${p.id}`)).proposal;
     expect(_gone).toBeUndefined();
     await waits(now);

@@ -25,7 +25,7 @@ export const NEWS: readonly Release[] = [
   {
     date: "2026-12-24",
     items: [
-      { en: "Sign a practice invoice in a pilot and see it paid right away, with test money.", nl: "Teken in een pilot een oefenfactuur en zie die meteen betaald worden, met testgeld.", href: "#/invoices" },
+      { en: "Start a pilot with only your key: a welcome page takes you from the first invoice to what it saved you.", nl: "Begin een pilot met alleen je sleutel: een welkomstpagina brengt je van de eerste factuur tot wat het je bespaarde.", href: "#/welcome" },
       { en: "Correct a field that was misread on an invoice, and every check runs again.", nl: "Verbeter een veld dat verkeerd van een factuur is gelezen, en elke controle draait opnieuw.", href: "#/invoices" },
       { en: "Make a payment file for your own bank, for now as a test that you do not upload.", nl: "Maak een betaalbestand voor je eigen bank, voorlopig als test die je niet uploadt.", href: "#/settings?at=own-bank" },
       { en: "Invoice files that come in are encrypted with a key of your own company.", nl: "Factuurbestanden die binnenkomen worden versleuteld met een eigen sleutel van je bedrijf.", href: "#/settings?at=security" },

@@ -119,8 +119,8 @@ function todayTop(m,items,H,o){
   const at=(i)=>'#/invoices/'+encodeURIComponent(i.id);
   const h=over?td('over_h'):off?td('stopped'):!Q.k?td('n0'):td({sign:'sign',held:'heldh',ready:'ready'}[Q.k]+(Q.n===1?'1':'n'),{n:tdN(Q.n)});
   const wk=H&&H.weeks.length?H.weeks[H.weeks.length-1].alone:0;
-  const say=(k,n)=>n?td(k+(n===1?'1':''),{n:tdN(n)}):null;
-  const line=over?td('over_p'):off?td('s_stop'):[say('s_alone',wk),Q.k==='sign'?say('s_held',Q.held.length):null,Q.k==='sign'||Q.k==='held'?say('s_ready',Q.ready.length):null].filter(Boolean).join(' ')||td('sub',{company:m.tenant.name||'',day:stampDay(now)});
+  const say=(k,n,mid)=>n?td(k+(n===1?'1':''),{n:mid?tdN(n).toLowerCase():tdN(n)}):null;
+  const line=over?td('over_p'):off?td('s_stop'):[say('s_alone',wk,1),Q.k==='sign'?say('s_held',Q.held.length):null,Q.k==='sign'||Q.k==='held'?say('s_ready',Q.ready.length):null].filter(Boolean).join(' ')||td('sub',{company:m.tenant.name||'',day:stampDay(now)});
   const out=[el('div','head td-h',[el('div','',[el('h1','',h),el('p','lede',line)])])];
   const ro=readOnlyLine();if(ro)out.push(ro);
   if(idNote&&!String(location.hash).startsWith('#/settings')){out.push(el('div','td-note',note(idNote[0],idNote[1])));idNote=null}
@@ -128,12 +128,15 @@ function todayTop(m,items,H,o){
   const asks=!!$('#pask-fab');const inp=el('input','');inp.type='text';inp.placeholder=td(asks?'ask_ph':'find_ph');inp.setAttribute('aria-label',inp.placeholder);inp.maxLength=300;inp.autocomplete='off';inp.enterKeyHint=asks?'send':'search';
   const f=el('form','td-ask',[ic(asks?'sparkles':'search'),inp,(()=>{const b=btn(td(asks?'ask_b':'find_b'),'primary r');b.type='submit';return b})()]);
   f.onsubmit=(e)=>{e.preventDefault();const q=inp.value.trim();if(asks&&q.length>2){askPurser(q);inp.value=''}else palette(q)};out.push(f);
-  if(!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
+  // A sandbox company (23 Dec 2026, the owner: "make sure the homepage looks clean with nice functional graphs"): its first steps
+  // while they go on, at most three rows of each kind, and four figures under what needs this person.
+  const box=o.box,way=box&&!over?welcomeLine(box.time&&box.time.told,items,H):null,most=box?3:6;if(way)out.push(way);
+  if(!way&&!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
   // What the heading counts, each group under its own name and with every one of it on the page or its number on the link:
   // to sign first, then held, then ready to send.
   // Held after the decision: no alert channel could tell what was signed (the approver lets it go on the invoice's page), or the guard stopped it (an owner decides in the security centre).
   // A pilot that saw no payment go out yet: the practice invoice its first signature pays at once, before the rest (GET /v1/engine practice_first).
-  const first=over||off||!Q.may?null:items.find((i)=>i.id===o.first&&['ready','waiting_cfo'].includes(i.status));
+  const first=over||off||way||!Q.may?null:items.find((i)=>i.id===o.first&&['ready','waiting_cfo'].includes(i.status));
   if(first){const a=el('a','btn primary',td('try_b'));a.href=at(first);a.setAttribute('aria-label',td('try_b')+': '+(first.vendor||first.id));
     const c=el('div','card rows',[el('div','row-s',[tdMark('scan-face'),el('div','',[el('b','',String(first.vendor||first.id)),el('span','m',td('try_p',{amt:ma(first.currency,first.total)}))]),a])]);c.id='td-try';out.push(tdLab(td('try_h')),c)}
   const st=(i)=>((H&&H.stands)||{})[i.id],T=(H&&H.terms)||{},due=(i)=>[i.invoice_no,i.due_date?nb(td('due',{day:dday(i.due_date)})):null].filter(Boolean).join(', ');
@@ -142,9 +145,10 @@ function todayTop(m,items,H,o){
   const atWords=(i)=>td('at_'+st(i),{why:stoppedWhy(((H&&H.stopped_by)||{})[i.id])}),bad=(i)=>st(i)==='blocked'||st(i)==='unfinished';
   const markOf=(i)=>bad(i)?tdMark('triangle-alert'):T[i.id]?tdSeal(T[i.id],st(i)==='no_channel'?'signed':'waiting'):tdMark('clock');
   const need=(i,right)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)?atWords(i):due(i),amt:maI(i),mark:markOf(i),right});
-  group('td-need',Q.sign.some(st)?'need_h2':'need_h',Q.sign.filter((i)=>i!==first),6,'waiting_cfo',(i)=>need(i,st(i)==='guard'?(()=>{const a=link('look','sign',i);a.href='#/security';return a})():link(st(i)?'look':'sign','sign',i)));
+  group('td-need',Q.sign.some(st)?'need_h2':'need_h',Q.sign.filter((i)=>i!==first),most,'waiting_cfo',(i)=>need(i,st(i)==='guard'?(()=>{const a=link('look','sign',i);a.href='#/security';return a})():link(st(i)?'look':'sign','sign',i)));
   group('td-open','open_h',Q.others,6,'waiting_cfo',(i)=>need(i,st(i)==='guard'?el('span','st',td('waits',{who:td('own')})):el('span','st',td('waits',{who:td('cfo')}))));
   group('td-signed','signed_h',wayRows(Q.out,(H&&H.stands)||{}),3,'waiting_cfo',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)==='signed'?due(i):td('at_'+st(i)),amt:maI(i),mark:T[i.id]&&st(i)==='signed'?tdSeal(T[i.id],'signed'):tdMark('clock'),right:el('span','st',td('on_'+st(i)))}));
+  if(box){const cc=claudeWork();cc.set(box.claude,items.length>0);cc.el.hidden=!box.claude;out.push(el('div','td-fig',[timeCard(box.time),cc.el,...(H&&(H.totals.alone+H.totals.signed||H.held.total)?[paidCard(H),heldCard(H)]:[])]))}
   group('td-held','held_h',Q.held,3,'held',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:maI(i),mark:i.status==='blocked'?tdMark('octagon-x','bad'):tdMark(ST_IC[i.status]||'triangle-alert'),right:link('why','',i)}));
   group('td-ready','ready_h',Q.ready.filter((i)=>i!==first),3,'ready',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark('circle-check'),right:link('send','',i)}));
   const file=fileRows(items,over?{}:(H&&H.stands)||{});
@@ -153,11 +157,11 @@ function todayTop(m,items,H,o){
   // After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped.
   const news=items.length&&!over&&!off?newsLine(m):null;if(news)out.push(news);
   if(o.pilot&&o.pilot.pilot)out.push(...pilotLines(o.pilot));
-  if(H&&(H.totals.alone+H.totals.signed||H.held.total))out.push(el('div','td-fig',[paidCard(H),heldCard(H)]));
+  if(!box&&H&&(H.totals.alone+H.totals.signed||H.held.total))out.push(el('div','td-fig',[paidCard(H),heldCard(H)]));
   if(H&&H.paid.length){const c=el('div','card rows',H.paid.map((p)=>tdRow({name:p.payee||p.invoice_id||p.id,href:p.invoice_id?'#/invoices/'+encodeURIComponent(p.invoice_id):null,
       sub:td(p.by==='alone'?'by_purser':p.signatures==='passkey,pq'?'by_signed_pq':'by_signed',{day:dday(p.at)}),amt:ma(p.currency,p.amount),mark:p.terms_sha256?tdSeal(p.terms_sha256,'signed',p.signatures):tdMark('circle-check'),right:el('span','st'+(p.settled?' ok':''),td(p.settled?'paid':'sent'))})));
     c.id='td-paid';out.push(tdLab(td('paid_h'),td('all_pay'),'#/transactions'),c)}
-  if(owner&&!m.demo&&CFG.tells&&!CFG.tells.email){const a=el('a','btn',td('off_mail_b'));a.href='#/connections?at=alerts';const c=el('div','card rows',[el('div','row-s',[el('div','',[el('b','',td('off_mail_h')),el('span','m',td('off_mail_p'))]),a])]);c.id='td-off';out.push(el('div','lab',''),c)}
+  if(!box&&owner&&!m.demo&&CFG.tells&&!CFG.tells.email){const a=el('a','btn',td('off_mail_b'));a.href='#/connections?at=alerts';const c=el('div','card rows',[el('div','row-s',[el('div','',[el('b','',td('off_mail_h')),el('span','m',td('off_mail_p'))]),a])]);c.id='td-off';out.push(el('div','lab',''),c)}
   return out}
 // Paid per week: Purser alone below, signed by a person on top, on one scale with its amounts at the right.
 function paidCard(H){const T=H.totals,sum=T.alone_cents+T.signed_cents,sec=el('section','card td-c',[el('h2','k',td('c_paid'))]);

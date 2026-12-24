@@ -34,14 +34,14 @@ function newsLine(m){
 // An item's link, when this person can see where it goes: a setting only for whoever sees that setting.
 function newsHref(i,m){const at=/^#\/settings\?at=([a-z-]+)$/.exec(i.href||'');if(!at)return i.href||null;
   return SET_LIST.some((s)=>s.cards.some((c)=>c.id===at[1]&&SET_SEE[c.see](m)))?i.href:null}
-async function newsView(){
+async function newsView(){const onPage=running();
   title(wn('h'));const m=await me();wnSeen(m);
   const out=[head(wn('h'),wn('lede'))];
   for(const r of NEWS)out.push(el('div','lab',el('h2','',stampDay(Date.parse(r.date+'T12:00:00Z')))),el('ul','card rows wn',r.items.map((i)=>{
     const words=el('span','wn-t',i[NL?'nl':'en']),href=newsHref(i,m);if(!href)return el('li','row-s',words);
     const a=el('a','row-s',[words,el('span','wn-go',[tabName(href.slice(2).split('?')[0]),ic('chevron-right')])]);a.href=href;return el('li','',a)})));
   // From the top: a phone comes here from the foot of More, and the first line says it is test money.
-  view().replaceChildren(...out);scrollTo(0,0)}
+  if(!onPage())return;view().replaceChildren(...out);scrollTo(0,0)}
 `;
 
 export const NEWS_CSS = `

@@ -217,7 +217,7 @@ async function passkeyNextView(){
   const later=el('a','btn big',si('pn_later'));later.href='#/overview';
   view().replaceChildren(el('div','head',[el('div','',[el('h1','',si('pn_h')),el('p','lede',si('pn_p',{p:provName(S.via)}))])]),el('div','row2',[b,later]),status,el('p','m',si('pn_until',{time:stamp(new Date(S.pk.exp).toISOString())})))}
 // The line for a session signed in with an account: what it can do, and the passkey in one tap (or making it first).
-function readOnlyLine(){if(!S||!S.via)return null;const none=!!(ME&&ME.has_passkey===false);const status=el('div','');status.setAttribute('role','status');
+function readOnlyLine(){if(!S||!S.via||S.via==='starter')return null;const none=!!(ME&&ME.has_passkey===false);const status=el('div','');status.setAttribute('role','status');
   const b=btn(none?si('pn_go'):si('ro_b'),'','scan-face');b.id='ro-passkey';if(none&&!pkWaiting()){b.hidden=true;status.append(note(si('no_passkey')))}
   b.onclick=async()=>{if(none)return go('#/passkey');b.disabled=true;try{await stepUp();route()}catch(e){b.disabled=false;if(!(e instanceof Expired))status.replaceChildren(note(e.message,'bad'))}};
   const card=el('div','card rows ro',[el('div','row-s',[el('div','',[el('b','',si('signed_as',{p:provName(S.via)})),el('span','m',si(none?'ro_none':'ro',{p:provName(S.via)}))]),b]),status]);card.id='read-only';return card}

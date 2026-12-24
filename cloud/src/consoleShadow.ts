@@ -135,11 +135,11 @@ const sdw=(k,v)=>vxw(SDW,k,v);
 // 13 Dec 2026 (Max: "Shadow mode nobody will use, I think"): out of the menu; Settings keeps one quiet way in.
 function shadowCard(){const a=el('a','btn',[ic('scan-face'),sdw('set_go')]);a.href='#/shadow';
   return settingsCard([settingsRow(sdw('h'),sdw('set_sub'),a)])}
-async function shadowView(){
+async function shadowView(){const onPage=running();
   title(sdw('h'));
   const D=await api('/v1/shadow/decisions');const who=await me().catch(()=>null);const may=vxWriter(who);
   const csv=may?el('section','vx-card rise',[el('h2','',sdw('csv_h')),el('p','vx-fine',sdw('csv_lede')),vxCsv(sdw('csv_h'),sdw('csv_go'),'/v1/shadow/import',(r)=>sdw('csv_done',{added:r.added,already:r.already}),shadowView)]):null;
-  if(!D.items.length){view().replaceChildren(el('div','vx',[head(sdw('h'),sdw('lede')),stateBox('info','info',sdw('none_h'),sdw('none'),[]),csv]));return}
+  if(!D.items.length){if(!onPage())return;view().replaceChildren(el('div','vx',[head(sdw('h'),sdw('lede')),stateBox('info','info',sdw('none_h'),sdw('none'),[]),csv]));return}
   let group='all',filter='all';
   const S=()=>group==='all'?D.summary:D.summary.groups[group];
   const figs=el('div','vx-figs'),bar=el('div',''),would=el('div','vx-figs vx-small');
@@ -168,7 +168,7 @@ async function shadowView(){
   const table=el('div','scroll',el('table','table vx-table',[el('thead','',el('tr','',[el('th','',sdw('invoice')),el('th','',sdw('supplier')),el('th','r',sdw('amount')),el('th','',sdw('would')),el('th','',sdw('did')),el('th','',sdw('match'))])),body]));
   drawFigs();draw();
   const L=D.limit,F=D.payments_file;
-  view().replaceChildren(el('div','vx',[head(sdw('h'),sdw('lede')),
+  if(!onPage())return;view().replaceChildren(el('div','vx',[head(sdw('h'),sdw('lede')),
     el('section','vx-card rise',[groups,figs,bar,el('p','vx-fine',sdw('pending_note'))]),
     el('section','vx-card rise',[el('h2','',sdw('would_h')),would]),
     el('section','vx-card rise',[el('h2','',sdw('checks_h')),vxChecks(D.checks)]),

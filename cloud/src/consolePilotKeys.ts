@@ -19,7 +19,7 @@ export const KEY_WORDS = {
     w_h: "Progress", w_none: "No keys yet. Make some above.", again: "Refresh", t_keys: "Keys", t_used: "Used", t_signed: "Payments signed", t_paid: "Paid",
     s1: "Key used", s2: "Invoices", s3: "Signed", s4: "Paid", seen: "Last seen {when}", until: "Not used yet. Works until {day}.", dead: "Not used. The key ran out: make a new link under Companies.",
     did: "What they did", did_none: "Nothing yet.", hide: "Hide", held: "{n} held by the checks", now: "just now", mins: "{n} min ago", hours: "{n} h ago", yesterday: "yesterday",
-    d_key_used: "Used the key and made a passkey", d_login: "Logged in", d_made: "Made practice invoices", d_asked: "Asked to pay an invoice", d_signed: "Signed a payment with Face ID", d_code_paid: "A small payment passed without a signature",
+    d_key_used: "Used the key", d_passkey: "Made a passkey", d_login: "Logged in", d_made: "Made practice invoices", d_asked: "Asked to pay an invoice", d_signed: "Signed a payment with Face ID", d_code_paid: "A small payment passed without a signature",
     d_paid: "Payment paid", d_refused: "Refused a payment", d_sign_key: "Made a signing key", d_api_key: "Made an API key", d_reset: "Cleared the test invoices", d_note: "Sent a note",
   },
   nl: {
@@ -31,7 +31,7 @@ export const KEY_WORDS = {
     w_h: "Voortgang", w_none: "Nog geen sleutels. Maak ze hierboven.", again: "Ververs", t_keys: "Sleutels", t_used: "Gebruikt", t_signed: "Betalingen getekend", t_paid: "Betaald",
     s1: "Sleutel gebruikt", s2: "Facturen", s3: "Getekend", s4: "Betaald", seen: "Laatst gezien {when}", until: "Nog niet gebruikt. Werkt tot {day}.", dead: "Niet gebruikt. De sleutel is verlopen: maak een nieuwe link onder Bedrijven.",
     did: "Wat ze deden", did_none: "Nog niets.", hide: "Verberg", held: "{n} tegengehouden door de controles", now: "net", mins: "{n} min geleden", hours: "{n} uur geleden", yesterday: "gisteren",
-    d_key_used: "Gebruikte de sleutel en maakte een passkey", d_login: "Logde in", d_made: "Maakte oefenfacturen", d_asked: "Vroeg om een factuur te betalen", d_signed: "Tekende een betaling met Face ID", d_code_paid: "Een kleine betaling ging door zonder handtekening",
+    d_key_used: "Gebruikte de sleutel", d_passkey: "Maakte een passkey", d_login: "Logde in", d_made: "Maakte oefenfacturen", d_asked: "Vroeg om een factuur te betalen", d_signed: "Tekende een betaling met Face ID", d_code_paid: "Een kleine betaling ging door zonder handtekening",
     d_paid: "Betaling betaald", d_refused: "Weigerde een betaling", d_sign_key: "Maakte een sleutel om te tekenen", d_api_key: "Maakte een API-sleutel", d_reset: "Ruimde de testfacturen op", d_note: "Stuurde een bericht",
   },
 } as const;
@@ -52,7 +52,7 @@ const pkAgo=(iso,now)=>{const m=Math.floor((now-Date.parse(iso))/60000);return m
 const pkSteps=(c)=>[['s1',!!c.started_at,null],['s2',c.invoices>0,c.invoices],['s3',c.signed>0,c.signed],['s4',c.paid>0,c.paid]].map(([k,done,n])=>({k,done,n:done&&n?n:null}));
 /** The people who are in come first, the last seen on top; then the keys nobody used, by name. Pure. */
 const pkOrder=(cs)=>[...cs].sort((a,b)=>(!a.started_at)-(!b.started_at)||(a.started_at?String(b.last_seen||'').localeCompare(String(a.last_seen||'')):a.name.localeCompare(b.name)));
-const PK_IC={key_used:'scan-face',login:'users',made:'file-text',asked:'clock',signed:'scan-face',code_paid:'circle-check',paid:'circle-check',refused:'octagon-x',sign_key:'key-round',api_key:'key-round',reset:'x',note:'mail'};
+const PK_IC={key_used:'key-round',passkey:'scan-face',login:'users',made:'file-text',asked:'clock',signed:'scan-face',code_paid:'circle-check',paid:'circle-check',refused:'octagon-x',sign_key:'key-round',api_key:'key-round',reset:'x',note:'mail'};
 function pkCopy(words,text,cls){const b=btn(words,cls||'','copy');b.onclick=async()=>{try{await navigator.clipboard.writeText(text);const l=b.lastChild;b.replaceChildren(ic('circle-check'),document.createTextNode(pkw('copied')));setTimeout(()=>b.replaceChildren(ic('copy'),document.createTextNode(words)),1600)}catch(e){}};return b}
 /** The keys made in one sign-in on the operator's page: signing out or leaving it forgets them, also with keys still being made. */
 const pkStore=()=>({list:[],gone:false});

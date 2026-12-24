@@ -37,15 +37,26 @@ describe("Claude on the pilot cloud", () => {
     expect(claudeAccess({ engineClaude: undefined, key: "k", sql, tenantId: "t_any" })).toBeUndefined();
   });
 
-  it("with the key, a company that is not a pilot is still refused: only a pilot reads, under the pilot's caps", async () => {
+  // 23 Dec 2026: a company opened with a pilot key (sandbox, no pilot yet) reads too: 40 reads, USD 5 at most.
+  it("with the key, an ordinary company is still refused: only a pilot, or one opened with a pilot key, reads, under its caps", async () => {
     const sql = sqliteSql();
     await ensureSchema(sql);
     const mode = (t: string, pilot: number) => sql.run("INSERT INTO company_modes (tenant_id, id, sandbox, pilot, invoice_quota, set_at, set_by) VALUES (?, 'main', 1, ?, 100, ?, 'test')", [t, pilot, "2026-12-16T10:00:00.000Z"]);
     await mode("t_pilot", 1);
-    await mode("t_not_pilot", 0);
+    await mode("t_keyed", 0);
+    await mode("t_visitor", 0);
+    await sql.run("INSERT INTO try_companies (tenant_id, pool, visitor_sha256, created_at, expires_at) VALUES ('t_visitor', 'public', 'aa', ?, ?)", ["2026-12-16T10:00:00.000Z", "2026-12-17T10:00:00.000Z"]);
     const env = { ENGINE_CLAUDE: "on", KIT11_ANTHROPIC_API_KEY: "test-key-not-a-secret" };
     const other = await tryClaudeAccess(env, sql, "t_not_pilot")!.reserve({ task: "engine.upload:00000000000000aa" });
     expect(other.ok).toBe(false);
+    expect((await tryClaudeAccess(env, sql, "t_visitor")!.reserve({ task: "engine.practice:00000000000000aa" })).ok, "a visitor's demo company keeps the demo's switches").toBe(false);
+    const keyed = await tryClaudeAccess(env, sql, "t_keyed")!.reserve({ task: "engine.practice:00000000000000ac" });
+    expect(keyed.ok, JSON.stringify(keyed)).toBe(true);
+    // It spends in the pilots' pool, so under their caps for the day and for all time as well.
+    expect((await sql.all<{ scope: string }>("SELECT scope FROM try_spend WHERE scope LIKE '%pilot%'", [])).length).toBeGreaterThan(0);
+    await sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES ('claude', 'off', ?) ON CONFLICT (key) DO UPDATE SET value = 'off'", ["2026-12-16T10:00:00.000Z"]);
+    expect((await tryClaudeAccess(env, sql, "t_keyed")!.reserve({ task: "engine.practice:00000000000000ad" })).ok, "the platform's off switch stops it").toBe(false);
+    await sql.run("DELETE FROM try_switches WHERE key = 'claude'", []);
     const pilot = await tryClaudeAccess(env, sql, "t_pilot")!.reserve({ task: "engine.upload:00000000000000ab" });
     expect(pilot.ok, JSON.stringify(pilot)).toBe(true);
     expect(PILOT_CLAUDE_CAPS).toEqual({ action_micros: 500_000, company_micros: 25_000_000, day_micros: 50_000_000, all_micros: 250_000_000, max_inflight: 4 });

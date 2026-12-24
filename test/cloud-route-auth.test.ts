@@ -134,7 +134,9 @@ describe("sensitive settings are step-up routes", () => {
     // SESSION_WRITE_ROUTES.)
     const AP_STEP_UP = new Set(["POST /v1/suppliers/import"]);
     // 22 Dec: letting a held payment go is the approver's, with a fresh assertion (the page alone may be false).
-    const APPROVER_STEP_UP = new Set(["POST /v1/engine/proposals/{id}/release"]);
+    const APPROVER_STEP_UP = new Set(["POST /v1/engine/proposals/{id}/release",
+      // 23 Dec: the practice limit takes the signature off small practice invoices: who gives that signature switches it.
+      "POST /v1/sandbox/practice-limit"]);
     const needOf = (k: string) => k.startsWith("POST /v1/engine/passkey/") || k.startsWith("POST /v1/engine/security-key/") ? "approve" : AP_STEP_UP.has(k) ? "ap" : "admin";
     for (const k of STEP_UP_ROUTES) {
       expect(table.has(k), k).toBe(true);

@@ -57,6 +57,8 @@ const COLUMNS = {
   pilot_releases: ["seq", "released_at", "scenario", "fraud", "filed", "invoice_id", "status", "payable", "findings", "doc", "ms"],
   claude_reads: ["doc", "reader", "reason", "started_at", "ms", "practice"],
   sandbox_generated: ["invoice_id", "scenario", "fraud", "doc", "at"],
+  // What the company says invoices cost it today (23 Dec; cloud/src/savings.ts).
+  time_told: ["id", "invoices", "invoices_per", "hours", "hours_per", "told_by", "told_at"],
   // The company's own say over Claude (17 Dec; cloud/src/pilotReads.ts): purged and exported with the rest; restored with
   // the company, so a company that turned Claude off keeps it off.
   company_claude: ["claude", "set_by", "set_at"],

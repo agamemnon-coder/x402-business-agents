@@ -13,11 +13,11 @@ const REC_PAGES={};
 function recTabs(on){
   return el('nav','rec-tabs',REC_TABS.filter((k)=>REC_PAGES[k]).map((k)=>{const a=el('a','rec-tab'+(k===on?' on':''),t('cs.rec.tab.'+k));a.href='#/records'+(k==='access'?'':'/'+k);if(k===on)a.setAttribute('aria-current','page');return a}));
 }
-async function recordsView(q,tab){
+async function recordsView(q,tab){const onPage=running();
   tab=REC_TABS.includes(tab)?tab:'access';
   title(t('cs.nav.records'));
   const body=el('div','rec-body');
-  view().replaceChildren(head(t('cs.nav.records'),t('cs.rec.lede')),recTabs(tab),body);
+  if(!onPage())return;view().replaceChildren(head(t('cs.nav.records'),t('cs.rec.lede')),recTabs(tab),body);
   await REC_PAGES[tab](body,q);
 }
 // One row: what it is, a line under it, and what stands, in words.

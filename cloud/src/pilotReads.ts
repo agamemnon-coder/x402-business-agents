@@ -96,11 +96,11 @@ export async function claudeReadsUsed(sql: Sql, tenantId: string): Promise<numbe
  * One read claimed for a document: "claimed" (a new row, under the allowance), "again" (Claude read this document
  * before: no new count), "used" (the allowance is used, or the document was filed after it: Claude does not read it).
  */
-export async function claimRead(sql: Sql, tenantId: string, doc: string, now: Date, limit = PILOT_CLAUDE_READS, practice = false): Promise<"claimed" | "again" | "used"> {
+export async function claimRead(sql: Sql, tenantId: string, doc: string, now: Date, limit = PILOT_CLAUDE_READS, practice = false, reserved = OWN_RESERVED): Promise<"claimed" | "again" | "used"> {
   const done = await sql.run(`INSERT OR IGNORE INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms, practice) SELECT ?, ?, 'claude', NULL, ?, NULL, ?
     WHERE (SELECT COUNT(*) FROM claude_reads WHERE tenant_id = ? AND reader = 'claude') < ?
     AND (? = 0 OR (SELECT COUNT(*) FROM claude_reads WHERE tenant_id = ? AND reader = 'claude' AND practice = 1) < ?)`,
-  [tenantId, doc, now.toISOString(), practice ? 1 : 0, tenantId, limit, practice ? 1 : 0, tenantId, Math.max(0, limit - OWN_RESERVED)]);
+  [tenantId, doc, now.toISOString(), practice ? 1 : 0, tenantId, limit, practice ? 1 : 0, tenantId, Math.max(0, limit - reserved)]);
   if (done.changes === 1) return "claimed";
   const was = await sql.first<{ reader: string }>("SELECT reader FROM claude_reads WHERE tenant_id = ? AND doc = ?", [tenantId, doc]);
   return was?.reader === "claude" ? "again" : "used";
@@ -122,8 +122,30 @@ async function refusedForAllowance(sql: Sql, tenantId: string, usedWords: string
 }
 
 /** A company's allowance of reads by Claude: how many, and what a document read after them says. */
-export interface ReadAllowance { limit: number; usedWords: string }
+/** `reserved`: of those, kept for the company's own invoices (OWN_RESERVED when left out). */
+export interface ReadAllowance { limit: number; usedWords: string; reserved?: number }
 export const PILOT_ALLOWANCE: ReadAllowance = { limit: PILOT_CLAUDE_READS, usedWords: ALLOWANCE_USED };
+
+/**
+ * 23 Dec 2026: a company opened with a pilot key, before its pilot agreement (sandbox, not a pilot; its own invoices are
+ * still closed: ./pilotAgreement.ts), has Claude read its practice invoices, so a pilot sees Claude at work from its
+ * first minute. Few reads and a small sum, in the pilots' pool (and so under its caps for the day and for all time).
+ */
+export const KEY_CLAUDE_READS = 40;
+export const KEY_ALLOWANCE: ReadAllowance = { limit: KEY_CLAUDE_READS, usedWords: `Claude's ${KEY_CLAUDE_READS} reads for trying Purser are used: read by Purser's parser and checks only`, reserved: 0 };
+/** USD 5 for such a company, all time; the platform's own lower value still wins. */
+export const KEY_COMPANY_MICROS = 5_000_000;
+/** A sandbox company that is no pilot and no visitor's trial. Throws when its rows cannot be read: the caller refuses. */
+export async function isKeyCompany(sql: Sql, tenantId: string): Promise<boolean> {
+  const m = await companyMode(sql, tenantId);
+  return !!m?.sandbox && !m.pilot && !(await sql.first("SELECT 1 AS n FROM try_companies WHERE tenant_id = ?", [tenantId]));
+}
+export function keySwitches(platform: Record<string, unknown>): Record<string, unknown> {
+  const s = pilotSwitches(platform);
+  return { ...s, cap_company_micros: Math.min(Number(s.cap_company_micros), KEY_COMPANY_MICROS) };
+}
+/** The company's allowance of Claude's reads; null: it has none (a visitor's trial has its own, ./try/pilotFiveCompany.ts). */
+export const allowanceFor = async (sql: Sql, tenantId: string): Promise<ReadAllowance | null> => ((await isPilot(sql, tenantId)) ? PILOT_ALLOWANCE : (await isKeyCompany(sql, tenantId)) ? KEY_ALLOWANCE : null);
 
 /**
  * The company's Claude, held to its pilot allowance: for a pilot company each invoice read is counted, and after 100
@@ -167,7 +189,7 @@ export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: str
         if ((await claudeReadsUsed(sql, tenantId)) >= allowance.limit && (await refusedForAllowance(sql, tenantId, allowance.usedWords))) return { ok: false, reason: "pilot_allowance" };
         return ask();
       }
-      const claim = await claimRead(sql, tenantId, doc, now(), allowance.limit, practice);
+      const claim = await claimRead(sql, tenantId, doc, now(), allowance.limit, practice, allowance.reserved);
       if (claim === "used") {
         const all = (await claudeReadsUsed(sql, tenantId)) >= allowance.limit;
         await markParser(sql, tenantId, doc, now(), all ? allowance.usedWords : PRACTICE_USED, practice);

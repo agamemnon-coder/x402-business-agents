@@ -1642,6 +1642,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/auth/starter":
+    post:
+      operationId: openStarterSession
+      tags:
+        - Access
+      summary: "Look around a sandbox company with its starter key (a pilot key), before any passkey is made: a session that reads and makes practice invoices (POST /v1/sandbox/generate), and nothing else; anything more answers 403 passkey_required. It ends when the first passkey is made or the key stops. 403 not_sandbox for any other company."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/auth/invite":
     post:
       operationId: readInvite
@@ -8178,6 +8201,121 @@ paths:
         - bearer:
             - ap
       x-purser-needs: ap
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/practice-limit":
+    post:
+      operationId: setPracticeLimit
+      tags:
+        - Company
+      summary: "A sandbox company only, the person who approves its payments (an owner, in a company with no CFO), after a fresh passkey check: from now on Purser pays a practice invoice it made itself, up to 500.00 EUR, without a signature, at the made-up bank only (src/policy/practiceAlone.ts). Every other invoice still needs Face ID. { on: false } switches it off. { state: on | off | own_limit, limit }: own_limit when the CFO signed a limit of their own, which stands."
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/time":
+    get:
+      operationId: getTimeSaved
+      tags:
+        - Company
+      summary: "A sandbox company only: the hours Purser saved on the invoices it finished, against what the company says they cost it today: { told, savings, headline }; savings is null until it answered the two questions (POST)."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: tellTimeSpent
+      tags:
+        - Company
+      summary: "A sandbox company only, a signed-in person: what invoices cost the company today: { invoices, invoices_per (week, month), hours, hours_per (week, month) }. Asked again, the new answer replaces the old one."
+      security:
+        - bearer:
+            - ap
+      x-purser-needs: ap
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/time.pdf":
+    get:
+      operationId: getTimeSavedPdf
+      tags:
+        - Company
+      summary: "A sandbox company only: the hours saved as a statement (PDF), with every finished invoice; 409 until the two questions are answered. ?lang= en or nl, else the company's language."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/claude":
+    get:
+      operationId: getClaudeUse
+      tags:
+        - Company
+      summary: "A sandbox company only: what Claude did for it, from its own audit log: calls and tokens for reading and for deciding, the cost at list price, the newest calls (never what was read), and the reads it has left."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK

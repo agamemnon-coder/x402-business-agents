@@ -23,6 +23,7 @@
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import type { DB } from "../db/open.js";
 import { correctedStop } from "../lib/correctionFields.js";
+import { WITHIN_LIMIT } from "../lib/aloneRule.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import { passkeyById } from "../passkey/ledger.js";
@@ -30,6 +31,7 @@ import { sealRefusal } from "../passkey/seal.js";
 import { keyLogRefusal } from "../keylog/log.js";
 import { approvalRule, assertionSha256, verifyStoredSignature, type PinnedKey } from "../passkey/storedSignature.js";
 import { aloneLimitRecord, sourceWords, type AloneRecord } from "./aloneLimit.js";
+import { practiceLimit, PRACTICE_LIMIT_SOURCE, practiceRecordRefusal } from "./practiceAlone.js";
 import { aloneGate } from "./aloneGate.js";
 import { BATCH_KIND } from "./batchLines.js";
 import { fourEyes } from "./fourEyes.js";
@@ -48,7 +50,7 @@ interface Approval { approved_sha256: string; approver: string; method: string; 
 /** The approval method of a payment approved by Purser's code within the limit to pay alone. */
 export const POLICY_METHOD = "policy";
 /** The audit row of such an approval. */
-export const WITHIN_LIMIT = "proposal.within_limit";
+export { WITHIN_LIMIT };
 /** The kinds code may pay alone. */
 export const ALONE_KINDS = new Set(["invoice_payment", "supplier_payment"]);
 
@@ -210,11 +212,17 @@ export function policyApprovalCheck(db: DB, proposalId: string, opts: { signatur
   const corrected = correctedStop(JSON.parse(p.terms_json));
   if (corrected) return no(corrected);
   const rec = db.prepare("SELECT seq, payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(WITHIN_LIMIT, proposalId) as { seq: number; payload_json: string } | undefined;
-  let recorded: string | undefined;
-  try { recorded = rec ? (JSON.parse(rec.payload_json) as { terms_sha256?: string }).terms_sha256 : undefined; } catch { recorded = undefined; }
+  let recorded: string | undefined, onPractice = false;
+  try {
+    const said = rec ? JSON.parse(rec.payload_json) as { terms_sha256?: string; limit_source?: unknown } : undefined;
+    recorded = said?.terms_sha256; onPractice = said?.limit_source === PRACTICE_LIMIT_SOURCE;
+  } catch { recorded = undefined; }
   if (!rec || recorded !== a.approved_sha256) return no(`approved by the policy, but no ${WITHIN_LIMIT} record stands for these terms`);
-  const limit = aloneLimitRecord(db, rec.seq);
+  const limit = onPractice ? practiceLimit(db, rec.seq) : aloneLimitRecord(db, rec.seq);
   if (!limit) return no("approved by the policy, but no limit to pay alone was in force then (none signed by the CFO, and no labelled system default)");
+  // The practice limit covers only an invoice Purser made itself, planned at the made-up bank (./practiceAlone.ts).
+  const notPractice = onPractice ? practiceRecordRefusal(db, proposalId) : null;
+  if (notPractice) return no(notPractice);
   const t = JSON.parse(p.terms_json) as { amount?: unknown; currency?: unknown };
   if (aloneDecision(t.amount, t.currency, limit) !== "within") return no(`${String(t.currency)} ${String(t.amount)} is not within the ${limit.currency} ${limit.amount} in force then`);
   // Task mandates (26 Nov): an agent under them was approved alone only on a mandate in force then (src/policy/taskMandates.ts).

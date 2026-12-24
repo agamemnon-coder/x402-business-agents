@@ -696,12 +696,17 @@ describe("the Worker's bundle", () => {
     // What the Worker's entry point reaches by static imports (packages left out). The engine (src/engine, src/ap,
     // src/executors, better-sqlite3 through src/db) arrives only where a host loads it: never from the route table.
     const out = await build({ entryPoints: ["cloud/src/worker.ts"], bundle: true, write: false, metafile: true, format: "esm", platform: "neutral", packages: "external", logLevel: "silent" });
-    const inputs = Object.keys(out.metafile.inputs);
+    // A file of our own that arrives by import() is read on first use, not at the start: the statement of the hours saved
+    // (cloud/src/savingsPdf.ts, which draws with pdfkit), and nothing else.
+    const all = out.metafile.inputs, eager = new Set<string>(), walk = (f: string): void => { if (eager.has(f) || !all[f]) return; eager.add(f); for (const i of all[f].imports) if (i.kind !== "dynamic-import") walk(i.path); };
+    walk("cloud/src/worker.ts");
+    expect(Object.keys(all).filter((f) => !eager.has(f)).sort()).toEqual(["cloud/src/pdfLetters.gen.ts", "cloud/src/savingsPdf.ts"]);
+    const inputs = [...eager];
     expect(inputs).toContain("cloud/src/engine/routes.ts");
     expect(inputs.filter((p) => /^src\/(engine|ap|executors|vault|passkey|db|agents|claude|cloudsync|audit|policy|redteam)\//.test(p) || /^src\/ledger\/(core|feed)\.ts$/.test(p)
       || /^cloud\/src\/(engine\/)?node\.ts$/.test(p))).toEqual([]);
     // By static imports, as above: a package the Worker loads lazily (import(), on first use) is not on its start path.
-    const packages = new Set(Object.values(out.metafile.inputs).flatMap((i) => i.imports.filter((x) => x.external && x.kind !== "dynamic-import").map((x) => x.path)));
+    const packages = new Set(inputs.flatMap((f) => all[f]!.imports.filter((x) => x.external && x.kind !== "dynamic-import").map((x) => x.path)));
     for (const heavy of ["better-sqlite3", "pdfkit", "unpdf", "viem", "playwright", "@anthropic-ai/sdk", "@simplewebauthn/server"]) expect(packages.has(heavy), heavy).toBe(false);
     // The one lazy load of a heavy package: the vetted WebAuthn library (ASVS V1.2.3), from worker/src/webauthn.ts only.
     const lazy = Object.entries(out.metafile.inputs).flatMap(([f, i]) => i.imports.filter((x) => x.external && x.kind === "dynamic-import" && x.path.startsWith("@simplewebauthn/")).map((x) => `${f} ${x.path}`));

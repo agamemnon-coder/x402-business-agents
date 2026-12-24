@@ -24,7 +24,7 @@ import { checkpointOf, paymentDossier, type DossierReceipt } from "../dossier/do
 import { fromCents } from "../lib/money.js";
 import { minimiseForModel } from "../lib/modelMinimise.js";
 import { redactSecrets } from "../lib/redact.js";
-import { WITHIN_LIMIT } from "../policy/signedApproval.js";
+import { WITHIN_LIMIT } from "../lib/aloneRule.js";
 import { policyAt } from "../policy/versions.js";
 import { INTENT_TAG, intentCommitment, isHex32 } from "./intent.js";
 

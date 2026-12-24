@@ -52,7 +52,7 @@ function load(store: Map<string, string> | null, nl = false) {
   const el = (tag: string, cls = "", kids: unknown = []): El => { const e: El = { tag, cls, kids: ([] as unknown[]).concat(kids ?? []).filter((x) => x !== null), attrs: {}, setAttribute: (k, v) => { e.attrs[k] = v; }, remove: () => { e.gone = true; }, focus: () => { e.focused = true; } }; return e; };
   const h1 = el("h1"), drawn: { kids: unknown[] } = { kids: [] };
   const localStorage = { getItem: (k: string) => { if (!store) throw new Error("blocked"); return store.get(k) ?? null; }, setItem: (k: string, v: string) => { if (!store) throw new Error("blocked"); store.set(k, v); } };
-  const ctx = { el, ic: (n: string) => el("i", n), NL: nl, localStorage, scrollTo: () => {}, view: () => ({ querySelector: () => h1, replaceChildren: (...k: unknown[]) => { drawn.kids = k; } }), title: () => {}, me: async () => PERSON, head: (h: string, s: string) => el("div", "head", [el("h1", "", h), s]),
+  const ctx = { el, ic: (n: string) => el("i", n), NL: nl, localStorage, scrollTo: () => {}, running: () => () => true, view: () => ({ querySelector: () => h1, replaceChildren: (...k: unknown[]) => { drawn.kids = k; } }), title: () => {}, me: async () => PERSON, head: (h: string, s: string) => el("div", "head", [el("h1", "", h), s]),
     stampDay: (ms: number) => new Date(ms).toISOString().slice(0, 10), tabName: (k: string) => k, SET_LIST: SETTINGS, SET_SEE: new Proxy({}, { get: (_, k) => (m: { sees: string[] }) => m.sees.includes(String(k)) }) };
   const f = runInNewContext(`${NEWS_JS};({newsLine,newsHref,newsView})`, ctx) as { newsLine: (m: unknown) => El | null; newsHref: (i: unknown, m: unknown) => string | null; newsView: () => Promise<void> };
   return { ...f, h1, drawn };

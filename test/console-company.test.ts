@@ -79,7 +79,7 @@ describe("the Company page", () => {
     for (const p of ["'/v1/insights'", "'/v1/dashboard'", "'/v1/agents'", "'/v1/invoices?limit=200'", "'/v1/transactions?limit=6'"]) expect(v).toContain(p);
     for (const h of ["'#/transactions'", "'#/invoices?f=open'", "'#/invoices?f=waiting_cfo'", "'#/agents'", "'#/connections'"]) expect(v).toContain(h);
     expect(v).not.toMatch(/innerHTML|insertAdjacentHTML/);
-    expect(html).toContain("const pages={'/company':companyView,'/claude':claudeView,");
+    expect(html).toContain("'/company':companyView,'/claude':claudeView,");
   });
 });
 

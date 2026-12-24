@@ -37,6 +37,12 @@ Now approving is its own scope, `approve`, and it belongs to the CFO:
   key, filing the CFO's rules (a policy change the CFO signs) and pinning a runner's sync key once. The starter key and
   an owner recovery key keep their one enrolment (there is no owner passkey yet, or none left, to confirm it).
 
+**Looking around with a pilot key (23 Dec).** The start key of a sandbox company opens a session with no passkey
+(`POST /v1/auth/starter`, `cloud/src/auth.ts` `STARTER_WRITES`). It reads that company, makes practice invoices, tells
+what invoices cost it today, asks Ask Purser and starts the owner's first passkey. Everything else answers 403
+`passkey_required`: it never approves, pays, makes a key, takes in an invoice or changes a setting. It ends with the
+key, which stops working once the first passkey is made. `test/pilot-look-around.test.ts` walks every route with it.
+
 **Does owner imply approve? No** (separation of duties): in a company that has a CFO, the owner does not approve. A
 company "has a CFO" when a CFO who is not erased has a passkey to sign in with; a CFO an owner deactivated still counts
 (12 Dec 2026, `cloud/src/auth.ts` `companyHasCfo`: deactivating the CFO never hands an owner the approval; the owners
@@ -99,6 +105,8 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Generate a scenario pack of test invoices (a sandbox company only; 10 Dec) | `POST /v1/sandbox/generate` | yes | yes | no | no | no | yes | admin |
 | Type in a test invoice (a sandbox company only; 10 Dec) | `POST /v1/sandbox/invoices` | yes | yes | no | no | no | yes | admin |
 | Make a practice copy of one's own invoice, blocked for its real bank account (a sandbox company only, a signed-in person, never a key; 22 Dec) | `POST /v1/sandbox/copies` | yes | yes | no | no | no | yes | admin |
+| Say what invoices cost the company today, for the hours saved (a sandbox company only, a signed-in person, never a key; 23 Dec) | `POST /v1/sandbox/time` | yes | yes | no | no | no | yes | admin |
+| Switch the practice limit on or off (a sandbox company only; whoever approves its payments, so an owner only with no CFO; a fresh passkey check always, never a key; 23 Dec) | `POST /v1/sandbox/practice-limit` | no | yes | yes | no | no | no | never |
 | Pay all approved (one batch proposal) | `POST /v1/engine/batch` | yes | yes | no | no | no | no | admin |
 | Run a failed approved payment again | `POST /v1/engine/proposals/{id}/retry` | yes | yes | no | no | no | no | admin |
 | Propose the CFO's rule for high-risk payments | `POST /v1/engine/policy/second-key` | yes | yes | no | no | no | no | admin |

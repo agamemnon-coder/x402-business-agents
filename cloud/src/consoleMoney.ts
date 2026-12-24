@@ -67,10 +67,10 @@ function fxCard(T){
     el('h3','ml-h3',t('cs.fx.exposure')),el('ul','ml-exp',exp),
     past.length?el('details','ctable',[el('summary','',t('cs.fx.past',{n:past.length})),...past.map((p)=>fxProp(p,thr))]):null]))}
 
-async function cashView(){
+async function cashView(){const onPage=running();
   title(t('cs.nav.cash'));
   const d=await api('/v1/treasury'),T=d.treasury;
-  if(!T){view().replaceChildren(head(t('cs.cash.title'),t('cs.cash.lede_none')),mlNone());return}
+  if(!T){if(!onPage())return;view().replaceChildren(head(t('cs.cash.title'),t('cs.cash.lede_none')),mlNone());return}
   const F=T.forecast,waiting=T.fx.proposals.filter((p)=>FX_WAIT.includes(p.status));
   const tiles=el('div','tiles ml-tiles',T.cash.map((c)=>{const s=F.currencies.find((x)=>x.currency===c.currency)||{below_floor_weeks:[],min_closing_cents:c.cents,min_week:0};const low=s.below_floor_weeks.length>0||c.cents<c.floor_cents;
     return tile(t('cs.cash.k_cur',{cur:c.currency}),'coins',mc(c.currency,c.cents),el('span','',[c.floor_cents?t('cs.cash.k_floor',{amt:mc(c.currency,c.floor_cents)})+' · ':'',t(low?'cs.cash.k_low':'cs.cash.k_ok',{amt:mc(c.currency,s.min_closing_cents),when:mlWhen(s.min_week)})]),low?'k-wait':'k-sky')}));
@@ -80,7 +80,7 @@ async function cashView(){
   const draw=()=>{for(const b of seg.children)b.setAttribute('aria-pressed',String(b.dataset.c===pickC));box.replaceChildren(fcChart(T,pickC,Math.max(300,Math.min(820,box.clientWidth||600))))};
   for(const c of F.currencies){const b=el('button','',c.currency);b.type='button';b.dataset.c=c.currency;b.onclick=()=>{pickC=c.currency;draw()};seg.append(b)}
   const left=F.excluded.length?el('details','ctable ml-left',[el('summary','',t('cs.cash.left',{n:F.excluded.length})),el('ul','plain',F.excluded.map((x)=>el('li','',[el('code','idc',x.ref),mc(x.currency,x.cents),el('span','sub',x.why)])))]):null;
-  view().replaceChildren(head(t('cs.cash.title'),t('cs.cash.lede')),mlTags(d,T.as_of,T.generated_at),tiles,
+  if(!onPage())return;view().replaceChildren(head(t('cs.cash.title'),t('cs.cash.lede')),mlTags(d,T.as_of,T.generated_at),tiles,
     el('div','ml-grid fx',[dcard('ml-fc',t('cs.cash.fc_title'),t('cs.cash.fc_sub'),el('div','',[seg,box,left])),fxCard(T)]),
     el('p','fine ml-foot',[ic('info'),el('span','',t('cs.cash.foot'))]));
   draw();riseIn();
@@ -103,10 +103,10 @@ const arWhy=(s)=>{for(const [re,f] of AR_WHY){const m=re.exec(s);if(m)return f(m
 const mlRow=(cls,cells)=>el('div','ml-r'+(cls?' '+cls:''),cells);
 const mlTh=(cells)=>el('div','ml-r th',cells.map((c,k)=>el('span',typeof c==='object'?c[1]:'',typeof c==='object'?c[0]:c)));
 
-async function receivablesView(){
+async function receivablesView(){const onPage=running();
   title(t('cs.nav.ar'));
   const d=await api('/v1/receivables'),R=d.receivables;
-  if(!R){view().replaceChildren(head(t('cs.ar.title'),t('cs.ar.lede_none')),mlNone());return}
+  if(!R){if(!onPage())return;view().replaceChildren(head(t('cs.ar.title'),t('cs.ar.lede_none')),mlNone());return}
   const open=R.invoices.filter((i)=>i.status==='OPEN'||i.status==='PARTIAL').sort((a,b)=>b.days_overdue-a.days_overdue||a.due_date.localeCompare(b.due_date)||a.invoice_no.localeCompare(b.invoice_no));
   const late=open.filter((i)=>i.days_overdue>0),matched=R.payments.filter((p)=>p.outcome!=='REVIEW');
   const openBy=mlSum(open,(i)=>i.amount_cents-i.paid_cents),lateBy=mlSum(late,(i)=>i.amount_cents-i.paid_cents),inBy=mlSum(matched,(p)=>p.applied_cents),revBy=mlSum(R.payments,(p)=>p.suspense_cents||0);
@@ -132,7 +132,7 @@ async function receivablesView(){
   const rev=el('div','card ml-list ml-rev',[mlTh([t('cs.ar.c.pay'),t('cs.ar.c.ref'),[t('cs.ar.c.amount'),'amt'],t('cs.ar.c.why')]),
     ...(R.review.length?R.review.map((r)=>mlRow('e-wait',[el('span','c1',[el('code','idc',r.payment_id),el('span','sub',stamp(r.created_at))]),el('span','ref',r.reference?'\u201c'+r.reference+'\u201d':t('cs.ar.no_ref')),el('span','amt',mc(r.currency,r.amount_cents)),el('span','',[el('span','pill warn',t('cs.ar.waits')),el('span','sub',arWhy(r.reason))])])):[el('div','empty',t('cs.ar.none_review'))])]);
   const sec=(h,sub,body)=>el('section','section ml-sec',[el('div','ml-sh',[el('h2','',h),sub?el('p','',sub):null]),body]);
-  view().replaceChildren(head(t('cs.ar.title'),t('cs.ar.lede')),mlTags(d,R.as_of,R.generated_at),tiles,
+  if(!onPage())return;view().replaceChildren(head(t('cs.ar.title'),t('cs.ar.lede')),mlTags(d,R.as_of,R.generated_at),tiles,
     el('div','ml-grid g2',[dcard('ml-agec',t('cs.ar.aged'),t('cs.ar.aged_sub'),aged),dcard('ml-dunc',t('cs.ar.dun'),t('cs.ar.dun_sub'),dun)]),
     sec(t('cs.ar.open_h'),t('cs.ar.open_sub'),ar),sec(t('cs.ar.pay_h'),t('cs.ar.pay_sub'),pays),sec(t('cs.ar.rev_h'),t('cs.ar.rev_sub'),rev),
     el('p','fine ml-foot',[ic('info'),el('span','',t('cs.ar.foot'))]));

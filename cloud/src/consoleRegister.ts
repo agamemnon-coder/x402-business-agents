@@ -48,7 +48,7 @@ const rgCell=(v)=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;
 const rgCsv=(items)=>[RG_COLS.join(','),...items.map((r)=>RG_COLS.map((k)=>rgCell(r[k])).join(','))].join('\r\n')+'\r\n';
 const rgTone={approved:'ok',within_limit:'ok',rejected:'bad',too_late:'warn'};
 const rgKind=(o)=>o==='approved'?'approved':o==='rejected'||o==='too_late'?'rejected':o==='within_limit'?'alone':'other';
-async function registerView(){
+async function registerView(){const onPage=running();
   title(rgw('h'));
   let R=await api('/v1/approvals/register');const items=[...R.items];let filter='all';
   const said=el('p','vx-fine');said.setAttribute('role','status');
@@ -60,7 +60,7 @@ async function registerView(){
       said.textContent=more?rgw('csv_cut',{n:all.length}):rgw('csv_done',{n:all.length})}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{csv.disabled=false}};
   const top=head(rgw('h'),rgw('lede'),[csv]);
-  if(!items.length){view().replaceChildren(el('div','vx',[top,stateBox('info','file-check',rgw('none_h'),rgw('none'),[])]));return}
+  if(!items.length){if(!onPage())return;view().replaceChildren(el('div','vx',[top,stateBox('info','file-check',rgw('none_h'),rgw('none'),[])]));return}
   const figs=el('div','vx-figs');
   const body=el('tbody','');
   const row=(r)=>el('tr','',[
@@ -81,7 +81,7 @@ async function registerView(){
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{older.disabled=false}};
   const table=el('div','scroll',el('table','table vx-table',[el('thead','',el('tr','',[el('th','',rgw('when')),el('th','',rgw('outcome')),el('th','',rgw('who')),el('th','r',rgw('amount')),el('th','',rgw('invoice')),el('th','',rgw('terms')),el('th','',rgw('row'))])),body]));
   draw();
-  view().replaceChildren(el('div','vx',[top,said,el('section','vx-card rise',[figs]),el('section','vx-card rise',[seg,table,el('div','row2',[older])]),el('p','vx-fine',rgw('note'))]));
+  if(!onPage())return;view().replaceChildren(el('div','vx',[top,said,el('section','vx-card rise',[figs]),el('section','vx-card rise',[seg,table,el('div','row2',[older])]),el('p','vx-fine',rgw('note'))]));
   riseIn();
 }
 `;

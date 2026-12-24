@@ -27,6 +27,7 @@ import { fromCents } from "../lib/money.js";
 import { cashCheck } from "./cashCheck.js";
 import { cashRailOf } from "../payouts/sepa.js";
 import { aloneLimit } from "../world/settings.js";
+import { planPracticeAlone, practiceLimitInForce } from "../policy/practiceAlone.js";
 import { halt } from "../policy/rules.js";
 import { invoiceCase } from "./checks.js";
 import { cloneFinding, codeRequires, limitRule } from "./checkerCore.js";
@@ -100,6 +101,8 @@ export interface PayAgents {
    * every line of a batch (./batchPay.ts).
    */
   neverAlone?: boolean;
+  /** The bank the filed terms are planned at, asked for the practice limit only (src/policy/practiceAlone.ts); absent: it covers nothing. */
+  practiceBank?: (termsJson: string) => string | null;
 }
 
 /** Whether one line of the document has this value, however it is spaced or punctuated. */
@@ -219,8 +222,11 @@ export const ALONE_DECLINED = "ap.alone_declined";
  * the Payer's enforced proposal, filed as proposed; no text in the document that tries to steer its reader; then code
  * checks the filed terms against the limit once more (approveWithinLimit). Anything short of that leaves the payment waiting for the CFO's Face ID, as before.
  */
-function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, payer: { alone(): boolean; last?(): { next: string; source: string; enforced: { outcome: string; why: string } } | null } | null, now: Date, taskToken?: string): PaidAlone | AloneDeclined | null {
-  const limit = aloneLimit(db);
+function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, payer: { alone(): boolean; last?(): { next: string; source: string; enforced: { outcome: string; why: string } } | null } | null, now: Date, taskToken?: string, practiceBank?: PayAgents["practiceBank"]): PaidAlone | AloneDeclined | null {
+  // 23 Dec 2026: in a sandbox company whose owner switched the practice limit on, a small invoice Purser made itself; for
+  // every other invoice of that company there is no limit, so the CFO signs it.
+  const set = aloneLimit(db), practice = !set && practiceBank ? practiceLimitFor(db, inv, proposalId, practiceBank, now) : null;
+  const limit = set ?? practice;
   if (!limit) return null;
   const top = `${limit.currency} ${limit.amount}`;
   // Over the limit, the CFO signs as for every company: nothing was declined.
@@ -236,9 +242,16 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   if (unmatchedLines(db, { ...inv, iban: inv.reading.iban }, { settled: false }).length) return { by: "code", why: "your bank statement shows a payment of this amount to this supplier without Purser's reference, so a person checks it first" };
   // 22 Dec 2026: a document with no text (a person typed it) is a scan too: nothing in it was read by code.
   const c = invoiceCase(db, inv.reading, text, { docSha: inv.doc_sha256, now, selfId: inv.id, ...(text.trim() ? {} : { scan: true as const }) });
-  const need = codeRequires(c, inv.findings);
+  const need = codeRequires(practice ? { ...c, policy: { ...c.policy, aloneLimit: practice } } : c, inv.findings);
   if (need.action !== "pay") return { by: "code", why: need.by === "scan_needs_person" ? need.why : `code's checks require ${need.action.replace(/_/g, " ")}` };
-  if (payer) {
+  // The agents know of no limit in a company with the practice one only (it is not theirs to use), so on a practice
+  // invoice they say "the CFO approves it": nothing is wrong. A hold, a refusal or a later day is theirs as ever.
+  if (payer && practice) {
+    const checked = db.prepare("SELECT json_extract(payload_json, '$.outcome') AS outcome FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(CHECKER_DECISION, inv.id) as { outcome: string | null } | undefined;
+    if (checked && checked.outcome !== "pay" && checked.outcome !== "ask_cfo") return { by: "checker", why: `the Checker agent's decision, as code enforced it, is ${String(checked.outcome).replace(/_/g, " ")}` };
+    const last = payer.last?.() ?? null;
+    if (!last || last.next !== "file_for_cfo" || (last.enforced.outcome !== "pay" && last.enforced.outcome !== "ask_cfo")) return { by: "payer", why: "the Payer agent did not propose to pay it today" };
+  } else if (payer) {
     const checked = db.prepare("SELECT json_extract(payload_json, '$.outcome') AS outcome FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(CHECKER_DECISION, inv.id) as { outcome: string | null } | undefined;
     if (checked?.outcome !== "pay") return { by: "checker", why: checked?.outcome ? `the Checker agent's decision, as code enforced it, is ${checked.outcome.replace(/_/g, " ")}, not pay` : "no Checker agent decision is on record for this invoice" };
     if (!payer.alone()) {
@@ -250,8 +263,8 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // The cash check (src/ap/cashCheck.ts): the agent pays alone only from the invoice's own currency, and only when that
   // balance stays at or above its floor once this payment and what is spoken for are out. The filed terms carry the
   // plan's own figures; a plan that converts another currency is the CFO's to sign, never the agent's alone.
-  if (cashHoldsFiled(db, proposalId, inv, now)) return { by: "cash", why: "code's cash check holds it: paying it alone would take a balance below its floor, or it needs a conversion" };
-  const why = `within the ${top} the CFO lets the agent pay alone: ${payer ? "the Checker agent decided pay and the Payer agent proposed it, and code's checks agree" : "code's checks found nothing that stops it"}`;
+  if (cashHoldsFiled(db, proposalId, inv, now, limit)) return { by: "cash", why: "code's cash check holds it: paying it alone would take a balance below its floor, or it needs a conversion" };
+  const why = practice ? `a practice invoice Purser made itself, within the ${top} practice limit: code's checks found nothing that stops it` : `within the ${top} the CFO lets the agent pay alone: ${payer ? "the Checker agent decided pay and the Payer agent proposed it, and code's checks agree" : "code's checks found nothing that stops it"}`;
   // For a task mandate that covers one month (22 Dec 2026, money-path review): the date is the one Purser's own parser
   // read in the document, never the model's, which only goes beside it; both must fall in the month. The parser's is kept
   // apart from the invoice's row (src/ap/store.ts takes it out), so it is asked for here; NULL (an older row) is not
@@ -262,6 +275,13 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // A task mandate, a task token or the anomaly hold (src/policy/approvals.ts): said as such, so the page names the rule.
   return ok.code ? { by: ok.code, why: ok.reason } : { by: "limit", why: `code's last check of the filed terms against the ${top} limit did not pass: ${ok.reason}` };
 }
+/** The practice limit, when it covers the payment just filed for this invoice; null: this company has no limit for it. */
+function practiceLimitFor(db: DB, inv: ApInvoiceRow, proposalId: string, bankOf: NonNullable<PayAgents["practiceBank"]>, now: Date): { currency: string; amount: string } | null {
+  const l = practiceLimitInForce(db);
+  if (!l || limitRule(l, inv.currency, inv.total).rule !== null) return null;
+  const filed = db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string } | undefined;
+  return filed && planPracticeAlone(db, proposalId, inv.id, bankOf(filed.terms_json), now) ? { currency: l.currency, amount: l.amount } : null;
+}
 const isPaidAlone = (x: PaidAlone | AloneDeclined | null): x is PaidAlone => !!x && "limit" in x;
 
 /**
@@ -271,7 +291,7 @@ const isPaidAlone = (x: PaidAlone | AloneDeclined | null): x is PaidAlone => !!x
  * another currency are the CFO's to sign, never the agent's alone; and terms of any other kind, or terms code cannot
  * read, are held too (a supplier payment used to skip this check, its conversion included).
  */
-function cashHoldsFiled(db: DB, proposalId: string, inv: ApInvoiceRow, now: Date): boolean {
+function cashHoldsFiled(db: DB, proposalId: string, inv: ApInvoiceRow, now: Date, limit: { currency: string; amount: string }): boolean {
   const row = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string } | undefined;
   if (!row || (row.kind !== "invoice_payment" && row.kind !== "supplier_payment")) return true;
   let t: { amount?: unknown; currency?: unknown; method?: unknown; fee_max?: unknown; fee_reserve?: unknown; transfer_request_id?: unknown; conversion?: unknown; balances_before?: Record<string, unknown>; floors?: Record<string, unknown> };
@@ -284,7 +304,7 @@ function cashHoldsFiled(db: DB, proposalId: string, inv: ApInvoiceRow, now: Date
     : { currency: cur, balance: str(t.balances_before?.[cur]), committed: fromCents(commitmentsCents(db, cur)), inFlight: fromCents(inFlightCents(db, cur, str(t.transfer_request_id), proposalId)), floor: str(t.floors?.[cur]) };
   const view = cashCheck({
     invoice: { id: inv.id, invoiceNo: inv.invoice_no, payee: inv.vendor, iban: "", amount: str(t.amount), currency: cur, dueDate: inv.due_date ?? "" },
-    position, feeReserve: str(row.kind === "invoice_payment" ? t.fee_max : t.fee_reserve), rail: cashRailOf(t.method), aloneLimit: aloneLimit(db), today: now.toISOString().slice(0, 10),
+    position, feeReserve: str(row.kind === "invoice_payment" ? t.fee_max : t.fee_reserve), rail: cashRailOf(t.method), aloneLimit: limit, today: now.toISOString().slice(0, 10),
   });
   return view.outcome === "hold";
 }
@@ -333,7 +353,7 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
       return { kind: "escalated", reason };
     }
     // Within the CFO's limit, approved by code for the agent to pay alone (the caller runs it); else filed for the CFO.
-    const decided = own || agents.neverAlone ? null : payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken);
+    const decided = own || agents.neverAlone ? null : payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank);
     const alone = isPaidAlone(decided) ? decided : null;
     const declined = decided && !alone ? (decided as AloneDeclined) : null;
     if (declined) audit(db, "treasury", ALONE_DECLINED, id, { invoice_id: id, proposal_id: out.proposal.proposal_id, by: declined.by, why: declined.why.slice(0, 600) }, now);

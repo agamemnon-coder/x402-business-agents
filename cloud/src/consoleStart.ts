@@ -19,15 +19,15 @@ export const START_WORDS = {
     pass: "Purser pilot", p1: "Closed", p2: "Almost open", p3: "Open", none: "Your company", money: "Money", money_v: "Test money", login: "Log in", login_v: "Your passkey",
     pick: "Pick a week to practise", mixed: "A normal week", mixed_p: "Mostly fine, some fraud", fraud_week: "A fraud week", fraud_week_p: "Most have a trap in them", month_end: "Month end", month_end_p: "Credit notes, other currencies",
     many: "How many", free: "Ready", held: "Held", all: "See all {n}",
-    m_inv: "Your own invoices", m_left: "Test money left", m_day: "Paid today", m_month: "Paid this month", of: "{a} of {b}", no_end: "{a}, no limit", each: "At most {each} a payment. Purser refuses anything above a limit before it asks you.",
-    own: "Or use your own", type_h: "Type an invoice", type_p: "Purser makes the PDF and checks it", up_h: "Upload a PDF", pilot: "Your pilot",
+    m_inv: "Your own invoices", m_left: "Airwallex test money left", m_day: "Paid by Airwallex today", m_month: "Paid by Airwallex this month", of: "{a} of {b}", no_end: "{a}, no limit", each: "At most {each} a payment. Purser refuses anything above a limit before it asks you.",
+    own: "Or use your own", own_type: "Or make one yourself", type_h: "Type an invoice", type_p: "Purser makes the PDF and checks it", up_h: "Upload a PDF", pilot: "Your pilot",
   },
   nl: {
     pass: "Purser-pilot", p1: "Gesloten", p2: "Bijna open", p3: "Open", none: "Je bedrijf", money: "Geld", money_v: "Testgeld", login: "Inloggen", login_v: "Je passkey",
     pick: "Kies een week om te oefenen", mixed: "Een gewone week", mixed_p: "Meestal goed, soms fraude", fraud_week: "Een fraudeweek", fraud_week_p: "In de meeste zit een valstrik", month_end: "Maandeinde", month_end_p: "Creditnota's, andere valuta",
     many: "Hoeveel", free: "Klaar", held: "Aangehouden", all: "Bekijk alle {n}",
-    m_inv: "Je eigen facturen", m_left: "Testgeld over", m_day: "Vandaag betaald", m_month: "Deze maand betaald", of: "{a} van {b}", no_end: "{a}, geen limiet", each: "Hoogstens {each} per betaling. Purser weigert wat boven een limiet komt, voordat het jou iets vraagt.",
-    own: "Of gebruik je eigen", type_h: "Typ een factuur", type_p: "Purser maakt de PDF en controleert hem", up_h: "Upload een PDF", pilot: "Je pilot",
+    m_inv: "Je eigen facturen", m_left: "Airwallex-testgeld over", m_day: "Vandaag via Airwallex betaald", m_month: "Deze maand via Airwallex betaald", of: "{a} van {b}", no_end: "{a}, geen limiet", each: "Hoogstens {each} per betaling. Purser weigert wat boven een limiet komt, voordat het jou iets vraagt.",
+    own: "Of gebruik je eigen", own_type: "Of maak er zelf een", type_h: "Typ een factuur", type_p: "Purser maakt de PDF en controleert hem", up_h: "Upload een PDF", pilot: "Je pilot",
   },
 } as const;
 
@@ -97,7 +97,7 @@ export const START_CSS = `
 .signed-in .st-pass { align-content: start; } @media (min-width: 861px) { .signed-in .st-card { position: sticky; top: 90px; } }
 
 /* --- The Sandbox: pick, make, look -------------------------------------------------------------------------------------- */
-.signed-in #view .sb { display: grid; gap: 18px; } .signed-in #view .sb > .card { margin: 0; padding: 26px; } .sb h2 { margin: 0; }
+.signed-in #view .sb { display: grid; gap: 18px; } .signed-in #view .sb > .card { margin: 0; padding: 26px; } .sb > div:empty { display: none; } .signed-in #view .sb #practice-limit { margin: 0; } .sb h2 { margin: 0; } .sb-top { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; } .signed-in #view .sb-top > .card { margin: 0; } .signed-in #view .sb-top > .card:first-child { padding: 26px; } .sb-top:has(> .wl-c[hidden]) { grid-template-columns: minmax(0, 1fr); } @media (max-width: 1100px) { .sb-top { grid-template-columns: minmax(0, 1fr); } }
 .gp { min-width: 0; margin: 0; padding: 0; border: 0; } .gp legend { padding: 0; margin: 0 0 14px; font-size: 18px; font-weight: 680; letter-spacing: -.015em; } .gp label { position: relative; cursor: pointer; margin: 0; } .gp input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .gp.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .gp.cards legend { grid-column: 1 / -1; }
 .gp.cards label { display: grid; align-content: start; gap: 18px; min-height: 148px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); transition: border-color .15s, background-color .15s, transform .2s; }

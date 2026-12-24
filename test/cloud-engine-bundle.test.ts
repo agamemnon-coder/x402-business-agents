@@ -78,7 +78,7 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
     const eager = reach(ENTRY, false);
     const pkg = (p: string) => p.includes("node_modules/");
     const lazyEdges = Object.entries(meta.inputs).flatMap(([from, input]) => input.imports.filter((e) => e.kind === "dynamic-import" && !e.external && eager.has(from) && !pkg(from) && !pkg(e.path)).map((e) => `${from} -> ${e.path}`));
-    expect(lazyEdges).toEqual([`cloud/src/engine/object.ts -> ${HOST}`]);
+    expect(lazyEdges.sort()).toEqual([`cloud/src/engine/object.ts -> ${HOST}`, "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"]);
     const engine = [...reach(HOST, true)];
     for (const part of ["src/engine/host.ts", "src/ap/inbox.ts", "src/executors/index.ts", "src/ledger/core.ts", "src/ledger/feed.ts", "src/vault/build.ts", "src/passkey/process.ts", "src/db/doSql.ts", "src/db/migrate.ts", "src/db/schema.sql", "src/db/ledger.sql"]) expect(engine, part).toContain(part);
     // A package by its node_modules path wherever node_modules is (a symbolic link to another checkout's included).

@@ -262,6 +262,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       clearInvoiceHold: async (a) => (await host()).clearInvoiceHold(a),
       releaseDebit: async (a) => (await host()).releaseDebit(a),
       practiceCopy: async (id, by) => (await host()).practiceCopy(id, by),
+      practiceLimit: async (by, on) => (await host()).practiceLimit(by, on),
       sandboxReset: async (by) => (await host()).sandboxReset(by, (await acts()).reconcilable()),
       terms: async (id) => {
         await host();
