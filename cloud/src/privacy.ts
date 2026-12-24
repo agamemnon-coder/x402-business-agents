@@ -13,6 +13,7 @@ import { dlpExportRow } from "../../src/lib/dlp.js";
 import { logEvent } from "./log.js";
 import { ensureRecoveryTable } from "./recovery.js";
 import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
+import { DROPPED_COUNTERS } from "./securityLog.js";
 import { ensureSessionsTable } from "./sessions.js";
 import { FILE_KEY_TABLES, shredFileKeys } from "./sealedFiles.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
@@ -534,6 +535,7 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
   }
   // Housekeeping: spent challenges and old rate windows.
   await sql.run("DELETE FROM challenges WHERE expires_at < ?", [new Date(now.getTime() - 86_400_000).toISOString()]);
-  await sql.run("DELETE FROM rate_hits WHERE window_start < ?", [Math.floor(now.getTime() / 1000) - 86_400]);
+  // The security log's counts of what it left out stay until its own job has told them (./securityLog.ts).
+  await sql.run("DELETE FROM rate_hits WHERE window_start < ? AND NOT (bucket >= ? AND bucket < ?)", [Math.floor(now.getTime() / 1000) - 86_400, ...DROPPED_COUNTERS]);
   return purged;
 }

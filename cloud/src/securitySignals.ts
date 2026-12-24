@@ -7,7 +7,7 @@
 // is null, with the reason.
 
 import { RuntimeSignals, SIGNAL_IDS, SIGNALS_SCHEMA, type Signal, type SignalId } from "../../src/sentinel/runtime.js";
-import { securityLogTable } from "./securityLog.js";
+import { missedEvents, securityLogTable } from "./securityLog.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
@@ -21,11 +21,11 @@ export const SIGNAL_ROWS_MAX = 5000;
 const LOG_KINDS = ["passkey.failure", "tamper.alarm", "webhook.signature_failure", "rate.limited", "integrity.alarm"] as const;
 
 const SOURCE: Record<SignalId, string> = {
-  failed_passkey_attempts: "Purser Cloud's security log, kind passkey.failure, this company",
+  failed_passkey_attempts: "Purser Cloud's security log, kind passkey.failure, this company; past the log's cap on rows, its counters",
   canary_trips: "Purser Cloud's security log, kind tamper.alarm with what canary_tripped, this company (cloud/src/engine/canaryAlarm.ts)",
   structuring_alerts: `the audit rows the company's runner synced, event ${STRUCTURING_EVENT}`,
-  webhook_hmac_failures: "Purser Cloud's security log, kind webhook.signature_failure, this company",
-  rate_limit_hits: "Purser Cloud's security log, kind rate.limited, this company (at most 30 rows a minute per network are written)",
+  webhook_hmac_failures: "Purser Cloud's security log, kind webhook.signature_failure, this company; past the log's cap on rows, its counters",
+  rate_limit_hits: "Purser Cloud's security log, kind rate.limited, this company (of its own callers at most 30 a minute per network); past the log's cap on strangers' rows, its counters",
   integrity_alarms: "Purser Cloud's security log, kinds integrity.alarm and tamper.alarm other than a canary, this company",
   decoy_hits: "not per company: decoys answer sign-ins for companies that do not exist (cloud/src/auth.ts decoyChallenge), so no company has any",
 };
@@ -64,7 +64,17 @@ export async function runtimeSignals(sql: Sql, tdb: TenantDb, tenantId: string, 
   const rows = await sql.all<{ at: string; kind: string; detail_json: string }>(
     `SELECT at, kind, detail_json FROM security_log WHERE tenant_id = ? AND at >= ? AND kind IN (${LOG_KINDS.map(() => "?").join(", ")}) ORDER BY seq DESC LIMIT ?`,
     [tenantId, from, ...LOG_KINDS, SIGNAL_ROWS_MAX]);
-  const events: { at: string; signal: SignalId }[] = [];
+  const events: { at: string; signal: SignalId; n?: number }[] = [];
+  // Rows left out past the log's cap still count: by the minute for the last day, and an earlier whole day's by its log.suppressed row.
+  const missed = await missedEvents(sql, tenantId, from);
+  for (const m of missed) { const s = signalOf(m.kind, "{}", m.at, null); if (s) events.push({ at: m.at, signal: s, n: m.n }); }
+  const older: Partial<Record<SignalId, number>> = {};
+  for (const r of await sql.all<{ detail_json: string }>("SELECT detail_json FROM security_log WHERE tenant_id = ? AND kind = 'log.suppressed' AND at >= ?", [tenantId, from])) {
+    const d = detailOf(r.detail_json), day = String(d.day ?? ""), s = signalOf(String(d.of), "{}", from, null);
+    if (!s || typeof d.suppressed !== "number" || !(Date.parse(day) >= Date.parse(from))) continue;
+    const counted = missed.filter((m) => m.kind === d.of && m.at.startsWith(day)).reduce((n, m) => n + m.n, 0);
+    older[s] = (older[s] ?? 0) + Math.max(0, d.suppressed - counted);
+  }
   const createdAt = (await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [tenantId]))?.created_at ?? null;
   for (const r of rows) { const s = signalOf(r.kind, r.detail_json, r.at, createdAt); if (s) events.push({ at: r.at, signal: s }); }
   let held: { ts: string }[] = [];
@@ -81,8 +91,8 @@ export async function runtimeSignals(sql: Sql, tdb: TenantDb, tenantId: string, 
     }
     const mine = events.filter((e) => e.signal === id);
     const perHour = new Map<string, number>();
-    for (const e of mine) perHour.set(hourOf(e.at), (perHour.get(hourOf(e.at)) ?? 0) + 1);
-    signals[id] = { count: mine.length, peak_hour: Math.max(0, ...perHour.values()), last_at: mine[0] ? new Date(mine[0].at).toISOString() : null, source: SOURCE[id] };
+    for (const e of mine) perHour.set(hourOf(e.at), (perHour.get(hourOf(e.at)) ?? 0) + (e.n ?? 1));
+    signals[id] = { count: mine.reduce((n, e) => n + (e.n ?? 1), older[id] ?? 0), peak_hour: Math.max(0, ...perHour.values()), last_at: mine[0] ? new Date(mine[0].at).toISOString() : null, source: SOURCE[id] };
   }
   return RuntimeSignals.parse({
     schema: SIGNALS_SCHEMA, tenant: tenantId, generated_at: now.toISOString(), window: { from, to: now.toISOString(), hours: h },

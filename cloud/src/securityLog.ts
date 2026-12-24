@@ -7,6 +7,14 @@
 // Append-only in the database itself: a trigger refuses every UPDATE, and a DELETE of a row less than a year old. A row
 // is never written by anything but recordSecurityEvent.
 //
+// Rows stay a year, so what anyone can cause is capped for all strangers together (24 Dec 2026, STRANGER_KINDS): a caller
+// nobody knows, one who only names a company (its own pool: a flood at one company hides nothing of another's), the /try
+// test companies anyone may start and the demo company anyone may read. A company's own people, keys and runners, its
+// payments and every alarm are never under that cap. What is left out is said: one log.suppressed row when it starts, one
+// a day with how many and the first few of them, and an alarm when shared rows are used up. What a protection reads is
+// never cut: events that name a company are counted by the minute (missedEvents) for Sentinel Guard (./guard.ts) and the
+// company's own signals (./securitySignals.ts). A planted honeytoken (HONEYTOKEN_IDS) has rows and an alarm of its own.
+//
 // Alarms: each event adds to a counter per rule and window (src/lib/securityEvents.ts); the event that reaches a rule's
 // threshold writes one "alarm.raised" row and an error log line. GET /v1/health shows how many alarms were raised in the
 // last 24 hours (a count, no company, no address), so an uptime monitor can watch it; the platform admin reads the rows
@@ -15,12 +23,124 @@ import { oncePerDb } from "./oncePerDb.js";
 import { bump } from "./auth.js";
 import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
-import { alarmRules, cleanDetail, DEFAULT_ALARM_RULES, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
+import { alarmRules, cleanDetail, DEFAULT_ALARM_RULES, STRANGER_KINDS, STRANGER_NETWORK_ROWS_PER_HOUR, STRANGER_RESERVED_PER_HOUR, STRANGER_SHARED_PER_DAY, STRANGER_SHARED_PER_HOUR, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
 
 /** How long a row is kept at least: the trigger refuses to delete a younger one. */
 export const SECURITY_LOG_KEEP_DAYS = 365;
-/** Rows per kind and network per minute; past it the event is still counted toward its alarm, not written again. */
+/** Rows per kind and network per minute (strangers: STRANGER_ROWS_PER_HOUR); past it the event is still counted toward its alarm, not written again. */
 export const SECURITY_LOG_ROWS_PER_MINUTE = 30;
+
+/** Kinds of a /try test company's and the demo company's own use that are capped too: anyone can enter them. Payments and changes are not. */
+const TRY_KINDS: ReadonlySet<SecurityKind> = new Set([...STRANGER_KINDS, "auth.success", "data.access", "data.export"]);
+const HOUR_SEC = 3600, DAY_SEC = 86_400;
+const DEMO_TENANT = "t_demo_company"; // ./guest/guest.ts DEMO_TENANT, which imports more than a log should
+/** Counters of what was left out: kept by the daily purge of old counters (./privacy.ts) until tellSuppressed has told them. */
+export const DROPPED_COUNTERS = ["seclog-dropped", "seclog-droppee"] as const; // from, and up to (not with)
+const DROPPED = "seclog-dropped:", DROPPED_WHAT = "seclog-dropped-what:", MISSED = "seclog-missed:";
+/** How many different events left out in a day are named in its log.suppressed row. */
+const NAMED_PER_DAY = 10;
+
+/** Whose share of the capped rows an event takes: "" for all strangers, a company only named, "try", "demo", or a planted
+ * honeytoken's own. Null: not capped. */
+function strangerPool(e: SecurityEvent): string | null {
+  // An event marked as no alarm's, of no known caller, is a /try company's own session that ended (./securityAudit.ts).
+  const open = e.tenant?.startsWith("t_try_") || (!e.actor && typeof e.detail?.alarm === "string") ? "try"
+    // The demo company's guests and its public key are known callers, but anyone can be one; so is a guest signing in.
+    : e.tenant === DEMO_TENANT || (e.kind === "auth.success" && !e.actor) ? "demo" : null;
+  if (open) return TRY_KINDS.has(e.kind) ? open : null;
+  // The actor is set only once a caller is verified (./app.ts route); a refused sign-in has the company it named, no actor.
+  if (e.actor || !STRANGER_KINDS.has(e.kind)) return null;
+  return e.planted ? `honey:${e.planted}` : e.tenant ?? "";
+}
+
+const byWhom = (pool: string): Record<string, string> => pool === "try" ? { by: "test companies" } : pool === "demo" ? { by: "demo visitors" }
+  : { by: "strangers", ...(pool.startsWith("honey:") ? { honeytoken_id: pool.slice(6) } : {}) };
+const companyOf = (pool: string): string | null => (pool.startsWith("t_") ? pool : null);
+
+/** Whether a stranger's event still gets its row. Its network's count goes first, so one network
+ * cannot use up what is shared; once the shared rows are used up, only a network without a row that day gets one, from
+ * what is kept for that, and an alarm says so. No counter is made for a network that gets no row then. */
+async function strangerRow(sql: Sql, e: SecurityEvent, pool: string, ip: string, now: Date, rules: AlarmRule[]): Promise<boolean> {
+  const hour = windowStart(now, HOUR_SEC), day = windowStart(now, DAY_SEC), of = `${e.kind}:${pool}`;
+  const all = `seclog-all:${of}`, byDay = `seclog-day:${of}`, seen = `seclog-seen:${of}:${ip}`;
+  let row: boolean;
+  if ((await used(sql, all, hour)) < STRANGER_SHARED_PER_HOUR && (await used(sql, byDay, day)) < STRANGER_SHARED_PER_DAY) {
+    row = (await bump(sql, `seclog-net:${of}:${ip}`, hour, 1)) <= STRANGER_NETWORK_ROWS_PER_HOUR
+      && (await bump(sql, all, hour, 1)) <= STRANGER_SHARED_PER_HOUR && (await bump(sql, byDay, day, 1)) <= STRANGER_SHARED_PER_DAY;
+  } else {
+    row = !(await used(sql, seen, day)) && (await bump(sql, `seclog-kept:${of}`, hour, 1)) <= STRANGER_RESERVED_PER_HOUR;
+    // Not for what visitors of the test companies and the demo read: that fills on an ordinary day.
+    if (pool !== "try" && pool !== "demo") await countAlarms(sql, "log.suppressed", now, rules, of, { of: e.kind, ...byWhom(pool), ...(companyOf(pool) ? { tenant: companyOf(pool)! } : {}) });
+  }
+  if (row) { await bump(sql, seen, day, 1); return true; }
+  // Kept under the day's end: told once that day is over (tellSuppressed).
+  const over = day + DAY_SEC;
+  if ((await bump(sql, `${DROPPED}${of}`, over, 1)) === 1) await suppressedRow(sql, pool, { of: e.kind, ...byWhom(pool), from: now.toISOString() }, now);
+  if ((await used(sql, `seclog-named:${of}`, day)) < NAMED_PER_DAY) {
+    const id = e.detail?.key_id ?? e.detail?.honeytoken_id;
+    const what = `${DROPPED_WHAT}${of}:${[ip, (e.route ?? "").slice(0, 120), typeof id === "string" ? id.slice(0, 40) : ""].filter(Boolean).join(" ")}`;
+    if (!(await used(sql, what, over)) && (await bump(sql, `seclog-named:${of}`, day, 1)) <= NAMED_PER_DAY) await bump(sql, what, over, 1);
+  }
+  if (companyOf(pool)) await countMissed(sql, pool, e, now);
+  return false;
+}
+
+const used = async (sql: Sql, bucket: string, win: number): Promise<number> =>
+  (await sql.first<{ count: number }>("SELECT count FROM rate_hits WHERE bucket = ? AND window_start = ?", [bucket, win]))?.count ?? 0;
+
+const SUPPRESSED_ROW = "INSERT INTO security_log (at, kind, tenant_id, actor, ip, route, status, detail_json)";
+const suppressedRow = (sql: Sql, pool: string, detail: Record<string, string | number>, now: Date): Promise<unknown> =>
+  sql.run(`${SUPPRESSED_ROW} VALUES (?, 'log.suppressed', ?, 'security-log', 'unknown', NULL, NULL, ?)`, [now.toISOString(), companyOf(pool), JSON.stringify(detail)]);
+
+/** An event left out that names a company, counted by the minute; with its passkey, when that passkey is the company's. */
+async function countMissed(sql: Sql, tenant: string, e: SecurityEvent, now: Date): Promise<void> {
+  const id = e.detail?.credential_id;
+  const own = typeof id === "string" && !!(await sql.first("SELECT 1 AS x FROM credentials WHERE tenant_id = ? AND substr(credential_id, 1, 12) = ? LIMIT 1", [tenant, id.slice(0, 12)]));
+  await bump(sql, `${MISSED}${tenant}:${e.kind}:${own ? id.slice(0, 12) : ""}`, windowStart(now, 60), 1);
+}
+
+export interface Missed { at: string; kind: string; credential: string | null; n: number }
+/** The events naming this company that got no row, by minute, kind and passkey, newest first: about the last day's (./privacy.ts drops older counters). */
+export async function missedEvents(sql: Sql, tenant: string, since: string): Promise<Missed[]> {
+  const rows = await sql.all<{ bucket: string; window_start: number; count: number }>("SELECT bucket, window_start, count FROM rate_hits WHERE bucket >= ? AND bucket < ? AND window_start >= ? ORDER BY window_start DESC, bucket LIMIT 5000",
+    [`${MISSED}${tenant}:`, `${MISSED}${tenant};`, windowStart(new Date(since), 60)]);
+  return rows.map((r) => {
+    const [kind = "", credential = ""] = r.bucket.slice(MISSED.length + tenant.length + 1).split(":");
+    return { at: new Date(r.window_start * 1000).toISOString(), kind, credential: credential || null, n: r.count };
+  });
+}
+
+/** One row for each kind of which rows were left out on a day that is over: how many, and the first few. The row and its
+ * counter's end are one transaction, so a day is told once and never lost; one that fails is told by the next job. */
+async function tellSuppressed(sql: Sql, now: Date): Promise<void> {
+  const rows = await sql.all<{ bucket: string; window_start: number }>("SELECT bucket, window_start FROM rate_hits WHERE bucket >= ? AND bucket < 'seclog-dropped;' AND window_start <= ?", [DROPPED, Math.floor(now.getTime() / 1000)]);
+  for (const { bucket, window_start: over } of rows) {
+    const what = bucket.slice(DROPPED.length), [of = "", ...rest] = what.split(":"), pool = rest.join(":");
+    const detail = { of, ...byWhom(pool), day: new Date((over - DAY_SEC) * 1000).toISOString().slice(0, 10) };
+    const names = `${DROPPED_WHAT}${what}:`, named = [names, `${DROPPED_WHAT}${what};`, over];
+    try {
+      await sql.batch([
+        { sql: `${SUPPRESSED_ROW} SELECT ?, 'log.suppressed', ?, 'security-log', 'unknown', NULL, NULL, json_set(?, '$.suppressed', count, '$.first', (SELECT group_concat(substr(bucket, ?), '; ') FROM rate_hits WHERE bucket >= ? AND bucket < ? AND window_start = ?)) FROM rate_hits WHERE bucket = ? AND window_start = ?`,
+          params: [now.toISOString(), companyOf(pool), JSON.stringify(detail), names.length + 1, ...named, bucket, over] },
+        { sql: "DELETE FROM rate_hits WHERE bucket >= ? AND bucket < ? AND window_start = ?", params: named },
+        { sql: "DELETE FROM rate_hits WHERE bucket = ? AND window_start = ?", params: [bucket, over] },
+      ]);
+    } catch (x) {
+      logEvent("error", "security_log_suppressed_untold", { of, day: detail.day, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }, now);
+    }
+  }
+}
+
+/** Counts an event toward its alarms; `key` counts it apart from others of its kind, `about` is said in the alarm. */
+async function countAlarms(sql: Sql, kind: SecurityKind, now: Date, rules: AlarmRule[], key = "", about: Record<string, string> = {}): Promise<void> {
+  for (const rule of rules.filter((r) => r.kinds.includes(kind))) {
+    const win = windowStart(now, rule.windowSec);
+    if ((await bump(sql, `secalarm:${rule.name}${key && `:${key}`}`, win, 1)) !== rule.threshold) continue;
+    const alarm = { rule: rule.name, threshold: rule.threshold, window_sec: rule.windowSec, window_start: new Date(win * 1000).toISOString(), ...about };
+    logEvent("error", "security.alarm", alarm, now);
+    await sql.run("INSERT INTO security_log (at, kind, tenant_id, actor, ip, route, status, detail_json) VALUES (?, 'alarm.raised', NULL, 'security-log', ?, NULL, NULL, ?)", [now.toISOString(), "unknown", JSON.stringify(alarm)]);
+  }
+}
 
 /** The table, its index and the two triggers that keep it append-only: one statement each (also cloud/migrations/0006_security_log.sql). */
 export const SECURITY_LOG_SCHEMA = [
@@ -42,6 +162,8 @@ export interface SecurityEvent {
   route?: string | null;
   status?: number | null;
   detail?: Record<string, unknown>;
+  /** The id of a honeytoken the operator planted (HONEYTOKEN_IDS), when that is what was used. */
+  planted?: string;
 }
 
 /** Writes one event (and its alarm, when it crosses a threshold). Never throws: a log that fails is logged, nothing more. */
@@ -54,17 +176,16 @@ export async function recordSecurityEvent(sql: Sql, e: SecurityEvent, now: Date,
   try {
     await securityLogTable(sql);
     const minute = Math.floor(now.getTime() / 60_000) * 60;
-    if ((await bump(sql, `seclog:${e.kind}:${ip}`, minute, 1)) <= SECURITY_LOG_ROWS_PER_MINUTE) {
+    const pool = strangerPool(e);
+    // A known caller's count is their company's own: a stranger on the same network cannot use it up.
+    const mine = e.actor ? `:${e.tenant ?? ""}` : "";
+    if (pool === null ? (await bump(sql, `seclog:${e.kind}:${ip}${mine}`, minute, 1)) <= SECURITY_LOG_ROWS_PER_MINUTE : await strangerRow(sql, e, pool, ip, now, rules)) {
       await sql.run("INSERT INTO security_log (at, kind, tenant_id, actor, ip, route, status, detail_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         [iso, e.kind, e.tenant ?? null, (e.actor ?? "").slice(0, 80) || null, ip, (e.route ?? "").slice(0, 120) || null, e.status ?? null, JSON.stringify(detail)]);
     }
-    for (const rule of rules.filter((r) => r.kinds.includes(e.kind))) {
-      const win = windowStart(now, rule.windowSec);
-      if ((await bump(sql, `secalarm:${rule.name}`, win, 1)) !== rule.threshold) continue;
-      const alarm = { rule: rule.name, threshold: rule.threshold, window_sec: rule.windowSec, window_start: new Date(win * 1000).toISOString() };
-      logEvent("error", "security.alarm", alarm, now);
-      await sql.run("INSERT INTO security_log (at, kind, tenant_id, actor, ip, route, status, detail_json) VALUES (?, 'alarm.raised', NULL, 'security-log', ?, NULL, NULL, ?)", [iso, "unknown", JSON.stringify(alarm)]);
-    }
+    // A honeytoken's alarm names it; a planted one is counted on its own, so no other can have raised its alarm already.
+    const honey: Record<string, string> = typeof detail.honeytoken_id === "string" ? { honeytoken_id: detail.honeytoken_id } : {};
+    await countAlarms(sql, e.kind, now, rules, e.planted ?? "", e.planted ? { ...honey, planted: "yes" } : honey);
   } catch (x) {
     logEvent("error", "security_log_failed", { kind: e.kind, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }, now);
   }
@@ -165,6 +286,8 @@ export async function readSecurityLog(sql: Sql, q: { kind?: string | null; since
 /** Rows past their year go (the daily job). The trigger refuses any younger one, whatever asks. */
 export async function pruneSecurityLog(sql: Sql, now: Date): Promise<number> {
   await securityLogTable(sql);
+  // Never in the way of the year's prune below.
+  try { await tellSuppressed(sql, now); } catch (x) { logEvent("error", "security_log_suppressed_untold", { error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }, now); }
   const before = new Date(now.getTime() - (SECURITY_LOG_KEEP_DAYS + 1) * 86_400_000).toISOString();
   // A finding not found again for as long goes too; one that still stands is seen on every start, so it stays.
   await findingsTable(sql);

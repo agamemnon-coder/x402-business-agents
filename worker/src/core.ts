@@ -33,7 +33,7 @@ import { countsPageView, webAnalyticsToken, withWebAnalytics } from "./webAnalyt
 import { appResponse, type AppFiles } from "./pwa.js";
 import { readSubscription, type PushSend } from "./webPush.js";
 import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
-import { alarmRules, cleanDetail, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
+import { alarmRules, cleanDetail, STRANGER_KINDS, STRANGER_NETWORK_ROWS_PER_HOUR, STRANGER_RESERVED_PER_HOUR, STRANGER_SHARED_PER_DAY, STRANGER_SHARED_PER_HOUR, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
 import { checkRelaySignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER } from "./relaySig.js";
 import { prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
 
@@ -207,6 +207,11 @@ const HOOK_KEEP_MS = 24 * 60 * 60 * 1000;
 /** The security log keeps a row 90 days at least (a trigger refuses to delete a younger one), and writes at most 30 rows a minute per kind and network. */
 const SEC_LOG_KEEP_DAYS = 90;
 const SEC_LOG_ROWS_PER_MINUTE = 30;
+/** The relay's own addresses under /api/, besides a ticket's: any other is not found, and in the security log one fixed word. */
+const API_PATHS = ["/api/runner/sync", "/api/snapshot", "/api/approvals", "/api/assertions", "/api/policy", "/api/policy-text", "/api/ask", "/api/enrol/options", "/api/enrol", "/api/push/key", "/api/push/subscribe", "/api/push/unsubscribe"];
+const SESSION_PATHS = ["/api/session/options", "/api/session"];
+/** A path as the security log keeps it: never longer than the relay's own. */
+const loggedPath = (path: string): string => /^\/api\/tickets\//.test(path) ? "/api/tickets/{id}" : [...API_PATHS, ...SESSION_PATHS, "/api/security", "/hooks/airwallex"].includes(path) ? path : "/api/{unknown}";
 /**
  * Set at the first signed sync (P11-034): from then on the bearer token is refused for the runner's sync. It is bound
  * to the relay token in force (its SHA-256): rotating RELAY_TOKEN is the owner's way back for a runner from before
@@ -682,6 +687,8 @@ export class Relay {
   private readonly alarmRules: AlarmRule[];
   /** Requests whose sync carried a newly reported tamper alarm (their security event is tamper.alarm). */
   private readonly tampered = new WeakSet<Request>();
+  /** Requests that carried the viewer key: their refusals are never under the cap on what strangers can write. */
+  private readonly viewers = new WeakSet<Request>();
 
   /**
    * push: Web Push to the CFO's phone (./webPush.ts), when the Worker has its VAPID secrets: the public key, and a sender
@@ -725,21 +732,56 @@ export class Relay {
     const d = cleanDetail(detail);
     const warn = kind.endsWith("failure") || kind === "access.denied" || kind === "rate.limited";
     (kind === "tamper.alarm" ? console.error : warn ? console.warn : console.log)(JSON.stringify({ ts: iso, level: kind === "tamper.alarm" ? "error" : warn ? "warn" : "info", event: `security.${kind}`, ip, route, status, ...d }));
+    // The first event of a day tells what the day before left out and prunes: no runner need sync for it.
+    try { if (this.countRow("pruned", windowStart(now, 86_400)) === 1) this.pruneSecurityLog(); } catch (e) {
+      console.error(JSON.stringify({ ts: iso, level: "error", event: "security_log_prune_failed", error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
+    }
     try {
-      const minute = new Date(Math.floor(now.getTime() / 60_000) * 60_000).toISOString();
-      const [{ n }] = this.sql.exec("SELECT COUNT(*) AS n FROM sec_log WHERE kind = ? AND at >= ? AND ip = ?", kind, minute, ip).toArray() as [{ n: number }];
-      if (n < SEC_LOG_ROWS_PER_MINUTE) this.sql.exec("INSERT INTO sec_log (at, kind, ip, route, status, detail_json) VALUES (?, ?, ?, ?, ?, ?)", iso, kind, ip, route, status, JSON.stringify(d));
-      for (const rule of this.alarmRules.filter((r) => r.kinds.includes(kind))) {
-        const win = windowStart(now, rule.windowSec);
-        const [{ n: count }] = this.sql.exec("INSERT INTO sec_counts (rule, win, n) VALUES (?, ?, 1) ON CONFLICT(rule, win) DO UPDATE SET n = n + 1 RETURNING n", rule.name, win).toArray() as [{ n: number }];
-        if (count !== rule.threshold) continue;
-        const alarm = { rule: rule.name, threshold: rule.threshold, window_sec: rule.windowSec, window_start: new Date(win * 1000).toISOString() };
-        console.error(JSON.stringify({ ts: iso, level: "error", event: "security.alarm", ...alarm }));
-        this.sql.exec("INSERT INTO sec_log (at, kind, ip, route, status, detail_json) VALUES (?, 'alarm.raised', 'unknown', ?, 0, ?)", iso, route, JSON.stringify(alarm));
-      }
+      const stranger = STRANGER_KINDS.has(kind) && !this.viewers.has(req);
+      if (stranger ? this.strangerRow(kind, ip, route, now) : this.countRow(`rows-minute:${kind}:${ip}`, windowStart(now, 60)) <= SEC_LOG_ROWS_PER_MINUTE) this.sql.exec("INSERT INTO sec_log (at, kind, ip, route, status, detail_json) VALUES (?, ?, ?, ?, ?, ?)", iso, kind, ip, route, status, JSON.stringify(d));
+      this.countAlarms(kind, now, route);
     } catch (e) {
       console.error(JSON.stringify({ ts: iso, level: "error", event: "security_log_failed", kind, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
     }
+  }
+
+  /** Whether an event anyone can cause still gets its row (src/lib/securityEvents.ts STRANGER_KINDS); past the cap it is counted. */
+  private strangerRow(kind: SecurityKind, ip: string, route: string, now: Date): boolean {
+    const hour = windowStart(now, 3600), day = windowStart(now, 86_400), seen = `rows-seen:${kind}:${ip}`;
+    const used = (rule: string, win: number) => (this.sql.exec("SELECT n FROM sec_counts WHERE rule = ? AND win = ?", rule, win).toArray() as { n: number }[])[0]?.n ?? 0;
+    let row: boolean;
+    if (used(`rows:${kind}`, hour) < STRANGER_SHARED_PER_HOUR && used(`rows-day:${kind}`, day) < STRANGER_SHARED_PER_DAY) {
+      // Its network's count goes first, so one network cannot use up what is shared.
+      row = this.countRow(`rows:${kind}:${ip}`, hour) <= STRANGER_NETWORK_ROWS_PER_HOUR;
+      if (row) { this.countRow(`rows:${kind}`, hour); this.countRow(`rows-day:${kind}`, day); }
+    } else {
+      // The shared rows are used up: an alarm says so, and a network without a row that day still gets one of those kept.
+      row = !used(seen, day) && this.countRow(`rows-kept:${kind}`, hour) <= STRANGER_RESERVED_PER_HOUR;
+      this.countAlarms("log.suppressed", now, route, kind);
+    }
+    if (row) { this.countRow(seen, day); return true; }
+    if (this.countRow(`dropped:${kind}`, day + 86_400) === 1) this.suppressedRow(now, { of: kind, from: now.toISOString() });
+    return false;
+  }
+
+  /** Counts an event toward its alarms; `of`: the kind whose rows are left out, counted apart from the others. */
+  private countAlarms(kind: SecurityKind, now: Date, route: string, of = ""): void {
+    const iso = now.toISOString();
+    for (const rule of this.alarmRules.filter((r) => r.kinds.includes(kind))) {
+      const win = windowStart(now, rule.windowSec);
+      if (this.countRow(`${rule.name}${of && `:${of}`}`, win) !== rule.threshold) continue;
+      const alarm = { rule: rule.name, threshold: rule.threshold, window_sec: rule.windowSec, window_start: new Date(win * 1000).toISOString(), ...(of ? { of } : {}) };
+      console.error(JSON.stringify({ ts: iso, level: "error", event: "security.alarm", ...alarm }));
+      this.sql.exec("INSERT INTO sec_log (at, kind, ip, route, status, detail_json) VALUES (?, 'alarm.raised', 'unknown', ?, 0, ?)", iso, route, JSON.stringify(alarm));
+    }
+  }
+
+  private countRow(rule: string, win: number): number {
+    return (this.sql.exec("INSERT INTO sec_counts (rule, win, n) VALUES (?, ?, 1) ON CONFLICT(rule, win) DO UPDATE SET n = n + 1 RETURNING n", rule, win).toArray() as [{ n: number }])[0].n;
+  }
+
+  private suppressedRow(now: Date, detail: Record<string, string | number>): void {
+    this.sql.exec("INSERT INTO sec_log (at, kind, ip, route, status, detail_json) VALUES (?, 'log.suppressed', 'unknown', '', 0, ?)", now.toISOString(), JSON.stringify(detail));
   }
 
   /** Alarms raised in the last 24 hours, in all and per rule: /api/security (viewer key); /health says only none or some. */
@@ -751,9 +793,13 @@ export class Relay {
     return { alarms_24h: rows.length, rules };
   }
 
-  /** Rows past their 90 days go, and the counters of old windows (on each sync; the trigger refuses younger rows). */
+  /** Rows past their 90 days go, and the counters of old windows (on the day's first event and each sync; the trigger refuses younger rows). */
   private pruneSecurityLog(): void {
     const now = this.now().getTime();
+    // How many rows were left out on a day that is over: one row for each kind.
+    for (const r of this.sql.exec("DELETE FROM sec_counts WHERE rule LIKE 'dropped:%' AND win <= ? RETURNING rule, win, n", Math.floor(now / 1000)).toArray() as { rule: string; win: number; n: number }[]) {
+      this.suppressedRow(new Date(now), { of: r.rule.slice("dropped:".length), day: new Date((r.win - 86_400) * 1000).toISOString().slice(0, 10), suppressed: r.n });
+    }
     this.sql.exec("DELETE FROM sec_log WHERE at < ?", new Date(now - (SEC_LOG_KEEP_DAYS + 1) * 86_400_000).toISOString());
     this.sql.exec("DELETE FROM sec_counts WHERE win < ?", Math.floor(now / 1000) - 2 * 86_400);
   }
@@ -895,7 +941,7 @@ export class Relay {
     const detail: Record<string, unknown> = { method: req.method };
     if (res.status >= 400) { try { const b = await res.clone().json() as { error?: unknown }; if (typeof b.error === "string") detail.reason = b.error; } catch { /* not JSON */ } }
     if (kind === "passkey.failure" && res.status === 400 && !/signature|passkey/.test(String(detail.reason ?? ""))) return res;
-    this.securityEvent(kind, req, `${req.method} ${/^\/api\/tickets\//.test(path) ? "/api/tickets/{id}" : path}`, res.status, detail);
+    this.securityEvent(kind, req, `${req.method} ${loggedPath(path)}`.slice(0, 120), res.status, detail);
     return res;
   }
 
@@ -918,7 +964,7 @@ export class Relay {
     const url = new URL(req.url);
     const path = url.pathname;
     const route = (method: string, p: string | RegExp) => (typeof p === "string" ? path === p : p.test(path)) && (req.method === method || (method === "GET" && req.method === "HEAD"));
-    const known = ["/api/runner/sync", "/api/snapshot", "/api/approvals", "/api/assertions", "/api/policy", "/api/policy-text", "/api/ask", "/api/enrol/options", "/api/enrol", "/api/push/key", "/api/push/subscribe", "/api/push/unsubscribe", ...(this.opts.mfa ? ["/api/session/options", "/api/session"] : [])];
+    const known = [...API_PATHS, ...(this.opts.mfa ? SESSION_PATHS : [])];
 
     if (route("POST", "/api/runner/sync")) return this.sync(req);
     // Monitoring (B7), alarm codes only; no amounts, names or ids (the details stay behind the viewer key).
@@ -966,6 +1012,7 @@ export class Relay {
       this.countFailure(req);
       return error(401, "this relay needs its viewer link: open the link from the runner once on this device");
     }
+    if (path.startsWith("/api/")) this.viewers.add(req);
     if (route("GET", "/api/snapshot")) return this.snapshot();
     // The security alarms of the last 24 hours, in all and per rule (no address): the CFO's, behind the viewer key.
     if (route("GET", "/api/security")) return json(200, this.securityAlarms());

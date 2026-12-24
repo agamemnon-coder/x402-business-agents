@@ -299,6 +299,8 @@ export interface CloudEnv {
    * Worker var. Unset: the defaults.
    */
   securityAlarms?: string;
+  /** The ids of the honeytokens the operator planted (the Worker secret HONEYTOKEN_IDS, separated by commas): each has its own rows and alarm in the security log. */
+  honeytokenIds?: string;
   /**
    * The platform operator's own ntfy topic (Worker secrets OPERATOR_NTFY_URL and OPERATOR_NTFY_TOKEN, 18 Dec 2026): a
    * tester's feedback pings it with the company's address and the kind of note, never the text. Unset: no ping.

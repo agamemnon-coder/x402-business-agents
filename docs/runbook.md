@@ -41,7 +41,9 @@ It has its own alarm, so honeytokens can never use up the tamper alarm; the call
 unknown key. Honeytokens are API-key-shaped tokens with an id that
 starts `kHONEY`; they open nothing (`newHoneytoken()` in `cloud/src/auth.ts` makes one). Each is planted in one place
 only (an old backup, a stale `.env`, a CI variable no job reads), and the place is written down next to its id outside
-the repository. A use means that place was read by someone: treat it as a breach of that place, rotate what else it
+the repository, and its id goes on the Worker (`wrangler secret put HONEYTOKEN_IDS`: every planted id, separated by
+commas; never in `wrangler.jsonc`). A listed one always has its own rows (`planted: true`) and its own alarm, which names
+it; one that is not listed shares both with every made-up id of that shape. A use means that place was read by someone: treat it as a breach of that place, rotate what else it
 held, and find who reached it. `test/cloud-honeytoken.test.ts`.
 
 **Security alarms** (ASVS V8.1.4, V11.1.8): the cloud's `GET /v1/health` and the relay's `/health` and
@@ -50,7 +52,9 @@ sign-ins, refusals or rate-limit hits, or a tamper alarm; `src/lib/securityEvent
 `SECURITY_ALARMS` variable). Since v1.7.0 that is all they say in public: how many and which rule told anyone how near
 a threshold their own attempts were. Owner action: have the uptime monitor alert when `security.ok` is false, then
 read the rows (`GET /v1/admin/security-log?kind=alarm.raised` with an admin key with `read`), or on the relay the
-counts per rule (`GET /api/security` with the viewer link). Codes (`src/ops/health.ts`):
+counts per rule (`GET /api/security` with the viewer link). The `log_suppressed` alarm: more refusals than the log keeps
+rows for, so some have none. The `log.suppressed` rows say of which kind, since when and, once the day is over, how many
+and the first few; every one of them is in Workers Logs (`security.<kind>`). Codes (`src/ops/health.ts`):
 
 | Code | Means | First action | Clears when |
 |---|---|---|---|
