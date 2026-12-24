@@ -243,7 +243,7 @@ describe("the message to Slack or Teams", () => {
 
 describe("what stands above the button", () => {
   it("Pay all ready and Pay selected: the whole card, then the button; no button when it cannot be signed or a copy is held", () => {
-    const above = (p: ProposalView, o: object) => el("div", "", runInNewContext(`${KEY_STEP_JS};${AWX_JS};batchAbove(p,o)`, { ...dom, NL: false, L: { lang: "en" }, ME: null, S: {}, p, o, pmw: (k: string) => k, aiLine: (s: string) => el("p", "ai", s), signSay: () => el("div", "say"), signTerms: () => undefined, fileSlots: () => [] }));
+    const above = (p: ProposalView, o: object) => el("div", "", runInNewContext(`${KEY_STEP_JS};${AWX_JS};batchAbove(p,o)`, { ...dom, NL: false, L: { lang: "en" }, ME: null, S: {}, p, o, pmw: (k: string) => k, aiLine: (s: string) => el("p", "ai", s), signSay: () => el("div", "say"), mayFree: () => false, signTerms: () => undefined, fileSlots: () => [] }));
     const sign = el("button", "sign", "Sign"), p = view(twenty), n = above(p, { sign, wait: el("p", "wait", "waits") });
     complete(n, p.batch_card!);
     expect(n.text.indexOf("Sign")).toBeGreaterThan(n.text.indexOf("Supplier 20 B.V."));
