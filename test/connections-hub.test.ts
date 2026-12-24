@@ -198,9 +198,6 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
   // 22 Dec 2026 (the owner: "clean, like Cloudflare's dashboard"): the catalogue's labels, said plainly.
   const SAID: Record<string, string> = { live: "Works", sandbox: "Works with test data", testnet: "Works with test data", "built, run once in a sandbox": "Works with test data", "format export": "File only", "built, not tested live": "Built, not tried live yet", planned: "Planned" };
   const everything = [...all, ...cat.planned.map((p) => ({ ...p, kind: "planned", record: undefined as string | undefined, company: [] as string[] }))];
-  // The grouping shared with the site (cloud/src/connectionProducts.ts).
-  const PRODUCTS: Record<string, string[]> = Object.fromEntries(CONNECTION_PRODUCTS.map((p) => [p.name, [...p.ids]]));
-  const inProduct = new Set(Object.values(PRODUCTS).flat());
 
   it("puts every connection in the registry on one of the two screens, once: what works first, the untried behind one line", () => {
     const first = render("en"), second = tryScreen("en");
