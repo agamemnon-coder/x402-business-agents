@@ -4,6 +4,7 @@
 // the session, never from the request), so it holds this company's records only; the demo company is never read here,
 // also not when nothing is found. It reads; it cannot pay, approve or change anything. A supplier's name or number is
 // shown as text the supplier wrote; no other invoice text is repeated.
+import { PRACTICE_ALONE_LIMIT, PRACTICE_ALONE_MAX_PAYMENTS } from "../../../src/config/practice.js";
 import { ALONE_EVENTS, ALONE_KEY, aloneFrom, type AloneRecord, type AloneRow } from "../../../src/lib/aloneRule.js";
 import { STOPPED_BY, TODAY_WORDS, WHY } from "../consoleToday.js";
 import { pilotMoney } from "../pilot.js";
@@ -81,6 +82,16 @@ async function aloneLimit(db: TenantDb): Promise<AloneRecord | null> {
   const made = p("proposal.created"), yes = p("proposal.approved");
   const signed = !!p("proposal.executed") && made?.kind === "policy_change" && yes?.method === "passkey" && typeof made.terms_sha256 === "string" && made.terms_sha256 === yes.terms_sha256;
   return aloneFrom(last, () => (signed ? id as string : null));
+}
+
+/**
+ * The practice limit, when it is the one in force (src/policy/practiceAlone.ts practiceLimitInForce, on this company's copy
+ * of its audit log): switched on, not off since, and the company never decided a limit of its own after it.
+ */
+async function practiceOn(db: TenantDb): Promise<boolean> {
+  const newest = async (subject: string, events: string[]) => (await db.select<{ seq: number; event: string }>("audit_rows", { subject, event: { in: events } }, { order: ["seq"], desc: true, limit: 1 }))[0];
+  const [sw, own] = [await newest("practice", ["practice.limit_on", "practice.limit_off"]), await newest(ALONE_KEY, ["policy.changed"])];
+  return sw?.event === "practice.limit_on" && !(own && Number(own.seq) > Number(sw.seq));
 }
 
 /** What left for each supplier, by currency, in cents: paid, and sent but not yet confirmed by the bank. No bank costs. */
@@ -194,13 +205,16 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
 
   if (Q.limit.test(question)) {
     const rule = await aloneLimit(db), alone = rule?.amount ?? null;
+    const practice = !alone && await practiceOn(db), P = PRACTICE_ALONE_LIMIT, max = PRACTICE_ALONE_MAX_PAYMENTS;
     // A default is not a signature: said in the same breath, so nobody thinks they agreed to it.
     const unsigned = rule?.source.kind === "system_default" ? (nl ? " Dat is de beginstand: niemand heeft daarvoor getekend." : " That is the starting setting: nobody signed it.") : "";
     const m = await pilotMoney(ctx.sql, ctx.tenantId, ctx.now);
     const cap = m ? (nl ? ` In de pilot is één betaling hoogstens ${amount("EUR", m.invoice_max_cents, lang)} aan testgeld.` : ` In the pilot one payment is at most ${amount("EUR", m.invoice_max_cents, lang)} of test money.`) : "";
     return from("cfo_policy", "Read the limit", src("Settings", "Instellingen", "settings"), (alone
       ? (nl ? `Tot ${amount("EUR", alone, lang)} mag Purser zelf betalen. Daarboven is een handtekening nodig [1].${unsigned}` : `Purser may pay up to ${amount("EUR", alone, lang)} by itself. Above that it needs a signature [1].${unsigned}`)
-      : (nl ? "Purser mag niets zelf betalen: elke betaling heeft een handtekening nodig [1]." : "Purser may pay nothing by itself: every payment needs a signature [1].")) + cap);
+      : practice
+        ? (nl ? `Oefenfacturen tot ${amount(P.currency, P.amount, lang)} mag Purser zelf betalen, hoogstens ${max} in totaal, met testgeld. Elke andere leveranciersfactuur heeft een handtekening nodig [1].` : `Purser may pay practice invoices of up to ${amount(P.currency, P.amount, lang)} by itself, at most ${max} in all, with test money. Every other supplier invoice needs a signature [1].`)
+      : (nl ? "Purser mag geen leverancier zelf betalen: elke leveranciersfactuur heeft een handtekening nodig [1]. Kaarten en taken die je een agent gaf, houden hun eigen limieten." : "Purser may pay no supplier by itself: every supplier invoice needs a signature [1]. Cards and tasks you gave an agent keep their own limits.")) + cap);
   }
 
   if (Q.people.test(question)) {

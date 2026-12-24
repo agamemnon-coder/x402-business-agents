@@ -11,6 +11,7 @@ import { ingestDocument } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { pushToCloud } from "../src/cloudsync/client.js";
 import { openDb } from "../src/db/open.js";
+import { PRACTICE_LIMIT_OFF, PRACTICE_LIMIT_ON } from "../src/policy/practiceAlone.js";
 import { checkSentence, screenHistory, screenQuestion } from "../cloud/src/ask/core.js";
 import type { AskModel, AskRequest } from "../cloud/src/ask/model.js";
 import { isDutch, PLAIN_TOPICS, plainAnswer } from "../cloud/src/ask/plain.js";
@@ -175,16 +176,31 @@ describe("what the reviewer found (22 Dec 2026)", () => {
   it("3. a limit Purser may pay alone by default is said, and that nobody signed it; an unlabelled one is none", async () => {
     await audit("policy.system_default", "ap.alone_eur", { key: "ap.alone_eur", value: "500.00", label: "the trial visitor's own limit, chosen once at the start of a test company (test money), not signed by the CFO" });
     const en = (await own("What is my limit?")).text, nl = (await own("Wat is mijn limiet?")).text;
-    expect(en).toMatch(/500\.00 by itself/); expect(en).toMatch(/nobody signed/i); expect(en).not.toMatch(/every payment needs/);
+    expect(en).toMatch(/500\.00 by itself/); expect(en).toMatch(/nobody signed/i); expect(en).not.toMatch(/every supplier invoice needs/);
     expect(nl).toMatch(/500,00/); expect(nl).toMatch(/niemand.*getekend/);
     await audit("policy.system_default", "ap.alone_eur", { value: "900.00", label: "made up" });
-    expect((await own("What is my limit?")).text).toMatch(/every payment needs a signature/);
+    expect((await own("What is my limit?")).text).toMatch(/every supplier invoice needs a signature/);
     // A change counts only when a person signed it with a passkey and it ran.
     await audit("policy.changed", "ap.alone_eur", { key: "ap.alone_eur", to: "700.00", proposal_id: "P-LIM" });
-    expect((await own("What is my limit?")).text).toMatch(/every payment needs a signature/);
+    expect((await own("What is my limit?")).text).toMatch(/every supplier invoice needs a signature/);
     await audit("proposal.created", "P-LIM", { kind: "policy_change", terms_sha256: "ab".repeat(32) }); await audit("proposal.approved", "P-LIM", { method: "passkey", terms_sha256: "ab".repeat(32) }); await audit("proposal.executed", "P-LIM", {});
     const signed = (await own("What is my limit?")).text;
     expect(signed).toMatch(/700\.00 by itself/); expect(signed).not.toMatch(/nobody signed/i);
+  });
+
+  it("3b. the practice limit is said, never \"nothing by itself\", until it is switched off or the company decides its own", async () => {
+    const said = async (q = "What is my limit?") => (await own(q)).text;
+    await audit("policy.changed", "ap.alone_eur", { key: "ap.alone_eur", to: "700.00", proposal_id: "P-OWN" });
+    await audit("proposal.created", "P-OWN", { kind: "policy_change", terms_sha256: "cd".repeat(32) }); await audit("proposal.approved", "P-OWN", { method: "passkey", terms_sha256: "cd".repeat(32) }); await audit("proposal.executed", "P-OWN", {});
+    await audit(PRACTICE_LIMIT_ON, "practice", { by: "u_x", amount: "500.00", currency: "EUR" });
+    expect(await said(), "a limit the CFO signed goes first").toMatch(/700\.00 by itself/);
+    await audit("policy.changed", "ap.alone_eur", { key: "ap.alone_eur", to: "", proposal_id: "P-NONE" });
+    expect(await said(), "a decision after the switch ends it").toMatch(/no supplier by itself: every supplier invoice needs a signature/);
+    await audit(PRACTICE_LIMIT_ON, "practice", { by: "u_x", amount: "500.00", currency: "EUR" });
+    expect(await said()).toMatch(/practice invoices of up to .*500\.00 by itself, at most 60 in all/); expect(await said()).not.toMatch(/no supplier by itself/);
+    expect(await said("Wat is mijn limiet?")).toMatch(/Oefenfacturen tot .*500,00 mag Purser zelf betalen/);
+    await audit(PRACTICE_LIMIT_OFF, "practice", { by: "u_x" });
+    expect(await said()).toMatch(/no supplier by itself/);
   });
 
   it("4. only people who can open the company are listed: nobody deactivated, erased or of another company", async () => {

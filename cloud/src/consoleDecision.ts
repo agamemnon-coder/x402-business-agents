@@ -42,17 +42,17 @@ export const DECISION_WORDS = {
   },
 } as const;
 
-/** What a person did, by the row's own name (src/decision/record.ts PersonLine). */
+/** What a person did: "did_" and the row's own name (src/decision/record.ts PersonLine), so no key is another page's too. */
 export const PERSON_DID: { en: Record<string, string>; nl: Record<string, string> } = {
-  en: { "ap.corrected": "corrected what was read", "ap.hold_cleared": "ended a hold", "ap.duplicate_cleared": "said it is no duplicate", "ap.words_released": "let the words that were flagged pass", "ap.clone_released": "said it is no copy of another invoice", "ap.clone_hold_released": "ended a hold for a possible copy", "ap.credit_accepted": "accepted a credit note", "ap.do_not_pay": "said not to pay it", "ap.read_again_asked": "had it read again", "ap.withdrawn": "withdrew the invoice", "ap.negotiated": "agreed other terms", "payment.hold_released": "let a held payment go", "payout.hold_released": "released money that was set aside", "transfer.closed_unsent": "closed a transfer that was never sent" },
-  nl: { "ap.corrected": "verbeterde wat was gelezen", "ap.hold_cleared": "hief een blokkade op", "ap.duplicate_cleared": "zei dat het geen dubbele is", "ap.words_released": "liet de gemelde woorden door", "ap.clone_released": "zei dat het geen kopie van een andere factuur is", "ap.clone_hold_released": "hief een blokkade voor een mogelijke kopie op", "ap.credit_accepted": "accepteerde een creditnota", "ap.do_not_pay": "zei dat hij niet betaald moet worden", "ap.read_again_asked": "liet hem opnieuw lezen", "ap.withdrawn": "trok de factuur in", "ap.negotiated": "sprak andere voorwaarden af", "payment.hold_released": "liet een vastgehouden betaling gaan", "payout.hold_released": "gaf gereserveerd geld vrij", "transfer.closed_unsent": "sloot een overboeking die nooit is verstuurd" },
+  en: { "did_ap.corrected": "corrected what was read", "did_ap.hold_cleared": "ended a hold", "did_ap.duplicate_cleared": "said it is no duplicate", "did_ap.words_released": "let the words that were flagged pass", "did_ap.clone_released": "said it is no copy of another invoice", "did_ap.clone_hold_released": "ended a hold for a possible copy", "did_ap.credit_accepted": "accepted a credit note", "did_ap.do_not_pay": "said not to pay it", "did_ap.read_again_asked": "had it read again", "did_ap.withdrawn": "withdrew the invoice", "did_ap.negotiated": "agreed other terms", "did_payment.hold_released": "let a held payment go", "did_payout.hold_released": "released money that was set aside", "did_transfer.closed_unsent": "closed a transfer that was never sent" },
+  nl: { "did_ap.corrected": "verbeterde wat was gelezen", "did_ap.hold_cleared": "hief een blokkade op", "did_ap.duplicate_cleared": "zei dat het geen dubbele is", "did_ap.words_released": "liet de gemelde woorden door", "did_ap.clone_released": "zei dat het geen kopie van een andere factuur is", "did_ap.clone_hold_released": "hief een blokkade voor een mogelijke kopie op", "did_ap.credit_accepted": "accepteerde een creditnota", "did_ap.do_not_pay": "zei dat hij niet betaald moet worden", "did_ap.read_again_asked": "liet hem opnieuw lezen", "did_ap.withdrawn": "trok de factuur in", "did_ap.negotiated": "sprak andere voorwaarden af", "did_payment.hold_released": "liet een vastgehouden betaling gaan", "did_payout.hold_released": "gaf gereserveerd geld vrij", "did_transfer.closed_unsent": "sloot een overboeking die nooit is verstuurd" },
 };
 
 export const DECISION_JS = String.raw`
 // --- Who decided this (24 Dec 2026; ./consoleDecision.ts) --------------------------------------------------------------
 const DCW=` + json(DECISION_WORDS) + String.raw`;
 const DCD=` + json(PERSON_DID) + String.raw`;
-const dcw=(k,v)=>k==='did'?(DCD[NL?'nl':'en'][v]||String(v).replace(/[._]/g,' ')):vxw(DCW,k,v);
+const dcw=(k,v)=>k==='did'?(DCD[NL?'nl':'en']['did_'+v]||String(v).replace(/[._]/g,' ')):vxw(DCW,k,v);
 /** The record in lines: [label, [paragraphs]]. Pure (test/decision-page.test.ts): every value is the file's, a missing one "not recorded". */
 function decisionLines(d,w,money,when){
   const nr=w('nr'),or=(x)=>x===null||x===undefined||x===''?nr:String(x),amt=(c,v)=>c&&v?money(c,v):nr,at=(x)=>x?when(x):nr,plain=(x)=>String(x).replace(/_/g,' '),out=[];

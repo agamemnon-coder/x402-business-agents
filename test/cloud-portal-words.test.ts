@@ -206,6 +206,20 @@ describe("the Security centre's first part", () => {
   it("an answer that did not come claims nothing", () => {
     expect(P.securityTopOf(me, {})).toMatchObject({ sign: [], watch: [] });
   });
+  it("what Purser pays alone is the limit in force: never \"nothing\" beside a Home that says it paid", () => {
+    const row = (worst: unknown, nl = false, area: unknown = null) => { const r = page(nl).securityTopOf(me, { ...fine, worst, area }).sign as unknown as { h: string; p: string }[]; return r.map((x) => `${x.h}. ${x.p}`).join(" | "); };
+    const practice = { currency: "EUR", one: "500.00", payments: 60 }, own = { currency: "EUR", one: "1000.00" };
+    expect(row({ worst: null, practice })).toMatch(/Purser pays practice invoices by itself, up to €500\.00\. At most 60 in all, with test money\. Every other supplier invoice needs a signature\./);
+    expect(row({ worst: null, practice })).not.toMatch(/pays nothing|no supplier by itself|Every payment/i);
+    expect(row({ worst: null, practice }, true)).toMatch(/Purser betaalt oefenfacturen zelf, tot €\s?500,00/);
+    expect(row({ worst: own, practice: null })).toMatch(/Purser pays alone up to €1,000\.00/);
+    expect(row({ worst: { ...own, mandates: [{ id: "T-1" }] }, practice: null })).toMatch(/has its own total, outside the limits per hour and per day/);
+    expect(row({ worst: null, practice: null })).toMatch(/Purser pays no supplier by itself now/);
+    // A setting that is not in force is not a limit, and no answer of the engine claims nothing.
+    const area = { groups: [{ settings: [{ key: "ap.alone_eur", value: "900.00" }, { key: "approval.four_eyes_eur", value: "" }] }] };
+    expect(row({ worst: null, practice: null }, false, area)).not.toContain("900");
+    expect(row(null, false, area)).not.toMatch(/by itself|alone/);
+  });
   it("a payment pause after an alarm is said, with its end", () => {
     const [first] = P.securityTopOf(me, { ...fine, engine: { ...fine.engine, alarm_pause: { id: "x", until: "2026-12-21T22:00:00Z" } } }).open;
     expect(first).toMatchObject({ k: "p_pause", p: expect.stringContaining("22:00 UTC") });
