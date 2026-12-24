@@ -38,6 +38,25 @@ export function stopState(db: DB): StopState {
 }
 
 /**
+ * The stop that is on, by the change that pulled it and when, or null: what a lift signs (lifts_stop in its terms), so a
+ * signature for one stop never ends a later one (24 Dec 2026; as personStopRef, ./personStop.ts).
+ */
+export function emergencyStopRef(db: DB): string | null {
+  const s = stopState(db);
+  return s.on ? `${s.proposal_id ?? "setting"}@${s.since ?? "unknown"}` : null;
+}
+
+/** Whether these changes lift the emergency stop. */
+export const liftsStop = (t: { changes?: readonly { key: string; to: string }[] }): boolean => (t.changes ?? []).some((c) => c.key === STOP_KEY && c.to !== "on");
+
+/** Why this policy change may not lift the stop that is on, or null. One that names no stop was filed before 24 Dec 2026. */
+export function stopLiftRefusal(db: DB, proposalId: string, t: { changes?: readonly { key: string; to: string }[]; lifts_stop?: unknown }): string | null {
+  const now = emergencyStopRef(db);
+  if (!liftsStop(t) || now === null || t.lifts_stop === now) return null;
+  return `${proposalId} was not signed for the emergency stop that is on now, so the stop stays: ask for the lift again`;
+}
+
+/**
  * Why nothing is paid now, in the executors' words: STOP_WORDS while the CFO's stop is on, else the alarm pause's words
  * while a critical alarm's pause stands (src/policy/alarmPause.ts), else null. What every executor and the rail ask
  * (halt(), src/policy/rules.ts). `stop` replaces STOP_WORDS where an asker says it its own way.

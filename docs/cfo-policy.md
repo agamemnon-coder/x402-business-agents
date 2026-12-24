@@ -287,6 +287,10 @@ run sent, which moves no money, and is refused only at a fresh create), stops th
     - every company card is set INACTIVE at Airwallex, which declines with `CARD_INACTIVE` (checked live).
   - Pulling it tightens the policy, so the phone may do it. Lifting it loosens the policy, so it needs a proposal and
     Face ID.
+  - A lift is signed for one stop, named in its terms by the change that pulled it and its time (`lifts_stop`, 24
+    December 2026). It never ends a later stop: when a stop is pulled or lifted, the other lifts that still wait are
+    closed, and a lift that names no stop, or another one, is refused and asked for again
+    (`src/policy/emergencyStop.ts`, `test/emergency-stop-lift.test.ts`).
   - While it is on, the dashboard shows a red band saying who pulled it, when and why.
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/anim/emergency-stop-dark.svg"><img src="assets/anim/emergency-stop-light.svg" alt="Animated: the emergency stop. One Face ID sets freeze; every agent payment is refused and every agent card is set INACTIVE at Airwallex, so a charge declines CARD_INACTIVE. Tested against stand-ins; CARD_INACTIVE checked live on a single card; the full stop has not been pulled live end to end." width="100%"></picture>
 
