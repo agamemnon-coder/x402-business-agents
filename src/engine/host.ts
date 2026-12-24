@@ -43,6 +43,7 @@ import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
+import { addressOf } from "../lib/mailAuth.js";
 import { batchCard, batchFacts, describeTerms, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
 import { checkpointHealth, CheckpointConfigError, type CheckpointHealth } from "../audit/checkpointer.js";
@@ -3372,6 +3373,16 @@ export class EngineHost {
       const out = await this.ingest(filed.doc, { resumeUnread: true, task: filed.task, practice: filed.practice, readKey: filed.readKey });
       return { filed: true, kind: out.kind, invoice: out.invoice };
     });
+  }
+
+  /**
+   * 24 Dec 2026 (cloud/src/edge/newSenders.ts): whether an e-mail from this very address, its sender checks passed,
+   * brought an invoice this company has paid. A name on an invoice is anyone's to print; a payment was the company's own.
+   */
+  knownMailSender(address: string): boolean {
+    const rows = this.deps.db.prepare(`SELECT DISTINCT json_extract(d.meta_json, '$.from') AS sender FROM ap_documents d JOIN ap_invoices i ON i.doc_sha256 = d.sha256
+      WHERE i.status = 'paid' AND json_extract(d.meta_json, '$.sender_auth') LIKE 'pass%' AND instr(lower(json_extract(d.meta_json, '$.from')), ?) > 0`).all(address.toLowerCase()) as { sender: string }[];
+    return rows.some((r) => addressOf(r.sender) === address.toLowerCase());
   }
 
   /** A filed document as it came in: its bytes, checked against its SHA-256, where from, and its e-mail's sender verdict, with the task it was read under; null when none is filed. */

@@ -26,6 +26,7 @@ import { senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import { TenantDb } from "../tenant.js";
 import { PilotRefused, QUOTA_MAIL_NOTE, reserveIntake } from "../pilot.js";
 import { isGateRefusal, ownInvoicesRefusal } from "../pilotAgreement.js";
+import { newSender, NEW_SENDERS_FULL, type NewSender } from "./newSenders.js";
 
 export interface MailJob { tenant_id: string; mail_id: string }
 /** The Queue binding's producer side, as used here. */
@@ -110,27 +111,40 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
     }
     let out: { kind: string; invoice: unknown };
     const auth = senderAuthOf(bytes);
+    let fresh: NewSender | null = null;
     try {
+      // 24 Dec 2026 (security review): mail not shown to be the company's own has a small allowance a day beside the quota.
+      fresh = await newSender(env, job.tenant_id, bytes, auth, new Date());
+      if (fresh && !(await fresh.take())) {
+        await intake();
+        await mark("refused", NEW_SENDERS_FULL);
+        return { outcome: "refused", note: NEW_SENDERS_FULL };
+      }
       // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
       out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(auth) });
     } catch (x) {
       await intake().catch(() => undefined);
+      await fresh?.giveBack().catch(() => undefined);
       throw x;
     }
+    const filed = Math.min(Number((out as { filed?: unknown }).filed ?? 1), MAIL_ATTACHMENTS_FILED);
     // Nothing new filed (the same file again, or an e-mail whose PDFs were all filed before): given back to the quota.
-    if (out.kind === "duplicate_document" || !out.invoice) await intake().catch(() => undefined);
-    // 18 Dec 2026 (security review): an e-mail whose sender failed the checks (a trusted server said SPF, DKIM or DMARC
-    // failed) is still filed and shown, held for a person: a spoofed invoice is what Purser is there to catch. It does not
-    // count against the company's invoices, so nobody can use up a pilot by mailing junk to its address; the daily mail
-    // quota (../mail.ts) still bounds how many come in.
-    else if (auth.verdict === "fail") await intake().catch(() => undefined);
+    if (out.kind === "duplicate_document" || !out.invoice) {
+      await intake().catch(() => undefined);
+      await fresh?.giveBack().catch(() => undefined);
+    }
+    // A sender the company does not know yet, or whose checks failed, is filed and shown as any other, and never counts
+    // against the company's own invoices, so nobody can use up a pilot by mailing its address: ./newSenders.ts bounds it.
+    else if (fresh) {
+      await intake().catch(() => undefined);
+      await fresh.more(filed - 1);
+    }
     // 18 Dec 2026 (red team: one e-mail with 20 invoice PDFs counted as one, so a pilot's 100 became 2,000 by mail):
     // each further invoice the e-mail filed takes its own count. They are filed already; at the limit the rest are not
     // counted past it, and from then on nothing new is taken in (../pilotWindow.ts), so one e-mail overshoots by its
     // attachments at most (20).
     else {
-      const more = Math.max(0, Math.min(Number((out as { filed?: unknown }).filed ?? 1), MAIL_ATTACHMENTS_FILED) - 1);
-      for (let i = 0; i < more; i++) {
+      for (let i = 0; i < filed - 1; i++) {
         try { await reserveIntake(env.sql, job.tenant_id, "mail", new Date()); } catch (q) { if (q instanceof PilotRefused) break; throw q; }
       }
     }

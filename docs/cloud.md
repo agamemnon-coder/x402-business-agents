@@ -924,6 +924,10 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   practice invoices Purser generates count apart (`practice` in `GET /v1/usage`, 200 a month) and never use it up. It is counted before the document is
   filed and given back when the inbox refuses it or it is the same file again; the 101st is refused with 429
   `invoice_quota`, and nothing is filed (an e-mail past the quota is marked refused with the reason).
+  Mail counts only when it is shown to be the company's own (since 24 December 2026, `cloud/src/edge/newSenders.ts`): it
+  passed the sender checks and comes from a member's address, from the company's own domain, or from one whose earlier e-mail brought an invoice the
+  company has paid. Any other sender's invoice, a new supplier's first one too, is filed and shown and not counted; a UTC
+  day takes 50 of those, 10 from one sender, and past that the e-mail is refused with the reason, never the company's own.
   `GET /v1/usage` gives the numbers for the meter: used, quota, remaining, percent, per way in, and which of the 25, 50,
   75 and 100 percent milestones are reached. An ordinary company has no quota and is not counted.
 - **Generated invoices.** `POST /v1/sandbox/generate` files a scenario pack (`mixed`, `fraud_week`, `month_end`) into

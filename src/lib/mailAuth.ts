@@ -82,14 +82,28 @@ function domainOf(s: string | undefined): string | null {
   return DOMAIN.test(d) ? d : null;
 }
 
+/** The one address a From line names, as it stands there; null when it names none, or more than one. */
+function oneAddress(value: string): string | null {
+  const line = plainField(value);
+  if (line === null) return null;
+  const m = /^([^<>]*)<([^<>\s,;]*@[^<>@\s,;]+)>\s*$/.exec(line);
+  if (m) return /,.*@|@.*,/.test(m[1]!) ? null : m[2]!;
+  return /^[^\s@,;<>]*@[^\s@,;<>]+$/.test(line.trim()) ? line.trim() : null;
+}
 /** The domain of the From line: exactly one From field with exactly one address, else null. */
 function fromDomain(hs: readonly { name: string; value: string }[]): string | null {
   const froms = hs.filter((h) => h.name === "from");
-  const line = froms.length === 1 ? plainField(froms[0]!.value) : null;
-  if (line === null) return null;
-  const m = /^([^<>]*)<([^<>\s,;]*@[^<>@\s,;]+)>\s*$/.exec(line);
-  if (m) return /,.*@|@.*,/.test(m[1]!) ? null : domainOf(m[2]);
-  return /^[^\s@,;<>]*@[^\s@,;<>]+$/.test(line.trim()) ? domainOf(line.trim()) : null;
+  return froms.length === 1 ? domainOf(oneAddress(froms[0]!.value) ?? undefined) : null;
+}
+/** A From line's address in lower case, to compare one mail's sender with another's; null when it is not plainly one. */
+export function addressOf(fromLine: string): string | null {
+  const a = oneAddress(fromLine)?.toLowerCase() ?? "";
+  return /^[a-z0-9._%+'=-]{1,64}@[^@]+$/.test(a) && domainOf(a) ? a : null;
+}
+/** The address in the message's one From line (it proves nothing: read it only beside a passing verdict). */
+export function fromAddressOf(raw: Uint8Array): string | null {
+  const froms = headersOf(raw).filter((h) => h.name === "from");
+  return froms.length === 1 ? addressOf(froms[0]!.value) : null;
 }
 
 /** Names under which others register their own (a hosting company's, a second level sold as a suffix): never one owner's domain. */

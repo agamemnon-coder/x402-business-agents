@@ -258,6 +258,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       fileSandbox: async (doc, inbox, sha, practice) => (await host()).fileSandbox(doc, inbox, sha, practice),
       sandboxDocument: async (doc, earlier) => (await host()).sandboxDocument(doc, earlier),
       readFiled: async (sha) => (await host()).readFiled(sha),
+      knownMailSender: async (address) => (await host()).knownMailSender(address),
       doNotPay: async (a) => (await host()).doNotPay(a),
       clearInvoiceHold: async (a) => (await host()).clearInvoiceHold(a),
       releaseDebit: async (a) => (await host()).releaseDebit(a),
