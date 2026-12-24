@@ -23,7 +23,8 @@ What is built and what is not (20 Nov 2026):
   invoices a day, 20 from one sender. Mail its own mailbox forwards has 50 of its own when the forwarding server writes the
   company's domain, or a member's address, on the envelope, as Gmail's automatic forwarding is known to do (not checked
   live). A rule that keeps the supplier on the envelope cannot be told from a stranger's mail and shares those places. Any
-  more waits, and is filed on a later day by itself
+  more waits, and is filed on a later day by itself: at the next daily job for a sender that passed the checks, unless
+  many other such senders wait before it
   ([cloud.md](../cloud.md), "Fair use").
 - **Not tested live:** no mail domain is routed yet, so no message from Gmail or Outlook has reached Purser.
 
@@ -75,4 +76,4 @@ is the other way, and also needs no per-user setting.
 
 Send one PDF invoice to the mailbox you forward. Within a few minutes it is in Purser Cloud, Invoices. If not:
 Settings, "Your connections", "Invoices by e-mail" must say connected; the runner (or the cloud's engine) must be
-running to file it. A pilot company also sees in Settings, under the address, how many e-mails wait for a later day.
+running to file it. A pilot company also sees in Settings, under the address, how many e-mails wait for a later day and from whom.

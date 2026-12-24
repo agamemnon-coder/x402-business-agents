@@ -252,10 +252,16 @@ function obLeft(s){if(s.id!=='walkthrough'||s.state!=='open')return null;const w
 function ppQuota(U){
   if(!U||U.quota==null||!(U.quota>0))return null;const used=U.used||0,reset=U.resets_on||'';
   if(used>=U.quota){const box=el('section','card panel pp-quota',[el('h2','',t('cs.quota.used_h')),el('p','',t('cs.quota.used',{quota:String(U.quota),month:U.month||'',reset})),
-      U.mail_refused_at_quota>0?el('p','',t('cs.quota.mail',{n:String(U.mail_refused_at_quota),reset})):null,el('p','sub',t('cs.quota.ask'))]);box.setAttribute('role','alert');return box}
+      U.mail_refused_at_quota>0?el('p','',ppRefused(U,reset)):null,el('p','sub',t('cs.quota.ask'))]);box.setAttribute('role','alert');return box}
   return used>=0.75*U.quota?note(t('cs.quota.near',{used:String(used),quota:String(U.quota),reset}),'warn'):null}
-// E-mails that wait for a place of the day (cloud/src/edge/newSenders.ts): said from the first, whatever the quota's count.
-const ppWaiting=(U)=>U&&U.mail_waiting_new_senders>0?note(t('cs.quota.waiting',{n:String(U.mail_waiting_new_senders)}),'warn'):null;
+const ppRefused=(U,reset)=>U.intake_ended?t('cs.quota.mail_ended',{n:String(U.mail_refused_at_quota)}):t('cs.quota.mail',{n:String(U.mail_refused_at_quota),reset});
+// E-mails that wait for a place of the day (cloud/src/edge/newSenders.ts) and from whom, said from the first, whatever the
+// quota's count; and those refused while the pilot stands still, where the quota's own card is not there to say it.
+function ppWaiting(U){if(!U)return null;const n=U.mail_waiting_new_senders||0,said=[],from=U.mail_waiting_from||[];
+  if(n>0){said.push(t(U.intake_ended?'cs.quota.waiting_ended':'cs.quota.waiting',{n:String(n)}));
+    for(const checked of [true,false]){const f=from.filter((x)=>x.checked===checked).slice(0,10).map((x)=>x.emails>1?x.sender+' ('+x.emails+')':x.sender);if(f.length)said.push(t(checked?'cs.quota.waiting_from':'cs.quota.waiting_typed',{who:f.join(', ')}))}}
+  if(U.intake_ended&&U.mail_refused_at_quota>0&&!(U.quota>0&&(U.used||0)>=U.quota))said.push(ppRefused(U,U.resets_on||''));
+  return said.length?el('div','pp-waiting',said.map((x)=>note(x,'warn'))):null}
 const ppUsage=()=>api('/v1/usage').catch((e)=>{if(e instanceof Expired)throw e;return null});
 async function onboardingView(){const onPage=running();
   title(t('cs.ob.h'));
