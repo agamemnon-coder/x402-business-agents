@@ -61,7 +61,7 @@ export const menuItemOf = (page: string | null): MoreKey | null => MORE_LINKS.fi
  * is seven days in the sandbox; "a pilot" is 30 days under a written agreement, and is booked on /business.
  */
 export const PILOT_PATH = "/pilot";
-export const PILOT_LABEL = "Try your invoices";
+const PILOT_LABEL = "Try your invoices";
 /** The header's one button and every page's way on (24 Dec 2026, the owner): the working demo, no account needed. The trial above stays in the footer. */
 export const DEMO_PATH = "/try/full";
 export const DEMO_LABEL = "Try the demo";
