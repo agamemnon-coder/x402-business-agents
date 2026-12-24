@@ -810,6 +810,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       let s: { challenge: string; code: string; exclude: string[]; user_id: string };
       try { s = await e.passkeyStart({ rpId: c.env.rpId, origin: c.env.origin }, add ? { person: user } : undefined, { person: user }); } catch (x) {
         const said = x instanceof Error ? x.message : String(x);
+        if (/their role does not approve payments/.test(said)) return err(403, said);
         if (add && /already holds \d+ approval keys/.test(said)) return err(409, said);
         throw x;
       }

@@ -15,12 +15,12 @@ import { aiOutages, type AiOutage } from "./aiOutage.js";
 import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, scopesOf, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
 import { consolePages, setConsolePages } from "./consolePages.js";
-import { accessReview, accessReviewCsv, cfosBesides, changeRole, deactivatePerson, lastCfo, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
+import { accessReview, accessReviewCsv, cfosBesides, changeRole, deactivatePerson, isDeactivated, lastCfo, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
 import { registerCsv } from "../../src/money/registerShape.js";
 import { SCHEMA } from "./schema.js";
@@ -668,6 +668,34 @@ async function revokeApprovalKeys(c: Ctx, id: string, reason: string): Promise<{
     logEvent("error", "person_engine_failed", { error: e instanceof Error ? e.message : String(e) }, c.now);
     return "failed";
   }
+}
+
+/**
+ * A person whose approval keys were revoked may add one again when the database says so: they have access and a role that
+ * approves (src/engine/host.ts admitPasskey). False: the engine could not be reached, and they still get none.
+ */
+async function admitIfApprover(c: Ctx, id: string): Promise<boolean> {
+  try {
+    const person = await db(c).one<{ role: Role; erased_at: string | null }>("users", { id });
+    if (!c.env.engine || !person || person.erased_at || !scopesOf(person.role, { companyHasCfo: false }).has("approve") || (await isDeactivated(c.env.sql, c.caller!.tenantId, id))) return true;
+    await c.env.engine(c.caller!.tenantId).admitPasskey(id);
+    return true;
+  } catch (e) {
+    logEvent("error", "person_engine_failed", { error: e instanceof Error ? e.message : String(e) }, c.now);
+    return false;
+  }
+}
+const NOT_ADMITTED = { note: "the engine could not be reached, so this person cannot add an approval key yet: deactivate and reactivate them to try again" };
+
+/**
+ * The database's step after the engine's. Refused: the person keeps their place, so they may add a key again. Written:
+ * the engine is asked once more, for a key that came in between.
+ */
+async function afterRevoking<T extends object>(c: Ctx, id: string, reason: string, write: () => Promise<T>): Promise<T & { note?: string }> {
+  let out: T;
+  try { out = await write(); } catch (e) { await admitIfApprover(c, id); throw e; }
+  await revokeApprovalKeys(c, id, reason);
+  return (await admitIfApprover(c, id)) ? out : { ...out, ...NOT_ADMITTED };
 }
 
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
@@ -2080,7 +2108,7 @@ export const ROUTES: Route[] = [
     await precheckPersonChange(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, change: "deactivate" });
     const engine = await revokeApprovalKeys(c, id, "deactivated");
     if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
-    const out = await deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
+    const out = await afterRevoking(c, id, "deactivated", () => deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now }));
     await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked) });
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
@@ -2090,7 +2118,7 @@ export const ROUTES: Route[] = [
     c.audit.detail = { ...(c.audit.detail ?? {}), person: id };
     const out = await reactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
     await tellPersonChange(c, "person.reactivated", { person: id });
-    return json(200, out);
+    return json(200, (await admitIfApprover(c, id)) ? out : { ...out, ...NOT_ADMITTED });
   } },
   { method: "POST", path: "/v1/users/{id}/role", summary: "Change a person's role: { role } (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (also into the CFO role: they enrol a new key, endorsed and cooling off; 502 and nothing changed when the engine cannot be reached); then their sessions end and the API keys behind them are revoked. Never takes the owner role from the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "changes a person's role");
@@ -2104,7 +2132,7 @@ export const ROUTES: Route[] = [
     // An engine that cannot be reached leaves nothing changed.
     const engine = await revokeApprovalKeys(c, id, "role changed");
     if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
-    const out = await changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now });
+    const out = await afterRevoking(c, id, "role changed", () => changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now }));
     await tellPersonChange(c, "person.role_changed", { person: id, from: out.from, to: out.to, keys_revoked: String(out.keys_revoked) });
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
