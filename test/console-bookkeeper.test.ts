@@ -72,6 +72,36 @@ describe.each(["en", "nl"] as const)("when two people sign, as Settings says it 
   });
 });
 
+/** The buttons, boxes and texts of a drawn page. */
+const press = async (p: { view: FakeElement }, name: string | RegExp) => {
+  const b = p.view.descendants().find((e) => e.tagName.toLowerCase() === "button" && (typeof name === "string" ? textOf(e).trim() === name : name.test(textOf(e))));
+  expect(b, String(name)).toBeDefined();
+  await (b as unknown as { onclick(): unknown }).onclick(); await settle();
+};
+const ticks = (p: { view: FakeElement }) => p.view.descendants().filter((e) => (e as unknown as { type?: string }).type === "checkbox") as unknown as { checked: boolean; onchange(): void }[];
+
+describe.each(["en", "nl"] as const)("several bills at once, from the list (%s)", (lang) => {
+  const list = (n: number, me: object = ME): Answer => (_m, path) => path === "/v1/me" ? ok(me) : path === "/v1/invoices" ? ok({ items: Array.from({ length: n }, (_, i) => bill(`B${i}`)), next_cursor: null }) : undefined;
+  const open = async (a: Answer) => { const p = portal<object>("", lang, a); p.to("#/invoices"); await settle(); return p; };
+
+  it("says it can be done above the list, and the button counts what is ticked", async () => {
+    const p = await open(list(3));
+    expect(textOf(p.view)).toContain(M[lang]["cs.sel.hint"]);
+    for (const b of ticks(p).slice(1)) { b.checked = true; b.onchange(); }
+    expect(textOf(p.view)).toContain(M[lang]["cs.sel.pay"]!.replace("{n}", "3"));
+    expect(textOf(p.view)).not.toContain(M[lang]["cs.sel.hint"]);
+    for (const b of ticks(p).slice(2)) { b.checked = false; b.onchange(); }
+    expect(textOf(p.view)).toContain(M[lang]["cs.sel.pay1"]);
+  });
+  it("one bill needs no such line, and an owner who does not sign is not told they do", async () => {
+    expect(textOf((await open(list(1))).view)).not.toContain(M[lang]["cs.sel.hint"]);
+    const p = await open(list(2, { ...ME, scopes: ["read", "admin"], approves: false }));
+    for (const b of ticks(p).slice(1)) { b.checked = true; b.onchange(); }
+    expect(textOf(p.view)).toContain(M[lang]["cs.sel.send"]!.replace("{n}", "2"));
+    expect(textOf(p.view)).not.toContain(M[lang]["cs.sel.pay"]!.replace("{n}", "2"));
+  });
+});
+
 describe.each(["en", "nl"] as const)("one name for a bill that is ready (%s)", (lang) => {
   const T = TODAY_WORDS[lang], within = { currency: "EUR", amount: "500.00", within: true };
   const items = [bill("A"), bill("B"), bill("C", { status: "needs_review" })];

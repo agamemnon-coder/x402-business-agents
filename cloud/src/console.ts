@@ -1133,7 +1133,7 @@ async function invoicesView(q,embed){
   try{BOOKED=(await api('/v1/books/bookings')).bookings||{}}catch(e){if(e instanceof Expired)throw e;BOOKED={}}
   // With an engine: the panel "At work" for everyone, the upload for who may upload (an owner, the AP clerk).
   const eng=await engineStatus();const mine=await me();const may=eng?mine.scopes:[],write=may.includes('admin'),files=write||may.includes('ap');if(!live())return;
-  // Pay selected (12 Dec 2026): who files payments (an owner) ticks ready invoices, and one batch over them goes to the
+  // Sign several at once (12 Dec 2026, then called Pay selected): who files payments (an owner) ticks ready invoices, and one batch over them goes to the
   // same route as Pay all ready (POST /v1/engine/batch). It bypasses nothing: each invoice is planned as on its own, the
   // batch waits for one passkey signature over every line's exact terms (the CFO's), and the panel says what the batch
   // did with each invoice it was given.
@@ -1185,8 +1185,9 @@ async function invoicesView(q,embed){
     if(!embed)drawSum();
     const byStatus=all.filter(FILTERS.find(f=>f[0]===filter)[2]);
     const shown=invoiceQuery(Q.sort?byStatus:byStatus.slice().reverse(),Q);
-    // A tick on an invoice the search or a filter now hides is taken off: Pay selected pays only what is in view.
+    // A tick on an invoice the search or a filter now hides is taken off: only what is in view goes into the batch.
     if(SEL.size){const seen=new Set(shown.map((i)=>i.id));for(const id of [...SEL])if(!seen.has(id))SEL.delete(id)}
+    canTick=shown.filter((i)=>i.status==='ready').length;
     drawTotals(shown);filterCount();
     list.classList.toggle('selectable',canSel);
     list.append(canSel?selHead(shown):rowHead());if(!shown.length)list.append(stateBox('none','inbox',t('nothing_here'),t('no_invoice_in_state')));
@@ -1202,8 +1203,12 @@ async function invoicesView(q,embed){
     if(ready.length){const cb=el('input','');cb.type='checkbox';cb.checked=ready.every((i)=>SEL.has(i.id));cb.setAttribute('aria-label',t('cs.sel.all'));
       cb.onchange=()=>{SEL.clear();if(cb.checked)for(const i of ready)SEL.add(i.id);draw()};box.append(cb)}
     return el('div','selrow th',[box,rowHead()])}
-  function drawSel(){if(!canSel)return;const n=SEL.size;selBar.hidden=!n;if(!n){selBar.replaceChildren();return}
-    const pay=btn(t('cs.sel.pay',{n}),'primary','wallet');pay.onclick=()=>paySelected(pay);const clr=btn(t('cs.sel.clear'),'','x');clr.onclick=()=>{SEL.clear();draw()};
+  // Nothing ticked yet: a line that says it can be done, where there are two or more to tick. Who approves signs them; an
+  // owner who does not sends them to who does, and the button says that.
+  let canTick=0;const signs=((mine&&mine.scopes)||[]).includes('approve');
+  function drawSel(){if(!canSel)return;const n=SEL.size;selBar.hidden=!n&&canTick<2;if(selBar.hidden){selBar.replaceChildren();return}
+    if(!n){selBar.replaceChildren(el('span','',t('cs.sel.hint')));return}
+    const pay=btn(t((signs?'cs.sel.pay':'cs.sel.send')+(n===1?'1':''),{n}),'primary',signs?'scan-face':null);pay.onclick=()=>paySelected(pay);const clr=btn(t('cs.sel.clear'),'','x');clr.onclick=()=>{SEL.clear();draw()};
     selBar.replaceChildren(el('span','sub',t('cs.sel.count',{n,max:BATCH_MAX})),pay,clr)}
   // What the batch did with each invoice it was given: in it (its line's proposal, then its status once signed), or
   // not, with the engine's reason.
