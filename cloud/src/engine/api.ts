@@ -321,7 +321,8 @@ export interface EngineApi {
   /**
    * A payment's or an agent card purchase's dispute evidence pack (src/evidence/disputePack.ts), signed with the
    * company's audit key: the intent commitment only, never the prompt. Read only; null when the engine holds no such
-   * payment; { refused } when no key can sign it.
+   * payment; { refused } when no key can sign it, when the approval on record does not stand, when the ledger does not
+   * match its latest signed checkpoint, or when the signed terms hold an unsalted hash of the payee's account.
    */
   evidence(id: string): Promise<EvidenceAnswer | null>;
   /** The same pack with each committed intent opened (salt and prompt as sent): the route lets a signed-in owner alone ask, after a fresh passkey assertion. */
