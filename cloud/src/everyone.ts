@@ -21,7 +21,7 @@ export const EVERYONE_WORDS = {
     batch: "You sign {n} payments at once.", together: "Together {amount}.", line: "Payment {i}. {amount} to {payee}.",
     h: "What you sign", read: "Read it to me", stop: "Stop reading", easy: "Easy reading", no_voice: "This device has no English voice of its own. Purser does not send the payment to a voice on the internet.",
     other_way: "No Face ID? Your device then asks for a fingerprint or its PIN. Another phone or a security key works too, once it holds your passkey.",
-    easy_sub: "Larger text, more contrast, short sentences and no movement. Kept for you, in this browser.", skip: "Skip to the page", ending: "ending in {last4}",
+    easy_sub: "Larger text, more contrast, short sentences and no movement. Kept for you, in this browser.", skip: "Skip to the page", ending: "ending in {last4}", acts: "What you can do",
   },
   nl: {
     pay: "Je betaalt {amount}.", to: "Aan {payee}.", account: "Rekening: {account}.", ends: "De rekening eindigt op {last4}.", known: "Het is de rekening die we van deze leverancier kennen.",
@@ -29,9 +29,16 @@ export const EVERYONE_WORDS = {
     batch: "Je tekent {n} betalingen in een keer.", together: "Samen {amount}.", line: "Betaling {i}. {amount} aan {payee}.",
     h: "Wat je tekent", read: "Lees het voor", stop: "Stop met voorlezen", easy: "Makkelijk lezen", no_voice: "Dit apparaat heeft zelf geen Nederlandse stem. Purser stuurt de betaling niet naar een stem op internet.",
     other_way: "Geen Face ID? Dan vraagt je apparaat om een vingerafdruk of de pincode. Een andere telefoon of een beveiligingssleutel kan ook, als je passkey daarop staat.",
-    easy_sub: "Grotere tekst, meer contrast, korte zinnen en geen beweging. Onthouden voor jou, in deze browser.", skip: "Naar de pagina", ending: "eindigt op {last4}",
+    easy_sub: "Grotere tekst, meer contrast, korte zinnen en geen beweging. Onthouden voor jou, in deze browser.", skip: "Naar de pagina", ending: "eindigt op {last4}", acts: "Wat je kunt doen",
   },
 } as const;
+
+/** The one way a voice is chosen, here and for the spoken answers (./ask/extras.ts, ./consoleVoice.ts). */
+export const PICK_VOICE_JS = String.raw`
+// A voice of the device itself for this language, or null: some browsers list voices that send the text to a server
+// (localService false), and a payment is never read by one.
+function pickVoice(voices,lang){const own=(voices||[]).filter((v)=>v.localService===true&&String(v.lang).toLowerCase().replace('_','-').split('-')[0]===lang);return own.find((v)=>v.default)||own[0]||null}
+`;
 
 /** The sentences of a payment, and the voice that may say them: plain script with no DOM. Declares only say* names, SAY_W and pickVoice. */
 export const SAY_JS = `const SAY_W=${JSON.stringify(EVERYONE_WORDS).replace(/</g, "\\u003c")};` + String.raw`
@@ -71,10 +78,7 @@ function sayTerms(t,lang,more){const x=more||{},out=[],put=(k,v)=>{const s=sayw(
   const ends=typeof t.expires_at==='string'?sayDay(t.expires_at,lang):null;if(ends)put('until',{time:sayTime(t.expires_at,lang),day:ends});
   if(t.test_money===true)put('test');
   return out}
-// A voice of the device itself for this language, or null: some browsers list voices that send the text to a server
-// (localService false), and a payment is never read by one.
-function pickVoice(voices,lang){const own=(voices||[]).filter((v)=>v.localService===true&&String(v.lang).toLowerCase().replace('_','-').split('-')[0]===lang);return own.find((v)=>v.default)||own[0]||null}
-`;
+` + PICK_VOICE_JS;
 
 /**
  * The Easy reading switch: data-easy on <html>, which EVERYONE_CSS and a page's own script (matchMedia) read. Kept in this
@@ -145,10 +149,10 @@ let evStop=()=>{};window.addEventListener('hashchange',()=>evStop());window.addE
 const evVoices=()=>new Promise((ok)=>{const s=window.speechSynthesis;if(!s)return ok([]);const v=s.getVoices();if(v.length)return ok(v);const done=()=>ok(s.getVoices());s.addEventListener('voiceschanged',done,{once:true});setTimeout(done,1000)});
 // "…3000" to the eye, "ending in 3 0 0 0" to the ear: the nodes of a line of text with an account's last four in it.
 const evEnds=(text)=>text.split(/(\u2026[0-9A-Z]{4}\b)/).filter(Boolean).flatMap((x)=>{if(!/^\u2026[0-9A-Z]{4}$/.test(x))return [document.createTextNode(x)];const s=evEl('span','',x);s.setAttribute('aria-hidden','true');return [s,evEl('span','vh',' '+evw('ending',{last4:saySigns(x.slice(1))})+' ')]});
-function easyBtn(){const b=evEl('button','btn ev-easy',evw('easy'));b.type='button';b.setAttribute('aria-pressed',String(easyOn()));b.onclick=()=>easySet(!easyOn());return b}
+function easyBtn(){const b=evEl('button','ev-btn ev-easy',evw('easy'));b.type='button';b.setAttribute('aria-pressed',String(easyOn()));b.onclick=()=>easySet(!easyOn());return b}
 const otherWay=()=>evEl('p','fine ev-other',evw('other_way'));
 function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang();box.id='sign-say';
-  const said=evEl('div','vh'),seen=evEl('ol','ev-lines'),why=evEl('p','ev-why'),read=evEl('button','btn ev-read',evw('read'));said.id='sign-say-text';seen.setAttribute('aria-hidden','true');seen.hidden=!easyOn();why.setAttribute('role','status');read.type='button';
+  const said=evEl('div','vh'),seen=evEl('ol','ev-lines'),why=evEl('p','ev-why'),read=evEl('button','ev-btn ev-read',evw('read'));said.id='sign-say-text';seen.setAttribute('aria-hidden','true');seen.hidden=!easyOn();why.setAttribute('role','status');read.type='button';
   const row=evEl('div','ev-row');row.append(read,easyBtn());box.append(evEl((more&&more.h)||'h3','vh',evw('h')),said,seen,row,why);let lines=[];
   const fill=(tm)=>{lines=sayTerms(tm,lang,more);read.hidden=!lines.length;said.replaceChildren(...lines.map((l)=>evEl('p','',l.say)));seen.replaceChildren(...lines.map((l)=>evEl('li','',l.see)));if(lines.length)button.setAttribute('aria-describedby',said.id)};
   let run=0;const quiet=()=>{run++;if(window.speechSynthesis)speechSynthesis.cancel();read.textContent=evw('read');seen.dataset.reading='off';seen.hidden=!easyOn();for(const li of seen.children)li.classList.remove('on');evStop=()=>{}};
@@ -181,6 +185,8 @@ export const EVERYONE_CSS = `
 
 /** The console: a way past its menu, room for its bars, and nothing cut when a person widens the text. */
 export const EVERYONE_CONSOLE_CSS = EVERYONE_CSS + `
+.ev-btn { min-height: 44px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; } .ev-btn:hover { background: var(--sunken); } .ev-btn[hidden] { display: none; }
+.lab > a { display: inline-flex; align-items: center; min-height: 24px; } th:has(> .vh) { position: relative; }
 .paper .pp-from > div { grid-template-columns: minmax(0, 1fr); } .paper .pp-from .sub { white-space: normal !important; } #co :is(.cn, .aw), .ovk-v, .row > .due { white-space: normal !important; overflow: visible !important; overflow-wrap: anywhere; }
 .vx-tools > * , .vx-tools input { min-width: 0; max-width: 100%; }
 .vx-table td a { display: inline-block; min-height: 24px; }
@@ -193,10 +199,15 @@ html { scroll-padding-top: calc(var(--top) + 12px); }
 
 /** The console's own part: the terms of a payment to sign, read and hashed here, so what is said is what the passkey signs. */
 export const SIGN_SAY_JS = String.raw`
+// The server's own messages are English on every page. On a Dutch one they are marked as English inside the sentence, so a
+// Dutch voice does not read them as Dutch (WCAG 3.1.2).
+const EV_SRV=new Set(),srvSaid=(x)=>{if(typeof x==='string'&&x.trim())EV_SRV.add(x);return x};
+const srvMark=(text)=>{if(L.lang==='en'||typeof text!=='string')return text;const m=[...EV_SRV].filter((x)=>text.includes(x)).sort((a,b)=>b.length-a.length)[0];if(!m)return text;
+  const i=text.indexOf(m),s=evEl('span','',m);s.lang='en';return [text.slice(0,i),s,text.slice(i+m.length)].filter(Boolean)};
 const EV_TERMS=new Map();
 function signTerms(p){const k=p.terms_sha256;if(!EV_TERMS.has(k)){const read=engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/terms').then(async(v)=>{
     const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v.canonical));if([...new Uint8Array(h)].map((x)=>x.toString(16).padStart(2,'0')).join('')!==k)throw new Error('not these terms');return JSON.parse(v.canonical)});
     read.catch(()=>EV_TERMS.delete(k));EV_TERMS.set(k,read)}return EV_TERMS.get(k)}
 // The first stop of the Tab key: past the menu, to the page's title.
-{const a=document.getElementById('skip');a.textContent=evw('skip');a.onclick=(e)=>{e.preventDefault();const v=document.getElementById('view');evFocus([...v.querySelectorAll('h1,h2')].find(evSeen)||v)}}
+{const a=document.getElementById('skip');a.textContent=sayw(L.lang,'skip');a.onclick=(e)=>{e.preventDefault();const v=document.getElementById('view');evFocus([...v.querySelectorAll('h1,h2')].find(evSeen)||v)}}
 `;
