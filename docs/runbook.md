@@ -427,13 +427,15 @@ How to tell: `npm run health` fails on the RPC or the facilitator; the facilitat
 **What you see** (24 December): a company's payments are refused with "this company's engine came back with another company
 key", the log says `engine_key_changed`, and the security log holds an `integrity.alarm`. Nothing is planned, filed or sent for
 that company, on either route; no bank file is handed out, and the company's pages and archive in Purser Cloud take nothing new
-from this engine. A person can still read, stop and reject.
+from this engine: also not the stop, the frozen suppliers and the revoked keys it held when it opened. A person can still read,
+stop and reject; a stop or a revoked key a person makes there is kept, and stands on the right engine too.
 
 **Why:** the ids that stop a second payment are made with a key in the engine. With another key Purser cannot see which bills
 were already paid ([backup-and-restore.md](ops/backup-and-restore.md#before-real-money)).
 
 1. Find out what happened to the engine first: a restore, an emptied object, a wrong object. The right engine put back ends
-   this by itself; nothing else is needed.
+   this by itself. If a person stopped all payments in the meantime, that stop stands on it, also when it was lifted in the wrong
+   engine: a lift made there is not kept, so lift it again with the passkey.
 2. Only if the old engine is gone for good: with the company, lay its open bills beside what the bank and Airwallex paid, and
    take every bill that was paid out of the payments to make.
 3. Then, and only then, accept the new key, once, from `worker/`:

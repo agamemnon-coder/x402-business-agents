@@ -62,6 +62,9 @@ made a second file before (`test/cloud-own-bank-restore.test.ts`, "after any res
    its audit log starts as the copy in D1 does, or it holds a request id kept there. Otherwise it is refused and nothing is learned.
    That proof has to be there before the engine comes. A refused engine writes none of its files, audit rows or archive documents under the
    company's name, and hands out no bank file: its own rows would vouch for it the next time, and they may be another company's.
+   The same goes for the stop, the frozen suppliers and the revoked keys it held when it opened: they stand in that engine, but are
+   not written to D1 under this company until its key is accepted ([cloud/src/engine/heldAtOpen.ts](../../cloud/src/engine/heldAtOpen.ts)).
+   What Purser Cloud holds for the company is still put into the engine, and a stop or a revoked key a person makes in it is written.
 
 Still to do before the first real IBAN: a restore of both stores, rehearsed on the account. What is written here is tested
 on test data only.
