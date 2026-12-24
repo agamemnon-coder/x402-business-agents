@@ -10,6 +10,7 @@
 
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import type { DB } from "../db/open.js";
+import { repeatsEarlierChange } from "../lib/policyRows.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { sealRefusal } from "../passkey/seal.js";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
@@ -42,9 +43,8 @@ export function signedPolicyChange(db: DB, proposalId: string, key: string, to: 
 }
 
 /**
- * Every `policy.changed` row of `key`, in audit order, each with whether it stands on a verified signature. A policy
- * change runs once, so its signature stands behind the first row it verifies for: any later row that names the same
- * change is an unsigned one, however true a copy it is.
+ * Every `policy.changed` row of `key`, in audit order, each with whether it stands on a verified signature: a policy
+ * change runs once, so any later row that names the same change is an unsigned one (src/lib/policyRows.ts).
  */
 export function policyChangeRecords(db: DB, key: string): PolicyChangeRecord[] {
   let rows: { seq: number; ts: string; payload_json: string }[];
@@ -54,14 +54,12 @@ export function policyChangeRecords(db: DB, key: string): PolicyChangeRecord[] {
     return [];
   }
   const out: PolicyChangeRecord[] = [];
-  const ran = new Set<string>();
   for (const r of rows) {
     let pl: { key?: unknown; to?: unknown; proposal_id?: unknown };
     try { pl = JSON.parse(r.payload_json) as typeof pl; } catch { continue; }
     if (pl.key !== key || typeof pl.to !== "string") continue;
     const pid = typeof pl.proposal_id === "string" ? pl.proposal_id : null;
-    const signed = pid !== null && !ran.has(pid) && signedPolicyChange(db, pid, key, pl.to);
-    if (signed) ran.add(pid);
+    const signed = pid !== null && !repeatsEarlierChange(rows, r) && signedPolicyChange(db, pid, key, pl.to);
     out.push({ seq: r.seq, ts: r.ts, to: pl.to, proposal_id: pid, signed });
   }
   return out;

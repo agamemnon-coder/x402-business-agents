@@ -3,7 +3,7 @@
 // decision code or wrote the database file could raise a card's limit with nobody's signature (an open risk in
 // docs/zero-trust.md). Now, at the moment a limit would go up, the card sync (src/policy/cards.ts) asks here:
 //   - the last change of that limit on record (the policy.changed entry policy changes write) names a policy_change
-//     proposal that sets it to exactly this value; and
+//     proposal that sets it to exactly this value, for the first time (src/lib/policyRows.ts); and
 //   - that proposal's stored terms hash to their hash and to the hash on its approval; and
 //   - a stored passkey signature over that hash verifies against an enrolled passkey's public key, here, now
 //     (the same check `npm run verify` makes), not merely an approval row that says "passkey".
@@ -24,6 +24,7 @@ import { canonicalList, cardHoursWithin, cardHoursWords, listOf, listWithin } fr
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
+import { repeatsEarlierChange } from "../lib/policyRows.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import { passkeyById } from "../passkey/ledger.js";
@@ -109,7 +110,8 @@ export async function allowedCardLimits(db: DB, agent: string, has: CardLimits |
  * wider hours, a new merchant category or currency all go through here.
  */
 export async function cardControlRefusal(db: DB, key: string, value: string, withinCode: boolean, same: (to: string) => boolean): Promise<string | null> {
-  const last = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'policy.changed' AND subject = ? ORDER BY seq DESC LIMIT 1").get(key) as { payload_json: string } | undefined;
+  const rows = db.prepare("SELECT seq, payload_json FROM audit_log WHERE event = 'policy.changed' AND subject = ? ORDER BY seq").all(key) as { seq: number; payload_json: string }[];
+  const last = rows.at(-1);
   if (!last) return withinCode ? null : `no signed change sets ${key} to ${value}`;
   const proposalId = String((JSON.parse(last.payload_json) as { proposal_id?: unknown }).proposal_id ?? "");
   const p = db.prepare("SELECT proposal_id, kind, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as ProposalRow | undefined;
@@ -121,6 +123,7 @@ export async function cardControlRefusal(db: DB, key: string, value: string, wit
     to = undefined;
   }
   if (typeof to !== "string" || !same(to)) return `the last change of ${key} (${p.proposal_id}) sets ${to ?? "nothing"}, not ${value}`;
+  if (repeatsEarlierChange(rows, last)) return `the last change of ${key} is a copy of ${p.proposal_id}, which ran before: a signed change counts once`;
   return signatureRefusal(db, p);
 }
 

@@ -28,7 +28,7 @@ import { APPROVE_TAG, CHALLENGE_SCHEME } from "../lib/challengeDomain.js";
 import { challengeFor, rawChallengeFor } from "../passkey/storedSignature.js";
 import { sha256Hex } from "../lib/terms.js";
 import { approvalHashOf, coseP256 } from "../metal/ownersExecute.js";
-import { approvalSignatureRefusal } from "../policy/signedApproval.js";
+import { approvalSignatureRefusal, policyApprovalCheck, POLICY_METHOD, sourceWords } from "../policy/signedApproval.js";
 import { policyAt, policySha } from "../policy/versions.js";
 import { RECEIPT_FORMAT } from "../try/receipt.js";
 import { dossierSigner, signDossier, type CompanySignature } from "./signature.js";
@@ -252,6 +252,10 @@ function readNow(db: DB, id: string, now: Date): PaymentDossier | null {
   const guard = rows.filter((r) => STEP.test(r.event)).map((r) => ({ seq: r.seq, ts: r.ts, event: r.event, detail: stepWords(r) }));
   const maxSeq = rows.reduce((m, r) => Math.max(m, r.seq), 0);
 
+  // A payment code approved alone: the limit it stood on and who set it, as the ledger's record of that limit says.
+  const alone = approved?.method === POLICY_METHOD ? policyApprovalCheck(db, pid, { signature: false }) : null;
+  const stoodOn = alone?.ok ? `a limit to pay alone of ${alone.limit.currency} ${alone.limit.amount}, ${sourceWords(alone.limit.source)}` : `the CFO's policy (${approved?.method ?? "none"})`;
+
   return {
     format: DOSSIER_FORMAT, note: DOSSIER_NOTE, made_at: now.toISOString(),
     payment: {
@@ -263,7 +267,7 @@ function readNow(db: DB, id: string, now: Date): PaymentDossier | null {
       challenge: challengeFor(signed), challenge_words: `a passkey signs SHA-256("${APPROVE_TAG}" || the terms hash's 32 bytes), base64url`,
     },
     approvals,
-    signature: { verifies: approved !== undefined && refusal === null, detail: refusal ?? `the approval on record stands on ${approved!.method === "passkey" ? "its passkey signature, verified again now against the stored public key" : `the CFO's policy (${approved!.method})`}` },
+    signature: { verifies: approved !== undefined && refusal === null, detail: refusal ?? `the approval on record stands on ${approved!.method === "passkey" ? "its passkey signature, verified again now against the stored public key" : stoodOn}` },
     policy: { at_proposal: policyOf(db, p.policy_version, payee), at_approval: policyOf(db, approved?.policy_version, payee) },
     checks: { invoices, guard },
     rail: { transfers },

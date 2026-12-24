@@ -31,6 +31,7 @@ import { WITHIN_LIMIT } from "../lib/aloneRule.js";
 import { keyLogRefusal } from "../keylog/log.js";
 import { passkeyById } from "../passkey/ledger.js";
 import { sealRefusal } from "../passkey/seal.js";
+import { policyApprovalCheck, sourceWords } from "../policy/signedApproval.js";
 import { policyAt } from "../policy/versions.js";
 import { INTENT_TAG, intentCommitment, isHex32 } from "./intent.js";
 
@@ -213,9 +214,11 @@ function paymentBody(db: DB, id: string, now: Date): Omit<EvidenceBody, "signer"
       : { kind: "none", reason: "approved by passkey, but no signed assertion over these terms is kept that a verifier can check" };
   } else if (approved?.method === "policy") {
     const row = [...rows].reverse().find((r) => r.event === WITHIN_LIMIT && r.payload.terms_sha256 === d.terms.sha256);
-    const m = /^([A-Z]{3}) (\d+\.\d{2})$/.exec(str(row?.payload.limit) ?? "");
-    mandate = row && m
-      ? { kind: "policy_limit", terms, terms_sha256: d.terms.sha256, limit: { currency: m[1]!, amount: m[2]! }, source: str(row.payload.limit_source), policy: policyRef(db, row.payload.policy_version), approved_at: approved.at, row: { seq: row.seq, row_hash: row.row_hash } }
+    // The limit and where it comes from as the ledger's own record of it says, never as this payment's row words it: a row
+    // is text, and could call a limit signed that nobody signed.
+    const stood = policyApprovalCheck(db, d.payment.proposal_id, { signature: false });
+    mandate = row && stood.ok
+      ? { kind: "policy_limit", terms, terms_sha256: d.terms.sha256, limit: { currency: stood.limit.currency, amount: stood.limit.amount }, source: sourceWords(stood.limit.source), policy: policyRef(db, row.payload.policy_version), approved_at: approved.at, row: { seq: row.seq, row_hash: row.row_hash } }
       : { kind: "none", reason: "approved within the CFO's limit, but the limit's row is not among this payment's rows" };
   } else {
     mandate = { kind: "none", reason: approved ? `approved by ${approved.method} (a typed hash prefix): neither the CFO's passkey nor a policy limit` : `not approved (${d.payment.status}): no mandate covers it yet` };

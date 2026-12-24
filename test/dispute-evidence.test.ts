@@ -25,6 +25,7 @@ import type { Asker } from "../src/ap/read.js";
 import { apInvoices } from "../src/ap/store.js";
 import { useHostedCheckpoints, withPq, writeCheckpoint } from "../src/audit/checkpointer.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { readDossier } from "../src/dossier/dossier.js";
 import { buildDisputePack, DISPUTE_EVIDENCE_FORMAT, EvidenceRefusal, revealIntent, type DisputePack } from "../src/evidence/disputePack.js";
 import { INTENT_TAG, intentCommitment } from "../src/evidence/intent.js";
 import { verifyDisputePack } from "../src/evidence/verify.js";
@@ -34,6 +35,7 @@ import { TRUSTED_AUTHSERV } from "../src/lib/mailAuth.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { SEAL_KEY_ENV, useEnrolmentSealKey } from "../src/passkey/seal.js";
 import { SEAL_KEY_FILE } from "../src/passkey/sealKeyFile.js";
+import { SYSTEM_DEFAULT_LABEL, setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { approveWithinLimit, createProposal, nextProposalId } from "../src/policy/approvals.js";
 import { setupCards } from "../src/policy/cards.js";
 import { FakeIssuing } from "../src/redteam/issuing.js";
@@ -219,6 +221,39 @@ describe("an approval that does not stand gets no pack in the company's name", (
     expect(refusal(own, id)).toMatch(/does not stand: .*limit to pay alone it stood on is not signed/);
     own.close();
   }, 60_000);
+
+  it("never calls a limit signed that the CFO did not sign: a copy of an old signed change gives no pack and no valid dossier, and a record that names a signature it does not stand on is not believed", () => {
+    const own = withTestDefaults(openDb(":memory:"));
+    const change = (to: string) => {
+      const c = proposePolicyChange(own, { changes: [{ key: "ap.alone_eur", to }], reason: "limit" }, "human", now).proposal_id;
+      approveSigned(own, c, now, "max");
+      executePolicyChange(own, c, now);
+      return c;
+    };
+    const paidByCode = (l: ReturnType<typeof pending>, source: string) => {
+      const version = (own.prepare("SELECT MAX(version) AS v FROM policy_versions").get() as { v: number | null }).v;
+      forgeApproval(own, l.id, l.sha, "policy");
+      own.prepare("UPDATE approvals SET policy_version = ? WHERE proposal_id = ?").run(version, l.id);
+      own.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(l.id);
+      forgeRow(own, l.id, "proposal.within_limit", { terms_sha256: l.sha, agent: "payer", limit: "EUR 2000.00", limit_source: source, policy_version: version });
+      return l.id;
+    };
+    // A test company's default stands behind this one; its record says that the CFO signed it.
+    expect(setSystemDefaultAloneLimit(own, "2000.00", now)).toBe(true);
+    const byDefault = paidByCode(pending(own), "signed by the CFO with the passkey (P-0001)");
+    writeCheckpoint(own);
+    const pack = buildDisputePack(own, byDefault, now)!;
+    expect(pack.body.mandate).toMatchObject({ kind: "policy_limit", limit: { currency: "EUR", amount: "2000.00" }, source: SYSTEM_DEFAULT_LABEL });
+    expect(readDossier(own, byDefault, now)!.signature).toEqual({ verifies: true, detail: `the approval on record stands on a limit to pay alone of EUR 2000.00, ${SYSTEM_DEFAULT_LABEL}` });
+    const old = change("1500.00");
+    change("100.00");
+    forgeRow(own, "ap.alone_eur", "policy.changed", { key: "ap.alone_eur", label: "x", from: "100.00", to: "1500.00", proposal_id: old });
+    const onCopy = paidByCode(pending(own), `signed by the CFO with the passkey (${old})`);
+    writeCheckpoint(own);
+    expect(refusal(own, onCopy)).toMatch(/does not stand: .*no limit to pay alone was in force then/);
+    expect(readDossier(own, onCopy, now)!.signature).toMatchObject({ verifies: false });
+    own.close();
+  });
 
   it("a ledger that does not match its latest signed checkpoint: no pack of a payment or of a card purchase, and nothing is signed", async () => {
     const { own, id } = pending();

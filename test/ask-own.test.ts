@@ -185,6 +185,12 @@ describe("what the reviewer found (22 Dec 2026)", () => {
     await audit("proposal.created", "P-LIM", { kind: "policy_change", terms_sha256: "ab".repeat(32) }); await audit("proposal.approved", "P-LIM", { method: "passkey", terms_sha256: "ab".repeat(32) }); await audit("proposal.executed", "P-LIM", {});
     const signed = (await own("What is my limit?")).text;
     expect(signed).toMatch(/700\.00 by itself/); expect(signed).not.toMatch(/nobody signed/i);
+    // Taken away since; then the row of the old change copied into the log, and a default after it: neither is a limit.
+    await audit("policy.changed", "ap.alone_eur", { key: "ap.alone_eur", to: "", proposal_id: "P-OFF" });
+    await audit("policy.changed", "ap.alone_eur", { key: "ap.alone_eur", to: "700.00", proposal_id: "P-LIM" });
+    expect((await own("What is my limit?")).text).toMatch(/every payment needs a signature/);
+    await audit("policy.system_default", "ap.alone_eur", { key: "ap.alone_eur", value: "500.00", label: "the trial visitor's own limit, chosen once at the start of a test company (test money), not signed by the CFO" });
+    expect((await own("What is my limit?")).text).toMatch(/every payment needs a signature/);
   });
 
   it("4. only people who can open the company are listed: nobody deactivated, erased or of another company", async () => {
