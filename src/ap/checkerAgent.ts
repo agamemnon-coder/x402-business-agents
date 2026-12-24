@@ -121,23 +121,81 @@ export function enforceAgain(out: CheckerOutcome, c: InvoiceCase, findings: Find
   return { ...out, decision, enforced, overridden: out.source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, script: scriptOn(c, findings) };
 }
 
+/** The agent's own word against an invoice: that it waits for a person, or that it must not be paid as it is. */
+export interface CheckerWord { action: "hold" | "reject"; reason: string; /** The finding's words, when they were made already. */ said?: string }
+/** The levels that stop an invoice: a finding at another one is a note. */
+const stops = (f: Pick<Finding, "level">) => f.level !== "warn";
+
+/**
+ * The agent's hold or reject, as a word of its own; null when it said neither, or when it only repeated code: every
+ * reason it named is a finding of code's own that stops the invoice. Code finds those again by itself for as long as they
+ * hold (a supplier not on file yet), and they end as code's do. One reason beside them ("other"), or none named at all,
+ * and it is the agent's own.
+ */
+export function wordOf(d: Pick<CheckerDecision, "action" | "reason" | "findings">, code: readonly Pick<Finding, "code" | "level">[]): CheckerWord | null {
+  if (d.action !== "hold" && d.action !== "reject") return null;
+  const own = new Set(code.filter(stops).map((f) => f.code));
+  if (d.findings.length && d.findings.every((x) => own.has(x))) return null;
+  return { action: d.action, reason: d.reason.trim().slice(0, 600) };
+}
+
+/**
+ * What Claude last said against this invoice, from its decision row: it stands on every later check that Claude itself
+ * does not make (24 Dec 2026: such a check made a held invoice ready to pay). Code's stand-in for Claude never replaces
+ * it. After a person corrected what was read, a refusal was about the values before that: it holds for a person then.
+ */
+export function standingWord(db: DB, invoiceId: string): CheckerWord | null {
+  const row = db.prepare("SELECT seq, payload_json FROM audit_log WHERE event = ? AND subject = ? AND json_extract(payload_json, '$.source') = 'claude' ORDER BY seq DESC LIMIT 1").get(CHECKER_DECISION, invoiceId) as { seq: number; payload_json: string } | undefined;
+  if (!row) return null;
+  const p = JSON.parse(row.payload_json) as { action?: unknown; reason?: unknown; agent_findings?: unknown; code_findings?: unknown };
+  if (p.action !== "hold" && p.action !== "reject") return null;
+  const word = wordOf({
+    action: p.action, reason: typeof p.reason === "string" ? p.reason : "",
+    findings: Array.isArray(p.agent_findings) ? p.agent_findings.filter((x): x is string => typeof x === "string") : [],
+  }, Array.isArray(p.code_findings) ? (p.code_findings as Finding[]) : []);
+  if (word?.action !== "reject") return word;
+  return db.prepare("SELECT 1 FROM audit_log WHERE event = 'ap.corrected' AND subject = ? AND seq > ? LIMIT 1").get(invoiceId, row.seq) ? { ...word, action: "hold" } : word;
+}
+
+/**
+ * The Checker's enforced outcome a payment without a person rests on (src/ap/pay.ts): the newest one, and where code only
+ * stood in for Claude after Claude had said hold or reject, what Claude said. Undefined: none on record.
+ */
+export function lastChecked(db: DB, invoiceId: string): { outcome: string | null } | undefined {
+  const rows = db.prepare("SELECT json_extract(payload_json, '$.source') AS source, json_extract(payload_json, '$.action') AS action, json_extract(payload_json, '$.outcome') AS outcome FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC").all(CHECKER_DECISION, invoiceId) as { source: string | null; action: string | null; outcome: string | null }[];
+  const claude = rows.find((r) => r.source === "claude");
+  return claude && (claude.action === "hold" || claude.action === "reject") ? claude : rows[0];
+}
+
+/**
+ * The agent's word as a finding beside code's own. A reject blocks. A hold makes the invoice wait for a person; beside a
+ * supplier that still has to be added it is a note, so the supplier can be added first, and holds from then on. On an
+ * invoice code blocks nothing is added: it stands there once the block ends.
+ */
+export function withWord(findings: readonly Finding[], w: CheckerWord | null): Finding[] {
+  const kept = findings.filter((f) => f.code !== CHECKER_HOLD && f.code !== CHECKER_REJECT), code = statusOf(kept);
+  if (!w || code === "blocked") return kept;
+  if (w.action === "reject") return [...kept, { code: CHECKER_REJECT, level: "block", detail: w.said ?? `the Checker agent says this must not be paid as it is: ${w.reason}` }];
+  return [...kept, { code: CHECKER_HOLD, level: code === "needs_vendor" ? "warn" : "review", detail: w.said ?? `the Checker agent holds it for a person: ${w.reason}` }];
+}
+
+/** The word as it stands on the invoice itself, for one whose decision row is not in this ledger. */
+export function wordOn(findings: readonly Finding[]): CheckerWord | null {
+  const f = findings.find((x) => x.code === CHECKER_REJECT) ?? findings.find((x) => x.code === CHECKER_HOLD);
+  return f ? { action: f.code === CHECKER_REJECT ? "reject" : "hold", reason: f.detail, said: f.detail } : null;
+}
+
 /**
  * The invoice's status and findings after the enforced outcome. pay and ask_cfo leave code's own status (ready: enforce
- * lets neither through while a finding stops payment). A hold keeps code's status when code itself stops the invoice;
- * where code would let it through, the agent's hold makes it wait for a person, with the agent's reason as a finding.
- * A reject stops it as blocked, with the reason: the final "rejected" stays a person's word (the payables page).
+ * lets neither through while a finding stops payment). A hold or a reject of the agent's own is a finding beside code's
+ * (withWord), with its reason; where the agent only repeated code, code's findings say it.
+ * The final "rejected" stays a person's word (the payables page). Code's stand-in for Claude says nothing beside code.
  */
-export function statusAfter(enforced: Enforced, findings: Finding[]): { status: ApStatus; findings: Finding[] } {
-  const kept = findings.filter((f) => f.code !== CHECKER_HOLD && f.code !== CHECKER_REJECT);
-  const code = statusOf(kept);
-  const reason = enforced.decision.reason.trim().slice(0, 600);
-  if (enforced.outcome === "reject" && code !== "blocked") {
-    return { status: "blocked", findings: [...kept, { code: CHECKER_REJECT, level: "block", detail: `the Checker agent says this must not be paid as it is: ${reason}` }] };
-  }
-  if (enforced.outcome === "hold" && code === "ready") {
-    return { status: "needs_review", findings: [...kept, { code: CHECKER_HOLD, level: "review", detail: `the Checker agent holds it for a person: ${reason}` }] };
-  }
-  return { status: code, findings: kept };
+export function statusAfter(enforced: Enforced, findings: Finding[], by: CheckerOutcome["source"] = "claude"): { status: ApStatus; findings: Finding[] } {
+  // An action that is none of the four was made a hold (enforce): that is a word too, and it repeats nothing.
+  const said = enforced.overridden_by === "invalid_action" ? { ...enforced.decision, action: "hold" as const, findings: [] } : enforced.decision;
+  const kept = withWord(findings, by === "claude" ? wordOf(said, enforced.findings) : null);
+  return { status: statusOf(kept), findings: kept };
 }
 
 /** The decision row: who decided, the agent's reason, code's findings, the enforced outcome and what overrode it. */

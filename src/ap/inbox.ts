@@ -31,14 +31,14 @@ import { findInjections } from "../policy/injection.js";
 import { CANARY_FINDING, canaryIn, canaryInText, canaryTrippedFor, tripCanary } from "../policy/canary.js";
 import { checkpoint } from "../policy/saga.js";
 import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./books.js";
-import { CHECKER_HOLD, enforceAgain, recordChecked, runChecker, statusAfter, type CheckerOutcome } from "./checkerAgent.js";
+import { CHECKER_HOLD, enforceAgain, recordChecked, runChecker, standingWord, statusAfter, withWord, wordOn, type CheckerOutcome } from "./checkerAgent.js";
 import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
 import { invoiceCase, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
 import { classifyDocument, ruleSignals, type DocKind, type RuleSignals } from "./classify.js";
 import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./coderAgent.js";
 import { CLEARED_FINDING, WORDS_MENTIONED } from "../lib/holdClear.js";
-import { asHeld, contentSha256, dropClearance, forgetChangedPairs, holdAsked, realIbanOf, recordClearance, settleClearance, standingClearance, withClearance } from "./holdClearance.js";
+import { asHeld, clearedBy, contentSha256, dropClearance, forgetChangedPairs, holdAsked, realIbanOf, recordClearance, settleClearance, standingClearance, withClearance } from "./holdClearance.js";
 import { needsNote, writeReviewNote } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
@@ -120,7 +120,7 @@ async function askChecker(db: DB, deps: Pick<InboxDeps, "claude">, docSha: strin
  */
 function enforced(ran: CheckerOutcome, fresh: CodeChecks): { out: CheckerOutcome; status: ApStatus; findings: Finding[] } {
   const out = enforceAgain(ran, fresh.c!, fresh.findings);
-  return { out, ...statusAfter(out.enforced, fresh.findings) };
+  return { out, ...statusAfter(out.enforced, fresh.findings, out.source) };
 }
 
 export interface IncomingDocument {
@@ -736,10 +736,13 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     if (ran && apInvoice(db, inv.id)?.status !== inv.status) { out.push(apInvoice(db, inv.id) ?? inv); continue; }
     const checked = codeChecks();
     const agent = ran ? enforced(ran, checked) : null;
-    const findings = agent ? agent.findings : checked.findings;
+    // Unless Claude itself decided on the invoice as it is now, what it last said against it stands (24 Dec 2026: a check by
+    // code alone, or by its stand-in, made it ready to pay). A clearance of exactly that reason applies to it as to any other.
+    const known = agent ? agent.findings : checked.findings;
+    const findings = agent?.out.source === "claude" ? known : withWord(known, standingWord(db, inv.id) ?? wordOn(before)).map((x) => (x.code === CHECKER_HOLD ? clearedBy(x, clearance, content) : x));
     const settled = settleClearance(db, inv, clearance, content, findings, now), kept = settled.findings;
     // The status is that of everything on the invoice (24 Dec 2026: a reminder kept its finding and was ready to pay all the same).
-    const status = agent && !settled.ended ? agent.status : statusOf(kept);
+    const status = statusOf(kept);
     if (inv.doc_kind === "invoice" && kept.some((x) => x.code === "credit_note")) db.prepare("UPDATE ap_invoices SET doc_kind = 'credit_note' WHERE id = ?").run(inv.id);
     const next = setStatus(db, inv.id, status, agent ? "checker" : "system", { findings: kept, reason: "checked again" }, now);
     // P13-011: an invoice stored before its order existed draws on it once it is checked again (once only).
@@ -760,10 +763,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
  */
 export function correctReading(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; actor: string; note?: string; fields: CorrectionFields }): Promise<ApInvoiceRow> {
   const partners = storeCorrection(db, id, by, (deps.now ?? (() => new Date()))());
-  // The invoices it was compared with are asked about again at once; one an agent holds stays held as it is, since code's
-  // checks alone would not find that reason again.
-  const again = partners.filter((x) => !apInvoice(db, x)?.findings.some((f) => f.code === CHECKER_HOLD && f.level === "review"));
-  return recheck(db, { ...deps, agents: false }, [id, ...again]).then((all) => all.find((x) => x.id === id) ?? apInvoice(db, id)!);
+  // The invoices it was compared with are asked about again at once; what the Checker said of one stands (recheck).
+  return recheck(db, { ...deps, agents: false }, [id, ...partners]).then((all) => all.find((x) => x.id === id) ?? apInvoice(db, id)!);
 }
 
 /**

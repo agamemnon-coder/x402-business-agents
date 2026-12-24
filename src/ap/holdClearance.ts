@@ -40,16 +40,17 @@ export function standingClearance(db: DB, inv: Pick<ApInvoiceRow, "id">): HoldCl
   return { ...rest, reasons: JSON.parse(reasons_json) as HoldReason[] };
 }
 
+/** One reason under a clearance: a note when it is exactly one of those a person ended on this very invoice, else as it was. */
+export const clearedBy = (f: Finding, c: HoldClearance | null, content: string): Finding =>
+  c && c.content_sha256 === content && f.level === "review" && c.reasons.some((r) => same(r, reasonOf(f))) ? { ...f, level: "warn", cleared: c.clearance_id } : f;
+
 /**
  * The cleared reasons as notes, and always the note that a person ended the hold (also when the reason itself is gone: an
  * agent's own hold is not found again by code). A reason not in the clearance stays a hold.
  */
 export function withClearance(findings: readonly Finding[], c: HoldClearance | null, content: string): Finding[] {
   if (!c || c.content_sha256 !== content) return [...findings];
-  const out = findings.map((f): Finding => {
-    if (f.level !== "review" || !c.reasons.some((r) => same(r, reasonOf(f)))) return f;
-    return { ...f, level: "warn", cleared: c.clearance_id };
-  });
+  const out = findings.map((f) => clearedBy(f, c, content));
   return [...out, { code: CLEARED_FINDING, level: "warn", detail: `a person looked at what held this invoice and carried on with their passkey (${c.clearance_id}): it is paid only with the approver's own signature, never alone` }];
 }
 
