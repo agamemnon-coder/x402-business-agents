@@ -600,10 +600,10 @@ export interface AirwallexBody {
   proofHash: string;
 }
 
-/** The page's description: what its tiles are, by name (Airwallex features, and Airi as the beta it is). */
+/** The page's description: how many of its features are in use, counted from its own tiles, and Airi as the beta it is. */
 export function airwallexDescription(run: AgentRun): string {
-  const names = productTiles(run).map((t) => t.name);
-  return `The Airwallex features Purser uses${productTiles(run).some((t) => t.key === "airi") ? ", and Airi (beta)," : ","} each with one number, one id and the date of its own run: ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join("")}.`;
+  const tiles = productTiles(run), airi = tiles.some((t) => t.key === "airi");
+  return `The ${tiles.length - (airi ? 1 : 0)} Airwallex features Purser uses${airi ? ", and Airi (beta)" : ""}: cards, payouts, currency and more. Each with a number and the date of its own run in the sandbox.`;
 }
 
 /** The run of 13 Nov: the owner's own iPhone Face ID opened lock 1 on one payout (its row in src/redesign/runs.ts). */

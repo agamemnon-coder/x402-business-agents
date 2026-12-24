@@ -523,7 +523,7 @@ export const PROOF_INDEX_FILE = PROOF_INDEX_DOC;
 export const PROOF_INDEX_LINK = "Every figure's record";
 
 /** The page's description (the link preview): what it opens with, no figure. */
-export const PROOF_DESCRIPTION = "How Purser works and where each part is proved: money within limits, the AI under control, live on the partners, the engineering, and how to check it all yourself.";
+export const PROOF_DESCRIPTION = "How Purser works and where each part is proved: money within limits, the AI under control, live on the payment rails, the engineering, and how to check it yourself.";
 
 /**
  * "Can I verify it myself?" (the owner, 21 Nov): the commands that re-check the records, each with what it checks and

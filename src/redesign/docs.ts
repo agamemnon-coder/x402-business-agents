@@ -301,7 +301,7 @@ ${buildCardsHtml()}
     lead: "For developers and integrators.",
     hero: heroHtml({ pill: labelPill("Sandbox and testnet only"), h1: "Docs and API", lead: DOCS_LEAD,
       actions: [{ href: "#quick-start", label: "Quick start", primary: true, icon: "play" }, { href: "#architecture", label: "Architecture", icon: "route" }, { href: "#connect-ai", label: "Connect your AI", icon: "link-2" }] }),
-    description: "Purser for developers: the agent API's tools (an MCP server), the Purser Cloud REST API and its OpenAPI document, x402 payments between agents, Airwallex webhooks, and how to run it offline. Sandbox and testnet only.",
+    description: "For developers: the MCP server and its tools, the Purser Cloud REST API, x402 payments between agents, webhooks, and how to run it offline.",
     body, css: `${DOCS_CSS}\n${KIT_CSS}\n${DOCS_KIT_CSS}`, js: COPY_JS,
     source: `Source: src/platform/mcpServer.ts (the tools), package.json (the commands), ${CLOUD_ROUTES} and the docs each link names.`,
     real: [
