@@ -18,6 +18,7 @@
     ["keyboard", "Keyboard and language", "Layouts, language, clock", ["M3 7h18v10H3z", "M7 11h.01", "M11 11h.01", "M15 11h.01", "M8 14h8"]],
     ["users", "Users and sign-in", "Fingerprints, the Purser Key, password", ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]],
     ["signin", "Sign-in", "Fingerprints, login keys, the gate's PIN and key", ["M12 3a5 5 0 0 0-5 5v3", "M17 11V8a5 5 0 0 0-3-4.6", "M9 13v3a3 3 0 0 0 6 0v-1", "M12 11v5", "M5 20c1.5-1 2-2.5 2-4.5", "M19 16c0 2-1 4-3 5"]],
+    ["yourkey", "Your key", "What your security key opens, a spare, a lost key", ["M7.5 21a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9z", "M10.7 13.3 20 4", "M16 8l3 3"]],
     ["privacy", "Privacy and lock", "Lock timers, what policy locks, Lockdown", ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"]],
     ["updates", "Updates", "The signed image: booted, staged, rollback", ["M21 12a9 9 0 1 1-3-6.7L21 8", "M21 3v5h-5"]],
     ["apps", "Apps", "Flathub's verified apps, installed apps", ["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M14 14h6v6h-6z"]],
@@ -59,6 +60,7 @@
     keyboard: "The system language and keymap (localectl), your input sources and the clock.",
     users: "How you sign in: the password, your Purser Key, your fingerprints (fprintd).",
     signin: "How you sign in, read now: your fingers (fprintd), your login keys (pam_u2f) and the gate's PIN and key. Removing goes through the gate, which only removes; enrolling happens in a terminal.",
+    yourkey: "What your security key does on this laptop, read just now.",
     privacy: "The screen lock as GNOME has it now, and which settings Purser OS locks, with the reason.",
     updates: "bootc's own status: the image booted now, the one staged for the next restart and the one to roll back to.",
     apps: "Apps come from Flathub's verified subset only; installed apps and where each came from.",
@@ -199,7 +201,7 @@
       body.appendChild(fc);
       var kc = card(h, "Security keys for login and unlock", ks ? k.pill(ks.required ? "ok" : "warn", ks.required ? "password and key" : "password alone") : null);
       if (!ks) kc.appendChild(h("p", { cls: "faint", text: "The login keys could not be read (/etc/security/purser-u2f-keys)." }));
-      else if (!ks.count) kc.appendChild(h("p", { cls: "muted", style: "margin:0", text: "No key enrolled: the password alone signs in. Enrol one with run0 purser-unlock-enrol " + d.user + ", then a spare." }));
+      else if (!ks.count) kc.appendChild(h("p", { cls: "muted", style: "margin:0", text: "No key enrolled: the password alone signs in. Set one up on the page Your key." }));
       else {
         var t = h("table", null, h("tr", null, h("th", { text: "Key" }), h("th", { text: "Type" }), h("th", { text: "Asks for" }), h("th", { text: "" })));
         ks.keys.forEach(function (x) {
@@ -216,6 +218,7 @@
       oc.appendChild(h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "Kept by purser-gated, out of the desktop's reach. Every outward action asks for this PIN and a touch on the secure screen; the fingerprint never does. Replacing them is done on purpose from a terminal: run0 /usr/libexec/purser/purser-operator-setup." }));
       body.appendChild(oc);
     },
+    yourkey: function (d, body, k) { window.PurserYourKey.draw(body, k); },
     privacy: function (d, body, k, set, reload) {
       var h = k.h;
       body.appendChild(k.lock(d));

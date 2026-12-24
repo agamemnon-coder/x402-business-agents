@@ -82,6 +82,7 @@ export const DESK_PANES = [
   ["settings", "keyboard", "Keyboard and language", "System", "keyboard layout language clock"],
   ["settings", "users", "Users and sign-in", "System", "users sign in fingerprint purser key password"],
   ["settings", "signin", "Sign-in", "System", "sign in login fingerprint keys gate pin"],
+  ["settings", "yourkey", "Your key", "System", "security key solo fido spare lost paper recovery touch sign"],
   ["settings", "privacy", "Privacy and lock", "System", "privacy lock screen lockdown"],
   ["settings", "updates", "Updates", "System", "updates image bootc rollback"],
   ["settings", "apps", "Apps", "System", "apps flathub installed software"],

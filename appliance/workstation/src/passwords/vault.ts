@@ -32,12 +32,16 @@ const Entry = z.strictObject({
   url: Line(1000).default(""), notes: z.string().max(20_000).default(""), totp: z.string().max(200).default(""), folder: Line(60).default(""), tags: z.array(Line(40)).max(20).default([]),
   favourite: z.boolean().default(false), created: z.string().max(40), updated: z.string().max(40), changed: z.string().max(40),
   history: z.array(z.strictObject({ password: z.string().max(1000), until: z.string().max(40) })).max(10).default([]),
+  /** A most secret entry (../key/vaultKey.ts): its password, notes, code secret and history, sealed; those fields are then empty. */
+  deep: z.string().max(200_000).regex(/^[A-Za-z0-9+/]*={0,2}$/).default(""),
 });
 export type Entry = z.infer<typeof Entry>;
+/** What a most secret entry's seal holds. */
+export const DeepText = Entry.pick({ password: true, notes: true, totp: true, history: true });
 const Vault = z.strictObject({ v: z.literal(1), entries: z.array(Entry).max(MAX_ENTRIES) });
 
 /** What the list shows: never the password, the one-time-code secret or the notes. */
-export interface Listed { id: string; kind: z.infer<typeof Kind>; title: string; username: string; url: string; host: string; folder: string; tags: string[]; favourite: boolean; updated: string; changed: string; has: { password: boolean; totp: boolean; notes: boolean }; strength: number; issues: string[] }
+export interface Listed { id: string; kind: z.infer<typeof Kind>; title: string; username: string; url: string; host: string; folder: string; tags: string[]; favourite: boolean; updated: string; changed: string; has: { password: boolean; totp: boolean; notes: boolean }; strength: number; issues: string[]; /** Most secret: its password comes only after the key, each time. */ deep: boolean }
 
 // ---- strength -----------------------------------------------------------------------------------------------------
 /** The passwords most often found in public lists (a short local list; nothing is sent anywhere). */
@@ -95,10 +99,11 @@ const csvCell = (s: string) => (/[",\n\r]/.test(s) || /^[=+\-@\t]/.test(s) ? `"$
 export function hostOf(url: string): string { try { return new URL(/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`).hostname.slice(0, 200); } catch { return ""; } }
 
 // ---- the vault --------------------------------------------------------------------------------------------------------
-export function passwordVault(o: { dir: string | null; keyFile: string | null; now: () => Date; key?: Uint8Array; seed?: Omit<Entry, "id" | "created" | "updated" | "changed" | "history">[] }) {
+export function passwordVault(o: { dir: string | null; keyFile: string | null; now: () => Date; /** The key itself, or a call that gives it, throws while the vault is locked, or gives null for the key file. */ key?: Uint8Array | (() => Uint8Array | null); seed?: Omit<Entry, "id" | "created" | "updated" | "changed" | "history" | "deep">[] }) {
   let memory: Buffer | null = null;
   const key = (): Uint8Array => {
-    if (o.key) return o.key;
+    const given = typeof o.key === "function" ? o.key() : o.key;
+    if (given) return given;
     if (!o.keyFile) throw new Error("no key");
     if (!existsSync(o.keyFile)) { mkdirSync(join(o.keyFile, ".."), { recursive: true, mode: 0o700 }); writeFileSync(o.keyFile, randomBytes(32), { mode: 0o600, flag: "wx" }); }
     const k = readFileSync(o.keyFile); if (k.length !== 32) throw new Error("the password key is not 32 bytes");
@@ -107,7 +112,7 @@ export function passwordVault(o: { dir: string | null; keyFile: string | null; n
   const file = () => join(o.dir!, "vault.pqenc");
   const read = (): Entry[] => {
     const bytes = o.dir ? (existsSync(file()) ? readFileSync(file()) : null) : memory;
-    if (!bytes) return [];
+    if (!bytes) { if (typeof o.key === "function") o.key(); return []; } // locked: "empty" would be a guess
     const plain = openWithLocalKey(new Uint8Array(bytes), key(), { tenant: TENANT, purpose: "password-vault" }).plaintext;
     return Vault.parse(JSON.parse(Buffer.from(plain).toString("utf8"))).entries;
   };
@@ -136,7 +141,7 @@ export function passwordVault(o: { dir: string | null; keyFile: string | null; n
   const listed = (all: Entry[]): Listed[] => {
     // Reuse: the passwords compared as they are, in this call's memory only (no hash of a password is made or kept).
     const counts = new Map<string, number>(); for (const e of all) if (e.password) counts.set(e.password, (counts.get(e.password) ?? 0) + 1);
-    return all.map((e) => ({ id: e.id, kind: e.kind, title: e.title, username: e.username, url: e.url, host: hostOf(e.url), folder: e.folder, tags: e.tags, favourite: e.favourite, updated: e.updated, changed: e.changed, has: { password: !!e.password, totp: !!e.totp, notes: !!e.notes }, strength: strength(e.password), issues: issuesOf(e, all, counts) }))
+    return all.map((e) => ({ id: e.id, kind: e.kind, title: e.title, username: e.username, url: e.url, host: hostOf(e.url), folder: e.folder, tags: e.tags, favourite: e.favourite, updated: e.updated, changed: e.changed, deep: !!e.deep, has: { password: !!e.password || !!e.deep, totp: !!e.totp, notes: !!e.notes }, strength: strength(e.password), issues: issuesOf(e, all, counts) }))
       .sort((a, b) => Number(b.favourite) - Number(a.favourite) || a.title.localeCompare(b.title));
   };
   const find = (all: Entry[], id: unknown) => { const i = all.findIndex((e) => e.id === Id.parse(id)); if (i < 0) throw new Error("no such entry"); return i; };
@@ -146,14 +151,29 @@ export function passwordVault(o: { dir: string | null; keyFile: string | null; n
     /** One entry's secrets, for the one asked: the password, the notes, and the one-time code now (not the secret). */
     reveal(body: unknown) {
       const { id } = z.object({ id: Id }).parse(body); const all = read(), e = all[find(all, id)]!;
+      if (e.deep) throw new Error("This one is most secret: it asks for your key each time.");
       return { id: e.id, password: e.password, notes: e.notes, history: e.history.map((h) => ({ until: h.until, password: h.password })), totp: e.totp ? this.code({ id }) : null };
+    },
+    /** Close one entry's secrets with a seal this machine cannot open by itself (../key/vaultKey.ts sealDeep), then empty them. */
+    deepen(body: unknown, seal: (text: string) => string): Listed {
+      const { id } = z.object({ id: Id }).parse(body), all = read(), i = find(all, id), e = all[i]!;
+      if (e.deep) throw new Error("this one is most secret already");
+      all[i] = Entry.parse({ ...e, deep: seal(JSON.stringify({ password: e.password, notes: e.notes, totp: e.totp, history: e.history })), password: "", notes: "", totp: "", history: [] });
+      write(all); return listed(all).find((x) => x.id === id)!;
+    },
+    /** What to ask the key to open for an entry, or null when it is not most secret. */
+    sealedOf(body: unknown) { const { id } = z.object({ id: Id }).parse(body), all = read(), e = all[find(all, id)]!; return e.deep ? { title: e.title, sealed: e.deep } : null; },
+    /** Put the secrets back as an ordinary entry, from the text the key just opened. */
+    undeepen(body: unknown, text: string): Listed {
+      const { id } = z.object({ id: Id }).parse(body), all = read(), i = find(all, id);
+      all[i] = Entry.parse({ ...all[i]!, ...DeepText.parse(JSON.parse(text)), deep: "" });
+      write(all); return listed(all).find((x) => x.id === id)!;
     },
     /** The one-time code now and how many seconds it has left (RFC 6238, 30 s, 6 digits). */
     code(body: unknown) {
       const { id } = z.object({ id: Id }).parse(body); const all = read(), e = all[find(all, id)]!;
       if (!e.totp) return null;
-      const now = o.now().getTime() / 1000, secret = b32decode(Base32.parse(e.totp));
-      return { code: totp(secret, now), left: 30 - Math.floor(now % 30) };
+      return codeOf(e.totp, o.now());
     },
     save(body: unknown): Listed {
       const b = z.strictObject({ id: Id.optional(), kind: Kind.optional(), title: z.string(), username: z.string().optional(), password: z.string().optional(), url: z.string().optional(), notes: z.string().optional(), totp: z.string().optional(), folder: z.string().optional(), tags: z.array(z.string()).optional(), favourite: z.boolean().optional() }).parse(body);
@@ -161,6 +181,7 @@ export function passwordVault(o: { dir: string | null; keyFile: string | null; n
       const all = read(), t = stamp();
       if (b.id) {
         const i = find(all, b.id), old = all[i]!;
+        if (old.deep && (b.password || b.notes || b.totp)) throw new Error("this one is most secret: take that off first, then change it");
         const pwChanged = b.password !== undefined && b.password !== old.password;
         all[i] = Entry.parse({ ...old, ...b, updated: t, changed: pwChanged ? t : old.changed, history: pwChanged && old.password ? [{ password: old.password, until: t }, ...old.history].slice(0, 10) : old.history });
         write(all); return listed(all).find((e) => e.id === b.id)!;
@@ -192,12 +213,31 @@ export function passwordVault(o: { dir: string | null; keyFile: string | null; n
     },
     /** A CSV other managers read (cells that a spreadsheet would run are quoted with a leading apostrophe). After PIN and key. */
     export(): { filename: string; mime: string; content: string } {
-      const rows = [["name", "url", "username", "password", "note", "totp"], ...read().map((e) => [e.title, e.url, e.username, e.password, e.notes, e.totp])];
+      const rows = [["name", "url", "username", "password", "note", "totp"], ...read().map((e) => [e.title, e.url, e.username, e.password, e.deep ? "Most secret: not in this file" : e.notes, e.totp])];
       return { filename: `purser-passwords-${stamp().slice(0, 10)}.csv`, mime: "text/csv", content: rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n" };
     },
   };
 }
 
+/** Change the vault's key: opened with the old one, sealed with the new one beside it, opened again and compared, and only
+ *  then put in its place. False when there is no vault yet. The old file stays whole on any failure. */
+export function changeVaultKey(dir: string, from: Uint8Array, to: Uint8Array, now: Date): boolean {
+  const file = join(dir, "vault.pqenc"); if (!existsSync(file)) return false;
+  const as = { tenant: TENANT, purpose: "password-vault" } as const, plain = openWithLocalKey(new Uint8Array(readFileSync(file)), from, as).plaintext;
+  Vault.parse(JSON.parse(Buffer.from(plain).toString("utf8")));
+  writeFileSync(`${file}.part`, sealWithLocalKey({ plaintext: plain, ...as, contentType: "application/json", now }, to), { mode: 0o600 });
+  const back = openWithLocalKey(new Uint8Array(readFileSync(`${file}.part`)), to, as).plaintext;
+  if (!Buffer.from(back).equals(Buffer.from(plain))) throw new Error("the new seal did not open");
+  renameSync(`${file}.part`, file); return true;
+}
+/** Does this key open the vault in `dir`? True too when there is no vault yet. */
+export function vaultOpensWith(dir: string, key: Uint8Array): boolean {
+  const file = join(dir, "vault.pqenc"); if (!existsSync(file)) return true;
+  try { openWithLocalKey(new Uint8Array(readFileSync(file)), key, { tenant: TENANT, purpose: "password-vault" }); return true; } catch { return false; }
+}
+
+/** The one-time code of a secret at a moment, and the seconds it has left. */
+export const codeOf = (secret: string, at: Date) => { const now = at.getTime() / 1000; return { code: totp(b32decode(Base32.parse(secret)), now), left: 30 - Math.floor(now % 30) }; };
 function b32decode(s: string): Uint8Array {
   const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", clean = s.replace(/=+$/, ""), out: number[] = []; let bits = 0, v = 0;
   for (const c of clean) { v = (v << 5) | A.indexOf(c); bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } }

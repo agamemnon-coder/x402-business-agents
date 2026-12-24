@@ -23,7 +23,7 @@ export type Run = (cmd: string, args: string[]) => { status: number | null; stdo
 /** `exists` (optional): whether a file is there, for a root-only file the desk may not read (the gate's PIN record). */
 export interface SystemDeps { run: Run; readText: (path: string) => string | null; user: string; exists?: (path: string) => boolean }
 
-export const PAGES = ["wifi", "bluetooth", "display", "sound", "power", "keyboard", "users", "signin", "privacy", "updates", "apps", "about"] as const;
+export const PAGES = ["wifi", "bluetooth", "display", "sound", "power", "keyboard", "users", "signin", "yourkey", "privacy", "updates", "apps", "about"] as const;
 export type Page = (typeof PAGES)[number];
 export const PageId = z.enum(PAGES);
 
@@ -362,6 +362,7 @@ export async function readPage(page: Page, d: SystemDeps): Promise<Record<string
         operator: ex ? signinOperator(d.readText(SIGNIN_PATHS.operatorKey), ex(SIGNIN_PATHS.operatorKey), ex(SIGNIN_PATHS.operatorPin)) : null,
       };
     }
+    case "yourkey": return { page }; // ui/your-key.js reads it by itself (yourkey.read, src/key/desk.ts)
     case "privacy":
       return { page, lock: lockView((s, k) => gs(d, s, k)?.trim() ?? null, (s, k) => { const r = out(d, "gsettings", ["writable", s, k]); return r === null ? null : r.trim() === "true"; }) };
     case "updates":

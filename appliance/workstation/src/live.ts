@@ -42,6 +42,7 @@ import { DRAFT_SYSTEM, Draft, edit, newDraft } from "./socials.js";
 import { fsDeps, migrateOps, welcomeOps } from "./welcomeOps.js";
 import { TARGETS } from "../../research-sandbox/host/defense.js";
 import { indicatorView, petView } from "../rootfs/usr/share/gnome-shell/extensions/purser@purser.os/state.js";
+import { yourKeyLive } from "./key/live.js";
 import { IntegrityState, STATE_FILE as INTEGRITY_FILE } from "./integrity.js";
 import { posture } from "./posture.js";
 import { brainService } from "./brain/service.js";
@@ -402,7 +403,8 @@ export function liveBackend(o: { warm?: boolean } = {}): DeskBackend {
       return { lockEnabled: lock === null ? null : lock === "true", idleSeconds: idle === null ? null : Number(/(\d+)\s*$/.exec(idle)?.[1] ?? NaN) || 0, autologin, sshd: ssh.stdout.trim() === "active" ? true : /^(inactive|failed|unknown)?$/.test(ssh.stdout.trim()) ? false : null };
     },
   } });
-  const pwVault = passwordVault({ dir: P.passwords, keyFile: P.passwordsKey, now: () => new Date() });
+  const yourKey = yourKeyLive({ dir: P.passwords, keyFile: P.passwordsKey, repo: P.repo, user: process.env.USER ?? "", page: keyPage }); // "Your key" (./key/live.ts)
+  const pwVault = passwordVault({ dir: P.passwords, keyFile: P.passwordsKey, key: yourKey.holder.key, now: () => new Date() });
   const vps = () => { if (!settings().contabo.enabled) throw new Error("the VPS integration is off (Settings)"); const raw = credential("purser-contabo"); if (!raw) throw new Error("no Contabo credentials are sealed (VPS, Connect)"); return contabo(proxiedHttp, ContaboCreds.parse(JSON.parse(Buffer.from(raw, "base64url").toString("utf8")))); };
   const office = officeStore({ dir: P.office, now: () => new Date() });
   const backend: DeskBackend = {
@@ -586,6 +588,7 @@ export function liveBackend(o: { warm?: boolean } = {}): DeskBackend {
       "signin.remove": async (b) => { const x = SigninRemoveBody.parse(b); const r = await askSocket(P.gate, { op: "signin.remove", what: x }, 60_000).catch(() => ({ ok: false, reason: "the gate did not answer" })) as { ok: boolean; code?: string; reason?: string }; return r.ok ? ok(null, x.kind === "u2f" ? "The login key is removed" : "Your fingerprints are removed") : no(r.code ?? "refused", (r.reason ?? "the gate refused").slice(0, 160)); },
       "lockdown.on": async () => { const r = await askSocket(P.gate, { op: "lockdown.on" }, 30_000).catch(() => ({ ok: false, reason: "the gate did not answer" })) as { ok: boolean; reason?: string; state?: unknown }; return r.ok ? ok(readLockdown(JSON.stringify(r.state ?? null)), "Lockdown Mode on") : no("failed", `Lockdown Mode not turned on: ${(r.reason ?? "the gate refused").slice(0, 120)}`); },
       "lockdown.off": async () => { const g = await gated({ kind: "lockdown.off" }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "lockdown.off" }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(readLockdown(lockText()), "Lockdown Mode off") : no("refused", r.reason ?? "the gate refused"); },
+      ...yourKey.calls(pwVault),
       ...agentsDesk.calls,
       ...payDemoCalls({ sample: false }),
       ...observeDesk.calls,
