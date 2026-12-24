@@ -552,6 +552,19 @@ export class TenantDb {
   }
 
   /**
+   * The second signature's guard on an agent's ask (./agentPassRoutes.ts approveAsk): the one who signed first is still a
+   * CFO of this company with access when the second signature is written.
+   */
+  firstSignerGuard(person: string, at: string): Stmt {
+    const t = this.tenantId;
+    return {
+      sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'first-signer' WHERE EXISTS (SELECT 1 FROM users u WHERE u.tenant_id = ? AND u.id = ? AND u.role = 'cfo' AND u.erased_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = u.tenant_id AND pa.user_id = u.id AND pa.deactivated_at IS NOT NULL))), ?)`,
+      params: [t, `s_${at}_${crypto.randomUUID()}`, t, person, at],
+    };
+  }
+
+  /**
    * A person change's guard (./people.ts: a deactivation, a role change), put after the change in the same batch: the
    * company still has an owner who can sign in (not erased, not deactivated, with a passkey) when it commits. Two
    * owners deactivating each other at once leave one, never none; an owner never takes away the last owner, themselves

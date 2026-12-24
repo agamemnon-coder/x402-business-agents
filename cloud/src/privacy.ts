@@ -16,6 +16,7 @@ import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
 import { ensureSessionsTable } from "./sessions.js";
 import { FILE_KEY_TABLES, shredFileKeys } from "./sealedFiles.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
+import { unsignAsks } from "./people.js";
 import { TENANT_TABLES, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
 /**
@@ -134,6 +135,7 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       // Their unused invites, and the ones they started for others, go too (red team round 5).
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
       db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+      unsignAsks(db, userId),
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still
       // being built is never kept (its parts leave the store right after, purgeEndedExportParts).
       db.update("exports", { status: "ready" }, { status: "expired", expires_at: iso }),

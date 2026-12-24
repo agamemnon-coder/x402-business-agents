@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { passportChallenge, signSpend, verifyKya, verifyPassport, type PassportBody, type SpendRequest } from "../src/agentpass/passport.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
+import { changeRole, deactivatePerson } from "../cloud/src/people.js";
+import { eraseUser } from "../cloud/src/privacy.js";
+import { TenantDb } from "../cloud/src/tenant.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { addPerson, cloudAssertion, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
@@ -152,6 +155,44 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
     const twin = await addPerson(c, "northwind", t.session, "owner", "Casey CFO");
     expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: twin.session, body: { credential_id: twin.passkey.credential_id, assertion: cloudAssertion(twin.passkey, challengeFor(reqSha)) } })).json).toMatchObject({ code: "same_person" });
     expect((await check(p, big)).json).toMatchObject({ ok: false, code: "needs_cfo", ask_status: "first_approved" });
+  });
+
+  // 24 Dec 2026: the second person completed an ask whose first signature was of a CFO removed or demoted since.
+  const firstSigned = async (amount: number) => {
+    const p = await issued(), big = spend(p, { amount_cents: amount });
+    const first = await check(p, big), askId = first.json.ask_id as string, reqSha = first.json.request_sha256 as string;
+    const sign = (who: { session: string; passkey: TestPerson["passkey"] }) => c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: who.session, body: { credential_id: who.passkey.credential_id, assertion: cloudAssertion(who.passkey, challengeFor(reqSha)) } });
+    expect((await sign(cfo)).json).toMatchObject({ status: "first_approved" });
+    return { askId, sign, state: () => c.env.sql.first<{ status: string; first_by: string | null; first_at: string | null }>("SELECT status, first_by, first_at FROM agent_spend_asks WHERE tenant_id = ? AND id = ?", [t.id, askId]), goes: async () => (await check(p, big)).json };
+  };
+  const by = () => ({ tenantId: t.id, userId: cfo.id, by: t.owner, caller: { kind: "session" as const, principal: t.owner }, now: c.clock.now });
+
+  it.each([
+    ["deactivated", () => deactivatePerson(c.env.sql, by())],
+    ["given another role", async () => { await addPerson(c, "northwind", t.session, "cfo", "Dana CFO"); return changeRole(c.env.sql, { ...by(), role: "owner" }); }],
+    ["erased", () => eraseUser(c.env.sql, t.id, cfo.id, t.owner, c.clock.now)],
+  ] as const)("the first signer %s: the ask waits for its first signature again, and the owner alone does not complete it", async (_what, leave) => {
+    const a = await firstSigned(90_000);
+    await leave();
+    expect(await a.state()).toEqual({ status: "waiting", first_by: null, first_at: null });
+    expect((await a.sign({ session: t.session, passkey: t.ownerPasskey })).json).toMatchObject({ code: "cfo_only" });
+    expect(await a.goes()).toMatchObject({ ok: false });
+  });
+
+  it("an ask left half signed by someone who is not the CFO any more is refused at the second signature, and starts over", async () => {
+    const a = await firstSigned(91_000);
+    await c.env.sql.run("UPDATE users SET role = 'viewer' WHERE tenant_id = ? AND id = ?", [t.id, cfo.id]);
+    const second = await a.sign({ session: t.session, passkey: t.ownerPasskey });
+    expect(second.status).toBe(409);
+    expect(second.json).toMatchObject({ code: "first_signer_gone" });
+    expect(await a.state()).toEqual({ status: "waiting", first_by: null, first_at: null });
+    // The same check stands inside the write itself, for one demoted in between.
+    const db = new TenantDb(c.env.sql, t.id);
+    await expect(db.apply([db.firstSignerGuard(cfo.id, c.clock.now.toISOString())])).rejects.toThrow();
+    await c.env.sql.run("UPDATE users SET role = 'cfo' WHERE tenant_id = ? AND id = ?", [t.id, cfo.id]);
+    await db.apply([db.firstSignerGuard(cfo.id, c.clock.now.toISOString())]);
+    expect((await a.sign(cfo)).json).toMatchObject({ status: "first_approved" });
+    expect((await a.sign({ session: t.session, passkey: t.ownerPasskey })).json).toMatchObject({ status: "approved" });
   });
 
   it("a rejected ask is never accepted; a decided ask is not decided again", async () => {

@@ -49,6 +49,10 @@ function accessRow(tenantId: string, userId: string, set: { deactivated_at: stri
   };
 }
 
+/** The agents' asks this person signed first and nobody signed second wait for their first signature again (./agentPassRoutes.ts). */
+export const unsignAsks = (db: TenantDb, userId: string): Stmt =>
+  db.update("agent_spend_asks", { first_by: userId, status: "first_approved" }, { status: "waiting", first_by: null, first_at: null });
+
 /** Everything a person's access holds besides their passkeys: their sessions, the keys behind them and open invites. */
 function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
   return [
@@ -59,6 +63,7 @@ function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
     db.update("api_keys", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
     db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
     db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+    unsignAsks(db, userId),
   ];
 }
 

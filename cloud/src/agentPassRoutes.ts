@@ -60,7 +60,7 @@ import { TRY_TENANT_ID, withinRate, type Caller } from "./auth.js";
 import { companySigner, companyVerifyKeys } from "./pqSigning.js";
 import { d1ChainReserver, d1Reserver } from "./agentPass.js";
 import type { Sql } from "./store.js";
-import { TenantDb } from "./tenant.js";
+import { TenantDb, WriteConflict } from "./tenant.js";
 import { dispatchAgentAsk, type AlertProviders } from "./alerts.js";
 import type { Outbound } from "./monitor.js";
 
@@ -428,6 +428,7 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
     const nameOf = (id: string | null) => personName(names.find((u) => u.id === id)?.display_name ?? "");
     if (ask.first_by === who.user || !ask.first_by || samePerson(nameOf(ask.first_by), nameOf(who.user))) throw new AgentPassRefused(403, "same_person", "the second approval is a different person's (two accounts under one name are one person)");
   }
+  if (ask.status === "first_approved") await firstSignerStands(db, ask);
   const stop = await stopped(who.tenantId);
   if (stop) throw new AgentPassRefused(409, "emergency_stop", stop);
   // Read once who asks and the ask are known: another company's or a missing ask is 404 whatever the body.
@@ -441,15 +442,34 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   const next = ask.status === "waiting" && needsTwo
     ? db.update("agent_spend_asks", { id, status: "waiting" }, { status: "first_approved", first_by: who.user, first_at: at })
     : db.update("agent_spend_asks", { id, status: ask.status }, { status: "approved", decided_at: at, decided_by: who.user });
-  await db.apply([
-    next,
-    db.callerGuard(who, at),
-    db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter }),
-  ]);
+  try {
+    await db.apply([
+      next,
+      db.callerGuard(who, at),
+      ...(ask.status === "first_approved" ? [db.firstSignerGuard(ask.first_by!, at)] : []),
+      db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter }),
+    ]);
+  } catch (e) {
+    // Their access or role changed between the check above and this write: said as such, and the ask starts over.
+    if (e instanceof WriteConflict && ask.status === "first_approved") await firstSignerStands(db, ask);
+    throw e;
+  }
   const after = await db.one<AskRow>("agent_spend_asks", { id });
   const want = ask.status === "waiting" && needsTwo ? "first_approved" : "approved";
   if (after?.status !== want) throw new AgentPassRefused(409, "decided", "this ask was decided by someone else meanwhile");
   return { ask_id: id, status: want, request_sha256: ask.request_sha256, ...(want === "first_approved" ? { needs: "a second person (an owner or another CFO) approves it too: the company's four-eyes limit" } : {}), ...(alone ? { rule: "cfo_alone", approved_by: [who.user] } : {}) };
+}
+
+/**
+ * Two people sign an ask, both of them people of the company who may (24 Dec 2026): when the first signer lost their
+ * access or the CFO role since, their signature counts no more, and the ask waits for a CFO's first one again.
+ */
+async function firstSignerStands(db: TenantDb, ask: AskRow): Promise<void> {
+  const first = ask.first_by === null ? null : await db.one<{ role: string; erased_at: string | null }>("users", { id: ask.first_by });
+  const access = ask.first_by === null ? null : await db.one<{ deactivated_at: string | null }>("people_access", { user_id: ask.first_by });
+  if (first && !first.erased_at && first.role === "cfo" && !access?.deactivated_at) return;
+  await db.apply([db.update("agent_spend_asks", { id: ask.id, status: "first_approved" }, { status: "waiting", first_by: null, first_at: null })]);
+  throw new AgentPassRefused(409, "first_signer_gone", "the CFO who signed this first no longer signs for the company: a CFO signs it first again, then a second person");
 }
 
 async function rejectAsk(c: AgentPassCtx, id: string) {
