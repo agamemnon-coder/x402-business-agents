@@ -192,6 +192,16 @@ describe("review fixes (a6246, 22 Dec 2026)", () => {
     expect((await real.all<{ tenant_id: string }>("SELECT tenant_id FROM monthly_digests WHERE month = '2026-11'")).map((r) => r.tenant_id)).toEqual([B.id]);
   });
 
+  it("is mailed in English and without a name when the company's own row, or what waits, cannot be read", async () => {
+    await c.env.sql.run("UPDATE tenants SET created_at = '2026-10-01T00:00:00Z', language = 'nl' WHERE id = ?", [A.id]);
+    await c.env.sql.run("UPDATE users SET email = 'owner@digest.test' WHERE tenant_id = ? AND role = 'owner'", [A.id]);
+    const real = c.env.sql, down = { ...real, run: real.run.bind(real), first: (q: string, p?: unknown[]) => (/language, name FROM tenants/.test(q) ? Promise.reject(new Error("down")) : real.first(q, p as never)),
+      all: (q: string, p?: unknown[]) => ((p ?? []).includes("waiting_cfo") ? Promise.reject(new Error("down")) : real.all(q, p as never)) } as typeof real;
+    await runMonthlyDigests({ sql: down, alerts: c.env.alerts }, new Date("2026-12-02T03:00:00Z"));
+    const m = mails.filter((x) => x.to === "owner@digest.test");
+    expect(m).toHaveLength(1); expect(m[0]!.subject).toBe("Purser in November 2026"); expect(m[0]!.text).not.toMatch(/digest-co|to be signed/i);
+  });
+
   it("a closed or swept company gets no report; a swept trial's report goes with it", async () => {
     const { wipeTryCompany } = await import("../cloud/src/try/sweep.js");
     await c.env.sql.run("UPDATE tenants SET created_at = '2026-10-01T00:00:00Z'");

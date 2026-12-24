@@ -16,4 +16,7 @@ export function noLinks(s: string): string {
 // P15-011: the payee and the reason pass the alert channel's data-loss rule (../../src/lib/dlp.ts) last, after the
 // markup is stripped: no credential, full account, card number, e-mail address or phone number reaches Slack, Teams,
 // ntfy, WhatsApp or an inbox in them.
-export const plain = (s: string, n = 80) => clip(dlpText("alert", noLinks(s).replace(/[\r\n\t]+/g, " ").replace(/[<>*_~`|[\]]/g, "").trim()), n);
+// What a reader does not see goes first: control and direction characters, zero-width ones and the two Unicode line ends
+// could split an address so that noLinks does not know it, or turn the words around it. A line end is a space.
+const UNSEEN = /\p{Cf}|\u034F|\u115F|\u1160|\u17B4|\u17B5|\u3164|\uFFA0|\p{Variation_Selector}|(?![\t\n\r])\p{Cc}/gu;
+export const plain = (s: string, n = 80) => clip(dlpText("alert", noLinks(s.replace(/[\u0085\u2028\u2029]/g, " ").replace(UNSEEN, "")).replace(/[\r\n\t]+/g, " ").replace(/[<>*_~`|[\]]/g, "").trim()), n);

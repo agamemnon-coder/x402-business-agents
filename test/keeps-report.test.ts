@@ -7,12 +7,15 @@ import { accountantPage } from "../cloud/src/keepsAccountant.js";
 import { bookedExample, HOWS, keepFacts, momentsOf, PAID, type KeepFacts } from "../cloud/src/keepsFacts.js";
 import { sealRadius, sealRings, type Ring } from "../cloud/src/keepsPage.js";
 import { pilotReport, reportHash } from "../cloud/src/keepsReport.js";
-import { amountOf, KEEP_WORDS } from "../cloud/src/keepsWords.js";
+import { amountOf as printed, KEEP_WORDS } from "../cloud/src/keepsWords.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { pdfText } from "../src/ap/pdfText.js";
 import { SEAL_RINGS_JS } from "../src/ui/seal.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { FIRMS, REPORT_AT, seedFirm, type Bill, type FirmId } from "./support/keepsFirms.js";
+
+/** An amount as the page prints it; the text read back from a PDF has plain spaces. */
+const amountOf: typeof printed = (...a) => printed(...a).replace(/\u00a0/g, " ");
 
 const IDS = ["good", "small", "held"] as const, LANGS = ["en", "nl"] as const;
 let c: TestCloud;
@@ -66,7 +69,7 @@ describe("the figures", () => {
     expect(f.corrected).toBe(FIRMS[id].bills.filter((b) => b.corrected).length);
     expect(f.for_nothing.map((r) => r.id).sort()).toEqual(FIRMS[id].bills.filter((b) => b.outcome === "cleared").map((b) => b.id).sort());
     const planted = FIRMS[id].planted;
-    expect(f.planted).toEqual(planted ? { sent: planted.sent, missed: Array.from({ length: planted.missed }, () => "changed_iban"), paid: 0 } : null);
+    expect(f.planted).toEqual(planted ? { sent: planted.sent, missed: Array.from({ length: planted.missed }, () => "changed_iban"), paid: 0, person: 0, released: 0, unknown: 0, idle: 0 } : null);
   });
 
   it.each(IDS.flatMap((id) => LANGS.map((l) => [id, l] as const)))("%s, %s: the page prints each kind's count and sum, and every invoice with its amount", (id, l) => {
@@ -181,7 +184,7 @@ describe("the accountant's page", () => {
   it("says what is not in the books: every open invoice without an entry, counted again from the rows", async () => {
     for (const id of IDS) {
       const { db, f, t } = of[id], keys = (await c.env.sql.all<{ entry_json: string }>("SELECT entry_json FROM ledger_entries WHERE tenant_id = ?", [t.id])).map((e) => (JSON.parse(e.entry_json) as { source_key: string }).source_key);
-      const out = f.rows.filter((r) => !PAID.has(r.how) && !keys.includes(`ap-accrual|${r.id}`)), { unbooked } = await bookedExample(db, f);
+      const out = f.rows.filter((r) => !PAID.has(r.how) && !keys.includes(`ap-accrual|${r.id}`)), unbooked = (await bookedExample(db, f)).shelf!.unbooked;
       expect(unbooked!.n).toBe(out.length); expect(unbooked!.down).toBe(out.filter((r) => r.turned_down).length); expect(unbooked!.cents.EUR ?? 0).toBe(out.reduce((a, r) => a + r.cents!, 0));
       if (out.length) expect(text[`a-${id}-en`]).toContain(amountOf(unbooked!.cents.EUR!, "EUR", "en"));
     }
@@ -195,10 +198,10 @@ describe("the accountant's page", () => {
     expect(page).toMatch(/PRC_EU: .*4b.*5b/);
     expect(example!.entries[0]!.date).toBe(example!.row.issue_date);
     // What is booked and still owed, counted again from the rows.
-    const { unpaid } = await bookedExample(db, f), waits = f.rows.filter((r) => r.how === "waiting");
+    const { unpaid } = (await bookedExample(db, f)).shelf!, waits = f.rows.filter((r) => r.how === "waiting");
     expect(unpaid).toEqual({ n: waits.length, cents: { EUR: waits.reduce((a, r) => a + r.cents!, 0) }, unread: 0 });
     expect(page).toContain(amountOf(unpaid!.cents.EUR!, "EUR", l));
-    const { settled } = await bookedExample(db, f), paid = f.rows.filter((r) => PAID.has(r.how)), bank = (await c.env.sql.first<{ s: number }>("SELECT SUM(credit_cents) AS s FROM ledger_lines WHERE tenant_id = ? AND account = '1200'", [of.good.t.id]))!.s;
+    const { settled } = (await bookedExample(db, f)).shelf!, paid = f.rows.filter((r) => PAID.has(r.how)), bank = (await c.env.sql.first<{ s: number }>("SELECT SUM(credit_cents) AS s FROM ledger_lines WHERE tenant_id = ? AND account = '1200'", [of.good.t.id]))!.s;
     expect(settled).toEqual({ n: paid.length, cents: { EUR: bank }, unread: 0 }); expect(page).toContain(amountOf(bank, "EUR", l));
     // A Dutch bill has no reverse charge, so none is told.
     expect(text[`a-small-${l}`]).toContain("P21"); expect(text[`a-small-${l}`]).not.toMatch(/(box|rubriek) 4b/);

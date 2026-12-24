@@ -22,7 +22,7 @@ export type KeepMailInput = { /** The portal's own address (or a page in it). No
   | { kind: "welcome"; ends: string; invoices: number }
   | { kind: "waits"; test_money: boolean; amount: string; currency: string; payee: string; invoice: string; /** The supplier's own number, when it is known. */ invoice_no?: string; due: string; why: string }
   | { kind: "stopped"; test_money: boolean; /** It asks for money on another account than the one on file. */ account_changed: boolean; amount: string; currency: string; payee: string; invoice: string; why: string }
-  | { kind: "monthly"; month: string; paid: number; signed: number; held: number; /** Changes to limits and suppliers; exports of data, null when that is not known. */ changes: number; exports: number | null; paid_total: Record<string, string>; /** What waits for a signature when the mail is made: how many, the sums (none when there are too many to add) and the suppliers, the largest first. */ waiting?: { n: number; day: string; total: Record<string, string>; names: string[] }; test_money: boolean }
+  | { kind: "monthly"; month: string; paid: number; signed: number; held: number; /** Changes to limits and suppliers; exports of data, null when that is not known. */ changes: number; exports: number | null; paid_total: Record<string, string>; /** What waits for a signature when the mail is made: how many, the sums (none when there are too many to add) and the suppliers, the largest first (of two currencies: the longest waiting first). */ waiting?: { n: number; day: string; total: Record<string, string>; names: string[] }; test_money: boolean }
   | { kind: "ending"; ends: string }
   | { kind: "ended"; ends: string; closes: string; receipt: string }
 );

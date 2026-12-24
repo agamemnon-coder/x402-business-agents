@@ -39,6 +39,8 @@ const PAPERS = { en: ["The report (PDF)", "For your accountant (PDF)"], nl: ["He
 
 /** Opens the exit page as this session; the links on it are clicked and what is saved is read. */
 async function visit(at: string, session: string, of: string, lang: "en" | "nl", width = 1280): Promise<{ links: string[]; texts: string[]; body: string }> {
+  // A minute later each time: one company gets a few of these papers a minute (cloud/src/sandboxRoutes.ts), and this clock stands still.
+  c.clock.now = new Date(c.clock.now.getTime() + 61_000);
   const ctx = await browser.newContext({ viewport: { width, height: 844 }, acceptDownloads: true, reducedMotion: "reduce", deviceScaleFactor: shots ? 2 : 1 }), p = await ctx.newPage(), errors: string[] = [];
   p.on("pageerror", (e) => errors.push(String(e)));
   await p.addInitScript(([l]) => { try { localStorage.setItem("purser.cloud.language", l!); } catch { /* none */ } }, [lang]);

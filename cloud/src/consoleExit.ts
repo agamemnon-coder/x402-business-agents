@@ -158,12 +158,12 @@ export const EXIT_CSS = `
 .xr-outcomes { margin: 12px 0 6px; padding-left: 18px; display: grid; gap: 4px; font-size: 13.5px; } .xr-outcomes li.xr-miss { color: #b7832f; }
 .xr-cases summary { cursor: pointer; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
 @media print {
-  .xr-papers { display: none; }
   body:has(.xr) { background: #fff !important; color: #111 !important; }
   body:has(.xr) .btabs, body:has(.xr) #subnav, body:has(.xr) .sandboxbar, body:has(.xr) #pask-fab, body:has(.xr) .sessbar, body:has(.xr) .head .tools, body:has(.xr) #crumbs { display: none !important; }
   .xr .vx-card { border: 1px solid #ccc !important; background: #fff !important; break-inside: avoid; }
   .xr .vx-v { color: #111 !important; } .xr .vx-l, .xr .vx-s, .xr .vx-fine { color: #444 !important; }
   .xr .rise { opacity: 1 !important; transform: none !important; }
   .xr details.xr-cases > :not(summary) { display: block !important; }
+  .xr-papers { display: none; }
 }
 `;

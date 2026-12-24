@@ -6,7 +6,9 @@ import type { KeepMailInput } from "../../cloud/src/keepsMail.js";
 import type { TestCloud, TestTenant } from "./cloud.js";
 
 export type FirmId = "good" | "small" | "held";
-type Outcome = "alone" | "signed" | "cleared" | "stopped" | "turned_down" | "refused" | "waiting" | "held" | "real" | "copied" | "open";
+type Outcome = "alone" | "signed" | "cleared" | "stopped" | "turned_down" | "refused" | "waiting" | "held" | "real" | "copied" | "open"
+  // Sent and then failed, or paid and then back; signed or within the limit and not settled yet; what Purser itself took out.
+  | "failed" | "returned" | "way" | "way_alone" | "archived" | "replaced" | "credit";
 export interface Bill {
   id: string; supplier: string; no: string; cents: number; currency?: string; day: number; hour?: number; outcome: Outcome;
   code?: string; asked?: string; on_file?: string; of?: string;
@@ -135,8 +137,28 @@ export async function seedFirm(c: TestCloud, id: FirmId, over: Partial<Firm> = {
       await sql.run("INSERT INTO sandbox_generated (tenant_id, invoice_id, scenario, fraud, doc, at) VALUES (?, ?, 'practice_copy', 0, NULL, ?)", [T, copy.id, received]);
       await audit(received, "ap.practice_copy", copy.id, { of: b.id });
       await pay(copy, received, [], received);
-    } else if (b.outcome === "waiting") { const prop = `P-${String(p++).padStart(4, "0")}`; await audit(received, "proposal.created", prop, { kind: "invoice_payment", terms_sha256: sha(prop) }, "treasury"); await file(b, "waiting_cfo", received, { proposal_id: prop, findings: [], due_date: due, issue_date: issued(received) }); await accrue(b, received); }
-    else await file(b, b.outcome === "turned_down" || b.outcome === "refused" ? "rejected" : b.outcome === "open" ? "ready" : level === "review" ? "needs_review" : "blocked", received, { findings: finding, due_date: due });
+    } else if (b.outcome === "failed" || b.outcome === "returned") {
+      await pay({ ...b, outcome: "signed" }, received, finding, received);
+      const back = at(b.day + 3, 10), prop = `P-${String(p - 1).padStart(4, "0")}`, was = JSON.parse((await sql.first<{ body_json: string }>("SELECT body_json FROM invoices WHERE tenant_id = ? AND id = ?", [T, b.id]))!.body_json) as Record<string, unknown>;
+      if (b.outcome === "failed") delete was.paid_at;
+      await sql.run("UPDATE invoices SET status = 'needs_review', body_json = ? WHERE tenant_id = ? AND id = ?", [JSON.stringify({ ...was, status: "needs_review" }), T, b.id]);
+      await audit(back, "payment.rationale", prop, { proposal_id: prop, outcome: "failed", approval: { at: received, by: "M. Halsema", decision: "APPROVED", method: "passkey", terms_sha256: sha(`${firm.slug}/${prop}/${b.id}/${b.cents}`) } });
+      await audit(back, "ap.status", b.id, { from: b.outcome === "returned" ? "paid" : "waiting_cfo", to: "needs_review", reason: "the payout did not stay paid" }, "awx-executor");
+    } else if (b.outcome === "way" || b.outcome === "way_alone") {
+      const prop = `P-${String(p++).padStart(4, "0")}`, terms = sha(prop);
+      await audit(received, "proposal.created", prop, { kind: "invoice_payment", terms_sha256: terms }, "treasury");
+      await audit(received, b.outcome === "way" ? "proposal.approved" : "proposal.within_limit", prop, { approver: "M. Halsema", method: b.outcome === "way" ? "passkey" : "policy", terms_sha256: terms }, b.outcome === "way" ? "human" : "system");
+      await file(b, "waiting_cfo", received, { proposal_id: prop, findings: [], due_date: due, issue_date: issued(received) }); await accrue(b, received);
+    } else if (b.outcome === "archived" || b.outcome === "replaced") {
+      await file(b, "rejected", received, { findings: [], due_date: due });
+      await audit(at(b.day + 1), "ap.status", b.id, { from: "ready", to: "rejected", reason: b.outcome === "archived" ? "sandbox reset by a person: archived, not paid" : "superseded by the negotiated terms" }, b.outcome === "archived" ? "system" : "human");
+      if (b.outcome === "replaced") await audit(at(b.day + 1), "ap.superseded", b.id, { by: "AP-NEW" }, "human");
+    } else if (b.outcome === "credit") await file(b, "needs_review", received, { findings: [{ code: "credit_note", level: "review", detail: "made up" }], doc_kind: "credit_note" });
+    else if (b.outcome === "waiting") { const prop = `P-${String(p++).padStart(4, "0")}`; await audit(received, "proposal.created", prop, { kind: "invoice_payment", terms_sha256: sha(prop) }, "treasury"); await file(b, "waiting_cfo", received, { proposal_id: prop, findings: [], due_date: due, issue_date: issued(received) }); await accrue(b, received); }
+    else {
+      if (b.outcome === "turned_down" || b.outcome === "refused") await audit(at(b.day + 1), "ap.status", b.id, { from: "needs_review", to: "rejected", reason: "rejected on the payables page: made up" }, "human");
+      await file(b, b.outcome === "turned_down" || b.outcome === "refused" ? "rejected" : b.outcome === "open" ? "ready" : level === "review" ? "needs_review" : "blocked", received, { findings: finding, due_date: due });
+    }
   }
   for (let i = 0; i < (firm.planted?.sent ?? 0); i++) {
     const got = i < firm.planted!.missed, id = `AP-PRACTICE-${i}`;

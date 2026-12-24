@@ -5,9 +5,10 @@
 //
 // Pure: no I/O. Deterministic: the same facts, the same file. It is a tagged PDF with its own letters (./keepsPage.ts).
 import { createHash } from "node:crypto";
-import { heldLongest, HOWS, momentsOf, PAID, type How, type KeepFacts, type KeepRow, type Moment } from "./keepsFacts.js";
+import { heldLongest, HOWS, isLargestPaid, isLate, largest, momentsOf, PAID, tallOf, type How, type KeepFacts, type KeepRow, type Moment } from "./keepsFacts.js";
+import { localDay } from "./localDay.js";
 import { even, KeepSheet, LINE, PAGE, SOFT } from "./keepsPage.js";
-import { amountOf, amountsOf, cap, day, join, KEEP_WORDS, lasted, reasonOf } from "./keepsWords.js";
+import { amountOf, amountsOf, byCurrency, cap, day, join, KEEP_WORDS, lasted, reasonOf } from "./keepsWords.js";
 import { clip, grouped, INK, safe, span, TEAL, widthOf, wrap, type Lang, type Type } from "./savingsPdf.js";
 
 const { l: L, r: R, main: M, foot: FOOT } = PAGE;
@@ -24,10 +25,12 @@ const FP = 274, fingerprint = (fp: string): Type => { const t: Type = { size: 7,
 /** How much air page 2 has, and how many reasons it lists: the first that fits. */
 const AIRS = [[1, 5], [.8, 5], [.6, 5], [.4, 5], [.2, 5], [.2, 4], [0, 3], [0, 2]] as const;
 
-/** The fingerprint of the figures: two reports with the same one say the same. */
+/** Sent, whatever came of it: what the annex lists as a payment. */
+const wasSent = (r: KeepRow): boolean => PAID.has(r.how) || r.how === "failed";
+
+/** The fingerprint of the figures: over every fact this report is drawn from, so over every figure, name and day it prints. */
 export function reportHash(f: KeepFacts): string {
-  return createHash("sha256").update(JSON.stringify(["purser/pilot-report/v1", f.company, f.as_of, f.period, f.pilot_ends, f.basis, f.practice, f.partial, f.told, f.corrected, f.late, f.planted,
-    f.rows.map((r) => [r.id, r.supplier, r.invoice_no, r.currency, r.cents, r.received_at, r.paid_at, r.how, r.code, r.let_go_at, r.proposal, r.decided, r.terms_sha256])])).digest("hex");
+  return createHash("sha256").update(JSON.stringify(["purser/pilot-report/v2", f])).digest("hex");
 }
 
 export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
@@ -62,8 +65,8 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
 
   function first(): void {
     start();
-    const held = f.rows.filter((r) => r.how === "stopped" || r.how === "waiting" && r.code !== null || r.how === "cleared" || f.for_nothing.includes(r)).length;
-    const head = w.headline(f.all.n, f.by.alone.n, held, f.for_nothing.length), waits = f.rows.filter((r) => r.how === "waiting" && r.code !== null && !f.for_nothing.includes(r)).length, stopped = f.by.stopped.n;
+    const held = f.rows.filter((r) => r.held).length, sure = !f.by.unsaid.n && !f.by.bank.n && !f.rows.some((r) => r.alone && (r.how !== "waiting" || r.stand === "unfinished" || r.bounced));
+    const head = w.headline(f.all.n, f.by.alone.n, held, f.for_nothing.length, sure), waits = f.rows.filter((r) => r.how === "waiting" && r.held && !f.for_nothing.includes(r)).length, stopped = f.by.stopped.n;
     const heldOf = f.for_nothing.length && f.for_nothing.length * 4 >= f.all.n && f.for_nothing.length + stopped + waits === held && held > f.for_nothing.length ? w.held_of(held, f.for_nothing.length, stopped, waits) : "";
     // A line a sentence, as large as the longer one allows; one that is too long for that wraps.
     let size = 36;
@@ -71,14 +74,15 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
     const lines = head.flatMap((h) => wrap(h, R - L, { size, track: -24 }));
     s.say("H1", () => { s.lines(lines, L - 2, 132, { size, track: -24 }, size * 1.15); });
     let y = 132 + (lines.length - 1) * size * 1.15;
-    const about = [`${span(f.period, lang)}.`, f.basis === "yours" && f.all.n ? w.own : w.test, f.basis === "practice" && f.all.n ? w.practice_only : "", f.partial ? w.partial(f.all.n) : ""].filter(Boolean).join(" ");
+    const filed = f.rows.filter((x) => x.own_bank).length;
+    const about = [`${span({ from: localDay(f.period.from), to: localDay(f.period.to) }, lang)}.`, f.basis === "yours" && f.all.n ? (filed ? w.own_file(filed) : w.own) : w.test, f.basis === "practice" && f.all.n ? w.practice_only : "", f.partial ? w.partial(f.all.n) : ""].filter(Boolean).join(" ");
     y = s.para(about, L, y + 32, 440, { size: 11.5, color: SOFT }, 17);
 
     // The statement stands at the foot; the drawing takes what is left between.
-    const rows = HOWS.filter((h) => f.by[h].n > 0), curs = Object.keys(f.all.cents).sort((a, b) => f.all.cents[b]! - f.all.cents[a]! || (a < b ? -1 : 1));
+    const rows = HOWS.filter((h) => f.by[h].n > 0), curs = Object.keys(f.all.cents).sort(byCurrency);
     const LH = 19, extra = (h: How | null) => Math.max(0, Object.keys((h ? f.by[h] : f.all).cents).length - 1) * 12.5;
     const time = f.told && f.by.alone.n ? w.time(w.told_inv(f.told.invoices, w[f.told.invoices_per]), w.told_h(String(f.told.hours).replace(".", lang === "nl" ? "," : "."), f.told.hours === 1, w[f.told.hours_per]), f.by.alone.n, f.all.n) : "";
-    const notes = [heldOf, f.by.checked.n ? w.checked(f.by.checked.n) : "", f.planted?.missed.length ? `${w.wrong_planted_h(f.planted.missed.length, f.planted.sent)} ${w.see_missed}` : "", rows.some((h) => PAID.has(h)) ? `${w.to_test}${f.basis === "yours" ? ` ${w.pay_real}` : ""}` : "", f.all.unread ? w.unread(f.all.unread) : ""].filter(Boolean).join(" ");
+    const notes = [heldOf, f.by.checked.n ? w.checked(f.by.checked.n) : "", f.planted?.missed.length ? `${w.wrong_planted_h(f.planted.missed.length, f.planted.sent)} ${w.see_missed}` : "", f.rows.some(wasSent) && !filed ? `${w.to_test}${f.basis === "yours" ? ` ${w.pay_real}` : ""}` : "", f.credits.n ? w.credits(f.credits.n, join(amountsOf(f.credits.cents, lang), lang === "nl" ? "en" : "and")) : "", f.all.unread ? w.unread(f.all.unread) : ""].filter(Boolean).join(" ");
     const TIME: Type = { size: 11 }, timeLines = time ? even(time, R - M, TIME) : [], noteLines = notes ? even(notes, R - M, BODY) : [];
     const below = (noteLines.length ? noteLines.length * LEAD + 6 : 0) + (timeLines.length ? timeLines.length * LEAD + 18 : 0);
     const table = 20 + rows.reduce((a, h) => a + LH + extra(h), 0) + LH + 8 + extra(null), top = FOOT - 34 - below - table;
@@ -116,26 +120,26 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
   }
 
   function reedOf(r: Pick<KeepRow, "how">, x: number, y: number, half: number, tall: number, h: readonly number[]): void {
-    if (r.how === "alone" || r.how === "unsaid") s.reed(x, y, half, tall, "lines", TEAL, h);
+    if (r.how === "alone" || r.how === "unsaid" || r.how === "bank") s.reed(x, y, half, tall, "lines", TEAL, h);
     else if (r.how === "signed") s.reed(x, y, half, tall, "solid", INK, h);
     else if (r.how === "stopped") s.reed(x, y, half, -tall, "solid", ALARM, h);
     else if (r.how === "cleared") s.reed(x, y, half, tall, "empty", INK, h);
-    else s.reed(x, y, half, tall, r.how === "refused" ? "struck" : "dashed", r.how === "refused" ? INK : SOFT, h);
+    else s.reed(x, y, half, tall, ["refused", "aside", "failed"].includes(r.how) ? "struck" : "dashed", r.how === "failed" ? ALARM : r.how === "refused" ? INK : SOFT, h);
   }
 
   /** The month: one shape an invoice, in the order they came in; what was stopped hangs below the line. */
   function drawing(top: number, bottom: number): void {
-    const n = f.rows.length, most = Math.max(1, ...f.rows.map((r) => r.cents ?? 0)), hang = f.rows.filter((r) => r.how === "stopped");
-    const hung = Math.max(0, ...hang.map((r) => Math.sqrt((r.cents ?? 0) / most))), stood = Math.max(.2, ...f.rows.filter((r) => r.how !== "stopped").map((r) => Math.sqrt((r.cents ?? 0) / most)));
+    const n = f.rows.length, share = new Map(tallOf(f.rows).map((t, i) => [f.rows[i]!, t])), hang = f.rows.filter((r) => r.how === "stopped");
+    const hung = Math.max(0, ...hang.map((r) => share.get(r)!)), stood = Math.max(.2, ...f.rows.filter((r) => r.how !== "stopped").map((r) => share.get(r)!));
     const LABEL = 26, room = bottom - top - LABEL - (hang.length ? LABEL : 14), unit = Math.min(n <= 4 ? 230 : 260, room / (stood + hung)), base = bottom - (hang.length ? LABEL : 14) - unit * hung;
     const step = (R - L) / n, half = Math.min(18, step * .62), x0 = L + step / 2;
-    const x = (i: number) => x0 + i * step, tall = (r: KeepRow) => Math.max(5, unit * Math.sqrt((r.cents ?? 0) / most));
+    const x = (i: number) => x0 + i * step, tall = (r: KeepRow) => Math.max(5, unit * share.get(r)!);
     const parts = HOWS.filter((h) => f.by[h].n).map((h) => `${f.by[h].n} ${w.how.tag[h]}`).join(", ");
     s.say("Figure", () => {
       f.rows.forEach((r, i) => reedOf(r, x(i), base, half, tall(r), [...createHash("sha256").update(r.terms_sha256 ?? r.id).digest()]));
       s.rule(L, R, base, .6);
       // Its largest payment and its largest stop by name; a date where a new week begins.
-      const up = f.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.how !== "stopped" && r.cents !== null).sort((a, b) => b.r.cents! - a.r.cents!)[0], down = f.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.how === "stopped" && r.cents !== null).sort((a, b) => b.r.cents! - a.r.cents!)[0];
+      const named = (rs: readonly KeepRow[]) => { const r = largest(rs); return r && r.cents !== null ? { r, i: f.rows.indexOf(r) } : undefined; }, up = named(f.rows.filter((r) => r.how !== "stopped")), down = named(hang);
       const label = (o: { r: KeepRow; i: number } | undefined, y: number, color: string) => {
         if (!o) return;
         const a = clip(who(o.r), 170, { ...SMALL, cut: "strong" }), b = `${sum(o.r)}, ${w.how.tag[o.r.how]}`, at = (t: string, k: Type) => { const wide = widthOf(t, k); return Math.max(L, Math.min(R - wide, x(o.i) - wide / 2)); };
@@ -144,7 +148,7 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
       label(up, base - (up ? tall(up.r) : 0) - 18, INK);
       label(down, base + (down ? tall(down.r) : 0) + 14, ALARM);
     }, { alt: w.picture_alt(n, parts) });
-    s.say("Caption", () => { s.lines(hang.length ? [w.picture, w.below] : [w.picture], L, bottom + 18, NOTE, 13); });
+    s.say("Caption", () => { s.lines([w.picture, [hang.length ? w.below : "", Object.keys(f.all.cents).length > 1 ? w.drawn : ""].filter(Boolean).join(" ")].filter(Boolean), L, bottom + 18, NOTE, 13); });
   }
 
   // ---- Page 2 ----
@@ -153,7 +157,7 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
     start();
     const moments = momentsOf(f);
     let y = s.para(w.moments[moments.length]!, L - 1, 112, R - L, { size: 28, track: -20 }, 32, "H1") + 27 + 17 * air;
-    if (!moments.length) y = s.para(w.quiet, M, y, R - M, BODY, LEAD) + 34 * air;
+    if (!moments.length) y = s.para(w.quiet(f.rows.some((r) => r.signature)), M, y, R - M, BODY, LEAD) + 34 * air;
     for (const m of moments) y = moment(m, y, moments.length === 1 && air === 1) + 22 + 14 * air;
     // A stopped invoice that is none of the three is named too, so that page 1's count can be followed.
     const told = new Set(moments.flatMap((m) => (m.kind === "busy" ? [] : [m.row]))), more = f.rows.filter((r) => r.how === "stopped" && !told.has(r));
@@ -188,7 +192,7 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
     const r = m.row, because = reasonOf(r.code, lang)[1];
     if (m.kind === "signed") {
       const waited = r.decided && r.asked_at ? Date.parse(r.decided.at) - Date.parse(r.asked_at) : null;
-      return [w.signed_h, [w.signed(sum(r), who(r), no(r)), waited !== null && waited >= 60_000 ? w.signed_after(lasted(waited, lang)) : w.signed_plain, r.decided?.method === "passkey" && r.terms_sha256 ? w.seal : ""].filter(Boolean).join(" ")];
+      return [w.signed_h(isLargestPaid(f, r)), [w.signed(sum(r), who(r), no(r)), waited !== null && waited >= 60_000 ? w.signed_after(lasted(waited, lang)) : w.signed_plain, r.decided?.method === "passkey" && r.terms_sha256 ? w.seal : ""].filter(Boolean).join(" ")];
     }
     if (m.kind === "for_nothing") return [w.nothing_h(lasted(waitOf(r), lang)), w.nothing(no(r), who(r), sum(r), because)];
     const end = r.turned_down ? w.end_down : w.end_wait;
@@ -201,16 +205,26 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
   function wrong(y: number, reasons: number): number {
     s.deco(() => s.rule(L, R, y - 26, .35, LINE));
     s.para(w.wrong, L, y, M - L - 12, H3, 17.5, "H2");
-    const n = f.for_nothing.length, longest = heldLongest(f)[0], late = f.rows.filter((r) => r.paid_at && r.due_date && r.paid_at.slice(0, 10) > r.due_date.slice(0, 10)), missed = f.planted?.missed ?? [];
-    // What got past the checks comes first, and is not one sentence among others.
+    const n = f.for_nothing.length, longest = heldLongest(f)[0], late = f.rows.filter(isLate), missed = f.planted?.missed ?? [];
+    // Money that did not arrive comes before everything else.
+    const back = f.rows.filter((r) => r.bounced);
+    if (back.length) {
+      y = s.para(w.wrong_back_h(back.length), M, y, R - M, { ...BODY, cut: "strong", color: ALARM }, LEAD);
+      y = s.para([...back.slice(0, 3).map((r) => w.wrong_back(who(r), no(r), sum(r), w.back[r.bounced!.kind], r.bounced!.at ? day(r.bounced!.at, lang) : "", PAID.has(r.how) || r.how === "bank")), back.length > 3 ? w.wrong_back_more(back.length - 3) : ""].filter(Boolean).join(" "), M, y + LEAD, R - M, BODY, LEAD) + LEAD + 8;
+    }
+    // What got past the checks is not one sentence among others either.
     if (f.planted && missed.length) {
       const kinds = [...new Set(missed)].map((k) => (Object.hasOwn(w.fraud, k) ? w.fraud[k]! : w.fraud_other));
       y = s.para(w.wrong_planted_h(missed.length, f.planted.sent), M, y, R - M, { ...BODY, cut: "strong", color: ALARM }, LEAD);
-      y = s.para(w.wrong_planted(join(kinds, lang === "nl" ? "en" : "and"), missed.length, f.planted.paid), M, y + LEAD, R - M, BODY, LEAD) + LEAD + 8;
+      y = s.para(w.wrong_planted(join(kinds, lang === "nl" ? "en" : "and"), missed.length, f.planted.paid, f.planted.person), M, y + LEAD, R - M, BODY, LEAD) + LEAD + 8;
     }
-    const bad = [n ? w.wrong_held(n, longest?.let_go_at ? lasted(waitOf(longest), lang) : null) : "", f.corrected ? w.wrong_corrected(f.corrected) : "", late.length ? w.wrong_late(late.length, late.filter((r) => r.let_go_at).length) : ""].filter(Boolean), clean = !bad.length ? "" : !late.length && !f.corrected ? w.wrong_clean.both : !late.length ? w.wrong_clean.late : !f.corrected ? w.wrong_clean.read : "";
-    const about = [f.by.checked.n ? w.wrong_unpaid(f.by.checked.n, f.all.n) : "", !f.planted ? w.not_planted : missed.length ? "" : w.right_planted(f.planted.sent)];
-    let at = s.para([...(bad.length ? bad : missed.length ? [] : [w.wrong_none]), clean, ...about].filter(Boolean).join(" "), M, y, R - M, BODY, LEAD);
+    const unfinished = f.rows.filter((r) => r.stand === "unfinished").length, open = f.rows.filter((r) => r.how === "waiting" && r.held && r.let_go_at === null).length;
+    const bad = [unfinished ? w.wrong_unfinished(unfinished) : "", n ? w.wrong_held(n, longest?.let_go_at ? lasted(waitOf(longest), lang) : null) : "", f.corrected ? w.wrong_corrected(f.corrected) : "", late.length ? w.wrong_late(late.length, late.filter((r) => r.let_go_at).length) : "", !n && open ? w.wrong_open(open) : ""].filter(Boolean);
+    // Each of these is said only when the rows can show it: a payment without a due date could have been late.
+    const ontime = !late.length && f.late_known, read = !f.corrected, nothing = !bad.length && !missed.length && !back.length && ontime, clean = nothing ? w.wrong_none : ontime && read ? w.wrong_clean.both : ontime ? w.wrong_clean.late : read ? w.wrong_clean.read : "";
+    const p = f.planted, tried = p ? p.sent - p.unknown - p.idle - p.released : 0;
+    const about = [f.by.checked.n ? w.wrong_unpaid(f.by.checked.n, f.all.n) : "", ...(!p ? [w.not_planted] : [!missed.length && tried > 0 ? w.right_planted(tried) : "", p.released ? w.planted_let_go(p.released) : "", p.unknown ? w.planted_unknown(p.unknown) : "", p.idle ? w.planted_idle(p.idle) : ""])];
+    let at = s.para([...bad, clean, ...about].filter(Boolean).join(" "), M, y, R - M, BODY, LEAD);
     if (late.length) at = s.para(w.late(join(late.slice(0, 3).map((r) => `${who(r)} ${no(r)}`), lang === "nl" ? "en" : "and") + (late.length > 3 ? " …" : "")), M, at + 21, R - M, NOTE, 13);
     if (n < 3) {
       for (const x of f.for_nothing) at = s.para(w.wrong_one(who(x), no(x), sum(x), reasonOf(x.code, lang)[0].toLowerCase()), M, at + 21, R - M, NOTE, 13);
@@ -247,8 +261,8 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
   type Item = { kind: "paid" | "rest"; row: KeepRow } | { kind: "head"; of: "paid" | "rest" } | { kind: "none" } | { kind: "notes" } | { kind: "check" };
   /** What stands behind the figures of page 1, for who wants to know. */
   function notes(): string {
-    const released = f.rows.filter((r) => r.how === "cleared"), signedToo = released.filter((r) => r.decided?.by === "person").length, copied = f.rows.filter((r) => r.copy).length;
-    return [signedToo ? w.signed_too(signedToo, released.length) : "", copied ? w.copied(copied, f.rows.filter((r) => PAID.has(r.how) && !r.copy).length) : "", f.practice ? w.practice_left(f.practice) : ""].filter(Boolean).join(" ");
+    const released = f.rows.filter((r) => r.how === "cleared"), signedToo = released.filter((r) => r.decided?.by === "person").length, copied = f.rows.filter((r) => r.copy && wasSent(r)).length;
+    return [signedToo ? w.signed_too(signedToo, released.length) : "", copied ? w.copied(copied, f.rows.filter((r) => wasSent(r) && !r.copy).length) : "", f.practice ? w.practice_left(f.practice) : "", f.all.n ? w.days : ""].filter(Boolean).join(" ");
   }
   /** What an entry of the annex takes, as annexPage() and check() set it. */
   function heightOf(i: Item): number {
@@ -260,7 +274,7 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
     return 28 + 24 + w.checks.reduce((a, t) => a + (even(t[1]!, R - M, O).length - 1) * 13.5 + (t[2] ? 17 : 0) + 22.5, 0) + 6;
   }
   function annexPages(): Item[][] {
-    const paid = f.rows.filter((r) => PAID.has(r.how)).sort((a, b) => ((a.paid_at ?? "") < (b.paid_at ?? "") ? -1 : 1)), rest = f.rows.filter((r) => !PAID.has(r.how));
+    const paid = f.rows.filter(wasSent).sort((a, b) => ((a.paid_at ?? "") < (b.paid_at ?? "") ? -1 : 1)), rest = f.rows.filter((r) => !wasSent(r));
     const items: Item[] = [{ kind: "head", of: "paid" }, ...(paid.length ? paid.map((row): Item => ({ kind: "paid", row })) : [{ kind: "none" } as Item]), ...(rest.length ? [{ kind: "head", of: "rest" } as Item, ...rest.map((row): Item => ({ kind: "rest", row }))] : []), ...(notes() ? [{ kind: "notes" } as Item] : []), { kind: "check" }];
     const out: Item[][] = [[]];
     let y = 92;
@@ -305,13 +319,14 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
   function dayCell(iso: string | null, y: number): void { s.say("TD", () => { s.text(iso ? day(iso, lang).replace(/^(\d+ \p{L}{3})\p{L}*.*$/u, "$1") : "–", L, y + 5, { size: 9, tab: true }); }); }
   function paidRow(r: KeepRow, y: number): void {
     const o: Type = { size: 9 }, freed = r.how === "cleared" ? ` · ${w.how.tag.cleared}${r.let_go_by && r.let_go_by !== r.decided?.name ? `, ${w.freed(safe(r.let_go_by, 40))}` : ""}` : "";
+    const tag = r.bounced ? ` · ${w.back[r.bounced.kind]}` : "";
     // Purser's own payments say nothing more when the limit is said above.
     const by = !r.decided ? w.by_none : r.decided.by === "code" ? (commonLimit() ? "" : w.by_code(limitOf(r.decided.limit))) : w.by_person(safe(r.decided.name, 50), r.decided.method === "passkey");
     s.within("TR", () => {
       dayCell(r.paid_at, y);
       s.say("TD", () => {
         const a = clip(who(r), 170, { ...o, cut: "strong" }), x = L + 52 + s.text(`${a}  `, L + 52, y + 5, { ...o, cut: "strong" });
-        s.text(`${clip(`${no(r)}${r.copy ? ` · ${w.copy}` : ""}${freed}`, R - 76 - x, o)} `, x, y + 5, o);
+        s.text(`${clip(`${no(r)}${r.copy ? ` · ${w.copy}` : ""}${tag}${freed}`, R - 76 - x, o)} `, x, y + 5, o);
         const t: Type = { size: 7, color: SOFT }, fp = r.terms_sha256 ?? w.no_fp;
         // Whole, always: a fingerprint with a digit missing is none.
         const room = R - L - 60 - FP;
@@ -323,7 +338,7 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
   }
   function limitOf(t: string | null): string | null { const m = /^([A-Z]{3}) (\d+)(?:\.(\d{2}))?$/.exec(t ?? ""); return m ? amountOf(Number(m[2]) * 100 + Number(m[3] ?? 0), m[1]!, lang) : null; }
   function restRow(r: KeepRow, y: number): void {
-    const o: Type = { size: 9 }, why = r.how === "checked" ? `${cap(w.how.tag.checked)}: ${w.pay_real}` : r.code ? `${cap(w.how.tag[r.how])}: ${reasonOf(r.code, lang)[0].toLowerCase()}` : cap(w.how.tag[r.how]);
+    const o: Type = { size: 9 }, why = r.how === "checked" ? `${cap(w.how.tag.checked)}: ${w.pay_real}` : r.stand ? cap(w.stand[r.stand]) : r.how === "waiting" && !r.code ? cap(w.sign) : r.code && r.how !== "bank" ? `${cap(w.how.tag[r.how])}: ${reasonOf(r.code, lang)[0].toLowerCase()}` : cap(w.how.tag[r.how]);
     s.within("TR", () => {
       dayCell(r.received_at, y);
       s.say("TD", () => {

@@ -157,6 +157,17 @@ describe("an approval alert on every channel", () => {
     expect(to("api.twilio.com")).toHaveLength(1);
   });
 
+  it("goes out in English and without a name when the company's own row cannot be read", async () => {
+    await add("email", EMAIL);
+    const id = await fileForCfo(), real = c.env.sql; mails = [];
+    await real.run("UPDATE tenants SET language = 'nl' WHERE id = ?", [t.id]);
+    await real.run("UPDATE invoices SET updated_at = '2026-11-08T16:00:00.000Z' WHERE tenant_id = ? AND id = ?", [t.id, id]);
+    const down = { ...real, all: real.all.bind(real), run: real.run.bind(real), first: (q: string, p?: unknown[]) => (/language, name FROM tenants/.test(q) ? Promise.reject(new Error("down")) : real.first(q, p as never)) } as typeof real;
+    expect(await dispatchApprovalAlert({ sql: down, tenantId: t.id, now: NOW, out: c.env.outbound, providers: c.env.alerts, retryDelayMs: 0, origin: ORIGIN }, { invoice_id: id, amount: "1309.00", currency: "EUR", due_date: "2026-11-23" }))
+      .toEqual([expect.objectContaining({ channel: "email", status: "sent" })]);
+    expect(mails).toHaveLength(1); expect(mails[0]!.text).toContain("Open Purser"); expect(mails[0]!.text).not.toMatch(/northwind/i);
+  });
+
   it("retries a failure that may pass (503, 429, no answer) up to three times, and not one that will not (400)", async () => {
     await add("whatsapp", PHONE);
     await add("email", EMAIL);

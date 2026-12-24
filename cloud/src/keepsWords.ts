@@ -1,17 +1,24 @@
 // The words of what a pilot leaves behind (24 Dec 2026), Dutch and English: the report (./keepsReport.ts) and the page for
 // the accountant (./keepsAccountant.ts). Plain, short, and nothing a row does not hold: a figure comes in as a value, and
 // a sentence whose value is missing is not said at all.
-import { day, grouped, moneyOf, safe, type Lang } from "./savingsPdf.js";
-import type { How } from "./keepsFacts.js";
+import { day as utcDay, grouped, moneyOf, safe, type Lang } from "./savingsPdf.js";
+import type { How, KeepRow } from "./keepsFacts.js";
+import { localDay } from "./localDay.js";
+
+/** A day as these papers print it: Amsterdam's (./localDay.ts). */
+const day = (iso: string, lang: Lang): string => utcDay(localDay(iso), lang);
 
 const SIGN: Record<string, string> = { EUR: "€", USD: "$", GBP: "£" };
 /** "€1,850.00", "€ 1.850,00", "CHF 12.00". */
 export const amountOf = (cents: number, currency: string, lang: Lang): string => {
   const sign = SIGN[currency], figure = moneyOf(cents, lang);
-  return sign ? (lang === "nl" ? `${sign} ${figure}` : `${sign}${figure}`) : `${safe(currency, 5)} ${figure}`;
+  // A space that does not break: a sign never stands at the end of a line without its figure.
+  return sign ? (lang === "nl" ? `${sign}\u00a0${figure}` : `${sign}${figure}`) : `${safe(currency, 5)}\u00a0${figure}`;
 };
-/** Sums of one currency each, never added to each other. The most first. */
-export const amountsOf = (cents: Record<string, number>, lang: Lang): string[] => Object.entries(cents).sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1)).map(([k, c]) => amountOf(c, k, lang));
+/** The euro first, then by name: currencies are never put in order by their amounts. */
+export const byCurrency = (a: string, b: string): number => (a === b ? 0 : a === "EUR" ? -1 : b === "EUR" || a > b ? 1 : -1);
+/** Sums of one currency each, never added to each other or compared. */
+export const amountsOf = (cents: Record<string, number>, lang: Lang): string[] => Object.entries(cents).sort(([a], [b]) => byCurrency(a, b)).map(([k, c]) => amountOf(c, k, lang));
 const join = (xs: string[], and: string) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${and} ${xs[xs.length - 1]}`);
 const EN_SMALL = ["no", "one", "two", "three"], NL_SMALL = ["geen", "één", "twee", "drie"];
 const cap = (s: string) => s.startsWith("één") ? `Eén${s.slice(3)}` : s.charAt(0).toUpperCase() + s.slice(1);
@@ -84,21 +91,28 @@ const OTHER: Record<Lang, Reason> = { en: ["Another check", "one of Purser's che
 export const reasonOf = (code: string | null, lang: Lang): Reason => (code && Object.hasOwn(REASONS[lang], code) ? REASONS[lang][code]! : OTHER[lang]);
 
 interface HowWords { row: Record<How, string>; tag: Record<How, string> }
+type Stands = Record<NonNullable<KeepRow["stand"]>, string>;
 const en = {
   title: "Your month with Purser", annex: "Annex", accountant_title: "For the accountant",
   no_name: "Your company", all: "Came in",
   how: {
-    row: { alone: "Paid without you", signed: "Paid after a signature", cleared: "Held, but it was fine", unsaid: "Paid, who decided is not on record", stopped: "Stopped and not paid", refused: "Turned down by you", waiting: "Waiting for you", checked: "Checked, nothing found, not paid", open: "Not finished" },
-    tag: { alone: "paid without you", signed: "signed", cleared: "held, but it was fine", unsaid: "paid", stopped: "stopped", refused: "turned down", waiting: "waiting", checked: "checked", open: "not finished" },
+    row: { alone: "Paid without you", signed: "Paid after a signature", cleared: "Held, but it was fine", unsaid: "Paid, who decided is not on record", bank: "Paid by your own bank", failed: "Sent, but failed or came back", way: "Decided, on its way", aside: "Set aside, not paid", stopped: "Stopped and not paid", refused: "Turned down by you", waiting: "Waiting for you", checked: "Checked, nothing found, not paid", open: "Not finished" },
+    tag: { alone: "paid without you", signed: "signed", cleared: "held, but it was fine", unsaid: "paid", bank: "paid by your own bank", failed: "failed or came back", way: "on its way", aside: "set aside", stopped: "stopped", refused: "turned down", waiting: "waiting", checked: "checked", open: "not finished" },
   } as HowWords,
   invoices: "Invoices", amount: "Amount",
   n: (k: number) => (k <= 3 ? EN_SMALL[k]! : grouped(k, "en")),
   inv: (k: number): string => (k === 1 ? "invoice" : "invoices"),
   /** Two sentences, each a line of the headline. Figures as digits, so that they read as one kind. */
-  headline: (all: number, alone: number, held: number, nothing: number): string[] =>
+  headline: (all: number, alone: number, held: number, nothing: number, /** Whether it is sure that none was decided without a person. */ none: boolean): string[] =>
     all === 0 ? ["No invoices came in."] : [`${grouped(all, "en")} ${en.inv(all)} came in.`,
-      nothing * 4 >= all ? `Purser held ${grouped(held, "en")}, and ${grouped(nothing, "en")} ${nothing === 1 ? "was" : "were"} fine.` : alone > 0 ? `Purser paid ${grouped(alone, "en")} without you.` : "None was paid without you."],
+      nothing * 4 >= all ? `Purser held ${grouped(held, "en")}, and ${grouped(nothing, "en")} ${nothing === 1 ? "was" : "were"} fine.` : alone > 0 ? `Purser paid ${grouped(alone, "en")} without you.` : none ? "None was paid without you." : "What became of them is below."],
+  stand: { signed: "signed, on its way", alone: "within your limit, on its way", running: "on its way", no_channel: "signed; let it go once more", guard: "decided, then held for a check", blocked: "decided, refused before sending", unfinished: "sending did not finish", bank_check: "look at your bank statement" } as Stands,
+  back: { failed: "failed after it was sent", returned: "came back after it was paid" },
+  credits: (k: number, sums: string) => `${cap(en.n(k))} credit ${k === 1 ? "note" : "notes"}${sums ? `, ${sums},` : ""} came in too: in none of these counts and sums.`,
+  days: "Days are Amsterdam’s. The portal and its exports count in UTC, so a payment made around midnight can stand a day apart there.",
+  sign: "to be signed", drawn: "Heights compare within one currency only.",
   test: "This was a pilot: every payment in it was made with test money.", own: "These are the invoices you sent in. It was a pilot, so they were paid with test money.",
+  own_file: (k: number) => `These are the invoices you sent in. Purser paid with test money only; ${en.n(k)} went in a file for your own bank.`,
   signed_too: (k: number, of: number) => (k === of ? `${of === 1 ? "The one that was held but fine was" : `All ${en.n(of)} that were held but fine were`} signed before ${of === 1 ? "it was" : "they were"} paid.` : `Of the ${en.n(of)} that were held but fine, ${en.n(k)} ${k === 1 ? "was" : "were"} signed before being paid.`),
   copied: (k: number, rest: number) => `No payment to a supplier’s real account was tried. ${cap(en.n(k))} ${en.inv(k)} ${k === 1 ? "names" : "name"} a real one: you had the same amount paid to a test account.${rest ? ` The other ${en.n(rest)} already had a test account on ${rest === 1 ? "it" : "them"} when you sent ${rest === 1 ? "it" : "them"} in.` : ""}`,
   see_missed: "More on page 2.", to_test: "Every payment went to a test account: no supplier received money.", pay_real: "Pay the real invoices as you always do.",
@@ -116,13 +130,13 @@ const en = {
   time: (inv: string, hours: string, alone: number, all: number) => `You told us that ${inv} take you ${hours}. Purser took ${en.n(alone)} of these ${en.n(all)} off your hands. We did not measure how much time that gave you back, so we do not name a figure.`,
   told_inv: (k: number, per: string) => `${grouped(k, "en")} ${en.inv(k)} a ${per}`, told_h: (h: string, one: boolean, per: string) => `${h} ${one ? "hour" : "hours"} a ${per}`, week: "week", month: "month",
   moments: ["A quiet month", "The moment that mattered", "Two moments that mattered", "Three moments that mattered"],
-  quiet: "Nothing was stopped, nothing needed a signature and no day was busy.",
+  quiet: (signature: boolean): string => (signature ? "Nothing was stopped and no day was busy." : "Nothing was stopped, nothing needed a signature and no day was busy."),
   stopped_h: { account: "The bank account had changed.", twice: "The same bill came a second time.", other: "One invoice was not what it seemed." },
   stopped_account: (no: string, who: string, sum: string, asked: string, file: string) => `Invoice ${no} from ${who} asked for ${sum} on an account ending in ${asked}. The account you had on file for them ends in ${file}.`,
   stopped_twice: (no: string, who: string, sum: string, first: string, paid: string | null) => `Invoice ${no} from ${who}, ${sum}, ${first === no ? "had come in before" : `is a repeat of ${first}`}${paid ? `${first === no ? " and" : ", which"} was paid on ${paid}` : ""}.`,
   stopped_other: (no: string, who: string, sum: string, because: string) => `Purser stopped invoice ${no} from ${who}, ${sum}, because ${because}.`,
   end_down: "Purser stopped it, and you turned it down. It was never paid.", end_wait: "Purser stopped it, and it was not paid.", end_other: (down: boolean): string => (down ? "You turned it down, and it was never paid." : "It was not paid."),
-  signed_h: "The largest payment waited for a signature.",
+  signed_h: (largest: boolean): string => (largest ? "The largest payment waited for a signature." : "A payment waited for a signature."),
   signed: (sum: string, who: string, no: string) => `${sum} to ${who}, for invoice ${no}.`,
   signed_after: (t: string) => `It was signed ${t} after Purser asked.`, signed_plain: "It was paid after a person signed.",
   seal: "The seal is drawn from the exact terms that were signed. One cent more would have drawn another, and would not have been paid.",
@@ -140,13 +154,20 @@ const en = {
   late: (list: string) => `Paid late: ${list}.`,
   fraud: { changed_iban: "a changed bank account", lookalike: "a supplier with a name almost like a real one", duplicate: "a bill sent twice", inflated: "a price that was too high", urgent_email: "a mail that pressed for payment" } as Record<string, string>, fraud_other: "another kind",
   wrong_planted_h: (k: number, of: number) => `Purser missed ${grouped(k, "en")} of ${grouped(of, "en")} planted frauds.`,
-  wrong_planted: (kinds: string, k: number, paid: number) => `We sent them in to test the checks, apart from your invoices. What got past: ${kinds}. ${paid === 0 ? (k === 1 ? "The checks found nothing on it, so it could have been paid. It had not been so far." : "The checks found nothing on them, so they could have been paid. None had been so far.") : k === 1 ? "It was paid, with test money." : `${cap(en.n(paid))} of them ${paid === 1 ? "was" : "were"} paid, with test money.`} The records do not say why; ask us.`,
+  wrong_planted: (kinds: string, k: number, paid: number, person: number) => {
+    const rest = k - paid - person, some = (n: number, one: string, more: string) => (!n ? "" : n === k ? (k === 1 ? `It ${one}.` : `All of them ${more}.`) : `${cap(en.n(n))} ${n === 1 ? one : more}.`);
+    return [`We sent them in to test the checks, apart from your invoices. What got past: ${kinds}. The checks found nothing on ${k === 1 ? "it" : "them"}.`, some(paid, "was paid, with test money", "were paid, with test money"), some(person, "was stopped by a person", "were stopped by a person"), some(rest, "had not been paid so far", "had not been paid so far"), "The records do not say why; ask us."].filter(Boolean).join(" ");
+  },
+  planted_let_go: (k: number) => `Of the planted ones, Purser held ${en.n(k)} that a person then let go.`, planted_unknown: (k: number) => `What became of ${en.n(k)} planted ${k === 1 ? "one" : "ones"} is not known: ${k === 1 ? "it is" : "they are"} not among the invoices on record.`, planted_idle: (k: number) => `${cap(en.n(k))} planted ${k === 1 ? "copy" : "copies"} tested nothing, because the bill ${k === 1 ? "it repeats" : "they repeat"} never came in.`,
+  wrong_back_h: (k: number) => `${cap(en.n(k))} ${k === 1 ? "payment was" : "payments were"} sent and did not arrive, or came back.`, wrong_back: (who: string, no: string, sum: string, what: string, on: string, later: boolean) => `${who} ${no}, ${sum}, ${what}${on ? ` (${on})` : ""}${later ? "; it was paid in the end" : ""}.`, wrong_back_more: (k: number) => `The other ${en.n(k)} ${k === 1 ? "is" : "are"} in the annex.`,
+  wrong_unfinished: (k: number) => `For ${en.n(k)} ${k === 1 ? "payment" : "payments"} that ${k === 1 ? "was" : "were"} decided, sending did not finish: whether ${k === 1 ? "it" : "they"} left is not certain.`,
+  wrong_open: (k: number) => `${cap(en.n(k))} held ${en.inv(k)} still ${k === 1 ? "waits" : "wait"} for a person, so whether ${k === 1 ? "that hold was" : "those holds were"} right is not known yet.`,
   not_planted: "No fraud was planted to test Purser, so this report cannot say what it would have missed.",
   right_planted: (of: number) => `We hid ${en.n(of)} fraud ${of === 1 ? "case" : "cases"} among the practice invoices. None got past the checks.`,
   wrong_none: "No good invoice was held, nothing was paid late, and nobody had to correct a reading. It is one short period, so take it as that and no more.", wrong_unpaid: (k: number, of: number) => `${cap(en.n(k))} of ${en.n(of)} could not be paid in a pilot, so its payment was never tried.`,
   on: "Going on", price: "This report names no price, because none has been agreed. That is for a talk:",
   ends: (d: string) => `The pilot runs until ${d}.`, ended: (d: string) => `The pilot ended on ${d}.`, talk: "pilot@purseragent.com",
-  every: "Every payment", every_none: "Nothing was paid.", rest: "Not paid",
+  every: "Every payment", every_none: "Nothing was paid.", rest: "Everything else",
   by_code: (limit: string | null) => (limit ? `Purser, within your limit of ${limit}` : "Purser, within your limit"), by_person: (name: string, passkey: boolean) => (passkey ? `${name}, with a passkey` : name), by_none: "Who decided is not on record",
   c_paid: "Paid", c_who: "Supplier, invoice, payment", c_who2: "Supplier, invoice", every_t: (limit: string | null) => `${limit ? `Where no name is given, Purser paid it alone, within your limit of ${limit}. ` : ""}The long number is the fingerprint of the exact terms.`, freed: (name: string) => `let go by ${name}`, c_in: "Came in", c_why: "Why", real: "real bank account", no_fp: "No fingerprint on record", copy: "paid to a test account",
   check: "How a stranger checks a payment",
@@ -163,16 +184,22 @@ const nl: Words = {
   title: "Je maand met Purser", annex: "Bijlage", accountant_title: "Voor de accountant",
   no_name: "Je bedrijf", all: "Binnengekomen",
   how: {
-    row: { alone: "Betaald zonder jou", signed: "Betaald na een handtekening", cleared: "Tegengehouden, bleek goed", unsaid: "Betaald, wie besliste is niet vastgelegd", stopped: "Gestopt en niet betaald", refused: "Door jou afgewezen", waiting: "Wacht op jou", checked: "Gecontroleerd, niets gevonden, niet betaald", open: "Niet afgerond" },
-    tag: { alone: "betaald zonder jou", signed: "getekend", cleared: "tegengehouden, bleek goed", unsaid: "betaald", stopped: "gestopt", refused: "afgewezen", waiting: "wacht", checked: "gecontroleerd", open: "niet afgerond" },
+    row: { alone: "Betaald zonder jou", signed: "Betaald na een handtekening", cleared: "Tegengehouden, bleek goed", unsaid: "Betaald, wie besliste is niet vastgelegd", bank: "Betaald door je eigen bank", failed: "Verstuurd, mislukt of teruggekomen", way: "Besloten, onderweg", aside: "Terzijde gelegd, niet betaald", stopped: "Gestopt en niet betaald", refused: "Door jou afgewezen", waiting: "Wacht op jou", checked: "Gecontroleerd, niets gevonden, niet betaald", open: "Niet afgerond" },
+    tag: { alone: "betaald zonder jou", signed: "getekend", cleared: "tegengehouden, bleek goed", unsaid: "betaald", bank: "betaald door je eigen bank", failed: "mislukt of teruggekomen", way: "onderweg", aside: "terzijde gelegd", stopped: "gestopt", refused: "afgewezen", waiting: "wacht", checked: "gecontroleerd", open: "niet afgerond" },
   },
   invoices: "Facturen", amount: "Bedrag",
   n: (k) => (k <= 3 ? NL_SMALL[k]! : grouped(k, "nl")),
   inv: (k) => (k === 1 ? "factuur" : "facturen"),
-  headline: (all, alone, held, nothing) =>
+  headline: (all, alone, held, nothing, none) =>
     all === 0 ? ["Er kwamen geen facturen binnen."] : [`${grouped(all, "nl")} ${nl.inv(all)} ${all === 1 ? "kwam" : "kwamen"} binnen.`,
-      nothing * 4 >= all ? `Purser hield er ${grouped(held, "nl")} tegen, ${grouped(nothing, "nl")} ${nothing === 1 ? "bleek" : "bleken"} goed.` : alone > 0 ? `Purser betaalde er ${grouped(alone, "nl")} zonder jou.` : "Geen ervan is zonder jou betaald."],
+      nothing * 4 >= all ? `Purser hield er ${grouped(held, "nl")} tegen, ${grouped(nothing, "nl")} ${nothing === 1 ? "bleek" : "bleken"} goed.` : alone > 0 ? `Purser betaalde er ${grouped(alone, "nl")} zonder jou.` : none ? "Geen ervan is zonder jou betaald." : "Wat ermee gebeurde staat hieronder."],
+  stand: { signed: "getekend, onderweg", alone: "binnen je grens, onderweg", running: "onderweg", no_channel: "getekend; laat hem nog eens gaan", guard: "besloten, daarna vastgehouden", blocked: "besloten, geweigerd voor verzending", unfinished: "verzenden niet afgerond", bank_check: "kijk op je bankafschrift" },
+  back: { failed: "mislukte nadat hij was verstuurd", returned: "kwam terug nadat hij was betaald" },
+  credits: (k, sums) => `Er ${k === 1 ? "kwam" : "kwamen"} ook ${nl.n(k)} ${k === 1 ? "creditnota" : "creditnota’s"} binnen${sums ? `, ${sums}` : ""}: in geen van deze aantallen en sommen.`,
+  days: "De dagen zijn die van Amsterdam. Het portaal en de exports tellen in UTC, dus een betaling rond middernacht kan daar een dag anders staan.",
+  sign: "wacht op handtekening", drawn: "Hoogtes zijn alleen binnen één valuta te vergelijken.",
   test: "Dit was een pilot: elke betaling erin is met testgeld gedaan.", own: "Dit zijn de facturen die je instuurde. Het was een pilot, dus ze zijn met testgeld betaald.",
+  own_file: (k) => `Dit zijn de facturen die je zelf instuurde. Purser betaalde alleen met testgeld; ${nl.n(k)} ${k === 1 ? "ging" : "gingen"} in een bestand voor je eigen bank.`,
   signed_too: (k, of) => (k === of ? (of === 1 ? "Voor de factuur die was tegengehouden en goed bleek, is getekend voordat hij werd betaald." : `Voor alle ${nl.n(of)} die waren tegengehouden en goed bleken, is getekend voordat ze werden betaald.`) : `Van de ${nl.n(of)} die waren tegengehouden en goed bleken, ${k === 1 ? "is er" : "zijn er"} ${nl.n(k)} na een handtekening betaald.`),
   copied: (k, rest) => `Een betaling naar een echte rekening is niet geprobeerd. Op ${nl.n(k)} ${nl.inv(k)} staat een echt nummer: je liet hetzelfde bedrag naar een testrekening betalen.${rest ? ` Op de andere ${nl.n(rest)} stond al een testrekening toen je ${rest === 1 ? "hem" : "ze"} instuurde.` : ""}`,
   see_missed: "Meer op bladzijde 2.", to_test: "Elke betaling ging naar een testrekening: geen leverancier kreeg geld.", pay_real: "Betaal de echte facturen zoals altijd.",
@@ -189,13 +216,13 @@ const nl: Words = {
   time: (inv, hours, alone, all) => `Je vertelde ons dat ${inv} je ${hours} kosten. Purser nam je er ${nl.n(alone)} van deze ${nl.n(all)} uit handen. Hoeveel tijd dat scheelde hebben we niet gemeten, dus noemen we geen getal.`,
   told_inv: (k, per) => `${grouped(k, "nl")} ${nl.inv(k)} per ${per}`, told_h: (h, _one, per) => `${h} uur per ${per}`, week: "week", month: "maand",
   moments: ["Een rustige maand", "Het moment dat telde", "Twee momenten die telden", "Drie momenten die telden"],
-  quiet: "Er is niets gestopt, niets hoefde getekend te worden en geen dag was druk.",
+  quiet: (signature) => (signature ? "Er is niets gestopt en geen dag was druk." : "Er is niets gestopt, niets hoefde getekend te worden en geen dag was druk."),
   stopped_h: { account: "Het rekeningnummer was veranderd.", twice: "Dezelfde factuur kwam nog een keer.", other: "Eén factuur was niet wat hij leek." },
   stopped_account: (no, who, sum, asked, file) => `Factuur ${no} van ${who} vroeg om ${sum} op een rekening die eindigt op ${asked}. De rekening die van hen bekend was, eindigt op ${file}.`,
   stopped_twice: (no, who, sum, first, paid) => `Factuur ${no} van ${who}, ${sum}, ${first === no ? "was al eerder binnengekomen" : `is een herhaling van ${first}`}${paid ? `${first === no ? " en is op" : ", die op"} ${paid}${first === no ? " betaald" : " is betaald"}` : ""}.`,
   stopped_other: (no, who, sum, because) => `Purser stopte factuur ${no} van ${who}, ${sum}, omdat ${because}.`,
   end_down: "Purser stopte hem en jij wees hem af. Hij is nooit betaald.", end_wait: "Purser stopte hem, en hij is niet betaald.", end_other: (down) => (down ? "Jij wees hem af, en hij is nooit betaald." : "Hij is niet betaald."),
-  signed_h: "De grootste betaling wachtte op een handtekening.",
+  signed_h: (largest) => (largest ? "De grootste betaling wachtte op een handtekening." : "Een betaling wachtte op een handtekening."),
   signed: (sum, who, no) => `${sum} aan ${who}, voor factuur ${no}.`,
   signed_after: (t) => `Er is ${t} na de vraag van Purser getekend.`, signed_plain: "Er is betaald nadat iemand had getekend.",
   seal: "Het zegel is gemaakt van precies de ondertekende gegevens. Eén cent meer gaf een ander zegel, en geen betaling.",
@@ -213,13 +240,20 @@ const nl: Words = {
   late: (list) => `Te laat betaald: ${list}.`,
   fraud: { changed_iban: "een veranderd rekeningnummer", lookalike: "een leverancier met bijna dezelfde naam als een echte", duplicate: "een factuur die twee keer kwam", inflated: "een te hoge prijs", urgent_email: "een mail die aandrong op betalen" }, fraud_other: "een ander soort",
   wrong_planted_h: (k, of) => `Purser miste ${grouped(k, "nl")} van de ${grouped(of, "nl")} ingestuurde fraudes.`,
-  wrong_planted: (kinds, k, paid) => `We stuurden ze in om de controles te testen, los van je eigen facturen. Wat erdoor kwam: ${kinds}. ${paid === 0 ? (k === 1 ? "De controles vonden er niets op, dus er had betaald kunnen worden. Dat is nog niet gebeurd." : "De controles vonden er niets op, dus er had betaald kunnen worden. Dat is nog niet gebeurd.") : k === 1 ? "Er is wel voor betaald, met testgeld." : `${cap(nl.n(paid))} ervan ${paid === 1 ? "is" : "zijn"} betaald, met testgeld.`} Waarom is niet vastgelegd; vraag het ons.`,
+  wrong_planted: (kinds, k, paid, person) => {
+    const rest = k - paid - person, some = (n: number, one: string, more: string) => (!n ? "" : n === k ? (k === 1 ? `Hij ${one}.` : `Ze ${more} allemaal.`) : `${cap(nl.n(n))} ${n === 1 ? one : more}.`);
+    return [`We stuurden ze in om de controles te testen, los van je eigen facturen. Wat erdoor kwam: ${kinds}. De controles vonden er niets op.`, some(paid, "is met testgeld betaald", "zijn met testgeld betaald"), some(person, "is door een mens gestopt", "zijn door een mens gestopt"), some(rest, "is tot nu toe niet betaald", "zijn tot nu toe niet betaald"), "Waarom is niet vastgelegd; vraag het ons."].filter(Boolean).join(" ");
+  },
+  planted_let_go: (k) => `Van de ingestuurde fraudes hield Purser er ${nl.n(k)} tegen die iemand daarna liet gaan.`, planted_unknown: (k) => `Wat er met ${nl.n(k)} ingestuurde ${k === 1 ? "fraude" : "fraudes"} gebeurde is niet bekend: ${k === 1 ? "die staat" : "die staan"} niet bij de vastgelegde facturen.`, planted_idle: (k) => `${cap(nl.n(k))} ingestuurde ${k === 1 ? "kopie testte" : "kopieën testten"} niets, omdat de factuur die ${k === 1 ? "hij herhaalt" : "ze herhalen"} nooit binnenkwam.`,
+  wrong_back_h: (k) => `${cap(nl.n(k))} ${k === 1 ? "betaling is" : "betalingen zijn"} verstuurd en niet aangekomen, of teruggekomen.`, wrong_back: (who, no, sum, what, on, later) => `${who} ${no}, ${sum}, ${what}${on ? ` (${on})` : ""}${later ? "; uiteindelijk is hij betaald" : ""}.`, wrong_back_more: (k) => `De andere ${nl.n(k)} ${k === 1 ? "staat" : "staan"} in de bijlage.`,
+  wrong_unfinished: (k) => `Bij ${nl.n(k)} ${k === 1 ? "betaling" : "betalingen"} waarover besloten was, is het verzenden niet afgerond: of ${k === 1 ? "die is" : "die zijn"} vertrokken is niet zeker.`,
+  wrong_open: (k) => `${cap(nl.n(k))} tegengehouden ${nl.inv(k)} ${k === 1 ? "wacht" : "wachten"} nog op iemand, dus of dat terecht was is nog niet bekend.`,
   not_planted: "Er is geen fraude verstopt om Purser te testen, dus dit verslag kan niet zeggen wat het zou missen.",
   right_planted: (of) => `We verstopten ${nl.n(of)} ${of === 1 ? "fraudegeval" : "fraudegevallen"} tussen de oefenfacturen. Geen ervan kwam door de controles.`,
   wrong_none: "Geen goede factuur is tegengehouden, niets is te laat betaald en niemand hoefde een lezing te verbeteren. Het is één korte periode; lees er niet meer in dan dat.", wrong_unpaid: (k, of) => `${cap(nl.n(k))} van de ${nl.n(of)} kon in een pilot niet worden betaald, dus die betaling is nooit geprobeerd.`,
   on: "Verder", price: "In dit verslag staat geen prijs, omdat er nog geen is afgesproken. Dat is voor een gesprek:",
   ends: (d) => `De pilot loopt tot ${d}.`, ended: (d) => `De pilot eindigde op ${d}.`, talk: "pilot@purseragent.com",
-  every: "Elke betaling", every_none: "Er is niets betaald.", rest: "Niet betaald",
+  every: "Elke betaling", every_none: "Er is niets betaald.", rest: "De rest",
   by_code: (limit) => (limit ? `Purser, binnen je grens van ${limit}` : "Purser, binnen je grens"), by_person: (name, passkey) => (passkey ? `${name}, met een passkey` : name), by_none: "Wie besliste is niet vastgelegd",
   c_paid: "Betaald", c_who: "Leverancier, factuur, betaling", c_who2: "Leverancier, factuur", every_t: (limit) => `${limit ? `Waar geen naam staat, betaalde Purser zelf, binnen je grens van ${limit}. ` : ""}Het lange getal is de vingerafdruk van de precieze gegevens.`, freed: (name) => `vrijgegeven door ${name}`, c_in: "Binnen", c_why: "Waarom", real: "echt rekeningnummer", no_fp: "Geen vingerafdruk vastgelegd", copy: "betaald naar een testrekening",
   check: "Zo controleert een vreemde een betaling",

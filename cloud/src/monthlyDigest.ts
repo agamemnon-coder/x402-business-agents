@@ -8,10 +8,12 @@
 // rule, what came of it), its audit rows (policy and payee changes, as the engine wrote them) and the security log's
 // exports (data.export). Every query carries the tenant id. Nothing here approves, files or pays.
 import { keepMail } from "./keepsMail.js";
+import { localDay } from "./localDay.js";
 import { logEvent } from "./log.js";
 import { isTombstoneName } from "./privacy.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
+import { paymentStands } from "./portalHome.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
@@ -186,18 +188,30 @@ export async function runMonthlyDigests(env: MonthlyEnv, now: Date): Promise<num
   return made;
 }
 
-/** What waits for the CFO's signature now, for the mail only: the month's own report stays as it was made. */
+/**
+ * What waits for the CFO's signature now, for the mail only: the month's own report stays as it was made. The status
+ * alone does not say it: a payment that is signed, allowed by code or held for something else keeps the name waiting_cfo
+ * until it has settled (./portalHome.ts paymentStands).
+ */
 async function waitingNow(sql: Sql, id: string, now: Date): Promise<{ n: number; day: string; total: Record<string, string>; names: string[] }> {
-  const t = new TenantDb(sql, id), n = await t.count("invoices", { status: "waiting_cfo" });
-  const rows = n ? await t.select<{ vendor: string; total: string; currency: string }>("invoices", { status: "waiting_cfo" }, { order: ["id"], limit: 1000 }) : [];
-  // More than one read holds: the count is right, a sum of some would not be.
-  const total = n > rows.length || rows.some((r) => !/^\d{1,13}\.\d{2}$/.test(r.total)) ? {} : sumAmounts(rows.map((r) => ({ amount: r.total, currency: r.currency })));
-  return { n, day: now.toISOString().slice(0, 10), total, names: [...rows].sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0)).map((r) => r.vendor) };
+  const t = new TenantDb(sql, id), rows: { id: string; vendor: string; total: string; currency: string; received_at: string; body_json: string }[] = [];
+  for (let after = ""; ;) {
+    const page = await t.select<(typeof rows)[number]>("invoices", { status: "waiting_cfo", id: { op: ">", v: after } }, { order: ["id"], limit: 1000 });
+    const stands = await paymentStands(t, page);
+    rows.push(...page.filter((r) => !stands.has(r.id) && !(parse<{ own_bank?: unknown }>(r.body_json) ?? {}).own_bank));
+    if (page.length < 1000) break;
+    after = page[page.length - 1]!.id;
+  }
+  // An amount that does not read is in no sum, and a sum of some would not be right.
+  const total = rows.some((r) => !/^\d{1,13}\.\d{2}$/.test(r.total)) ? {} : sumAmounts(rows.map((r) => ({ amount: r.total, currency: r.currency })));
+  // The largest first, unless they are of two currencies: those are not compared, so then the longest waiting is first.
+  const one = new Set(rows.map((r) => r.currency)).size === 1, older = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return { n: rows.length, day: localDay(now.toISOString()), total, names: rows.sort((a, b) => (one ? (Number(b.total) || 0) - (Number(a.total) || 0) : 0) || older(a.received_at, b.received_at)).map((r) => r.vendor) };
 }
 
 /** The month's mail (./keepsMail.ts): counts, and what was paid per currency once it is opened. */
-const monthlyMail = (d: MonthlyDigest, env: MonthlyEnv, about: { language: string; name: string } | null, waiting: Awaited<ReturnType<typeof waitingNow>>) => keepMail({ kind: "monthly", ...(about ? { company: about.name } : {}), open: env.origin ? `${env.origin.replace(/\/$/, "")}/#/records` : null, month: d.month, paid: d.paid.length, signed: d.paid.filter((x) => x.how !== "code" && x.signed_by).length,
-  held: d.held.length, changes: d.limits.length + d.suppliers.length, exports: d.reads === null ? null : d.reads.length, paid_total: d.paid_total, waiting, test_money: env.alerts?.testMoney ?? true }, about?.language === "nl" ? "nl" : "en");
+const monthlyMail = (d: MonthlyDigest, env: MonthlyEnv, about: { language: string; name: string } | null, waiting: Awaited<ReturnType<typeof waitingNow>> | undefined) => keepMail({ kind: "monthly", ...(about ? { company: about.name } : {}), open: env.origin ? `${env.origin.replace(/\/$/, "")}/#/records` : null, month: d.month, paid: d.paid.length, signed: d.paid.filter((x) => x.how !== "code" && x.signed_by).length,
+  held: d.held.length, changes: d.limits.length + d.suppliers.length, exports: d.reads === null ? null : d.reads.length, paid_total: d.paid_total, ...(waiting ? { waiting } : {}), test_money: env.alerts?.testMoney ?? true }, about?.language === "nl" ? "nl" : "en");
 
 async function digestFor(env: MonthlyEnv, id: string, month: string, now: Date): Promise<number> {
   {
@@ -208,7 +222,7 @@ async function digestFor(env: MonthlyEnv, id: string, month: string, now: Date):
     if (kept.changes !== 1) return 0;
     const detail = { month, sha256: sha, paid: String(d.paid.length), held: String(d.held.length), where: "Records, Monthly report" };
     if (mailReady(env) && await digestMailOn(env.sql, id)) {
-      const r = await tellEveryOwner(env, id, { kind: "digest.monthly", actor: "purser", hook: "security.monthly_digest", detail, mail: monthlyMail(d, env, await env.sql.first<{ language: string; name: string }>("SELECT language, name FROM tenants WHERE id = ?", [id]), await waitingNow(env.sql, id, now)) }, now);
+      const r = await tellEveryOwner(env, id, { kind: "digest.monthly", actor: "purser", hook: "security.monthly_digest", detail, mail: monthlyMail(d, env, await env.sql.first<{ language: string; name: string }>("SELECT language, name FROM tenants WHERE id = ?", [id]).catch(() => null), await waitingNow(env.sql, id, now).catch(() => undefined)) }, now);
       // Counted as mailed only for the mails that left.
       await env.sql.run("UPDATE monthly_digests SET mailed = ? WHERE tenant_id = ? AND month = ?", [r.emails.filter((e) => e.status === "sent").length, id, month]);
     } else {

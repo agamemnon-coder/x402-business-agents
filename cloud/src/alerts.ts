@@ -308,7 +308,7 @@ export function emailNotifier(p: EmailProvider, about: () => Promise<{ lang: "en
   return { channel: "email", send: async (to, a, idempotencyKey) => { const { lang, company } = await about(); return p.send({ to, idempotencyKey, ...keepMail({ kind: "waits", ...(company ? { company } : {}), open: a.link, test_money: a.test_money, amount: a.amount, currency: a.currency, payee: a.payee, invoice: a.invoice_id, ...(a.invoice_no ? { invoice_no: a.invoice_no } : {}), due: a.due_date, why: a.why }, lang) }); } };
 }
 /** The company's name and language, for its mails; English when it does not read. */
-const aboutOf = async (sql: Sql, tenantId: string): Promise<{ lang: "en" | "nl"; company?: string }> => { const r = await sql.first<{ language: string; name: string }>("SELECT language, name FROM tenants WHERE id = ?", [tenantId]); return r ? { lang: r.language === "nl" ? "nl" : "en", company: r.name } : { lang: "en" }; };
+const aboutOf = async (sql: Sql, tenantId: string): Promise<{ lang: "en" | "nl"; company?: string }> => { const r = await sql.first<{ language: string; name: string }>("SELECT language, name FROM tenants WHERE id = ?", [tenantId]).catch(() => null); return r ? { lang: r.language === "nl" ? "nl" : "en", company: r.name } : { lang: "en" }; };
 
 /** Slack's or Teams' incoming webhook, in the formats of ./connections.ts (Block Kit, an Adaptive Card). */
 export function chatNotifier(to: "slack" | "teams", out: Outbound): Notifier {
