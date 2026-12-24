@@ -35,7 +35,9 @@ async function sendApproval(a){
   let r;
   try{r=await a.send()}
   catch(e){if(a.quiet(e)||!answerLost(e))throw e;a.checking('lost');return Object.assign({why:'lost'},await whereNow(a.read,a.wait,LOST_TRIES,a.quiet))}
-  if(r&&r.status==='already'){a.checking('already');return Object.assign({why:'already',message:r.message||''},await whereNow(a.read,a.wait,1,a.quiet))}
+  // An answer cut off on the way says nothing of what was done: lost too, never shown as a refusal.
+  if(!r||typeof r.status!=='string'){a.checking('lost');return Object.assign({why:'lost'},await whereNow(a.read,a.wait,LOST_TRIES,a.quiet))}
+  if(r.status==='already'){a.checking('already');return Object.assign({why:'already',message:r.message||''},await whereNow(a.read,a.wait,1,a.quiet))}
   return {answer:r}}
 // The words for it: { text, tone, settled } (settled: the proposal no longer waits, so the card is drawn again).
 function whereWords(x,t){

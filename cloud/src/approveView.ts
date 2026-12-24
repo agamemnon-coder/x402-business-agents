@@ -21,7 +21,14 @@
 // The words are in English and Dutch (src/ui/i18n.ts "av.*"). The session is the console's own (sessionStorage, this
 // tab); the approval goes to the same route as the console's (POST /v1/engine/proposals/{id}/approve), with the same
 // passkey ceremony (./consoleSpc.ts, ./pqHybridUi.ts). Nothing here approves: the engine checks the signature.
+//
+// After the signature the page says what became of it (./afterSign.ts): the state of the payment first, then that you
+// signed. An answer that did not arrive is looked up, never guessed (./approvalAnswer.ts, as the console does). When the
+// server asks for a fresh passkey check of the session (./guard.ts), this page asks it, once, and sends the same signed
+// body again. A session that ended leads to the sign-in and back to this approval (./sessionWarn.ts), nowhere else.
 
+import { AFTER_SIGN_JS } from "./afterSign.js";
+import { APPROVAL_ANSWER_JS } from "./approvalAnswer.js";
 import { HELD_KEY_JS } from "./consoleHeld.js";
 import { TIMING_JS } from "./consoleSignCard.js";
 import { MESSAGES } from "../../src/ui/i18n.js";
@@ -204,12 +211,18 @@ const btn=(text,cls)=>{const b=el('button',cls||'',text);b.type='button';return 
 class Expired extends Error{}
 const b64u=(buf)=>{let s='';for(const b of new Uint8Array(buf))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const fromB64u=(s)=>{const n=s.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(n+'==='.slice((n.length+3)%4));return Uint8Array.from(bin,(c)=>c.charCodeAt(0))};
-// The console's session, in this tab only (cloud/src/console.ts KEY): this page keeps nothing of its own.
-const SESSION=(()=>{try{const s=JSON.parse(sessionStorage.getItem('purser.cloud.session')||'null');return s&&s.exp>Date.now()&&!s.guest?s:null}catch(e){return null}})();
+// The console's session, in this tab only (cloud/src/console.ts KEY). This page adds to it only what the console would: a
+// fresh passkey check, and, when it ended, which approval to come back to.
+const KEPT=(()=>{try{const s=JSON.parse(sessionStorage.getItem('purser.cloud.session')||'null');return s&&typeof s==='object'?s:null}catch(e){return null}})();
+const SESSION=KEPT&&KEPT.exp>Date.now()&&!KEPT.guest?KEPT:null;
 async function api(path,o){o=o||{};const headers={authorization:'Bearer '+SESSION.token};if(o.body!==undefined)headers['content-type']='application/json';
-  const r=await fetch(path,{method:o.method||'GET',headers,body:o.body===undefined?undefined:JSON.stringify(o.body),cache:'no-store'});
-  if(r.status===401)throw new Expired('signed out');
-  const j=await r.json().catch(()=>({error:r.statusText}));
+  // The fresh passkey check of this session (cloud/src/stepUp.ts), while it lasts.
+  if(SESSION.up&&SESSION.up.exp>Date.now())headers['x-purser-step-up']=SESSION.up.token;
+  // No answer at all, or one cut off on the way: a TypeError, by which a lost approval is known (./approvalAnswer.ts answerLost).
+  const r=await fetch(path,{method:o.method||'GET',headers,body:o.body===undefined?undefined:JSON.stringify(o.body),cache:'no-store'}).catch(()=>{throw new TypeError(t('cs.no_answer'))});
+  // A passkey the check did not take is a 401 too (o.check): the session itself still stands, or its next request says so.
+  if(r.status===401&&!o.check)throw new Expired('signed out');
+  const j=await r.json().catch(()=>{if(r.ok)throw new TypeError(t('cs.no_answer'));return {error:r.statusText}});
   if(!r.ok){const e=new Error(j.error||j.message||r.statusText);e.status=r.status;e.code=j.code;e.body=j;throw e}return j}
 const engineCall=api;const engineStale=()=>{};
 const credOf=(c,response)=>({id:c.id,rawId:b64u(c.rawId),type:c.type,response,clientExtensionResults:noPrfResults(c.getClientExtensionResults()),...(c.authenticatorAttachment?{authenticatorAttachment:c.authenticatorAttachment}:{})});
@@ -222,6 +235,21 @@ const PID=(()=>{const m=/^\/approve\/([A-Za-z0-9_-]{1,64})$/.exec(location.pathn
 const main=document.getElementById('av');
 const status=el('div','said');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
 const back=()=>{const a=el('a','back',t('av.back'));a.href='/#/invoices';return a};
+const proposalPath='/v1/engine/proposals/'+encodeURIComponent(PID||'');
+const readAgain=async()=>(await api(proposalPath)).proposal;
+// Signed out, or the session ended (over): one way on, the sign-in, which then opens this approval again. Only its path is
+// kept, in this tab, and the console opens it only when it is one (./sessionWarn.ts returnAfterSignIn). A dead session goes.
+function toSignIn(over){
+  try{sessionStorage.setItem('purser.cloud.return',JSON.stringify({path:'/approve/'+PID,slug:KEPT&&!KEPT.guest&&typeof KEPT.slug==='string'&&KEPT.slug?KEPT.slug:'*',at:Date.now()}));if(KEPT&&!KEPT.guest)sessionStorage.removeItem('purser.cloud.session')}catch(e){}
+  const a=el('a','primary',afw('login_go'));a.href='/#/sign-in';a.id='av-login';return [note(afw(over?'ended':'login'),'info'),a]}
+// The passkey signs a server's challenge under the sign-in tag (console.ts signInCh), never an approval's: it signs no payment.
+const checkCh=async(s)=>{const tag=new TextEncoder().encode('purser/signin/v1'),n=fromB64u(s),u=new Uint8Array(tag.length+n.length);u.set(tag,0);u.set(n,tag.length);return new Uint8Array(await crypto.subtle.digest('SHA-256',u))};
+async function stepUp(){
+  const ch=await api('/v1/auth/step-up/start',{method:'POST'});
+  const c=await navigator.credentials.get({publicKey:{challenge:await checkCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}});
+  const r=await api('/v1/auth/step-up',{method:'POST',check:true,body:{challenge_id:ch.challenge_id,credential_id:b64u(c.rawId),assertion:{authenticatorData:b64u(c.response.authenticatorData),clientDataJSON:b64u(c.response.clientDataJSON),signature:b64u(c.response.signature)}}});
+  if(r.session){SESSION.token=r.session;SESSION.exp=Date.now()+r.session_expires_in*1000-5000}
+  SESSION.up={token:r.step_up,exp:Date.now()+r.expires_in*1000-5000};try{sessionStorage.setItem('purser.cloud.session',JSON.stringify(SESSION))}catch(e){}}
 function draw(kids){main.replaceChildren(...kids.filter(Boolean))}
 const stamp=(iso)=>{const d=new Date(iso);return isNaN(d)?String(iso):d.toLocaleString(LANG==='nl'?'nl-NL':'en-GB',{dateStyle:'medium',timeStyle:'short'})};
 // The top of the screen: the amount (big, in the person's language, the signed decimal beside it), then the payee.
@@ -248,11 +276,11 @@ function termsList(m){const dl=el('dl','terms');dl.id='av-terms';
   return dl}
 async function start(){
   if(!PID){draw([note(t('av.not_found'),'bad'),back()]);return}
-  if(!SESSION){draw([note(t('av.signed_out'),'warn'),back()]);return}
+  if(!SESSION){draw([...toSignIn(!!KEPT&&!KEPT.guest),back()]);return}
   draw([el('p','muted',t('av.loading'))]);
   let p,v,eng,me;
-  try{[p,v,eng,me]=await Promise.all([api('/v1/engine/proposals/'+encodeURIComponent(PID)).then((x)=>x.proposal),api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/terms'),api('/v1/engine'),api('/v1/me')])}
-  catch(e){draw([note(e instanceof Expired?t('av.signed_out'):e.message,e instanceof Expired?'warn':'bad'),back()]);return}
+  try{[p,v,eng,me]=await Promise.all([readAgain(),api(proposalPath+'/terms'),api('/v1/engine'),api('/v1/me')])}
+  catch(e){draw(e instanceof Expired?[...toSignIn(true),back()]:[note(e.message,'bad'),back()]);return}
   const check=await avCheck(v,p);
   if(!check.ok){draw([note(t('av.mismatch',{why:t('av.why.'+check.why)}),'bad'),back()]);return}
   const m=avModel(check.terms,LANG);
@@ -279,7 +307,8 @@ async function start(){
   const act=el('section','act');
   const say=(n)=>{status.replaceChildren(n)};
   const mine=eng&&eng.my_passkey;
-  if(p.status!=='PENDING_APPROVAL')act.append(note(t('av.not_waiting',{status:p.status}),'info'));
+  // Not waiting any more: where it stands, so a reload after a signature is told the same as the page that signed.
+  if(p.status!=='PENDING_APPROVAL')act.append(...afterLines(afterState(p,null,p.kind),'',p.kind).map(([w,tone])=>note(w,tone)),el('p','fine',t('av.not_waiting',{status:p.status})));
   // An amount and a payee are in view before anything that pays is signed, whatever its kind (./batchCard.ts).
   else if(m.blocked.length||unseen){if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));if(unseen)act.append(note(unseen,'bad'))}
   // Held as a possible copy of another supplier's invoice: the engine takes no signature on it (409 copy_held).
@@ -298,24 +327,51 @@ async function start(){
     const b=btn(words,'primary');b.id='av-approve';
     // The challenge this page derived itself: never one the server handed it (they are equal, or nothing was offered).
     const signed=Object.assign({},p,{challenge:check.challenge,terms_sha256:check.hash});
+    // What was signed and not taken yet (the server wants the fresh check first): kept on this page only, so a check that
+    // was stopped does not cost a second signature. A changed proposal draws the page again, and it is gone.
+    let kept=null;
+    const send=async()=>{const post=()=>api(proposalPath+'/approve',{method:'POST',body:kept});
+      try{return await post()}
+      catch(e){if(!(e.status===403&&e.code==='step_up_required'))throw e;
+        say(note(afw('step'),'info'));
+        // Only this check failed: the signature is still good for the next press.
+        try{await stepUp()}catch(e){if(e instanceof Expired)throw e;throw Object.assign(new Error((e&&e.status&&e.status<500?e.message+'. ':'')+afw('step_stopped')),{name:'StepStopped'})}
+        status.replaceChildren();return post()}};
+    // What became of it: the state first (./afterSign.ts), then who signed. s: the engine's settled, or null.
+    const tell=(q,s,head,signed)=>{const lines=afterLines(afterState(q,s,p.kind),signed,p.kind);
+      act.replaceChildren(...(head?[note(head,'info')]:[]),...lines.map(([w,tone])=>note(w,tone)),back());status.replaceChildren()};
     b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('av.working');status.replaceChildren();
       try{
         const allow=keyNext?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
         if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
-        const other=await timingChanged(p,async()=>(await api('/v1/engine/proposals/'+encodeURIComponent(PID))).proposal);
+        const other=await timingChanged(p,readAgain);
         if(other){const now=await api('/v1/engine').catch(()=>eng);await start();say(note(changedWords(p,other,now),'warn'));return}
-        await pqWraps();const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
-        const c=await approvalCredential(signed,allow,keyNext||legged,pqExt());
-        const body=await approvalBody(c,signed);
-        const r=await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/approve',{method:'POST',body});
+        if(!kept){await pqWraps();const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
+          const c=await approvalCredential(signed,allow,keyNext||legged,pqExt());
+          kept=await approvalBody(c,signed)}
+        const x=await sendApproval({send,read:readAgain,wait:(ms)=>new Promise((ok)=>setTimeout(ok,ms)),quiet:(e)=>e instanceof Expired,
+          checking:(why)=>say(note(t(why==='lost'?'cs.eng.lost_check':'cs.eng.already_check'),'info'))});
+        kept=null;
+        if(!x.answer){const q=x.proposal;
+          // It still waits: for a colleague or a second key after this signature (the page draws that), or it never arrived.
+          if(q&&q.status==='PENDING_APPROVAL'&&(signedByMe(q,ids)||keyStep(q,ids)!==keyStep(p,ids))){await start();return}
+          if(q&&q.status==='PENDING_APPROVAL'||x.why==='already'&&!q){const w=whereWords(x,t);say(note(w.text,w.tone));return}
+          if(!q){const w=whereWords(x,t);act.replaceChildren(note(w.text,'warn'),back());return}
+          tell(q,null,x.why==='lost'?t('cs.eng.lost_head'):['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(q.status)?t('cs.eng.already_head'):'','');return}
+        const r=x.answer;
         if(r.status==='second_key'){say(note(r.message,'warn'));setTimeout(start,800);return}
         if(r.status!=='approved'){say(note(r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
+        // At once: the payment ran, or did not. The proposal is read again, and what cannot be read is not guessed.
+        if(!r.cooldown_until){const q=await readAgain().catch(()=>null),when={when:stamp(new Date().toISOString())};
+          tell(q,r.settled||null,'',MOVES_NOTHING.includes(p.kind)?afw('signed',when):t('cs.eng.you_signed',when));return}
         // In its waiting time: told to a channel, still being told, or held because no channel was reached (./consoleHeld.ts).
-        const show=async(n)=>{const now=r.cooldown_until?await api('/v1/engine').catch(()=>null):null,h=((now&&now.cancel_window&&now.cancel_window.held)||[]).find((x)=>x.proposal_id===PID);
-          act.replaceChildren(h&&h.state==='held'?note(heldText(h.reason),'warn'):h?note(t('cs.eng.telling'),'info'):r.cooldown_until&&goesNever(now,r.cooldown_until)?note(goesNever(now,r.cooldown_until),'warn'):note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),back());
+        const show=async(n)=>{const now=await api('/v1/engine').catch(()=>null),h=((now&&now.cancel_window&&now.cancel_window.held)||[]).find((x)=>x.proposal_id===PID);
+          act.replaceChildren(h&&h.state==='held'?note(heldText(h.reason),'warn'):h?note(t('cs.eng.telling'),'info'):goesNever(now,r.cooldown_until)?note(goesNever(now,r.cooldown_until),'warn'):note(t('av.waits',{when:stamp(r.cooldown_until)}),'ok'),back());
           if(h&&h.state!=='held'&&n<8)setTimeout(()=>show(n+1),n<4?1500:4000)};
-        await show(1);b.remove()}
-      catch(e){if(e instanceof Expired)say(note(t('av.signed_out'),'warn'));else say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),'bad'))}
+        await show(1);status.replaceChildren()}
+      catch(e){if(e instanceof Expired){act.replaceChildren(...toSignIn(true),back());return}
+        if(!e||e.name!=='StepStopped')kept=null;
+        say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),e&&e.name==='StepStopped'?'info':'bad'))}
       finally{if(b.isConnected){b.disabled=false;b.textContent=words}}};
     if(p.practice_now)act.append(note(t('cs.eng.practice_now'),'info'));
     else if(p.kind!=='policy_change'&&eng.cancel_window&&eng.cancel_window.minutes>0&&eng.alert_channels===0)act.append(note(t('cs.eng.no_channel'),'info'));
@@ -371,7 +427,7 @@ h2{font-size:18px;margin:0 0 2px}
 .hash{margin:12px 0 0;padding-top:8px;border-top:1px solid var(--line)}
 .hash .k{display:block}
 .act{margin:16px 0 0}details.why{margin:10px 0 0;color:var(--sub);font-size:14px}details.why summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}details.why ul{margin:6px 0 0;padding-left:18px}details.why li{margin:4px 0;line-height:1.45}
-button.primary{display:block;width:100%;min-height:52px;padding:12px 24px;border:0;border-radius:26px;background:var(--brand);color:var(--brand-ink);font:inherit;font-weight:600;font-size:16px;cursor:pointer}
+button.primary,a.primary{display:block;box-sizing:border-box;text-align:center;text-decoration:none;width:100%;min-height:52px;padding:12px 24px;border:0;border-radius:26px;background:var(--brand);color:var(--brand-ink);font:inherit;font-weight:600;font-size:16px;cursor:pointer}
 button.primary:disabled{opacity:.6;cursor:progress}
 button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
 .back{display:inline-block;margin:14px 0 0;padding:12px 0;color:var(--brand);min-height:48px}
@@ -382,13 +438,13 @@ ${BATCH_CARD_CSS.trim().replace(/\n/g, "")}
 
 /** The words the page carries: its own (av.*) and those of the console's passkey ceremonies it runs. */
 const WORDS = (lang: "en" | "nl") =>
-  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || /^cs\.eng\.(cancelled|you_signed|goes_stopped|goes_frozen|goes_over|no_channel|practice_now|timing_changed|timing_waits|changed_open|not_checked|telling|held(_failed|_silent)?|why_.*)$/.test(k) || k === "cs.sec.no_key"));
+  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || /^cs\.eng\.(cancelled|you_signed|goes_stopped|goes_frozen|goes_over|no_channel|practice_now|timing_changed|timing_waits|changed_open|not_checked|telling|held(_failed|_silent)?|why_.*|lost_.*|already_.*|where_.*)$/.test(k) || k === "cs.sec.no_key" || k === "cs.no_answer"));
 
 /** The approval screen: one document, its words and config inline, one script under the nonce. */
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {
   const words = JSON.stringify({ en: WORDS("en"), nl: WORDS("nl") }).replace(/</g, "\\u003c");
   const meta = JSON.stringify({ origin: cfg.origin, rpId: cfg.rpId, worker: PQ_WORKER_PATH }).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS + HELD_KEY_JS + "\n" + TIMING_JS);
+  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS + APPROVAL_ANSWER_JS + AFTER_SIGN_JS + HELD_KEY_JS + "\n" + TIMING_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">

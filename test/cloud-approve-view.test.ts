@@ -324,8 +324,10 @@ describe("the terms route and the page", () => {
     expect(html).not.toMatch(/<script[^>]*\bsrc=/i);
     expect(html).not.toMatch(/<iframe|<form|<link rel="stylesheet"|<img/i);
     for (const m of html.matchAll(/<(script|style)\b[^>]*>/gi)) expect(m[0]).toContain(`nonce="${n}"`);
-    // None of the console's other screens or helpers travel with it: no navigation, no assistant, no sign-in.
-    expect(html).not.toMatch(/data-nav|#\/overview|ask-button|#\/sign-in|signIn\(|cs\.nav\./);
+    // None of the console's other screens or helpers travel with it: no navigation, no assistant, no sign-in of its own.
+    // One plain link leads to the console's sign-in, for a session that ended (test/approve-after-sign.test.ts).
+    expect(html).not.toMatch(/data-nav|#\/overview|ask-button|signIn\(|cs\.nav\./);
+    expect(html.match(/#\/sign-in/g)).toEqual(["#/sign-in"]);
     expect(html).not.toMatch(/innerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/);
     expect(approveViewId("/approve/P-0001")).toBe("P-0001");
     expect(approveViewId("/approve/../x")).toBeNull();

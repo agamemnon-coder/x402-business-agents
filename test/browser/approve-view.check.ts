@@ -171,6 +171,38 @@ ok(["APPROVED", "EXECUTING", "EXECUTED"].includes(st), `approved on the screen: 
 if (shots) await laptop.page.screenshot({ path: `${shots}/approve-view-laptop-en-approved.png` });
 ok(!laptop.errors.length, `after approving: no console or CSP error${laptop.errors.length ? `: ${laptop.errors.join(" | ")}` : ""}`);
 
+// After the signature (cloud/src/afterSign.ts): an answer that is lost, then a session that ended, in the real page.
+const up2 = await c.req("POST", "/v1/engine/samples/clean", { key: A.session });
+const second = (await c.req("POST", `/v1/engine/invoices/${(up2.json.invoice as { id: string }).id}/pay`, { key: A.session })).json.proposal as { id: string };
+await laptop.page.route("**/approve", async (route) => {
+  const r = route.request();
+  if (r.method() !== "POST") return route.fallback();
+  await c.fetch(r.url(), { method: "POST", headers: r.headers(), body: new Uint8Array(r.postDataBuffer()!) });
+  await route.abort(); // stored and paid, and the answer never comes
+});
+await laptop.page.goto(`${ORIGIN}/approve/${second.id}`);
+await laptop.page.click("#av-approve");
+await laptop.page.waitForSelector("#av .act .note:has-text('went to the bank')", { timeout: 30_000 });
+const told = (await laptop.page.textContent("#av .act")) ?? "";
+ok(/did not arrive/.test(told) && !/Failed to fetch/.test(told) && await laptop.page.locator("#av-approve").count() === 0, `a lost answer: the page says where the payment stands (${told.trim().slice(0, 160)})`);
+if (shots) await laptop.page.screenshot({ path: `${shots}/approve-view-laptop-en-lost.png` });
+const gone = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: "nl-NL" });
+await gone.route("**/*", async (route) => {
+  const r = route.request();
+  if (!r.url().startsWith(ORIGIN)) return route.abort();
+  const res = await c.fetch(r.url(), { method: r.method(), headers: r.headers(), ...(r.postDataBuffer() ? { body: new Uint8Array(r.postDataBuffer()!) } : {}) });
+  await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) });
+});
+const out = await gone.newPage();
+await out.goto(`${ORIGIN}/approve/${second.id}`);
+await out.waitForSelector("#av-login", { timeout: 20_000 });
+ok(((await out.locator("#av-login").boundingBox())?.height ?? 0) >= 48, "signed out: one button to log in, at least 48 px tall");
+if (shots) await out.screenshot({ path: `${shots}/approve-view-phone-nl-signed-out.png` });
+await out.click("#av-login");
+await out.waitForURL(`${ORIGIN}/#/sign-in`, { timeout: 20_000 });
+const back = await out.evaluate(() => JSON.parse(sessionStorage.getItem("purser.cloud.return") ?? "null") as { path?: string } | null);
+ok(back?.path === `/approve/${second.id}`, `the sign-in knows which approval to open again (${back?.path})`);
+
 await browser.close();
 c.close();
 console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
