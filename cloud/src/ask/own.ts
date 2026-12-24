@@ -4,7 +4,7 @@
 // the session, never from the request), so it holds this company's records only; the demo company is never read here,
 // also not when nothing is found. It reads; it cannot pay, approve or change anything. A supplier's name or number is
 // shown as text the supplier wrote; no other invoice text is repeated.
-import { ALONE_EVENTS, ALONE_KEY, aloneFrom, type AloneRecord, type AloneRow } from "../../../src/lib/aloneRule.js";
+import { aloneLimit } from "../claude/insight.js";
 import { STOPPED_BY, TODAY_WORDS, WHY } from "../consoleToday.js";
 import { pilotMoney } from "../pilot.js";
 import { withAccess } from "../people.js";
@@ -69,19 +69,6 @@ const STUCK_ROW: Record<string, Record<AskLang, string>> = {
   blocked: { en: ": stopped before it was sent. {why}", nl: ": tegengehouden voordat hij weg was. {why}" },
   unfinished: { en: ": sending it did not finish, check with your bank", nl: ": het versturen is niet afgemaakt, kijk bij je bank" },
 };
-
-/** The limit Purser may pay up to alone, by the ledger's own rule on this company's copy of its audit log. */
-async function aloneLimit(db: TenantDb): Promise<AloneRecord | null> {
-  const last = (await db.select<AloneRow>("audit_rows", { subject: ALONE_KEY, event: { in: [...ALONE_EVENTS] } }, { order: ["seq"], desc: true, limit: 1 }))[0];
-  if (!last) return null;
-  const obj = (j: string): Record<string, unknown> => { try { return (JSON.parse(j) ?? {}) as Record<string, unknown>; } catch { return {}; } };
-  const id = obj(last.payload_json).proposal_id;
-  const of = typeof id === "string" ? await db.select<{ event: string; payload_json: string }>("audit_rows", { subject: id, event: { in: ["proposal.created", "proposal.approved", "proposal.executed"] } }) : [];
-  const p = (event: string) => { const x = of.find((o) => o.event === event); return x ? obj(x.payload_json) : null; };
-  const made = p("proposal.created"), yes = p("proposal.approved");
-  const signed = !!p("proposal.executed") && made?.kind === "policy_change" && yes?.method === "passkey" && typeof made.terms_sha256 === "string" && made.terms_sha256 === yes.terms_sha256;
-  return aloneFrom(last, () => (signed ? id as string : null));
-}
 
 /** What left for each supplier, by currency, in cents: paid, and sent but not yet confirmed by the bank. No bank costs. */
 interface Out { vendor: string; currency: string; paid: number; sent: number }

@@ -4,6 +4,7 @@
 // pushed). Nothing is estimated beyond what each answer says it is, and nothing here writes.
 
 import { agentName } from "../../../src/config/brand.js";
+import { ALONE_EVENTS, ALONE_KEY, aloneFrom, type AloneRecord, type AloneRow } from "../../../src/lib/aloneRule.js";
 import { agentOf, feedLine, openingCash } from "../dashboard.js";
 import { STOPPED_BY, TODAY_WORDS } from "../consoleToday.js";
 import { ON_ITS_WAY, paymentStands, type Standing } from "../portalHome.js";
@@ -112,6 +113,31 @@ export async function pendingApprovals(db: TenantDb, origin: string): Promise<Js
   };
 }
 
+/** The limit Purser may pay up to alone, by the ledger's own rule on this company's copy of its audit log. */
+export async function aloneLimit(db: TenantDb): Promise<AloneRecord | null> {
+  const last = (await db.select<AloneRow>("audit_rows", { subject: ALONE_KEY, event: { in: [...ALONE_EVENTS] } }, { order: ["seq"], desc: true, limit: 1 }))[0];
+  if (!last) return null;
+  const obj = (j: string): Record<string, unknown> => { try { return (JSON.parse(j) ?? {}) as Record<string, unknown>; } catch { return {}; } };
+  const id = obj(last.payload_json).proposal_id;
+  const of = typeof id === "string" ? await db.select<{ event: string; payload_json: string }>("audit_rows", { subject: id, event: { in: ["proposal.created", "proposal.approved", "proposal.executed"] } }) : [];
+  const p = (event: string) => { const x = of.find((o) => o.event === event); return x ? obj(x.payload_json) : null; };
+  const made = p("proposal.created"), yes = p("proposal.approved");
+  const signed = !!p("proposal.executed") && made?.kind === "policy_change" && yes?.method === "passkey" && typeof made.terms_sha256 === "string" && made.terms_sha256 === yes.terms_sha256;
+  return aloneFrom(last, () => (signed ? id as string : null));
+}
+
+const SIGNED_TERMS = "its exact terms (payee, account, amount, currency) with Face ID. A changed term needs a new signature.";
+/** The first rule: who signs a supplier invoice in this company now, from its own record of the limit to pay alone. */
+export async function whoSigns(db: TenantDb): Promise<{ rule: string; limit: string | null; unread: boolean }> {
+  let r: AloneRecord | null;
+  try { r = await aloneLimit(db); } catch {
+    return { limit: null, unread: true, rule: `Whether this company has a limit up to which Purser may pay alone could not be read now. Act as if every supplier invoice needs the CFO's Face ID, over ${SIGNED_TERMS.replace(" with Face ID", "")}` };
+  }
+  if (!r) return { limit: null, unread: false, rule: `Every supplier invoice is paid only after the CFO signs ${SIGNED_TERMS}` };
+  const whose = r.source.kind === "signed" ? `a limit the CFO signed, ${r.source.proposal_id}` : `a ${r.source.label}`;
+  return { limit: r.amount, unread: false, rule: `Up to ${r.currency} ${r.amount} Purser's code may pay a supplier invoice alone, when every check passes (${whose}). Above it, and for every payment an AI or an API key files, the CFO signs ${SIGNED_TERMS}` };
+}
+
 /** The CFO's policy in plain words: Purser's fixed rules, then what the company's own records say it set. */
 export async function cfoPolicy(db: TenantDb): Promise<Json> {
   const audit = await auditRows(db);
@@ -135,7 +161,7 @@ export async function cfoPolicy(db: TenantDb): Promise<Json> {
   const decided = { approved: audit.filter((r) => r.event === "proposal.approved").length, rejected: audit.filter((r) => r.event === "proposal.rejected").length, expired: audit.filter((r) => r.event === "proposal.expired").length };
   return {
     rules: [
-      "Every supplier invoice is paid only after the CFO signs its exact terms (payee, account, amount, currency) with Face ID. A changed term needs a new signature.",
+      (await whoSigns(db)).rule,
       "A new supplier, or a changed bank account, is checked out of band and approved by the CFO before anyone can pay it.",
       "Each agent pays only with its own company card, within that card's per-purchase and monthly limits; Airwallex declines anything over them.",
       "An agent that needs more asks: a higher limit or a policy change is a proposal the CFO approves with Face ID, or it expires.",
