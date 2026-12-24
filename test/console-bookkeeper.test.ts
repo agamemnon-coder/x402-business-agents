@@ -189,9 +189,17 @@ describe.each(["en", "nl"] as const)("a bill that is held (%s)", (lang) => {
   it("a reason a person may carry on over stays in sight, without the note in code words; before a signature it is whole", () => {
     const detail = "AP-0004 from the same supplier has the same total EUR 419.45 within 45 days; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)";
     const seen = outside(card({ clear: true, next: null, because: null, filed: false, reasons: [{ code: "possible_duplicate", detail, of: "AP-0004" }] }));
-    expect(seen).toContain("AP-0004 from the same supplier"); expect(seen).not.toContain("not asked again");
+    expect(seen).toMatch(lang === "en" ? /AP-0004 from the same supplier/ : /[Ll]ijkt op/); expect(seen).not.toContain("not asked again"); expect(seen).toContain(W.clear);
     const whole = portal<{ whole(r: object): string }>("whole:(r)=>el('div','',wyReason(r)).textContent", lang).whole({ code: "possible_duplicate", detail, of: "AP-0004" });
-    expect(whole).toContain("not asked again");
+    expect(whole).toContain(detail);
+  });
+});
+
+describe.each(["en", "nl"] as const)("a new supplier (%s)", (lang) => {
+  it("three steps, in the order they are done, above the fields", () => {
+    const box = portal<{ form(): FakeElement }>("form:()=>awxSupplier({id:'AP-1'},()=>{})", lang).form();
+    const steps = box.descendants().filter((e) => e.tagName.toLowerCase() === "li").map(textOf);
+    expect(steps).toEqual(lang === "en" ? ["Call them on a number you already had.", "Fill in who you spoke to.", "The CFO signs."] : ["Bel ze op een nummer dat je al had.", "Vul in wie je sprak.", "De CFO tekent."]);
   });
 });
 

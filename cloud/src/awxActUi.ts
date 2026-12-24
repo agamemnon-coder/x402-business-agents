@@ -17,6 +17,7 @@ export const AWX_CSS = `
 .awx .idrow code { font-size: 12px; word-break: break-all; }
 .awx ul.awx-notes { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: #475467; }
 .awx-form { display: grid; gap: 8px; margin-top: 8px; }
+.awx-steps { margin: 8px 0 14px; padding-left: 22px; line-height: 1.6; }
 .awx-form label { display: grid; gap: 4px; font-size: 13px; }
 .awx-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .awx-bar input.field { width: 110px; }
@@ -30,8 +31,8 @@ const AWX_W={
     payee:'Payee (beneficiary id)',payee_bank:'Payee at',twin:'Twin at the simulated bank',check:'Payee bank check',quote:'Quote (shortfall only)',rate:'Rate',valid:'Valid until',
     conv:'Conversion',tr:'Transfer id',req:'Request id',hash:'Signed terms (SHA-256)',status:'Status',batch:'Batch',follow:'Follow the status',
     copy:'Copy',copied:'Copied',guest:'Read only. Airwallex actions run in a signed-in test company.',caps:'Used today at Airwallex: ',of:' of ',
-    sup_h:'New supplier',sup_lede:'You need a phone number of this supplier that is not from the invoice or its e-mail. Call them to confirm the account; an e-mail can come from the fraudster. Then Purser asks the payee\'s bank whether the account carries the supplier\'s name, and the CFO signs the new supplier with a passkey.',
-    how:'Whom you called, and on which number from your own records',street:'Street',city:'City',postcode:'Postcode',sup_go:'Check and file for the CFO',
+    sup_h:'New supplier',sup_s1:'Call them on a number you already had.',sup_s2:'Fill in who you spoke to.',sup_s3:'The CFO signs.',
+    how:'Who you spoke to, and on which number',street:'Street',city:'City',postcode:'Postcode',sup_go:'Check and file for the CFO',
     pay_all:'Sign all that are ready',pay_all_none:'No bill is ready to sign.',money_in:'Money in',amount:'Amount (USD)',in_go:'Simulate a deposit',
     in_ok:'Deposit booked: ',
     test_money:'Test money · see the bank below',
@@ -43,8 +44,8 @@ const AWX_W={
     payee:'Begunstigde (beneficiary id)',payee_bank:'Begunstigde bij',twin:'Tweeling bij de nagebootste bank',check:'Controle bij de bank van de begunstigde',quote:'Koers (alleen het tekort)',rate:'Koers',valid:'Geldig tot',
     conv:'Omwisseling',tr:'Transfer-id',req:'Request-id',hash:'Getekende voorwaarden (SHA-256)',status:'Status',batch:'Batch',follow:'Volg de status',
     copy:'Kopieer',copied:'Gekopieerd',guest:'Alleen lezen. Airwallex-acties lopen in een ingelogd testbedrijf.',caps:'Vandaag gebruikt bij Airwallex: ',of:' van ',
-    sup_h:'Nieuwe leverancier',sup_lede:'U hebt een telefoonnummer van deze leverancier nodig dat niet uit de factuur of de e-mail erbij komt. Bel om de rekening te bevestigen; een e-mail kan van de fraudeur komen. Dan vraagt Purser de bank van de begunstigde of de rekening op naam van de leverancier staat, en tekent de CFO de nieuwe leverancier met een passkey.',
-    how:'Wie u belde, en op welk nummer uit uw eigen administratie',street:'Straat',city:'Plaats',postcode:'Postcode',sup_go:'Controleer en leg voor aan de CFO',
+    sup_h:'Nieuwe leverancier',sup_s1:'Bel ze op een nummer dat je al had.',sup_s2:'Vul in wie je sprak.',sup_s3:'De CFO tekent.',
+    how:'Wie je sprak, en op welk nummer',street:'Straat',city:'Plaats',postcode:'Postcode',sup_go:'Controleer en leg voor aan de CFO',
     pay_all:'Teken alles wat klaar is',pay_all_none:'Er is geen factuur klaar om te tekenen.',money_in:'Geld in',amount:'Bedrag (USD)',in_go:'Simuleer een storting',
     in_ok:'Storting geboekt: ',
     test_money:'Testgeld · zie de bank hieronder',
@@ -112,7 +113,7 @@ function awxSupplier(i,show){
     try{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/supplier',{method:'POST',body:{how:how.value,street:street.value,city:city.value,postcode:pc.value}});
       AWX.p=null;show(r.proposal,r.name_check?note(aw('check')+': '+r.name_check.code+(r.name_check.match?' · '+r.name_check.match:'')+' — '+r.name_check.label,r.name_check.source==='airwallex'?'ok':'info'):null)}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{go.disabled=false}};
-  box.append(el('h3','',aw('sup_h')),el('p','sub',aw('sup_lede')),lh,ls,lc,lp,el('div','acts',[go]),said);
+  box.append(el('h3','',aw('sup_h')),el('ol','awx-steps',['sup_s1','sup_s2','sup_s3'].map((k)=>el('li','',aw(k)))),lh,ls,lc,lp,el('div','acts',[go]),said);
   return box}
 // Sign a proposal with the approval passkey (the same ceremony as the payment card), then answer what the engine says.
 async function awxSign(p){
