@@ -22,6 +22,8 @@ import { runSecurityCheckpoints } from "./securityCheckpoints.js";
 import { hybridWrapDeks } from "./tenantDek.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
+import { tellAnnounced } from "./announcedTold.js";
+import { runMailEnds } from "./mailEnds.js";
 import { pruneAgreements, useBedrockSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
@@ -584,6 +586,13 @@ export default {
     await edge("monthly_digest_failed", async () => { await runMonthlyDigests({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // An agent that runs another model than before (./agentModels.ts): every owner told once.
     await edge("model_change_notice_failed", async () => { await noticeModelChanges({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
+    // A change in who handles a company's data, or a new model, told before it starts (./announcedTold.ts): once per company.
+    await edge("announced_tell_failed", async () => { await tellAnnounced({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
+    // E-mail a person called "not an invoice" deleted after 30 days; owners asked about what nobody looked at (./mailEnds.ts).
+    await edge("mail_ends_failed", async () => {
+      const r = await runMailEnds({ sql: env.sql, blobs: env.blobs, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date());
+      if (r.deleted || r.failed || r.reminded) logEvent(r.failed ? "warn" : "info", "mail_ends", r);
+    });
     // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the
     // evidence sink), and the sink's daily heartbeat (./evidenceSink.ts). After each request too, where it can wait.
     await edge("evidence_forward_failed", async () => {

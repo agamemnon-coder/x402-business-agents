@@ -152,7 +152,7 @@ describe("how it is kept", () => {
     expect((await list()).items[0]!.lines[0]!.what).toMatch(/laptop/);
     const ex = JSON.stringify((await exportTenant(c.env.sql, A.id)).incident_entries);
     expect(ex).toMatch(/laptop/);
-    expect(ex).not.toMatch(/text_sealed/);
+    expect(ex).not.toMatch(/words/);
     await c.env.sql.run("UPDATE tenants SET closed_at = ?, purge_after = '2026-01-01' WHERE id = ?", [c.clock.now.toISOString(), A.id]);
     expect(await purgeExpired(c.env.sql, c.env.blobs, c.clock.now)).toEqual([A.id]);
     expect(await c.env.sql.all("SELECT id FROM incident_entries WHERE tenant_id = ?", [A.id])).toEqual([]);

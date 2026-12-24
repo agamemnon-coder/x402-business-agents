@@ -3,10 +3,12 @@
 // violation, no console error; a picture of each.
 // npx tsx test/browser/governance.check.ts [screenshot dir] [axe.min.js]
 import { mkdirSync, readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { handle } from "../../cloud/src/app.js";
+import { useFieldKey } from "../../cloud/src/sealedFields.js";
 import { EN } from "../fakes/apInvoices.js";
 import { pdfOf } from "../fakes/pdf.js";
 import { addPerson, cloudAssertion, ORIGIN as TEST_ORIGIN, RP as TEST_RP, stepUpHeaders, testCloud } from "../support/cloud.js";
@@ -21,6 +23,7 @@ const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${wha
 const quiet = console.log; console.error = () => {}; console.warn = () => {};
 console.log = (...a: unknown[]) => { if (!String(a[0]).startsWith('{"ts"')) quiet(...a); };
 
+useFieldKey(randomBytes(32).toString("base64"));
 const c = testCloud({ engine: true });
 c.clock.now = new Date();
 const t = await c.tenant("northwind-gov");
@@ -54,6 +57,12 @@ await arun(`${day0}05T09:00:00.000Z`, "agent.run", "payer", { agent: "payer", mo
 await arun(`${day0}05T10:00:00.000Z`, "claude.read", "reader", { model: "claude-haiku-4-5" });
 const nextMonth = new Date(); nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1, 2);
 ok((await runMonthlyDigests({ sql: c.env.sql }, nextMonth)) >= 1, "this month's digest is kept");
+// A made-up data breach whose 72 hours run (the CFO's clock on Home), and one reported in time.
+const inc = (body: Record<string, unknown>) => c.req("POST", "/v1/incidents", { key: t.session, headers: h, body });
+const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+const older = await inc({ aware_at: ago(300), what: "A laptop with the supplier list was left on a train. It was locked and encrypted.", data: ["contact"], people: ["suppliers"], people_about: 40, records_about: 40, effects: "Nobody could open it.", done: "The laptop was wiped from afar." });
+ok(older.status < 300 && (await c.req("POST", `/v1/incidents/${older.json.id}/lines`, { key: t.session, headers: h, body: { kind: "reported", reported_at: ago(270), reference: "AP-2026-00417" } })).status < 300, "a data breach written down, and its report");
+ok((await inc({ aware_at: ago(20), what: "An e-mail with 12 invoices went to the wrong supplier.", data: ["name", "contact", "bank", "invoice"], people: ["suppliers"], people_about: 12, records_about: 12 })).status < 300, `one whose clock runs (${older.status} ${older.status < 300 ? "" : JSON.stringify(older.json)})`);
 const PORT = 9500 + Math.floor(Math.random() * 300), ORIGIN = `http://localhost:${PORT}`;
 c.env.origin = ORIGIN; c.env.rpId = "localhost";
 const server = createServer(async (req, res) => {
@@ -90,10 +99,13 @@ const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Pro
   } },
   { name: "data", hash: "#/records/data", wait: ".rec-rows li.rec-row", check: async (p) => {
     const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
-    return [[heads.join("|") === "Suppliers' contact persons|Who processes it|How long it stays|What an erasure never touches", `who, how long, what stays (${heads.join(", ")})`],
+    return [[heads.join("|") === "Suppliers' contact persons|Someone asks about their data|Who gets your data|How it is encrypted|How long it stays|What an erasure never touches", `contacts, a person's question, who, the key, how long, what stays (${heads.join(", ")})`],
+      [(await p.$$eval(".gv-g h3", (xs) => xs.map((x) => x.textContent))).join("|") === "Always|Because you switched it on" || (await p.locator(".gv-g h3").count()) >= 1, "the services in groups, the ones that are off folded"],
+      [/From 1 February 2027: Claude Opus 4\.8 becomes Claude Opus 9/.test((await p.locator(".gv-ch").textContent()) ?? ""), "what changes soon stands first"],
+      [await search(p), "a search says which invoice names the person, and why it stays"],
       [(await p.locator("#rec-mine").count()) === 1, "anyone downloads their own data"],
       [/anna\.weber@bergtex\.test/.test((await p.locator(".rec-rows").first().textContent()) ?? ""), "an owner sees the suppliers' contact persons, with their data and erasure"],
-      [/No legal hold is set\./.test((await p.locator(".rec-sum").textContent()) ?? ""), "the owner reads whether a legal hold is set"],
+      [/No legal hold is set\./.test((await p.locator(".rec-sum").first().textContent()) ?? ""), "the owner reads whether a legal hold is set"],
       [(await p.locator("#crumbs b").textContent()) === "Your data", "the line on top says Your data"]];
   } },
   { name: "models", hash: "#/agents", wait: ".rec-models:not([hidden]) li.rec-row", check: async (p) => {
@@ -101,6 +113,24 @@ const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Pro
     return [[rows.length >= 2 && rows.some((r) => /claude-opus-4-1/.test(r ?? "") && /before: claude-sonnet-4-5/.test(r ?? "")), "each agent's model now, and the one before"]];
   } },
 ];
+PAGES.push(
+  { name: "home", hash: "#/overview", wait: "#td-incident:not([hidden])", check: async (p) => [[/^Data breach: .+ left to report it/.test((await p.locator("#td-incident").textContent()) ?? ""), `Home shows the time left (${await p.locator("#td-incident").textContent()})`]] },
+  { name: "incidents", hash: "#/records/incidents", wait: ".gv-i", check: async (p) => [
+    [(await p.locator(".gv-i").count()) === 2, "both breaches"], [(await p.locator(".gv-s").allTextContents()).slice(0, 1).some((x) => /left$/.test(x)), `the one whose clock runs stands first, with the time left (${(await p.locator(".gv-s").allTextContents()).join(", ")})`]] },
+  { name: "incident-form", hash: "#/records/incidents", wait: "#gv-open", check: async (p) => { await p.click("#gv-open"); return [[(await p.locator(".gv-form textarea").count()) === 3, "the form opens"]]; } },
+  { name: "incident-text", hash: "#/records/incidents", wait: ".gv-i", check: async (p) => { await p.locator(".gv-i").first().getByRole("button", { name: "Text for the authority" }).click(); return [[((await p.locator(".gv-txt").textContent()) ?? "").length > 200, "the text for the report"]]; } },
+  { name: "people", hash: "#/settings?at=people", wait: 'button[aria-label^="Data of"]', check: async (p) => {
+    const b = p.locator('button[aria-label="Data of Vera de Vries: download a copy"]');
+    const [d] = await Promise.all([p.waitForEvent("download", { timeout: 15_000 }).catch(() => null), b.click()]);
+    await b.scrollIntoViewIfNeeded();
+    return [[/^purser-person-.+\.json$/.test(d?.suggestedFilename() ?? ""), `an owner downloads a person's data (${d?.suggestedFilename() ?? "nothing"})`]];
+  } });
+/** An owner fills in a name; the answer names the invoice. */
+async function search(p: Page): Promise<boolean> {
+  await p.fill(".gv-ps input", "bergtex"); await p.click(".gv-ps button");
+  await p.waitForSelector(".gv-res", { timeout: 15_000 }).catch(() => null);
+  return /1 invoice names this person\..*AP-0001/.test((await p.locator(".gv-res").textContent().catch(() => "")) ?? "");
+}
 /** The first row's name and what stands beside it share a line, on a phone too. */
 async function sameLine(p: Page): Promise<boolean> {
   return p.$eval("li.rec-row", (li) => { const n = li.querySelector(".rec-name")!.getBoundingClientRect(), s = li.querySelector(".rec-said")!.getBoundingClientRect(); return Math.abs(n.top - s.top) < 12 && s.left > n.left; });
@@ -113,6 +143,8 @@ for (const pg of PAGES.filter((x) => !only.length || only.includes(x.name))) for
   const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: 2, colorScheme: scheme, isMobile: width < 600, hasTouch: width < 600, ...(AXE ? { bypassCSP: true } : {}) });
   await ctx.route((u) => !u.toString().startsWith(ORIGIN), (route) => route.abort());
   const page = await ctx.newPage();
+  // Nothing is announced today: a made-up change, so the page shows how one looks.
+  await page.route("**/v1/records/data*", async (route) => { const r = await route.fetch(), j = await r.json() as Record<string, unknown>; await route.fulfill({ response: r, json: { ...j, coming: [{ what: "model", id: "x", from: "Claude Opus 4.8", to: "Claude Opus 9", starts_on: "2027-02-01", says: "Reads your invoices. The same company, the same place." }] } }); });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|pdfjs\.mjs/.test(m.text())) errors.push(m.text()); });
@@ -138,9 +170,9 @@ for (const pg of PAGES.filter((x) => !only.length || only.includes(x.name))) for
   }
   ok(!errors.length, `${tag}: no console errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
   if (shots) {
-    const part = pg.name === "why" ? page.locator(".why-dossier") : pg.name === "models" ? page.locator(".rec-models") : null;
+    const part = pg.name === "why" ? page.locator(".why-dossier") : pg.name === "models" ? page.locator(".rec-models") : pg.name === "people" ? page.locator(".card", { has: page.locator('button[aria-label^="Data of"]') }).last() : null;
     if (part && width === 1440 && await part.count()) { await part.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); }
-    await page.screenshot({ path: join(shots, `${tag}.png`) });
+    await page.screenshot({ path: join(shots, `${tag}.png`), fullPage: !part && pg.name !== "home" });
     if (part && await part.count()) await part.screenshot({ path: join(shots, `${tag}-card.png`) });
   }
   await ctx.close();

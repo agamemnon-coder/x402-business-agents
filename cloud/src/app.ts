@@ -35,7 +35,7 @@ import { TenantDb } from "./tenant.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
-import { closeTenant, eraseUser, exportTenant, isTombstoneName, legalHold, offboardTenant, personalDataOf, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
+import { closeTenant, eraseUser, exportTenant, isTombstoneName, legalHold, offboardTenant, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { FileUnopenable, rekeyFiles } from "./sealedFiles.js";
 import { filesAtRest } from "./sealedFilesView.js";
@@ -52,7 +52,9 @@ import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminC
 import { egressAllowed } from "./egress.js";
 import { readSecurityLog, recordSecurityEvent, securityAlarms, standingFindings } from "./securityLog.js";
 import { agentModels } from "./agentModels.js";
-import { yourData } from "./yourData.js";
+import { personFile } from "./personData.js";
+import type { Deployment } from "./whoGets.js";
+import { comingWords, yourData } from "./yourData.js";
 import { buildDigest, digestMailOn, DigestRefused, keptDigest, keptDigests, mailReady, monthOf, setDigestMail } from "./monthlyDigest.js";
 import { accessList, dueAt, fingerprintOf as accessFingerprint, lastSignOff, REVIEW_EVERY_DAYS, ReviewRefused, reviewChallenge, signOff } from "./accessReviewSign.js";
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
@@ -658,6 +660,15 @@ async function mayStopRecovery(c: Ctx): Promise<void> {
 async function tellPersonChange(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
   await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event: false }, c.now);
 }
+
+/** The person's file in the reader's language, with the services this deployment sends with (./personData.ts, ./whoGets.ts). */
+const deploymentOf = async (c: Ctx): Promise<Deployment> => {
+  // Whether payments can go to Airwallex: the company's engine says; an engine that does not answer counts as yes.
+  const engine = c.env.engine?.(c.caller!.tenantId);
+  const bank = engine ? await engine.airwallex().then((v) => v.airwallex.on, () => true) : true;
+  return { mail: !!c.env.alerts?.email, secondModel: c.env.ai?.([]).hops.some((h) => h.hop === "workers_ai" && h.configured) ?? false, bank };
+};
+const personOptions = async (c: Ctx) => ({ nl: c.url.searchParams.get("lang") === "nl", deployment: await deploymentOf(c) });
 
 /** Only a signed-in owner (a passkey session, never a key): a person's deactivation, reactivation, role and the access review. */
 function ownerPersonOnly(c: Ctx, what: string): void {
@@ -1669,7 +1680,7 @@ export const ROUTES: Route[] = [
   // holds about them, and the correction of their own name, without asking an owner. This company's rows only.
   { method: "GET", path: "/v1/me/data", summary: "The signed-in person's own data (GDPR Arts. 15 and 20), as JSON: their account (name, e-mail, role, language), access (deactivated, last sign-in), linked sign-in accounts, passkeys (ids and dates, never a key), sessions (when, the network cut short, the browser) and the security events their own actions wrote (the newest 500). The company's books are the company's: an owner exports them (GET /v1/export). Sessions only; this company's rows only.", need: "read", run: async (c) => {
     if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person reads their own data");
-    const res = json(200, await personalDataOf(c.env.sql, c.caller!.tenantId, c.caller!.user, c.now));
+    const res = json(200, await personFile(c.env.sql, c.caller!.tenantId, c.caller!.user, c.now, await personOptions(c)));
     res.headers.set("content-disposition", 'attachment; filename="purser-my-data.json"');
     res.headers.set("cache-control", "no-store");
     return res;
@@ -1698,7 +1709,7 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/transactions/{id}", summary: "One movement, with its earlier versions.", need: "read", run: async (c) => { const r = await oneTransaction(db(c), c.params[0]!); return r ? json(200, r) : notFound("transaction"); } },
   { method: "GET", path: "/v1/ledger/entries", summary: "Ledger entries with their lines; filter by from, to; paginated.", need: "read", run: async (c) => json(200, await ledgerEntries(db(c), c.url.searchParams)) },
   { method: "GET", path: "/v1/reports/{name}", summary: "trial, pnl, balance, vat (?quarter=2026Q4), payables, receivables: computed from the ledger.", need: "read", run: async (c) => json(200, await report(db(c), c.params[0]!, c.url.searchParams, c.now)) },
-  { method: "GET", path: "/v1/agents/models", summary: "Which model each of the company's agents ran and when that changed, from its own audit rows (agent.run, claude.read): per agent the model now, since when, and each earlier model with its first and last run. Read only.", need: "read", run: async (c) => json(200, await agentModels(c.env.sql, c.caller!.tenantId)) },
+  { method: "GET", path: "/v1/agents/models", summary: "Which model each of the company's agents ran and when that changed, from its own audit rows (agent.run, claude.read): per agent the model now, since when, and each earlier model with its first and last run; and a new model announced before it starts (coming). Read only.", need: "read", run: async (c) => json(200, { ...await agentModels(c.env.sql, c.caller!.tenantId), coming: comingWords(c.now, c.url.searchParams.get("lang") === "nl").filter((a) => a.what === "model") }) },
   { method: "GET", path: "/v1/agents", summary: "The company's agents from its own records: job, Claude model, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided. Read only.", need: "read", run: async (c) => json(200, await agentsOf(db(c))) },
   { method: "GET", path: "/v1/authority-map", summary: "Who may pay what, per agent, as the runner last pushed it (null before the first push). Read only.", need: "read", run: async (c) => json(200, await readAuthorityMap(db(c))) },
   { method: "GET", path: "/v1/treasury", summary: "Cash & FX as the runner last pushed it (null before the first push): cash per currency against the CFO's floors, the 13-week forecast (a forecast, not a promise of cash), the FX exposure with the advisor's decision and the conversions it filed for the CFO's passkey. Test money. Read only: nothing here approves or converts.", need: "read", run: async (c) => {
@@ -2062,7 +2073,7 @@ export const ROUTES: Route[] = [
       throw e;
     }
   } },
-  { method: "GET", path: "/v1/records/data", summary: "Your data, as the code keeps it: who processes it (the register the compliance documents use), how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for a signed-in owner (never a key) whether a legal hold is set. Reads only.", need: "read", run: async (c) => json(200, await yourData(c.env.sql, c.caller!.tenantId, c.caller!.kind === "session" && c.caller!.role === "owner", c.url.searchParams.get("lang") === "nl")) },
+  { method: "GET", path: "/v1/records/data", summary: "Your data, as the code keeps it: who gets it (each service of the register the compliance documents use, sorted for this company: always, on because someone here set it, or off), which changes are announced before they start, how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for a signed-in owner (never a key) whether a legal hold is set. Reads only.", need: "read", run: async (c) => json(200, await yourData(c.env.sql, c.caller!.tenantId, c.caller!.kind === "session" && c.caller!.role === "owner", c.url.searchParams.get("lang") === "nl", await deploymentOf(c), c.now)) },
   { method: "GET", path: "/v1/records/digests", summary: "The monthly reports kept for the company (an owner), newest first: month, when made, SHA-256; whether this cloud can send e-mail (mail_ready) and whether the report's e-mail is on; and this month so far, read now from the company's records (not kept).", need: "admin", run: async (c) => {
     const tenantId = c.caller!.tenantId;
     return json(200, { items: await keptDigests(c.env.sql, tenantId), mail_ready: mailReady(c.env), mail_on: mailReady(c.env) && await digestMailOn(c.env.sql, tenantId), this_month: await buildDigest(c.env.sql, tenantId, monthOf(c.now)) });
@@ -2186,6 +2197,20 @@ export const ROUTES: Route[] = [
     // The e-mail address is where security notices go (./ownerNotice.ts): every owner is told of a correction.
     if (out.changed.length) await tellOwners(c, "person.contact_corrected", { person: c.params[0]!, fields: out.changed.join(",") });
     return json(200, out);
+  } },
+  { method: "GET", path: "/v1/users/{id}/data", summary: "One person's data for an owner who answers their question (GDPR Arts. 15 and 20), as JSON: the same file as GET /v1/me/data, also of someone who left or was erased (what is left of them). A signed-in owner with a fresh passkey assertion, never a key. Another person of the company is never named in it. Every owner is told a copy was made, by whom and of whom. 404 for a person of another company.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "takes a copy of a person's data");
+    const id = c.params[0]!;
+    if (!(await db(c).one<{ id: string }>("users", { id }))) return notFound("person");
+    const file = await personFile(c.env.sql, c.caller!.tenantId, id, c.now, await personOptions(c));
+    c.audit.detail = { ...(c.audit.detail ?? {}), person: id };
+    // Told before it is given: a copy nobody was told of is one nobody can ask about.
+    const told = await tellEveryOwner(c.env, c.caller!.tenantId, { kind: "person.data_copied", actor: c.caller!.principal, detail: { person: id }, hook: "security.person_data_copied" }, c.now);
+    if (!told.recorded) return err(503, "the copy could not be written down, so it was not made: try again");
+    const res = json(200, file);
+    res.headers.set("content-disposition", `attachment; filename="purser-person-${id.replace(/[^A-Za-z0-9_-]/g, "")}.json"`);
+    res.headers.set("cache-control", "no-store");
+    return res;
   } },
   { method: "POST", path: "/v1/users/{id}/erase", summary: "Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive).", need: "admin", run: async (c) => {
     const id = c.params[0]!;

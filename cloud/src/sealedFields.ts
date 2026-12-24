@@ -29,8 +29,8 @@ import { CustomerKeyUnavailable, enforceCustomerKey, hasCustomerKey, openForTena
 
 /** The sealed column of each table. */
 // headless_push_subs.auth (13 Dec 2026, the money-path review): a device's push endpoint and keys, sealed together as one JSON.
-// incident_entries.text_sealed (24 Dec 2026, ./incidents.ts): what a person wrote about a data breach. Made on first use.
-export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url", evidence_sinks: "credential", headless_push_subs: "auth", incident_entries: "text_sealed" } as const;
+// incident_entries.words (24 Dec 2026, ./incidents.ts): what a person wrote about a data breach. Made on first use.
+export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url", evidence_sinks: "credential", headless_push_subs: "auth", incident_entries: "words" } as const;
 export type SealedTable = keyof typeof SEALED_FIELDS;
 
 /** Storing a secret was refused: this cloud has no usable sealing key. */

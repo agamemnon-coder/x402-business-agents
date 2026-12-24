@@ -32,7 +32,7 @@ const MAX_LINES = 2_000;
 const COLUMNS = "tenant_id, id, incident_id, seq, at, by_user, kind, source, aware_at, people_about, records_about, data_kinds, people_kinds, reported_at, purser_ref";
 /** The table and the triggers that keep it append-only, one statement each (also cloud/migrations/0067_incidents.sql). */
 export const INCIDENT_SCHEMA = [
-  "CREATE TABLE IF NOT EXISTS incident_entries (tenant_id TEXT NOT NULL, id TEXT NOT NULL, incident_id TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, by_user TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, aware_at TEXT, people_about INTEGER, records_about INTEGER, data_kinds TEXT NOT NULL, people_kinds TEXT NOT NULL, reported_at TEXT, purser_ref TEXT, text_sealed TEXT NOT NULL, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, incident_id, seq))",
+  "CREATE TABLE IF NOT EXISTS incident_entries (tenant_id TEXT NOT NULL, id TEXT NOT NULL, incident_id TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, by_user TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, aware_at TEXT, people_about INTEGER, records_about INTEGER, data_kinds TEXT NOT NULL, people_kinds TEXT NOT NULL, reported_at TEXT, purser_ref TEXT, words TEXT NOT NULL, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, incident_id, seq))",
   `CREATE TRIGGER IF NOT EXISTS incident_entries_no_update BEFORE UPDATE OF ${COLUMNS} ON incident_entries BEGIN SELECT RAISE(ABORT, 'incident_entries is append-only: write a new line'); END`,
   "CREATE TRIGGER IF NOT EXISTS incident_entries_keep BEFORE DELETE ON incident_entries WHEN substr(OLD.tenant_id, 1, 6) <> 't_try_' AND EXISTS (SELECT 1 FROM tenants WHERE id = OLD.tenant_id AND closed_at IS NULL) BEGIN SELECT RAISE(ABORT, 'incident_entries rows are kept while the company is open'); END",
 ] as const;
@@ -44,7 +44,7 @@ export type LineKind = "opened" | "added" | "reported" | "not_reported";
 
 /** What a person wrote, as it is sealed. */
 interface Words { what?: string; effects?: string; done?: string; reason?: string; reference?: string; late_reason?: string; propose?: string; unknown?: string; purser_aware_at?: string }
-interface Row { id: string; incident_id: string; seq: number; at: string; by_user: string; kind: LineKind; source: "company" | "purser"; aware_at: string | null; people_about: number | null; records_about: number | null; data_kinds: string; people_kinds: string; reported_at: string | null; purser_ref: string | null; text_sealed: string }
+interface Row { id: string; incident_id: string; seq: number; at: string; by_user: string; kind: LineKind; source: "company" | "purser"; aware_at: string | null; people_about: number | null; records_about: number | null; data_kinds: string; people_kinds: string; reported_at: string | null; purser_ref: string | null; words: string }
 
 export interface IncidentLine extends Words { id: string; at: string; by: string; kind: LineKind; aware_at: string | null; people_about: number | null; records_about: number | null; data: string[]; people: string[]; reported_at: string | null; /** Its words do not open here (the key is away): said, never shown empty. */ unreadable?: true }
 export interface Incident {
@@ -84,7 +84,7 @@ const wordsOf = (w: Words): Words => Object.fromEntries(Object.entries(w).filter
 
 async function rowsOf(sql: Sql, tenantId: string, incident?: string): Promise<Row[]> {
   await incidentTable(sql);
-  return sql.all<Row>(`SELECT id, incident_id, seq, at, by_user, kind, source, aware_at, people_about, records_about, data_kinds, people_kinds, reported_at, purser_ref, text_sealed FROM incident_entries WHERE tenant_id = ?${incident ? " AND incident_id = ?" : ""} ORDER BY at DESC, seq DESC LIMIT ?`, [tenantId, ...(incident ? [incident] : []), MAX_LINES]);
+  return sql.all<Row>(`SELECT id, incident_id, seq, at, by_user, kind, source, aware_at, people_about, records_about, data_kinds, people_kinds, reported_at, purser_ref, words FROM incident_entries WHERE tenant_id = ?${incident ? " AND incident_id = ?" : ""} ORDER BY at DESC, seq DESC LIMIT ?`, [tenantId, ...(incident ? [incident] : []), MAX_LINES]);
 }
 
 /** Where an incident stands by its lines: the last aware time any line gave, and the last decision. */
@@ -99,8 +99,8 @@ function standing(rows: Row[], now: Date): { status: Incident["status"]; aware_a
 
 const grouped = (rows: Row[]) => { const m = new Map<string, Row[]>(); for (const r of rows) m.set(r.incident_id, [...(m.get(r.incident_id) ?? []), r]); return m; };
 
-async function openWords(sql: Sql, tenantId: string, r: { id: string; text_sealed: string }): Promise<Words | null> {
-  const plain = await openFieldOrNull("incident_entries", tenantId, r.id, r.text_sealed, sql);
+async function openWords(sql: Sql, tenantId: string, r: { id: string; words: string }): Promise<Words | null> {
+  const plain = await openFieldOrNull("incident_entries", tenantId, r.id, r.words, sql);
   if (plain === null) return null;
   try { return JSON.parse(plain) as Words; } catch { return null; }
 }
@@ -129,8 +129,8 @@ export async function runningClocks(sql: Sql, tenantId: string, now: Date): Prom
 export async function openIncidentRows(sql: Sql, tenantId: string, rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
   for (const r of rows) {
-    const { text_sealed, ...rest } = r;
-    const w = await openWords(sql, tenantId, { id: String(r.id), text_sealed: String(text_sealed) });
+    const { words, ...rest } = r;
+    const w = await openWords(sql, tenantId, { id: String(r.id), words: String(words) });
     out.push({ ...rest, text: w ? JSON.stringify(w) : null });
   }
   return out;
@@ -142,7 +142,7 @@ async function write(sql: Sql, l: NewLine): Promise<void> {
   const id = newId("ie");
   const sealed = await sealField("incident_entries", l.tenantId, id, JSON.stringify(wordsOf(l.words)));
   try {
-    await sql.run(`INSERT INTO incident_entries (${COLUMNS}, text_sealed) VALUES (${Array(16).fill("?").join(", ")})`,
+    await sql.run(`INSERT INTO incident_entries (${COLUMNS}, words) VALUES (${Array(16).fill("?").join(", ")})`,
       [l.tenantId, id, l.incident, l.seq, l.now.toISOString(), l.by, l.kind, l.source, l.aware_at ?? null, l.people_about ?? null, l.records_about ?? null, [...new Set(l.data ?? [])].join(" "), [...new Set(l.people ?? [])].join(" "), l.reported_at ?? null, l.purser_ref ?? null, sealed]);
   } catch (e) {
     if (/unique|constraint/i.test(e instanceof Error ? e.message : String(e))) throw new IncidentRefused(409, "written_meanwhile", "someone else just wrote in this incident: look at it again, then write your line");

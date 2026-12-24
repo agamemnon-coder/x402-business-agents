@@ -13,6 +13,11 @@ export const GOV_WORDS = {
     b_reported: "We reported it", b_not: "We don't report it", b_add: "Add a line", b_text: "Text for the authority", t_sub: "Made from your own lines. Fill in what stands between brackets.", copy: "Copy", copied: "Copied", as_en: "English", as_nl: "Dutch",
     r_when: "When did you report it?", r_ref: "The reference you got", r_late: "Why is it later than {h} hours?", r_save: "Save", n_why: "Why not?", n_why_h: "For example: the data was encrypted and the key is safe.", a_what: "What is new, or what was wrong?", a_aware: "You knew at another time?", kept: "A line stays as it is. Something wrong? Add a line that says so.",
     home: "Data breach: {left} left to report it", home_late: "Data breach: the {h} hours to report it are over", home_n: "{n} data breaches: {left} left for the first", home_b: "Look",
+    who_h: "Who gets your data", who_sub: "The services that handle your company's data, as they are set now.", who_always: "Always", who_always_s: "Purser cannot work without them.", who_on: "Because you switched it on", who_off: "{n} services get nothing", who_off_s: "They are off for your company.", who_us: "United States", who_eu: "EU", who_all: "Where each one is, and what it gets",
+    sv_cloudflare: "Runs Purser and keeps your data", sv_airwallex: "Payments and cards, with practice money today", sv_anthropic: "Its model Claude reads your invoices and answers questions", "sv_aws-bedrock": "Runs Claude when Anthropic does not answer", "sv_cloudflare-workers-ai": "Answers a question when Claude cannot", sv_resend: "Sends our e-mails", sv_twilio: "Sends alerts by WhatsApp", sv_slack: "Alerts in your Slack channel", sv_ntfy: "Alerts as a push message", sv_microsoft: "Teams, sign-in, or push messages on Windows", sv_google: "Sign-in, or push messages on Android and Chrome", sv_apple: "Sign-in, or push messages on iPhone and Mac", sv_moneybird: "Your accounting package", sv_xero: "Your accounting package", sv_intuit: "Your accounting package", sv_exact: "Your accounting package", "sv_google-cloud-kms": "Keeps your company's own key",
+    ch_h: "This changes soon", ch_new: "New: {to}", ch_from: "{from} becomes {to}", ch_on: "From {at}", ch_early: "Sooner than usual: {why}", ch_model: "The model changes on {at}: {what}",
+    ps_h: "Someone asks about their data", ps_sub: "Which invoices name this person? Fill in a name, an e-mail address or an IBAN.", ps_l: "Name, e-mail address or IBAN", ps_b: "Search", ps_none: "No invoice names this person.", ps_one: "1 invoice names this person.", ps_n: "{n} invoices name this person.", ps_stop: "We stopped at {n}. There may be more.", ps_shut: "{n} could not be opened, so we don't know: {list}.",
+    pd_b: "Their data", pd_l: "Data of {name}: download a copy", pd_done: "Copy made. Every owner is told.",
   },
   nl: {
     tab: "Incidenten", none: "Er is geen datalek opgeschreven.", run1: "Nog {left} om het te melden.", run1_late: "De {h} uur zijn voorbij. Zeg hier of je het meldde.", quiet: "Er loopt geen klok.",
@@ -26,6 +31,11 @@ export const GOV_WORDS = {
     b_reported: "We hebben het gemeld", b_not: "We melden het niet", b_add: "Regel toevoegen", b_text: "Tekst voor de toezichthouder", t_sub: "Gemaakt van je eigen regels. Vul in wat tussen haken staat.", copy: "Kopiëren", copied: "Gekopieerd", as_en: "Engels", as_nl: "Nederlands",
     r_when: "Wanneer meldde je het?", r_ref: "Het kenmerk dat je kreeg", r_late: "Waarom is het later dan {h} uur?", r_save: "Opslaan", n_why: "Waarom niet?", n_why_h: "Bijvoorbeeld: de gegevens waren versleuteld en de sleutel is veilig.", a_what: "Wat is er nieuw, of wat klopte niet?", a_aware: "Wist je het op een ander moment?", kept: "Een regel blijft zoals hij is. Klopt er iets niet? Voeg een regel toe die dat zegt.",
     home: "Datalek: nog {left} om het te melden", home_late: "Datalek: de {h} uur om het te melden zijn voorbij", home_n: "{n} datalekken: nog {left} voor het eerste", home_b: "Bekijk",
+    who_h: "Wie krijgt je gegevens", who_sub: "De diensten die gegevens van je bedrijf verwerken, zoals het nu staat.", who_always: "Altijd", who_always_s: "Zonder hen werkt Purser niet.", who_on: "Omdat jij het aanzette", who_off: "{n} diensten krijgen niets", who_off_s: "Ze staan uit voor je bedrijf.", who_us: "Verenigde Staten", who_eu: "EU", who_all: "Waar elke dienst staat en wat die krijgt",
+    sv_cloudflare: "Hier draait Purser en staan je gegevens", sv_airwallex: "Betalingen en kaarten, nu nog met oefengeld", sv_anthropic: "Het model Claude leest je facturen en beantwoordt vragen", "sv_aws-bedrock": "Draait Claude als Anthropic niet antwoordt", "sv_cloudflare-workers-ai": "Beantwoordt een vraag als Claude dat niet kan", sv_resend: "Verstuurt onze e-mails", sv_twilio: "Stuurt meldingen via WhatsApp", sv_slack: "Meldingen in je Slack-kanaal", sv_ntfy: "Meldingen als pushbericht", sv_microsoft: "Teams, inloggen, of pushberichten op Windows", sv_google: "Inloggen, of pushberichten op Android en Chrome", sv_apple: "Inloggen, of pushberichten op iPhone en Mac", sv_moneybird: "Je boekhoudpakket", sv_xero: "Je boekhoudpakket", sv_intuit: "Je boekhoudpakket", sv_exact: "Je boekhoudpakket", "sv_google-cloud-kms": "Bewaart de eigen sleutel van je bedrijf",
+    ch_h: "Dit verandert binnenkort", ch_new: "Nieuw: {to}", ch_from: "{from} wordt {to}", ch_on: "Vanaf {at}", ch_early: "Eerder dan normaal: {why}", ch_model: "Het model verandert op {at}: {what}",
+    ps_h: "Iemand vraagt naar zijn gegevens", ps_sub: "Op welke facturen staat deze persoon? Vul een naam, een e-mailadres of een IBAN in.", ps_l: "Naam, e-mailadres of IBAN", ps_b: "Zoeken", ps_none: "Deze persoon staat op geen factuur.", ps_one: "Deze persoon staat op 1 factuur.", ps_n: "Deze persoon staat op {n} facturen.", ps_stop: "We stopten bij {n}. Er kunnen er meer zijn.", ps_shut: "{n} konden we niet openen, dus dat weten we niet: {list}.",
+    pd_b: "Gegevens", pd_l: "Gegevens van {name}: kopie downloaden", pd_done: "Kopie gemaakt. Elke eigenaar krijgt bericht.",
   },
 } as const;
 
@@ -86,10 +96,40 @@ async function gvIncidents(body){
   const slot=el('div',''),b=btn(gvw('open_b'),r.items.length?'':'primary','file-text');b.id='gv-open';
   b.onclick=()=>{b.hidden=true;const f=gvOpenForm(again,()=>{slot.replaceChildren();b.hidden=false;b.focus()});slot.replaceChildren(f);f.querySelector('textarea').focus()};
   body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state'+(run.length&&ms<86400000?' due':''),!r.items.length?gvw('none'):!run.length?gvw('quiet'):ms>0?gvw('run1',{left:gvSpan(ms)}):gvw('run1_late',{h:r.hours})),el('p','gv-p',gvw('what_is',{h:r.hours})),el('p','gv-p',gvw('not_us')),el('div','row2',[b]),slot]),
-    ...r.items.map((i)=>gvCard(i,r.hours,names,again)),...(r.items.length?[el('p','sub',gvw('kept'))]:[]))}
+    ...[...run,...r.items.filter((i)=>!run.includes(i))].map((i)=>gvCard(i,r.hours,names,again)),...(r.items.length?[el('p','sub',gvw('kept'))]:[]))}
 /** Home: one line while a clock runs. Filled when the answer is there; nothing when it cannot be read. */
 function gvHome(m){const box=el('div','');box.hidden=true;if(!gvMay(m))return box;api('/v1/incidents?running=1',{bg:true}).then((r)=>{const x=(r.running||[])[0];if(!x)return;const ms=Date.parse(x.due_at)-Date.now(),a=el('a','btn',gvw('home_b'));a.href='#/records/incidents';a.classList.add('gv-go');box.id='td-incident';
   box.append(el('div','card rows',[el('div','row-s',[tdMark('triangle-alert','bad'),el('div','',[el('b','',ms<=0?gvw('home_late',{h:r.hours}):r.running.length>1?gvw('home_n',{n:r.running.length,left:gvSpan(ms)}):gvw('home',{left:gvSpan(ms)}))]),a])]));box.hidden=false}).catch(()=>{});return box}
+// --- Who gets the data, and one person's data ---
+const gvDay=(d)=>new Date(d+'T12:00:00Z').toLocaleDateString(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'});
+const gvChange=(c)=>c.from?gvw('ch_from',{from:c.from,to:c.to}):gvw('ch_new',{to:c.to});
+/** Where a service keeps the data, only where the register says it in so many words. */
+const gvPlace=(w)=>/^United States/.test(w||'')?gvw('who_us'):/created in the EU jurisdiction/.test(w||'')?gvw('who_eu'):null;
+const gvService=(p)=>recRow(String(p.name).replace(/ *\(.*\)$/,''),GV_W.en['sv_'+p.id]?gvw('sv_'+p.id):p.does,gvPlace(p.where));
+/** Records, Your data: the services in three groups, and before them what changes soon. */
+function gvWho(r){
+  const of=(g)=>(r.processors||[]).filter((p)=>p.group===g),off=of('off'),on=of('on');
+  const group=(h,sub,rows)=>el('div','gv-g',[el('h3','',h),sub?el('p','sub',sub):null,el('ul','plain rec-rows',rows.map(gvService))]);
+  const all=el('a','',gvw('who_all'));all.href='https://purseragent.com/subprocessors';all.rel='noopener';all.target='_blank';
+  return el('section','rec-sec',[el('h2','rec-h',gvw('who_h')),el('p','sub',gvw('who_sub')),
+    (r.coming||[]).length?el('div','gv-ch',[el('h3','',gvw('ch_h')),...r.coming.map((c)=>el('div','',[el('b','',gvw('ch_on',{at:gvDay(c.starts_on)})+': '+gvChange(c)),el('p','',c.says),c.sooner_because?el('p','',gvw('ch_early',{why:c.sooner_because})):null]))]):null,
+    group(gvw('who_always'),gvw('who_always_s'),of('always')),on.length?group(gvw('who_on'),null,on):null,
+    off.length?el('details','rec-month',[el('summary','',[el('b','',gvw('who_off',{n:off.length})),el('span','rec-sub',gvw('who_off_s'))]),el('ul','plain rec-rows',off.map(gvService))]):null,el('p','gv-p',[all])])}
+/** The Agents page: a new model said before it starts. */
+const gvModels=(r)=>(r.coming||[]).map((c)=>el('p','gv-p',gvw('ch_model',{at:gvDay(c.starts_on),what:gvChange(c)})+' '+c.says));
+/** Records, Your data (an owner): the invoices that name a person. What was typed is sent in the body and kept nowhere. */
+function gvPersonSearch(){
+  const q=el('input','');q.type='text';q.autocomplete='off';q.maxLength=200;q.required=true;const b=btn(gvw('ps_b'),'primary');b.type='submit';const say=el('div','');say.setAttribute('role','status');
+  const f=el('form','gv-ps',[gvAsk(gvw('ps_l'),q),b]);
+  f.onsubmit=async(e)=>{e.preventDefault();b.disabled=true;say.replaceChildren();try{
+    const r=await api('/v1/engine/person-search'+(NL?'?lang=nl':''),{method:'POST',body:{q:q.value.trim()}}),n=r.found_in.length;
+    say.replaceChildren(el('div','gv-res',[el('b','',!n?gvw('ps_none'):n===1?gvw('ps_one'):gvw('ps_n',{n})),n?el('ul','plain gv-ids',r.found_in.map((id)=>{const a=el('a','',id);a.href='#/invoices/'+encodeURIComponent(id);return el('li','',[a])})):null,
+      r.found_stopped?el('p','',gvw('ps_stop',{n})):null,r.not_opened.length?el('p','',gvw('ps_shut',{n:r.not_opened.length,list:r.not_opened.slice(0,20).join(', ')})):null,n?el('p','',r.stays):null]))}
+    catch(x){if(!(x instanceof Expired))say.replaceChildren(note(x.message,'bad'))}finally{b.disabled=false}};
+  return el('section','rec-sec rec-sum',[el('h2','rec-h',gvw('ps_h')),el('p','gv-p',gvw('ps_sub')),f,say])}
+/** Settings, People: the copy an owner makes of one person's data; asks for the passkey first (a raw answer is not retried). */
+function gvPersonData(p,name,box){const b=btn(gvw('pd_b'),'','download');b.setAttribute('aria-label',gvw('pd_l',{name}));b.title=gvw('pd_l',{name});
+  b.onclick=async()=>{b.disabled=true;try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();const r=await api('/v1/users/'+encodeURIComponent(p.id)+'/data'+(NL?'?lang=nl':''),{raw:true});saveFile(await r.blob(),'purser-person-'+p.id+'.json');box.append(note(gvw('pd_done'),'ok'))}catch(e){if(!(e instanceof Expired))box.append(note(e.message,'bad'))}finally{b.disabled=false}};return b}
 `;
 
 export const GOV_CSS = `
@@ -100,5 +140,11 @@ export const GOV_CSS = `
 .gv-form { display: grid; gap: 18px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); } .gv-form > * { min-width: 0; margin: 0; } .gv-f { display: grid; gap: 6px; } .gv-f[hidden] { display: none; } .gv-f label, .gv-c legend { font-weight: 600; font-size: 15px; } .gv-f .sub { margin: 0; } .gv-f :is(input, textarea) { width: 100%; min-width: 0; box-sizing: border-box; }
 .gv-two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: end; } .gv-c { border: 0; padding: 0; margin: 0; } .gv-c legend { padding: 0; margin-bottom: 8px; } .gv-cl { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 18px; } .gv-cl label { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 15px; }
 #view .gv-txt { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 15px; line-height: 1.55; background: var(--sunken); color: var(--text); border: 0; border-radius: 12px; padding: 16px 18px; margin: 0; }
-@media (max-width: 760px) { #view .gv-i { padding: 16px; } .gv-two { grid-template-columns: 1fr; } .gv-i .acts .btn { flex: 1 1 auto; } .gv-cl label { min-height: 44px; } }
+#view .gv-g { margin: 0 0 18px; } #view :is(.gv-g, .gv-ch) h3 { font-size: 16px; margin: 0 0 4px; } #view .gv-g .sub { margin: 0 0 10px; } #view .gv-g h3 + ul { margin-top: 10px; }
+#view .gv-ch { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin: 0 0 18px; display: grid; gap: 12px; } #view .gv-ch p { margin: 4px 0 0; line-height: 1.5; max-width: 72ch; }
+.gv-ps { display: grid; grid-template-columns: minmax(0, 440px) auto; gap: 12px; align-items: end; justify-content: start; } .gv-res { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); } .gv-res p { margin: 10px 0 0; line-height: 1.5; max-width: 72ch; } #view .gv-ids { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 0; padding: 0; } .gv-ids a { display: inline-flex; align-items: center; min-height: 32px; }
+/* Settings, People on a wide screen: who, role, last sign-in and status on one line, what an owner can do under it. */
+@media (min-width: 761px) { #view table.ppl, #view table.ppl :is(thead, tbody) { display: block; } #view table.ppl tr { display: grid; grid-template-columns: minmax(0, 1.5fr) 130px minmax(0, 1.2fr) 100px; align-items: center; border-bottom: 1px solid var(--border); }
+  #view table.ppl :is(th, td) { border: 0; min-width: 0; } #view table.ppl tbody tr:last-child { border-bottom: 0; } #view table.ppl th:last-child { display: none; } #view table.ppl td.acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; text-align: left; white-space: normal; padding: 0 12px 16px; } #view table.ppl td.acts .btn { margin: 0; } #view table.ppl select { width: 100%; } }
+@media (max-width: 760px) { .gv-ps { grid-template-columns: 1fr; } .gv-ids a { min-height: 44px; } #view .gv-i { padding: 16px; } .gv-two { grid-template-columns: 1fr; } .gv-i .acts .btn { flex: 1 1 auto; } .gv-cl label { min-height: 44px; } }
 `;

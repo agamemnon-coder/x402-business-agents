@@ -62,7 +62,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys",
   "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "DELETE /v1/users/{id}/identities/{provider}", "POST /v1/users/{id}/erase", "POST /v1/users/{id}/profile",
   // A person's lifecycle (./people.ts, 12 Dec 2026): deactivating, reactivating, a role, and the access review.
-  "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "GET /v1/access-review", "POST /v1/records/digest-mail",
+  "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "GET /v1/access-review", "GET /v1/users/{id}/data", "POST /v1/records/digest-mail",
   "POST /v1/export/staged", "POST /v1/close", "POST /v1/offboarding",
   "POST /v1/airwallex/account", "POST /v1/airwallex/onboarding-link", "POST /v1/company",
   // Which pages the company's menu shows (./consolePages.ts): a company setting like its name and language.
@@ -148,7 +148,7 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   "POST /v1/payments/{id}/evidence/reveal",
   // A person's lifecycle (./people.ts, 12 Dec 2026): an owner's, with a fresh passkey assertion (a stolen session must
   // not lock the owners out, nor read who has access).
-  "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "GET /v1/access-review", "POST /v1/records/digest-mail",
+  "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "GET /v1/access-review", "GET /v1/users/{id}/data", "POST /v1/records/digest-mail",
   // The company's supplier list (./valueRoutes.ts, 12 Dec): a signed-in person's (owner or AP clerk), with a fresh
   // assertion (a stolen session must not plant the account an invoice is then said to match); a key is refused.
   "POST /v1/suppliers/import"]);
@@ -167,7 +167,9 @@ export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/shad
   // 22 Dec 2026: "Stop all payments". Stopping takes the session alone; starting again only makes a proposal, which the approval passkey signs.
   "POST /v1/engine/payment-stop",
   // 24 Dec 2026: the company's own record of data breaches (./incidents.ts): the route itself admits only an owner or the CFO.
-  "POST /v1/incidents", "POST /v1/incidents/{id}/lines"]);
+  "POST /v1/incidents", "POST /v1/incidents/{id}/lines",
+  // The invoices that name a person (./engine/routes.ts): it only reads, but the question is a person's data, so it is in the body; an owner's alone.
+  "POST /v1/engine/person-search"]);
 /**
  * Round 7 (./holdActions.ts): the routes that end a possible invoice clone's hold or ask the payee's bank again, and
  * the one-time confirmation they take. Session-only, an owner's (admin); instead of a five-minute step-up, each action

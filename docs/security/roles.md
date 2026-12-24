@@ -88,6 +88,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Write down a data breach, or add a line to one (24 Dec); the route itself then admits only an owner or the CFO, with their passkey | `POST /v1/incidents` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Write down a data breach, or add a line to one (24 Dec); the route itself then admits only an owner or the CFO, with their passkey | `POST /v1/incidents/{id}/lines` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Read the company's record of data breaches (24 Dec); the route itself then admits only an owner or the CFO, and no key | `GET /v1/incidents` | yes | yes | yes | yes | yes | yes | read |
+| Find the invoices that name a person (24 Dec); the route itself then admits only an owner with their passkey | `POST /v1/engine/person-search` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
 | File a waiting headless ask into the engine as a proposal (approves nothing: the CFO then signs its exact terms) | `POST /v1/headless/asks/{id}/file` | no | yes | yes | no | no | no | never |
 | Reject a waiting headless ask | `POST /v1/headless/asks/{id}/reject` | no | yes | yes | no | no | no | never |

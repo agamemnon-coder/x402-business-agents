@@ -25,6 +25,7 @@
 // with the micro-verification (src/policy/payeeCooling.ts): the same call on the same known contact is where the payee
 // reads back the one-cent code, and the cooling-off still applies on its own terms. Nothing here approves anything.
 
+import { INVOICES_STAY, PERSON_SEARCH_MIN } from "../lib/personSearch.js";
 import { createHash } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
@@ -464,26 +465,54 @@ export interface ContactPerson {
 
 /** What an erasure leaves of a contact person, said with each export and erasure. */
 export const CONTACT_STAYS = [
+  INVOICES_STAY.en,
   "The invoices that carry the number or address (found_in): they are bookkeeping, kept as long as the books are kept; the number in them is not erased. The document itself is encrypted with the company's own key; the text read from it (the invoice's reading) is not.",
   "The audit row of each contact's addition (callback.contact_added) keeps a plain SHA-256 of the number's last nine digits or of the address: part of the hash chain, and a number that short can be guessed back from its hash.",
   "A verified payee change (payee.change_verified) keeps the sentence the person said on the call, also in the terms an owner signed.",
 ] as const;
 
 const FOUND_MAX = 200;
-/** The invoices whose text carries this contact, and those whose encrypted text did not open. */
-function documentsCarrying(db: DB, rows: Pick<ContactRow, "kind" | "value_norm">[]): { found_in: string[]; found_stopped: boolean; not_opened: string[] } {
-  const live = rows.filter((r) => !r.value_norm.startsWith("erased:"));
+type Found = { found_in: string[]; found_stopped: boolean; not_opened: string[] };
+/** The invoices whose text answers `carries`, FOUND_MAX at most, and those whose encrypted text did not open. */
+function documentsWhere(db: DB, carries: (text: string) => boolean): Found {
   const found_in: string[] = [], not_opened: string[] = [];
-  if (!live.length) return { found_in, found_stopped: false, not_opened };
   let ids: string[] = [];
   try { ids = (db.prepare("SELECT id FROM ap_invoices ORDER BY id").all() as { id: string }[]).map((r) => r.id); } catch { /* no invoices yet */ }
   for (const id of ids) {
     if (found_in.length >= FOUND_MAX) return { found_in, found_stopped: true, not_opened };
     let text: string;
     try { text = textOfSource(db, id); } catch { not_opened.push(id); continue; }
-    if (live.some((r) => textCarries(text, r))) found_in.push(id);
+    if (carries(text)) found_in.push(id);
   }
   return { found_in, found_stopped: false, not_opened };
+}
+/** The invoices whose text carries this contact. */
+function documentsCarrying(db: DB, rows: Pick<ContactRow, "kind" | "value_norm">[]): Found {
+  const live = rows.filter((r) => !r.value_norm.startsWith("erased:"));
+  return live.length ? documentsWhere(db, (text) => live.some((r) => textCarries(text, r))) : { found_in: [], found_stopped: false, not_opened: [] };
+}
+
+/** Letters without their accents, in lower case, with every run of spaces (and a line's end as JSON writes it) as one. */
+const plain = (s: string): string => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/(\\[nrt]|\s)+/g, " ").trim();
+const tight = (s: string): string => s.replace(/\\[nrt]/g, "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+
+/**
+ * What a person asks about themselves as a test of a text: an IBAN whatever its spaces, an e-mail address whole (not the
+ * end of a longer one), or a name whatever its case and accents. Null when there is too little to go on. Pure.
+ */
+export function personMatcher(q: string): ((text: string) => boolean) | null {
+  const iban = tight(q);
+  if (/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban) && !q.includes("@")) return (text) => tight(text).includes(iban);
+  const want = plain(q);
+  if (want.replace(/[^\p{L}\p{N}]/gu, "").length < PERSON_SEARCH_MIN) return null;
+  // The letters beside it are looked at, so "jan@x.nl" is not found in "marjan@x.nl", nor "Jansen" in "Janseniers".
+  const whole = new RegExp(`(^|[^\\p{L}\\p{N}${want.includes("@") ? "._%+-" : ""}])${want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
+  return (text) => whole.test(plain(text));
+}
+/** The invoices that carry this name, e-mail address or IBAN; null when the question is too short to answer. Reads only. */
+export function invoicesNaming(db: DB, q: string): Found | null {
+  const carries = personMatcher(q);
+  return carries ? documentsWhere(db, carries) : null;
 }
 
 export function contactPerson(db: DB, contactId: string): ContactPerson | null {

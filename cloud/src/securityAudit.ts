@@ -77,6 +77,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "GET /v1/access-review.csv": "data.export",
   // 21 Dec 2026 (GDPR Arts. 15, 20): a person downloading their own data.
   "GET /v1/me/data": "data.export",
+  "GET /v1/users/{id}/data": "data.export",
   "POST /v1/connect/{provider}/finish": "access.change",
   "DELETE /v1/connect/{provider}": "access.change",
   "POST /v1/close": "access.change",

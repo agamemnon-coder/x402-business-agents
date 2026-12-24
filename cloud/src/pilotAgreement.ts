@@ -109,6 +109,8 @@ export type TouchingService = "cloudflare" | "anthropic" | "aws-bedrock" | "rese
 /** Whether this deployment has Claude's second route (Amazon Bedrock) switched on: set by the Worker from its own settings. */
 let bedrockOn = false;
 export const useBedrockSetting = (on: boolean): void => { bedrockOn = on; };
+/** The same, read: who gets a company's data says it too (./whoGets.ts). */
+export const bedrockInUse = (): boolean => bedrockOn;
 
 /**
  * The services that would touch an invoice of this company's: Cloudflare holds it, Anthropic reads it unless the company

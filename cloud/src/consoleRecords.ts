@@ -21,6 +21,8 @@ async function recordsView(q,tab){const onPage=running();
   title(t('cs.nav.records'));
   const body=el('div','rec-body');
   if(!onPage())return;view().replaceChildren(head(t('cs.nav.records'),t('cs.rec.lede')),recTabs(tab,m),body);
+  // On a phone the row is wider than the screen: the open tab is moved into it.
+  const nav=view().querySelector('.rec-tabs'),cur=nav&&nav.querySelector('[aria-current]');if(cur&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=cur.offsetLeft+cur.offsetWidth-nav.clientWidth+nav.offsetLeft;
   await REC_PAGES[tab](body,q);
 }
 // One row: what it is, a line under it, and what stands, in words.
@@ -94,19 +96,15 @@ REC_PAGES.incidents=(body)=>gvIncidents(body);
 const recMonth=(ym)=>{const d=new Date(ym+'-01T00:00:00Z');return isNaN(d)?ym:d.toLocaleDateString(NL?'nl-NL':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'})};
 // Your data: one's own export for everyone; the company's export and erasures where an owner already does them; who
 // processes it, how long it stays and what an erasure keeps, from the code's own sources.
-const REC_CRIT={critical:'cs.rec.da.crit',important:'cs.rec.da.imp',optional:'cs.rec.da.opt'};
 REC_PAGES.data=async function(body){
   const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
   const r=await api('/v1/records/data'+(NL?'?lang=nl':''));
   const own=btn(t('cs.rec.da.mine'),'primary','download');own.id='rec-mine';
   const out=el('div','');out.setAttribute('role','status');
-  own.onclick=async()=>{own.disabled=true;out.replaceChildren();try{await download('/v1/me/data','purser-my-data.json')}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{own.disabled=false}};
+  own.onclick=async()=>{own.disabled=true;out.replaceChildren();try{await download('/v1/me/data'+(NL?'?lang=nl':''),'purser-my-data.json')}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{own.disabled=false}};
   const go=(href,words)=>{const a=el('a','',words);a.href=href;return a};
   const top=el('section','rec-sec rec-sum',[el('p','rec-state',t('cs.rec.da.own')),el('div','row2',[own,...(owner?[go('#/settings?at=data',t('cs.rec.da.company')),go('#/settings?at=people',t('cs.rec.da.erase'))]:[])]),out,
     owner?el('p','fine',r.legal_hold?t('cs.rec.da.hold',{since:recDay(r.legal_hold.since),reason:String(r.legal_hold.reason||'')}):t('cs.rec.da.no_hold')):null]);
-  const main=r.processors.filter((p)=>p.criticality!=='optional'),more=r.processors.filter((p)=>p.criticality==='optional');
-  const prow=(p)=>recRow(p.name,[p.does,p.where].filter(Boolean).join(' · '),t(REC_CRIT[p.criticality]||'cs.rec.da.opt'));
-  const fold=more.length?el('details','rec-month',[el('summary','',[el('b','',t('cs.rec.da.more',{n:String(more.length)})),el('span','rec-sub',t('cs.rec.da.more_sub'))]),el('ul','plain rec-rows',more.map(prow))]):null;
   // A supplier's contact person (an owner): their own data out, or erased; refused, with the reason, while a signed
   // call-back names them.
   let people=null;
@@ -118,8 +116,7 @@ REC_PAGES.data=async function(body){
       const er=el('button','linkish',t('cs.rec.da.c_erase'));er.type='button';
       er.onclick=async()=>{if(!confirm(t('cs.rec.da.c_sure',{who:x.vendor})))return;er.disabled=true;try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();const o=await api('/v1/engine/supplier-contacts/'+encodeURIComponent(x.contact_id)+'/erase',{method:'POST',body:{}});await REC_PAGES.data(body);const f=(o.found_in||[]).join(', ')||t('cs.rec.da.c_none'),more=[o.found_stopped?t('cs.rec.da.c_more'):null,(o.not_opened||[]).length?t('cs.rec.da.c_unopened',{list:o.not_opened.join(', ')}):null].filter(Boolean).join('; ');const done=note(t('cs.rec.da.c_done',{n:(o.erased||[]).join(', '),found:f+(more?' ('+more+')':'')}),'');done.setAttribute('role','status');body.prepend(done)}catch(e){if(!(e instanceof Expired))say.replaceChildren(note(e.message,''))}finally{er.disabled=false}};
       const li=recRow(x.vendor,[t(x.kind==='email'?'cs.rec.da.c_email':'cs.rec.da.c_phone'),x.value].join(' · '),'');li.querySelector('.rec-said').replaceChildren(ex,' · ',er);li.append(say);return li}),t('cs.rec.da.no_contacts'))}
-  body.replaceChildren(top,people,
-    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.who')),el('p','sub',t('cs.rec.da.who_sub',{at:recDay(r.register_as_of)})),el('ul','plain rec-rows',main.map(prow)),fold]),
+  body.replaceChildren(top,...(people?[people]:[]),...(owner?[gvPersonSearch()]:[]),gvWho(r),
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.sealed')),el('p','sub',String(r.sealed_said||'')),el('ul','plain rec-rows',(r.sealed||[]).map((k)=>recRow(k.what,[k.where,k.how,k.purge].join(' · '),t(k.sealed?'cs.rec.da.s_yes':'cs.rec.da.s_no'))))]),
     recList(t('cs.rec.da.long'),r.retention.map((k)=>recRow(k.kind,k.then,k.how_long)),''),
     recList(t('cs.rec.da.keeps'),r.erasure_keeps.map((k)=>recRow(k.what,k.why,k.how_long)),''));
@@ -127,10 +124,10 @@ REC_PAGES.data=async function(body){
 // Models (on the Agents page, where people already look): each agent's model now, since when, and the ones before.
 function modelsCard(){
   const card=el('section','card panel rec-models');card.hidden=true;
-  api('/v1/agents/models',{bg:true}).then((r)=>{if(!r||!(r.agents||[]).length)return;
+  api('/v1/agents/models'+(NL?'?lang=nl':''),{bg:true}).then((r)=>{if(!r||!(r.agents||[]).length&&!(r.coming||[]).length)return;
     const rows=r.agents.map((a)=>{const now=a.spans[a.spans.length-1],before=a.spans.slice(0,-1).reverse().map((s)=>t('cs.rec.md.before',{model:s.model,from:recDay(s.from),to:recDay(s.to)}));
       return recRow(cap(a.agent)+' · '+a.task,[t('cs.rec.md.since',{at:recDay(a.since)}),t(now.runs===1?'cs.rec.md.run':'cs.rec.md.runs',{n:String(now.runs)})].concat(before.slice(0,2)).join(' · '),a.now)});
-    card.replaceChildren(el('h2','rec-h',t('cs.rec.md.h')),el('p','sub',t('cs.rec.md.sub')),el('ul','plain rec-rows',rows));card.hidden=false}).catch(()=>{});
+    card.replaceChildren(el('h2','rec-h',t('cs.rec.md.h')),el('p','sub',t('cs.rec.md.sub')),...gvModels(r),el('ul','plain rec-rows',rows));card.hidden=false}).catch(()=>{});
   return card;
 }
 `;
@@ -161,5 +158,6 @@ export const RECORDS_CSS = String.raw`
 #view .rec-sec .rec-h { font-size: 17px; }
 #view details.rec-month { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin: 0 0 10px; }
 #view details.rec-month summary { cursor: pointer; display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; min-height: 28px; }
-@media (max-width: 760px) { #view li.rec-row { padding: 12px 14px; gap: 2px 12px; } }
+/* A phone: a short line stays beside the name; a long one takes at most half, so a name never breaks letter by letter. */
+@media (max-width: 760px) { #view li.rec-row { padding: 12px 14px; gap: 2px 12px; grid-template-columns: minmax(0, 1fr) fit-content(48%); } }
 `;

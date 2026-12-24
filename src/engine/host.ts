@@ -129,7 +129,7 @@ import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwa
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
-import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
+import { contactPerson, eraseContactPerson, invoicesNaming, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
 import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
 export type { CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
@@ -1752,6 +1752,11 @@ export class EngineHost {
   /** A supplier's contact person's own data: their rows on file and the call-backs naming them (reads only). */
   callbackContactExport(contactId: string): ContactPerson | null {
     return contactPerson(this.deps.db, contactId);
+  }
+
+  /** The invoices that carry a person's name, e-mail address or IBAN (reads only); null when the question is too short. */
+  personSearch(q: string): ReturnType<typeof invoicesNaming> {
+    return invoicesNaming(this.deps.db, q);
   }
 
   /** Erases a supplier's contact person (`by`: the owner's id); refused while a signed call-back names them. */
