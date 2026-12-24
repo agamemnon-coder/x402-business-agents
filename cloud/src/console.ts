@@ -1449,7 +1449,7 @@ function payCard(o){
     const b=mine?(keyNext?btn(t('cs.eng.touch_key'),'sign','key-round'):btn(t('cs.eng.approve'),'sign','scan-face')):btn(t('cs.eng.setup'),'sign','key-round');
     if(mine)act(b,async()=>{const z=sealOf(p),was=z.dataset.state;z.to('signing');
       // Only a prompt or a request that failed before anything was stored leaves it signing: then it stands as it stood.
-      try{await approve(p)}finally{if(z.dataset.state==='signing')z.to(was)}});
+      try{await approve(p,say)}finally{if(z.dataset.state==='signing')z.to(was)}});
     else act(b,async()=>{const r=await approvalPasskey();eng=await engineStatus();proposal(p);said.replaceChildren(keyNote(r))});
     // Whatever a signer should know first stands above the button: what Purser warns about, a key that still cools off, the
     // terms and the fold with the rest of them. What only explains is in one fold after it (./consoleSignCard.ts).
@@ -1460,14 +1460,14 @@ function payCard(o){
     if(sealStateOf(p,myIds())==='cosigned'){draw([sealOf(p),...terms(p),said,bankLine(p),print(p)]);return}
     // The supplier's account on file beside the payee, each payment of a batch its own; what a voice says of it all is in signSay (./everyone.ts).
     const shown=terms(p),at=shown.filter(Boolean).flatMap((n)=>[...n.querySelectorAll('.bt-line')]),payee=shown.filter((n)=>n&&n.matches('dl.facts')).map((n)=>n.querySelectorAll('dd')[1])[0];
-    const say=mine?signSay(signTerms(p),b,{due:i.due_date,known:(i.checks_passed||[]).includes('bank_on_file'),apart:true,slots:fileSlots(at.length?at:payee&&/\u2026[0-9A-Z]{4}/.test(payee.textContent)?[payee]:[])}):null;
+    const say=mine?signSay(signTerms(p),b,{due:i.due_date,again:()=>signTerms(p),apart:true,slots:fileSlots(at.length?at:payee&&/\u2026[0-9A-Z]{1,4}/.test(payee.textContent)?[payee]:[])}):null;
     const needs=el('div','');
     draw([sealOf(p),twin?note(pmw('twin_btn'),'warn'):null,p.supplier_collects?note(pmw('debit'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...shown,noChannel(p),needs,p.spc&&mine&&!keyNext?el('p','sub',t('cs.spc.check')):null,
       say,el('div','acts',[b]),mine?otherWay():null,said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)],say&&say.tools)}
   // The dedicated approval screen (cloud/src/approveView.ts): the same approval on a page with nothing else on it, which
   // hashes the exact terms itself and shows the amount, the payee and every signed field first.
   function trustedLink(p){const a=el('a','btn',[ic('shield-check'),t('cs.eng.trusted_open')]);a.href='/approve/'+encodeURIComponent(p.id);a.id='open-approve-view';return a}
-  async function approve(p){
+  async function approve(p,say){
     let c;
     // Face ID first; on a high-risk payment whose Face ID is in, the person's security key (USB or NFC) signs the same terms.
     const keyNext=keyStep(p,myIds())==='mine';
@@ -1478,6 +1478,8 @@ function payCard(o){
     // Changed or cancelled while this page stood open (./consoleSignCard.ts): the card says how it is now, and only a new press signs.
     const other=await timingChanged(p,async()=>(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal);
     if(other){engineStale();eng=await engineStatus().catch(()=>eng);proposal(other);if(!said.isConnected)box.append(said);said.replaceChildren(note(changedWords(p,other,eng),'warn'));if(movedOn(p,other))await o.moved();return}
+    // The account on file is read again too: what the page showed of it may no longer be so (./everyone.ts signSay).
+    const moved=await say.again();if(moved){said.replaceChildren(note(moved,'warn'));return}
     // SPC (cloud/src/consoleSpc.ts) and the post-quantum leg (./pqHybridUi.ts) exclude each other: SPC's payment dialog
     // returns no PRF output, which the worker leg needs. A key with a worker leg signs through WebAuthn with PRF; SPC
     // stays for keys without one; the security key as before.
