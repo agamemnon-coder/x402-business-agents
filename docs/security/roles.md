@@ -200,8 +200,9 @@ approval key, then approvals. Now (src/engine/host.ts `passkeyFinish`, cloud/src
     changes the address first, the old address is told of that.
   - While no CFO holds a key that is past its cooling-off, or one that a CFO's own key confirmed, an only owner can still
     confirm a key on the CFO's account, or one for a person of their own. That is so in the first 72 hours of a first
-    CFO's key, and again each time every key of the CFO was stopped: after a deactivation or a role change, or when an
-    owner stops the CFO's new key while it waits. Without `{ add: true }` such a key takes the place of the CFO's waiting
+    CFO's key, and again each time every key of the CFO was stopped: after a deactivation, or a role change (for the
+    company's only CFO refused, 409 `last_cfo`, until another CFO has a sign-in passkey), or when an owner stops the
+    CFO's new key while it waits. Without `{ add: true }` such a key takes the place of the CFO's waiting
     key, and the CFO cannot stop it themselves while they hold no key past its cooling-off: only an owner can, who may be
     the one who confirmed it. A second owner whom the first one made up can confirm too. Every owner, and the CFO and
     everyone who holds an approval key (at the address on record), is told, and the 72 hours run.

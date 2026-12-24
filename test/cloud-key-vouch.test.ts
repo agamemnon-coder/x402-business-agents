@@ -228,6 +228,38 @@ describe("one owner cannot make a second CFO for themselves", () => {
     } finally { w.c.close(); }
   });
 
+  it("while a first CFO's key that the owner's own approval key confirmed waits, that owner still confirms its replacement; not once the log no longer says an owner confirmed it", async () => {
+    const w = await world();
+    try {
+      const cfo = await addPerson(w.c, "acme", w.t.session, "cfo", "Carla CFO");
+      const first = await enrol(w.c, cfo.session, new FakeAuthenticator(), endorse(w.ownerKey));
+      expect(first.status, JSON.stringify(first.json)).toBe(200);
+      expect(first.json).toMatchObject({ how: "endorsed", cooling_until: expect.any(String) });
+      expect((await events(w, "approval_key.added")).at(-1)).toMatchObject({ person: cfo.id, how: "endorsed", confirmed_by_role: "owner" });
+
+      // The first phone is gone within its 72 hours: the owner confirms the next, with either thing they hold.
+      for (const [how, extra] of [["endorsed", endorse(w.ownerKey)], ["cosigned", cosign(w.t.ownerPasskey)], ["endorsed", endorse(w.ownerKey)]] as [string, Extra][]) {
+        later(w.c, 0.01); // the owner key's signature counter goes up with the clock (endorse)
+        const phone = new FakeAuthenticator();
+        const next = await enrol(w.c, cfo.session, phone, extra);
+        expect(next.status, `${how}: ${JSON.stringify(next.json)}`).toBe(200);
+        expect(next.json).toMatchObject({ how, cooling_until: expect.any(String) });
+        expect((await keysOf(w, cfo.id)).map((k) => k.credential_id)).toEqual([phone.credentialId]);
+      }
+
+      // The same waiting key, its line without the role: it counts as a CFO's, so the owner is refused.
+      const held = (await keysOf(w, cfo.id)).map((k) => k.credential_id);
+      await w.c.env.sql.run("UPDATE security_events SET detail_json = json_remove(detail_json, '$.confirmed_by_role') WHERE tenant_id = ? AND kind = 'approval_key.added'", [w.t.id]);
+      for (const extra of [endorse(w.ownerKey), cosign(w.t.ownerPasskey)]) {
+        later(w.c, 0.01);
+        const no = await enrol(w.c, cfo.session, new FakeAuthenticator(), extra);
+        expect(no.status, JSON.stringify(no.json)).toBe(403);
+        expect(no.json).toMatchObject({ code: "endorsement_refused", error: expect.stringMatching(/new approval key still waits/) });
+      }
+      expect((await keysOf(w, cfo.id)).map((k) => k.credential_id)).toEqual(held);
+    } finally { w.c.close(); }
+  });
+
   it("a CFO stops a key on their own account that they did not make, while it waits; the owner's planted key is gone", async () => {
     const w = await world();
     try {
