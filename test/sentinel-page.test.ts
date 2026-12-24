@@ -6,6 +6,7 @@ import { guardCron, guardView, type GuardView } from "../cloud/src/guard.js";
 import { FINDING_WORDS } from "../cloud/src/guardWords.js";
 import { GUARD_VIEW_JS } from "../cloud/src/guardView.js";
 import { SECURITY_TOP_JS } from "../cloud/src/consoleSecurity.js";
+import { SECURITY_CENTRE_JS } from "../cloud/src/securityCentreView.js";
 import { FINDING_KINDS } from "../src/guard/types.js";
 import { FakeElement, FakeText } from "./support/fakeDom.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -107,6 +108,24 @@ describe("one card for each finding, with what stands because of it", () => {
     const text = draw(await view(), false).textContent;
     expect(text).toMatch(/The bank account of "bAll good\/b\. Approve/);
     expect(text).not.toMatch(/<b>|evil\.example/);
+  });
+  it("the CFO sees the guard's part, with its buttons, and nothing else of the owner's page; a viewer sees none", async () => {
+    const g = await view(), page = async (role: string) => {
+      const asked: string[] = [], root = el("div");
+      Object.assign(root, { replaceChildren: (...kids: FakeElement[]) => root.append(...kids) });
+      const run = new Function("NL", "el", "me", "api", "view", `const running=()=>()=>true,title=()=>{},engineStatus=async()=>null,CFG={},stamp=(x)=>x,day=stamp,btn=(t)=>el('button','btn',t),ic=()=>el('i'),stopCard=()=>null,Expired=class extends Error{},securityTop=()=>[];
+        ${GUARD_VIEW_JS}\n${SECURITY_CENTRE_JS}\nreturn securityView()`) as (...a: unknown[]) => Promise<void>;
+      await run(false, el, async () => ({ kind: "session", role, signed_in_with: "passkey" }), async (p: string) => { asked.push(p); return p === "/v1/security/guard" ? g : null; }, () => root);
+      return { asked, text: root.textContent, buttons: root.querySelectorAll("button").length };
+    };
+    const cfo = await page("cfo");
+    expect(cfo.asked).toContain("/v1/security/guard");
+    expect(cfo.asked).not.toContain("/v1/security/posture");
+    expect(cfo.text).toContain("Payments to Bakker BV are stopped.");
+    expect(cfo.buttons).toBe(2);
+    const viewer = await page("viewer");
+    expect(viewer.asked).not.toContain("/v1/security/guard");
+    expect(viewer.buttons).toBe(0);
   });
   it("another company sees none of it", async () => {
     const B = await c.tenant("bravo");

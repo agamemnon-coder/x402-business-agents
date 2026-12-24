@@ -243,14 +243,14 @@ not have is not sent and stays SUBMITTING (`test/guard-freeze-payee.test.ts`, `t
   alone does not count, and a key cannot call it (`ASSERTION_ROUTES`, `SESSION_ONLY_ROUTES`). Every owner is told.
 - **After a takeover, not by the person in it (24 December, `cloud/src/guard.ts mayLift`).** What an `account-takeover` or
   `alert-silencing` finding stopped is let go by an owner who is not in the finding: somebody who
-  neither did it nor got the access, an owner since before it began. The answer is one of these:
+  neither did it nor got the access, an owner with a passkey since before it began. The answer is one of these:
 
   | The other owners since the alarm began | Who may let it go |
   | --- | --- |
   | one still has the same access | that owner, at once |
   | each one got a new way in since (a passkey, an approval key, a recovery, another e-mail address, a linked account), or is in a later finding about the same thing | one of them, 72 hours after the stop (`LIFT_WAIT_HOURS`) |
-  | each one lost their access, and not by each other or themselves | nobody, until that owner has it back |
-  | there never was another owner, or they left by themselves | the owner in the finding, 72 hours after the stop |
+  | each one lost their access, and not by each other or themselves | that owner once they have it back; the CFO, at once; else an owner after 30 days (below) |
+  | there never was another owner who could sign in, or they left by themselves | the owner in the finding, 72 hours after the stop |
 
   So whoever holds the account gains nothing by changing something small about the other owner, or by deactivating them.
   A corrected name is no change of access. The refusal says which it is, is logged, and leaves everything as it was. If
@@ -260,13 +260,32 @@ not have is not sent and stays SUBMITTING (`test/guard-freeze-payee.test.ts`, `t
     let go after the wait; the first person may not, also not then. The same goes when both events came before the stop.
   - **Two owners who are both in it.** The guard only knows which came first, not who is honest. When the other owner's
     own key change came before the thief's, that owner is the first person: they may not let go, and the thief may after
-    72 hours. Deactivate a person you do not trust within that time: then nobody can let go what was stopped.
+    72 hours. Deactivate a person you do not trust within that time: then only the CFO can let go what was stopped, or
+    an owner after 30 days.
+  - **A thief who waits a day.** A supplier change belongs to a takeover only within 24 hours of it (`FOLLOW_MS`). Somebody
+    who took over an account and changes a supplier 25 hours later is in no takeover finding, so that account may let the
+    freeze go at once. And when another owner added a key less than a day before that change, that owner is the first
+    person in it and the thief is "another owner". The CFO's signature above the limit is asked in all these cases.
+  - **What is read.** Only the kinds of event that make or follow a takeover, from a day before the stop until now, so a
+    busy company's other rows do not hide one. When there are more than 2,000 of one sort (`GUARD_ROWS_MAX`), Purser cannot
+    know who may, and nobody may at once: only the 30 days below are left.
+  - **An owner who never had a passkey** (invited, never signed in) could not look, so they are nobody to wait for. One
+    whose passkey was removed since the alarm did have one, and counts; so does everybody when the record does not say
+    whose passkey was removed.
   - **The first key.** Only the very first approval key of a company in its first week, while it has no other owner, does
     not count, or its only owner would be locked out on the first day. Each further key does.
   - **The alarm pause** keeps its own rule, because it ends by itself within the hour.
-  - **What is left when A deactivates B.** When B's access is not given back, or B was erased, what the takeover stopped
-    stays stopped, and the product has no way yet to let it go. And only what happened since the
-    alarm began is seen: an owner deactivated before that does not count as another owner.
+  - **When A deactivates B.** B may let it go once they have their access back. Until then the CFO may, at once: a CFO
+    since before the alarm, with a passkey from before it, whose access did not change since and who is not in the finding.
+    A CFO lets go nothing else of the guard, and sees the guard's part of the Security page and no other part of it.
+  - **The 30 days** (`LIFT_LONG_WAIT_HOURS`) are for when nobody does. They begin when an owner first asks, and only once
+    Purser has mailed every owner, the CFO and the owners who lost their access. When one who lost their access has an
+    address and the mail to it fails, they do not begin; the next try mails again. An owner without an address (an erased
+    one has none) is not waited for. Taking somebody's access away again starts the 30 days afresh.
+  - **What is left.** The mail goes to the address Purser has: whoever changed another owner's address gets that mail (the
+    change itself was told to the owners when it was made). A company with neither another owner nor a CFO has nobody to tell.
+    Without outgoing mail the 30 days never begin. And only what happened since the alarm began is seen: an owner
+    deactivated before that does not count as another owner.
 - **What the owners are told (24 December).** One message for each company and pass lists every finding they do not know
   yet, and a finding that became more severe is told again. Each finding is four lines, in English or Dutch
   (`cloud/src/guardWords.ts`): what happened, how sure Purser is, what is stopped, and the one thing to do. What was
@@ -280,7 +299,9 @@ not have is not sent and stays SUBMITTING (`test/guard-freeze-payee.test.ts`, `t
     only those owners are tried again, at the same intervals (`guard_actions.missed`). That holds for this one message, for
     a day from when it first reached somebody (`first_at`). After that, or when it became more severe, or when the hourly
     cap was reached and nobody has read that yet, it is a new message to everybody with a count of its own. So one owner
-    whose mail always fails takes no alarm away from the others. A failed alert target (Slack, a
+    whose mail always fails takes no alarm away from the others. The message that says how many things the hourly cap left
+    undone always lists the finding behind them, so it reaches the owners' own addresses too, and only a message with that
+    number counts as having told it. A failed alert target (Slack, a
     chat hook) is not tried again once somebody was reached, and a mail server that takes a message and drops it later
     counts as reached.
 - **See it:** the command centre `#/security` shows a **Sentinel Guard** section first: one card for each finding, in the

@@ -433,4 +433,20 @@ describe("the other owner is gone: it does not stay stopped for ever", () => {
     await out(B.id);
     expect(await lift(f!.id, who)).toMatchObject(NO);
   });
+  it("over the route: the CFO reads what stands and lets it go with the passkey; a viewer and a key do not", async () => {
+    const [f, g] = await active();
+    await out(B.id);
+    const cfo = await signIn(c, "alpha", C.passkey), path = `/v1/security/guard/${f!.id}/undo`;
+    const seen = await c.req("GET", "/v1/security/guard", { key: cfo });
+    expect(seen.status).toBe(200);
+    expect((seen.json.cases as { stops: { id: string }[] }[]).flatMap((x) => x.stops.map((r) => r.id))).toContain(f!.id);
+    expect((await c.req("POST", path, { key: cfo })).status).toBe(403);
+    const V = await addPerson(c, "alpha", await signIn(c, "alpha", A.ownerPasskey), "viewer", "Vi");
+    expect((await c.req("GET", "/v1/security/guard", { key: V.session })).status).toBe(403);
+    expect((await c.req("POST", path, { key: V.session, headers: await stepUpHeaders(c, V.session, V.passkey) })).status).toBe(403);
+    expect((await c.req("POST", path, { key: A.key })).status).toBe(403);
+    expect((await active()).map((x) => x.id)).toEqual([f!.id, g!.id]);
+    expect((await c.req("POST", path, { key: cfo, headers: await stepUpHeaders(c, cfo, C.passkey) })).status).toBe(200);
+    expect((await active()).map((x) => x.id)).toEqual([g!.id]);
+  });
 });
