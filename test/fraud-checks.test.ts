@@ -275,8 +275,7 @@ describe("in the ledger", { timeout: 60_000 }, () => {
     expect(sent(e.db)).toBe(0);
   });
 
-  it.each([["another supplier", NOTE("BTX-2026-21", { vendor: "Weber Handel GmbH" })], ["another currency", NOTE("BTX-2026-21", { currency: "USD" })], ["another number", NOTE("BTX-2026-22")], ["no number", NOTE("")]])
-  ("a credit note of %s holds nothing", async (_what, note) => {
+  it.each([["another supplier", NOTE("BTX-2026-21", { vendor: "Weber Handel GmbH" })], ["another currency", NOTE("BTX-2026-21", { currency: "USD" })], ["another number", NOTE("BTX-2026-22")], ["no number", NOTE("")]])("a credit note of %s holds nothing", async (_what, note) => {
     const e = await engine();
     const id = await e.upload(SMALL);
     expect(apInvoice(e.db, await e.upload(note))!.doc_kind).toBe("credit_note");

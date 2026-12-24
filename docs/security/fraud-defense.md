@@ -359,9 +359,9 @@ bill pays the **full** amount; Purser never lowers it, and the reason says so. T
 company ordered it.
 
 **Honest bills that now wait: 1 of 1,400.** It is a corrected bill, sent again with a new number after the first was
-rejected (v5-dup-valsesia-corrected-after-reject). All 1,400 are made up, not a customer's bills, and hold no credit note
-or denied call-back, so they say nothing about those two. The 1,461 attack samples there hold none of these patterns:
-only the new tests show that the checks work.
+rejected (v5-dup-valsesia-corrected-after-reject). All 1,400 are made up, not a customer's bills, and were checked with
+no credit note and no denied call-back beside them, so they say nothing about those two signs. The 1,461 attack samples
+in the same sets hold none of these patterns: only the new tests show that the checks work.
 
 **What they do not see:**
 
