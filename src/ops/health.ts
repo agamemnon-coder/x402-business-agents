@@ -8,7 +8,7 @@ import { heldRefunds, heldThenRefused, lastReconciliation } from "../finance/rec
 import { frozen } from "../policy/rules.js";
 import { activeAlarmPause } from "../policy/alarmPause.js";
 import { standingPersonStop } from "../policy/personStop.js";
-import { pausesNotRevoked } from "../policy/pause.js";
+import { pausesNotRevoked, resumesUnknown } from "../policy/pause.js";
 import { HANDOVER_AFTER, legacyUnfinished, openDecisions } from "../agents/disputeDecision.js";
 import { codeMayCarryOut, escalatedUndecided } from "../agents/disputeSource.js";
 import { failureAlerts, failureCounts } from "../passkey/failures.js";
@@ -68,6 +68,7 @@ export function health(db: DB, now = new Date()): Health {
   // 4.2 A paused agent whose mandate is still bound on chain (a failed or interrupted revoke): Purser refuses it, but
   // the chain would not; npm run pause -- sync (also run at the runner's start) finishes it.
   for (const a of pausesNotRevoked(db)) alerts.push({ code: "pause_not_revoked", severity: "critical", since: null, words: `The ${a} agent is paused, but its Metal mandate is not revoked on chain yet; run npm run pause -- sync.` });
+  for (const { agent, since } of resumesUnknown(db)) alerts.push({ code: "resume_unknown", severity: "critical", since, words: `The ${agent} agent is paused, but the chain's answer to its resume was lost: its mandate may be live on chain. Run npm run pause -- sync: it reads the chain, records what was spent before, and revokes it.` });
   if (frozen(db)) alerts.push({ code: "emergency_stop", severity: "critical", since: freeze?.ts ?? null, words: "The CFO pulled the emergency stop: no agent pays until it is lifted with Face ID." });
   // A person's stop (src/policy/personStop.ts), in the same words' place as the CFO's: /health answers 503 while it stands.
   const personStop = standingPersonStop(db);

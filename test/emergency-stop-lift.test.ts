@@ -10,7 +10,8 @@ import { emergencyStopRef } from "../src/policy/emergencyStop.js";
 import { frozen, paused } from "../src/policy/rules.js";
 import { stopped, velocityObserve } from "../src/policy/velocity.js";
 import { describeTerms, stopsLifted } from "../src/approve/client.js";
-import { executePauseChange, pausesNotRevoked, syncPauses, type PauseChain } from "../src/policy/pause.js";
+import { executePauseChange, pausesNotRevoked, resumesUnknown, syncPauses, type PauseChain } from "../src/policy/pause.js";
+import { resumeInterrupted } from "../src/policy/saga.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 
 const T0 = new Date("2026-12-24T10:00:00Z");
@@ -200,6 +201,71 @@ describe("a stop set while a resume runs on the chain", () => {
     expect(seen).toEqual([[], []]);
     expect([paused(db, "sourcing"), paused(db, "support"), [...live].sort()]).toEqual([false, false, ["sourcing", "support"]]);
     expect(pausesNotRevoked(db)).toEqual([]);
+  });
+});
+
+describe("a resume the runner died in, after its mandate was bound", () => {
+  beforeAll(() => { process.env.KIT11_AGENTS = "on"; });
+  afterAll(() => { delete process.env.KIT11_AGENTS; });
+
+  /** Sourcing (and support) paused, sourcing also stopped; the resume bound sourcing's mandate, and then the process was gone. */
+  async function died() {
+    const db = world(), live = new Set(["sourcing", "support"]), down = { revoke: false }, revoked: string[] = [];
+    const model: PauseChain = {
+      revoke: (a) => { if (down.revoke) return Promise.reject(new Error("rpc down")); live.delete(a); revoked.push(a); return Promise.resolve({ tx: "0x1", credential_hash: `0x${a}` }); },
+      resume: (a) => { live.add(a); return Promise.resolve({ tx: "0x2", credential_hash: `0x${a}2`, spent_before: "0.00" }); },
+    };
+    const file = (keys: string[], to: "on" | "off", min: number) => { const id = proposePolicyChange(db, { changes: keys.map((key) => ({ key, to })), reason: "x" }, "human", at(min)).proposal_id; sign(db, id, min); return id; };
+    const both = ["pause.sourcing", "pause.support"];
+    await executePauseChange(db, file(both, "on", 0), model, at(0));
+    trip(db, 1);
+    const id = file([...both, "stop.sourcing"], "off", 2);
+    void executePauseChange(db, id, { ...model, resume: (a) => (a === "support" ? new Promise(() => {}) : model.resume(a)) }, at(3));
+    await new Promise((r) => setImmediate(r));
+    expect([row(db, id).status, [...live]]).toEqual(["EXECUTING", ["sourcing"]]);
+    revoked.length = 0;
+    const restart = async (min: number, chain = model) => (await resumeInterrupted(db, (d, x) => executePauseChange(d, x, chain, at(min)), at(min)))[0]?.outcome;
+    const stopAnew = () => db.prepare("UPDATE settings SET updated_at = ? WHERE key = 'stop.sourcing'").run(at(4).toISOString());
+    return { db, live, down, revoked, model, id, file, restart, stopAnew };
+  }
+
+  it("and refused at the restart, because a new stop was set: closed as failed, and the mandate it bound is revoked", async () => {
+    const w = await died();
+    w.stopAnew();
+    expect(await w.restart(5)).toMatch(/ask for the lift again/);
+    expect([row(w.db, w.id).status, paused(w.db, "sourcing"), paused(w.db, "support"), stopped(w.db, "sourcing")]).toEqual(["FAILED", true, true, true]);
+    expect([[...w.live], w.revoked]).toEqual([[], ["sourcing"]]);
+    expect(pausesNotRevoked(w.db)).toEqual([]);
+    // Support's bind may have been under way when the process died: nobody knows, and that is said.
+    expect(resumesUnknown(w.db).map((x) => x.agent)).toEqual(["support"]);
+    expect(await w.restart(6)).toBeUndefined();
+  });
+
+  it("the same with the chain out of reach: the agent is reported, and the sync revokes it", async () => {
+    const w = await died();
+    w.stopAnew();
+    w.down.revoke = true;
+    await w.restart(5);
+    expect([row(w.db, w.id).status, pausesNotRevoked(w.db)]).toEqual(["FAILED", ["sourcing"]]);
+    w.down.revoke = false;
+    expect(await syncPauses(w.db, w.model, at(6))).toEqual(["sourcing"]);
+    expect([...w.live]).toEqual([]);
+  });
+
+  it("leaves alone a mandate another resume has since put to use", async () => {
+    const w = await died();
+    await executePauseChange(w.db, w.file(["pause.sourcing"], "off", 4), w.model, at(4));
+    w.stopAnew();
+    await w.restart(5);
+    expect([row(w.db, w.id).status, paused(w.db, "sourcing"), [...w.live], w.revoked]).toEqual(["FAILED", false, ["sourcing"], []]);
+  });
+
+  it("honest: nothing changed meanwhile, so the restart finishes it; and a second call while it runs closes and revokes nothing", async () => {
+    const w = await died();
+    await expect(executePauseChange(w.db, w.id, w.model, at(4))).rejects.toThrow(/EXECUTING, not approved/);
+    expect([row(w.db, w.id).status, w.revoked]).toEqual(["EXECUTING", []]);
+    expect(await w.restart(5)).toBe("EXECUTED");
+    expect([paused(w.db, "sourcing"), paused(w.db, "support"), stopped(w.db, "sourcing"), [...w.live].sort(), w.revoked]).toEqual([false, false, false, ["sourcing", "support"], []]);
   });
 });
 

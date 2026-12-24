@@ -11,7 +11,7 @@ import { capRefusal, loosens, rules } from "../src/policy/rules.js";
 import { policyLoosens } from "../src/approve/client.js";
 import { fourEyes } from "../src/policy/fourEyes.js";
 import { policyAllowsCard, wantCardStatus } from "../src/policy/cards.js";
-import { carriedCents, chainBudgetCents, checkCarried, lifetime, moveTargets, executePauseChange, latestRevoked, paused, pausesNotRevoked, resumeExpiresIn, resumedSince, syncPauses, type PauseChain } from "../src/policy/pause.js";
+import { carriedCents, chainBudgetCents, checkCarried, lifetime, moveTargets, executePauseChange, latestRevoked, paused, NothingAsked, pausesNotRevoked, resumeExpiresIn, resumedSince, resumesUnknown, syncPauses, type PauseChain } from "../src/policy/pause.js";
 import { health } from "../src/ops/health.js";
 import { setupCards } from "../src/policy/cards.js";
 import { FakeIssuing } from "../src/redteam/issuing.js";
@@ -248,5 +248,52 @@ describe("block 6: the rebalance the dry run proposes after a resume", () => {
     expect(() => moveTargets(current, { from: "treasury", to: "support", cents: 65 })).toThrow(/above what it spent/);
     expect(() => moveTargets(current, { from: "treasury", to: "support", cents: 0 })).toThrow(/positive/);
     expect(() => moveTargets(current, { from: "treasury", to: "treasury", cents: 10 })).toThrow(/two different agents/);
+  });
+});
+
+describe("a resume whose answer from the chain was lost (24 December)", () => {
+  beforeEach(() => { process.env.KIT11_AGENTS = "on"; });
+  afterEach(() => { delete process.env.KIT11_AGENTS; });
+  const min = (n: number) => new Date(now.getTime() + n * 60_000);
+  const codes = (db: DB) => health(db, now).alerts.map((a) => a.code);
+  const lost = async (e: Error = new Error("rpc: no answer")) => {
+    const db = permitTypedApprovals(openDb(":memory:"));
+    await pause(db, "support", "on");
+    const c = chain();
+    c.resume = () => Promise.reject(e);
+    await expect(pause(db, "support", "off", c)).rejects.toThrow(e.message);
+    return { db, c };
+  };
+
+  it("is recorded and an alarm; nothing is revoked blindly, also not by a sync that cannot read the chain", async () => {
+    const { db, c } = await lost();
+    expect(events(db, "mandate.resume_unknown")[0]).toMatchObject({ agent: "support", error: "rpc: no answer" });
+    expect([paused(db, "support"), c.calls, codes(db).includes("resume_unknown")]).toEqual([true, [], true]);
+    expect(await syncPauses(db, c, min(60))).toEqual([]);
+    expect([c.calls, resumesUnknown(db).map((x) => x.agent)]).toEqual([[], ["support"]]);
+  });
+
+  it("the chain had bound it: the sync records what was spent before, then revokes it", async () => {
+    const { db, c } = await lost();
+    expect(await syncPauses(db, { ...c, look: () => Promise.resolve({ credential_hash: "0xnew", spent_before: "0.15", budget: "3.85" }) }, min(1))).toEqual(["support"]);
+    expect(c.calls).toEqual(["revoke support"]);
+    expect(events(db, "mandate.resumed")[0]).toMatchObject({ agent: "support", credential_hash: "0xnew", spent_before: "0.15" });
+    expect([carriedCents(db, "support"), paused(db, "support"), pausesNotRevoked(db), codes(db).includes("resume_unknown")]).toEqual([15, true, [], false]);
+  });
+
+  it("the chain has nothing bound: settled once a late bind can no longer land, not before", async () => {
+    const { db, c } = await lost(), none = { ...c, look: () => Promise.resolve(null) };
+    await syncPauses(db, none, min(5));
+    expect(codes(db)).toContain("resume_unknown");
+    await syncPauses(db, none, min(31));
+    expect([codes(db).includes("resume_unknown"), c.calls, carriedCents(db, "support")]).toEqual([false, [], 0]);
+  });
+
+  it("a later resume that goes through ends the alarm; one that asked the chain for nothing raises none", async () => {
+    const { db } = await lost();
+    await pause(db, "support", "off");
+    expect(resumesUnknown(db)).toEqual([]);
+    const no = await lost(new NothingAsked("the paused mandate has expired"));
+    expect([paused(no.db, "support"), resumesUnknown(no.db), events(no.db, "mandate.resume_unknown")]).toEqual([true, [], []]);
   });
 });

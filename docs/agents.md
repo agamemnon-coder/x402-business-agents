@@ -158,7 +158,7 @@ signing), its Airwallex card goes inactive, and its **Alta mandate is revoked on
 a signed payment would be refused there (testnet, 31 October: a payment under the revoked mandate was refused with
 `mandate_revoked`). Resuming binds its mandate again: that re-grants spending power, so it is a mandate change and
 takes **both passkeys** when four eyes is on; the mandate is restored on chain first, and only then does the switch go
-off. Code: `src/policy/pause.ts`, `src/metal/pauseChain.ts`; tests: `test/agent-pause.test.ts`.
+off. A resume that does not go through, or that a restart refuses, is closed as failed and what it bound is revoked. Code: `src/policy/pause.ts`, `src/metal/pauseChain.ts`; tests: `test/agent-pause.test.ts`.
 
 **What Alta allows, found on testnet.** A revoked mandate cannot be replaced ("already revoked; bind the new
 credential"), and a replacement must leave room above what was spent, so a "zero-room" pause is not possible either.
