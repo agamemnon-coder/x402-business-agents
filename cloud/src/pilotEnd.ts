@@ -8,6 +8,10 @@
 //                      sign-ins, passkeys, keys and message targets go at once; the books after the 30-day grace period,
 //                      by the daily job (purgeExpired). Never before the notice really reached someone CLOSE_DAYS
 //                      earlier, never under a legal hold, never once extended (both checked again at commit).
+//   a firm that asked  to go on or to talk, and nobody answered yet: not closed. It stays open to read, nothing is deleted,
+//                      and the platform's owner is told every REMIND_DAYS days. Answered, it still has ANSWERED_DAYS. In
+//                      any case it is closed WAIT_DAYS after the day it would have closed: every page and notice says so
+//                      (closeDays). A request not answered by then stays for a person until the data is deleted.
 //   when all is gone   the receipt says so: a page with the days on it and nothing of the company's, whose address the
 //                      owners got with the notices. An e-mail address kept only to confirm its own deletion would be one
 //                      more thing to delete.
@@ -22,6 +26,7 @@ import type { Caller } from "./auth.js";
 import { liveTargetsOf, sendPlain, type AlertProviders } from "./alerts.js";
 import { randomToken } from "./crypto.js";
 import { dropClosedKeys } from "./closing.js";
+import { egressAllowed } from "./egress.js";
 import type { EngineApi } from "./engine/api.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
@@ -36,6 +41,10 @@ import type { Sql } from "./store.js";
 /** Days before the end when the owners are told first (day 25 of 30), and days after it when Purser closes the pilot. */
 export const WARN_DAYS = 5;
 export const CLOSE_DAYS = 14;
+/** The most days an unanswered request keeps the company open past that; the days it still has after an answer; and how often the platform's owner is told that it waits. */
+export const WAIT_DAYS = 60;
+export const ANSWERED_DAYS = 7;
+export const REMIND_DAYS = 3;
 const DAY_MS = 86_400_000;
 const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
@@ -55,18 +64,38 @@ export function closesOn(endsAt: string, reachedAt: string | null): string {
   return day(Math.max(Date.parse(endsAt), reachedAt ? Date.parse(reachedAt) : 0) + CLOSE_DAYS * DAY_MS);
 }
 
-export interface PilotEndEnv { sql: Sql; origin: string; outbound?: Outbound | undefined; retryDelayMs?: number | undefined; alerts?: AlertProviders | undefined; engine?: ((tenantId: string) => EngineApi) | undefined }
+/** What a company asked at its end (./pilotNext.ts): how many wait for an answer, and when the last one was answered. */
+interface Asked { open: number; answered_at: string | null }
+const askedOf = async (sql: Sql, tenantId: string): Promise<Asked> =>
+  (await sql.first<Asked>("SELECT COUNT(*) - COUNT(handled_at) AS open, MAX(handled_at) AS answered_at FROM pilot_next WHERE tenant_id = ?", [tenantId])) ?? { open: 0, answered_at: null };
+
+/**
+ * The day a pilot closes as things stand, the one rule for the job, the pages and the notices. `closes`: once nothing waits
+ * for an answer; `latest`: the upper limit, which no request moves; `on`: the one that counts now.
+ */
+export function closeDays(endsAt: string, reachedAt: string | null, a: Asked): { on: string; closes: string; latest: string } {
+  const usual = closesOn(endsAt, reachedAt), later = (from: string, n: number) => day(Date.parse(from) + n * DAY_MS), latest = later(usual, WAIT_DAYS);
+  const answered = a.answered_at ? later(a.answered_at, ANSWERED_DAYS) : usual, closes = [latest, answered > usual ? answered : usual].sort()[0]!;
+  return { on: a.open ? latest : closes, closes, latest };
+}
+
+export interface PilotEndEnv { sql: Sql; origin: string; /** The platform owner's phone (./app.ts operatorPing): a firm's address and days, never more. */ operatorNtfy?: { url: string; token?: string } | undefined; outbound?: Outbound | undefined; retryDelayMs?: number | undefined; alerts?: AlertProviders | undefined; engine?: ((tenantId: string) => EngineApi) | undefined }
 export const receiptUrl = (origin: string, receipt: string): string => `${origin.replace(/\/$/, "")}/#/deleted?r=${receipt}`;
 
 /** What each notice says, in the company's language. Plain words, no company data, one link: the deletion receipt. */
-export function endWords(kind: "ending" | "ended" | "closed", nl: boolean, x: { ends: string; closes: string; deletes: string; receipt: string }): string {
+export function endWords(kind: "ending" | "ended" | "closed", nl: boolean, x: { ends: string; closes: string; deletes: string; receipt: string; /** The upper limit, and whether a request of theirs still waits for an answer. */ latest: string; waits?: boolean }): string {
+  const then = x.waits
+    ? { en: `Max still has to answer you. Until he does, Purser closes and deletes nothing, until ${x.latest} at the latest. Your data is deleted 30 days after the closing.`,
+      nl: `Max moet je nog antwoorden. Tot die tijd sluit en verwijdert Purser niets, uiterlijk tot ${x.latest}. Je gegevens worden 30 dagen na de sluiting verwijderd.` }
+    : { en: `If you do nothing, Purser closes your company on ${x.closes} and deletes its data 30 days later. If you ask to go on or to talk, Purser first waits for Max's answer, until ${x.latest} at the latest.`,
+      nl: `Doe je niets, dan sluit Purser op ${x.closes} het account van je bedrijf en verwijdert het de gegevens in Purser 30 dagen later. Vraag je om verder te gaan of om een gesprek, dan wacht Purser eerst op het antwoord van Max, uiterlijk tot ${x.latest}.` };
   const en = {
     ending: `Your Purser pilot ends on ${x.ends}. Until then nothing changes.\n\nOpen Purser Cloud to see what it did for you and to choose: go on, talk to Max, or stop. To take your data with you, open Settings, Your data.`,
-    ended: `Your Purser pilot ended on ${x.ends}. No new invoice is taken in and no payment is filed. Everything is still there to read.\n\nOpen Purser Cloud to choose: go on, talk to Max, or stop. If you don't go on, Purser closes your company on ${x.closes} and deletes its data 30 days later. Take your export first: Settings, Your data.\n\nCheck the deletion here: ${x.receipt}`,
+    ended: `Your Purser pilot ended on ${x.ends}. No new invoice is taken in and no payment is filed. Everything is still there to read.\n\nOpen Purser Cloud to choose: go on, talk to Max, or stop. ${then.en} Take your export first: Settings, Your data.\n\nCheck the deletion here: ${x.receipt}`,
     closed: `Your Purser pilot is closed. Sign-ins, passkeys and keys are gone now. Your invoices and books are deleted after ${x.deletes}.\n\nCheck the deletion here: ${x.receipt}`,
   }, dutch = {
     ending: `Je Purser-pilot eindigt op ${x.ends}. Tot die dag verandert er niets.\n\nOpen Purser Cloud om te zien wat het voor je deed en om te kiezen: verder gaan, met Max praten of stoppen. Wil je je gegevens meenemen, open dan Instellingen, Je gegevens.`,
-    ended: `Je Purser-pilot is geëindigd op ${x.ends}. Purser neemt geen nieuwe facturen meer aan en dient geen betalingen meer in. Je kunt alles nog lezen.\n\nOpen Purser Cloud om te kiezen: verder gaan, met Max praten of stoppen. Ga je niet verder, dan sluit Purser op ${x.closes} het account van je bedrijf en verwijdert het de gegevens in Purser 30 dagen later. Maak eerst je export: Instellingen, Je gegevens.\n\nControleer de verwijdering hier: ${x.receipt}`,
+    ended: `Je Purser-pilot is geëindigd op ${x.ends}. Purser neemt geen nieuwe facturen meer aan en dient geen betalingen meer in. Je kunt alles nog lezen.\n\nOpen Purser Cloud om te kiezen: verder gaan, met Max praten of stoppen. ${then.nl} Maak eerst je export: Instellingen, Je gegevens.\n\nControleer de verwijdering hier: ${x.receipt}`,
     closed: `Je Purser-pilot is gesloten. Inlogs, passkeys en sleutels zijn nu weg. Je facturen en boekhouding in Purser worden na ${x.deletes} verwijderd.\n\nControleer de verwijdering hier: ${x.receipt}`,
   };
   return (nl ? dutch : en)[kind];
@@ -75,9 +104,9 @@ export function endWords(kind: "ending" | "ended" | "closed", nl: boolean, x: { 
 /** Sends one notice everywhere it can go. True when it reached an active owner: the e-mail to their own address was taken. */
 async function tell(env: PilotEndEnv, tenantId: string, kind: "ending" | "ended", w: PilotWindow, row: EndRow, now: Date): Promise<boolean> {
   const nl = (await env.sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "nl";
-  const closes = closesOn(w.ends_at, now.toISOString()), say = endWords(kind, nl, { ends: w.ends_at.slice(0, 10), closes, deletes: "", receipt: receiptUrl(env.origin, row.receipt) });
+  const asked = await askedOf(env.sql, tenantId), d = closeDays(w.ends_at, now.toISOString(), asked), say = endWords(kind, nl, { ends: w.ends_at.slice(0, 10), closes: d.closes, latest: d.latest, waits: asked.open > 0, deletes: "", receipt: receiptUrl(env.origin, row.receipt) });
   // Tried again after nobody got it: the company's log keeps one event for the end, not one per try.
-  const sent = await tellEveryOwner(env, tenantId, { ...(kind === "ended" && row.told_ended_at ? { event: false } : {}), kind: `pilot.${kind}`, actor: "purser", hook: `pilot.${kind}`, detail: { pilot_ends: w.ends_at.slice(0, 10), ...(kind === "ended" ? { closes_on: closes } : {}) }, say }, now);
+  const sent = await tellEveryOwner(env, tenantId, { ...(kind === "ended" && row.told_ended_at ? { event: false } : {}), kind: `pilot.${kind}`, actor: "purser", hook: `pilot.${kind}`, detail: { pilot_ends: w.ends_at.slice(0, 10), ...(kind === "ended" ? { closes_on: d.on } : {}) }, say }, now);
   const active = new Set((await env.sql.all<{ id: string }>(`SELECT u.id FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id
     WHERE u.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL AND pa.deactivated_at IS NULL`, [tenantId])).map((u) => u.id));
   // The owners' own addresses had the e-mail above: here the company's other alert channels, which count for nobody.
@@ -88,11 +117,11 @@ async function tell(env: PilotEndEnv, tenantId: string, kind: "ending" | "ended"
 }
 
 /** Closes one ended pilot: everything in the database in one guarded write, then the engine's approval keys (./closing.ts). */
-async function close(env: PilotEndEnv, tenantId: string, row: EndRow, now: Date): Promise<boolean> {
+async function close(env: PilotEndEnv, tenantId: string, row: EndRow, now: Date, unanswered: boolean): Promise<boolean> {
   const { sql } = env;
   const people = await sql.all<{ id: string; role: string; email: string | null }>("SELECT id, role, email FROM users WHERE tenant_id = ? AND erased_at IS NULL ORDER BY id", [tenantId]);
   const nl = (await sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "nl";
-  const out = await offboardEndedPilot(sql, { tenantId, endedBefore: row.ends_at, now, engine: Boolean(env.engine) });
+  const out = await offboardEndedPilot(sql, { tenantId, endedBefore: row.ends_at, now, unanswered, engine: Boolean(env.engine) });
   if (!out) return false;
   await dropClosedKeys(env, now, tenantId);
   await sql.run("UPDATE pilot_end SET closed_at = ?, delete_after = ? WHERE tenant_id = ?", [out.closed_at, out.purge_after, tenantId]);
@@ -101,10 +130,28 @@ async function close(env: PilotEndEnv, tenantId: string, row: EndRow, now: Date)
   if (email) for (const p of people.filter((x) => x.role === "owner" && x.email)) {
     try {
       await email.send({ to: p.email!, subject: nl ? "[Purser] Je pilot is gesloten" : "[Purser] Your pilot is closed", idempotencyKey: `pilot-closed:${tenantId}:${p.id}`,
-        text: endWords("closed", nl, { ends: "", closes: "", deletes: out.purge_after, receipt: receiptUrl(env.origin, row.receipt) }) });
+        text: endWords("closed", nl, { ends: "", closes: "", latest: "", deletes: out.purge_after, receipt: receiptUrl(env.origin, row.receipt) }) });
     } catch { logEvent("warn", "pilot_closed_mail_failed", { tenant: tenantId }, now); }
   }
   return true;
+}
+
+/** Every REMIND_DAYS days a company's request goes unanswered, the platform's owner is told once: its address and the days, no word of what it asked. */
+async function remind(env: PilotEndEnv, now: Date): Promise<void> {
+  const before = new Date(now.getTime() - REMIND_DAYS * DAY_MS).toISOString(), iso = now.toISOString();
+  const due = await env.sql.all<{ id: string; slug: string; since: string; closed_at: string | null }>(`SELECT t.id, t.slug, t.closed_at, MIN(n.at) AS since FROM pilot_next n JOIN tenants t ON t.id = n.tenant_id
+    WHERE n.handled_at IS NULL GROUP BY t.id HAVING MIN(n.at) <= ? AND COALESCE(MAX(n.reminded_at), '') <= ? ORDER BY since LIMIT 200`, [before, before]);
+  for (const t of due) {
+    // Claimed before it is sent, so two runs at once tell it once.
+    if (!(await env.sql.run("UPDATE pilot_next SET reminded_at = ? WHERE tenant_id = ? AND handled_at IS NULL AND COALESCE(reminded_at, '') <= ?", [iso, t.id, before])).changes) continue;
+    const d = t.closed_at ? null : await pilotDates(env.sql, t.id, now, { open: false }), days = Math.floor((now.getTime() - Date.parse(t.since)) / DAY_MS);
+    logEvent("warn", "pilot_ask_unanswered", { tenant: t.id, days }, now);
+    const topic = env.operatorNtfy;
+    if (!topic?.url || !env.outbound || !egressAllowed(topic.url)) continue;
+    const headers: Record<string, string> = { "content-type": "text/plain; charset=utf-8", title: "Purser: a pilot waits for your answer", tags: "hourglass", ...(topic.token ? { authorization: `Bearer ${topic.token}` } : {}) };
+    const body = `${t.slug}: asked ${days} days ago and still has no answer.${t.closed_at ? " Purser closed it at the limit; its request is still there." : d?.phase === "over" && d.latest_on ? ` Purser keeps it open until ${d.latest_on} at the latest.` : ""} Answer it on the Companies page (#/platform).`;
+    try { await env.outbound(topic.url, { method: "POST", redirect: "manual", headers, body }); } catch { logEvent("warn", "pilot_ask_ping_failed", { tenant: t.id }, now); }
+  }
 }
 
 /** The notice about this end reached an owner: Purser may close the company CLOSE_DAYS after this. Only once it was sent, and once. */
@@ -151,9 +198,11 @@ export async function runPilotEnds(env: PilotEndEnv, now: Date): Promise<{ told:
         out.told++;
         continue;
       }
-      if (closesOn(w.ends_at, row.ended_reached_at) <= iso.slice(0, 10) && (await close(env, id, row, now))) out.closed++;
+      const asked = await askedOf(sql, id);
+      if (closeDays(w.ends_at, row.ended_reached_at, asked).on <= iso.slice(0, 10) && (await close(env, id, row, now, asked.open > 0))) out.closed++;
     } catch (e) { logEvent("error", "pilot_end_failed", { tenant: id, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now); }
   }
+  try { await remind(env, now); } catch (e) { logEvent("error", "pilot_remind_failed", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now); }
   // The daily job purged these (./privacy.ts purgeExpired): nothing of them is left but this row, which now says so.
   out.confirmed = (await sql.run("UPDATE pilot_end SET deleted_at = ? WHERE closed_at IS NOT NULL AND deleted_at IS NULL AND tenant_id IN (SELECT id FROM tenants WHERE name = '[purged]')", [iso])).changes;
   return out;
@@ -174,8 +223,12 @@ export interface PilotDates {
   ends_on: string;
   /** Calendar days: 0 on the last day and after it. */
   days_left: number;
-  /** When Purser closes the company unless it goes on (before the end: the earliest day); null while no owner could be told. */
+  /** When Purser closes the company unless it goes on (before the end: the earliest day; while it waits for an answer after the end: the latest); null while no owner could be told. */
   closes_on: string | null;
+  /** It asked to go on or to talk and nobody answered yet: it is not closed until somebody does, or until latest_on. */
+  waits: boolean;
+  /** The upper limit: the last day an unanswered request can keep it open; null as closes_on is. */
+  latest_on: string | null;
   /** The grace period after that; then the daily job deletes what is left. */
   deletes_on: string | null;
 }
@@ -186,15 +239,21 @@ export function phaseOf(endsAt: string, now: Date): PilotDates["phase"] {
   const left = Date.parse(endsAt) - now.getTime(), days = daysTo(endsAt, now);
   return left <= 0 ? "over" : days <= 0 ? "last" : days === 1 ? "day" : days <= LAST_WEEK ? "week" : "running";
 }
-function datesOf(w: PilotWindow, row: EndRow | null, now: Date): PilotDates {
-  const phase = phaseOf(w.ends_at, now), same = row && row.ends_at === w.ends_at ? row : null;
-  const closes = phase !== "over" ? closesOn(w.ends_at, null) : same?.told_ended_at && !same.ended_reached_at ? null : closesOn(w.ends_at, same?.ended_reached_at ?? now.toISOString());
-  return { phase, ends_on: w.ends_at.slice(0, 10), days_left: phase === "over" ? 0 : daysTo(w.ends_at, now), closes_on: closes, deletes_on: closes && graceDay(new Date(closes)) };
+function datesOf(w: PilotWindow, row: EndRow | null, asked: Asked, now: Date): PilotDates {
+  const phase = phaseOf(w.ends_at, now), over = phase === "over", same = row && row.ends_at === w.ends_at ? row : null;
+  // Told, and it reached nobody: no day can be said yet.
+  const d = over && same?.told_ended_at && !same.ended_reached_at ? null : closeDays(w.ends_at, over ? same?.ended_reached_at ?? now.toISOString() : null, asked), closes = d && (over ? d.on : d.closes);
+  return { phase, ends_on: w.ends_at.slice(0, 10), days_left: over ? 0 : daysTo(w.ends_at, now), closes_on: closes, deletes_on: closes && graceDay(new Date(closes)), waits: asked.open > 0, latest_on: d && d.latest };
 }
-/** Null for a company that is not a pilot. `open: false` only looks: it never starts a company's 30 days. */
-export async function pilotDates(sql: Sql, tenantId: string, now: Date, o: { open?: boolean } = {}): Promise<PilotDates | null> {
+/** The days a closed pilot was closed and is deleted after, as they were written down. */
+export async function closedDays(sql: Sql, tenantId: string): Promise<{ closes_on: string | null; deletes_on: string | null }> {
+  const r = await endOf(sql, tenantId);
+  return { closes_on: r?.closed_at?.slice(0, 10) ?? null, deletes_on: r?.delete_after?.slice(0, 10) ?? null };
+}
+/** Null for a company that is not a pilot. `open: false` only looks: it never starts a company's 30 days. `answered`: as the days are once its request is answered now, for the text a person sends. */
+export async function pilotDates(sql: Sql, tenantId: string, now: Date, o: { open?: boolean; answered?: boolean } = {}): Promise<PilotDates | null> {
   const w = await pilotWindow(sql, tenantId, now, o);
-  return w && datesOf(w, await endOf(sql, tenantId), now);
+  return w && datesOf(w, await endOf(sql, tenantId), o.answered ? { open: 0, answered_at: now.toISOString() } : await askedOf(sql, tenantId), now);
 }
 
 /** Where a pilot company stands, for the portal's first screen; null for a company that is not a pilot. Reads only. */
@@ -205,7 +264,7 @@ export async function pilotSummary(sql: Sql, tenantId: string, origin: string, n
   const row = await endOf(sql, tenantId), same = row && row.ends_at === w.ends_at ? row : null;
   const reads = await claudeReadsView(sql, tenantId), money = await pilotMoney(sql, tenantId, now);
   const practice = (await sql.first<{ n: number }>("SELECT n FROM intake_counts WHERE tenant_id = ? AND month = ? AND channel = 'generated'", [tenantId, now.toISOString().slice(0, 7)]))?.n ?? 0;
-  const dates = datesOf(w, row, now);
+  const dates = datesOf(w, row, await askedOf(sql, tenantId), now);
   return {
     test_money: true, days: PILOT_WINDOW.days, days_left: w.days_left, ends_on: w.ends_at.slice(0, 10), ended: w.ended,
     invoices: { used: w.used, limit: w.invoice_limit, left: w.invoices_left }, practice: { used: practice, quota: Math.max(PRACTICE_QUOTA, mode.invoice_quota ?? 0) },
@@ -224,7 +283,7 @@ export async function pilotSummary(sql: Sql, tenantId: string, origin: string, n
 interface EndCtx { env: { sql: Sql; origin: string }; now: Date; params: string[]; caller: Caller | null }
 export function pilotEndRoutes<C extends EndCtx>(kit: { json(status: number, body: unknown): Response }): { method: "GET"; path: string; summary: string; need: "read" | "public"; run: (c: C) => Promise<Response> }[] {
   return [
-    { method: "GET", path: "/v1/pilot/summary", need: "read", summary: "Where a pilot company stands: { days, days_left, ends_on, ended (null, days or invoices), invoices: { used, limit, left } (its own), practice: { used, quota } (the generated ones, apart), claude: { used, allowance, practice: { used, at_most } }, payment_max_cents, report, warned (its end is five days away or past), closes_on and receipt (once ended: when Purser closes it unless extended, null while nobody could be told yet, and the page that confirms the deletion), end ({ phase, ends_on, days_left, closes_on, deletes_on }: the days of the end, also before it) }. { pilot: false } for any other company. Changes nothing but this: an owner who opens it after the notice of the end has been told. Test money.",
+    { method: "GET", path: "/v1/pilot/summary", need: "read", summary: "Where a pilot company stands: { days, days_left, ends_on, ended (null, days or invoices), invoices: { used, limit, left } (its own), practice: { used, quota } (the generated ones, apart), claude: { used, allowance, practice: { used, at_most } }, payment_max_cents, report, warned (its end is five days away or past), closes_on and receipt (once ended: when Purser closes it unless extended, null while nobody could be told yet, and the page that confirms the deletion), end ({ phase, ends_on, days_left, closes_on, deletes_on, waits, latest_on }: the days of the end, also before it; waits: a request of theirs has no answer yet, so it is not closed before one, at the latest on latest_on) }. { pilot: false } for any other company. Changes nothing but this: an owner who opens it after the notice of the end has been told. Test money.",
       run: async (c) => {
         // The portal's own notice counts as told only here: a signed-in owner opened it, after the notice was sent.
         const who = c.caller!;

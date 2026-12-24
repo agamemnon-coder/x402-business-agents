@@ -105,6 +105,12 @@ and at the end (e-mail where the deployment can send it, the company's own Slack
 portal). Nobody extended it 14 days later: Purser closes the company, the books go after 30 days more, and the owners'
 receipt page says the day they went ([retention.md](../privacy/retention.md)).
 
+A company that asked to go on or to talk is not closed while nobody answered it: it stays open to read, nothing is
+deleted, and the platform's owner is told every 3 days. Once answered it has at least 7 days more. The upper limit is 60
+days after the day it would have closed, however often it asks; its pages and the notice of the end say that day. A
+request still open at the limit stays on the Companies page until the company's data is deleted
+([pilotEnd.ts](../../cloud/src/pilotEnd.ts)).
+
 From seven days before the end, Home leads to the closing page (`#/closing`): what Purser did for this company, its own
 invoices and the practice ones apart, the statement as a PDF, and three choices.
 

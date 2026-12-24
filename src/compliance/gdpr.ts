@@ -192,7 +192,7 @@ export const ACTIVITIES: readonly Activity[] = [
     subjects: "Users of a pilot company",
     data: "The text the user wrote (at most 2,000 characters), who sent it (an internal id) and when; at the end of the pilot, if they ask to go on or to talk: the e-mail address or phone number they give, a time that suits and a question, and their answers to three questions",
     rows: ["pilot_feedback", "pilot_next", "pilot_answers"], recipients: ["cloudflare"],
-    retention: "Kept until the company is purged; how to reach them is deleted when the company leaves or the person is erased; read only by the platform operator",
+    retention: "Kept until the company is purged; how to reach them is deleted when the company leaves or the person is erased (a request nobody answered before Purser closed the company: with its data, 30 days later); read only by the platform operator",
   },
   {
     // 11 Dec (P15-017): a legal hold on a company's records (POST /v1/admin/tenants/{id}/legal-hold).

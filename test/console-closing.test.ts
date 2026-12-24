@@ -47,10 +47,17 @@ describe("the closing page", () => {
     expect(readFileSync("cloud/src/consoleClosing.ts", "utf8").split("String.raw`")[1]!.split("`")[0]).not.toContain("${");
   });
 
+  it("while Max has not answered, no place says the company closes on its ordinary day: each says it waits, and until when", () => {
+    const x = { ends: "2026-12-08", closes: "2026-12-22", latest: "2027-02-20", deletes: "", receipt: "https://c.test/r", waits: true };
+    for (const nl of [false, true]) { const t = endWords("ended", nl, x); expect(t).toContain("2027-02-20"); expect(t).not.toContain("2026-12-22"); }
+    for (const k of ["waits", "stop_wait_a", "d_ask"] as const) { expect(CLOSING_WORDS.en[k]).toContain("at the latest"); expect(CLOSING_WORDS.nl[k]).toMatch(/uiterlijk/); }
+    expect(page).toContain("E.waits?'p_over_ask':'p_over'"); expect(CLOSING_JS).toContain("C.waits?'stop_wait_a':'stop_wait_p'"); expect(CLOSING_JS).toContain("over&&!C.waits?pcDay(d):pcw(over?'d_late':'d_early'");
+  });
+
   it("Home and the messages to the owners lead to it", () => {
     expect(page).toContain("a.href='#/closing'");
-    for (const w of [TODAY_WORDS.en, TODAY_WORDS.nl]) expect(Object.keys(w)).toEqual(expect.arrayContaining(["p_n", "p_day", "p_last", "p_data", "p_over", "p_over_wait"]));
-    const x = { ends: "2026-12-08", closes: "2026-12-22", deletes: "2027-01-21", receipt: "https://c.test/r" };
+    for (const w of [TODAY_WORDS.en, TODAY_WORDS.nl]) expect(Object.keys(w)).toEqual(expect.arrayContaining(["p_n", "p_day", "p_last", "p_data", "p_over", "p_over_ask", "p_over_wait"]));
+    const x = { ends: "2026-12-08", closes: "2026-12-22", latest: "2027-02-20", deletes: "2027-01-21", receipt: "https://c.test/r" };
     for (const kind of ["ending", "ended"] as const) { expect(endWords(kind, false, x)).toContain("go on, talk to Max, or stop"); expect(endWords(kind, true, x)).toContain("verder gaan, met Max praten of stoppen"); }
   });
 });

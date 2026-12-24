@@ -60,7 +60,7 @@ const COLUMNS = {
   // What the company says invoices cost it today (23 Dec; cloud/src/savings.ts).
   time_told: ["id", "invoices", "invoices_per", "hours", "hours_per", "told_by", "told_at"],
   // What a company asked for at the end of its pilot, and its three answers (24 Dec; cloud/src/pilotNext.ts).
-  pilot_next: ["id", "kind", "want", "reach", "contact", "suits", "question", "by_user", "at", "handled_at", "handled_by"],
+  pilot_next: ["id", "kind", "want", "reach", "contact", "suits", "question", "by_user", "at", "handled_at", "handled_by", "reminded_at"],
   pilot_answers: ["id", "miss", "missing", "quote_ok", "by_user", "at"],
   // The company's own say over Claude (17 Dec; cloud/src/pilotReads.ts): purged and exported with the rest; restored with
   // the company, so a company that turned Claude off keeps it off.

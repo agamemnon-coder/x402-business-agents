@@ -106,7 +106,8 @@ U:
    en het rapport). Op uw verzoek kunnen wij de pilot verlengen; wij beslissen of wij verlengen. Uw eigenaren horen het
    vijf dagen voor het einde van de 30 dagen en opnieuw bij dat einde.
 3. Wordt de pilot niet verlengd, dan sluiten wij uw onderneming **14 dagen** na het einde van de 30 dagen (later als
-   het bericht over het einde nog geen van uw eigenaren heeft bereikt): inloggen, passkeys, sleutels en
+   het bericht over het einde nog geen van uw eigenaren heeft bereikt; en vroeg u om verder te gaan of om een gesprek en
+   kreeg u nog geen antwoord van ons, dan nog later, hoogstens **60 dagen**): inloggen, passkeys, sleutels en
    meldingsadressen eindigen dan, en uw gegevens worden **30 dagen** na de sluiting verwijderd. Neem uw export mee
    vóór de sluiting: daarna logt niemand meer in om haar op te halen. Zolang een juridische blokkade (legal hold)
    geldt, wordt niets gesloten of verwijderd.

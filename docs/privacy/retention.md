@@ -38,7 +38,7 @@ personal and financial information"). What is stored, where and on which legal b
 | Export links | A spent download link's nonce | 15 minutes | Swept by the daily job |
 | Sign-in challenges | Single-use passkey challenges | A day after expiry | Daily job |
 | Owner recovery requests | Two platform admins' recovery of an owner | Unapproved: a day after expiry. Approved: a year | Daily job (`pruneRecoveryRequests`) |
-| A pilot that ended and was not extended (since 21 December 2026) | Everything of the pilot company | Its owners are told five days before the end and at the end; the notice of the end is sent again every day until an active owner has it: the e-mail to their address was taken, or they opened the portal. A Slack channel or a WhatsApp number alone does not count, nor does the address of a deactivated owner. 14 days after it reached an owner (`CLOSE_DAYS`, [cloud/src/pilotEnd.ts](../../cloud/src/pilotEnd.ts)) Purser closes it as offboarding does: sign-ins, passkeys and keys at once | Books and documents after the 30 days' grace, by the daily job. Never under a legal hold. The owners' receipt then says when it was deleted; it holds nothing of the company |
+| A pilot that ended and was not extended (since 21 December 2026) | Everything of the pilot company | Its owners are told five days before the end and at the end; the notice of the end is sent again every day until an active owner has it: the e-mail to their address was taken, or they opened the portal. A Slack channel or a WhatsApp number alone does not count, nor does the address of a deactivated owner. 14 days after it reached an owner (`CLOSE_DAYS`, [cloud/src/pilotEnd.ts](../../cloud/src/pilotEnd.ts)) Purser closes it as offboarding does: sign-ins, passkeys and keys at once. While a request of theirs to go on or to talk has no answer it is not closed; once answered it has at least 7 days more (`ANSWERED_DAYS`), and in any case it closes 60 days after the day it would have (`WAIT_DAYS`) | Books and documents after the 30 days' grace, by the daily job. Never under a legal hold. The owners' receipt then says when it was deleted; it holds nothing of the company |
 | The company's security events | Who changed what in its security settings | Until the purge | Purged with the company |
 | The platform's security log | Sign-in failures, refusals, admin actions (IP cut to its network) | A year; a database trigger refuses an earlier delete | Daily job (`pruneSecurityLog`) |
 | Rate counters | Requests per key, person or network | A day | Daily job |
@@ -193,6 +193,8 @@ reason names the order or request, never personal data. `test/cloud-legal-hold.t
 - [test/company-closing.test.ts](../../test/company-closing.test.ts): under a hold, after an extension and for a company
   that is no pilot any more nothing closes and no approval key is dropped; a failed engine is asked again; no pilot is
   closed before someone was told.
+- [test/pilot-waits.test.ts](../../test/pilot-waits.test.ts): a pilot whose request nobody answered is not closed and
+  loses nothing, also when it asks at the moment of the close; at the upper limit it is closed.
 - [test/cloud-offboarding.test.ts](../../test/cloud-offboarding.test.ts): only a signed-in owner with a fresh passkey
   offboards, and only after a downloaded export; offboarding one company leaves another's rows and R2 objects exactly
   as they were; the bookkeeping and its documents are kept byte for byte and both hash chains still verify; the purge

@@ -18,7 +18,7 @@ import type { Caller } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { companyMode, PilotRefused } from "./pilot.js";
 import { ownInvoicesState } from "./pilotAgreement.js";
-import { pilotDates, type PilotDates } from "./pilotEnd.js";
+import { closedDays, pilotDates, type PilotDates } from "./pilotEnd.js";
 import { PILOT_ROLES } from "./pilotProgram.js";
 import { closingSavings, savedHeadline, type Savings } from "./savings.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
@@ -119,8 +119,8 @@ const line = (s: string, max: number) => s.replace(/[\p{Cc}\p{Cf}]/gu, " ").repl
  * The text a person sends to a company by hand: made by this code from the company's own state, in its language. Counts
  * and days only: no supplier, no amount, no price and no promise. Nothing here sends it.
  */
-export function followUp(o: { lang: "en" | "nl"; to: string; company: string; closing: Closing; asked: "go_on" | "talk" | null; suits?: string }): { subject: string; text: string } {
-  const { lang, closing: c } = o, d = c.dates, nl = lang === "nl", to = line(o.to, 40).split(" ")[0] ?? "", company = line(o.company, 80), over = d.phase === "over", n = c.own.total, bad = c.own.stopped;
+export function followUp(o: { lang: "en" | "nl"; to: string; company: string; closing: Closing; asked: "go_on" | "talk" | null; suits?: string; closed?: boolean }): { subject: string; text: string } {
+  const { lang, closing: c, closed } = o, d = c.dates, nl = lang === "nl", to = line(o.to, 40).split(" ")[0] ?? "", company = line(o.company, 80), over = d.phase === "over", n = c.own.total, bad = c.own.stopped;
   const suits = line(o.suits ?? "", 120);
   const h = c.hours_minutes === null ? null : savedHeadline(c.hours_minutes, lang), hours = h && `${h.figure} ${h.unit}`.trim();
   const ends = day(d.ends_on, lang), out: string[] = [];
@@ -131,7 +131,8 @@ export function followUp(o: { lang: "en" | "nl"; to: string; company: string; cl
       hours ? `Op oefenfacturen scheelt Purser je ongeveer ${hours} per maand. Op je eigen facturen is dat nog niet gemeten.` : ""].filter(Boolean).join(" "));
     out.push(o.asked && suits ? `Je vroeg om ${o.asked === "go_on" ? "verder te gaan" : "een gesprek"}. Je schreef wanneer het uitkomt: ${suits}. Past dat nog?` : o.asked === "go_on" ? "Je vroeg om verder te gaan. Wanneer komt het uit om dat samen door te nemen?" : o.asked === "talk" ? "Je vroeg om een gesprek. Wanneer komt het uit?"
       : c.little ? "Zullen we er samen tien minuten naar kijken, met één factuur van jullie zelf? Of wil je liever stoppen? Allebei prima." : "Zullen we tien minuten praten over hoe je verder wilt? Of wil je liever stoppen? Allebei prima.");
-    if (over && d.closes_on) out.push(`Hoor ik niets, dan sluit Purser op ${day(d.closes_on, lang)} jullie account en verwijdert het de gegevens 30 dagen later. Je overzicht staat tot die tijd in Purser, op Home.`);
+    if (closed && d.closes_on && d.deletes_on) out.push(`Purser heeft jullie account op ${day(d.closes_on, lang)} gesloten en verwijdert de gegevens na ${day(d.deletes_on, lang)}.`);
+    else if (over && d.closes_on) out.push(`Hoor ik niets, dan sluit Purser op ${day(d.closes_on, lang)} jullie account en verwijdert het de gegevens 30 dagen later. Je overzicht staat tot die tijd in Purser, op Home.`);
     else if (!over) out.push("Je overzicht staat in Purser, op Home.");
     out.push("Groet,\nMax");
   } else {
@@ -141,38 +142,43 @@ export function followUp(o: { lang: "en" | "nl"; to: string; company: string; cl
       hours ? `On practice invoices Purser saves you about ${hours} a month. On your own invoices that is not measured yet.` : ""].filter(Boolean).join(" "));
     out.push(o.asked && suits ? `You asked to ${o.asked === "go_on" ? "go on" : "talk"}. You wrote when it suits you: ${suits}. Does that still work?` : o.asked === "go_on" ? "You asked to go on. When suits you to go through it together?" : o.asked === "talk" ? "You asked to talk. When suits you?"
       : c.little ? "Shall we look at it together for ten minutes, with one invoice of your own? Or would you rather stop? Both are fine." : "Shall we talk for ten minutes about what you want next? Or would you rather stop? Both are fine.");
-    if (over && d.closes_on) out.push(`If I hear nothing, Purser closes your account on ${day(d.closes_on, lang)} and deletes its data 30 days later. Until then your report is in Purser, on Home.`);
+    if (closed && d.closes_on && d.deletes_on) out.push(`Purser closed your account on ${day(d.closes_on, lang)} and deletes its data after ${day(d.deletes_on, lang)}.`);
+    else if (over && d.closes_on) out.push(`If I hear nothing, Purser closes your account on ${day(d.closes_on, lang)} and deletes its data 30 days later. Until then your report is in Purser, on Home.`);
     else if (!over) out.push("Your report is in Purser, on Home.");
     out.push("Best,\nMax");
   }
   return { subject: nl ? (over ? "Je Purser-pilot, en hoe nu verder" : "Je Purser-pilot loopt bijna af") : over ? "Your Purser pilot, and what next" : "Your Purser pilot is almost over", text: out.join("\n\n") };
 }
 
-type PilotRow = { id: string; slug: string; name: string; language: string | null; owner: string | null };
+type PilotRow = { id: string; slug: string; name: string; language: string | null; closed_at: string | null; owner: string | null };
 
 /** One pilot on the owner's list, or null while it runs and nobody asked anything. */
 async function endOf(sql: Sql, t: PilotRow, now: Date) {
-  const db = new TenantDb(sql, t.id), dates = await pilotDates(sql, t.id, now, { open: false });
-  if (!dates) return null;
+  const db = new TenantDb(sql, t.id), at = await pilotDates(sql, t.id, now, { open: false }), closed = !!t.closed_at;
+  if (!at) return null;
+  // Closed at the upper limit with a request nobody answered: the days it really closed and is deleted.
+  const dates = closed ? { ...at, ...(await closedDays(sql, t.id)) } : at;
   const asks = await asksOf(db), answers = await readAnswers(db);
   if (dates.phase === "running" && !asks.length && !answers) return null;
   const closing = (await closingOf(sql, t.id, now, { open: false }))!, open = asks.filter((a) => !a.handled_at), lang = t.language === "nl" ? "nl" : "en";
   // The text answers the same request as the line above it: going on first, then the newest.
   const first = open.find((a) => a.kind === "go_on") ?? open[0];
+  // Its days are the ones that hold once this text, the answer, is sent.
+  const then = first && !closed ? (await pilotDates(sql, t.id, now, { open: false, answered: true }))! : dates;
   return {
-    tenant_id: t.id, slug: t.slug, name: t.name, lang, ...dates, own: closing.own.total, practice: closing.practice.total, little: closing.little,
+    tenant_id: t.id, slug: t.slug, name: t.name, lang, ...dates, closed, own: closing.own.total, practice: closing.practice.total, little: closing.little,
     todo: todoOf(open, asks.length > 0, dates),
     requests: await Promise.all(asks.slice(0, 10).map(async (a) => ({ id: a.id, kind: a.kind, want: a.want, reach: a.reach, contact: await openFieldOrNull("pilot_next", t.id, a.id, a.contact, sql), suits: a.suits, question: a.question, at: a.at, handled_at: a.handled_at }))),
-    answers, draft: followUp({ lang, to: t.owner ?? "", company: t.name, closing, asked: first?.kind ?? null, suits: first?.suits ?? "" }),
+    answers, draft: followUp({ lang, to: t.owner ?? "", company: t.name, closed, closing: { ...closing, dates: then }, asked: first?.kind ?? null, suits: first?.suits ?? "" }),
   };
 }
 
-/** The pilots at their end, and every pilot that asked or answered something, for the platform's owner. */
+/** The pilots at their end, every pilot that asked or answered something, and one closed with a request still open, for the platform's owner. */
 export async function pilotEnds(sql: Sql, now: Date) {
-  const rows = await sql.all<PilotRow>(`SELECT t.id, t.slug, t.name, t.language,
+  const rows = await sql.all<PilotRow>(`SELECT t.id, t.slug, t.name, t.language, t.closed_at,
       (SELECT u.display_name FROM users u WHERE u.tenant_id = t.id AND u.role = 'owner' AND u.erased_at IS NULL ORDER BY u.created_at, u.id LIMIT 1) AS owner
     FROM tenants t JOIN company_modes m ON m.tenant_id = t.id AND m.id = 'main' AND m.pilot = 1 JOIN pilot_window w ON w.tenant_id = t.id
-    WHERE t.closed_at IS NULL ORDER BY w.ends_at LIMIT 200`);
+    WHERE t.closed_at IS NULL OR EXISTS (SELECT 1 FROM pilot_next n WHERE n.tenant_id = t.id AND n.handled_at IS NULL) ORDER BY w.ends_at LIMIT 200`);
   const items: NonNullable<Awaited<ReturnType<typeof endOf>>>[] = [];
   for (const t of rows) { const x = await endOf(sql, t, now); if (x) items.push(x); }
   // Who asked comes first, the oldest question on top; then the ends, the nearest first.
@@ -190,7 +196,7 @@ export function pilotNextRoutes<C extends Ctx>(kit: {
   ping(c: C, kind: string): Promise<void>;
 }): { method: "GET" | "POST"; path: string; summary: string; need: "read" | "platform"; run: (c: C) => Promise<Response> }[] {
   return [
-    { method: "GET", path: "/v1/pilot/closing", need: "read", summary: "A pilot company's closing page: { pilot, phase (running, week, day, last, over), ends_on, days_left, closes_on (null while no owner could be told), deletes_on, copies_gone_on, own and practice (its invoices, apart: counts), hours_minutes (a month, on practice invoices; null until measured), tried, little, own_open, may_ask, requests (this company's own: kind, when, whether it was answered), answers }. { pilot: false } for any other company. Reads only.", run: async (c) => {
+    { method: "GET", path: "/v1/pilot/closing", need: "read", summary: "A pilot company's closing page: { pilot, phase (running, week, day, last, over), ends_on, days_left, closes_on (null while no owner could be told), deletes_on, waits (a request of theirs has no answer yet: it is not closed before one, at the latest on latest_on), latest_on, copies_gone_on, own and practice (its invoices, apart: counts), hours_minutes (a month, on practice invoices; null until measured), tried, little, own_open, may_ask, requests (this company's own: kind, when, whether it was answered), answers }. { pilot: false } for any other company. Reads only.", run: async (c) => {
       const t = c.caller!.tenantId, x = await closingOf(c.env.sql, t, c.now);
       if (!x) return kit.json(200, { pilot: false });
       const db = new TenantDb(c.env.sql, t), { dates, ...rest } = x;
@@ -208,7 +214,7 @@ export function pilotNextRoutes<C extends Ctx>(kit: {
       if (await saveAnswers(c.env.sql, c.caller!.tenantId, by, b, c.now)) await kit.ping(c, "set of answers");
       return kit.json(200, { saved: true });
     } },
-    { method: "GET", path: "/v1/admin/pilot/ends", need: "platform", summary: "For the platform operator: the pilots in their last week or over, and every pilot that asked or answered: { items: [{ tenant_id, slug, name, lang, phase, ends_on, days_left, closes_on, deletes_on, own, practice, little, todo, requests (kind, want, reach, contact, suits, question, at, handled_at), answers, draft: { subject, text } }] }. The draft is made by code from the company's own counts, in its language; a person sends it. Reads only.", run: async (c) =>
+    { method: "GET", path: "/v1/admin/pilot/ends", need: "platform", summary: "For the platform operator: the pilots in their last week or over, every pilot that asked or answered, and one closed at the upper limit with a request nobody answered: { items: [{ tenant_id, slug, name, lang, phase, ends_on, days_left, closes_on, deletes_on, waits, latest_on, closed, own, practice, little, todo, requests (kind, want, reach, contact, suits, question, at, handled_at), answers, draft: { subject, text } }] }. The draft is made by code from the company's own counts, in its language; a person sends it. Reads only.", run: async (c) =>
       kit.json(200, { items: await pilotEnds(c.env.sql, c.now) }) },
     { method: "POST", path: "/v1/admin/tenants/{id}/pilot/next/{request}/done", need: "platform", summary: "For the platform operator: one request of a pilot company was answered; it leaves the list of what to do. 404 when there is no such open request at that company.", run: async (c) => {
       const [t, id] = c.params as [string, string];

@@ -113,6 +113,8 @@ describe("a request to go on, or to talk", () => {
     await eraseUser(c.env.sql, p.id, p.owner, "test", c.clock.now);
     expect(await rows()).toEqual([]);
     c.clock.now = new Date(t0 + 31 * DAY);
+    // While it waits for an answer nothing is closed (test/pilot-waits.test.ts); answered, it goes with the company.
+    await c.env.sql.run("UPDATE pilot_next SET handled_at = ? WHERE tenant_id = ?", [c.clock.now.toISOString(), q.id]);
     await offboardEndedPilot(c.env.sql, { tenantId: q.id, endedBefore: new Date(t0 + 30 * DAY).toISOString(), now: c.clock.now });
     expect(await rows(q.id)).toEqual([]);
   });
@@ -161,7 +163,7 @@ describe("the days, as the job really does them", () => {
 });
 
 describe("the figures and the text a person sends", () => {
-  const C = (o: Partial<Closing> = {}, d: Partial<Closing["dates"]> = {}): Closing => ({ dates: { phase: "over", ends_on: "2027-01-03", days_left: 0, closes_on: "2027-01-17", deletes_on: "2027-02-16", ...d }, own: { total: 14, clean: 11, stopped: 1, held: 2, paid: 0, open: 0, stopped_cents: { EUR: 27713 } }, practice: { alone: 6, signed: 2, held: 2, open: 0, total: 10, stopped: 2 }, hours_minutes: 1188, tried: { questions: true, practice: true, signed: true, own: true }, little: false, ...o });
+  const C = (o: Partial<Closing> = {}, d: Partial<Closing["dates"]> = {}): Closing => ({ dates: { phase: "over", ends_on: "2027-01-03", days_left: 0, closes_on: "2027-01-17", deletes_on: "2027-02-16", waits: false, latest_on: "2027-03-18", ...d }, own: { total: 14, clean: 11, stopped: 1, held: 2, paid: 0, open: 0, stopped_cents: { EUR: 27713 } }, practice: { alone: 6, signed: 2, held: 2, open: 0, total: 10, stopped: 2 }, hours_minutes: 1188, tried: { questions: true, practice: true, signed: true, own: true }, little: false, ...o });
 
   it("a company that did nothing is told so, with what is still worth trying; nothing is claimed", async () => {
     const x = (await closingOf(c.env.sql, p.id, c.clock.now))!;

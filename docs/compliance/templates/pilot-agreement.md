@@ -41,7 +41,8 @@ agreement prevails. *Counsel: open. Purser is an eenmanszaak: the owner signs pe
    until the 30 days end. After the 30 days the company takes in no new invoice and files or sends no payment; it stays readable (invoices, payments, the books, the audit trail and the report). Purser may extend the
    pilot at the company's request. The company's owners are told five days before the 30 days end and at their end.
    If the pilot is not extended, Purser closes the company **14 days** after the 30 days end (later if the notice of
-   the end has not yet reached an owner): sign-ins, passkeys, keys and message targets end then, and the company's
+   the end has not yet reached an owner; and if the company asked to go on or to talk and has no answer yet, later still,
+   at most **60 days**): sign-ins, passkeys, keys and message targets end then, and the company's
    data is deleted **30 days** after the closing. Nothing is closed or deleted while a legal hold applies.
 3. The pilot's scope, the people who take part and what success looks like are in **[Annex A, filled in together]**.
 4. Either party may end the pilot at any time by e-mail; clause 7.3 then applies.

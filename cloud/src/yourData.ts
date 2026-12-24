@@ -13,7 +13,7 @@
 // staged export, POST /v1/users/{id}/erase). Reads only; every query carries the tenant id.
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
 import { IDEMPOTENCY_HOURS } from "./idempotency.js";
-import { CLOSE_DAYS } from "./pilotEnd.js";
+import { CLOSE_DAYS, WAIT_DAYS } from "./pilotEnd.js";
 import { PILOT_FIVE_DAYS } from "./try/pilotFiveCompany.js";
 import { ARCHIVE_YEARS, legalHold, OFFBOARD_GRACE_DAYS, STATUTORY_TABLES } from "./privacy.js";
 import { RECOVERY_APPROVED_KEEP_DAYS, RECOVERY_REQUEST_TTL_MS } from "./recovery.js";
@@ -65,7 +65,7 @@ const KEPT_ROWS: { en: Kept[]; nl: Kept[] } = {
 /** How long each kind stays, from the constants the code that deletes it uses; English or Dutch. */
 export const retention = (nl = false): Kept[] => nl ? [
   { kind: "Boekhouding: facturen, documenten, betalingen, het grootboek, het auditlog", how_long: "Zolang het bedrijf Purser gebruikt", then: `Na vertrek ${days(OFFBOARD_GRACE_DAYS, true)} later verwijderd; of ${years(ARCHIVE_YEARS, true)} bewaard als het bedrijf om een archief vraagt`, rule: "OFFBOARD_GRACE_DAYS, ARCHIVE_YEARS (cloud/src/privacy.ts)" },
-  { kind: "Een pilot die eindigde en niet werd verlengd", how_long: `${days(CLOSE_DAYS, true)} na het einde`, then: `Gesloten; de gegevens ${days(OFFBOARD_GRACE_DAYS, true)} later verwijderd (geen archief)`, rule: "CLOSE_DAYS (cloud/src/pilotEnd.ts)" },
+  { kind: "Een pilot die eindigde en niet werd verlengd", how_long: `${days(CLOSE_DAYS, true)} na het einde; hoogstens ${days(WAIT_DAYS, true)} langer zolang een vraag van het bedrijf nog geen antwoord heeft`, then: `Gesloten; de gegevens ${days(OFFBOARD_GRACE_DAYS, true)} later verwijderd (geen archief)`, rule: "CLOSE_DAYS, WAIT_DAYS (cloud/src/pilotEnd.ts)" },
   { kind: "Mensen: namen, e-mailadressen, gekoppelde accounts, passkeys", how_long: "Zolang de persoon toegang heeft", then: "Verwijderd of vervangen door een pseudoniem als de persoon gewist wordt of het bedrijf vertrekt", rule: "eraseUser (cloud/src/privacy.ts)" },
   { kind: "Sessies", how_long: "Tot ze eindigen", then: `De rijen ${days(SESSION_ROW_KEEP_MS / 86_400_000, true)} later verwijderd`, rule: "SESSION_ROW_KEEP_MS (cloud/src/sessions.ts)" },
   { kind: "Het beveiligingslog van de cloud (netwerk, nooit een volledig adres)", how_long: days(SECURITY_LOG_KEEP_DAYS, true), then: "Verwijderd door de dagelijkse taak; een databasetrigger weigert eerder", rule: "SECURITY_LOG_KEEP_DAYS (cloud/src/securityLog.ts)", table: "security_log" },
@@ -75,7 +75,7 @@ export const retention = (nl = false): Kept[] => nl ? [
   ...KEPT_ROWS.nl,
 ] : [
   { kind: "Bookkeeping: invoices, documents, payments, the ledger, the audit log", how_long: "While the company uses Purser", then: `After it leaves, deleted ${days(OFFBOARD_GRACE_DAYS)} later; or kept ${years(ARCHIVE_YEARS)} when the company asks for an archive`, rule: "OFFBOARD_GRACE_DAYS, ARCHIVE_YEARS (cloud/src/privacy.ts)" },
-  { kind: "A pilot that ended and was not extended", how_long: `${days(CLOSE_DAYS)} after its end`, then: `Closed; its data deleted ${days(OFFBOARD_GRACE_DAYS)} later (no archive)`, rule: "CLOSE_DAYS (cloud/src/pilotEnd.ts)" },
+  { kind: "A pilot that ended and was not extended", how_long: `${days(CLOSE_DAYS)} after its end; at most ${days(WAIT_DAYS)} longer while a request of the company has no answer`, then: `Closed; its data deleted ${days(OFFBOARD_GRACE_DAYS)} later (no archive)`, rule: "CLOSE_DAYS, WAIT_DAYS (cloud/src/pilotEnd.ts)" },
   { kind: "People: names, e-mail addresses, linked accounts, passkeys", how_long: "While the person has access", then: "Removed or replaced by a pseudonym when the person is erased or the company leaves", rule: "eraseUser (cloud/src/privacy.ts)" },
   { kind: "Sessions", how_long: "Until they end", then: `Their rows deleted ${days(SESSION_ROW_KEEP_MS / 86_400_000)} after`, rule: "SESSION_ROW_KEEP_MS (cloud/src/sessions.ts)" },
   { kind: "The cloud's security log (network, never a full address)", how_long: days(SECURITY_LOG_KEEP_DAYS), then: "Deleted by the daily job; a database trigger refuses earlier", rule: "SECURITY_LOG_KEEP_DAYS (cloud/src/securityLog.ts)", table: "security_log" },

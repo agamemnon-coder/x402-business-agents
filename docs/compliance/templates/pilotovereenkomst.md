@@ -43,7 +43,8 @@ ervan af, dan gaat deze overeenkomst voor. *Counsel: open. Purser is een eenmans
    boekhouding, het audittrail en het rapport). Purser kan de pilot op verzoek van de onderneming verlengen. De
    eigenaren van de onderneming horen het vijf dagen voor het einde van de 30 dagen en bij dat einde. Wordt de pilot
    niet verlengd, dan sluit Purser de onderneming **14 dagen** na het einde van de 30 dagen (later als het bericht over
-   het einde nog geen eigenaar heeft bereikt): inloggen, passkeys, sleutels en meldingsadressen eindigen dan, en de
+   het einde nog geen eigenaar heeft bereikt; en vroeg de onderneming om verder te gaan of om een gesprek en kreeg zij nog
+   geen antwoord, dan nog later, hoogstens **60 dagen**): inloggen, passkeys, sleutels en meldingsadressen eindigen dan, en de
    gegevens van de onderneming worden **30 dagen** na de sluiting verwijderd. Zolang een legal hold geldt, wordt niets gesloten of verwijderd.
 3. De reikwijdte van de pilot, de deelnemers en wat succes is, staan in **[bijlage A, samen ingevuld]**.
 4. Iedere partij mag de pilot op elk moment per e-mail beëindigen; artikel 7.3 is dan van toepassing.
