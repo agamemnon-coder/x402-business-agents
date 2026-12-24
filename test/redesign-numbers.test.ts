@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { AGENT_RUN_1_FILE, agentRun, disputeStory, faceIdDecisions, fxOf, loadRecord, metalDetail, payments, split, stopFigure, stopStory, stopSub, stops, stopsLine, tapLimitLine, tapRun, timings, type RunRecord } from "../src/redesign/run.js";
 import { deckHtml, type DeckShots } from "../src/submission/deck.js";
 import { packFacts } from "../src/submission/facts.js";
+import { PAPER_BILLS } from "../src/redesign/homePaper.js";
 import { homePage } from "../src/redesign/home.js";
 import { AWARDS } from "../src/redesign/awards.js";
 import { invoiceRun } from "../src/redesign/oneInvoice.js";
@@ -279,7 +280,8 @@ describe("the redesigned public pages", () => {
   const PAGES = buildPages();
   // 21 Dec 2026: Home is the live demo now: its bills are the engine's samples, its list the red team's newest run, each named
   // with data-rec (test/proof-trace.test.ts); nothing else on it may carry a figure.
-  const demoFigures = new Set([...SAMPLES.map((s) => String((s.row as { amount?: unknown }).amount)), ...redTeamRun().attacks.flatMap((a) => (attackName(a.name).match(NUM) ?? []).map(norm))]);
+  // 24 Dec 2026: and the example month (docs/demo/example-month.json), its big bill also with the last digit apart (the one-cent section).
+  const demoFigures = new Set([...PAPER_BILLS.flatMap((b) => [(b.cents / 100).toFixed(2), (b.cents / 100).toFixed(2).slice(0, -1)]), ...SAMPLES.map((s) => String((s.row as { amount?: unknown }).amount)), ...redTeamRun().attacks.flatMap((a) => (attackName(a.name).match(NUM) ?? []).map(norm))]);
   // 22 Dec 2026: "Every invoice, sorted by the agents" quotes one recorded run of its own. Its figures count only inside that
   // section, and only when that record holds them.
   const invoiceFigures = new Set((JSON.stringify(invoiceRun()).match(NUM) ?? []).map(norm));

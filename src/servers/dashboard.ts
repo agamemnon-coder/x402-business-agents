@@ -6,7 +6,7 @@ import { TESTNET_NOTE, TESTNET_READ } from "../ui/testnetNote.js";
 import { GLOBE_STILLS, LAND_FILE } from "../ui/engravedGlobe.js";
 import { MOTION_BODY, MOTION_FILE, MOTION_SRI } from "../ui/sealMotion.js";
 import { PAPER_BODY, PAPER_FILE, PAPER_SRI, PEN_STILL } from "../ui/paper.js";
-import { PLATE_BODY, PLATE_FILE, PLATE_SRI, PLATE_STILLS } from "../ui/plate.js";
+import { PLATE_BODY, PLATE_FILE, PLATE_STILLS } from "../ui/plate.js";
 import { RAIL_STILLS, RAILS_BODY, RAILS_FILE, RAILS_SRI } from "../ui/railScenes.js";
 import { connectionsPage } from "../redesign/connectionsPage.js";
 import { SECURITY_VISUALS } from "../redesign/securityVisuals.js";
@@ -469,7 +469,7 @@ export const PROOF_PAGE = withSeo(proofPage(), "/proof");
 // nobody (src/redesign/homeDemo.ts); the globe and the note load their own files.
 // worker-src 'self': the post-quantum signature's worker (cloud/src/pqHybridUi.ts), the one script URL its policy names.
 // Home's motion file is allowed by its hash (the tag's integrity), never by an address or 'self': only those bytes run.
-const homeCsp = (html: string) => { const csp = withRails(cspFor(html)).replace(/script-src [^;]+/, (s) => `${s} '${PLATE_SRI}'`); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
+const homeCsp = (html: string) => { const csp = withRails(cspFor(html)).replace(/script-src [^;]+/, (s) => `${s} '${PAPER_SRI}'`); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
 export const HOME_CSP = homeCsp(HOME_PAGE);
 /** /try/sign (TRY_SIGN_ENABLED): the page, under the same kind of hash-based CSP; the bundle carries it only when on. */
 export const TRY_SIGN_PAGE = trySignPage();

@@ -1,6 +1,6 @@
 // Home (21 Dec 2026, the owner's banknote design; the mock he approved). The page, in order:
-//   1. The headline, one button, and an example that plays by itself: one payment inside its seal (./homeDemo.ts). The button in it opens the full demo.
-//   2. The night band: the limit, and what Purser does with four invoices.
+//   1. The headline, one button, two buttons, and an example that plays by itself: bills on a desk, the big one waits for your signature (./homePaper.ts, 24 Dec 2026).
+//   2. The limit on an example month: "Purser pays 21. You sign 3."; what is held whatever the limit is; then one cent more, refused.
 //   3. Two signatures, one payment: what the seal is made of.
 //   4. The note every approval leaves; after the demo, the visitor's own.
 //   5. The night band again: every attack of the red team's newest run, by name (./redTeamRecord.ts).
@@ -27,10 +27,11 @@ import { DEMO_PATH } from "../ui/more.js";
 import { PILOT_REPLY_WORKING_DAYS, pageViewJs } from "../business/pilotRequest.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { TOUR_ID } from "./tour.js";
-import { DEMO_CSS, DEMO_JS, SAMPLE_SHA256, SIGNED, WINDOW_JS, demoHtml, euros, windowHtml } from "./homeDemo.js";
+import { SAMPLE_SHA256, SIGNED, euros } from "./homeDemo.js";
+import { PAPER_CSS, centHtml, monthHtml, paperGoHtml, paperHtml } from "./homePaper.js";
 import { SEAL_CSS, SEAL_JS } from "../ui/seal.js";
 import { MOVING_CSS, motionTag } from "../ui/sealMotion.js";
-import { plateTag } from "../ui/plate.js";
+import { paperTag } from "../ui/paper.js";
 import { GLOBE_COPY, GLOBE_CSS, globeHtml, globeJs } from "../ui/engravedGlobe.js";
 import { PRIVACY_CONTACT, SECURITY_CONTACT } from "./privacy.js";
 import { redTeamRun, type RedTeamRun } from "./redTeamRecord.js";
@@ -349,7 +350,8 @@ export const HOME_WEBMCP_JS = webMcpJs({ tools: ["get_facts", "simulate_policy"]
 export const HOME_REAL = [
   "The full demo runs on Purser's real engine. What plays by itself on this page is an example: it signs and pays nothing. The full demo, behind its button, opens a test company for you, with made-up data, deleted after 24 hours. There a person with a passkey signs, on their own device; it works on this site only.",
   "The money is test money: the Airwallex sandbox when it is on, else a simulated bank. The demo says which one it was.",
-  "Moving the limit pays nothing: the page shows what would happen, by the engine's own rule. The engine's limit for a test company is EUR 500.",
+  "The example month is made up. Moving the limit pays nothing: the page shows which bills would wait for you. The engine's limit for a test company is EUR 500.",
+  "The one-cent check runs in your browser, with a key it makes for this page and forgets. It is not your passkey.",
   "No customer uses Purser with real money yet.",
 ];
 
@@ -358,13 +360,12 @@ export function homePage(run: AgentRun = agentRun()): string {
   const body = `<main class="home">
 <section class="hero"><div class="wrap"><div class="hero-t">${homeHeadingHtml()}
 <p class="l">${esc(HOME_LEAD)}</p>
-<div class="acts"><a class="btn" href="${HOME_CTA_HREF}">${esc(HOME_CTA)}</a><a class="btn" href="#how">See how it works</a></div>
+<div class="acts"><a class="btn primary" href="${HOME_CTA_HREF}">${esc(HOME_CTA)}</a>${paperGoHtml()}</div>
 ${worksWithHtml("connections")}
 <p class="award" id="${TOUR_ID}"><a href="${PRESS_PATH}">${esc(AWARD_WORDS)}</a>. Test money only, for now.</p></div>
-${demoHtml()}</div></section>
-<section class="night" id="how" aria-labelledby="h-how"><div class="wrap"><h2 id="h-how">${esc(H.how.head)}</h2><p class="lead">${esc(H.how.lead)}</p>
-${windowHtml()}
-<p class="wrong">${esc(H.how.wrong)} <a href="security">${esc(H.how.more)}</a></p></div></section>
+${paperHtml()}</div></section>
+${monthHtml()}
+${centHtml()}
 ${twoHtml()}
 ${noteHtml()}
 ${attacksHtml()}
@@ -378,7 +379,7 @@ ${whoHtml()}
 </main>`;
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}${ONE_INVOICE_CSS}${RAILS_CSS}${RAIL_ROWS_CSS}${CONNECTS_CSS}${T0_ZERO_CSS}${WORKS_WITH_CSS}${QUESTIONS_CSS}`, scripts: `${motionTag()}\n${plateTag()}\n${railsTag()}`, body, invite: DEMO_PATH, inviteSeal: true, inviteHead: CLOSING, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${PAPER_CSS}${MOVING_CSS}${ONE_INVOICE_CSS}${RAILS_CSS}${RAIL_ROWS_CSS}${CONNECTS_CSS}${T0_ZERO_CSS}${WORKS_WITH_CSS}${QUESTIONS_CSS}`, scripts: `${motionTag()}\n${paperTag()}\n${railsTag()}`, body, invite: DEMO_PATH, inviteSeal: true, inviteHead: CLOSING, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${NOTE_JS}\n${globeJs()}\n${HOME_WEBMCP_JS}`, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real: HOME_REAL,

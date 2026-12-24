@@ -2,8 +2,7 @@
 // redesign.check.ts. Rewritten for the Home of 21 Dec 2026 (the owner's banknote design, src/redesign/home.ts): the
 // headline beside the live demo, then the page's sections in their order.
 //
-// Checked: the heading is HERO, one button to the trial and "See how it works", the example playing, with a
-// button that names the full demo; nothing is asked of the engine by the page alone, scrolled to its end and back; every
+// Checked: the heading is HERO, one button to the pilot and one that opens the full demo, the example playing (bills on a desk); nothing is asked of the engine by the page alone, scrolled to its end and back; every
 // section in its order; the red team's record as the page says it; the limit's slider moves the decision by the keyboard;
 // every link and button in <main> is at least 44 px high (links inside a sentence apart, WCAG 2.5.8); the judge tour
 // starts by its address, walks and ends. With reduced motion nothing runs by itself. The example watched step by step:
@@ -16,7 +15,7 @@ import { TOUR_START_HREF, TOUR_STOPS } from "../../src/redesign/tour.js";
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 /** The page's sections under the hero, in their order (src/redesign/home.ts homePage). */
-export const HOME_SECTIONS = ["how", "signatures", "note", "security", "countries", "agents", "built", "connects", "data", "faq", "who"];
+export const HOME_SECTIONS = ["how", "cent", "signatures", "note", "security", "countries", "agents", "built", "connects", "data", "faq", "who"];
 
 export async function checkHome(page: Page, o: { url: string; name: string; width: number; height: number; touch: boolean; fail: (what: string) => void; shot?: (name: string) => Promise<void>; quick?: boolean }): Promise<void> {
   const fail = (what: string) => o.fail(`${o.name}: ${what}`);
@@ -29,13 +28,13 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
 
   if (squash(await page.locator("main h1").innerText()) !== HERO) fail(`the heading is not "${HERO}"`);
   const acts = await page.locator("main .hero .acts a.btn").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href"), text: (a.textContent ?? "").trim(), primary: a.classList.contains("primary") })));
-  if (JSON.stringify(acts) !== JSON.stringify([{ href: HOME_CTA_HREF, text: HOME_CTA, primary: false }, { href: "#how", text: "See how it works", primary: false }])) fail(`the hero's buttons are ${JSON.stringify(acts)}`);
-  // The one dark button of the first screen is the demo's own (22 Dec 2026, checked below). Beside it on a wide window, not on a phone, where they come after the demo.
+  if (JSON.stringify(acts) !== JSON.stringify([{ href: HOME_CTA_HREF, text: HOME_CTA, primary: true }, { href: "/try/full", text: "Open the full demo", primary: false }])) fail(`the hero's buttons are ${JSON.stringify(acts)}`);
+  // 24 Dec 2026: the pilot is the one dark button; what one signs is the paper itself.
   const first = await page.locator("main .hero .acts a.btn").first().boundingBox();
   if (!first || (o.width > 1180 && first.y + first.height > o.height)) fail("the first button is not in the first screen");
   if (!squash(await page.locator("main .award").innerText()).startsWith(AWARD_WORDS)) fail(`the award's line does not say "${AWARD_WORDS}"`);
-  // The demo: an example that plays by itself, and one link that names the full demo, where a visitor signs (23 Dec 2026).
-  if (!/^(waiting|signing|refused)$/.test(await page.locator("#demo").getAttribute("data-seal") ?? "") || await page.locator("#d-pause").isHidden()) fail("the example has not started, or can't be stopped");
+  // The demo: an example that plays by itself, and one link that names the full demo, where a visitor signs with a passkey.
+  if (!/^(full|light)$/.test(await page.locator("#demo").getAttribute("data-live") ?? "") || await page.locator("#d-pause").isHidden() || await page.locator("#p-sign").isHidden()) fail("the example has not started, or can't be stopped");
   const go = page.locator("a#d-go"), open = `${squash(await go.innerText())} ${await go.getAttribute("href")}`;
   if (open !== "Open the full demo /try/full") fail(`the demo's button is "${open}"`);
   { const b = await page.locator("#d-go").boundingBox(); if (!b || b.y + b.height > o.height) fail("the demo's button is not in the first screen"); }

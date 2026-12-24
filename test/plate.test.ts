@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { DEMO_COPY, DEMO_CSS, DEMO_JS, SAMPLE_ASKED_SHA256, SAMPLE_SHA256, SIGNED, demoHtml, euros } from "../src/redesign/homeDemo.js";
 import { HOME_CSP, HOME_PAGE, LOGOS } from "../src/servers/dashboard.js";
 import { ASSET_VERSIONS } from "../src/ui/assetVersions.js";
-import { PLATE_BODY, PLATE_CSS, PLATE_FILE, PLATE_JS, PLATE_SHADERS, PLATE_SRI, PLATE_STILLS, PLATE_WAVE_GLSL, glslFloat } from "../src/ui/plate.js";
+import { PLATE_BODY, PLATE_CSS, PLATE_FILE, PLATE_JS, PLATE_SHADERS, PLATE_SRI, PLATE_STILLS, PLATE_WAVE_GLSL, glslFloat, plateTag } from "../src/ui/plate.js";
 import { SEAL_WAVE_GLSL } from "../src/ui/sealMotion.js";
 import { SEAL_JS } from "../src/ui/seal.js";
 import { homeDemoPage, type DrawingPlace, type Told } from "./fakes/homeDemoPage.js";
@@ -108,8 +108,8 @@ describe("what is drawn", () => {
 });
 
 describe("how the page has it", () => {
-  it("loads it by its hash, which Home's policy names; it reaches nothing and keeps nothing", () => {
-    expect(HOME_PAGE).toContain(`<script src="/assets/${PLATE_FILE}?v=${ASSET_VERSIONS[PLATE_FILE]}" integrity="${PLATE_SRI}" crossorigin="anonymous" defer></script>`); expect(HOME_CSP).toContain(`'${PLATE_SRI}'`);
+  it("is served under its hash; it reaches nothing and keeps nothing (24 Dec 2026: Home draws the desk of src/ui/paper.ts instead, test/home-paper.test.ts)", () => {
+    expect(plateTag()).toBe(`<script src="/assets/${PLATE_FILE}?v=${ASSET_VERSIONS[PLATE_FILE]}" integrity="${PLATE_SRI}" crossorigin="anonymous" defer></script>`); expect(HOME_PAGE).not.toContain(PLATE_FILE); expect(HOME_CSP).not.toContain(PLATE_SRI);
     expect(createHash("sha256").update(PLATE_BODY).digest("hex").slice(0, 12)).toBe(ASSET_VERSIONS[PLATE_FILE]); expect(LOGOS[PLATE_FILE]!.body.equals(PLATE_BODY)).toBe(true);
     expect(PLATE_JS).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|innerHTML|https?:|import\(|eval\(|new Function|credentials/);
   });
