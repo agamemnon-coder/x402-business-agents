@@ -84,7 +84,7 @@ const vars = (t: "light" | "dark"): string => `${Object.entries(PALETTE[t]).map(
  */
 export const REFUSED = [
   ".st.blocked", ".st.rejected", ".pill.bad", ".vx-pill.bad", ".obadge.bad", ".rg-chip.bad", ".findings li.block", "a.row.s-blocked .why .ic", "a.row.s-rejected .why .ic", ".td-mark.bad", ".ev-list .no b",
-  ".ps[data-state=\"refused\"] .ps-say", ".sn-no", ".note-bad", ".btn.danger", ".tb.is-on", ".frzbar", ".stopbar p",
+  ".ps[data-state=\"refused\"] .ps-say", ".rows .re .bad", ".sn-no", ".note-bad", ".btn.danger", ".tb.is-on", ".frzbar", ".stopbar p",
 ] as const;
 
 /** The look: the last word in the console's one stylesheet. */
