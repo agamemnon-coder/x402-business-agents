@@ -157,7 +157,8 @@ secret, a size budget) and runs the README's example from the tarball in an empt
   artifact. Nothing is published.
 - With `dry_run` false it publishes only from the tag `vX.Y.Z` of the clients' version, in a run started on that tag
   (`--ref vX.Y.Z`; a run on a branch that names a tag in `ref` is refused since 24 December 2026), whose commit is on
-  main with every required check passed (job `gate`, `scripts/release-gate.ts` as in release.yml). Then two jobs publish the build job's files as they are: `npm` (environment `npm`) runs `npm publish
+  main with every required check passed (job `gate`, `scripts/release-gate.ts` as in release.yml; mcp-publish.yml has the
+  same gate). The gate stops mistakes; who may make a version tag is set in GitHub's settings. Then two jobs publish the build job's files as they are: `npm` (environment `npm`) runs `npm publish
   --provenance` for each tarball, and `pypi` (environment `pypi`) runs `pypa/gh-action-pypi-publish`. A version already
   on a registry is skipped, never replaced.
 - No registry token exists: both registries trust this repository's GitHub OIDC token (trusted publishing), and npm
@@ -284,7 +285,7 @@ Two independent signatures, each with a documented way to check it:
   agamemnon-coder/x402-business-agents` checks that a downloaded file is one of the release's files (with a GitHub CLI
   that has the commands, as 2.89.0 does; a release published before immutable releases were on has no release
   attestation).
-- **`SHA256SUMS`, post-quantum** (from 4 December 2026, once the maintainer's key is set; no release has it yet):
+- **`SHA256SUMS`, post-quantum** (v2.0.0 is the first release that has it: [record](evidence/release-v2.0.0-pq.json)):
   `SHA256SUMS.slh-dsa.sig`, an SLH-DSA-SHA2-192s (FIPS 205) signature by the maintainer's key, made by release.yml's
   `sign` job with the secret `PQ_RELEASE_SIGNING_KEY` (environment `release`); without the secret the release is
   made without it. Check with `npm run pq-release-verify -- SHA256SUMS SHA256SUMS.slh-dsa.sig --key

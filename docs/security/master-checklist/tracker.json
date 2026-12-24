@@ -763,7 +763,7 @@
    "title": "PQC software artifacts, release manifests, backups and archive signatures",
    "status": "partial",
    "evidence": "scripts/pq-release-sign.ts; test/pq-release-sign.test.ts; docs/security/pq-encryption.md; docs/security/README.md (supply chain)",
-   "gap": "No release carries the SLH-DSA signature yet because the maintainer's key is absent; sealed backups exist.",
+   "gap": "Releases carry the SLH-DSA signature from v2.0.0 on (docs/evidence/release-v2.0.0-pq.json); sealed backups exist.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"

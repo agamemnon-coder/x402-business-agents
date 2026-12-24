@@ -16,8 +16,8 @@
 
 What a release is: `.github/workflows/release.yml` turns a version tag into a GitHub release with the source tarball
 (`git archive` of the tag), its CycloneDX bill of materials, `SHA256SUMS`, GitHub's Sigstore attestations and, from the
-SLSA project's generic generator, SLSA Build Level 3 provenance (`x402-business-agents-<tag>.slsa3.intoto.jsonl`); once
-the maintainer's key is set, also a post-quantum signature over `SHA256SUMS`, `SHA256SUMS.slh-dsa.sig`
+SLSA project's generic generator, SLSA Build Level 3 provenance (`x402-business-agents-<tag>.slsa3.intoto.jsonl`); from
+v2.0.0, also a post-quantum signature over `SHA256SUMS`, `SHA256SUMS.slh-dsa.sig`
 ([below](#post-quantum-signature-slh-dsa)). This page is what was checked on 30 November 2026, on a Linux machine outside CI, and what
 [release-verify.yml](../../.github/workflows/release-verify.yml) checks again every night and after every release run.
 
@@ -235,7 +235,7 @@ git clone https://github.com/agamemnon-coder/x402-business-agents && cd x402-bus
 scripts/release-reproduce.sh v1.5.4
 ```
 
-For a release that has `SHA256SUMS.slh-dsa.sig` (none yet), the post-quantum signature too:
+For a release that has `SHA256SUMS.slh-dsa.sig` (v2.0.0 is the first), the post-quantum signature too:
 [above](#post-quantum-signature-slh-dsa).
 
 The full steps, with `gh attestation verify` for GitHub's own attestations: [Verify a release](README.md#verify-a-release).

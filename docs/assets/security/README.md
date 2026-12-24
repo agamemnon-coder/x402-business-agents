@@ -5,7 +5,7 @@ make, and its status, comes from one data file, [`scripts/security-visuals/statu
 kept in step with [docs/security/post-quantum.md](../../security/post-quantum.md) and the docs and branches it names.
 Nothing is drawn as live that no committed record shows. Test money only.
 
-*4 December 2026.*
+*24 December 2026.*
 
 ## The statuses
 

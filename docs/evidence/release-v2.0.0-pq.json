@@ -1,0 +1,24 @@
+{
+  "what": "The v2.0.0 release's post-quantum signature, as read back from GitHub and checked on 24 Dec 2026",
+  "release": "https://github.com/agamemnon-coder/x402-business-agents/releases/tag/v2.0.0",
+  "published_at": "2026-12-14T06:34:10Z",
+  "assets": [
+    "SHA256SUMS",
+    "SHA256SUMS.slh-dsa.sig",
+    "x402-business-agents-v2.0.0.provenance.intoto.jsonl",
+    "x402-business-agents-v2.0.0.sbom.cdx.json",
+    "x402-business-agents-v2.0.0.sbom.intoto.jsonl",
+    "x402-business-agents-v2.0.0.slsa3.intoto.jsonl",
+    "x402-business-agents-v2.0.0.tar.gz"
+  ],
+  "sha256sums": {
+    "x402-business-agents-v2.0.0.tar.gz": "fb5d75cab08edcca1bfa1bac8eed9a3fe79940fd75add71eed0d387d57610dff",
+    "x402-business-agents-v2.0.0.sbom.cdx.json": "238efaefa16f5651c343d25a24803216a00e5657eb322314b993b3dc789badd0"
+  },
+  "both_files_match": true,
+  "checked": {
+    "command": "npm run pq-release-verify -- SHA256SUMS SHA256SUMS.slh-dsa.sig --key docs/security/pq-release-key.pub",
+    "answer": "OK: SHA256SUMS (sha256 5404abe9b12a6d04…) is signed with slh-dsa-sha2-192s (FIPS 205) by the key 6e966a57594a5c0c…"
+  },
+  "not_checked": "The releases before it: their assets on GitHub list no SHA256SUMS.slh-dsa.sig."
+}
