@@ -74,7 +74,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "person.deactivated": "A person was deactivated: their sessions and keys stopped",
   "person.reactivated": "A deactivated person was reactivated",
   "mail.nobody_looked": "E-mails to your invoice address wait for someone to look at them",
-  "service.announced": "A change in who handles your company's data starts soon",
+  "service.announced": "A change in who handles your company's data",
   "person.data_copied": "An owner took a copy of a person's data",
   "person.role_changed": "A person's role was changed: their sessions and keys stopped",
   "person.contact_corrected": "A person's name or e-mail address was corrected",
@@ -126,30 +126,32 @@ export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.
 
 /**
  * Tells every owner of `tenantId` about `kind`: the company's security event (unless `event: false`, when the caller
- * wrote it in its own transaction), the webhook event `hook`, and one e-mail per owner with an address.
+ * wrote it in its own transaction), the webhook event `hook`, and one e-mail per owner with an address. `mail`: for a
+ * caller that tries a failed e-mail again later: its own key (the same each time, so a mail service sends it once), the
+ * owners who have it already, and `again` when only the e-mail is left to do (no second event, no second webhook).
  */
-export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null; /** What the e-mail says instead of the security notice's own words. */ say?: string }, now: Date): Promise<NoticeResult> {
+export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null; /** What the e-mail says instead of the security notice's own words. */ say?: string; mail?: { key: string; have?: readonly string[]; again?: boolean } }, now: Date): Promise<NoticeResult> {
   const out: NoticeResult = { event_id: null, owners: [], emails: [] };
   try {
     const t = new TenantDb(env.sql, tenantId);
     const owners = (await t.select<{ id: string; email: string | null; erased_at: string | null }>("users", { role: "owner" }, { order: ["id"] })).filter((o) => !o.erased_at);
     out.owners = owners.map((o) => o.id);
     const iso = now.toISOString();
-    if (n.event !== false) {
+    if (n.event !== false && !n.mail?.again) {
       out.event_id = `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
       await t.apply([t.insert("security_events", { id: out.event_id, at: iso, kind: n.kind, actor: n.actor, detail_json: JSON.stringify({ ...n.detail, owners_told: out.owners.join(" ") }) })]);
       out.recorded = true;
     }
     const data = Object.fromEntries(Object.entries({ ...n.detail, by: n.actor, at: iso, owners_told: String(out.owners.length) }).map(([k, v]) => [k, v ?? ""]));
-    await notify(env.sql, tenantId, n.hook, data, now, env.outbound, env.retryDelayMs);
+    if (!n.mail?.again) await notify(env.sql, tenantId, n.hook, data, now, env.outbound, env.retryDelayMs);
     const email = env.alerts?.email;
     if (email) {
       const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
       const facts = Object.entries(n.detail).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
       const text = n.say ?? `${words} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\nEvery owner of the company gets this notice. ${NOTICE_NEXT[n.kind] ?? NEXT}\nThis notice approves nothing and carries no link.`;
       for (const o of owners) {
-        if (!o.email) continue;
-        const key = `${out.event_id ?? `${n.kind}:${iso}`}:${o.id}`;
+        if (!o.email || n.mail?.have?.includes(o.id)) continue;
+        const key = `${n.mail?.key ?? out.event_id ?? `${n.kind}:${iso}`}:${o.id}`;
         let ok = false;
         try { ok = (await email.send({ to: o.email, subject: `[Purser] ${words}`, text, idempotencyKey: key })).ok; } catch { ok = false; }
         out.emails.push({ owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" });

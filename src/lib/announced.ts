@@ -35,9 +35,12 @@ export const NOTICE_DAYS = LEGAL_SETTINGS.subprocessorNoticeDays;
 /** Every change announced since the baseline, oldest first. Never an invented entry; a line that was told is never removed. */
 export const ANNOUNCED: readonly Announcement[] = [];
 
-/** What was in use on 24 December 2026, before this list began. Never add to it: announce the change instead. */
+/**
+ * What was in use on 24 December 2026, before this list began. Never add to it: announce the change instead. (mozilla,
+ * aws-kms and evidence-store were in use by then too, only on what a company set itself; the register named them late.)
+ */
 export const BASELINE = {
-  services: ["airwallex", "anthropic", "aws-bedrock", "cloudflare-workers-ai", "cloudflare", "moneybird", "xero", "intuit", "exact", "microsoft", "google", "apple", "slack", "ntfy", "resend", "twilio", "google-cloud-kms"] as readonly string[],
+  services: ["airwallex", "anthropic", "aws-bedrock", "cloudflare-workers-ai", "cloudflare", "moneybird", "xero", "intuit", "exact", "microsoft", "google", "apple", "slack", "ntfy", "resend", "twilio", "google-cloud-kms", "mozilla", "aws-kms", "evidence-store"] as readonly string[],
   models: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"] as readonly string[],
 } as const;
 
@@ -70,6 +73,13 @@ export function announceProblems(use: { services: readonly string[]; models: rea
 
 /** The changes still to come (their first day included), soonest first. */
 export const coming = (today: string, list: readonly Announcement[] = ANNOUNCED): Announcement[] => list.filter((a) => at(a.starts_on) >= at(today)).sort((a, b) => (a.starts_on < b.starts_on ? -1 : a.starts_on > b.starts_on ? 1 : 0));
+
+/**
+ * What a company still reads about: the changes to come, and for NOTICE_DAYS after its start one that began in an
+ * emergency, without the usual time to know of it before. Soonest first.
+ */
+export const current = (today: string, list: readonly Announcement[] = ANNOUNCED): (Announcement & { began: boolean })[] =>
+  [...list.filter((a) => a.emergency && at(a.starts_on) < at(today) && daysBetween(a.starts_on, today) <= NOTICE_DAYS), ...coming(today, list)].map((a) => ({ ...a, began: at(a.starts_on) < at(today) }));
 
 /** The rows of the public log's table, newest first; "none yet" while nothing was announced. */
 export const logRows = (list: readonly Announcement[] = ANNOUNCED): string[] => list.length

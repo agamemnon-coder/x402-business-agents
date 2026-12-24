@@ -22,7 +22,7 @@ import { RECOVERY_APPROVED_KEEP_DAYS, RECOVERY_REQUEST_TTL_MS } from "./recovery
 import { SECURITY_LOG_KEEP_DAYS } from "./securityLog.js";
 import { SESSION_ROW_KEEP_MS } from "./sessions.js";
 import type { Sql } from "./store.js";
-import { ANNOUNCED, coming } from "../../src/lib/announced.js";
+import { ANNOUNCED, current } from "../../src/lib/announced.js";
 import { type Deployment, whoGets } from "./whoGets.js";
 
 /** One kind of data and how long it stays; `table`: the table the purge leaves, for a row of KEPT_PAST_PURGE. */
@@ -123,5 +123,5 @@ export async function yourData(sql: Sql, tenantId: string, owner: boolean, nl = 
   return { processors: await whoGets(sql, tenantId, deployment), coming: comingWords(now, nl), register_as_of: REGISTER_AS_OF, retention: retention(nl), erasure_keeps: erasureKeeps(nl), sealed: sealedData(nl), sealed_said: SEALED_SAID[nl ? "nl" : "en"], legal_hold: owner ? (hold ? { since: hold.set_at, reason: hold.reason } : null) : undefined };
 }
 
-/** The changes still to come, in the reader's language (also on the Agents page: a new model). */
-export const comingWords = (now: Date, nl: boolean, list = ANNOUNCED) => coming(now.toISOString().slice(0, 10), list).map((a) => ({ id: a.id, what: a.what, from: a.from, to: a.to, says: a.says[nl ? "nl" : "en"], starts_on: a.starts_on, sooner_because: a.emergency?.[nl ? "nl" : "en"] ?? null }));
+/** The changes still to come, and an emergency that began a short while ago (`began`), in the reader's language (also on the Agents page: a new model). */
+export const comingWords = (now: Date, nl: boolean, list = ANNOUNCED) => current(now.toISOString().slice(0, 10), list).map((a) => ({ id: a.id, what: a.what, from: a.from, to: a.to, says: a.says[nl ? "nl" : "en"], starts_on: a.starts_on, sooner_because: a.emergency?.[nl ? "nl" : "en"] ?? null, ...(a.began ? { began: true as const } : {}) }));
