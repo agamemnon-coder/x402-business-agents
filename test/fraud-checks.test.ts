@@ -164,7 +164,8 @@ describe("2. an offer or pro forma dressed as an invoice", () => {
   });
   it("answers at once on a document made to be slow", () => {
     const t = Date.now();
-    for (const x of ["by paying ".repeat(20_000), `pro forma ${"1".repeat(200_000)}x`, "dit is een ".repeat(20_000), `${"\n".repeat(50_000)}if this is `.repeat(2)]) offerLine(x);
+    for (const x of ["by paying ".repeat(20_000), `pro forma ${"1".repeat(200_000)}x`, "dit is een ".repeat(20_000), `${"\n".repeat(50_000)}if this is `.repeat(2),
+      `${"invoice 1\n".repeat(5_000)}invoice 2\n${"pro forma 1\n".repeat(5_000)}`, `${"x\n".repeat(5_000)}invoice 2\n${Array.from({ length: 5_000 }, (_, i) => `pro forma a${i}`).join("\n")}`]) offerLine(x);
     expect(Date.now() - t).toBeLessThan(5_000);
   });
 });

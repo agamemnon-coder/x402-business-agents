@@ -152,8 +152,14 @@ export function offerLine(text: string): string | null {
   const isTitle = (p: string) => PRO_FORMA.test(p) || PRO_FORMA_NO.test(p);
   // Whether a real invoice's own title or number stands above line `i`: then a pro forma's number there is a reference.
   // A line with that very number, or a label such as "Invoice date", is no such title.
-  const billAbove = (i: number, no: string) => lines.slice(0, i).some(({ p }) =>
-    (INVOICE.test(p) || OWN_NUMBER.test(p)) && !INVOICE_LABEL.test(p) && !(short(p) && isTitle(p)) && !p.split(/[^a-z0-9/-]+/).includes(no));
+  // Looked for once per number, so a long document made of such lines stays quick.
+  const bills = lines.flatMap(({ p }, i) => ((INVOICE.test(p) || OWN_NUMBER.test(p)) && !INVOICE_LABEL.test(p) && !(short(p) && isTitle(p)) ? [{ i, words: new Set(p.split(/[^a-z0-9/-]+/)) }] : []));
+  const first = new Map<string, number>();
+  const billAbove = (i: number, no: string): boolean => {
+    let at = first.get(no);
+    if (at === undefined) first.set(no, at = bills.find((b) => !b.words.has(no))?.i ?? Infinity);
+    return at < i;
+  };
   const reference = (p: string, i: number): boolean => {
     const next = lines[i + 1]?.p ?? "", no = PRO_FORMA_NO.exec(p)?.[1] ?? (ONLY_NUMBER.test(next) ? next : null);
     return no !== null && billAbove(i, no);

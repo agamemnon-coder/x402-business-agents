@@ -749,9 +749,9 @@ export function correctReading(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & {
  * number, with another supplier's invoice or the same supplier's, and one already in the ledger, need only what was read
  * before and what is on file, so they are looked for all the same (joined review of 22 Dec, finding 29: the first of two
  * copies stayed ready to pay). So do a credit note that names it and an account another supplier denied (24 Dec 2026: a
- * credited bill stayed ready, and could be paid alone once its PDF opened again). A match by total only (twin_of) needs the months it prints: that waits. It only ever
- * holds: what was found before stays, also a match that is gone, because a check that found it did not look further (a
- * match by total is not looked for beside it). Held, it is checked again in full once its document can be read
+ * credited bill stayed ready, and could be paid alone once its PDF opened again). A match by total only (twin_of) needs
+ * the months it prints: that waits. It only ever holds: what was found before stays, also a match that is gone, because a
+ * check that found it did not look further (a match by total is not looked for beside it). Held, it is checked again in full once its document can be read
  * (checkHeldAgain); `byAlarm`: this is that check, and its next time is set already.
  */
 async function recheckUnread(db: DB, inv: ApInvoiceRow, now: Date, o: { wasRead: boolean; byAlarm: boolean }): Promise<ApInvoiceRow> {
