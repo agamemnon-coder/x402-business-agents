@@ -175,7 +175,7 @@ Under load:
 
 ## Product pages
 
-- [/home](https://purseragent.com/): the live demo in the first screen: a test company of your own, you sign the exact terms with a passkey, then one cent more is refused; it needs a person with a passkey (/try leads here)
+- [Home](https://purseragent.com/): the live demo in the first screen: a test company of your own, you sign the exact terms with a passkey, then one cent more is refused; it needs a person with a passkey (/try leads here)
 - [/try/full](https://purseragent.com/try/full): the long demo, every step: Claude reads an invoice, the Checker agent's tool calls are shown with its model, timing and cost, you sign the exact terms with a passkey, then one cent more is refused
 - [/connections](https://purseragent.com/connections): every connection with how far it is: the payment rails, your books, your own bank (a signed payment as a SEPA file you upload yourself), your own AI (it reads and reports; it never approves or pays), mail and chat, developers
 - [/airwallex](https://purseragent.com/airwallex): cards per agent with the CFO policy as Airwallex's controls, read back; Airwallex's own declines; SWIFT payouts carrying the signed hash; FX for the shortfall only. Its API coverage, each endpoint LIVE (a committed record holds a call), TESTED ONLY or CODE ONLY: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/airwallex-api-coverage.md
