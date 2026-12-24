@@ -27,7 +27,7 @@ import { residency } from "./privacy.js";
 import { TERMS_FIELD, legalRegion } from "../lib/legalEntity.js";
 import { repoHref, siteLink } from "./productPage.js";
 import { INVITE_CSS } from "../ui/siteFlow.js";
-import { PILOT_LABEL, PILOT_PATH, PURSER_CLOUD_URL } from "../ui/more.js";
+import { DEMO_LABEL, DEMO_PATH, PURSER_CLOUD_URL } from "../ui/more.js";
 import { pageHead, PARTS_CSS, partHtml, SEAL_PART_JS, type Part } from "./parts.js";
 import { BUSINESS_DOCS, NOT_PROVEN_YET, WHY_COMPANY } from "../config/brand.js";
 import { TRY_URL, esc, icon, page } from "./ui.js";
@@ -74,7 +74,6 @@ export const BUSINESS_LINE = "A 30-day pilot in the sandbox, on test money: your
 export const BUSINESS_RUN = "Agents read, check and prepare every supplier invoice. The small ones are paid. For the rest you sign, and only for exactly what you saw.";
 /** The form on this page: a pilot, 30 days under a written agreement; a person answers. The trial is /pilot's. */
 export const PILOT_BOOK = "Book a pilot";
-export const TRY_LABEL = "See the live demo";
 export const END_HEAD = "Start with one workflow";
 /** The question the page asked from 21 Nov; now only in the page's description for search and link previews. */
 export const BUSINESS_QUESTION = "Would you trust an AI agent with your company's money?";
@@ -451,7 +450,7 @@ export function businessPage(): string {
   const why = (label: string) => WHY_COMPANY.find((w) => w.label === label);
   const problem = why("The problem"), now = why("Why now");
   const body = `<main class="plain">
-${pageHead({ id: "bzh-h", h1: BUSINESS_HEAD, line: BUSINESS_RUN, seal: true, acts: `<button class="btn primary" type="button" popovertarget="pilot" id="pilot-open">${esc(PILOT_BOOK)}</button><a class="btn" href="${PILOT_PATH}">${esc(PILOT_LABEL)}</a><a href="${TRY_URL}">${esc(TRY_LABEL)}</a>`, under: `<a href="${PRESS_PATH}">${esc(AWARD_LINE)}</a>` })}
+${pageHead({ id: "bzh-h", h1: BUSINESS_HEAD, line: BUSINESS_RUN, seal: true, acts: `<button class="btn primary" type="button" popovertarget="pilot" id="pilot-open">${esc(PILOT_BOOK)}</button><a class="btn" href="${DEMO_PATH}">${esc(DEMO_LABEL)}</a>`, under: `<a href="${PRESS_PATH}">${esc(AWARD_LINE)}</a>` })}
 ${partHtml(PILOT_PART)}
 ${problem && now ? partHtml({ id: "why", head: "A limit in a prompt is not a control", sub: NOT_PROVEN_YET, rows: [problem, now].map((w) => ({ title: w.label, text: sentence(w.text), href: blobOf(w.page), external: true, rec: `docs/business/${w.page}` })) }) : ""}
 ${partHtml(TEAM)}
@@ -485,7 +484,7 @@ ${legalRegion("consent")}
 <div class="pr-done" id="pilot-done" hidden>
 <h3 id="pilot-done-h">${esc("Request received")}</h3><p class="pr-done-ref" id="pilot-done-ref"></p><p class="pr-done-copy">${esc(DONE_COPY)}</p>
 <ol class="pr-next">${PILOT_NEXT.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
-<div class="pr-done-act"><a class="btn primary" href="${PILOT_PATH}">${esc(DONE_TRY)}</a><button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">${esc("Close")}</button></div></div></div>
+<div class="pr-done-act"><a class="btn primary" href="${DEMO_PATH}">${esc(DONE_TRY)}</a><button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">${esc("Close")}</button></div></div></div>
 </section>
 </div>
 </main>

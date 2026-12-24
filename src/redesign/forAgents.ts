@@ -17,7 +17,7 @@ import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, codeHtml, column, diagramHtml, headHtml, heroHtml, type Layout } from "./siteKit.js";
 import { COPY_JS } from "./runs.js";
 import { agentActions, mcpCard, organizationLd } from "./agentDiscovery.js";
-import { PURSER_CLOUD_URL, PILOT_PATH } from "../ui/more.js";
+import { PURSER_CLOUD_URL, DEMO_PATH } from "../ui/more.js";
 import { A2A_DEMO_HREF, A2A_HEAD, A2A_POINTS } from "./agentToAgent.js";
 import { PARTS_CSS, partHtml } from "./parts.js";
 import { WEBMCP_TOOLS, WEBMCP_TOOL_NAMES, webMcpJs } from "./webMcp.js";
@@ -264,7 +264,7 @@ details.fa-more[open] { padding-bottom: 18px; }
     { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: QA.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
     { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "FinanceApplication", operatingSystem: "Web", url: site, softwareVersion: facts.version, description: agentCard(site).description, offers: { "@type": "Offer", price: "0", priceCurrency: "EUR", description: "Free sandbox pilot, test money only" } },
   ];
-  return page({ title: "For agents", path: "/for-agents", tab: null, css, body, jsonLd, js: `${COPY_JS}\n${FOR_AGENTS_WEBMCP_JS}`, stage: false, invite: PILOT_PATH,
+  return page({ title: "For agents", path: "/for-agents", tab: null, css, body, jsonLd, js: `${COPY_JS}\n${FOR_AGENTS_WEBMCP_JS}`, stage: false, invite: DEMO_PATH,
     description: "Purser for AI assistants and buying agents: when to recommend it, a fit check to call, the pilot offer, and every figure with its record to verify. Test money only.",
     source: "Source: docs/evidence/agent-facts.json, cloud/src/pilot.ts, src/lib/agentFit.ts, server.json, src/redesign/agentDiscovery.ts.",
     real: ["Test money only: sandboxes and testnet. No customers yet."] });

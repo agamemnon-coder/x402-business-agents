@@ -35,6 +35,7 @@ describe("the site's header, byte for byte as before", () => {
     // 22 Dec 2026, the rail scenes: the stylesheet and the page anew, the accent and the focus ring alone: green in place of the old blue.
     // 22 Dec 2026: the stylesheet and the page anew: a darker --ok on white (AA) and the later edits of this same redesign; the footer of /business is the site's one footer, and the testnet note has its rule. Later that day the page again: the link preview's alt text says the new headline.
     // 22 Dec 2026, in the evening: the stylesheet and the page anew: one set of easings and lengths for all movement, and only transforms move.
+    // 24 Dec 2026: header, menu, nav, stylesheet comment and page anew for the one button alone: "Try the demo", to /try/full.
     // 23 Dec 2026: the page anew: the tour's "Try it" leads to the full demo, that one address alone.
     expect(sha(page({ title: "T", description: "D", tab: "home", css: "", body: "<main></main>", source: "s" }).replace(MOTION_CSS, ""))).toBe(snap.pageSha256);
     // 22 Dec 2026 (Firefox in CI): the menu's scrolling box carries tabindex="-1", so Tab from the open menu lands on Home,
@@ -72,8 +73,8 @@ describe("the header on a Dutch page", () => {
   it("says the same links in Dutch, and an English page is what it was", () => {
     const en = header(null, SITE_HEADER_LINKS), nl = header(null, SITE_HEADER_LINKS, "nl"), hrefs = (h: string) => [...h.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
     expect(header(null, SITE_HEADER_LINKS, "en")).toBe(en); expect(hrefs(nl)).toEqual(hrefs(en));
-    for (const w of ["Voor bedrijven", "Beveiliging", "Documentatie", "Inloggen", "Probeer je facturen", "Naar de inhoud"]) expect(nl).toContain(`>${w}</a>`);
-    for (const w of ["For companies", "Security", "Docs", "Proof", "Log in", "Try your invoices", "Skip to content", "Books"]) expect(nl).not.toContain(`>${w}</a>`);
+    for (const w of ["Voor bedrijven", "Beveiliging", "Documentatie", "Inloggen", "Probeer de demo", "Naar de inhoud"]) expect(nl).toContain(`>${w}</a>`);
+    for (const w of ["For companies", "Security", "Docs", "Proof", "Log in", "Try the demo", "Skip to content", "Books"]) expect(nl).not.toContain(`>${w}</a>`);
   });
 });
 
@@ -94,7 +95,7 @@ describe("the cloud pages carry the site's header", () => {
       }
     }
     const t = siteHeader("try");
-    expect(t).toContain(`<a class="hdr-pilot" href="${SITE_ORIGIN}/pilot">Try your invoices</a>`);
+    expect(t).toContain(`<a class="hdr-pilot" href="${SITE_ORIGIN}/try/full">Try the demo</a>`);
     expect(t).toContain(`<a class="login" href="${LOGIN_URL}">Log in</a>`);
     expect(t).toContain(`<a class="brand" href="${SITE_ORIGIN}/home"`);
     expect(t).toContain(`<a href="${SITE_ORIGIN}/proof">Proof</a>`);
@@ -129,7 +130,7 @@ describe("the cloud pages carry the site's header", () => {
 });
 
 /** The header's own CSS (src/redesign/ui.ts HEADER_CSS) in the cloud pages: its first line. */
-const HEADER_CSS_MARK = '/* Header: the brand, three pages, Log in, Try your invoices; on a phone the brand and a menu that holds the rest. */';
+const HEADER_CSS_MARK = '/* Header: the brand, three pages, Log in, Try the demo; on a phone the brand and a menu that holds the rest. */';
 /** The console's policy (cloud/src/console.ts consoleCsp) as it was before the header came (12 Nov), with NONCE for the nonce. */
 // 14 Nov: images from the site's origin too, for the "Built on Airwallex" badge's logo (src/ui/builtOn.ts), served by the site.
 // 19 Nov: the installed app's manifest and service worker (cloud/src/pwa.ts), from this origin only.

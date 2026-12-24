@@ -21,7 +21,7 @@ import { notFinishedHtml } from "./notFinished.js";
 import { classicalHtml, defencesHtml, reportHtml } from "./securityDefences.js";
 import { sentinelCss, sentinelHtml } from "./securitySentinel.js";
 import { supportPeriodsHtml } from "./supportPeriods.js";
-import { PILOT_PATH } from "../ui/more.js";
+import { DEMO_PATH } from "../ui/more.js";
 
 export { existingDoc };
 
@@ -166,7 +166,7 @@ ${KIT_CSS}
 ${PARTS_CSS}
 ${SECURITY_LOOK_CSS}
 ${sentinelCss()}`,
-    body, js: SEAL_PART_JS, stage: false, invite: PILOT_PATH,
+    body, js: SEAL_PART_JS, stage: false, invite: DEMO_PATH,
     source: "Source: docs/evidence/evidence-wall.json and the records each figure links, docs/zero-trust/report.json, docs/policy-opa.md, and the docs each fold names.",
     real: [
       "Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.",

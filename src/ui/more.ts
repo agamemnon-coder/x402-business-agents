@@ -30,7 +30,7 @@ export const DEMO_CONNECTOR_TOKEN = "purser-demo-read-only";
 
 /**
  * Every page the navigation knows, in its order. The header shows three (`tab`): For companies, Security, Docs, then Log in
- * and the one button, Try your invoices (21 Dec 2026, the owner's second design). The rest is one tap away: in the phone's menu and
+ * and the one button, Try the demo (24 Dec 2026; the design is of 21 Dec). The rest is one tap away: in the phone's menu and
  * in the footer. Partner names as text, never a logo.
  */
 export const MORE_LINKS: readonly MoreLink[] = [
@@ -57,11 +57,14 @@ export type PageKey = "home" | "watch" | "try" | "runs" | MoreKey;
 export const menuItemOf = (page: string | null): MoreKey | null => MORE_LINKS.find((l) => l.key === page && l.tab)?.key ?? null;
 
 /**
- * The one button of the header: the trial at /pilot, on the visitor's own invoices. Two words kept apart: the trial there
+ * The trial at /pilot, on the visitor's own invoices. Two words kept apart: the trial there
  * is seven days in the sandbox; "a pilot" is 30 days under a written agreement, and is booked on /business.
  */
 export const PILOT_PATH = "/pilot";
 export const PILOT_LABEL = "Try your invoices";
+/** The header's one button and every page's way on (24 Dec 2026, the owner): the working demo, no account needed. The trial above stays in the footer. */
+export const DEMO_PATH = "/try/full";
+export const DEMO_LABEL = "Try the demo";
 export const MENU_LABEL = "Menu";
 /** Purser Cloud's sign-in (21 Dec 2026, the owner: "Log in" beside the pilot). */
 export const LOGIN_URL = "https://app.purseragent.com/";
@@ -76,7 +79,7 @@ export const LOGIN_LABEL = "Log in";
 /** The header's own words on a page drawn in Dutch; "Purser", the partners' names and Purser Cloud stay as they are. */
 const HEADER_NL: Readonly<Record<string, string>> = {
   "For companies": "Voor bedrijven", Security: "Beveiliging", Docs: "Documentatie", Proof: "Bewijs", "For AI agents": "Voor AI-agents", Books: "Boeken",
-  [PILOT_LABEL]: "Probeer je facturen", [LOGIN_LABEL]: "Inloggen", "Skip to content": "Naar de inhoud", "Purser, home": "Purser, home", Main: "Hoofdmenu",
+  [PILOT_LABEL]: "Probeer je facturen", [DEMO_LABEL]: "Probeer de demo", [LOGIN_LABEL]: "Inloggen", "Skip to content": "Naar de inhoud", "Purser, home": "Purser, home", Main: "Hoofdmenu",
 };
 /** A word of the header in the page's language: English is the word itself, so an English page is what it was. */
 export const headerWord = (word: string, lang: "en" | "nl" = "en"): string => (lang === "nl" ? HEADER_NL[word] ?? word : word);
@@ -89,7 +92,7 @@ export const headerWord = (word: string, lang: "en" | "nl" = "en"): string => (l
  */
 export function menuHtml(current: string | null = null, /** A link's address on another origin (src/redesign/ui.ts HeaderLinks); its own href without. */ hrefOf: (key: string, href: string) => string = (_k, h) => h, lang: "en" | "nl" = "en"): string {
   const a = (key: string, href: string, label: string) => `<a href="${hrefOf(key, href)}"${key === current ? ' aria-current="page"' : ""}>${headerWord(label, lang)}</a>`;
-  return `<details class="pmore"><summary>${MENU_LABEL}</summary><div class="pmenu" tabindex="-1">${a("home", "home", "Home")}${tabLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${moreLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${a("login", LOGIN_URL, LOGIN_LABEL)}${a("pilot", PILOT_PATH, PILOT_LABEL)}</div></details>`;
+  return `<details class="pmore"><summary>${MENU_LABEL}</summary><div class="pmenu" tabindex="-1">${a("home", "home", "Home")}${tabLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${moreLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${a("login", LOGIN_URL, LOGIN_LABEL)}${a("try", DEMO_PATH, DEMO_LABEL)}</div></details>`;
 }
 
 /** The menu's style, shared by both navigations; drawn on phones and narrow tablets only (the row has everything else). */

@@ -754,7 +754,7 @@ export class EngineHost {
     return this.deps.now ? this.deps.now() : new Date();
   }
 
-  /** Emergency stops asked and not yet filed (emergencyStop). */
+  /** Emergency stops asked and not yet filed (emergencyStop), or being signed and not yet in force (approve): while one is, no action waits for a turn at Claude. */
   private stopsAsked = 0;
 
   /** One engine action at a time: a write starts when the one before it has ended, whether that one failed or not. */
@@ -788,7 +788,9 @@ export class EngineHost {
       if (--g.open > 0) return;
       if (this.group === g) this.group = null;
       g.end();
-      this.earlies = this.earlyPayers(g.ready);
+      // After those of the group before it: two at a time in all, and earlySettled() waits for every one.
+      const next = (): Promise<void> => this.earlyPayers(g.ready);
+      this.earlies = this.earlies.then(next, next);
     };
     run.then(left, left);
     return run;
@@ -1458,8 +1460,19 @@ export class EngineHost {
         return { ok: true as const, proposal: this.proposal(p.proposal_id)! };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
-    if (on) { const filed = (): void => { this.stopsAsked--; }; asked.then(filed, filed); }
+    if (on) this.stopSettles(asked);
     return asked;
+  }
+
+  private stopSettles(asked: Promise<unknown>): void {
+    const settled = (): void => { this.stopsAsked--; };
+    asked.then(settled, settled);
+  }
+
+  /** Whether the proposal is the CFO's emergency stop, to be put on: its signature then waits for nobody's turn at Claude. */
+  private pullsStop(proposalId: string): boolean {
+    const p = this.deps.db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ? AND kind = 'policy_change'").get(proposalId) as { terms_json: string } | undefined;
+    return p !== undefined && ((JSON.parse(p.terms_json) as { changes?: { key: string; to: string }[] }).changes ?? []).some((c) => c.key === STOP_KEY && c.to === "on");
   }
 
   /**
@@ -2388,7 +2401,9 @@ export class EngineHost {
    * cloud's id for them; the key must be theirs.
    */
   approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person?: string; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off" | "copy_held" | "supplier_collects" | "not_your_key"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
-    return this.act(async () => {
+    const stop = this.pullsStop(a.proposal_id);
+    if (stop) this.stopsAsked++;
+    const signed = this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
       // The terms the request names must be the proposal's own. The signature binds the stored terms either way, so no
@@ -2458,6 +2473,8 @@ export class EngineHost {
       }
       return { status: out.status, message: out.message, settled: await this.pay(out.proposalId), ...confirmation };
     });
+    if (stop) this.stopSettles(signed);
+    return signed;
   }
 
   /** Whether `credential` is a genuine signature of this active key over these terms (only then is a refusal audited: anyone may send a key's id). */

@@ -3,7 +3,7 @@
 // src/servers/dashboard.ts before the page's CSP hash is taken. Colours come from the page's own tokens, with fallbacks
 // for pages that name them differently.
 
-import { LOGIN_LABEL, LOGIN_URL, MENU_CSS, PILOT_LABEL, PILOT_PATH, menuHtml, menuItemOf, tabLinks } from "./more.js";
+import { DEMO_LABEL, DEMO_PATH, LOGIN_LABEL, LOGIN_URL, MENU_CSS, menuHtml, menuItemOf, tabLinks } from "./more.js";
 
 export type NavKey = "home" | "watch" | "try" | "proof" | "cloud" | "business" | "security" | "docs" | "overview" | "metal" | "dashboard" | "live" | "demo" | "month" | "lab" | "visa" | "airwallex" | "claude";
 
@@ -13,7 +13,7 @@ const ITEM_OF: Partial<Record<NavKey, NavKey>> = { watch: "proof", live: "proof"
 /** The navigation, with the current item marked. */
 export function navHtml(current: NavKey | null, id?: string, cls?: string): string {
   const on = menuItemOf(current ? ITEM_OF[current] ?? current : null);
-  return `<nav class="${cls ? `${cls} ` : ""}pnav"${id ? ` id="${id}"` : ""} aria-label="Main">${tabLinks().map((l) => `<a href="${l.href}" data-nav="${l.key}"${l.key === on ? ' class="on" aria-current="page"' : ""}>${l.label}</a>`).join("")}<a href="${LOGIN_URL}" data-nav="login">${LOGIN_LABEL}</a></nav><a class="pnav-pilot" href="${PILOT_PATH}">${PILOT_LABEL}</a>${menuHtml(on)}`;
+  return `<nav class="${cls ? `${cls} ` : ""}pnav"${id ? ` id="${id}"` : ""} aria-label="Main">${tabLinks().map((l) => `<a href="${l.href}" data-nav="${l.key}"${l.key === on ? ' class="on" aria-current="page"' : ""}>${l.label}</a>`).join("")}<a href="${LOGIN_URL}" data-nav="login">${LOGIN_LABEL}</a></nav><a class="pnav-pilot" href="${DEMO_PATH}">${DEMO_LABEL}</a>${menuHtml(on)}`;
 }
 
 /** The redesign's row (src/redesign/ui.ts), the same on every page; colours from the page's own tokens. */

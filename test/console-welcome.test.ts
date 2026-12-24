@@ -73,6 +73,9 @@ describe("the first steps of a sandbox company", () => {
     const pl = { currency: "EUR", amount: "500.00" }, small = { currency: "EUR", total: "500.00", alone_limit: null, practice: true };
     expect(why(small, pl)).toEqual({ alone: true, why: "n_alone EUR500" });
     expect(asks.length).toBe(8);
+    // And the one rule beside that list: text that tries to steer its reader is never paid without a person (src/ap/pay.ts).
+    expect(readFileSync("src/ap/pay.ts", "utf8")).toContain('if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code"');
+    asks.push("instructions_in_document");
     expect(JSON.parse(/const ASK_CODES=(\[[^\]]*\])/.exec(page)![1]!.replace(/'/g, '"')).sort()).toEqual([...asks].sort());
     // A check that always asks for a person says so before anything is pressed, within either limit; a note that asks for nobody does not.
     for (const code of asks) expect(why({ ...small, findings: [{ code, level: "warn" }] }, pl), code).toEqual({ alone: false, why: "n_check far more" });

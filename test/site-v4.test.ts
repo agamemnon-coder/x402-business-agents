@@ -12,7 +12,7 @@ import { buildPages } from "../src/relay/assets.js";
 import { notFoundResponse, pageResponse, type Pages } from "../worker/src/core.js";
 import { agentRun, callBadge, faceIdDecisions, highlights, loadRecord, payments, split, tapRun } from "../src/redesign/run.js";
 import { OPEN_TARGET_JS } from "../src/redesign/ui.js";
-import { LOGIN_LABEL, MENU_LABEL, MORE_LINKS, moreLinks, PILOT_LABEL, PILOT_PATH, tabLinks } from "../src/ui/more.js";
+import { LOGIN_LABEL, MENU_LABEL, MORE_LINKS, moreLinks, DEMO_LABEL, tabLinks } from "../src/ui/more.js";
 import { tourJs } from "../src/redesign/tour.js";
 import { hostileClaimText } from "../src/redesign/partners.js";
 import { claudeEvidence } from "../src/redesign/claudeEvidence.js";
@@ -182,9 +182,9 @@ describe("the site after v4", () => {
       const head = /<header\b[\s\S]*?<\/header>/.exec(html)?.[0] ?? /<nav[^>]*aria-label="Main"[^>]*>[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "";
       const at = head.indexOf('<details class="pmore">'), row = head.slice(0, at), menu = head.slice(at, head.indexOf("</details>", at));
       const said = (s: string) => [...s.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]).filter((x) => x !== "Skip to content" && x !== "Purser");
-      expect({ name, row: said(row) }).toEqual({ name, row: [...tabLinks().map((l) => l.label), LOGIN_LABEL, PILOT_LABEL] });
+      expect({ name, row: said(row) }).toEqual({ name, row: [...tabLinks().map((l) => l.label), LOGIN_LABEL, DEMO_LABEL] });
       expect({ name, summary: /<summary>([^<]+)<\/summary>/.exec(menu)?.[1] }).toEqual({ name, summary: MENU_LABEL });
-      expect({ name, menu: said(menu) }).toEqual({ name, menu: ["Home", ...tabLinks().map((l) => l.label), ...moreLinks().map((l) => l.label), LOGIN_LABEL, PILOT_LABEL] });
+      expect({ name, menu: said(menu) }).toEqual({ name, menu: ["Home", ...tabLinks().map((l) => l.label), ...moreLinks().map((l) => l.label), LOGIN_LABEL, DEMO_LABEL] });
       // The footer links every one of this site's own product pages; Try, an older page, has no footer; /business
       // (26 Nov, Max: "far too full") has one line of its own (test/business-page.test.ts).
       const foot = /<footer class="foot">[\s\S]*?<\/footer>/.exec(html)?.[0] ?? "";
@@ -215,7 +215,7 @@ describe("the site after v4", () => {
         // 21 Dec 2026: the full demo is the engine's page, answered before the page router (test/relay-try-engine.test.ts).
         if (isTryEngineRequest("GET", path)) continue;
         const res = pageResponse(new Request(`https://x.test${path}`), p);
-        expect({ name, href, status: res?.status ?? 404 }).toEqual({ name, href, status: res && (res.status === 302 || (res.status === 301 && href === PILOT_PATH)) ? res.status : 200 }); // 21 Dec 2026: /pilot leads to the form on /business until its own page is live
+        expect({ name, href, status: res?.status ?? 404 }).toEqual({ name, href, status: res && (res.status === 302 || (res.status === 301 && href === "/pilot")) ? res.status : 200 }); // 21 Dec 2026: /pilot leads to the form on /business until its own page is live
       }
     }
     // "/try" is no longer linked: since 12 Nov the Try tab and every Try button open the hands-on demo (TRY_URL).

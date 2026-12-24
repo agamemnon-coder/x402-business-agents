@@ -11,7 +11,7 @@ import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { QA as AGENT_QA, pilotOffer } from "./forAgents.js";
 import { GUARANTEES } from "./guarantees.js";
 import { REPO_BLOB } from "./metalStory.js";
-import { PILOT_PATH } from "../ui/more.js";
+import { DEMO_PATH } from "../ui/more.js";
 
 /** An icon for each guarantee the page shows. */
 const G_ICON: Record<string, string> = { "g-terms": "scan-face", "g-once": "rotate-ccw", "g-keys": "lock", "g-log": "file-lock-2" };
@@ -215,5 +215,5 @@ ${heroHtml({ h1: "Your pilot, in a sandbox", lead: `${offer.length[0]!.toUpperCa
 <section class="sk-sec" id="faq" aria-labelledby="faq-h">${headHtml("Before you start", "", "faq-h")}<div class="card ps-faq">${pilotFaq.map(([q, a]) => `<details><summary>${esc(q)}${icon("chevron-down", 16)}</summary><p>${esc(a)}</p></details>`).join("")}</div>
 <p class="sk-acts ps-go"><a class="btn primary" href="/business#pilot">${icon("arrow-right", 18)}Start a pilot</a><a class="btn" href="/pilot.json">The offer as JSON</a></p></section>
 </div></main>`;
-  return page({ title: "Pilot scope", path: "/pilot-scope", tab: "business", description: "Draft your Purser pilot's Annex A in your browser: what it covers, where test payments run, the CFO's limits, who approves, how long and what success looks like. Nothing is sent.", css: CSS, body, stage: false, js: ANNEX_JS, invite: PILOT_PATH, source: "Source: cloud/src/pilot.ts (the limits), /pilot.json (src/redesign/forAgents.ts), src/redesign/guarantees.ts and docs/compliance/templates/pilot-agreement.md (Annex A)." });
+  return page({ title: "Pilot scope", path: "/pilot-scope", tab: "business", description: "Draft your Purser pilot's Annex A in your browser: what it covers, where test payments run, the CFO's limits, who approves, how long and what success looks like. Nothing is sent.", css: CSS, body, stage: false, js: ANNEX_JS, invite: DEMO_PATH, source: "Source: cloud/src/pilot.ts (the limits), /pilot.json (src/redesign/forAgents.ts), src/redesign/guarantees.ts and docs/compliance/templates/pilot-agreement.md (Annex A)." });
 }
