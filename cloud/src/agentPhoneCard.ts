@@ -13,7 +13,7 @@
 // The view shows the agent's name, the card's last four (never more), its limits, what it spent and its status. It has no
 // script, no form and no way to act: it pays, freezes and changes nothing. Every value is escaped.
 
-import { CARD_ART_CSS, CARD_ART_DEFS, CARD_PRESETS, cardSvg, cleanDesign, EMPTY_DESIGN, modelShort, styleOf, type CardDesign, type CardPreset } from "./agentCardArt.js";
+import { CARD_ART_CSS, CARD_ART_DEFS, CARD_LIVE_CSS, cardBackHtml, CARD_PRESETS, cardSvg, cleanDesign, EMPTY_DESIGN, modelShort, styleOf, type CardDesign, type CardPreset, noCardHtml, turnCardHtml } from "./agentCardArt.js";
 import { REPO_BLOB, ROSTER } from "./agentRoster.js";
 import { recordedNegotiation } from "../../src/negotiate/negotiate.js";
 import { agentsOf } from "./consoleData.js";
@@ -57,7 +57,7 @@ export async function saveDesign(sql: Sql, tenantId: string, by: string, body: u
 
 // ---- What the phone shows ----
 
-interface AgentRec { id: string; name: string; role: string; status: string; models: string[]; card: { last4: string; currency: string; per_purchase: string | null; per_month: string | null; spent_month: string | null; month: string | null } | null }
+interface AgentRec { id: string; name: string; role: string; status: string; models: string[]; card: { last4: string; currency: string; per_purchase: string | null; per_month: string | null; spent_month: string | null; month: string | null; pays_for?: string | null } | null }
 export interface PhoneCardData {
   company: string; demo: boolean; agent: string; name: string; role: string; status: string; model: string | null;
   card: AgentRec["card"];
@@ -106,7 +106,8 @@ export async function phoneCardLinkOpen(sessionSecret: string, token: string, no
 // ---- The page ----
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const money = (cur: string, v: string | null) => (v === null ? "—" : `${cur === "EUR" ? "€" : `${esc(cur)} `}${esc(Number(v).toFixed(2))}`);
+const plain = (cur: string, v: string | null) => (v === null ? "—" : `${cur === "EUR" ? "€" : `${cur} `}${Number(v).toFixed(2)}`);
+const money = (cur: string, v: string | null) => esc(plain(cur, v));
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthName = (m: string) => (/^\d{4}-\d{2}$/.test(m) ? `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}` : m);
 const STATUS: Record<string, string> = { active: "Active", paused: "Paused", revoked: "Revoked" };
@@ -114,13 +115,17 @@ const STATUS: Record<string, string> = { active: "Active", paused: "Paused", rev
 /** The card's face as markup: the same classes the console draws with (CARD_ART_CSS); every value escaped. 26 Nov (the
  * owner: "far too busy"): on the card only the name, one mark, the last four and the network; the rest is under it. */
 export function cardFaceHtml(d: PhoneCardData, design: CardDesign): string {
-  const preset = styleOf(design, d.agent);
   const c = d.card;
+  // No card, no picture of one: an empty place in a card's shape.
+  if (!c || !c.last4) return noCardHtml("No card of its own", esc);
+  const frozen = d.status !== "active", status = STATUS[d.status] ?? d.status;
+  const facts: [string, string][] = [...(c.per_purchase ? [["Per purchase", plain(c.currency, c.per_purchase)] as [string, string]] : []), ...(c.per_month ? [["Per month", plain(c.currency, c.per_month)] as [string, string]] : []), ...(c.pays_for ? [["May pay for", c.pays_for] as [string, string]] : [])];
   // 27 Nov (Obsidian): the art is a few <use> of the page's shared shapes (CARD_ART_DEFS); Purser's quill in the medallion
-  // until the company sets its own initials or logo.
-  return `<div class="acard p-${preset}${c && c.last4 ? "" : " bare"}${d.status !== "active" ? " frozen" : ""}" role="img" aria-label="${esc(`${d.name}, ${d.company}: ${c ? `card ending ${c.last4}` : "no card"}, ${STATUS[d.status] ?? d.status}`)}">`
-    + cardSvg({ agent: d.agent, name: d.name, last4: c && c.last4 ? c.last4 : null, logo: design.logo, initials: design.initials }, esc) + `<span class="ac-shine"></span></div>`;
+  // until the company sets its own initials or logo. It turns over without a script (turnCardHtml).
+  const front = `<span class="acard p-${styleOf(design, d.agent)}${frozen ? " frozen" : ""}">${cardSvg({ agent: d.agent, name: d.name, last4: c.last4, logo: design.logo, initials: design.initials, frozen }, esc)}<span class="ac-shine"></span></span>`;
+  return turnCardHtml({ id: "turn", front, back: cardBackHtml(d.name, facts, honest(d), esc), label: `${d.name}, ${d.company}: card ending ${c.last4}, ${status}. Turn the card over`, facts }, esc);
 }
+const honest = (d: PhoneCardData): string => (d.demo ? "Simulated card · test money" : "Sandbox card · test money");
 
 /** Under the card, in small muted words: its status and honesty label, then its month on a thin meter. */
 export function cardMetaHtml(d: PhoneCardData): string {
@@ -128,9 +133,9 @@ export function cardMetaHtml(d: PhoneCardData): string {
   const spent = c && c.per_month && c.spent_month !== null ? Number(c.spent_month) : null;
   const cap = c && c.per_month ? Number(c.per_month) : 0;
   const pct = spent !== null && cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
-  const honest = c ? `<span class="hon">${d.demo ? "Simulated card · test money" : "Sandbox card · test money"}</span>` : "";
+  const label = c ? `<span class="hon">${honest(d)}</span>` : "";
   const month = spent !== null && c ? `<p class="mt"><span><b>${money(c.currency, c.spent_month)}</b> of ${money(c.currency, c.per_month)} this month</span><span class="ac-bar${spent >= cap ? " full" : ""}"><span class="w${Math.round(pct)}"></span></span></p>` : "";
-  return `<div class="meta"><p class="st"><i class="${esc(d.status.replace(/[^a-z]/g, ""))}"></i><span>${esc(STATUS[d.status] ?? d.status)}</span>${honest}</p>${month}</div>`;
+  return `<div class="meta"><p class="st"><i class="${esc(d.status.replace(/[^a-z]/g, ""))}"></i><span>${esc(STATUS[d.status] ?? d.status)}</span>${label}</p>${month}</div>`;
 }
 
 /** The meter's width as a class: the page's style allows no inline style attribute. */
@@ -143,7 +148,8 @@ export function phoneCardPage(nonce: string, d: PhoneCardData, design: CardDesig
   const rows = [
     c ? row("Card", `•••• ${esc(c.last4)} · Visa · Airwallex`) : row("Card", "None: this agent pays nothing on a card"),
     c && c.per_purchase ? row("Per purchase", money(c.currency, c.per_purchase)) : "",
-    c && c.per_month ? row(`Spent${c.month ? ` in ${esc(monthName(c.month))}` : ""}`, `${money(c.currency, c.spent_month)} of ${money(c.currency, c.per_month)}`) : "",
+    c && c.per_month && c.spent_month === null ? row("Per month", money(c.currency, c.per_month)) : "",
+    c && c.per_month && c.spent_month !== null ? row(`Spent${c.month ? ` in ${esc(monthName(c.month))}` : ""}`, `${money(c.currency, c.spent_month)} of ${money(c.currency, c.per_month)}`) : "",
     row("Role", esc(d.role)),
     row("Model", d.model ? esc(modelShort(d.model)) : "Code only"),
     row("Status", esc(STATUS[d.status] ?? d.status)),
@@ -158,7 +164,7 @@ h1{font-size:13px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;
 .row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07)}.row:last-child{border-bottom:0}.row span{color:#9ca3af}.row b{font-weight:600;text-align:right;overflow-wrap:anywhere}
 .wal{display:block;text-align:center;padding:12px;border-radius:12px;background:#000;color:#fff;font-weight:650;text-decoration:none;border:1px solid #333;margin:0}.wal.off{background:transparent;color:#9ca3af;border-style:dashed;font-weight:550}
 .fine{font-size:12.5px;color:#9ca3af;margin:0}.meta{display:grid;gap:6px;margin:-4px 2px 0;font-size:12.5px;color:#9ca3af}.meta p{margin:0}.st{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px}.st i{width:6px;height:6px;border-radius:50%;background:#94a3b8}.st i.active{background:#4ade80}.st span:not(.hon){color:#e5e7eb;font-weight:550}.st .hon::before{content:"·";margin-right:8px}.mt{display:grid;gap:5px}.mt b{color:#e5e7eb;font-weight:600}.meta .ac-bar{display:block;height:2px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}.meta .ac-bar>span{display:block;height:100%;background:linear-gradient(90deg,#a97b25,#d9b768)}.meta .ac-bar.full>span{background:#fca5a5}a{color:#3fd0bf}
-${CARD_ART_CSS}${WIDTHS}${brand}
+${CARD_ART_CSS}${CARD_LIVE_CSS}${WIDTHS}${brand}
 </style></head><body><main>
 <p class="band">${d.demo ? "Demo company · made-up data · test money" : "Purser · test money · Airwallex sandbox"}</p>
 <h1>${esc(d.company)}</h1>

@@ -3,7 +3,7 @@
 // also customizable for companies"). One card per agent, credit-card shaped. Since 27 Nov the Obsidian design (Max chose it):
 // near-black, the agent's own relief in greys under one band of light, a champagne medallion with the engraved quill, the
 // chip, the agent's name and the last four (never more) in silver and Visa in text only (review, 21 Nov: no Visa mark);
-// its status, spend, limit and honesty label sit under it, and the marks for what it runs on are in its Details.
+// its status, spend and honesty label sit under it, its limits on its back, and the marks for what it runs on are in its Details.
 //
 // Shared by the console's Agents page (cloud/src/agentWallet.ts draws it with el()) and the phone's read-only card view
 // (cloud/src/agentPhoneCard.ts draws it on the server, every value escaped). The design is cosmetic only: a preset per
@@ -93,41 +93,49 @@ export const FEATHER_SVG = `<svg class="ac-pf" viewBox="0 0 24 24" fill="none" s
  * (review, 21 Nov: no Visa mark). Every shape is drawn once per page (CARD_ART_DEFS, generated with fixed seeds by
  * cloud/src/cardArtBuild.ts) and a card is a few <use> of them and its own words. The status, the month against its
  * limit and the honesty label stay under the card, never on it. A preset is the agent's accent: a faint tint in the
- * medallion. An agent with no card of its own: no chip, no network, its number's place saying so. */
+ * medallion. A frozen card has frost over its metal. An agent with no card gets an empty place, never a drawn card. */
 export { CARD_ART_DEFS } from "./agentCardArt.gen.js";
 /** Each agent's relief; any other agent the engraved line field. */
 export const RELIEF: Readonly<Record<string, "leaves" | "sea" | "night">> = { sourcing: "leaves", treasury: "sea", support: "night" };
 export const reliefOf = (agent: string): string => RELIEF[agent] ?? "lines";
 const FONT = "Inter,Helvetica Neue,Arial,sans-serif";
-/** The card's art as markup (the phone's page; the console draws the same with DOM nodes): every value escaped by the
- *  caller's esc. mark: the company's logo (a data URL, checked by validLogo) or initials, else Purser's quill. */
-export function cardSvg(o: { agent: string; name: string; last4: string | null; logo: string | null; initials: string | null }, esc: (s: string) => string): string {
+/** The card's art as markup (the phone's page and the site; the console draws the same with DOM nodes): every value escaped
+ *  by the caller's esc. mark: the company's logo (a data URL, checked by validLogo) or initials, else Purser's quill.
+ *  frozen: frost over the metal. net: what stands where the network does, VISA in letters unless the caller says other. */
+export function cardSvg(o: { agent: string; name: string; last4: string; logo: string | null; initials: string | null; frozen?: boolean; net?: string }, esc: (s: string) => string): string {
   const rel = reliefOf(o.agent);
   const mark = o.logo ? `<image class="ac-mark" href="${esc(o.logo)}" x="182" y="88" width="64" height="80" preserveAspectRatio="xMidYMid meet" clip-path="url(#pc-mo)"/>`
     : o.initials ? `<text class="ac-mark" x="214" y="136" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="22" letter-spacing="2" fill="url(#pc-ch)">${esc(o.initials)}</text>`
       : `<use class="ac-pf" href="#pc-quill"/>`;
   return `<svg class="ac-art" viewBox="0 0 428 270" aria-hidden="true" focusable="false"><use href="#pc-ground"/>`
     + `<g mask="url(#pc-fade)"><use href="#pc-rel-${rel}" opacity=".2"/><g mask="url(#pc-band)"><use href="#pc-rel-${rel}" opacity=".75"/></g></g>`
-    + `<use href="#pc-medal"/>${mark}<use href="#pc-frame"/><use href="#pc-word"/>${o.last4 ? `<use href="#pc-chip" x="34" y="110"/>` : ""}`
-    + (o.last4 ? `<text class="ac-num" x="34" y="212" font-family="${FONT}" font-weight="500" font-size="13" letter-spacing="2.4" fill="url(#pc-pw)">•••• ${esc(o.last4)}</text>`
-      : `<text class="ac-num none" x="34" y="212" font-family="${FONT}" font-weight="500" font-size="11" letter-spacing=".4" fill="#8e929b">No card of its own</text>`)
-    + `<text class="ac-name" x="34" y="233" font-family="${FONT}" font-weight="600" font-size="7.6" letter-spacing="2" fill="url(#pc-pw)">${esc(o.name.toUpperCase())}</text>`
-    + (o.last4 ? `<text class="ac-net txt" x="394" y="234" text-anchor="end" transform="skewX(-10)" transform-origin="394 234" font-family="Arial Black,${FONT}" font-weight="900" font-size="17" letter-spacing=".6" fill="url(#pc-vs)">VISA</text>` : "")
+    + `<use href="#pc-medal"/>${mark}<use href="#pc-frame"/><use href="#pc-word"/><use href="#pc-chip" x="34" y="110"/>`
+    + (o.frozen ? `<use class="ac-frost" href="#pc-frost"/>` : "")
+    + `<text class="ac-num" x="34" y="212" font-family="${FONT}" font-weight="500" font-size="15" letter-spacing="2.4" fill="url(#pc-pw)">•••• ${esc(o.last4)}</text>`
+    + `<text class="ac-name" x="34" y="234" font-family="${FONT}" font-weight="600" font-size="9" letter-spacing="1.8" fill="url(#pc-pw)">${esc(o.name.toUpperCase())}</text>`
+    + (o.net ? `<text class="ac-net txt" x="394" y="234" text-anchor="end" font-family="${FONT}" font-weight="600" font-size="9" letter-spacing="1.6" fill="url(#pc-vs)">${esc(o.net.toUpperCase())}</text>`
+      : `<text class="ac-net txt" x="394" y="234" text-anchor="end" transform="skewX(-10)" transform-origin="394 234" font-family="Arial Black,${FONT}" font-weight="900" font-size="17" letter-spacing=".6" fill="url(#pc-vs)">VISA</text>`)
     + `<use href="#pc-sheen"/></svg>`;
 }
+/** The back as markup: what the card may do, as words on the same metal. */
+export function cardBackHtml(title: string, facts: readonly (readonly [string, string])[], foot: string, esc: (s: string) => string): string {
+  return `<span class="pcbk"><svg class="ac-art" viewBox="0 0 428 270" aria-hidden="true" focusable="false"><use href="#pc-back"/></svg><span class="pcbk-b"><span class="pcbk-h">${esc(title)}</span>`
+    + facts.map(([k, v]) => `<span class="pcbk-r"><span>${esc(k)}</span><b>${esc(v)}</b></span>`).join("") + `<span class="pcbk-f">${esc(foot)}</span></span></span>`;
+}
+/** A card that turns over without a script (the phone's page, the site): a checkbox and its label; the back's words are
+ *  the checkbox's description, so a screen reader has them without turning anything. id: one per page. */
+export function turnCardHtml(o: { id: string; front: string; back: string; label: string; facts: readonly (readonly [string, string])[] }, esc: (s: string) => string): string {
+  return `<div class="pcard"><input class="pcard-c" type="checkbox" id="${o.id}" aria-label="${esc(o.label)}" aria-describedby="${o.id}-d"><label class="pcard-b" for="${o.id}"><span class="pcard-in" aria-hidden="true">${o.front}${o.back}</span></label>`
+    + `<span class="pcard-sr" id="${o.id}-d">${esc(o.facts.map(([k, v]) => `${k}: ${v}.`).join(" "))}</span></div>`;
+}
+/** Where a card would be, when there is none: an empty place in a card's shape, never a card. */
+export const noCardHtml = (words: string, esc: (s: string) => string): string => `<div class="nocard">${FEATHER_SVG}<span>${esc(words)}</span></div>`;
 export const CARD_ART_CSS = `
 .pc-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .pc-tint { fill: var(--acc, #000); fill-opacity: .16; }
 .acard { --brand: #007f78; --acc: #8fa3c8;
-  position: relative; isolation: isolate; overflow: hidden; display: block; width: 100%; aspect-ratio: 1.586; border-radius: 16px; background: #070708; color: #e8ecf5;
-  box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 16px 32px -14px rgba(0,0,0,.72), 0 0 0 .5px rgba(255,255,255,.07);
-  transform: perspective(900px) translateY(var(--lift, 0px)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .35s cubic-bezier(.2,.75,.2,1), box-shadow .3s; }
-.acard .ac-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.acard .ac-shine { position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  background: linear-gradient(115deg, transparent 38%, rgba(255,246,220,.06) 48%, rgba(255,255,255,.02) 52%, transparent 62%);
-  background-size: 260% 100%; background-position: 100% 0; transition: background-position .9s cubic-bezier(.2,.75,.2,1); }
-.acard.frozen { filter: grayscale(.8) brightness(.9); }
-.acard.dim .ac-art { opacity: .88; }
+  position: relative; isolation: isolate; overflow: hidden; display: block; width: 100%; max-width: 420px; aspect-ratio: 1.586; border-radius: 4.2%/6.7%; background: #070708; color: #e8ecf5; }
+.acard .ac-art, .pcbk .ac-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .acard.p-aurora { --acc: #8fa4c7; }
 .acard.p-lagoon { --acc: #7fb5ad; }
 .acard.p-midnight { --acc: #8fa3c8; }
@@ -138,8 +146,32 @@ export const CARD_ART_CSS = `
 .acard.p-sky { --acc: #86aecb; }
 .acard.p-bullion { --acc: #c9b27a; }
 .acard.p-brand { --acc: var(--brand); }
-@media (hover: hover) { button:hover > .acard, .acard:hover { --lift: -3px; } button:hover > .acard .ac-shine, .acard:hover .ac-shine { background-position: 0 0; } }
+/* A place for a card that does not exist yet: a dashed outline in a card's shape, never a card. */
+.nocard { display: grid; place-content: center; justify-items: center; gap: 10px; box-sizing: border-box; width: 100%; max-width: 420px; aspect-ratio: 1.586; padding: 16px; border: 1.5px dashed currentColor; border-radius: 4.2%/6.7%; color: var(--muted, #9ca3af); text-align: center; font-size: 15px; line-height: 1.4; }
+.nocard svg { width: 30px; height: 30px; stroke-width: 1.2; opacity: .75; }
 @media (prefers-reduced-motion: reduce) { .acard, .acard .ac-bar > span { transition: none; } .acard { transform: none; } }
-@media (prefers-reduced-motion: reduce) { .acard .ac-shine { transition: none; } }
-@media print { .acard { box-shadow: none; } }
+`;
+/** The card as an object: its shadow, the light that falls over it where the pointer is, and the turn to its back. Kept
+ *  apart from CARD_ART_CSS because the console's look (cloud/src/consoleLook.ts flatten) takes light and shadow out of
+ *  every view: this is a drawing's, and goes on the page after the look. */
+export const CARD_LIVE_CSS = `
+.pcard { position: relative; width: 100%; max-width: 420px; container-type: inline-size; perspective: 1200px; }
+.pcard-b { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 4.2%/6.7%; -webkit-tap-highlight-color: transparent; }
+.pcard-c { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.pcard-b:focus-visible, .pcard-c:focus-visible + .pcard-b { outline: 3px solid var(--accent, #3fd0bf); outline-offset: 4px; }
+.pcard-in { display: grid; transform-style: preserve-3d; transform: rotateX(var(--rx, 0deg)) rotateY(calc(var(--turn, 0deg) + var(--ry, 0deg))); transition: transform .6s cubic-bezier(.3,.7,.2,1); }
+.pcard.lit .pcard-in { transition-duration: .12s; } .pcard.lit.turning .pcard-in { transition-duration: .6s; }
+.pcard-b[aria-pressed="true"] .pcard-in, .pcard-c:checked + .pcard-b .pcard-in { --turn: 180deg; }
+.pcard .acard, .pcbk { grid-area: 1 / 1; -webkit-backface-visibility: hidden; backface-visibility: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 18px 30px -18px rgba(0,0,0,.7), inset 0 0 0 .5px rgba(255,255,255,.1); }
+.pcbk { position: relative; isolation: isolate; overflow: hidden; display: block; width: 100%; max-width: 420px; aspect-ratio: 1.586; border-radius: 4.2%/6.7%; background: #070708; color: #e8e9ec; transform: rotateY(180deg); }
+.pcbk-b { position: absolute; inset: 25% 8% 7%; display: flex; flex-direction: column; gap: 1.6cqw; font-size: clamp(12px, 4cqw, 16px); line-height: 1.25; }
+.pcbk-h { font-weight: 600; color: #e6dcc6; } .pcbk-r { display: flex; justify-content: space-between; gap: 12px; } .pcbk-r > span { flex: none; color: #a9acb3; } .pcbk-r b { min-width: 0; font-weight: 600; text-align: right; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pcbk-f { margin-top: auto; color: #a9acb3; }
+/* The light: a soft pool where the pointer is, a champagne edge to it; from the upper left while the card has the focus. */
+.ac-shine { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(58cqw 46cqw at var(--mx, 24%) var(--my, 12%), rgba(255,255,255,.3), rgba(236,222,190,.12) 42%, transparent 72%); mix-blend-mode: screen; }
+.pcard.lit .ac-shine, .pcard-b:focus-visible .ac-shine, .pcard-c:focus-visible + .pcard-b .ac-shine { opacity: 1; }
+.pcard-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .pcard-in, .pcard.lit .pcard-in, .pcard.lit.turning .pcard-in, .ac-shine { transition: none; } }
+@media print { .pcard .acard, .pcbk { box-shadow: none; } .ac-shine { display: none; } }
+@media (forced-colors: active) { .acard, .pcbk, .nocard { border: 1px solid CanvasText; } }
 `;
