@@ -45,6 +45,8 @@ function saidBefore(before: string): "account" | "vat" | "" {
   return a < 0 && v < 0 ? "" : a > v ? "account" : "vat";
 }
 
+/** The first groups of a cell that together are this long, or "". */
+function restIn(cell: string, length: number): string { let out = ""; for (const g of cell.split(/ /)) { if (!/^[A-Z0-9]+$/.test(g.replace(/[.,;)]$/, ""))) return ""; out += g.replace(/[.,;)]$/, ""); if (out.length >= length) break; } return out.length === length ? out : ""; }
 const capitals = (s: string) => s.replace(/[a-z]+/g, (x) => x.toUpperCase());
 /** Every IBAN on the lines, valid or not, each once. One that fails its check digits is kept: that is a finding. */
 export function accountsIn(lines: readonly string[]): AccountOn[] {
@@ -73,6 +75,11 @@ export function accountsIn(lines: readonly string[]): AccountOn[] {
       // Broken off at the end of the line: the rest stands at the start of the next.
       const next = /^\s*([A-Z0-9][A-Z0-9 ]*)/.exec(capitals(plain[line + 1] ?? ""))?.[1]?.replace(/ /g, "") ?? "";
       if (token.length < length && run.end >= l.trimEnd().length && token.length + next.length >= length && ibanValid(token + next.slice(0, length - token.length))) { put(token + next.slice(0, length - token.length), true, run.end); continue; }
+      // The same in a column: the rest starts a cell of one of the next two lines, ends where a group ends, and only the check digits join them.
+      if (token.length < length && /^(?: {2}|\s*$)/.test(l.slice(run.end))) {
+        const rest = [1, 2].flatMap((k) => capitals(plain[line + k] ?? "").trim().split(/ {2,}/)).map((cell) => restIn(cell, length - token.length)).find((x) => x && ibanValid(token + x));
+        if (rest) { put(token + rest, true, run.end); continue; }
+      }
       // Without a word for it, only what is as long as this country's account numbers are, in capitals: an order number is neither.
       const near = Math.abs(token.length - length) <= 2 && /^[A-Z]{2}/.test(written.slice(at));
       if (said === "account" ? token.length < Math.min(12, length - 4) || token.replace(/\D/g, "").length < 8 : !near) continue;

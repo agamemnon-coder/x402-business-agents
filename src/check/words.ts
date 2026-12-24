@@ -5,7 +5,7 @@ import { findingWords } from "./findingWords.js";
 
 export type Lang = "nl" | "en";
 export type FindingCode =
-  | "iban_wrong" | "iban_country" | "several_accounts" | "account_typed" | "holder_other" | "bank_change" | "pay_elsewhere"
+  | "iban_wrong" | "iban_country" | "several_accounts" | "account_typed" | "account_unseen" | "text_unseen" | "sum_read" | "holder_other" | "bank_change" | "pay_elsewhere"
   | "bypass" | "speed" | "orders" | "approval_claim" | "hidden_chars" | "hidden_text" | "mixed_letters"
   | "vat_form" | "vat_digits" | "kvk_form" | "sum" | "vat_rate"
   | "due_before" | "due_past" | "date_future" | "offer" | "credit_note" | "credit_asks" | "reminder" | "missing"
@@ -15,10 +15,10 @@ export type FindingCode =
 export interface Words { title: string; why: string; now: string }
 export type Values = Record<string, string>;
 
-/** The one sentence when nothing was found: what was done, never what the invoice is. */
+/** The one sentence when nothing was found: what we saw, never what the invoice is. The page puts T.unseen right below it. */
 export const NOTHING: Record<Lang, string> = {
-  nl: "We vonden niets dat niet past. Bel je leverancier als de rekening nieuw voor je is.",
-  en: "We found nothing that does not fit. Call your supplier if the account is new to you.",
+  nl: "We zagen niets vreemds.",
+  en: "We saw nothing odd.",
 };
 
 const names: Partial<Record<Lang, Intl.DisplayNames>> = {};

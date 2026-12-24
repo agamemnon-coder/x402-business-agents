@@ -24,6 +24,19 @@ export const findingWords: Record<FindingCode, Two> = {
     nl: { title: "Jij ziet een ander rekeningnummer dan wij", why: `Jij: ${v.typed}. In het bestand: ${v.read}.`, now: `Kijk het nog eens na. Blijft het anders, betaal dan niet. ${CALL_NL}` },
     en: { title: "You see another account number than we do", why: `You: ${v.typed}. In the file: ${v.read}.`, now: `Look at it once more. If it stays different, do not pay. ${CALL_EN}` },
   }),
+  account_unseen: (v) => ({
+    nl: { title: "Er zit een rekeningnummer in dat je niet ziet", why: `In het bestand staat ${v.iban}. Op de factuur zie je dat niet.`, now: `Betaal nog niet. ${CALL_NL}` },
+    en: { title: "It holds an account number you do not see", why: `The file holds ${v.iban}. You do not see it on the invoice.`, now: `Do not pay yet. ${CALL_EN}` },
+  }),
+  text_unseen: (v) => ({
+    nl: { title: "In de PDF zit tekst die je niet ziet", why: `Er staat: “${v.text}”. Vaak is dat een rest van een sjabloon.`, now: "Lees zelf of het iets zegt over betalen." },
+    en: { title: "The PDF has text you do not see", why: `It says: “${v.text}”. Often that is left over from a template.`, now: "Read for yourself whether it says anything about paying." },
+  }),
+  // Read on from the headline: "Check this yourself."
+  sum_read: (v) => ({
+    nl: { title: `${v.sub} en ${v.vat} is samen geen ${v.total}, zoals wij het lezen`, why: "Misschien hoort er nog een bedrag bij, of lazen we er een verkeerd.", now: "Tel de bedragen op de factuur zelf op." },
+    en: { title: `${v.sub} and ${v.vat} do not make ${v.total}, as we read it`, why: "Perhaps another amount belongs to it, or we misread one.", now: "Add up the amounts on the invoice yourself." },
+  }),
   holder_other: (v) => ({
     nl: { title: "Op wiens naam staat de rekening?", why: v.supplier ? `Wij lazen “${v.holder}”, en ${v.supplier} als afzender. Dat kan dezelfde zaak zijn, of een leesfout van ons.` : `Wij lazen “${v.holder}”.`, now: "Vul bij je bank de naam van de leverancier in en lees wat de naamcontrole zegt." },
     en: { title: "In whose name is the account?", why: v.supplier ? `We read “${v.holder}”, and ${v.supplier} as the sender. That can be the same business, or our misreading.` : `We read “${v.holder}”.`, now: "Enter the supplier's name at your bank and read what its name check says." },

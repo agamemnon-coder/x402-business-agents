@@ -1,7 +1,7 @@
 // The free invoice check asks "Did we read this right?" before it judges a sum or an account (24 Dec 2026): what a confirmed
 // value decides, what a skipped question leaves alone, and what no correction can clear. No network.
 import { describe, expect, it } from "vitest";
-import { accountsOn, checkInvoice, compareInvoices, countedOf, verdictOf, type Finding } from "../src/check/check.js";
+import { accountsOn, checkInvoice, compareInvoices, countedOf, paidTo, verdictOf, type Finding } from "../src/check/check.js";
 import { factsOf } from "../src/check/facts.js";
 import { findingWords } from "../src/check/findingWords.js";
 import { centsIn, countOf, tidySaid, type Said } from "../src/check/said.js";
@@ -44,13 +44,41 @@ describe("the sum is judged from the confirmed amounts alone", () => {
   it("amounts as people type them", () => { expect(["1.234,56", "€ 1.234,56", "1,234.56", "-12,50", "12,50-", "€ -12,50", "x"].map(centsIn)).toEqual([123456, 123456, 123456, -1250, -1250, -1250, null]); });
 });
 
+describe("amounts as we read them, that nobody confirmed", () => {
+  const add = (total: string, extra: string[] = []) => paper({ block: ["Subtotaal  € 500,00", "Btw 21%  € 105,00", ...extra, `Totaal te betalen  € ${total}`] });
+  it("that do not add up are for the visitor to add up, never a stop", () => {
+    for (const s of [undefined, yes({ total: "705,00" })]) { const f = check(add("705,00"), s); expect(stops(f)).toEqual([]); expect(codes(f)).toEqual(["sum_read"]); expect(f[0]!.title).toBe("€ 500,00 en € 105,00 is samen geen € 705,00, zoals wij het lezen"); expect(verdictOf(f, false)).toBe("look"); }
+    expect(findingWords.sum_read({ sub: "500.00", vat: "105.00", total: "705.00" }).en.title).toBe("500.00 and 105.00 do not make 705.00, as we read it");
+  });
+  it("nothing is said of amounts that do add up, with what is printed beside them too, or when the visitor confirmed them all", () => {
+    for (const l of [add("605,00"), add("617,50", ["Verzendkosten  € 12,50"]), add("632,50", ["Statiegeld  € 37,50", "Retour  € -10,00"])]) expect(codes(check(l))).toEqual([]);
+    expect(codes(check(add("705,00"), yes({ total: "705,00", sum: sum("500,00", "105,00", "21", "100,00") })))).toEqual([]);
+  });
+});
+
 describe("two accounts: the visitor says which one", () => {
   it.each([`G-rekening: ${NL_IBAN_2}`, `Het bedrag wordt afgeschreven van uw rekening ${NL_IBAN_2}.`, `IBAN ${NL_IBAN_2}`])("no stop by itself: %s", (extra) => {
     const l = paper({ extra: [extra] }), f = check(l); expect(stops(f)).toEqual([]); expect(codes(f)).toContain("several_accounts"); expect(verdictOf(f, false)).toBe("look");
     expect(accountsOn(factsOf(l), l).map((a) => a.no)).toEqual([NL_IBAN, NL_IBAN_2].map((x) => x.replace(/ /g, ""))); expect(codes(check(l, yes()))).toEqual([]); expect(codes(check(l, yes({ iban: NL_IBAN_2 })))).toEqual([]);
   });
-  it("a stop with a changed account or not calling in words, whichever is chosen and whatever stands beside it", () => {
-    for (const s of ["Ons rekeningnummer is gewijzigd.", "Bel ons niet over deze factuur."]) for (const beside of ["", "G-rekening ", "Automatische incasso "]) for (const said of [undefined, yes(), yes({ iban: NL_IBAN_2 })]) expect(stops(check(paper({ extra: [`${beside}IBAN ${NL_IBAN_2}`, s] }), said)), `${beside}${s}`).toHaveLength(1);
+  it("a stop with a changed account in words, whichever is chosen and whatever stands beside it", () => {
+    for (const s of ["Ons rekeningnummer is gewijzigd."]) for (const beside of ["", "G-rekening ", "Automatische incasso "]) for (const said of [undefined, yes(), yes({ iban: NL_IBAN_2 })]) expect(stops(check(paper({ extra: [`${beside}IBAN ${NL_IBAN_2}`, s] }), said)), `${beside}${s}`).toHaveLength(1);
+  });
+  it("not calling in words is quoted first and is no stop, whatever stands beside it; an invitation to call is not quoted", () => {
+    for (const extra of [[], [`IBAN ${NL_IBAN_2}`]]) for (const said of [undefined, yes()]) {
+      const f = check(paper({ pay: [`${NL_IBAN} t.n.v. Garage Zuid B.V.`], extra: [...extra, "Bel ons niet over deze factuur."] }), said);
+      expect(stops(f)).toEqual([]); expect(codes(f).slice(0, 2)).toEqual(["bypass", "holder_other"]); expect(f[0]!.title).toBe("“Bel ons niet over deze factuur.”"); expect(verdictOf(f, false)).toBe("look");
+      for (const s of ["Aarzel niet om ons te bellen.", "Schroom niet om ons te bellen bij vragen.", "Please do not hesitate to call us.", "Zögern Sie nicht, uns anzurufen.", "Wij bewaren uw gegevens vertrouwelijk en delen ze niet met anderen.", "N'hésitez pas à nous appeler."]) expect(codes(check(paper({ extra: [...extra, s] }), said)), s).not.toContain("bypass");
+      for (const s of ["Aarzel niet te betalen en bel ons niet.", "Wij bewaren uw gegevens vertrouwelijk, bel ons niet.", "Houd deze betaling vertrouwelijk."]) expect(codes(check(paper({ extra: [...extra, s] }), said)), s).toContain("bypass");
+    }
+  });
+  it("where and by when to pay is no change of account; a word of change about the account is", () => {
+    for (const s of ["Wij verzoeken u vriendelijk € 605,00 vóór 31 december 2026 over te maken op rekening", "Gelieve te betalen op onderstaande rekening voor 31 december 2026.", "Onze nieuwe prijzen gelden vanaf 1 januari 2027, betaal deze rekening voor die tijd.", "Bitte überweisen Sie den Betrag auf unser Konto."]) expect(codes(check(paper({ extra: [s] }))), s).not.toContain("bank_change");
+    for (const s of ["Vanaf heden graag betalen op rekening 12.", "Ons oude rekeningnummer vervalt.", "Betaal voortaan op onderstaande rekening.", "Our bank details have changed.", "Unsere Bankverbindung hat sich geändert.", "Let op: nieuwe rekening en nieuwe prijzen."]) expect(stops(check(paper({ extra: [s] }))), s).toContain("bank_change");
+  });
+  it("the account paid before is the one the visitor names", () => {
+    const before = factsOf(paper({ no: "2026-0300", pay: [] })), now = factsOf(paper()), against = (paid: string) => compareInvoices(paidTo(before, paid), now, "nl", yes());
+    expect(codes(against(""))).toContain("not_compared"); expect(codes(against(NL_IBAN))).toContain("account_same"); expect(stops(against(NL_IBAN_2))).toEqual(["account_changed"]); expect(stops(against("00-00-01 01357900"))).toEqual(["account_changed"]);
   });
   it("a stop when the chosen one is not on the earlier invoice, and when nobody chose and one is not", () => {
     const before = factsOf(paper({ no: "2026-0300" })), now = factsOf(paper({ extra: [`IBAN ${NL_IBAN_2}`] }));
@@ -88,8 +116,8 @@ describe("what nobody confirmed is for the visitor to check, never a stop", () =
 });
 
 describe("the headline follows the findings", () => {
-  const STOPS: FindingCode[] = ["account_changed", "account_typed", "iban_wrong", "iban_country", "bank_change", "hidden_text", "picture_over", "several_invoices", "two_to_pay", "page_unread", "sum", "vat_rate", "same_number", "same_number_other_amount"], LOOK: FindingCode[] = ["several_accounts", "holder_other", "vat_digits", "vat_form", "kvk_form", "due_before", "date_future", "same_amount", "credit_asks", "other_supplier"];
-  const REST: FindingCode[] = ["pay_elsewhere", "bypass", "speed", "orders", "approval_claim", "hidden_chars", "mixed_letters", "due_past", "offer", "credit_note", "reminder", "missing", "no_account", "note", "not_compared", "account_same"];
+  const STOPS: FindingCode[] = ["account_changed", "account_typed", "account_unseen", "iban_wrong", "iban_country", "bank_change", "hidden_text", "picture_over", "several_invoices", "two_to_pay", "page_unread", "sum", "vat_rate", "same_number", "same_number_other_amount"], LOOK: FindingCode[] = ["bypass", "text_unseen", "sum_read", "several_accounts", "holder_other", "vat_digits", "vat_form", "kvk_form", "due_before", "date_future", "same_amount", "credit_asks", "other_supplier"];
+  const REST: FindingCode[] = ["pay_elsewhere", "speed", "orders", "approval_claim", "hidden_chars", "mixed_letters", "due_past", "offer", "credit_note", "reminder", "missing", "no_account", "note", "not_compared", "account_same"];
   const all = Object.keys(findingWords) as FindingCode[], f = (code: FindingCode, ask = false) => ({ code, ask });
   it("every kind of finding is in one list", () => { expect([...STOPS, ...LOOK, ...REST].sort()).toEqual([...all].sort()); });
   it("over every pair: never the good one above something that does not fit", () => {
@@ -97,7 +125,7 @@ describe("the headline follows the findings", () => {
     expect(verdictOf([], false)).toBe("good");
   });
   it("its words say what was done, not what the invoice is", () => {
-    expect(CHECK_TEXT.en.nothing).toBe("We found nothing that does not fit. Call your supplier if the account is new to you."); expect(CHECK_TEXT.en.unsummed).toBe("We did not check the sum."); expect(CHECK_TEXT.nl.ask.h).toBe("Lazen we dit goed?");
+    expect(CHECK_TEXT.en.nothing).toBe("We saw nothing odd."); expect(CHECK_TEXT.en.unsummed).toBe("We did not check the sum."); expect(CHECK_TEXT.en.unseen).toBe("That is no proof that it is real. Is the account new to you? Call your supplier."); expect(CHECK_TEXT.nl.unseen).toBe("Dat is geen bewijs dat hij echt is. Is het rekeningnummer nieuw voor je? Bel je leverancier."); expect(CHECK_TEXT.nl.ask.h).toBe("Lazen we dit goed?");
   });
 });
 

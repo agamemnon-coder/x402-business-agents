@@ -2,7 +2,7 @@
 // the visitor to confirm. Then the page hands back that paper with what was confirmed, or nothing when the question was
 // skipped, and it answers with what to look at. It runs apart from the page, so the page can stop it when a file takes too
 // long, and it can reach nothing: its own policy is connect-src 'none' (src/check/bundlePaths.ts checkWorkerCsp).
-import { accountsOn, checkInvoice, compareInvoices, countedOf, reach, verdictOf, type Counted, type Finding, type Verdict } from "./check.js";
+import { accountsOn, checkInvoice, compareInvoices, countedOf, paidTo, reach, verdictOf, type Counted, type Finding, type Verdict } from "./check.js";
 import type { Facts } from "./facts.js";
 import { Refused, readFile, type Paper, type PdfJs, type Refusal, type XmlReader } from "./read.js";
 import { countOf, tidySaid, type Said } from "./said.js";
@@ -12,8 +12,8 @@ import type { Lang } from "./words.js";
 
 /** What the page asks about: each value as read, and the paper's line it stands on. */
 export interface Question { supplier: string; total: string; subtotal: string; tax: string; rate: string; accounts: { no: string; line: number; /** The words of the paper around it. */ words: string }[]; at: Record<string, number> }
-/** `earlier`: the facts of an earlier invoice to compare with; with `bytes` that file is read first. */
-type Ask = { id: number; lang: Lang; today: string } & ({ bytes: ArrayBuffer } | { judge: Paper; said?: Said; earlier?: Facts; bytes?: ArrayBuffer } | { fields: TypedFields; earlier?: Facts } | { warm: true });
+/** `earlier`: the facts of an earlier invoice to compare with, read from a file of its own first. `paid`: the account the visitor says they paid to then. */
+type Ask = { id: number; lang: Lang; today: string } & ({ bytes: ArrayBuffer } | { judge: Paper; said?: Said; earlier?: Facts; paid?: string } | { fields: TypedFields; earlier?: Facts } | { warm: true });
 type Answer = { id: number } & ({ ok: true; paper: Paper; question: Question; rows: Row[] }
   | { ok: true; paper: Paper; findings: Finding[]; /** Which headline stands above them. */ verdict: Verdict; /** What was counted and came out right. */ counted: Counted[]; /** Whether the sum, and the VAT at its rate, were counted at all. */ summed: boolean; rated: boolean; rows: Row[]; /** For the call-back form. */ call: { supplier: string; no: string; total: string; iban: string }; /** Too little was read to say that nothing was found. */ little: boolean; earlier?: Facts | undefined; said?: Said | undefined }
   | { ok: false; why: Refusal } | { ready: true });
@@ -39,11 +39,11 @@ function question({ lines, facts: f }: Paper): Question {
 async function answer(ask: Ask): Promise<Answer> {
   try {
     if ("warm" in ask) { await Promise.all([pdfjs(), xml()]); return { id: ask.id, ready: true }; }
-    const file = "bytes" in ask && ask.bytes ? await readFile(new Uint8Array(ask.bytes), pdfjs, xml) : null;
-    if (file && !("judge" in ask)) return { id: ask.id, ok: true, paper: file, question: question(file), rows: sheetRows(file.lines, file.facts, []) };
+    const file = "bytes" in ask ? await readFile(new Uint8Array(ask.bytes), pdfjs, xml) : null;
+    if (file) return { id: ask.id, ok: true, paper: file, question: question(file), rows: sheetRows(file.lines, file.facts, []) };
     const paper = "fields" in ask ? typedPaper(ask.fields, ask.lang) : (ask as { judge: Paper }).judge, typed = paper.kind === "typed";
     const given = "fields" in ask ? saidIn(ask.fields) : (ask as { said?: Said }).said, said = given && tidySaid(given);
-    const earlier = file?.facts ?? (ask as { earlier?: Facts }).earlier;
+    const was = (ask as { earlier?: Facts }).earlier, paid = (ask as { paid?: string }).paid, earlier = was && typeof paid === "string" ? paidTo(was, paid.slice(0, 200)) : was;
     const findings = [...(earlier ? compareInvoices(earlier, paper.facts, ask.lang, said) : []), ...checkInvoice({ ...paper, lang: ask.lang, today: ask.today, typed, said })].sort((a, b) => Number(b.ask) - Number(a.ask));
     const little = reach(paper.facts, said) === "little", c = said ? countOf(said) : null, on = accountsOn(paper.facts, paper.lines);
     return { id: ask.id, ok: true, paper, findings, verdict: verdictOf(findings, little), counted: countedOf({ facts: paper.facts, said }), summed: !!c, rated: !!c?.rate, rows: sheetRows(paper.lines, paper.facts, findings), little, earlier, said,

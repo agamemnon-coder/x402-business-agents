@@ -6,9 +6,10 @@ import { scanPdfText, type PdfLib } from "../ap/pdfHidden.js";
 import type { PeppolResult } from "../ap/peppol.js";
 import { amountsOn, ibanValid, labelled } from "../ap/reading.js";
 import { TO_PAY_WORDS, plainLabel } from "./labels.js";
-import { factsOf, type AccountOn, type Facts } from "./facts.js";
+import { accountsIn, factsOf, type AccountOn, type Facts } from "./facts.js";
 import { vatId } from "./ids.js";
 import { notesOn, whatLiesOver, type Over, type OverlayPage } from "./overlay.js";
+import { accountsUnseen, goneLines, replaced } from "./unseen.js";
 import { TooBig, checkBudget, withinMemory } from "./pdfBudget.js";
 
 export const LIMITS = { bytes: 10 * 1024 * 1024, pages: 20, unpacked: 48 * 1024 * 1024, chars: 120_000, lines: 1500, imagePixels: 50_000_000 } as const;
@@ -16,13 +17,13 @@ export const LIMITS = { bytes: 10 * 1024 * 1024, pages: 20, unpacked: 48 * 1024 
 export type Refusal = "too_large" | "too_many_pages" | "too_big_inside" | "locked" | "broken" | "not_an_invoice_file" | "photo" | "empty" | "scan" | "too_much_text" | "xml_refused" | "too_slow" | "no_reader";
 export class Refused extends Error { constructor(readonly why: Refusal) { super(why); } }
 
-export interface Paper { kind: "pdf" | "xml" | "typed"; lines: string[]; facts: Facts; hidden: { text: string }[]; pages: number; /** The page is a picture with a text layer: what was read may not be what is seen. */ layered: boolean; /** Lines a picture lies over, and lines that are a note or a filled field: see overlay.ts. */ covered?: Marked[]; notes?: Marked[]; /** Pages of which hardly anything was read, though something is drawn on them. */ unread?: number[] }
+export interface Paper { kind: "pdf" | "xml" | "typed"; lines: string[]; facts: Facts; hidden: { text: string }[]; pages: number; /** The page is a picture with a text layer: what was read may not be what is seen. */ layered: boolean; /** Lines a picture lies over, and lines that are a note or a filled field: see overlay.ts. */ covered?: Marked[]; notes?: Marked[]; /** Pages of which hardly anything was read, though something is drawn on them. */ unread?: number[]; /** Accounts the file holds and the page does not show. */ unseen?: string[]; /** Other text of the page a person does not see: beside it, without ink, on a layer that is off. */ beside?: string[] }
 export interface Marked { line: number; text: string }
 
 /** What this file uses of pdf.js (the site's own copy, /assets/pdfjs.mjs). */
 export interface PdfJs { getDocument(o: Record<string, unknown>): { promise: Promise<PdfDoc>; destroy(): Promise<void> }; OPS: Record<string, number> }
 interface PdfItem { str?: string; hasEOL?: boolean; transform: number[]; width: number; height: number }
-interface PdfDoc { numPages: number; getPage(n: number): Promise<{ getTextContent(): Promise<{ items: PdfItem[] }> } & OverlayPage> }
+interface PdfDoc { numPages: number; getOptionalContentConfig?(): Promise<{ isVisible(group: unknown): boolean }>; getPage(n: number): Promise<{ getTextContent(): Promise<{ items: PdfItem[] }> } & OverlayPage> }
 
 const starts = (b: Uint8Array, ...head: number[]) => head.every((x, i) => b[i] === x);
 function isPdf(b: Uint8Array): boolean {
@@ -69,16 +70,22 @@ async function readPdf(bytes: Uint8Array, lib: PdfJs): Promise<Paper> {
     try { doc = await task.promise; } catch (e) { throw new Refused((e as { name?: string } | null)?.name === "PasswordException" ? "locked" : "broken"); }
     if (doc.numPages > LIMITS.pages) throw new Refused("too_many_pages");
     let scan: Awaited<ReturnType<typeof scanPdfText>>, rows: string[], seller = "";
-    const under: string[] = [], onTop: string[] = [], unread: number[] = [];
-    let hidden: Awaited<ReturnType<typeof scanPdfText>>["hidden"], pages: string[][];
+    const under: string[] = [], onTop: string[] = [], quiet: string[] = [], unread: number[] = [];
+    let hidden: { page: number; text: string }[], pages: string[][], unseen: string[], beside: string[];
     try {
       scan = await scanPdfText({ getResolvedPDFJS: async () => lib, extractText: plainText } as unknown as PdfLib, doc);
-      const over: Over[] = [];
-      for (let p = 1; p <= doc.numPages; p++) { const page = await doc.getPage(p), o = await whatLiesOver(page, lib.OPS); over.push(o); if (o.wordless || o.lost || !scan.scanned) unread.push(p); onTop.push(...await notesOn(page)); }
-      // "Covered" there goes by a shape's outer box; here by the shape itself: a frame around the page covers nothing.
-      hidden = scan.hidden.filter((h) => h.why !== "covered" || over[h.page - 1]!.lost || over[h.page - 1]!.covered.some((t) => squeeze(t).startsWith(squeeze(h.text))));
-      under.push(...over.flatMap((o, k) => o.covered.filter((t) => !hidden.some((h) => h.page === k + 1 && squeeze(t).startsWith(squeeze(h.text))))));
-      ({ pages, seller } = await rowsOf(doc, hidden)); rows = pages.flat();
+      const over: Over[] = [], layers = await doc.getOptionalContentConfig?.().catch(() => undefined), isOn = (g: unknown) => { try { return !g || !layers || layers.isVisible(g); } catch { return true; } };
+      for (let p = 1; p <= doc.numPages; p++) { const page = await doc.getPage(p), o = await whatLiesOver(page, lib.OPS, isOn); over.push(o); if (o.wordless || o.lost || !scan.scanned) unread.push(p); onTop.push(...await notesOn(page, quiet)); }
+      // "Covered" there goes by a shape's outer box and "no contrast" by the last solid one; here by what lies there: a frame around the page covers nothing, and white on a see-through dark band is read.
+      const parts = scan.hidden.filter((h) => { const o = over[h.page - 1]!, t = squeeze(h.text); return o.lost || (h.why === "covered" ? o.covered.some((c) => squeeze(c).startsWith(t)) : h.why !== "no_contrast" || goneLines(o.letters).some((l) => squeeze(l).includes(t)) || (t.length < 3 && o.letters.some((l) => l.gone && l.s === t[0]))); });
+      // A page often draws one letter at a time: the hidden ones are named by the line they make.
+      const whole = (o: Over, mine: string[], why?: string[]) => { const made = mine.length ? goneLines(o.letters, why).filter((l) => mine.some((t) => squeeze(l).includes(squeeze(t)))) : []; return made.length ? made : mine; };
+      hidden = over.flatMap((o, k) => whole(o, parts.filter((h) => h.page === k + 1).map((h) => h.text)).map((text) => ({ page: k + 1, text })));
+      under.push(...over.flatMap((o, k) => whole(o, o.covered, ["under"]).filter((t) => !hidden.some((h) => h.page === k + 1 && (squeeze(h.text).includes(squeeze(t)) || squeeze(t).startsWith(squeeze(h.text)))))));
+      unseen = accountsUnseen(over.map((o) => o.letters));
+      const aside = over.flatMap((o, k) => goneLines(o.letters, ["beside", "no_ink", "off"]).filter((t) => !hidden.some((h) => h.page === k + 1 && squeeze(h.text) === squeeze(t))).map((text) => ({ page: k + 1, text })));
+      beside = [...new Set(aside.map((a) => a.text.trim()))];
+      ({ pages, seller } = await rowsOf(doc, [...parts, ...hidden, ...aside, ...over.flatMap((o, k) => replaced(o.letters).map((text) => ({ page: k + 1, text })))])); rows = pages.flat();
     } catch { throw new Refused("broken"); }
     if (scan.text.length > LIMITS.chars * 2) throw new Refused("too_much_text");
     // A hidden run that could not be taken out of the rows (split in the file otherwise than drawn): then the text the
@@ -91,10 +98,13 @@ async function readPdf(bytes: Uint8Array, lib: PdfJs): Promise<Paper> {
     for (const text of onTop.slice(0, 40)) { notes.push({ line: text ? lines.length : -1, text: text.replace(/\s+/g, " ") }); if (text) lines.push(...tidy(text.split(/[\r\n]+/))); }
     if (squeeze(lines.join("")).length < 20) throw new Refused("scan");
     const covered = under.slice(0, 200).map((text) => ({ text, line: lines.findIndex((l) => squeeze(l).includes(squeeze(text))) }));
-    const facts = factsOf(lines, [scan.text, ...onTop].join("\n"), seller), second = facts.second ?? secondInvoice(pages, lines), alsoToPay = second === undefined ? otherToPay(pages, lines) : undefined;
-    return { kind: "pdf", lines, facts: { ...facts, ...(second === undefined ? {} : { second }), ...(alsoToPay ? { alsoToPay } : {}) }, hidden, unread, pages: doc.numPages, layered: scan.layered, covered, notes };
+    const facts = shown(factsOf(lines, [scan.text, ...onTop].join("\n"), seller), unseen), printed = new Set(facts.accounts.map((a) => a.iban)), second = facts.second ?? secondInvoice(pages, lines), alsoToPay = second === undefined ? otherToPay(pages, lines) : undefined;
+    return { kind: "pdf", lines, facts: { ...facts, ...(second === undefined ? {} : { second }), ...(alsoToPay ? { alsoToPay } : {}) }, hidden, unread, pages: doc.numPages, layered: scan.layered && !beside.length, covered, notes, unseen: [...new Set([...unseen, ...accountsIn(quiet).map((a) => a.iban).filter((n) => !printed.has(n))])].slice(0, 10), beside };
   } finally { await task.destroy().catch(() => {}); }
 }
+
+/** An account nobody sees is no choice to pay to, unless the paper shows no other: then it is what lies under a picture. */
+function shown(f: Facts, unseen: readonly string[]): Facts { const left = f.accounts.filter((a) => !unseen.includes(a.iban)); return left.length ? { ...f, accounts: left } : f; }
 
 /** unpdf's extractText for scanPdfText: every page's text in the file's order. */
 async function plainText(pdf: unknown): Promise<{ text: string; totalPages: number }> {

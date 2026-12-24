@@ -165,7 +165,7 @@ describe("the words", () => {
     for (const [code, l, w] of all) for (const s of [w.title, w.why, w.now]) { if (s !== w.now) expect(s, `${code} ${l}`).toBeTruthy(); expect(s.length, `${code} ${l}: ${s}`).toBeLessThan(230); }
   });
   it("never says safe or genuine", () => {
-    expect(NOTHING.nl).toBe("We vonden niets dat niet past. Bel je leverancier als de rekening nieuw voor je is.");
+    expect(NOTHING.nl).toBe("We zagen niets vreemds.");
     for (const [, , w] of all) expect(`${w.title} ${w.why} ${w.now}`).not.toMatch(/\b(veilig|betrouwbaar|safe|genuine|trustworthy)\b/i);
   });
 });

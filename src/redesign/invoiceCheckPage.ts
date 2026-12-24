@@ -79,7 +79,7 @@ main.ic .ic-strip { justify-self: start; max-width: 100%; background: var(--card
 #ic-start { display: grid; gap: 20px; }
 /* "Did we read this right?" */
 .ic-put { display: grid; gap: 5px; font-weight: 560; font-size: 16px; min-width: 0; align-content: end; } .ic-put input { width: 100%; height: 54px; padding: 0 14px; font-size: 18px; font-weight: 560; }
-#ic-ask fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } #ic-ask legend { padding: 0 0 4px; font-weight: 560; font-size: 16px; } #ic-ask [hidden] { display: none; }
+.ic-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } #ic-ask legend { padding: 0 0 4px; font-weight: 560; font-size: 16px; } .ic-form [hidden] { display: none; }
 .ic-pay { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 2px 12px; padding: 14px 0; border-top: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere; } .ic-pay input { appearance: none; width: 22px; height: 22px; margin: 2px 0 0; border: 2px solid var(--text); border-radius: 50%; background: var(--card); } .ic-pay input:checked { border-width: 7px; } .ic-pay b { font-size: 18px; font-weight: 640; } .ic-pay span { grid-column: 2; }
 .ic-row.lit { background: var(--ic-lit); box-shadow: -8px 0 0 var(--ic-lit), 8px 0 0 var(--ic-lit); --ic-lit: color-mix(in srgb, var(--teal) 20%, transparent); }
 /* The typed fields. */
@@ -102,7 +102,8 @@ main.ic .ic-strip { justify-self: start; max-width: 100%; background: var(--card
 @media (min-width: 980px) { .ic-sec { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); column-gap: 72px; padding: 56px 0; } .ic-sec > * { grid-column: 2; } .ic-sec > h2 { grid-column: 1; grid-row: 1 / span 2; } main.ic .ic-sec > h2 { font-size: 30px; } }
 /* The paper with the line itself stands beside the list. */
 @media screen and (min-width: 980px) { main.ic .ic-strip { display: none; } }
-@media print {
+.ic-onpaper { display: none; }
+@media print { .ic-onpaper { display: block; }
   @page { margin: 16mm; }
   :root { color-scheme: light; --bg: #fff; --card: #fff; --text: #000; --muted: #333; --line: #999; --teal: #000; --ok: #000; }
   header.top, footer.foot, .ic-acts, .ic-link, .ic-say, #ic-ready, .ic-form, .ic-sec, .noprint { display: none !important; }
@@ -144,6 +145,11 @@ ${put("total")}
 <div class="ic-fields" id="ic-sums" hidden>${(["subtotal", "tax", "rate", "other"] as const).map(put).join("")}</div>
 <p id="ic-choose" role="alert"></p>
 <div class="ic-acts"><button class="btn primary" type="submit">${esc(t.ask.yes)}</button><button class="ic-link" type="button" id="ic-skip">${esc(t.ask.skip)}</button></div></form>
+<form class="ic-form" id="ic-was" hidden novalidate><h2 class="ic-h" id="ic-was-h" tabindex="-1">${esc(t.ask.was)}</h2>
+<div id="ic-was-one"><label class="ic-put">${esc(t.ask.iban)}<input name="was" maxlength="200" autocomplete="off" spellcheck="false"></label></div>
+<fieldset id="ic-was-many" hidden aria-labelledby="ic-was-h"><div id="ic-was-list"></div><div id="ic-was-another" hidden><label class="ic-put">${esc(t.ask.another)}<input name="wasOther" maxlength="200" autocomplete="off" spellcheck="false"></label></div></fieldset>
+<p id="ic-was-choose" role="alert"></p>
+<div class="ic-acts"><button class="btn primary" type="submit">${esc(t.ask.yes)}</button><button class="ic-link" type="button" id="ic-was-skip">${esc(t.ask.skip)}</button></div></form>
 <div id="ic-head"></div>
 </div>
 <div class="ic-rest"><div class="ic-out" id="ic-out"></div>
@@ -168,7 +174,7 @@ ${put("total")}
   const source = lang === "nl" ? "Het voorbeeld op deze pagina is verzonnen en nagekeken met dezelfde regels." : "The example on this page is made up and checked with the same rules.";
   const html = page({
     title: t.title, description: t.description, path: CHECK_PATHS[lang], lang, tab: null, css: CSS, body, stage: false, source, js: INVOICE_CHECK_JS, workers: [CHECK_WORKER_PATH],
-    data: { lang, worker: CHECK_WORKER_PATH, little: t.little, littleTyped: t.littleTyped, littleToo: t.littleToo, older: t.older, ready: t.ready, busy: t.busy, first1: t.first(1), firstN: t.first(1234).replace("1234", "#"), why: t.why, also: t.also, nothing: t.nothing, ahead: t.ahead, phone: t.phone, counted: t.counted, unseen: t.unseen, confirmed: t.confirmed, unconfirmed: t.unconfirmed, unsummed: t.unsummed, unrated: t.unrated, sumOpen: t.ask.open, another: t.ask.another, choose: t.ask.choose, counts: t.counts, more1: t.more1, moreN: t.moreN, layered: t.layered, lineOf: t.lineOf, skipped: t.skipped, checkedOn: t.checkedOn, wrong: t.form.wrong, refusals: t.refusals },
+    data: { lang, worker: CHECK_WORKER_PATH, little: t.little, littleTyped: t.littleTyped, littleToo: t.littleToo, older: t.older, ready: t.ready, busy: t.busy, first1: t.first(1), firstN: t.first(1234).replace("1234", "#"), why: t.why, also: t.also, nothing: t.nothing, ahead: t.ahead, phone: t.phone, counted: t.counted, unseen: t.unseen, confirmed: t.confirmed, unconfirmed: t.unconfirmed, unsummed: t.unsummed, unrated: t.unrated, sumOpen: t.ask.open, another: t.ask.another, choose: t.ask.choose, was: t.ask.was, wasWhich: t.ask.wasWhich, wasChoose: t.ask.wasChoose, chosen: t.chosen, counts: t.counts, more1: t.more1, moreN: t.moreN, layered: t.layered, lineOf: t.lineOf, skipped: t.skipped, checkedOn: t.checkedOn, wrong: t.form.wrong, refusals: t.refusals },
     jsonLd: [
       { "@context": "https://schema.org", "@type": "WebApplication", "@id": `${url}#app`, name: t.title, url, description: t.description, inLanguage: lang, applicationCategory: "BusinessApplication", operatingSystem: "Web", browserRequirements: "JavaScript", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" } },
       { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: t.faq.items.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },

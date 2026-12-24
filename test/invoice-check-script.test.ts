@@ -27,7 +27,7 @@ const said = (e: El): string => [e.textContent, ...e.children.map(said)].join(" 
 /** The page with its script running: `sent` is what the worker got, `reply` answers it. */
 async function visit() {
   const data = /<script type="application\/json" id="run-data">([\s\S]*?)<\/script>/.exec(pages.check!.en.page)?.[1] ?? /id="run-data"[^>]*>([\s\S]*?)<\/script>/.exec(pages.check!.en.page)![1]!;
-  const byId = new Map<string, El>(), $ = (id: string) => { if (!byId.has(id)) byId.set(id, el(id, id === "ic-form" || id === "ic-ask")); return byId.get(id)!; };
+  const byId = new Map<string, El>(), $ = (id: string) => { if (!byId.has(id)) byId.set(id, el(id, ["ic-form", "ic-ask", "ic-was"].includes(id))); return byId.get(id)!; };
   $("run-data").textContent = data;
   const printed: string[] = [], body = Object.assign(el(), { setAttribute: (_k: string, v: string) => { printed.push(v); } });
   const sent: { id: number; [k: string]: unknown }[] = []; const workers: { onmessage?: (e: unknown) => void }[] = [], load: (() => void)[] = [], made: string[] = [];
@@ -39,7 +39,7 @@ async function visit() {
   load.forEach((f) => f());
   const reply = (m: object) => workers.at(-1)!.onmessage!({ data: m }), choose = async (input: string, size = 10) => { $(input).files = [{ size, arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) }]; $(input).on.change!({}); await new Promise((r) => setTimeout(r, 0)); };
   // A file, what was read of it, and the question skipped: the answer that comes is `o`.
-  const judged = async (o: Parameters<typeof answer>[1] = {}, input = "ic-file") => { await choose(input); if (input === "ic-file") { reply(read(sent.at(-1)!.id)); $("ic-skip").on.click!({}); } reply(answer(sent.at(-1)!.id, o)); };
+  const judged = async (o: Parameters<typeof answer>[1] = {}, input = "ic-file") => { await choose(input); if (input === "ic-file") { reply(read(sent.at(-1)!.id)); $("ic-skip").on.click!({}); } else { reply(read(sent.at(-1)!.id)); $("ic-was-skip").on.click!({}); } reply(answer(sent.at(-1)!.id, o)); };
   return { $, printed, sent, made, reply, choose, judged };
 }
 const paper = (kind = "pdf") => ({ kind, lines: ["A"], layered: false, facts: { currency: "EUR" } });
@@ -96,24 +96,24 @@ describe("what the page tells a visitor", () => {
   });
   it("the advice to call stands in the result itself when a changed account, haste or not calling is quoted", async () => {
     const p = await visit(), said1 = async (code: string) => { await p.judged({ findings: [{ code, ask: false, line: -1, title: "t", why: "w", now: "" }] }); return said(p.$("ic-out")); };
-    for (const c of ["bank_change", "speed", "bypass"]) expect(await said1(c), c).toContain("Call your supplier on a number you already had.");
+    for (const c of ["bank_change", "speed", "bypass"]) expect(await said1(c), c).toContain("Call your supplier on a number you already have.");
     expect(await said1("offer")).not.toContain("Call your supplier");
-    await said1("date_future"); expect(said(p.$("ic-head"))).toContain("Check this yourself."); expect(said(p.$("ic-head"))).not.toContain("found nothing");
+    await said1("date_future"); expect(said(p.$("ic-head"))).toContain("Check this yourself."); expect(said(p.$("ic-head"))).not.toContain("nothing odd");
   });
   it("what was counted under the all-clear, and a credit note as the heading", async () => {
     const p = await visit(); await p.judged();
-    expect(said(p.$("ic-head"))).toContain("We found nothing that does not fit."); expect(said(p.$("ic-out"))).toContain("Checked: check digits of the account, order of the dates.");
+    expect(said(p.$("ic-head"))).toContain("We saw nothing odd. That is no proof that it is real. Is the account new to you? Call your supplier."); expect(said(p.$("ic-out"))).toContain("Checked: check digits of the account, order of the dates.");
     await p.judged({ little: true, findings: [{ code: "credit_note", ask: false, line: 0, title: "This is a credit note", why: "There is nothing to pay.", now: "" }] });
     expect(said(p.$("ic-head"))).toContain("This is a credit note. There is nothing to pay."); expect(said(p.$("ic-out"))).not.toContain("credit note");
   });
   it("that the earlier invoice was not laid beside it, and keeps the first one's result", async () => {
     const p = await visit(); await p.judged();
-    await p.choose("ic-older"); expect(p.sent.at(-1)).toMatchObject({ judge: paper() }); p.reply({ id: p.sent.at(-1)!.id, ok: false, why: "photo" });
+    await p.choose("ic-older"); expect(p.sent.at(-1)).not.toHaveProperty("judge"); p.reply({ id: p.sent.at(-1)!.id, ok: false, why: "photo" });
     expect(p.$("ic-say").textContent).toBe(`${T.older} ${T.refusals.photo}`); expect(said(p.$("ic-head"))).toContain(T.nothing);
   });
   it("that almost nothing was read, never that nothing was found (7)", async () => {
     const p = await visit(); await p.judged({ little: true, findings: [{ code: "no_account", line: -1, ask: false, title: "t", why: "w", now: "n" }] });
-    expect(said(p.$("ic-head"))).toContain("We could not read this as an invoice, so we checked almost nothing."); expect(said(p.$("ic-head"))).not.toContain("found nothing");
+    expect(said(p.$("ic-head"))).toContain("We could not read this as an invoice, so we checked almost nothing."); expect(said(p.$("ic-head"))).not.toContain("nothing odd");
     expect(CHECK_TEXT.nl.little).toBe("We konden dit niet als factuur lezen, dus we keken bijna niets na.");
     for (const l of ["nl", "en"] as const) expect(CHECK_TEXT[l].blind.items.join(" ")).toMatch(/Tekst in een plaatje|Text inside a picture/);
   });
@@ -131,11 +131,23 @@ describe("what the page tells a visitor", () => {
     p.$("ic-ask").on.submit!({ preventDefault() {} }); expect(p.sent).toHaveLength(n); expect(p.$("ic-choose").textContent).toBe(T.ask.choose);
   });
   it("a sum that was not checked is said right under the good headline, never passed over; and one checked without a rate too", async () => {
-    const p = await visit(); await p.judged(); expect(said(p.$("ic-head"))).toContain("We did not check the sum. "); expect(said(p.$("ic-head"))).toContain("Check the sum too"); expect(said(p.$("ic-out"))).toContain("We cannot see whose account it is.");
+    const p = await visit(); await p.judged(); expect(said(p.$("ic-head"))).toContain("We did not check the sum. "); expect(said(p.$("ic-head"))).toContain("Check the sum too");
     await p.judged({ findings: [{ code: "sum", title: "t", why: "w", now: "n", line: -1, ask: false }] }); expect(said(p.$("ic-out"))).toContain("We did not check the sum. ");
     await p.judged({ summed: true, rated: false, said: {}, counted: ["iban", "sum", "vat", "dates"] }); expect(said(p.$("ic-head"))).not.toContain("did not check the sum"); expect(said(p.$("ic-out"))).toContain(T.unrated);
     expect(said(p.$("ic-out"))).toContain(`With the numbers you confirmed, we checked: ${T.counts.iban}, ${T.counts.sum}.`); expect(said(p.$("ic-out"))).toContain(`As we read it, we checked: ${T.counts.vat}, ${T.counts.dates}.`);
     await p.judged({ summed: true, rated: true, said: {} }); expect(said(p.$("ic-out")) + said(p.$("ic-head"))).not.toContain("did not check");
+  });
+  it("the account of the earlier invoice is asked too, and only that; what was named goes with the comparison", async () => {
+    const p = await visit(), f = p.$("ic-was").elements, go = () => p.$("ic-was").on.submit!({ preventDefault() {} }); await p.judged();
+    await p.choose("ic-older"); p.reply(read(p.sent.at(-1)!.id)); expect(p.$("ic-was").hidden).toBe(false); expect(p.$("ic-ask").hidden).toBe(true); expect(p.$("ic-was-h").textContent).toBe("Is this the account you paid before?"); expect(f.was!.value).toBe("NL91 ABNA 0417 1643 00");
+    f.was!.value = "NL20 INGB 0001 2345 67"; go(); expect(p.sent.at(-1)).toMatchObject({ judge: paper(), earlier: { currency: "EUR" }, paid: "NL20 INGB 0001 2345 67" }); p.reply(answer(p.sent.at(-1)!.id)); expect(p.$("ic-was").hidden).toBe(true);
+    // None read, or two: nothing chosen is not a yes, and Skip compares what we read.
+    for (const on of [[], [ACC("NL91ABNA0417164300"), ACC("NL20INGB0001234567")]]) { await p.choose("ic-older"); p.reply(read(p.sent.at(-1)!.id, on)); const n = p.sent.length; expect(p.$("ic-was-h").textContent).toBe(T.ask.wasWhich); f.was!.value = ""; go(); expect(p.sent).toHaveLength(n); expect(p.$("ic-was-choose").textContent).toBe(T.ask.wasChoose); p.$("ic-was-skip").on.click!({}); expect(p.sent.at(-1)).not.toHaveProperty("paid"); p.reply(answer(p.sent.at(-1)!.id)); }
+  });
+  it("the print names the account that was chosen, and the list comes before what was counted", async () => {
+    const p = await visit(), f = { code: "bypass", title: "“Do not call us.”", why: "w", now: "", line: -1, ask: false }; await p.judged({ said: { iban: "NL91ABNA0417164300" }, findings: [f] });
+    const out = said(p.$("ic-out")); expect(out).toContain("You are going to pay to NL91 ABNA 0417 1643 00."); expect(out.indexOf(T.phone)).toBeLessThan(out.indexOf(f.title)); expect(out.indexOf(f.title)).toBeLessThan(out.indexOf(T.unsummed)); expect(out).not.toContain(T.also);
+    await p.judged(); expect(said(p.$("ic-out"))).not.toContain("You are going to pay"); expect(pages.check!.en.page).toMatch(/\.ic-onpaper \{ display: none; \}\s*@media print \{ \.ic-onpaper \{ display: block; \}/);
   });
   it("the earlier invoice stays beside it when the answers are changed", async () => { const p = await visit(); await p.judged(); await p.judged({ earlier: { supplier: "x" } }, "ic-older"); p.$("ic-back").on.click!({}); p.$("ic-skip").on.click!({}); expect(p.sent.at(-1)!.earlier).toEqual({ supplier: "x" }); });
 });

@@ -3,14 +3,14 @@
 // only asks them about one paper, without a supplier on file, and names the line each finding is about. What was read can be
 // misread, so the visitor is asked first (src/check/said.ts). Pure: no
 // network, no storage, no Node module; it runs in the visitor's browser (src/check/worker.ts).
-import { labelled, readDate } from "../ap/reading.js";
+import { amountsOn, labelled, readDate } from "../ap/reading.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
-import { fromCents } from "../lib/money.js";
+import { fromCents, toCents } from "../lib/money.js";
 import { assessAgainst, namesACompany, sameName } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
 import { URGENT, fold } from "../policy/multilingual.js";
 import { mixedScriptWord } from "../policy/scripts.js";
-import { isCreditNote, isOffer, isReminder, keepsOffThePhone, ordersSoftware, ordinary, paysOutsideTheBank, aboutMessages, saysChanged, saysNotChanged } from "./change.js";
+import { isCreditNote, isOffer, isReminder, keepsOffThePhone, ordersSoftware, ordinary, paysOutsideTheBank, aboutMessages, saysChanged, saysNotChanged, speaksOfChange } from "./change.js";
 import { accountsIn, printed, type AccountOn, type Facts } from "./facts.js";
 import { DIGIT_COUNTRIES, inVies } from "./ids.js";
 import { TO_PAY_WORDS, plainDates, plainLabel } from "./labels.js";
@@ -20,17 +20,17 @@ import { countryName, dateWords, ibanWords, moneyWords, wordsFor, type FindingCo
 
 /** `line` is the index in the document's lines, or -1 for a finding about no one line. `ask`: do not pay before this is sorted out. `said`: a sentence of the paper itself, quoted as the title; no verdict. */
 export interface Finding extends Words { code: FindingCode; line: number; ask: boolean; said?: boolean }
-export interface CheckInput { lines: readonly string[]; facts: Facts; hidden?: readonly { text: string }[]; covered?: readonly Marked[]; notes?: readonly Marked[]; unread?: readonly number[]; lang: Lang; today: string; typed?: boolean; /** What the visitor confirmed. Absent when the question was skipped. */ said?: Said | undefined }
+export interface CheckInput { lines: readonly string[]; facts: Facts; hidden?: readonly { text: string }[]; covered?: readonly Marked[]; notes?: readonly Marked[]; unread?: readonly number[]; unseen?: readonly string[]; beside?: readonly string[]; lang: Lang; today: string; typed?: boolean; /** What the visitor confirmed. Absent when the question was skipped. */ said?: Said | undefined }
 
 /** A stop hardly depends on how the paper is laid out, or the visitor confirmed what it rests on (24 Dec 2026: on invoices it had never seen, two in five good ones were stopped because we misread a name or a sum). */
-const STOP = new Set<FindingCode>(["account_changed", "account_typed", "iban_wrong", "picture_over", "hidden_text", "iban_country", "bank_change", "same_number", "same_number_other_amount", "several_invoices", "two_to_pay", "page_unread", "sum", "vat_rate"]);
-/** What we read and nobody confirmed: for the visitor to check, never an accusation. "We found nothing" never stands above these. */
-const LOOK = new Set<FindingCode>(["several_accounts", "holder_other", "vat_digits", "vat_form", "kvk_form", "due_before", "date_future", "same_amount", "credit_asks", "other_supplier"]);
+const STOP = new Set<FindingCode>(["account_changed", "account_typed", "account_unseen", "iban_wrong", "picture_over", "hidden_text", "iban_country", "bank_change", "same_number", "same_number_other_amount", "several_invoices", "two_to_pay", "page_unread", "sum", "vat_rate"]);
+/** What we read and nobody confirmed: for the visitor to check, never an accusation. "We saw nothing odd" never stands above these. */
+const LOOK = new Set<FindingCode>(["bypass", "holder_other", "text_unseen", "sum_read", "several_accounts", "vat_digits", "vat_form", "kvk_form", "due_before", "date_future", "same_amount", "credit_asks", "other_supplier"]);
 /** Sentences people look at: quoted from the paper, with why, and nothing more. */
 const SAID = new Set<FindingCode>(["bank_change", "bypass", "pay_elsewhere", "approval_claim", "offer", "orders", "speed", "hidden_chars"]);
 /** The order on the page: what can cost the most first, then what was not checked, then the sentences. */
-const ORDER: readonly FindingCode[] = ["account_changed", "account_typed", "iban_wrong", "picture_over", "note", "bank_change", "same_number", "hidden_text", "iban_country", "several_invoices", "two_to_pay", "page_unread", "sum", "vat_rate", "same_number_other_amount",
-  "credit_note", "several_accounts", "holder_other", "credit_asks", "vat_digits", "vat_form", "kvk_form", "due_before", "no_account", "not_compared", "other_supplier", "mixed_letters", "bypass", "pay_elsewhere", "approval_claim", "offer", "orders", "speed", "hidden_chars", "date_future"];
+const ORDER: readonly FindingCode[] = ["account_changed", "account_typed", "account_unseen", "iban_wrong", "picture_over", "note", "bank_change", "same_number", "hidden_text", "iban_country", "several_invoices", "two_to_pay", "page_unread", "sum", "vat_rate", "same_number_other_amount",
+  "credit_note", "bypass", "holder_other", "text_unseen", "several_accounts", "sum_read", "credit_asks", "vat_digits", "vat_form", "kvk_form", "due_before", "no_account", "not_compared", "other_supplier", "mixed_letters", "pay_elsewhere", "approval_claim", "offer", "orders", "speed", "hidden_chars", "date_future"];
 const rank = (c: FindingCode) => { const i = ORDER.indexOf(c); return i < 0 ? ORDER.length : i; };
 
 const SPEED = /\b(spoed(betaling)?|per ommegaande|vandaag nog|nog vandaag|uiterlijk vandaag|binnen 24 uur|laatste aanmaning|laatste kans)\b/i;
@@ -75,7 +75,7 @@ export function reach(f: Facts, said?: Said): "" | "little" {
 }
 
 /** What to look at on one invoice. An empty list is not a verdict: src/check/words.ts NOTHING says what it means. */
-export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes = [], unread = [], lang, today, typed = false, said }: CheckInput): Finding[] {
+export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes = [], unread = [], unseen = [], beside = [], lang, today, typed = false, said }: CheckInput): Finding[] {
   const { add, done } = finder(lang, lines);
   const money = (a: string) => moneyWords(a, f.currency, lang);
   const lineWith = (needle: string) => { const n = needle.replace(/\s+/g, " ").trim(); return n ? lines.findIndex((l) => l.replace(/\s+/g, " ").includes(n)) : -1; };
@@ -101,6 +101,10 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
   }
 
   // What lies on top of the page. One picture often covers several lines: one finding names them.
+  const bare = (s: string) => s.replace(/[^\p{L}\d]/gu, "").toUpperCase(), apart = unseen.filter((n) => !covered.some((c) => bare(c.text).includes(n)));
+  for (const n of apart) add("account_unseen", -1, { iban: ibanWords(n) });
+  // Text that is that account and hardly more is said once.
+  const more = (t: string) => bare(apart.reduce((x, n) => x.replace(n, ""), bare(t))).length > (apart.some((n) => bare(t).includes(n)) ? 12 : 0);
   if (covered.length) add("picture_over", covered.find((c) => c.line >= 0)?.line ?? -1, { text: covered.map((c) => c.text).join(" / ").slice(0, 160) });
   if (notes.length) add("note", notes.find((n) => n.line >= 0)?.line ?? -1, { text: notes.map((n) => n.text).filter(Boolean).join(" / ").slice(0, 160) }, notes.some((n) => !n.text || COUNTS.test(n.text)));
 
@@ -111,7 +115,9 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
   if (unread.length) add("page_unread", -1, { pages: unread.length === 1 ? String(unread[0]) : `${unread.slice(0, -1).join(", ")} ${lang === "nl" ? "en" : "and"} ${unread.at(-1)}` });
 
   // The words.
-  for (const h of hidden.slice(0, 5)) add("hidden_text", -1, { text: h.text.slice(0, 160) });
+  const under = hidden.map((h) => h.text).filter(more), aside = beside.filter(more);
+  if (under.length) add("hidden_text", -1, { text: under.join(" / ").slice(0, 160) });
+  else if (aside.length) add("text_unseen", -1, { text: aside.join(" / ").slice(0, 160) });
   const odd = mixedScriptWord(f.supplier) ? f.supplier : f.holder && mixedScriptWord(f.holder) ? f.holder : "";
   if (odd) add("mixed_letters", lineWith(odd), { name: odd });
   // Line by line, so each finding is about the line it stands on. The product's fraud check with nobody on file: only its words count here.
@@ -126,14 +132,15 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
     let changed = saysChanged(line) || (runsOn && saysChanged(whole) && !saysChanged(next)), bypassed = keepsOffThePhone(line) || (runsOn && keepsOffThePhone(whole) && !keepsOffThePhone(next));
     for (const x of findInjections(line)) add(x.kind === "hidden_characters" ? "hidden_chars" : x.kind === "approval_claim" ? "approval_claim" : "orders", i);
     for (const s of assessAgainst([], { vendor: supplier || "-", iban: "", bic: "" }, usual, "").signals) {
-      if (s.code === "bank_change_language") { if (/through a link|wallet/.test(s.detail)) add("pay_elsewhere", i); else if (!saysNotChanged(line) && !told) changed = true; }
+      if (s.code === "bank_change_language") { if (/through a link|wallet/.test(s.detail)) add("pay_elsewhere", i); else if (!saysNotChanged(line) && !told && speaksOfChange(usual)) changed = true; }
       if (s.code === "pressure_language" && s.holds) bypassed = true;
       else if (s.code === "pressure_language" && !speed) { speed = true; add("speed", i); }
     }
     if (ordersSoftware(line) || (runsOn && ordersSoftware(whole))) add("orders", i);
     if (paysOutsideTheBank(line) || (runsOn && paysOutsideTheBank(whole) && !paysOutsideTheBank(next))) add("pay_elsewhere", i);
     if (changed) add("bank_change", i);
-    if (bypassed) add("bypass", i, {}, all.length > 1);
+    // What not calling means, a person judges: the sentence is quoted, and is no stop, whatever stands beside it.
+    if (bypassed) add("bypass", i);
     if (!speed && (SPEED.test(line) || URGENT.test(fold(usual)))) { speed = true; add("speed", i); }
     if (isOffer(line) || (runsOn && isOffer(whole) && !isOffer(next))) add("offer", i);
   });
@@ -150,6 +157,13 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
   // The sum: from the amounts the visitor confirmed and nothing else. No word on the paper excuses a difference.
   const c = said ? countOf(said) : null, of = (n: number) => `${n < 0 ? "-" : ""}${money(fromCents(Math.abs(n)))}`;
   if (c && !c.sumOk) add("sum", lineOf("total", fromCents(Math.abs(c.total))), { parts: [c.subtotal, c.tax, ...(c.other ? [c.other] : [])].map(of).join(" + ").replaceAll("+ -", "- "), sum: of(c.sum), total: of(c.total) });
+  // As we read it, and nobody confirmed it: for the visitor to add up. An amount printed beside them that makes up the difference is part of the sum.
+  const cents = (a: string) => (/^\d{1,12}\.\d{2}$/.test(a) ? toCents(a) : null), [sub, vat, sum] = [cents(f.subtotal), cents(f.tax), cents((said?.total || f.total))];
+  if (!c && !typed && !several && sub && vat && sum && vat <= sub * 0.3 && Math.abs(sub + vat - sum) > 2) {
+    const at = [lineOf("subtotal", f.subtotal), lineOf("tax", f.tax), lineOf("total", f.total)].filter((n) => n >= 0), near = lines.slice(Math.max(0, Math.min(...at) - 2), Math.max(...at) + 3);
+    const beside = [...new Set(near.flatMap((l) => amountsOn(l).map((a) => cents(a.amount) ?? 0)))].filter((n) => n && n !== sub && n !== vat && n !== sum).slice(0, 10);
+    if (!makes(sum - sub - vat, beside, 3)) add("sum_read", lineOf("total", f.total), { sub: money(f.subtotal), vat: money(f.tax), total: money(said?.total || f.total) });
+  }
   if (c?.rate && !c.rate.ok) add("vat_rate", lineOf("tax", fromCents(Math.abs(c.tax))), { rate: c.rate.percent, subtotal: of(c.subtotal), expected: of(c.rate.expected), tax: of(c.tax) });
 
   // The dates.
@@ -185,6 +199,12 @@ export function countedOf({ facts: f, said }: Pick<CheckInput, "facts" | "said">
   return ([["iban", pay.length > 0 && pay.every((a) => a.ok)], ["country", pay.length > 0 && (own.some((v) => v.country) || f.kvk.length > 0)], ["vat", own.length > 0 && own.every((v) => v.ok && DIGIT_COUNTRIES.includes(v.country))],
     ["sum", !!c?.sumOk], ["rate", !!c?.rate?.ok], ["dates", f.second === undefined && !!f.date && !!f.due && f.due >= f.date]] as [Counted, boolean][]).filter(([, yes]) => yes).map(([k]) => k);
 }
+
+/** An earlier invoice with the account the visitor says they paid to. */
+export const paidTo = (f: Facts, written: string): Facts => (written.trim() ? { ...f, accounts: isBritish(written.trim()) ? [] : [chosen(written)], british: isBritish(written.trim()) ? [written.trim()] : [] } : f);
+
+/** Whether some of these amounts, added or taken off, make up a difference. */
+const makes = (off: number, of: readonly number[], most: number): boolean => Math.abs(off) <= 2 || (most > 0 && of.some((n, i) => makes(off - n, of.slice(i + 1), most - 1) || makes(off + n, of.slice(i + 1), most - 1)));
 
 const DATE_ON = /\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{1,2}\.? +\p{L}{3,12}\.? +\d{4}|\p{L}{3,12}\.? +\d{1,2},? +\d{4}/gu;
 /** Whether a line writes this date, in any of the ways the product reads one. */
