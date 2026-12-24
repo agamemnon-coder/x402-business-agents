@@ -472,6 +472,33 @@ describe("recovering a lost leg: two people and a cooling-off, never the require
   });
 });
 
+describe("recovering a lost leg: only a key live now counts (an outside reading, 24 Dec 2026)", () => {
+  const revoke = (db: DB, id: string) => db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(id);
+  async function lost() {
+    const c = await company();
+    expect(await bind(c, new SoftLeg())).toMatchObject({ ok: true });
+    return { c, anna: await addPerson(c, "anna") };
+  }
+
+  it("refused: a recovery confirmed by a key revoked during the cooling-off binds no new leg", async () => {
+    const { c, anna } = await lost();
+    await recovered(c, anna, new Date(t0.getTime() - 73 * HOUR));
+    revoke(c.db, anna.hw.credentialId);
+    expect(await bind(c, new SoftLeg())).toMatchObject({ ok: false, reason: expect.stringMatching(/after a recovery/) });
+  });
+
+  it("refused: a first confirmation whose key was revoked starts no cooling-off with the second; a third person's does", async () => {
+    const { c, anna } = await lost();
+    const bob = await addPerson(c, "bob");
+    const r = requestLegRecovery(c.db, { partner: c.hw.credentialId, by: "max", reason: "the laptop holding the post-quantum key was stolen" }, "human", t0);
+    const confirm = (p: { hw: FakeAuthenticator; counter: number }) => confirmLegRecovery(c.db, { recoveryId: r.recovery_id, response: p.hw.sign({ challenge: r.challenge, ...C, counter: ++p.counter }) }, "human", t0);
+    expect(confirm(anna)).toMatchObject({ confirmed_by: ["anna"], not_before: null });
+    revoke(c.db, anna.hw.credentialId);
+    expect(confirm(c)).toMatchObject({ confirmed_by: ["max"], not_before: null });
+    expect(confirm(bob)).toMatchObject({ confirmed_by: ["max", "bob"], not_before: expect.any(String) });
+  });
+});
+
 describe("recovering a lost leg: who is a person (4 Dec verification)", () => {
   async function confirmBoth(c: { db: DB; hw: FakeAuthenticator; counter: number }, second: { hw: FakeAuthenticator; counter: number }) {
     const r = requestLegRecovery(c.db, { partner: c.hw.credentialId, by: "max", reason: "the laptop holding the post-quantum key was stolen" }, "human", t0);
