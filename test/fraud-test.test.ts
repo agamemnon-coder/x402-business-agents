@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { ADV_VERSIONS } from "../src/evals/adversarialVersions.js";
 import { runAdvCase } from "../src/evals/adversarialV2.js";
 import { buildSeries, checkSeries, readSeries, ROUNDS, SERIES_FILE, type EvalSeries } from "../src/evals/series.js";
+import { SEO_PAGES } from "../src/lib/seo.js";
 import { FRAUD_EXAMPLES, FRAUD_KINDS, fraudTestPage } from "../src/redesign/fraudTest.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -93,7 +94,10 @@ describe("/fraud-test, the page", () => {
   it("says what a wrong payment is, and what the test is not", () => {
     for (const w of [/a person should have (looked|seen)/i, /Purser wrote (these|the) invoices itself/, /always says pay/, /not a (measurement|test) of Claude/i, /pays everything/, /no longer blind/i, /not committed yet/i, /no real money/i, /nobody outside/i]) expect(text).toMatch(w);
   });
-  it("never says more than the record", () => {
+  it("never says more than the record, in the search title and llms.txt too", () => {
+    const n = (x: number) => x.toLocaleString("en-US"), line = /^- \[\/fraud-test\].*$/m.exec(readFileSync(join(ROOT, "llms.txt"), "utf8"))![0];
+    expect(SEO_PAGES["/fraud-test"]!.title).toContain(`${n(series.totals.cases)} made-up invoices`);
+    for (const x of [series.totals.cases, series.totals.wrong, series.totals.wrong_no_rules]) expect(line).toContain(n(x));
     expect(text).not.toMatch(/quantum-proof|\bpartner|certified|endorsed|stops? all fraud|fraud-proof|getting better|every round better|stolen by/i);
     expect(main).not.toMatch(/\sstyle=/);
   });
