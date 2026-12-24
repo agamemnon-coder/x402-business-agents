@@ -1183,9 +1183,9 @@ export class EngineHost {
 
   /** The bank's lines without a reference that this bill could be of (src/payouts/unmatchedLines.ts); none for a bill that is paid or refused. */
   private strayLines(inv: ApInvoiceRow): UnmatchedLine[] {
-    const at = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id)?.state : undefined;
+    const own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null, at = own?.state;
     if (inv.status === "rejected" || (inv.status === "paid" && !at)) return [];
-    return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: at === "booked" || at === "confirmed", filed: at !== undefined });
+    return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: at === "booked" || at === "confirmed", filed: at !== undefined, booked_on: own?.on ?? null });
   }
 
   private side(inv: ApInvoiceRow): InvoiceSide {
@@ -2775,6 +2775,13 @@ export class EngineHost {
   /** Follows the payments, books them, archives and feeds the read model. Safe to repeat: a second run adds nothing. */
   sync(): Promise<Settled> {
     return this.act(() => this.settle(null));
+  }
+
+  /** The read model alone, brought up to the ledger: for what was just filed. Nothing is followed, archived or paid. */
+  feedNow(): Promise<{ error: string | null }> {
+    return this.act(async () => {
+      try { await this.deps.feed?.(this.deps.db, this.now()); return { error: null }; } catch (e) { return { error: message(e) }; }
+    });
   }
 
   /** Each step runs whether the one before it failed or not (each is safe to repeat); what failed is named in error. */

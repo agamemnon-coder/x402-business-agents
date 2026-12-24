@@ -109,7 +109,7 @@ is answered 401. Power Automate can take a few minutes before a new connector an
 
 ## Hearing Purser's events (webhook in)
 
-Purser Cloud posts its events to one https address per company: `approval.needed`, `payment.paid`, `books.closed`, the
+Purser Cloud posts its events to one https address per company: `approval.needed`, `payment.paid`, `payment.reopened`, `books.closed`, the
 runner's alerts and security events ([connections.md](../connections.md#webhooks)).
 
 1. Make the address in your tool. **Zapier**: trigger **Webhooks by Zapier, Catch Raw Hook** (raw, so the body can be

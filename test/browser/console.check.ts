@@ -363,7 +363,7 @@ await page.goto(`${ORIGIN}/#/connections/alerts`);
 // and six minutes on by the cloud's clock, the sign-in no longer counts as a fresh passkey check: adding an address asks the passkey again (the virtual
 // authenticator answers), and the console sends the request once more with the step-up token.
 await page.waitForSelector("#alerts");
-ok(!(await page.locator("#alert-channel option").allTextContents()).some((o) => /whatsapp/i.test(o)), "Settings, Alerts offers e-mail, Slack and Teams, not WhatsApp");
+ok(!(await page.locator("#alert-channel option").allTextContents()).some((o) => /whatsapp/i.test(o)), "Settings, Alerts offers no WhatsApp");
 await page.selectOption("#alert-channel", "email");
 await page.fill("#alert-target", "alerts@example.com");
 await page.click("#alert-add");
@@ -384,6 +384,14 @@ await page.click("#alert-add");
 await page.waitForSelector("#alerts >> text=c***@example.com");
 ok(stepUps.length === 2, `a sensitive setting after five minutes asks for the passkey again, and then goes through (${stepUps.length} step-up calls)`);
 skewMs = 0;
+// A company channel, set up through its own row (24 Dec 2026): "Set up" opens the steps and the form; the address is never shown again.
+await page.goto(`${ORIGIN}/#/connections/chat`);
+await page.click("#chat .msg-row:has-text(\"Google Chat\") >> text=Set up");
+await page.fill("#chat-googlechat", "https://chat.googleapis.com/v1/spaces/AAAATESTSPACE/messages?key=test-key-not-real&token=test-token-not-real");
+await shot("16b-kanalen");
+await page.click("#chat .msg-row:has-text(\"Google Chat\") >> text=Save (Face ID)");
+await page.waitForSelector("#chat .msg-row:has-text(\"Google Chat\") >> text=Send a test");
+ok(!(await page.content()).includes("test-token-not-real"), "Connections, channels: a Google Chat channel is set from its own row, and its address is not shown again");
 await page.evaluate(() => window.scrollTo(0, 0));
 
 // The phone.

@@ -167,6 +167,8 @@ describe("sensitive settings are step-up routes", () => {
       /^\/v1\/(alerts|webhook|keys|users|claude\/connectors|security)(\/|$)/.test(r.path) || r.path === "/v1/connect/{provider}/start" || (r.path === "/v1/connect/{provider}" && r.method === "DELETE")
       || r.path === "/v1/company" || r.path === "/v1/airwallex/account" || r.path === "/v1/airwallex/onboarding-link"));
     expect(sensitive.length).toBeGreaterThan(10);
-    expect(sensitive.map(key).filter((k) => !STEP_UP_ROUTES.has(k) && !ALWAYS_STEP_UP_ROUTES.has(k))).toEqual([]);
+    // A test message changes no setting and names no company or payment (./cloud-messages.test.ts), as for a chat hook's.
+    const TESTS = ["POST /v1/alerts/targets/{id}/test"];
+    expect(sensitive.map(key).filter((k) => !STEP_UP_ROUTES.has(k) && !ALWAYS_STEP_UP_ROUTES.has(k))).toEqual(TESTS);
   });
 });

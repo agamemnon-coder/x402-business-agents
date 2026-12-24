@@ -185,6 +185,7 @@ label.check input { margin-top: 3px; }
 .table td { padding: 11px 14px; border-top: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
 .table td.r, .table th.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .scroll { overflow-x: auto; }
+.msg-row { border-top: 1px solid var(--border); padding: 12px 0; } .msg-row > summary { cursor: pointer; font-size: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 44px; } .msg-open { margin-left: auto; color: var(--accent); font-weight: 600; } .msg-row[open] .msg-open { visibility: hidden; } .steps-msg { margin: 10px 0 0; padding-left: 22px; } .steps-msg li + li { margin-top: 4px; }
 .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 650; background: var(--sunken); color: var(--muted); white-space: nowrap; }
 .table td.r.acts { white-space: normal; text-align: right; }
 .table td.r.acts .btn { margin: 2px 0; }
@@ -1781,33 +1782,79 @@ async function claudeCard(m,owner){
   return card;
 }
 
-// Approval alerts (cloud/src/alerts.ts): who hears that a payment waits for the CFO's Face ID. Owners add e-mail
-// addresses, Slack and Teams webhooks (after a fresh passkey check); every target is shown masked. An
-// alert only tells: it carries the amount, the payee, why, and a link here; it never approves.
-async function alertsCard(){
-  const card=el('div','card panel alerts');card.id='alerts';
-  const list=el('div','');const out=el('div','');const log=el('div','');
+// Telling people where they work (cloud/src/alerts.ts, chatHooks.ts, messageAddress.ts; docs/integrations/messages.md):
+// the products, what a person enters for each, and its steps (at most three). A message only tells; nobody can answer
+// one, and nothing in it approves. A webhook URL and a bot's token are passwords: they are never shown again.
+const MSG_PRODUCTS=['slack','teams','googlechat','discord','telegram'];
+const msgSteps=(p)=>el('ol','steps-msg',[1,2,3].map((n)=>'cs.msg.step.'+p+'.'+n).filter((k)=>tk(k,'')).map((k)=>el('li','',t(k))));
+// The fields of one product: a webhook URL, or for Telegram the bot's token and the chat's number. value() is null until filled in.
+function msgFields(p,id){
+  const f=(key,type,max,ph)=>{const i=el('input','field');i.type=type;i.maxLength=max;i.autocomplete='off';i.spellcheck=false;if(ph)i.placeholder=ph;return [t(key),i]};
+  if(p==='telegram'){const a=f('cs.msg.token','password',100,'123456789:AA…'),b=f('cs.msg.chat_id','text',40,'-1001234567890');a[1].id=id;
+    return {nodes:[a,b].map((x)=>fld(x[0],x[1])),value:()=>a[1].value.trim()&&b[1].value.trim()?{bot_token:a[1].value.trim(),chat_id:b[1].value.trim()}:null,clear:()=>{a[1].value='';b[1].value=''}}}
+  const u=f(p==='email'?'cs.msg.email':p==='ntfy'?'cs.msg.topic':'cs.chat.url',p==='email'?'email':'url',500,t('cs.msg.ph.'+p));u[1].id=id;
+  return {nodes:[fld(u[0],u[1])],value:()=>u[1].value.trim()||null,clear:()=>{u[1].value=''}}}
+// Where a place stands: on, waiting out its first day, switched off, an address its product retired, or not readable.
+const msgState=(x)=>el('span','pill'+(x.status==='on'?' ok':' warn'),x.status==='waiting'&&x.active_from?t('cs.chat.st.waiting',{at:stamp(x.active_from)}):tk('cs.chat.st.'+x.status,x.status));
+const msgTested=(o)=>note(o.delivered?t('cs.chat.test_ok'):t('cs.chat.test_failed',{status:o.status}),o.delivered?'ok':'bad');
+// One button that asks the server, says how it went in out and draws the card again.
+function msgDo(b,out,run,after){b.onclick=async()=>{b.disabled=true;try{const said=await run();if(said===undefined)return;out.replaceChildren(...(said?[said]:[]));await after()}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};return b}
+
+// This phone or computer: Web Push (cloud/src/headless/push.ts). It shows how many payments wait and nothing else; a tap
+// opens the payment. An iPhone allows it only for the app on its Home Screen, and only asked from a tap.
+async function phoneRow(){
+  const box=el('details','msg-row');box.id='alert-phone';const out=el('div','');out.setAttribute('role','status');
+  const can='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
   async function draw(){
-    const r=await api('/v1/alerts');
+    const p=await api('/v1/headless/push');
+    const sub=can&&p.on?await navigator.serviceWorker.getRegistration().then((r)=>r?r.pushManager.getSubscription():null).catch(()=>null):null;
+    const on=!!sub&&Notification.permission==='granted';
+    const head=el('summary','',[el('b','',t('cs.msg.phone')+':'),' ',el('span','pill'+(on?' ok':p.on?'':' warn'),on?t('cs.chat.st.on'):p.on?t('cs.chat.st.none'):t('cs.msg.phone_off')),p.on?el('span','msg-open',t(on?'cs.chat.change':'cs.chat.set_up')):null]);
+    const kids=[head,el('p','',t('cs.msg.phone_says')),msgSteps('phone')];
+    if(p.on&&!can)kids.push(note(t('cs.msg.phone_home'),'bad'));
+    if(p.on&&can){
+      const b=btn(on?t('cs.msg.phone_stop'):t('cs.msg.phone_start'),on?'danger':'primary',on?'x':'mail');
+      msgDo(b,out,on?async()=>{const id='ps_'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(sub.endpoint))),(x)=>x.toString(16).padStart(2,'0')).join('').slice(0,32);
+          try{await api('/v1/headless/push/subscriptions/'+id+'/remove',{method:'POST'})}finally{await sub.unsubscribe()}return null}
+        :async()=>{if(await Notification.requestPermission()!=='granted')return note(t('cs.msg.phone_no'),'bad');
+          const reg=await navigator.serviceWorker.ready;const s=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:fromB64u(p.vapid_public_key)});
+          const j=s.toJSON();await api('/v1/headless/push/subscriptions',{method:'POST',body:{endpoint:j.endpoint,keys:{p256dh:j.keys.p256dh,auth:j.keys.auth}}});return note(t('cs.msg.phone_ok'),'ok')},draw);
+      kids.push(el('div','form-row',[el('div','',[b])]))}
+    box.replaceChildren(...kids,out);
+  }
+  try{await draw()}catch(e){if(e instanceof Expired)throw e;box.replaceChildren(el('summary','',t('cs.msg.phone')),note(e.message,'bad'))}
+  return box;
+}
+
+// Approval alerts (cloud/src/alerts.ts): who hears that a payment waits for the CFO's Face ID. Owners add places (after a
+// fresh passkey check); every one is shown masked. An alert only tells: it carries the amount, the payee, why, and a link
+// here; it never approves. A signed-in approver who is no owner sees their own phone here and nothing else.
+async function alertsCard(may=true){
+  const card=el('div','card panel alerts');card.id='alerts';
+  if(!may){card.replaceChildren(el('h2','',t('cs.alerts.title')),el('p','',t('cs.alerts.lede')),await phoneRow());return card}
+  const list=el('div','');const out=el('div','');out.setAttribute('role','status');const log=el('div','');
+  let on={};
+  async function draw(){
+    const r=await api('/v1/alerts');on=r.channels;
     const ul=el('ul','plain tokens');
-    for(const x of r.targets){const rm=btn(t('cs.remove'),'danger','x');
-      rm.onclick=async()=>{rm.disabled=true;try{await api('/v1/alerts/targets/'+encodeURIComponent(x.id),{method:'DELETE'});out.replaceChildren();await draw()}catch(e){if(!(e instanceof Expired)){rm.disabled=false;out.replaceChildren(note(e.message,'bad'))}}};
-      ul.append(el('li','',[el('span','pill',tk('cs.alerts.ch.'+x.channel,x.channel)),' ',el('b','mono',x.target),r.channels[x.channel]?null:el('span','sub',' '+t('cs.alerts.no_provider')),' ',rm]))}
-    if(r.channels.webhook)ul.append(el('li','',[el('span','pill',t('cs.alerts.ch.webhook')),' ',el('span','sub',t('cs.alerts.webhook_on'))]));
-    list.replaceChildren(ul.children.length?ul:el('p','sub',t('cs.alerts.none')));
+    for(const x of r.targets){const at='/v1/alerts/targets/'+encodeURIComponent(x.id);
+      const test=msgDo(btn(t('cs.chat.test'),'','zap'),out,async()=>msgTested(await api(at+'/test',{method:'POST'})),draw);
+      const rm=msgDo(btn(t('cs.remove'),'danger','x'),out,async()=>{await api(at,{method:'DELETE'});return null},draw);
+      ul.append(el('li','',[el('b','',tk('cs.alerts.ch.'+x.channel,x.channel)),' ',el('span','mono',x.target),' ',r.channels[x.channel]?msgState(x):el('span','pill warn',t('cs.alerts.no_provider')),' ',r.channels[x.channel]?test:null,' ',rm]))}
+    if(r.channels.webhook)ul.append(el('li','',[el('b','',t('cs.alerts.ch.webhook')),' ',t('cs.alerts.webhook_on')]));
+    list.replaceChildren(ul.children.length?ul:el('p','',t('cs.alerts.none')));
     const d=r.deliveries||[];
     log.replaceChildren(...(d.length?[el('h2','sub-h',t('cs.alerts.latest')),el('ul','plain',d.slice(0,8).map(x=>el('li','',[el('span','pill'+(x.status==='sent'?' ok':' warn'),tk('cs.alerts.st.'+x.status,x.status)),' ',tk('cs.alerts.ch.'+x.channel,x.channel),' · ',el('span','mono',x.target_mask),' · '+x.invoice_id+' · '+stamp(x.updated_at)])))]:[]));
   }
-  const ch=el('select','field');ch.id='alert-channel';for(const c of ['email','slack','teams','ntfy']){const o=el('option','',t('cs.alerts.ch.'+c));o.value=c;ch.append(o)}
-  const val=el('input','field');val.id='alert-target';val.maxLength=500;val.autocomplete='off';
-  const hint=()=>{val.placeholder=t('cs.alerts.ph.'+ch.value);val.type=ch.value==='email'?'email':'url'};hint();ch.onchange=hint;
+  const ch=el('select','field');ch.id='alert-channel';for(const c of ['email',...MSG_PRODUCTS,'ntfy']){const o=el('option','',t('cs.alerts.ch.'+c));o.value=c;ch.append(o)}
+  const how=el('div',''),fields=el('div','form-row');let f=null;
   const addB=btn(t('cs.alerts.add'),'primary','scan-face');addB.id='alert-add';
-  addB.onclick=async()=>{if(!val.value.trim())return;addB.disabled=true;
-    try{await api('/v1/alerts/targets',{method:'POST',body:{channel:ch.value,target:val.value.trim()}});val.value='';out.replaceChildren(note(t('cs.alerts.added'),'ok'));await draw()}
-    catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{addB.disabled=false}};
-  card.replaceChildren(el('h2','',t('cs.alerts.title')),el('p','',t('cs.alerts.lede')),list,
-    el('div','form-row',[fld(t('cs.alerts.channel'),ch),fld(t('cs.alerts.target'),val),el('div','',[addB])]),
-    out,note(t('cs.alerts.keeps')),log);
+  const pick=()=>{f=msgFields(ch.value,'alert-target');how.replaceChildren(msgSteps(ch.value));fields.replaceChildren(...f.nodes,el('div','',[addB]))};pick();ch.onchange=pick;
+  msgDo(addB,out,async()=>{const v=f.value();if(!v)return undefined;const c=ch.value;
+    const a=await api('/v1/alerts/targets',{method:'POST',body:typeof v==='string'?{channel:c,target:v}:{channel:c,...v}});f.clear();if(!on[c])return note(t('cs.alerts.added_off'),'');return note(a&&a.active_from?t('cs.alerts.added_wait',{at:stamp(a.active_from)}):t('cs.alerts.added'),'ok')},()=>draw());
+  card.replaceChildren(el('h2','',t('cs.alerts.title')),el('p','',t('cs.alerts.lede')),list,await phoneRow(),
+    el('h2','sub-h',t('cs.alerts.new')),el('div','form-row',[fld(t('cs.alerts.channel'),ch)]),how,fields,
+    out,el('p','',t('cs.alerts.keeps')),log);
   try{await draw()}catch(e){if(!(e instanceof Expired))list.replaceChildren(note(e.message,'bad'))}
   return card;
 }
@@ -2106,28 +2153,25 @@ async function webhookCard(){
   return card;
 }
 
-// Slack and Teams (cloud/src/chatHooks.ts): the company's own incoming-webhook URL per product, pasted by an owner, and
-// a test post. Purser posts its three business events there (cloud/src/connections.ts); a message links here, never approves.
+// The company's channels (cloud/src/chatHooks.ts): one place per product, set by an owner, one row each: its name, where
+// it stands, its steps, Save, Send a test and Remove. Purser posts its three business events there; a message links here,
+// never approves, and never names a supplier.
 async function chatCard(){
   const card=el('div','card panel chat');card.id='chat';
-  const rows=el('div','');const out=el('div','');
+  const rows=el('div','');const out=el('div','');out.setAttribute('role','status');
   async function draw(){
     const r=await api('/v1/chat-hooks');
-    const kids=[];
-    for(const p of ['slack','teams']){const h=r.hooks[p];
-      const val=el('input','field');val.id='chat-'+p;val.type='url';val.maxLength=500;val.autocomplete='off';val.placeholder=t('cs.chat.ph.'+p);
-      const save=btn(h?t('cs.chat.replace'):t('cs.chat.save'),'primary','scan-face');
-      save.onclick=async()=>{if(!val.value.trim())return;save.disabled=true;try{await api('/v1/chat-hooks/'+p,{method:'POST',body:{url:val.value.trim()}});out.replaceChildren(note(t('cs.chat.saved'),'ok'));await draw()}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{save.disabled=false}};
+    rows.replaceChildren(...MSG_PRODUCTS.map((p)=>{const h=r.hooks[p],f=msgFields(p,'chat-'+p),at='/v1/chat-hooks/'+p;
+      const save=msgDo(btn(h?t('cs.chat.replace'):t('cs.chat.save'),'primary','scan-face'),out,async()=>{const v=f.value();if(!v)return undefined;
+        const a=await api(at,{method:'POST',body:typeof v==='string'?{url:v}:v});f.clear();return note(a&&a.active_from?t('cs.chat.saved_wait',{at:stamp(a.active_from)}):t('cs.chat.saved'),'ok')},draw);
+      const acts=h?[msgDo(btn(t('cs.chat.test'),'','zap'),out,async()=>msgTested(await api(at+'/test',{method:'POST'})),draw),
+        msgDo(btn(t('cs.remove'),'danger','x'),out,async()=>{await api(at,{method:'DELETE'});return null},draw)]:[];
       // 22 Dec 2026: the name first, then its state ("Slack: not set").
-      const line=[el('b','',t('cs.chat.name.'+p)+':'),' ',el('span','pill'+(h?(h.status==='on'?' ok':' warn'):''),h?tk('cs.chat.st.'+h.status,h.status):t('cs.chat.st.none')),h?el('span','mono',' · '+h.host):null];
-      const acts=[];
-      if(h){const test=btn(t('cs.chat.test'),'','zap');test.onclick=async()=>{test.disabled=true;try{const o=await api('/v1/chat-hooks/'+p+'/test',{method:'POST'});out.replaceChildren(note(o.delivered?t('cs.chat.test_ok'):t('cs.chat.test_failed',{status:o.status}),o.delivered?'ok':'bad'));await draw()}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{test.disabled=false}};
-        const rm=btn(t('cs.remove'),'danger','x');rm.onclick=async()=>{rm.disabled=true;try{await api('/v1/chat-hooks/'+p,{method:'DELETE'});out.replaceChildren();await draw()}catch(e){if(!(e instanceof Expired)){rm.disabled=false;out.replaceChildren(note(e.message,'bad'))}}};acts.push(test,rm)}
-      kids.push(el('p','',line),el('div','form-row',[fld(t('cs.chat.url'),val),el('div','',[save]),...acts.map(a=>el('div','',[a]))]));
-    }
-    rows.replaceChildren(...kids);
+      const row=el('details','msg-row',[el('summary','',[el('b','',t('cs.chat.name.'+p)+':'),' ',h?msgState(h):el('span','pill',t('cs.chat.st.none')),h?el('span','mono',h.host):null,el('span','msg-open',t(h?'cs.chat.change':'cs.chat.set_up'))]),
+        msgSteps(p),el('div','form-row',[...f.nodes,...[save,...acts].map((a)=>el('div','',[a]))])]);
+      row.open=!!h;return row}));
   }
-  card.replaceChildren(el('h2','',t('cs.chat.title')),el('p','',t('cs.chat.lede')),rows,out,note(t('cs.chat.keeps')));
+  card.replaceChildren(el('h2','',t('cs.chat.title')),el('p','',t('cs.chat.lede')),out,rows,el('p','',t('cs.chat.keeps')));
   try{await draw()}catch(e){if(!(e instanceof Expired))rows.replaceChildren(note(e.message,'bad'))}
   return card;
 }
@@ -2332,7 +2376,7 @@ async function settingsView(q){
 
 // --- Connections (21 Nov): its own page. The catalogue as cards (cloud/src/connectionsView.ts), each with where it
 // stands for this company and a button only where the console really connects it; below them the cards that do the
-// connecting: your AI (MCP), the signed webhook, Slack and Teams, approval alerts, accounts by OAuth (when the cloud
+// connecting: your AI (MCP), the signed webhook, the company's chat channels, approval alerts, accounts by OAuth (when the cloud
 // offers them), Moneybird on the runner, and the company's own Airwallex account (when the cloud offers it).
 const scrollToAt=(q)=>{const at=q&&q.get&&q.get('at');if(!at||!/^[a-z-]{1,30}$/.test(at))return;const n=document.getElementById(at);if(n){n.scrollIntoView({block:'start'});n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600)}};
 // 22 Dec 2026 (the owner: the overview fits two screens): each form opens from its own row, in its own view
@@ -2353,7 +2397,7 @@ async function connectionsView(q,one){const onPage=running();
   const may=owner&&session;
   const claude=one==='claude'?await claudeCard(m,owner):null;
   const hook=one==='webhook'&&may?await webhookCard():null;
-  const alerts=one==='alerts'&&may?await alertsCard():null;
+  const alerts=one==='alerts'&&(may||(session&&m.scopes.includes('approve')))?await alertsCard(may):null;
   const chat=one==='chat'&&may?await chatCard():null;
   const feeds=one==='feeds'&&may?await feedsCard():null;
   // The company's own bank account: the same card as Settings, for its own row under Your bank.
@@ -2379,7 +2423,7 @@ async function connectionsView(q,one){const onPage=running();
     'xero-csv':()=>csv('xero','bills',t('cs.cx.csv')),'quickbooks-csv':()=>csv('quickbooks','bills',t('cs.cx.csv')),'exact-csv':()=>csv('exact','bills',t('cs.cx.csv')),
     xero:()=>offers('xero')&&owner?to('connect',t('cs.cx.connect')):null,quickbooks:()=>offers('quickbooks')&&owner?to('connect',t('cs.cx.connect')):null,exact:()=>offers('exact')&&owner?to('connect',t('cs.cx.connect')):null,
     moneybird:()=>owner?to(offers('moneybird')?'connect':'integrations',t('cs.cx.see_status')):null,
-    'slack-teams':()=>may?to('chat'):null,alerts:()=>may?to('alerts'):null,
+    'slack-teams':()=>may?to('chat'):null,'google-chat':()=>may?to('chat'):null,discord:()=>may?to('chat'):null,telegram:()=>may?to('chat'):null,'phone-notices':()=>may?to('alerts'):null,alerts:()=>may?to('alerts'):null,
     inbox:()=>m.inbox?copyText(m.inbox,t('cs.cx.copy_inbox')):null,
     'sign-in':()=>session&&!m.demo&&mine&&mine.items.some((x)=>/^sign_in_/.test(x.id)&&x.status!=='not_available')?to('identities',t('cs.cx.link_account')):null,
     export:()=>owner&&session?to('data',t('cs.cx.download')):null,
@@ -2639,6 +2683,8 @@ async function route(){
     if(path==='/connect'&&!S){history.replaceState(null,'','#/connections');return go('#/sign-in')}
     // The phone ping's link to an agent ask: kept in this tab, so Face ID's sign-in opens the ask (./sessionWarn.ts).
     if(!S&&path==='/passports'&&/^ask_[0-9a-f]{32}$/.test(q.get('ask')||'')){try{sessionStorage.setItem(RETURN_KEY,JSON.stringify({hash:'#/passports?ask='+q.get('ask'),slug:'*',at:Date.now()}))}catch(e){}}
+    // A message's link to a waiting payment (cloud/src/messageFormats.ts, the phone's notice too) opens after the sign-in as well.
+    if(!S&&/^\/invoices\/[A-Za-z0-9._:%-]{1,120}$/.test(path)){try{sessionStorage.setItem(RETURN_KEY,JSON.stringify({hash:'#'+path,slug:'*',at:Date.now()}))}catch(e){}}
     if(!S)return go('#/sign-in');
     if(path==='/'||path==='')return go('#/overview');
     // 11 Dec: which pages this person opens, counted in this browser only (consoleOverviewPlus.ts wgUse): the Overview's quick links.

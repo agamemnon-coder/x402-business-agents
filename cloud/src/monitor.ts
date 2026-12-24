@@ -13,7 +13,7 @@ import { MAIL_QUOTA } from "./mail.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Blobs, Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
-import { eventIdOf, eventStands, firstTryDone, hookRef, postOnce, prune, signedHeaders, stopWaiting, taken, writeEvent } from "./webhookOutbox.js";
+import { eventIdOf, eventStands, firstTryDone, hookRef, postOnce, prune, signedHeaders, stopPaid, stopWaiting, taken, writeEvent } from "./webhookOutbox.js";
 
 export class MonitorRefused extends Error {}
 
@@ -143,6 +143,7 @@ export async function webhookOf(sql: Sql, tenantId: string): Promise<Record<stri
 async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?: Alert; data?: Record<string, string> }, now: Date, out: Outbound | undefined, retryDelayMs: number, cap: HookCap = {}): Promise<boolean> {
   const db = new TenantDb(sql, tenantId);
   const h = await db.one<{ url: string; secret: string; consecutive_failures: number; disabled_at: string | null }>("webhooks", { id: "main" });
+  if (event.type === "payment.reopened" && event.data) await db.change(stopPaid(db, event.data));
   if (!h || h.disabled_at || !out) return false;
   // A new or changed webhook hears nothing until its activation ends (./activation.ts); the farewell to the one being
   // replaced or removed goes out before its row changes.
@@ -165,6 +166,9 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
   const own = keep ? await eventIdOf(tenantId, event.type, event.data) : null;
   const stands = own ? await eventStands(db, own) : null;
   if (stands) return stands === "delivered";
+  // A payment.paid offered after that same payment was reopened (a crash told late) is no longer true: not sent.
+  const undone = own && event.type === "payment.paid" ? await eventIdOf(tenantId, "payment.reopened", event.data) : null;
+  if (undone && event.data?.paid_count && await eventStands(db, undone)) return false;
   if (!(await withinRate(sql, `${cap.bucket ?? "hook"}:${tenantId}`, now, { windowSec: 3600, max: cap.max ?? HOOK_EVENTS_PER_HOUR }))) {
     logEvent("warn", "webhook.capped", { tenant: tenantId, type: event.type });
     return false;

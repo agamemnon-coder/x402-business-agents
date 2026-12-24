@@ -67,8 +67,8 @@ pie showData
 |---|---|---|---|
 | MCP server (Connect any AI) | live | read | `/mcp`, set up per client on `/connect-ai`; [connect-claude.md](connect-claude.md) |
 | Read API (REST) and its OpenAPI | live | read | `/v1/openapi.read.json` (the read API alone), `/v1/openapi.json` (everything) |
-| Webhooks: `payment.paid`, `approval.needed`, `books.closed` | live | notify | `POST /v1/webhook` (an owner sets the address) |
-| Slack and Microsoft Teams messages | built, not tested live | notify | `POST /v1/chat-hooks/{slack,teams}` (Connections, Slack and Teams); below |
+| Webhooks: `payment.paid`, `payment.reopened`, `approval.needed`, `books.closed` | live | notify | `POST /v1/webhook` (an owner sets the address) |
+| Slack, Microsoft Teams, Google Chat, Discord and Telegram messages | built, not tested live | notify | `POST /v1/chat-hooks/{product}` (Connections, Your company's channels); below and [messages.md](integrations/messages.md) |
 | Xero: bills and manual journals (CSV) | format export | export | `/v1/export/csv/xero/bills`, `/v1/export/csv/xero/journals` |
 | QuickBooks Online: bills (CSV) | format export | export | `/v1/export/csv/quickbooks/bills` |
 | Exact Online: Inkoopboekingen and Memoriaalboekingen (CSV) | format export | export | `/v1/export/csv/exact/bills`, `/v1/export/csv/exact/journals` |
@@ -105,16 +105,23 @@ where the cloud has its signing secret: ML-DSA-65 (FIPS 204, post-quantum) over 
 context `purser.cloud-webhook/v1`, by your company's own key, published at `GET /v1/pq/keys` (`webhook`). Check either
 signature; `verifyWebhookPq` in `src/crypto/compositeSig.ts` is the reference check ([post-quantum.md](security/post-quantum.md#purser-clouds-own-records)).
 
-The business events come from the runner's pushes (`POST /v1/sync`): Purser compares each invoice before and after the
-push and raises an event only for a change that push made, so a replayed push raises nothing. A company whose payments run
-inside Purser Cloud itself (its engine, no runner) raises none of these three events yet: no webhook, chat message or
-"payment waits" alert ([integrations/status.md](integrations/status.md#the-largest-gap)).
+The business events come from a runner's pushes (`POST /v1/sync`) and, since 24 December 2026, from Purser Cloud's own
+engine (`cloud/src/businessEvents.ts`): Purser compares each invoice before and after its records are stored and raises an
+event only for a change they made, so the same records again raise nothing. The first fill of a company's books raises no
+old events.
 
 | Event | When | `data` |
 |---|---|---|
 | `approval.needed` | an invoice is filed for the CFO's Face ID | `invoice_id`, `amount`, `currency`, `due_date`, `proposal_id`, `approve_in` (Purser Cloud), `note` |
-| `payment.paid` | an invoice the cloud already held becomes paid (a backlog's first push is history, not news) | `invoice_id`, `amount`, `currency`, `paid_at`, `proposal_id`, `link` |
+| `payment.paid` | an invoice the cloud already held becomes paid (a backlog's first push is history, not news) | `invoice_id`, `amount`, `currency`, `paid_at`, `proposal_id`, `paid_count`, `link` |
+| `payment.reopened` | an invoice that was paid no longer is: the bank returned the payment, or a statement line was a mistake | `invoice_id`, `amount`, `currency`, `status` (now), `reopened_at`, `proposal_id`, `paid_count`, `link`, `note` |
 | `books.closed` | a year-end closing entry reaches the ledger | `year`, `entry_id`, `posting_date`, `entry_hash`, `link` |
+
+**After `payment.reopened`, read the invoice again** (`GET /v1/invoices/{id}`) before you undo or do anything: the event
+only says that something changed. `paid_count` says which time the invoice was paid. Paid, reopened and paid again gives
+three events, each with an `id` of its own (`paid_count` is `2` in the last); a replayed push sends none again. Once a
+payment is reopened, Purser stops sending a `payment.paid` for it that still waits. One already on its way can still
+arrive late, so the invoice itself is what counts, never the order in which events arrive.
 
 The same webhook also carries the runner's alerts and the security events (an owner recovery, a staged export). Events
 carry ids, amounts and days, never a supplier's or a person's name.
@@ -130,8 +137,10 @@ carry ids, amounts and days, never a supplier's or a person's name.
 Each company's owner pastes its own Slack incoming webhook URL (`https://hooks.slack.com/services/…`) or Teams Workflow
 URL (the Teams "Workflows" app, "Send webhook alerts to a channel":
 `https://….environment.api.powerplatform.com/powerautomate/automations/direct/workflows/…/triggers/manual/paths/invoke?…`)
-in Connections, Slack and Teams (`POST /v1/chat-hooks/{slack,teams}`, a signed-in owner). Purser then posts
-`approval.needed`, `payment.paid` and `books.closed` there in the formats below (`cloud/src/chatHooks.ts`), retried up
+in Connections, Your company's channels (`POST /v1/chat-hooks/{slack,teams}`, a signed-in owner). Google Chat, Discord and
+Telegram work the same way: [integrations/messages.md](integrations/messages.md). Purser then posts
+`approval.needed`, `payment.paid`, `payment.reopened` and `books.closed` there (`cloud/src/chatHooks.ts`, words and formats in
+`cloud/src/messageFormats.ts`), retried up
 to three times, at most 30 an hour, and switched off after 20 failed events in a row; "Send a test" posts one message
 and switches a hook back on. Only Slack's and Microsoft's documented hosts are accepted; Office 365 connector URLs
 (`webhook.office.com`) were retired by Microsoft in May 2026 and are refused. A message carries ids, amounts, days and
@@ -141,6 +150,8 @@ A team can still relay the signed webhook into chat itself with `chatMessage(eve
 Approval alerts ([cloud.md](cloud.md#approval-alerts)) post the same formats straight to a Slack or Teams incoming webhook an
 owner sets in Connections, Alerts, with the payee and why the payment waits added; built and tested with stand-ins, not
 yet sent live.
+
+The formats of `chatMessage`, for a team that relays the signed webhook itself:
 
 Slack (Block Kit, for an incoming webhook):
 

@@ -114,14 +114,14 @@ Generated from the [third-party register](../third-parties.json) and the [record
 | **Exact Online** | optional | Art. 30(2) | none: a developer app | Yes (R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Odoo** | optional | Art. 30(2) | none | Yes (R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Microsoft (Entra ID, Graph, Business Central, Teams)** | optional | Art. 30(2) | none: developer apps | Yes (R1, R3, R7, R13, R16): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
-| **Google (Sign-In, Gmail, Drive, Sheets)** | optional | Art. 30(2) | none: developer apps | Yes (R1, R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
+| **Google (Sign-In, Gmail, Drive, Sheets)** | optional | Art. 30(2) | none: developer apps | Yes (R1, R3, R7): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Dropbox** | optional | Art. 30(2) | none: a developer app | Yes (R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Apple (Sign in with Apple)** | optional | Art. 30(2) | none: a developer account | Yes (R1): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Slack** | optional | Art. 30(2) | none | Yes (R7): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **ntfy** | optional | Art. 30(2) | none | Yes (R7, R10): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
-| **Telegram** | optional | Art. 30(2) | none | Yes (R10): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
+| **Telegram** | optional | Art. 30(2) | none | Yes (R7, R10): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **CallMeBot** | optional | Art. 30(2) | none | Yes (R10): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
-| **Discord** | optional | Art. 30(2) | none | Yes (R10): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
+| **Discord** | optional | Art. 30(2) | none | Yes (R7, R10): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Resend** | optional | Art. 30(2) | none | Yes (R7): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Twilio** | optional | Art. 30(2) | none | Yes (R7): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **ElevenLabs** | not-in-product | none: not an ICT service the product uses | none | No | none (not critical or important) |

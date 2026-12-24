@@ -3,7 +3,7 @@
 // the providers' answers (Twilio and Resend: no answer, a 5xx, a body that is not JSON, an id kept or not), a chat
 // target Purser never calls (a metadata host) not called, and Twilio's sender with or without its prefix.
 import { describe, expect, it } from "vitest";
-import { alertEvent, alertSubject, alertText, chatNotifier, cleanTarget, maskTarget, resendEmail, twilioWhatsApp, type ApprovalAlert } from "../cloud/src/alerts.js";
+import { alertSubject, alertText, chatNotifier, cleanTarget, maskTarget, resendEmail, twilioWhatsApp, type ApprovalAlert } from "../cloud/src/alerts.js";
 
 const alert = (o: Partial<ApprovalAlert> = {}): ApprovalAlert => ({ key: "k1", invoice_id: "AP-1", proposal_id: null, amount: "1850.00", currency: "EUR", payee: "Bergtex Textil GmbH", why: "above the limit", due_date: "", link: "https://cloud.test/#/invoices/AP-1", test_money: false, ...o });
 const answer = (status: number, body: string) => async () => new Response(body, { status });
@@ -12,11 +12,9 @@ describe("an alert's words", () => {
   it("with live money there is no [TEST MONEY]; without a due date none is said", () => {
     const a = alert();
     expect(alertText(a)).not.toContain("[TEST MONEY]");
-    expect(alertText(a)).toContain("EUR 1850.00 to Bergtex Textil GmbH (invoice AP-1).");
-    expect(alertSubject(a)).toBe("Waiting for your Face ID: EUR 1850.00 to Bergtex Textil GmbH");
-    expect(alertText(alert({ test_money: true, due_date: "2026-11-30" }))).toMatch(/^\[TEST MONEY\] Purser[\s\S]*, due 2026-11-30\)\./);
-    expect(JSON.stringify(alertEvent(a))).not.toContain("test_money");
-    expect(JSON.stringify(alertEvent(alert({ test_money: true })))).toContain('"test_money":"yes"');
+    expect(alertText(a)).toContain("EUR 1850.00 to Bergtex Textil GmbH\nInvoice AP-1\n");
+    expect(alertSubject(a)).toBe("A payment waits for you: EUR 1850.00 to Bergtex Textil GmbH");
+    expect(alertText(alert({ test_money: true, due_date: "2026-11-30" }))).toMatch(/^\[TEST MONEY\] A payment waits for you\n[\s\S]*, due 30 November 2026\n/);
   });
 });
 
@@ -67,6 +65,6 @@ describe("the providers' answers", () => {
     const r = await chatNotifier("slack", async () => { called++; return new Response("ok"); }).send("https://metadata.google.internal/computeMetadata/v1/", alert(), "k");
     expect(r).toEqual({ ok: false, status: 0, retryable: false });
     expect(called).toBe(0);
-    expect(await chatNotifier("teams", answer(500, "")).send("https://prod.westeurope.logic.azure.com/workflows/x", alert(), "k")).toMatchObject({ ok: false, status: 500, retryable: true });
+    expect(await chatNotifier("teams", answer(500, "")).send("https://default0000test.00.environment.api.powerplatform.com/powerautomate/automations/direct/workflows/0123456789abcdef/triggers/manual/paths/invoke?api-version=1&sig=test-signature-not-real", alert(), "k")).toMatchObject({ ok: false, status: 500, retryable: true });
   });
 });

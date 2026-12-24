@@ -16,6 +16,7 @@ import type { Blobs, Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
 import { SAMPLES } from "./samples.gen.js";
+import { fedWhenFiled, type TellEnv } from "../businessEvents.js";
 import { cloudTarget } from "./target.js";
 import { blobVault } from "./vaultR2.js";
 import { rpAllowed } from "../hostOrigin.js";
@@ -67,6 +68,8 @@ export interface NodeEngineEnv {
   liveFx?: { source: LiveFxSource; allowed: () => Promise<boolean> };
   /** /try's sandbox payout (./livePayout.ts), the same way: a stand-in source in tests and local checks. */
   livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> };
+  /** How people are told what the engine changed (../businessEvents.ts), as the Durable Object does; absent: nobody is. */
+  tell?: () => Omit<TellEnv, "sql">;
   /** Tests only: told each company's ledger once its engine has started, to lay down records no route makes (a filed bank file). */
   onLedger?: (tenantId: string, db: DB) => void;
   /** Tests only: the ledger a company's engine opens on (a restored copy), instead of a fresh one in memory. */
@@ -107,7 +110,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   useDocStore(db, env.docsFor?.(tenantId) ?? memoryDocs());
   const kept = { text: null as string | null };
   const bank = standInBank({ load: () => kept.text, save: (text) => { kept.text = text; } });
-  const target = cloudTarget(tenant, env.blobs, env.now ?? (() => new Date()));
+  const target = cloudTarget(tenant, env.blobs, env.now ?? (() => new Date()), env.tell ? () => ({ ...env.tell!(), sql: env.sql }) : undefined);
   const notes = new Map<string, string>();
   const fx = env.liveFx
     ? withLiveFx(bank, { company: tenantId, source: env.liveFx.source, allowed: env.liveFx.allowed, db, keep: { get: (id) => notes.get(id) ?? null, set: (id, n) => { notes.set(id, n); } } })
@@ -167,6 +170,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
     }])) as unknown as EngineApi;
   }
   function engineFor(tenantId: string): EngineApi {
+    // What was filed for the CFO is fed, and told, now, as in the Durable Object (../businessEvents.ts).
+    const filed = <T extends { ok: boolean; alone?: unknown }>(out: T): Promise<T> => (env.tell ? fedWhenFiled(env.sql, tenantId, out, async () => (await host()).feedNow(), env.tell().waitUntil) : Promise.resolve(out));
     const host = async (): Promise<EngineHost> => {
       if (wiping.has(tenantId)) throw new Error("this company's engine is being wiped: nothing more is taken in");
       let e = engines.get(tenantId);
@@ -190,7 +195,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       propose: async (invoiceId, via, from) => {
         // v1.7.0 (agent identity): an outside agent's key id on the proposal, checked before anything is filed and written
         // in the proposal's own transaction (2 Dec, should-fix 6; src/engine/requestedBy.ts).
-        const out = await (await acts()).propose(invoiceId, via, from);
+        const out = await filed(await (await acts()).propose(invoiceId, via, from));
         const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
         return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
           company: tenantId, proposalId, termsSha256, terms, source: trial ? null : env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
@@ -292,7 +297,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         return simulatePayout({ company: tenantId, proposalId, source: env.livePayout.source, allowed: env.livePayout.allowed, db, keep: { get: (pid) => payoutNotes.get(pid) ?? null, set: (pid, n) => { payoutNotes.set(pid, n); } } });
       },
       addSupplier: async (invoiceId, v) => (await acts()).addSupplier(invoiceId, v),
-      proposeBatch: async (ids) => (await acts()).proposeBatch(ids),
+      proposeBatch: async (ids) => filed(await (await acts()).proposeBatch(ids)),
       depositIn: async (a) => (await acts()).depositIn(a),
       airwallex: async () => (await acts()).view(),
       exportBatch: async () => (await host()).exportBatch(),

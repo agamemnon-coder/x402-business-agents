@@ -147,7 +147,7 @@ A provider whose two secrets are not both set is simply not shown on the sign-in
 |---|---|
 | Register | **Nothing for the platform.** Each company makes its own incoming webhook (Part 2). A Slack App Directory listing with an "Add to Slack" button would need a Slack app and Slack's review: **planned**, not built. |
 | Cost | Free on Slack's and Microsoft's side for incoming webhooks and the Teams Workflows template (Power Automate licensing applies to some Teams plans: check your licence). |
-| What Purser does then | Posts `approval.needed`, `payment.paid`, `books.closed` to each company's own channel. Never an approve action. |
+| What Purser does then | Posts `approval.needed`, `payment.paid`, `payment.reopened`, `books.closed` to each company's own channel. Never an approve action. |
 | Label | built, not tested live: tested with stand-ins; no real channel has received a post yet. It becomes live once a company's "Send a test" has reached a real Slack or Teams channel. |
 
 ### 1.6 Xero
@@ -267,7 +267,7 @@ connected, not connected, or not available yet (the platform has not done Part 1
 | Signed webhook | Settings: the address of their own endpoint; the secret is shown once. | 1.0 |
 | Slack | In Slack: api.slack.com/apps, Create an app, Incoming Webhooks, on, Add New Webhook to Workspace, pick the channel, copy the URL. In Purser: Connections, Slack and Teams, paste, Save (Face ID), **Send a test**. | none |
 | Microsoft Teams | In Teams: the channel, the "…" menu, **Workflows**, template "Send webhook alerts to a channel", copy the URL it shows. In Purser: Connections, Slack and Teams, paste, Save, Send a test. | none |
-| Approval alerts | Connections, Alerts: an e-mail address, or a Slack, Teams or ntfy address. A WhatsApp number only through the API. "A payment waits" is sent only for a company's own runner so far ([status.md](status.md#the-largest-gap)). | Twilio / Resend for those channels |
+| Approval alerts | Connections, Alerts: an e-mail address, or a Slack, Teams or ntfy address. A WhatsApp number only through the API. | Twilio / Resend for those channels |
 | Invoices by e-mail | Forward from Gmail or Outlook to the address in Settings, Company ([email-forwarding.md](email-forwarding.md)). | 1.1 |
 | Xero | Connections, **Connect Xero**, sign in at Xero, pick the organisation, Allow. Then **Send bills to Xero (drafts)**. **Disconnect** at any time. | 1.0, 1.6 |
 | QuickBooks Online | Connections, **Connect QuickBooks**, sign in, pick the company. | 1.0, 1.7 |

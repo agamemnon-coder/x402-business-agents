@@ -30,7 +30,7 @@ const CX_GROUPS=[['in',['inbox','bills-dropbox','bills-google-drive','bills-micr
   ['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','bc-odoo','peppol-ubl','peppol-network']],
   ['bank',['airwallex','bank-statements']],
   ['ai',['claude','mcp','chatgpt','ms-copilot','gh-copilot','lechat','cursor','vscode','gemini','windsurf','awx-codemode']]];
-const CX_MORE=[['msg',['slack-teams','alerts','calendar-link','sheet-link']],['dev',['iso20022','rest','webhook','export','sdks','zapier-make','n8n','power-automate','a2a']],['signin',['sign-in','workplace']],['rails',['t0','alta','visa-airi','agent-api']]];
+const CX_MORE=[['msg',['slack-teams','google-chat','discord','telegram','alerts','phone-notices','calendar-link','sheet-link']],['dev',['iso20022','rest','webhook','export','sdks','zapier-make','n8n','power-automate','a2a']],['signin',['sign-in','workplace']],['rails',['t0','alta','visa-airi','agent-api']]];
 const cxSlug=(s)=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
 // A catalogue label, said plainly; and how far it goes, for the order inside a group (what works first).
 const CX_STATUS={live:'works',sandbox:'test',testnet:'test',built_run_once_in_a_sandbox:'test',format_export:'file',built_not_tested_live:'built',planned:'planned'};
@@ -44,13 +44,15 @@ const CX_LOGO={airwallex:['airwallex'],alta:['alta'],claude:['claude'],mcp:['mcp
   alerts:['slack','teams'],workplace:['google','microsoft']};
 // Visa in text only (review, 21 Nov): no Visa mark on Purser's pages outside /visa's attribution.
 const CX_MARK={'visa-airi':'Visa',t0:'T:0','peppol-ubl':'P','peppol-network':'P',iso20022:'ISO'};
-const CX_ICON={'agent-api':'credit-card',rest:'link-2',webhook:'zap',a2a:'sparkles',export:'download','bank-statements':'landmark','calendar-link':'calendar-range','bills-dropbox':'inbox','bills-google-drive':'inbox','bills-microsoft':'inbox','bills-mailbox':'mail','sheet-link':'file-text','power-automate':'zap'};
+const CX_ICON={'agent-api':'credit-card',rest:'link-2',webhook:'zap',a2a:'sparkles',export:'download','bank-statements':'landmark','calendar-link':'calendar-range','bills-dropbox':'inbox','bills-google-drive':'inbox','bills-microsoft':'inbox','bills-mailbox':'mail','sheet-link':'file-text','power-automate':'zap','google-chat':'mail',discord:'mail',telegram:'mail','phone-notices':'scan-face'};
 // "Connected" (22 Dec 2026, review): only what this company really switched on or used, read from its own data
 // (GET /v1/connections/mine: its keys, its connector tokens, its webhook, its chat channels, its alert targets, the
 // accounts it connected by OAuth). The cloud's mail domain is the platform's, not the
 // company's doing, so the inbox is not "connected" here. Each such row opens its own form.
 const CX_MINE={api_keys:{icon:'key-round',to:'#/settings?at=keys'},mcp:{logos:['mcp'],to:'#/connections/claude'},webhook:{icon:'zap',to:'#/connections/webhook'},
-  slack:{logos:['slack'],to:'#/connections/chat'},teams:{logos:['teams'],to:'#/connections/chat'},alerts:{icon:'bell',to:'#/connections/alerts'},
+  slack:{logos:['slack'],to:'#/connections/chat'},teams:{logos:['teams'],to:'#/connections/chat'},
+  googlechat:{icon:'mail',to:'#/connections/chat'},discord:{icon:'mail',to:'#/connections/chat'},telegram:{icon:'mail',to:'#/connections/chat'},
+  bill_sources:{icon:'inbox',to:'#/connections/sources'},feed_links:{icon:'calendar-range',to:'#/connections/feeds'},alerts:{icon:'bell',to:'#/connections/alerts'},
   airwallex:{logos:['airwallex'],to:'#/connections/connect'},moneybird:{logos:['moneybird'],to:'#/connections/connect'},xero:{logos:['xero'],to:'#/connections/connect'},
   quickbooks:{logos:['quickbooks'],to:'#/connections/connect'},exact:{logos:['exact'],to:'#/connections/connect'}};
 // A person's own linked sign-in is theirs, not the company's: it stays under Settings, not here.

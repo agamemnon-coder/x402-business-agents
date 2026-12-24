@@ -39,7 +39,7 @@ transaction with `RtrInf`, or a `CRDT` entry with `RvslInd` true), is one line p
 1. the `EndToEndId` is the one Purser wrote: the first 35 characters of the signed terms hash (`bankFileIds` in
    `src/payouts/bankFile.ts`), of a payout of this ledger that is `FILED` on the bank file rail;
    A debit the bank gave without an `EndToEndId` is looked up by the signed terms hash in its remittance text, which the file
-   carries too (`PURSER <terms hash>`): wrapped or cut short, at least 35 characters of it, and one hash only;
+   carries too (`PURSER <terms hash>`), and so is a credit whose `EndToEndId` is not one of Purser's: wrapped or cut short, at least 35 characters of it, and one hash only;
 2. the amount, in integer cents, is the signed amount;
 3. the currency is the signed currency;
 4. the creditor's IBAN hashes to the signed `creditor.iban_sha256` (for a return: the related account that is not the
@@ -58,9 +58,12 @@ transaction with `RtrInf`, or a `CRDT` entry with `RvslInd` true), is one line p
 | `return_reversed` | a debit with `RvslInd` true under a payout's EndToEndId: it reverses an earlier credit, so a return may be cancelled and the payout may stand. Never read as "not paid": a person checks with the bank, and nothing is paid again |
 | `conflicting_restatement` | a later statement restates an entry already recorded (the same `AcctSvcrRef` and status) with other content (amount, currency, EndToEndId, counterparty, date or return reason): the first record stands, unchanged; the restatement is recorded beside it as this flag |
 | `booked_before_file` | the four match, but the line is dated before the payment's file was made (22 December 2026): never read as booked. The payment may already have been made, so the bill asks for a check and its file is not handed out: an owner asks the bank and records what it said. The bank gives a day, not a time, in its own zone: the file's own day counts as possible (an hour's margin for SEPA banks west of UTC). A line with no day counts by the statement's own |
+| `credit_unmarked` | a booked credit without `RtrInf` or `RvslInd` that names a payout, by its EndToEndId or by the terms hash in its text, whatever the amount (24 December 2026). Several MT940 and CSV layouts do not mark returns. The bill stops counting as paid and an owner says what it was; its file never opens again |
+| `dated_ahead` | the four match, but the line says it was booked more than two days after the import: nothing is read from it |
 
-Credits that neither carry `RtrInf` nor reverse a debit (money in from customers) are not payouts: counted, not
-recorded. Every outcome is written
+Any other credit (money in from customers) is counted, not recorded, with one exception: from the account and for exactly the
+amount of a bank file of this company, it is recorded as `unknown_end_to_end_id` without a payout, and shown beside the bill
+once that is booked. Every outcome is written
 to `bank_statement_entries` with an audit row `bank_statement.<outcome>`; the import itself is `bank_statement.imported`
 and a refused statement `bank_statement.refused`. Only the counterparty's last four digits are kept, never a full IBAN.
 

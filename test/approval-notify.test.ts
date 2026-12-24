@@ -18,8 +18,8 @@ import {
 import { RelayRunner } from "../src/relay/runner.js";
 
 // Test values, too short to be real webhooks; not credentials.
-const SLACK = "https://hooks.slack.com/services/T000/B000/notareal0secret";
-const TEAMS = "https://acme.webhook.office.com/webhookb2/notareal1secret";
+const SLACK = "https://hooks.slack.com/services/T0000TEST/B0000TEST/notarealwebhook1";
+const TEAMS = "https://default0000test.00.environment.api.powerplatform.com/powerautomate/automations/direct/workflows/0123456789abcdef/triggers/manual/paths/invoke?api-version=1&sig=test-signature-not-real";
 const RELAY = "https://kit11.example.workers.dev";
 const NOW = new Date("2026-11-26T10:00:00Z");
 const EVIL = "<!channel> *x* <https://evil|click>";
@@ -60,11 +60,10 @@ describe("the webhooks", () => {
     expect(approvalNotifierFromEnv({}, { fetch: fakeFetch([]).fetch, link, log: () => undefined })).toBeNull();
   });
 
-  it("allow Slack's hooks.slack.com and Teams' *.webhook.office.com or Power Automate's host; refuse anything else, without repeating it", () => {
+  it("allow Slack's incoming webhooks and Teams Workflows' addresses, not the retired ones; refuse anything else, without repeating it", () => {
     expect(checkWebhook("slack", SLACK)).toEqual({ ok: true, url: SLACK });
     expect(checkWebhook("teams", TEAMS)).toEqual({ ok: true, url: TEAMS });
-    expect(checkWebhook("teams", "https://prod-27.westeurope.logic.azure.com/workflows/abc/triggers/manual/paths/invoke?sig=x")).toMatchObject({ ok: true });
-    expect(checkWebhook("teams", "https://default1234.ab.environment.api.powerplatform.com/powerautomate/automations/direct/workflows/abc")).toMatchObject({ ok: true });
+    for (const old of ["https://acme.webhook.office.com/webhookb2/notareal1secret", "https://prod-27.westeurope.logic.azure.com/workflows/0123456789abcdef/triggers/manual/paths/invoke?sig=x"]) expect(checkWebhook("teams", old)).toMatchObject({ ok: false });
     const refused = [
       ["slack", "http://hooks.slack.com/services/T/B/X"], ["slack", "https://hooks.slack.com.evil.example/services/T/B/X"], ["slack", "https://evil.example/hooks.slack.com"],
       ["slack", "https://user:pw@hooks.slack.com/services/T/B/X"], ["slack", "https://hooks.slack.com:8443/services/T/B/X"], ["slack", TEAMS], ["teams", SLACK],

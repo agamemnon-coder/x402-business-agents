@@ -72,6 +72,24 @@ describe("webhook events from a runner's push", () => {
     expect(sent.map((s) => s.body).join(" ")).not.toMatch(/Bergtex|Zeeland/);
   });
 
+  it("says payment.reopened when a paid invoice is paid no more; paid, reopened and paid again are each heard once", async () => {
+    await c.req("POST", "/v1/webhook", { key: tenant.key, body: { url: "https://hooks.example/purser" } });
+    await pushToCloud(db, target(), NOW);
+    const a = ids()[0]!;
+    const becomes = async (status: string, at: string) => { db.prepare("UPDATE ap_invoices SET status = ?, updated_at = ? WHERE id = ?").run(status, at, a.id); await pushToCloud(db, target(), NOW); await pushToCloud(db, target(), NOW); };
+    await becomes("paid", "2026-11-08T14:00:00.000Z");
+    await becomes("ready", "2026-11-08T15:00:00.000Z");
+    // A change that leaves it unpaid says nothing.
+    await becomes("ready", "2026-11-08T15:30:00.000Z");
+    await becomes("paid", "2026-11-08T16:00:00.000Z");
+    await becomes("ready", "2026-11-08T17:00:00.000Z");
+    const heard = events() as unknown as { id: string; type: string; data: Record<string, string> }[];
+    expect(heard.map((e) => [e.type, e.data.paid_count])).toEqual([["payment.paid", "1"], ["payment.reopened", "1"], ["payment.paid", "2"], ["payment.reopened", "2"]]);
+    expect(new Set(heard.map((e) => e.id)).size).toBe(4);
+    expect(heard[1]!.data).toMatchObject({ invoice_id: a.id, currency: "EUR", status: "ready", reopened_at: "2026-11-08T15:00:00.000Z", link: `${ORIGIN}/#/invoices`, note: expect.stringMatching(/Read it again/) });
+    expect(JSON.stringify(heard)).not.toMatch(/Bergtex|Zeeland/);
+  });
+
   it("does not announce a backlog's already-paid invoices on the first push, and raises books.closed for a year-end close", async () => {
     await c.req("POST", "/v1/webhook", { key: tenant.key, body: { url: "https://hooks.example/purser" } });
     db.prepare("UPDATE ap_invoices SET status = 'paid'").run();
@@ -90,6 +108,7 @@ describe("chat message formats", () => {
   const ev: BusinessEvent[] = [
     { type: "approval.needed", data: { invoice_id: "AP-0005", amount: "1309.00", currency: "EUR", due_date: "2026-11-23", approve_in: `${ORIGIN}/#/invoices`, note: "" } },
     { type: "payment.paid", data: { invoice_id: "AP-0004", amount: "618.80", currency: "EUR", paid_at: "2026-11-07T15:00:02Z", proposal_id: "P-0008", link: `${ORIGIN}/#/invoices` } },
+    { type: "payment.reopened", data: { invoice_id: "AP-0004", amount: "618.80", currency: "EUR", status: "ready", reopened_at: "2026-11-09T09:00:00Z", proposal_id: "P-0008", paid_count: "1", link: `${ORIGIN}/#/invoices`, note: "" } },
     { type: "books.closed", data: { year: "2026", entry_id: "40", posting_date: "2026-12-31", entry_hash: "a".repeat(64), link: `${ORIGIN}/#/books` } },
   ];
   it("reads each event as a Slack Block Kit message and a Teams Adaptive Card, with a button to Purser and no way to approve", () => {
@@ -102,6 +121,7 @@ describe("chat message formats", () => {
       expect(t.attachments[0]!.content.actions.map((a) => a.type)).toEqual(["Action.OpenUrl"]);
       expect(JSON.stringify([s, t])).not.toMatch(/Action\.Submit|Action\.Execute|"approve"/);
     }
+    expect((chatMessage(ev[2]!, "slack") as { text: string }).text).toMatch(/^Payment reopened: Invoice AP-0004, EUR 618\.80, no longer counts as paid/);
     expect((chatMessage(ev[0]!, "slack") as { text: string }).text).toMatch(/^Waiting for the CFO's Face ID: Invoice AP-0005, EUR 1309\.00, due 2026-11-23.*Only the CFO approves/);
   });
 });

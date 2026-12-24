@@ -17,7 +17,7 @@ import { holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { collectsOf, debitHeld, debitRelease } from "../policy/debitHold.js";
 import { fetchedStop } from "../policy/fetchedBill.js";
 import { debitDetail, DIRECT_DEBIT, directDebitClaim } from "../policy/directDebit.js";
-import { accrualEntries, accrualPushed, ownBankBackEntries, paymentEntries, pushOnce, returnedPayout, returnEntries, reversalEntries, SINK_TOOK, type BookkeepingSink } from "./books.js";
+import { accrualEntries, accrualPushed, heldPaymentBack, paymentEntries, pushOnce, returnedPayout, returnEntries, reversalEntries, SINK_TOOK, type BookkeepingSink } from "./books.js";
 import { audit } from "../audit/log.js";
 import type { Terms } from "../lib/terms.js";
 import { ensureCoded } from "./coderAgent.js";
@@ -535,10 +535,13 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
         }
         continue;
       }
+      // A sink that still holds an earlier payment of this bill (one through Airwallex that came back) gives that back first.
+      const owed = own && opts.sink && !sinkTook(db, inv.id, "return", opts.sink) ? heldPaymentBack(db, inv, opts.sink, now) : [];
       const next = own
-        ? setStatus(db, inv.id, "paid", "system", { paid_at: own.on, reason: `your own bank booked it on ${own.on}, on the statement added, under ${inv.proposal_id}` }, now)
-        : setStatus(db, inv.id, "paid", "awx-executor", { paid_at: now.toISOString(), reason: `paid under ${inv.proposal_id}` }, now);
+        ? setStatus(db, inv.id, "paid", "system", { proposal_id: inv.proposal_id, paid_at: own.on, reason: `your own bank booked it on ${own.on}, on the statement added, under ${inv.proposal_id}` }, now)
+        : setStatus(db, inv.id, "paid", "awx-executor", { proposal_id: inv.proposal_id, paid_at: now.toISOString(), reason: `paid under ${inv.proposal_id}` }, now);
       clearStaleNote(db, inv.id);
+      await pushOnce(db, opts.sink, "return", owed, next, now);
       // Booked again after a line was checked: a sink that took both the payment and its return takes the payment again.
       if (own && opts.sink && sinkTook(db, inv.id, "return", opts.sink)) db.prepare("DELETE FROM ap_sink_events WHERE invoice_id = ? AND event IN ('payment', 'return') AND sink = ?").run(inv.id, opts.sink.name);
       // The accrual first if the sink never got it (a supplier added by the executor, a sink that was down), then the payment.
@@ -580,7 +583,7 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       if (sinkTook(db, inv.id, "payment", opts.sink) && !sinkTook(db, inv.id, "return", opts.sink)) await pushOnce(db, opts.sink, "return", returnEntries(inv, back), inv, now);
     }
     for (const inv of apInvoices(db, { status: "waiting_cfo" })) {
-      if (sinkTook(db, inv.id, "payment", opts.sink) && !sinkTook(db, inv.id, "return", opts.sink)) await pushOnce(db, opts.sink, "return", ownBankBackEntries(db, inv, now), inv, now);
+      if (sinkTook(db, inv.id, "payment", opts.sink) && !sinkTook(db, inv.id, "return", opts.sink)) await pushOnce(db, opts.sink, "return", heldPaymentBack(db, inv, opts.sink, now), inv, now);
     }
   }
   // Each invoice paid as a bill in Airwallex's own accounts payable, marked paid once its transfer is PAID (off by

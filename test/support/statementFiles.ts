@@ -31,9 +31,9 @@ const bal = (tag: string, c: number, day: string, ccy = "EUR") => `:${tag}:${c <
 const last = (moves: Move[]) => moves.at(-1)?.day ?? "2026-12-03";
 const first = (moves: Move[]) => moves[0]?.day ?? "2026-12-03";
 
-/** ING's structured MT940. `mark` changes a movement's mark (RC, RD). */
-export const ingMt940 = (moves: Move[], opening = 1_000_000, o: { own?: string; no?: string; mark?: string } = {}): string => [
-  "{1:F01INGBNL2ABXXX0000000000}{2:I940INGBNL2AXXXXN}{4:", ":20:P261203007932348", `:25:${o.own ?? ING_IBAN}EUR`, `:28C:${o.no ?? "00100"}`, bal("60F", opening, first(moves)),
+/** ING's structured MT940. `mark` changes a movement's mark (RC, RD); `opened`: the day of its opening balance. */
+export const ingMt940 = (moves: Move[], opening = 1_000_000, o: { own?: string; no?: string; mark?: string; opened?: string } = {}): string => [
+  "{1:F01INGBNL2ABXXX0000000000}{2:I940INGBNL2AXXXXN}{4:", ":20:P261203007932348", `:25:${o.own ?? ING_IBAN}EUR`, `:28C:${o.no ?? "00100"}`, bal("60F", opening, o.opened ?? first(moves)),
   ...moves.flatMap((m) => [
     `:61:${ymd(m.day).slice(2)}${ymd(m.day).slice(4)}${o.mark ?? (m.cents < 0 ? "D" : "C")}${abs(m.cents)}NTRFEREF//BANKREF000001`, "/TRCD/00100/",
     wrap(`:86:${m.rtrn ? `/RTRN/${m.rtrn}/` : ""}${m.e2e ? `/EREF/${m.e2e}/` : ""}${m.mandate ? `/MARF/${m.mandate}/` : ""}/CNTP/${ibanOf(m)}/COBADEFFXXX/Bergtex Textil GmbH///REMI/USTD//${m.text ?? ""}/`)]),
@@ -58,6 +58,13 @@ export const FORMATS: Readonly<Record<string, Built>> = {
       ...moves.flatMap((m) => {
         const parts = `Bergtex Textil GmbH ${m.text ?? ""}`.match(/.{1,27}/g)!.map((p, i) => `>${22 + i}${p}`);
         return [`:61:${ymd(m.day).slice(2)}${m.cents < 0 ? "D" : "C"}${abs(m.cents)}N000NONREF`, `:86:000>100000000000\n>20COBADEFF\n>21${ibanOf(m)}\n${parts.join("\n")}\n>310000000000`];
+      }), bal("62F", opening + moves.reduce((a, m) => a + m.cents, 0), last(moves)), "-", ""].join("\n"),
+  },
+  "MT940 (German banks, ?20)": {
+    own: COMPANY_IBAN, build: (moves, opening = 1_000_000) => [":20:STARTUMSE", `:25:${COMPANY_IBAN}`, ":28C:00001/001", bal("60F", opening, first(moves)),
+      ...moves.flatMap((m) => {
+        const parts = `${m.e2e ? `EREF+${m.e2e}` : ""}${m.mandate ? `MREF+${m.mandate}` : ""}SVWZ+${m.text ?? ""}`.match(/.{1,27}/g)!.map((p, i) => `?${20 + i}${p}`);
+        return [`:61:${ymd(m.day).slice(2)}${ymd(m.day).slice(4)}${m.cents < 0 ? "D" : "C"}${abs(m.cents)}N177NONREF`, wrap(`:86:${m.cents < 0 ? "177" : "166"}?00SEPA${parts.join("")}?30COBADEFFXXX?31${ibanOf(m)}?32Bergtex Textil GmbH`)];
       }), bal("62F", opening + moves.reduce((a, m) => a + m.cents, 0), last(moves)), "-", ""].join("\n"),
   },
   "CSV (ING, semicolons, newest first)": {

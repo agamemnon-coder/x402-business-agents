@@ -34,7 +34,7 @@ async function signIn(): Promise<string> {
   const s = await c.req("POST", "/v1/auth/login", { body: { tenant: "acme", challenge_id: ch.json.challenge_id, credential_id: t.ownerPasskey.credential_id, assertion: assertion(ch.json.challenge as string) } });
   return s.json.session as string;
 }
-const addSlack = (session: string, headers: Record<string, string> = {}) => c.req("POST", "/v1/alerts/targets", { key: session, headers, body: { channel: "slack", target: "https://hooks.slack.com/services/T000/B000/XXXX" } });
+const addSlack = (session: string, headers: Record<string, string> = {}) => c.req("POST", "/v1/alerts/targets", { key: session, headers, body: { channel: "slack", target: "https://hooks.slack.com/services/T0000TEST/B0000TEST/notarealwebhook1" } });
 
 describe("step-up: on by default since 5 Dec (A4f), and an owner may switch it off", () => {
   it("is on for a new company; switched off, a signed-in owner changes a sensitive setting at any point of the session, but never a key or a person", async () => {

@@ -31,7 +31,7 @@ export interface ApprovalNotice {
 export interface ChatTarget { channel: ChatChannel; url: string }
 export interface ChatResult { channel: ChatChannel; ok: boolean; status: number }
 
-/** The configured channels, checked as Purser Cloud checks an alert target (Slack: hooks.slack.com; Teams: its hosts). */
+/** The configured channels, checked as Purser Cloud checks an alert target (cloud/src/messageAddress.ts). */
 export function chatTargetsFromEnv(env: Record<string, string | undefined> = process.env): ChatTarget[] {
   const out: ChatTarget[] = [];
   for (const channel of Object.keys(CHAT_ENV) as ChatChannel[]) {
@@ -41,7 +41,7 @@ export function chatTargetsFromEnv(env: Record<string, string | undefined> = pro
       out.push({ channel, url: cleanTarget(channel, raw) });
     } catch {
       // The value itself is never repeated: it is a credential.
-      throw new Error(`${CHAT_ENV[channel]} is not a ${channel === "slack" ? "Slack incoming webhook (https://hooks.slack.com/...)" : "Microsoft Teams webhook (a Teams workflow's or connector's https URL)"}`);
+      throw new Error(`${CHAT_ENV[channel]} is not a ${channel === "slack" ? "Slack incoming webhook (https://hooks.slack.com/...)" : "Microsoft Teams webhook (made with the Workflows app)"}`);
     }
   }
   return out;

@@ -11,8 +11,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { alertEvent, alertText, ALERTS_PER_HOUR, chatNotifier, cleanTarget, dispatchApprovalAlert, emailNotifier, maskTarget, resendEmail, twilioWhatsApp, webhookNotifier, type ApprovalAlert, type EmailProvider, type SendResult } from "../cloud/src/alerts.js";
-import { chatMessage } from "../cloud/src/connections.js";
+import { alertText, ALERTS_PER_HOUR, chatNotifier, cleanTarget, dispatchApprovalAlert, emailNotifier, maskTarget, resendEmail, twilioWhatsApp, webhookNotifier, type ApprovalAlert, type EmailProvider, type SendResult } from "../cloud/src/alerts.js";
+import { formatFor, waitingMessage } from "../cloud/src/messageFormats.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ingestDocument } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
@@ -26,7 +26,7 @@ import { ORIGIN, testCloud, type TestCloud, type TestTenant, stepUpHeaders } fro
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const NOW = new Date("2026-11-08T12:00:00Z");
 // Made-up targets (a number in a reserved fictional range, example.com, a Slack path of placeholders).
-const PHONE = "+31612345678", EMAIL = "cfo@example.com", SLACK = "https://hooks.slack.com/services/T000/B000/XXXX", TEAMS = "https://acme.webhook.office.com/webhookb2/xyz";
+const PHONE = "+31612345678", EMAIL = "cfo@example.com", SLACK = "https://hooks.slack.com/services/T0000TEST/B0000TEST/notarealwebhook1", TEAMS = "https://default0000test.00.environment.api.powerplatform.com/powerautomate/automations/direct/workflows/0123456789abcdef/triggers/manual/paths/invoke?api-version=1&sig=test-signature-not-real";
 const TWILIO = { accountSid: "AC00000000000000000000000000000000", authToken: "test-token-not-a-secret", whatsappFrom: "+14155238886" };
 const SID = `SM${"0123456789abcdef".repeat(2)}`;
 
@@ -45,6 +45,8 @@ beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "alerts-"));
   db = openDb(":memory:");
   t = await c.tenant("northwind");
+  // The words are read in English here; the Dutch ones: test/cloud-messages.test.ts.
+  await c.env.sql.run("UPDATE tenants SET language = 'en'", []);
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   await ingestDocument(db, { dir, reader: parserOnly, now: () => NOW }, { bytes: await pdfOf(EN), filename: "bergtex.pdf", source: "upload" });
@@ -91,7 +93,7 @@ describe("an approval alert on every channel", () => {
     expect(form.get("To")).toBe(`whatsapp:${PHONE}`);
     expect(form.get("From")).toBe("whatsapp:+14155238886");
     const text = form.get("Body")!;
-    expect(text).toMatch(/^\[TEST MONEY\] Purser: a payment waits for your Face ID\./);
+    expect(text).toMatch(/^\[TEST MONEY\] A payment waits for you\n/);
     expect(text).toContain("EUR 1850.00 to Bergtex Textil GmbH");
     expect(text).toMatch(/Why: .+/);
     expect(text).toContain(link);
@@ -105,7 +107,7 @@ describe("an approval alert on every channel", () => {
     const slack = JSON.parse(to("hooks.slack.com")[0]!.body) as { text: string; blocks: { type: string; elements?: { url?: string }[] }[] };
     expect(slack.text).toContain("Bergtex");
     expect(slack.blocks.find((b) => b.type === "actions")!.elements![0]!.url).toBe(link);
-    const teams = JSON.parse(to("acme.webhook.office.com")[0]!.body) as { attachments: { content: { actions: { url: string }[]; body: { text: string }[] } }[] };
+    const teams = JSON.parse(to(new URL(TEAMS).host)[0]!.body) as { attachments: { content: { actions: { url: string }[]; body: { text: string }[] } }[] };
     expect(teams.attachments[0]!.content.actions[0]!.url).toBe(link);
     expect(teams.attachments[0]!.content.body.map((b) => b.text).join(" ")).toContain("Bergtex");
     // The signed webhook: the event as before, ids and amounts only, no payee's name.
@@ -136,11 +138,11 @@ describe("an approval alert on every channel", () => {
     // The settings show masked targets and the latest deliveries; never a whole number, address or webhook path.
     const settings = (await c.req("GET", "/v1/alerts", { key: t.session })).json;
     const shown = JSON.stringify([settings, ev]);
-    for (const secret of [PHONE, EMAIL, "/services/T000", "webhookb2"]) {
+    for (const secret of [PHONE, EMAIL, "/services/T000", "sig="]) {
       expect(shown).not.toContain(secret);
       expect(lines.join("\n")).not.toContain(secret);
     }
-    expect(settings.channels).toEqual({ whatsapp: true, email: true, slack: true, teams: true, ntfy: true, webhook: true });
+    expect(settings.channels).toEqual({ whatsapp: true, email: true, slack: true, teams: true, googlechat: true, discord: true, telegram: true, ntfy: true, webhook: true });
   });
 
   it("sends each event to each target once: a replayed push or a second dispatch sends nothing again", async () => {
@@ -287,10 +289,10 @@ describe("each notifier against its stand-in", () => {
     for (const ch of ["slack", "teams"] as const) {
       const r = record(200);
       expect((await chatNotifier(ch, r.out).send(ch === "slack" ? SLACK : TEAMS, alert, "x")).ok).toBe(true);
-      expect(r.calls[0]!.body).toBe(JSON.stringify(chatMessage(alertEvent(alert), ch)));
+      expect(r.calls[0]!.body).toBe(JSON.stringify(formatFor(ch, waitingMessage(alert, "en"))));
       expect(r.calls[0]!.body).toContain("Bergtex Textil GmbH line two");
     }
-    expect(alertText(alert).split("\n")).toHaveLength(5);
+    expect(alertText(alert).split("\n")).toHaveLength(6);
   });
 
   it("the signed webhook: through monitor.ts, not retried here", async () => {

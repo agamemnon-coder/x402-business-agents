@@ -10,8 +10,8 @@ import { ORIGIN } from "./support/cloud.js";
 import { integrationsWorld, type IntegrationsWorld } from "./support/integrationsWorld.js";
 
 // Test values, too short to be real webhooks (as test/cloud-alerts.test.ts); not credentials.
-const SLACK = "https://hooks.slack.com/services/T000/B000/XXXX";
-const TEAMS = "https://acme.webhook.office.com/webhookb2/xyz";
+const SLACK = "https://hooks.slack.com/services/T0000TEST/B0000TEST/notarealwebhook1";
+const TEAMS = "https://default0000test.00.environment.api.powerplatform.com/powerautomate/automations/direct/workflows/0123456789abcdef/triggers/manual/paths/invoke?api-version=1&sig=test-signature-not-real";
 const ENV = { [CHAT_ENV.slack]: SLACK, [CHAT_ENV.teams]: TEAMS };
 
 const notice: ApprovalNotice = { proposal_id: "P-0009", invoice_id: "AP-0005", amount: "1309.00", currency: "EUR", payee: "Bergtex Textil GmbH", link: `${ORIGIN}/#/invoices/AP-0005`, test_money: true };
@@ -38,7 +38,7 @@ describe("the message", () => {
     for (const m of [slackMessage(notice), teamsMessage(notice)]) {
       const text = JSON.stringify(m);
       expect(text).not.toContain("hooks.slack.com");
-      expect(text).not.toContain("webhook.office.com");
+      expect(text).not.toContain("powerplatform.com");
       expect(text).not.toMatch(/pck_|pcs\.|pca\.|Bearer|secret|[0-9a-f]{64}|challenge/i);
     }
     expect(() => slackMessage({ ...notice, link: `${ORIGIN}/#/invoices/AP-0005?token=abc` })).toThrow(/no token/);

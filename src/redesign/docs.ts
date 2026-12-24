@@ -275,7 +275,7 @@ ${buildCardsHtml()}
     ])}
     ${foldHtml("Other connections", [
       `<a href="connections">Every connection, and how far each one is</a>: books, your own bank, your own AI, mail and chat.`,
-      `The read API's OpenAPI is at ${code("/v1/openapi.read.json")}. Signed webhooks: ${code("payment.paid")}, ${code("approval.needed")} and ${code("books.closed")}. ${outLink(repoHref(CONNECTIONS_DOC), "The webhooks and exports in detail")}`,
+      `The read API's OpenAPI is at ${code("/v1/openapi.read.json")}. Signed webhooks: ${code("payment.paid")}, ${code("payment.reopened")}, ${code("approval.needed")} and ${code("books.closed")}. ${outLink(repoHref(CONNECTIONS_DOC), "The webhooks and exports in detail")}`,
       outLink(repoHref("docs/integrations/README.md"), "Connect Purser to anything: every connection, labelled, with a quickstart"),
     ])}</article>
   <article class="pc card fd wide" id="agent-api">${head("agent", "Outside-agent card API (local)")}

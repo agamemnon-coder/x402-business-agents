@@ -10,10 +10,12 @@
 // in (./auth.ts passkeyLogin, oidcSession and fromSession read people_access) or enrol a passkey. Their passkeys stay,
 // so a reactivation lets them sign in again; their keys do not come back. A role change ends their sessions too (a
 // session names its role), and revokes the keys behind them: a key made by an owner keeps an owner's scope.
+// The read-only links they made for a calendar or a spreadsheet stop as well (./feeds.ts).
 // Every query names the company's id (TenantDb, or a bound tenant_id).
 
 import type { Sql } from "./store.js";
 import { randomToken } from "./crypto.js";
+import { endFeedsOf, feedsEndedAt } from "./feeds.js";
 import { ensureSessionsTable } from "./sessions.js";
 import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
@@ -49,8 +51,8 @@ function accessRow(tenantId: string, userId: string, set: { deactivated_at: stri
   };
 }
 
-/** Everything a person's access holds besides their passkeys: their sessions, the keys behind them and open invites. */
-function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
+/** Everything a person's access holds besides their passkeys: their sessions, the keys behind them, open invites and the links they made. */
+function endAccess(db: TenantDb, userId: string, by: string, reason: "deactivated" | "role_changed", iso: string): Stmt[] {
   return [
     // Incremented in SQL at commit (as a passkey's removal does): a session signed in between a read and this write ends too.
     { sql: "UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ?", params: [db.tenantId, userId] },
@@ -62,6 +64,7 @@ function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
     // A folder or mailbox they connected (./sources/): its tokens are theirs, so Purser reads it no more; an owner signs in again.
     { sql: "DELETE FROM bill_source_states WHERE tenant_id = ? AND user_id = ?", params: [db.tenantId, userId] },
     { sql: "UPDATE bill_sources SET status = 'again', access_sealed = NULL, access_expires_at = NULL, refresh_sealed = NULL, refreshing_until = 0, looking_until = 0, updated_at = ? WHERE tenant_id = ? AND connected_by = ?", params: [iso, db.tenantId, userId] },
+    ...endFeedsOf(db, userId, by, reason, iso),
   ];
 }
 
@@ -117,7 +120,7 @@ export async function precheckPersonChange(sql: Sql, a: { tenantId: string; user
 }
 
 /** Deactivates a person: their sessions and keys stop at once, and they cannot sign in until an owner reactivates them. */
-export async function deactivatePerson(sql: Sql, a: { tenantId: string; userId: string; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date }): Promise<{ deactivated: string; keys_revoked: number; sessions_ended: true }> {
+export async function deactivatePerson(sql: Sql, a: { tenantId: string; userId: string; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date }): Promise<{ deactivated: string; keys_revoked: number; links_stopped: number; sessions_ended: true }> {
   const db = new TenantDb(sql, a.tenantId);
   const p = await personOf(db, a.userId);
   if (await isDeactivated(sql, a.tenantId, a.userId)) throw new PersonRefused(409, `${a.userId} is already deactivated`);
@@ -125,14 +128,14 @@ export async function deactivatePerson(sql: Sql, a: { tenantId: string; userId: 
   const keys = await keysBehind(db, a.userId);
   await ensureSessionsTable(sql);
   try {
-    await db.apply([db.callerGuard(a.caller, iso), accessRow(a.tenantId, a.userId, { deactivated_at: iso, deactivated_by: a.by }, iso), ...endAccess(db, a.userId, iso),
+    await db.apply([db.callerGuard(a.caller, iso), accessRow(a.tenantId, a.userId, { deactivated_at: iso, deactivated_by: a.by }, iso), ...endAccess(db, a.userId, a.by, "deactivated", iso),
       db.insert("security_events", { id: eventId(), at: iso, kind: "person.deactivated", actor: a.by, detail_json: JSON.stringify({ person: a.userId, role: p.role, keys_revoked: keys, self: a.userId === a.by }) }),
       db.activeOwnerRemainsGuard(iso)]);
   } catch (e) {
     if (e instanceof WriteConflict) throw new PersonRefused(409, LAST_OWNER);
     throw e;
   }
-  return { deactivated: a.userId, keys_revoked: keys, sessions_ended: true };
+  return { deactivated: a.userId, keys_revoked: keys, links_stopped: await feedsEndedAt(db, a.userId, iso), sessions_ended: true };
 }
 
 /** Reactivates a person: they may sign in again with their passkeys; the keys revoked at their deactivation stay revoked. */
@@ -150,7 +153,7 @@ export async function reactivatePerson(sql: Sql, a: { tenantId: string; userId: 
  * Changes a person's role: their sessions end (a session names its role) and the keys behind them are revoked. Taking
  * the owner role away keeps an owner who can sign in (the guard), the caller's own role included.
  */
-export async function changeRole(sql: Sql, a: { tenantId: string; userId: string; role: Role; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date }): Promise<{ person: string; from: Role; to: Role; keys_revoked: number; sessions_ended: true }> {
+export async function changeRole(sql: Sql, a: { tenantId: string; userId: string; role: Role; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date }): Promise<{ person: string; from: Role; to: Role; keys_revoked: number; links_stopped: number; sessions_ended: true }> {
   const db = new TenantDb(sql, a.tenantId);
   const p = await personOf(db, a.userId);
   if (p.role === a.role) throw new PersonRefused(409, `${a.userId} already has the role ${a.role}`);
@@ -162,7 +165,7 @@ export async function changeRole(sql: Sql, a: { tenantId: string; userId: string
   await ensureSessionsTable(sql);
   try {
     // The role is written only if it is still the one read (two changes at once: the second finds nothing to change).
-    await db.apply([db.callerGuard(a.caller, iso), db.update("users", { id: a.userId, role: p.role, erased_at: null }, { role: a.role }), ...endAccess(db, a.userId, iso),
+    await db.apply([db.callerGuard(a.caller, iso), db.update("users", { id: a.userId, role: p.role, erased_at: null }, { role: a.role }), ...endAccess(db, a.userId, a.by, "role_changed", iso),
       db.insert("security_events", { id: eventId(), at: iso, kind: "person.role_changed", actor: a.by, detail_json: JSON.stringify({ person: a.userId, from: p.role, to: a.role, keys_revoked: keys }) }),
       ...(p.role === "owner" ? [db.activeOwnerRemainsGuard(iso)] : []), ...(cfoLeaves ? [db.cfoRemainsGuard(iso)] : [])]);
   } catch (e) {
@@ -171,7 +174,7 @@ export async function changeRole(sql: Sql, a: { tenantId: string; userId: string
   }
   const now = await db.one<{ role: Role }>("users", { id: a.userId });
   if (now?.role !== a.role) throw new PersonRefused(409, "the person's role changed meanwhile; nothing of this request was written: look again");
-  return { person: a.userId, from: p.role, to: a.role, keys_revoked: keys, sessions_ended: true };
+  return { person: a.userId, from: p.role, to: a.role, keys_revoked: keys, links_stopped: await feedsEndedAt(db, a.userId, iso), sessions_ended: true };
 }
 
 /** One person in the access review. */

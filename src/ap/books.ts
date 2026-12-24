@@ -253,7 +253,7 @@ export function paymentEntries(db: DB, inv: ApInvoiceRow, returned: ReturnedPayo
  * A payment from the company's own bank that a sink already holds and the books no longer do (the bank sent the money
  * back, or its line has to be checked): the same two lines the other way round, on the bank's day for it when it gave one.
  */
-export function ownBankBackEntries(db: DB, inv: ApInvoiceRow, now: Date): ApEntry[] {
+function ownBankBackEntries(db: DB, inv: ApInvoiceRow, now: Date): ApEntry[] {
   const f = db.prepare("SELECT f.request_id, f.msg_id, t.amount FROM bank_files f JOIN transfers t ON t.request_id = f.request_id WHERE f.proposal_id = ?").get(inv.proposal_id) as { request_id: string; msg_id: string; amount: string } | undefined;
   if (!f) return [];
   const back = bankFileBackOn(db, f.request_id), day = back ?? now.toISOString().slice(0, 10);
@@ -401,6 +401,21 @@ const CLAIM = "pushing:";
 const CLAIM_MS = 10 * 60_000;
 /** SQL: a row of ap_sink_events the sink took (not a claim of a push under way). */
 export const SINK_TOOK = "pushed_at NOT LIKE 'pushing:%'";
+
+/**
+ * What takes back the payment a sink holds, on the account that payment was booked on: nothing while it stands, or when the
+ * ledger does not say which payment it was. A bill can be paid through Airwallex (1200), come back, and be filed again for
+ * the company's own bank (1205): the payment the sink took is the one the bill was last ticked off for when it took it,
+ * never the one the bill happens to point at now.
+ */
+export function heldPaymentBack(db: DB, inv: ApInvoiceRow, sink: BookkeepingSink, now: Date): ApEntry[] {
+  const took = db.prepare(`SELECT pushed_at FROM ap_sink_events WHERE invoice_id = ? AND event = 'payment' AND sink = ? AND ${SINK_TOOK}`).get(inv.id, sink.name) as { pushed_at: string } | undefined;
+  const held = took && (db.prepare("SELECT json_extract(payload_json, '$.proposal_id') AS id FROM audit_log WHERE event = 'ap.status' AND subject = ? AND json_extract(payload_json, '$.to') = 'paid' AND ts <= ? ORDER BY seq DESC LIMIT 1").get(inv.id, took.pushed_at) as { id: string | null } | undefined)?.id;
+  if (!held) return [];
+  const paid = { ...inv, proposal_id: held }, back = returnedPayout(db, paid);
+  if (back) return returnEntries(inv, back);
+  return bankFileBooked(db, held) ? [] : ownBankBackEntries(db, paid, now);
+}
 
 /** Whether this invoice's accrual reached the sink. */
 export const accrualPushed = (db: DB, inv: ApInvoiceRow, sink: BookkeepingSink): boolean =>

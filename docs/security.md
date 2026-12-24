@@ -509,8 +509,9 @@ message is outside Purser's trust boundary, so:
   fragment (no viewer key, no token); no button that acts, no reply word. A Teams card's only action is `OpenUrl`.
 - **The webhook URL is a credential.** Read from `PURSER_NOTIFY_SLACK_WEBHOOK` / `PURSER_NOTIFY_TEAMS_WEBHOOK` only,
   off when unset; never logged, never in the audit trail (`notify.sent` / `notify.failed` rows hold the channel, the
-  HTTP status and the attempts), never in an error. Hosts allowed: `hooks.slack.com` (https, port 443); Teams'
-  `*.webhook.office.com` or a Power Automate workflow's host (`*.logic.azure.com`, `*.environment.api.powerplatform.com`).
+  HTTP status and the attempts), never in an error. Addresses allowed (https, exact host and path, `cloud/src/messageAddress.ts`): Slack's
+  `hooks.slack.com/services/…` and a Teams Workflows address on `*.environment.api.powerplatform.com`. Microsoft's older
+  `webhook.office.com` and `logic.azure.com` addresses no longer work and are refused since 24 December 2026.
   Any other URL is refused at start and that channel stays off.
 - **No injection from a payee's name.** Words from outside Purser lose links, markup and mention characters (`@` becomes
   `＠`) and are cut to length; in Slack they sit in `plain_text` blocks, which Slack does not parse. A payee named

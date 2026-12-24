@@ -83,9 +83,12 @@ a field that is there twice counts as absent.
 - A line with the bank's own unique reference is known again in a later file. For CSV that is ASN's serial number.
 - MT940 and the CSV files with balances have no such reference that we can rely on. There a line is known again by its
   day, the balance after it, its full content and its count within the day. This holds for whole days: a file's **first
-  day** may start halfway, so its lines are not known again.
+  day** may start halfway, so its lines are not known again. One exception: an MT940 whose opening balance is of an earlier
+  day, and whose lines give their booking day, holds its first day from the start. Its first day counts too, so a daily and
+  a weekly file can overlap.
 - Everything else is told apart by its place in the file. So an overlap can flag a payment as booked twice when it was
-  not. A person then checks. It is never the other way round for a file of whole, unfiltered days.
+  not. The page then says it can be the same line read twice, and to look at the account: is the payment there once, an owner
+  answers "The bank paid it" and the books hold it again. It is never the other way round for a file of whole, unfiltered days.
 - Keep to one format per account. The same payment from CAMT.053 and then from a CSV is flagged as booked twice.
 
 ## What the books do
@@ -100,6 +103,9 @@ after the import, and otherwise on the next sync, also when an import was cut of
 | the money came back later | A reversing entry of its own, on the day the bank says; the first entry stays. The bill is open again for a person. Its file stays closed and no second payment can be made |
 | booked and came back in one file | Nothing: the bill was not paid. It stays open for a person, its file stays closed |
 | pending, flagged, or a booked line that names no day | Nothing. The bill stays open and the page says so |
+| money came in that names the payment, in a file that does not mark returns | The entry is reversed and the bill is open again, until an owner says what it was. The file stays closed whatever the answer |
+| money came in from the supplier's account for exactly the amount, without Purser's reference | Nothing. The bill shows it as money in that may be this payment coming back; a person asks |
+| booked on a day more than two days after the file was added | Nothing: no bank has booked that yet. The line is flagged |
 | a line is flagged after the payment was booked | The entry is reversed until an owner answers. "The bank paid it" books it again; "it did not" leaves it open |
 
 - What an owner records is not a statement: "the bank paid it" without an exact line on record books nothing.
@@ -112,8 +118,11 @@ after the import, and otherwise on the next sync, also when an import was cut of
 
 ## Limits
 
-- **Money that came back.** CAMT.053, ING's and Rabobank's MT940 and Rabobank's CSV mark a return. ASN's CSV marks one but
-  names no reference, so a person looks. The other files show it as money in, which Purser does not record: use CAMT.053.
+- **Money that came back.** CAMT.053, ING's and Rabobank's MT940, and Rabobank's and ASN's CSV can mark a return. The
+  other files show it as plain money in. Purser then goes by its own reference: with it, in its field or in the text, the
+  bill stops counting as paid and a person looks. Without it, money from the supplier's account for exactly the amount is
+  only shown beside the bill, which stays paid. Without it, and with another amount or account, or none, **Purser says
+  nothing**: a bank that takes costs off, or that names no account, is missed. CAMT.053 says the most.
 - A CSV cut exactly between two lines cannot be told from a shorter one. The payment then stays open until the next file.
 - A file with two accounts is refused whole, also when one of them is the company's own.
 - MT940 without a booking day is read by its value day.

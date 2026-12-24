@@ -104,7 +104,7 @@ describe("the signed webhook and the chat hooks", () => {
   it("a chat hook: needs the assertion, waits 24 hours, and its URL is told when it is removed", async () => {
     expect((await c.req("POST", "/v1/chat-hooks/slack", { key: t.session, body: { url: SLACK } })).json.code).toBe("step_up_required");
     expect((await c.req("POST", "/v1/chat-hooks/slack", { key: t.session, headers: await upT(), body: { url: SLACK } })).status).toBe(200);
-    expect(ownerMails("A Slack or Teams webhook was set or changed")).toEqual(["anna@acme.test", "bea@acme.test"]);
+    expect(ownerMails("A company chat channel was set or changed")).toEqual(["anna@acme.test", "bea@acme.test"]);
     const chat = () => ({ sql: c.env.sql, tenantId: t.id, now: c.clock.now, out: c.env.outbound, retryDelayMs: 0, origin: ORIGIN });
     expect(await postEvent(chat(), { type: "payment.paid", data: { invoice_id: "AP-1" } })).toEqual([]);
     await later(25);
@@ -112,7 +112,7 @@ describe("the signed webhook and the chat hooks", () => {
     posts.length = 0;
     expect((await c.req("DELETE", "/v1/chat-hooks/slack", { key: t.session, headers: await upT() })).status).toBe(200);
     expect(posts.some((p) => p.url === SLACK && /removed/i.test(p.body))).toBe(true);
-    expect(ownerMails("A Slack or Teams webhook was removed")).toEqual(["anna@acme.test", "bea@acme.test"]);
+    expect(ownerMails("A company chat channel was removed")).toEqual(["anna@acme.test", "bea@acme.test"]);
   });
 });
 

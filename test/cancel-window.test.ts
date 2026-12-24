@@ -178,8 +178,8 @@ describe("cancelling in the window", () => {
 
 describe("on the runner", () => {
   const RELAY = "https://kit11.example.workers.dev";
-  const SLACK = "https://hooks.slack.com/services/T000/B000/notareal0secret";
-  const TEAMS = "https://acme.webhook.office.com/webhookb2/notareal1secret";
+  const SLACK = "https://hooks.slack.com/services/T0000TEST/B0000TEST/notarealwebhook1";
+  const TEAMS = "https://default0000test.00.environment.api.powerplatform.com/powerautomate/automations/direct/workflows/0123456789abcdef/triggers/manual/paths/invoke?api-version=1&sig=test-signature-not-real";
 
   async function runner(minutes: number, extra: { secureTime?: (db: DB) => Promise<unknown> } = {}) {
     const db = openDb(":memory:");

@@ -27,11 +27,11 @@ export const CONNECT_GROUPS: readonly { id: string; title: string; line: string;
   { id: "bank", title: "Your own bank", line: "You keep your bank. No bank has taken a file from Purser yet.", ids: ["bank-file", "bank-statements"] },
   { id: "money", title: "Payments", line: "Each payment stays inside the limits you set.", ids: ["airwallex", "visa-airi", "alta", "agent-api"] },
   { id: "ai", title: "Your own AI", line: "Ask the assistant you already use. It can never approve or pay.", ids: ["claude", "chatgpt", "mcp", "ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"] },
-  { id: "chat", title: "Mail and chat", line: "Invoices come in, alerts go out. Nothing is approved from a chat.", ids: ["inbox", "alerts", "slack-teams", "workplace", "peppol-ubl", "peppol-network", "sign-in", "calendar-link", "sheet-link", "bills-dropbox", "bills-google-drive", "bills-microsoft", "bills-mailbox"] },
+  { id: "chat", title: "Mail and chat", line: "Invoices come in, alerts go out. Nothing is approved from a chat.", ids: ["inbox", "alerts", "slack-teams", "workplace", "peppol-ubl", "peppol-network", "sign-in", "calendar-link", "sheet-link", "bills-dropbox", "bills-google-drive", "bills-microsoft", "bills-mailbox", "google-chat", "discord", "telegram", "phone-notices"] },
   { id: "developers", title: "Developers", line: "Build on Purser, or take your data out. No method approves a payment.", ids: ["webhook", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n", "power-automate"] },
 ];
 /** What stands in a group's closed fold: apps never tried, and everything for developers. */
-const FOLDED: Readonly<Record<string, readonly string[]>> = { chat: ["bills-dropbox", "bills-google-drive", "bills-microsoft", "bills-mailbox", "calendar-link", "sheet-link"], ai: ["ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"], developers: ["webhook", "power-automate", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n"] };
+const FOLDED: Readonly<Record<string, readonly string[]>> = { chat: ["google-chat", "discord", "telegram", "phone-notices", "bills-dropbox", "bills-google-drive", "bills-microsoft", "bills-mailbox", "calendar-link", "sheet-link"], ai: ["ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"], developers: ["webhook", "power-automate", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n"] };
 
 /** Each product in the words of the owner or bookkeeper who looks for it: its name, and what they get. The catalogue's own text is in the row's fold. */
 const PLAIN: Readonly<Record<string, { name: string; line: string }>> = {
@@ -59,8 +59,8 @@ const PLAIN: Readonly<Record<string, { name: string; line: string }>> = {
   a2a: { name: "A2A", line: "A public card that tells other agents what Purser can do." },
   "awx-codemode": { name: "Airwallex test account, read only", line: "Your AI looks up balances and transfers, and can change nothing." },
   inbox: { name: "Invoices by e-mail", line: "Forward your supplier invoices, and Purser reads them." },
-  alerts: { name: "Alerts by e-mail", line: "A message when a payment waits, if you run Purser yourself." },
-  "slack-teams": { name: "Slack and Microsoft Teams", line: "Messages about your payments, if you run Purser yourself." },
+  alerts: { name: "Alerts by e-mail", line: "A message when a payment waits for you." },
+  "slack-teams": { name: "Slack and Microsoft Teams", line: "Messages in your channel about your payments." },
   workplace: { name: "Google Workspace and Microsoft 365", line: "Purser picks up invoices from your mail and your files." },
   peppol: { name: "Peppol invoices", line: "Add a Peppol invoice file, and Purser checks it like a PDF." },
   "sign-in": { name: "Your Google, Microsoft, GitHub or Apple account", line: "Sign in with it to read. Approving still takes your passkey." },
@@ -74,6 +74,10 @@ const PLAIN: Readonly<Record<string, { name: string; line: string }>> = {
   "bills-google-drive": { name: "Google Drive", line: "Purser reads new bills from the folder you choose." },
   "bills-microsoft": { name: "OneDrive and SharePoint", line: "Purser reads new bills from the folder you choose." },
   "bills-mailbox": { name: "Gmail and Outlook", line: "Purser reads new bills from one mail folder or label." },
+  "google-chat": { name: "Google Chat", line: "A message in your space when a payment waits." },
+  discord: { name: "Discord", line: "A message in your channel when a payment waits." },
+  telegram: { name: "Telegram", line: "A message in your group when a payment waits." },
+  "phone-notices": { name: "Your phone", line: "A notice on your phone when a payment waits." },
   export: { name: "Full export", line: "Everything Purser holds for your company, for the owner to download." },
   iso20022: { name: "ISO 20022", line: "A paid invoice as a standard bank message." },
   sdks: { name: "SDKs", line: "Ready-made code for TypeScript and Python." },

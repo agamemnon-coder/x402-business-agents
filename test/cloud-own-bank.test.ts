@@ -5,6 +5,7 @@
 // the same bill (whichever route came first), another company's proposal, a statement line with another amount, a bill
 // agreed by negotiation, a payee without a BIC, and who may not read the company's full account number. Published test
 // IBANs only, test money, the Node engine; nothing reaches the network.
+import { setChatHook } from "../cloud/src/chatHooks.js";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { engineRoutes } from "../cloud/src/engine/routes.js";
@@ -513,7 +514,15 @@ describe("a bill paid from the company's own bank", () => {
     const files = () => db().prepare("SELECT (SELECT COUNT(*) FROM bank_files) AS f, (SELECT COUNT(*) FROM transfers) AS t, (SELECT COUNT(*) FROM proposals) AS p").get(), before = files();
     const iban = (JSON.parse((db().prepare("SELECT extracted_json AS j FROM invoices WHERE invoice_no = (SELECT invoice_no FROM transfers WHERE request_id = ?)").get(f.request_id) as { j: string }).j) as { iban: string }).iban;
     const total = (await invoice(inv.id)).total;
+    const posts: string[] = [], quiet = c.env.outbound;
+    c.env.outbound = async (_url, init) => { posts.push(String(init.body)); return new Response("ok"); };
+    await setChatHook(c.env.sql, A.id, "slack", { url: "https://hooks.slack.com/services/T0000TEST/B0000TEST/notarealwebhook1" }, A.owner, new Date(Date.now() - 48 * 3_600_000), 0);
     expect((await statement(fill(RETURN, { E2E: bankFileIds(f.terms_sha256, f.request_id).endToEndId, ACCOUNT: OWN_IBAN, AMOUNT: total, CREDITOR_IBAN: iban, MSG_ID: "STMT-BACK", REF: "REF-BACK" }).replace("2026-12-05</Dt>", `${bankDay()}</Dt>`))).status).toBe(200);
+    // The company's channel hears that it came back, once; nobody is told that a payment waits to be signed.
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatch(/Payment reopened|Betaling heropend/);
+    expect(posts[0]).toContain(`/#/invoices/${inv.id}`);
+    c.env.outbound = quiet;
     const i = await invoice(inv.id);
     expect(i.own_bank).toMatchObject({ state: "returned", on: bankDay() });
     expect(i.own_bank).not.toHaveProperty("in_books");
@@ -568,6 +577,9 @@ describe("a payment made by hand, without Purser's reference", () => {
     expect((await invoice(i.id)).unmatched_lines).toBeUndefined();
     expect((await statement(byHand(i, {}, `invoice ${(now as unknown as { invoice_no: string }).invoice_no}`))).status).toBe(200);
     expect((await invoice(i.id)).unmatched_lines).toHaveLength(1);
+    // Money in from the supplier's account for exactly the amount, without a reference: beside the bill, which stays booked.
+    expect((await statement(byHand(i, {}, "credit").replaceAll("<CdtDbtInd>DBIT</CdtDbtInd>", "<CdtDbtInd>CRDT</CdtDbtInd>"))).status).toBe(200);
+    expect(await invoice(i.id)).toMatchObject({ own_bank: { state: "booked" }, unmatched_lines: [{ amount: i.total, currency: "EUR", on: bankDay(), back: true }, { amount: i.total }] });
   }, 60_000);
 });
 

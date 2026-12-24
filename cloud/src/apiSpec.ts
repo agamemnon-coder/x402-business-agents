@@ -240,6 +240,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/alerts": "getAlertSettings",
   "POST /v1/alerts/targets": "addAlertTarget",
   "DELETE /v1/alerts/targets/{id}": "removeAlertTarget",
+  "POST /v1/alerts/targets/{id}/test": "testAlertTarget",
   "POST /v1/alerts/pending/{id}/confirm": "confirmPendingTarget",
   "GET /v1/chat-hooks": "listChatHooks",
   "POST /v1/chat-hooks/{product}": "setChatHook",

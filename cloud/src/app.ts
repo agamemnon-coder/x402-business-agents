@@ -64,7 +64,9 @@ import { accessToken, ConnectRefused, connections, disconnect, finishConnect, re
 import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
 import { NewSink, removeSink, setSink, SinkRefused, sinkOf, forwardEvidence } from "./evidenceSink.js";
-import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
+import { messageRoutes } from "./messageRoutes.js";
+import { sendEnv, tellAfterPush } from "./businessEvents.js";
+import { cloudHealth, companyStatus, HealthReport, MonitorRefused, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
 import type { EngineApi } from "./engine/api.js";
 import { probeWorkerTls } from "./tlsProbe.js";
 import { ChannelPinRefused, checkSyncChannel, PinBody, pinRunnerKey, REQUEST_HEADER as PQ_SYNC_HEADER, setSyncPqRequired, syncPqRequired } from "./syncChannel.js";
@@ -102,7 +104,7 @@ import { walletPassFor, walletPassLink, walletPassByLink, type PassConfig } from
 import { designOf, negotiationPreview, phoneCardLink, phoneCardResponse, saveDesign } from "./agentPhoneCard.js";
 import { cleanDesign } from "./agentCardArt.js";
 import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView, latestEdgeRun, signCardAction, startCardAction, type CardsPort } from "./agentCards.js";
-import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, liveTargetsOf, maskTarget, NewTarget, NO_ALERT_TARGET, noChannelYet, removeTarget, sendPlain, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
+import { addTarget, AlertRefused, alertSettings, dispatchConfirmation, liveTargetsOf, maskTarget, NewTarget, NO_ALERT_TARGET, noChannelYet, removeTarget, sendPlain, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
 import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken , sessionOnly } from "./stepUp.js";
@@ -110,8 +112,8 @@ import { finishLink, finishVisitor, identitiesOf, isIdp, offered as idpsOffered,
 import { pushBillsToXero } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
 import { forwardingConfirmations } from "./mail.js";
-import { ChatHookRefused, chatHooks, isChatProduct, postEvent, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
-import { billsCsv, connectionsCatalogue, CSV_FORMATS, type CsvFormat, eventsOf, journalsCsv, statusesBefore } from "./connections.js";
+import { ChatHookRefused, chatHooks, isChatProduct, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
+import { billsCsv, connectionsCatalogue, CSV_FORMATS, type CsvFormat, journalsCsv, statusesBefore } from "./connections.js";
 import { centrePosture } from "./securityCentre.js";
 import { DEVICE_REVOCATIONS, deviceRevocations, LostBody, LostChallengeBody, recordLostReport, startLostReport } from "./deviceLost.js";
 import { guardGate, guardView, undoGuard } from "./guard.js";
@@ -499,7 +501,7 @@ function connectOf(c: Ctx): ConnectEnv {
 }
 function chatProductOf(c: Ctx): ChatProduct {
   const p = c.params[0]!;
-  if (!isChatProduct(p)) throw new ChatHookRefused(404, "no such chat product (slack or teams)");
+  if (!isChatProduct(p)) throw new ChatHookRefused(404, "no such chat product (slack, teams, googlechat, discord or telegram)");
   return p;
 }
 /** The OpenID Connect provider in the path (google, microsoft or apple), or 404. */
@@ -587,7 +589,7 @@ async function confirmApproval(c: Ctx, confirmation: ConfirmationMessage, cooldo
     let deliveries: Delivery[] = [];
     let error: string | null = null;
     try {
-      deliveries = await dispatchConfirmation({ sql: c.env.sql, tenantId, now: c.now, out: c.env.outbound, providers: c.env.alerts, retryDelayMs: c.env.retryDelayMs ?? 500, origin: c.env.origin }, confirmation);
+      deliveries = await dispatchConfirmation(sendEnv(c.env, tenantId, c.now), confirmation);
     } catch (x) {
       error = x instanceof Error ? x.message.slice(0, 200) : "unknown";
       logEvent("warn", "alert.confirm_failed", { tenant: tenantId, error });
@@ -663,6 +665,11 @@ async function mayStopRecovery(c: Ctx): Promise<void> {
 /** A person change (./people.ts): its security event was written with the change; every owner is told the rest. */
 async function tellPersonChange(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
   await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event: false }, c.now);
+}
+
+/** The calendar and spreadsheet links a person made stopped with their access (./feeds.ts endFeedsOf wrote the event): the owners can make new ones. */
+async function tellLinksStopped(c: Ctx, person: string, reason: string, links: number): Promise<void> {
+  if (links) await tellPersonChange(c, "feed_link.revoked", { person, reason, links: String(links) });
 }
 
 /** Only a signed-in owner (a passkey session, never a key): a person's deactivation, reactivation, role and the access review. */
@@ -936,8 +943,8 @@ export const ROUTES: Route[] = [
   } },
   { method: "POST", path: "/v1/security/customer-key/check", summary: "Check the company's own key now: Purser makes and unwraps a data key under it. After access was restored in the KMS, this clears \"refuses Purser since\". The answer is the setting, as GET.", need: "admin", run: async (c) =>
     json(200, await checkCustomerKey(c.env.sql, c.caller!.tenantId, c.now)) },
-  { method: "GET", path: "/v1/alerts", summary: "Approval alerts (Settings, Alerts): who hears that a payment waits for the CFO's Face ID and on which channel (e-mail, Slack, Teams, the signed webhook), targets masked, and the latest deliveries with their status. An alert only tells; nothing in it approves.", need: "admin", run: async (c) => json(200, await alertSettings(c.env.sql, c.caller!.tenantId, c.env.alerts, c.now)) },
-  { method: "POST", path: "/v1/alerts/targets", summary: "Add an alert target: { channel: email | slack | teams | ntfy, target } (an address, a Slack or Teams webhook URL, or an ntfy topic's https URL). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked.", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/alerts", summary: "Approval alerts (Settings, Alerts): who hears that a payment waits for the CFO's Face ID and on which channel (e-mail, Slack, Teams, Google Chat, Discord, Telegram, ntfy, the signed webhook), targets masked, and the latest deliveries with their status. An alert only tells; nothing in it approves.", need: "admin", run: async (c) => json(200, await alertSettings(c.env.sql, c.caller!.tenantId, c.env.alerts, c.now)) },
+  { method: "POST", path: "/v1/alerts/targets", summary: "Add an alert target: { channel: email | slack | teams | googlechat | discord | ntfy, target } (an address, the product's webhook URL, or an ntfy topic's https URL), or { channel: telegram, bot_token, chat_id } (the company's own bot and the chat's number). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked.", need: "admin", run: async (c) => {
     const b = await body(c, NewTarget, 4_000);
     const added = await addTarget(c.env.sql, c.caller!.tenantId, b, c.caller!.principal, c.now, activationHours(c.env));
     await tellWhoHears(c, "alert.target_added", { target: added.id, channel: added.channel, to: added.target, active_from: added.active_from }, false);
@@ -949,30 +956,31 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, "alert.target_removed", { target: c.params[0]!, channel: out.was.channel, to: out.was.to }, false);
     return json(200, { removed: true });
   } },
-  { method: "POST", path: "/v1/alerts/pending/{id}/confirm", summary: "A second owner confirms a new or changed alert target (alert.<id>), chat hook (chat.slack, chat.teams), the signed webhook (webhook.main) or the evidence sink (evidence.main) before its wait ends: it hears from now on. A signed-in owner after a fresh passkey assertion, never the owner who made the change (409) and never a key. Every owner is told. GET /v1/alerts lists what waits (pending).", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/alerts/pending/{id}/confirm", summary: "A second owner confirms a new or changed alert target (alert.<id>), chat hook (chat.<product>), the signed webhook (webhook.main) or the evidence sink (evidence.main) before its wait ends: it hears from now on. A signed-in owner after a fresh passkey assertion, never the owner who made the change (409) and never a key. Every owner is told. GET /v1/alerts lists what waits (pending).", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner") throw new AuthError(403, "only a signed-in owner confirms who hears about payments, with their own passkey");
     const out = await confirmActivation(c.env.sql, c.caller!.tenantId, c.params[0]!, c.caller!.principal, c.now);
     await tellWhoHears(c, "alert.target_confirmed", { pending: c.params[0]! }, true);
     return json(200, out);
   } },
-  { method: "GET", path: "/v1/chat-hooks", summary: "Slack and Teams (Settings): whether the company's Slack and Teams incoming webhooks are set (their host only, never the URL), and each one's delivery state. Purser posts approval.needed, payment.paid and books.closed there; a message only tells and links to Purser Cloud, it never approves.", need: "admin", run: async (c) => json(200, await chatHooks(c.env.sql, c.caller!.tenantId)) },
-  { method: "POST", path: "/v1/chat-hooks/{product}", summary: "Set the company's Slack (product slack: https://hooks.slack.com/services/...) or Teams (product teams: a Teams Workflow's webhook URL) incoming webhook: { url }. A signed-in owner after a fresh passkey assertion; never a key. Every owner is told, a hook it replaces is told, and the new one hears nothing before active_from (24 hours by default) unless a second owner confirms it. Answers the host only.", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/chat-hooks", summary: "The company's chat channels (Settings): whether Slack, Microsoft Teams, Google Chat, Discord and Telegram are set (their host only, never the URL or the bot's token), and each one's delivery state. Purser posts approval.needed, payment.paid, payment.reopened and books.closed there; a message only tells and links to Purser Cloud, it never approves.", need: "admin", run: async (c) => json(200, await chatHooks(c.env.sql, c.caller!.tenantId, c.now)) },
+  { method: "POST", path: "/v1/chat-hooks/{product}", summary: "Set the company's channel in one product: { url } for slack (https://hooks.slack.com/services/...), teams (a webhook made with the Workflows app), googlechat (https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...) and discord (https://discord.com/api/webhooks/...); { bot_token, chat_id } for telegram. A signed-in owner after a fresh passkey assertion; never a key. Every owner is told, a hook it replaces is told, and the new one hears nothing before active_from (24 hours by default) unless a second owner confirms it. Answers the host only.", need: "admin", run: async (c) => {
     const b = await body(c, SetChatHook, 2_000);
     const product = chatProductOf(c);
-    const { was, ...set } = await setChatHook(c.env.sql, c.caller!.tenantId, product, b.url, c.caller!.principal, c.now, activationHours(c.env));
+    const { was, ...set } = await setChatHook(c.env.sql, c.caller!.tenantId, product, b, c.caller!.principal, c.now, activationHours(c.env));
     if (was) await tellRemoved(c, product, was, `chat:${product}:${c.now.toISOString()}`);
     await tellWhoHears(c, "chat_hook.set", { product, host: String(set.host), active_from: (set.active_from as string | null) ?? null }, false);
     return json(200, set);
   } },
-  { method: "DELETE", path: "/v1/chat-hooks/{product}", summary: "Remove the company's Slack or Teams webhook (a signed-in owner after a fresh passkey assertion); the hook is told first, and every owner is told.", need: "admin", run: async (c) => {
+  { method: "DELETE", path: "/v1/chat-hooks/{product}", summary: "Remove the company's channel in one product (a signed-in owner after a fresh passkey assertion); the hook is told first, and every owner is told.", need: "admin", run: async (c) => {
     const product = chatProductOf(c);
     const { was, removed } = await removeChatHook(c.env.sql, c.caller!.tenantId, product, c.caller!.principal, c.now);
     if (was) await tellRemoved(c, product, was, `chat:${product}:${c.now.toISOString()}`);
     if (removed) await tellWhoHears(c, "chat_hook.removed", { product }, false);
     return json(200, { removed });
   } },
-  { method: "POST", path: "/v1/chat-hooks/{product}/test", summary: "Post one test message to the company's Slack or Teams webhook now, so the owner sees it arrive: { delivered, status } (the status Slack or Teams answered; 0 when nothing answered). A working test switches a hook that was off back on.", need: "admin", run: async (c) =>
-    json(200, await testChatHook({ sql: c.env.sql, tenantId: c.caller!.tenantId, now: c.now, out: c.env.outbound, retryDelayMs: c.env.retryDelayMs ?? 500, origin: c.env.origin }, chatProductOf(c))) },
+  { method: "POST", path: "/v1/chat-hooks/{product}/test", summary: "Post one test message to the company's channel in one product now, so the owner sees it arrive: { delivered, status } (the status the product answered; 0 when nothing answered). At most 10 an hour. A working test switches a hook that was off back on.", need: "admin", run: async (c) =>
+    json(200, await testChatHook(sendEnv(c.env, c.caller!.tenantId, c.now), chatProductOf(c))) },
+  ...messageRoutes<Ctx>({ json }),
   { method: "GET", path: "/v1/airwallex/account", summary: "The company's Airwallex account opened through Purser as a platform: its id and onboarding status (created, pending, action_required, active, refused, dormant, closed); whether the cloud offers it at all.", need: "admin", run: async (c) =>
     json(200, { switched_on: Boolean(c.env.awxPlatform), account: c.env.awxPlatform ? await accountOf(c.env.sql, c.caller!.tenantId) : null }) },
   { method: "POST", path: "/v1/airwallex/account", summary: "Open the company's Airwallex account through Purser (a signed-in owner, who agreed to Airwallex's terms first). One per company.", need: "admin", run: async (c) => {
@@ -1808,21 +1816,10 @@ export const ROUTES: Route[] = [
     // The new files count toward the company's storage quota (./storageQuota.ts; ASVS V12.1.3).
     const applied = await applySync(db(c), c.env.blobs, b, c.now, { kind: c.caller!.kind, principal: c.caller!.principal },
       (bytes, files) => reserveStorage(c.env.sql, c.caller!.tenantId, bytes, files, c.now, c.env.storageQuota));
-    // approval.needed also tells the people the company chose (Settings, Alerts) that a payment waits for the CFO's Face
-    // ID; its webhook delivery is one of those channels (cloud/src/alerts.ts). An alert never approves anything.
-    // The alerts go out after the answer where the Worker allows it: each delivery's row makes it idempotent either way.
-    const alerts: Promise<unknown>[] = [];
-    const hasChat = (await db(c).count("chat_hooks", { disabled_at: null })) > 0;
-    const chat = { sql: c.env.sql, tenantId: c.caller!.tenantId, now: c.now, out: c.env.outbound, retryDelayMs: c.env.retryDelayMs ?? 500, origin: c.env.origin };
-    for (const e of await eventsOf(db(c), b, before, head, c.env.origin)) {
-      // The company's Slack and Teams channels hear every business event (cloud/src/chatHooks.ts), after the answer too.
-      if (hasChat) alerts.push(postEvent(chat, e).catch((x: unknown) => logEvent("warn", "chat_hook.dispatch_failed", { tenant: c.caller!.tenantId, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" })));
-      if (e.type === "approval.needed") alerts.push(dispatchApprovalAlert({ sql: c.env.sql, tenantId: c.caller!.tenantId, now: c.now, out: c.env.outbound, providers: c.env.alerts, retryDelayMs: c.env.retryDelayMs ?? 500, origin: c.env.origin }, e.data)
-        .catch((x: unknown) => logEvent("warn", "alert.dispatch_failed", { tenant: c.caller!.tenantId, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" })));
-      else await notify(c.env.sql, c.caller!.tenantId, e.type, e.data, c.now, c.env.outbound, c.env.retryDelayMs);
-    }
-    if (c.env.waitUntil) for (const p of alerts) c.env.waitUntil(p);
-    else await Promise.all(alerts);
+    // What it changed is told (./businessEvents.ts, which the cloud's own engine uses too): the company's channels, its
+    // people's alerts, the approvers' phones and its signed webhook. A message never approves anything. The first three go
+    // out after the answer where the Worker allows it: each delivery's row makes it idempotent either way.
+    await tellAfterPush(c.env, db(c), b, before, head, c.now);
     return json(200, { applied });
   } },
   { method: "GET", path: "/v1/sync/state", summary: "Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds.", need: "sync", run: async (c) => (await pqSyncGate(c, null)) ?? json(200, await syncState(db(c))) },
@@ -2102,6 +2099,7 @@ export const ROUTES: Route[] = [
     const out = await deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
     await sourcesLeft(c.env, c.caller!.tenantId, held, c.caller!.principal, c.now);
     await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked) });
+    await tellLinksStopped(c, id, "deactivated", out.links_stopped);
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
   { method: "POST", path: "/v1/users/{id}/reactivate", summary: "Reactivate a deactivated person (a signed-in owner, with a fresh passkey assertion): they sign in again with their passkeys. Keys revoked at the deactivation stay revoked; an approver enrols a new approval key.", need: "admin", run: async (c) => {
@@ -2128,6 +2126,7 @@ export const ROUTES: Route[] = [
     const out = await changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now });
     await sourcesLeft(c.env, c.caller!.tenantId, held, c.caller!.principal, c.now);
     await tellPersonChange(c, "person.role_changed", { person: id, from: out.from, to: out.to, keys_revoked: String(out.keys_revoked) });
+    await tellLinksStopped(c, id, "role_changed", out.links_stopped);
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
   { method: "POST", path: "/v1/users/{id}/enrolment", summary: "Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). Also returns the invite link (the secret after the #, so opening it sends the secret to no server) and its QR code as SVG. A person without a passkey starts over: accounts linked with an earlier invite stop signing in and their sessions end (accounts_unlinked names them).", need: "admin", run: async (c) => {
@@ -2208,6 +2207,7 @@ export const ROUTES: Route[] = [
     let engineFailed = false;
     // Its sign-in passkeys and API keys went with the erasure: every owner is told (./ownerNotice.ts).
     if (out && (out.credentials_removed || out.keys_revoked)) await tellOwners(c, "passkey.removed", { person: id, reason: "erased", passkeys: String(out.credentials_removed), keys: String(out.keys_revoked) });
+    if (out) await tellLinksStopped(c, id, "erased", out.links_stopped);
     if (c.env.engine) {
       try {
         const gone = await c.env.engine(c.caller!.tenantId).forgetPasskey(id);
