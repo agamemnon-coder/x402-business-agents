@@ -26,6 +26,8 @@ export const AWX_GATEWAY_ALLOW: readonly GatewayRule[] = [
   { method: "GET", path: p("/fx/rates/current"), kind: "read", name: "FX rate" },
   { method: "GET", path: p("/fx/conversions"), kind: "read", name: "conversions (by request_id)" },
   { method: "GET", path: p("/beneficiaries"), kind: "read", name: "beneficiaries" },
+  // Read right before every create: the account behind the signed payee's id (src/policy/payeeAtBank.ts).
+  { method: "GET", path: p("/beneficiaries/{id}"), kind: "read", name: "one beneficiary" },
   { method: "GET", path: p("/transfers"), kind: "read", name: "transfers (by request_id)" },
   { method: "GET", path: p("/transfers/{id}"), kind: "read", name: "one transfer" },
   // Reads for /mcp/airwallex (cloud/src/claude/awxCodemode.ts): the ledger and the cards, never a card's /details.

@@ -50,6 +50,20 @@ export interface Beneficiary {
   currency: Currency;
 }
 
+/** One payee as Airwallex has it now (GET /beneficiaries/{id}), read right before a create (src/policy/payeeAtBank.ts). */
+export interface PayeeRead {
+  id: string;
+  country?: string | null;
+  currency: string;
+  iban?: string | null;
+  accountNumber?: string | null;
+  routingType?: string | null;
+  routingValue?: string | null;
+  bic?: string | null;
+  /** transfer_methods it may be paid by. */
+  methods: string[];
+}
+
 /** IN_APPROVAL and APPROVAL_* come from Airwallex's own approval workflow (src/airwallex/approvals.ts). */
 export type TransferStatus = "IN_APPROVAL" | "APPROVAL_REJECTED" | "APPROVAL_RECALLED" | "APPROVAL_BLOCKED" | "SCHEDULED" | "OVERDUE" | "PROCESSING" | "SENT" | "PAID" | "FAILED" | "CANCELLED";
 
@@ -131,6 +145,8 @@ export interface AirwallexRail {
   findConversionByRequestId(requestId: string): Promise<Conversion | undefined>;
   findBeneficiaryByIban(iban: string): Promise<Beneficiary | undefined>;
   createBeneficiary(b: NewBeneficiary): Promise<Beneficiary>;
+  /** The payee behind a beneficiary id, as Airwallex has it now; `requestId`: the payout it is read for (src/airwallex/routedRail.ts). */
+  readPayee(beneficiaryId: string, requestId?: string): Promise<PayeeRead>;
   createTransfer(t: NewTransfer): Promise<Transfer>;
   findTransferByRequestId(requestId: string): Promise<Transfer | undefined>;
   /**
@@ -213,6 +229,8 @@ export interface PayoutRail {
   createConversionAny(a: { requestId: string; quote: AnyQuote; approvalSha256: string }): Promise<Conversion>;
   findConversionByRequestId(requestId: string): Promise<Conversion | undefined>;
   createPayoutBeneficiary(b: NewPayoutBeneficiary): Promise<{ id: string }>;
+  /** The payee behind a beneficiary id, as Airwallex has it now (as AirwallexRail's). */
+  readPayee(beneficiaryId: string, requestId?: string): Promise<PayeeRead>;
   /** A beneficiary Airwallex already holds with this name, method and exactly these bank details (GET /beneficiaries). */
   findPayoutBeneficiary(b: NewPayoutBeneficiary): Promise<{ id: string } | undefined>;
   createPayoutTransfer(t: NewPayoutTransfer): Promise<Transfer>;

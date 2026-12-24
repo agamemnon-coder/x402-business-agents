@@ -20,7 +20,8 @@
 //     web app (Purser never approves there and never simulates past it); otherwise Airwallex schedules it.
 //  followAirwallexBatch reads it back later (GET only) and records each booked transfer id on its payout row.
 
-import { submitSealRefusal, type SealedTerms } from "../policy/submitSeal.js";
+import { submitSealRefusal, windowOver, type SealedTerms } from "../policy/submitSeal.js";
+import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -193,7 +194,7 @@ function lineRefusalNow(db: DB, l: Line, at: Date): string | null {
   const held = submitSealRefusal(db, l.terms as unknown as SealedTerms, l.terms_sha256, { statuses: ["APPROVED", "FAILED", "EXECUTING"] }) ?? holdReason(db, l.terms, at) ?? guardHoldRefusal(db, l.proposal_id, l.terms) ?? invoiceRefusal(db, l.proposal_id) ?? payeeReason(db, l.terms) ?? canaryHoldWords(db, l.terms)
     ?? sanctionsCreateHold(db, l.proposal_id, l.terms, at); // the list may name the payee since the batch began
   if (held) return `${l.proposal_id}: ${held}`;
-  if (Date.parse(l.terms.expires_at) <= at.getTime()) return `${l.proposal_id} ran out at ${l.terms.expires_at}; approval void`;
+  if (windowOver(db, l.terms, at)) return `${l.proposal_id} ran out at ${l.terms.expires_at}; approval void`;
   return null;
 }
 
@@ -341,6 +342,10 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
       const stopped = signerStopped(db, batchId);
       if (stopped) return await refuse(batch, [stopped], []);
       // 4: the items (≤ 100 per call; a Purser batch holds at most 50). A repeated request_id is ignored by Airwallex.
+      // Each payee as Airwallex has it now, before its item is added and again before the submit (src/policy/payeeAtBank.ts).
+      const payees = async () => { const out: string[] = []; for (const l of lines) { const no = await payeeAtBankRefusal(db, rails.rail, l.terms); if (no) out.push(`${l.proposal_id}: ${no}`); } return out; };
+      const elsewhere = await payees();
+      if (elsewhere.length) return await refuse(batch, elsewhere, []);
       const items = lines.map((l) => itemOf(l, sha));
       for (let i = 0; i < items.length; i += 100) batch = await rails.batches.addItems(batch.id, items.slice(i, i + 100));
       // 5: the quote fills each item's transfer draft; then the read-back, item by item.
@@ -355,7 +360,8 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
       });
       if (differences.length) return await refuse(batch, differences, read);
       // The holds, the payee and each line's expiry, again just before submit (several calls have passed).
-      const late = [...lines.map((l) => lineRefusalNow(db, l, now())), signerStopped(db, batchId)].filter((x): x is string => !!x);
+      const moved = await payees();
+      const late = [...lines.map((l) => lineRefusalNow(db, l, now())), signerStopped(db, batchId), ...moved].filter((x): x is string => !!x);
       if (late.length) return await refuse(batch, late, read);
       // 6: submit.
       batch = await rails.batches.submitBatch(batch.id);

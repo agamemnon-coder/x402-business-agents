@@ -271,7 +271,7 @@ const ENDPOINT: Record<string, string> = {
   getTransfer: "GET /transfers/{id}", findTransferByRequestId: "GET /transfers", findTransferByRequestIdStrict: "GET /transfers",
   transitionTransfer: "POST /simulation/transfers/{id}/transition", currentRate: "GET /fx/rates/current", currentRateAny: "GET /fx/rates/current",
   createQuote: "POST /fx/quotes/create", createQuoteAny: "POST /fx/quotes/create", createConversion: "POST /fx/conversions/create", createConversionAny: "POST /fx/conversions/create",
-  findConversionByRequestId: "GET /fx/conversions", findBeneficiaryByIban: "GET /beneficiaries", findPayoutBeneficiary: "GET /beneficiaries",
+  findConversionByRequestId: "GET /fx/conversions", findBeneficiaryByIban: "GET /beneficiaries", findPayoutBeneficiary: "GET /beneficiaries", readPayee: "GET /beneficiaries/{id}",
   usdGlobalAccountId: "GET /global_accounts", findDepositsByReference: "GET /deposits", simulateDeposit: "POST /simulation/deposit/create",
 };
 function counted<T extends object>(rail: T, log: string[]): T {

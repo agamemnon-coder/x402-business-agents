@@ -6,7 +6,7 @@
 import { bankNameFromBic } from "./bankNames.js";
 import { randomUUID } from "node:crypto";
 import { Airwallex, fromEnv } from "./client.js";
-import type { AirwallexRail, AnyQuote, Balance, Beneficiary, Conversion, Currency, Deposit, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayoutRail, ApplicationFee, Quote, SandboxSim, Transfer, MarketRate } from "./port.js";
+import type { AirwallexRail, AnyQuote, Balance, Beneficiary, Conversion, Currency, Deposit, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayeeRead, PayoutRail, ApplicationFee, Quote, SandboxSim, Transfer, MarketRate } from "./port.js";
 import { fromCents } from "../lib/money.js";
 
 /** Major units (number or numeric string) -> integer cents. Refuses negatives and anything finer than a cent. */
@@ -257,6 +257,19 @@ export class AirwallexRest implements AirwallexRail, SandboxSim, PayoutRail {
     await this.api.call("POST", "/beneficiaries/validate", body);
     const r = await this.api.call<{ id: string }>("POST", "/beneficiaries/create", body);
     return { id: r.id, name: b.name, iban: b.iban, bic: b.bic, currency: b.currency };
+  }
+
+  /** GET /beneficiaries/{id}: throws unless the answer is that payee with its bank details. */
+  async readPayee(beneficiaryId: string): Promise<PayeeRead> {
+    type B = { id?: string; transfer_methods?: string[]; payment_methods?: string[]; beneficiary?: { bank_details?: Record<string, string | undefined> } };
+    const r = await this.api.call<B>("GET", `/beneficiaries/${encodeURIComponent(beneficiaryId)}`);
+    const k = r?.beneficiary?.bank_details;
+    if (r?.id !== beneficiaryId || !k) throw new Error("Airwallex's beneficiary came without its id or bank details");
+    return {
+      id: r.id, country: k.bank_country_code ?? null, currency: k.account_currency ?? "", iban: k.iban ?? null, accountNumber: k.account_number ?? null,
+      routingType: k.account_routing_type1 ?? null, routingValue: k.account_routing_value1 ?? null, bic: k.swift_code ?? null,
+      methods: r.transfer_methods ?? r.payment_methods ?? [],
+    };
   }
 
   async createTransfer(t: NewTransfer): Promise<Transfer> {

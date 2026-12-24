@@ -50,6 +50,7 @@ function bank(name: Bank) {
     createBeneficiary: async (b: { iban: string; name: string }) => { calls.push(`createBeneficiary ${b.name}`); maybeFail(); const p = id("ben"); payees.set(b.iban, p); return { ...b, id: p }; },
     findPayoutBeneficiary: async (b: NewPayoutBeneficiary) => { calls.push(`findPayoutBeneficiary ${b.name}`); maybeFail(); const p = payees.get(b.name); return p ? { id: p } : undefined; },
     createPayoutBeneficiary: async (b: NewPayoutBeneficiary) => { calls.push(`createPayoutBeneficiary ${b.name}`); maybeFail(); const p = id("ben"); payees.set(b.name, p); return { id: p }; },
+    readPayee: async (i: string) => { calls.push(`readPayee ${i}`); return { id: i, currency: "EUR", methods: ["SWIFT"] }; },
     createTransfer: async (t: { requestId: string; beneficiaryId: string; amountCents: number; currency: string }) => {
       calls.push(`createTransfer ${t.requestId} to ${t.beneficiaryId}`); maybeFail();
       const tr = { id: id("tr"), requestId: t.requestId, status: "PROCESSING", amountCents: t.amountCents, currency: t.currency, beneficiaryId: t.beneficiaryId } as Transfer;
@@ -315,6 +316,16 @@ describe("payees: a twin at the simulated bank, and the payee the CFO signed for
     expect((await s.rail.findTransferByRequestIdStrict("req-sepa"))!.beneficiaryId).toBe(made.id);
     expect((await s.rail.transitionTransfer(tr.id, "PAID")).beneficiaryId).toBe(made.id);
     expect(s.guard.spent).toEqual([]);
+  });
+
+  it("the payee is read at the bank its payment goes to, by that bank's id, and answers under the signed one (24 Dec 2026)", async () => {
+    const s = setup();
+    s.routes.set("ben:AWX-1", { bank: "airwallex", twin: "ben_9" });
+    s.routes.set("req:at-awx", { bank: "airwallex", twin: null });
+    s.routes.set("req:at-sim", { bank: "simulated", twin: null });
+    expect((await s.rail.readPayee("AWX-1", "at-awx")).id).toBe("AWX-1");
+    expect((await s.rail.readPayee("AWX-1", "at-sim")).id).toBe("AWX-1");
+    expect([s.awx.calls, s.sim.calls].map((c) => c.filter((x) => x.startsWith("readPayee")))).toEqual([["readPayee AWX-1"], ["readPayee ben_9"]]);
   });
 
   it("a twin already at the simulated bank for that IBAN is reused, not made again", async () => {

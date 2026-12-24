@@ -38,6 +38,7 @@ import { docStoreOf, readDoc } from "./docStore.js";
 import { classifyDocument, ruleSignals, type DocKind } from "./classify.js";
 import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./coderAgent.js";
 import { CLEARED_FINDING } from "../lib/holdClear.js";
+import { PAYEE_AT_BANK } from "../policy/payeeAtBank.js";
 import { asHeld, contentSha256, dropClearance, forgetChangedPairs, holdAsked, realIbanOf, recordClearance, settleClearance, standingClearance, withClearance } from "./holdClearance.js";
 import { needsNote, writeReviewNote } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
@@ -682,6 +683,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // Who sent it does not change on a second look: an unverified sender stays a hold.
       const sent = before.find((x) => x.code === "sender_unverified");
       if (sent) findings.push(sent);
+      // Nor what Airwallex had for the payee when a payment of it was stopped (src/policy/payeeAtBank.ts): a person looks.
+      const moved = before.find((x) => x.code === PAYEE_AT_BANK);
+      if (moved) findings.push(moved);
       // 21 Dec 2026: nor does who read it: a reading the parser made in place of Claude (src/ap/read.ts AiHold) stays a
       // hold on every check, so a second look never makes it payable on the parser's reading alone.
       for (const held of before.filter((x) => x.code === AI_HOLD_CODE.unavailable || x.code === AI_HOLD_CODE.refused)) findings.push(held);

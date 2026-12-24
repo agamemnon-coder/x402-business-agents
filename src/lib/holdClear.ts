@@ -39,6 +39,8 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   // And what a person corrected or typed (src/ap/correct.ts): each field as it was read and as it is now is in the words
   // that are signed, so another correction is another reason. Its payment never goes without the approver's signature.
   "corrected",
+  // The payee at Airwallex was not the account on file, or was not readable (src/policy/payeeAtBank.ts): it is read again before any send.
+  "payee_at_bank",
   "peppol_direct_debit", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
 ]);
 /** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */

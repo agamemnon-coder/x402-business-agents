@@ -24,7 +24,8 @@ import { canaryHoldWords } from "../policy/canary.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { invoiceRefusal } from "../policy/letGo.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
-import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
+import { SUBMIT_SEAL, submitSealRefusal, windowOver } from "../policy/submitSeal.js";
+import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { authorize } from "../policy/principals.js";
 import { corridorRefusalOf, counterpartyAllowed, paused } from "../policy/rules.js";
@@ -207,7 +208,7 @@ export function holdReason(db: DB, t: SupplierPaymentTerms, at: Date): string | 
  * sent, the refusal is audited (transfer.held_before_create), and a payout row this run wrote and never sent
  * (`closeRow`) is closed as CANCELLED. The caller's catch releases the holds and records the proposal FAILED.
  */
-function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "conversion" | "transfer", closeRow: boolean, at: Date): void {
+function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "conversion" | "transfer", closeRow: boolean, at: Date, atBank: string | null = null): void {
   // The canary tripwire (src/policy/canary.ts) last of all, right before the create: a restart that let a payout to a
   // canary through to look up what an earlier run sent (src/policy/approvals.ts beginExecution) sends nothing new.
   // Sanctions screening too (src/compliance/sanctions/gate.ts): a FAILED re-run after an ambiguous answer was let through the
@@ -219,7 +220,7 @@ function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "con
   // nothing new on an approval that does not stand.
   const sealed = submitSealRefusal(db, t, sha);
   // Sentinel Guard (src/policy/guardHold.ts): a hold or a frozen payee set since the execution began.
-  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id);
+  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id) ?? (before === "transfer" ? windowOver(db, t, at) : null) ?? atBank;
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
@@ -289,7 +290,9 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
   const firstSend = !existing;
   // Immediately before the create, the holds once more: the runner executes approved payments in the background, so
   // the CFO's emergency stop or a revocation can land at any point after beginExecution.
-  refuseIfHeld(db, t, sha, "transfer", firstSend, now());
+  // The payee as Airwallex has it now is read just before them (src/policy/payeeAtBank.ts).
+  const atBank = await payeeAtBankRefusal(db, rail, t);
+  refuseIfHeld(db, t, sha, "transfer", firstSend, now(), atBank);
   let tr: Transfer;
   try {
     tr = await rail.createPayoutTransfer({

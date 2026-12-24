@@ -22,6 +22,7 @@
 
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
+import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
 import { replacementRequestId } from "../payouts/requestId.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
@@ -53,7 +54,7 @@ import { floorReasonNow, holdReason as invoiceHold, payeeReason, REFUSED_AT_CREA
 import { holdReason as supplierHold } from "./supplierPayment.js";
 
 /** What a replacement needs of Airwallex: read a transfer, find one by request_id, the balances, and create a payout. */
-export type ReplaceRail = Pick<PayoutRail, "getTransfer" | "findTransferByRequestIdStrict" | "balancesAll" | "createPayoutTransfer"> & Pick<AirwallexRail, "createTransfer" | "balances">;
+export type ReplaceRail = Pick<PayoutRail, "getTransfer" | "readPayee" | "findTransferByRequestIdStrict" | "balancesAll" | "createPayoutTransfer"> & Pick<AirwallexRail, "createTransfer" | "balances">;
 
 export type ReplaceOutcome =
   | { outcome: "replaced"; original: string; request_id: string; transfer: Transfer; adopted: boolean }
@@ -236,7 +237,9 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   // stop, a pause, a revocation) stops it. The written row is closed as never sent, and the replacement is spent.
   // And the submit seal (src/policy/submitSeal.ts): the signed terms, their approval and the signed payee, and the guard's
   // hold or freeze set since (the balance reads above take time), right before the send.
-  const heldAtCreate = submitSealRefusal(db, t, sha, { statuses: ["EXECUTED", "FAILED", "EXECUTING"] }) ?? guardHoldRefusal(db, proposalId, t) ?? payeeRefusal(db, t, now()) ?? holdNow();
+  // The payee as Airwallex has it now is read just before them (src/policy/payeeAtBank.ts).
+  const atBank = await payeeAtBankRefusal(db, rail, { proposal_id: proposalId, beneficiary_id: t.beneficiary_id, transfer_request_id: newId });
+  const heldAtCreate = submitSealRefusal(db, t, sha, { statuses: ["EXECUTED", "FAILED", "EXECUTING"] }) ?? guardHoldRefusal(db, proposalId, t) ?? payeeRefusal(db, t, now()) ?? holdNow() ?? atBank;
   if (heldAtCreate) {
     db.transaction(() => {
       db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, failure_reason = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL AND status = 'SUBMITTING'")
