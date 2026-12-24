@@ -2,6 +2,7 @@
 // the OpenAPI document (/v1/openapi.json), so the two cannot disagree. Every tenant route works through the caller's
 // TenantDb; a route never names a tenant itself.
 
+import { cappedText } from "../../src/lib/cappedBody.js";
 import { edgeKey } from "./netKey.js";
 import { cardActionThroughFreeze, freezeState, frozenAnswer, passesFreeze, setFreeze } from "./platformFreeze.js";
 import { oncePerDb } from "./oncePerDb.js";
@@ -14,12 +15,12 @@ import { aiOutages, type AiOutage } from "./aiOutage.js";
 import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, scopesOf, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
 import { consolePages, setConsolePages } from "./consolePages.js";
-import { accessReview, accessReviewCsv, cfosBesides, changeRole, deactivatePerson, lastCfo, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
+import { accessReview, accessReviewCsv, cfosBesides, changeRole, deactivatePerson, isDeactivated, lastCfo, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
 import { registerCsv } from "../../src/money/registerShape.js";
 import { SCHEMA } from "./schema.js";
@@ -104,7 +105,7 @@ import { walletPassFor, walletPassLink, walletPassByLink, type PassConfig } from
 import { designOf, negotiationPreview, phoneCardLink, phoneCardResponse, saveDesign } from "./agentPhoneCard.js";
 import { cleanDesign } from "./agentCardArt.js";
 import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView, latestEdgeRun, signCardAction, startCardAction, type CardsPort } from "./agentCards.js";
-import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, liveTargetsOf, maskTarget, NewTarget, NO_ALERT_TARGET, noChannelYet, removeTarget, sendPlain, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
+import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, liveTargetsOf, maskTarget, NewTarget, NO_ALERT_TARGET, noChannelYet, removeTarget, sendPlain, targetsOfPerson, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
 import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken , sessionOnly } from "./stepUp.js";
@@ -354,21 +355,9 @@ const adminRefusal = (e: unknown): Response => { if (e instanceof AdminPasskeyRe
  * content-length the whole body was read before its size was checked; 200 MB on a public route).
  */
 async function readCapped(req: Request, maxBytes: number): Promise<string> {
-  if (!req.body) return "";
-  const reader = req.body.getReader();
-  const parts: Uint8Array[] = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    n += value.byteLength;
-    if (n > maxBytes) { await reader.cancel().catch(() => {}); throw new BadRequest(`the body is larger than ${maxBytes} bytes`); }
-    parts.push(value);
-  }
-  const all = new Uint8Array(n);
-  let o = 0;
-  for (const p of parts) { all.set(p, o); o += p.byteLength; }
-  return new TextDecoder().decode(all);
+  const text = await cappedText(req, maxBytes);
+  if (text === null) throw new BadRequest(`the body is larger than ${maxBytes} bytes`);
+  return text;
 }
 
 /** A body that does not say it is JSON (ASVS V13.1.5, V13.2.5): refused with 415 before a byte of it is read. */
@@ -717,6 +706,34 @@ async function revokeApprovalKeys(c: Ctx, id: string, reason: string): Promise<{
     logEvent("error", "person_engine_failed", { error: e instanceof Error ? e.message : String(e) }, c.now);
     return "failed";
   }
+}
+
+/**
+ * A person whose approval keys were revoked may add one again when the database says so: they have access and a role that
+ * approves (src/engine/host.ts admitPasskey). False: the engine could not be reached, and they still get none.
+ */
+async function admitIfApprover(c: Ctx, id: string): Promise<boolean> {
+  try {
+    const person = await db(c).one<{ role: Role; erased_at: string | null }>("users", { id });
+    if (!c.env.engine || !person || person.erased_at || !scopesOf(person.role, { companyHasCfo: false }).has("approve") || (await isDeactivated(c.env.sql, c.caller!.tenantId, id))) return true;
+    await c.env.engine(c.caller!.tenantId).admitPasskey(id);
+    return true;
+  } catch (e) {
+    logEvent("error", "person_engine_failed", { error: e instanceof Error ? e.message : String(e) }, c.now);
+    return false;
+  }
+}
+const NOT_ADMITTED = { note: "the engine could not be reached, so this person cannot add an approval key yet: deactivate and reactivate them to try again" };
+
+/**
+ * The database's step after the engine's. Refused: the person keeps their place, so they may add a key again. Written:
+ * the engine is asked once more, for a key that came in between.
+ */
+async function afterRevoking<T extends object>(c: Ctx, id: string, reason: string, write: () => Promise<T>): Promise<T & { note?: string }> {
+  let out: T;
+  try { out = await write(); } catch (e) { await admitIfApprover(c, id); throw e; }
+  await revokeApprovalKeys(c, id, reason);
+  return (await admitIfApprover(c, id)) ? out : { ...out, ...NOT_ADMITTED };
 }
 
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>, approvers?: string[]): Promise<void> {
@@ -1966,7 +1983,7 @@ export const ROUTES: Route[] = [
     securityOwner(c);
     return json(200, await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c)));
   } },
-  { method: "GET", path: "/v1/changes", summary: "Changes an API key proposed (a key, a person, a passkey enrolment, an erasure): each waits for a signed-in owner's fresh passkey assertion, a day at most. { items: [{ id, route, params, body, proposed_by, proposed_at, expires_at, status, decided_by, decided_at, result_status }] }, newest first.", need: "admin", run: async (c) =>
+  { method: "GET", path: "/v1/changes", summary: "Changes an API key proposed (a key, a person, a passkey enrolment, an erasure): each waits for a signed-in owner's fresh passkey assertion, a day at most. { items: [{ id, route, params, body, proposed_by, proposed_at, expires_at, status, decided_by, decided_at, result_status }] }, newest first. body is null once the change is confirmed, refused or expired and forgotten: what was asked names people.", need: "admin", run: async (c) =>
     json(200, { items: await listChanges(c.env.sql, c.caller!.tenantId, c.now) }) },
   { method: "POST", path: "/v1/changes/{id}/challenge", summary: "The passkey challenge that confirms this change and no other (a signed-in owner; never a key): derived from the change's id and its MAC, one use, five minutes. Answers { challenge_id, challenge, expires_at }; the passkey signs it as a sign-in challenge.", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner confirms a change a key proposed, with their passkey");
@@ -2122,7 +2139,7 @@ export const ROUTES: Route[] = [
       return json(200, r);
     } catch (e) { if (e instanceof DigestRefused) return json(e.status, { error: e.message, code: e.code }); throw e; }
   } },
-  { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked and their open invites are cancelled; they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked, their open invites are cancelled and their own e-mail address leaves the alert targets (alert_targets_left: who else hears, masked, for the owner to look at); they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "deactivates a person");
     const id = c.params[0]!;
     c.audit.detail = { ...(c.audit.detail ?? {}), person: id };
@@ -2132,9 +2149,13 @@ export const ROUTES: Route[] = [
     await precheckPersonChange(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, change: "deactivate" });
     const engine = await revokeApprovalKeys(c, id, "deactivated");
     if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
-    const out = await deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
-    await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked) });
-    return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
+    // Their own address stops hearing of payments with their access; what else hears is for the owner to look at.
+    const hears = await targetsOfPerson(c.env.sql, c.caller!.tenantId, id, c.now);
+    const out = await afterRevoking(c, id, "deactivated", () => deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now, alerts: hears.own }));
+    for (const t of hears.own) await tellRemoved(c, t.channel, t.target, `target:${t.id}`);
+    await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked), alert_targets_removed: String(out.alert_targets_removed) });
+    return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided, alert_targets_left: hears.left,
+      ...(hears.own.length && !hears.left.length ? { alerts_note: "nobody is told any more when a payment waits: add an alert target (Settings, Alerts)" } : {}) });
   } },
   { method: "POST", path: "/v1/users/{id}/reactivate", summary: "Reactivate a deactivated person (a signed-in owner, with a fresh passkey assertion): they sign in again with their passkeys. Keys revoked at the deactivation stay revoked; an approver enrols a new approval key.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "reactivates a person");
@@ -2142,7 +2163,7 @@ export const ROUTES: Route[] = [
     c.audit.detail = { ...(c.audit.detail ?? {}), person: id };
     const out = await reactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
     await tellPersonChange(c, "person.reactivated", { person: id });
-    return json(200, out);
+    return json(200, (await admitIfApprover(c, id)) ? out : { ...out, ...NOT_ADMITTED });
   } },
   { method: "POST", path: "/v1/users/{id}/role", summary: "Change a person's role: { role } (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (also into the CFO role: they enrol a new key, endorsed and cooling off; 502 and nothing changed when the engine cannot be reached); then their sessions end and the API keys behind them are revoked. Never takes the owner role from the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "changes a person's role");
@@ -2156,7 +2177,7 @@ export const ROUTES: Route[] = [
     // An engine that cannot be reached leaves nothing changed.
     const engine = await revokeApprovalKeys(c, id, "role changed");
     if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
-    const out = await changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now });
+    const out = await afterRevoking(c, id, "role changed", () => changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now }));
     await tellPersonChange(c, "person.role_changed", { person: id, from: out.from, to: out.to, keys_revoked: String(out.keys_revoked) });
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
@@ -2255,7 +2276,7 @@ export const ROUTES: Route[] = [
     }
     await purgeEndedExportParts(c.env.sql, c.env.blobs, c.caller!.tenantId);
     if (engineFailed) return err(502, `${id} is erased, but the engine could not revoke the person's approval passkey yet: erase again to finish`);
-    return out ? json(200, out) : err(409, `${id} was already erased`);
+    return out ? json(200, { ...out, alert_targets_left: (await targetsOfPerson(c.env.sql, c.caller!.tenantId, id, c.now)).left }) : err(409, `${id} was already erased`);
   } },
   { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read.", need: "admin", run: async (c) => {
     need(c.caller!, "read");

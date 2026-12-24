@@ -612,7 +612,9 @@ Tests: [hold-ways-out.test.ts](../../test/hold-ways-out.test.ts),
   payout beneficiary outside the `beneficiaries` table are not asked (they hold, as before, with VoP on).
 - **For a new supplier, the verification sentence is matched against the reading only**: a number printed on its first
   bill and in none of its reading, findings or scan transcription is not seen by section 7. The call-back's contact check
-  does see it, and asks where else it was found. A document filed before 22 December 2026 has no printed numbers kept.
+  does see it, and asks where else it was found. A document filed before 22 December 2026 has no printed numbers kept. A scan nobody could read
+  (no text and no transcription, since 24 December) counts as one that may print any number: a number put on file after
+  it came is refused until an owner says where else they found it, and that person stays on record.
 - **Where a number was found is a person's word.** Purser records it and shows it; it does not look it up.
 - **A confirmed call-back is not yet required at the payee change's proposal**: a denial now stops the change (section
   7), and the free-text step refuses the document's own contacts, but with no call-back recorded the change can still

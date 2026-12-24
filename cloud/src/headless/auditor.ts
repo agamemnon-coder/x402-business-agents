@@ -1,6 +1,6 @@
 // The auditor's view (docs/headless.md): a read-only, signed, expiring link an owner or the CFO makes for an outside
 // auditor. It shows one company's asks (their canonical terms and SHA-256, to recompute), the delegations the CFO
-// signed (terms, hash, the challenge and the CFO's public passkey, to verify), the engine's payments as the read model
+// signed (terms, hash, the challenge, the passkey's signature and its public key, to verify), the engine's payments as the read model
 // holds them, and the refusals (rejected or expired asks, quarantined mail). Nothing in it writes or approves.
 //
 // The link: /v1/headless/audit/{token}, token = "<company id>.<link id>." HMAC-SHA256 (base64url) over "<company id>.<link
@@ -9,7 +9,7 @@
 // company, be unexpired and unrevoked, and whoever made it must still be an active owner or CFO: a token for another company, an altered one or an old one shows nothing. Every
 // read goes through the tenant-scoped data layer of the company the verified token names (invariant 4).
 
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { askCanonical, type AskKind } from "../../../src/headless/terms.js";
 import type { Caller } from "../auth.js";
@@ -17,7 +17,7 @@ import { isDeactivated } from "../people.js";
 import type { Sql } from "../store.js";
 import { TenantDb, WriteConflict } from "../tenant.js";
 import { HeadlessRefused, type AskRow } from "./asks.js";
-import { delegationChallenge, type DelegationRow } from "./delegation.js";
+import { delegationChallenge, type DelegationProof, type DelegationRow } from "./delegation.js";
 
 export const AUDIT_LINK_MAX_DAYS = 30;
 export const AuditLinkBody = z.strictObject({ days: z.number().int().min(1).max(AUDIT_LINK_MAX_DAYS), label: z.string().min(1).max(80).regex(/^[\p{L}\p{N} .,'&()-]+$/u) });
@@ -82,6 +82,21 @@ async function tenantOfToken(sql: Sql, secret: string, token: string, now: Date)
   return { tenantId: p.t, link: { id: row.id, label: row.label, expires_at: row.expires_at } };
 }
 
+const HOW_DELEGATIONS = [
+  "SHA-256 of terms (as text) equals terms_sha256",
+  "client_data_json (base64url) is JSON with type webauthn.get and, as its challenge, base64url of SHA-256(\"purser/delegate/v1\" || the 32 bytes of terms_sha256)",
+  "signature (ECDSA P-256, DER) verifies with public_key over authenticator_data || SHA-256(client_data_json); in authenticator_data, byte 33 has the bits 0x01 and 0x04 set (the person was there and was verified)",
+  "public_key_sha256, the fingerprint, is SHA-256 of the 32 bytes of x and the 32 bytes of y: get it from the CFO yourself, outside Purser; a key read only here shows that the record agrees with itself, not whose key it is",
+  "signature null: made before Purser kept signatures; it was checked when it was made, and cannot be verified here",
+].join("; ");
+
+/** A delegation's signature as the auditor verifies it (HOW_DELEGATIONS), or that none was kept. */
+function signatureOf(p: DelegationProof | undefined) {
+  if (!p) return { public_key: null, public_key_sha256: null, signature: null, signature_note: "the signature was checked when it was made, not kept: it cannot be verified here" };
+  return { public_key: { x: p.x, y: p.y }, public_key_sha256: createHash("sha256").update(Buffer.from(p.x, "base64url")).update(Buffer.from(p.y, "base64url")).digest("hex"),
+    signature: { authenticator_data: p.authenticator_data, client_data_json: p.client_data_json, signature: p.signature } };
+}
+
 /** What the auditor reads: everything with its hash to recompute or its signature to verify. Read only. */
 export async function auditView(sql: Sql, secret: string, token: string, now: Date) {
   const { tenantId, link } = await tenantOfToken(sql, secret, token, now);
@@ -89,15 +104,15 @@ export async function auditView(sql: Sql, secret: string, token: string, now: Da
   const company = await sql.first<{ name: string; slug: string }>("SELECT name, slug FROM tenants WHERE id = ?", [tenantId]);
   const asks = await db.select<AskRow>("headless_asks", {}, { order: ["proposed_at"], desc: true, limit: 500 });
   const dels = await db.select<DelegationRow>("headless_delegations", {}, { order: ["signed_at"], desc: true, limit: 200 });
-  const creds = await db.select<{ credential_id: string; user_id: string; x: string; y: string }>("credentials", { credential_id: { in: dels.map((d) => d.credential_id) } }, { limit: 200 });
+  const proofs = new Map((await db.select<DelegationProof>("headless_delegation_proofs", {}, { order: ["signed_at"], desc: true, limit: 1000 })).map((p) => [p.id, p]));
   const payments = await db.select<{ id: string; invoice_id: string; status: string; updated_at: string; body_sha256: string }>("payments", {}, { order: ["updated_at"], desc: true, limit: 500 });
   const quarantine = await db.select<{ id: string; channel: string; reason: string; at: string }>("headless_quarantine", {}, { order: ["at"], desc: true, limit: 200 });
   const st = (r: AskRow) => (r.status === "waiting" && Date.parse(r.expires_at) <= now.getTime() ? "expired" : r.status);
   return {
     company: company ? { name: company.name, slug: company.slug } : null, link, read_only: true, money: "test money only (Airwallex sandbox, Alta testnet)",
-    how_to_verify: { asks: "SHA-256 of canonical_terms equals terms_sha256", delegations: "SHA-256 of terms equals terms_sha256; the CFO's passkey (public key x, y; P-256) signed SHA-256(\"purser/delegate/v1\" || terms_sha256) as the WebAuthn challenge", payments: "each payment is the engine's; its approval is the CFO's passkey over SHA-256(\"purser/approve/v1\" || terms_sha256), shown by GET /v1/engine/proposals/{id}/dossier to the company" },
+    how_to_verify: { asks: "SHA-256 of canonical_terms equals terms_sha256", delegations: HOW_DELEGATIONS, payments: "each payment is the engine's; its approval is the CFO's passkey over SHA-256(\"purser/approve/v1\" || terms_sha256), shown by GET /v1/engine/proposals/{id}/dossier to the company" },
     asks: asks.map((r) => ({ id: r.id, kind: r.kind, source: r.source, status: st(r), canonical_terms: askCanonical(r.kind as AskKind, JSON.parse(r.terms_json) as Record<string, unknown>), terms_sha256: r.terms_sha256, proposed_by: r.proposed_by, proposed_at: r.proposed_at, filed_at: r.filed_at, engine_proposal_id: r.engine_proposal_id, decided_at: r.decided_at })),
-    delegations: dels.map((d) => ({ id: d.id, terms: d.terms_json, terms_sha256: d.terms_sha256, challenge: delegationChallenge(d.terms_sha256), credential_id: d.credential_id, public_key: (({ x, y }) => ({ x, y }))(creds.find((c) => c.credential_id === d.credential_id) ?? { x: "", y: "" }), signed_at: d.signed_at, revoked_at: d.revoked_at })),
+    delegations: dels.map((d) => ({ id: d.id, terms: d.terms_json, terms_sha256: d.terms_sha256, challenge: delegationChallenge(d.terms_sha256), credential_id: d.credential_id, ...signatureOf(proofs.get(d.id)), signed_at: d.signed_at, revoked_at: d.revoked_at })),
     payments: payments.map((p) => ({ id: p.id, invoice_id: p.invoice_id, status: p.status, updated_at: p.updated_at, body_sha256: p.body_sha256 })),
     refusals: [...asks.filter((r) => st(r) === "rejected" || st(r) === "expired").map((r) => ({ kind: "ask", id: r.id, status: st(r), at: r.decided_at ?? r.expires_at })), ...quarantine.map((q) => ({ kind: "quarantined", id: q.id, channel: q.channel, reason: q.reason, at: q.at }))],
   };

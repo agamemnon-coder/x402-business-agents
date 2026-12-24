@@ -144,6 +144,45 @@ describe("one owner cannot make a second CFO for themselves", () => {
     } finally { w.c.close(); }
   });
 
+  it("the whole way back after a lost phone: no key while deactivated, one after the reactivation, and after its 72 hours that key approves a payment", async () => {
+    const w = await world();
+    try {
+      const { cfo, key } = await realCfo(w);
+      const admitted = () => w.c.env.engine!(w.t.id).admitPasskey(cfo.id);
+      await ownerDoes(w, `/v1/users/${cfo.id}/deactivate`);
+      // The engine kept the mark that they get no key; asking lifts it once, so it is put back.
+      expect(await admitted()).toEqual({ admitted: true });
+      await w.c.env.engine!(w.t.id).forgetPasskey(cfo.id, { why: "deactivation" });
+      await expect(w.c.env.engine!(w.t.id).passkeyStart(undefined, undefined, { person: cfo.id })).rejects.toThrow(/approve/);
+      await ownerDoes(w, `/v1/users/${cfo.id}/reactivate`);
+      expect(await admitted()).toEqual({ admitted: false }); // the reactivation lifted it already
+      cfo.session = await signIn(w.c, "acme", cfo.passkey);
+      const phone = new FakeAuthenticator();
+      const made = await enrol(w.c, cfo.session, phone, cosign(w.t.ownerPasskey));
+      expect(made.status, JSON.stringify(made.json)).toBe(200);
+      expect(made.json).toMatchObject({ how: "cosigned", cooling_until: expect.any(String) });
+
+      const file = async () => {
+        w.t.session = await signIn(w.c, "acme", w.t.ownerPasskey);
+        const up = await w.c.req("POST", "/v1/engine/samples/clean", { key: w.t.session });
+        const r = await w.c.req("POST", `/v1/engine/invoices/${(up.json.invoice as { id: string }).id}/pay`, { key: w.t.session });
+        expect(r.status, JSON.stringify(r.json)).toBe(200);
+        return r.json.proposal as { id: string; terms_sha256: string; challenge: string };
+      };
+      let counter = 2_000_000_000;
+      const approve = async (k: FakeAuthenticator, p: { id: string; terms_sha256: string; challenge: string }) =>
+        w.c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: cfo.session, body: { terms_sha256: p.terms_sha256, credential: k.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
+      later(w.c, 73);
+      cfo.session = await signIn(w.c, "acme", cfo.passkey);
+      const p = await file();
+      // The lost phone's key approves nothing any more; the new one does.
+      expect((await approve(key, p)).json).toMatchObject({ status: "refused", message: "this passkey was revoked" });
+      const yes = await approve(phone, p);
+      expect(yes.status, JSON.stringify(yes.json)).toBe(200);
+      expect(yes.json.status, JSON.stringify(yes.json)).toBe("approved");
+    } finally { w.c.close(); }
+  });
+
   it("a passkey the owner puts on the CFO's own account gets no approval key there while the CFO's key works: not beside it, not in its place; the CFO's own key still confirms one", async () => {
     const w = await world();
     try {

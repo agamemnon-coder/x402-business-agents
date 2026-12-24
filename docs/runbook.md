@@ -255,7 +255,9 @@ widest:
 2. **Pause that agent.** `npm run policy -- set pause.<agent> on --reason "…"`, then Face ID. Purser refuses its
    payments at once, its next wake is idle, and its Metal mandate is revoked on chain. If the revoke failed (an RPC
    error, a restart), `/health` shows `pause_not_revoked`: run `npm run pause -- sync`. The other agents carry on.
-   Resuming is `set pause.<agent> off` with Face ID. Tested: `test/agent-pause.test.ts`.
+   Resuming is `set pause.<agent> off` with Face ID. If the chain's answer to it was lost, the agent stays paused and
+   `/health` shows `resume_unknown`: the same command reads the chain, records what was spent before and revokes what the
+   resume had bound (none bound: run it again after half an hour). Tested: `test/agent-pause.test.ts`.
 3. **The emergency stop** when it is not clear which agent, or a payment is unknown: every agent payment refused, every
    card frozen at Airwallex (above).
 4. **The kill switch for the agents' own decisions:** restart the runner with `KIT11_AGENTS=off` (and

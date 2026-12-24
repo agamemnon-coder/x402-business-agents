@@ -6,6 +6,7 @@
 // Sourcing agent, at most five model calls, under the same limits. Nothing
 // here reaches Airwallex, Alta or the runner: the demo world is simulated (src/try/engine.ts).
 
+import { cappedText } from "../../src/lib/cappedBody.js";
 import { claudeAgentAsk, claudeModels } from "../../src/try/claude.js";
 import { tryWorld, worldChange, type AgentAsk } from "../../src/try/world.js";
 import { TRY_MAX_CHARS, tryPurserSafely } from "../../src/try/engine.js";
@@ -53,8 +54,9 @@ export class TryDesk {
     const url = new URL(req.url);
     const origin = req.headers.get("origin");
     if ((origin && origin !== url.origin) || req.headers.get("sec-fetch-site") === "cross-site") return answer(403, { error: "ask from the Try Purser page" });
-    const raw = await req.text();
-    if (raw.length > 2_000) return answer(413, { error: `at most ${TRY_MAX_CHARS} characters` });
+    // 2,000 characters are at most 8,000 bytes: nothing past that is read.
+    const raw = await cappedText(req, 8_000);
+    if (raw === null || raw.length > 2_000) return answer(413, { error: `at most ${TRY_MAX_CHARS} characters` });
     let text = "";
     let world: string | null = null;
     try {

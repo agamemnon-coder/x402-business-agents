@@ -234,6 +234,29 @@ export async function removeTarget(sql: Sql, tenantId: string, id: string, by: s
   return { removed: true, was: { channel: row.channel, target: opened, to } };
 }
 
+/** A person's own alert targets, and who else hears of a payment, masked. */
+export interface TargetsOfPerson { own: { id: string; channel: TargetChannel; target: string; to: string }[]; left: { channel: string; to: string }[] }
+
+/**
+ * Who hears of payments when this person leaves (24 Dec 2026): the e-mail targets that are their own address, which go
+ * with their access (./people.ts deactivatePerson), and everything else, which an owner reads: a phone number or a chat
+ * channel names no person here, so only an owner knows whether the leaver reads it. An address another active person has
+ * too stays.
+ */
+export async function targetsOfPerson(sql: Sql, tenantId: string, userId: string, now: Date): Promise<TargetsOfPerson> {
+  const same = (v: string | null) => (v ?? "").trim().toLowerCase();
+  const people = await sql.all<{ id: string; email: string | null }>("SELECT u.id, u.email FROM users u WHERE u.tenant_id = ? AND u.erased_at IS NULL AND (u.id = ? OR NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = u.tenant_id AND pa.user_id = u.id AND pa.deactivated_at IS NOT NULL))", [tenantId, userId]);
+  const mail = same(people.find((p) => p.id === userId)?.email ?? null);
+  const theirs = mail !== "" && !people.some((p) => p.id !== userId && same(p.email) === mail);
+  const out: TargetsOfPerson = { own: [], left: [] };
+  for (const t of await targetsOf(sql, tenantId, now)) {
+    if (theirs && t.channel === "email" && t.target !== null && same(t.target) === mail) out.own.push({ id: t.id, channel: t.channel, target: t.target, to: maskStored(t) });
+    else out.left.push({ channel: t.channel, to: maskStored(t) });
+  }
+  for (const h of await new TenantDb(sql, tenantId).select<{ id: string }>("chat_hooks")) out.left.push({ channel: h.id, to: "the company's chat hook" });
+  return out;
+}
+
 /** The company's alert settings for its owners: targets masked, which channels this cloud can send on, the latest deliveries. */
 export async function alertSettings(sql: Sql, tenantId: string, providers: AlertProviders | undefined, now: Date = new Date()): Promise<Record<string, unknown>> {
   const db = new TenantDb(sql, tenantId);

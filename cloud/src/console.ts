@@ -1654,7 +1654,7 @@ async function callbacksView(_q,flash){const onPage=running();
       try{const r=await engineCall('/v1/engine/callbacks/accounts/'+encodeURIComponent(w.account_id)+'/phone',{method:'POST',body:Object.assign({value:value.value.trim(),where:where.value.trim()},printed?{printed:true}:{})});return callbacksView(null,[t('cs.cb.found_done',{id:r.contact.contact_id}),'ok'])}
       catch(e){put.disabled=false;
         // A number that the supplier's own bill prints: said first, and taken only when the owner says it again.
-        if(e&&e.code==='printed_on_bill'){const yes=btn(t('cs.cb.found_elsewhere'),'','check');yes.onclick=()=>send(true);ask.replaceChildren(note(t('cs.cb.printed_ask',{id:(e.body&&e.body.printed_on)||''}),'warn'),el('div','row2',[yes]));return}
+        if(e&&e.code==='printed_on_bill'){const yes=btn(t('cs.cb.found_elsewhere'),'','check');yes.onclick=()=>send(true);ask.replaceChildren(note(t(e.body&&e.body.how==='unread'?'cs.cb.unread_ask':e.body&&e.body.how==='unknown'?'cs.cb.long_ask':'cs.cb.printed_ask',{id:(e.body&&e.body.printed_on)||''}),'warn'),el('div','row2',[yes]));return}
         fail(e)}};
     put.onclick=()=>send(false);
     return el('div','',[el('div','form2',[fld(t('cs.cb.found_value'),value),fld(t('cs.cb.found_where'),where)]),el('div','row2',[put]),ask])};
@@ -2277,7 +2277,9 @@ async function settingsView(q){
     const tbl=el('table','table ppl',[el('thead','',[el('tr','',[el('th','',t('cs.person')),el('th','',t('cs.role')),el('th','',t('cs.last_sign_in')),el('th','',t('cs.status')),el('th','')])])]);const tb=el('tbody','');
     // A person's lifecycle (cloud/src/people.ts): deactivate or reactivate, and the role; each asks for the owner's
     // passkey (api() runs the step-up when the server asks for it), and the table is drawn again from the server.
-    const personAct=async(b,path,body)=>{b.disabled=true;try{await api(path,{method:'POST',body});await drawPeople()}catch(e){if(!(e instanceof Expired)){b.disabled=false;people.append(note(e.message,'bad'))}}};
+    const personAct=async(b,path,body)=>{b.disabled=true;try{const r=await api(path,{method:'POST',body});await drawPeople();
+      // Who still hears of payments after someone left: a phone or a chat names no person, so the owner looks.
+      if(r.alert_targets_left){const left=r.alert_targets_left;if(left.length)people.append(note(t('cs.leaver_hears',{list:left.map((x)=>x.to).join(', ')}),'warn'));else if(r.alert_targets_removed)people.append(note(t('cs.leaver_none'),'warn'))}}catch(e){if(!(e instanceof Expired)){b.disabled=false;people.append(note(e.message,'bad'))}}};
     for(const p of u.items){const acts=el('td','r acts');const off=!!p.deactivated_at;
       const st=p.erased_at?null:off?'deactivated':p.passkeys>0||(p.linked_accounts||[]).length?'active':'invited';
       if(!p.erased_at){const tog=btn(t(off?'cs.reactivate':'cs.deactivate'),off?'':'danger',off?'circle-check':'ban');

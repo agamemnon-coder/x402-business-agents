@@ -43,7 +43,7 @@ import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
-import { batchCard, batchFacts, describeTerms, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
+import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
 import { checkpointHealth, CheckpointConfigError, type CheckpointHealth } from "../audit/checkpointer.js";
 import { buildDisputePack, EvidenceRefusal, revealIntent, type EvidenceAnswer } from "../evidence/disputePack.js";
@@ -61,6 +61,7 @@ import { revokeLegRow, revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
 import { cancelLegRecovery, confirmLegRecovery, requestLegRecovery } from "../passkey/pqLegRecovery.js";
 import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { markDemoLedger } from "../passkey/pqLegGuard.js";
+import { splitWarning } from "../policy/fourEyes.js";
 import { ensureSecondKeyTables, factorsByPerson, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityChange } from "../policy/securitySettings.js";
@@ -524,6 +525,9 @@ const NO_FOLDER = "/purser-engine-has-no-folder";
 const PASSKEY_PEOPLE = "CREATE TABLE IF NOT EXISTS engine_passkey_people (credential_id TEXT PRIMARY KEY, person TEXT NOT NULL)";
 /** Who started each registration of an approval key, by the same id: only they finish it (22 Dec 2026). */
 const ENROLMENT_PEOPLE = "CREATE TABLE IF NOT EXISTS engine_enrolment_people (window_id TEXT PRIMARY KEY, person TEXT NOT NULL)";
+/** The people whose access ended or whose role changed: no approval key for them until the host takes them back (forgetPasskey, admitPasskey; 24 Dec 2026). */
+const BARRED_PEOPLE = "CREATE TABLE IF NOT EXISTS engine_barred_people (person TEXT PRIMARY KEY, at TEXT NOT NULL)";
+export const BARRED = "this person's access ended or their role does not approve payments: they get no approval key until an owner takes them back";
 
 // The approval key's life (review finding 2, 20 Nov). The first key of a company is enrolled as before: the signed-in
 // person is the confirmation. A key added while one is active (another person's, or a replacement) needs more than a
@@ -597,7 +601,11 @@ export function termsFacts(terms: Record<string, unknown>, lang: "en" | "nl"): {
 function otherFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts: [string, string][]; warnings: string[] } {
   if (terms.kind === "payee_add" || terms.kind === "payee_change") return supplierFacts(terms, lang);
   const f = describeTerms(terms, {});
-  if (terms.kind === "policy_change") return { facts: f.rows, warnings: lang === "nl" ? f.warnings.map(LOOSENS_NL) : f.warnings };
+  if (terms.kind === "policy_change") {
+    if (lang === "en") return { facts: f.rows, warnings: f.warnings };
+    const lifted = stopsLifted(terms).map(([, v]) => v), nl = stopsLifted(terms, "nl");
+    return { facts: f.rows.map((r) => nl[lifted.indexOf(r[1])] ?? r), warnings: f.warnings.map(LOOSENS_NL) };
+  }
   if (terms.kind === "dev_test") return { facts: f.rows, warnings: [] };
   // Agents' new budgets: what the CFO signs as money is their total, as the terms bind it, not the price of one query.
   if (terms.kind === "mandate_replace") {
@@ -1362,10 +1370,12 @@ export class EngineHost {
     const strays = (lang: "en" | "nl") => lines.map((l) => unmatchedWarning(l, lang));
     // 22 Dec 2026: the same for a bill the supplier collects itself (src/policy/debitHold.ts).
     const debit = p.status === "PENDING_APPROVAL" || p.status === "APPROVED" ? directDebitWarnings(this.deps.db, p.proposal_id) : [];
+    // 24 Dec 2026: the earlier payments to the same payee that make this one need a second person, and the total (src/policy/fourEyes.ts).
+    const split = (lang: "en" | "nl") => ((w) => (w ? [w] : []))(p.status === "PENDING_APPROVAL" ? splitWarning(this.deps.db, p, lang, this.now()) : null);
     const saidIn = (lang: "en" | "nl") => {
       const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang) : null;
       // Each line's own warnings stand at that line; a reader of text only finds them here too, with the line's invoice number.
-      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...held, ...debit, ...strays(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
+      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...split(lang), ...held, ...debit, ...strays(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
     };
     const said = saidIn(this.deps.company.lang), saidOther = saidIn(other);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => this.passkeyBeside(p, r.credential_id)) : [];
@@ -1739,7 +1749,7 @@ export class EngineHost {
   }
 
   /** A phone number a signed-in person found themselves for an account whose supplier has none from before the change (addFoundPhone). */
-  callbackPhoneFound(a: { by: string; account: string; value: string; where: string; printed?: boolean }): Promise<{ ok: true; contact: ContactView; unreachable: string[] } | { ok: false; code: "not_found" | "conflict"; reason: string } | { ok: false; code: "printed_on_bill"; reason: string; printed_on: string }> {
+  callbackPhoneFound(a: { by: string; account: string; value: string; where: string; printed?: boolean }): Promise<{ ok: true; contact: ContactView; unreachable: string[] } | { ok: false; code: "not_found" | "conflict"; reason: string } | { ok: false; code: "printed_on_bill"; reason: string; printed_on: string; how: "yes" | "unknown" | "unread" }> {
     return this.act(async () => {
       const { db } = this.deps;
       const row = accountById(db, a.account);
@@ -1749,7 +1759,7 @@ export class EngineHost {
         const c = addFoundPhone(db, change, { value: a.value, where: a.where, ...(a.printed ? { printed: true } : {}) }, "human", this.now(), a.by);
         return { ok: true as const, contact: contactView(c, change, db), unreachable: [...unreachableFor(db, row.vendor, row.account_sha256)].sort() };
       } catch (e) {
-        if (e instanceof PrintedOnBill) return { ok: false as const, code: e.code, reason: e.message, printed_on: e.printed_on };
+        if (e instanceof PrintedOnBill) return { ok: false as const, code: e.code, reason: e.message, printed_on: e.printed_on, how: e.how };
         return { ok: false as const, code: "conflict" as const, reason: callbackWords(e) };
       }
     });
@@ -1847,13 +1857,14 @@ export class EngineHost {
   securityKeyStart(a: { label: string; person?: string; rp?: { rpId: string; origin: string } }): Promise<{ ok: true; challenge: string; user_id: string; exclude: string[] } | { ok: false; reason: string }> {
     return this.act(async () => {
       const rp = a.rp ?? this.deps.rp;
+      if (this.isBarred(a.person)) return { ok: false as const, reason: BARRED };
       try { return { ok: true as const, ...startSecurityKey(this.deps.db, { label: a.label, ...(a.person !== undefined ? { person: a.person } : {}), rpId: rp.rpId, origin: rp.origin }, this.now()) }; } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
   }
 
   /** The new security key, verified against the open registration; reported as cross-platform, never a passkey already. */
   securityKeyFinish(a: { label: string; person?: string; credential: unknown }): Promise<{ ok: true; credential_id: string } | { ok: false; reason: string }> {
-    return this.act(async () => finishSecurityKey(this.deps.db, a, this.now()));
+    return this.act(async () => (this.isBarred(a.person) ? { ok: false as const, reason: BARRED } : finishSecurityKey(this.deps.db, a, this.now())));
   }
 
   /**
@@ -1875,6 +1886,7 @@ export class EngineHost {
       const mine = add ? this.keysOf(add.person) : [];
       if (mine.length >= MAX_APPROVAL_KEYS_PER_PERSON) throw new Error(`this person already holds ${MAX_APPROVAL_KEYS_PER_PERSON} approval keys: remove one before adding another`);
       const person = by?.person ?? add?.person;
+      if (this.isBarred(person)) throw new Error(BARRED);
       db.exec(ENROLMENT_PEOPLE);
       const { window, code } = db.transaction(() => {
         const opened = openEnrolment(db, { rpId: rp.rpId, origin: rp.origin, ...(mine.length ? { extraKey: this.freeLabel(mine[0]!.label) } : { replace: active.length > 0 }) }, this.now());
@@ -1907,6 +1919,7 @@ export class EngineHost {
         audit(db, "system", "passkey.enrol_refused", null, { reason }, now);
         return { ok: false, reason };
       };
+      if (this.isBarred(a.person)) return refused(BARRED);
       if (a.person !== undefined && this.startedByAnother(credentialIdOf(a.credential), a.person, now)) return refused("this registration was started by someone else: start your own");
       const out = await processRegistration(db, item, { label: a.label }, now);
       if (out.status === "refused" || !out.credentialId) return { ok: false, reason: out.message };
@@ -2076,11 +2089,12 @@ export class EngineHost {
     const { db } = this.deps;
     // The host checked a second owner's co-signature and refused it: refused here too, so the audit log has it.
     if (a.cosignRefused) return { refused: a.cosignRefused.replace(/\.$/, "").slice(0, 240) };
+    if (this.isBarred(a.cosigned?.by)) return { refused: "The person who confirmed the new key may not confirm one any more: their access ended or their role changed" };
     if (a.endorsement !== undefined) {
       const id = credentialIdOf(a.endorsement);
       const pk = id && id !== newId ? passkeyById(db, id) : null;
       // An unsealed key (a row the ceremony never wrote, src/passkey/seal.ts) vouches for nothing.
-      if (!pk || pk.status !== "ACTIVE" || sealRefusal(db, pk)) return { refused: "The key that signed for the new one is not an active approval key of this company" };
+      if (!pk || pk.status !== "ACTIVE" || sealRefusal(db, pk) || this.isBarred(accountOf(db, pk.credential_id) ?? undefined)) return { refused: "The key that signed for the new one is not an active approval key of this company" };
       const cooling = this.coolingOf(pk.credential_id, now);
       if (cooling) return { refused: `The key that signed for the new one is itself in its cooling-off until ${cooling.until}: it cannot vouch for another key yet` };
       const v = await verifyApprovalSignature(a.endorsement as AuthenticationResponseJSON, endorsementHash(newId, spki), pk);
@@ -2200,6 +2214,8 @@ export class EngineHost {
    * `why: "deactivation"` (12 Dec 2026, cloud/src/people.ts): the person was deactivated, or given a role that does not
    * approve. Every active key of theirs is revoked, keeping its name with "(revoked: access removed)", and what they
    * signed that has not run goes back, as for an erasure; a reactivated person enrols a new approval key.
+   * An erasure or a deactivation also closes the registrations the person had open and keeps "no approval key for this
+   * person" (24 Dec 2026): a key added a moment later would sign for someone who left. admitPasskey takes them back.
    */
   forgetPasskey(person: string, o: { why?: "erasure" | "recovery" | "deactivation"; enrolledBefore?: string } = {}): Promise<{ revoked: number; security_keys?: number; voided?: string[] }> {
     return this.act(async () => {
@@ -2230,6 +2246,7 @@ export class EngineHost {
           // 4 Dec review (M1): its post-quantum legs stop with it, each logged.
           revokeLegsOfPasskey(db, r.credential_id, how, now);
         }
+        if (!recovery) this.barPerson(person, now);
         if (how === "erasure") db.prepare("UPDATE security_key_windows SET label = '[erased]' WHERE person = ?").run(person);
         const note = recovery ? " (revoked: owner recovery)" : " (revoked: access removed)";
         for (const r of second) {
@@ -2244,6 +2261,31 @@ export class EngineHost {
       const stopped = second.filter((r) => r.status === "ACTIVE").length;
       return { revoked: rows.filter((r) => r.status === "ACTIVE").length, ...(stopped ? { security_keys: stopped } : {}), ...(voided.length ? { voided } : {}) };
     });
+  }
+
+  /** The person may add an approval key again: reactivated, given a role that approves, or their removal was not written after all. */
+  admitPasskey(person: string): Promise<{ admitted: boolean }> {
+    return this.act(async () => {
+      this.deps.db.exec(BARRED_PEOPLE);
+      return { admitted: this.deps.db.prepare("DELETE FROM engine_barred_people WHERE person = ?").run(person).changes > 0 };
+    });
+  }
+
+  private isBarred(person: string | undefined): boolean {
+    if (person === undefined) return false;
+    this.deps.db.exec(BARRED_PEOPLE);
+    return this.deps.db.prepare("SELECT 1 FROM engine_barred_people WHERE person = ?").get(person) !== undefined;
+  }
+
+  /** No approval key for this person from now on, and none of the registrations they have open; inside the caller's transaction. */
+  private barPerson(person: string, now: Date): void {
+    const { db } = this.deps;
+    db.exec(BARRED_PEOPLE);
+    db.exec(ENROLMENT_PEOPLE);
+    db.prepare("INSERT OR IGNORE INTO engine_barred_people (person, at) VALUES (?, ?)").run(person, now.toISOString());
+    db.prepare("DELETE FROM passkey_pending WHERE window_id IN (SELECT window_id FROM engine_enrolment_people WHERE person = ?)").run(person);
+    db.prepare("UPDATE passkey_enrolments SET status = 'CLOSED' WHERE status = 'OPEN' AND window_id IN (SELECT window_id FROM engine_enrolment_people WHERE person = ?)").run(person);
+    db.prepare("UPDATE security_key_windows SET status = 'CLOSED' WHERE status = 'OPEN' AND person = ?").run(person);
   }
 
   /**

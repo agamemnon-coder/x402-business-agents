@@ -256,7 +256,7 @@ they would be in R2. Both go through the same wrapper (`cloud/src/sealedFiles.ts
 | The audit chain's rows | Durable Object `audit_log`, D1 `audit_rows.payload_json` | **No** | Hash-chained; free text is sealed beside the chain (above) |
 | The simulated bank and the engine's marks | Durable Object `do_state` | **No** | Test money |
 | File names, object keys (an archive key spells the supplier's name), sizes | D1 `documents.filename`, `cloud_blobs.key`, `sealed_files.blob_key`; `ap_documents` | **No** | |
-| Answers kept for a repeated request (24 hours), changes waiting for an owner, a trial's report | D1 `idempotency_keys.body`, `pending_changes.body`, `pilot_five_reports.body_json` | **No** | |
+| Answers kept for a repeated request (24 hours), changes waiting for an owner (emptied once decided, expired or the person erased; kept under a legal hold), a trial's report | D1 `idempotency_keys.body`, `pending_changes.body`, `pilot_five_reports.body_json` | **No** | |
 | What was sent to the model | Not kept, beyond the prompts beside the audit chain above | | |
 
 This is encryption at rest, not end-to-end encryption: the Worker opens the files to read, check and archive them, and
@@ -301,7 +301,7 @@ relay's Durable Object ("pilot"). What is kept, why and for how long is in one p
 | `pilot_signin` | Since 20 December, which provider (GitHub, Google or Microsoft) a person signed in with to fill in the form, by its reference; only when the e-mail sent is the one the provider gave. No token, id or other detail of the account is kept (`worker/src/pilotSignin.ts`) | Personal: about the request | The same as its request | As long as its request | Deleted with its request by `prune` |
 | `pilot_funnel` | Since 15 December, the pilot form's counter: per UTC day, how many times the form was opened and started, and since 21 December 2026 how many times Home and `/pilot` were opened (the page's name and the day); counts only, no cookie, no id, nothing of a person (the network address only in `hits`, ten minutes, against abuse) | Technical | Legitimate interest (f): seeing whether the pilot form works | 14 days | `prune` |
 | `pilot_pow_used` | Since 15 December, the form's bot check (a proof of work in the browser, no third party): the random part of each challenge used, so one answer sends one request; nothing of a person | Technical | Security (f): keeping scripted requests out | 30 minutes | `prune` |
-| `hits` (the "pilot" instance) | The network address (an IPv6 address cut to its /64) of each attempt, for the rate limit | Personal: online identifier | Security (f) | Ten minutes | `prune` |
+| `hits` (the "pilot" instance) | The network address (an IPv6 address cut to its /64) of each attempt, for the rate limit: in front of the desk the site's Worker puts a key in its place that changes each UTC day. Since 24 December also one row for each request stored, and one for its IPv6 /48, so one network cannot fill the day; and one row with no address when the owner was told that the day is full | Personal: online identifier | Security (f) | Ten minutes; a stored request's row one day | `prune` |
 
 The form also carries a honeypot field (`website`, out of sight and out of the tab order): when it is filled the
 request is answered as a stored one would be, but nothing is stored and nothing is counted; its value is never kept.

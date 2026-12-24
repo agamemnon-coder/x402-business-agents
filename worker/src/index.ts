@@ -51,7 +51,7 @@ import { mtaStsResponse } from "../../src/lib/mtaSts.js";
 import { accessCerts, inboxDoors, inboxSessionRequest, withInboxSession } from "./inboxSession.js";
 import { fetchWithoutHostLog, instrumentFetch } from "../../src/lib/tlsFailures.js";
 import { withRequestLine } from "./requestLine.js";
-import { addressKey, edgeLimit, withAddressKey, type RateLimitBinding } from "./edgeLimit.js";
+import { addressKey, edgeLimit, networkKey, withAddressKey, type RateLimitBinding } from "./edgeLimit.js";
 import { directoryResponse, signedFetch } from "./webBotAuth.js";
 
 // ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
@@ -187,6 +187,8 @@ export interface Env extends GatewayEnv {
   EDGE_LIMIT_SIGNIN?: RateLimitBinding;
   EDGE_LIMIT_X402?: RateLimitBinding;
   EDGE_LIMIT_MARKDOWN?: RateLimitBinding;
+  EDGE_LIMIT_TRY?: RateLimitBinding;
+  EDGE_LIMIT_WEBHOOK?: RateLimitBinding;
   /** The commit (short sha) and build time scripts/deploy.ts stamps in as vars: never secrets. */
   GIT_SHA?: string;
   BUILT_AT?: string;
@@ -535,8 +537,8 @@ async function siteFetch(req: Request, env: Env): Promise<Response> {
   // to purseragent.com and the pilot form's steps 421; machine endpoints and the passkey pages stay (./canonicalHost.ts).
   const offZone = canonicalHostResponse(req);
   if (offZone) return offZone;
-  // Rate limits per network address, before the route runs (./edgeLimit.ts): the pilot form, the sign-in, x402 and the
-  // Markdown twin; the counters' keys are an HMAC of the address under a daily key, never the address.
+  // Rate limits per network address, before the route runs (./edgeLimit.ts): the pilot form, the sign-in, x402, the
+  // Markdown twin, Try Purser and the webhook; the counters' keys are an HMAC of the address under a daily key, never the address.
   const limit = await edgeLimit(req, { secret: env.RELAY_TOKEN, env: env as unknown as Record<string, unknown> });
   if (limit.refused) return limit.refused;
   // /go: the short URL under the QR code, 302 to the hands-on demo (TRY_GO_URL, or its default).
@@ -595,8 +597,8 @@ async function siteFetch(req: Request, env: Env): Promise<Response> {
   // With /inbox's session cookie, the owner paths get the inbox key added here (./inboxSession.ts), never in the page.
   // Its own ten-minute window counts the address key (./edgeLimit.ts), never the network address itself.
   if (isPilotPath(path)) {
-    const ipKey = limit.key ?? await addressKey(req.headers.get("cf-connecting-ip"), env.RELAY_TOKEN, Date.now());
-    return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(withAddressKey(await inboxSessionRequest(req, env as unknown as Record<string, unknown>, Date.now()), ipKey));
+    const ip = req.headers.get("cf-connecting-ip"), ipKey = limit.key ?? await addressKey(ip, env.RELAY_TOKEN, Date.now());
+    return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(withAddressKey(await inboxSessionRequest(req, env as unknown as Record<string, unknown>, Date.now()), ipKey, await networkKey(ip, env.RELAY_TOKEN, Date.now())));
   }
   // /health's build is this Worker's own, the deployed version, whatever the relay instance still runs (./healthBuild.ts).
   if (path === "/health" || path === "/health/live") return withWorkerBuild(await env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req), { sha: env.GIT_SHA ?? null, built_at: env.BUILT_AT ?? null });

@@ -182,7 +182,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       await kit.tellOwners(c, "auditor_link.revoked", { link: ended.id });
       return ended;
     }) },
-    { method: "GET", path: "/v1/headless/audit/{token}", summary: "The auditor's view, by the signed link alone: the company's asks (canonical terms and SHA-256 to recompute), the CFO's delegations (terms, hash, challenge, public passkey to verify), payments and refusals. Read only; an altered, ended, revoked or another company's token is 404. 30 a minute per address.", need: "public", run: go(async (c) => {
+    { method: "GET", path: "/v1/headless/audit/{token}", summary: "The auditor's view, by the signed link alone: the company's asks (canonical terms and SHA-256 to recompute), the CFO's delegations (terms, hash, challenge, signature and public key to verify), payments and refusals. Read only; an altered, ended, revoked or another company's token is 404. 30 a minute per address.", need: "public", run: go(async (c) => {
       if (!(await withinRate(c.env.sql, `audit-ip:${ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.audit }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
       return auditView(c.env.sql, c.env.sessionSecret, c.params[0] ?? "", c.now);
     }) },

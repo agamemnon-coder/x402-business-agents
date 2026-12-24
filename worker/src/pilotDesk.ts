@@ -3,7 +3,8 @@
 //
 //   POST /api/pilot-request   the form: JSON from the page's script, or a plain form post without script. Only from
 //                             this site's own pages (Origin), at most RATE_MAX a window per network address and
-//                             PER_EMAIL_DAY a day per e-mail address, DAY_CAP a day in all. Checked by
+//                             PER_EMAIL_DAY a day per e-mail address, ADDRESS_DAY a day per address and NETWORK_DAY per IPv6
+//                             /48; past DAY_CAP a day in all stored without a mail (the owner is told once), past DAY_CEILING refused. Checked by
 //                             src/business/pilotRequest.ts (zod, strict: since 10 Dec only the name and the work e-mail
 //                             address); stored with those two, the time and a reference.
 //                             The same form sent again within IDEM_WINDOW_MS (a double click, a resubmit) is the same
@@ -24,8 +25,10 @@
 // the name or the e-mail address.
 //
 // Retention: 12 months (PILOT_RETENTION_DAYS), enforced by deletion on every request here and by the hourly job
-// (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
+// (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after ten minutes; what counts a
+// stored request toward its sender's share of the day (a key for the address, one for an IPv6 /48) after one day.
 
+import { cappedText } from "../../src/lib/cappedBody.js";
 import { pilotMail, type MailFile, type PilotConfirmSend } from "./pilotMail.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PILOT_INVOICE_KEEP_DAYS, PILOT_INVOICE_PATH, PilotFunnelBody, invoiceName } from "../../src/business/pilotRequest.js";
 import { POW_TTL_MS, checkPow, makeChallenge, powBits, powKey } from "./pilotPow.js";
@@ -44,6 +47,7 @@ import { CompanyDesk, type CompanyOptions } from "./companyDesk.js";
 import { mondayOf } from "../../src/growth/content.js";
 import { GrowthDesk, type GrowthOptions } from "./growthDesk.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
+import { NETWORK_HEADER, prefix48 } from "./edgeLimit.js";
 import { PilotSealer, SEALED_TEXT_HEAD, SEALED_TEXT_PREFIX, SealKeyMissing, SealRefused, sealedFileHead, storedUnsealed, textKeyId, type SealPlace } from "./pilotSeal.js";
 import { SupportDesk } from "./supportDesk.js";
 
@@ -114,8 +118,21 @@ export const RATE_WINDOW_MS = 10 * 60 * 1000;
 export const RATE_MAX = 5;
 /** Requests one e-mail address may store in a day. */
 export const PER_EMAIL_DAY = 3;
-/** Requests stored in a day, in all: storage stays bounded whatever comes. */
+/** Requests one network address may store in a day (an office behind one address too), and one IPv6 /48 together. */
+export const ADDRESS_DAY = 10;
+export const NETWORK_DAY = 30;
+/** Of those, how many with a sample invoice. */
+export const ADDRESS_FILES_DAY = 3;
+export const NETWORK_FILES_DAY = 6;
+/**
+ * Requests stored in a day with a mail, a notice and room for a PDF. After it a request is still stored and answered
+ * (24 Dec 2026: a flood turned real visitors away), and the owner reads it at /inbox, told once that the day is full
+ * (tellFull); past the ceiling nothing is.
+ */
 export const DAY_CAP = 200;
+export const DAY_CEILING = 1_000;
+/** That the owner was told the day is full (kept a day, see prune), or that the notice failed (kept ten minutes). */
+const FULL_TOLD = "day-full", FULL_FAILED = "full-failed";
 export const IDEM_WINDOW_MS = 10 * 60 * 1000;
 export const FAILS_MAX = 20;
 /** Test notices the owner may send in the rate window (each reaches every channel). */
@@ -299,7 +316,7 @@ export class PilotDesk {
     };
   }
 
-  /** Deletes what is past its time: requests after 12 months, keys and the rate window after ten minutes. */
+  /** Deletes what is past its time: requests after 12 months, keys and the rate window after ten minutes, a sender's share of the day after one day. */
   prune(): { requests: number } {
     const t = this.now().getTime();
     const old = this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS).toArray()[0] as { n: number };
@@ -311,7 +328,8 @@ export class PilotDesk {
     this.sql.exec("DELETE FROM pilot_terms WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_files WHERE ref NOT IN (SELECT ref FROM pilot_requests) OR at < ?", t - PILOT_INVOICE_KEEP_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
-    this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
+    // What an address stored today is counted for a day; every other count for the window.
+    this.sql.exec("DELETE FROM hits WHERE at <= ? OR (at <= ? AND ip NOT LIKE 'day-%')", t - DAY_MS, t - RATE_WINDOW_MS);
     this.sql.exec("DELETE FROM pilot_pow_used WHERE at <= ?", t - POW_TTL_MS);
     this.sql.exec("DELETE FROM pilot_funnel WHERE day < ?", new Date(t - PILOT_FUNNEL_DAYS * DAY_MS).toISOString().slice(0, 10));
     // The Growth desk's own deletions: a fault there never stops a pilot request.
@@ -535,6 +553,18 @@ export class PilotDesk {
     return (this.sql.exec("SELECT COUNT(*) AS n FROM hits WHERE ip = ?", key).toArray()[0] as { n: number }).n;
   }
 
+  /**
+   * This sender's own share of the day: its address, and its IPv6 /48 (the Worker's key for it, or read from the address
+   * where the desk is asked directly). Null while there is room; else what is full.
+   */
+  private shares(req: Request, file: boolean): { full: "requests" | "files" | null; take: () => void } {
+    const network = req.headers.get(NETWORK_HEADER) ?? prefix48(req.headers.get("cf-connecting-ip") ?? "");
+    const who: [string, number, number][] = [[this.addr(req), ADDRESS_DAY, ADDRESS_FILES_DAY], ...(network ? [[network, NETWORK_DAY, NETWORK_FILES_DAY] as [string, number, number]] : [])];
+    const full = who.some(([k, max]) => this.count(`day-sent:${k}`) >= max) ? "requests" : file && who.some(([k, , max]) => this.count(`day-file:${k}`) >= max) ? "files" : null;
+    const at = this.now().getTime();
+    return { full, take: () => { for (const [k] of who) for (const kind of file ? ["sent", "file"] : ["sent"]) this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", `day-${kind}:${k}`, at); } };
+  }
+
   private async submit(req: Request, url: URL): Promise<Response> {
     const type = req.headers.get("content-type");
     const form = /^application\/x-www-form-urlencoded\s*(?:;|$)/i.test((type ?? "").trim());
@@ -543,9 +573,8 @@ export class PilotDesk {
     // Only this site's own pages may send it: a browser always says where a POST comes from.
     if (req.headers.get("origin") !== url.origin) return refuse(403, "requests must come from this site's own pages");
     if (!form && !isJsonType(type)) return json(415, { error: "send the request as JSON (application/json) or as a form" });
-    if (Number(req.headers.get("content-length") ?? "0") > MAX_BODY_BYTES) return refuse(413, "the request is too large");
-    const raw = await req.text();
-    if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return refuse(413, "the request is too large");
+    const raw = await cappedText(req, MAX_BODY_BYTES);
+    if (raw === null) return refuse(413, "the request is too large");
     let body: Record<string, unknown>;
     if (form) body = Object.fromEntries(new URLSearchParams(raw));
     else {
@@ -585,7 +614,12 @@ export class PilotDesk {
     }
     const v: PilotRequest = checked.value;
     const today = (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n;
-    if (today >= DAY_CAP) return refuse(503, "the day's pilot requests are full; please e-mail us instead");
+    if (today >= DAY_CEILING) return refuse(503, "the day's pilot requests are full; please e-mail us instead");
+    // Past the day's number: stored, with no mail, no notice and no PDF.
+    const quiet = today >= DAY_CAP;
+    const SENT = "this network has sent its requests for today; please e-mail us instead", NO_FILE = "the day's sample invoices are full; please send the request without the PDF, or try tomorrow";
+    const early = this.shares(req, !!v.invoice).full;
+    if (early) return refuse(429, early === "files" ? NO_FILE : SENT);
     const mine = (await this.refsOf(v.email, at - DAY_MS)).length;
     if (mine >= PER_EMAIL_DAY) return refuse(429, "this e-mail address has sent its requests for today; we will answer those");
     // The bot check (./pilotPow.ts): a solved, signed, fresh challenge, used once; before anything is stored.
@@ -594,9 +628,11 @@ export class PilotDesk {
       if (!v.ok || this.sql.exec("SELECT 1 FROM pilot_pow_used WHERE rand = ?", v.rand).toArray().length) return refuse(403, POW_REFUSED, { code: "botcheck" });
       this.sql.exec("INSERT INTO pilot_pow_used (rand, at) VALUES (?, ?)", v.rand, at);
     }
-    if (v.invoice && (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_files WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n >= INVOICE_DAY_CAP) {
-      return refuse(429, "the day's sample invoices are full; please send the request without the PDF, or try tomorrow");
-    }
+    if (v.invoice && (quiet || (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_files WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n >= INVOICE_DAY_CAP)) return refuse(429, NO_FILE);
+    // Asked again and taken in one step, after the last wait: two sent at the same moment cannot share a place.
+    const share = this.shares(req, !!v.invoice);
+    if (share.full) return refuse(429, share.full === "files" ? NO_FILE : SENT);
+    share.take();
     // Signed in with a provider (./pilotSignin.ts): its name, when its ticket is good and names the e-mail sent.
     if (this.o.signin && typeof body.signin === "string" && body.signin) {
       const via = await this.o.signin(body.signin, v.email, at).catch(() => null);
@@ -611,7 +647,9 @@ export class PilotDesk {
     // Stored: tell the owner now (once per stored request; a repeat above returned before this). Whatever the channel
     // answers, the visitor's answer is the same "Received".
     // The owner's notice and the visitor's confirmation, side by side.
-    await Promise.all([this.tellOwner(ref, v, at), this.confirmTo(ref, v.email)]);
+    if (quiet) await this.tellFull(at);
+    if (quiet) this.logLine({ level: "warn", event: "pilot_request_stored", reference: ref, notified: false, reason: `more than ${DAY_CAP} requests in a day: stored without a mail or a notice` });
+    else await Promise.all([this.tellOwner(ref, v, at), this.confirmTo(ref, v.email)]);
     return this.received(ref, 201, form);
   }
 
@@ -633,8 +671,8 @@ export class PilotDesk {
   private async funnel(req: Request, url: URL): Promise<Response> {
     if (req.headers.get("origin") !== url.origin) return json(403, { error: "requests must come from this site's own pages" });
     if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send JSON" });
-    const raw = await req.text();
-    if (raw.length > 200) return json(413, { error: "the request is too large" });
+    const raw = await cappedText(req, 800);
+    if (raw === null || raw.length > 200) return json(413, { error: "the request is too large" });
     let body: unknown;
     try { body = JSON.parse(raw); } catch { return json(400, { error: "the body is not JSON" }); }
     const parsed = PilotFunnelBody.safeParse(body);
@@ -709,6 +747,23 @@ export class PilotDesk {
     } catch (e) {
       log({ level: "warn", ...base, notified: false, error: (e as Error)?.name ?? "Error" });
     }
+  }
+
+  /**
+   * The day's number is passed: one notice to the owner in a day, with nobody's data in it, since from here on requests
+   * are only stored. One that did not go is tried again after ten minutes, not with every request of a flood.
+   */
+  private async tellFull(at: number): Promise<void> {
+    if (!this.o.notify || this.count(FULL_TOLD) || this.count(FULL_FAILED)) return;
+    // Noted before the wait, so two requests at the same moment send one.
+    this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", FULL_TOLD, at);
+    const iso = new Date(at).toISOString();
+    const ok = await this.o.notify({
+      id: `pilot-full:${iso.slice(0, 10)}`, key: "pilot-full", kind: "info", at: iso, subject: `Pilot form: more than ${DAY_CAP} requests in a day`,
+      text: `The requests that come in now are stored, but not sent to you one by one, and their senders get no confirmation e-mail. Past ${DAY_CEILING} in 24 hours the form is closed.\nRead them: https://purseragent.com/inbox`,
+    }).then((sent) => sent.some((d) => d.ok), () => false);
+    if (!ok) this.sql.exec("UPDATE hits SET ip = ? WHERE ip = ?", FULL_FAILED, FULL_TOLD);
+    this.logLine({ level: "warn", event: "pilot_day_full", notified: ok });
   }
 
   private received(reference: string, status: number, form: boolean): Response {
@@ -790,8 +845,8 @@ export class PilotDesk {
     const refused = await this.refuseUnlessOwner(req);
     if (refused) return refused;
     if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send application/json" });
-    const text = await req.text();
-    if (text.length > 1024) return json(413, { error: "too large" });
+    const text = await cappedText(req, 4_096);
+    if (text === null || text.length > 1024) return json(413, { error: "too large" });
     let raw: unknown;
     try { raw = JSON.parse(text); } catch { return json(400, { error: "not JSON" }); }
     const parsed = PilotStatusBody.safeParse(raw);
@@ -820,8 +875,8 @@ export class PilotDesk {
     const refused = await this.refuseUnlessOwner(req);
     if (refused) return refused;
     if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send application/json" });
-    const text = await req.text();
-    if (text.length > 1024) return json(413, { error: "too large" });
+    const text = await cappedText(req, 4_096);
+    if (text === null || text.length > 1024) return json(413, { error: "too large" });
     let raw: unknown;
     try { raw = JSON.parse(text); } catch { return json(400, { error: "not JSON" }); }
     const parsed = PilotSubjectBody.safeParse(raw);

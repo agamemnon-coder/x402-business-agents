@@ -642,7 +642,8 @@ describe("how many people an approval needed is read from the rules in force whe
       status(own, small, "EXECUTED");
       audit(own, "system", "proposal.executed", small, {}, later(i));
     }
-    expect(approvalSignatureRefusal(own, id)).toMatch(/2 different people/);
+    // Once it ran, the guard's own check too no longer weighs what was paid since (src/policy/usualAmount.ts `ran`).
+    expect(approvalSignatureRefusal(own, id)).toBeNull();
     expect(notOk(read())).toEqual([]);
     own.close();
   });

@@ -144,7 +144,10 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
   const asked = then ? ruleAtApproval(db, id) : null;
   const unsure = typeof asked === "string" ? asked : null, rule = typeof asked === "string" ? null : asked;
   let needs = people.length;
-  try { if (fourEyes(db, p, rule?.value, rule?.at, rule?.paid)) needs = Math.max(needs, 2); } catch { needs = Math.max(needs, 2); }
+  // What else was paid to its payee counts only while it may still be sent (`live`): once it ran, or its payout may be
+  // out, it is looked up as it was signed (24 Dec 2026): the earlier payments are not added again, and an unusual amount
+  // is what its signed terms say, or for a dossier also what had been paid by its approval.
+  try { if (fourEyes(db, p, rule?.value, rule?.at, { ran: !live, ...(rule ? { paid: rule.paid } : {}) })) needs = Math.max(needs, 2); } catch { needs = Math.max(needs, 2); }
   // Only a passkey the enrolment ceremony sealed counts (src/passkey/seal.ts): not a row written into the ledger.
   // Key transparency (4 Dec, src/keylog/log.ts): and only as the company's key log holds it, at a signed tree head
   // consistent with the last one seen (a no-op while the log is off for this ledger).
@@ -259,23 +262,24 @@ const NOTHING_OUT = ["CANCELLED", "FAILED", "RETURNED", "REFUNDED"];
  * lines') that is not in a state that sent nothing (NOTHING_OUT) counts. Such a payment is treated like one that is
  * EXECUTING: a key that stops does not send it back (src/engine/host.ts voidSignedBy), and its signatures stand for its
  * retry, which adopts exactly that payout and, with the signer's key stopped, never sends it again (signerStopped).
- * `own`: only a row under the payment's own request id, not a replacement of it (resumeRefusal).
+ * `own`: only a row under the payment's own request id, not a replacement of it (resumeRefusal). `mine`: only a row
+ * written for these very terms: a bill filed again carries the request id of the first time (src/payouts/requestId.ts).
  */
-export function payoutUnderWay(db: DB, proposalId: string, o: { own?: boolean } = {}): string | null {
-  const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string } | undefined;
+export function payoutUnderWay(db: DB, proposalId: string, o: { own?: boolean; mine?: boolean } = {}): string | null {
+  const p = db.prepare("SELECT kind, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string; terms_sha256: string } | undefined;
   if (!p) return null;
   const rid = (json: string): string | null => {
     try { const r = (JSON.parse(json) as { transfer_request_id?: unknown }).transfer_request_id; return typeof r === "string" && r ? r : null; } catch { return null; }
   };
-  const ids = [rid(p.terms_json)];
+  const ids = [{ id: rid(p.terms_json), sha: p.terms_sha256 }];
   if (p.kind === BATCH_KIND) {
-    for (const l of db.prepare("SELECT l.terms_json FROM batch_lines bl JOIN proposals l ON l.proposal_id = bl.proposal_id WHERE bl.batch_id = ?").all(proposalId) as { terms_json: string }[]) ids.push(rid(l.terms_json));
+    for (const l of db.prepare("SELECT l.terms_json, l.terms_sha256 FROM batch_lines bl JOIN proposals l ON l.proposal_id = bl.proposal_id WHERE bl.batch_id = ?").all(proposalId) as { terms_json: string; terms_sha256: string }[]) ids.push({ id: rid(l.terms_json), sha: l.terms_sha256 });
   }
-  const rows = db.prepare(`SELECT request_id, status FROM transfers WHERE request_id = ?${o.own ? "" : " OR replaces_request_id = ?"} ORDER BY rowid`);
-  for (const id of ids) {
+  const rows = db.prepare(`SELECT request_id, status FROM transfers WHERE (request_id = ?${o.own ? "" : " OR replaces_request_id = ?"})${o.mine ? " AND approval_sha256 = ?" : ""} ORDER BY rowid`);
+  for (const { id, sha } of ids) {
     if (!id) continue;
     // A closed row under which the bank held a transfer all the same may be this money (src/payouts/rowConflict.ts).
-    const r = (rows.all(id, ...(o.own ? [] : [id])) as { request_id: string; status: string }[]).find((x) => !NOTHING_OUT.includes(x.status) || rowConflict(db, x.request_id));
+    const r = (rows.all(id, ...(o.own ? [] : [id]), ...(o.mine ? [sha] : [])) as { request_id: string; status: string }[]).find((x) => !NOTHING_OUT.includes(x.status) || rowConflict(db, x.request_id));
     if (r) return r.request_id;
   }
   return null;

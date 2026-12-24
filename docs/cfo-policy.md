@@ -129,7 +129,16 @@ a setting in *USDZ. The other asked for a total across all three cards, which no
 The CFO policy setting **"Payments above this need two people"** (`approval.four_eyes_eur`) is off by default. Once
 it is set, these proposals need the Face ID of **two different people**, each with their own passkey:
 
-- an invoice payment above the threshold;
+- a payment to a supplier above the threshold, on any rail, together with the earlier payments to the same supplier that
+  one person approved within the split window (27 days, or the company's own): one bill cut into parts is still one.
+  The same supplier is the same payee on file, the same account or the same name. A batch's lines count one by one. Parts
+  that two people signed do not count again. An invoice in another currency without a euro value counts by its own
+  number (USD 20.00 as 20.00), as one alone does; any other payment without a euro value counts as above. A payment whose
+  time ran out still counts while its transfer may be at the bank. A bill counts once: cancelled, expired or refused by
+  the bank and then filed again, it is still one bill (`test/four-eyes-one-bill-once.test.ts`). In a batch it counts at
+  its larger filing while that one can still be tried again. The rule began on
+  24 December 2026: an approval from before it stands on what it needed then, and once a payment ran, or may have left,
+  other payments to its supplier no longer change what it needed (`test/four-eyes-split-before.test.ts`);
 - an outside agent's card with a monthly limit above it;
 - a currency conversion above it, valued in euros (what it buys or may sell in EUR; a conversion between two other
   currencies always counts as above), together with the other conversions to the same currency that one person
@@ -150,6 +159,10 @@ stateDiagram-v2
 
 The rules:
 
+- Before you sign, the screen names the earlier payments and the total ("With 2 earlier payments to ... it comes to EUR
+  12,000.00, above the EUR 10,000.00 one person may approve"). A supplier you pay every month can reach the threshold this
+  way too. The second key (`approval.second_key_eur`) and the second confirmation (`approval.second_channel_eur`) add up
+  the parts in the same way, each until a part had what that rule asks.
 - The first approval is kept, and the proposal waits. The phone shows "1 of 2" and who has signed so far.
 - The same person approving twice does not count. Two keys are one person on either signal: the same account (in
   Purser Cloud, two passkeys of one account are one person, however they are labelled) or the same name, as the four-eyes
@@ -178,7 +191,7 @@ So since 30 November a supplier payment needs **two different people's** Face ID
 | | |
 |---|---|
 | Setting | `approval.two_people_multiple`: off, 2, 3, 4, 5 or 10 times. **Default 3.** |
-| Usual amount | The median of the supplier's last 6 paid payments in the same currency (by its Airwallex beneficiary, else its name). |
+| Usual amount | The median of the supplier's last 6 paid payments in the same currency (by its Airwallex beneficiary, else its name). Since 24 December also over every beneficiary the same supplier name was paid under, so a changed account does not make its usual amount unknown: whichever of the two asks for two people decides. A new payee stays new, whatever its name. |
 | Minimum history | 4 paid payments in that currency. With fewer, nothing is usual yet and the rule does not apply. |
 | Where it is written | In the terms the passkeys sign (`two_people`: the usual amount, the currency, the multiple, how many paid payments). |
 | What the phone shows | "Two people must approve: EUR 9,000.00 is more than 3 times Bergtex Textil GmbH's usual EUR 1,000.00 (the median of its last 4 paid invoices)". |
@@ -280,6 +293,11 @@ run sent, which moves no money, and is refused only at a fresh create), stops th
     - every company card is set INACTIVE at Airwallex, which declines with `CARD_INACTIVE` (checked live).
   - Pulling it tightens the policy, so the phone may do it. Lifting it loosens the policy, so it needs a proposal and
     Face ID.
+  - A lift is signed for one stop, named in its terms by the change that pulled it and its time (`lifts_stop`, 24
+    December 2026). It never ends a later stop: when a stop is pulled or lifted, the other lifts that still wait are
+    closed, and a lift that names no stop, or another one, is refused and asked for again. The same holds for one
+    agent's automatic stop and for an agent's pause (`lifts_agent_stops`). The phone shows which stop the lift ends, what
+    set it and when (`src/policy/emergencyStop.ts`, `test/emergency-stop-lift.test.ts`).
   - While it is on, the dashboard shows a red band saying who pulled it, when and why.
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/anim/emergency-stop-dark.svg"><img src="assets/anim/emergency-stop-light.svg" alt="Animated: the emergency stop. One Face ID sets freeze; every agent payment is refused and every agent card is set INACTIVE at Airwallex, so a charge declines CARD_INACTIVE. Tested against stand-ins; CARD_INACTIVE checked live on a single card; the full stop has not been pulled live end to end." width="100%"></picture>
 

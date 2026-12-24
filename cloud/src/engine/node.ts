@@ -224,6 +224,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       vaultFiles: async () => (await host()).vaultFiles(),
       vaultFile: async (path) => (await host()).vaultFile(path),
       forgetPasskey: async (person, o) => (await host()).forgetPasskey(person, o),
+      admitPasskey: async (person) => (await host()).admitPasskey(person),
       notaryRevoke: async (revocations, lost) => (await host()).notaryRevoke(revocations, lost),
       notaryDevice: async (a) => (await host()).notaryDevice(a),
       notaryReenrolRequest: async (a) => (await host()).notaryReenrolRequest(a),

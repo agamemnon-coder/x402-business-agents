@@ -728,7 +728,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
       const b = await kit.body(c, CallbackPhone, 2_000);
       const out = await e.callbackPhoneFound({ by: who.user, account: c.params[0]!, value: b.value, where: b.where, ...(b.printed ? { printed: true } : {}) });
-      if (!out.ok && out.code === "printed_on_bill") return json(409, { error: out.reason, code: out.code, printed_on: out.printed_on });
+      if (!out.ok && out.code === "printed_on_bill") return json(409, { error: out.reason, code: out.code, printed_on: out.printed_on, how: out.how });
       if (!out.ok) return err(out.code === "not_found" ? 404 : 409, out.reason);
       await kit.tellOwners?.(c, "supplier_contact.added", { person: who.user, vendor: out.contact.vendor.slice(0, 120), kind: out.contact.kind, source: "found by a person after the change", contact: out.contact.contact_id, ...(out.contact.printed_on ? { printed_on: out.contact.printed_on } : {}), ...(out.unreachable.length ? { not_reached: out.unreachable.join(" ").slice(0, 120) } : {}) });
       return json(201, { contact: out.contact });
@@ -816,6 +816,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       let s: { challenge: string; code: string; exclude: string[]; user_id: string };
       try { s = await e.passkeyStart({ rpId: c.env.rpId, origin: c.env.origin }, add ? { person: user } : undefined, { person: user }); } catch (x) {
         const said = x instanceof Error ? x.message : String(x);
+        if (/their role does not approve payments/.test(said)) return err(403, said);
         if (add && /already holds \d+ approval keys/.test(said)) return err(409, said);
         throw x;
       }

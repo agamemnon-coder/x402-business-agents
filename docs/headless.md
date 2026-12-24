@@ -38,7 +38,10 @@ CFO; it is revocable at once (`test/headless.test.ts`).
 ## Auditor links
 
 An owner or the CFO makes a read-only link for an auditor (1 to 30 days): the asks with their canonical terms and
-SHA-256, the delegations with their terms, challenge and the CFO's public passkey, payments and refusals. The token is
+SHA-256, the delegations with their terms, challenge, the passkey's signature and its public key, payments and refusals.
+`how_to_verify` says how to check a signature with nothing of Purser's; the CFO's key fingerprint comes from the CFO,
+not from this page. A delegation signed before migration 0059 was checked when it was made; its signature was not
+kept, and the view says so. The token is
 `<company>.<link>.<HMAC>`; an altered, ended, revoked or another company's token is 404. Revoked at once by an owner or
 the CFO, whoever made it; `GET /v1/headless/auditor-links` lists them all. Since 24 December 2026 making one asks for the
 passkey, every owner is told, and the link ends when its maker is deactivated, erased or given another role: the link also looks at its maker each time it

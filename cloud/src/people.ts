@@ -8,7 +8,8 @@
 // Deactivated: every session of the person ends at once (session_gen, and their listed sessions), every API key behind
 // them is revoked (the keys they made and the keys those made), their open invites are cancelled, and they cannot sign
 // in (./auth.ts passkeyLogin, oidcSession and fromSession read people_access) or enrol a passkey. Their passkeys stay,
-// so a reactivation lets them sign in again; their keys do not come back. A role change ends their sessions too (a
+// so a reactivation lets them sign in again; their keys do not come back, nor does their own address among the alert
+// targets (24 Dec 2026). A role change ends their sessions too (a
 // session names its role), and revokes the keys behind them: a key made by an owner keeps an owner's scope.
 // Every query names the company's id (TenantDb, or a bound tenant_id).
 
@@ -49,6 +50,10 @@ function accessRow(tenantId: string, userId: string, set: { deactivated_at: stri
   };
 }
 
+/** The agents' asks this person signed first and nobody signed second wait for their first signature again (./agentPassRoutes.ts). */
+export const unsignAsks = (db: TenantDb, userId: string): Stmt =>
+  db.update("agent_spend_asks", { first_by: userId, status: "first_approved" }, { status: "waiting", first_by: null, first_at: null });
+
 /** Everything a person's access holds besides their passkeys: their sessions, the keys behind them and open invites. */
 function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
   return [
@@ -61,6 +66,7 @@ function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
     db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
     // The auditor's links they made (24 Dec 2026): each still opened the approvals record after its maker had left.
     db.update("headless_auditor_links", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
+    unsignAsks(db, userId),
   ];
 }
 
@@ -115,8 +121,11 @@ export async function precheckPersonChange(sql: Sql, a: { tenantId: string; user
   if (a.change !== "deactivate" && p.role === "cfo" && (await countsAsCfo(sql, a.tenantId, a.userId)) && (await cfosBesides(sql, a.tenantId, a.userId)) === 0) throw lastCfo();
 }
 
-/** Deactivates a person: their sessions and keys stop at once, and they cannot sign in until an owner reactivates them. */
-export async function deactivatePerson(sql: Sql, a: { tenantId: string; userId: string; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date }): Promise<{ deactivated: string; keys_revoked: number; sessions_ended: true }> {
+/**
+ * Deactivates a person: their sessions and keys stop at once, and they cannot sign in until an owner reactivates them.
+ * `alerts`: their own addresses among the company's alert targets (./alerts.ts targetsOfPerson), gone in the same write.
+ */
+export async function deactivatePerson(sql: Sql, a: { tenantId: string; userId: string; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date; alerts?: readonly { id: string; channel: string; to: string }[] }): Promise<{ deactivated: string; keys_revoked: number; sessions_ended: true; alert_targets_removed: number }> {
   const db = new TenantDb(sql, a.tenantId);
   const p = await personOf(db, a.userId);
   if (await isDeactivated(sql, a.tenantId, a.userId)) throw new PersonRefused(409, `${a.userId} is already deactivated`);
@@ -125,13 +134,15 @@ export async function deactivatePerson(sql: Sql, a: { tenantId: string; userId: 
   await ensureSessionsTable(sql);
   try {
     await db.apply([db.callerGuard(a.caller, iso), accessRow(a.tenantId, a.userId, { deactivated_at: iso, deactivated_by: a.by }, iso), ...endAccess(db, a.userId, iso),
+      ...(a.alerts ?? []).flatMap((t) => [db.delete("alert_targets", { id: t.id }), { sql: "DELETE FROM target_activations WHERE tenant_id = ? AND id = ?", params: [a.tenantId, `alert.${t.id}`] },
+        db.insert("security_events", { id: eventId(), at: iso, kind: "alert.target_removed", actor: a.by, detail_json: JSON.stringify({ target: t.id, channel: t.channel, to: t.to, person: a.userId }) })]),
       db.insert("security_events", { id: eventId(), at: iso, kind: "person.deactivated", actor: a.by, detail_json: JSON.stringify({ person: a.userId, role: p.role, keys_revoked: keys, self: a.userId === a.by }) }),
       db.activeOwnerRemainsGuard(iso)]);
   } catch (e) {
     if (e instanceof WriteConflict) throw new PersonRefused(409, LAST_OWNER);
     throw e;
   }
-  return { deactivated: a.userId, keys_revoked: keys, sessions_ended: true };
+  return { deactivated: a.userId, keys_revoked: keys, sessions_ended: true, alert_targets_removed: a.alerts?.length ?? 0 };
 }
 
 /** Reactivates a person: they may sign in again with their passkeys; the keys revoked at their deactivation stay revoked. */

@@ -34,6 +34,7 @@ import { pruneAutopilot, runAutopilot } from "./edge/autopilot.js";
 import { runScheduledCheckpoints } from "./checkpointSchedule.js";
 import { consumeMail, enqueueMail, requeueWaitingMail, type MailQueue, type QueuedMessage } from "./edge/inbox.js";
 import { countsOf, countUp, pruneCounts, writeCounts } from "./edge/stats.js";
+import { forgetChanges } from "./pendingChanges.js";
 import { sweepTry } from "./try/sweep.js";
 import { dropOldSalts } from "./try/start.js";
 import { negotiateClaudeOf } from "./try/negotiateRoutes.js";
@@ -511,6 +512,8 @@ export default {
     const edge = async (event: string, run: () => Promise<unknown>) => {
       try { await run(); } catch (e) { logEvent("error", event, { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // What an API key proposed and no one can confirm any more: its body names people and goes (./pendingChanges.ts).
+    await edge("changes_forget_failed", async () => { const n = await forgetChanges(env.sql, new Date()); if (n) logEvent("info", "changes_forgotten", { changes: n }); });
     // Webhook secrets, alert targets and chat hooks written before they were sealed (30 Nov): sealed now, one row at a
     // time and only if unchanged since read (./sealedFields.ts). Without the key nothing changes.
     // 30 Nov (security review item 3): and every sealed value, the OAuth tokens too, sealed again under the current key

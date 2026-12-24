@@ -100,7 +100,7 @@ describe("Claude's spend in the cloud's database", () => {
     expect(await two.reserve()).toEqual({ ok: false, reason: "address_cap" });
     const jury = await d1Spend(sql, caps, { tenantId: "t_try_c", pool: "jury", address: "h1" }, () => T0).reserve();
     expect(jury.ok).toBe(true);
-    expect(Object.keys(await scopes(sql))).toEqual(["addr:h1:2026-11-13", "all", "co:t_try_a", "co:t_try_b", "co:t_try_c", "day:jury:2026-11-13", "day:public:2026-11-13"]);
+    expect(Object.keys(await scopes(sql))).toEqual(["addr:h1:2026-11-13", "all", "all:visitors", "co:t_try_a", "co:t_try_b", "co:t_try_c", "day:jury:2026-11-13", "day:public:2026-11-13"]);
   });
 
   it("admits exactly 3 of 20 actions at once against a pool's day cap of 3 actions", async () => {
@@ -203,7 +203,7 @@ describe("Claude for a company's engine in the Worker (cloud/src/engine/claudeAc
     const a = claudeAccess({ engineClaude: "on", key: KEY, sql, tenantId: "t_try_1", switches: async () => ON, scopes: async () => ({ pool: "public", address: "h9" }), client: (key) => new Anthropic({ apiKey: key, fetch: f, maxRetries: 0 }) })!;
     const got = await a.reserve();
     expect(got.ok).toBe(true);
-    expect(Object.keys(await scopes(sql))).toEqual(["addr:h9:" + new Date().toISOString().slice(0, 10), "all", "co:t_try_1", "day:public:" + new Date().toISOString().slice(0, 10)]);
+    expect(Object.keys(await scopes(sql))).toEqual(["addr:h9:" + new Date().toISOString().slice(0, 10), "all", "all:visitors", "co:t_try_1", "day:public:" + new Date().toISOString().slice(0, 10)]);
     const db = openDb(":memory:");
     const { z } = await import("zod");
     await a.reader(db, actionBudget(250_000)).ask({ task: "t", role: "act", actor: "treasury", schema: z.object({ v: z.string() }), instruction: "Read.", document: "x" }, () => ({ v: "" }));
