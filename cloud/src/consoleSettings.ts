@@ -4,7 +4,7 @@
 //   - it opens on an overview (24 Dec 2026: the page was 1,460 words and 14,700 px long): every section once, in four
 //     groups (You, Company, Safety, Advanced), with what is in it and, where a card says so, how it stands now. A warning
 //     on a card (nobody can approve payments) stands above them, in its own words, and opens its section;
-//   - a section opens alone (#/settings?at=people), with the others in a list beside it; on a phone, the way back above it.
+//   - a section opens alone (#/settings?at=people), the way back above it: no second menu beside the page's own.
 //     Opening one asks the API nothing: every card is on the page from the start, the others only not shown;
 //   - a search box filters every setting as one types, in all sections at once;
 //   - a simple setting is a row (its title and one line on the left, its control on the right: a switch, a select or a
@@ -56,9 +56,11 @@ function settingsLand(q){
   const inn=n.closest('.set-sec');if(inn)SET_PAGE.open(inn);
   for(let d=n.closest('details');d;d=d.parentElement&&d.parentElement.closest('details'))d.open=true;
   if(!n.hasAttribute('tabindex'))n.tabIndex=-1;
-  n.scrollIntoView({block:n.classList.contains('set-row')?'center':'start'});n.focus({preventScroll:true});
-  // A whole part is alone on the page already; a card or a row in it is shown with a ring for a moment.
-  if(n!==inn){n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600)}}
+  // The first card of a part: the page from its top, so the part's name is in sight above it.
+  const first=!!inn&&(n===inn||n===inn.querySelector('.set-sh+*'));
+  if(first)scrollTo(0,0);else n.scrollIntoView({block:n.classList.contains('set-row')?'center':'start'});n.focus({preventScroll:true});
+  // A part and its first card are in sight already; another card or a row is shown with a ring for a moment.
+  if(!first){n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600)}}
 // A switch: a native checkbox (keyboard, form semantics and its checked state as they are) shown as a switch, its
 // aria-checked kept equal to checked however checked changes (a click, or a card putting it back after a refusal).
 function settingsToggle(id,checked){
@@ -94,41 +96,41 @@ function settingsNow(s){const key=s.id.slice(4),w=[...s.querySelectorAll('.note-
   const n=SET_NOW[key]&&s.querySelector(SET_NOW[key]);return n&&n.textContent.trim()?{bad:n.matches('.pill.bad'),text:n.textContent.trim()}:null}
 // The page now on the screen: open(section) shows one alone, open(null) the overview; say() reads the states again.
 let SET_PAGE={open(){},say(){}};
-// The page: the overview, or one section with the others in a list beside it, or what a search finds.
+// A setting that is seldom needed: its name and how it stands now on one line, the rest behind it.
+function settingsFold(h,now,kids){return el('details','set-fold',[el('summary','',[h,now?el('span','set-on',now):null,ic('chevron-down')]),...kids])}
+// The page: the overview, or one section alone, or what a search finds.
 function settingsPage(sections){
   const secs=sections.filter(Boolean);let one=null;
   const main=el('div','set-main',secs);main.id='set-main';
   const q=el('input','field set-q');q.type='search';q.id='set-q';q.autocomplete='off';q.spellcheck=false;
   q.placeholder=t('cs.set.search');q.setAttribute('aria-label',t('cs.set.search'));q.setAttribute('aria-controls','set-main');
   const none=el('p','set-none');none.hidden=true;none.setAttribute('role','status');
-  const nav=el('nav','set-nav');nav.setAttribute('aria-label',t('cs.set.nav'));const over=el('nav','set-over');over.setAttribute('aria-label',t('cs.set.nav'));
-  const links=new Map(),says=new Map();
+  const over=el('nav','set-over');over.setAttribute('aria-label',t('cs.set.nav'));
+  const says=new Map();
   // A link: a plain click opens it here, any other (a new tab) and Back go by its address.
   const link=(cls,kids,s)=>{const a=el('a',cls,kids);a.href='#/settings'+(s?'?at='+s.id.slice(4):'');
-    a.onclick=(e)=>{if(e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();q.value='';settingsFilter(secs,links,'',none);
+    a.onclick=(e)=>{if(e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();q.value='';settingsFilter(secs,'',none);
       if(location.hash!==a.getAttribute('href'))history.pushState(null,'',a.getAttribute('href'));
       const was=one;open(s);scrollTo(0,0);const f=s||says.get(was)?.row;if(f)f.focus({preventScroll:true})};return a};
   const back=link('set-back',[ic('arrow-left'),el('span','',inLang(['All settings','Alle instellingen']))],null);
   const cols=[el('div','set-oc'),el('div','set-oc')];const warns=el('div','set-warns');over.append(warns,...cols);
   for(const g of SET_GROUPS){const mine=secs.filter((s)=>s.dataset.group===g);if(!mine.length)continue;
-    const ul=el('ul','set-nl'),ol=el('ul','set-ol');
-    for(const s of mine){const b=link('set-nb',[ic(s.dataset.icon),el('span','',s.dataset.title)],s);links.set(s,b);ul.append(el('li','',[b]));
-      const sub=el('span','set-os',s.dataset.sub),now=el('span','set-on'),row=link('set-or',[ic(s.dataset.icon),el('span','set-ot',[el('b','',s.dataset.title),sub]),now,ic('chevron-right')],s);
+    const ol=el('ul','set-ol');
+    for(const s of mine){const sub=el('span','set-os',s.dataset.sub),now=el('span','set-on'),row=link('set-or',[ic(s.dataset.icon),el('span','set-ot',[el('b','',s.dataset.title),sub]),now,ic('chevron-right')],s);
       says.set(s,{row,sub,now});ol.append(el('li','',[row]))}
-    nav.append(el('div','set-ng',[el('p','set-ngl',t('cs.set.g.'+g)),ul]));cols[g==='you'||g==='company'?0:1].append(el('h2','set-og',t('cs.set.g.'+g)),ol)}
-  const body=el('div','set-body',[over,none,main]),wrap=el('div','set-wrap',[el('aside','set-side',[back,el('div','set-find',[ic('search'),q]),nav]),body]);
-  function mode(){const typed=!!q.value.trim();wrap.dataset.mode=typed?'find':one?'one':'all';for(const s of secs)s.hidden=!typed&&s!==one;
-    for(const [s,b] of links){if(s===one&&!typed)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}}
+    cols[g==='you'||g==='company'?0:1].append(el('h2','set-og',t('cs.set.g.'+g)),ol)}
+  const body=el('div','set-body',[over,none,main]),wrap=el('div','set-wrap',[el('aside','set-side',[back,el('div','set-find',[ic('search'),q])]),body]);
+  function mode(){const typed=!!q.value.trim();wrap.dataset.mode=typed?'find':one?'one':'all';for(const s of secs)s.hidden=!typed&&s!==one}
   function open(s){one=s||null;mode();if(!s)say()}
   function say(){warns.replaceChildren();for(const [s,x] of says){const n=settingsNow(s);x.now.textContent=n&&!n.bad?n.text:'';
     if(n&&n.bad)warns.append(link('set-warn',[ic('triangle-alert'),el('span','set-ot',[el('b','',n.text),el('span','set-os',s.dataset.title)]),ic('chevron-right')],s))}}
-  q.addEventListener('input',()=>{settingsFilter(secs,links,q.value,none);mode()});
-  q.addEventListener('keydown',(e)=>{if(e.key==='Escape'&&q.value){e.preventDefault();q.value='';settingsFilter(secs,links,'',none);mode()}});
+  q.addEventListener('input',()=>{settingsFilter(secs,q.value,none);mode()});
+  q.addEventListener('keydown',(e)=>{if(e.key==='Escape'&&q.value){e.preventDefault();q.value='';settingsFilter(secs,'',none);mode()}});
   SET_PAGE={open,say};open(null);
   return wrap}
 // The search: a row, or a card without rows, stays when its words hold what was typed (a section's own title keeps the
 // whole section); the rest is set aside with a class, never removed, so clearing the box brings everything back as it was.
-function settingsFilter(secs,links,typed,none){
+function settingsFilter(secs,typed,none){
   const q=String(typed||'').trim().toLowerCase();const words=(n)=>String(n.textContent||'').toLowerCase();let any=0;
   for(const s of secs){const all=!q||String(s.dataset.title||'').toLowerCase().includes(q);let shown=0;
     for(const c of s.children){if(c.classList.contains('set-sh'))continue;
@@ -136,16 +138,19 @@ function settingsFilter(secs,links,typed,none){
       if(rows.length){let n=0;for(const r of rows){const h=all||words(r).includes(q);r.classList.toggle('set-miss',!h);if(h)n++}hit=all||n>0}
       else hit=all||words(c).includes(q);
       c.classList.toggle('set-miss',!hit);if(hit)shown++}
-    s.classList.toggle('set-miss',!shown);const b=links.get(s);if(b)b.parentElement.classList.toggle('set-miss',!shown);if(shown)any++}
+    s.classList.toggle('set-miss',!shown);if(shown)any++}
   none.hidden=!!any;none.textContent=any?'':t('cs.set.none',{q:String(typed||'').trim()})}
 `;
 
 export const SETTINGS_CSS = String.raw`
 /* --- Settings (./consoleSettings.ts): a sub-navigation beside sections of quiet row cards ------------------------------ */
-.signed-in #view .set-wrap { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 36px; align-items: start; }
-.signed-in #view .set-side { position: sticky; top: 96px; display: grid; gap: 18px; max-height: calc(100vh - 120px); overflow: auto; padding: 2px 2px 12px; }
-.signed-in #view .set-sec[hidden], .signed-in #view .set-wrap:not([data-mode="all"]) .set-over, .signed-in #view .set-wrap[data-mode="all"] :is(.set-nav, .set-back) { display: none; }
-.signed-in #view .set-wrap[data-mode="all"] { grid-template-columns: minmax(0, 1fr); gap: 26px; } .signed-in #view .set-wrap[data-mode="all"] .set-side { position: static; max-width: 420px; }
+.signed-in #view .set-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; }
+.signed-in #view .set-wrap[data-mode="one"] { gap: 8px; max-width: 760px; }
+.signed-in #view .set-sec[hidden], .signed-in #view .set-wrap:not([data-mode="all"]) .set-over, .signed-in #view .set-wrap:not([data-mode="one"]) .set-back, .signed-in #view .set-wrap[data-mode="one"] .set-find { display: none; }
+.signed-in #view .set-find { max-width: 420px; }
+/* A setting behind its own line. */
+.signed-in #view .set-fold { border-top: 1px solid var(--border); } .signed-in #view .set-fold > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto 18px; gap: 16px; align-items: center; min-height: 60px; cursor: pointer; list-style: none; } .set-fold > summary::-webkit-details-marker { display: none; }
+.signed-in #view .set-fold > summary :is(h2, b) { margin: 0; font-size: 16px; font-weight: 600; } .signed-in #view .set-fold[open] { padding-bottom: 20px; } .signed-in #view .set-fold > summary > .ic { grid-column: 3; justify-self: end; } .signed-in #view .set-fold > summary > .set-on { grid-row: 1; grid-column: 2; } .set-fold[open] > summary > .ic svg { transform: rotate(180deg); }
 .signed-in #view .set-back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text); font-weight: 600; font-size: 15px; text-decoration: none; }
 /* The overview: every section once, as rows on the ground. */
 .signed-in #view .set-over { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; align-items: start; }
@@ -163,16 +168,6 @@ export const SETTINGS_CSS = String.raw`
 .signed-in #view .set-find > .ic { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--faint, var(--muted)); display: inline-flex; pointer-events: none; }
 .signed-in #view .set-find > .ic svg { width: 15px; height: 15px; }
 .signed-in #view input.set-q { padding: 9px 12px 9px 34px; font-size: 13.5px; border-radius: 10px; background: var(--cl-glass, var(--surface)); }
-.signed-in #view .set-nav { display: grid; gap: 16px; }
-.signed-in #view .set-ngl { margin: 0 0 6px 10px; font-size: 10.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--faint, var(--muted)); }
-.signed-in #view .set-nl { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
-.signed-in #view .set-nb { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 7px 10px; border: 0; border-radius: 9px; background: transparent; color: color-mix(in srgb, var(--text) 78%, var(--muted)); font: inherit; font-size: 13.5px; font-weight: 450; text-align: left; cursor: pointer; transition: background-color .15s ease, color .15s ease; }
-.signed-in #view .set-nb .ic { display: inline-flex; color: var(--faint, var(--muted)); }
-.signed-in #view .set-nb .ic svg { width: 16px; height: 16px; }
-.signed-in #view .set-nb:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
-.signed-in #view .set-nb[aria-current="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); font-weight: 550; }
-.signed-in #view .set-nb[aria-current="true"] .ic { color: var(--accent); }
-.signed-in #view .set-nb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .signed-in #view .set-body { min-width: 0; }
 .signed-in #view .set-main { display: grid; gap: 34px; min-width: 0; }
 .signed-in #view .set-none { margin: 0 0 16px; padding: 28px 20px; text-align: center; color: var(--muted); border: 1px dashed var(--cl-line, var(--border)); border-radius: 14px; }
@@ -230,7 +225,6 @@ export const SETTINGS_CSS = String.raw`
 @media (max-width: 900px) {
   .signed-in #view .set-wrap { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .signed-in #view .set-side { position: static; max-height: none; overflow: visible; padding: 0; }
-  .signed-in #view .set-wrap .set-nav, .signed-in #view .set-wrap[data-mode="one"] .set-find { display: none; }
   .signed-in #view .set-sec, .signed-in #view .set-sec > .card { scroll-margin-top: 16px; }
 }
 @media (max-width: 640px) {
@@ -248,6 +242,5 @@ export const SETTINGS_CSS = String.raw`
   .signed-in #view .set-sec > .card:not(.set-card) { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .signed-in #view .set-nb, .signed-in #view input.set-sw, .signed-in #view input.set-sw::before { transition: none; }
 }
 `;
