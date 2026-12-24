@@ -4,6 +4,7 @@
 // never when an invoice is held, cleared or sent to the CFO.
 //
 // An address is called only when
+//   - an owner of the company added its host to the company's own list (./pushHosts.ts says why), asked again before each call.
 //   - it is https, port 443, a public name (../egress.ts), and every address that name resolves to is public, asked again
 //     before each call; a redirect is never followed.
 //   - it proved that it wants this: it answered a challenge with an HMAC under the token its agent chose. An address
@@ -20,6 +21,7 @@ import type { Outbound } from "../monitor.js";
 import { FieldKeyMissing, openFieldOrNull, sealField } from "../sealedFields.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
+import { hostListed } from "./pushHosts.js";
 import { A2aFault, type Supplier } from "./serve.js";
 import { seen, type PartCtx, type SeenState, type SeenTask, type TaskRow } from "./tasks.js";
 import { askedVersion, V1_ERRORS, type A2aVersion } from "./v1.js";
@@ -135,7 +137,7 @@ const TASK = z.string().regex(/^tsk_[0-9a-f]{32}$/);
 const ID = z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/);
 /** Characters a header may carry as they are: no space, no line break. */
 const visible = (min: number, max: number) => z.string().min(min).max(max).regex(/^[\x21-\x7e]+$/);
-const NOT_TAKEN_URL = "the address was not taken: it must be https on port 443 at a public host name, resolve only to public addresses, not redirect, and answer the challenge with an HMAC under your token";
+const NOT_TAKEN_URL = "the address was not taken: it must be https on port 443 at a host the company has added for you (ask your contact there), resolve only to public addresses, not redirect, and answer the challenge with an HMAC under your token";
 const SetIn = z.object({
   taskId: TASK,
   pushNotificationConfig: z.object({
@@ -165,6 +167,7 @@ async function setConfig(c: PushCtx, who: Supplier, params: unknown): Promise<Ob
   const now = (await seen(db, [row], engine ? await engine.invoices() : [], c.now))[0]!;
   if (TERMINAL.has(now.state)) throw new A2aFault(V1_ERRORS.unsupportedOperation, "task_finished", "this task is finished; it will not change again");
   if (egressProblem(q.url) !== null || new URL(q.url).hostname.toLowerCase() === origin) throw badParams(NOT_TAKEN_URL);
+  if (!(await hostListed(db, new URL(q.url).hostname.toLowerCase()))) throw badParams(NOT_TAKEN_URL);
   // The supplier's own names for its configs live under its supplier and task: one name never meets another supplier's.
   const givenId = q.id ?? `push_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
   const id = `psh_${(await sha256Hex(`${who.binding}\u0000${taskId}\u0000${givenId}`)).slice(0, 32)}`;
@@ -269,7 +272,7 @@ async function runCompany(sql: Sql, engine: EngineApi, out: Outbound, tenantId: 
     const wait = Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** x.failures), changed = state !== undefined && state !== x.told_state;
     const mine = { id: x.id, state: "live", next_at: x.next_at, secret: x.secret };
     if ((await db.change(db.update("a2a_push_configs", mine, { next_at: changed ? new Date(now.getTime() + wait).toISOString() : at }))) !== 1 || !changed) return;
-    const secret = await secretOf(sql, tenantId, x, now);
+    const secret = (await hostListed(db, new URL(x.url).hostname.toLowerCase())) ? await secretOf(sql, tenantId, x, now) : "the company took its host off the list";
     if (typeof secret === "string") { await db.change(db.update("a2a_push_configs", { id: x.id, secret: x.secret }, { state: "off", off_reason: secret })); return; }
     const r = await call(x.url, secret, JSON.stringify(nudgeBody(x.version, x.task_id)), x.version === "1.0" ? "application/a2a+json" : "application/json", out, null, now);
     await r?.body?.cancel().catch(() => undefined);

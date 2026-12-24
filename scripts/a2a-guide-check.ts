@@ -13,8 +13,9 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { a2aParts } from "../cloud/src/a2a/parts.js";
 import { runA2aPushes } from "../cloud/src/a2a/push.js";
+import { pushHostRoutes } from "../cloud/src/a2a/pushHosts.js";
 import type { EngineApi, InvoiceView } from "../cloud/src/engine/api.js";
-import { a2aNext, type NextCtx } from "../test/support/a2aNext.js";
+import { a2aNext, nextKit, type NextCtx } from "../test/support/a2aNext.js";
 import "../test/support/fieldSealKey.js"; // A throwaway key: a supplier's push token is only ever kept encrypted.
 import { stepUpHeaders, testCloud } from "../test/support/cloud.js";
 
@@ -68,7 +69,7 @@ export async function checkGuide(md: string, said: (line: string) => void = () =
     // The receiver reads this machine's clock and the test company has its own: the signature is over the company's time.
     return fetch(`http://127.0.0.1:${port}/`, init);
   };
-  const go = a2aNext(c, { parts: a2aParts<NextCtx>(), cardKey: "guide-card-secret-".padEnd(48, "x") });
+  const go = a2aNext(c, { extra: pushHostRoutes<NextCtx>(nextKit), parts: a2aParts<NextCtx>(), cardKey: "guide-card-secret-".padEnd(48, "x") });
   const server = createServer(async (req, res) => {
     const body: Buffer[] = [];
     for await (const x of req) body.push(x as Buffer);

@@ -180,7 +180,20 @@ createServer(async (req, res) => {
 }).listen(Number(process.env.PORT));
 ```
 
-Put it behind https at a public address, `RECEIVER` below, and register it for a task:
+Put it behind https at a public address, `RECEIVER` below. Purser calls only hosts that the company itself has allowed:
+what a public name points to can change between the moment Purser looks it up and the moment it calls, so a name alone is
+not enough. Ask your contact there to add your host. An owner of the company does, with a passkey, by its exact name:
+
+```sh
+curl -sS "$PURSER/v1/a2a/push-hosts" -H "authorization: Bearer $OWNER_SESSION" -H "x-purser-step-up: $STEP_UP" \
+  -H 'content-type: application/json' -d '{ "host": "agent.stockline.test" }'
+```
+
+```json
+{ "host": "agent.stockline.test" }
+```
+
+Then register the address for a task:
 
 ```sh
 ask '{ "jsonrpc": "2.0", "id": 6, "method": "CreateTaskPushNotificationConfig",
@@ -194,7 +207,8 @@ ask '{ "jsonrpc": "2.0", "id": 6, "method": "CreateTaskPushNotificationConfig",
 A message holds the task's id and no news: its state is `TASK_STATE_UNSPECIFIED`, always. Read the task to learn how it
 stands. Purser looks for changes every few minutes. It takes a 2xx as received, tries again later and later after
 anything else, and stops after eight failures in a row; it never follows a redirect. A key holds at most 20 addresses,
-and a private or internal address is refused.
+and a private or internal address, or a host the company has not added, is refused. When the company takes your host off
+its list, the messages stop.
 
 ## 7. Offer a discount for early payment
 
@@ -212,7 +226,7 @@ ask '{ "jsonrpc": "2.0", "id": 7, "method": "SendMessage", "params": { "message"
 
 It changes nothing by itself: your invoice stands as it was. A person at the company sees what it saves and whether the
 cash is there. Send the same message again to read how it stands: `with_company`, `accepted`, `not_accepted` or
-`replaced`. Once `accepted`, the answer names `agreed_invoice_no`, the invoice for the lower amount that takes the place
+`replaced`. After `not_accepted` you may make a new offer while the invoice is open, at most three on one invoice. Once `accepted`, the answer names `agreed_invoice_no`, the invoice for the lower amount that takes the place
 of yours: follow that number with a statement of account (step 5). Your first task then ends as `TASK_STATE_REJECTED`,
 because the bill as you first sent it will not be paid. Accepted is not paid: the CFO still signs that payment.
 

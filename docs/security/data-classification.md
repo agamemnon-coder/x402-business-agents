@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![426 tables, each once, by protection level](https://img.shields.io/badge/tables-426_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 35 tables](https://img.shields.io/badge/Secret-35_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 238 tables](https://img.shields.io/badge/Restricted-238_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 153 tables](https://img.shields.io/badge/Internal-153_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![427 tables, each once, by protection level](https://img.shields.io/badge/tables-427_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 35 tables](https://img.shields.io/badge/Secret-35_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 238 tables](https://img.shields.io/badge/Restricted-238_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 154 tables](https://img.shields.io/badge/Internal-154_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -21,11 +21,11 @@ Every table Purser creates, by protection level, with the requirements each leve
 pie showData
   title The tables by protection level
   "Restricted" : 238
-  "Internal" : 153
+  "Internal" : 154
   "Secret" : 35
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 426 tables, each named once; Restricted 238, Internal 153, Secret 35; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 427 tables, each named once; Restricted 238, Internal 154, Secret 35; none Public.</sub>
 
 ### Secret
 
@@ -188,6 +188,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `a2a_tasks` | Restricted | none | Since 21 December (cloud/src/a2aCounterparty.ts): one task per invoice a supplier's own agent sends over A2A: which supplier, the id of the key it used, the message's id and SHA-256, whether it was filed and as which invoice, that invoice's number, and why one was refused; the invoice itself goes through the normal intake; D1 |
 | `a2a_task_states` | Internal |  | Since 24 December (cloud/src/a2a/tasks.ts): the state a supplier may see of each of its A2A tasks, and since when; no invoice, no amount; D1 |
 | `a2a_push_configs` | Secret | `url`, `secret` | Since 24 December (cloud/src/a2a/push.ts): where a supplier's agent is nudged about its own tasks: the address, the signing secret and the supplier's token (sealed together), the last state told and the tries that failed; D1 |
+| `a2a_push_hosts` | Internal |  | Since 24 December (cloud/src/a2a/pushHosts.ts): the public host names an owner of the company allows a supplier's agent to be nudged at, who added each (an internal id) and when; D1 |
 | `a2a_offers` | Restricted | `original_cents`, `agreed_cents` | Since 24 December (cloud/src/a2a/offers.ts): a supplier's early-payment offers on its own invoices: the invoice, the amounts, the day, what a person decided and who (an internal id); D1 |
 | `ai_outages`, `ai_bad_requests` | Internal | none | Since 22 December (cloud/src/aiOutage.ts): why an AI service refuses its calls: the service, "key", "bill" or "requests", since when and when it cleared; and how many plain refusals came in a row, with a hash of what the first was about; one row a service, for the whole platform; never a key, a company or an invoice's text; D1 |
 | `platform_freeze` | Internal | none | Since 21 December (cloud/src/platformFreeze.ts): the one row of the platform's freeze: since when, the id of the admin who set it, and why; D1 |

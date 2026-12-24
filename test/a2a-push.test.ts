@@ -22,6 +22,8 @@ const hmac = (m: string, key = TOKEN) => createHmac("sha256", key).update(m).dig
 const receiver = (x: Call): Response => { const b = JSON.parse(x.body) as { type?: string; challenge?: string }; return b.type === "challenge" ? Response.json({ response: hmac(`challenge.${b.challenge}`) }) : new Response(null, { status: 204 }); };
 const set = async (key: string, taskId: string, more: Record<string, unknown> = {}) => (await ask("1.0", key, "CreateTaskPushNotificationConfig", { taskId, url: URL_OK, token: TOKEN, ...more })).json;
 const rows = async () => await c.env.sql.all<Record<string, unknown>>("SELECT * FROM a2a_push_configs WHERE tenant_id = ?", [A.id]);
+/** The hosts the company allows, as if its owner had added these and no other (cloud/src/a2a/pushHosts.ts). */
+const listed = async (...hosts: string[]) => { await c.env.sql.run("DELETE FROM a2a_push_hosts", []); for (const h of hosts) await c.env.sql.run("INSERT INTO a2a_push_hosts (tenant_id, host, added_by, added_at) VALUES (?, ?, 'u', ?)", [A.id, h, c.clock.now.toISOString()]); };
 const run = () => runA2aPushes({ sql: c.env.sql, engine: c.env.engine, outbound: c.env.outbound }, c.clock.now);
 const later = (min: number) => { c.clock.now = new Date(c.clock.now.getTime() + min * 60_000); };
 const nudges = () => calls.filter((x) => !x.body.includes('"challenge"'));
@@ -55,6 +57,7 @@ afterAll(() => c.close());
 beforeEach(async () => {
   calls = []; over.clear(); answer = receiver;
   dns = { "agent.stockline.test": ["93.184.215.14", "2606:2800:21f:cb07::1"] };
+  await listed("agent.stockline.test");
   await c.env.sql.run("DELETE FROM a2a_push_configs", []); await c.env.sql.run("DELETE FROM a2a_task_states", []);
   later(61);
 });
@@ -76,6 +79,24 @@ describe("an address is not taken", { timeout: 60_000 }, () => {
   it("when it does not read one way only: a direction or control character, a space, a backslash, a name before the host", async () => {
     for (const url of [`${URL_OK}/\u202e`, `${URL_OK}/\u0000`, `${URL_OK} `, "https://agent.stockline.test\\@127.0.0.1/", "https://@agent.stockline.test/", "https:agent.stockline.test", "https://\uff41gent.stockline.test/"]) expect((await set(stock, task, { url })).error?.code, JSON.stringify(url)).toBe(-32602);
     expect(calls).toEqual([]);
+  });
+  it("when the company did not add its host: not one like it, not one below it, not one another company added; not even its name is looked up", async () => {
+    const refused = (await (async () => { dns = {}; return set(stock, task); })()).error;
+    let asked = 0;
+    const out = c.env.outbound!;
+    c.env.outbound = async (u, i) => { asked++; return out(u, i); };
+    try {
+      dns = Object.fromEntries(["agent.stockline.test", "x.agent.stockline.test", "stockline.test", "agent-stockline.test"].map((h) => [h, ["93.184.215.14"]]));
+      for (const url of ["https://x.agent.stockline.test/purser", "https://stockline.test/", "https://agent-stockline.test/"]) { expect((await set(stock, task, { url })).error, url).toEqual(refused); }
+      await listed();
+      await c.env.sql.run("INSERT INTO a2a_push_hosts (tenant_id, host, added_by, added_at) VALUES ('t_other', 'agent.stockline.test', 'u', ?)", [c.clock.now.toISOString()]);
+      expect((await set(stock, task)).error).toEqual(refused);
+    } finally { c.env.outbound = out; }
+    expect(asked).toBe(0);
+    expect(refused!.message).toMatch(/company/);
+    expect(await rows()).toEqual([]);
+    await listed("agent.stockline.test");
+    expect((await set(stock, task, { url: "https://Agent.Stockline.test/purser" })).error).toBeUndefined();
   });
   it("when its name resolves to a private address, also to one among public ones, or to none", async () => {
     for (const ips of [["10.0.0.7"], ["93.184.215.14", "192.168.1.1"], ["169.254.169.254"], ["::1"], ["fd00::1"], ["::ffff:10.0.0.1"], ["93.184.215.14", "64:ff9b::a00:1"], [], undefined]) {
@@ -201,6 +222,15 @@ describe("a nudge", { timeout: 60_000 }, () => {
     expect(new Set(calls.map((x) => x.url))).toEqual(new Set([URL_OK]));
     expect((await rows())[0]).toMatchObject({ state: "off", failures: PUSH_OFF_AFTER });
     expect((await ask("1.0", stock, "ListTaskPushNotificationConfigs", { taskId: task })).json.result).toMatchObject({ configs: [] });
+  });
+  it("is not sent to a host the company has since taken off its list: the config is off at once", async () => {
+    await set(stock, task);
+    over.set("PUSH-1", { status: "paid" });
+    await listed();
+    calls = [];
+    later(5); await run();
+    expect(calls).toEqual([]);
+    expect((await rows())[0]).toMatchObject({ state: "off" });
   });
   it("is not sent to a name that has since come to resolve to a private address, nor with a key that was revoked", async () => {
     await set(stock, task);

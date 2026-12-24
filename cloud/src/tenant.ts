@@ -96,6 +96,7 @@ const COLUMNS = {
   // supplier's early-payment offers. Never restored into another company.
   a2a_task_states: ["task_id", "counterparty", "state", "since"],
   a2a_push_configs: ["id", "given_id", "version", "counterparty", "key_id", "task_id", "url", "secret", "state", "told_state", "failures", "next_at", "created_at", "last_attempt_at", "last_status", "off_reason"],
+  a2a_push_hosts: ["host", "added_by", "added_at"],
   a2a_offers: ["id", "counterparty", "key_id", "message_id", "request_sha256", "task_id", "invoice_id", "invoice_no", "currency", "original_cents", "percent_bps", "agreed_cents", "pay_by", "state", "made_at", "decided_at", "decided_by", "replacement_id", "replacement_no", "proposal_id", "attempt"],
 } as const;
 
@@ -120,7 +121,7 @@ export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
 /** Tables whose rows may be deleted at all (a person's credentials on erasure, a removed webhook, alert target or chat
  *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired, an erased person's push devices, a leaving
  *  company's ask-mail senders; nothing else). */
-const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders", "a2a_push_configs"]);
+const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders", "a2a_push_configs", "a2a_push_hosts"]);
 
 export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] } | { has: string };
 export type Where = Record<string, Cond>;
