@@ -30,7 +30,7 @@ const CSS = `
 main.ic { font-size: 17px; line-height: 1.5; }
 main.ic h1 { font-size: 36px; line-height: 1.04; }
 main.ic h2 { font-size: 24px; line-height: 1.2; letter-spacing: -.03em; }
-main.ic h3 { font-size: 18px; }
+main.ic h1:has(+ #ic-start[hidden]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } main.ic h3 { font-size: 18px; } main.ic .noprint > h2, main.ic h2:has(+ .ic-facts) { margin-bottom: 10px; }
 main.ic p { margin: 0; }
 .ic-top { display: grid; gap: 32px; padding: 24px 0 48px; scroll-margin-top: 8px; }
 .ic-side { display: grid; gap: 20px; align-content: start; min-width: 0; }
@@ -113,8 +113,8 @@ export function invoiceCheckPage(lang: Lang): string {
   const body = `<main class="ic"><div class="wrap">
 <section class="ic-top" id="ic">
 <div class="ic-side">
-<div id="ic-start"><h1>${esc(t.h1)}</h1>
-<p class="lead">${esc(t.lead)}</p>
+<h1>${esc(t.h1)}</h1>
+<div id="ic-start"><p class="lead">${esc(t.lead)}</p>
 <div class="ic-acts"><button class="btn primary" type="button" id="ic-pick">${esc(t.pick)}</button><button class="ic-link" type="button" id="ic-type" aria-expanded="false" aria-controls="ic-form">${esc(t.type)}</button></div>
 <p>${esc(t.privacy)} <span id="ic-ready" role="status"></span></p>
 <noscript><p>${esc(t.noScript)}</p></noscript></div>
