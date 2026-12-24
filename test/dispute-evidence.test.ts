@@ -29,11 +29,12 @@ import { buildDisputePack, DISPUTE_EVIDENCE_FORMAT, EvidenceRefusal, revealInten
 import { INTENT_TAG, intentCommitment } from "../src/evidence/intent.js";
 import { verifyDisputePack } from "../src/evidence/verify.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
+import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { TRUSTED_AUTHSERV } from "../src/lib/mailAuth.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { SEAL_KEY_ENV, useEnrolmentSealKey } from "../src/passkey/seal.js";
 import { SEAL_KEY_FILE } from "../src/passkey/sealKeyFile.js";
-import { createProposal, nextProposalId } from "../src/policy/approvals.js";
+import { approveWithinLimit, createProposal, nextProposalId } from "../src/policy/approvals.js";
 import { setupCards } from "../src/policy/cards.js";
 import { FakeIssuing } from "../src/redteam/issuing.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -42,6 +43,7 @@ import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
 import { forger } from "./support/forgedApproval.js";
 import { approveSigned, testPasskey } from "./support/signedApproval.js";
+import { withTestDefaults } from "./support/testDefaults.js";
 
 const now = new Date();
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
@@ -191,6 +193,32 @@ describe("an approval that does not stand gets no pack in the company's name", (
     expect(refusal(own, id)).toMatch(/does not stand/);
     own.close();
   });
+
+  it("an invoice paid by code within a limit the CFO signed: a policy_limit pack that verifies; none once that limit's own signature is gone", async () => {
+    useEnrolmentSealKey(KEY);
+    const own = withTestDefaults(openDb(":memory:")), awx = new FakeAirwallex();
+    await seedTreasury(own, awx, awx);
+    testPasskey(own, "max", now);
+    const change = proposePolicyChange(own, { changes: [{ key: "ap.alone_eur", to: "2000.00" }], reason: "small bills" }, "human", now).proposal_id;
+    approveSigned(own, change, now, "max");
+    executePolicyChange(own, change, now);
+    await ingestEmail(own, { dir: fx.dir, reader: parserOnly, now: () => now }, Buffer.concat([Buffer.from(pass), emlWith(await pdfOf(EN), "BTX-2026-21.pdf")]), {}, "email");
+    const out = await payApInvoice(own, awx, apInvoices(own)[0]!.id, now);
+    if (out.kind !== "proposed") throw new Error(`not proposed: ${JSON.stringify(out)}`);
+    const id = out.proposal.proposal_id;
+    expect(approveWithinLimit(own, { proposalId: id, limit: { currency: "EUR", amount: "2000.00" }, rule: "within the EUR 2000.00 limit", agent: "payer" }, now)).toEqual({ ok: true });
+    await executeInvoicePayment(own, awx, awx, id);
+    expect(own.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id)).toEqual({ status: "EXECUTED" });
+    writeCheckpoint(own);
+    const made = buildDisputePack(own, id, now)!;
+    expect(made.body.payment).toMatchObject({ payee: "Bergtex Textil GmbH", amount: "1850.00", currency: "EUR" });
+    expect(made.body.mandate).toMatchObject({ kind: "policy_limit", limit: { currency: "EUR", amount: "2000.00" }, source: expect.stringContaining(`signed by the CFO with the passkey (${change})`) as string });
+    expect(failed(copy(made))).toEqual([]);
+    expect(verifyDisputePack(copy(made), { trusted }).ok).toBe(true);
+    own.prepare("DELETE FROM passkey_assertions WHERE proposal_id = ?").run(change);
+    expect(refusal(own, id)).toMatch(/does not stand: .*limit to pay alone it stood on is not signed/);
+    own.close();
+  }, 60_000);
 
   it("a ledger that does not match its latest signed checkpoint: no pack of a payment or of a card purchase, and nothing is signed", async () => {
     const { own, id } = pending();
