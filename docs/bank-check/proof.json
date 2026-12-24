@@ -2,7 +2,7 @@
   "proof": "purser.bank-proof/v1",
   "terms": {
     "schema": "kit11.approval-terms/v3",
-    "tenant": "5ed25a6585fb9c102bb3dec52e10033d",
+    "tenant": "903856e39ec651503e8000c85008092f",
     "policy_version": "45a4e2355fe07b00a707d157cf35ec530ea1d59202c1539cdb9210ddd9b57de8",
     "kind": "bank_file_payment",
     "proposal_id": "P-0001",
@@ -25,7 +25,7 @@
     },
     "reference": "BTX-2026-12",
     "requested_execution_date": "2026-12-10",
-    "transfer_request_id": "8c05f0f1-2cb1-5665-8699-36b6ccec0145",
+    "transfer_request_id": "6abf224a-f6e9-5d2b-aaac-4a54bd562110",
     "attempt": "1",
     "rail": "bank_file",
     "format": "pain.001.001.09",
@@ -38,20 +38,20 @@
       {
         "type": "invoice",
         "ref": "BTX-2026-12",
-        "sha256": "d"
+        "sha256": "69863dc8015f547635181aba4f66141e95e2bac90dcdd591c9401dcd94a823c3"
       }
     ],
     "test_money": true
   },
-  "terms_sha256": "dd1aa71a111ae28e43423d282c652abe682e9981be016c567b4efb64c495a65d",
+  "terms_sha256": "329446fd019689ceeeec2db05be55d929760e132ccfe80685e91d4ee49f09fb2",
   "signatures": [
     {
-      "credential_id": "3xB8wgWRVs5DHHh9xsm6vA",
+      "credential_id": "QH_Z_556HuWUYM7xy3SLsQ",
       "algorithm": "ES256",
       "assertion": {
         "authenticatorData": "CKVn_npm9ASy7yCn9ZPZA_FjUMdPCtHcv5DrgIu6XfUdAAAAAQ",
-        "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiVm5rcGQwb21FZUFHV3l0U0JBRjFSeTVmVWw2TzUxZ0dfdXlTcThpRVhGTSIsIm9yaWdpbiI6Imh0dHBzOi8vcHVyc2VyLmV4YW1wbGUiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
-        "signature": "MEUCIQCAoMvfRZErF57M4BiPM8RpWuv0FB95amXoKTm_d2lBAAIgXPvGI4PZz8Nl7Jw4QymiLsdhLJ7hv65fyuZTWeulF6E"
+        "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV1BGVlJEZ25XeEhiMG5OZ2lIQW5iNUdGTVVVbndIOTQyMHZlSVdhYng4ayIsIm9yaWdpbiI6Imh0dHBzOi8vcHVyc2VyLmV4YW1wbGUiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+        "signature": "MEQCIGiGzVfWugv78AFBq5BVtWBoMSGCLANx3HR8FNGdh-P8AiASbI9VSaXR-6lUjaRtxxuSUL598kbhpHvPiPk4LZnYZw"
       }
     }
   ]

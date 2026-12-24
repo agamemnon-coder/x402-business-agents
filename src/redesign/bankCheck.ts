@@ -16,13 +16,15 @@ export const BANK_CHECK_PATH = "/bank-check";
 /** The bank's clock in the example (scripts/bank-check-sample.ts BANK_SAMPLE), and one minute after the signature runs out. */
 export const EXAMPLE_NOW = "2026-12-02T10:10:00.000Z", EXAMPLE_LATE = "2026-12-02T10:21:00.000Z";
 const OTHER_IBAN = "DE75512108001245126199"; // a published example (src/config/testIbans.ts)
-const DIR = "docs/bank-check";
+const DIR = "docs/bank-check", REPO = "https://github.com/agamemnon-coder/x402-business-agents";
+/** An IBAN in groups of four, as a bank card shows it: easier to compare. For the eye only; the check reads the file. */
+const inFours = (iban: string) => iban.replace(/(.{4})(?=.)/g, "$1 ");
 const read = (f: string) => readFileSync(new URL(`../../${DIR}/${f}`, import.meta.url), "utf8");
 
 /** What each button changes, in the order shown. */
 export const BANK_BUTTONS: readonly [id: string, label: string][] = [["cent", "Change one cent"], ["iban", "Change the IBAN"], ["key", "Swap the key"], ["twice", "Send it twice"], ["late", "Let it expire"]];
 /** The bank's steps, and the answers that stop at each. */
-const STEPS: readonly [label: string, codes: string][] = [
+export const BANK_STEPS: readonly [label: string, codes: string][] = [
   ["One payment, readable", "input file proof card"], ["Signed with a key on the card", "key signature terms"], ["The right account, enough people", "account signers"],
   ["The file says what was signed", "changed"], ["In time", "expired"], ["Not paid before", "twice"],
 ];
@@ -53,12 +55,13 @@ const CSS = `${KIT_CSS}
 .bc-steps [data-step=""] .t { text-decoration: none; opacity: .9; }
 .bc-steps [data-step=""] .y-n { display: none; }
 .bc-steps [data-step=""]::before { content: ""; width: 8px; height: 8px; margin: 9px 0 0 6px; border: 1.5px solid currentColor; border-radius: 50%; opacity: .9; }
+.bc-ib s, .bc-ib span { display: inline-block; font-variant-numeric: tabular-nums; } .bc-copy { margin: 0 0 14px; font-size: 17px; }
 .bk .sk-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
 .bc-not { display: grid; gap: 0; }
 .bc-not p { margin: 0; padding: 18px 0; border-top: 1px solid var(--line); max-width: 46em; }
 @media (max-width: 900px) { .bc { grid-template-columns: minmax(0, 1fr); grid-template-areas: "says" "acts" "pay"; } .bc-acts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bc-acts .btn { height: 50px; } .bc-acts .btn:last-child { grid-column: 1 / -1; } .bc-says { gap: 14px; } }
 @media (max-width: 640px) { .bc-steps { display: none; } .bc-word, .bc-says[data-says="REFUSE"] .bc-word { font-size: 64px; } }
-@media (max-width: 420px) { .bc dl > div { grid-template-columns: 92px minmax(0, 1fr); font-size: 16px; } }
+@media (max-width: 420px) { .bc dl > div { grid-template-columns: 92px minmax(0, 1fr); font-size: 16px; } .bc dl > .bc-ib { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 @media (prefers-reduced-motion: reduce) { .bc-says { transition: none; } }`;
 
 const JS = `
@@ -84,9 +87,9 @@ const JS = `
   }
   function put(id, was, now) { var off = was !== null; $(id).querySelector("s").textContent = off ? was : ""; var b = $(id).querySelector("span"); b.textContent = now; b.className = off ? "off" : ""; }
   function show(x, v) {
-    var iban = x.xml.split("<CdtrAcct><Id><IBAN>")[1].split("<")[0], amount = x.xml.split('<InstdAmt Ccy="EUR">')[1].split("<")[0], euro = function (a) { return "€" + a.replace(/^(\\d+)(\\d{3})\\./, "$1,$2."); };
+    var iban = x.xml.split("<CdtrAcct><Id><IBAN>")[1].split("<")[0], amount = x.xml.split('<InstdAmt Ccy="EUR">')[1].split("<")[0], fours = function (a) { return a.replace(/(.{4})(?=.)/g, "$1 "); }, euro = function (a) { return "€" + a.replace(/^(\\d+)(\\d{3})\\./, "$1,$2."); };
     put("bc-amount", amount === D.proof.terms.amount ? null : euro(D.proof.terms.amount), euro(amount));
-    put("bc-iban", iban === D.iban ? null : D.iban, iban);
+    put("bc-iban", iban === D.iban ? null : fours(D.iban), fours(iban));
     put("bc-key", pressed === "key" ? D.card.keys[0].person : null, pressed === "key" ? "a key the bank does not know" : D.card.keys[0].person);
     put("bc-clock", pressed === "late" ? D.now.slice(11, 16) : null, x.now.slice(11, 16));
     put("bc-seen", pressed === "twice" ? "no" : null, pressed === "twice" ? "yes, once" : "no");
@@ -108,7 +111,7 @@ const JS = `
 })();
 ${COPY_JS}`;
 
-const row = (id: string, label: string, value: string) => `<div><dt>${esc(label)}</dt><dd id="${id}"><s></s><span>${esc(value)}</span></dd></div>`;
+const row = (id: string, label: string, value: string, cls = "") => `<div${cls ? ` class="${cls}"` : ""}><dt>${esc(label)}</dt><dd id="${id}"><s></s><span>${esc(value)}</span></dd></div>`;
 
 export function bankCheckPage(): string {
   const xml = read("payment.xml"), proof = JSON.parse(read("proof.json")) as BankProof, card = JSON.parse(read("card.json")) as BankCard, otherProof = JSON.parse(read("proof-other-key.json")) as BankProof;
@@ -123,15 +126,16 @@ export function bankCheckPage(): string {
 ${heroHtml({ h1: "A bank could check it too", lead: "You sign a payment on your phone. Your bank could check that signature itself, and pay only what you signed.", pill: "An example with test money. No bank runs this today." })}
 <section class="bc" aria-label="Try it">
 <div class="bc-says" id="bc-says" data-says="" role="status" aria-live="polite"><p class="bc-word" id="bc-word">…</p><p class="bc-why" id="bc-why">Your browser is checking.</p>
-<ul class="bc-steps">${STEPS.map(([l]) => `<li data-step=""><span class="y-n">${icon("check", 20).replace('class="i"', 'class="i y"')}${icon("octagon-x", 20).replace('class="i"', 'class="i n"')}</span><span class="t">${esc(l)}</span></li>`).join("")}</ul></div>
+<ul class="bc-steps">${BANK_STEPS.map(([l]) => `<li data-step=""><span class="y-n">${icon("check", 20).replace('class="i"', 'class="i y"')}${icon("octagon-x", 20).replace('class="i"', 'class="i n"')}</span><span class="t">${esc(l)}</span></li>`).join("")}</ul></div>
 <div class="bc-acts">${BANK_BUTTONS.map(([id, l]) => `<button type="button" class="btn" data-change="${id}" aria-pressed="false">${esc(l)}</button>`).join("")}</div>
 <div class="bc-pay"><p class="bc-sum" id="bc-amount"><s></s><span>€${esc(t.amount.replace(/^(\d+)(\d{3})\./, "$1,$2."))}</span></p>
-<dl>${row("bc-to", "To", t.vendor)}${row("bc-iban", "IBAN", iban)}${row("bc-from", "From", t.debtor.name)}${row("bc-day", "Pay on", day)}${row("bc-key", "Signed by", card.keys[0]!.person)}${row("bc-clock", "Bank's clock", EXAMPLE_NOW.slice(11, 16))}${row("bc-seen", "Paid before", "no")}</dl></div>
+<dl>${row("bc-to", "To", t.vendor)}${row("bc-iban", "IBAN", inFours(iban), "bc-ib")}${row("bc-from", "From", t.debtor.name)}${row("bc-day", "Pay on", day)}${row("bc-key", "Signed by", card.keys[0]!.person)}${row("bc-clock", "Bank's clock", EXAMPLE_NOW.slice(11, 16))}${row("bc-seen", "Paid before", "no")}</dl></div>
 </section>
 <noscript><p>This check runs in your browser and needs JavaScript.</p></noscript>
 <section class="sk-sec" aria-labelledby="holds-h">${headHtml("What the bank holds", "", "holds-h")}
 <div class="sk-grid">${holds.map(([ic, h, p, f]) => `<a class="sk-card" href="${esc(`${REPO_BLOB}${DIR}/${f}`)}"><span class="sk-ic">${icon(ic, 22)}</span><h3>${esc(h)}</h3><p>${esc(p)}</p></a>`).join("")}</div></section>
 <section class="sk-sec" aria-labelledby="run-h">${headHtml("Run it yourself", "No network, no account and no key from us.", "run-h")}
+<p class="bc-copy">In <a href="${esc(REPO)}">a copy of the code</a>, after <code>npm ci</code>:</p>
 ${codeHtml("Terminal", `$ npm run bank-check -- ${DIR}/payment.xml ${DIR}/proof.json ${DIR}/card.json --now ${EXAMPLE_NOW}`)}</section>
 <section class="sk-sec" aria-labelledby="not-h">${headHtml("What it does not do", "", "not-h")}
 <div class="bc-not">${BANK_CHECK_LIMITS.map((p) => `<p>${esc(p)}</p>`).join("")}</div></section>
@@ -139,7 +143,7 @@ ${codeHtml("Terminal", `$ npm run bank-check -- ${DIR}/payment.xml ${DIR}/proof.
   return page({
     title: "The bank's own check", path: BANK_CHECK_PATH, tab: null, stage: false, css: CSS, body, js: JS, source: `${DIR}/README.md`,
     description: "Changed after signing: refused. Change one cent, the IBAN or the key of a signed test payment, and watch a bank's own check say PAY or REFUSE in your browser.",
-    data: { xml, proof, card, otherProof, iban, otherIban: OTHER_IBAN, now: EXAMPLE_NOW, late: EXAMPLE_LATE, steps: STEPS.map(([, c]) => c) },
+    data: { xml, proof, card, otherProof, iban, otherIban: OTHER_IBAN, now: EXAMPLE_NOW, late: EXAMPLE_LATE, steps: BANK_STEPS.map(([, c]) => c) },
   });
 }
 

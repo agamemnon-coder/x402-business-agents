@@ -8,13 +8,13 @@
   },
   "keys": [
     {
-      "credential_id": "3xB8wgWRVs5DHHh9xsm6vA",
+      "credential_id": "QH_Z_556HuWUYM7xy3SLsQ",
       "person": "Finance director",
       "public_key": {
         "kty": "EC",
         "crv": "P-256",
-        "x": "TacvqpGJOUbqo7VWDQ9tXPrU9KwXKKp8o4FC07TrdMM",
-        "y": "_JgZYWHaXFOoK3DyD0Rg1GbeXoSj2Ph_9acI39M9twQ"
+        "x": "18vUEGhIIwRz9mC6L_Va-NFxlH4uD_x5eqGUNk9HRlg",
+        "y": "ljqaDvXel3j6NNJ7KU1Zfd3rEqwDKJLJal0HGHUYi0w"
       }
     }
   ],

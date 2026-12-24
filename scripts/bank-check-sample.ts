@@ -2,6 +2,7 @@
 // `npm run bank-check` reads. The payment is made by Purser's own path in a ledger in memory: proposed, signed by a
 // software passkey, and written as a file by the execution guard (src/payouts/bankFile.ts). The passkey's private half is
 // thrown away with the process. Published test IBANs only. Run it again only on purpose: every run makes a new key.
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { CARD_FORMAT, PROOF_FORMAT, type BankCard, type BankProof, type ProofSignature } from "../src/bankcheck/check.js";
@@ -18,6 +19,25 @@ const RP = "purser.example", ORIGIN = `https://${RP}`;
 export const BANK_SAMPLE = { signedAt: "2026-12-02T10:00:00.000Z", now: "2026-12-02T10:10:00.000Z", otherIban: "DE75512108001245126199" };
 const NAMES = { company: "Northwind Outdoor B.V.", iban: "NL91ABNA0417164300", bic: "ABNANL2A", payee: "Bergtex Textil GmbH", payeeIban: "DE89370400440532013000", payeeBic: "COBADEFFXXX" };
 
+/** The bill behind the payment (docs/bank-check/invoice.txt): the signed terms name it by the SHA-256 of these bytes. */
+export const SAMPLE_INVOICE = `SAMPLE INVOICE, NOT A REAL BILL. TEST MONEY ONLY.
+
+${NAMES.payee}
+Invoice BTX-2026-12
+Invoice date: 26 November 2026
+To be paid by: 10 December 2026
+
+To: ${NAMES.company}
+
+Softshell fabric, 200 m at EUR 9.25          EUR 1850.00
+VAT: reverse charge                          EUR    0.00
+Total to pay                                 EUR 1850.00
+
+IBAN: ${NAMES.payeeIban}
+BIC: ${NAMES.payeeBic}
+Reference: BTX-2026-12
+`;
+
 /** One passkey signature as the proof carries it: no public key, since the bank has its own copy. */
 export function signatureOf(phone: FakeAuthenticator, challenge: string, o: { rpId?: string; origin?: string; userVerified?: boolean } = {}): ProofSignature {
   const { response: r } = phone.sign({ challenge, rpId: o.rpId ?? RP, origin: o.origin ?? ORIGIN, userVerified: o.userVerified, counter: 1 });
@@ -31,8 +51,8 @@ export async function makeBankSample(): Promise<{ xml: string; proof: BankProof;
   set("approval.confirmation", "opted_out");
   db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben-1', ?, ?, ?, ?, 'EUR', 'LOCAL')").run(NAMES.payee, NAMES.payeeIban.slice(-4), ibanSha(NAMES.payeeIban), NAMES.payeeBic);
   const inv = { invoice_no: "BTX-2026-12", vendor: NAMES.payee, amount: "1850.00", currency: "EUR", due_date: "2026-12-10", iban: NAMES.payeeIban, bic: NAMES.payeeBic, reference: "BTX-2026-12" };
-  db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'ben-1', 'd', ?, 'RECEIVED')")
-    .run(inv.invoice_no, inv.vendor, inv.amount, inv.currency, inv.due_date, ibanSha(inv.iban), inv.bic, JSON.stringify(inv));
+  db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'ben-1', ?, ?, 'RECEIVED')")
+    .run(inv.invoice_no, inv.vendor, inv.amount, inv.currency, inv.due_date, ibanSha(inv.iban), inv.bic, createHash("sha256").update(SAMPLE_INVOICE).digest("hex"), JSON.stringify(inv));
   let n = 0;
   const item = (kind: InboxItem["kind"], body: unknown, proposal: string | null = null): InboxItem => ({ ticket: `t-${++n}`, kind, proposal_id: proposal, body: JSON.stringify(body), received_at: BANK_SAMPLE.signedAt });
   const { window, code } = openEnrolment(db, { rpId: RP, origin: ORIGIN }, at);
@@ -67,6 +87,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const other: BankProof = { ...s.proof, signatures: [signatureOf(new FakeAuthenticator(), challengeFor(s.proof.terms_sha256))] };
   mkdirSync(dir, { recursive: true });
   const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
-  for (const [f, text] of [["payment.xml", s.xml], ["proof.json", json(s.proof)], ["card.json", json(s.card)], ["proof-other-key.json", json(other)]] as const) writeFileSync(new URL(f, dir), text);
-  console.log("wrote docs/bank-check: payment.xml, proof.json, card.json, proof-other-key.json");
+  for (const [f, text] of [["invoice.txt", SAMPLE_INVOICE], ["payment.xml", s.xml], ["proof.json", json(s.proof)], ["card.json", json(s.card)], ["proof-other-key.json", json(other)]] as const) writeFileSync(new URL(f, dir), text);
+  console.log("wrote docs/bank-check: invoice.txt, payment.xml, proof.json, card.json, proof-other-key.json");
 }

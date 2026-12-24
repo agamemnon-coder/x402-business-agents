@@ -4,21 +4,23 @@
 // for two, if a rejection or a raw-hash signature passes as an approval, if a payment is taken twice or too late, or if a
 // file that is not one plain euro payment is read at all.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BANK_CHECK_CSP, BANK_CHECK_PAGE } from "../src/servers/dashboard.js";
-import { BANK_BUTTONS, BANK_CHECK_LIMITS, EXAMPLE_LATE, EXAMPLE_NOW } from "../src/redesign/bankCheck.js";
+import { BANK_BUTTONS, BANK_CHECK_LIMITS, BANK_STEPS, EXAMPLE_LATE, EXAMPLE_NOW } from "../src/redesign/bankCheck.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { bankCheck, type BankCard, type BankProof, type BankVerdict } from "../src/bankcheck/check.js";
 import { NODE_DEPS } from "../src/bankcheck/node.js";
-import { BANK_SAMPLE, makeBankSample, signatureOf } from "../scripts/bank-check-sample.js";
+import { BANK_SAMPLE, makeBankSample, SAMPLE_INVOICE, signatureOf } from "../scripts/bank-check-sample.js";
 import { ibanSha } from "../src/lib/ibanSha.js";
 import { rejectionSha256, termsHash, type Terms } from "../src/lib/terms.js";
 import { TEST_IBANS } from "../src/config/testIbans.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { pain001, type BankFileTerms } from "../src/payouts/bankFile.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { bankCheckScreen } from "./support/bankCheckScreen.js";
 
 const OTHER_IBAN = "DE75512108001245126199"; // a published example, valid by mod 97
 let xml: string, proof: BankProof, card: BankCard, phone: FakeAuthenticator, now: string;
@@ -179,7 +181,10 @@ describe("and the payment as it was signed", () => {
     expect((await run({ ...s, now: BANK_SAMPLE.now })).verdict).toBe("PAY");
     const other = JSON.parse(read("proof-other-key.json")) as BankProof;
     await refused(run({ ...s, proof: other, now: BANK_SAMPLE.now }), "key", /not on the card/i);
-    const all = ["payment.xml", "proof.json", "card.json", "proof-other-key.json"].map(read).join("\n");
+    // The signed terms name the invoice by the SHA-256 of the file beside them.
+    expect(read("invoice.txt")).toBe(SAMPLE_INVOICE);
+    expect(s.proof.terms.evidence).toEqual([{ type: "invoice", ref: "BTX-2026-12", sha256: createHash("sha256").update(read("invoice.txt")).digest("hex") }]);
+    const all = ["invoice.txt", "payment.xml", "proof.json", "card.json", "proof-other-key.json"].map(read).join("\n");
     const ibans = all.match(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g)!;
     for (const i of ibans) expect(TEST_IBANS.map((t) => t.iban)).toContain(i);
     expect(all).not.toMatch(/"d"\s*:|PRIVATE KEY/);
@@ -211,7 +216,7 @@ describe("npm run bank-check", () => {
   });
 });
 
-describe("/bank-check, the page (test/browser/bank-check.check.ts presses the buttons in a real browser)", () => {
+describe("/bank-check, the page (test/browser/bank-check.check.ts presses the buttons in a real browser, by hand)", () => {
   const main = /<main[\s\S]*<\/main>/.exec(BANK_CHECK_PAGE)![0];
   it("can send nothing, and carries no inline style", () => {
     expect(BANK_CHECK_CSP).toContain("connect-src 'none'");
@@ -226,6 +231,41 @@ describe("/bank-check, the page (test/browser/bank-check.check.ts presses the bu
     expect(BANK_CHECK_PAGE).toContain(proof2.terms_sha256);
     expect(Date.parse(EXAMPLE_LATE)).toBeGreaterThan(Date.parse(String(proof2.terms.expires_at)));
     expect((Date.parse(String(proof2.terms.expires_at)) - Date.parse(BANK_SAMPLE.signedAt)) / 60_000).toBe(20); // "good for 20 minutes"
+  });
+  // The page's own script, as served, on the committed example: a stand-in for the page's elements, Node's WebCrypto.
+  it("its script says PAY for the example, before anything is pressed", async () => {
+    const s = await bankCheckScreen(BANK_CHECK_PAGE);
+    expect(s.now()).toMatchObject({ says: "PAY", word: "PAY", code: "ok", pressed: [], steps: ["ok", "ok", "ok", "ok", "ok", "ok"] });
+    expect(s.now().shown).toMatchObject({ "bc-amount": ["", "€1,850.00"], "bc-iban": ["", "DE89 3704 0044 0532 0130 00"], "bc-seen": ["", "no"] });
+  });
+  it.each<[id: string, code: string, step: number, why: RegExp, row: string, was: string, is: string]>([
+    ["cent", "changed", 3, /amount was changed after signing.*1850\.00.*1850\.01/i, "bc-amount", "€1,850.00", "€1,850.01"],
+    ["iban", "changed", 3, /IBAN was changed after signing/i, "bc-iban", "DE89 3704 0044 0532 0130 00", "DE75 5121 0800 1245 1261 99"],
+    ["key", "key", 1, /not on the card/i, "bc-key", "Finance director", "a key the bank does not know"],
+    ["twice", "twice", 5, /already/i, "bc-seen", "no", "yes, once"],
+    ["late", "expired", 4, /expired/i, "bc-clock", "10:10", "10:21"],
+  ])("its script says REFUSE after the button %s, at its own step, and PAY when pressed again", async (id, code, step, why, row, was, is) => {
+    const s = await bankCheckScreen(BANK_CHECK_PAGE);
+    await s.press(id);
+    const r = s.now();
+    expect(r).toMatchObject({ says: "REFUSE", word: "REFUSE", code, pressed: [id] });
+    expect(r.why).toMatch(why);
+    expect(r.steps).toEqual(BANK_STEPS.map((_, i) => (i < step ? "ok" : i === step ? "no" : "")));
+    expect(r.shown[row]).toEqual([was, is]);
+    // Nothing else on the screen changed.
+    expect(Object.entries(r.shown).filter(([k, [old]]) => k !== row && old !== "")).toEqual([]);
+    await s.press(id);
+    expect(s.now()).toMatchObject({ says: "PAY", code: "ok", pressed: [] });
+  });
+  it("two buttons after each other: the last one counts, from the untouched example", async () => {
+    const s = await bankCheckScreen(BANK_CHECK_PAGE);
+    await Promise.all([s.press("cent"), s.press("late")]);
+    expect(s.now()).toMatchObject({ says: "REFUSE", code: "expired", pressed: ["late"] });
+    expect(s.now().shown["bc-amount"]).toEqual(["", "€1,850.00"]);
+  });
+  it("shows the IBAN in groups of four, and says the command needs a copy of the code", () => {
+    expect(main).toContain("DE89 3704 0044 0532 0130 00");
+    expect(main).toMatch(/In <a href="https:\/\/github\.com\/[^"]+">a copy of the code<\/a>, after <code>npm ci<\/code>:/);
   });
   it("has the five buttons, and says what it is not", () => {
     expect(BANK_BUTTONS.map(([, l]) => l)).toEqual(["Change one cent", "Change the IBAN", "Swap the key", "Send it twice", "Let it expire"]);
