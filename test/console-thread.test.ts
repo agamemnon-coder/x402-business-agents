@@ -28,8 +28,10 @@ describe("each step says what its own record says", () => {
   });
   it("a refusal by the checks, or by the person who was asked to sign", () => {
     expect(steps(inv("rejected"))).toBe("done refused next next next next");
-    expect(steps(inv("rejected", { proposal_id: "P-1" }))).toBe("done done refused next next next");
-    expect(api.of(inv("rejected", { proposal_id: "P-1" }), null).sha, "nobody signed: no pattern to break").toBeNull();
+    const no = { pr: { id: "P-1", status: "REJECTED", terms_sha256: sha } };
+    expect(steps(inv("rejected", { proposal_id: "P-1" }), null, no)).toBe("done done refused next next next");
+    expect(steps(inv("rejected", { proposal_id: "P-1" })), "a request it could not read says nothing of who refused").toBe("done refused unknown unknown unknown unknown");
+    expect(api.of(inv("rejected", { proposal_id: "P-1" }), null, no).sha, "nobody signed: no pattern to break").toBeNull();
   });
   it("a person's no, and a request taken back: neither is a signature, and a hold that stands is still a hold", () => {
     const w = (as: string) => ({ as, by: "Ann", at: "2026-12-05T10:00:00Z", proposal_id: "P-1", closed: as === "no" });
@@ -66,7 +68,8 @@ describe("each step says what its own record says", () => {
   it("sent and not settled, from the register alone", () => {
     const row = (status: string) => moved({ moved: false, status, booking: { entry_ids: [], booked: null }, proof: null });
     expect(steps(inv("waiting_cfo"), row("SUBMITTING"))).toBe("done done done bank next next");
-    expect(steps(inv("waiting_cfo"), row("FAILED"))).toBe("done done done unknown next next");
+    expect(steps(inv("waiting_cfo"), row("FAILED"))).toBe("done done done failed next next");
+    expect(steps(inv("waiting_cfo"), row("FAILED"), { pr: { id: "P-1", status: "FAILED", terms_sha256: sha, signed_note: {}, again: { state: "unknown" } } }), "the engine does not know").toBe("done done done unknown next next");
   });
   it("one of two signatures, and a reader who may not sign, are not told You sign", () => {
     const pr = { id: "P-1", status: "PENDING", terms_sha256: sha, cosigned_by: ["k1"] }, p = api.of(inv("waiting_cfo"), null, { pr });
@@ -149,12 +152,12 @@ describe("an invoice's own thread", () => {
     const by = "Ann <b>de Wit</b>", w = (as: string) => ({ as, by, at: "2026-12-05T10:00:00Z", proposal_id: "P-1", closed: as === "no" });
     const said = async (status: string, as: string, lang: "en" | "nl" = "en", by2 = by) => { const c = await card(inv(status, { withdrawn: { ...w(as), by: by2 } }), { lang }); return { ...c, text: c.panel.textContent.replace(/\u00a0/g, " "), on: c.tabs.find((b) => b.getAttribute("aria-selected") === "true")! }; };
     const no = await said("rejected", "no"), back = await said("ready", "take_back");
-    expect(no.text).toMatch(/^Ann <b>de Wit<\/b> said no on 5 Dec 2026.*10:00.*Nothing was paid\.$/);
+    expect(no.text).toMatch(/^Ann <b>de Wit<\/b> said no on 5 Dec 2026.*10:00.*Nothing was paid on this request\.$/);
     expect(back.text).toMatch(/^Ann <b>de Wit<\/b> took the request back on 5 Dec 2026.*10:00.*Nobody is asked to sign it now\.$/);
     expect(all(back.panel, "b")).toHaveLength(0);
     expect([back.on.dataset.step, back.on.textContent], "it opens there, and says so in a word").toEqual(["signed", "ApprovalTaken back"]);
     expect(back.el.textContent).not.toMatch(/Nobody has been asked to sign yet/);
-    expect((await said("rejected", "no", "nl")).text).toMatch(/zei nee op 5 dec 2026.*Er is niets betaald\.$/);
+    expect((await said("rejected", "no", "nl")).text).toMatch(/zei nee op 5 dec 2026.*Op dit verzoek is niets betaald\.$/);
     expect((await said("ready", "take_back", "nl")).text).toMatch(/nam het verzoek terug op 5 dec 2026.*Nu is niemand gevraagd om te tekenen\.$/);
     expect((await said("ready", "take_back", "en", "")).text, "no name on record").toMatch(/^A person took the request back/);
   });
@@ -274,7 +277,7 @@ describe("the invoice's page says a thing once, and loses none", () => {
   });
   it("never says a file for the company's own bank is at the bank, paid or sent before the bank's statement does", async () => {
     const own = (state: string) => { const p = api.of(inv("waiting_cfo", { own_bank: { state, on: null, flag: null } }), null, { pr: { id: "P-1", status: "EXECUTED", kind: "bank_file_payment", signed_note: {}, terms_sha256: sha } }); return p.steps[3]; };
-    expect(["filed", "pending", "booked", "returned", "check", "unpaid"].map(own)).toEqual(["next", "bank", "bank", "unknown", "unknown", "unknown"]);
+    expect(["filed", "pending", "booked", "returned", "check", "unpaid"].map(own)).toEqual(["next", "bank", "bank", "back", "unknown", "unknown"]);
     expect(own("confirmed"), "an owner's word, not the register's").toBe("bank");
   });
 });

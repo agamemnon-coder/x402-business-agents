@@ -42,7 +42,7 @@ describe("the first steps of a sandbox company", () => {
   });
 
   it("follows a payment only from the company's own register, by the invoice's own id", () => {
-    expect(page).toMatch(/traceRow=\(id,rows\)=>\(rows\|\|\[\]\)\.find\(\(x\)=>x\.moved&&x\.direction==='out'&&x\.invoice&&x\.invoice\.ap_id===id\)/);
+    expect(page).toMatch(/function threadRow\(i,rows,cur\)\{.*x\.direction==='out'&&x\.invoice&&x\.invoice\.ap_id===i\.id/);
   });
 
   // The page's own functions, by their text in it.
