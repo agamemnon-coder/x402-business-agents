@@ -195,4 +195,4 @@ The number is how surely the question would stop that person.
 **After the trace (24 December).** Two readers traced the answers to the code and a third tried to refute them; 21 answers
 were made more exact. Two fresh readers then answered 20 questions from only those answers, one in English and one in
 Dutch: every sum was right and neither found a fact that the text got wrong. What they had to read twice was rewritten,
-and was not read again by anyone new. Both still doubt that our screens "never" show what is in an invoice.
+and two more readers read those rewrites: every answer right, no contradiction, a few sentences made plainer after that. The first two still doubt that our screens "never" show what is in an invoice.
