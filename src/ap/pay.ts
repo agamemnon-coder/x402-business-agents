@@ -43,6 +43,7 @@ import { scanTotalLine, scanTranscription, scanView } from "./detail.js";
 import { comparedWithCorrected, correctionOf, correctionView } from "./correct.js";
 import { asHeld } from "./holdClearance.js";
 import { CHECKER_HOLD } from "../lib/holdClear.js";
+import { earlyHold, earlyNeverAlone } from "../policy/earlyOffer.js";
 import { apInvoice, apInvoices, setStatus, type ApInvoiceRow, type Finding } from "./store.js";
 import { commitmentsCents, inFlightCents, payoutBeneficiary, proposeSupplierPayment, type SupplierPaymentOutcome } from "../payouts/plan.js";
 import type { PlanGate, PlannedPayment } from "../payouts/planGate.js";
@@ -126,6 +127,8 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
     const why = inv.findings.filter((f) => f.level !== "warn").map((f) => f.detail).join("; ");
     throw new Error(`${id} is ${inv.status.replace(/_/g, " ")}, not ready to pay${why ? `: ${why}` : ""}`);
   }
+  const early = earlyHold(db, inv);
+  if (early) throw new Error(early);
   const held = openCloneHolds(db, id)[0];
   if (held) throw new Error(`${id} is held as a possible copy of another supplier's invoice ${held.other_invoice_id} (${held.hold_id}): a person rejects one or releases the pair first`);
   if (!payableCurrency(inv.currency)) throw new Error(`${id} is in ${inv.currency}; Purser does not pay that currency (pays EUR only in two-decimal currencies SWIFT carries), so a person pays it`);
@@ -353,7 +356,7 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
       return { kind: "escalated", reason };
     }
     // Within the CFO's limit, approved by code for the agent to pay alone (the caller runs it); else filed for the CFO.
-    const decided = own || agents.neverAlone ? null : payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank);
+    const decided = own || agents.neverAlone || earlyNeverAlone(db, JSON.parse(out.proposal.terms_json) as object) ? null : payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank);
     const alone = isPaidAlone(decided) ? decided : null;
     const declined = decided && !alone ? (decided as AloneDeclined) : null;
     if (declined) audit(db, "treasury", ALONE_DECLINED, id, { invoice_id: id, proposal_id: out.proposal.proposal_id, by: declined.by, why: declined.why.slice(0, 600) }, now);

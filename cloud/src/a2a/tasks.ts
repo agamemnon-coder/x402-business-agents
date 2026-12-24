@@ -28,8 +28,8 @@ const MOST = 1000;
 const STATE_OF: Record<SupplierStatus, SeenState> = { processing: "working", paid: "completed", rejected: "rejected" };
 
 /** The invoice a task filed: by its id, or, for one whose answer was lost, by its document's own hash, as tasks/get adopts it. */
-function invoiceOf(row: TaskRow, invoices: readonly InvoiceView[]): InvoiceView | null {
-  if (row.state === "filed") return invoices.find((v) => v.id === row.invoice_id) ?? null;
+function invoiceOf(row: TaskRow, invoices: readonly InvoiceView[], byId: ReadonlyMap<string, InvoiceView>): InvoiceView | null {
+  if (row.state === "filed") return byId.get(row.invoice_id ?? "") ?? null;
   const held = invoices.filter((v) => v.doc_sha256 === row.doc_sha256);
   return held.length === 1 ? held[0]! : null;
 }
@@ -45,9 +45,9 @@ function stateOf(row: TaskRow, inv: InvoiceView | null): SeenState {
 export async function seen(db: TenantDb, rows: readonly TaskRow[], invoices: readonly InvoiceView[], now: Date): Promise<SeenTask[]> {
   const at = now.toISOString();
   const known = new Map((await inChunks(rows.map((r) => r.id), (ids) => db.select<{ task_id: string; state: SeenState; since: string }>("a2a_task_states", { task_id: { in: ids } }))).map((k) => [k.task_id, k]));
-  const out: SeenTask[] = [];
+  const out: SeenTask[] = [], byId = new Map(invoices.map((v) => [v.id, v]));
   for (const row of rows) {
-    const invoice = invoiceOf(row, invoices), state = stateOf(row, invoice), had = known.get(row.id);
+    const invoice = invoiceOf(row, invoices, byId), state = stateOf(row, invoice), had = known.get(row.id);
     // The record could not be read (its invoice is not among them): what is said is "working", and nothing is written down.
     const unread = row.state === "filed" && row.invoice_id !== null && invoice === null;
     if (had?.state === state || (unread && had)) { out.push({ row, invoice, state, since: had!.since }); continue; }

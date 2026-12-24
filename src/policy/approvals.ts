@@ -1,6 +1,7 @@
 // Proposal -> approval -> execution (build plan 2.3). A person approves the hash of the exact terms;
 // the executor runs only if the stored terms still hash to what was approved, once.
 
+import { earlyNeverAlone } from "./earlyOffer.js";
 import { ALONE_CAP_HELD, aloneCapRefusal } from "./aloneCap.js";
 import { confirmationRefusal } from "./confirmationGate.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
@@ -380,6 +381,9 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     // 22 Dec 2026: an invoice a person corrected, from the terms themselves: whoever asks, the CFO signs it.
     const corrected = correctedStop(terms);
     if (corrected) return no(`${p.proposal_id}: ${corrected}`);
+    // 24 Dec 2026: nor one agreed for early payment (./earlyOffer.ts).
+    const early = earlyNeverAlone(db, terms);
+    if (early) return no(`${p.proposal_id}: ${early}`);
     // The canary tripwire (src/policy/canary.ts), again on the stored terms and on their document (a trip recorded after
     // the proposal was filed holds it too): never approved alone, recorded with the refusal.
     const canary = canaryHold(db, terms);

@@ -177,13 +177,13 @@ describe("the plan, worked out from the invoice on record", () => {
   const row = (o: Record<string, unknown> = {}, r: Record<string, unknown> = {}) => ({ id: "AP-1", doc_kind: "invoice", vendor: "Bergtex Textil GmbH", invoice_no: "X-1", issue_date: "2026-11-01", due_date: "2026-12-01", currency: "EUR", subtotal: "100.00", tax: "21.00", total: "121.00", reading: { iban: BERGTEX.iban, bic: BERGTEX.bic, vat_id: "", ...r }, ...o }) as unknown as ApInvoiceRow;
   const x = { offer_id: "off_1", percent_bps: 200, pay_by: "2026-11-20" };
   it("takes the discount off the net and lets the tax follow, never more than the percentage offered", () => {
-    expect(earlyPlan(row(), x, "2026-11-10")).toMatchObject({ ok: true, plan: { amount: "118.58", saving: "2.42", doc: { dueDate: "2026-11-20", supplier: { iban: BERGTEX.iban }, vat: { pct: 21 } } } });
+    expect(earlyPlan(row(), x, "2026-11-10", "VAT 21%")).toMatchObject({ ok: true, plan: { amount: "118.58", saving: "2.42", doc: { dueDate: "2026-11-20", supplier: { iban: BERGTEX.iban }, vat: { pct: 21 } } } });
     expect(oneRate(10_000, 1_500)).toBe(15);
     expect(oneRate(10_000, 1_550)).toBeNull();
   });
   it("is none for another currency, two VAT rates, sums that do not add up, no account, a passed day, a day not before the due date, or no saving", () => {
     for (const [o, r, y, today] of [[{ currency: "USD" }], [{ tax: "15.50", total: "115.50" }], [{ total: "120.00" }], [{}, { iban: "" }], [{ doc_kind: "credit_note" }], [{}, {}, x, "2026-11-21"], [{}, {}, { ...x, pay_by: "2026-12-01" }], [{ subtotal: "0.20", tax: "0.00", total: "0.20" }], [{}, {}, { ...x, percent_bps: 0 }], [{}, {}, { ...x, percent_bps: 10_000 }]] as [Record<string, unknown>, Record<string, unknown>?, typeof x?, string?][]) {
-      expect(earlyPlan(row(o, r), y ?? x, today ?? "2026-11-10").ok, JSON.stringify([o, r, y, today])).toBe(false);
+      expect(earlyPlan(row(o, r), y ?? x, today ?? "2026-11-10", "VAT").ok, JSON.stringify([o, r, y, today])).toBe(false);
     }
   });
 });

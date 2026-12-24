@@ -1,6 +1,6 @@
 // Push notifications for a supplier's agent (cloud/src/a2a/push.ts; A2A 1.0 4.3, 13.2). The refusals first: whose task, which
 // address (also what its name resolves to, also where it redirects), an address that does not answer the challenge, how many.
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -155,6 +155,28 @@ describe("a nudge", { timeout: 60_000 }, () => {
     expect(fits(JSON.parse(x.body)), JSON.stringify(fits.errors)).toBe(true);
     // Paid is the end of the task: its config is gone (3.1.7).
     expect(await rows()).toEqual([]);
+  });
+  it("stops within its time, also inside one company with many slow receivers", async () => {
+    for (let i = 0; i < 10; i++) await set(stock, task, { id: `slow-${i}` });
+    over.set("PUSH-1", { status: "paid" });
+    const t0 = Date.now(), clock = vi.spyOn(Date, "now");
+    let spent = 0;
+    clock.mockImplementation(() => t0 + spent);
+    answer = () => { spent += 10_000; return new Response("late", { status: 500 }); };
+    calls = [];
+    try { await run(); } finally { clock.mockRestore(); }
+    expect(nudges().length).toBeGreaterThan(0);
+    expect(nudges().length).toBeLessThan(10);
+  });
+  it("of a company whose engine does not answer waits its turn again, and does not stay in front of the others", async () => {
+    await set(stock, task);
+    const due = async () => String((await rows())[0]!.next_at), before = await due();
+    const broken = (): never => { throw new Error("no engine"); };
+    await runA2aPushes({ sql: c.env.sql, engine: broken, outbound: c.env.outbound }, c.clock.now);
+    expect(await due() > before && await due() > c.clock.now.toISOString()).toBe(true);
+    over.set("PUSH-1", { status: "paid" });
+    later(30); await run();
+    expect(nudges().length).toBe(1);
   });
   it("for a config set in 0.3 is 0.3's own shape", async () => {
     expect((await ask(null, stock, "tasks/pushNotificationConfig/set", { taskId: task2, pushNotificationConfig: { url: URL_OK, token: TOKEN } })).json.result).toMatchObject({ taskId: task2, pushNotificationConfig: { url: URL_OK } });

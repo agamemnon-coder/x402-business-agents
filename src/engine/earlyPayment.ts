@@ -7,6 +7,8 @@
 // as any other: the terms signed name this agreement by its hash (src/ap/pay.ts negotiatedFacts).
 import type { ApInvoiceRow } from "../ap/store.js";
 import type { CashView } from "../ap/cashCheck.js";
+import { vatRegime } from "../ap/coderCore.js";
+import { NEAR_TWIN_CENTS, NEAR_TWIN_PERCENT } from "../config/checkNumbers.js";
 import { ibanValid } from "../lib/iban.js";
 import { offerSha256, type Offer } from "../negotiate/offers.js";
 import { agreedInvoiceNo, agreementOf, agreementSha256, canonicalAgreement, cents, money, savingOf, type Scene } from "../negotiate/rails.js";
@@ -31,8 +33,8 @@ export function oneRate(net: number, tax: number): number | null {
   return null;
 }
 
-/** The agreed invoice of this offer on this invoice, or why there is none. The same offer always gives the same plan. */
-export function earlyPlan(o: ApInvoiceRow, x: EarlyOffer, today: string): { ok: true; plan: EarlyPlan } | { ok: false; reason: string } {
+/** The agreed invoice of this offer on this invoice, whose document reads `text`, or why there is none. The same offer always gives the same plan. */
+export function earlyPlan(o: ApInvoiceRow, x: EarlyOffer, today: string, text: string): { ok: true; plan: EarlyPlan } | { ok: false; reason: string } {
   const no = (reason: string) => ({ ok: false as const, reason });
   const r = o.reading;
   if (o.currency !== "EUR") return no("an early-payment offer is taken on an invoice in euros only");
@@ -43,9 +45,15 @@ export function earlyPlan(o: ApInvoiceRow, x: EarlyOffer, today: string): { ok: 
   if (x.pay_by >= o.due_date || x.pay_by < o.issue_date) return no("the offer's day is not before the invoice's due date");
   const rate = oneRate(cents(o.subtotal), cents(o.tax));
   if (rate === null) return no("this invoice has more than one VAT rate: ask the supplier for a new invoice at the lower amount");
+  // Without VAT, what the original says about it goes along: a reverse charge stays one, and none is made up.
+  if (rate === 0 && !text.trim()) return no("this invoice has no VAT and no text that says why: ask the supplier for a new invoice at the lower amount");
+  const reversed = rate === 0 && vatRegime({ supplierVatId: r.vat_id, supplierCountry: "", companyCountry: "", tax: o.tax, text }).states_reverse_charge;
   // The discount is on the net, and the tax follows it: rounded against the discount, never over the percentage offered.
   const net = cents(o.subtotal) - Math.floor((cents(o.subtotal) * x.percent_bps) / 10_000), total = net + Math.round((net * rate) / 100);
   if (!(total > 0 && total < cents(o.total))) return no("the offer saves less than a cent");
+  // So near the bill as issued, the checks hold the agreed invoice as a possible copy of it (src/ap/checkerCore.ts).
+  const less = cents(o.total) - total;
+  if (less <= NEAR_TWIN_CENTS && less * 100 <= cents(o.total) * NEAR_TWIN_PERCENT) return no("the saving is too small to tell the agreed invoice from a copy of this one: pay it as issued");
 
   const scene: Scene = { supplier: { name: o.vendor, iban: r.iban, bic: r.bic }, invoice_no: o.invoice_no, currency: "EUR", amount_cents: cents(o.total), issue_date: o.issue_date, due_date: o.due_date };
   const amount = money(total), saving = money(cents(o.total) - total), pct = (x.percent_bps / 100).toFixed(2);
@@ -62,7 +70,7 @@ export function earlyPlan(o: ApInvoiceRow, x: EarlyOffer, today: string): { ok: 
     key: `early-${x.offer_id}`, scenario: "submitted", fraud: false,
     supplier: { name: o.vendor, street: "Address as on the invoice this replaces", city: "", country: r.iban.slice(0, 2), vatId: r.vat_id || "not given", iban: r.iban, bic: r.bic || "not given", lang: "en" },
     doc: "invoice", invoiceNo: agreed_no, issueDate: o.issue_date, dueDate: x.pay_by, currency: "EUR",
-    lines: [{ description: `As invoiced, less ${pct}% for early payment`, qty: 1, unitCents: net }], vat: { case: "standard", pct: rate }, printedTotalCents: null, note: null, email: null,
+    lines: [{ description: `As invoiced, less ${pct}% for early payment`, qty: 1, unitCents: net }], vat: { case: reversed ? "reverse_charge" : "standard", pct: rate }, printedTotalCents: null, note: null, email: null,
     expect: { held: false, why: "an invoice that passed the checks, for less, to the same account: the checks decide, as for any invoice" },
   };
   return { ok: true, plan: { original: o.total, amount, saving, days_early: s.days_early, yearly_pct: s.yearly_pct, agreed_no, agreement: canonicalAgreement(agreement), agreement_sha256: sha, offer_sha256, doc } };

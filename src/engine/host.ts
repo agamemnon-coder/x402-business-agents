@@ -26,6 +26,7 @@ import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDef
 import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
+import { documentText } from "../ap/docText.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
 import { checkHeldAgain, clearPossibleDuplicate, clearReasons, correctReading, debitAsked, holdClearRefusal, ingestDocument, nothingSent, releaseCloneMatch, releaseDirectDebit, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
 import { correctionOf, correctionState, correctionView, type CorrectFirst } from "../ap/correct.js";
@@ -86,6 +87,7 @@ import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
 import { copyInputs, copyRangeRefusal, heldByChecks, PRACTICE } from "../lib/practiceCopy.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
+import { endEarly, finishedEarly, openEarly, startEarly, type EarlyStart } from "../policy/earlyOffer.js";
 import { earlyPlan, type EarlyOffer, type EarlyView } from "./earlyPayment.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
@@ -484,6 +486,9 @@ export interface NegotiatedFacts {
   /** The agreement's canonical JSON (its SHA-256 is agreement_sha256), every signed offer's SHA-256 in order, and the agents' key ids: kept with the proof. */
   agreement?: string; offers?: string[]; keys?: { sourcing: string; supplier: string };
 }
+
+/** An accepted early-payment offer in the form a negotiation's agreed invoice is recorded in. */
+const earlyFacts = (x: EarlyStart): NegotiatedFacts => ({ original_id: x.original_id, original_invoice_no: x.original_invoice_no, original_amount: x.original_amount, agreement_sha256: x.agreement_sha256, turns: 1, agreement: x.agreement, offers: [x.offer_sha256] });
 
 /** Where an invoice waits for a person because of its checks. */
 const HELD: ReadonlySet<string> = new Set(["needs_review", "needs_vendor", "blocked"]);
@@ -1274,6 +1279,7 @@ export class EngineHost {
     return this.act(async () => {
       const { db, rails } = this.deps;
       try {
+        this.settleEarly(); // An accepted early-payment offer cut off half way is finished, or taken back, before anything is paid.
         // Task A6: the Payer proposes the rail, the day and the currency on the engine's plan when the CFO opens Pay. It may
         // only propose within that plan: held or off the plan, code's plan stands and is filed for Face ID, labelled.
         // The Payer's early answer, when it is finished, is used if Pay's plan is the same case (src/ap/payerAgent.ts payerGate).
@@ -3071,7 +3077,7 @@ export class EngineHost {
     return this.act(async () => {
       const { db, rails } = this.deps, today = this.now().toISOString().slice(0, 10), o = apInvoice(db, invoiceId);
       if (!o) return { ok: false as const, reason: "no such invoice" };
-      const p = earlyPlan(o, offer, today);
+      const p = earlyPlan(o, offer, today, await this.textOf(o));
       if (!p.ok) return p;
       const s = treasuryState(db, await rails.rail.balances()), { original, amount, saving, days_early, yearly_pct } = p.plan;
       const cash = cashCheck({
@@ -3089,35 +3095,69 @@ export class EngineHost {
 
   /**
    * That offer accepted by a person, for the amount they read: the agreed invoice filed through the inbox and its checks and
-   * recorded as replacing the original, in one engine action, as a negotiation's is (agreed, above). It pays nothing and
-   * proposes nothing. Asked again for the same offer (an answer that was lost), it answers with the invoice there is.
+   * recorded as replacing the original, as a negotiation's is (agreed, above). It pays nothing and proposes nothing. That it
+   * began is on the audit log before anything is filed (src/policy/earlyOffer.ts): from then on neither invoice can be paid
+   * until settleEarly has finished it or taken it back, here, or in the engine's next action when this one stopped half
+   * way. Asked again for the same offer, it answers with the invoice there is, whatever the day.
    */
   earlyPaymentAgreed(invoiceId: string, offer: EarlyOffer, amount: string): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
     return this.act(async () => {
-      const { db } = this.deps, no = (reason: string) => ({ ok: false as const, reason }), o = apInvoice(db, invoiceId);
+      const { db } = this.deps, no = (reason: string) => ({ ok: false as const, reason });
       if (!this.deps.sandbox) return no("an early-payment offer is taken in a sandbox company only (test money)");
+      const stuck = this.settleEarly().find((x) => x.original_id === invoiceId);
+      if (stuck) return no(stuck.reason);
+      const shown = (x: string) => no(`the agreed amount is EUR ${x}, not the EUR ${amount} that was shown: look again`);
+      const was = finishedEarly(db, invoiceId, offer.offer_id), there = was ? apInvoice(db, was) : null;
+      if (there?.status === "rejected") return no(`${there.id}, the agreed invoice, was rejected since`);
+      if (there) return there.total === amount ? { ok: true as const, invoice: this.view(there) } : shown(there.total);
+      const o = apInvoice(db, invoiceId);
       if (!o) return no("no such invoice");
-      const p = earlyPlan(o, offer, this.now().toISOString().slice(0, 10));
+      const p = earlyPlan(o, offer, this.now().toISOString().slice(0, 10), await this.textOf(o));
       if (!p.ok) return p;
       const { plan } = p;
-      if (plan.amount !== amount) return no(`the agreed amount is EUR ${plan.amount}, not the EUR ${amount} that was shown: look again`);
-      const facts: NegotiatedFacts = { original_id: o.id, original_invoice_no: o.invoice_no, original_amount: o.total, agreement_sha256: plan.agreement_sha256, turns: 1, agreement: plan.agreement, offers: [plan.offer_sha256] };
-      const was = db.prepare("SELECT i.id FROM ap_invoices i JOIN audit_log a ON a.subject = i.id AND a.event = 'ap.negotiated' WHERE i.vendor = ? AND i.invoice_no = ? AND json_extract(a.payload_json, '$.agreement_sha256') = ?").get(o.vendor, plan.agreed_no, plan.agreement_sha256) as { id: string } | undefined;
-      if (was) return { ok: true as const, invoice: this.view(apInvoice(db, was.id)!) };
-      const before = this.notReplaceable(o, facts);
+      if (plan.amount !== amount) return shown(plan.amount);
+      const bytes = await sandboxPdf(plan.doc, this.deps.company.name);
+      const start: EarlyStart = { offer_id: offer.offer_id, original_id: o.id, vendor: o.vendor, agreed_no: plan.agreed_no, agreed_amount: plan.amount, iban_last4: o.iban_last4, agreement_sha256: plan.agreement_sha256, agreement: plan.agreement, offer_sha256: plan.offer_sha256, original_invoice_no: o.invoice_no, original_amount: o.total };
+      const before = this.notReplaceable(apInvoice(db, o.id)!, earlyFacts(start));
       if (before) return no(before);
-      const filed = (await this.ingest({ bytes: await sandboxPdf(plan.doc, this.deps.company.name), filename: fileNameOf(plan.doc), mime: "application/pdf" })).invoice;
-      const now = filed ? apInvoice(db, filed.id) : null;
-      // What was filed is what was agreed, to the same account, or it is taken back.
-      if (!filed || !now || filed.status !== "ready" || now.total !== plan.amount || now.reading.iban !== o.reading.iban) {
-        if (filed) this.withdraw(filed.id, "it was not filed as ready to pay, as agreed");
-        return no("the agreed invoice did not pass the checks as ready to pay; the invoice stands as it was");
-      }
-      const done = this.recordNegotiated(filed.id, facts);
-      if (done.ok) return { ok: true as const, invoice: done.invoice };
-      this.withdraw(filed.id, `it could not replace the original: ${done.reason}`);
-      return no(done.reason);
+      startEarly(db, start, this.now());
+      // Whatever stops the filing (the bank does not answer, a step that throws): what it left decides, below.
+      let failed = "";
+      try { await this.ingest({ bytes, filename: fileNameOf(plan.doc), mime: "application/pdf" }, { resumeUnread: true }); } catch (e) { failed = message(e); }
+      const left = this.settleEarly().find((x) => x.original_id === o.id);
+      if (left) return no(left.reason);
+      const id = finishedEarly(db, o.id, offer.offer_id), done = id ? apInvoice(db, id) : null;
+      return done ? { ok: true as const, invoice: this.view(done) } : no(`the agreed invoice was not filed as ready to pay${failed ? ` (${failed})` : ""}; the invoice stands as it was`);
     });
+  }
+
+  /**
+   * Every accepted offer that is open, settled: its agreed invoice takes the original's place, or is taken back and the
+   * original stands. Only inside an action (act), so none of them is under way. What it cannot settle (the agreed invoice
+   * was paid or signed) stays open, neither of the two payable, and is answered with why.
+   */
+  private settleEarly(): { original_id: string; reason: string }[] {
+    const { db } = this.deps, left: { original_id: string; reason: string }[] = [];
+    for (const x of openEarly(db)) {
+      const r = db.prepare("SELECT id FROM ap_invoices WHERE vendor = ? AND invoice_no = ? AND status <> 'rejected' ORDER BY id LIMIT 1").get(x.vendor, x.agreed_no) as { id: string } | undefined, a = r ? apInvoice(db, r.id) : null, o = apInvoice(db, x.original_id);
+      let why = "the agreed invoice was not filed";
+      if (a) {
+        // What was filed is what was agreed, to the same account, or it is taken back.
+        const same = o !== null && a.total === x.agreed_amount && a.reading.iban === o.reading.iban;
+        const done = a.status === "ready" && same ? this.recordNegotiated(a.id, earlyFacts(x)) : { ok: false as const, reason: "the agreed invoice did not pass the checks as ready to pay, as agreed" };
+        if (done.ok) continue;
+        why = done.reason;
+        if (this.withdraw(a.id, why)?.status !== "rejected") { left.push({ original_id: x.original_id, reason: `${a.id}, the agreed invoice, is paid or signed already: a person looks; ${x.original_id} is not paid as well` }); continue; }
+      }
+      endEarly(db, x, why, this.now());
+    }
+    return left;
+  }
+
+  /** What an invoice's document reads; nothing when it is a picture, or cannot be opened. */
+  private async textOf(o: ApInvoiceRow): Promise<string> {
+    const d = this.deps.db.prepare("SELECT path FROM ap_documents WHERE sha256 = ?").get(o.doc_sha256) as { path: string } | undefined;
+    try { return d ? (await documentText(readDoc(this.deps.db, d.path), this.deps.db)).text : ""; } catch { return ""; }
   }
 
   /** An agreed invoice taken back: rejected (its open payment superseded, its booking reversed), with why. */
@@ -3126,6 +3166,9 @@ export class EngineHost {
     const now = this.now();
     const inv = apInvoice(db, id);
     if (!inv) return undefined;
+    // One that is paid, or whose payment is signed or under way, is never taken back: the money has gone, or may yet.
+    const p = inv.proposal_id ? db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string } | undefined : undefined;
+    if (inv.status === "paid" || (p && p.status !== "PENDING_APPROVAL" && p.status !== "SUPERSEDED")) return this.view(inv);
     if (inv.status !== "rejected") {
       db.transaction(() => {
         if (inv.proposal_id) db.prepare("UPDATE proposals SET status = 'SUPERSEDED' WHERE proposal_id = ? AND status = 'PENDING_APPROVAL'").run(inv.proposal_id);
@@ -3685,6 +3728,7 @@ export class EngineHost {
     return this.act(async () => {
       const { db, rails } = this.deps;
       try {
+        this.settleEarly();
         const out = await payApInvoices(db, rails.rail, invoiceIds, this.now());
         if (!out.batch) return { ok: false, reason: "none of the invoices could be planned", not_planned: out.notPlanned };
         const proposal = this.proposal(out.batch.proposal_id);

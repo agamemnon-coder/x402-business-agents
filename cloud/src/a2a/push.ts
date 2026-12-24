@@ -5,8 +5,7 @@
 //
 // An address is called only when
 //   - it is https, port 443, a public name (../egress.ts), and every address that name resolves to is public, asked again
-//     before each call; a redirect is never followed. What this cannot close: a name that changes between the question
-//     and the call. The call then leaves from the Worker's network, which holds nothing of Purser's to reach.
+//     before each call; a redirect is never followed.
 //   - it proved that it wants this: it answered a challenge with an HMAC under the token its agent chose. An address
 //     that cannot is told to nobody: every such refusal is the same sentence, so this is no way to probe a network.
 // The token is the signing key and never travels: each call carries x-purser-signature, as the company's own webhook does
@@ -242,14 +241,18 @@ export async function runA2aPushes(env: PushEnv, now: Date): Promise<{ companies
     if (Date.now() - began > RUN_MS) break;
     total.companies++;
     try {
-      const r = await runCompany(env.sql, env.engine(tenant_id), env.outbound, tenant_id, now);
+      const r = await runCompany(env.sql, env.engine(tenant_id), env.outbound, tenant_id, now, began + RUN_MS);
       total.sent += r.sent; total.failed += r.failed;
-    } catch (e) { logEvent("error", "a2a_push_failed", { tenant: tenant_id, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
+    } catch (e) {
+      logEvent("error", "a2a_push_failed", { tenant: tenant_id, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+      // Behind the others for a while: a company that cannot be asked does not hold up the rest.
+      await env.sql.run("UPDATE a2a_push_configs SET next_at = ? WHERE tenant_id = ? AND state = 'live' AND next_at <= ?", [new Date(now.getTime() + FIRST_WAIT_MS).toISOString(), tenant_id, now.toISOString()]).catch(() => undefined);
+    }
   }
   return total;
 }
 
-async function runCompany(sql: Sql, engine: EngineApi, out: Outbound, tenantId: string, now: Date): Promise<{ sent: number; failed: number }> {
+async function runCompany(sql: Sql, engine: EngineApi, out: Outbound, tenantId: string, now: Date, until: number): Promise<{ sent: number; failed: number }> {
   const db = new TenantDb(sql, tenantId), at = now.toISOString();
   const old = await db.select<{ id: string }>("a2a_push_configs", { state: "off", created_at: { op: "<", v: new Date(now.getTime() - KEEP_OFF_MS).toISOString() } }, { limit: PER_RUN });
   if (old.length) await db.apply(old.map((x) => db.delete("a2a_push_configs", { id: x.id, state: "off" })));
@@ -281,7 +284,7 @@ async function runCompany(sql: Sql, engine: EngineApi, out: Outbound, tenantId: 
     await db.change(db.update("a2a_push_configs", still, { failures, last_attempt_at: at, last_status: r?.status ?? 0, ...(off ? { state: "off", off_reason: "failed too often" } : {}) }));
     logEvent("warn", "a2a_push_delivery", { tenant: tenantId, config: x.id, status: r?.status ?? 0, failures, ...(off ? { off: true } : {}) });
   };
-  for (let i = 0; i < configs.length; i += AT_ONCE) await Promise.all(configs.slice(i, i + AT_ONCE).map(one));
+  for (let i = 0; i < configs.length && Date.now() < until; i += AT_ONCE) await Promise.all(configs.slice(i, i + AT_ONCE).map(one));
   return count;
 }
 

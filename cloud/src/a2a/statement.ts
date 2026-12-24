@@ -31,7 +31,7 @@ const RANK: Record<LineStatus, number> = { not_known: 0, received: 1, in_review:
 
 const Statement = z.object({
   lines: z.array(z.object({
-    invoice_no: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9./_-]{0,39}$/),
+    invoice_no: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9./_-]{0,47}$/),
     // Taken because a ledger's export has them; never compared and never answered.
     amount_cents: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(), currency: z.string().regex(/^[A-Z]{3}$/).optional(), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   }).strict()).min(1).max(STATEMENT_LINES),
@@ -53,9 +53,12 @@ export async function statementOfAccount(c: PartCtx, who: Supplier, args: unknow
   // One agreed for less (./offers.ts) stands as the invoice that took its place: the supplier agreed to that one itself.
   const agreed = new Map((await c.db!.select<{ invoice_id: string; replacement_id: string }>("a2a_offers", { counterparty: who.binding, state: "accepted" }, { order: ["made_at", "id"], desc: true, limit: 1000 })).map((o) => [o.invoice_id, o.replacement_id]));
   const byId = new Map(invoices.map((v) => [v.id, v]));
+  // Each name bound once, however many invoices it sent.
+  const own = new Set<string>();
+  for (const name of new Set(invoices.map((v) => v.vendor))) if (name && (await supplierBinding(name)) === who.binding) own.add(name);
   for (const v of invoices) {
     const mine = filed.get(v.id);
-    if (v.credit_note || !(mine || (v.vendor && (await supplierBinding(v.vendor)) === who.binding))) continue;
+    if (v.credit_note || !(mine || own.has(v.vendor))) continue;
     put(mine?.invoice_no ?? v.invoice_no, statusOf((v.status === "rejected" ? byId.get(agreed.get(v.id) ?? "") : null) ?? v));
   }
   return { lines: p.data.lines.map(({ invoice_no }) => { const status = best.get(numberKey(invoice_no)) ?? "not_known"; return { invoice_no, status, words: WORDS[status] }; }) };
