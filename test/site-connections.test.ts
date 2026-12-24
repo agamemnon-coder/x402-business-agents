@@ -134,6 +134,11 @@ describe('Home\'s "Connects to"', () => {
     expect(at("books")).toBe("Moneybird ran once in a sandbox. The rest is built, not tried live yet.");
     expect(at("bank")).toBe("Built, not tried live yet."); expect(at("ai")).toBe("Claude and MCP are live, with test data. The rest is built, not tried live yet.");
   });
+  it("says of the books only what works today, true when quoted alone (24 Dec 2026)", () => {
+    expect(words(html)).toContain("Download your booked bills as a file for Exact Online or Xero. Moneybird ran once in a sandbox."); expect(words(html)).not.toContain("sends each booked bill");
+    const kind = new Map(connectGroups().flatMap((g) => g.items.map((c) => [c.id, c.kind] as const)));
+    expect(["exact-csv", "xero-csv", "moneybird"].map((i) => kind.get(i))).toEqual(["format export", "format export", "built, run once in a sandbox"]);
+  });
   it("says every state the hub says", () => {
     // The hub's own table, so that the three never say different things.
     const hub = readFileSync(new URL(`../${HUB_DOC}`, import.meta.url), "utf8");

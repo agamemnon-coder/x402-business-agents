@@ -143,7 +143,8 @@ export const NO_ENDORSEMENT = "Names belong to their owners. No endorsement impl
 
 /** Home's three groups: one line with the few names a CFO knows. Their states come from the list above, in one line under it. */
 export const HOME_GROUPS: readonly { id: string; line: (names: string[]) => string; ids: readonly string[] }[] = [
-  { id: "books", line: (n) => `Purser sends each booked bill to ${listed(n, "or")}.`, ids: ["moneybird", "exact", "xero"] },
+  // True when quoted alone (24 Dec 2026): what works today is the file; the line under it says how far the live links are.
+  { id: "books", line: ([, ...files]) => `Download your booked bills as a file for ${listed(files, "or")}.`, ids: ["moneybird", "exact", "xero"] },
   { id: "bank", line: () => "You sign, Purser writes a SEPA file, you upload it.", ids: ["bank-file"] },
   { id: "ai", line: ([one, two, mcp, a2a]) => `Ask ${one} or ${two}, over ${mcp} or ${a2a}. It can never approve or pay.`, ids: ["claude", "chatgpt", "mcp", "a2a"] },
 ];
