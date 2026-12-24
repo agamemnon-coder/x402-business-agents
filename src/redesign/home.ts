@@ -125,7 +125,7 @@ export const HOME_QUESTIONS: readonly { q: string; a: string; link?: readonly [s
   { q: "Who sees my invoices?", a: "Claude reads them to find the supplier, amount and account, unless you switch that off.", link: ["privacy", "What is kept, and for how long"] },
 ];
 const questionsHtml = () => `<section class="part" id="faq" aria-labelledby="h-questions"><div class="wrap"><h2 id="h-questions">Frequently asked questions</h2>
-<div class="qs">${HOME_QUESTIONS.map((x) => `<details name="home-questions"><summary>${esc(x.q)}</summary><p>${esc(x.a)}${x.link ? ` <a href="${esc(x.link[0])}">${esc(x.link[1])}</a>` : ""}</p></details>`).join("")}</div></div></section>`;
+<div class="qs">${HOME_QUESTIONS.map((x) => `<details name="home-questions"><summary>${esc(x.q)}</summary><p>${esc(x.a)}${x.link ? ` <a href="${esc(x.link[0])}">${esc(x.link[1])}</a>` : ""}</p></details>`).join("")}</div><p><a href="/faq">All questions</a></p></div></section>`;
 const QUESTIONS_CSS = `
 #h-questions { max-width: none; }
 .qs { max-width: 820px; margin-top: 28px; border-top: 1px solid var(--line); }
