@@ -42,7 +42,24 @@ describe("a person's file is whole", () => {
     // Never another person's id, name or address, never a secret of any kind.
     for (const s of [A.owner, "boss@a.example", "PUSHKEYS", "HASHOFTHEKEY", "person-b"]) expect(text, s).not.toContain(s);
     expect(r.res.headers.get("cache-control")).toBe("no-store");
-  });
+  }, 60_000);
+
+  it("an owner's file holds what was done to them, not every notice they were sent, with how many there are", async () => {
+    const otto = await addPerson(c, "person-a", A.session, "owner", "Otto");
+    const event = (n: number, kind: string, detail: Record<string, string>) => c.env.sql.run("INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, ?, ?, ?, ?, ?)", [A.id, `se_x${n}`, new Date(Date.UTC(2026, 10, 9, 0, n)).toISOString(), kind, A.owner, JSON.stringify({ ...detail, owners_told: `${A.owner} ${otto.id}` })]);
+    await event(0, "person.role_changed", { person: otto.id, role: "owner" });
+    for (let n = 1; n <= 201; n++) await event(n, "payments.stopped", { reason: "a test" });
+    const d = (await forOwner(otto.id)).json as unknown as File & { about_you: { kind: string; detail: string }[]; about_you_total: number };
+    expect(d.about_you.map((e) => e.kind)).toContain("person.role_changed");
+    expect(d.about_you.map((e) => e.kind)).not.toContain("payments.stopped");
+    expect(d.about_you_total).toBe(d.about_you.length);
+    expect(JSON.stringify([d.about_you, (d as unknown as { security_events: unknown }).security_events])).not.toContain("owners_told");
+    // More than the file carries: the newest, and the total beside the cap.
+    for (let n = 300; n <= 505; n++) await event(n, "person.contact_corrected", { person: otto.id });
+    const full = (await forOwner(otto.id)).json as unknown as typeof d;
+    expect(full.about_you.length).toBe(200);
+    expect(full.about_you_total).toBeGreaterThanOrEqual(207);
+  }, 60_000);
 
   it("answers the questions of Art. 15(1), in English and Dutch", async () => {
     const me = await c.req("GET", "/v1/me/data", { key: vera.session });

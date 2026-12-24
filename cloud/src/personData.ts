@@ -14,7 +14,7 @@ import { openFieldOrNull } from "./sealedFields.js";
 import { personalDataOf } from "./privacy.js";
 import type { Sql, SqlValue } from "./store.js";
 import { type Deployment, whoGets } from "./whoGets.js";
-import { retention } from "./yourData.js";
+import { retentionHere } from "./yourData.js";
 
 /** Tables shown as a part of their own in the file, and which. */
 export const PERSON_OWN: Readonly<Record<string, string>> = {
@@ -126,6 +126,15 @@ function hider(others: { id: string; display_name: string; email: string | null 
   return (s) => marks.reduce((t, m) => t.split(m).join(word), s);
 }
 
+/** An event's detail without the list of owners it was told to: ids of other people, and nothing about this one. */
+const untold = (detail: string): string => {
+  try {
+    const d = JSON.parse(detail) as unknown;
+    if (!d || typeof d !== "object" || Array.isArray(d) || !("owners_told" in d)) return detail;
+    return JSON.stringify(Object.fromEntries(Object.entries(d).filter(([k]) => k !== "owners_told")));
+  } catch { return detail; }
+};
+
 /** The person's whole file; the same company check as personalDataOf (another company's person is refused as unknown). */
 export async function personFile(sql: Sql, tenantId: string, userId: string, now: Date, o: { nl?: boolean; deployment?: Deployment } = {}): Promise<Record<string, unknown>> {
   const lang = o.nl ? "nl" : "en", base = await personalDataOf(sql, tenantId, userId, now) as Record<string, unknown> & { person: { email: string | null }; security_events: { at: string; kind: string; detail: string }[] };
@@ -148,10 +157,14 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
   const messages = await rowsOf(sql, "SELECT at, text FROM pilot_feedback WHERE tenant_id = ? AND by_actor = ? ORDER BY at", mine);
 
   // What someone else did to this person's account: the event stays, the other person's name does not.
-  const about = await sql.all<{ at: string; kind: string; actor: string; detail_json: string }>("SELECT at, kind, actor, detail_json FROM security_events WHERE tenant_id = ? AND actor <> ? AND instr(detail_json, ?) > 0 ORDER BY at DESC LIMIT ?", [tenantId, userId, userId, ROWS_MAX]);
+  // Not the list of owners a notice went to (`owners_told`): being told of something is not something done to you, and an
+  // owner's file would fill up with every notice of the company until what is about them no longer fits.
+  const ABOUT = "FROM security_events WHERE tenant_id = ? AND actor <> ? AND instr(CASE WHEN json_valid(detail_json) THEN json_remove(detail_json, '$.owners_told') ELSE detail_json END, ?) > 0";
+  const about = await sql.all<{ at: string; kind: string; actor: string; detail_json: string }>(`SELECT at, kind, actor, detail_json ${ABOUT} ORDER BY at DESC LIMIT ?`, [tenantId, userId, userId, ROWS_MAX]);
+  const about_all = (await sql.first<{ n: number }>(`SELECT COUNT(*) AS n ${ABOUT}`, [tenantId, userId, userId]))?.n ?? about.length;
   const erased = await sql.all<{ done_at: string; detail: string }>("SELECT done_at, detail FROM erasures WHERE tenant_id = ? AND subject = ? ORDER BY done_at", mine);
   const who = (actor: string): string => (actor.startsWith("platform") || actor === "purser" || actor.startsWith("purser-") ? "Purser" : SOMEONE_ELSE[lang]);
-  const about_you = [...about.map((e) => ({ at: e.at, kind: e.kind, by: who(e.actor), detail: hide(e.detail_json) })), ...erased.map((e) => ({ at: e.done_at, kind: "person.erased", by: SOMEONE_ELSE[lang], detail: hide(e.detail) }))];
+  const about_you = [...about.map((e) => ({ at: e.at, kind: e.kind, by: who(e.actor), detail: hide(untold(e.detail_json)) })), ...erased.map((e) => ({ at: e.done_at, kind: "person.erased", by: SOMEONE_ELSE[lang], detail: hide(e.detail) }))];
 
   const done: Record<string, { what: string; total: number; rows: unknown[] }> = {};
   for (const r of PERSON_ROWS) {
@@ -162,10 +175,10 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
   }
   const { not_here, ...rest } = base;
   return {
-    ...rest, security_events: base.security_events.map((e) => ({ ...e, detail: hide(e.detail) })),
-    devices, alert_addresses, invites, keys_made, stand_ins, messages, about_you, done, rows_capped_at: ROWS_MAX,
+    ...rest, security_events: base.security_events.map((e) => ({ ...e, detail: hide(untold(e.detail)) })),
+    devices, alert_addresses, invites, keys_made, stand_ins, messages, about_you, about_you_total: about_all + erased.length, done, rows_capped_at: ROWS_MAX,
     received_by: (await whoGets(sql, tenantId, o.deployment)).filter((p) => p.group !== "off").map((p) => p.name),
-    how_long: retention(o.nl).map((k) => ({ what: k.kind, how_long: k.how_long, then: k.then })),
+    how_long: (await retentionHere(sql, o.nl)).map((k) => ({ what: k.kind, how_long: k.how_long, then: k.then })),
     rights: PERSON_RIGHTS[lang], not_here,
   };
 }
