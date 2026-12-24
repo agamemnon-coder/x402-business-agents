@@ -65,8 +65,8 @@ describe("the refusals: who may not read it gets nothing, and nothing here appro
     // The console draws it on the payment page, from the engine, beside the reasons it already gives.
     const page = consolePage("n0nce", { origin: ORIGIN, rpId: "cloud.test", mailDomain: "" });
     // Asked only once a payment was made for the invoice: before it the engine has no dossier, and every page would log its 404.
-    expect(page).toContain("whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,checks");
-    expect(page).toContain("function dossierCard(id)");
+    expect(page).toContain("whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id,i.own_bank):null,checks");
+    expect(page).toContain("function dossierCard(id,own)");
   });
 });
 
