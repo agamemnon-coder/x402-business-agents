@@ -16,14 +16,17 @@ const api = open<{ of(i: object, x: object | null, o?: object): P; words: { en: 
 const sha = "ab".repeat(32);
 const moved = (o: object = {}, a: object = {}) => ({ moved: true, direction: "out", invoice: { ap_id: "AP-1" }, approval: { required: true, decision: "APPROVED", method: "passkey", proposal_id: "P-1", terms_sha256: sha, ...a }, booking: { entry_ids: [4], booked: "-10.00" }, proof: "tr_1", ...o });
 const inv = (status: string, o: object = {}) => ({ id: "AP-1", status, ...o });
+/** The engine has a request of it that waits for a signature. */
+const ASKED = { id: "P-1", status: "PENDING_APPROVAL", terms_sha256: sha };
 const steps = (i: object, x: object | null = null, o?: object) => api.of(i, x, o).steps.join(" ");
 
 describe("each step says what its own record says", () => {
   it("before a signature", () => {
     expect(steps(inv("ready"))).toBe("done done next next next next");
-    expect(steps(inv("waiting_cfo"))).toBe("done done wait next next next");
+    expect(steps(inv("waiting_cfo"), null, { pr: ASKED })).toBe("done done wait next next next");
+    expect(steps(inv("waiting_cfo")), "its status alone does not say that nobody signed").toBe("done done unknown unknown unknown unknown");
     for (const s of ["needs_review", "needs_vendor", "blocked"]) expect(steps(inv(s))).toBe("done held next next next next");
-    expect(steps(inv("waiting_cfo"), null, { held: true }), "held as a possible copy").toBe("done held next next next next");
+    expect(steps(inv("waiting_cfo"), null, { pr: ASKED, held: true }), "held as a possible copy").toBe("done held next next next next");
     expect(steps(inv("something_new")), "a status this page does not know").toBe("done unknown unknown unknown unknown unknown");
   });
   it("a refusal by the checks, or by the person who was asked to sign", () => {
@@ -67,15 +70,17 @@ describe("each step says what its own record says", () => {
   });
   it("sent and not settled, from the register alone", () => {
     const row = (status: string) => moved({ moved: false, status, booking: { entry_ids: [], booked: null }, proof: null });
-    expect(steps(inv("waiting_cfo"), row("SUBMITTING"))).toBe("done done done bank next next");
+    expect(steps(inv("waiting_cfo"), row("SENT"))).toBe("done done done bank next next");
+    expect(steps(inv("waiting_cfo"), row("SUBMITTING")), "a lost answer looks the same").toBe("done done done unknown next next");
+    expect(steps(inv("waiting_cfo"), row("SUBMITTING"), { pr: { ...ASKED, status: "EXECUTING" } })).toBe("done done done bank next next");
     expect(steps(inv("waiting_cfo"), row("FAILED"))).toBe("done done done failed next next");
     expect(steps(inv("waiting_cfo"), row("FAILED"), { pr: { id: "P-1", status: "FAILED", terms_sha256: sha, signed_note: {}, again: { state: "unknown" } } }), "the engine does not know").toBe("done done done unknown next next");
   });
   it("one of two signatures, and a reader who may not sign, are not told You sign", () => {
     const pr = { id: "P-1", status: "PENDING", terms_sha256: sha, cosigned_by: ["k1"] }, p = api.of(inv("waiting_cfo"), null, { pr });
     expect([p.part, api.T.seal(p), api.T.name(p, 2, api.words.en), api.T.name(p, 2, api.words.nl)]).toEqual([true, "half", "One of two signed", "Een van twee getekend"]);
-    expect(api.T.name(api.of(inv("waiting_cfo"), null, { signer: false }), 2, api.words.nl)).toBe("Te tekenen");
-    expect(api.T.name(api.of(inv("waiting_cfo"), null, { signer: true }), 2, api.words.nl)).toBe("Jij tekent");
+    expect(api.T.name(api.of(inv("waiting_cfo"), null, { pr: ASKED, signer: false }), 2, api.words.nl)).toBe("Te tekenen");
+    expect(api.T.name(api.of(inv("waiting_cfo"), null, { pr: ASKED, signer: true }), 2, api.words.nl)).toBe("Jij tekent");
   });
   it("has the same words in both languages", () => {
     expect(Object.keys(api.words.nl)).toEqual(Object.keys(api.words.en));
