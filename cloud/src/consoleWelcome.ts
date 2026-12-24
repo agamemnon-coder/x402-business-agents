@@ -149,8 +149,8 @@ function timeCard(T,o){const box=el('section','card wl-c'),s=T&&T.savings;box.id
 function wlPdf(cls,after){const b=btn(wl(cls?'s_saved_b':'t_pdf'),cls,'download');b.onclick=async()=>{b.disabled=true;try{await download('/v1/sandbox/time.pdf?lang='+L.lang,'purser-hours-saved.pdf');if(after)after()}catch(e){if(!(e instanceof Expired))b.after(note(e.message,'bad'))}finally{b.disabled=false}};return b}
 /** The line on Home that leads back to the first steps, until they are done. */
 function welcomeLine(told,items,H){const d=wlDone(told,items,H),n=wlCount(d);if(n===WL_STEPS.length)return null;const a=el('a','btn primary',wl('line_b'));a.href='#/welcome';const next=WL_STEPS.find((k)=>!d[k]);
-  const bar=el('span','wl-prog',WL_STEPS.map((k)=>el('i',d[k]?'on':'')));bar.setAttribute('aria-hidden','true');
-  const c=el('div','card rows',[el('div','row-s',[el('div','',[el('b','',wl('s_'+next)),el('span','m',wl('n',{a:n,b:WL_STEPS.length}))]),bar,a])]);c.id='td-welcome';return c}
+  const bar=el('span','wl-prog',WL_STEPS.map((k,i)=>el('i',i<n?'on':'')));bar.setAttribute('aria-hidden','true');
+  const c=el('div','td-way',[el('div','',[el('b','',wl('s_'+next)),el('span','m',wl('n',{a:n,b:WL_STEPS.length}))]),bar,a]);c.id='td-welcome';return c}
 /** From an invoice's page back to the steps, while they go on. */
 const wlOn=()=>inSandbox(ME)&&wlMarks().on&&!wlMarks().saved;
 const wlBack=()=>{const a=el('a','back wl-back',[ic('arrow-left'),' '+wl('back')]);a.href='#/welcome';return a};

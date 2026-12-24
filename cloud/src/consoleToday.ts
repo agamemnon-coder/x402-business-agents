@@ -27,7 +27,7 @@ export const TODAY_WORDS = {
     tr_blocked: "Signed. Stopped before it was sent", tr_held: "Signed. Waits until you confirm it", tr_wait: "Waits before it is sent", tr_file: "Its file is not made yet", tr_sent: "Sent, waiting for the bank", on_alone: "On its way", on_running: "On its way", look: "Look", signed: "Signed",
     c_paid: "Paid in eight weeks", c_none: "Nothing was paid in the last eight weeks.", c_alone: "Purser alone", c_signed: "Signed by a person", c_other: "Payments in {cur} are not in this figure.", c_week: "Week", c_desc: "Paid each week, by Purser alone and signed by a person: {list}.", c_total: "Together",
     c_held: "Held before anything moved", c_held1: "1 invoice", c_heldn: "{n} invoices", c_held0: "No invoice was held in the last eight weeks.", c_wait: "{n} of them still wait for a person.", c_wait1: "One of them still waits for a person.", c_wait0: "Every one was looked at by a person.",
-    empty_h: "Send your first invoice", empty_p: "Upload one, or mail it in. Purser reads it, checks it and shows here what it would do.", empty_b: "Add an invoice", rest: "More figures and charts",
+    empty_h: "Send your first invoice", empty_p: "Upload one, or mail it in. Purser reads it, checks it and shows here what it would do.", empty_b: "Add an invoice", rest: "Figures and charts", sh_sign: "Waits for your signature", sh_held: "Held", sh_ready: "Every check passed", sh_paid: "Just paid", sheet_sign: "Look and sign", f_sign: "{n} to sign", f_heldn: "{n} held", f_readyn: "{n} ready to send for signing", f_open: "{n} waiting for someone else", f_open1: "One waiting for someone else", paid_sent_h: "Paid and sent", f_on: "{n} on its way",
     p_h: "Your pilot", p_left: "{n} days left", p_left1: "Last day", p_sub: "Ends {day}. {used} of your own {limit} invoices used; practice invoices don't count.", p_max: "At most {amt} of test money in one payment, and only with your signature.", p_report: "See the report",
     p_sub_over: "Ended {day}. {used} of your own {limit} invoices used.", over_h: "Your pilot has ended.", over_p: "Everything stays readable. No new invoice comes in and nothing more is paid. What you signed and was not sent yet stays unpaid, unless your pilot is extended.", p_warn: "Your pilot ends on {day}. To go on, ask for more time in the Pilot desk.", p_over: "Your pilot ended on {day}. Everything stays readable. Ask for more time before {close}, or Purser closes this company then and deletes its data 30 days later.",
     p_over_wait: "Your pilot ended on {day}. Everything stays readable. An owner can ask for more time in the Pilot desk.", p_over_b: "Take your export", p_receipt: "Deletion receipt", p_used: "Your {limit} invoices are used. Ask for more in the Pilot desk.",
@@ -48,7 +48,7 @@ export const TODAY_WORDS = {
     tr_blocked: "Getekend. Tegengehouden voor verzending", tr_held: "Getekend. Wacht tot je bevestigt", tr_wait: "Wacht nog voor verzending", tr_file: "Het bestand is nog niet gemaakt", tr_sent: "Verstuurd, wacht op de bank", on_alone: "Onderweg", on_running: "Onderweg", look: "Bekijk", signed: "Getekend",
     c_paid: "Betaald in acht weken", c_none: "Er is de laatste acht weken niets betaald.", c_alone: "Purser alleen", c_signed: "Door iemand getekend", c_other: "Betalingen in {cur} zitten niet in dit bedrag.", c_week: "Week", c_desc: "Per week betaald, door Purser alleen en door iemand getekend: {list}.", c_total: "Samen",
     c_held: "Vastgehouden voordat er iets bewoog", c_held1: "1 factuur", c_heldn: "{n} facturen", c_held0: "Er is de laatste acht weken geen factuur vastgehouden.", c_wait: "{n} daarvan wachten nog op iemand.", c_wait1: "Eén daarvan wacht nog op iemand.", c_wait0: "Iemand heeft ze allemaal bekeken.",
-    empty_h: "Stuur je eerste factuur", empty_p: "Upload er een of mail hem in. Purser leest en controleert hem, en laat hier zien wat het zou doen.", empty_b: "Factuur toevoegen", rest: "Meer cijfers en grafieken",
+    empty_h: "Stuur je eerste factuur", empty_p: "Upload er een of mail hem in. Purser leest en controleert hem, en laat hier zien wat het zou doen.", empty_b: "Factuur toevoegen", rest: "Cijfers en grafieken", sh_sign: "Wacht op je handtekening", sh_held: "Tegengehouden", sh_ready: "Alles klopt", sh_paid: "Net betaald", sheet_sign: "Bekijk en teken", f_sign: "{n} om te tekenen", f_heldn: "{n} tegengehouden", f_readyn: "{n} klaar om te laten tekenen", f_open: "{n} wachten op iemand anders", f_open1: "Eén wacht op iemand anders", paid_sent_h: "Betaald en verstuurd", f_on: "{n} onderweg",
     p_h: "Je pilot", p_left: "Nog {n} dagen", p_left1: "Laatste dag", p_sub: "Eindigt {day}. {used} van je eigen {limit} facturen gebruikt; oefenfacturen tellen niet mee.", p_max: "Hoogstens {amt} testgeld per betaling, en alleen met jouw handtekening.", p_report: "Bekijk het rapport",
     p_sub_over: "Geëindigd op {day}. {used} van je eigen {limit} facturen gebruikt.", over_h: "Je pilot is afgelopen.", over_p: "Alles blijft leesbaar. Er komt geen factuur meer bij en er wordt niets meer betaald. Wat je tekende en nog niet weg was, blijft onbetaald, tenzij je pilot wordt verlengd.", p_warn: "Je pilot eindigt op {day}. Wil je verder, vraag dan om meer tijd in de Pilotdesk.", p_over: "Je pilot is geëindigd op {day}. Alles blijft leesbaar. Vraag voor {close} om meer tijd, anders sluit Purser dit bedrijf dan en verwijdert de gegevens 30 dagen later.",
     p_over_wait: "Je pilot is geëindigd op {day}. Alles blijft leesbaar. Een eigenaar kan om meer tijd vragen in de Pilotdesk.", p_over_b: "Maak je export", p_receipt: "Verwijderbewijs", p_used: "Je {limit} facturen zijn gebruikt. Vraag om meer in de Pilotdesk.",
@@ -157,13 +157,9 @@ function todayTop(m,items,H,o){
   const out=[el('div','head td-h',[el('div','',[el('h1','',h),el('p','lede',line)])])];
   const ro=readOnlyLine();if(ro)out.push(ro);
   if(idNote&&!String(location.hash).startsWith('#/settings')){out.push(el('div','td-note',note(idNote[0],idNote[1])));idNote=null}
-  // The field: a question for Ask Purser, or, where it is off, a search of this company.
-  const asks=!!$('#pask-fab');const inp=el('input','');inp.type='text';inp.placeholder=td(asks?'ask_ph':'find_ph');inp.setAttribute('aria-label',inp.placeholder);inp.maxLength=300;inp.autocomplete='off';inp.enterKeyHint=asks?'send':'search';
-  const f=el('form','td-ask',[ic(asks?'sparkles':'search'),inp,(()=>{const b=btn(td(asks?'ask_b':'find_b'),'primary r');b.type='submit';return b})()]);
-  f.onsubmit=(e)=>{e.preventDefault();const q=inp.value.trim();if(asks&&q.length>2){askPurser(q);inp.value=''}else palette(q)};out.push(f);
   // A sandbox company (23 Dec 2026, the owner: "make sure the homepage looks clean with nice functional graphs"): its first steps
   // while they go on, at most three rows of each kind, and four figures under what needs this person.
-  const box=o.box,way=box&&!over?welcomeLine(box.time&&box.time.told,items,H):null,most=box?3:6;if(way)out.push(way);
+  const box=o.box,way=box&&!over?welcomeLine(box.time&&box.time.told,items,H):null,later=[];
   if(!way&&!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
   // What the heading counts, each group under its own name and with every one of it on the page or its number on the link:
   // to sign first, then held, then ready to send.
@@ -174,28 +170,55 @@ function todayTop(m,items,H,o){
     const c=el('div','card rows',[el('div','row-s',[tdMark('scan-face'),el('div','',[el('b','',String(first.vendor||first.id)),el('span','m',td('try_p',{amt:ma(first.currency,first.total)}))]),a])]);c.id='td-try';out.push(tdLab(td('try_h')),c)}
   const st=(i)=>((H&&H.stands)||{})[i.id],T=(H&&H.terms)||{},due=(i)=>[i.invoice_no,i.due_date?nb(td('due',{day:dday(i.due_date)})):null].filter(Boolean).join(', ');
   const link=(k,cls,i)=>{const a=el('a','btn'+(cls?' '+cls:''),td(k));a.href=at(i);a.setAttribute('aria-label',td(k)+': '+(i.vendor||i.id));return a};
-  const group=(id,h,list,max,f,row)=>{if(!list.length)return;const c=el('div','card rows',list.slice(0,max).map(row));c.id=id;out.push(tdLab(td(h),list.length>max?td('see_all',{n:list.length}):null,'#/invoices?f='+f),c)};
+  // 24 Dec 2026 (the owner: "blocky, not the same vibe as our website"): one thing first, as one sheet of paper; the rest of its
+  // kind as plain lines under it; every other kind behind a closed line that says how many. Which kind comes first is the
+  // heading's own (homeCount's k), so the sheet, the heading and the menu's number never disagree.
+  const more=(list,max,f)=>{if(list.length<=max)return null;const a=el('a','td-all',td('see_all',{n:list.length}));a.href='#/invoices?f='+f;return a};
+  const folds=[];
+  const group=(id,k,list,f,row,word,open)=>{if(!list.length)return;const plain=(i)=>{const r=row(i);r.firstChild.remove();return r};
+    if(Q.k===k){const c=el('div','td-now',[tdSheet(k,list[0],row(list[0]),k==='sign'&&st(list[0])?td('need_h2'):null),el('div','td-list',list.slice(1,4).map(plain)),more(list,4,f)]);c.id=id;out.push(c);return}
+    const c=el('div','td-list',[...list.slice(0,6).map(plain),more(list,6,f)]);c.id=id;const d=el('details','td-fold',[el('summary','',td(word==='f_open'&&list.length===1?'f_open1':word,{n:tdN(list.length)})),c]);d.open=!!open;folds.push(d)};
   const atWords=(i)=>td('at_'+st(i),{why:stoppedWhy(((H&&H.stopped_by)||{})[i.id])}),bad=(i)=>st(i)==='blocked'||st(i)==='unfinished';
   const markOf=(i)=>bad(i)?tdMark('triangle-alert'):T[i.id]?tdSeal(T[i.id],st(i)==='no_channel'?'signed':'waiting'):tdMark('clock');
   const need=(i,right)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)?atWords(i):due(i),amt:maI(i),mark:markOf(i),right});
-  group('td-need',Q.sign.some(st)?'need_h2':'need_h',Q.sign.filter((i)=>i!==first),most,'waiting_cfo',(i)=>need(i,st(i)==='guard'?(()=>{const a=link('look','sign',i);a.href='#/security';return a})():link(st(i)?'look':'sign','sign',i)));
-  group('td-open','open_h',Q.others,6,'waiting_cfo',(i)=>need(i,st(i)==='guard'?el('span','st',td('waits',{who:td('own')})):el('span','st',td('waits',{who:td('cfo')}))));
-  group('td-signed','signed_h',wayRows(Q.out,(H&&H.stands)||{}),3,'waiting_cfo',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)==='signed'?due(i):td('at_'+st(i)),amt:maI(i),mark:T[i.id]&&st(i)==='signed'?tdSeal(T[i.id],'signed'):tdMark('clock'),right:el('span','st',td('on_'+st(i)))}));
-  if(box){const cc=claudeWork();cc.set(box.claude,items.length>0);cc.el.hidden=!box.claude;out.push(el('div','td-fig',[timeCard(box.time),cc.el,...(H&&(H.totals.alone+H.totals.signed||H.held.total)?[paidCard(H),heldCard(H)]:[])]))}
-  group('td-held','held_h',Q.held,3,'held',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:maI(i),mark:i.status==='blocked'?tdMark('octagon-x','bad'):tdMark(ST_IC[i.status]||'triangle-alert'),right:link('why','',i)}));
-  group('td-ready','ready_h',Q.ready.filter((i)=>i!==first),3,'ready',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark('circle-check'),right:link('send','',i)}));
+  group('td-need','sign',Q.sign.filter((i)=>i!==first),'waiting_cfo',(i)=>need(i,st(i)==='guard'?(()=>{const a=link('look','sign',i);a.href='#/security';return a})():link(st(i)?'look':'sign','sign',i)),'f_sign');
+  group('td-open','open',Q.others,'waiting_cfo',(i)=>need(i,st(i)==='guard'?el('span','st',td('waits',{who:td('own')})):el('span','st',td('waits',{who:td('cfo')}))),'f_open',!Q.k);
+  group('td-signed','signed',wayRows(Q.out,(H&&H.stands)||{}),'waiting_cfo',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)==='signed'?due(i):td('at_'+st(i)),amt:maI(i),mark:T[i.id]&&st(i)==='signed'?tdSeal(T[i.id],'signed'):tdMark('clock'),right:el('span','st',td('on_'+st(i)))}),'f_on');
+  if(box){const cc=claudeWork();cc.set(box.claude,items.length>0);cc.el.hidden=!box.claude;later.push(el('div','td-fig',[timeCard(box.time),cc.el,...(H&&(H.totals.alone+H.totals.signed||H.held.total)?[paidCard(H),heldCard(H)]:[])]))}
+  group('td-held','held',Q.held,'held',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:maI(i),mark:i.status==='blocked'?tdMark('octagon-x','bad'):tdMark(ST_IC[i.status]||'triangle-alert'),right:link('why','',i)}),'f_heldn');
+  group('td-ready','ready',Q.ready.filter((i)=>i!==first),'ready',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:readyWhy(i)+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark('circle-check'),right:link('send','',i)}),'f_readyn');
   const file=fileRows(items,over?{}:(H&&H.stands)||{});
   if(file.length){const c=el('div','card rows',file.slice(0,3).map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:i.own_bank?obState(i.own_bank):obw('cooling'),amt:maI(i),mark:tdMark(i.own_bank?OB_IC[i.own_bank.state]:'clock'),right:(()=>{const a=el('a','btn',obw('open'));a.href=at(i);a.setAttribute('aria-label',obw('open')+': '+(i.vendor||i.id));return a})()})));c.id='td-file';
     out.push(tdLab(obw('home_h'),file.length>3?td('see_all',{n:file.length}):null,'#/invoices?f=bank_file'),c)}
+  // Nobody has anything to do: the newest payment is the sheet, stamped.
+  const lastPaid=!Q.k&&!first&&!off&&H&&H.paid[0];if(lastPaid)out.push(tdSheet('paid',lastPaid,null));
+  if(folds.length)out.push(el('div','td-folds',folds));
   // After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped.
-  const news=items.length&&!over&&!off?newsLine(m):null;if(news)out.push(news);
-  if(o.pilot&&o.pilot.pilot)out.push(...pilotLines(o.pilot));
-  if(!box&&H&&(H.totals.alone+H.totals.signed||H.held.total))out.push(el('div','td-fig',[paidCard(H),heldCard(H)]));
+  const news=items.length&&!over&&!off?newsLine(m):null,end=[Q.k?way:null,news].filter(Boolean);
+  // Nothing to act on: the first steps are the thing to do, so they stand first.
+  if(way&&!Q.k)out.splice(1,0,way);
+  if(o.pilot&&o.pilot.pilot)(o.pilot.ended||o.pilot.warned?out:later).push(...pilotLines(o.pilot));
+  if(!box&&H&&(H.totals.alone+H.totals.signed||H.held.total))later.push(el('div','td-fig',[paidCard(H),heldCard(H)]));
   if(H&&H.paid.length){const c=el('div','card rows',H.paid.map((p)=>tdRow({name:p.payee||p.invoice_id||p.id,href:p.invoice_id?'#/invoices/'+encodeURIComponent(p.invoice_id):null,
       sub:td(p.by==='alone'?'by_purser':p.signatures==='passkey,pq'?'by_signed_pq':'by_signed',{day:dday(p.at)}),amt:ma(p.currency,p.amount),mark:p.terms_sha256?tdSeal(p.terms_sha256,'signed',p.signatures):tdMark('circle-check'),right:el('span','st'+(p.settled?' ok':''),td(p.settled?'paid':'sent'))})));
-    c.id='td-paid';out.push(tdLab(td('paid_h'),td('all_pay'),'#/transactions'),c)}
+    c.id='td-paid';later.push(tdLab(td(H.paid.every((p)=>p.settled)?'paid_h':'paid_sent_h'),td('all_pay'),'#/transactions'),c)}
   if(!box&&owner&&!m.demo&&CFG.tells&&!CFG.tells.email){const a=el('a','btn',td('off_mail_b'));a.href='#/connections?at=alerts';const c=el('div','card rows',[el('div','row-s',[el('div','',[el('b','',td('off_mail_h')),el('span','m',td('off_mail_p'))]),a])]);c.id='td-off';out.push(el('div','lab',''),c)}
-  return out}
+  return {now:out,later,end}}
+/** The site's engraved ribbon (its card scene, src/ui/railScenes.ts), drawn here as 22 threads in its four inks: a picture, never a fact. */
+function tdWave(){const P=Math.PI,N=22,steps=22,W=440,at=(u,f)=>122+62*(.24+.76*Math.sin(u*P*1.5+.5)**2)*Math.sin(u*4.8*P+f)*Math.cos(f*.5+u*2.4),e=1e-3,dx=W/steps;let d='';
+  for(let n=0;n<N;n++){const f=n/N*2*P,sl=(i)=>(at(i/steps+e,f)-at(i/steps-e,f))/(2*e)/steps/3;d+='M-6 '+at(0,f).toFixed(1);
+    for(let i=0;i<steps;i++){const a=at(i/steps,f),b=at((i+1)/steps,f);d+='c'+[dx/3,sl(i),2*dx/3,b-a-sl(i+1),dx,b-a].map((v)=>v.toFixed(1)).join(' ')}}
+  const ink=pcEl('linearGradient',{id:'td-ink',gradientUnits:'userSpaceOnUse',x1:70,x2:410},['#1f3fd6','#1f3fd6','#7429cf','#cc1f73','#007f78'].map((c,i)=>pcEl('stop',{offset:i/4,'stop-color':c,'stop-opacity':i?1:0})));
+  return pcEl('svg',{class:'td-wave',viewBox:'0 40 428 170','aria-hidden':'true',focusable:'false',preserveAspectRatio:'xMidYMid slice'},[pcEl('defs',{},ink),pcEl('path',{d,fill:'none',stroke:'url(#td-ink)','stroke-width':.9,'stroke-opacity':.62})])}
+/** The one thing first, as a sheet of the family's paper with its ribbon: who, how
+ *  much, why it lies here, and one button. A paid one carries the stamp. */
+function tdSheet(k,i,row,label){const paid=k==='paid',name=String(paid?i.payee||i.invoice_id||i.id:i.vendor||i.id),href=paid?(i.invoice_id?'#/invoices/'+encodeURIComponent(i.invoice_id):null):'#/invoices/'+encodeURIComponent(i.id);
+  // What the sheet says is what stands in the ledger: paid only once the bank settled it, every check passed only when none noted anything.
+  const noted=k==='ready'&&readyWhy(i)!==td('n_ready'),sent=paid&&!i.settled,said=label||td(sent?'signed_h':noted?'ready_h':'sh_'+k),art=tdWave();
+  const at=!paid&&k==='sign'&&row.querySelector('.td-m .m'),why=paid?td(i.by==='alone'?'by_purser':i.signatures==='passkey,pq'?'by_signed_pq':'by_signed',{day:dday(i.at)}):at?at.textContent:k==='held'?heldWhy(i)+(heldNext(i)?'. '+heldNext(i)+'.':'.'):noted?readyWhy(i)+'.':(i.due_date?nb(td('due',{day:dday(i.due_date)})):i.invoice_no||'');
+  const go=paid?null:row.querySelector('.td-do .btn');if(go){go.className='td-go'+(k==='sign'?' sign':'');if(k==='sign'&&go.textContent===td('sign')){go.textContent=td('sheet_sign');go.setAttribute('aria-label',td('sheet_sign')+': '+name)}}
+  const who=el(href?'a':'b','td-who',name);if(href)who.href=href;
+  return el('section','td-sheet td-r k-'+k,[art,el('h2','td-l',said),who,el('p','td-amt num',paid?ma(i.currency,i.amount):maI(i)),el('p','td-y',why),paid?el('span','td-stamp'+(sent?' sent':''),sent?td('sent'):[ic('check'),td('paid')]):go])}
 // Paid per week: Purser alone below, signed by a person on top, on one scale with its amounts at the right.
 function paidCard(H){const T=H.totals,sum=T.alone_cents+T.signed_cents,sec=el('section','card td-c',[el('h2','k',td('c_paid'))]);
   if(!sum){sec.classList.add('td-none');sec.append(el('p','td-big','–'),el('p','m',td('c_none')));return sec}

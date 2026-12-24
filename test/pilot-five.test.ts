@@ -49,6 +49,10 @@ const state = async (s: string) => (await c.req("GET", "/v1/pilot/state", { key:
 
 beforeAll(async () => {
   c = testCloud({ engine: true, tryIt: { claude: false, pilotTicketKey: TICKET_KEY, pilotShareKey: SHARE_KEY }, onLedger: (tenant, db) => { ledgers.set(tenant, db); } });
+  // The engine under this cloud reads the machine's clock, the cloud its own (8 November 2026 by default). A test copy is
+  // dated by the cloud and checked by the engine, which takes dates within 60 days: the two must agree, or this file
+  // fails from 8 January 2027 on.
+  c.clock.now = new Date(Math.floor(Date.now() / 1000) * 1000);
   expect((await admin("pilot_five", "on")).status).toBe(200);
 });
 afterAll(() => c.close());

@@ -418,10 +418,10 @@ await page.locator('label:has-text("My language") + select').selectOption("nl");
 await page.waitForSelector(`text=${tr("nl", "cs.api_keys")}`, { timeout: 20_000 });
 ok((await page.evaluate(() => document.documentElement.lang)) === "nl", "a person who chooses Dutch gets the console in Dutch");
 await page.goto(`${ORIGIN}/#/overview`);
-await page.waitForSelector(`text=${TODAY_WORDS.nl.need_h}`, { timeout: 20_000 });
+await page.waitForSelector(`.td-sheet .td-l:text-is("${TODAY_WORDS.nl.sh_sign}")`, { timeout: 20_000 });
 await settle();
 const nlText = await page.innerText("main");
-ok(nlText.includes(TODAY_WORDS.nl.need_h) && !/\b(Overview|To sign|Held|Ready to send|Invoices|Waits for|Supplier|Overdue|Blocked|Sign out)\b/.test(nlText), "the Dutch overview has no English words");
+ok(nlText.includes(TODAY_WORDS.nl.sh_sign) && !/\b(Overview|To sign|Waits for your signature|Held|Ready to send|Invoices|Waits for|Supplier|Overdue|Blocked|Sign out)\b/.test(nlText), "the Dutch overview has no English words");
 ok(/€\s?\d{1,3}(\.\d{3})*,\d{2}/.test(nlText), "amounts are written the Dutch way (€ 1.309,00)");
 // No raw message keys on a Dutch page (the console once showed nav.invoices, ov.tile.open and test.label as words).
 // What a person reads: the page's text without its scripts and styles (20 Nov: Ask Purser's button script, inlined at the
@@ -1037,7 +1037,7 @@ async function engineProof(E: EnginePass) {
   await p.click("#proof .pb.paid summary");
   const paidDl = Object.fromEntries(await p.$$eval("#proof .pb.paid dl dt", (ds) => ds.map((dt) => [dt.textContent ?? "", dt.nextElementSibling?.textContent ?? ""])));
   const fee = /^([A-Z]{3}) (\d+\.\d{2})$/.exec(pm.fee_actual ?? "");
-  ok(!!fee && paidDl["Bank fee"] === enMoney(fee[1]!, fee[2]!) && tx?.fee?.amount === fee[2], `proof: the fee is the payment's own, and the register agrees (${paidDl["Bank fee"]})`);
+  ok(!!fee && paidDl["Made-up bank fee"] === enMoney(fee[1]!, fee[2]!) && tx?.fee?.amount === fee[2], `proof: the fee is the payment's own, and the register agrees (${paidDl["Made-up bank fee"]})`);
   ok(paidDl["Transfer reference"] === pm.transfer_id && pm.transfer_id === tx?.proof && paidDl["Payment id"] === pm.id, `proof: the transfer's reference and the payment's id, last (${paidDl["Transfer reference"]}, ${paidDl["Payment id"]})`);
 
   // Booked.
