@@ -20,6 +20,20 @@ sandbox, no real money moves.
 6. **If anything looks wrong:** press **Stop all payments**. An owner, or whoever may sign, stops everything at once;
    starting again takes Face ID. Then tell us.
 
+**Your invoices and your data:**
+
+- **Who reads them:** Purser's agents, which use Claude from Anthropic, and the people of your company you invited. The
+  person who runs Purser can reach the database, to run it and to repair faults.
+- **Where:** the database is at Cloudflare, in the EU; Claude reads them at Anthropic in the United States
+  ([where-data-is-processed.md](../privacy/where-data-is-processed.md)).
+- **How long:** as long as you use Purser, then 30 days after you leave (seven years if you ask us to archive the
+  books), and up to 30 days more in backups. Anthropic says it deletes what it read within 30 days, except what its
+  safety systems flag (up to two years) or the law requires.
+- **How to stop it:** on the Pilot programme page an owner or the CFO turns Claude's reading off. To leave, an owner
+  uses Settings, **Close and offboard the company**: you take your export with you first.
+- **Whom to call about a leak:** you see or suspect one: mail security@purseragent.com at once. We find one: we call and
+  mail the person you named with your agreement; tell us when that person changes.
+
 **Limits:** 100 invoices a month; EUR 5,000 per payment, 20,000 a day, 100,000 a month. At a limit nothing is filed
 or sent, and the console says which limit, when it starts again and what to do; the Pilot programme and Onboarding
 progress pages also say how many e-mailed invoices were not filed because the month's invoices were used. To go on
