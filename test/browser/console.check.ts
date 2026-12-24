@@ -388,7 +388,7 @@ await page.evaluate(() => window.scrollTo(0, 0));
 
 // The phone.
 await page.setViewportSize({ width: 390, height: 844 });
-for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r"], ["#/invoices", "12-telefoon-facturen", ".row:not(.th)"], [`#/invoices/${encodeURIComponent(paidId)}`, "18-telefoon-factuur-met-pdf", "iframe.pdfframe"], ["#/transactions", "14-telefoon-transacties", ".trow:not(.th)"], ["#/books", "13-telefoon-boekhouding", ".card.balance .bsc"], ["#/settings", "15-telefoon-instellingen", "text=API keys"]] as const) {
+for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r"], ["#/invoices", "12-telefoon-facturen", ".row:not(.th)"], [`#/invoices/${encodeURIComponent(paidId)}`, "18-telefoon-factuur-met-pdf", "iframe.pdfframe"], ["#/transactions", "14-telefoon-transacties", ".trow:not(.th)"], ["#/books", "13-telefoon-boekhouding", ".balance .bsc"], ["#/settings", "15-telefoon-instellingen", "text=API keys"]] as const) {
   await page.goto(`${ORIGIN}/${hash}`);
   await page.waitForSelector(wait);
   if (wait === "iframe.pdfframe") await pdfDrawn(page);
@@ -396,7 +396,7 @@ for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok(wide <= 0, `${hash} at 390 px: nothing wider than the phone (${wide} px over)`);
   // 22 Dec 2026: the ledger check of Purser's own recorded run is the demo company's; a company's own books never show it as theirs.
-  if (hash === "#/books") ok(await page.locator(".t0close").count() === 0 && await page.locator(".card.balance .bsc .ast.active").count() >= 1, "a company's own books: its own balance sheet, balanced, and not the check of Purser's recorded run");
+  if (hash === "#/books") ok(await page.locator(".t0close").count() === 0 && await page.locator(".balance .bsc .ast.active").count() >= 1, "a company's own books: its own balance sheet, balanced, and not the check of Purser's recorded run");
   await shot(name);
 }
 // The invite on the phone.

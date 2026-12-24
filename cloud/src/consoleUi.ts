@@ -172,10 +172,10 @@ async function booksView(){const onPage=running();
   title(t('cs.nav.ledger'));
   const now=new Date();const qs=[];for(let k=0;k<6;k++){const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-3*k,1));qs.push(d.getUTCFullYear()+'Q'+(Math.floor(d.getUTCMonth()/3)+1))}
   const pick=el('select','field');for(const v of qs){const o=el('option','',v);o.value=v;pick.append(o)}
-  const vat=el('div','card panel');const journal=el('div','card panel');
+  const vat=el('section','flat');const journal=el('section','flat');
   // With an engine, its archive is one link away from the books.
   const arch=(await engineStatus())?(()=>{const a=el('a','btn',[ic('file-text'),t('cs.eng.open_archive')]);a.href='#/archive';return a})():null;
-  const bal=el('div','card panel balance',[el('h2','',t('cs.books.balance')),el('p','sub',t('loading'))]);
+  const bal=el('section','flat balance',[el('h2','',t('cs.books.balance')),el('p','sub',t('loading'))]);
   // The books as one PDF (QA, 14 Nov): this page, every journal entry in it, through the browser's own "Save as PDF"
   // (print styles leave out the menus and buttons). No PDF code in the Worker: only the engine may carry it.
   const pdfBtn=btn(t('cs.books.pdf'),'primary r','download');
@@ -215,14 +215,14 @@ async function booksView(){const onPage=running();
     tb.append(el('tr','tot',[el('td','',el('b','',t('cs.owed_5a'))),el('td','sh'),el('td','r'),el('td','r',owedOr(v.owed_5a_cents))]),el('tr','tot',[el('td','',el('b','',t('cs.input_5b'))),el('td','sh'),el('td','r'),el('td','r',eur(v.input_5b_cents))]),el('tr','tot',[el('td','',el('b','',t('cs.balance_5c'))),el('td','sh'),el('td','r'),el('td','r',el('b','',owedOr(v.balance_5c_cents)))]));
     tbl.append(tb);
     vat.replaceChildren(...[el('h2','',t('cs.vat_overview')),el('div','form-row',[fld(t('cs.quarter'),pick)]),el('div','scroll',tbl),
-      v.uncoded_lines?note(t('cs.uncoded',{n:v.uncoded_lines}),'warn'):null,note(NL?t('cs.vat_notice'):(v.notice||t('cs.vat_notice')))].filter(Boolean));
+      v.uncoded_lines?note(t('cs.uncoded',{n:v.uncoded_lines}),'warn'):null,el('p','fine',NL?t('cs.vat_notice'):(v.notice||t('cs.vat_notice')))].filter(Boolean));
   }
   pick.onchange=()=>drawVat().catch(e=>{if(!(e instanceof Expired))vat.append(note(e.message,'bad'))});
   // Every entry (judge scan, 14 Nov: the first 30 by number left out the newest, though the balance sheet holds it), by
   // posting date, newest first; 30 in view, the rest one click away.
   const all=await everyPage('/v1/ledger/entries');const SHOWN=30;
   const drawJournal=(n)=>{const newest=byDateNewest(all);const more=newest.length>n?btn(t('cs.books.journal_all',{n:newest.length}),'linkbtn','chevron-down'):null;if(more)more.onclick=()=>drawJournal(newest.length);
-    journal.replaceChildren(...[el('h2','',t('cs.journal')),el('p','sub',t('cs.books.journal_sub2',{n:Math.min(n,newest.length),total:newest.length})),journalTable(newest.slice(0,n),t('cs.no_entries'),true),more,note(t('cs.journal_note'))].filter(Boolean))};
+    journal.replaceChildren(...[el('h2','',t('cs.journal')),el('p','sub',t('cs.books.journal_sub2',{n:Math.min(n,newest.length),total:newest.length})),journalTable(newest.slice(0,n),t('cs.no_entries'),true),more,el('p','fine',t('cs.journal_note'))].filter(Boolean))};
   drawJournal(SHOWN);drawAll=()=>drawJournal(all.length);
   view().dataset.print=[ME&&ME.tenant?ME.tenant.name:'',ME&&ME.demo?t('cs.demo.ribbon'):t('cs.foot')].filter(Boolean).join(' · ');
   await drawVat();
@@ -611,7 +611,7 @@ ul.thash .tw { display: grid; } ul.thash .tw .sub { font-size: 12px; } ul.thash 
 .tarrow .ta-l { font-size: 13px; color: var(--text); background: var(--accent-soft); color: var(--accent); font-weight: 650; padding: 3px 10px; border-radius: 999px; position: relative; z-index: 1; }
 .tarrow .ta-h { position: absolute; left: 0; right: 8px; bottom: 3px; height: 2px; background: var(--accent); opacity: .55; }
 .tarrow .ta-h::after { content: ""; position: absolute; right: -8px; top: -4px; border: 5px solid transparent; border-left: 8px solid var(--accent); }
-.tfr.burn .tarrow .ta-h { background: repeating-linear-gradient(90deg, var(--muted) 0 6px, transparent 6px 10px); } .tfr.burn .tarrow .ta-h::after { border-left-color: var(--muted); } .tfr.burn .ta-l { background: var(--sunken); color: var(--muted); }
+.tfr.burn .tarrow .ta-h { height: 0; background: none; border-top: 2px dashed var(--muted); } .tfr.burn .tarrow .ta-h::after { border-left-color: var(--muted); } .tfr.burn .ta-l { background: var(--sunken); color: var(--muted); }
 .sbcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 14px 0 8px; }
 .sbc { display: grid; gap: 10px; align-content: start; }
 .sbc-s { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0 0; } .sbc-l { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; } .sbc-l dt { color: var(--muted); } .sbc-l dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
