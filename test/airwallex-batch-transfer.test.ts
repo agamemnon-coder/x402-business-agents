@@ -11,12 +11,15 @@ import { payApInvoices } from "../src/ap/batchPay.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { batchTransferOn, FakeBatchTransfers, toBatch, toItem, itemBody } from "../src/airwallex/batchTransfers.js";
+import { AirwallexError } from "../src/airwallex/client.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { batchRequestId, compareReadBack, executeAsOneAirwallexBatch, followAirwallexBatch, lineShapeRefusal } from "../src/executors/airwallexBatch.js";
 import { cancelApproved, decide } from "../src/policy/approvals.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { executePaymentBatch } from "../src/executors/paymentBatch.js";
+import { laterAttemptIds } from "../src/payouts/requestId.js";
+import { toCents } from "../src/lib/money.js";
 import { setSetting } from "../src/world/settings.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -67,7 +70,7 @@ describe("one signed batch as ONE Airwallex batch transfer", () => {
     const batch = await signed();
     const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON });
     expect(r).toMatchObject({ outcome: "SUBMITTED", status: "IN_APPROVAL", differences: [] });
-    expect(batches.calls).toEqual(["createBatch", "addItems", "quoteBatch", "listItems", "submitBatch", "listItems"]);
+    expect(batches.calls).toEqual(["findBatchByRequestId", "createBatch", "addItems", "quoteBatch", "listItems", "submitBatch", "listItems"]);
     expect(batches.batches.size).toBe(1);
     const b = [...batches.batches.values()][0]!;
     expect(b.batch.requestId).toBe(batchRequestId(batch.terms_sha256));
@@ -146,7 +149,7 @@ describe("one signed batch as ONE Airwallex batch transfer", () => {
     const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON });
     expect(r.outcome).toBe("SUBMITTED");
     expect(batches.batches.size).toBe(1);
-    expect(batches.calls.slice(0, 2)).toEqual(["createBatch", "findBatchByRequestId"]);
+    expect(batches.calls.slice(0, 3)).toEqual(["findBatchByRequestId", "createBatch", "findBatchByRequestId"]);
   });
 
   it("a re-run after a failed submit resumes the same Airwallex batch and replays no item twice", async () => {
@@ -190,7 +193,8 @@ describe("one signed batch as ONE Airwallex batch transfer", () => {
     await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: { AIRWALLEX_BATCH_TRANSFER: "off" } })).rejects.toThrow(/AIRWALLEX_BATCH_TRANSFER is not on/);
     setSetting(db, "treasury", "eur_floor", "34000.00");
     await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).rejects.toThrow(/floor/);
-    expect(batches.calls).toEqual([]);
+    // Only the look-up "was this already sent?", a read; nothing is made.
+    expect(batches.calls).toEqual(["findBatchByRequestId"]);
     expect(transfers()).toEqual([]);
     expect(row(batch.proposal_id).status).toBe("APPROVED");
   });
@@ -335,6 +339,77 @@ describe("the read-back comparison and the REST mapping", () => {
 
 // Switched on in the flow (13 November): the approved batch's executor picks ONE Airwallex batch by default, with no
 // setting in the environment; a host without a batch rail, or a batch whose lines do not all fit, runs line by line.
+describe("was this already sent? The look-up a single payment makes, for the one batch (an outside reading, 24 Dec 2026)", () => {
+  /** A payout Airwallex holds that this ledger, restored to an earlier point, knows nothing of. */
+  const sentBefore = async (l: { terms: Record<string, string> }, over: { requestId?: string; amountCents?: number } = {}) => {
+    const t = l.terms;
+    await awx.createTransfer({ requestId: t.transfer_request_id!, beneficiaryId: t.beneficiary_id!, amountCents: toCents(t.amount!), currency: "EUR", sourceCurrency: "EUR", method: "SWIFT", reference: t.reference!, reason: "invoice", metadata: {}, ...over } as never);
+    awx.calls.length = 0;
+  };
+  /** The rail refuses a repeated request id in Airwallex's own words. */
+  const refusesRepeats = () => {
+    const create = awx.createTransfer.bind(awx);
+    awx.createTransfer = async (t) => {
+      if (awx.transfers.some((x) => x.requestId === t.requestId)) throw new AirwallexError(400, "duplicate_request_id", {}, "/transfers/create");
+      return create(t);
+    };
+  };
+  const flow = async (id: string) => (await import("../src/executors/index.js")).execute(db, id, undefined, undefined, { rail: awx, sim: awx, batches });
+
+  it("refused: a line Airwallex already holds under its request id; no batch is made, no row is written", async () => {
+    const batch = await signed(), [first] = lines(batch.proposal_id);
+    await sentBefore(first!);
+    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).rejects.toThrow(new RegExp(`${first!.proposal_id}: Airwallex already holds`));
+    expect(batches.batches.size).toBe(0);
+    expect(transfers()).toEqual([]);
+    expect(row(batch.proposal_id).status).toBe("APPROVED");
+  });
+
+  it("refused: a later attempt of a line's bill is at Airwallex", async () => {
+    const batch = await signed(), [, second] = lines(batch.proposal_id);
+    await sentBefore(second!, { requestId: laterAttemptIds(second!.terms.transfer_request_id!)[1]! });
+    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).rejects.toThrow(/already holds a later attempt/);
+    expect(batches.batches.size).toBe(0);
+    expect(transfers()).toEqual([]);
+  });
+
+  it("a look-up that fails sends nothing", async () => {
+    const batch = await signed();
+    awx.findTransferByRequestIdStrict = async () => { throw new Error("network: no answer"); };
+    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).rejects.toThrow(/no answer/);
+    expect(batches.batches.size).toBe(0);
+    expect(transfers()).toEqual([]);
+  });
+
+  it("in the flow: exactly this payout is adopted and never sent again; the other line is paid", async () => {
+    const batch = await signed(), [first] = lines(batch.proposal_id);
+    await sentBefore(first!);
+    refusesRepeats();
+    await flow(batch.proposal_id);
+    expect(batches.batches.size).toBe(0);
+    expect(transfers().filter((t) => t.transfer_id)).toHaveLength(2);
+    expect(awx.transfers.filter((t) => t.requestId === first!.terms.transfer_request_id)).toHaveLength(1);
+  });
+
+  it("refused in the flow: another amount under the line's request id is held for a person, not adopted", async () => {
+    const batch = await signed(), [first] = lines(batch.proposal_id);
+    await sentBefore(first!, { amountCents: 100 });
+    refusesRepeats();
+    await expect(flow(batch.proposal_id)).rejects.toThrow(/1 of 2 lines not paid/);
+    expect(transfers().filter((t) => t.transfer_id)).toHaveLength(1);
+    expect(batches.batches.size).toBe(0);
+  });
+
+  it("the signed batch itself is there already: adopted by its request id, not made again", async () => {
+    const batch = await signed();
+    await batches.createBatch({ requestId: batchRequestId(batch.terms_sha256), name: "before the restore", metadata: { approval_sha256: batch.terms_sha256 } });
+    batches.calls.length = 0;
+    expect(await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).toMatchObject({ outcome: "SUBMITTED" });
+    expect(batches.calls).not.toContain("createBatch");
+    expect(batches.batches.size).toBe(1);
+  });
+});
+
 describe("in the flow: the payment batch executor (src/executors/index.ts)", () => {
   const was = process.env.AIRWALLEX_BATCH_TRANSFER;
   beforeEach(() => { delete process.env.AIRWALLEX_BATCH_TRANSFER; });

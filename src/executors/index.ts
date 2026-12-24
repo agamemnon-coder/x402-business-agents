@@ -266,7 +266,7 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
       // before it is submitted (src/executors/airwallexBatch.ts). A batch whose lines do not all fit one Airwallex batch
       // (another kind, a conversion, a Purser fee, a connected account), or a host without a batch rail, runs line by line.
       const { batchTransferOn, AirwallexBatchRest } = await import("../airwallex/batchTransfers.js");
-      const { executeAsOneAirwallexBatch, oneBatchRefusal } = await import("./airwallexBatch.js");
+      const { executeAsOneAirwallexBatch, LineSentBefore, oneBatchRefusal } = await import("./airwallexBatch.js");
       const { awxBatchOf } = await import("../policy/awxBatchLink.js");
       let batches = rails?.batches ?? null;
       if (!rails && awx) {
@@ -277,11 +277,17 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
       // Once at Airwallex (a resume, or a refusal), always this path: a batch is never also run line by line.
       const atAirwallex = !!awxBatchOf(db, proposalId);
       // A line a file was made for before (src/payouts/outside.ts) never goes in the one batch: run line by line, it alone is refused.
-      const notFit = atAirwallex ? null : oneBatchRefusal(db, proposalId) ?? await filedLine(db, outside, proposalId);
+      let notFit = atAirwallex ? null : oneBatchRefusal(db, proposalId) ?? await filedLine(db, outside, proposalId);
       if (batchTransferOn() && awx && batches && (atAirwallex || !notFit)) {
-        const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx.rail }, proposalId);
-        if (r.outcome !== "SUBMITTED") throw new Error(`the Airwallex batch was refused at the read-back and deleted: ${r.differences.join("; ").slice(0, 280)}`);
-        return;
+        try {
+          const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx.rail }, proposalId);
+          if (r.outcome !== "SUBMITTED") throw new Error(`the Airwallex batch was refused at the read-back and deleted: ${r.differences.join("; ").slice(0, 280)}`);
+          return;
+        } catch (e) {
+          // A line was sent before and nothing of the batch was begun: line by line, that line alone is adopted or held.
+          if (!(e instanceof LineSentBefore) || atAirwallex) throw e;
+          notFit = e.message;
+        }
       }
       if (batchTransferOn() && awx && notFit) audit(db, "system", "awx_batch.line_by_line", proposalId, { why: notFit });
       // One Face ID for many payments: each line runs as its own payment, with its own checks and idempotency.
