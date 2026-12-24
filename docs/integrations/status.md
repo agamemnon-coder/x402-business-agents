@@ -86,7 +86,7 @@ These packages are being changed by other sessions; the rows are as the code sta
 | Peppol invoice file, and KSeF ([peppol.md](peppol.md)) | Reads the XML and checks it like a PDF | File, runner; Cloud accepts the upload, not yet tried with XML | Published examples | One real invoice | Built, not tested live | Right |
 | Peppol network | Nothing | Not built | None | An access point provider | Planned | Right |
 | ISO 20022 pacs.008 | Writes one paid invoice as a bank message. No bank sent it | File, runner | Official schema | Nothing | Format export | Right |
-| Bank statement file: CAMT.053, MT940 and some banks' CSV ([bank-statements.md](bank-statements.md)) | Shows which bills the bank booked. Refuses the CSV of bunq, Triodos and Revolut | Cloud, runner | Made-up files | One real file per bank; most CSV layouts are not confirmed by the bank | New on 24 December 2026 (CAMT.053 stood before) | New |
+| Bank statement file: CAMT.053, MT940 and some banks' CSV ([bank-statements.md](bank-statements.md)) | Ticks off a bill the bank booked, also in the books. Refuses the CSV of bunq, Triodos and Revolut | Cloud, runner | Made-up files | One real file per bank; most CSV layouts are not confirmed by the bank | New on 24 December 2026 (CAMT.053 stood before) | New |
 
 ## Messages, mail and sign-in
 
