@@ -58,3 +58,30 @@ right one now and is red: the owner sees "Set up approval on this device", and t
 
 Pictures: [taken back, a no that opens again, a no that is final](round-2/taken-back-and-two-kinds-of-no.png) and
 [the sign card on a phone](round-2/the-sign-card.png).
+
+## Round 3, 24 December 2026: a clean line for the design pull request
+
+The second parent of this round's merge commit is a line that starts at `main` (5cf63e64) and holds only the branches named
+here. Make the pull request from **that** commit, never from the head of `claude/fit-test`: the history of this branch also
+holds branches that were left out, and git would later see them as joined and drop their work without a word.
+
+To repeat it, on a fresh branch from `main`, in a full clone (the site map's dates and the assurance trace read the history):
+
+1. `git cherry-pick -x 1c985208c` (free-check's smaller site bundle, that commit alone).
+2. `round-3/join-clean.sh homepage-lab thread-look pilot-opening`, then the revert of the French labels (aa8f2ead).
+3. `round-3/join-clean.sh pilot-beauty`; take `cloud/shots-look` out; then the note of a call: 0afa339b, 37bc2d9e and the first
+   half of 62012657 (an erased noter; not the company's new name).
+4. `round-3/join-clean.sh for-everyone what-they-keep breach-ready better-faq first-firm portal-fast`; money-finder last, and only with its yes.
+5. The two repairs of the joined portal (below), the page hash in `test/fixtures/site-header-1221.json`, then `generate.sh`, `npm run seo:lastmod`, `npm run assurance:trace` and `npm run agent-facts`, in that order.
+
+`join-clean.sh` stops at a real clash. `ch.py` shows it word by word, `rz.py` picks a side per piece, `post.sh` finishes the rest.
+`shell-why.mts` says what the portal loads first and which call pulled each piece in. `six-pictures.mts` makes the pictures.
+
+Solved by hand, as both branches meant it:
+
+| Where | Branches | Now |
+|---|---|---|
+| `consoleMoney.ts`, `consoleTrace.ts` | thread-look, pilot-opening | One cash chart (pilot-opening's); the thread is thread-look's |
+| `consoleUi.ts`, the invoice page | thread-look, pilot-opening, portal-fast | thread-look's page with the cards of the call note; `route()` names `invoiceView` again, so the page still loads late |
+| `consoleExit.ts`, `consoleRecords.ts` | pilot-beauty, what-they-keep | The folds and short lists of the one, the failed, checked and practice lines of the other |
+| `test/browser/pilot-welcome.check.ts` | pilot-opening, thread-look | Both checks of the thread after signing |
