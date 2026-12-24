@@ -6,6 +6,7 @@
 // annexMarkdown is one function, self-contained, used by the tests here and sent to the page as its own source, so the
 // page and the tests write the same text (test/pilot-scope.test.ts).
 
+import { PRINT_CSS } from "./printCss.js";
 import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { QA as AGENT_QA, pilotOffer } from "./forAgents.js";
@@ -167,12 +168,17 @@ ul.ps-sc li{display: flex;align-items: center;gap: 12px;padding: 14px 16px;borde
 .ps pre{background: var(--sunken);border: 1px solid var(--border);border-radius: 14px;padding: 18px;white-space: pre-wrap;word-break: break-word;font-size: 14px;line-height: 1.6;min-height: 360px;max-height: 70vh;overflow: auto;margin: 0;}
 .ps pre:empty::before{content: "Annex A appears here as you fill in the form.";color: var(--faint);}
 .ps .ps-act{display: flex;gap: 8px;}.ps .ps-act .btn{padding: 9px 16px;font-size: 14px;border-radius: 10px;}
-.ps .note{color: var(--faint);font-size: 14px;margin: 0;}`;
+.ps .note{color: var(--faint);font-size: 14px;margin: 0;}
+${PRINT_CSS}
+/* On paper: the annex as it was filled in, not the form's empty boxes; every answer open. */
+@media print { .ps .ps-g { display: block; } .ps #ps-form { display: none !important; } .ps #ps-out { max-height: none !important; overflow: visible !important; white-space: pre-wrap; overflow-wrap: anywhere; break-inside: auto; background: none !important; }
+  .ps ol.ps-tl { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; } .ps ol.ps-tl li { padding: 10px; } .ps .sk-sec { margin-top: 26px !important; padding: 0 !important; } .ps #ps-out { font-size: 14px; line-height: 1.4; } .ps-faq p { font-size: 14.5px; line-height: 1.45; margin-bottom: 10px; } .ps-faq { padding: 0; border: 0 !important; }
+  .ps-faq summary { min-height: 0; padding-top: 12px; font-weight: 600; } .ps-faq summary svg { display: none; } .ps-faq details::details-content { content-visibility: visible; display: block; } .ps-faq details { break-inside: avoid; } }`;
 
 export function pilotScopePage(): string {
   const offer = pilotOffer();
   const steps = ["Ask", "Set up", "Passkey", "Invoices in", "Agents propose"];
-  const purserDoes = ["Makes your company in Purser Cloud and sends a starter key", "Agents read each invoice and propose the payment", "Purser's code checks every proposal against your limits", "Above your limit, nothing moves until the approver signs", "The Airwallex sandbox pays, with test money; a real IBAN is refused"];
+  const purserDoes = ["Makes your company in Purser Cloud and sends a pilot key", "Agents read each invoice and propose the payment", "Purser's code checks every proposal against your limits", "Above your limit, nothing moves until the approver signs", "The Airwallex sandbox pays, with test money; a real IBAN is refused"];
   const faq = AGENT_QA.filter(([q]) => /real money|sign a company up|Who is it for/.test(q));
   const pilotFaq: [string, string][] = [
     ["What does the pilot cost?", `Nothing: ${offer.cost}.`],

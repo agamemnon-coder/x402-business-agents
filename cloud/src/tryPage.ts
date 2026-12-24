@@ -835,7 +835,7 @@ function icon(name,size){
 // 13 Dec 2026: the second approver's link (#second=<test company>.<ask>.<one-time invite>), from the QR code on the test
 // CFO's screen: read here, before the fragment leaves the address bar, and sent only in that screen's open request.
 const SECOND_LINK=(()=>{const h=location.hash;if(!h.startsWith('#second='))return null;const m=/^#second=(t_try_[0-9a-f]{16})\.(ask_[0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/.exec(h);return m?{tenant:m[1],ask:m[2],invite:m[3]}:{bad:true}})();
-const TOKEN=(()=>{const m=/^#([ej])=([A-Za-z0-9_.~-]{1,256})$/.exec(location.hash);if(location.hash)history.replaceState(null,'',location.pathname+location.search);return m?m[2]:null})();
+const TOKEN=(()=>{const m=/^#([ej])=([A-Za-z0-9_.~-]{1,256})$/.exec(location.hash);if(location.hash&&location.hash!=='#agents')history.replaceState(null,'',location.pathname+location.search);return m?m[2]:null})();
 
 // The state: one object, kept in this tab (sessionStorage), or in memory only where storage throws.
 const KEY='purser.try';

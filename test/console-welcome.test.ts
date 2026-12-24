@@ -68,7 +68,9 @@ describe("the first steps of a sandbox company", () => {
     // Not within, but for another reason than its size: no word about being above it.
     for (const x of [{ currency: "GBP" }, { total: "20.00" }]) expect(why(lim(false, x))).toEqual({ alone: false, why: "n_rule" });
     expect(why({ currency: "EUR", total: "750.00", alone_limit: null })).toEqual({ alone: false, why: "n_none" });
-    expect(why({ currency: "EUR", total: "750.00", alone_limit: null, practice: true })).toEqual({ alone: false, why: "n_prac EUR500" });
+    // No limit of any kind: a person signs, whatever the size, so nothing says small ones go by themselves (24 Dec 2026).
+    for (const total of ["20.00", "750.00"]) expect(why({ currency: "EUR", total, alone_limit: null, practice: true })).toEqual({ alone: false, why: "n_none" });
+    expect(why({ currency: "EUR", total: "750.00", alone_limit: null, practice: true }, { currency: "EUR", amount: "500.00" })).toEqual({ alone: false, why: "n_prac EUR500" });
     // The practice limit is on: Purser's own practice invoice within it is paid without a signature, so nothing says one is needed.
     const pl = { currency: "EUR", amount: "500.00" }, small = { currency: "EUR", total: "500.00", alone_limit: null, practice: true };
     expect(why(small, pl)).toEqual({ alone: true, why: "n_alone EUR500" });

@@ -41,7 +41,7 @@ export function pilotOffer(site = SITE_URL) {
     length: "30 days, up to 100 invoices, at your pace",
     limits: { invoices_per_month: PILOT_DEFAULTS.invoice_quota, per_payment: eur(PILOT_DEFAULTS.invoice_max_cents), per_day: eur(PILOT_DEFAULTS.day_cents), per_month: eur(PILOT_DEFAULTS.month_cents), whole_pilot: eur(PILOT_DEFAULTS.budget_cents) },
     you_bring: ["a list of your suppliers (never a full IBAN needed)", "optionally a payments file, for Shadow mode", "one approver with a phone or laptop that has a passkey"],
-    steps: ["a person asks for the pilot (name and e-mail only)", "Purser makes the company and sends a starter key", "the approver sets up a passkey", "invoices in: drop, type, generate or let your own AI submit", "agents propose, the approver signs above the limit, the sandbox pays"],
+    steps: ["a person asks for the pilot (name and e-mail only)", "Purser makes the company and sends a pilot key", "the approver sets up a passkey", "invoices in: drop, type, generate or let your own AI submit", "agents propose, the approver signs above the limit, the sandbox pays"],
     ask: { url: `${site}/business#pilot`, who: "a person at the company; an agent cannot sign a company up" },
     scope: `${site}/pilot-scope`,
     guide: "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md",

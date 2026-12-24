@@ -72,7 +72,7 @@ describe("the admin's own pages", () => {
   it("the admin passkey page asks for a pak_ key, and says so when given a starter key", () => {
     const page = adminPasskeyPage("n", { rpId: "app.example" });
     expect(page).toContain('placeholder="pak_…"');
-    expect(page).toContain("That is a starter key (pck_…)");
+    expect(page).toContain("That is a pilot key (pck_…)");
     expect(page).toContain("An admin key starts with pak_.");
     expect(page).toContain("Purser Cloud does not know this key yet");
     // The page's script still parses: a quote in a message once ended a string early (caught by lint, 16 Dec 2026).

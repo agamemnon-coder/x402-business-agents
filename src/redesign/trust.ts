@@ -3,6 +3,7 @@
 // one or two lines with a link to where it is held: the /privacy and /security pages, the compliance records, the code.
 // It repeats nothing those pages hold in full; it routes to them. What is not done yet is said on the page, in the same
 // place as what is (CLAUDE.md: never claim a figure or a control no committed record shows). The answers are links only.
+import { PRINT_CSS } from "./printCss.js";
 import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { ANTHROPIC_KEPT_URL, LEAVE_GRACE_DAYS } from "./privacy.js";
@@ -66,6 +67,8 @@ main.sk.pr-trust { padding-bottom: 72px; }
 .tr-open { margin: 0; padding: 18px 22px 18px 40px; border-radius: 18px; line-height: 1.55; }
 .tr-open li + li { margin-top: 6px; }
 .tr-ask { margin-top: 24px; color: var(--muted); font-size: 14px; }
+${PRINT_CSS}
+@media print { .tr-sec { margin-top: 30px !important; } .tr-qs { display: block; columns: 2; column-gap: 28px; } .tr-qs > li { padding: 12px 0 16px !important; } .tr-qs p { font-size: 14.5px; line-height: 1.45; } .tr-qs .l { display: block; line-height: 1.6; } .tr-qs .l a { display: inline !important; min-height: 0 !important; margin-right: 12px; } .tr-qs .l a::after { display: none !important; } }
 `;
 
 export function trustPage(): string {

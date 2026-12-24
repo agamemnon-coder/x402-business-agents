@@ -322,7 +322,7 @@ async function invoiceView(id){
   const isCopy=!!(mine&&mine.practice_copy&&mine.practice_copy.of);let top=detailTop(i,req,held(),bank,engNow,isCopy),trail=steps(),paper=invoiceDoc(i,null);
   // Once it is paid: the invoice, the check, who allowed it, the bank's own id and the bookings, as one chain (./consoleTrace.ts).
   const chain=el('div','');const drawChain=async()=>{if(cur0.status!=='paid')return;const c=await traceCard(cur0);if(c&&live())chain.replaceChildren(c)};
-  const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!hap.isConnected&&evs===undefined)return;hap.replaceChildren(happenedCard(happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})))};
+  const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!hap.isConnected&&evs===undefined)return;hap.replaceChildren(happenedCard(happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank,pl:engNow&&engNow.practice_limit})))};
   // With an engine, a paid invoice shows its proof (paid, booked, archived) where the payment card was: first.
   let proof=eng&&i.status==='paid'?proofCard(i):null;let stack=null;
   const redraw=()=>{const nt=detailTop(cur0,req,held(),bank,engNow,isCopy),nr=steps(),np=invoiceDoc(cur0,entries);top.replaceWith(nt);trail.replaceWith(nr);paper.replaceWith(np);top=nt;trail=nr;paper=np};

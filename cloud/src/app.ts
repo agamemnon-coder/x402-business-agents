@@ -1466,7 +1466,7 @@ export const ROUTES: Route[] = [
     }
   } },
   { method: "POST", path: "/v1/auth/starter", summary: "Look around a sandbox company with its starter key (a pilot key), before any passkey is made: a session that reads and makes practice invoices (POST /v1/sandbox/generate), and nothing else; anything more answers 403 passkey_required. It ends when the first passkey is made or the key stops. 403 not_sandbox for any other company.", need: "read", run: async (c) => {
-    if (c.caller!.kind !== "key" || c.caller!.purpose !== "first-owner") return err(403, "only a new company's starter key opens a look around");
+    if (c.caller!.kind !== "key" || c.caller!.purpose !== "first-owner") return err(403, "only a new company's pilot key opens a look around");
     await requireSandbox(c.env.sql, c.caller!.tenantId);
     const s = await starterSession(c.env.sql, c.env.sessionSecret, c.caller!, c.now, { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") });
     const td = db(c), slug = (await c.env.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.slug ?? "";
@@ -2606,7 +2606,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       if (caller.purpose === "first-owner") {
         const ok = (req.method === "GET" && hit.r.path === "/v1/me") || (req.method === "POST" && (hit.r.path === "/v1/company" || hit.r.path === "/v1/auth/starter"))
           || (req.method === "POST" && hit.r.path === "/v1/users/{id}/enrolment" && hit.p![0] === caller.user);
-        if (!ok) return err(403, "the starter key only makes the first owner's passkey; sign in with that passkey to do the rest");
+        if (!ok) return err(403, "the pilot key only makes the first owner's passkey; sign in with that passkey to do the rest");
       }
       // Sensitive settings need a fresh passkey check of the signed-in person (cloud/src/stepUp.ts).
       await requireStepUp(env.sql, env.sessionSecret, `${req.method} ${hit.r.path}`, req, caller, now);

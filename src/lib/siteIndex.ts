@@ -7,7 +7,7 @@
 
 import { LEGAL_ROUTES } from "./legalEntity.js";
 import { SITE_URL } from "../ui/siteUrl.js";
-import { HREFLANG_PAGES, HREFLANG_PATHS } from "./seo.js";
+import { HREFLANG_PATHS, hreflangPages } from "./seo.js";
 import { SITEMAP_LASTMOD } from "./sitemapLastmod.gen.js";
 import { ANSWER_PATHS } from "./answerPaths.js";
 
@@ -71,12 +71,12 @@ export const SITEMAP_URLS: readonly string[] = [...new Set(INDEXABLE_PATHS.map(c
 
 /**
  * /sitemap.xml (sitemaps.org 0.9): the canonical addresses, each with its <lastmod> (the day its renderer last changed,
- * src/lib/sitemapLastmod.gen.ts, `npm run seo:lastmod`) and, for Home and /nl, their language alternates (hreflang, as
+ * src/lib/sitemapLastmod.gen.ts, `npm run seo:lastmod`) and, for a page in two languages, its alternates (hreflang, as
  * Google reads them in a sitemap: xhtml:link, each page naming every alternate including itself); the binding legal
  * pages (/terms, /dpa) only while they are live.
  */
-const HREFLANG_URLS = new Set([...HREFLANG_PATHS].map(canonicalUrl));
-const alternates = (u: string) => (HREFLANG_URLS.has(u) ? HREFLANG_PAGES.map((h) => `\n    <xhtml:link rel="alternate" hreflang="${h.lang}" href="${SITE_URL}${h.path}"/>`).join("") : "");
+const HREFLANG_URLS = new Map([...HREFLANG_PATHS].map((p) => [canonicalUrl(p), p]));
+const alternates = (u: string) => (HREFLANG_URLS.has(u) ? hreflangPages(HREFLANG_URLS.get(u)!).map((h) => `\n    <xhtml:link rel="alternate" hreflang="${h.lang}" href="${SITE_URL}${h.path}"/>`).join("") : "");
 export function sitemapXml(legalLive = false): string {
   const urls = legalLive ? [...SITEMAP_URLS, ...LEGAL_GATED_PATHS.map(canonicalUrl)] : SITEMAP_URLS;
   return [
