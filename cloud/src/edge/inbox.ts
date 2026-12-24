@@ -138,7 +138,7 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
     await mark("done", note);
     return { outcome: "filed", note };
   } catch (e) {
-    const said = redact(e instanceof Error ? e.message : String(e)).slice(0, 400);
+    const whole = redact(e instanceof Error ? e.message : String(e)), said = whole.slice(0, 400);
     // Kept encrypted and it does not open now, or its engine has no key to keep it with (../sealedFiles.ts): the e-mail is
     // not lost to that. It stays waiting, says why, and the daily job puts it on the queue again.
     if (e instanceof SealError && attempts >= MAIL_ATTEMPTS) {
@@ -147,8 +147,9 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       return { outcome: "skipped", note: said };
     }
     // The inbox's own refusal ("...; nothing was filed") does not change on a retry.
-    if (/nothing was filed$/.test(said) || attempts >= MAIL_ATTEMPTS) {
-      const note = /nothing was filed$/.test(said) ? said : `not filed after ${attempts} attempts: ${said}`;
+    const refused = /nothing was filed$/.test(whole);
+    if (refused || attempts >= MAIL_ATTEMPTS) {
+      const note = refused ? said : `not filed after ${attempts} attempts: ${said}`;
       try { await mark("refused", note); } catch { return { outcome: "retry", note: said }; }
       logEvent("warn", "inbox_mail_refused", { tenant: job.tenant_id, mail: job.mail_id, attempts });
       return { outcome: "refused", note };

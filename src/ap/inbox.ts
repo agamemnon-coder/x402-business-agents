@@ -263,7 +263,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   for (const v of [await scanUntrusted(doc.bytes, peppol ? "xml" : photo ? "image" : "pdf"), await avScan(doc.bytes, deps.avEnv ?? envOf())]) {
     if (!v.ok) {
       const q = quarantineFile(db, deps.dir, { bytes: doc.bytes, filename: doc.filename, source: doc.source, sender: doc.meta?.from ?? null, finding: v.finding }, (deps.now ?? (() => new Date()))());
-      throw new Error(`${doc.filename} was refused by the malware scan: ${v.finding}; nothing was filed (kept apart for review as ${q}: npm run payables -- quarantine)`);
+      throw new Error(`${doc.filename} was refused by the malware scan: ${v.finding} (kept apart for review as ${q}); nothing was filed`);
     }
   }
   const bytes = photo ? await imageToPdf(doc.bytes, photo) : doc.bytes;
