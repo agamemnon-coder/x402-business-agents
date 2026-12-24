@@ -169,14 +169,17 @@ export async function cutPage(html: string): Promise<Portal> {
     return drawn(inOneLanguage(b, lang, split.blocks));
   };
   const lateViews = split.late.flatMap((f) => f.blocks).filter((b) => b.names.length === 1 && cut.has(b.names[0]!)).map((b) => b.names[0]!);
-  const stubs = lateViews.map((v) => `function ${v}(...a){return partView('${v}',a)}`).join("\n");
+  const stubs = lateViews.map((v) => `function ${v}(...a){return PART_VIEW.${v}?PART_VIEW.${v}(...a):partView('${v}',a)}`).join("\n");
 
+  // A view's function under a name of its own in its file: the page's own name for it stays with the stand-in above.
+  const ownName = (b: Block, text: string) => (b.names.length === 1 && split.views.has(b.names[0]!) ? text.replace(/^((?:async )?function\s*\*?\s*)([\w$]+)/, "$1$2Own") : text);
+  for (const v of lateViews) if (split.by.has(`${v}Own`)) throw new Error(`the console's script has a ${v}Own: the portal's own name for a late view`);
   const late = new Map<string, Record<PortalLang, PortalFile>>();
   await Promise.all(split.late.map(async (f) => {
     const made = await Promise.all(LANGS.map((lang) => {
       const own = moved.get(f.id), w = own ? `partWords(${JSON.stringify(Object.fromEntries(own.map((k) => [k, catalogue[lang].m[k]])))});\n` : "";
       const rules = JSON.stringify((look.late.get(f.id) ?? []).map((r) => [r.gap, r.order, r.text]));
-      return fileOf(f.id, "js", "text/javascript; charset=utf-8", `'use strict';\n${w}${f.blocks.map((b) => textOf(b, lang)).join("\n")}\npartIn('${f.id}',${rules});\n`);
+      return fileOf(f.id, "js", "text/javascript; charset=utf-8", `'use strict';\n${w}${f.blocks.map((b) => ownName(b, textOf(b, lang))).join("\n")}\npartIn('${f.id}',${rules},{${f.blocks.flatMap((b) => b.names.filter((n) => split.views.has(n))).map((n) => `${n}:${n}Own`).join(",")}});\n`);
     }));
     late.set(f.id, { en: add(made[0]!), nl: add(made[1]!) });
   }));
@@ -203,7 +206,7 @@ const bootJs = (p: Portal, urls: readonly string[]): string => {
   const files = Object.fromEntries([["shell", p.shell] as const, ...p.late].map(([id, f]) => [id, pick(f)]));
   const paths = [...urls, ...[p.shell, ...p.late.values()].flatMap((f) => [f.en.path, f.nl.path])];
   const under = Object.fromEntries(Object.entries({ invoices: "invoiceView", suppliers: "payeeView" }).filter(([, v]) => p.views.has(v)));
-  return `${ttDefaultJs([...new Set(paths)])}const PARTS=((nl,f)=>{for(const k in f)if(f[k].length>2)f[k]=f[k].slice(nl?2:0,nl?4:2);return{files:f,views:${JSON.stringify(Object.fromEntries(p.views))},pages:${JSON.stringify(pagesOf(p))},under:${JSON.stringify(under)},wait:${PART_WAIT_MS},words:${JSON.stringify(PART_WORDS)}[nl?'nl':'en']}})((()=>{try{return localStorage.getItem('purser.cloud.language')==='nl'}catch(e){return false}})(),${JSON.stringify(files)});
+  return `${ttDefaultJs([...new Set(paths)])}const PARTS=((nl,f)=>{for(const k in f)if(f[k].length>2)f[k]=f[k].slice(nl?2:0,nl?4:2);return{files:f,views:${JSON.stringify(Object.fromEntries(p.views))},pages:${JSON.stringify(pagesOf(p))},under:${JSON.stringify(under)},wait:${PART_WAIT_MS},gaps:${String(p.look.body).split("@media all{}").length - 1},words:${JSON.stringify(PART_WORDS)}[nl?'nl':'en']}})((()=>{try{return localStorage.getItem('purser.cloud.language')==='nl'}catch(e){return false}})(),${JSON.stringify(files)});
 const PORTAL={no:false,fail(){if(PORTAL.no)return;PORTAL.no=true;const w=PARTS.words,d=document.createElement('div'),h=document.createElement('h1'),p=document.createElement('p'),b=document.createElement('button');h.textContent=w.h;p.textContent=w.p;b.textContent=w.b;b.id='part-again';b.onclick=()=>location.reload();d.setAttribute('role','alert');d.append(h,p,b);d.style.cssText='max-width:32rem;margin:15vh auto;padding:0 1.25rem;font:16px/1.5 system-ui,sans-serif';b.style.cssText='font:inherit;padding:.6rem 1.1rem;min-height:44px';document.body.className='';document.body.replaceChildren(d)}};
 ${HINT_JS}`;
 };
@@ -243,8 +246,9 @@ const nearby = (): Cache | null => (globalThis as { caches?: { default?: Cache }
 const PART_HEADERS = { "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; frame-ancestors 'none'" };
 /**
  * A part by its address: kept for ever when it is one of this version's, a plain 404 when it is not. Cloudflare's cache
- * answers first, so a Worker just started need not cut the page for a file, and a page opened before a deploy still gets its
- * own version's screens: the address names the content, and the browser checks it against the document's SHA-384.
+ * answers first where there is one (not on *.workers.dev), so a Worker just started need not cut the page for a file. A page
+ * opened before a deploy gets a file of its own version only from such a cache or the browser's; otherwise the 404 brings
+ * "Try again", which opens the new version. Never a file of another version: the browser holds each to the page's SHA-384.
  */
 export async function portalFile(url: URL, page: (nonce: string) => string): Promise<Response | null> {
   if (!url.pathname.startsWith(PORTAL_PATH)) return null;

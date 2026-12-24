@@ -10,7 +10,7 @@ import { itemsOf, splitCss } from "../cloud/src/parts/css.js";
 import { blocksOf } from "../cloud/src/parts/lex.js";
 import { HINT_JS, LOADER_JS, PART_WORDS } from "../cloud/src/parts/loader.js";
 import { cutPage, documentOf, pieces, portalPage, rulesIn, type Portal, type PortalLang } from "../cloud/src/parts/page.js";
-import { CEREMONY, LATE_WITH_PASSKEY, SHELL_ROOTS, splitScript } from "../cloud/src/parts/split.js";
+import { CEREMONY, LATE_WITH_PASSKEY, SHELL_ROOTS, SIGNS, splitScript } from "../cloud/src/parts/split.js";
 import type { CloudEnv } from "../cloud/src/app.js";
 
 const cfg = { origin: "https://portal.test", rpId: "portal.test", mailDomain: "in.test", engine: true };
@@ -48,6 +48,21 @@ describe("what can be late", () => {
     // The admin's page signs no payment: it knows neither the terms' hash nor the approval's challenge.
     expect(p.split.by.get("platformView")!.text).not.toMatch(/terms_sha256|approve\/v1|awxSign|paySign/);
   });
+  it("nor one that calls such a statement, has terms signed or sends an approval; a view that does is not cut off", () => {
+    const asks = new Set(p.split.blocks.filter((b) => CEREMONY.test(b.text) && !p.views.has(b.names[0] ?? "")).flatMap((b) => b.names));
+    const signs = p.split.blocks.filter((b) => SIGNS.test(b.text)).flatMap((b) => b.names);
+    for (const n of ["payCard", "awxSign", "approvalCredential"]) expect(shell.has(n), n).toBe(true);
+    expect(signs).toContain("awxSign");
+    for (const n of signs) expect(shell.has(n), n).toBe(true);
+    const late = p.split.late.flatMap((f) => f.blocks);
+    // Only a view itself may name one: a whole card of the shell's placed on its page, or a session opened a step further.
+    const named = Object.fromEntries(late.map((b) => [b.names.join(), [...b.words].filter((w) => asks.has(w)).sort()] as const).filter(([, w]) => w.length));
+    expect(named).toEqual({ securityView: ["stopCard"], settingsView: ["securityCard", "stepUp"] });
+    // The same found in a script of its own: the wrapper goes to the shell, a view that signs stays there whole.
+    const own = splitScript(`function route(){return [aView,bView]}\nroute();\nfunction approvalCredential(){return navigator.credentials.get({})}\nfunction wrap(){return approvalCredential()}\nfunction send(){return api('/x/approve')}\nfunction aView(){return [wrap(),send(),'${"a".repeat(3000)}']}\nfunction bView(){return approvalCredential()}`);
+    expect([...own.views.keys()]).toEqual(["aView"]);
+    expect(own.late.flatMap((f) => f.blocks.flatMap((b) => b.names))).toEqual(["aView"]);
+  });
   it("never signing, stop-all or the sign-in, nor anything they use", () => {
     for (const n of SHELL_ROOTS) expect(shell.has(n), n).toBe(true);
     // Every word a shell statement says that is a name of the script is in the shell too, or a late view's stand-in.
@@ -58,7 +73,7 @@ describe("what can be late", () => {
   it("and signing never reaches a late view: what a signature needs is there before the page opens", () => {
     // From each ceremony and each signing root, follow every name; route() and the views' own stand-ins are navigation.
     const by = p.split.by, seen = new Set<string>(), found: string[] = [];
-    const todo = [...SHELL_ROOTS.slice(0, 6), ...p.split.shell.filter((b) => CEREMONY.test(b.text)).flatMap((b) => b.names)];
+    const todo = [...SHELL_ROOTS.slice(0, 8), ...p.split.shell.filter((b) => CEREMONY.test(b.text)).flatMap((b) => b.names)];
     const stop = new Set(["route", "settingsView"]);
     for (let n = todo.pop(); n; n = todo.pop()) {
       if (seen.has(n) || stop.has(n)) continue;
@@ -162,19 +177,19 @@ describe("the document", () => {
 
 describe("the loader", () => {
   /** A page that is only what the loader touches; `come` says which files arrive. */
-  function world(come: (id: string) => boolean) {
+  function world(come: (id: string) => boolean, o: { a?: string; gaps?: number } = {}) {
     const drawn: string[] = [], added: { id: string; integrity: string }[] = [];
     const code = `${HINT_JS.replace("partHint('shell');", "")}${LOADER_JS}
 const btn=()=>({});const stateBox=(k,i,h,p)=>({h,p});const el=()=>({});const t=(k)=>k;const L={m:{}};let RUN=0;const running=()=>{const n=RUN;return()=>n===RUN};
 const box={querySelector:()=>null,replaceChildren:(x)=>drawn.push(x.h||'loading')};const view=()=>box;
-function aView(...a){return partView('aView',a)}
+function aView(...a){return PART_VIEW.aView?PART_VIEW.aView(...a):partView('aView',a)}
 ({aView,leave:()=>{RUN++}})`;
-    const files: Record<string, string> = { s1: "const shared=1;partIn('s1',[]);", a: "function aView(x){drawn.push('a '+x+shared)}partIn('a',[]);" };
-    const g: Record<string, unknown> = { drawn, setTimeout, clearTimeout, console, location: { hash: "", reload() {} }, sessionStorage: { getItem: () => null }, PARTS: { files: { s1: ["/s1", "x"], a: ["/a", "y"] }, views: { aView: ["s1", "a"] }, pages: {}, under: {}, wait: 50, words: PART_WORDS.en } };
+    const files: Record<string, string> = { s1: "const shared=1;partIn('s1',[]);", a: o.a ?? "function aViewOwn(x){drawn.push('a '+x+shared)}partIn('a',[],{aView:aViewOwn});" };
+    const g: Record<string, unknown> = { drawn, setTimeout, clearTimeout, console, location: { hash: "", reload() {} }, sessionStorage: { getItem: () => null }, PARTS: { files: { s1: ["/s1", "x"], a: ["/a", "y"] }, views: { aView: ["s1", "a"] }, pages: {}, under: {}, wait: 50, gaps: o.gaps ?? 0, words: PART_WORDS.en } };
     g.document = { getElementById: () => ({ sheet: { cssRules: [] } }), createElement: () => ({ remove() {} }), head: { append: (x: { src?: string; integrity: string; onload?: () => void; onerror?: () => void }) => {
       if (!x.src) return;
       const id = x.src.slice(1); added.push({ id, integrity: x.integrity });
-      setTimeout(() => { if (come(id)) { new Script(files[id]!).runInContext(ctx); x.onload?.(); } else x.onerror?.(); }, 1);
+      setTimeout(() => { if (come(id)) { try { new Script(files[id]!).runInContext(ctx); } catch { /* the browser reports it and goes on: onload still comes */ } x.onload?.(); } else x.onerror?.(); }, 1);
     } } };
     const ctx = createContext(g);
     return { api: new Script(code).runInContext(ctx) as { aView(x: string): Promise<void>; leave(): void }, drawn, added, again: () => (new Script("aView('two ')").runInContext(ctx)) as Promise<void> };
@@ -192,6 +207,20 @@ function aView(...a){return partView('aView',a)}
       await w.api.aView("one ");
       expect(w.drawn).toEqual(["loading", PART_WORDS.en.h]);
     }
+  });
+  it("never draws a screen whose file stopped halfway, or whose rules have no place: not the second time either", async () => {
+    const half = "function aViewOwn(x){drawn.push('a '+x)}const a=nowhere.x;partIn('a',[],{aView:aViewOwn});";
+    for (const o of [{ a: half }, { gaps: 1 }]) {
+      const w = world(() => true, o);
+      await w.api.aView("one ");
+      await w.again();
+      expect(w.drawn).toEqual(["loading", PART_WORDS.en.h, "loading", PART_WORDS.en.h]);
+    }
+  });
+  it("a view's name stays the shell's stand-in: no late file makes a name the shell has", () => {
+    const names = new Set(blocksOf(text(p.shell.en)).flatMap((b) => b.names));
+    for (const v of p.views.keys()) expect(names.has(v), v).toBe(true);
+    for (const f of p.late.values()) for (const n of blocksOf(text(f.en)).flatMap((b) => b.names)) expect(names.has(n), n).toBe(false);
   });
   it("draws nothing over the page the person opened meanwhile", async () => {
     for (const come of [true, false]) {
@@ -218,6 +247,18 @@ describe("served", () => {
       expect([200, 302].includes(n.status), path).toBe(false);
       expect(n.headers.get("cache-control") ?? "no-store").toBe("no-store");
     }
+  });
+  it("Cloudflare's cache, where there is one, answers first: an old version's file still there, else a 404", async () => {
+    const kept = new Map<string, Response>(), old = "/assets/portal/books.0123456789ab.js", g = globalThis as { caches?: unknown }, had = g.caches;
+    g.caches = { default: { match: async (u: string) => kept.get(u)?.clone(), put: async (u: string, r: Response) => { kept.set(u, r); } } };
+    try {
+      expect((await get(old)).status).toBe(404);
+      expect(kept.size).toBe(0);
+      expect((await get(p.look.path)).status).toBe(200);
+      expect([...kept.keys()]).toEqual([`${cfg.origin}${p.look.path}`]);
+      kept.set(`${cfg.origin}${old}`, new Response("its own version"));
+      expect(await (await get(old)).text()).toBe("its own version");
+    } finally { g.caches = had; }
   });
   it("a script it cannot cut is served as the one page it was", async () => {
     // A settings key of its own, and a page whose document cannot be made.

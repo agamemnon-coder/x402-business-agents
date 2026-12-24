@@ -43,7 +43,9 @@ const own = (at: string) => { const pages: Record<string, string> = Object.fromE
 const late = GUEST.filter((at) => own(at).length);
 ok(late.length > 15, `${late.length} of the guest's screens come late`);
 const away = new Set<string>();
-w.instead.answer = (path) => (away.has(path) ? { status: 503, body: "away" } : null);
+// Away, or there with other bytes: the browser holds each file to the page's SHA-384.
+let changed = false;
+w.instead.answer = (path) => (away.has(path) ? (changed ? { status: 200, body: "document.title='changed'" } : { status: 503, body: "away" }) : null);
 for (const at of listOnly ? [] : late) {
   const ids = own(at), id = ids[ids.length - 1]!, file = p.late.get(id)![lang].path;
   const page = await open(w.guest, "register", false);
@@ -71,6 +73,17 @@ for (const [what, file] of [["the shell", p.shell[lang].path], ["the stylesheet"
   ok(await page.locator("#view h1").count() > 0, `without ${what}: "Try again" opens the portal`);
   await page.context().close();
 }
+
+changed = true;
+for (const [what, file, at] of [["the shell", p.shell[lang].path, "overview"], ["the invoice screen", p.late.get("invoice")![lang].path, "invoices/x"]] as const) {
+  away.add(file);
+  const page = await open(w.guest, at, false);
+  await page.waitForSelector("#part-again", { timeout: 10_000 }).catch(() => undefined);
+  const seen = await page.evaluate(() => ({ text: document.body.innerText, title: document.title }));
+  ok(seen.text.includes(SAID) && seen.title !== "changed", `${what} with other bytes is refused by the browser, and says so`, JSON.stringify(seen).slice(0, 200));
+  away.clear(); await page.context().close();
+}
+changed = false;
 
 // 2. Every late file away: what must never be missing.
 for (const f of p.late.values()) { away.add(f.en.path); away.add(f.nl.path); }

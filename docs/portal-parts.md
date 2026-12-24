@@ -32,8 +32,9 @@ Three things to know:
 
 - **Top level.** Only functions and constants without a side effect can come late. A line that does something when the page
   loads stays in the shell with all it calls, so keep such lines out of a screen's module.
-- **Signing.** Whatever asks for the passkey (`CEREMONY` in [split.ts](../cloud/src/parts/split.ts)) is in the shell with
-  everything it calls. A screen that signs calls the shell's function. The operator's page (`platformView`) is the one
+- **Signing.** Whatever asks for the passkey, calls something that does, has terms signed or sends an approval (`CEREMONY`
+  and `SIGNS` in [split.ts](../cloud/src/parts/split.ts)) is in the shell with everything it calls, found by its text. A
+  screen that signs calls the shell's function; a view that signs in its own body is not cut off at all. The operator's page (`platformView`) is the one
   exception, named there: it holds its own ceremony whole.
 - **Class names.** A class put together in code (`'s-'+status`) is found by its beginning. One made another way keeps its
   rule in the shell: larger, never wrong.
@@ -41,7 +42,8 @@ Three things to know:
 ## When a file does not come
 
 The screen shows one sentence ("This page did not load") and "Try again", and nothing else: a screen is drawn only
-after all its files are in, so there is no half screen to sign on. The same holds for the shell and its stylesheet. If the
+after all its files are in, each run to its last line, on every opening, so there is no half screen to sign on. After a deploy an open page may ask for a
+screen of its old version: it gets the same sentence, and "Try again" opens the new one. The same holds for the shell and its stylesheet. If the
 Worker cannot cut the page (a branch wrote something the cutter does not read), it logs `portal.not_cut` and serves the
 whole page as before; `test/portal-parts.test.ts` fails then, so it is seen before a merge.
 

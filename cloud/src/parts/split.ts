@@ -4,8 +4,9 @@
 //
 //   - The shell: whatever runs when the page opens, and everything it can reach. A screen's own view (a function that
 //     route() names and whose name ends in View) is where reaching stops: route() waits for it, so it may come late.
-//   - Signing is in the shell, always: every statement that asks for a passkey or a payment confirmation, the payment
-//     card, stop-all and the sign-in, with everything they can reach. A view that asks for a passkey itself is not late.
+//   - Signing is in the shell, always: every statement that asks for a passkey or a payment confirmation, every one that
+//     calls such a statement or sends an approval, the payment card, stop-all and the sign-in, with everything they can
+//     reach. A view that asks for a passkey, or signs or sends an approval, itself is not late.
 //   - A late file: the statements that exactly the same views need and the shell does not. A view's files are loaded in an
 //     order in which each file's own needs come first, and all of them before the view runs.
 
@@ -13,13 +14,15 @@ import { blocksOf, type Block } from "./lex.js";
 
 /** A statement that asks for a person's passkey (or the bank-style payment confirmation): never in a late file. */
 export const CEREMONY = /\bnavigator\.credentials\b|\bnew PaymentRequest\b|\bnew PR\(/;
+/** A statement that has the terms signed, or sends an approval to the server: never in a late file either. */
+export const SIGNS = /\bapproval(?:Credential|Passkey)\b|\/approve['"`]/;
 /**
  * The one view that asks for a passkey and is late: the platform admin's page (#/platform). It signs no payment and no
  * company's approval (its passkey opens the admin's own session, cloud/src/adminPasskeys.ts), and no company opens it.
  */
 export const LATE_WITH_PASSKEY: readonly string[] = ["platformView"];
 /** In the shell by name, beside what CEREMONY finds: signing, stop-all and the sign-in, each with all it reaches. */
-export const SHELL_ROOTS: readonly string[] = ["payCard", "signFold", "signBar", "batchAbove", "openStop", "stopCard", "signInView", "signUpView", "startView", "enrolView", "deletedView", "passkeyNextView"];
+export const SHELL_ROOTS: readonly string[] = ["payCard", "signFold", "signBar", "batchAbove", "awxSign", "decidedBox", "openStop", "stopCard", "signInView", "signUpView", "startView", "enrolView", "deletedView", "passkeyNextView"];
 /** A file smaller than this goes to the shell: a request costs more than it saves. */
 export const SMALL = 2_500;
 
@@ -72,11 +75,13 @@ export function splitScript(script: string): Split {
   for (const w of route.words) {
     const b = by.get(w);
     if (!/View$/.test(w) || !b || kept.has(w) || !/^(?:async )?function\b/.test(b.text) || b.names.length !== 1) continue;
-    if (CEREMONY.test(b.text) && !LATE_WITH_PASSKEY.includes(w)) continue;
+    if ((CEREMONY.test(b.text) || SIGNS.test(b.text)) && !LATE_WITH_PASSKEY.includes(w)) continue;
     late.set(b, w);
   }
   const cut = new Set(late.keys());
-  const roots = blocks.filter((b) => (b.acts && !fills.has(b)) || (CEREMONY.test(b.text) && !cut.has(b)) || b.names.some((n) => kept.has(n)));
+  const asks = new Set(blocks.filter((b) => CEREMONY.test(b.text) && !cut.has(b)).flatMap((b) => b.names));
+  const signs = (b: Block) => CEREMONY.test(b.text) || SIGNS.test(b.text) || [...b.words].some((w) => asks.has(w));
+  const roots = blocks.filter((b) => (b.acts && !fills.has(b)) || (!cut.has(b) && signs(b)) || b.names.some((n) => kept.has(n)));
   const shell = reach(roots, needs, cut);
   // What each view needs beyond the shell; the statements with the same views make one file.
   const users = new Map<Block, string[]>();

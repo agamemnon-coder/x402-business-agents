@@ -22,8 +22,11 @@ partHint('shell');try{if(sessionStorage.getItem('purser.cloud.session'))partFor(
 
 export const LOADER_JS = String.raw`
 const PART_IN=new Set(),PART_ON=new Map();
-// One file: in, once it has run to its last line (partIn).
-const partFile=(id)=>new Promise((ok,no)=>{const s=document.createElement('script');const end=(good)=>{clearTimeout(late);s.onload=s.onerror=null;s.remove();if(good)ok();else no(new Error(PARTS.words.p))};
+// Each late view's own function, once every file it needs has run to its last line. The name itself stays the shell's
+// stand-in, so a file that stopped halfway leaves nothing a second opening could draw.
+const PART_VIEW={};
+// One file: in, once it has run to its last line (partIn). Its element stays, so document.scripts names all that ran.
+const partFile=(id)=>new Promise((ok,no)=>{const s=document.createElement('script');const end=(good)=>{clearTimeout(late);s.onload=s.onerror=null;if(good)ok();else no(new Error(PARTS.words.p))};
   const late=setTimeout(()=>end(false),PARTS.wait);s.onload=()=>end(PART_IN.has(id));s.onerror=()=>end(false);s.integrity=PARTS.files[id][1];s.crossOrigin='anonymous';s.async=false;s.src=PARTS.files[id][0];document.head.append(s)});
 const partOne=(id)=>{if(!PART_ON.has(id))PART_ON.set(id,partFile(id));return PART_ON.get(id)};
 // A view's files in their order: each needs only those before it, and runs once they have.
@@ -31,20 +34,22 @@ async function partsOf(view){const ids=PARTS.views[view]||[];ids.forEach(partHin
 // The place of each rule a file brings, in the page's one stylesheet: its gap (an empty @media all{}), and its order there.
 let PART_GAPS=null;const PART_RULES=new Map();
 function partCss(rules){
-  if(!PART_GAPS){const sheet=document.getElementById('look').sheet;PART_GAPS=[...sheet.cssRules].filter((r)=>r.media&&r.media.mediaText==='all'&&!r.cssRules.length)}
+  if(!PART_GAPS){const sheet=document.getElementById('look').sheet;PART_GAPS=[...sheet.cssRules].filter((r)=>r.media&&(r.media.mediaText||'all')==='all'&&!r.cssRules.length)}
+  if(PART_GAPS.length!==PARTS.gaps)throw new Error(PARTS.words.p);
   for(const [gap,order,text] of rules){const had=PART_RULES.get(gap)||[];if(had.includes(order))continue;let at=0;while(at<had.length&&had[at]<order)at++;
+    // A rule this browser does not know it leaves out, as it does in a stylesheet.
     try{PART_GAPS[gap].insertRule(text,at);had.splice(at,0,order);PART_RULES.set(gap,had)}catch(e){}}}
-// The end of a file: its rules, then it counts as in.
-function partIn(id,rules){partCss(rules);PART_IN.add(id)}
+// The end of a file: its rules, its views, then it counts as in.
+function partIn(id,rules,views){partCss(rules);Object.assign(PART_VIEW,views);PART_IN.add(id)}
 // The words only late files say: in the page's one catalogue before the file's own code runs.
 const partWords=(m)=>{Object.assign(L.m,m)};
 function partFailed(){const b=btn(PARTS.words.b,'primary r','arrow-right');b.id='part-again';b.onclick=()=>location.reload();view().replaceChildren(stateBox('bad','triangle-alert',PARTS.words.h,PARTS.words.p,[b]))}
-// A late view, until its own function takes this one's place: the files, then the view itself; when the person has opened
-// another page meanwhile, nothing.
+// A late view opened before its files are in: the files, then the view itself; when the person has opened another page
+// meanwhile, nothing.
 async function partView(name,args){const live=running();
   if(!view().querySelector('.skel'))view().replaceChildren(el('div','skel',[el('span','vh',t('loading')),el('i','sk-h'),el('i','sk-l'),el('i','sk-b')]));
   try{await partsOf(name)}catch(e){if(live())partFailed();return}
-  if(live())return globalThis[name](...args)}
+  if(live())return PART_VIEW[name](...args)}
 `;
 
 /** The shell's last lines: a menu link pointed at, focused or touched asks ahead for its screen's files. */

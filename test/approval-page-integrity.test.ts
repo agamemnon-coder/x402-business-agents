@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { approveViewCsp, approveViewPage } from "../cloud/src/approveView.js";
 import { consoleCsp, consolePage, type ConsoleConfig } from "../cloud/src/console.js";
-import { portalFile, portalPage } from "../cloud/src/parts/page.js";
+import { cutPage, documentOf, portalFile, portalPage } from "../cloud/src/parts/page.js";
 import { IDPS } from "../cloud/src/oidc.js";
 import { checkServedPage, inlinePhonePage, KNOWN_IDPS, normaliseConsole, RECORD_PATH, sha256Hex, shownBuild, verifyApprovalPages } from "../src/approve/integrity.js";
 import { approvalPageRecord, recordText } from "../src/approve/pageRecord.js";
@@ -138,6 +138,10 @@ describe("npm run verify-approval-page", () => {
     expect(checkServedPage(record, "https://elsewhere.test/", await servedConsole("bg==", cfg), consoleCsp("bg==")).problems.join(" ")).toMatch(/names https:\/\/cloud.test, not https:\/\/elsewhere.test/);
     // A changed script, whether of the document or of a file it loads (its SHA-384 in the document is another one then).
     const as = await servedConsole("bg==", cfg);
+    // The ceremony itself changed, in a file: its SHA-384 is another one, so the document is not the one published.
+    const evil = (x: string) => { const own = consolePage(x, cfg), to = own.replace("navigator.credentials.get", "navigator.credentials.get/*x*/"); expect(to).not.toBe(own); return to; };
+    const cut = documentOf(evil("PORTAL-NONCE"), await cutPage(evil("PORTAL-NONCE"))).replaceAll("PORTAL-NONCE", "bg==");
+    expect(checkServedPage(record, `${CLOUD_ORIGIN}/`, cut, consoleCsp("bg==")).problems.join(" ")).toMatch(/hashes to/);
     const { document } = await portalWhole(async (path) => path === "/" ? new Response(as) : (await portalFile(new URL(path, CLOUD_ORIGIN), (x) => consolePage(x, cfg)))!);
     expect(document).toBe(as);
     for (const [from, to] of [["localStorage.getItem", "localStorage.getItem/*x*/"], [/sha384-[^"]{8}/.exec(as)![0], "sha384-AAAAAAAA"]] as const) {
