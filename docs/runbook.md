@@ -433,7 +433,7 @@ and, with `npm run test:d1`, on local D1 under workerd) or **not yet exercised**
 
 Who acts:
 
-- **Platform admin** (Max): holds the platform admin token (only its SHA-256 is a Worker secret) and the Cloudflare
+- **Platform admin** (Max): holds a named platform admin key (only its SHA-256 is a Worker secret; [below](#platform-admin-keys)) and the Cloudflare
   account.
 - **A company's owners:** sign in with a passkey and manage their own keys, people, webhook and exports.
 

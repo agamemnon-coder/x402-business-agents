@@ -8183,7 +8183,7 @@
    "title": "Register legal entity; verify structure, beneficial ownership and tax obligations",
    "status": "open_owner",
    "evidence": "docs/privacy/owner-checklist.md (item 1)",
-   "gap": "No company is registered; the controller is a private person (no KvK number). Needs the owner and an adviser.",
+   "gap": "Registered as an eenmanszaak (KvK 99470160). Open: whether a BV is needed, and the tax side. Needs the owner and an adviser.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"

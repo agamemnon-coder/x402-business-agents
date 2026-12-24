@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { ADMIN_KEY_MAX_DAYS } from "../cloud/src/adminKeys.js";
 import { ensureSchema } from "../cloud/src/app.js";
 import { sealedData } from "../cloud/src/yourData.js";
 import { sqliteSql } from "../cloud/src/node.js";
@@ -266,5 +267,56 @@ describe("what stays, and for how long (findings 46, 47)", () => {
     expect(saying(/Seven years while the company uses Purser/)).toEqual([]);
     for (const f of ["docs/controls.md", "docs/security/data-classification.md", "docs/security/asvs-l2.md"]) expect(flat(read(f)), f).toMatch(/30 days after it leaves, or seven years only if it asks for an archive/);
     for (const f of ["cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc"]) expect(read(f), f).not.toMatch(/7-year/);
+  });
+});
+
+describe("the papers a bank asks for (24 Dec 2026)", () => {
+  const vendor = flat(read("docs/compliance/vendor-questionnaire.md"));
+  it("the company is registered, and no paper says it is not", () => {
+    expect(read("src/redesign/privacy.ts")).toContain('kvk: "99470160"');
+    expect(vendor).toContain("eenmanszaak (sole proprietorship) registered with the KvK, 99470160");
+    expect(saying(/No company is registered(?! yet; its name)/)).toEqual([]);
+  });
+  it("a company's own key: built, not switched on, never tried with a real key", () => {
+    expect(read("docs/security/byok.md")).toMatch(/fakes in the tests \(no\s+network, no real key, no real credential\)/);
+    for (const f of ["cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc"]) expect(read(f), f).not.toContain("BYOK_AWS");
+    expect(vendor).toContain("Built, not switched on, never tried with a real key");
+    expect(vendor).not.toMatch(/Customer-managed keys \| No/);
+  });
+  it("the uptime probe runs: on a schedule in both places, and said so, with what is not measured yet", () => {
+    expect(read("worker/wrangler.jsonc")).toContain('"*/5 * * * *"');
+    expect(read(".github/workflows/uptime-probe.yml")).toMatch(/schedule:\n\s*- cron:/);
+    const slo = flat(read("docs/ops/slo.md"));
+    for (const [f, t] of [["vendor", vendor], ["slo", slo]] as const) {
+      expect(t, f).toContain("purseragent.com/status");
+      expect(t, f).toMatch(/no full month has been written up|No full month has been written up/);
+    }
+    expect(saying(/no monitor set up yet|No monitor runs|configuration only, no account made|Built and tested, not deployed yet\. The kit11 Worker/)).toEqual([]);
+    expect(flat(read("docs/compliance/dora.md"))).toContain("A probe runs every five minutes");
+  });
+  it("platform admin keys are named, scoped and expire; the product cloud refuses the old shared token", () => {
+    expect(ADMIN_KEY_MAX_DAYS).toBe(90);
+    expect(read("cloud/src/adminPasskeys.ts")).toContain("the legacy admin token no longer works here");
+    expect(read("cloud/wrangler.jsonc")).toMatch(/"DEPLOYMENT": "production"/);
+    for (const f of ["docs/compliance/vendor-questionnaire.md", "docs/compliance/templates/dpa.md"]) {
+      expect(flat(read(f)), f).toContain(`named platform admin key that stops after at most ${ADMIN_KEY_MAX_DAYS} days`);
+    }
+    expect(flat(read("docs/compliance/templates/verwerkersovereenkomst.md"))).toContain(`beheersleutel op naam die na hoogstens ${ADMIN_KEY_MAX_DAYS} dagen stopt`);
+    expect(saying(/(holds the|One) platform admin token/)).toEqual([]);
+  });
+  it("a stolen runner can pay around Purser with the bank key it holds, and the blast radius says so", () => {
+    const b = flat(read("docs/security/blast-radius.md"));
+    expect(b).toContain("The runner's machine");
+    expect(b).toMatch(/ask Airwallex to pay without Purser's checks and without the CFO/);
+    expect(b).toContain("once a real Airwallex account is connected, real money");
+    expect(b).toContain("The caps are Purser's own code: they do not bind someone who holds the bank's key");
+    expect(b).not.toContain("Other nodes; the bank key without the notary quorum");
+  });
+});
+
+describe("the AI review of a pull request (24 Dec 2026)", () => {
+  it("is said to say so on the pull request when it did not run", () => {
+    for (const f of ["docs/ai-engineering.md", "docs/security/ai-security-review.md"]) expect(flat(read(f)), f).toContain('"Not reviewed by AI"');
+    expect(saying(/was \*{0,2}not\*{0,2} reviewed by the AI, and posts no comment/)).toEqual([]);
   });
 });

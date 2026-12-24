@@ -92,12 +92,12 @@
         "id": "Art. 7", "chapter": "II", "title": "ICT systems, protocols and tools", "reach": "analogy",
         "requires": "ICT systems that are appropriate, reliable, of sufficient capacity, and technologically resilient under stress.",
         "rts": ["Delegated Regulation (EU) 2024/1774 Art. 9 (capacity and performance management)"],
-        "has": "Service level objectives for Purser Cloud's preview (availability of /v1/health, MCP initialize and /try latency) with an error budget policy; a load script for /try; health checks with stuck-payment and stale-reconciliation alarms.",
-        "evidence": ["docs/ops/slo.md :: not measured yet", "scripts/load-try.ts", "src/ops/health.ts"],
+        "has": "Service level objectives for Purser Cloud's preview (availability of /v1/health, MCP initialize and /try latency) with an error budget policy; a load script for /try; health checks with stuck-payment and stale-reconciliation alarms. A probe runs every five minutes, its results public at purseragent.com/status.",
+        "evidence": ["docs/ops/slo.md :: not measured yet", "src/ops/uptime.ts", "scripts/load-try.ts", "src/ops/health.ts"],
         "tests": ["test/health.test.ts", "test/system-health.test.ts"], "records": [],
         "status": "partial",
-        "gap": "The objectives are targets: no month has been measured, and no capacity or stress test is recorded.",
-        "owner_action": "Set up the external monitor docs/ops/slo.md describes and commit the first month's record; run and record one load test.",
+        "gap": "The objectives are targets: no full month has been written up against them, and no capacity or stress test is recorded.",
+        "owner_action": "Commit the first full month of the probe's record in docs/ops/slo.md; run and record one load test.",
         "controls": [], "map": []
       },
       {
@@ -468,7 +468,7 @@
       },
       {
         "clause": "Art. 30(2)(e)", "asks": "Service level descriptions, with their updates.",
-        "answer": "Objectives are published (99.5% availability of /v1/health over 30 days, two latency objectives) with an error budget policy; none has been measured, and no service level is agreed.",
+        "answer": "Objectives are published (99.5% availability of /v1/health over 30 days, two latency objectives) with an error budget policy. A probe runs every five minutes; no full month has been written up, and no service level is agreed.",
         "evidence": ["docs/ops/slo.md#the-objectives", "docs/ops/slo.md :: not measured yet"],
         "status": "partial", "owner_action": "Measure a quarter before offering the objectives as service levels."
       },
@@ -498,7 +498,7 @@
       },
       {
         "clause": "Art. 30(3)(a)", "asks": "Full service levels with precise quantitative and qualitative performance targets the entity can monitor.",
-        "answer": "As 30(2)(e): targets defined, not measured.",
+        "answer": "As 30(2)(e): targets defined, no full month written up.",
         "evidence": ["docs/ops/slo.md#the-objectives"],
         "status": "partial", "owner_action": "As 30(2)(e), and give the customer read access to the measurements."
       },

@@ -41,7 +41,7 @@
 | 28(3), first sentence | Subject matter, duration, nature and purpose of the processing, the type of personal data, the categories of data subjects, the controller's rights and obligations | [2](#2-subject-matter-and-duration), [Annex I](#annex-i-the-processing) | The record of processing, R1 to R5, R7 and R9 ([gdpr.md](../gdpr.md#record-of-processing-activities-art-30)) |
 | 28(3)(a) | Process only on documented instructions, transfers included, unless the law requires otherwise (and then say so first) | [3](#3-instructions) | The company's settings are its instructions: the CFO policy, the integrations and alerts it switches on |
 | 28(3), last paragraph | Tell the controller at once if an instruction would breach data protection law | [3](#3-instructions) | No route for it: by e-mail to the controller's contact |
-| 28(3)(b) | People authorised to process are bound to confidentiality | [4](#4-confidentiality) | One person, the maintainer, holds the platform admin token ([runbook.md](../../runbook.md#purser-cloud-added-9-november)) |
+| 28(3)(b) | People authorised to process are bound to confidentiality | [4](#4-confidentiality) | One person, the maintainer, holds a named platform admin key that stops after at most 90 days ([runbook.md](../../runbook.md#platform-admin-keys)) |
 | 28(3)(c) | The measures of Art. 32 | [5](#5-security), [Annex II](#annex-ii-technical-and-organisational-measures) | As built and tested; not audited |
 | 28(2), (4) and 28(3)(d) | Subprocessors only with the controller's authorisation, under the same obligations; the processor stays liable | [6](#6-subprocessors), [Annex III](#annex-iii-subprocessors) | The register's providers, on their standard terms; no agreement with any of them is recorded |
 | 28(3)(e) | Help the controller answer data subjects' requests | [7](#7-data-subjects-rights) | `GET /v1/me`, the company's export, `POST /v1/users/{id}/erase` |
@@ -79,8 +79,8 @@ as long as clause 9 needs.
 ## 4. Confidentiality
 
 The processor lets only people who need it for the service process the personal data, and only after they are bound to
-confidentiality by contract or by law. Today one person, the owner and maintainer, holds the platform admin token
-(only its SHA-256 is kept as a Worker secret); nobody else has access to the controller's data.
+confidentiality by contract or by law. Today one person, the owner and maintainer, holds a
+named platform admin key that stops after at most 90 days (only its SHA-256 is kept as a Worker secret); nobody else has access to the controller's data.
 
 ## 5. Security
 

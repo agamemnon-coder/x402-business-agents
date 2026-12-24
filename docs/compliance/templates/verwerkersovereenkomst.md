@@ -55,8 +55,8 @@ overeenkomst loopt, en daarna zolang artikel 9 dat vraagt.
 ## 4. Geheimhouding
 
 De verwerker laat alleen mensen die het voor de dienst nodig hebben de persoonsgegevens verwerken, en pas nadat zij
-contractueel of wettelijk tot geheimhouding zijn verplicht. Vandaag heeft één persoon, de eigenaar en beheerder, het
-beheertoken van het platform (alleen de SHA-256 ervan wordt bewaard); niemand anders heeft toegang tot de gegevens van
+contractueel of wettelijk tot geheimhouding zijn verplicht. Vandaag heeft één persoon, de eigenaar en beheerder, een
+beheersleutel op naam die na hoogstens 90 dagen stopt (alleen de SHA-256 ervan wordt bewaard); niemand anders heeft toegang tot de gegevens van
 de verwerkingsverantwoordelijke.
 
 ## 5. Beveiliging
