@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cardSigner, loadCardPq, verifyAgentCardHybrid } from "../cloud/src/cardSignature.js";
+import { bothVersions, type FrontCtx } from "../cloud/src/a2a/serve.js";
+import { parseV1 } from "../cloud/src/a2a/v1.js";
 import { a2aNext } from "./support/a2aNext.js";
 import { STOCKLINE, supplierKey, testInvoice } from "./support/a2aSupplier.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -108,6 +110,46 @@ describe("one task, two spellings", { timeout: 60_000 }, () => {
   });
 });
 
+describe("a body and the version it is sent under", { timeout: 60_000 }, () => {
+  const invoice = (no: string) => ({ skill: "invoice_submit", invoice: testInvoice(no) });
+  it("that do not fit, or a body in both versions' shapes: refused, and nothing is filed", async () => {
+    const before = (await c.env.engine!(A.id).invoices()).length;
+    const v1 = (no: string) => ({ messageId: `mix-${++n}`, role: "ROLE_USER", parts: [{ data: invoice(no) }] }), v03 = (no: string) => ({ kind: "message", messageId: `mix-${++n}`, role: "user", parts: [{ kind: "data", data: invoice(no) }] });
+    for (const [version, method, message] of [
+      ["1.0", "message/send", v03("MIX-1")], ["1.0", "SendMessage", v03("MIX-2")], [null, "SendMessage", v1("MIX-3")], [null, "message/send", v1("MIX-4")], ["0.3", "SendMessage", v1("MIX-5")],
+      ["1.0", "SendMessage", { ...v1("MIX-6"), kind: "message" }], ["1.0", "SendMessage", { ...v1("MIX-7"), parts: [{ kind: "data", data: invoice("MIX-7") }] }], ["1.0", "SendMessage", { ...v1("MIX-8"), role: "user" }],
+    ] as const) {
+      const r = await ask(version, stockA, method, { message });
+      expect(r.json.error?.code, `${version} ${method} ${JSON.stringify(message).slice(0, 80)}`).toBeLessThan(0);
+      expect(r.json.result).toBeUndefined();
+    }
+    expect((await ask("1.0", stockA, "CreateTaskPushNotificationConfig", { taskId: "t", url: "https://a.test/x", pushNotificationConfig: { url: "https://b.test/x" } })).json.error?.code).toBe(-32602);
+    expect((await c.env.engine!(A.id).invoices()).length).toBe(before);
+  });
+  it("the handler is given exactly the translation, with the headers the key was read from; a name twice in a body is one value everywhere", async () => {
+    const got: { body: string; auth: string | null }[] = [];
+    const spy = { method: "POST", path: "/v1/a2a", run: async (x: FrontCtx) => { got.push({ body: await x.req.text(), auth: x.req.headers.get("authorization") }); return Response.json({ jsonrpc: "2.0", id: 1, result: { kind: "message", role: "agent", messageId: "m", parts: [] } }); } };
+    const [r] = bothVersions([spy], { json: (status, body) => Response.json(body, { status }), text: (x) => x.req.text() });
+    const run = (raw: string, h: Record<string, string>) => r!.run({ req: new Request("https://cloud.test/v1/a2a", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer k", ...h }, body: raw }), now: new Date(), caller: null, db: null, env: { sql: c.env.sql, origin: "https://cloud.test" } });
+    const raw = '{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"messageId":"a","messageId":"b","role":"ROLE_USER","parts":[{"data":{"n":1,"n":2}}]}}}';
+    await run(raw, { "A2A-Version": "1.0" });
+    expect(JSON.parse(got[0]!.body)).toEqual(parseV1(raw).v03);
+    expect(JSON.parse(got[0]!.body)).toMatchObject({ params: { message: { messageId: "b", parts: [{ data: { n: 2 } }] } } });
+    // In 0.3 it is the very bytes.
+    const old = '{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"messageId":"a","messageId":"b"}}}';
+    await run(old, {});
+    expect(got[1]).toEqual({ body: old, auth: "Bearer k" });
+  });
+  it("one allowance a key, whichever version it is spent in", async () => {
+    c.clock.now = new Date(c.clock.now.getTime() + 61_000);
+    const codes: (number | undefined)[] = [];
+    for (let i = 0; i < 31; i++) codes.push((await ask(i % 2 ? "1.0" : null, stockB, i % 2 ? "GetTask" : "tasks/get", { id: `tsk_${"0".repeat(32)}` })).json.error?.code);
+    expect(new Set(codes.slice(0, 30))).toEqual(new Set([-32001]));
+    expect(codes[30]).not.toBe(-32001);
+    c.clock.now = new Date(c.clock.now.getTime() + 61_000);
+  });
+});
+
 describe("the card at the well-known address", { timeout: 60_000 }, () => {
   const card = (v: string | null, h: Record<string, string> = {}) => go("https://cloud.test/.well-known/agent-card.json", { headers: { ...(v === null ? {} : { "A2A-Version": v }), ...h } });
   it("is 1.0's for a reader who asks for it, signed twice in its canonical form, and 0.3's as before for one who does not", async () => {
@@ -126,6 +168,19 @@ describe("the card at the well-known address", { timeout: 60_000 }, () => {
     expect(tag).toMatch(/^"[0-9a-f]{32}"$/);
     expect((await card("1.0", { "if-none-match": tag })).status).toBe(304);
     expect((await card(null, { "if-none-match": tag })).status).toBe(200);
+  });
+  it("is never the wrong one from a cache: a shared one may not keep it, a reader's own keeps the two apart", async () => {
+    for (const path of ["agent-card.json", "agent.json"]) for (const v of [null, "0.3", "1.0", "9.9"]) {
+      const r = await go(`https://cloud.test/.well-known/${path}`, { headers: v === null ? {} : { "A2A-Version": v } });
+      expect(r.headers.get("cache-control"), `${path} ${v}`).toBe("private, max-age=300");
+      expect(r.headers.get("vary")).toMatch(/A2A-Version/i);
+    }
+    const tag = (await card("1.0")).headers.get("etag")!, not = await card("1.0", { "if-none-match": tag });
+    expect([not.headers.get("cache-control"), /A2A-Version/i.test(not.headers.get("vary") ?? "")]).toEqual(["private, max-age=300", true]);
+  });
+  it("in 1.0 names the 0.3 interfaces itself (4.4.6), and in 0.3 stays readable for a client that sends no version", async () => {
+    const one = await (await card("1.0")).json() as { supportedInterfaces: { url: string; protocolVersion: string }[] };
+    for (const v of ["1.0", "0.3"]) expect(one.supportedInterfaces.filter((i) => i.protocolVersion === v).map((i) => new URL(i.url).pathname).sort()).toEqual(["/v1/a2a", "/v1/agents/a2a"]);
   });
   it("extended, for a supplier's key: whom it speaks for, as an extension's params", async () => {
     const one = (await ask("1.0", stockA, "GetExtendedAgentCard", {})).json.result!;

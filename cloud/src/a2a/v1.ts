@@ -170,13 +170,18 @@ const Envelope = z.object({ jsonrpc: z.literal("2.0"), id: Id, method: z.string(
 const NoTenant = z.literal("", "this agent's interfaces name no tenant").optional();
 const TaskRef = z.string().min(1).max(200);
 const HistoryLength = z.number().int().min(0).max(2_147_483_647).optional();
-const PartIn = z.object({ text: z.string().max(2000).optional(), data: z.unknown().optional(), raw: z.unknown().optional(), url: z.unknown().optional(), mediaType: z.string().max(100).optional() })
+/**
+ * What only 0.3 has. 5.7 lets an unknown field be passed over; this one is known, and means the body was written for the
+ * other version: a message in both shapes is refused, so no reader of it can take it for something else than Purser did.
+ */
+const Only03 = z.never("a field of A2A 0.3: send the request in one version's shape, and name that version in A2A-Version").optional();
+const PartIn = z.object({ kind: Only03, text: z.string().max(2000).optional(), data: z.unknown().optional(), raw: z.unknown().optional(), url: z.unknown().optional(), mediaType: z.string().max(100).optional() })
   .refine((p) => [p.text, p.data, p.raw, p.url].filter((x) => x !== undefined).length === 1, "a part has exactly one of text, data, raw and url");
 const SendIn = z.object({
   tenant: NoTenant,
-  message: z.object({ messageId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/, "1 to 128 letters, digits, dots, dashes, colons or underscores"), role: z.literal("ROLE_USER"), contextId: z.string().max(200).optional(), taskId: z.string().max(200).optional(), parts: z.array(PartIn).min(1).max(4) }),
+  message: z.object({ kind: Only03, messageId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/, "1 to 128 letters, digits, dots, dashes, colons or underscores"), role: z.literal("ROLE_USER"), contextId: z.string().max(200).optional(), taskId: z.string().max(200).optional(), parts: z.array(PartIn).min(1).max(4) }),
   // acceptedOutputModes and returnImmediately ask for nothing this agent does otherwise: every answer is application/json,
-  // and it comes at once (docs/integrations/a2a.md says what that means for 3.2.2). A push config in it is a real ask.
+  // and it comes at once (docs/integrations/a2a-quickstart.md, step 3, says what that means for 3.2.2). A push config in it is a real ask.
   configuration: z.object({ historyLength: HistoryLength, taskPushNotificationConfig: z.unknown().optional() }).optional(),
 });
 const TaskIn = z.object({ tenant: NoTenant, id: TaskRef, historyLength: HistoryLength });
@@ -185,7 +190,7 @@ const ListIn = z.object({
   pageSize: z.number().int().min(1).max(100).optional(), pageToken: z.string().max(400).optional(), historyLength: HistoryLength,
   statusTimestampAfter: z.iso.datetime({ offset: true }).max(40).optional(), includeArtifacts: z.boolean().optional(),
 });
-const PushIn = z.object({ tenant: NoTenant, id: z.string().max(100).optional(), taskId: TaskRef, url: z.string().min(1).max(2000), token: z.string().max(500).optional(), authentication: z.object({ scheme: z.string().max(40), credentials: z.string().max(2000).optional() }).optional() });
+const PushIn = z.object({ pushNotificationConfig: Only03, tenant: NoTenant, id: z.string().max(100).optional(), taskId: TaskRef, url: z.string().min(1).max(2000), token: z.string().max(500).optional(), authentication: z.object({ scheme: z.string().max(40), credentials: z.string().max(2000).optional() }).optional() });
 const PushRefIn = z.object({ tenant: NoTenant, taskId: TaskRef, id: z.string().min(1).max(100) });
 const PushListIn = z.object({ tenant: NoTenant, taskId: TaskRef, pageSize: z.number().int().min(0).optional(), pageToken: z.string().max(400).optional() });
 const CardIn = z.object({ tenant: NoTenant });

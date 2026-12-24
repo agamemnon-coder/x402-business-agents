@@ -168,6 +168,8 @@ async function cardRoute<C extends FrontCtx>(c: C, r: FrontRoute<C>, kit: FrontK
   const tag = `"${(await sha256Hex(text)).slice(0, 32)}"`;
   headers.set("etag", tag);
   headers.append("vary", "A2A-Version");
+  // Some shared caches pass over Vary, and would hand one version's card to the other's reader: only the reader's own keeps it.
+  headers.set("cache-control", (headers.get("cache-control") ?? "no-store").replace(/\bpublic\b/, "private"));
   if ((c.req.headers.get("if-none-match") ?? "").split(",").some((t) => t.trim().replace(/^W\//, "") === tag)) { headers.delete("content-type"); return new Response(null, { status: 304, headers }); }
   return new Response(text, { status: 200, headers });
 }
