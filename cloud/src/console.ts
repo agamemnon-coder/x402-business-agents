@@ -184,7 +184,7 @@ label.check input { margin-top: 3px; }
 .table td { padding: 11px 14px; border-top: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
 .table td.r, .table th.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .scroll { overflow-x: auto; }
-.msg-row { border-top: 1px solid var(--border); padding: 12px 0; } .msg-row > summary { cursor: pointer; font-size: 16px; } .steps-msg { margin: 10px 0 0; padding-left: 22px; } .steps-msg li + li { margin-top: 4px; }
+.msg-row { border-top: 1px solid var(--border); padding: 12px 0; } .msg-row > summary { cursor: pointer; font-size: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 44px; } .msg-open { margin-left: auto; color: var(--accent); font-weight: 600; } .msg-row[open] .msg-open { visibility: hidden; } .steps-msg { margin: 10px 0 0; padding-left: 22px; } .steps-msg li + li { margin-top: 4px; }
 .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 650; background: var(--sunken); color: var(--muted); white-space: nowrap; }
 .table td.r.acts { white-space: normal; text-align: right; }
 .table td.r.acts .btn { margin: 2px 0; }
@@ -1807,7 +1807,7 @@ async function phoneRow(){
     const p=await api('/v1/headless/push');
     const sub=can&&p.on?await navigator.serviceWorker.getRegistration().then((r)=>r?r.pushManager.getSubscription():null).catch(()=>null):null;
     const on=!!sub&&Notification.permission==='granted';
-    const head=el('summary','',[el('b','',t('cs.msg.phone')+':'),' ',el('span','pill'+(on?' ok':p.on?'':' warn'),on?t('cs.chat.st.on'):p.on?t('cs.chat.st.none'):t('cs.msg.phone_off'))]);
+    const head=el('summary','',[el('b','',t('cs.msg.phone')+':'),' ',el('span','pill'+(on?' ok':p.on?'':' warn'),on?t('cs.chat.st.on'):p.on?t('cs.chat.st.none'):t('cs.msg.phone_off')),p.on?el('span','msg-open',t(on?'cs.chat.change':'cs.chat.set_up')):null]);
     const kids=[head,el('p','',t('cs.msg.phone_says')),msgSteps('phone')];
     if(p.on&&!can)kids.push(note(t('cs.msg.phone_home'),'bad'));
     if(p.on&&can){
@@ -1831,8 +1831,9 @@ async function alertsCard(may=true){
   const card=el('div','card panel alerts');card.id='alerts';
   if(!may){card.replaceChildren(el('h2','',t('cs.alerts.title')),el('p','',t('cs.alerts.lede')),await phoneRow());return card}
   const list=el('div','');const out=el('div','');out.setAttribute('role','status');const log=el('div','');
+  let on={};
   async function draw(){
-    const r=await api('/v1/alerts');
+    const r=await api('/v1/alerts');on=r.channels;
     const ul=el('ul','plain tokens');
     for(const x of r.targets){const at='/v1/alerts/targets/'+encodeURIComponent(x.id);
       const test=msgDo(btn(t('cs.chat.test'),'','zap'),out,async()=>msgTested(await api(at+'/test',{method:'POST'})),draw);
@@ -1848,7 +1849,7 @@ async function alertsCard(may=true){
   const addB=btn(t('cs.alerts.add'),'primary','scan-face');addB.id='alert-add';
   const pick=()=>{f=msgFields(ch.value,'alert-target');how.replaceChildren(msgSteps(ch.value));fields.replaceChildren(...f.nodes,el('div','',[addB]))};pick();ch.onchange=pick;
   msgDo(addB,out,async()=>{const v=f.value();if(!v)return undefined;const c=ch.value;
-    const a=await api('/v1/alerts/targets',{method:'POST',body:typeof v==='string'?{channel:c,target:v}:{channel:c,...v}});f.clear();return note(a&&a.active_from?t('cs.alerts.added_wait',{at:stamp(a.active_from)}):t('cs.alerts.added'),'ok')},()=>draw());
+    const a=await api('/v1/alerts/targets',{method:'POST',body:typeof v==='string'?{channel:c,target:v}:{channel:c,...v}});f.clear();if(!on[c])return note(t('cs.alerts.added_off'),'');return note(a&&a.active_from?t('cs.alerts.added_wait',{at:stamp(a.active_from)}):t('cs.alerts.added'),'ok')},()=>draw());
   card.replaceChildren(el('h2','',t('cs.alerts.title')),el('p','',t('cs.alerts.lede')),list,await phoneRow(),
     el('h2','sub-h',t('cs.alerts.new')),el('div','form-row',[fld(t('cs.alerts.channel'),ch)]),how,fields,
     out,el('p','',t('cs.alerts.keeps')),log);
@@ -2164,7 +2165,7 @@ async function chatCard(){
       const acts=h?[msgDo(btn(t('cs.chat.test'),'','zap'),out,async()=>msgTested(await api(at+'/test',{method:'POST'})),draw),
         msgDo(btn(t('cs.remove'),'danger','x'),out,async()=>{await api(at,{method:'DELETE'});return null},draw)]:[];
       // 22 Dec 2026: the name first, then its state ("Slack: not set").
-      const row=el('details','msg-row',[el('summary','',[el('b','',t('cs.chat.name.'+p)+':'),' ',h?msgState(h):el('span','pill',t('cs.chat.st.none')),h?el('span','mono',' · '+h.host):null]),
+      const row=el('details','msg-row',[el('summary','',[el('b','',t('cs.chat.name.'+p)+':'),' ',h?msgState(h):el('span','pill',t('cs.chat.st.none')),h?el('span','mono',h.host):null,el('span','msg-open',t(h?'cs.chat.change':'cs.chat.set_up'))]),
         msgSteps(p),el('div','form-row',[...f.nodes,...[save,...acts].map((a)=>el('div','',[a]))])]);
       row.open=!!h;return row}));
   }
