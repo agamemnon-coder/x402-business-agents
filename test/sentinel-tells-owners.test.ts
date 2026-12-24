@@ -113,7 +113,7 @@ describe("on the runner", () => {
     const db = openDb(":memory:"), sent: { at: string; text: string }[] = [];
     let now = NOW, up = true, asked = 0;
     const notify = async (m: { text: string }) => { asked++; if (up) sent.push({ at: now.toISOString(), text: m.text }); return [{ channel: "email" as const, ok: up, detail: "" }]; };
-    const put = (event: string, subject: string, payload: Record<string, unknown>) => audit(db, "awx-executor", event, subject, payload, new Date(now.getTime() - 60_000));
+    const put = (event: string, subject: string, payload: Parameters<typeof audit>[4]) => audit(db, "awx-executor", event, subject, payload, new Date(now.getTime() - 60_000));
     return { db, sent, put, set: (x: boolean) => { up = x; }, asked: () => asked, later: (m: number) => { now = new Date(now.getTime() + m * 60_000); }, pass: () => runnerGuardPass(db, { now, notify: notify as never }) };
   }
   const swap = (r: ReturnType<typeof runner>, k: string) => { r.put("payee.changed", `chg-${k}`, { vendor: "Bakker BV" }); r.put("proposal.created", `P-${k}`, { kind: "invoice_payment", payees: ["Bakker BV"] }); };
@@ -152,7 +152,7 @@ describe("on the runner, the cap (review of 24 Dec)", () => {
     let now = NOW, up = true;
     const notify = async (m: { text: string }) => { if (up) sent.push(m.text); return [{ channel: "email" as const, ok: up, detail: "" }]; };
     const alert = async (_t: string, why: string) => { if (!up) throw new Error("down"); sent.push(why); };
-    const put = (event: string, subject: string, payload: Record<string, unknown>, ago = 60_000) => audit(db, "awx-executor", event, subject, payload, new Date(now.getTime() - ago));
+    const put = (event: string, subject: string, payload: Parameters<typeof audit>[4], ago = 60_000) => audit(db, "awx-executor", event, subject, payload, new Date(now.getTime() - ago));
     return { db, sent, put, set: (x: boolean) => { up = x; }, later: (m: number) => { now = new Date(now.getTime() + m * 60_000); }, more: (k: string, to: number) => { for (let i = 0; i < to; i++) put("proposal.created", `P-${k}${i}`, { kind: "invoice_payment", payees: ["Bakker BV"] }); },
       swap: () => { put("payee.changed", "chg-1", { vendor: "Bakker BV" }); put("proposal.created", "P-1", { kind: "invoice_payment", payees: ["Bakker BV"] }); },
       pass: () => runnerGuardPass(db, { now, notify: notify as never, ...(o.alert ? { alert } : {}) }) };

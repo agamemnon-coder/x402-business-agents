@@ -8,11 +8,12 @@ import { GUARD_VIEW_JS } from "../cloud/src/guardView.js";
 import { SECURITY_TOP_JS } from "../cloud/src/consoleSecurity.js";
 import { SECURITY_CENTRE_JS } from "../cloud/src/securityCentreView.js";
 import { FINDING_KINDS } from "../src/guard/types.js";
-import { FakeElement, FakeText } from "./support/fakeDom.js";
+import { FakeDocument, type FakeElement, FakeText } from "./support/fakeDom.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
+const dom = new FakeDocument();
 const el = (tag: string, cls?: string, kids?: unknown) => {
-  const e = new FakeElement(tag);
+  const e = dom.createElement(tag);
   if (cls) e.className = cls;
   for (const k of ([] as unknown[]).concat(kids ?? [])) if (k !== null && k !== undefined && k !== false) e.append(typeof k === "string" ? new FakeText(k) : k as FakeElement);
   return e;
