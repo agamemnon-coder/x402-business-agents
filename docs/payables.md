@@ -96,7 +96,8 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
 4. **Checked.** Blocks: a duplicate (also a reminder for an invoice already filed or paid), possible fraud (the existing
    check: changed bank details, a lookalike name, another account holder), an IBAN that fails its checksum, an account
    number or routing code that fails its country's format (an ABA checksum, an 8-digit UK account, a 6-digit sort
-   code), a total that is not subtotal plus tax. A person: a scan no model read (or whose two readings differ), a missing field, a currency Purser cannot
+   code), a total that is not the subtotal plus every VAT, shipping, deposit and discount line printed above it, to the cent
+   (a line code cannot name keeps it blocked). A person: an invoice that mentions a reminder, a credit note or a receipt, a scan no model read (or whose two readings differ), a missing field, a currency Purser cannot
    pay or a bank country it has no payout guide for, a credit note, a receipt. Waits: a supplier not on file. Warns: an amount over twice the supplier's usual, a passed due date.
 5. **A note.** On every irregular invoice Claude Opus writes a short note for the person who decides (the code's own
    reasons without a key). Advisory only: it is shown on the page and with the payment proposal and never changes a
