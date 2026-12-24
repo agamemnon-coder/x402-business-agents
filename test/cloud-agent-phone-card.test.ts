@@ -60,7 +60,7 @@ describe("the card design", () => {
     expect(bare).toContain("No card of its own");
     expect(bare).not.toMatch(/acard|pc-chip|ac-net|ac-tag|••••/);
     const own = cardFaceHtml({ ...base, card: { last4: "2361", currency: "EUR", per_purchase: null, per_month: null, spent_month: null, month: null } }, cleanDesign({ initials: "NW" }));
-    // 27 Nov (Obsidian): the company's initials take the quill's place in the medallion, in champagne.
+    // 27 Nov (Obsidian): the company's initials take the pen's place in the medallion, in silver.
     expect(own).toMatch(/<text class="ac-mark"[^>]*>NW<\/text>/);
     expect(own).not.toContain("ac-pf");
     const paid = cardFaceHtml({ ...base, agent: "support", status: "active", card: { last4: "2361", currency: "EUR", per_purchase: null, per_month: "150.00", spent_month: "38.00", month: "2026-11" } }, cleanDesign(null));

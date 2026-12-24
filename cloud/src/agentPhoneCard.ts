@@ -120,7 +120,7 @@ export function cardFaceHtml(d: PhoneCardData, design: CardDesign): string {
   if (!c || !c.last4) return noCardHtml("No card of its own", esc);
   const frozen = d.status !== "active", status = STATUS[d.status] ?? d.status;
   const facts: [string, string][] = [...(c.per_purchase ? [["Per purchase", plain(c.currency, c.per_purchase)] as [string, string]] : []), ...(c.per_month ? [["Per month", plain(c.currency, c.per_month)] as [string, string]] : []), ...(c.pays_for ? [["May pay for", c.pays_for] as [string, string]] : [])];
-  // 27 Nov (Obsidian): the art is a few <use> of the page's shared shapes (CARD_ART_DEFS); Purser's quill in the medallion
+  // 27 Nov (Obsidian): the art is a few <use> of the page's shared shapes (CARD_ART_DEFS); Purser's pen in the medallion
   // until the company sets its own initials or logo. It turns over without a script (turnCardHtml).
   const front = `<span class="acard p-${styleOf(design, d.agent)}${frozen ? " frozen" : ""}">${cardSvg({ agent: d.agent, name: d.name, last4: c.last4, logo: design.logo, initials: design.initials, frozen }, esc)}<span class="ac-shine"></span></span>`;
   return turnCardHtml({ id: "turn", front, back: cardBackHtml(d.name, facts, honest(d), esc), label: `${d.name}, ${d.company}: card ending ${c.last4}, ${status}. Turn the card over`, facts }, esc);

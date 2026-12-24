@@ -35,7 +35,7 @@ const DEFAULT_STYLE=` + json(DEFAULT_STYLE) + String.raw`;
 const ALTA_AGENTS=` + json(ALTA_AGENTS) + String.raw`;
 const LOGO_MAX=` + json(LOGO_MAX) + String.raw`;
 const RELIEF=` + json(RELIEF) + String.raw`;
-const CARD_FONT='Inter,Helvetica Neue,Arial,sans-serif';
+const CARD_FONT='Mona Sans,Inter,Helvetica Neue,Arial,sans-serif';
 const DK_W={en:{
   phone:'Add to phone',nego:'Watch a negotiation',
   no_card:'No card of its own',no_yet:'No card yet',turn:'Turn the card over',sample:'Your card',m_model:'Model and issuer',m_auth:'Who may approve what',m_token:'Payment token',declined:'Last purchase declined: {amt} at {who}',code_only:'Code only',of:'of {cap} this month',sim_card:'Simulated card · test money',sbx_card:'Sandbox card · test money',issuer_h:'Issuer',issuer:'Airwallex (sandbox)',alta_h:'On chain',alta:'An Alta (formerly Metal) mandate',
@@ -108,7 +108,7 @@ function cardFace(x){
   const face=el('span','acard p-'+styleOf(x.id)+(x.frozen?' frozen':''));
   if(DESIGN.color)face.style.setProperty('--brand',DESIGN.color);
   // 27 Nov (Obsidian, cloud/src/agentCardArt.ts cardSvg: the same art the phone's page draws as markup): a few <use> of
-  // the page's shared shapes (#pc-defs), the agent's relief, the medallion with Purser's quill (or the company's own
+  // the page's shared shapes (#pc-defs), the agent's relief, the medallion with Purser's pen (or the company's own
   // initials or logo), the chip, the words; the status, the month and the honesty label under the card (cardMeta).
   const rel=RELIEF[x.id]||'lines';
   const word=(cls,px,py,size,gapPx,fill,text,more)=>pcEl('text',Object.assign({class:cls,x:px,y:py,'font-family':CARD_FONT,'font-weight':600,'font-size':size,'letter-spacing':gapPx,fill},more||{}),text);
