@@ -60,7 +60,7 @@ async function company(text: string, key: string, sub: string, ledgerWords: stri
   await pushToCloud(db, { url: "https://cloud.test", key, fetch: c.fetch }, NOW);
 }
 
-const TABLES = ["invoices", "vendors", "payments", "documents", "ledger_entries", "audit_rows", "users", "api_keys", "inbound_mail", "credentials", "exports", "alert_targets", "pending_changes", "recovery_requests", "sessions"];
+const TABLES = ["invoices", "vendors", "payments", "documents", "ledger_entries", "audit_rows", "users", "api_keys", "inbound_mail", "credentials", "exports", "alert_targets", "pending_changes", "recovery_requests", "sessions", "feed_links", "webhook_outbox"];
 const snapshot = async (tenantId: string) => {
   const out: Record<string, unknown> = {};
   for (const t of TABLES) out[t] = await c.env.sql.all(`SELECT * FROM ${t} WHERE tenant_id = ? ORDER BY 1, 2`, [tenantId]).catch(() => "no table");
@@ -84,6 +84,8 @@ function bValue(path: string, param: string): string | null {
       ["/v1/engine/supplier-contacts/", "K-bravo-0001"],
       ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/invoices/", b.invoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
       ["/v1/users/", B.owner], ["/v1/mail/", b.mail!], ["/v1/export/staged/", b.staged!], ["/v1/export/download/", b.staged!], ["/v1/sessions/", b.session!], ["/v1/changes/", b.change!],
+      // 24 Dec 2026: B's calendar link, and an event Purser gave up on sending B (cloud/src/feeds.ts, webhookOutbox.ts).
+      ["/v1/feeds/", b.feed!], ["/v1/webhook/deliveries/", b.delivery!],
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],
       // A payment's dispute evidence names B's engine proposal.
       ["/v1/payments/", b.proposal!],
@@ -148,6 +150,10 @@ beforeAll(async () => {
   const bUp = await stepUpHeaders(c, B.session, B.ownerPasskey);
   const target = await c.req("POST", "/v1/alerts/targets", { key: B.session, headers: bUp, body: { channel: "email", target: "ops@bravo.example" } });
   if (target.status >= 300) throw new Error(`B's alert target: ${JSON.stringify(target.json)}`);
+  const feed = await c.req("POST", "/v1/feeds", { key: B.session, headers: bUp, body: { kind: "calendar", with_names: true } });
+  if (feed.status !== 201) throw new Error(`B's calendar link: ${JSON.stringify(feed.json)}`);
+  const delivery = `evt_${"b".repeat(32)}`;
+  await c.env.sql.run("INSERT INTO webhook_outbox (tenant_id, id, hook_ref, type, body, status, attempts, created_at, last_attempt_at, last_status) VALUES (?, ?, ?, 'payment.paid', ?, 'given_up', 6, ?, ?, 500)", [B.id, delivery, "b".repeat(32), JSON.stringify({ id: delivery, data: { invoice_id: "AP-BRAVO-1" } }), c.clock.now.toISOString(), c.clock.now.toISOString()]);
   const change = await c.req("POST", "/v1/keys", { key: B.key, body: { name: "bravo proposed", scopes: ["read"] } });
   if (change.status !== 202) throw new Error(`B's pending change: ${change.status} ${JSON.stringify(change.json)}`);
   const sessions = (await c.req("GET", "/v1/sessions", { key: B.session })).json as { items?: { id: string }[]; sessions?: { id: string }[] };
@@ -162,7 +168,7 @@ beforeAll(async () => {
     change: (change.json.change as { id: string }).id,
     session: String((sessions.items ?? sessions.sessions ?? [])[0]?.id),
     sha256: doc!.sha256, credential: B.ownerPasskey.credential_id,
-    recovery: asked.json.request_id as string,
+    recovery: asked.json.request_id as string, feed: feed.json.id as string, delivery,
   };
   // A's credentials: its full key, and a person in every role, each with a fresh passkey assertion.
   creds = [{ label: "A's full key", key: A.key, headers: {} }, { label: "A's owner", key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) }];
