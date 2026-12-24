@@ -145,6 +145,7 @@ ${PAPER_MONTH.map((c, i) => `.p-bars i:nth-child(${i + 1}) { height: ${paperHeig
   .p-month { height: 300px; --mh: 300px; margin-top: 32px; } .p-bars { gap: .8%; } .p-lim { font-size: 16px; } .p-grip { height: 50px; font-size: 25px; padding: 0 16px 0 13px; gap: 9px; } .p-rows { margin-top: 32px; } .p-rows summary { font-size: 18px; min-height: 64px; }
   .home #h-cent, #h-cent { font-size: min(43px, 11.4vw); } .p-cent { grid-template-columns: minmax(0, 1fr); gap: 16px; } .p-say { font-size: 21px; margin: 18px 0 20px; min-height: 1.35em; } .p-light { height: 400px; } .p-sheet { zoom: .64; }
 }
+@media (max-width: 360px) { .p-light { height: 330px; } .p-sheet { zoom: .5; } }
 @media (max-width: 820px) and (max-height: 760px) { .hero.hero .wrap { grid-template-rows: auto 350px; } .p-stage { height: 350px; --R: 138px; --up: 24px; } .hero.hero .hero-t h1 { font-size: min(38px, 9.6vw); } }
 `;
 
