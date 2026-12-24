@@ -42,7 +42,7 @@
       "claim": "The latest version of Purser in the repository",
       "value": "2.0.0",
       "record": "package.json",
-      "record_sha256": "e48d918f723145e537463264af1f07b8807619796f70c4d8bc725a751eee5c64"
+      "record_sha256": "d62055f8e833df430e5822da1dbd98a1dd37e1cfe1f592f4fcbaeddfe6dc9aa0"
     },
     {
       "id": "attacks-stopped",
@@ -105,7 +105,7 @@
       "claim": "Security and business checklist items done, of all tracked",
       "value": "569 of 1147",
       "record": "docs/security/master-checklist/tracker.json",
-      "record_sha256": "68e894f22deafcec4d1aa6175d31d931d26f5d9d3945a2054144f1f634ad1de0"
+      "record_sha256": "39c3ceaa959fe2c397447b50c7a4c9134cc3724587ad05fe997ca27352372fd7"
     },
     {
       "id": "brand",
@@ -136,5 +136,5 @@
       "record_sha256": "de393f08dd4a9f42e092864570279ba56df984e351c4d95fa44da31528d25fa4"
     }
   ],
-  "bundle_sha256": "baa55d3a56b7e4fe1b2edca244d9b8023c5b11f3a91c3c77b31b91ccc3315a95"
+  "bundle_sha256": "348f1bd9ed92aa66c37b4fa913be35708841cdf7d5136a286b1dacd78a376f49"
 }
