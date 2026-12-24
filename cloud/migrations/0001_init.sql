@@ -833,3 +833,6 @@ CREATE TABLE IF NOT EXISTS pilot_agreement (tenant_id TEXT NOT NULL PRIMARY KEY,
 -- What a pilot company says invoices cost it today (23 Dec 2026, 0052_time_told.sql; cloud/src/savings.ts): how many it
 -- gets and the hours they take, a week or a month. Its own answer, changed by asking again; no invoice is in it.
 CREATE TABLE IF NOT EXISTS time_told (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), invoices INTEGER NOT NULL CHECK (invoices >= 1), invoices_per TEXT NOT NULL CHECK (invoices_per IN ('week', 'month')), hours REAL NOT NULL CHECK (hours > 0), hours_per TEXT NOT NULL CHECK (hours_per IN ('week', 'month')), told_by TEXT NOT NULL, told_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- What a company was shown about a data leak that touched it (24 Dec 2026, 0099_breach_desk.sql; cloud/src/breach/store.ts):
+-- one row per version, numbers and words, no personal data.
+CREATE TABLE IF NOT EXISTS breach_notices (tenant_id TEXT NOT NULL, case_id TEXT NOT NULL, version INTEGER NOT NULL CHECK (version >= 1), at TEXT NOT NULL, body_json TEXT NOT NULL, PRIMARY KEY (tenant_id, case_id, version));

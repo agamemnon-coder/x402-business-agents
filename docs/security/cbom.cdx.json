@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:95d78e7d-dc22-598b-a5ee-50f4c77a647e",
+  "serialNumber": "urn:uuid:89bff093-82bf-5de6-97d0-6e603657332e",
   "version": 1,
   "metadata": {
     "component": {
@@ -715,6 +715,9 @@
           },
           {
             "location": "cloud/src/blobSweep.ts"
+          },
+          {
+            "location": "cloud/src/breach/page.ts"
           },
           {
             "location": "cloud/src/cardSignature.ts"

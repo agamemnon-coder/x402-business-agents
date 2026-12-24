@@ -156,7 +156,10 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   if (audit.honeytoken) detail.honeytoken_id = audit.honeytoken;
   // Where a passkey was used or added, by country only (Cloudflare's cf-ipcountry; never more than the address already
   // logged): what Sentinel Guard's impossible-travel detector reads (src/guard/detectors.ts, 21 Dec 2026).
-  if (kind === "passkey.success" || kind === "passkey.enrolled") {
+  // Since 24 Dec 2026 also where an API key read or exported from: a key used from two countries is an early sign of a
+  // leak (src/breach/signs.ts). The country only, and never of a person's own reading.
+  const byKey = (kind === "data.access" || kind === "data.export") && /^k[A-Za-z0-9]{12}$/.test(audit.actor ?? "");
+  if (kind === "passkey.success" || kind === "passkey.enrolled" || byKey) {
     const cc = req.headers.get("cf-ipcountry");
     if (cc && /^[A-Z]{2}$/.test(cc) && cc !== "XX" && cc !== "T1") detail.country = cc;
   }

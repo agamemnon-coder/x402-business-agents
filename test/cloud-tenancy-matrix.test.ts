@@ -87,6 +87,8 @@ function bValue(path: string, param: string): string | null {
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],
       // A payment's dispute evidence names B's engine proposal.
       ["/v1/payments/", b.proposal!],
+      // A data breach case: B was shown none here (one that B was shown: test/breach-desk.test.ts).
+      ["/v1/incident/", "BR-2026-001"],
       // Objects B holds none of here: an id of B's form, which must answer like a missing one.
       ["/v1/cards/actions/", "ca_bravo_0001"], ["/v1/security/guard/", "g_bravo_0001"], ["/v1/claude/connectors/", "cc_bravo_0001"],
       // An agent's id names one of the caller's own agents (payer, sourcing…), never another company's.

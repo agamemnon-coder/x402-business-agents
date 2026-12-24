@@ -122,6 +122,11 @@ pack of the period (`npm run audit-pack`), the ledger check (`npm run verify`) a
 
 ## Personal data breaches
 
+> Start here when something may have leaked: the breach desk, `/tools/breach-desk` (`cloud/src/breach/`). It asks four
+> questions, freezes what it can, keeps the record and says the one next step. On paper:
+> [Dutch](breach-card.nl.html), [English](breach-card.en.html). The rules with their sources:
+> [breach-law.md](breach-law.md). The practice runs: [breach-drill.md](breach-drill.md).
+
 A personal data breach is a breach of security leading to the accidental or unlawful destruction, loss, alteration,
 unauthorised disclosure of, or access to, personal data (GDPR Art. 4(12)). Every one, notified or not, goes in the
 [breach register](breach-register.md) with its facts, effects and remedial action (Art. 33(5)).

@@ -43,6 +43,7 @@ const NOT_EXPORTED: Record<string, string> = {
   sessions: "a person's own sign-ins (network cut short, browser): shown to that person in their security settings, not the company's records",
   recovery_requests: "the platform admins' recovery of an owner's access: the platform's process, answered to the owner directly",
   idempotency_keys: "a stored answer to a repeated request, kept a day so a retry is not done twice: a copy of what the API already answered",
+  breach_events: "Purser's own register of data leaks: one case can name several companies; what a company was told is in its export (breach_notices)",
   legal_holds: "the platform's own record of a court's or regulator's order to keep the company's data",
   security_log: "the platform's own security log (a year); a person's lines are given on a request to the privacy contact",
   export_links_used: "the nonces of export links already used, kept fifteen minutes: no record of the company",

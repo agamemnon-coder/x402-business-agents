@@ -1,0 +1,771 @@
+{
+ "format": "purser.breach-drill/v1",
+ "runs": [
+  {
+   "at": "2026-12-24T16:36:40.021Z",
+   "note": "before any repair. Two of the five were the drill's own mistakes: the count was right (it had seen the person the thief added), and the invitation had already expired. The key and the silence about it were real",
+   "cases": [
+    {
+     "id": "laptop",
+     "title": "A stolen laptop with an open session",
+     "steps": [
+      {
+       "step": "Four answers, freeze, evidence kept",
+       "ms": 15.1
+      },
+      {
+       "step": "A step by hand, ticked off",
+       "ms": 14.8
+      },
+      {
+       "step": "Counted what could be reached",
+       "ms": 19.1
+      },
+      {
+       "step": "Decided: reasonably certain",
+       "ms": 11.4
+      },
+      {
+       "step": "Drafts written",
+       "ms": 14.2
+      },
+      {
+       "step": "Shown in the customer's portal",
+       "ms": 10.6
+      },
+      {
+       "step": "Customer told, on record",
+       "ms": 11.3
+      },
+      {
+       "step": "Written down when it stopped",
+       "ms": 10.2
+      },
+      {
+       "step": "Closed with what was learned",
+       "ms": 10.8
+      }
+     ],
+     "owner_steps": 7,
+     "fill_in": 1,
+     "total_ms": 117,
+     "checks": [
+      {
+       "check": "The draft for one customer names no other (5)",
+       "ok": true
+      },
+      {
+       "check": "The sealed security log still gives the same fingerprint at the end",
+       "ok": true
+      },
+      {
+       "check": "Every line on record is as it was written",
+       "ok": true
+      },
+      {
+       "check": "The count for alder is the true number",
+       "ok": false,
+       "detail": "{\"people\":6,\"suppliers\":12,\"accounts\":6,\"invoices\":40,\"payments\":0,\"files\":40,\"mail\":0,\"ledger\":0}"
+      },
+      {
+       "check": "alder sees its own notice in its portal",
+       "ok": true
+      },
+      {
+       "check": "birch sees nothing in its portal",
+       "ok": true
+      },
+      {
+       "check": "cedar sees nothing in its portal",
+       "ok": true
+      },
+      {
+       "check": "The stolen session is dead",
+       "ok": true
+      },
+      {
+       "check": "The key the thief made is dead",
+       "ok": false,
+       "detail": "a key made on the stolen session still opens the invoices"
+      },
+      {
+       "check": "The link the thief made for a new person is dead",
+       "ok": false,
+       "detail": "an open link still lets somebody enrol a passkey"
+      },
+      {
+       "check": "The desk says what was added at the company in the period",
+       "ok": false,
+       "detail": "nothing on the desk says a person and an address were added after the laptop went"
+      },
+      {
+       "check": "The company's older key goes on working",
+       "ok": true
+      },
+      {
+       "check": "The owner of the company can sign in again at once",
+       "ok": true
+      },
+      {
+       "check": "The other companies stayed signed in or can sign in",
+       "ok": true
+      }
+     ]
+    },
+    {
+     "id": "api-key",
+     "title": "A leaked API key",
+     "steps": [
+      {
+       "step": "Four answers, freeze, evidence kept",
+       "ms": 13.2
+      },
+      {
+       "step": "Counted what could be reached",
+       "ms": 10.6
+      },
+      {
+       "step": "Decided: reasonably certain",
+       "ms": 8.4
+      },
+      {
+       "step": "Drafts written",
+       "ms": 8.7
+      },
+      {
+       "step": "Shown in the customer's portal",
+       "ms": 10
+      },
+      {
+       "step": "Customer told, on record",
+       "ms": 9.8
+      },
+      {
+       "step": "A step by hand, ticked off",
+       "ms": 9.2
+      },
+      {
+       "step": "Written down when it stopped",
+       "ms": 12
+      },
+      {
+       "step": "Closed with what was learned",
+       "ms": 13.2
+      }
+     ],
+     "owner_steps": 7,
+     "fill_in": 1,
+     "total_ms": 95,
+     "checks": [
+      {
+       "check": "The desk showed the sign before anybody started a case",
+       "ok": true
+      },
+      {
+       "check": "No sign about another company",
+       "ok": true
+      },
+      {
+       "check": "The draft for one customer names no other (4)",
+       "ok": true
+      },
+      {
+       "check": "The sealed security log still gives the same fingerprint at the end",
+       "ok": true
+      },
+      {
+       "check": "Every line on record is as it was written",
+       "ok": true
+      },
+      {
+       "check": "alder sees nothing in its portal",
+       "ok": true
+      },
+      {
+       "check": "The count for birch is the true number",
+       "ok": true
+      },
+      {
+       "check": "birch sees its own notice in its portal",
+       "ok": true
+      },
+      {
+       "check": "cedar sees nothing in its portal",
+       "ok": true
+      },
+      {
+       "check": "The case found whose key it was",
+       "ok": true
+      },
+      {
+       "check": "The leaked key is dead",
+       "ok": true
+      },
+      {
+       "check": "The company's people stay able to sign in",
+       "ok": true
+      },
+      {
+       "check": "Another company's key goes on working",
+       "ok": true
+      }
+     ]
+    },
+    {
+     "id": "supplier",
+     "title": "A supplier of ours is hacked",
+     "steps": [
+      {
+       "step": "Four answers, freeze, evidence kept",
+       "ms": 15.7
+      },
+      {
+       "step": "A step by hand, ticked off",
+       "ms": 25.3
+      },
+      {
+       "step": "Counted what could be reached",
+       "ms": 14.4
+      },
+      {
+       "step": "Counted what could be reached",
+       "ms": 16.2
+      },
+      {
+       "step": "Counted what could be reached",
+       "ms": 13.3
+      },
+      {
+       "step": "Decided: reasonably certain",
+       "ms": 9.5
+      },
+      {
+       "step": "Drafts written",
+       "ms": 9.4
+      },
+      {
+       "step": "Shown in the customer's portal",
+       "ms": 12.5
+      },
+      {
+       "step": "Customer told, on record",
+       "ms": 9.6
+      },
+      {
+       "step": "Drafts written",
+       "ms": 9.5
+      },
+      {
+       "step": "Shown in the customer's portal",
+       "ms": 10.1
+      },
+      {
+       "step": "Customer told, on record",
+       "ms": 8.8
+      },
+      {
+       "step": "Drafts written",
+       "ms": 8.4
+      },
+      {
+       "step": "Shown in the customer's portal",
+       "ms": 10.2
+      },
+      {
+       "step": "Customer told, on record",
+       "ms": 9.6
+      },
+      {
+       "step": "Decided with a reason",
+       "ms": 12.6
+      },
+      {
+       "step": "Drafts written",
+       "ms": 8.4
+      },
+      {
+       "step": "Report to the AP, on record",
+       "ms": 9.6
+      },
+      {
+       "step": "Decided with a reason",
+       "ms": 9.8
+      },
+      {
+       "step": "People told, on record",
+       "ms": 9
+      },
+      {
+       "step": "A step by hand, ticked off",
+       "ms": 11.2
+      },
+      {
+       "step": "Written down when it stopped",
+       "ms": 11.3
+      },
+      {
+       "step": "Freeze lifted",
+       "ms": 12.3
+      },
+      {
+       "step": "Closed with what was learned",
+       "ms": 11.8
+      }
+     ],
+     "owner_steps": 17,
+     "fill_in": 18,
+     "total_ms": 279,
+     "checks": [
+      {
+       "check": "The draft for one customer names no other (7)",
+       "ok": true
+      },
+      {
+       "check": "The draft for one customer names no other (10)",
+       "ok": true
+      },
+      {
+       "check": "The draft for one customer names no other (13)",
+       "ok": true
+      },
+      {
+       "check": "The sealed security log still gives the same fingerprint at the end",
+       "ok": true
+      },
+      {
+       "check": "Every line on record is as it was written",
+       "ok": true
+      },
+      {
+       "check": "The count for alder is the true number",
+       "ok": true
+      },
+      {
+       "check": "alder sees its own notice in its portal",
+       "ok": true
+      },
+      {
+       "check": "The count for birch is the true number",
+       "ok": true
+      },
+      {
+       "check": "birch sees its own notice in its portal",
+       "ok": true
+      },
+      {
+       "check": "The count for cedar is the true number",
+       "ok": true
+      },
+      {
+       "check": "cedar sees its own notice in its portal",
+       "ok": true
+      },
+      {
+       "check": "While frozen, nothing could be written",
+       "ok": true
+      },
+      {
+       "check": "After the freeze was lifted, writing works again",
+       "ok": true
+      },
+      {
+       "check": "Every customer was told one by one",
+       "ok": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "at": "2026-12-24T16:49:58.177Z",
+   "note": "after the repair, and with a thief who also enrols a passkey",
+   "cases": [
+    {
+     "id": "laptop",
+     "title": "A stolen laptop with an open session",
+     "steps": [
+      {
+       "step": "Four answers, freeze, evidence kept",
+       "ms": 18.1
+      },
+      {
+       "step": "A step by hand, ticked off",
+       "ms": 10.6
+      },
+      {
+       "step": "Counted what could be reached",
+       "ms": 14.1
+      },
+      {
+       "step": "A step by hand, ticked off",
+       "ms": 9.2
+      },
+      {
+       "step": "Decided: reasonably certain",
+       "ms": 10.5
+      },
+      {
+       "step": "Drafts written",
+       "ms": 13.5
+      },
+      {
+       "step": "Shown in the customer's portal",
+       "ms": 11.4
+      },
+      {
+       "step": "Customer told, on record",
+       "ms": 15.2
+      },
+      {
+       "step": "Written down when it stopped",
+       "ms": 11.1
+      },
+      {
+       "step": "Closed with what was learned",
+       "ms": 10.1
+      }
+     ],
+     "owner_steps": 8,
+     "fill_in": 1,
+     "total_ms": 124,
+     "checks": [
+      {
+       "check": "The draft for one customer names no other (6)",
+       "ok": true
+      },
+      {
+       "check": "The sealed security log still gives the same fingerprint at the end",
+       "ok": true
+      },
+      {
+       "check": "Every line on record is as it was written",
+       "ok": true
+      },
+      {
+       "check": "The count for alder is the true number",
+       "ok": true
+      },
+      {
+       "check": "alder sees its own notice in its portal",
+       "ok": true
+      },
+      {
+       "check": "birch sees nothing in its portal",
+       "ok": true
+      },
+      {
+       "check": "cedar sees nothing in its portal",
+       "ok": true
+      },
+      {
+       "check": "The stolen session is dead",
+       "ok": true
+      },
+      {
+       "check": "The key the thief made is dead",
+       "ok": true
+      },
+      {
+       "check": "The link the thief made for a new person is dead",
+       "ok": true
+      },
+      {
+       "check": "The desk says what was added at the company in the period",
+       "ok": true
+      },
+      {
+       "check": "The desk said to call the customer about the new passkey before anything else",
+       "ok": true
+      },
+      {
+       "check": "Until the customer removes it, the thief's passkey still signs in (known, said on the desk)",
+       "ok": true
+      },
+      {
+       "check": "After the customer removed the person, the thief's passkey is dead",
+       "ok": true
+      },
+      {
+       "check": "The company's older key goes on working",
+       "ok": true
+      },
+      {
+       "check": "The owner of the company can sign in again at once",
+       "ok": true
+      },
+      {
+       "check": "The other companies stayed signed in or can sign in",
+       "ok": true
+      }
+     ]
+    },
+    {
+     "id": "api-key",
+     "title": "A leaked API key",
+     "steps": [
+      {
+       "step": "Four answers, freeze, evidence kept",
+       "ms": 8.5
+      },
+      {
+       "step": "Counted what could be reached",
+       "ms": 11.1
+      },
+      {
+       "step": "A step by hand, ticked off",
+       "ms": 12
+      },
+      {
+       "step": "Decided: reasonably certain",
+       "ms": 9
+      },
+      {
+       "step": "Drafts written",
+       "ms": 8.5
+      },
+      {
+       "step": "Shown in the customer's portal",
+       "ms": 9.4
+      },
+      {
+       "step": "Customer told, on record",
+       "ms": 8.5
+      },
+      {
+       "step": "A step by hand, ticked off",
+       "ms": 8.3
+      },
+      {
+       "step": "Written down when it stopped",
+       "ms": 8.1
+      },
+      {
+       "step": "Closed with what was learned",
+       "ms": 8.2
+      }
+     ],
+     "owner_steps": 8,
+     "fill_in": 1,
+     "total_ms": 92,
+     "checks": [
+      {
+       "check": "The desk showed the sign before anybody started a case",
+       "ok": true
+      },
+      {
+       "check": "No sign about another company",
+       "ok": true
+      },
+      {
+       "check": "The draft for one customer names no other (5)",
+       "ok": true
+      },
+      {
+       "check": "The sealed security log still gives the same fingerprint at the end",
+       "ok": true
+      },
+      {
+       "check": "Every line on record is as it was written",
+       "ok": true
+      },
+      {
+       "check": "alder sees nothing in its portal",
+       "ok": true
+      },
+      {
+       "check": "The count for birch is the true number",
+       "ok": true
+      },
+      {
+       "check": "birch sees its own notice in its portal",
+       "ok": true
+      },
+      {
+       "check": "cedar sees nothing in its portal",
+       "ok": true
+      },
+      {
+       "check": "The case found whose key it was",
+       "ok": true
+      },
+      {
+       "check": "The leaked key is dead",
+       "ok": true
+      },
+      {
+       "check": "The company's people stay able to sign in",
+       "ok": true
+      },
+      {
+       "check": "Another company's key goes on working",
+       "ok": true
+      }
+     ]
+    },
+    {
+     "id": "supplier",
+     "title": "A supplier of ours is hacked",
+     "steps": [
+      {
+       "step": "Four answers, freeze, evidence kept",
+       "ms": 9.2
+      },
+      {
+       "step": "A step by hand, ticked off",
+       "ms": 13.6
+      },
+      {
+       "step": "Counted what could be reached",
+       "ms": 13.9
+      },
+      {
+       "step": "Counted what could be reached",
+       "ms": 10.8
+      },
+      {
+       "step": "Counted what could be reached",
+       "ms": 11
+      },
+      {
+       "step": "Decided: reasonably certain",
+       "ms": 8.1
+      },
+      {
+       "step": "Drafts written",
+       "ms": 8.2
+      },
+      {
+       "step": "Shown in the customer's portal",
+       "ms": 9.3
+      },
+      {
+       "step": "Customer told, on record",
+       "ms": 10.8
+      },
+      {
+       "step": "Drafts written",
+       "ms": 8.1
+      },
+      {
+       "step": "Shown in the customer's portal",
+       "ms": 8.7
+      },
+      {
+       "step": "Customer told, on record",
+       "ms": 8.5
+      },
+      {
+       "step": "Drafts written",
+       "ms": 8.6
+      },
+      {
+       "step": "Shown in the customer's portal",
+       "ms": 9.3
+      },
+      {
+       "step": "Customer told, on record",
+       "ms": 9
+      },
+      {
+       "step": "Decided with a reason",
+       "ms": 11.6
+      },
+      {
+       "step": "Drafts written",
+       "ms": 9.8
+      },
+      {
+       "step": "Report to the AP, on record",
+       "ms": 8.9
+      },
+      {
+       "step": "Decided with a reason",
+       "ms": 9.2
+      },
+      {
+       "step": "People told, on record",
+       "ms": 9.1
+      },
+      {
+       "step": "A step by hand, ticked off",
+       "ms": 8.6
+      },
+      {
+       "step": "Written down when it stopped",
+       "ms": 8.7
+      },
+      {
+       "step": "Freeze lifted",
+       "ms": 11.1
+      },
+      {
+       "step": "Closed with what was learned",
+       "ms": 9.2
+      }
+     ],
+     "owner_steps": 17,
+     "fill_in": 18,
+     "total_ms": 233,
+     "checks": [
+      {
+       "check": "The draft for one customer names no other (7)",
+       "ok": true
+      },
+      {
+       "check": "The draft for one customer names no other (10)",
+       "ok": true
+      },
+      {
+       "check": "The draft for one customer names no other (13)",
+       "ok": true
+      },
+      {
+       "check": "The sealed security log still gives the same fingerprint at the end",
+       "ok": true
+      },
+      {
+       "check": "Every line on record is as it was written",
+       "ok": true
+      },
+      {
+       "check": "The count for alder is the true number",
+       "ok": true
+      },
+      {
+       "check": "alder sees its own notice in its portal",
+       "ok": true
+      },
+      {
+       "check": "The count for birch is the true number",
+       "ok": true
+      },
+      {
+       "check": "birch sees its own notice in its portal",
+       "ok": true
+      },
+      {
+       "check": "The count for cedar is the true number",
+       "ok": true
+      },
+      {
+       "check": "cedar sees its own notice in its portal",
+       "ok": true
+      },
+      {
+       "check": "While frozen, nothing could be written",
+       "ok": true
+      },
+      {
+       "check": "After the freeze was lifted, writing works again",
+       "ok": true
+      },
+      {
+       "check": "Every customer was told one by one",
+       "ok": true
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
