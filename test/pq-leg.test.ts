@@ -15,7 +15,7 @@ import { keyLogSignerFromSeed } from "../src/keylog/head.js";
 import { adoptActiveKeys, dropKeyLog, keyLogProofs, useKeyLog, verifiedKeyLog } from "../src/keylog/log.js";
 import { checkKeyLog, type KeyLogAnswer } from "../sdk/typescript/src/keylog.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
-import { activeLegs, checkPqLeg, finishPqLeg, openLegWindow, legLabel, pqBindHash, pqRequired, pqRevokeHash, PQ_AUTHENTICATOR_AAGUID, PQ_KEY_HOST_AAGUID, PQ_LEG_LABEL, PURSER_KEY_CARDPUTER_AAGUID, PURSER_KEY_SOLO2_AAGUID, recordPqAssertion, revokePqLeg, startPqLeg } from "../src/passkey/pqLeg.js";
+import { activeLegs, checkPqLeg, finishPqLeg, legById, openLegWindow, legLabel, pqBindHash, pqRequired, pqRevokeHash, PQ_AUTHENTICATOR_AAGUID, PQ_KEY_HOST_AAGUID, PQ_LEG_LABEL, PURSER_KEY_CARDPUTER_AAGUID, PURSER_KEY_SOLO2_AAGUID, recordPqAssertion, revokePqLeg, startPqLeg } from "../src/passkey/pqLeg.js";
 import { pqLegRefusal, PURSER_PQ_AAGUIDS, uvRefusal } from "../src/passkey/pqLegGuard.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { beginExecution, createProposal } from "../src/policy/approvals.js";
@@ -192,6 +192,39 @@ describe("binding the leg: both keys sign one hash naming both", () => {
 });
 
 describe("approving once a leg is bound: both signatures, or nothing", () => {
+  it("a PIN counts at the guard while the CFO's signed change allows it; that change, since taken back, written into the log a second time does not", async () => {
+    const c = await company();
+    const leg = new SoftLeg(), pin = new SoftLeg(-49, { uv: "pin" });
+    // One post-quantum key that says how it was unlocked: the same credential, by PRF or by PIN.
+    Object.assign(pin, { seed: leg.seed, credentialId: leg.credentialId, id: leg.id, publicKey: leg.publicKey, spkiSha256: leg.spkiSha256 });
+    expect(await bind(c, leg)).toMatchObject({ ok: true });
+    /** A payment signed with the passkey and the PIN-unlocked key, both stored; the engine's own check of the PIN is skipped. */
+    const signedByPin = async (id: string) => {
+      const hash = propose(c.db, id), ch = { challenge: challengeFor(hash), ...C };
+      expect(await processAssertion(c.db, item("assertion", { proposal_id: id, terms_sha256: hash, credential: c.hw.sign({ ...ch, counter: ++c.counter }) }, id), t0)).toMatchObject({ status: "approved" });
+      recordPqAssertion(c.db, { proposalId: id, termsSha256: hash, leg: legById(c.db, leg.id)!, pq: await pin.sign(ch), counter: 0 }, t0);
+    };
+    const on = await signedChange(c, PQ_PIN_FALLBACK_KEY, "on", leg);
+    await signedByPin("P-0101");
+    expect(beginExecution(c.db, "P-0101", undefined, t0)).toEqual(refundTerms("P-0101", "0.60"));
+    await signedChange(c, PQ_PIN_FALLBACK_KEY, "off", leg);
+    audit(c.db, "human", "policy.changed", PQ_PIN_FALLBACK_KEY, { key: PQ_PIN_FALLBACK_KEY, label: "x", from: "off", to: "on", proposal_id: on }, t0);
+    setPolicy(c.db, PQ_PIN_FALLBACK_KEY, "on");
+    expect(pinFallbackAllowed(c.db)).toBe(false);
+    await signedByPin("P-0102");
+    expect(() => beginExecution(c.db, "P-0102", undefined, t0)).toThrow(/unlocked with a PIN, which this company does not accept/);
+  });
+
+  it("the PIN fallback stays off after any recorded \"off\", signed or not, until the CFO signs a new \"on\"", async () => {
+    const c = await company();
+    await signedChange(c, PQ_PIN_FALLBACK_KEY, "on");
+    audit(c.db, "human", "policy.changed", PQ_PIN_FALLBACK_KEY, { key: PQ_PIN_FALLBACK_KEY, label: "x", from: "on", to: "off" }, t0);
+    expect(pinFallbackAllowed(c.db)).toBe(false);
+    setPolicy(c.db, PQ_PIN_FALLBACK_KEY, "off");
+    await signedChange(c, PQ_PIN_FALLBACK_KEY, "on");
+    expect(pinFallbackAllowed(c.db)).toBe(true);
+  });
+
   it("ES256 alone is refused, ML-DSA alone is refused, both approve and the guard runs it", async () => {
     const c = await company();
     const leg = new SoftLeg();

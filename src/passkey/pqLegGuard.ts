@@ -10,7 +10,7 @@ import { verifyStoredSignature } from "./storedSignature.js";
 import { keyLogAlarm, keyLogLegNotCfos } from "../keylog/log.js";
 import { audit } from "../audit/log.js";
 import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "../policy/pqPolicyRule.js";
-import { policyChangeRecords, signedPolicyValue, type PolicyChangeRecord } from "../policy/signedPolicyValue.js";
+import { policyChangeRecords } from "../policy/signedPolicyValue.js";
 import type { RuleAtApproval } from "../policy/ruleAtApproval.js";
 import { SYSTEM_DEFAULT_EVENT } from "../policy/companyDefaults.js";
 
@@ -54,19 +54,6 @@ const hasTable = (db: DB, name: string): boolean => db.prepare("SELECT 1 FROM sq
  */
 type Then = Pick<RuleAtApproval, "seq" | "at" | "value">;
 
-/**
- * The changes of `key` recorded before `then`, as policyChangeRecords gives them. A policy change runs once, so its
- * signature stands behind its first row only: an old change written into the log a second time is an unsigned row.
- */
-function changesBefore(db: DB, key: string, then: Then): PolicyChangeRecord[] {
-  const ran = new Set<string>();
-  return policyChangeRecords(db, key).filter((c) => c.seq < then.seq).map((c) => {
-    const again = c.proposal_id !== null && ran.has(c.proposal_id);
-    if (c.proposal_id !== null) ran.add(c.proposal_id);
-    return again ? { ...c, signed: false } : c;
-  });
-}
-
 type RequirementEvent = { seq: number; ts: string; on: boolean; signed: boolean; how: "default" | "system" | "policy" | "legacy" };
 
 /** A `policy.system_default` row of approval.pq_required: the value and label its engine's defaults wrote, or null. */
@@ -102,7 +89,7 @@ function requirementEvents(db: DB, then: Then | null = null): RequirementEvent[]
       if (pl.requirement === undefined) out.push({ seq: r.seq, ts: r.ts, on: true, signed: false, how: "legacy" });
     }
   } catch { /* no audit log here */ }
-  for (const c of then ? changesBefore(db, PQ_REQUIRED_KEY, then) : policyChangeRecords(db, PQ_REQUIRED_KEY)) out.push({ seq: c.seq, ts: c.ts, on: c.to === "on", signed: c.signed, how: "policy" });
+  for (const c of policyChangeRecords(db, PQ_REQUIRED_KEY)) out.push({ seq: c.seq, ts: c.ts, on: c.to === "on", signed: c.signed, how: "policy" });
   return out.filter((e) => !then || e.seq < then.seq).sort((a, b) => a.seq - b.seq);
 }
 
@@ -207,14 +194,22 @@ export function pqRequired(db: DB, then: Then | null = null): boolean {
 /**
  * Whether a leg verified by PIN counts in this company (default: no; 4 Dec review, L1). Only the CFO's signed policy
  * change of approval.pq_pin_fallback to "on" (src/policy/pqPolicyRule.ts, a loosening: Face ID) allows it, and only
- * while the settings row still says so: a row written into the database allows nothing. `then`: whether it did at that
- * approval, by the last signed change before it and the policy recorded with it.
+ * while the settings row still says so: a row written into the database allows nothing. Any recorded "off" after it,
+ * signed or not, ends it: that only tightens. `then`: whether it did at that approval, by the changes before it and the
+ * policy recorded with it.
  */
 export function pinFallbackAllowed(db: DB, then: Then | null = null): boolean {
-  if (then) return then.value(PQ_PIN_FALLBACK_KEY) === "on" && changesBefore(db, PQ_PIN_FALLBACK_KEY, then).filter((c) => c.signed).at(-1)?.to === "on";
   let row: string | undefined;
-  try { row = (db.prepare("SELECT value FROM settings WHERE key = ?").get(PQ_PIN_FALLBACK_KEY) as { value: string } | undefined)?.value; } catch { row = undefined; }
-  return row === "on" && signedPolicyValue(db, PQ_PIN_FALLBACK_KEY) === "on";
+  if (then) row = then.value(PQ_PIN_FALLBACK_KEY);
+  else try { row = (db.prepare("SELECT value FROM settings WHERE key = ?").get(PQ_PIN_FALLBACK_KEY) as { value: string } | undefined)?.value; } catch { row = undefined; }
+  if (row !== "on") return false;
+  let allowed = false;
+  for (const c of policyChangeRecords(db, PQ_PIN_FALLBACK_KEY)) {
+    if (then && c.seq >= then.seq) break;
+    if (c.to !== "on") allowed = false;
+    else if (c.signed) allowed = true;
+  }
+  return allowed;
 }
 
 /** How the leg verified its user, from the signed authenticator data: "prf", "pin" or null (not said). */
