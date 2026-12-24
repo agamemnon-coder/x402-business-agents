@@ -75,9 +75,9 @@ describe("the changelog", () => {
 
   // Outside audit, 22 November: generated inside the release pull request, the changelog missed that pull request's own
   // merge (#476). It ends at the release tag; with the tags in this clone, its count is git's.
-  it("counts every pull request merged between the two tags, the release's own included (when the tags are here)", () => {
+  it("counts every pull request merged between the two tags, the release's own included (when the tags are here)", (ctx) => {
     const tags = (() => { try { return execFileSync("git", ["tag", "--list", "v1.9.0", "v2.0.0"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean); } catch { return []; } })();
-    if (tags.length < 2) return; // a shallow clone without the tags: nothing to compare with
+    if (tags.length < 2) return ctx.skip("a shallow clone without the tags v1.9.0 and v2.0.0: nothing to compare with");
     const merges = execFileSync("git", ["log", "--first-parent", "--format=%s", "v1.9.0..v2.0.0"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter((l) => l.startsWith("Merge pull request #") || / \(#\d+\)$/.test(l)); // merge commits and squash merges, as scripts/changelog.ts counts them (#497 was squashed)
     const md = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
     expect(Number(/, (\d+) in all/.exec(md)![1])).toBe(merges.length);

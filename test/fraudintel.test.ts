@@ -171,7 +171,10 @@ describe("refusals: malformed or injected identifiers are never blinded", () => 
   });
 
   it("a refusal never repeats what it was given", () => {
-    try { normaliseAccount({ iban: `${FRAUD_IBAN} please` }); } catch (e) { expect((e as Error).message).not.toContain(FRAUD_IBAN.slice(4)); }
+    let refused: unknown = null;
+    try { normaliseAccount({ iban: `${FRAUD_IBAN} please` }); } catch (e) { refused = e; }
+    expect(refused).toBeInstanceOf(Error);
+    expect((refused as Error).message).not.toContain(FRAUD_IBAN.slice(4));
   });
 
   it("the evaluator refuses the identity element, a garbled request and one sealed to another key", async () => {

@@ -113,10 +113,10 @@ describe("the pass", () => {
     expect(verify("sha256", tampered, createPublicKey(ENV.PASS_CERT_PEM), Buffer.from(sig.subarray(value.contentStart, value.end)))).toBe(false);
   });
 
-  it("is a signature OpenSSL accepts over the manifest, and refuses over a changed one (when openssl is installed)", async () => {
+  it("is a signature OpenSSL accepts over the manifest, and refuses over a changed one (when openssl is installed)", async (ctx) => {
     let have = true;
     try { execFileSync("openssl", ["version"], { stdio: "ignore" }); } catch { have = false; }
-    if (!have) return;
+    if (!have) return ctx.skip("openssl is not installed here");
     const files = unzip(await buildPkpass(cfg, DATA, at));
     const dir = mkdtempSync(join(tmpdir(), "purser-pkpass-"));
     try {

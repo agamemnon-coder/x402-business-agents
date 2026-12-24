@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "x402-business-agents@2.0.0",
-  "documentNamespace": "http://spdx.org/spdxdocs/x402-business-agents-2.0.0-4e6a5a81-f8dc-49a0-b21a-8d8242aae415",
+  "documentNamespace": "http://spdx.org/spdxdocs/x402-business-agents-2.0.0-12ea4782-ccf1-4ddf-9b7a-170e4e74825b",
   "creationInfo": {
-    "created": "2026-12-12T19:41:11.639Z",
+    "created": "2026-12-24T14:37:30.943Z",
     "creators": [
       "Tool: npm/cli-10.9.9"
     ]
@@ -486,6 +486,30 @@
         {
           "algorithm": "SHA512",
           "checksumValue": "5f95da5566480424fb1c76469b923b6505c3c0b1be6c65ee4ab310016fbb66f97cee1d6499cd5907555244972951fa14ac6429e05928c66e6467e32cf9a5be78"
+        }
+      ]
+    },
+    {
+      "name": "@opentelemetry/api",
+      "SPDXID": "SPDXRef-Package-opentelemetry.api-1.10.0",
+      "versionInfo": "1.10.0",
+      "packageFileName": "node_modules/@opentelemetry/api",
+      "description": "Public API for OpenTelemetry",
+      "downloadLocation": "https://registry.npmjs.org/@opentelemetry/api/-/api-1.10.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/open-telemetry/opentelemetry-js/tree/main/api",
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40opentelemetry/api@1.10.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "94c9327acf221eb1be9a4e961fb5fbd0c7422c8d914b41703416353f243c51e99a8a31369b99afe40d0d8b2dc7b5b61316b82450442314c5e64809368500ee3d"
         }
       ]
     },
@@ -1234,6 +1258,30 @@
       ]
     },
     {
+      "name": "ajv",
+      "SPDXID": "SPDXRef-Package-ajv-8.20.0",
+      "versionInfo": "8.20.0",
+      "packageFileName": "node_modules/ajv",
+      "description": "Another JSON Schema Validator",
+      "downloadLocation": "https://registry.npmjs.org/ajv/-/ajv-8.20.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://ajv.js.org",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/ajv@8.20.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "4e16e58be3a53a3fa230f60505505f2773a60809da4b2367e0cd6fcfd4fa1a46b926df5b6bf1c8479ea3a32eb9b58ea4c7f142179557341f35f58eff194ac118"
+        }
+      ]
+    },
+    {
       "name": "ajv-formats",
       "SPDXID": "SPDXRef-Package-ajv-formats-3.0.1",
       "versionInfo": "3.0.1",
@@ -1762,6 +1810,54 @@
       ]
     },
     {
+      "name": "cross-spawn",
+      "SPDXID": "SPDXRef-Package-cross-spawn-7.1.2",
+      "versionInfo": "7.1.2",
+      "packageFileName": "node_modules/cross-spawn",
+      "description": "Cross platform child_process#spawn and child_process#spawnSync",
+      "downloadLocation": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/moxystudio/node-cross-spawn",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/cross-spawn@7.1.2"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e"
+        }
+      ]
+    },
+    {
+      "name": "debug",
+      "SPDXID": "SPDXRef-Package-debug-4.4.3",
+      "versionInfo": "4.4.3",
+      "packageFileName": "node_modules/debug",
+      "description": "Lightweight debugging utility for Node.js and the browser",
+      "downloadLocation": "https://registry.npmjs.org/debug/-/debug-4.4.3.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/debug-js/debug#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/debug@4.4.3"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "446c305a7c10be455f6af295b76d8518bc3ec5849dcc04709b4aeee83853540dee994e6165cdbc57790ee2cb6062bcab4e52e9baf808f468a28e5b408cd6dca8"
+        }
+      ]
+    },
+    {
       "name": "decamelize",
       "SPDXID": "SPDXRef-Package-decamelize-1.2.0",
       "versionInfo": "1.2.0",
@@ -2074,6 +2170,30 @@
       ]
     },
     {
+      "name": "eventemitter3",
+      "SPDXID": "SPDXRef-Package-eventemitter3-5.0.1",
+      "versionInfo": "5.0.1",
+      "packageFileName": "node_modules/eventemitter3",
+      "description": "EventEmitter3 focuses on performance while maintaining a Node.js AND browser compatible interface.",
+      "downloadLocation": "https://registry.npmjs.org/eventemitter3/-/eventemitter3-5.0.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/primus/eventemitter3#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/eventemitter3@5.0.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "196901be389264af3b10bad839211251879521cf66bcb2dffe75da94c392e5d62b819abda3939591b64054cd3a095c58b02c07f410d914f9504e53c0d63e1a84"
+        }
+      ]
+    },
+    {
       "name": "eventsource",
       "SPDXID": "SPDXRef-Package-eventsource-3.0.7",
       "versionInfo": "3.0.7",
@@ -2194,6 +2314,30 @@
       ]
     },
     {
+      "name": "fast-deep-equal",
+      "SPDXID": "SPDXRef-Package-fast-deep-equal-3.1.3",
+      "versionInfo": "3.1.3",
+      "packageFileName": "node_modules/fast-deep-equal",
+      "description": "Fast deep equal",
+      "downloadLocation": "https://registry.npmjs.org/fast-deep-equal/-/fast-deep-equal-3.1.3.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/epoberezkin/fast-deep-equal#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/fast-deep-equal@3.1.3"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "7f7a90f68432f63d808417bf1fd542f75c0b98a042094fe00ce9ca340606e61b303bb04b2a3d3d1dce4760dcfd70623efb19690c22200da8ad56cd3701347ce1"
+        }
+      ]
+    },
+    {
       "name": "fast-sha256",
       "SPDXID": "SPDXRef-Package-fast-sha256-1.3.0",
       "versionInfo": "1.3.0",
@@ -2214,6 +2358,30 @@
         {
           "algorithm": "SHA512",
           "checksumValue": "9f5d5118ffe5ad610523f6d677280bc6123ea557a8d59608570bef3e45bb6b397facecbe1771d8459d8ae73784f669a4850a69caff6c405c7424cf5469b9e93d"
+        }
+      ]
+    },
+    {
+      "name": "fast-uri",
+      "SPDXID": "SPDXRef-Package-fast-uri-3.1.9",
+      "versionInfo": "3.1.9",
+      "packageFileName": "node_modules/fast-uri",
+      "description": "Dependency-free RFC 3986 URI toolbox",
+      "downloadLocation": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.9.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/fastify/fast-uri",
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/fast-uri@3.1.9"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "852ff45addd86b4e37a0a5ecd2c231acca4a4084d784c2c8ad500a2978b8828cc60bdbfb6115959d7219ce334f4ced3633d05dc4b096a8ad7245780dce257225"
         }
       ]
     },
@@ -2721,6 +2889,30 @@
       ]
     },
     {
+      "name": "isexe",
+      "SPDXID": "SPDXRef-Package-isexe-2.0.0",
+      "versionInfo": "2.0.0",
+      "packageFileName": "node_modules/isexe",
+      "description": "Minimal module to check if a file is executable.",
+      "downloadLocation": "https://registry.npmjs.org/isexe/-/isexe-2.0.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/isaacs/isexe#readme",
+      "licenseDeclared": "ISC",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/isexe@2.0.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "447c4c2e9f659ca1c61d19e0f5016144231b600715a67ebdb2648672addfdfac638155564e18f8aaa2db4cb96aed2b23f01f9f210d44b8210623694ab3241e23"
+        }
+      ]
+    },
+    {
       "name": "isows",
       "SPDXID": "SPDXRef-Package-isows-1.0.7",
       "versionInfo": "1.0.7",
@@ -2789,6 +2981,30 @@
         {
           "algorithm": "SHA512",
           "checksumValue": "f835a0f230891b64c49e9cbb90e9bfeff031698a1a45b8d50782c564bc926655a7f1ec46b3703838b251f7ae9c56f536e8ded7f535b197e26cc3b77302a293ea"
+        }
+      ]
+    },
+    {
+      "name": "json-schema-traverse",
+      "SPDXID": "SPDXRef-Package-json-schema-traverse-1.0.0",
+      "versionInfo": "1.0.0",
+      "packageFileName": "node_modules/json-schema-traverse",
+      "description": "Traverse JSON Schema passing each schema object to callback",
+      "downloadLocation": "https://registry.npmjs.org/json-schema-traverse/-/json-schema-traverse-1.0.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/epoberezkin/json-schema-traverse#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/json-schema-traverse@1.0.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "34cf3f3fd9f75e35e12199f594b86415a0024ce5114178d6855e0103f4673aff31be0aadaa9017f483b89914314b1d51968e2dab37aa6f4b0e96bb9a3b2dddba"
         }
       ]
     },
@@ -2957,6 +3173,30 @@
         {
           "algorithm": "SHA512",
           "checksumValue": "2db833764d21e23ba843d7c22975b86f2d1426a8fe9ce3ab23d309d6c4a3e2723c688d9ea35aa6bd01227b8543d6096c4b6e749f5e4bb16b18b42ba0892b52e4"
+        }
+      ]
+    },
+    {
+      "name": "ms",
+      "SPDXID": "SPDXRef-Package-ms-2.1.3",
+      "versionInfo": "2.1.3",
+      "packageFileName": "node_modules/ms",
+      "description": "Tiny millisecond conversion utility",
+      "downloadLocation": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/vercel/ms#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/ms@2.1.3"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "e85973b9b4cb646dc9d9afcd542025784863ceae68c601f268253dc985ef70bb2fa1568726afece715c8ebf5d73fab73ed1f7100eb479d23bfb57b45dd645394"
         }
       ]
     },
@@ -3221,6 +3461,54 @@
         {
           "algorithm": "SHA512",
           "checksumValue": "0a2c9e3b1153fc96723799b4cfd3df5f0e1208127a4b2833d43a65d30aa39610c418604fd469ec51510bd29eb78681b57dc8f77c7ca75e2f4d60ee2758e2fea9"
+        }
+      ]
+    },
+    {
+      "name": "path-exists",
+      "SPDXID": "SPDXRef-Package-path-exists-4.0.0",
+      "versionInfo": "4.0.0",
+      "packageFileName": "node_modules/path-exists",
+      "description": "Check if a path exists",
+      "downloadLocation": "https://registry.npmjs.org/path-exists/-/path-exists-4.0.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/sindresorhus/path-exists#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/path-exists@4.0.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "6a4f50cb943b8d86f65b071ecb9169be0d8aa0073f64884b48b392066466ca03ec1b091556dd1f65ad2aaed333fa6ead2530077d943c167981e0c1b82d6cbbff"
+        }
+      ]
+    },
+    {
+      "name": "path-key",
+      "SPDXID": "SPDXRef-Package-path-key-3.1.1",
+      "versionInfo": "3.1.1",
+      "packageFileName": "node_modules/path-key",
+      "description": "Get the PATH environment variable key cross-platform",
+      "downloadLocation": "https://registry.npmjs.org/path-key/-/path-key-3.1.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/sindresorhus/path-key#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/path-key@3.1.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "a2399e374a9dfb2d23b3312da18e3caf43deab97703049089423aee90e5fe3595f92cc17b8ab58ae18284e92e7c887079b6e1486ac7ee53aa6d889d2c0b844e9"
         }
       ]
     },
@@ -3609,6 +3897,30 @@
       ]
     },
     {
+      "name": "require-from-string",
+      "SPDXID": "SPDXRef-Package-require-from-string-2.0.2",
+      "versionInfo": "2.0.2",
+      "packageFileName": "node_modules/require-from-string",
+      "description": "Require module from string",
+      "downloadLocation": "https://registry.npmjs.org/require-from-string/-/require-from-string-2.0.2.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/floatdrop/require-from-string#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/require-from-string@2.0.2"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "5dfd2759ee91b1ece214cbbe029f5b8a251b9a996ae92f7fa7eef0ed85cffc904786b5030d48706bebc0372b9bbaa7d9593bde53ffc36151ac0c6ed128bfef13"
+        }
+      ]
+    },
+    {
       "name": "require-main-filename",
       "SPDXID": "SPDXRef-Package-require-main-filename-2.0.0",
       "versionInfo": "2.0.0",
@@ -3797,6 +4109,54 @@
         {
           "algorithm": "SHA512",
           "checksumValue": "1392c35fb5aba7ce4a8a5e5b859bf8ea3f2339e6e82aae4932660cde05467461fcc45a4f59750cb0dae53830ab928c4c11e362fd7648c2e46f6385cdc18309a7"
+        }
+      ]
+    },
+    {
+      "name": "shebang-command",
+      "SPDXID": "SPDXRef-Package-shebang-command-2.0.0",
+      "versionInfo": "2.0.0",
+      "packageFileName": "node_modules/shebang-command",
+      "description": "Get the command from a shebang",
+      "downloadLocation": "https://registry.npmjs.org/shebang-command/-/shebang-command-2.0.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/kevva/shebang-command#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/shebang-command@2.0.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "907c6bdb366962d766acdd6a0e3aeb5ff675ad1d641bc0f1fa09292b51b87979af5ecc26704d614d6056614ce5ada630d7fc99a7a62e0d8efb62dbdb3747660c"
+        }
+      ]
+    },
+    {
+      "name": "shebang-regex",
+      "SPDXID": "SPDXRef-Package-shebang-regex-3.0.0",
+      "versionInfo": "3.0.0",
+      "packageFileName": "node_modules/shebang-regex",
+      "description": "Regular expression for matching a shebang line",
+      "downloadLocation": "https://registry.npmjs.org/shebang-regex/-/shebang-regex-3.0.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/sindresorhus/shebang-regex#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/shebang-regex@3.0.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "efef9d161b5cc77df9dee05aabc0c347836ec417ad0730bb6503a19934089c711de9b4ab5dd884cb30af1b4ed9e3851874b4a1594c97b7933fca1cfc7a471bd4"
         }
       ]
     },
@@ -4209,6 +4569,30 @@
       ]
     },
     {
+      "name": "typescript",
+      "SPDXID": "SPDXRef-Package-typescript-6.0.3",
+      "versionInfo": "6.0.3",
+      "packageFileName": "node_modules/typescript",
+      "description": "TypeScript is a language for application scale JavaScript development",
+      "downloadLocation": "https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://www.typescriptlang.org/",
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/typescript@6.0.3"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "cb64efbb14993c3c906a490544f6472859be28a56a222b1d83dfc26709bd7edbca5cb3fc3515a3dfcfce0e335baf8dd2b285ea36e022b047f519d0b1a9671d07"
+        }
+      ]
+    },
+    {
       "name": "unicode-properties",
       "SPDXID": "SPDXRef-Package-unicode-properties-2.0.2",
       "versionInfo": "2.0.2",
@@ -4373,6 +4757,30 @@
         {
           "algorithm": "SHA512",
           "checksumValue": "935d72671660fadfa05af05b22cc16d32a0996ef1c1ce0bb761ba7c0ece8587fe65c6062632478618ea10042bfdc452ce14a41f256b545f751a5e1ac147916b0"
+        }
+      ]
+    },
+    {
+      "name": "which",
+      "SPDXID": "SPDXRef-Package-which-2.0.2",
+      "versionInfo": "2.0.2",
+      "packageFileName": "node_modules/which",
+      "description": "Like which(1) unix command. Find the first instance of an executable in the PATH.",
+      "downloadLocation": "https://registry.npmjs.org/which/-/which-2.0.2.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/isaacs/node-which#readme",
+      "licenseDeclared": "ISC",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/which@2.0.2"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "04b2374e5d535b73ef97bd25df2ab763ae22f9ac29c17aac181616924a8cb676d782b303fb28fbae15b492e103c7325a6171a3116e6881aa4a34c10a34c8e26c"
         }
       ]
     },
@@ -4641,6 +5049,30 @@
       ]
     },
     {
+      "name": "zod",
+      "SPDXID": "SPDXRef-Package-zod-4.6.7",
+      "versionInfo": "4.6.7",
+      "packageFileName": "node_modules/zod",
+      "description": "TypeScript-first schema declaration and validation library with static type inference",
+      "downloadLocation": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://zod.dev",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/zod@4.6.7"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "83c5b60f6914e9af2e9ed734e777d7d6e5412b333bcaa0315bfdf3c24f37fba472176f9228eb95f9cd30043854c335753da19aa66647fab99c5333dffb7086c2"
+        }
+      ]
+    },
+    {
       "name": "zod-to-json-schema",
       "SPDXID": "SPDXRef-Package-zod-to-json-schema-3.25.2",
       "versionInfo": "3.25.2",
@@ -4777,6 +5209,31 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-zod-4.6.7",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-ajv-8.20.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
+      "relationshipType": "DEV_DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-typescript-6.0.3",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
+      "relationshipType": "DEV_DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-zod-4.6.7",
+      "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-1.14.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-opentelemetry.api-1.10.0",
+      "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-1.14.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-standardwebhooks-1.1.1",
       "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-1.14.0",
       "relationshipType": "DEPENDENCY_OF"
@@ -4784,6 +5241,16 @@
     {
       "spdxElementId": "SPDXRef-Package-json-schema-to-ts-3.1.1",
       "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-1.14.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-noble.hashes-2.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-noble.curves-2.4.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-noble.hashes-2.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-noble.curves-2.4.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -4813,6 +5280,11 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-viem-2.58.8",
+      "relatedSpdxElement": "SPDXRef-Package-metalntwx.metal-agent-0.3.3",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-zod-4.6.7",
       "relatedSpdxElement": "SPDXRef-Package-metalntwx.metal-agent-0.3.3",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4847,6 +5319,11 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-ajv-8.20.0",
+      "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-ajv-formats-3.0.1",
       "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.1",
       "relationshipType": "DEPENDENCY_OF"
@@ -4858,6 +5335,11 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-cors-2.8.6",
+      "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-cross-spawn-7.1.2",
       "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.1",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4903,6 +5385,11 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-raw-body-3.0.2",
+      "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-zod-4.6.7",
       "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.1",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4947,6 +5434,11 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-ajv-8.20.0",
+      "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.2",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-ajv-formats-3.0.1",
       "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.2",
       "relationshipType": "DEPENDENCY_OF"
@@ -4958,6 +5450,11 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-cors-2.8.6",
+      "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.2",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-cross-spawn-7.1.2",
       "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.2",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -5003,6 +5500,11 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-raw-body-3.0.2",
+      "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.2",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-zod-4.6.7",
       "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.2",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -5487,7 +5989,17 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-zod-4.6.7",
+      "relatedSpdxElement": "SPDXRef-Package-x402.core-2.32.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-viem-2.58.8",
+      "relatedSpdxElement": "SPDXRef-Package-x402.evm-2.32.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-zod-4.6.7",
       "relatedSpdxElement": "SPDXRef-Package-x402.evm-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -5527,6 +6039,11 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-ajv-8.20.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.32.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-jose-5.10.0",
       "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
@@ -5542,6 +6059,11 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-zod-4.6.7",
+      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.32.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-x402.core-2.32.0",
       "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
@@ -5552,6 +6074,16 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-typescript-6.0.3",
+      "relatedSpdxElement": "SPDXRef-Package-abitype-1.2.3",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-zod-4.6.7",
+      "relatedSpdxElement": "SPDXRef-Package-abitype-1.2.3",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-mime-types-3.0.2",
       "relatedSpdxElement": "SPDXRef-Package-accepts-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
@@ -5559,6 +6091,31 @@
     {
       "spdxElementId": "SPDXRef-Package-negotiator-1.1.0",
       "relatedSpdxElement": "SPDXRef-Package-accepts-2.0.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-fast-deep-equal-3.1.3",
+      "relatedSpdxElement": "SPDXRef-Package-ajv-8.20.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-fast-uri-3.1.9",
+      "relatedSpdxElement": "SPDXRef-Package-ajv-8.20.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-json-schema-traverse-1.0.0",
+      "relatedSpdxElement": "SPDXRef-Package-ajv-8.20.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-require-from-string-2.0.2",
+      "relatedSpdxElement": "SPDXRef-Package-ajv-8.20.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-ajv-8.20.0",
+      "relatedSpdxElement": "SPDXRef-Package-ajv-formats-3.0.1",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -5593,6 +6150,11 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-content-type-2.1.0",
+      "relatedSpdxElement": "SPDXRef-Package-body-parser-2.4.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-debug-4.4.3",
       "relatedSpdxElement": "SPDXRef-Package-body-parser-2.4.0",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -5682,6 +6244,26 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-path-key-3.1.1",
+      "relatedSpdxElement": "SPDXRef-Package-cross-spawn-7.1.2",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-shebang-command-2.0.0",
+      "relatedSpdxElement": "SPDXRef-Package-cross-spawn-7.1.2",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-which-2.0.2",
+      "relatedSpdxElement": "SPDXRef-Package-cross-spawn-7.1.2",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-ms-2.1.3",
+      "relatedSpdxElement": "SPDXRef-Package-debug-4.4.3",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-call-bind-apply-helpers-1.0.2",
       "relatedSpdxElement": "SPDXRef-Package-dunder-proto-1.0.1",
       "relationshipType": "DEPENDENCY_OF"
@@ -5733,6 +6315,11 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-cookie-signature-1.2.2",
+      "relatedSpdxElement": "SPDXRef-Package-express-5.3.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-debug-4.4.3",
       "relatedSpdxElement": "SPDXRef-Package-express-5.3.0",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -5847,8 +6434,18 @@
       "relationshipType": "PREREQUISITE_FOR"
     },
     {
+      "spdxElementId": "SPDXRef-Package-debug-4.4.3",
+      "relatedSpdxElement": "SPDXRef-Package-express-rate-limit-8.7.5",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-ip-address-10.7.5",
       "relatedSpdxElement": "SPDXRef-Package-express-rate-limit-8.7.5",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-debug-4.4.3",
+      "relatedSpdxElement": "SPDXRef-Package-finalhandler-2.1.1",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -6047,6 +6644,11 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-typescript-6.0.3",
+      "relatedSpdxElement": "SPDXRef-Package-ox-0.14.67",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-adraffy.ens-normalize-1.11.1",
       "relatedSpdxElement": "SPDXRef-Package-ox-0.14.67",
       "relationshipType": "DEPENDENCY_OF"
@@ -6078,6 +6680,11 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-abitype-1.2.3",
+      "relatedSpdxElement": "SPDXRef-Package-ox-0.14.67",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-eventemitter3-5.0.1",
       "relatedSpdxElement": "SPDXRef-Package-ox-0.14.67",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -6182,6 +6789,11 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-debug-4.4.3",
+      "relatedSpdxElement": "SPDXRef-Package-router-2.2.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-depd-2.0.0",
       "relatedSpdxElement": "SPDXRef-Package-router-2.2.0",
       "relationshipType": "DEPENDENCY_OF"
@@ -6199,6 +6811,11 @@
     {
       "spdxElementId": "SPDXRef-Package-path-to-regexp-8.4.2",
       "relatedSpdxElement": "SPDXRef-Package-router-2.2.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-debug-4.4.3",
+      "relatedSpdxElement": "SPDXRef-Package-send-1.2.1",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -6228,6 +6845,11 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-mime-types-3.0.2",
+      "relatedSpdxElement": "SPDXRef-Package-send-1.2.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-ms-2.1.3",
       "relatedSpdxElement": "SPDXRef-Package-send-1.2.1",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -6264,6 +6886,11 @@
     {
       "spdxElementId": "SPDXRef-Package-send-1.2.1",
       "relatedSpdxElement": "SPDXRef-Package-serve-static-2.2.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-shebang-regex-3.0.0",
+      "relatedSpdxElement": "SPDXRef-Package-shebang-command-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -6407,6 +7034,11 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-typescript-6.0.3",
+      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.8",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-noble.curves-1.9.1",
       "relatedSpdxElement": "SPDXRef-Package-viem-2.58.8",
       "relationshipType": "DEPENDENCY_OF"
@@ -6449,6 +7081,11 @@
     {
       "spdxElementId": "SPDXRef-Package-noble.hashes-1.8.0",
       "relatedSpdxElement": "SPDXRef-Package-noble.curves-1.9.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-isexe-2.0.0",
+      "relatedSpdxElement": "SPDXRef-Package-which-2.0.2",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -6537,6 +7174,11 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-path-exists-4.0.0",
+      "relatedSpdxElement": "SPDXRef-Package-find-up-4.1.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-p-locate-4.1.0",
       "relatedSpdxElement": "SPDXRef-Package-locate-path-5.0.0",
       "relationshipType": "DEPENDENCY_OF"
@@ -6550,6 +7192,11 @@
       "spdxElementId": "SPDXRef-Package-p-limit-2.3.0",
       "relatedSpdxElement": "SPDXRef-Package-p-locate-4.1.0",
       "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-zod-4.6.7",
+      "relatedSpdxElement": "SPDXRef-Package-zod-to-json-schema-3.25.2",
+      "relationshipType": "PREREQUISITE_FOR"
     }
   ]
 }

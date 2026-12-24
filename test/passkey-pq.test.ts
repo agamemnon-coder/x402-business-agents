@@ -324,10 +324,10 @@ describe("Purser Cloud: an ML-DSA passkey pays, one cent changed is refused, and
     expect(JSON.stringify({ terms: paid.terms, credential }).length).toBeLessThanOrEqual(PAY_BODY_MAX_BYTES);
   });
 
-  it("where nothing can check ML-DSA (a browser without WebCrypto ML-DSA), the signature check fails and says so", async () => {
+  it("where nothing can check ML-DSA (a browser without WebCrypto ML-DSA), the signature check fails and says so", async (ctx) => {
     const pageOnly = new Function(`${PROOF_VERIFY_JS}\nreturn verifyProofBundle;`)() as (b: unknown) => Promise<ProofResult>;
     const r = await pageOnly(paid);
-    if (r.checks.find((x) => x.check === "signature")!.ok) return; // this runtime has WebCrypto ML-DSA: it checked it
+    if (r.checks.find((x) => x.check === "signature")!.ok) return ctx.skip("this runtime checks ML-DSA itself"); // this runtime has WebCrypto ML-DSA: it checked it
     expect(failed(r)).toEqual(["signature"]);
     expect(r.checks.find((x) => x.check === "signature")!.detail).toBe("ML-DSA-65 cannot be checked here: this browser has no ML-DSA (WebCrypto); npm run verify-bundle checks it");
   });

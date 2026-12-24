@@ -17,7 +17,9 @@ describe("motion", () => {
   });
 
   it("keeps each animation between 150 and 400 ms", () => {
-    for (const m of MOTION_CSS.matchAll(/\b(\.\d+)s\b/g)) expect(Number(m[1]) * 1000).toBeLessThanOrEqual(400);
+    const ms = [...MOTION_CSS.matchAll(/(?<![\w.])(\d*\.?\d+)(ms|s)\b/g)].map((m) => Number(m[1]) * (m[2] === "s" ? 1000 : 1));
+    expect(ms.length).toBeGreaterThan(0);
+    for (const d of ms) { expect(d).toBeGreaterThanOrEqual(150); expect(d).toBeLessThanOrEqual(400); }
   });
 
   it("the tick has a name for a screen reader", () => {

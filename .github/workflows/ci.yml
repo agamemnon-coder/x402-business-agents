@@ -192,6 +192,7 @@ jobs:
       - name: Tests, shard ${{ matrix.shard }} of 4
         env:
           SHARD: ${{ matrix.shard }}
+          PURSER_TEST_PART: rest # all but the signature mathematics, which test-extra runs (test/support/ciParts.ts)
         # COVERAGE is empty on a pull request (word splitting is wanted: it holds the coverage flags otherwise).
         run: npx vitest run --shard="$SHARD/4" --reporter=default --reporter=github-actions --reporter=blob --outputFile.blob="vitest-blob/blob-$SHARD.json" $COVERAGE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -218,6 +219,20 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # The files whose time is post-quantum signature mathematics (PURE_CRYPTO in test/support/ciParts.ts), which the
+      # shards leave out: the same tests, without V8's coverage counters, which slowed them several times over. The
+      # test job merges this report with the shards'.
+      - name: Tests, the signature mathematics (without coverage)
+        env:
+          PURSER_TEST_PART: crypto
+        run: npx vitest run --reporter=default --reporter=github-actions --reporter=blob --outputFile.blob="vitest-blob/blob-crypto.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: vitest-blob-crypto
+          path: vitest-blob/
+          if-no-files-found: error
+          retention-days: 3
       # The engine's own tests again, with every ledger handle swapped for the Durable Object handle over a stand-in for
       # a Durable Object's storage (vitest.shim.config.ts): plain Node, no browser, no wrangler.
       - name: Engine tests through the Durable Object handle
@@ -225,7 +240,6 @@ jobs:
       # Jury panel, 12 Nov: a script in Claude's place makes the worst tool call it can on every turn; no network, no key.
       - name: Hostile-model eval of the payables agents (the line /claude shows)
         run: npm run -s ap-hostile-eval
-      - run: npm run relay:pages
   # The cloud's tests on local D1, in three parts side by side (22 December: one runner no longer finished them in its
   # 30 minutes; the tests are the same, none left out).
   test-d1:
@@ -284,12 +298,12 @@ jobs:
           pattern: vitest-blob-*
           path: vitest-blob
           merge-multiple: true
-      - name: Tests with coverage, per area (the four shards' reports, merged)
+      - name: Tests with coverage, per area (the four shards' reports and test-extra's, merged)
         env:
           # vitest also writes its JSON report here, for the summary below (vitest.config.ts).
           VITEST_JSON_REPORT: test-results/vitest.json
         run: |
-          test "$(ls vitest-blob | wc -l)" = 4
+          test "$(ls vitest-blob | wc -l)" = 5 # the four shards and test-extra's blob-crypto.json
           npx vitest run --merge-reports=vitest-blob --coverage && npx tsx test/coverage-areas.ts
       # The run's page shows the tests passed, failed and skipped, and the coverage, from the two reports; also when a
       # test failed.
@@ -685,8 +699,8 @@ jobs:
       - name: SBOM (CycloneDX, runtime dependencies)
         run: |
           set -o pipefail # a check piped into tee must still fail the step
-          npm sbom --sbom-format cyclonedx --omit dev > sbom.cdx.json
-          node -e 'const d=require("./sbom.cdx.json"); if (d.bomFormat !== "CycloneDX" || !d.components.length) process.exit(1); console.log(d.components.length, "components")' | tee -a "$GITHUB_STEP_SUMMARY"
+          npm sbom --sbom-format cyclonedx > "$RUNNER_TEMP/full.cdx.json"
+          node scripts/sbom-reproducible.mjs runtime "$RUNNER_TEMP/full.cdx.json" package-lock.json sbom.cdx.json | tee -a "$GITHUB_STEP_SUMMARY"
       # v1.7.0: the committed SBOM is the lockfile's. Only serialNumber and the timestamp, which npm randomises, are set
       # aside; any other difference fails. Fix: npm run sbom, in a checkout whose folder is named x402-business-agents
       # (npm writes the folder's name for the root, and CI's checkout has that name).

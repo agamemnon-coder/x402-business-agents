@@ -10,6 +10,9 @@ import { loosens } from "../src/policy/loosens.js";
 import { SYNC_PQ_KEY } from "../src/config/syncPqRule.js";
 import { openDb } from "../src/db/open.js";
 import { stepUpHeaders, testCloud, type TestCloud } from "./support/cloud.js";
+import { onSampleDay } from "./support/sampleDay.js";
+
+onSampleDay(new Date("2026-11-08T12:00:00Z")); // the test cloud's own day: the runner's client reads the machine's clock, and the cloud's API key ends 90 days on
 
 let c: TestCloud;
 beforeEach(() => { c = testCloud(); });

@@ -45,11 +45,11 @@ jobs:
           if [ ! -f scripts/pr-change-ticket.ts ]; then echo "::notice::The base has no scripts/pr-change-ticket.ts yet (the pull request that adds the gate); nothing to check."; exit 0; fi
           echo '[' > "$RUNNER_TEMP/issues.json"
           sep=''
-          for n in $(npx --yes tsx@4.23.15 scripts/pr-change-ticket.ts refs); do
+          for n in $(node scripts/pr-change-ticket.ts refs); do
             case "$n" in (*[!0-9]*|'') continue;; esac
             printf '%s' "$sep" >> "$RUNNER_TEMP/issues.json"
             if gh api "repos/$REPO/issues/$n" > "$RUNNER_TEMP/one.json" 2>/dev/null; then cat "$RUNNER_TEMP/one.json" >> "$RUNNER_TEMP/issues.json"; else echo '{}' >> "$RUNNER_TEMP/issues.json"; fi
             sep=','
           done
           echo ']' >> "$RUNNER_TEMP/issues.json"
-          ISSUES_JSON="$RUNNER_TEMP/issues.json" npx --yes tsx@4.23.15 scripts/pr-change-ticket.ts check
+          ISSUES_JSON="$RUNNER_TEMP/issues.json" node scripts/pr-change-ticket.ts check
