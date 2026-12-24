@@ -23,6 +23,8 @@ export interface FraudFacts {
   denials: { task: string; supplier: string }[];
 }
 
+/** Of these, what a second look finds from the stored reading and the ledger alone, with the document not open (src/ap/inbox.ts recheckUnread). */
+export const FROM_LEDGER: ReadonlySet<string> = new Set(["credited_by_note", "account_denied_before"]);
 export const FRAUD_CODES = ["rejected_renumbered", "offer_not_invoice", "credited_by_note", "account_denied_before", "old_invoice"] as const;
 /** A bill dated more than this many days before it came in is very old. */
 export const OLD_DAYS = 180;
@@ -56,11 +58,16 @@ export function fraudChecks(c: InvoiceCase, found: readonly Finding[], sameParty
     const self = c.invoice.id !== null ? c.invoice.comparedAt ?? c.invoice.receivedAt ?? c.invoice.firstReceivedAt ?? null : null;
     const mine = datesOf(r.issue_date, own, c.invoice.receivedAt ?? c.invoice.firstReceivedAt ?? c.today);
     const months = c.invoice.scan ? [] : servicePeriods(text);
+    // Only a second copy of a bill on file, the same but for its file: refusing that copy said nothing of the bill, and
+    // next month's rent for the same amount would wait on it. The bill itself is compared with as any other.
+    const secondCopy = (x: HistoryInvoice) => !!x.rejectedCopyOf?.length && c.history.some((o) => x.rejectedCopyOf!.includes(o.id) && o.id !== x.id
+      && o.currency === x.currency && o.total === x.total && o.issueDate === x.issueDate && o.accountKey === x.accountKey);
     const before = c.history
       .filter((x) => x.state === "rejected" && x.id !== c.invoice.id && !x.creditNote && x.currency === r.currency && MONEY.test(x.total) && toCents(x.total) === asked)
       .filter((x) => !self || cameAt(x) <= self)
       // Rejected as the copy of this very bill: that was a word about the copy, never about this one.
       .filter((x) => !c.invoice.id || !x.rejectedCopyOf?.includes(c.invoice.id))
+      .filter((x) => !secondCopy(x))
       .filter((x) => sameParty(x) && !sameInvoiceNo(x.invoiceNo, r.invoice_no) && !periodsDiffer(months, x.period))
       .filter((x) => datesOf(x.issueDate, x.ownIssueDate, x.receivedAt).some((a) => mine.some((b) => Math.abs(a - b) <= TWIN_DAYS * DAY_MS)))
       .sort((a, b) => (cameAt(a) < cameAt(b) ? -1 : cameAt(a) > cameAt(b) ? 1 : a.id < b.id ? -1 : 1))[0];
@@ -69,7 +76,7 @@ export function fraudChecks(c: InvoiceCase, found: readonly Finding[], sameParty
 
   // 2. An offer or a pro forma, by the document's own words, whatever a model or the word "invoice" called it.
   const says = offerLine(text);
-  if (says) out.push({ code: "offer_not_invoice", level: "review", detail: `The document says it is an offer or a pro forma, not an invoice: "${says}". Nothing has to be paid on it. A person decides.` });
+  if (says) out.push({ code: "offer_not_invoice", level: "review", detail: `This looks like an offer or a pro forma: "${says}". Check whether you ordered it before you pay. A person decides.` });
 
   // 3. The supplier cancelled this bill, or a part of it, with a credit note. Purser never lowers the amount by itself.
   for (const n of c.known?.credits ?? []) {
@@ -101,15 +108,20 @@ const plain = (s: string) => s.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").
 /** No title is longer than this. */
 const TITLE_MAX = 80;
 const PRO_FORMA_INVOICE = String.raw`(?:pro[ -]?forma[ -]?(?:factuur|factura|fattura|invoice|rechnung)|(?:facture|factura|fattura) pro[ -]?forma)`;
-const NUMBER = String.raw` (?:(?:nr|no|number|nummer)\b ?)?[.:#]? ?(?=[a-z0-9/-]*\d)[a-z0-9/-]+`;
-/** "PRO FORMA", "Proformafactuur nr. 3": a title, with or without its number. */
-const PRO_FORMA = new RegExp(`^(?:pro[ -]?forma|${PRO_FORMA_INVOICE}(?:${NUMBER})?)$`);
-/** "Pro forma PF-88": a title too, or a reference on a real invoice, which then has its own title first. */
-const PRO_FORMA_NO = new RegExp(`^pro[ -]?forma${NUMBER}$`);
+const NUMBER = String.raw`(?=[ .:#])(?: (?:nr|no|number|nummer)\b)? ?[.:#]{0,2} ?((?=[a-z0-9/-]*\d)[a-z0-9/-]+)`;
+/** "PRO FORMA", "Proformafactuur": a title. */
+const PRO_FORMA = new RegExp(`^(?:pro[ -]?forma|${PRO_FORMA_INVOICE})$`);
+/** "Pro forma PF-88", "Proforma Invoice No. PF-88": a title too, or a reference on a real invoice, which then has its own title or number first. */
+const PRO_FORMA_NO = new RegExp(`^(?:pro[ -]?forma|${PRO_FORMA_INVOICE})${NUMBER}$`);
+/** A line that is only a number, as a label's value under it. */
+const ONLY_NUMBER = /^(?=[a-z0-9/-]*\d)[a-z0-9/-]+$/;
 const OFFER = /^(?:offerte|aanbieding|quotation|quote|angebot|devis)$/;
 /** A line with the word invoice standing by itself ("Factuur", "INVOICE BTX-1"), and one with it in any form ("Factuurnummer: 3"). */
 const INVOICE = /(?:^|\s)(?:factuur|invoice|rechnung|facture)(?=\s|$)/;
 const INVOICE_PART = /factuur|invoice|rechnung|facture/;
+/** A bill's own number ("Factuurnummer: 3"), and the labels a pro forma prints as well ("Invoice date", "Invoice to"): those are no title. */
+const OWN_NUMBER = /^(?:factuur|invoice|rechnungs|facture)[ -]?(?:nummer|number|nr|no)\b[.:# ]{0,4}[a-z0-9/-]*\d/;
+const INVOICE_LABEL = /^(?:invoice|facture) (?:date|to|and|address|details|recipient|reference|currency|total|amount|period|terms|for)\b/;
 
 /** It says what it is. Each is tried in a sentence that does not begin with a condition ("if this is not an invoice …"). */
 const SAYS: readonly RegExp[] = [
@@ -118,10 +130,12 @@ const SAYS: readonly RegExp[] = [
   /\bthis (?:document |form |letter )?is an? (?:offer|quotation|solicitation)\b/g,
   /\b(?:dies|das) ist (?:keine rechnung|(?:nur )?ein angebot)\b/g,
   /\bceci n'?est pas une facture\b/g,
-  /\bu bent niet verplicht (?:om )?(?:(?:dit|deze|het)(?: [a-z]+)? )?te betalen\b/g,
-  /\byou are (?:under no obligation|not obliged|not required) to pay\b/g,
-  // Paying means accepting an offer, a listing or a registration. "By paying you accept our terms" is an honest bill's.
-  /\b(?:door (?:deze |uw )?(?:betaling|te betalen)|met (?:deze|uw) betaling|by paying|(?:your )?payment (?:constitutes|means)|(?:mit der|durch) zahlung)\b[^.;!?]{0,60}?\b(?:accept|aanvaard|akkoord|agree|bevestig|confirm|akzeptier|bestatig|nehmen|constitutes|means)[^.;!?]{0,50}\b(?:aanbod|aanbieding|offerte|inschrijving|opname|registratie|[a-z]{0,20}vermelding|offer|listing|registration|angebot|eintrag)\b/g,
+  // The bill itself, never a part of it (VAT, a deposit), nor when or in which case ("before delivery", "if you returned it").
+  /\bu bent niet verplicht (?:om )?(?:(?:dit|deze|het)(?: (?:hele|volledige|bovenstaande|genoemde))? (?:bedrag|factuur|rekening|nota|aanbod|voorstel) )?te betalen\b(?! (?:als|indien|wanneer|voor|voordat|vooraf|tot|totdat|nu|direct|meteen|ineens|in een keer)\b)/g,
+  /\byou are (?:under no obligation|not obliged|not required) to pay(?:(?= unless\b| ?[.,;!?)]| ?$)| (?:us|anything|it)\b| (?:this|the|that|any)(?: (?:total|full|above|stated))? (?:amount|bill|invoice|sum|offer|proposal|document)\b)(?! (?:if|until|till|before|when|in advance|in full|up ?front|now|today|at once|immediately|extra|more|else|for|of (?:the |any )?(?:vat|tax|taxes|deposit))\b)/g,
+  // Paying means accepting an offer, a listing, or a registration in some register. "By paying you accept our terms" is an
+  // honest bill's, and so is "by paying you confirm your registration" for a course; "Payment means:" is a label.
+  /\b(?:door (?:deze |uw )?(?:betaling|te betalen)|met (?:deze|uw) betaling|by paying|(?:your )?payment (?:constitutes|means(?= (?:that|you|your|acceptance)\b))|(?:mit der|durch) zahlung)\b[^.;!?]{0,60}?\b(?:accept|aanvaard|akkoord|agree|bevestig|confirm|akzeptier|bestatig|nehmen)[^.;!?]{0,50}\b(?:aanbod|aanbieding|offerte|(?<!\b(?:onder|met) )[a-z]{0,20}vermelding|offer|listing|angebot|eintrag|(?:inschrijving|opname|registratie|registration|inclusion)\b[^.;!?]{0,20}\b(?:in|op) [^.;!?]{0,40}(?:register|registry|gids|directory|database|databank|catalogus|catalogue))\b/g,
 ];
 const CONDITION = /\b(?:if|unless|whether|als|indien|tenzij|mocht|wenn|falls|si)\b[^.;!?:,]*$/;
 
@@ -136,10 +150,18 @@ export function offerLine(text: string): string | null {
   const quote = (from: number, n: number) => cleanText(lines.slice(from, from + n).map((x) => x.raw).join(" "), 120);
   const short = (p: string) => p.length <= TITLE_MAX;
   const isTitle = (p: string) => PRO_FORMA.test(p) || PRO_FORMA_NO.test(p);
+  // Whether a real invoice's own title or number stands above line `i`: then a pro forma's number there is a reference.
+  // A line with that very number, or a label such as "Invoice date", is no such title.
+  const billAbove = (i: number, no: string) => lines.slice(0, i).some(({ p }) =>
+    (INVOICE.test(p) || OWN_NUMBER.test(p)) && !INVOICE_LABEL.test(p) && !(short(p) && isTitle(p)) && !p.split(/[^a-z0-9/-]+/).includes(no));
+  const reference = (p: string, i: number): boolean => {
+    const next = lines[i + 1]?.p ?? "", no = PRO_FORMA_NO.exec(p)?.[1] ?? (ONLY_NUMBER.test(next) ? next : null);
+    return no !== null && billAbove(i, no);
+  };
 
   // Its title.
   const invoiceAt = lines.findIndex((x) => INVOICE.test(x.p) && !(short(x.p) && isTitle(x.p)));
-  const at = lines.findIndex((x, i) => short(x.p) && (PRO_FORMA.test(x.p) || (PRO_FORMA_NO.test(x.p) && (invoiceAt < 0 || i < invoiceAt))));
+  const at = lines.findIndex((x, i) => short(x.p) && isTitle(x.p) && !reference(x.p, i));
   if (at >= 0) return quote(at, 1);
   const offer = lines.slice(0, 15).findIndex((x) => OFFER.test(x.p));
   if (offer >= 0 && invoiceAt < 0 && !lines.slice(0, offer).some((x) => INVOICE_PART.test(x.p))) return quote(offer, 1);

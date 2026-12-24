@@ -91,7 +91,7 @@ import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } f
 import { PRACTICE_MADE, practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
-import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
+import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_ORIGINAL, PAID_SAMPLE, rowOf, sampleLater, samplePdf, sampleShift, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
 import { ibanSha } from "../agents/invoice.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
 import { proofBundle } from "./proofBundle.js";
@@ -491,8 +491,8 @@ const HELD: ReadonlySet<string> = new Set(["needs_review", "needs_vendor", "bloc
 function checksPassed(inv: ApInvoiceRow): NonNullable<InvoiceView["checks_passed"]> {
   const codes = new Set(inv.findings.map((f) => f.code));
   const out: NonNullable<InvoiceView["checks_passed"]> = [];
-  if (inv.vendor && inv.invoice_no && !["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "direct_debit"].some((c) => codes.has(c))) out.push("not_paid_before");
-  if (inv.vendor && payableAccount(inv.reading) !== null && !codes.has("possible_fraud") && !codes.has("new_supplier")) out.push("bank_on_file", "known_supplier");
+  if (inv.vendor && inv.invoice_no && !["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "direct_debit", "old_invoice", "rejected_renumbered", "credited_by_note"].some((c) => codes.has(c))) out.push("not_paid_before");
+  if (inv.vendor && payableAccount(inv.reading) !== null && !codes.has("possible_fraud") && !codes.has("new_supplier") && !codes.has("account_denied_before")) out.push("bank_on_file", "known_supplier");
   return out;
 }
 
@@ -612,7 +612,9 @@ const hashIs = (terms: unknown, sha: unknown): boolean => { try { return termsHa
 /** What a check found on an invoice, in the reader's language where the catalogue has it (the invoice's own page says the same). */
 const findingWords = (f: Finding, lang: "en" | "nl"): string => {
   const w = lang === "nl" && !f.not_read && `finding.${f.code}` in MESSAGES.nl ? t("nl", `finding.${f.code}` as Parameters<typeof t>[1]) : f.detail || f.code;
-  return w.charAt(0).toUpperCase() + w.slice(1);
+  // The document's own line, which the Dutch words do not carry (src/ui/i18n.ts offerSays).
+  const line = lang === "nl" && f.code === "offer_not_invoice" ? /: (".*")\. Check whether/.exec(f.detail)?.[1] : undefined;
+  return `${w.charAt(0).toUpperCase()}${w.slice(1)}${line ? `. ${t("nl", "finding.offer_line")}: ${line}` : ""}`;
 };
 
 /** The account a new or changed supplier will be paid on, whole: the person compares it with what the supplier told them. */
@@ -981,13 +983,36 @@ export class EngineHost {
   private async seedPaidOriginal(): Promise<void> {
     const { db } = this.deps;
     const s = (this.deps.samples ?? []).find((x) => x.key === PAID_SAMPLE);
-    if (!s) return;
-    const bytes = Buffer.from(s.base64, "base64");
+    if (!s || this.paidOriginal()) return;
+    const bytes = await this.sampleBytes(s);
     if (db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha256(bytes))) return;
     const now = this.now();
     const out = await ingestDocument(db, { dir: NO_FOLDER, reader: parserOnly, now: () => now, agents: false }, { bytes, filename: s.filename, mime: "application/pdf", source: "upload" });
     const inv = firstInvoice(out);
     if (inv) setStatus(db, inv.id, "paid", "system", { paid_at: now.toISOString(), reason: `${SEEDED_PAID_REASON} paid before this test company started (simulated, no money moved)` }, now);
+  }
+
+  /** The paid original this test company started with, as its ledger has it; its dates say by how much they were moved. */
+  private paidOriginal(): { doc_sha256: string; issue_date: string } | undefined {
+    if (!this.deps.seedPaid) return undefined;
+    return this.deps.db.prepare("SELECT doc_sha256, issue_date FROM ap_invoices WHERE invoice_no = ? AND status = 'paid' ORDER BY received_at, id LIMIT 1").get(PAID_ORIGINAL.invoiceNo) as { doc_sha256: string; issue_date: string } | undefined;
+  }
+
+  /**
+   * The days a sample's dates are moved by (./tryWorld.ts sampleShift): as this company's paid original was, while that is
+   * recent, so its files stay the same for as long; the original itself and its renumbered copy always as it was.
+   */
+  private sampleDays(key: string): number {
+    const now = this.now(), own = Date.parse(`${this.paidOriginal()?.issue_date ?? ""}T00:00:00Z`);
+    const days = Number.isNaN(own) ? null : Math.max(0, Math.round((own - Date.parse(`${PAID_ORIGINAL.issueDate}T00:00:00Z`)) / 86_400_000));
+    if (days !== null && (key === PAID_SAMPLE || key === "renumbered" || sampleShift(new Date(now.getTime() - days * 86_400_000)) === 0)) return days;
+    return sampleShift(now);
+  }
+
+  /** A sample's file: the one kept, or, once that is old, the same invoice with later dates. */
+  private async sampleBytes(s: Sample): Promise<Buffer> {
+    const days = this.sampleDays(s.key), later = days ? sampleLater(s.key, days) : null;
+    return later ? samplePdf(later) : Buffer.from(s.base64, "base64");
   }
 
   /** A document through the inbox: filed, read and checked. What the inbox refuses (not a PDF, too large) is thrown. */
@@ -2842,7 +2867,7 @@ export class EngineHost {
     if (db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(docSha256)) return;
     // The seeded paid original (seedPaid) is the company's history, not the visitor's: it does not count.
     const seeded = this.deps.seedPaid ? (this.deps.samples ?? []).find((x) => x.key === PAID_SAMPLE) : undefined;
-    const n = (db.prepare("SELECT COUNT(*) AS n FROM ap_documents WHERE sha256 <> ?").get(seeded ? sha256(Buffer.from(seeded.base64, "base64")) : "") as { n: number }).n;
+    const n = (db.prepare("SELECT COUNT(*) AS n FROM ap_documents WHERE sha256 <> ?").get(seeded ? this.paidOriginal()?.doc_sha256 ?? sha256(Buffer.from(seeded.base64, "base64")) : "") as { n: number }).n;
     if (n >= max) throw new Error(`this test company holds ${n} documents, its limit of ${max}; nothing was filed`);
   }
 
@@ -2856,7 +2881,10 @@ export class EngineHost {
   /** The sample invoices, in the tray's order: what the visitor does, never what the engine will answer. */
   samples(): { key: string; title: string; filename: string; expect?: Sample["expect"]; row?: Sample["row"] }[] {
     // 14 Nov (inbox table): each sample's row (what its document says) and the engine's measured outcome for it.
-    return (this.deps.samples ?? []).map((s) => ({ key: s.key, title: s.title, filename: s.filename, ...(s.expect ? { expect: s.expect } : {}), ...(s.row ? { row: s.row } : {}) }));
+    return (this.deps.samples ?? []).map((s) => {
+      const days = s.row ? this.sampleDays(s.key) : 0, later = days ? sampleLater(s.key, days) : null;
+      return { key: s.key, title: s.title, filename: s.filename, ...(s.expect ? { expect: s.expect } : {}), ...(s.row ? { row: later ? rowOf(later) : s.row } : {}) };
+    });
   }
 
   /**
@@ -2869,9 +2897,11 @@ export class EngineHost {
     return this.act(async () => {
       const s = (this.deps.samples ?? []).find((x) => x.key === key);
       if (!s) return null;
-      const bytes = Buffer.from(s.base64, "base64");
+      const bytes = await this.sampleBytes(s);
       if (key === CASH_SAMPLE) { this.roomFor(sha256(bytes)); this.commitForCashSample(); }
-      if (key === CLEAN_SAMPLE && this.deps.db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha256(bytes))) {
+      // Dated later, its file is another one each day: then its number says that it was filed.
+      if (key === CLEAN_SAMPLE && (this.deps.db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha256(bytes))
+        || (this.sampleDays(key) > 0 && this.deps.db.prepare("SELECT 1 FROM ap_invoices WHERE invoice_no = ?").get(CLEAN.invoiceNo)))) {
         const fields = this.freshClean();
         const pdf = await invoicePdf({ fields, supplierKey: supplierKey(fields.supplier.name), billTo: BILL_TO_SAMPLE });
         return this.ingest({ bytes: pdf, filename: `bergtex-${fields.invoiceNo}.pdf`, mime: "application/pdf" });

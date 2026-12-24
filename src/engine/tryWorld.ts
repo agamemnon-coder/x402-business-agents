@@ -32,6 +32,7 @@ export interface Sample {
 export interface SupplierOnFile { key: string; name: string; iban: string; bic: string }
 
 
+const DAY = 86_400_000;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const longDate = (iso: string) => { const [y, m, d] = iso.split("-").map(Number) as [number, number, number]; return `${d} ${MONTHS[m - 1]} ${y}`; };
 const groups = (iban: string) => iban.replace(/(.{4})/g, "$1 ").trim();
@@ -133,6 +134,27 @@ export function rowOf(s: (typeof SAMPLE_SOURCES)[number]): NonNullable<Sample["r
   return { vendor: s.text.split("\n")[0]!.trim(), invoice_no: line(/Factuurnummer: (\S+)/), currency: "EUR", amount: line(/Totaal te betalen € ([\d.]+,\d{2})/).replace(/\./g, "").replace(",", "."), due_date: d.length === 3 ? `${d[2]}-${d[1]}-${d[0]}` : "" };
 }
 
+/**
+ * The days the samples are dated later by, on this day: none while they are recent. Their dates are of November 2026, and a
+ * bill dated more than half a year before it comes in is held as very old (src/ap/fraudChecks.ts OLD_DAYS), so from
+ * SAMPLE_DAYS on each is the same invoice with its dates moved, the last of them to today.
+ */
+export const SAMPLE_DAYS = 120;
+export function sampleShift(now: Date): number {
+  const age = Math.floor((now.getTime() - Date.parse(`${CASH_WAITS.issueDate}T00:00:00Z`)) / DAY);
+  return age > SAMPLE_DAYS ? age : 0;
+}
+
+/** A sample with its dates moved by whole days, or null for a key that is none of them. */
+export function sampleLater(key: string, days: number): (typeof SAMPLE_SOURCES)[number] | null {
+  const s = SAMPLE_SOURCES.find((x) => x.key === key);
+  if (!s) return null;
+  const later = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
+  const fields = s.fields && { ...s.fields, issueDate: later(s.fields.issueDate), dueDate: later(s.fields.dueDate) };
+  const text = fields ? invoiceText(fields) : s.text.replace(/\b(\d{2})-(\d{2})-(\d{4})\b/g, (_d, d: string, m: string, y: string) => later(`${y}-${m}-${d}`).split("-").reverse().join("-"));
+  return { ...s, text, ...(fields ? { fields } : {}) };
+}
+
 /** The generated file (cloud/src/engine/samples.gen.ts), from the sources and their PDFs. */
 export function samplesFile(pdfs: string[]): string {
   const items: Sample[] = SAMPLE_SOURCES.map((s, i) => ({ key: s.key, title: s.title, filename: s.filename, expect: s.expect, row: rowOf(s), base64: pdfs[i]! }));
@@ -147,7 +169,6 @@ export function samplesFile(pdfs: string[]): string {
 export interface ComposeInput { supplier_key: string; invoice_no: string; amount: string; issue_date: string; due_date: string; iban: string; payee_name?: string; currency?: string; note?: string }
 export type ComposeRefusal = { refused: { field: keyof ComposeInput; message: string } };
 
-const DAY = 86_400_000;
 /** A control character (U+0000 to U+001F, U+007F): not printable on one line of an invoice. */
 const controls = (t: string) => [...t].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
 const isoDay = (s: string): number | null => {

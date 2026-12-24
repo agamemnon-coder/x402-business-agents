@@ -33,6 +33,7 @@ import { checkpoint } from "../policy/saga.js";
 import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./books.js";
 import { CHECKER_HOLD, enforceAgain, recordChecked, runChecker, statusAfter, type CheckerOutcome } from "./checkerAgent.js";
 import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
+import { FROM_LEDGER } from "./fraudChecks.js";
 import { creditedBills } from "./fraudFacts.js";
 import { invoiceCase, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
@@ -651,15 +652,16 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     let hidden: HiddenText[] = [];
     let layered = false, unchecked = false;
     try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path), db) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; } catch (e) {
-      // Kept encrypted and it does not open (22 Dec 2026): not checked on an empty text; it stays as it was, and paying it is refused (src/ap/pay.ts).
-      if (e instanceof DocUnopenable) { out.push(inv); continue; }
+      // Kept encrypted and it does not open (22 Dec 2026): not checked on an empty text; what it was held for stays, and paying it is refused (src/ap/pay.ts).
+      // It may open again later, so what the ledger alone knows against it holds it now (24 Dec 2026, recheckUnread).
+      if (e instanceof DocUnopenable) { out.push(await recheckUnread(db, inv, now, { wasRead: false, byAlarm: false })); continue; }
       text = "";
       // Nor is a corrected one whose text was read before and is not now: what only its own words say would be over.
-      if (correctionOf(db, inv.id)) { out.push(inv); continue; }
+      if (correctionOf(db, inv.id)) { out.push(await recheckUnread(db, inv, now, { wasRead: false, byAlarm: false })); continue; }
     }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
     const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; doc_sha256: string; transcription: string | null } | undefined);
-    try { if (scanned) scanned.transcription = readTranscription(db, scanned); } catch (e) { if (e instanceof DocUnopenable) { out.push(inv); continue; } throw e; }
+    try { if (scanned) scanned.transcription = readTranscription(db, scanned); } catch (e) { if (e instanceof DocUnopenable) { out.push(await recheckUnread(db, inv, now, { wasRead: false, byAlarm: false })); continue; } throw e; }
     // A document nobody could read, typed by a person (src/ap/correct.ts), is checked on what was typed.
     const fixed = correctionOf(db, inv.id);
     if (!text && !scanned && !fixed) { out.push(await recheckUnread(db, inv, now, { wasRead: !!doc.text_chars, byAlarm: opts.byAlarm === true })); continue; }
@@ -746,18 +748,19 @@ export function correctReading(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & {
  * An invoice checked again while its document cannot be read now (a busy isolate, a PDF that does not open). A match by
  * number, with another supplier's invoice or the same supplier's, and one already in the ledger, need only what was read
  * before and what is on file, so they are looked for all the same (joined review of 22 Dec, finding 29: the first of two
- * copies stayed ready to pay). A match by total only (twin_of) needs the months it prints: that waits. It only ever
+ * copies stayed ready to pay). So do a credit note that names it and an account another supplier denied (24 Dec 2026: a
+ * credited bill stayed ready, and could be paid alone once its PDF opened again). A match by total only (twin_of) needs the months it prints: that waits. It only ever
  * holds: what was found before stays, also a match that is gone, because a check that found it did not look further (a
  * match by total is not looked for beside it). Held, it is checked again in full once its document can be read
  * (checkHeldAgain); `byAlarm`: this is that check, and its next time is set already.
  */
 async function recheckUnread(db: DB, inv: ApInvoiceRow, now: Date, o: { wasRead: boolean; byAlarm: boolean }): Promise<ApInvoiceRow> {
   const found = codeFindings(invoiceCase(db, inv.reading, "", { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings) }))
-    .filter((x) => (x.code === "duplicate" || (x.code === "possible_duplicate" && !!x.of)) && !inv.findings.some((y) => y.code === x.code && y.of === x.of));
+    .filter((x) => (x.code === "duplicate" || (x.code === "possible_duplicate" && !!x.of) || FROM_LEDGER.has(x.code)) && !inv.findings.some((y) => y.code === x.code && y.of === x.of));
   let next = inv;
   if (found.length) {
     const findings = [...inv.findings, ...found];
-    next = setStatus(db, inv.id, statusOf(findings), "system", { findings, reason: "checked again for copies on what was read before; its document could not be read now" }, now);
+    next = setStatus(db, inv.id, statusOf(findings), "system", { findings, reason: "checked again on what was read before and what is on file; its document could not be read now" }, now);
     holdFiledClones(db, next.id, next.findings, now);
   }
   if (o.wasRead && !o.byAlarm) keepCheckAgain(db, next, 0, now);

@@ -10,17 +10,18 @@ import { useDocStore } from "../src/ap/docStore.js";
 import { FRAUD_CODES, offerLine } from "../src/ap/fraudChecks.js";
 import { fraudFacts } from "../src/ap/fraudFacts.js";
 import { holdAsked } from "../src/ap/holdClearance.js";
-import { clearReasons, recheck } from "../src/ap/inbox.js";
+import { clearReasons, correctReading, recheck } from "../src/ap/inbox.js";
 import { rejectApInvoice } from "../src/ap/pay.js";
 import { parseApFallback } from "../src/ap/reading.js";
 import { apInvoice } from "../src/ap/store.js";
 import { AWX_JS } from "../cloud/src/awxActUi.js";
+import { DocUnopenable } from "../src/db/ledgerSeal.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
 import { CLEARABLE_HOLDS, holdWays } from "../src/lib/holdClear.js";
 import { ensureCallbackTables } from "../src/policy/callbackVerify.js";
-import { MESSAGES } from "../src/ui/i18n.js";
+import { clientI18n, MESSAGES } from "../src/ui/i18n.js";
 import { EN, NL } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 
@@ -65,6 +66,18 @@ describe("1. a rejected bill that comes back under a new number", () => {
     expect(ours(known(`${EN}\nStorage November 2026`, { history: [past({ period: ["2026-10"] })] }))).toEqual([]);
     expect(ours(known(EN, { history: [past({ rejectedCopyOf: ["AP-0011"] })] }, { id: "AP-0011", receivedAt: "2026-11-12T09:00:00.000Z" }))).toEqual([]);
   });
+  it("not for a second copy of a bill on file that was refused as that copy: next month's rent is not a renumbered fake", () => {
+    const paid = past({ id: "AP-0001", state: "paid" });
+    const copy = past({ id: "AP-0002", receivedAt: "2026-10-26T09:00:00.000Z", rejectedCopyOf: ["AP-0001"] });
+    const answered = { clearedTwins: ["AP-0001"] };
+    expect(codeFindings(known(EN, { ...answered, history: [paid, copy] }))).toEqual([]);
+    // Another amount or another account under that number, or another date, was more than a second copy: its number changed, it is found.
+    for (const over of [{ total: "185.00" }, { accountKey: OTHER }, { issueDate: "2026-09-23" }] as Partial<HistoryInvoice>[]) {
+      expect(ours(known(EN, { ...answered, history: [{ ...paid, ...over }, copy] })).map((f) => f.of), JSON.stringify(over)).toEqual(["AP-0002"]);
+    }
+    // The bill itself refused, and its copy: the refused bill still counts.
+    expect(ours(known(EN, { ...answered, history: [{ ...paid, state: "rejected" }, copy] })).map((f) => f.of)).toEqual(["AP-0001"]);
+  });
   it("not for one that came in after this one", () => {
     expect(ours(known(EN, { history: [past({ receivedAt: "2026-11-13T09:00:00.000Z" })] }, { id: "AP-0011", receivedAt: "2026-11-12T09:00:00.000Z" }))).toEqual([]);
   });
@@ -77,7 +90,9 @@ describe("1. a rejected bill that comes back under a new number", () => {
 
 const with_ = (line: string) => EN.replace("Subtotal", `${line}\nSubtotal`);
 const OFFERS: [line: string, quoted?: string][] = [
-  ["PRO FORMA FACTUUR"], ["Pro-forma invoice PF-22"], ["Proformafactuur nr. 2026-3"], ["FACTURE PRO FORMA"], ["Pro forma"],
+  ["PRO FORMA FACTUUR"], ["FACTURE PRO FORMA"], ["Pro forma"], ["Your payment constitutes acceptance of this offer"], ["Payment means that you accept this listing"],
+  ["Door betaling bevestigt u uw inschrijving in het Europees Bedrijvenregister"], ["By paying you confirm your registration in the Trade Directory"],
+  ["You are under no obligation to pay the amount stated above unless you accept"], ["You are not required to pay this invoice"],
   ["Dit is geen factuur maar een aanbod"], ["Dit is een vrijblijvend aanbod"], ["Door betaling accepteert u dit aanbod"], ["U bent niet verplicht dit bedrag te betalen"],
   ["By paying you accept this listing for one year"], ["This is not a bill. This is a solicitation"], ["Dies ist ein Angebot, keine Rechnung"], ["This document is not an invoice"],
   // Broken over two lines, as a narrow column prints it.
@@ -88,13 +103,25 @@ const LOOKALIKES = [
   "Heeft u geen factuur ontvangen? Bel ons", "Advance paid on proforma invoice PF-26-0910", "Bekijk ook onze aanbieding", "If this is not an invoice you expected, call us",
   "By paying this invoice you accept our terms", "Anticipo pagado con la factura proforma PF-26-0910", "Pro forma: PF-88", "If you think that this is not an invoice for you, call us",
   "Payment is due within 30 days. Company registration number 12345678", "Offerte",
+  // A reference to the pro forma that came before, under the bill's own title (the review of 24 Dec 2026).
+  "Proforma Invoice No. PF-26-0910", "Proforma Invoice No: PF-26-0910", "Proforma Invoice No.: PF-26-0910", "Proforma invoice PF-88", "Proforma invoice: PF-88", "Pro-forma invoice PF-22",
+  "Proformafactuur nr. 2026-3", "Proforma factuur nr. 2026-3", "Proforma invoice\nPF-88",
+  // Not asked for a part of it, or not yet; that says nothing of the bill.
+  "You are not required to pay VAT on this invoice", "You are not required to pay a deposit", "You are not required to pay any import duties", "You are not obliged to pay in advance",
+  "You are not required to pay this invoice before delivery", "You are not required to pay this invoice if you returned the goods", "You are not required to pay the amount of VAT shown",
+  "You are not required to pay this invoice in full", "You are not required to pay anything for shipping", "You are not required to pay anything extra", "U bent niet verplicht het hele bedrag in een keer te betalen",
+  "U bent niet verplicht het hele bedrag te betalen in een keer", "U bent niet verplicht deze btw te betalen", "U bent niet verplicht dit voorschot te betalen", "U bent niet verplicht dit bedrag te betalen als u de goederen terugstuurt",
+  // Paying confirms a place on a course or at an event.
+  "Met deze betaling bevestigt u uw inschrijving voor de cursus", "Door betaling bevestigt u uw inschrijving", "By paying you confirm your registration for the conference",
+  "Payment means: SEPA credit transfer, please confirm with your registration number", "Payment means: SEPA credit transfer, please confirm our offer number",
+  "Door betaling gaat u akkoord met onze voorwaarden, onder vermelding van het factuurnummer",
 ];
 
 describe("2. an offer or pro forma dressed as an invoice", () => {
   it.each(OFFERS)("holds %j, quoting the line", (line, quoted) => {
     const f = ours(known(with_(line)));
     expect(f).toMatchObject([{ code: "offer_not_invoice", level: "review" }]);
-    expect(f[0]!.detail).toContain(`an offer or a pro forma, not an invoice: "${quoted ?? line}". Nothing has to be paid on it.`);
+    expect(f[0]!.detail).toContain(`This looks like an offer or a pro forma: "${quoted ?? line}". Check whether you ordered it before you pay.`);
   });
   it("holds a document whose only title is an offer, also with an invoice number on it", () => {
     for (const title of ["OFFERTE", "Quotation", "Angebot", "AANBIEDING"]) {
@@ -105,6 +132,25 @@ describe("2. an offer or pro forma dressed as an invoice", () => {
   it("holds \"Pro forma PF-88\" as a title; under a real invoice's own title it is a reference", () => {
     expect(offerLine(NL.replace("\nFactuur\n", "\nPro forma PF-88\n"))).toBe("Pro forma PF-88");
     expect(offerLine(NL.replace("Subtotaal", "Pro forma PF-88\nSubtotaal"))).toBeNull();
+  });
+  it("holds a numbered pro forma invoice as a title, also under labels and a number that are its own", () => {
+    for (const title of ["Proforma Invoice No. PF-26-0910", "Proforma Invoice No.: PF-26-0910", "PROFORMA INVOICE: PF-26-0910", "Pro-forma invoice PF-22", "Proformafactuur nr. 2026-3"]) {
+      expect(offerLine(`Weber Handel GmbH\nInvoice date: 2 November 2026\nInvoice to: Northwind Outdoor\n${title}\nTotal EUR 495.00`), title).toBe(title);
+      expect(offerLine(`Weber Handel GmbH\nInvoice no. ${title.split(" ").at(-1)!}\n${title}\nTotal EUR 495.00`), title).toBe(title);
+    }
+    expect(offerLine("Weber Handel GmbH\nPROFORMA INVOICE\nPF-88\nTotal EUR 495.00")).toBe("PROFORMA INVOICE");
+    // The bill's own number above it, with no title of its own: a reference.
+    expect(offerLine("Weber Handel B.V.\nFactuurnummer: 2026-114\nProformafactuur nr. 2026-3\nTotaal EUR 495,00")).toBeNull();
+  });
+  it("never says that nothing has to be paid, in either language, and the Dutch reader sees the line too", () => {
+    const f = ours(known(with_("This document is not an invoice")))[0]!;
+    const page = (lang: "en" | "nl") => (new Function(`${clientI18n(lang)}\nreturn finding;`)() as (f: unknown) => string)(f);
+    for (const lang of ["en", "nl"] as const) {
+      const all = `${f.detail} ${MESSAGES[lang]["finding.offer_not_invoice"]} ${page(lang)}`;
+      expect(all).not.toMatch(/nothing has to be paid|niets op te betalen|not an invoice[;.]|geen factuur;/i);
+      expect(page(lang)).toContain('"This document is not an invoice"');
+    }
+    expect(page("nl")).toMatch(/^dit lijkt op een aanbod of een pro forma.*kijk of je het besteld hebt voordat je betaalt/i);
   });
   it("whatever a model labelled it: code reads the document's own words", () => {
     expect(offerLine(with_("Dit is g\u200been factuur"))).toBe("Dit is geen factuur");
@@ -197,22 +243,26 @@ const as = (text: string, no: string, date = "2 November 2026") => text.replaceA
 const NOTE = (credits: string, o: { vendor?: string; currency?: string } = {}) =>
   [o.vendor ?? "Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", "CREDIT NOTE", ...(credits ? [`For invoice ${credits}`] : []), "Credit note number: CN-2026-004", "Invoice date: 5 November 2026", `Total credit ${o.currency ?? "EUR"} 50.00`].join("\n");
 
-async function engine() {
+async function engine(lang: "en" | "nl" = "en") {
   const db = openDb(":memory:");
   const docs = new Map<string, Buffer>();
-  useDocStore(db, { put: (sha, b) => { docs.set(`mem:${sha}`, Buffer.from(b)); return `mem:${sha}`; }, get: (p) => docs.get(p)! });
+  /** What was kept can be read, is no longer a PDF that opens, or is locked: its key is not there. */
+  const files = { kept: "opens" as "opens" | "broken" | "locked" };
+  const get = (p: string) => { if (files.kept === "locked") throw new DocUnopenable("the key is not there"); return files.kept === "broken" ? Buffer.from("%PDF-1.4 broken") : docs.get(p)!; };
+  useDocStore(db, { put: (sha, b) => { docs.set(`mem:${sha}`, Buffer.from(b)); return `mem:${sha}`; }, get });
   const store = { text: null as string | null, load() { return this.text; }, save(t: string) { this.text = t; } };
   const bank = standInBank(store);
   const clock = { t: Date.parse("2026-11-12T10:00:00Z") };
   const now = () => new Date(clock.t += 1000);
   const host = new EngineHost({
     db, reader: parserOnly, rails: { rail: bank, sim: bank }, afterMoney: () => store.save(bankToText(bank)), now,
-    rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Signs Co", lang: "en" }, vault: null, feed: null, aloneLimit: { currency: "EUR", amount: "500.00" },
+    rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Signs Co", lang }, vault: null, feed: null, aloneLimit: { currency: "EUR", amount: "500.00" },
   } as never);
   await host.seed();
   const upload = async (text: string) => (await host.upload({ bytes: await pdfOf(text), filename: "a.pdf" })).invoice!.id;
   const clear = (id: string) => clearReasons(db, { now }, id, { by: "u_owner1", actor: "human", note: "compared it with our order", hold_sha256: holdAsked(apInvoice(db, id)!).hold_sha256 });
-  return { db, host, upload, clear, now, clock };
+  const fix = (id: string, fields: Parameters<typeof correctReading>[3]["fields"]) => correctReading(db, { now }, id, { by: "clerk", actor: "human", fields });
+  return { db, host, upload, clear, fix, now, clock, files };
 }
 const held = (db: DB, id: string) => { const i = apInvoice(db, id)!; return [i.status, i.findings.filter((f) => f.level === "review").map((f) => f.code)]; };
 const sent = (db: DB) => (db.prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n;
@@ -275,6 +325,81 @@ describe("in the ledger", { timeout: 60_000 }, () => {
     expect(sent(e.db)).toBe(0);
   });
 
+  it.each(["broken", "locked"] as const)("the bill's own PDF is %s when its credit note comes: held all the same, never paid alone, also once it opens again", async (how) => {
+    const e = await engine();
+    const id = await e.upload(SMALL);
+    expect(held(e.db, id)).toEqual(["ready", []]);
+    e.files.kept = how;
+    const note = await e.upload(NOTE("BTX-2026-21"));
+    expect(held(e.db, id)).toEqual(["needs_review", ["credited_by_note"]]);
+    expect(apInvoice(e.db, id)!.findings.find((f) => f.code === "credited_by_note")).toMatchObject({ of: note });
+    expect(await e.host.propose(id)).toMatchObject({ ok: false });
+    e.files.kept = "opens";
+    expect(await e.host.propose(id)).toMatchObject({ ok: false });
+    // Looked at again in full: the same one reason, and an owner can still carry on, with a signature.
+    await recheck(e.db, { now: e.now }, [id]);
+    expect(held(e.db, id)).toEqual(["needs_review", ["credited_by_note"]]);
+    expect((await e.clear(id)).cleared).toBe(true);
+    // Answered for this note: the same note, looked at while the PDF does not open, asks nothing again; another note does.
+    e.files.kept = how;
+    await recheck(e.db, { now: e.now }, [id]);
+    expect(held(e.db, id)).toEqual(["ready", []]);
+    const second = await e.upload(NOTE("BTX-2026-21").replace("CN-2026-004", "CN-2026-009").replace("50.00", "69.00"));
+    expect(apInvoice(e.db, id)!.status).toBe("needs_review");
+    expect(apInvoice(e.db, id)!.findings).toContainEqual(expect.objectContaining({ code: "credited_by_note", level: "review", of: second }));
+    e.files.kept = "opens";
+    expect(await e.host.propose(id)).toMatchObject({ ok: false });
+    expect(sent(e.db)).toBe(0);
+  });
+
+  it("the same for a bill a person corrected and an owner cleared", async () => {
+    const e = await engine();
+    const id = await e.upload(SMALL);
+    await e.fix(id, { due_date: "2026-12-20" });
+    expect((await e.clear(id)).cleared).toBe(true);
+    expect(held(e.db, id)).toEqual(["ready", []]);
+    e.files.kept = "broken";
+    await e.upload(NOTE("BTX-2026-21"));
+    expect(apInvoice(e.db, id)!.status).toBe("needs_review");
+    e.files.kept = "opens";
+    expect(await e.host.propose(id)).toMatchObject({ ok: false });
+  });
+
+  it("an account another supplier denied while the bill's PDF does not open: held too", async () => {
+    const e = await engine();
+    const id = await e.upload(SMALL.replace("Bergtex Textil GmbH", "Faber Stoffe GmbH").replace("DE89 3704 0044 0532 0130 00", "DE02 1203 0000 0000 2020 51").replace("COBADEFFXXX", "BYLADEM1001"));
+    expect(apInvoice(e.db, id)!.status).toBe("needs_vendor");
+    denial(e.db);
+    e.files.kept = "broken";
+    await recheck(e.db, { now: e.now }, [id]);
+    expect(held(e.db, id)).toEqual(["needs_review", ["account_denied_before"]]);
+  });
+
+  it("a corrected number, total or supplier does not remove the reason: the owner who clears it still reads it", async () => {
+    const a = await engine();
+    const note = await a.upload(NOTE("BTX-2026-21")), credited = await a.upload(SMALL);
+    await a.fix(credited, { invoice_no: "BTX-2026-27" });
+    expect(apInvoice(a.db, credited)!.findings).toContainEqual(expect.objectContaining({ code: "credited_by_note", level: "review", of: note, detail: expect.stringMatching(/^as it was first read: Credit note/) }));
+
+    const b = await engine();
+    const first = await b.upload(SMALL);
+    await rejectApInvoice(b.db, first, "we never ordered this", {}, b.now());
+    const again = await b.upload(as(SMALL, "BTX-2026-40"));
+    await b.fix(again, { subtotal: "100.01", total: "119.01" });
+    expect(apInvoice(b.db, again)!.findings).toContainEqual(expect.objectContaining({ code: "rejected_renumbered", level: "review", of: first, detail: expect.stringMatching(/^as it was first read: /) }));
+    // Still a way out, and the words stay the same on the next look.
+    expect((await b.clear(again)).cleared).toBe(true);
+    await recheck(b.db, { now: b.now }, [again]);
+    expect(held(b.db, again)).toEqual(["ready", []]);
+
+    const c = await engine();
+    denial(c.db);
+    const id = await c.upload(SMALL.replace("Bergtex Textil GmbH", "Faber Stoffe GmbH").replace("DE89 3704 0044 0532 0130 00", "DE02 1203 0000 0000 2020 51").replace("COBADEFFXXX", "BYLADEM1001"));
+    // Under the very name that denied it, the check itself says nothing: what was first read does.
+    await c.fix(id, { vendor: "Weber Handel GmbH" });
+    expect(apInvoice(c.db, id)!.findings).toContainEqual(expect.objectContaining({ code: "account_denied_before", level: "review", detail: expect.stringMatching(/^as it was first read: /) }));
+  }, 120_000);
+
   it.each([["another supplier", NOTE("BTX-2026-21", { vendor: "Weber Handel GmbH" })], ["another currency", NOTE("BTX-2026-21", { currency: "USD" })], ["another number", NOTE("BTX-2026-22")], ["no number", NOTE("")]])("a credit note of %s holds nothing", async (_what, note) => {
     const e = await engine();
     const id = await e.upload(SMALL);
@@ -319,5 +444,33 @@ describe("in the ledger", { timeout: 60_000 }, () => {
     e.clock.t += 7 * 86_400_000;
     await recheck(e.db, { now: e.now }, [id]);
     expect(held(e.db, id)).toEqual(["ready", []]);
+    // The page of its payment does not list "not paid before" among the checks it passed: nobody knows.
+    expect(e.host.invoice(id)!.checks_passed).toEqual(["bank_on_file", "known_supplier"]);
+  });
+
+  it("the CFO who signs a batch with a cleared offer in it reads the document's own line, in both languages", async () => {
+    for (const [lang, says] of [["en", /^This looks like an offer or a pro forma: "This document is not an invoice"\. Check whether you ordered it/], ["nl", /^Dit lijkt op een aanbod of een pro forma; .*Er staat: "This document is not an invoice"$/]] as const) {
+      const e = await engine(lang);
+      const id = await e.upload(SMALL.replace("Subtotal", "This document is not an invoice\nSubtotal"));
+      expect((await e.clear(id)).cleared).toBe(true);
+      const other = await e.upload(as(SMALL, "BTX-2026-77").replace("100.00", "200.00").replace("119.00", "219.00"));
+      const r = await e.host.proposeBatch([id, other]);
+      if (!r.ok) throw new Error(r.reason);
+      expect(r.proposal.batch_card!.lines.map((l) => l.warnings.filter((w) => says.test(w)).length).sort()).toEqual([0, 1]);
+    }
+  });
+
+  it("nor does a cleared bill that was credited or renumbered say it was not paid before; a plain one does", async () => {
+    const e = await engine();
+    const first = await e.upload(SMALL);
+    expect(e.host.invoice(first)!.checks_passed).toContain("not_paid_before");
+    await rejectApInvoice(e.db, first, "we never ordered this", {}, e.now());
+    const again = await e.upload(as(SMALL, "BTX-2026-40"));
+    await e.upload(NOTE("BTX-2026-77"));
+    const credited = await e.upload(as(SMALL, "BTX-2026-77").replace("100.00", "200.00").replace("119.00", "219.00"));
+    for (const id of [again, credited]) {
+      expect((await e.clear(id)).cleared).toBe(true);
+      expect(e.host.invoice(id)!.checks_passed).toEqual(["bank_on_file", "known_supplier"]);
+    }
   });
 });
