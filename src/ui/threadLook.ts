@@ -89,7 +89,7 @@ const PurserThread = (() => {
   const OFF = ["back", "failed"], hook = (x, y, k) => "M" + x.toFixed(1) + " " + y + "h" + 14 * k + "c" + 15 * k + " 0 " + 15 * k + " " + 20 * k + " 0 " + 20 * k + "h" + -26 * k, ends = (s) => OFF.includes(s) || s === "bank";
   const at = (p, i) => (i === 2 && p.steps[2] === "done" && !p.by ? "unknown" : p.steps[i] || "unknown");
   const seal = (p) => ({ done: p.by === "alone" || p.by === "other" ? "alone" : "signed", refused: "broken", unknown: "unknown" })[at(p, 2)] || (p.part ? "half" : "empty");
-  const name = (p, i, w) => { const s = at(p, i); return s === "wait" ? (p.part ? w.half : p.yours === false ? w.to_sign : w.you) : w[s] && s !== "unknown" ? w[s] : i !== 2 ? w.steps[i] : s !== "done" ? w.head : p.by === "alone" ? w.alone : p.by === "other" ? w.head : w.steps[2]; };
+  const name = (p, i, w) => { const s = at(p, i); return s === "wait" ? (p.part ? w.half : p.yours === false ? w.to_sign : w.you) : w[s] && s !== "unknown" ? w[s] : i !== 2 ? w.steps[i] : s !== "done" ? w.head : p.by === "alone" ? w.alone : p.by === "you" ? w.steps[2] : w.head; };
   const say = (p, w) => KEYS.map((_, i) => { const s = at(p, i); return s === "next" ? "" : name(p, i, w) + (s === "unknown" ? ": " + w.unknown.toLowerCase() : ""); }).filter(Boolean).join(", ");
 
   // ---- The seal, small: a few of its own lines. Above 40 px PurserSeal draws it ---------------------------------------

@@ -152,7 +152,7 @@ describe("every combination of what the engine can hold", () => {
       if (p === "FAILED" && own === "SUBMITTING" && s === "waiting_cfo" && !/do not pay it again|betaal het niet opnieuw/i.test(got.says.paid!)) wrong("a lost answer without its warning");
       const live = p !== null && s !== "ready", going = live && (p === "EXECUTING" || p === "EXECUTED");
       if (T.signed === "wait" && !(live && p === "PENDING_APPROVAL")) wrong("you sign, and no request on record waits");
-      if (T.paid === "bank" && !(["IN_APPROVAL", "SCHEDULED", "PROCESSING", "SENT"].includes(String(own)) || own === "SUBMITTING" && going || own === null && going && s === "waiting_cfo")) wrong("at the bank, and no record says it went");
+      if (T.paid === "bank" && !(["IN_APPROVAL", "SCHEDULED", "PROCESSING", "SENT"].includes(String(own)) || own === "SUBMITTING" && going)) wrong("at the bank, and no record says it went");
       if (KEYS.some((k, n) => T[k] === "unknown" && got.names[n] === got.word)) wrong("a list's word that names a step nobody knows of");
     }
     expect(seen).toBeGreaterThan(5000);
@@ -297,7 +297,20 @@ describe("at the bank and you sign each need a record of their own", () => {
     expect(at({ stand: "alone" }).p.by).toBe("alone");
     for (const stand of ["running", "guard", "blocked", "unfinished"]) expect(at({ stand }).p.steps.slice(2, 4), stand).toEqual(["unknown", "unknown"]);
   });
-  it("draws nothing of an invoice the reader has left", () => {
-    expect(html).toMatch(/await noteOf\(pid\);if\(!p\|\|!live\(\)\)return/); expect(html).toMatch(/drawNote\(\)\.then\(\(\)=>\{if\(live\(\)\)redraw\(\)\}\)/);
+  it("refused inside the bank after it was sent: unknown with its row, and also when the register could not be read", async () => {
+    const w = await signedOne(false); try {
+      await w.awx.transitionTransfer(w.transfer, "APPROVAL_REJECTED" as Parameters<typeof w.awx.transitionTransfer>[1]); await w.sync();
+      const i = publicInvoice(apInvoice(w.db, w.id)!), p = { id: w.p, ...(w.db.prepare("SELECT status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(w.p) as { status: string }), signed_note: signedNote(w.db, w.p) };
+      expect([(i as { status: string }).status, p.status]).toEqual(["waiting_cfo", "EXECUTED"]);
+      for (const rows of [transactionRegister(w.db).rows, []]) expect(en(i, rows, { pr: p }).p.steps.slice(2, 4)).toEqual(["done", "unknown"]);
+    } finally { w.done(); }
+  });
+  it("a file for the company's own bank that was begun and never made is not at the bank", () => {
+    for (const status of ["EXECUTING", "EXECUTED"]) expect(en(inv("waiting_cfo", { proposal_id: "P-1" }), [], { pr: pr(status, true, { kind: "bank_file_payment" }) }).p.steps.slice(2, 4), status).toEqual(["done", "unknown"]);
+  });
+  it("a payment somebody decided on never says in a word that it waits for a signature", () => {
+    const at = (l: "en" | "nl", o: object, i = {}) => L[l](inv("waiting_cfo", { proposal_id: "P-1", status_words: "Waits for the CFO's Face ID", ...i }), [], o).word;
+    expect([at("en", { pr: pr("APPROVED", true) }), at("nl", { pr: pr("APPROVED", true) })]).toEqual(["Signed", "Getekend"]);
+    expect([at("en", { pr: pr("APPROVED", false) }), at("en", { stand: "alone" })]).toEqual(["Approval", "On its way"]);
   });
 });

@@ -60,14 +60,14 @@ function paidOf(i,x){if(!x)return null;const st=String(x.status),at=x.approval&&
  *  may sign (o.signer). Signed and Paid are read from this request and its row before the invoice's status is: a hold or a
  *  rejection says something of the checks, never of a signature or of money. What no record says is unknown.
  *  Two states are never guessed from what is missing: "You sign" needs a request that waits, by the engine's own status, and
- *  "At the bank" the bank's row of this request or the engine's word that it was sent. Pure. */
+ *  "At the bank" the register's row of this request: a payment that began has one, so without it the row was not read. Pure. */
 function threadOf(i,x,o){
   const s=i.status,pr=s!=='ready'&&o&&o.pr||null,U='unknown',N='next',D='done',a=x&&x.approval||{},st=pr?String(pr.status):'',cur=!!(pr||i.proposal_id);
   // Who said yes: a passkey over terms this record names, Purser's code within the limit, or a person in another way.
   const who=()=>{if(more.stand)return {by:more.stand==='alone'?'alone':'other'};if(pr&&pr.signed_note&&pr.terms_sha256)return {by:'you',sha:pr.terms_sha256};if(a.decision!=='APPROVED')return a.required===false&&a.method==='within_limit'?{by:'alone'}:{};
     return a.required===false?{by:'alone'}:a.method==='passkey'&&a.terms_sha256?{by:'you',sha:a.terms_sha256}:{by:'other'}};
   // Said no to, or taken back, before anybody signed: {as, by, at} from the engine's own record. Never a signature.
-  const said=o&&o.withdrawn||i.withdrawn||null,isHeld=['needs_review','needs_vendor','blocked'].includes(s),no=pr&&(pr.copy_held?'c_twin':pr.supplier_collects?'c_debit':pr.payee_frozen?'c_frozen':'')||'',hold=!!(o&&o.held)||!!no,going=st==='EXECUTING'||st==='EXECUTED'&&pr.kind!=='bank_file_payment',over=/^(EXPIRED|SUPERSEDED|NEEDS_REAPPROVAL)$/.test(st),known=isHeld||['ready','waiting_cfo','bank_file','rejected','paid'].includes(s);
+  const said=o&&o.withdrawn||i.withdrawn||null,isHeld=['needs_review','needs_vendor','blocked'].includes(s),no=pr&&(pr.copy_held?'c_twin':pr.supplier_collects?'c_debit':pr.payee_frozen?'c_frozen':'')||'',hold=!!(o&&o.held)||!!no,going=(st==='EXECUTING'||st==='EXECUTED')&&pr.kind!=='bank_file_payment',over=/^(EXPIRED|SUPERSEDED|NEEDS_REAPPROVAL)$/.test(st),known=isHeld||['ready','waiting_cfo','bank_file','rejected','paid'].includes(s);
   let sign=N,paid=N,more={};
   if(s==='paid'){sign=D;paid=paidOf(i,x)==='back'?'back':D}
   else if(s==='ready')paid=N;
@@ -75,7 +75,7 @@ function threadOf(i,x,o){
   else if(x){sign=D;paid=paidOf(i,x);if(paid==='going')paid=going?'bank':U;if(paid!==D&&(st==='FAILED'&&paid==='bank'||pr&&pr.again&&['unknown','mismatch'].includes(pr.again.state)))paid=U}
   else if(/^PENDING/.test(st)){sign=hold||isHeld||s==='rejected'?N:'wait';more={asked:true}}
   else if(st==='REJECTED')sign='refused';
-  else if(['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(st)){sign=D;paid=st==='APPROVED'?N:going&&s==='waiting_cfo'?'bank':U}
+  else if(['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(st)){sign=D;paid=st==='APPROVED'?N:U}
   // A request that is over. Only one that new terms replaced was certainly signed by nobody; a signed batch that was cancelled
   // looks like the others from here. It did not go out only where the engine says why.
   else if(st==='SUPERSEDED')more={over:true};
@@ -97,7 +97,7 @@ function threadOf(i,x,o){
 const threadStop=(p)=>{const m=p.steps[3];return ['back','failed'].includes(m)||m==='unknown'&&p.steps[2]==='done'?3:p.steps.findIndex((s)=>['wait','held','refused','bank'].includes(s))};
 /** This page's words for the thread, and a payment's state in one of them. */
 const thw=()=>TC_W[NL?'nl':'en'].th;
-const threadWord=(p,i)=>{if(i.own_bank&&p.steps[3]!=='done')return obState(i.own_bank);if(p.stand)return td('ls_'+p.stand);const n=threadStop(p);return n<0?(i.status!=='paid'&&p.steps.slice(2,4).includes('unknown')?thw().unknown:statusWords(i.status,i.status_words)):p.steps[n]==='unknown'?thw().unknown:PurserThread.name(p,n,thw())};
+const threadWord=(p,i)=>{if(i.own_bank&&p.steps[3]!=='done')return obState(i.own_bank);if(p.stand)return td('ls_'+p.stand);const n=threadStop(p);return n<0?(i.status!=='paid'&&p.steps.slice(2,4).includes('unknown')?thw().unknown:i.status==='waiting_cfo'&&p.steps[2]==='done'?PurserThread.name(p,2,thw()):statusWords(i.status,i.status_words)):p.steps[n]==='unknown'?thw().unknown:PurserThread.name(p,n,thw())};
 const threadLabel=(p,i)=>(i.invoice_no||i.id)+', '+ma(i.currency,i.total)+': '+PurserThread.say(p,thw());
 /** Every invoice and the newest movements, for the pages that draw many threads. whole: every invoice was read. */
 /** What the engine says of each invoice's payment request: own: it answered; of(i): {pr, held}, only for the request the

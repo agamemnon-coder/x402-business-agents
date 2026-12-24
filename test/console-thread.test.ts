@@ -64,7 +64,7 @@ describe("each step says what its own record says", () => {
   it("signed, and not yet through the bank", () => {
     const pr = (status: string, o: object = {}) => ({ id: "P-1", status, terms_sha256: sha, signed_note: { x: 1 }, ...o });
     expect(steps(inv("waiting_cfo"), null, { pr: pr("APPROVED") })).toBe("done done done next next next");
-    expect(steps(inv("waiting_cfo"), null, { pr: pr("EXECUTING") })).toBe("done done done bank next next");
+    expect(steps(inv("waiting_cfo"), null, { pr: pr("EXECUTING") }), "its row was not read").toBe("done done done unknown next next");
     expect(steps(inv("waiting_cfo"), null, { pr: pr("FAILED") }), "nobody knows whether it was paid").toBe("done done done unknown next next");
     expect(api.of(inv("waiting_cfo"), null, { pr: pr("APPROVED", { signed_note: null }) }).by).toBeNull();
   });

@@ -28,8 +28,28 @@ it("asks for a signature only while the engine says that one is waited for, on t
     const quiet = await look(engine); expect([quiet.steps[2], quiet.list[2], quiet.word]).toEqual(["unknown", "unknown", "Unknown"]); expect(quiet.says).not.toMatch(NOT);
     const r = await c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: 1 }) } }); expect(r.status).toBe(200);
     await c.req("POST", "/v1/engine/sync", { key });
-    const signed = await look(null); expect([signed.steps[2], signed.list[2]]).toEqual(["done", "done"]); expect(signed.word).not.toMatch(/You sign|At the bank/);
+    const signed = await look(null); expect([signed.steps[2], signed.list[2]]).toEqual(["done", "done"]); expect(signed.word).toBe("Signed");
     const down = await look(engine); expect([down.steps[2], down.list[2]], "the audit log's own signature").toEqual(["done", "done"]); expect(down.says).not.toMatch(NOT);
     const none = await look(all); expect([none.steps.slice(2, 4), none.list.slice(2, 4), none.word]).toEqual([["unknown", "unknown"], ["unknown", "unknown"], "Unknown"]); expect(none.says).not.toMatch(NOT);
+  } finally { c.close(); }
+}, 60_000);
+
+it("draws nothing of an invoice the reader has left, whichever of its answers comes late", async () => {
+  const c = testCloud({ engine: true, secureDefaults: true }), A = await c.tenant("northwind"), key = A.session;
+  try {
+    for (const no of ["BTX-2026-21", "BTX-2026-77"]) await c.req("POST", "/v1/engine/documents", { key, body: { filename: "b.pdf", mime: "application/pdf", base64: Buffer.from(await pdfOf(EN.replace(/BTX-2026-21/g, no))).toString("base64") } });
+    const p = (await c.req("POST", "/v1/engine/invoices/AP-0001/pay", { key })).json.proposal as { id: string };
+    await c.req("POST", "/v1/engine/sync", { key });
+    const rest = () => new Promise((r) => setTimeout(r, 400));
+    for (const held of ["/v1/invoices/AP-0001", `/v1/engine/proposals/${p.id}`, "/v1/transactions", "/v1/engine/invoices"]) {
+      let hold = true, late = 0; const waiting: (() => void)[] = [];
+      const page = runPage<{ open(id: string): void; text(): string }>(html, "({open:(id)=>{location.hash='#/invoices/'+id;route().catch(()=>{})},text:()=>view().textContent})",
+        { origin: ORIGIN, meta: "purser-cloud", stored: { "purser.cloud.language": "en", "purser.cloud.session": JSON.stringify({ token: key, exp: Date.now() + 3_600_000, slug: "northwind" }) },
+          answer: async (m, path) => { const r = await c.req(m as "GET", path, { key }); if (hold && path === held) { late++; await new Promise<void>((go) => waiting.push(go)); } return { status: r.status, json: r.json }; } });
+      page.open("AP-0001"); await rest(); hold = false; page.open("AP-0002"); await rest();
+      const before = page.text(); expect(before, held).toContain("BTX-2026-77"); expect(late, held).toBeGreaterThan(0);
+      for (const go of waiting) go(); await rest();
+      expect(page.text(), `${held} came late`).toBe(before);
+    }
   } finally { c.close(); }
 }, 60_000);

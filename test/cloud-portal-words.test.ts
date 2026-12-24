@@ -67,7 +67,9 @@ describe("where the money is, in one sentence", () => {
     expect(at({ id: "P-1", status: "PENDING_APPROVAL" })).toEqual(["wait", "next"]);
     expect(at(sig)).toEqual(["done", "next"]);
     expect(at({ ...sig, blocked: { check: "eur_floor" } })).toEqual(["done", "next"]);
-    expect(at({ ...sig, status: "EXECUTED" })).toEqual(["done", "bank"]);
+    expect(at({ ...sig, status: "EXECUTED" }), "its row was not read").toEqual(["done", "unknown"]);
+    const sent = { direction: "out", moved: false, status: "SENT", invoice: { ap_id: i.id }, approval: { proposal_id: "P-1" } };
+    expect(P.threadOf(i, sent, { pr: { ...sig, status: "EXECUTED" } }).steps.slice(2, 4)).toEqual(["done", "bank"]);
     expect([says(P, sig), says(P, { ...sig, status: "EXECUTED" }), says(P, { ...sig, kind: "bank_file_payment" })]).toEqual(["Signed. It waits before it is sent.", expect.stringMatching(/Sent, waiting for the bank/), "Signed. Its file is made when the cancel window ends."]);
   });
   it("a refusal on a Dutch page is in Dutch, or says that its reason stands in English", () => {

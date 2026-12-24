@@ -123,6 +123,28 @@ await Promise.all([1440, 390].map(async (w) => {
   ok(/tegengehouden/.test(cut[1]) && cut[0] === "" && cut[2] <= 0, `suppliers, 360 in Dutch: no count is cut in two (${cut[1]})`);
   await close();
 }
+// A signed payment whose proposal is read late, after the reader went on to another invoice: its note and its seal stay off
+// that page (cloud/src/consoleUi.ts drawNote).
+{
+  const there = (await c.req("GET", "/v1/engine/invoices", { key })).json.items as (Item & { proposal: { id: string; terms_sha256: string; challenge: string } | null })[], ask = there.find((i) => i.id === waits.id)!.proposal!;
+  // This script's own requests carry the test address, the browser's this server's.
+  c.env.origin = TEST_ORIGIN; c.env.rpId = RP;
+  let other: Item | undefined;
+  for (const i of ready.slice(1)) { const r = await c.req("POST", `/v1/engine/invoices/${i.id}/pay`, { key, body: {} }), st = (r.json.proposal as { status?: string } | undefined)?.status; if (st === "PENDING_APPROVAL") { other = i; break; } }
+  if (!other) throw new Error("no second invoice that waits for a signature");
+  const signed = await c.req("POST", `/v1/engine/proposals/${ask.id}/approve`, { key, body: { terms_sha256: ask.terms_sha256, credential: phone.sign({ challenge: ask.challenge, origin: TEST_ORIGIN, rpId: RP, counter: 1 }) } });
+  c.env.origin = ORIGIN; c.env.rpId = "localhost"; await c.env.engine!(t.id).sync();
+  ok(signed.status === 200 && (await items()).find((i) => i.id === waits.id)!.status === "paid", `left behind: the first one is signed and paid (${signed.status})`);
+  const { p, close } = await open(1440, "light"); let hold = true; const late: (() => void)[] = [];
+  await p.route(`**/v1/engine/proposals/${ask.id}`, async (r) => { if (hold) await new Promise<void>((go) => late.push(go)); await r.continue(); });
+  await p.goto(`${ORIGIN}/#/invoices/${waits.id}`); await p.reload(); await p.waitForSelector("details.inv-rest"); await p.waitForTimeout(300);
+  hold = false; await p.evaluate((h) => { location.hash = h; }, `#/invoices/${other.id}`); await p.waitForSelector("#pay-seal"); await p.waitForSelector("#thread"); await p.waitForTimeout(500);
+  const seen = () => p.evaluate(() => JSON.stringify([document.querySelector("#view")!.textContent, document.querySelectorAll(".note-at").length, document.querySelectorAll("#pay-seal").length, document.title])), before = await seen();
+  ok(late.length > 0 && before.includes(other.invoice_no), `left behind: ${late.length} answers wait, and the other invoice is open`);
+  for (const go of late) go(); await p.waitForTimeout(700);
+  ok(await seen() === before, "left behind: an answer that comes late changes nothing of the invoice that is open");
+  await close();
+}
 await browser.close(); server.close(); c.close();
 console.log(failed ? `\ninvoice thread check: ${failed} problem(s)` : "\ninvoice thread check passes");
 process.exit(failed ? 1 : 0);
