@@ -38,7 +38,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
 import { askPayeeBankAgain, vopOn, vopProviderFromNames, vopStanding, type VopProvider, type VopStanding } from "../policy/vop.js";
 import { rejectionWords } from "../lib/holdWords.js";
-import { earlyPayer, namingInvoices, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
+import { earlyPayer, namingIndex, namingInvoices, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
@@ -559,9 +559,9 @@ export interface PayeeView extends VopStanding { beneficiary_id: string; name: s
 export type PasskeyFinished =
   | { ok: true; credential_id: string; how: KeyHow; by: string | null; cooling_until: string | null; replaced?: string; voided?: string[] }
   | { ok: false; reason: string; code?: "endorsement_required" | "endorsement_refused"; endorse?: { credential_id: string; spki_sha256: string; challenge: string; keys: string[] } };
-/** The invoices a rejection of `invoiceId` would set free: held as its possible copies, or named by their clone finding; sorted. */
-function freedBy(db: DB, invoiceId: string): string[] {
-  return [...new Set([...holdsNaming(db, invoiceId).map((h) => h.invoice_id), ...namingInvoices(db, invoiceId)])].sort();
+/** The invoices a rejection of `invoiceId` would set free: held as its possible copies, or named by their clone finding; sorted. `naming`: the index, where it was made for a whole list. */
+function freedBy(db: DB, invoiceId: string, naming?: ReadonlyMap<string, string[]>): string[] {
+  return [...new Set([...holdsNaming(db, invoiceId).map((h) => h.invoice_id), ...(naming ? naming.get(invoiceId) ?? [] : namingInvoices(db, invoiceId))])].sort();
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
@@ -1096,8 +1096,9 @@ export class EngineHost {
   }
 
   invoices(): InvoiceView[] {
-    const held = heldBills(this.deps.db);
-    return apInvoices(this.deps.db).map((i) => this.view(i, held));
+    // One reading of the ledger for the whole list, not one for each invoice.
+    const all = apInvoices(this.deps.db), held = heldBills(this.deps.db), naming = namingIndex(all);
+    return all.map((i) => this.view(i, held, naming));
   }
 
   invoice(id: string): InvoiceView | null {
@@ -1126,14 +1127,14 @@ export class EngineHost {
 
   /** The supplier's notice that holds this bill: its own, or the one on another copy of it (`held`: the held bills, where they were read for a whole list). */
   private debitOf(inv: ApInvoiceRow, held?: readonly Held[]): InvoiceView["debit_hold"] | null {
-    const db = this.deps.db, own = debitAsked(db, inv);
+    const db = this.deps.db, own = debitAsked(db, inv, held);
     if (own || inv.status === "paid" || inv.status === "rejected" || !nothingSent(db, inv)) return own;
     const other = heldThrough(inv, held ?? heldBills(db));
     return other ? { notice: `N-${latestNotice(db, other.id)}`, says: `${DIRECT_DEBIT_SAYS} Invoice ${other.id} says so`, of: other.id } : null;
   }
 
-  private view(inv: ApInvoiceRow, held?: readonly Held[]): InvoiceView {
-    const same = this.sameInvoice(inv), own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null;
+  private view(inv: ApInvoiceRow, held?: readonly Held[], naming?: ReadonlyMap<string, string[]>): InvoiceView {
+    const same = this.sameInvoice(inv, naming), own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null;
     return {
       id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? (own && inv.status === "waiting_cfo" ? ownBankWords(own, this.deps.company.lang) : null) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: inv.doc_kind !== "credit_note" && actionsFor(inv).pay.allowed,
       vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date, read_by: inv.read_by,
@@ -1141,7 +1142,7 @@ export class EngineHost {
       findings: findingsTold(inv).map((f) => this.findingView(f)),
       checks_passed: checksPassed(inv),
       doc_sha256: inv.doc_sha256,
-      proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
+      proposal: inv.proposal_id ? this.proposal(inv.proposal_id, held) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
       ...(HELD.has(inv.status) ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
@@ -1186,10 +1187,10 @@ export class EngineHost {
   }
 
   /** The other suppliers' invoices this one is held with, whichever of the two the hold or the finding is on: at least every one a rejection of it sets free (freedBy). */
-  private sameInvoice(inv: ApInvoiceRow): NonNullable<InvoiceView["same_invoice"]> | null {
+  private sameInvoice(inv: ApInvoiceRow, naming?: ReadonlyMap<string, string[]>): NonNullable<InvoiceView["same_invoice"]> | null {
     if (inv.status === "rejected") return null;
     const db = this.deps.db, holds = openCloneHolds(db, inv.id);
-    const ids = new Set([...inv.findings.filter((f) => f.other_supplier && f.of).map((f) => f.of!), ...holds.map((h) => h.other_invoice_id), ...freedBy(db, inv.id)]);
+    const ids = new Set([...inv.findings.filter((f) => f.other_supplier && f.of).map((f) => f.of!), ...holds.map((h) => h.other_invoice_id), ...freedBy(db, inv.id, naming)]);
     ids.delete(inv.id);
     const others = [...ids].map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => !!x && x.status !== "rejected");
     // A hold left on an invoice that was paid after all (its payout was at the bank already) stops nothing any more.
@@ -1321,7 +1322,7 @@ export class EngineHost {
     return { ...(batch ? { batch } : {}), ...(b ? { blocked: { check: b.check } } : {}) };
   }
 
-  proposal(id: string): ProposalView | null {
+  proposal(id: string, collected?: readonly Held[]): ProposalView | null {
     const p = this.deps.db.prepare("SELECT proposal_id, kind, status, terms_sha256, terms_json FROM proposals WHERE proposal_id = ?").get(id) as
       { proposal_id: string; kind: string; status: string; terms_sha256: string; terms_json: string } | undefined;
     if (!p) return null;
@@ -1358,7 +1359,7 @@ export class EngineHost {
     // All that is said before a signature, in each language whole: a reader of the other one misses no warning.
     const strays = (lang: "en" | "nl") => lines.map((l) => unmatchedWarning(l, lang));
     // 22 Dec 2026: the same for a bill the supplier collects itself (src/policy/debitHold.ts).
-    const debit = p.status === "PENDING_APPROVAL" || p.status === "APPROVED" ? directDebitWarnings(this.deps.db, p.proposal_id) : [];
+    const debit = p.status === "PENDING_APPROVAL" || p.status === "APPROVED" ? directDebitWarnings(this.deps.db, p.proposal_id, collected) : [];
     const saidIn = (lang: "en" | "nl") => {
       const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang) : null;
       // Each line's own warnings stand at that line; a reader of text only finds them here too, with the line's invoice number.
