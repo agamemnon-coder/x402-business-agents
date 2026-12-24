@@ -295,7 +295,7 @@ async function invoiceView(id){
   const mine=ev&&(ev.items||[]).find((x)=>x.id===id);let req=mine&&mine.proposal||null,evs=null;
   const held=()=>!!(mine&&mine.same_invoice&&mine.same_invoice.held&&['ready','waiting_cfo'].includes(cur0.status));
   const isCopy=!!(mine&&mine.practice_copy&&mine.practice_copy.of);let top=detailTop(i,req,held(),bank,engNow,isCopy),paper=invoiceDoc(i,null);
-  threadSay(id,{head:()=>{const d=top.querySelector('.dst');if(d)d.textContent=headSays(cur0,req,held(),bank,engNow)}});
+  threadSay(id,{head:()=>{const d=top.querySelector('.dst');if(d)d.textContent=headSays(cur0,req,held(),bank,engNow);const c=$('#pay');if(c&&c.told)c.told()}});
   // What happened goes into the thread, each fact in its own step (./consoleTrace.ts), and in full behind the last line.
   const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!live())return;const rows=happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank});hap.replaceChildren(happenedCard(rows));threadSay(id,{rows})};
   const tellWhy=()=>{const w=whyHas(cur0),y=w&&cur0.status==='paid'?whyOf(w):null,acc=(entries||[]).find((e)=>/^ap-accrual\|/.test(e.source_key||''));

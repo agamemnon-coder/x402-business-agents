@@ -1527,7 +1527,8 @@ function payCard(o){
   else{const why=i.status==='needs_vendor'?t('action.needs_vendor'):i.status==='ready'?t('action.currency_not_paid',{currency:i.currency||''}):'';
     // A new supplier (14 Nov): the owner's check, the payee's bank through Airwallex, then the CFO's passkey (cloud/src/awxActUi.ts).
     const sup=o.write&&i.status==='needs_vendor'?awxSupplier(i,(p,checked)=>{proposal(p);if(checked)box.insertBefore(checked,box.children[1])}):null;
-    box.dataset.idle=String(!sup&&!why);draw([el('p','lead',why?t('cs.eng.not_yet_why',{why}):t('cs.eng.not_yet')),sup])}
+    // Money that came back is the thread's to know (./consoleTrace.ts); told() says it again once the thread was read.
+    const lead=el('p','lead','');box.told=()=>{const th=threadOfHead(i,i.proposal||null,false),back=!!th&&th.steps[3]==='back';box.dataset.idle=String(!sup&&!why&&!back);if(back)box.hidden=false;lead.textContent=back?pmw('card_back'):why?t('cs.eng.not_yet_why',{why}):t('cs.eng.not_yet')};box.told();draw([lead,sup])}
   return box}
 // The supplier's PDF is drawn in a sandboxed frame with an opaque origin (red team round 5): pdf.js parses it there, in
 // a worker, under its own policy and time limit; the frame cannot reach this page, its session or the API. This page

@@ -74,6 +74,16 @@ describe("the head line, the thread and the lists", () => {
     expect(card("failed", inv("needs_review", { paid_at: DAY(4) })), "it was paid, and came back").not.toMatch(/did not pay it|not paid/);
     expect(card("failed", inv("needs_review"))).toMatch(/Why it was not paid.*the bank did not pay it/);
   });
+  it("the payment card of money that came back says what to do, and has nothing to press; any other held one says what it said", () => {
+    const card = (l: "en" | "nl", status: string, late: boolean) => runPage<(i: object, x: object, late: boolean) => { text: string; buttons: number }>(html,
+      "(i,x,late)=>{const read=()=>threadSay(i.id,{look:{x,o:{}}});TH_SAID={id:i.id};if(!late)read();const b=payCard({inv:i,eng:{},write:true,approve:true,owner:true,moved:async()=>{}});if(late){read();b.told()}const n=(e)=>(e.tagName==='BUTTON'?1:0)+[...(e.children||[])].reduce((a,c)=>a+n(c),0);return {text:b.textContent,buttons:n(b)}}",
+      { origin: ORIGIN, meta: "purser-cloud", stored: { "purser.cloud.language": l, "purser.cloud.session": JSON.stringify({ token: "t", exp: Date.now() + 3_600_000, slug: "acme" }) } })(inv("needs_review", { paid_at: status === "back" ? DAY(4) : null, proposal: pr("EXECUTED", true) }), row("FAILED"), late);
+    for (const late of [false, true]) {
+      expect(card("en", "back", late)).toEqual({ text: expect.stringMatching(/This payment came back\. Call your supplier and check the account number\.$/), buttons: 0 });
+      expect(card("nl", "back", late).text).toMatch(/Deze betaling kwam terug\. Bel je leverancier en controleer het rekeningnummer\.$/);
+      expect(card("en", "refused", late).text).toMatch(/This invoice cannot be paid yet\. The checks below say why\.$/);
+    }
+  });
   it("does not say that all checks passed while something holds it", () => {
     const evs = [{ event: "ap.received", subject: "AP-1", fields: { status: "ready" }, ts: DAY(1) }], passed = (i: object, o: object, x: object) => { const g = say("en", i, [], o, {}, evs, x); return [g.pass, g.rows.some((r) => r.b === "All checks passed")]; };
     expect(passed(inv("waiting_cfo"), { pr: pr("PENDING_APPROVAL", false) }, {})).toEqual([true, true]);
