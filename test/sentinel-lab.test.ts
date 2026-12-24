@@ -14,7 +14,10 @@ const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "u
 interface Part { attacks: number; told: number; stopped: number; false_alarms_per_firm_per_month: number; false_stops_per_firm_per_month: number; firms_over_one_a_month: number; paid_with_stops_only: number }
 interface List { on_the_list: number; on_the_list_because_of_it: number; median_days_to_the_list: number; honest_rows_per_look: { mean: number } }
 const first = JSON.parse(read("docs/evidence/sentinel-lab-first.json")) as { seed: number; made_up: boolean; today: Part; joined_when_the_ledger_does_not_say_who_typed_it: Part };
-const record = JSON.parse(read("docs/evidence/sentinel-lab.json")) as { attack_kinds_where_joined_lets_more_be_paid_than_today: Record<string, number>; monthly_list_if_an_owner_looks_every_month: { ledger_does_not_say: List }; made_up: boolean; warning: string; seed: number; firms: { made: number; held_out: number }; attack_kinds: number; measured: Record<string, string>; today: Part; pattern_watch: Part; joined: Part; joined_when_the_ledger_does_not_say_who_typed_it: Part };
+const second = JSON.parse(read("docs/evidence/sentinel-lab-second.json")) as typeof first;
+interface Broken { a_pause_ends_the_next_working_day: number; a_pause_never_ends: number }
+interface Wait { pauses_of_an_agent_per_firm_per_month: number; of_which_told_by_no_message: number; honest_payments_that_wait: number }
+const record = JSON.parse(read("docs/evidence/sentinel-lab.json")) as { attack_kinds_where_joined_lets_more_be_paid_than_today: Record<string, Broken>; honest_payments_wait: { today: Wait; joined: Wait }; monthly_list_if_an_owner_looks_every_month: { ledger_does_not_say: List }; made_up: boolean; warning: string; seed: number; firms: { made: number; held_out: number }; attack_kinds: number; measured: Record<string, string>; today: Part; pattern_watch: Part; joined: Part; joined_when_the_ledger_does_not_say_who_typed_it: Part };
 
 describe("the made-up firms", () => {
   const firms = FIRM_KINDS.map((_, i) => makeFirm(SEED, i));
@@ -62,18 +65,20 @@ describe("the record and the page", () => {
     expect(record.made_up).toBe(true); expect(record.warning).toContain("MADE-UP");
     expect(record.seed).toBe(SEED); expect(record.attack_kinds).toBe(ATTACKS.length); expect(record.firms.held_out).toBeGreaterThan(600);
     for (const f of ["src/guard/watch/watch.ts", "src/guard/watch/port.ts"]) expect(record.measured[f]).toBe(createHash("sha256").update(read(f)).digest("hex"));
-    expect(first).toMatchObject({ made_up: true, seed: TUNE_SEED }); expect(SEED).not.toBe(TUNE_SEED);
+    expect(first).toMatchObject({ made_up: true, seed: TUNE_SEED }); expect(second).toMatchObject({ made_up: true, seed: 20261225 }); expect(new Set([SEED, TUNE_SEED, second.seed]).size).toBe(3);
   });
-  it("on the tuning firms, joined lets more be paid than today at no kind of attack", () => {
-    expect(record.attack_kinds_where_joined_lets_more_be_paid_than_today).toMatchObject({ tuning_firms: 0, tuning_firms_without_who_typed_it: 0 });
+  it("with the watch more is paid than today at no kind of attack, on any firms, whether a pause ends or not", () => {
+    const none = { a_pause_ends_the_next_working_day: 0, a_pause_never_ends: 0 };
+    expect(record.attack_kinds_where_joined_lets_more_be_paid_than_today).toEqual({ tuning_firms: none, tuning_firms_without_who_typed_it: none, held_out: none, held_out_without_who_typed_it: none });
   });
-  it("names no attack kind the guard is weak at", () => { for (const k of ATTACKS) expect(JSON.stringify([record, first])).not.toContain(`"${k}"`); });
+  it("names no attack kind the guard is weak at", () => { for (const k of ATTACKS) expect(JSON.stringify([record, first, second])).not.toContain(`"${k}"`); });
   it("the page's figures are the record's, and it says the firms are made up", () => {
     expect(page).toContain("MADE-UP");
-    for (const p of [first.today, first.joined_when_the_ledger_does_not_say_who_typed_it, record.today, record.joined, record.joined_when_the_ledger_does_not_say_who_typed_it]) {
+    for (const p of [first.today, first.joined_when_the_ledger_does_not_say_who_typed_it, second.today, second.joined_when_the_ledger_does_not_say_who_typed_it, record.today, record.joined, record.joined_when_the_ledger_does_not_say_who_typed_it]) {
       for (const x of [p.told, p.stopped, p.paid_with_stops_only, p.firms_over_one_a_month]) expect(page).toContain(`${(x * 100).toFixed(1)}%`);
       for (const x of [p.false_alarms_per_firm_per_month, p.false_stops_per_firm_per_month]) expect(page).toContain(x.toFixed(2));
     }
+    for (const w of [record.honest_payments_wait.today, record.honest_payments_wait.joined]) for (const x of [w.pauses_of_an_agent_per_firm_per_month.toFixed(2), w.of_which_told_by_no_message.toFixed(2), `${(w.honest_payments_that_wait * 100).toFixed(1)}%`]) expect(page).toContain(x);
     const l = record.monthly_list_if_an_owner_looks_every_month.ledger_does_not_say;
     for (const x of [`${(l.on_the_list * 100).toFixed(1)}%`, `${(l.on_the_list_because_of_it * 100).toFixed(1)}%`, `${l.median_days_to_the_list} days`, `${l.honest_rows_per_look.mean} rows`]) expect(page).toContain(x);
   });
