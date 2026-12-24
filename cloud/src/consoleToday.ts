@@ -158,15 +158,16 @@ function todayTop(m,items,H,o){
   const markOf=(i)=>bad(i)?tdMark('triangle-alert'):T[i.id]?tdSeal(T[i.id],st(i)==='no_channel'?'signed':'waiting'):tdMark('clock');
   const need=(i,right)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)?atWords(i):due(i),amt:maI(i),mark:markOf(i),right});
   group('td-need',Q.sign.some(st)?'need_h2':'need_h',Q.sign.filter((i)=>i!==first),most,'waiting_cfo',(i)=>need(i,st(i)==='guard'?(()=>{const a=link('look','sign',i);a.href='#/security';return a})():link(st(i)?'look':'sign','sign',i)));
-  group('td-open','open_h',Q.others,6,'waiting_cfo',(i)=>need(i,st(i)==='guard'?el('span','st',td('waits',{who:td('own')})):el('span','st',td('waits',{who:td('cfo')}))));
-  group('td-signed','signed_h',wayRows(Q.out,(H&&H.stands)||{}),3,'waiting_cfo',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)==='signed'?due(i):td('at_'+st(i)),amt:maI(i),mark:T[i.id]&&st(i)==='signed'?tdSeal(T[i.id],'signed'):tdMark('clock'),right:el('span','st',td('on_'+st(i)))}));
-  if(box){const cc=claudeWork();cc.set(box.claude,items.length>0);cc.el.hidden=!box.claude;out.push(el('div','td-fig',[timeCard(box.time),cc.el,...(H&&(H.totals.alone+H.totals.signed||H.held.total)?[paidCard(H),heldCard(H)]:[])]))}
+  // The work first (24 Dec 2026): held, ready, then what waits for others or is on its way; the figures come after all of it.
   group('td-held','held_h',Q.held,3,'held',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:maI(i),mark:i.status==='blocked'?tdMark('octagon-x','bad'):tdMark(ST_IC[i.status]||'triangle-alert'),right:link('why','',i)}));
   group('td-ready','ready_h',Q.ready.filter((i)=>i!==first),3,'ready',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark('circle-check'),right:link(Q.may?'sign':'send','',i)}));
   group('td-lim','lim_h',Q.lim.filter((i)=>i!==first),3,'in_limit',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark('circle-check'),right:link('send','',i)}));
+  group('td-open','open_h',Q.others,6,'waiting_cfo',(i)=>need(i,st(i)==='guard'?el('span','st',td('waits',{who:td('own')})):el('span','st',td('waits',{who:td('cfo')}))));
+  group('td-signed','signed_h',wayRows(Q.out,(H&&H.stands)||{}),3,'waiting_cfo',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)==='signed'?due(i):td('at_'+st(i)),amt:maI(i),mark:T[i.id]&&st(i)==='signed'?tdSeal(T[i.id],'signed'):tdMark('clock'),right:el('span','st',td('on_'+st(i)))}));
   const file=fileRows(items,over?{}:(H&&H.stands)||{});
   if(file.length){const c=el('div','card rows',file.slice(0,3).map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:i.own_bank?obState(i.own_bank):obw('cooling'),amt:maI(i),mark:tdMark(i.own_bank?OB_IC[i.own_bank.state]:'clock'),right:(()=>{const a=el('a','btn',obw('open'));a.href=at(i);a.setAttribute('aria-label',obw('open')+': '+(i.vendor||i.id));return a})()})));c.id='td-file';
     out.push(tdLab(obw('home_h'),file.length>3?td('see_all',{n:file.length}):null,'#/invoices?f=bank_file'),c)}
+  if(box){const cc=claudeWork();cc.set(box.claude,items.length>0);cc.el.hidden=!box.claude;out.push(el('div','td-fig',[timeCard(box.time),cc.el,...(H&&(H.totals.alone+H.totals.signed||H.held.total)?[paidCard(H),heldCard(H)]:[])]))}
   // After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped.
   const news=items.length&&!over&&!off?newsLine(m):null;if(news)out.push(news);
   if(o.pilot&&o.pilot.pilot)out.push(...pilotLines(o.pilot));

@@ -203,6 +203,16 @@ describe.each(["en", "nl"] as const)("a new supplier (%s)", (lang) => {
   });
 });
 
+describe.each(["en", "nl"] as const)("Home, the work first (%s)", (lang) => {
+  it("to sign, then held, then ready, then the figures, in a sandbox company too", () => {
+    const p = portal<{ top(m: object, xs: object[], o: object): FakeElement[] }>("top:(m,xs,o)=>todayTop(m,xs,null,o)", lang);
+    const out = p.top({ ...ME, sandbox: { pilot: null } }, [bill("A", { status: "waiting_cfo" }), bill("B", { status: "needs_review" }), bill("C")], { now: Date.parse("2026-12-24T10:00:00Z"), box: { time: null, claude: { on: true, calls: 0, recent: [], read: {}, decide: {} } } });
+    const at = (f: (e: FakeElement) => boolean) => out.findIndex(f), id = (x: string) => at((e) => e.id === x), fig = at((e) => e.classList.contains("td-fig"));
+    expect(id("td-need")).toBeGreaterThan(-1);
+    expect(id("td-held")).toBeGreaterThan(id("td-need")); expect(id("td-ready")).toBeGreaterThan(id("td-held")); expect(fig).toBeGreaterThan(id("td-ready"));
+  });
+});
+
 describe.each(["en", "nl"] as const)("one name for a bill that is ready (%s)", (lang) => {
   const T = TODAY_WORDS[lang], within = { currency: "EUR", amount: "500.00", within: true };
   const items = [bill("A"), bill("B"), bill("C", { status: "needs_review" })];
