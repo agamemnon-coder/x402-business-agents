@@ -312,6 +312,7 @@ function tryPage(mode: "hosted" | "offline"): string {
   for (const [key, words] of Object.entries(TRY_WORDS)) html = html.replace(key, () => text(words[mode]));
   // 12 Dec 2026 (the owner): agent to agent, under "Or change the world" (src/redesign/agentToAgent.ts): markup built here, never from data.
   html = html.replace("__TRY_A2A__", () => a2aTryHtml());
+  html = html.replace("__TRY_WORLDS__", () => WORLD_CHANGES.map((w) => `<button type="button" aria-pressed="false" data-world="${text(w.id)}" title="${text(w.detail).replace(/"/g, "&quot;")}">${text(w.label)}</button>`).join(""));
   return withMeta(html.replace("__TRY_PROOF_RUN__", () => text(`the run recorded on ${dayLong(rec.recorded_at)}`)).replace("__TRY_JSON__", () => JSON.stringify(data).replace(/</g, "\\u003c")), { description: "Give an agent a task of yours: Claude reads it, code applies the CFO's limits, no money moves." });
 }
 /** The hosted page (the relay): Claude reads each request. */
