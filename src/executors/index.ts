@@ -10,6 +10,7 @@ import { executeRefundBatch } from "./refundBatch.js";
 import { executeInvoicePayment } from "./invoicePayment.js";
 import { airwallexFromEnv } from "../airwallex/adapter.js";
 import { audit } from "../audit/log.js";
+import { refuseIfInUnknownBatch } from "../payouts/openBatches.js";
 import { filedLineRefusal, outsideOf, refuseIfFiled, type OutsidePayouts } from "../payouts/outside.js";
 import { executeDevTest } from "./devTest.js";
 import { executePolicyChange, touchesPause, type PolicyChangeTerms } from "./policyChange.js";
@@ -72,12 +73,23 @@ export interface BankKeyDeps {
   railsFor?: (access: AirwallexAccessToken) => Rails;
 }
 
+/** Airwallex's batches: the host's own, or, when this process holds its own rails, a client from the environment. */
+async function batchesFor(rails: Rails | undefined): Promise<NonNullable<Rails["batches"]> | null> {
+  if (rails) return rails.batches ?? null;
+  const { AirwallexBatchRest } = await import("../airwallex/batchTransfers.js");
+  const { fromEnv, Airwallex } = await import("../airwallex/client.js");
+  const cfg = fromEnv(process.env, "payout");
+  return cfg ? new AirwallexBatchRest(new Airwallex(cfg)) : null;
+}
+
 /** The live rails on a released token: the payout role's client, with the token instead of a key. */
 async function liveRailsFor(access: AirwallexAccessToken): Promise<Rails> {
   const { Airwallex } = await import("../airwallex/client.js");
   const { AirwallexRest } = await import("../airwallex/adapter.js");
-  const rest = new AirwallexRest(new Airwallex({ oauth: access, role: "payout" }));
-  return { rail: rest, sim: rest };
+  const { AirwallexBatchRest } = await import("../airwallex/batchTransfers.js");
+  const api = new Airwallex({ oauth: access, role: "payout" }), rest = new AirwallexRest(api);
+  // The batches are only read on it (refuseIfInUnknownBatch): a batch itself is never released a bank key.
+  return { rail: rest, sim: rest, batches: new AirwallexBatchRest(api) };
 }
 
 export async function execute(db: DB, proposalId: string, read?: DecisionsRead, hub: HubDeps = liveHub, rails?: Rails, bankKey?: BankKeyDeps): Promise<void> {
@@ -242,6 +254,7 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
     }
     case "invoice_payment":
       if (!awx) throw new Error("Airwallex sandbox keys are not set; the payment cannot run");
+      await refuseIfInUnknownBatch(db, await batchesFor(rails), proposalId);
       await executeInvoicePayment(db, awx.rail, awx.sim, proposalId);
       if (!rails) await reconcileAfterPayout(db, proposalId);
       return;
@@ -257,6 +270,7 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
       // Payables: a supplier paid in the invoice's own currency on its route (src/payouts/plan.ts).
       if (!awx) throw new Error("Airwallex sandbox keys are not set; the payment cannot run");
       const { executeSupplierPayment } = await import("./supplierPayment.js");
+      await refuseIfInUnknownBatch(db, await batchesFor(rails), proposalId);
       await executeSupplierPayment(db, awx.rail, awx.sim, proposalId);
       if (!rails) await reconcileAfterPayout(db, proposalId);
       return;
@@ -265,15 +279,10 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
       // On by default (13 November): the signed batch goes to Airwallex as ONE batch transfer, read back item by item
       // before it is submitted (src/executors/airwallexBatch.ts). A batch whose lines do not all fit one Airwallex batch
       // (another kind, a conversion, a Purser fee, a connected account), or a host without a batch rail, runs line by line.
-      const { batchTransferOn, AirwallexBatchRest } = await import("../airwallex/batchTransfers.js");
+      const { batchTransferOn } = await import("../airwallex/batchTransfers.js");
       const { executeAsOneAirwallexBatch, LineSentBefore, oneBatchRefusal } = await import("./airwallexBatch.js");
       const { awxBatchOf } = await import("../policy/awxBatchLink.js");
-      let batches = rails?.batches ?? null;
-      if (!rails && awx) {
-        const { fromEnv, Airwallex } = await import("../airwallex/client.js");
-        const cfg = fromEnv(process.env, "payout");
-        batches = cfg ? new AirwallexBatchRest(new Airwallex(cfg)) : null;
-      }
+      const batches = awx ? await batchesFor(rails) : null;
       // Once at Airwallex (a resume, or a refusal), always this path: a batch is never also run line by line.
       const atAirwallex = !!awxBatchOf(db, proposalId);
       // A line a file was made for before (src/payouts/outside.ts) never goes in the one batch: run line by line, it alone is refused.

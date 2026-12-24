@@ -32,6 +32,8 @@ const bergtex = (no: string, net: string, vat: string, total: string) => EN
   .replace(/BTX-2026-21/g, no).replace("Subtotal EUR 1,554.62", `Subtotal EUR ${net}`).replace("VAT 19% EUR 295.38", `VAT 19% EUR ${vat}`).replace("Total due EUR 1,850.00", `Total due EUR ${total}`);
 const INVOICES = [bergtex("BTX-2026-41", "1,100.00", "209.00", "1,309.00"), bergtex("BTX-2026-42", "1,480.00", "281.20", "1,761.20")];
 
+type FakeSent = NonNullable<ReturnType<FakeBatchTransfers["batches"]["get"]>>;
+
 let dir: string;
 let db: DB;
 let awx: FakeAirwallex;
@@ -49,17 +51,17 @@ beforeEach(async () => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const row = (id: string) => db.prepare("SELECT proposal_id, status, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { proposal_id: string; status: string; terms_json: string; terms_sha256: string };
-const signed = async () => {
-  const deps: InboxDeps = { dir, reader: parserOnly, now: () => now };
+const signed = async (at = now) => {
+  const deps: InboxDeps = { dir, reader: parserOnly, now: () => at };
   const ids: number[] = [];
   for (const t of INVOICES) {
     const out = await ingestDocument(db, deps, { bytes: await pdfOf(t), filename: "invoice.pdf", source: "upload" });
     if (out.kind !== "invoice") throw new Error(out.kind);
     ids.push(out.invoice.id as unknown as number);
   }
-  const out = await payApInvoices(db, awx, ids as never, now);
+  const out = await payApInvoices(db, awx, ids as never, at);
   const batch = out.batch!;
-  decide(db, { proposalId: batch.proposal_id, decision: "APPROVED", typedPrefix: batch.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, now);
+  decide(db, { proposalId: batch.proposal_id, decision: "APPROVED", typedPrefix: batch.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, at);
   return batch;
 };
 const lines = (batchId: string) => (JSON.parse(row(batchId).terms_json) as { lines: { proposal_id: string; terms_sha256: string; terms: Record<string, string> }[] }).lines;
@@ -70,7 +72,7 @@ describe("one signed batch as ONE Airwallex batch transfer", () => {
     const batch = await signed();
     const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON });
     expect(r).toMatchObject({ outcome: "SUBMITTED", status: "IN_APPROVAL", differences: [] });
-    expect(batches.calls).toEqual(["findBatchByRequestId", "createBatch", "addItems", "quoteBatch", "listItems", "submitBatch", "listItems"]);
+    expect(batches.calls).toEqual(["findBatchByRequestId", "listBatches", "createBatch", "addItems", "quoteBatch", "listItems", "submitBatch", "listItems"]);
     expect(batches.batches.size).toBe(1);
     const b = [...batches.batches.values()][0]!;
     expect(b.batch.requestId).toBe(batchRequestId(batch.terms_sha256));
@@ -149,7 +151,7 @@ describe("one signed batch as ONE Airwallex batch transfer", () => {
     const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON });
     expect(r.outcome).toBe("SUBMITTED");
     expect(batches.batches.size).toBe(1);
-    expect(batches.calls.slice(0, 3)).toEqual(["findBatchByRequestId", "createBatch", "findBatchByRequestId"]);
+    expect(batches.calls.slice(0, 4)).toEqual(["findBatchByRequestId", "listBatches", "createBatch", "findBatchByRequestId"]);
   });
 
   it("a re-run after a failed submit resumes the same Airwallex batch and replays no item twice", async () => {
@@ -193,8 +195,8 @@ describe("one signed batch as ONE Airwallex batch transfer", () => {
     await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: { AIRWALLEX_BATCH_TRANSFER: "off" } })).rejects.toThrow(/AIRWALLEX_BATCH_TRANSFER is not on/);
     setSetting(db, "treasury", "eur_floor", "34000.00");
     await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).rejects.toThrow(/floor/);
-    // Only the look-up "was this already sent?", a read; nothing is made.
-    expect(batches.calls).toEqual(["findBatchByRequestId"]);
+    // Only the look-ups "was this already sent?", reads; nothing is made.
+    expect(batches.calls).toEqual(["findBatchByRequestId", "listBatches"]);
     expect(transfers()).toEqual([]);
     expect(row(batch.proposal_id).status).toBe("APPROVED");
   });
@@ -407,6 +409,102 @@ describe("was this already sent? The look-up a single payment makes, for the one
     expect(await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).toMatchObject({ outcome: "SUBMITTED" });
     expect(batches.calls).not.toContain("createBatch");
     expect(batches.batches.size).toBe(1);
+  });
+});
+
+// A batch waiting for Airwallex's approval holds no transfer yet, so a look-up of transfers alone does not see it.
+describe("a restored ledger, and an earlier batch still at Airwallex (an outside reading, 24 Dec 2026)", () => {
+  const flow = async (id: string) => (await import("../src/executors/index.js")).execute(db, id, undefined, undefined, { rail: awx, sim: awx, batches });
+  /** Two bills sent in one batch; then the ledger as it was before, which signs the same two bills anew. */
+  const restoredAfter = async () => {
+    const before = permitTypedApprovals(openDb(":memory:"));
+    // The same company: its key travels with the ledger's backup.
+    before.exec("DROP TRIGGER company_key_fixed");
+    before.prepare("UPDATE company_key SET key = ?").run((db.prepare("SELECT key FROM company_key").get() as { key: string }).key);
+    await seedTreasury(before, awx, awx);
+    for (const [k, v] of [["eur_floor", "1000.00"], ["eur_obligations", "0.00"]] as const) setSetting(before, "treasury", k, v);
+    const first = await signed();
+    await executeAsOneAirwallexBatch(db, { batches, rail: awx }, first.proposal_id, { env: ON });
+    const sent = [...batches.batches.values()][0]!;
+    expect(sent.batch.status).toBe("IN_APPROVAL");
+    db = before;
+    const again = await signed(new Date(now.getTime() + 1000));
+    expect(again.terms_sha256).not.toBe(first.terms_sha256);
+    expect(lines(again.proposal_id).map((l) => l.terms.transfer_request_id).sort()).toEqual(sent.items.map((i) => i.requestId).sort());
+    batches.calls.length = 0;
+    return { again, sent };
+  };
+  const sends = () => awx.calls.filter((c) => c.startsWith("createTransfer") || c.startsWith("createPayoutTransfer"));
+
+  it("refused: no second batch with the same bills, and nothing is written", async () => {
+    const { again } = await restoredAfter();
+    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, again.proposal_id, { env: ON })).rejects.toThrow(/already in a batch at Airwallex/);
+    expect(batches.batches.size).toBe(1);
+    expect(transfers()).toEqual([]);
+    expect(row(again.proposal_id).status).toBe("APPROVED");
+  });
+
+  it.each(["IN_APPROVAL", "APPROVAL_REJECTED", "SCHEDULED", "BOOKED", "A_STATUS_NOT_KNOWN_HERE"])("refused in the flow, line by line too: the earlier batch is %s", async (status) => {
+    const { again, sent } = await restoredAfter();
+    sent.batch.status = status;
+    await expect(flow(again.proposal_id)).rejects.toThrow(/2 of 2 lines not paid: .*already in a batch at Airwallex/);
+    expect(batches.batches.size).toBe(1);
+    expect(sends()).toEqual([]);
+    expect(transfers()).toEqual([]);
+  });
+
+  it("refused: one of these bills paid on its own", async () => {
+    const { again } = await restoredAfter();
+    await expect(flow(lines(again.proposal_id)[0]!.proposal_id)).rejects.toThrow(/already in a batch at Airwallex/);
+    expect(sends()).toEqual([]);
+  });
+
+  it("refused: a later attempt of a bill is in the earlier batch", async () => {
+    const { again, sent } = await restoredAfter();
+    sent.items[0]!.requestId = laterAttemptIds(sent.items[0]!.requestId)[0]!;
+    sent.items.length = 1;
+    await expect(flow(again.proposal_id)).rejects.toThrow(/1 of 2 lines not paid/);
+    expect(sends()).toHaveLength(1);
+  });
+
+  it("a listing that fails sends nothing, in a batch or alone", async () => {
+    const batch = await signed();
+    batches.listBatches = async () => { throw new Error("Airwallex's batch list came without items"); };
+    await expect(flow(batch.proposal_id)).rejects.toThrow(/batches could not be read in full/);
+    await expect(flow(lines(batch.proposal_id)[0]!.proposal_id)).rejects.toThrow(/batches could not be read in full/);
+    expect(batches.batches.size).toBe(0);
+    expect(sends()).toEqual([]);
+    expect(transfers()).toEqual([]);
+  });
+
+  it.each([["the earlier batch was cancelled", (b: FakeSent) => { b.batch.status = "CANCELLED"; }], ["its items will never be booked", (b: FakeSent) => { for (const i of b.items) i.status = "BOOKING_FAILED"; }],
+    ["it is another company's", (b: FakeSent) => { b.batch.metadata.purser_company = "another"; }]])("paid as one batch: %s", async (_, change) => {
+    const { again, sent } = await restoredAfter();
+    change(sent);
+    await flow(again.proposal_id);
+    expect(batches.batches.size).toBe(2);
+    expect(row(again.proposal_id).status).toBe("EXECUTED");
+  });
+
+  it("a batch this ledger knows is not read again: a second batch of other bills goes out", async () => {
+    await executeAsOneAirwallexBatch(db, { batches, rail: awx }, (await signed()).proposal_id, { env: ON });
+    const { lineInUnknownBatch } = await import("../src/payouts/openBatches.js");
+    batches.calls.length = 0;
+    expect(await lineInUnknownBatch(db, batches, ["an id no batch holds"])).toBeNull();
+    expect(batches.calls).toEqual(["listBatches"]);
+  });
+
+  it("a draft of this very batch with a line already sent: held for a person, who is told to delete the draft", async () => {
+    const batch = await signed(), [first] = lines(batch.proposal_id);
+    const draft = await batches.createBatch({ requestId: batchRequestId(batch.terms_sha256), name: "before the restore", metadata: { approval_sha256: batch.terms_sha256 } });
+    const t = first!.terms;
+    await awx.createTransfer({ requestId: t.transfer_request_id!, beneficiaryId: t.beneficiary_id!, amountCents: toCents(t.amount!), currency: "EUR", sourceCurrency: "EUR", method: "SWIFT", reference: t.reference!, reason: "invoice", metadata: {} } as never);
+    awx.calls.length = 0;
+    await expect(flow(batch.proposal_id)).rejects.toThrow(new RegExp(`${draft.id}.*DRAFTING.*delete`));
+    expect(sends()).toEqual([]);
+    expect(transfers()).toEqual([]);
+    expect(batches.calls).not.toContain("submitBatch");
+    expect(db.prepare("SELECT subject FROM audit_log WHERE event = 'awx_batch.left_at_airwallex'").all()).toEqual([{ subject: draft.id }]);
   });
 });
 
