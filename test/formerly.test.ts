@@ -22,6 +22,14 @@ describe("formerlyMetal", () => {
     expect(formerlyMetal("<main><p>No partner here.</p></main>")).toBe("<main><p>No partner here.</p></main>");
   });
 
+  it("on a page in Dutch it writes the Dutch words, and adds nothing when the page says them itself (24 Dec 2026)", () => {
+    const nl = (main: string) => `<!doctype html>\n<html lang="nl">\n<main>${main}</main><footer>Alta</footer>`;
+    expect(formerlyMetal(nl("<p>Alta-testnet (voorheen Metal), daarna Alta.</p>"))).toBe(nl("<p>Alta-testnet (voorheen Metal), daarna Alta.</p>"));
+    const out = formerlyMetal(nl("<p>Betaald via Alta; weer Alta.</p>"));
+    expect(out).toBe(nl("<p>Betaald via Alta (voorheen Metal); weer Alta.</p>"));
+    expect(formerlyMetal(out)).toBe(out);
+  });
+
   it("finds a script's end where it is, also after letters whose small form is longer", () => {
     // Review of 22 Dec 2026, finding 44, next door: "İ" is one character, its small letter two.
     expect(formerlyMetal(`<main><p>${"İ".repeat(20)}</p><script>x()</script><p>Alta</p><p>Alta</p></main>`)).toBe(`<main><p>${"İ".repeat(20)}</p><script>x()</script><p>Alta (formerly Metal)</p><p>Alta</p></main>`);

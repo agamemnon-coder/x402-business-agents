@@ -29,8 +29,11 @@ export function quotedNote(quote: string, iso: string): string {
   return ` (quoted from ${day}; Metal is now Alta)`;
 }
 
-/** The words of the first mention. */
+/** The words of the first mention, and those of a page in Dutch (<html lang="nl">, 24 Dec 2026). */
 export const ALTA_FIRST = "Alta (formerly Metal)";
+export const ALTA_FIRST_NL = "Alta (voorheen Metal)";
+/** Said already on the page: the Dutch pages also write "Alta-testnet (voorheen Metal)". */
+const SAID = /Alta \(formerly Metal\)|voorheen Metal/;
 
 // Text the first mention never goes into: code, styles, drawings, and a logo tile (a fixed-size mark).
 const SKIP = /^(script|style|svg|title|code|pre|option|textarea|button|kbd|nav|select)$/i;
@@ -57,27 +60,28 @@ export function formerlyMetal(html: string): string {
   const close = html.search(/<\/main>/i);
   if (open < 0 || close < 0 || close < open) return html;
   // In the text, not in an attribute (judge panel, 15 Nov: Alta's logo's alt reads "Alta (formerly Metal)").
-  if (textOf(html.slice(open, close)).includes(ALTA_FIRST)) return html;
-  const inMain = firstAlta(html, open, close);
+  if (SAID.test(textOf(html.slice(open, close)))) return html;
+  const words = /^<!doctype html>\s*<html lang="nl"/i.test(html) ? ALTA_FIRST_NL : ALTA_FIRST;
+  const inMain = firstAlta(html, open, close, words);
   if (inMain !== html) return inMain;
   const end = html.search(/<\/body>/i);
   const after = html.slice(close);
-  if (textOf(after.replace(/<nav\b[\s\S]*?<\/nav>/gi, "")).includes(ALTA_FIRST)) return html;
-  return firstAlta(html, close, end < 0 ? html.length : end);
+  if (SAID.test(textOf(after.replace(/<nav\b[\s\S]*?<\/nav>/gi, "")))) return html;
+  return firstAlta(html, close, end < 0 ? html.length : end, words);
 }
 
 /** The first visible "Alta" between two offsets, written as the first mention; the page unchanged when there is none. */
-function firstAlta(html: string, open: number, close: number): string {
+function firstAlta(html: string, open: number, close: number, words: string): string {
   const stack: { tag: string; cls: string }[] = [];
   const re = /<\/?([a-zA-Z][\w-]*)([^>]*)>|([^<]+)/g;
   re.lastIndex = open;
   for (let m = re.exec(html); m && m.index < close; m = re.exec(html)) {
     if (m[3] !== undefined) {
       const hidden = stack.some((s) => SKIP.test(s.tag) || SKIP_CLASS.test(s.cls) || /aria-hidden="true"/.test(s.cls));
-      const at = hidden ? -1 : m[3].search(/\bAlta\b(?! \(formerly)/);
+      const at = hidden ? -1 : m[3].search(/\bAlta\b(?! \((?:formerly|voorheen))/);
       if (at >= 0) {
         const i = m.index + at;
-        return `${html.slice(0, i)}${ALTA_FIRST}${html.slice(i + 4)}`;
+        return `${html.slice(0, i)}${words}${html.slice(i + 4)}`;
       }
       continue;
     }

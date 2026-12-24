@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 21 December 2026 | 21 June 2027 | No | At `/nl/kwetsbaarheid-melden`, always |
+| The maintainer | 1.1 | 24 December 2026 | 21 June 2027 | No | At `/nl/kwetsbaarheid-melden`, always |
 
 > [!IMPORTANT]
 > **Geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No).** De Nederlandse tekst van
@@ -43,7 +43,7 @@ alleen met testgeld: er staat geen echt geld op het spel, maar de beveiliging mo
 - De testomgeving van Purser Cloud (`purser-try.max-31b.workers.dev`), waaronder `/try`, `/mcp` en de console.
 - De code in de openbare repository en de pakketten die daaruit worden gepubliceerd.
 
-Valt er niet onder: de systemen van onze partners en aanbieders (Airwallex, Alta, Anthropic, Cloudflare, GitHub en de
+Valt er niet onder: de systemen van de aanbieders die wij gebruiken (Airwallex, Alta, Anthropic, Cloudflare, GitHub en de
 anderen op onze pagina met [subverwerkers](https://purseragent.com/subprocessors)): meld daar. Ook niet: bevindingen
 waarvoor het apparaat, account of de passkey van een ander nodig is.
 
@@ -77,7 +77,7 @@ Bij uw onderzoek:
 
 ## 6. Wat wij niet kunnen beloven
 
-Wij kunnen anderen niet binden. Onze belofte geldt niet voor de systemen van onze partners of aanbieders, en het
+Wij kunnen anderen niet binden. Onze belofte geldt niet voor de systemen van onze aanbieders, en het
 Openbaar Ministerie beslist zelfstandig over vervolging; het kijkt daarbij of u dit beleid en de regels daarin heeft
 gevolgd.
 
