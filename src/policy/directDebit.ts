@@ -240,7 +240,8 @@ const encodingOf = (b: Uint8Array): string => ((b[0] === 0xff && b[1] === 0xfe) 
 export function attachedDebit(files: readonly { bytes: Uint8Array }[]): string | null {
   for (const f of files) {
     const decoder = new TextDecoder(encodingOf(f.bytes));
-    if (!/^(?:\uFEFF|\s)*</.test(decoder.decode(f.bytes.subarray(0, 64)))) continue;
+    // \s holds the byte order mark (U+FEFF) too: naming it beside \s took twice as long for every mark.
+    if (!/^\s*</.test(decoder.decode(f.bytes.subarray(0, 64)))) continue;
     const says = einvoiceDebit(decoder.decode(f.bytes));
     if (says) return says;
   }
