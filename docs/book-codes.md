@@ -53,6 +53,10 @@ by a caterer in a room set up for it; charging it on to someone else with VAT is
 [Belastingdienst, uitgaven in de horeca](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/btw_aftrekken/welke_btw_is_aftrekbaar/bijzondere_situaties/uitgaven_in_de_horeca)
 (page dated 3 September 2026, read 22 December 2026). Purser never chooses these codes by itself; a person does.
 
+In the files such a line keeps its code (`P21N`, or yours for it) and never becomes a bare "21%", which a package would
+claim back on import. German VAT keeps `PF_DE19` for the same reason, and the plain file says `abroad`. A draft that goes
+straight to Xero without your own tax type books that VAT as part of the cost.
+
 ## The packages, from their own help pages
 
 Read on 22 December 2026. None of these files was imported in a real administration.

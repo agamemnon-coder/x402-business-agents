@@ -13,31 +13,31 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 export const BOOK_CODES_WORDS = {
   en: {
     h: "Accounts and codes", lede: "Your own ledger accounts, VAT codes and cost centres. Purser uses them in every file it makes for your bookkeeping.", back: "Books",
-    need_h: "Needs a code", need_zero: "No bill is in the books yet.", need_none: "No bill needs a code. {n} are ready for your bookkeeping.", need_lede: "These bills are not in the files yet. Purser never guesses a code.",
+    need_h: "Needs a code", need_zero: "No bill is in the books yet.", need_none: "No bill needs a code. {n} are ready for your bookkeeping.", need_lede: "These bills are not in the files yet.",
     need_vat: "a line has no VAT code", need_your_vat: "no VAT code of yours for {c}", need_your_account: "no account of yours for {c}", need_more: "The first {n} of {t} are shown.",
-    own_h: "Your codes", account: "Accounts", vat: "VAT codes", cost_centre: "Cost centres", own_lede: "Type your code beside each one of Purser's, or bring your list first and pick from it. A code of yours may be used more than once.",
+    own_h: "Your codes", account: "Accounts", vat: "VAT codes", cost_centre: "Cost centres", journal: "Only for the journals",
     ours: "In Purser", theirs: "Your code", on_list: "{n} on your list", none_list: "No list yet. Files use Purser's own codes until you add one.", save: "Save codes", saved: "Saved. {n} linked.",
     last: "Last changed on {at}.", read_only: "An owner, the accountant or the AP clerk changes these.",
-    imp_h: "Bring your list", imp_lede: "A CSV from your bookkeeping package. The first row names the columns: code and name, or nummer and omschrijving. Codes are added or renamed; none is taken away.",
+    imp_h: "Bring your list", imp_lede: "A CSV from your bookkeeping package, with the columns code and name.",
     imp_kind: "What is in it", imp_file: "Your list (CSV)", imp_go: "Import list", imp_done: "{added} added, {renamed} renamed. {codes} on your list.", imp_big: "At most 200 KB.",
     b_h: "Booked as", b_h_not: "Not in the books yet", b_not: "It is booked once its checks pass.", b_go: "Change booking", b_acct: "Account", b_vat: "VAT", b_cc: "Cost centre", b_why: "Why", b_why_ph: "Lunch with a customer",
     b_both: "9% and 21% together", b_both_n: "9% and 21% together, may not be claimed back", b_none: "No code yet", b_net: "{net} and {vat} VAT", b_novat: "{net}, no VAT", b_save: "Save booking", b_stop: "Cancel", b_line: "Line {n}",
-    b_lands: "It is posted in {m}.", b_closed: "{m} is closed, so the change is posted in {p}.", b_only: "The amounts and the supplier stay as they are. This approves and pays nothing.",
+    b_closed: "{m} is closed, so the change is posted in {p}.", b_only: "The amounts and the supplier stay as they are.",
     b_done: "Booking changed.", b_was: "How it was booked before", b_by: "{by}, {at}: {why}", b_list: "Your accounts and codes",
     left_1: "1 bill needs a code and is not in the files.", left: "{n} bills need a code and are not in the files.", codes_link: "Accounts and codes", lines_file: "Booked lines · CSV",
   },
   nl: {
     h: "Rekeningen en codes", lede: "Je eigen grootboekrekeningen, btw-codes en kostenplaatsen. Purser gebruikt ze in elk bestand voor je boekhouding.", back: "Boeken",
-    need_h: "Code nodig", need_zero: "Er staat nog geen factuur in de boeken.", need_none: "Geen factuur mist een code. {n} zijn klaar voor je boekhouding.", need_lede: "Deze facturen staan nog niet in de bestanden. Purser raadt nooit een code.",
+    need_h: "Code nodig", need_zero: "Er staat nog geen factuur in de boeken.", need_none: "Geen factuur mist een code. {n} zijn klaar voor je boekhouding.", need_lede: "Deze facturen staan nog niet in de bestanden.",
     need_vat: "een regel heeft geen btw-code", need_your_vat: "geen btw-code van jou voor {c}", need_your_account: "geen rekening van jou voor {c}", need_more: "De eerste {n} van {t} staan hier.",
-    own_h: "Jouw codes", account: "Rekeningen", vat: "Btw-codes", cost_centre: "Kostenplaatsen", own_lede: "Typ je code naast elke code van Purser, of breng eerst je lijst mee en kies daaruit. Je mag een eigen code vaker gebruiken.",
+    own_h: "Jouw codes", account: "Rekeningen", vat: "Btw-codes", cost_centre: "Kostenplaatsen", journal: "Alleen voor het memoriaal",
     ours: "In Purser", theirs: "Jouw code", on_list: "{n} op je lijst", none_list: "Nog geen lijst. De bestanden gebruiken de codes van Purser tot je er een toevoegt.", save: "Codes opslaan", saved: "Opgeslagen. {n} gekoppeld.",
     last: "Laatst gewijzigd op {at}.", read_only: "Een eigenaar, de accountant of de administratie wijzigt deze.",
-    imp_h: "Breng je lijst mee", imp_lede: "Een CSV uit je boekhoudpakket. De eerste rij noemt de kolommen: nummer en omschrijving, of code en name. Codes komen erbij of krijgen een nieuwe naam; er gaat niets af.",
+    imp_h: "Breng je lijst mee", imp_lede: "Een CSV uit je boekhoudpakket, met de kolommen nummer en omschrijving.",
     imp_kind: "Wat erin staat", imp_file: "Je lijst (CSV)", imp_go: "Lijst importeren", imp_done: "{added} toegevoegd, {renamed} hernoemd. {codes} op je lijst.", imp_big: "Hoogstens 200 KB.",
     b_h: "Geboekt als", b_h_not: "Nog niet in de boeken", b_not: "De factuur wordt geboekt zodra de controles in orde zijn.", b_go: "Boeking wijzigen", b_acct: "Rekening", b_vat: "Btw", b_cc: "Kostenplaats", b_why: "Waarom", b_why_ph: "Lunch met een klant",
     b_both: "9% en 21% samen", b_both_n: "9% en 21% samen, niet aftrekbaar", b_none: "Nog geen code", b_net: "{net} en {vat} btw", b_novat: "{net}, geen btw", b_save: "Boeking opslaan", b_stop: "Annuleren", b_line: "Regel {n}",
-    b_lands: "De boeking komt in {m}.", b_closed: "{m} is afgesloten, dus de wijziging komt in {p}.", b_only: "De bedragen en de leverancier blijven zoals ze zijn. Dit keurt niets goed en betaalt niets.",
+    b_closed: "{m} is afgesloten, dus de wijziging komt in {p}.", b_only: "De bedragen en de leverancier blijven zoals ze zijn.",
     b_done: "Boeking gewijzigd.", b_was: "Hoe het eerder geboekt was", b_by: "{by}, {at}: {why}", b_list: "Jouw rekeningen en codes",
     left_1: "1 factuur mist een code en staat niet in de bestanden.", left: "{n} facturen missen een code en staan niet in de bestanden.", codes_link: "Rekeningen en codes", lines_file: "Geboekte regels · CSV",
   },
@@ -74,6 +74,7 @@ export const BOOK_CODES_NL: readonly (readonly [string, string])[] = [
   [`^this line is not 9% and 21% together: ${ON_LINE}`, `op deze regel staan geen 9% en 21% samen: ${ON_LINE_NL} $1 over $2`],
   [`^this is not (\\d+)% VAT: ${ON_LINE}`, `dit is geen $1% btw: ${ON_LINE_NL} $2 over $3`],
   [`^"(.+)" does not fit: ${ON_LINE}`, `deze btw-code past niet: ${ON_LINE_NL} $2 over $3`],
+  ["^the amounts of this bill would change$", "de bedragen van deze factuur zouden veranderen; er is niets gewijzigd"],
   ["^this bill is not in the books$", "deze factuur staat niet in de boeken"],
   ["^it is already booked this way$", "de factuur is al zo geboekt"],
   ["^only a signed-in person does the books; a key cannot$", "alleen een ingelogde persoon doet de boeken; een sleutel niet"],
@@ -104,7 +105,10 @@ function bkCodes(D,kind,may,said){
   for(const c of own.codes){const o=el('option','');o.value=c.code;o.label=c.name;list.append(o)}
   const nameOf=(c)=>(own.codes.find((x)=>x.code===c)||{}).name||'';
   const fields=[];const rows=el('div','bk-map');
-  for(const o of D.ours[kind]){
+  // The cost accounts first, what a bill needs; the bank, VAT and creditors are only in the journals.
+  const all=D.ours[kind],costs=kind==='account'?all.filter((o)=>o.cost):all,rest=all.filter((o)=>!costs.includes(o));
+  for(const o of [...costs,...rest]){
+    if(o===rest[0])rows.append(el('div','bk-pair bk-sub',el('span','',bkw('journal'))));
     const words=el('span','bk-our',[el('span','',bkOurs(kind,o)),el('span','vx-sub',o.code)]);
     if(!may){rows.append(el('div','bk-pair',[words,el('span','bk-their',own.map[o.code]?[own.map[o.code],nameOf(own.map[o.code])?el('span','vx-sub',nameOf(own.map[o.code])):null]:'–')]));continue}
     const f=el('input','field');f.value=own.map[o.code]||'';f.maxLength=20;f.autocomplete='off';f.setAttribute('list',list.id);f.setAttribute('aria-label',bkw('theirs')+': '+bkOurs(kind,o)+' ('+o.code+')');
@@ -130,7 +134,7 @@ async function codesView(open,told){
   const draw=()=>{for(const b of seg.children)b.setAttribute('aria-pressed',String(b.dataset.k===kind));slot.replaceChildren(bkCodes(D,kind,may,said))};
   for(const k of ['account','vat','cost_centre']){const b=el('button','',bkw(k));b.type='button';b.dataset.k=k;b.onclick=()=>{kind=k;said.replaceChildren();draw()};seg.append(b)}
   draw();
-  const codes=el('section','vx-card rise',[el('h2','',bkw('own_h')),el('p','vx-fine',may?bkw('own_lede'):bkw('read_only')),seg,said,slot,D.updated_at?el('p','vx-fine',bkw('last',{at:day(D.updated_at)})):null]);
+  const codes=el('section','vx-card rise',[el('h2','',bkw('own_h')),may?null:el('p','vx-fine',bkw('read_only')),seg,said,slot,D.updated_at?el('p','vx-fine',bkw('last',{at:day(D.updated_at)})):null]);
   let imp=null;
   if(may){
     const pick=el('select','field');for(const k of ['account','vat','cost_centre']){const o=el('option','',bkw(k));o.value=k;pick.append(o)}
@@ -169,13 +173,13 @@ async function bookingCard(id,moved){
       return {l,a,v,c,box:el('fieldset','bk-edit',[el('legend','',(B.lines.length>1?bkw('b_line',{n:i+1})+' · ':'')+(l.vat_cents?bkw('b_net',{net:vxMoney(B.currency,l.net_cents),vat:vxMoney(B.currency,l.vat_cents)}):bkw('b_novat',{net:vxMoney(B.currency,l.net_cents)}))),l.description?el('p','vx-sub',l.description):null,el('div','form-row',[fld(bkw('b_acct'),a),fld(bkw('b_vat'),v),fld(bkw('b_cc'),c)])])}});
     const why=el('input','field');why.maxLength=200;why.placeholder=bkw('b_why_ph');why.autocomplete='off';const out=el('div','');out.setAttribute('role','status');
     const save=btn(bkw('b_save'),'primary','check'),stop=btn(bkw('b_stop'),'');stop.onclick=()=>show();
-    const month=(B.closed_through&&B.issued&&B.issued<=B.closed_through)?bkw('b_closed',{m:bkMonth(B.issued),p:bkMonth(B.posts_in)}):bkw('b_lands',{m:bkMonth(B.posts_in)});
+    const month=(B.closed_through&&B.issued&&B.issued<=B.closed_through)?bkw('b_closed',{m:bkMonth(B.issued),p:bkMonth(B.posts_in)})+' ':'';
     save.onclick=async()=>{if(!why.value.trim()){why.focus();why.setAttribute('aria-invalid','true');return}save.disabled=true;out.replaceChildren();
       const said=lines.filter((x)=>x.a.dataset.was!==x.a.value+'|'+x.v.value+'|'+x.c.value).map((x)=>({line_no:x.l.line_no,...(x.a.value.startsWith('o:')?{own_account:x.a.value.slice(2)}:{account:x.a.value.slice(2),own_account:null}),cost_centre:x.c.value,vat_code:x.v.value||null}));
       try{if(!said.length){show();return}Object.assign(B,await api('/v1/engine/invoices/'+encodeURIComponent(id)+'/booking',{method:'POST',body:{reason:why.value.trim(),lines:said}}));show(note(bkw('b_done'),'ok'));if(moved)await moved()}
       catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{save.disabled=false}};
     for(const x of lines)x.a.dataset.was=x.a.value+'|'+x.v.value+'|'+x.c.value;
-    card.replaceChildren(el('h2','',bkw('b_go')),...lines.map((x)=>x.box),fld(bkw('b_why'),why),el('p','vx-fine',month+' '+bkw('b_only')),el('div','row2',[save,stop]),out);
+    card.replaceChildren(el('h2','',bkw('b_go')),...lines.map((x)=>x.box),fld(bkw('b_why'),why),el('p','vx-fine',month+bkw('b_only')),el('div','row2',[save,stop]),out);
     lines[0].a.focus()}
   function show(told){
     const go=bkMay(who)&&B.in_books?btn(bkw('b_go'),''):null;if(go)go.onclick=form;
@@ -197,7 +201,8 @@ export const BOOK_CODES_CSS = `
 .bk-row b { font-weight: 600; } .bk-why { color: var(--muted); } .bk-amt { white-space: nowrap; }
 .bk-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 240px); gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); }
 .bk-pair.bk-top { border-top: 0; padding: 0 0 6px; color: var(--muted); }
-.bk-kind .row2 { margin-top: 14px; }
+.bk-pair.bk-sub { padding: 20px 0 6px; font-weight: 600; }
+.bk-kind { max-width: 720px; margin-top: 12px; } .bk-kind .row2 { margin-top: 14px; }
 .signed-in .bk .form-row input[type=file].field { height: 44px; padding: 9px 12px; }
 .bk-our { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .bk-line { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--border); }

@@ -119,7 +119,7 @@ export function changeBooking(db: DB, invoiceId: string, a: { by: string; actor:
       const net = sum(before, "net_cents"), vat = sum(before, "vat_cents");
       if (sum(after, "net_cents") !== net || sum(after, "vat_cents") !== vat || net + vat !== toCents(inv.total)) throw new BookingRefused("the amounts of this bill would change");
       if (JSON.stringify(after) === JSON.stringify(before.map((l, i) => ({ ...l, line_no: i + 1 })))) throw new BookingRefused("it is already booked this way");
-      const reason = a.reason.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 200);
+      const reason = a.reason.replace(/\p{Cc}+/gu, " ").trim().slice(0, 200);
       const open = after.some((l) => l.vat_code === null);
       const coding: StoredCoding = {
         status: open ? "needs_review" : "coded", source: inv.coding?.source ?? "fallback", overridden_by: null, refused_because: null, review: open ? "A line has no VAT code yet." : null, reason: "A person changed this booking.",
