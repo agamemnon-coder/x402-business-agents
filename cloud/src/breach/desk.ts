@@ -329,7 +329,9 @@ function reader(c: DeskCtx): TenantDb {
 }
 /** Whether this company was shown a notice, for the line at the top of its portal; false for who may not read it. */
 export async function hasIncident(db: TenantDb, caller: Caller): Promise<boolean> {
-  return caller.kind === "session" && READERS.has(caller.role ?? "") && (await db.count("breach_notices")) > 0;
+  if (caller.kind !== "session" || !READERS.has(caller.role ?? "")) return false;
+  // Every signed-in page asks this: code that is live before its migration (0099) must not take the portal down. No table: no notice.
+  try { return (await db.count("breach_notices")) > 0; } catch (e) { if (/no such table: breach_notices/.test(String(e))) return false; throw e; }
 }
 
 // ---- The routes -------------------------------------------------------------------------------------------------------

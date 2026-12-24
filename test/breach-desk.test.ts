@@ -70,6 +70,14 @@ describe("starting a case", () => {
     expect(helper.id).toBeTruthy();
   });
 
+  it("the portal still opens when the code is live before its migration", async () => {
+    const { c, a } = await desk();
+    await c.env.sql.run("DROP TABLE breach_notices", []);
+    const me = await c.req("GET", "/v1/me", { key: a.session });
+    expect(me.status).toBe(200);
+    expect(me.json.incident).toBe(false);
+  });
+
   it("a leaked key: that key and the keys it made stop, and the case finds whose key it is", async () => {
     const { c, a, b, open } = await desk();
     const child = await c.req("POST", "/v1/keys", { key: a.key, body: { name: "child", scopes: ["read"] } });
