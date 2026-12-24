@@ -27,6 +27,8 @@ import { ownInvoicesRefusal, requireOwnInvoicesOpen } from "../pilotAgreement.js
 import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
 import { CorrectionSchema } from "../../../src/lib/correctionFields.js";
 import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
+import { correctionBy, correctionHold, CORRECTION_UNREADABLE, endCorrection, notApproved, notProposed, setAsideWords } from "../a2aCorrections.js";
+import type { ProposalView } from "../../../src/engine/host.js";
 import type { GateProposal } from "../guard.js";
 import { askBankWords, clearCheckWords, clearHoldWords, ownAccountWords, rejectionWords, releaseDebitWords, releaseWords } from "../../../src/lib/holdWords.js";
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
@@ -441,10 +443,19 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
   const refusedHold = (e: unknown): Response => { if (e instanceof HoldRefused) return json(e.status, { error: e.message, code: e.code }); throw e; };
   /** The caller's own company's engine, or 404 when this cloud has none. */
   /** The guard's answer as a response, or null to go on. */
-  const guarded = async (c: C, route: "approve" | "release" | "pay" | "batch", proposal?: GateProposal | null): Promise<Response | null> => {
-    const g = kit.guard ? await kit.guard(c, route, proposal) : null;
-    return g ? kit.json(g.status, { error: g.error, code: g.code }) : null;
+  const guarded = async (c: C, e: EngineApi, route: "approve" | "release" | "pay" | "batch", of: { proposal?: ProposalView; invoices?: readonly string[] }): Promise<Response | null> => {
+    const g = kit.guard ? await kit.guard(c, route, of.proposal) : null;
+    if (g) return kit.json(g.status, { error: g.error, code: g.code });
+    // 24 Dec 2026: an invoice its own supplier corrected is not filed or signed while a person has not decided
+    // (../a2aCorrections.ts). Never asked for a policy change: the CFO's stop must work whatever is open.
+    if (!c.db || of.proposal?.kind === "policy_change") return null;
+    try {
+      const h = await correctionHold(c.db, e, c.now, of);
+      return h ? kit.json(409, { error: of.proposal ? notApproved(h) : notProposed(h), code: "correction_open" }) : null;
+    } catch { return kit.json(503, { error: CORRECTION_UNREADABLE, code: "correction_unreadable" }); }
   };
+  /** What a rejection is bound to: the invoices it sets free, and the one its supplier corrected with it. */
+  const boundFrees = (frees: readonly string[], old: string | null): string | null => [...frees, ...(old ? [`corrects:${old}`] : [])].join(",") || null;
   /** The signed-in owner behind a route that loosens a hold; never a key, an agent or a federated sign-in. */
   const holdOwner = (c: C, what: string): string => {
     const who = c.caller!;
@@ -606,26 +617,31 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const flagged = answer ? await e.ownBankFlags(b.target, answer) : null, lines = flagged?.lines ?? null;
       if (lines && !lines.length) return err(409, "no line of a bank statement asks for a check on this payment");
       const frees = b.action === "reject" ? await e.rejectionFrees(b.target) : null;
+      // Its supplier's own correction (../a2aCorrections.ts): rejecting it lets the old invoice be paid again, so that one is bound too.
+      const old = b.action === "reject" && c.db ? (await correctionBy(c.db, e, b.target))?.old_invoice_id ?? null : null;
       // The reasons a person carries on over are the ones the engine holds now, with the invoice as it is now.
       let hold: NonNullable<InvoiceView["hold"]> | null = null;
       if (b.action === "clear_hold") try { hold = await heldNow(c, e, b.target); } catch (x) { return refusedHold(x); }
       if (b.action === "release_debit") try { await debitNow(e, b.target, b.other!); } catch (x) { return refusedHold(x); }
       // What the act does, in the engine's own words, made from what is bound here: the page shows it before the prompt.
-      const says = frees ? rejectionWords(b.target, frees) : b.action === "release_copy" ? releaseWords(b.target, b.other!) : b.action === "release_debit" ? releaseDebitWords(b.target)
+      const says = old ? setAsideWords(b.target, old) : frees ? rejectionWords(b.target, frees) : b.action === "release_copy" ? releaseWords(b.target, b.other!) : b.action === "release_debit" ? releaseDebitWords(b.target)
         : own ? ownAccountWords(own[0]!.trim(), boundText("ask_bank", own[1]!).slice(-4), boundText("ask_bank", own[2]!))
         : lines ? clearCheckWords(b.target, answer!, lines, flagged!.reopens)
         : hold ? clearHoldWords(b.target, hold.reasons.length)
         : askBankWords((await e.payees()).items.find((p) => p.beneficiary_id === b.target)?.name ?? null, boundText("ask_bank", b.text).slice(-4));
-      const r = await startHoldAction(c.env.sql, { tenantId: c.caller!.tenantId, user: person, statement: { action: b.action, company: c.caller!.tenantId, target: b.target, other: hold ? hold.hold_sha256 : frees ? frees.join(",") || null : lines ? clearCheckOther(answer!, lines.map((l) => l.key)) : b.other ?? null, text: b.text }, now: c.now });
-      return r.ok ? json(200, { challenge_id: r.challenge_id, statement_sha256: r.statement_sha256, nonce: r.nonce, says, ...(frees ? { frees } : {}), ...(lines ? { lines } : {}), ...(hold ? { reasons: hold.reasons, content_sha256: hold.content_sha256 } : {}) }) : err(r.status, r.reason);
+      const r = await startHoldAction(c.env.sql, { tenantId: c.caller!.tenantId, user: person, statement: { action: b.action, company: c.caller!.tenantId, target: b.target, other: hold ? hold.hold_sha256 : frees ? boundFrees(frees, old) : lines ? clearCheckOther(answer!, lines.map((l) => l.key)) : b.other ?? null, text: b.text }, now: c.now });
+      return r.ok ? json(200, { challenge_id: r.challenge_id, statement_sha256: r.statement_sha256, nonce: r.nonce, says, ...(frees ? { frees: old ? [...frees, old] : frees } : {}), ...(lines ? { lines } : {}), ...(hold ? { reasons: hold.reasons, content_sha256: hold.content_sha256 } : {}) }) : err(r.status, r.reason);
     }) },
     { method: "POST", path: "/v1/engine/invoices/{id}/rejection", summary: "Reject an invoice (a signed-in owner, with their passkey over this exact action's one-time confirmation: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge; never a key, an agent or a model): { reason }. When another supplier's invoice is held as a possible copy of this one (the same number and total), the rejection ends that hold; a payment the CFO signed before is closed and signed again. Answers 200 { invoice }; every owner is told. 409 with the reason when it is refused (an invoice waiting for the CFO, paid, or not this company's).", need: "admin", run: on(async (c, e) => {
       const person = holdOwner(c, "rejects an invoice");
       const b = await kit.body(c, InvoiceRejection, 16_000);
       const frees = await e.rejectionFrees(c.params[0]!);
-      await proveHoldAction(c, person, { action: "reject", target: c.params[0]!, other: frees.join(",") || null, text: b.reason }, b);
+      const corrects = c.db ? await correctionBy(c.db, e, c.params[0]!) : null;
+      await proveHoldAction(c, person, { action: "reject", target: c.params[0]!, other: boundFrees(frees, corrects?.old_invoice_id ?? null), text: b.reason }, b);
       const out = await e.rejectInvoice({ person, invoice_id: c.params[0]!, reason: b.reason, frees });
       if (!out.ok) return err(409, out.reason);
+      // The correction is set aside only now, by this owner's passkey over both invoices.
+      if (corrects) await endCorrection(c.db!, corrects.id, person, c.now);
       await kit.tellOwners?.(c, "invoice.rejected", { person, invoice: out.invoice.id });
       return json(200, { invoice: out.invoice });
     }) },
@@ -635,6 +651,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person says an invoice is not paid; a key, an agent or a model cannot");
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
       const b = await kit.body(c, DoNotPay, 2_000);
+      const corrects = c.db ? await correctionBy(c.db, e, c.params[0]!) : null;
+      if (corrects) return json(409, { error: `${c.params[0]!} is its supplier's correction of ${corrects.old_invoice_id}: saying no to this one lets that one be paid again, so an owner decides it with their passkey`, code: "frees_others" });
       const out = await e.doNotPay({ person: who.user, invoice_id: c.params[0]!, reason: b.reason });
       if (!out.ok) return json(out.code === "not_found" ? 404 : 409, { error: out.reason, code: out.code });
       await kit.tellOwners?.(c, "invoice.not_paid", { person: who.user, invoice: out.invoice.id });
@@ -757,7 +775,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // As a file for the company's own bank, when the person chose that (src/payouts/ownBank.ts). Whatever body was sent
       // is read: one that cannot be read is a 400, never the usual route.
       const choice = await kit.optionalBody(c, PayFrom, 1_000);
-      const paused = await guarded(c, "pay");
+      const paused = await guarded(c, e, "pay", { invoices: [inv.id] });
       if (paused) return paused;
       // A pilot company's test-money caps (../pilot.ts): over one, the payment is refused with the reason and nothing is filed.
       if (c.env.sql) await pilotPrecheck(c.env.sql, c.caller!.tenantId, [inv.total], c.now);
@@ -1050,7 +1068,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const user = signedIn(c);
       const p = await e.proposal(c.params[0]!);
       if (!p) return err(404, "no proposal");
-      const held = await guarded(c, "approve", p);
+      const held = await guarded(c, e, "approve", { proposal: p });
       if (held) return held;
       const b = await kit.body(c, Approve, 64_000);
       // A policy change may pull or lift the emergency stop: what it stood at before, to tell every owner when it moves.
@@ -1095,7 +1113,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const user = signedIn(c);
       const rp = await e.proposal(c.params[0]!);
       if (!rp) return err(404, "no proposal");
-      const held = await guarded(c, "release", rp);
+      const held = await guarded(c, e, "release", { proposal: rp });
       if (held) return held;
       const out = await e.releaseHold({ proposal_id: c.params[0]!, by: await displayName(c, user) });
       if (!out.ok) return err(409, out.reason);
@@ -1145,7 +1163,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     }) },
     { method: "POST", path: "/v1/engine/batch", summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned.", need: "admin", run: on(async (c, e) => {
       const b = await kit.body(c, Batch, 4_000);
-      const paused = await guarded(c, "batch");
+      const paused = await guarded(c, e, "batch", { invoices: b.invoice_ids });
       if (paused) return paused;
       // A pilot company's test-money caps (../pilot.ts): over one, nothing is filed.
       if (c.env.sql) {

@@ -649,7 +649,7 @@ export async function a2a(c: AgentPassCtx, b: z.infer<typeof A2aBody>, stopped: 
   const part = b.params?.message?.parts.find((p) => p.kind === "data");
   const ask = A2aSkill.safeParse(part?.data);
   const named = (part?.data as { skill?: unknown } | undefined)?.skill;
-  if (!ask.success && (named === "invoice_submit" || named === "invoice_status")) return fail(-32602, `${named} is a supplier's agent's skill: send it to POST /v1/a2a with the supplier's agent key the company made`);
+  if (!ask.success && (named === "invoice_submit" || named === "invoice_status" || named === "invoice_correct")) return fail(-32602, `${named} is a supplier's agent's skill: send it to POST /v1/a2a with the supplier's agent key the company made`);
   if (!ask.success) return fail(-32602, `one data part naming a skill: ${A2A_SKILLS.join(", ")}, with its arguments`);
   let data: unknown;
   try {

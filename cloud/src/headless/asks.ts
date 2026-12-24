@@ -10,6 +10,7 @@
 
 import { randomBytes } from "node:crypto";
 import { ASK_KINDS, ASK_SOURCES, askTermsSha256, parseTerms, type AskKind, type AskSource } from "../../../src/headless/terms.js";
+import { whyNotProposed } from "../a2aCorrections.js";
 import { withinRate, type Caller } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
 import type { Sql } from "../store.js";
@@ -165,6 +166,9 @@ export async function fileAsk(sql: Sql, caller: Caller | null, id: string, now: 
     const inv = await e.invoice(terms.invoice_id as string);
     if (!inv) no("no_invoice", "no such invoice in this company's engine");
     await f.beforePay([inv!.total]);
+    // Its own supplier says this invoice is wrong (../a2aCorrections.ts): a person decides first.
+    const corrected = await whyNotProposed(db, e, now, [inv!.id]);
+    if (corrected) no("correction_open", corrected);
     // An AI's ask is outside (claims review, 22 Dec 2026): filed for the CFO's Face ID, never paid alone, whatever the
     // limit; the ask's id is recorded as who asked.
     const out = await e.propose(terms.invoice_id as string, { channel: "ask", key_id: id });

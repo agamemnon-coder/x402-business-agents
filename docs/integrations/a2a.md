@@ -23,11 +23,11 @@ changed cent and the approval no longer matches. Every answer to a supplier's ag
 | Endpoint | Who | Skills |
 | --- | --- | --- |
 | `POST /v1/agents/a2a` | anyone (public) | `agent_spend_check`, `agent_kya`, `agent_trust`, `agent_receipt`, `agent_ap2_mandate`, `payment_simulate`, `agent_permission_check`, `agent_verify`, `agent_status_list` |
-| `POST /v1/a2a` | a supplier's agent, with its supplier agent key | `invoice_submit`, `invoice_status`, and every public skill above |
+| `POST /v1/a2a` | a supplier's agent, with its supplier agent key | `invoice_submit`, `invoice_status`, `invoice_correct`, and every public skill above |
 
 The agent card is at `/.well-known/agent-card.json` (and `/.well-known/agent.json`). Its `url` is the public endpoint and
 speaks A2A (`preferredTransport` `JSONRPC`); its `additionalInterfaces` names both endpoints (transport `JSONRPC`); the MCP
-server is named under `x-purser`, because it does not speak A2A; the skills `invoice-submit` and `invoice-status` name the `supplierAgentKey`
+server is named under `x-purser`, because it does not speak A2A; the skills `invoice-submit`, `invoice-status` and `invoice-correct` name the `supplierAgentKey`
 scheme in their own `security`; `supportsAuthenticatedExtendedCard` is true: `agent/getAuthenticatedExtendedCard` at
 `POST /v1/a2a` answers the card with that address as its `url`, and whom the key speaks for (`x-purser-counterparty`: the
 company, the supplier, the key's end). Both cards are signed when the deployment has its card key, and say so when not. `test/a2a-counterparty.test.ts` holds this page, the card and the code to the same skills.
@@ -112,6 +112,33 @@ was read in (the list is in the header of `STAGE`, `cloud/src/a2aCounterparty.ts
 change tries the filing, so one answer never overwrites another. The answer names the task (`task_id`), never the company's
 own invoice number.
 
+### 3. Put a wrong invoice right: `invoice_correct`
+
+A number you already sent, whose invoice is neither paid nor rejected, answers `already_sent` with your own earlier task
+(`data.task_id`), and nothing is filed. To put it right:
+
+```json
+{ "skill": "invoice_correct", "replaces_task_id": "tsk_…", "reason": "Two hours too many on the first line", "invoice": { … } }
+```
+
+- The same supplier, number and currency; the same checks, quota and caps as `invoice_submit`; once per `messageId`.
+- **The old invoice is held at once.** It is not proposed, not put in a batch and not approved, also when its payment was
+  already waiting and the CFO's signature is correct (409 `correction_open`). The row is written before the new document is
+  filed, and when it cannot be read nothing is filed or approved (503 `correction_unreadable`).
+- **People decide.** An owner rejects the old invoice and releases the new one, each with their passkey; then the CFO signs
+  the new one's payment. Or an owner rejects the correction, with their passkey over both invoices, and the old one can be
+  paid as it was. No agent, key or tool does either.
+- A payment request of the old invoice that was already waiting cannot be signed any more; it ends by itself (an
+  invoice's request lives 20 minutes), and only then can the invoice be rejected.
+- Refused: `already_signed` once the old payment is signed, under way or paid (contact the company), `correction_open`
+  while one is with the company already, `another_number`, `another_currency`, `another_supplier`, `already_rejected` (then
+  send the right one with `invoice_submit`).
+- The two tasks name each other: the old one says `correction_open` with `corrected_by_task`, then `rejected`; the new one
+  says `waiting_for_the_company` with `replaces_task`, then follows its own payment.
+- Your reason is shown to the person who signs, as your words. It is never given to a model.
+
+The code: [`cloud/src/a2aCorrections.ts`](../../cloud/src/a2aCorrections.ts); held by `test/a2a-correction.test.ts`.
+
 ### Caps, and what a refusal says
 
 One supplier never uses up the company's invoices. Each supplier files at most 10 a day and a quarter of the company's
@@ -124,7 +151,7 @@ whatever the reason (the reason stays with the company):
 
 > The company cannot take this invoice over A2A right now; nothing was filed. Send the same message again later, or send the invoice to the company another way.
 
-### 3. Ask how it stands: `tasks/get` or `invoice_status`
+### 4. Ask how it stands: `tasks/get` or `invoice_status`
 
 ```json
 { "jsonrpc": "2.0", "id": 2, "method": "tasks/get", "params": { "id": "tsk_…" } }
@@ -148,7 +175,7 @@ for the CFO is the company's (told to a sender, it would show how to get past a 
 A task is found only under the key's own supplier at the key's own company: another supplier's task, another company's,
 or an invoice id is `-32001` task not found, never "forbidden". A new key for the same supplier sees its earlier tasks.
 
-### 4. What else it answers
+### 5. What else it answers
 
 - `tasks/cancel`: `-32002` task not cancelable. A filed invoice is the company's record: ask the company to withdraw it.
 - `message/stream`, `tasks/resubscribe`: `-32004` (streaming is not offered); `tasks/pushNotificationConfig/*`: `-32003`.

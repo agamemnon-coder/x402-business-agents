@@ -17,6 +17,7 @@
 
 import { z } from "zod";
 import { ruleDraftOf, type AskKind } from "../../../src/headless/terms.js";
+import { whyNotProposed } from "../a2aCorrections.js";
 import type { Caller } from "../auth.js";
 import { iconsOf } from "../brand.js";
 import { dashboard, decisionLog } from "../dashboard.js";
@@ -553,6 +554,9 @@ const PROPOSE_TOOLS: Tool[] = [
       // A pilot's test-money caps (../pilot.ts): over one, nothing is filed.
       const capped = c.pilot ? await c.pilot.precheck([inv.total]) : null;
       if (capped) return refuse("refused", `Purser did not file ${id}: ${capped}. Nothing was proposed.`, { next: "Tell your user why; the platform owner sets a pilot's caps." });
+      // Its own supplier says this invoice is wrong (../a2aCorrections.ts): a person decides first.
+      const corrected = await whyNotProposed(c.db, c.engine, c.now, [inv.id]);
+      if (corrected) return refuse("refused", `${corrected} Nothing was proposed.`, { next: "Tell your user: an owner decides in Purser Cloud which of the two invoices is right." });
       // v1.7.0 (agent identity): the proposal records the key it was filed with (src/engine/requestedBy.ts), in the audit
       // log; the tool's answer keeps its 1.x schema (fixtures/mcp-tools/schemas.json), so no MCP client sees a change.
       const via = { channel: "mcp" as const, key_id: c.caller.principal };

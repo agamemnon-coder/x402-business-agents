@@ -141,6 +141,14 @@ export const AGENT_SKILLS: AgentSkill[] = [
     security: [{ supplierAgentKey: [] }],
     "x-purser": { mcp_tools: [], operations: ["counterpartyAgentMessage"], effect: "reads", a2a: "invoice_status" },
   },
+  {
+    id: "invoice-correct", name: "Put a wrong invoice right (a supplier's agent)",
+    description: "For a supplier's agent: one of its own invoices was wrong. A2A message/send data { skill: invoice_correct, replaces_task_id, reason (one line), invoice } at POST /v1/a2a files the right one, with the same number and currency, once per messageId. The old invoice is then neither proposed nor approved while a person at the company decides: an owner rejects it and releases the new one, then the CFO signs. Refused once the old payment is signed (already_signed). It approves and pays nothing.",
+    tags: ["agent-to-agent", "A2A", "supplier", "correction"], examples: ["Invoice INV-2026-0042 should be EUR 240.00, not 260.00: send the right one."],
+    inputModes: ["application/json"], outputModes: ["application/json"],
+    security: [{ supplierAgentKey: [] }],
+    "x-purser": { mcp_tools: [], operations: ["counterpartyAgentMessage"], effect: "files", a2a: "invoice_correct" },
+  },
 ];
 
 /**

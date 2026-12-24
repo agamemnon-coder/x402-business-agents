@@ -6,6 +6,8 @@
 //                                     data, test IBANs, a sandbox or pilot company), answered as an A2A Task
 //     message/send  invoice_status    how one of its own tasks' invoices stands (the same as tasks/get)
 //     message/send  <public skill>    any skill of the public endpoint (POST /v1/agents/a2a), answered the same
+//     message/send  invoice_correct   the right invoice for one of its own tasks whose invoice was wrong
+//                                     (./a2aCorrections.ts): the old one is not paid while a person decides
 //     tasks/get                       one of its own tasks, its state read from the company's record now
 //     tasks/cancel                    refused (-32002): a filed invoice is the company's record, not the sender's
 //     agent/getAuthenticatedExtendedCard  the card, with which company and supplier this key speaks for
@@ -33,6 +35,7 @@
 // never a check's outcome, the CFO's limit or the company's quota.
 import { z } from "zod";
 import { A2A_ERRORS, NO_TASK_WORDS, readRpc, RpcEnvelope, rpcError, type RpcRequest } from "./a2aEnvelope.js";
+import { ALREADY_SIGNED, correctionOf, CORRECTION_FILED, endCorrection, neverFiled, openCorrection, openRows, signedOrUnderWay } from "./a2aCorrections.js";
 import { A2A_SUPPLIER_KEY_MAX_DAYS, A2A_SUPPLIER_PREFIX, AuthError, newApiKey, supplierOfA2aKey, withinRate, type A2aSupplierPurpose } from "./auth.js";
 import { a2a as publicA2a, A2aBody, A2A_SKILLS, type AgentPassCtx } from "./agentPassRoutes.js";
 import { canonicalJson } from "../../src/lib/canonicalJson.js";
@@ -44,12 +47,12 @@ import { logEvent } from "./log.js";
 import { companyMode, PilotRefused, reserveIntake } from "./pilot.js";
 import { pilotWindow } from "./pilotWindow.js";
 import { BadRequest } from "./read.js";
-import { SubmitInvoice, submittedInvoice } from "./sandboxSubmit.js";
+import { plainLine, SubmitInvoice, submittedInvoice } from "./sandboxSubmit.js";
 import { A2A_RETRIED, type A2aCaps } from "./tenant.js";
 import type { SandboxInvoice } from "../../src/sandbox/generator.js";
 
 /** The skills only a supplier's agent key asks, at POST /v1/a2a (the card's counterparty skills name these). */
-export const COUNTERPARTY_SKILLS = ["invoice_submit", "invoice_status"] as const;
+export const COUNTERPARTY_SKILLS = ["invoice_submit", "invoice_status", "invoice_correct"] as const;
 /** The JSON-RPC methods POST /v1/a2a answers (A2A 0.3); the rest are -32601, or the A2A error that names why. */
 export const COUNTERPARTY_METHODS = ["message/send", "tasks/get", "tasks/cancel", "agent/getAuthenticatedExtendedCard"] as const;
 /** Requests a minute from one supplier's agent key, every method counted (the caps and the quota hold the invoices). */
@@ -108,6 +111,7 @@ const TaskQuery = z.object({ id: z.string().max(200), historyLength: z.number().
 const CounterpartySkill = z.discriminatedUnion("skill", [
   z.object({ skill: z.literal("invoice_submit"), invoice: z.unknown() }).strict(),
   z.object({ skill: z.literal("invoice_status"), task_id: TASK_ID }).strict(),
+  z.object({ skill: z.literal("invoice_correct"), replaces_task_id: TASK_ID, reason: z.string().trim().min(1).max(200).refine(plainLine, "one line of plain text, without hidden characters"), invoice: z.unknown() }).strict(),
 ]);
 
 interface TaskRow { id: string; counterparty: string; key_id: string; message_id: string; request_sha256: string; skill: string; state: "filing" | "filed" | "failed"; invoice_id: string | null; invoice_no: string; doc_sha256: string; filed_kind: string | null; failure: string | null; created_at: string; updated_at: string }
@@ -125,7 +129,7 @@ export interface CounterpartyRoute<C extends CounterpartyCtx> { method: "GET" | 
 
 /** A JSON-RPC error, with a stable code word in data so an agent need not read the words. */
 class RpcRefused extends Error {
-  constructor(readonly code: number, readonly word: string, message: string) { super(message); }
+  constructor(readonly code: number, readonly word: string, message: string, readonly data: Record<string, unknown> = {}) { super(message); }
 }
 const notTaken = () => new RpcRefused(A2A_ERRORS.notTaken, "not_taken", NOT_TAKEN);
 
@@ -214,17 +218,39 @@ async function taskView(c: CounterpartyCtx, given: TaskRow): Promise<Record<stri
   const status = (state: string, text: string, at = row.updated_at) => statusView(row.id, state, at, text);
   if (row.state === "failed") return { ...base, status: await status("failed", NOT_TAKEN) };
   if (row.state === "filing") return { ...base, status: await status("submitted", UNSURE) };
+  // No invoice was read in it: when it was a correction, the old invoice is as it was.
+  if (!row.invoice_id) await neverFiled(c.db!, row.id, c.now);
   if (!row.invoice_id) return { ...base, status: await status("rejected", "The company's Purser read this document and found no invoice in it; nothing waits for payment.") };
   const engine = c.env.engine?.(c.db!.tenantId);
   const inv = engine ? await engine.invoice(row.invoice_id) : null;
   if (!inv) return { ...base, status: await status("working", "Filed; the company's record cannot be read right now. Ask again later.") };
   const facts = supplierInvoiceView(inv);
   const told = facts.status as SupplierStatus;
+  const link = await correctionFacts(c, engine!, row, told);
   return {
     ...base,
-    status: await status(stateOf(told), `${STATUS_WORDS[told]} ${NO_APPROVAL}`, typeof facts.paid_at === "string" ? facts.paid_at : row.updated_at),
-    artifacts: [{ artifactId: `inv_${row.id.slice(4)}`, name: "invoice", description: "The invoice as the company's record has it now. Amounts are integer cents.", parts: [{ kind: "data", data: { task_id: row.id, ...facts, approval: NO_APPROVAL } }] }],
+    status: await status(stateOf(told), `${link.words ?? STATUS_WORDS[told]} ${NO_APPROVAL}`, typeof facts.paid_at === "string" ? facts.paid_at : link.at ?? row.updated_at),
+    artifacts: [{ artifactId: `inv_${row.id.slice(4)}`, name: "invoice", description: "The invoice as the company's record has it now. Amounts are integer cents.", parts: [{ kind: "data", data: { task_id: row.id, ...facts, ...(link.words ? { status_words: link.words } : {}), ...link.facts, approval: NO_APPROVAL } }] }],
   };
+}
+
+/** How a task and the one that corrects it name each other, to the supplier that made both; nothing for any other task. */
+async function correctionFacts(c: CounterpartyCtx, engine: EngineApi, row: TaskRow, told: SupplierStatus): Promise<{ facts: Record<string, unknown>; words?: string; at?: string }> {
+  const by = await correctionOf(c.db!, "old_task_id", row.id), of = await correctionOf(c.db!, "new_task_id", row.id);
+  if (by && by.counterparty === row.counterparty) {
+    const facts = { corrected_by_task: by.new_task_id };
+    // Ended by an owner who rejected the correction: this invoice stands as it was.
+    if (by.ended_at !== null || told !== "processing") return { facts };
+    return { facts: { ...facts, status: "correction_open" }, words: "You sent a correction of this invoice. The company does not pay this one while a person there decides.", at: by.created_at };
+  }
+  if (of && of.counterparty === row.counterparty) {
+    const facts = { replaces_task: of.old_task_id };
+    if (of.ended_at !== null || told !== "processing") return { facts };
+    const old = await engine.invoice(of.old_invoice_id);
+    if (old?.status === "rejected") return { facts };
+    return { facts: { ...facts, status: "waiting_for_the_company" }, words: old?.status === "paid" ? "The company paid the old invoice before this correction was decided. Contact the company." : CORRECTION_FILED, at: of.created_at };
+  }
+  return { facts: {} };
 }
 
 // --- The handler ----------------------------------------------------------------------------------------------------
@@ -353,12 +379,13 @@ async function tryAgain(c: CounterpartyCtx, engine: EngineApi, id: string, inv: 
 }
 
 /** invoice_submit: the supplier's own invoice into the company's inbox, once per messageId. */
-async function submit(c: CounterpartyCtx, supplier: string, messageId: string, args: unknown): Promise<Record<string, unknown>> {
+async function submit(c: CounterpartyCtx, supplier: string, messageId: string, args: unknown, fix?: { replaces: string; reason: string }): Promise<Record<string, unknown>> {
   const caller = c.caller!;
   const db = c.db!;
   const parsed = SubmitInvoice.safeParse(args);
   if (!parsed.success) throw new RpcRefused(A2A_ERRORS.invalidParams, "invalid_invoice", `the invoice does not fit: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "invoice"}: ${i.message}`).join("; ")}; nothing was filed`);
-  const sha = await sha256Hex(canonicalJson(parsed.data));
+  // A correction's message is also what it replaces and why: anything of it changed is another message.
+  const sha = await sha256Hex(canonicalJson(fix ? { corrects: fix, invoice: parsed.data } : parsed.data));
   // The same messageId again: the same task; another message under it is refused (a replay).
   const seen = await db.one<TaskRow>("a2a_tasks", { counterparty: supplier, message_id: messageId });
   if (seen && seen.request_sha256 !== sha) throw new RpcRefused(A2A_ERRORS.invalidParams, "message_replayed", "this messageId was already used for another message; nothing was filed. A new invoice needs a new messageId");
@@ -381,20 +408,78 @@ async function submit(c: CounterpartyCtx, supplier: string, messageId: string, a
     if (e instanceof PilotRefused || e instanceof BadRequest) throw new RpcRefused(A2A_ERRORS.invalidParams, e instanceof PilotRefused ? e.code : "invalid_invoice", `${e.message}; nothing was filed`);
     throw e;
   }
-  if (seen) return tryAgain(c, engine, id, inv);
-  // The document's SHA-256 as the engine will file it (deterministic; the task's key is in it): what a later try adopts by.
-  const doc = await engine.sandboxDocument(inv);
-  const caps = await capsOf(c, caller.tenantId);
-  // The task and the supplier's caps in one statement, before the engine is called: two at once file one invoice, and
-  // no supplier takes more than its share of the company's invoices.
-  const got = await db.reserveA2aTask({ id, counterparty: supplier, key_id: caller.principal, message_id: messageId, request_sha256: sha, invoice_no: parsed.data.invoice_no, doc_sha256: doc.sha256, at: c.now.toISOString() }, caps);
-  if (got === "capped") throw notTaken();
-  if (got === "conflict") {
-    const other = await db.one<TaskRow>("a2a_tasks", { counterparty: supplier, message_id: messageId });
-    if (other && other.request_sha256 === sha) return taskView(c, other);
-    throw new RpcRefused(A2A_ERRORS.invalidParams, "message_replayed", "this messageId was already used for another message; nothing was filed");
+  const file = async (): Promise<Record<string, unknown>> => {
+    if (seen) return tryAgain(c, engine, id, inv);
+    // The document's SHA-256 as the engine will file it (deterministic; the task's key is in it): what a later try adopts by.
+    const doc = await engine.sandboxDocument(inv);
+    const caps = await capsOf(c, caller.tenantId);
+    // The task and the supplier's caps in one statement, before the engine is called: two at once file one invoice, and
+    // no supplier takes more than its share of the company's invoices.
+    const got = await db.reserveA2aTask({ id, counterparty: supplier, key_id: caller.principal, message_id: messageId, request_sha256: sha, invoice_no: parsed.data.invoice_no, doc_sha256: doc.sha256, at: c.now.toISOString() }, caps);
+    if (got === "capped") throw notTaken();
+    if (got === "conflict") {
+      const other = await db.one<TaskRow>("a2a_tasks", { counterparty: supplier, message_id: messageId });
+      if (other && other.request_sha256 === sha) return taskView(c, other);
+      throw new RpcRefused(A2A_ERRORS.invalidParams, "message_replayed", "this messageId was already used for another message; nothing was filed");
+    }
+    return attempt(c, engine, await reread(c, id), inv);
+  };
+  if (!fix && !seen) await notSentBefore(c, engine, supplier, parsed.data.invoice_no);
+  if (fix) {
+    const twin = await correcting(c, engine, supplier, id, fix, parsed.data, () => db.one<TaskRow>("a2a_tasks", { counterparty: supplier, message_id: messageId, request_sha256: sha }));
+    if (twin) return taskView(c, twin);
   }
-  return attempt(c, engine, await reread(c, id), inv);
+  try { return await file(); } catch (e) {
+    // Certainly not filed (no task, or a failed one): the old invoice is as it was. Anything else stays open.
+    const now = fix ? await db.one<TaskRow>("a2a_tasks", { id }) : null;
+    if (fix && (!now || now.state === "failed")) await neverFiled(db, id, c.now);
+    throw e;
+  }
+}
+
+/**
+ * A number this supplier already sent, whose invoice is neither paid nor rejected: its own earlier task, and nothing is
+ * filed. Looked for in this supplier's own tasks only, so it never says what the company received another way.
+ */
+async function notSentBefore(c: CounterpartyCtx, engine: EngineApi, supplier: string, no: string): Promise<void> {
+  for (const t of await c.db!.select<TaskRow>("a2a_tasks", { counterparty: supplier, invoice_no: no }, { order: ["created_at"], limit: 50 })) {
+    if (t.state === "failed" || (t.state === "filed" && !t.invoice_id)) continue;
+    const s = t.invoice_id ? (await engine.invoice(t.invoice_id))?.status : null;
+    if (s === "paid" || s === "rejected") continue;
+    throw new RpcRefused(A2A_ERRORS.invalidParams, "already_sent", `You already sent ${no} as ${t.id}. To put it right, call invoice_correct with replaces_task_id. Nothing was filed.`, { task_id: t.id });
+  }
+}
+
+/**
+ * Whether this correction may be filed, and its row, written before the new document is (./a2aCorrections.ts): the
+ * supplier's own filed task, the same number and currency, no signature on the old payment (asked again once the row
+ * stands), one open correction for an invoice. Answers the same message's own task when a copy of it was first.
+ */
+async function correcting(c: CounterpartyCtx, engine: EngineApi, supplier: string, id: string, fix: { replaces: string; reason: string }, inv: z.infer<typeof SubmitInvoice>, twin: () => Promise<TaskRow | null>): Promise<TaskRow | null> {
+  const db = c.db!, no = (word: string, message: string, data?: Record<string, unknown>) => new RpcRefused(A2A_ERRORS.invalidParams, word, message, data);
+  const old = await adopt(c, await ownTask(c, supplier, fix.replaces));
+  if ((await openRows(db, { new_task_id: id })).some((r) => r.old_task_id === old.id)) return null;
+  const was = old.state === "filed" && old.invoice_id ? await engine.invoice(old.invoice_id) : null;
+  if (!was) throw no("not_filed", "That task has no invoice the company holds. Finish it first with the same message, or send a new invoice with invoice_submit. Nothing was filed.");
+  if (inv.invoice_no !== old.invoice_no) throw no("another_number", "A correction keeps the number of the invoice it replaces. For another number, send a new invoice with invoice_submit. Nothing was filed.");
+  if ((inv.currency ?? "EUR") !== was.currency) throw no("another_currency", "A correction keeps the currency of the invoice it replaces. Contact the company to change it. Nothing was filed.");
+  if (was.status === "rejected") throw no("already_rejected", "The company already rejected that invoice. Send the right one with invoice_submit, as a new message. Nothing was filed.");
+  if (signedOrUnderWay(was)) throw no("already_signed", ALREADY_SIGNED);
+  const busy = (task: string) => no("correction_open", `A correction of this invoice is already with the company, as ${task}. Wait for the company's decision. Nothing was filed.`, { task_id: task });
+  const open = (await openRows(db, { old_task_id: old.id }))[0];
+  if (open) { const t = await twin(); if (t) return t; throw busy(open.new_task_id); }
+  const mine = (await openRows(db, { new_task_id: old.id }))[0];
+  if (mine && (await engine.invoice(mine.old_invoice_id))?.status !== "rejected") throw busy(old.id);
+  const row = `cor_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex")}`;
+  if (!(await openCorrection(db, { id: row, counterparty: supplier, old_task_id: old.id, old_invoice_id: was.id, new_task_id: id, reason: fix.reason, created_at: c.now.toISOString() }))) {
+    const t = await twin();
+    if (t) return t;
+    throw busy((await openRows(db, { old_task_id: old.id }))[0]?.new_task_id ?? old.id);
+  }
+  // The row stands: from here every door is shut. A signature that came just before it is found now.
+  const still = await engine.invoice(was.id);
+  if (!still || signedOrUnderWay(still)) { await endCorrection(db, row, "not_filed", c.now); throw no("already_signed", ALREADY_SIGNED); }
+  return null;
 }
 
 /** The authenticated extended card (A2A 0.3): the card at this key's own address, and whom the key speaks for; signed as the public card is, or it says it is unsigned. */
@@ -449,6 +534,10 @@ export async function counterpartyA2a(c: CounterpartyCtx, b: RpcRequest, stopped
           if (named && named.id !== ask.data.task_id) return fail(A2A_ERRORS.invalidParams, "context_mismatch", CONTEXT_WORDS);
           return ok(await askedAgain(c, named ?? await ownTask(c, supplier, ask.data.task_id)));
         }
+        if (ask.data.skill === "invoice_correct") {
+          if (named && named.id !== ask.data.replaces_task_id && named.message_id !== p.data.message.messageId) return fail(A2A_ERRORS.invalidParams, "context_mismatch", CONTEXT_WORDS);
+          return ok(await submit(c, supplier, p.data.message.messageId, ask.data.invoice, { replaces: ask.data.replaces_task_id, reason: ask.data.reason }));
+        }
         // An invoice under a task is that task's own message sent again; a new invoice is a new message, without a task.
         if (named && named.message_id !== p.data.message.messageId) return fail(A2A_ERRORS.invalidParams, "context_mismatch", CONTEXT_WORDS);
         return ok(await submit(c, supplier, p.data.message.messageId, ask.data.invoice));
@@ -471,7 +560,7 @@ export async function counterpartyA2a(c: CounterpartyCtx, b: RpcRequest, stopped
         return fail(A2A_ERRORS.methodNotFound, "method_not_found", `no method ${b.method.slice(0, 60)}: ${COUNTERPARTY_METHODS.join(", ")}`);
     }
   } catch (e) {
-    if (e instanceof RpcRefused) return fail(e.code, e.word, e.message);
+    if (e instanceof RpcRefused) return fail(e.code, e.word, e.message, e.data);
     throw e;
   }
 }
@@ -486,7 +575,7 @@ export const CounterpartyKeyBody = z.object({
 
 export function counterpartyRoutes<C extends CounterpartyCtx>(kit: CounterpartyKit<C>): CounterpartyRoute<C>[] {
   return [
-    { method: "POST", path: "/v1/a2a", summary: `A supplier's agent, over A2A (Agent2Agent 0.3, JSON-RPC 2.0), with its supplier's agent key as Authorization: Bearer and no other caller. message/send with one data part naming a skill: invoice_submit { invoice: { supplier: { name (the key's supplier), iban (a test IBAN), ... }, invoice_no, issue_date, due_date, lines, ... } } files the supplier's own invoice into the company's inbox (a sandbox or pilot company; untrusted data, parsed strictly, the same checks as an e-mailed invoice; once per messageId) and answers an A2A Task; invoice_status { task_id }, or tasks/get { id }, answers how that invoice stands now: processing until it is paid or rejected, never whether a check held it or it waits for the CFO (amounts in integer cents from the company's record), only for the key's own supplier: another supplier's or company's task is -32001. A supplier files at most ${A2A_SUPPLIER_CAPS.perDay} a day and a quarter of the company's allowance (at most ${A2A_SUPPLIER_CAPS.perPeriod}), all suppliers together half; past a cap, the quota or the pilot it is -32000 not_taken, one fixed sentence. After a lost answer the same message again files nothing more. Any public skill of POST /v1/agents/a2a is answered too. tasks/cancel is -32002; agent/getAuthenticatedExtendedCard answers the card and whom the key speaks for. ${NO_APPROVAL} At most ${COUNTERPARTY_PER_MINUTE} requests a minute per key (-32000 rate_limited, with Retry-After).`, need: "read", run: async (c) => {
+    { method: "POST", path: "/v1/a2a", summary: `A supplier's agent, over A2A (Agent2Agent 0.3, JSON-RPC 2.0), with its supplier's agent key as Authorization: Bearer and no other caller. message/send with one data part naming a skill: invoice_submit { invoice: { supplier: { name (the key's supplier), iban (a test IBAN), ... }, invoice_no, issue_date, due_date, lines, ... } } files the supplier's own invoice into the company's inbox (a sandbox or pilot company; untrusted data, parsed strictly, the same checks as an e-mailed invoice; once per messageId) and answers an A2A Task; invoice_status { task_id }, or tasks/get { id }, answers how that invoice stands now: processing until it is paid or rejected, never whether a check held it or it waits for the CFO (amounts in integer cents from the company's record), only for the key's own supplier: another supplier's or company's task is -32001; invoice_correct { replaces_task_id, reason, invoice } sends the right invoice for one of its own tasks (the same number and currency, its payment not signed yet): the old one is then not proposed or approved until a person at the company rejects it, or the correction (409 correction_open at the engine's doors); a number sent before and still open answers already_sent with its task_id. A supplier files at most ${A2A_SUPPLIER_CAPS.perDay} a day and a quarter of the company's allowance (at most ${A2A_SUPPLIER_CAPS.perPeriod}), all suppliers together half; past a cap, the quota or the pilot it is -32000 not_taken, one fixed sentence. After a lost answer the same message again files nothing more. Any public skill of POST /v1/agents/a2a is answered too. tasks/cancel is -32002; agent/getAuthenticatedExtendedCard answers the card and whom the key speaks for. ${NO_APPROVAL} At most ${COUNTERPARTY_PER_MINUTE} requests a minute per key (-32000 rate_limited, with Retry-After).`, need: "read", run: async (c) => {
       const got = await readRpc(kit, c, 40_000);
       if ("refused" in got) return kit.json(200, got.refused);
       const out = await counterpartyA2a(c, got.ask, (t) => kit.stopped(c, t));
