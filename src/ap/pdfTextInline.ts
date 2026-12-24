@@ -5,17 +5,18 @@
 // is checked before this reader is called.
 
 import { extractText, getDocumentProxy, getResolvedPDFJS } from "unpdf";
-import { scanPdfText, type PdfLib } from "./pdfHidden.js";
+import { besidePdfText, scanPdfText, type PdfLib } from "./pdfHidden.js";
 import type { PdfReader } from "./pdfText.js";
 
-export const readPdfInline: PdfReader = async (bytes, maxPages) => {
+export const readPdfInline: PdfReader = async (bytes, maxPages, beside) => {
   // A copy: the library may take over the bytes it is given, and the caller keeps its own.
   const pdf = await getDocumentProxy(new Uint8Array(bytes));
   try {
     if (pdf.numPages > maxPages) throw new Error(`the PDF has ${pdf.numPages} pages, more than the ${maxPages} read`);
     // The text a person sees; text hidden on the page is named and left out (./pdfHidden.ts).
-    const { text, totalPages, hidden, layered, scanned } = await scanPdfText({ extractText, getResolvedPDFJS } as unknown as PdfLib, pdf as never);
-    return { text: String(text).split("\u0000").join("").trim(), pages: totalPages, ...(hidden.length ? { hidden } : {}), ...(layered ? { layered: true as const } : {}), ...(scanned ? {} : { unchecked: true as const }) };
+    const lib = { extractText, getResolvedPDFJS } as unknown as PdfLib;
+    const { text, totalPages, hidden, layered, scanned } = await scanPdfText(lib, pdf as never);
+    return { text: String(text).split("\u0000").join("").trim(), pages: totalPages, ...(hidden.length ? { hidden } : {}), ...(layered ? { layered: true as const } : {}), ...(scanned ? {} : { unchecked: true as const }), ...(beside ? { beside: await besidePdfText(lib, pdf as never) } : {}) };
   } finally {
     await (pdf as { cleanup?: () => Promise<void> }).cleanup?.();
     await (pdf as { destroy?: () => Promise<void> }).destroy?.();

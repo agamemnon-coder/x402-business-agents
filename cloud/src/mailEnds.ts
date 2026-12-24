@@ -23,7 +23,7 @@ import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import { legalHold } from "./privacy.js";
 import type { Blobs, Sql } from "./store.js";
 
-/** How long a message stays after someone said it was no invoice: the time to find out that it was one after all. */
+/** How long a message stays after someone said it was no invoice. Nobody can take that back in the portal yet. */
 export const MAIL_KEEP_DAYS = 30;
 /** What one run takes of one company; the rest goes the next day. */
 const PER_COMPANY = 500;

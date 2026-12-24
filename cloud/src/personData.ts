@@ -6,7 +6,7 @@
 //
 //   never in it   a secret, a key's or token's hash; another company's row
 //   taken out     a colleague's whole name, address or id, in every text the file shows ("someone else at your company").
-//                 What a person typed is free text: a first name alone, a name of one or two letters, another spelling,
+//                 What a person typed is free text: a first or last name alone, one of one or two letters, another spelling,
 //                 someone whose account was erased or who is not of the company is not found, and the file says so
 //                 (OWN_WORDS), so that it is read before it is passed on (Art. 15(4))
 //   not in it     the company's books that name a person: they are the company's records (`not_here` says so)
@@ -103,8 +103,8 @@ export const SOMEONE_ELSE = { en: "someone else at your company", nl: "iemand an
 
 /** What the file says of the person's own words: what was taken out, and what may still stand there. */
 export const OWN_WORDS = {
-  en: `Notes, messages and other words you typed are in this file. Where Purser found a colleague's whole name, address or id, it says "${SOMEONE_ELSE.en}". It does not find a first name alone, a very short name, another spelling, someone whose account was erased, or someone outside your company. Read them before you pass this file on.`,
-  nl: `Notities, berichten en andere woorden die je typte staan in dit bestand. Vond Purser de hele naam, het adres of het id van een collega, dan staat er "${SOMEONE_ELSE.nl}". Alleen een voornaam, een heel korte naam, een andere spelling, iemand van wie het account is gewist of iemand van buiten je bedrijf vindt Purser niet. Lees ze voordat je dit bestand doorgeeft.`,
+  en: `Notes, messages and other words you typed are in this file. Where Purser found a colleague's whole name, address or id, it says "${SOMEONE_ELSE.en}". It does not find a first or last name alone, a very short name, another spelling, someone whose account was erased, or someone outside your company. Read them before you pass this file on.`,
+  nl: `Notities, berichten en andere woorden die je typte staan in dit bestand. Vond Purser de hele naam, het adres of het id van een collega, dan staat er "${SOMEONE_ELSE.nl}". Alleen een voor- of achternaam, een heel korte naam, een andere spelling, iemand van wie het account is gewist of iemand van buiten je bedrijf vindt Purser niet. Lees ze voordat je dit bestand doorgeeft.`,
 } as const;
 
 /** Art. 15(1): why, and the person's rights, in plain words. No lawyer has read them. */

@@ -2270,7 +2270,7 @@ export const ROUTES: Route[] = [
     await tellCorrected(c, event, c.params[0]!, out.changed);
     return json(200, out);
   } },
-  { method: "GET", path: "/v1/users/{id}/data", summary: "One person's data for an owner who answers their question (GDPR Arts. 15 and 20), as JSON: the same file as GET /v1/me/data, also of someone who left or was erased (what is left of them). A signed-in owner with a fresh passkey assertion, never a key. A colleague's whole name, address or id is taken out of every text in it; words the person typed may still name someone in another way (a first name, another spelling, a person outside the company), so it is read before it is passed on (own_words says so). Every owner is told a copy was made, by whom and of whom. 404 for a person of another company.", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/users/{id}/data", summary: "One person's data for an owner who answers their question (GDPR Arts. 15 and 20), as JSON: the same file as GET /v1/me/data, also of someone who left or was erased (what is left of them). A signed-in owner with a fresh passkey assertion, never a key. A colleague's whole name, address or id is taken out of every text in it; words the person typed may still name someone in another way (a first or last name alone, another spelling, a person outside the company), so it is read before it is passed on (own_words says so). Every owner is told a copy was made, by whom and of whom. 404 for a person of another company.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "takes a copy of a person's data");
     const id = c.params[0]!;
     if (!(await db(c).one<{ id: string }>("users", { id }))) return notFound("person");

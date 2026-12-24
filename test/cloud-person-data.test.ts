@@ -78,11 +78,11 @@ describe("a person's file is whole", () => {
       expect(d.messages.map((m) => m.text)).toContain(`${other} cannot sign in`);
       expect(d.done.headless_auditor_links!.rows).toMatchObject([{ label: `For ${other}` }]);
       expect(d.keys_made.map((k) => k.name)).toContain(`${other} laptop`);
-      // What it cannot find is said in the file: a first name alone, a short name, someone outside the company.
-      expect((d as unknown as { own_words: string }).own_words).toMatch(/first name.*Read them before you pass this file on/);
+      // What it cannot find is said in the file: a first or last name alone, a short name, someone outside the company.
+      expect((d as unknown as { own_words: string }).own_words).toMatch(/first or last name alone.*Read them before you pass this file on/);
     }
     expect(ann.id).toBeTruthy();
-    expect(((await c.req("GET", "/v1/me/data?lang=nl", { key: vera.session })).json as unknown as { own_words: string }).own_words).toMatch(/voornaam/);
+    expect(((await c.req("GET", "/v1/me/data?lang=nl", { key: vera.session })).json as unknown as { own_words: string }).own_words).toMatch(/voor- of achternaam/);
   }, 60_000);
 
   it("no page, summary or header says that a colleague is never named in it", () => {

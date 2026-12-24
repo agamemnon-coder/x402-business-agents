@@ -1,13 +1,16 @@
 // Which invoices name a person (24 Dec 2026, GDPR Art. 15): the answer an owner passes on to someone who asks. So it
 // looks in everything Purser can read of an invoice, and names each one it could not look into whole.
 //
-//   looked in      the words on the page (a PDF's text, also what a page hides; a scan's text as Purser read it; every
-//                  value of an e-invoice), what was read and noted of it, the file's name, and the sender and subject of
-//                  the e-mail it came in
-//   not looked in  the rest of that e-mail; words inside a picture, a form field or a note on the page (SEARCHED in
-//                  src/lib/personSearch.ts says so with every answer)
-//   not opened     a file that does not open or could not be read in time, a scan without a text or with one cut short,
-//                  an e-invoice with another file inside it: listed, never counted as "not found"
+//   looked in      the words on the page (a PDF's text, also what a page hides), its notes, form fields and links, the
+//                  descriptions of its pictures and the file's own details (author, title); a scan's text as Purser read
+//                  it; every value of an e-invoice, read by the parser the intake uses, its comments too; what was read and
+//                  noted of it, the file's name, and the sender and subject of the e-mail it came in
+//   not looked in  the rest of that e-mail; words inside a picture (SEARCHED in src/lib/personSearch.ts says so with every
+//                  answer)
+//   not opened     whatever was not read whole and does not name the person in what was: a file that does not open or could
+//                  not be read in time, another file inside it, a page with a picture or drawing and no text, a scan without
+//                  a text or with one cut short, letters that are no known letters, a page that hides text (its
+//                  pieces are looked at, not what they say together with the rest). Listed, never counted as "not found"
 //
 // Reads only. The invoices are searched in parts (SEARCH_DOCS), since reading a PDF takes time: `next` is where the next
 // part starts, and only when it is null were all of them looked at.
@@ -16,10 +19,10 @@ import type { DB } from "../db/open.js";
 import { PERSON_SEARCH_MIN } from "../lib/personSearch.js";
 import { withoutPrinted } from "../policy/printedContacts.js";
 import { readDoc } from "./docStore.js";
-import { HIDDEN_MAX_CHARS, HIDDEN_MAX_RUNS } from "./pdfHidden.js";
-import { looksLikeXml } from "./peppol.js";
-import { pdfText } from "./pdfText.js";
+import { looksLikeXml, PEPPOL_MAX_BYTES } from "./peppol.js";
+import { carriesFile, pdfText } from "./pdfText.js";
 import { TRANSCRIPTION_MAX } from "./scan.js";
+import { parseXmlStrict, type XmlElement, type XmlLimits } from "./xmlStrict.js";
 
 /** The most invoices one part looks into, and the time after which it stops with what it has. */
 export const SEARCH_DOCS = 50;
@@ -38,7 +41,7 @@ export interface PersonFound {
 }
 
 /** Letters without their accents, in lower case, with every run of spaces (and a line's end as JSON writes it) as one. */
-const plain = (s: string): string => s.normalize("NFKD").replace(/[\p{M}\u00AD\u200B-\u200D\uFEFF]/gu, "").toLowerCase().replace(/(\\[nrt]|\s)+/g, " ").trim();
+const plain = (s: string): string => s.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase().replace(/(\\[nrt]|\s)+/g, " ").trim();
 const tight = (s: string): string => s.replace(/\\[nrt]/g, "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 
 /**
@@ -50,22 +53,67 @@ export function personMatcher(q: string): ((text: string) => boolean) | null {
   if (/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban) && !q.includes("@")) return (text) => tight(text).includes(iban);
   const want = plain(q);
   if (want.replace(/[^\p{L}\p{N}]/gu, "").length < PERSON_SEARCH_MIN) return null;
-  // The letters beside it are looked at, so "jan@x.nl" is not found in "marjan@x.nl", nor "Jansen" in "Janseniers".
-  const whole = new RegExp(`(^|[^\\p{L}\\p{N}${want.includes("@") ? "._%+-" : ""}])${want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
+  // The letters beside it are looked at, so "jan@x.nl" is not found in "marjan@x.nl", nor "Jansen" in "Janseniers". A
+  // longer one is also found spaced out or broken off at a line's end ("M a r i e k e", "Hof- stra"), an address wrapped.
+  const mail = want.includes("@"), gap = want.replace(/ /g, "").length < 5 ? "" : mail ? " ?" : "[ \\p{Pd}]*";
+  const letters = [...(gap && !mail ? want.replace(/[ \p{Pd}]/gu, "") : want)].map((ch) => (ch === " " ? " " : ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  const whole = new RegExp(`(^|[^\\p{L}\\p{N}${mail ? "._%+-" : ""}])${letters.join(gap)}(?![\\p{L}\\p{N}])`, "u");
   return (text) => whole.test(plain(text));
 }
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'" };
-const EMBEDDED = /<((?:\w+:)?EmbeddedDocumentBinaryObject)\b[^>]*>[\s\S]*?<\/\1\s*>/g;
-/** Every value of an e-invoice as text, and whether it carries another file, which is not read. */
-function xmlWords(bytes: Buffer): { text: string; whole: boolean } {
-  const xml = bytes.toString("utf8"), own = xml.replace(EMBEDDED, " ");
-  const text = own.replace(/<[^>]*>/g, "\n").replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(\w+));/gi, (all, hex?: string, dec?: string, name?: string) => {
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ", shy: "", szlig: "ß" };
+const MARK: Record<string, string> = { acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", tilde: "\u0303", cedil: "\u0327", caron: "\u030C", ring: "\u030A" };
+/** Text with its &references; as letters; `whole` is false when one of them is not known. */
+function decoded(s: string): { text: string; whole: boolean } {
+  let whole = true;
+  const text = s.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z][a-z0-9]{1,30}));/gi, (all, hex?: string, dec?: string, name = "") => {
     const n = hex ? parseInt(hex, 16) : dec ? Number(dec) : -1;
-    return n >= 0 ? (n <= 0x10ffff ? String.fromCodePoint(n) : " ") : ENTITIES[(name ?? "").toLowerCase()] ?? all;
+    if (n >= 0) return n <= 0x10ffff ? String.fromCodePoint(n) : " ";
+    const m = /^([a-z])(acute|grave|circ|uml|tilde|cedil|caron|ring)$/i.exec(name);
+    const known = m ? m[1]! + MARK[m[2]!.toLowerCase()]! : ENTITIES[name.toLowerCase()];
+    if (known === undefined) whole = false;
+    return known ?? all;
   });
-  return { text, whole: own.length === xml.length };
+  return { text, whole };
 }
+/** The ways a value may be written: as it stands, and, when it holds a web page's code (tags, references), as a person reads it. */
+function readings(s: string): { texts: string[]; whole: boolean } {
+  if (!/[<&]/.test(s)) return { texts: [s], whole: true };
+  const one = decoded(s), two = decoded(one.text), bare = two.text.replace(/<!\[CDATA\[|\]\]>/g, "");
+  // A tag may stand inside a word (<b>) or between two (<br>): both ways.
+  return { texts: [s, two.text, bare.replace(/<[^>]*>/g, ""), bare.replace(/<[^>]*>/g, " ")], whole: one.whole && two.whole };
+}
+
+/** At least what the intake takes (src/ap/peppol.ts, ksef.ts): what it filed is read here too. */
+const XML: XmlLimits = { maxBytes: PEPPOL_MAX_BYTES, maxDepth: 64, maxElements: 200_000, maxAttrs: 64, maxNameLength: 256, maxTextLength: PEPPOL_MAX_BYTES };
+/** Another file as text: UBL's and CII's binary objects, any element that names a mime type, or one long run of base64. */
+const isFile = (e: XmlElement): boolean => /BinaryObject$/i.test(e.local) || e.attrs.some((a) => /^mime/i.test(a.local)) || (/\S{60}/.test(e.text) && e.text.replace(/\s+/g, "").length >= 200 && /^[A-Za-z0-9+/=_\s-]+$/.test(e.text)) || /\bdata:[^,\s]{0,80};base64,/.test(e.text);
+
+/**
+ * Every value of an e-invoice, in the order of the document: each element's text (CDATA too) and its attributes, by the
+ * same strict parser the intake uses, and the document's comments. Not whole when it carries another file, or when it does
+ * not parse: then only its bytes are looked at as they stand.
+ */
+function xmlWords(bytes: Buffer): { texts: string[]; whole: boolean } {
+  const raw = bytes.toString("utf8"), words: string[] = [], beside: string[] = [];
+  let whole = true, root: XmlElement;
+  try { root = parseXmlStrict(bytes, XML); } catch { return { texts: readings(raw).texts, whole: false }; }
+  const walk = (e: XmlElement): void => {
+    for (const a of e.attrs) beside.push(a.value);
+    if (isFile(e)) whole = false; else words.push(e.text);
+    // Text around other elements: the parser keeps it, not where it stood, so nobody can say what it read as.
+    if (e.children.length && e.text.trim()) whole = false;
+    e.children.forEach(walk);
+  };
+  walk(root);
+  for (const m of raw.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, " ").matchAll(/<!--([\s\S]*?)-->/g)) beside.push(m[1]!);
+  // The values apart from the attributes, so that a first and a last name in two elements stand next to each other.
+  const each = readings([...words, ...beside].join("\n"));
+  return { texts: each.texts, whole: whole && each.whole };
+}
+
+/** Letters the file gives no meaning to: a tenth of them or more, and the page reads as something else than it says. */
+const garbled = (s: string): boolean => (s.match(/[\uE000-\uF8FF\uFFFD]/g)?.length ?? 0) * 10 > s.replace(/\s+/g, "").length;
 
 interface Row { id: string; reading_json: string; findings_json: string; review_note: string | null; path: string | null; filename: string | null; meta_json: string | null }
 
@@ -85,13 +133,20 @@ async function namedIn(db: DB, r: Row, carries: (text: string) => boolean): Prom
     const bytes = readDoc(db, r.path);
     if (looksLikeXml(bytes)) {
       const xml = xmlWords(bytes);
-      return carries(xml.text) ? "yes" : whole && xml.whole ? "no" : "unknown";
+      return xml.texts.some(carries) ? "yes" : whole && xml.whole ? "no" : "unknown";
     }
-    const { text, hidden = [] } = await pdfText(bytes, { ledger: db });
-    if ([text, ...hidden.map((h) => h.text)].some(carries)) return "yes";
-    // Of what a page hides only so much is kept; a page without text is a scan, known only by the text Purser read of it.
-    if (hidden.length >= HIDDEN_MAX_RUNS || hidden.some((h) => h.text.length >= HIDDEN_MAX_CHARS)) return "unknown";
-    if (!text.trim() && !scan?.trim()) return "unknown";
+    const { text, hidden = [], beside } = await pdfText(bytes, { ledger: db, beside: true });
+    // What a page hides comes in pieces: each, and all of them in a row, with and without a space where one ends.
+    const pieces = hidden.map((h) => h.text), about = readings(beside?.text ?? "");
+    if ([text, ...pieces, pieces.join(" "), pieces.join(""), ...about.texts].some(carries)) return "yes";
+    // Not found, and the page hides text: that comes in pieces, only so much of it is kept, and what they say together
+    // with the words a person sees, nobody can tell.
+    if (hidden.length) return "unknown";
+    // A page without text is a scan, known only by the text Purser read of it.
+    const scanned = !text.trim();
+    if (scanned && !scan?.trim()) return "unknown";
+    if (!beside || !about.whole || garbled(text) || beside.unread.some((u) => u !== "page" || !scanned)) return "unknown";
+    if (carriesFile(bytes) !== false) return "unknown";
   } catch { return "unknown"; }
   return whole ? "no" : "unknown";
 }

@@ -58,13 +58,13 @@ data, an owner fills in a name, an e-mail address or an IBAN (`POST /v1/engine/p
 the invoices that name them ([src/ap/personSearch.ts](../../src/ap/personSearch.ts)). What the answer is worth depends on
 where it looked, so the page and the API say it with every answer:
 
-- **Looked at**: the text of each invoice (a PDF's text, every value of an e-invoice, a scan's text as Purser read it),
-  what was read and noted of it, the name of the file, and the sender and the subject of the e-mail it came in.
-- **Not looked at**: the rest of that e-mail, words inside a picture, a form field or a note on the page, and e-mails that
-  became no invoice. Ask the owner to look there when the person says they wrote.
-- **Listed as not read whole** (`not_opened`): a file that does not open, a scan without a text or with one cut short, an
-  e-invoice with another file inside it. Nothing is known of those: open them and look.
-- **Spelling**: whole words, whatever the case and accents. "Hofstra, Marieke" is not found by "Marieke Hofstra": search
+- **Looked at**: the text of each invoice (a PDF's text, also what a page hides, its notes, form fields, links and
+  the file's own details; every value of an e-invoice, however it is written; a scan's text as Purser read it), what was read and noted of it, the name of the file, and the sender and the subject of the e-mail it came in.
+- **Not looked at**: the rest of that e-mail, words inside a picture, and e-mails that became no invoice. Ask the owner to look there when the person says they wrote.
+- **Listed as not read whole** (`not_opened`): a file that does not open or parse, a file with another file inside it (a PDF or an
+  e-invoice), a locked PDF, a page that is only a picture, a scan without a text or with one cut short, a page that hides
+  text, letters without a known meaning. Nothing is known of those: open them and look.
+- **Spelling**: whole words, whatever the case and accents, also spaced out or broken off at a line's end. "Hofstra, Marieke" is not found by "Marieke Hofstra": search
   the last name too.
 
 So "not found" is never "no invoice names you". The invoices are searched in parts; the page goes on until all were looked
