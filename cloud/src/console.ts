@@ -1027,7 +1027,7 @@ function workPanel(only){
   const box=el('section','card panel work');box.id='work';WORK.only=only||null;
   if(!S)return box;
   if(WORK.token!==S.token){clearTimeout(WORK.timer);WORK.timer=null;WORK.token=S.token;WORK.seq=0;WORK.lines=[];WORK.busy=0;WORK.until=0}
-  const live=el('ol','');live.setAttribute('aria-live','polite');const older=el('ol','');const sum=el('summary','');const fold=el('details','',[sum,older]);const empty=el('p','we',t('cs.eng.work_empty'));
+  const live=el('ol','');const older=el('ol','');const sum=el('summary','');const fold=el('details','',[sum,older]);const empty=el('p','we',t('cs.eng.work_empty'));
   box.append(el('h2','',t('cs.eng.work')),empty,live,fold);
   WORK.box=box;WORK.ui={live,older,sum,fold,empty};WORK.caught=false;WORK.onEvents=null;
   workAdd(WORK.lines);
