@@ -3,6 +3,7 @@
 // own message format (./connections.ts chatMessage: Slack Block Kit, a Teams Adaptive Card):
 //   approval.needed  an invoice waits for the CFO's Face ID   (ids, amount, due day; never the payee's bank details)
 //   payment.paid     an invoice was paid
+//   payment.reopened an invoice is paid no more (the bank returned it)
 //   books.closed     a year-end closing entry reached the ledger
 // A message only TELLS. Its one button opens Purser Cloud; nothing in it approves, and it carries no secret, no key and
 // no bank detail (test/cloud-chat-hooks.test.ts reads every message for them). Approving stays the CFO's passkey.
@@ -90,7 +91,7 @@ export async function chatHooks(sql: Sql, tenantId: string): Promise<{ rule: str
   };
   return {
     rule: "A message only tells: what happened, the amount and a link to Purser Cloud. Nothing in it approves; only the CFO's passkey (Face ID) in Purser Cloud does.",
-    events: ["approval.needed", "payment.paid", "books.closed"],
+    events: ["approval.needed", "payment.paid", "payment.reopened", "books.closed"],
     hooks: { slack: view("slack"), teams: view("teams") },
   };
 }

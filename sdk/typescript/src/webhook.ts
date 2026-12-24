@@ -3,8 +3,12 @@
 // verify compares in constant time. An event is a reason to look, never the truth: read the invoice or proposal again
 // before acting. No event approves or pays anything.
 
+/** The events about payments and the books; alerts and security events come under other names. */
+export type BusinessEventType = "approval.needed" | "payment.paid" | "payment.reopened" | "books.closed";
+/** After payment.reopened the invoice is paid no more: read it again. */
+export type WebhookEventType = BusinessEventType | (string & {});
 /** One event as Purser posts it. The same id on every attempt. */
-export interface WebhookEvent { id: string; type: string; created_at: string; data: Record<string, unknown> }
+export interface WebhookEvent { id: string; type: WebhookEventType; created_at: string; data: Record<string, unknown> }
 /** Why an event was refused: no_signature, bad_signature, too_old or bad_body. */
 export type WebhookRefusal = "no_signature" | "bad_signature" | "too_old" | "bad_body";
 export class WebhookError extends Error {
