@@ -148,7 +148,7 @@ const en = {
   ends: (d: string) => `The pilot runs until ${d}.`, ended: (d: string) => `The pilot ended on ${d}.`, talk: "pilot@purseragent.com",
   every: "Every payment", every_none: "Nothing was paid.", rest: "Not paid",
   by_code: (limit: string | null) => (limit ? `Purser, within your limit of ${limit}` : "Purser, within your limit"), by_person: (name: string, passkey: boolean) => (passkey ? `${name}, with a passkey` : name), by_none: "Who decided is not on record",
-  c_paid: "Paid", c_who: "Supplier, invoice, payment", c_who2: "Supplier, invoice", every_t: (limit: string | null) => `${limit ? `Where no name is given, Purser paid it alone, within your limit of ${limit}. ` : ""}The long number is the fingerprint of the exact terms.`, freed: (name: string) => `let go by ${name}`, c_in: "Came in", c_why: "Why", pay_real: "real bank account", no_fp: "No fingerprint on record", copy: "paid to a test account",
+  c_paid: "Paid", c_who: "Supplier, invoice, payment", c_who2: "Supplier, invoice", every_t: (limit: string | null) => `${limit ? `Where no name is given, Purser paid it alone, within your limit of ${limit}. ` : ""}The long number is the fingerprint of the exact terms.`, freed: (name: string) => `let go by ${name}`, c_in: "Came in", c_why: "Why", real: "real bank account", no_fp: "No fingerprint on record", copy: "paid to a test account",
   check: "How a stranger checks a payment",
   checks: [
     ["The fingerprint", "It is a SHA-256 of a payment’s exact terms: who is paid, on which account, how much and for which invoice. Change one cent and it is another fingerprint."],
@@ -221,7 +221,7 @@ const nl: Words = {
   ends: (d) => `De pilot loopt tot ${d}.`, ended: (d) => `De pilot eindigde op ${d}.`, talk: "pilot@purseragent.com",
   every: "Elke betaling", every_none: "Er is niets betaald.", rest: "Niet betaald",
   by_code: (limit) => (limit ? `Purser, binnen je grens van ${limit}` : "Purser, binnen je grens"), by_person: (name, passkey) => (passkey ? `${name}, met een passkey` : name), by_none: "Wie besliste is niet vastgelegd",
-  c_paid: "Betaald", c_who: "Leverancier, factuur, betaling", c_who2: "Leverancier, factuur", every_t: (limit) => `${limit ? `Waar geen naam staat, betaalde Purser zelf, binnen je grens van ${limit}. ` : ""}Het lange getal is de vingerafdruk van de precieze gegevens.`, freed: (name) => `vrijgegeven door ${name}`, c_in: "Binnen", c_why: "Waarom", pay_real: "echt rekeningnummer", no_fp: "Geen vingerafdruk vastgelegd", copy: "betaald naar een testrekening",
+  c_paid: "Betaald", c_who: "Leverancier, factuur, betaling", c_who2: "Leverancier, factuur", every_t: (limit) => `${limit ? `Waar geen naam staat, betaalde Purser zelf, binnen je grens van ${limit}. ` : ""}Het lange getal is de vingerafdruk van de precieze gegevens.`, freed: (name) => `vrijgegeven door ${name}`, c_in: "Binnen", c_why: "Waarom", real: "echt rekeningnummer", no_fp: "Geen vingerafdruk vastgelegd", copy: "betaald naar een testrekening",
   check: "Zo controleert een vreemde een betaling",
   checks: [
     ["De vingerafdruk", "Dat is een SHA-256 van de precieze gegevens van een betaling: wie, op welke rekening, hoeveel en voor welke factuur. Verander één cent en het is een andere vingerafdruk."],
