@@ -81,7 +81,7 @@
 |---|---|---|
 | Backups | D1 Time Travel and Durable Object point-in-time recovery (Cloudflare's, automatic); the documents are in the same D1 database, with **no second copy elsewhere**; **no restore rehearsed** | [ops/backup-and-restore.md](../ops/backup-and-restore.md) |
 | RTO / RPO | Targets only: 4 hours / 1 hour; not measured | [ops/backup-and-restore.md](../ops/backup-and-restore.md#targets) |
-| Availability commitment | **No SLA.** Objectives only (99.5% for `/v1/health`); no monitor set up yet | [ops/slo.md](../ops/slo.md) |
+| Availability commitment | **No SLA.** Objectives only (99.5% for `/v1/health`); a probe from GitHub Actions has run since 5 December 2026 (GitHub decides its timing, so no interval is promised); its runs failed until 10 December because the monitor it checks could not alert or ship its log yet, and have passed since ([record](../evidence/uptime-runs-2026-12-24.md)); no month of figures is published yet | [ops/slo.md](../ops/slo.md) |
 | Incident response | Documented classes, runbook, communication plan, breach register; never exercised on a real incident | [incident-response.md](incident-response.md), [docs/runbook.md](../runbook.md) |
 | Logging and monitoring | Structured logs without secrets or names; a platform security log kept a year | [data-inventory.md](../privacy/data-inventory.md#purser-cloud-logs) |
 | Business continuity if the provider is unavailable | **Not in place**: no second person holds access yet (break-glass is an owner action) | [ops/backup-and-restore.md](../ops/backup-and-restore.md#break-glass) |

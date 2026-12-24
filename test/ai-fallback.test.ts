@@ -26,6 +26,10 @@ import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { testCloud } from "./support/cloud.js";
 
+// These tests are about the chain once a fallback is on: as if the register held its whole row. That it is refused while it
+// does not is test/fallback-recorded.test.ts.
+vi.mock("../src/compliance/recordedServices.js", () => ({ fallbackRecorded: () => true }));
+
 // Made-up values, built at run time: a key and a Bedrock token that are not ones.
 const KEY = ["not", "a", "real", "key"].join("-");
 const TOKEN = ["fake", "bedrock", "token", "for", "tests", "only"].join("_");

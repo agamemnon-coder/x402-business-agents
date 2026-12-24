@@ -34,7 +34,7 @@ import { PILOT_TERMS_CHANGED, PILOT_TERMS_REQUIRED } from "../../src/business/pi
 import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotPing, receivedLine, type PilotRequest, PILOT_SUBJECT_PATH, PilotSubjectBody } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
-import type { PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
+import type { PilotCorrection, PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
 import { GROWTH_PATH } from "../../src/growth/api.js";
 import { COMPANY_PATH } from "../../src/company/api.js";
 import { CRM_FILE_PATH, CRM_PATH } from "../../src/company/crm.js";
@@ -812,7 +812,7 @@ export class PilotDesk {
    * could not look at. By reference the relay token of a desk without a key still reaches the request, and nothing of the
    * record. Nothing of another person is read or touched. The log line names the action and how many requests,
    * never the address. Copies outside this desk (the notices already sent to the owner's own channels and mailbox) are
-   * listed in the answer for the owner to delete by hand.
+   * listed in the answer for the owner to delete by hand. `correct` (Art. 16) is correct() below.
    */
   private async subject(req: Request): Promise<Response> {
     const refused = await this.refuseUnlessOwner(req);
@@ -823,8 +823,9 @@ export class PilotDesk {
     let raw: unknown;
     try { raw = JSON.parse(text); } catch { return json(400, { error: "not JSON" }); }
     const parsed = PilotSubjectBody.safeParse(raw);
-    if (!parsed.success) return json(400, { error: "send {action: export or erase, and email or reference (exactly one)}" });
+    if (!parsed.success) return json(400, { error: "send {action: export or erase, and email or reference (exactly one)}, or {action: correct, reference, correct: the fields that were wrong}" });
     const ask = parsed.data;
+    if (ask.action === "correct") return (await this.refuseUnlessKeyed(req)) ?? this.correct(ask.reference!, ask.correct!);
     if (ask.email !== undefined && (this.growth || this.crm)) { const shut = await this.refuseUnlessKeyed(req); if (shut) return shut; }
     const keyed = this.inboxKey() !== null;
     const refs = ask.email !== undefined ? (await this.refsOf(ask.email)).map((ref) => ({ ref })) : this.sql.exec("SELECT ref FROM pilot_requests WHERE ref = ?", ask.reference!).toArray() as { ref: string }[];
@@ -865,6 +866,42 @@ export class PilotDesk {
     const stay = this.crm ? records ? await this.crm.staysIn(records.ids) : await this.crm.outlives(of, keyed) : {};
     log({ level: "info", event: "pilot_subject_request", action: "erase", requests: counts.requests });
     return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, ...unreadable, ...outreach, ...records?.answer, ...stay, elsewhere });
+  }
+
+  /**
+   * A correction (24 Dec 2026, GDPR Art. 16): the fields named, on one request, and nothing else of it. The inbox key
+   * only: the answer to a request goes to its address. A field that does not open is never written over (409): it may
+   * open again with its key. The answer and the log line name the fields, never what they say.
+   */
+  private async correct(ref: string, c: PilotCorrection): Promise<Response> {
+    const not = (why: string) => json(409, { error: why, corrected: [] });
+    if (!this.sql.exec("SELECT ref FROM pilot_requests WHERE ref = ?", ref).toArray().length) return json(404, { error: "no request with that reference" });
+    const row = this.sql.exec("SELECT sealed FROM pilot_who WHERE ref = ?", ref).toArray()[0] as { sealed: string } | undefined;
+    const plain = this.plainWho(ref), was = await this.whoOf(ref);
+    const old = this.sql.exec("SELECT phone, residence, comments FROM pilot_extra WHERE ref = ?", ref).toArray()[0] as Record<(typeof EXTRA_COLUMNS)[number], string | null> | undefined;
+    const extra = { phone: old?.phone ?? null, residence: old?.residence ?? null, comments: old?.comments ?? null };
+    const shut = (v: string | null) => v === UNREADABLE || v === UNREADABLE_KEY;
+    for (const f of EXTRA_COLUMNS) if (c[f] !== undefined && shut(await this.extraField(ref, f, extra[f]))) return not("a field does not open with the keys set now; nothing was changed");
+    const who = { ...was, ...(c.name !== undefined ? { name: c.name } : {}), ...(c.email !== undefined ? { email: c.email } : {}) };
+    const changesWho = c.name !== undefined || c.email !== undefined;
+    // The first sealed rows also hold the file's name; the hourly sweep moves it, and until then the row is left alone.
+    if (changesWho && (shut(was.email) || was.file)) return not("who sent it does not open with the keys set now, or is being moved by the hourly job; nothing was changed");
+    for (const f of EXTRA_COLUMNS) {
+      const v = c[f];
+      if (v !== undefined) extra[f] = v === null ? null : this.sealer.on ? await this.sealer.sealText(v, { table: "pilot_extra", column: f, ref }) : storedUnsealed(v);
+    }
+    if (changesWho) {
+      if (plain) this.sql.exec(`UPDATE pilot_requests SET name = ?, email = ? WHERE ref = ? AND name = ? AND email = ?`, who.name, who.email, ref, plain.name, plain.email);
+      else await this.keepWho(ref, who, row?.sealed ?? null);
+      // Changed or erased by another call meanwhile: said so, never answered as done.
+      const now = await this.whoOf(ref);
+      if (now.name !== who.name || now.email !== who.email) return not("the request changed meanwhile; look again");
+    }
+    if (EXTRA_COLUMNS.some((f) => c[f] !== undefined)) this.sql.exec("INSERT OR REPLACE INTO pilot_extra (ref, phone, residence, comments) SELECT ref, ?, ?, ? FROM pilot_requests WHERE ref = ?", extra.phone, extra.residence, extra.comments, ref);
+    const corrected = Object.entries(c).filter(([, v]) => v !== undefined).map(([k]) => k);
+    this.logLine({ level: "info", event: "pilot_subject_request", action: "correct", reference: ref, requests: 1, fields: corrected.length });
+    return json(200, { action: "correct", reference: ref, corrected, corrected_at: this.now().toISOString(),
+      elsewhere: "Not corrected by this: the company's record and the Growth desk, if the person is there too (correct them there), and the e-mail and notices already sent." });
   }
 
   /** Every row of one request, in one go. */

@@ -13,7 +13,7 @@ import { EVALUATED_MODELS } from "../src/claude/models.js";
 import { ClaudeReader } from "../src/claude/reader.js";
 import { eraseAuditText, isErasableRef, readAuditText } from "../src/audit/erasable.js";
 import { openDb } from "../src/db/open.js";
-import { askModelDiffs, CONTRACT_FIELDS, contractOf, gateDiffs, GATED, MANIFEST, readManifest, type Manifest } from "../src/evals/manifest.js";
+import { askModelDiffs, CONTRACT_FIELDS, contractOf, gateDiffs, GATED, MANIFEST, readManifest, scoresOnRecord, type Manifest } from "../src/evals/manifest.js";
 import { ASK_MODEL } from "../cloud/src/ask/model.js";
 import { sha256Hex } from "../src/lib/terms.js";
 import { replayDecision } from "../src/evals/replay.js";
@@ -32,6 +32,13 @@ describe("the change gate", () => {
       expect(EVALUATED_MODELS, name).toContain(a.model);
       expect(readFileSync(a.eval.record, "utf8").length, name).toBeGreaterThan(0);
     }
+  });
+
+  it("publishes the scores its records hold, and counts a Coder case only when account, VAT code and cost centre are all right", () => {
+    const checked = Object.keys(manifest.agents).filter((n) => { const s = scoresOnRecord(n, manifest); if (s) expect(manifest.agents[n]!.eval.scores, `${n}: npm run evals:manifest -- --rescore`).toEqual(s); return s !== null; });
+    expect(checked).toEqual(expect.arrayContaining(["coder", "checker", "payer"]));
+    const coder = GATED.find((g) => g.agent === "coder")!, all = { account: true, vat_code: true, cost_centre: true };
+    expect(coder.scores({ ran_at: "x", commit: "y", rows: [{ model: coder.model, correct: all }, { model: coder.model, correct: { ...all, vat_code: false } }] })!.scores).toMatchObject({ cases: 2, correct: 1, accuracy: 0.5, vat_code_right: 1 });
   });
 
   it("the code's model, effort, turns, tokens and prompt and tool hashes are the manifest's, for every agent", async () => {

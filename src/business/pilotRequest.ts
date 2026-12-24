@@ -70,16 +70,7 @@ export type PilotStatus = (typeof PILOT_STATUSES)[number];
 /** The owner's status change (POST /api/pilot-requests, behind the inbox key): zod, strict; a reference as newReference makes. */
 export const PilotStatusBody = z.object({ reference: z.string().regex(/^[A-Z0-9-]{4,40}$/), status: z.enum(PILOT_STATUSES) }).strict();
 /** What the owner does for a person who asked (PILOT_SUBJECT_PATH): a copy of their data, or its erasure. */
-export const PILOT_SUBJECT_ACTIONS = ["export", "erase"] as const;
-/**
- * The owner's request for one person (PILOT_SUBJECT_PATH): by the e-mail address on the request (compared without case)
- * or by its reference, exactly one of the two.
- */
-export const PilotSubjectBody = z.strictObject({
-  action: z.enum(PILOT_SUBJECT_ACTIONS),
-  email: z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+$/).optional(),
-  reference: z.string().regex(/^PR-[A-Z0-9]{10}$/).optional(),
-}).refine((b) => (b.email === undefined) !== (b.reference === undefined), "send an email or a reference, exactly one");
+export const PILOT_SUBJECT_ACTIONS = ["export", "erase", "correct"] as const;
 /** How soon the team answers, in working days (the owner may change it here: every surface reads this one). */
 export const PILOT_REPLY_WORKING_DAYS = 3;
 /** How long a request is kept: 12 months, then deleted by the hourly job (worker/src/index.ts scheduled). */
@@ -184,6 +175,27 @@ export const PilotRequestBody = z.strictObject({
   // once the terms are live; the desk checks it against the set it publishes and keeps it with the version and the time.
   [TERMS_FIELD]: z.string().max(128).optional(),
 });
+
+/**
+ * The owner's request for one person (PILOT_SUBJECT_PATH): by the e-mail address on the request (compared without case)
+ * or by its reference, exactly one of the two. A correction (Art. 16, 24 Dec 2026) names one request by its reference and
+ * the fields that were wrong, each held to the form's own rules; an optional field is taken out with null.
+ */
+export const PilotSubjectBody = z.strictObject({
+  action: z.enum(PILOT_SUBJECT_ACTIONS),
+  email: z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+$/).optional(),
+  reference: z.string().regex(/^PR-[A-Z0-9]{10}$/).optional(),
+  correct: z.strictObject({
+    name: PilotRequestBody.shape.name.optional(),
+    email: PilotRequestBody.shape.email.optional(),
+    phone: PilotRequestBody.shape.phone.nullable(),
+    residence: PilotRequestBody.shape.residence.nullable(),
+    comments: PilotRequestBody.shape.comments.nullable(),
+  }).partial().refine((c) => Object.values(c).some((v) => v !== undefined), "name at least one field").optional(),
+}).refine((b) => (b.email === undefined) !== (b.reference === undefined), "send an email or a reference, exactly one")
+  .refine((b) => (b.action === "correct") === (b.correct !== undefined), "correct goes with the action correct, and only with it")
+  .refine((b) => b.action !== "correct" || b.reference !== undefined, "a correction names one request by its reference");
+export type PilotCorrection = NonNullable<z.infer<typeof PilotSubjectBody>["correct"]>;
 
 /**
  * The terms' acceptance (21 Dec 2026, Art. 6:234 BW): once the site's Worker has PURSER_LEGAL_ENTITY, a request is

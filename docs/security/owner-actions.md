@@ -153,8 +153,8 @@ read back from GitHub's API on 30 November, and its required checks again on 2 D
 - **Restrict deletions** and **Block force pushes**.
 - **Require a pull request before merging**, with **Required approvals** `0` while the maintainer is alone (a review of
   your own pull request does not count).
-- **Require status checks to pass**, 13 checks: `test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`,
-  `formal-dafny`, `reuse`, `sign-off`, `threat-model`, `Dependency review` (dependency-review.yml) and `verify-windows`
+- **Require status checks to pass**, 14 checks (read on 11 December 2026): `test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`,
+  `formal-dafny`, `reuse`, `sign-off`, `threat-model`, `change-ticket` (change-ticket.yml), `Dependency review` (dependency-review.yml) and `verify-windows`
   (windows.yml). `sign-off` ([dco.yml](../../.github/workflows/dco.yml)) is
   advisory: it must run, but it never fails while `BLOCKING` is `"false"` ([GOVERNANCE.md](../../GOVERNANCE.md#legal-the-developer-certificate-of-origin)
   says why).

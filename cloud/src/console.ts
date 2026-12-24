@@ -2339,7 +2339,7 @@ async function settingsView(q){
         acts.append(tog,' ')}
       if(!p.erased_at&&!off){const inv=btn(t('cs.invite'),'','key-round');inv.onclick=async()=>{inv.disabled=true;try{await invite(p)}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{inv.disabled=false}};
         const er=btn(t('cs.erase'),'danger','x');er.onclick=async()=>{const typed=prompt(t('cs.erase_prompt',{name:p.display_name}));if(typed===null)return;if(typed.trim()!==p.display_name){people.append(note(t('cs.name_mismatch'),'bad'));return}
-          try{await api('/v1/users/'+encodeURIComponent(p.id)+'/erase',{method:'POST'});await drawPeople()}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}};
+          try{const r=await api('/v1/users/'+encodeURIComponent(p.id)+'/erase',{method:'POST'});await drawPeople();const left=[...(r.key_names_to_check||[]),...(r.changes_to_check||[])];if(left.length)people.append(note(t('cs.erase_left',{ids:left.join(', ')}),'warn'))}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}};
         const pks=btn(t('cs.passkeys'),'','scan-face');pks.onclick=async()=>{pks.disabled=true;try{await passkeys(p)}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{pks.disabled=false}};
         acts.append(inv,' ',pks,' ',er)}
       let roleCell=el('span','pill'+(p.role==='owner'?' warn':''),tk('cs.role.'+p.role,p.role));

@@ -206,7 +206,7 @@ describe("Deadlines", () => {
     const pages = pagesUnder("docs").filter((f) => /^\| Owner \|.*\| Review by \|/m.test(readFileSync(f, "utf8")));
     expect(pages.length).toBeGreaterThan(40);
     expect(list.filter((d) => d.kind === "review").map((d) => d.source).sort()).toEqual(pages.sort());
-    expect(new Set(list.map((d) => d.kind))).toEqual(new Set(["sanctions", "review", "access", "key", "expiry", "law", "task"]));
+    expect(new Set(list.map((d) => d.kind))).toEqual(new Set(["sanctions", "review", "access", "key", "expiry", "law", "task", "proof"]));
     for (const d of list) { expect(d.title.nl, d.id).toBeTruthy(); expect(readFileSync(d.source.split("#")[0]!, "utf8").length).toBeGreaterThan(0); }
   });
 
@@ -231,7 +231,7 @@ describe("Deadlines", () => {
   const PAGES = { "docs/security/access-recertification.md": "| Date | Reviewer | What was removed |\n|---|---|---|\n| 2026-10-01 | the owner | one login |\n", "docs/security/key-management.md": "| Name | Crypto-period |\n|---|---|\n| `KEY_A` | 90 days |\n| `KEY_B` | 1 year; at once on suspicion |\n| `PUBLIC` | not applicable |\n\n| Name | Set on |\n|---|---|\n| `KEY_A` | 2026-10-01 |\n",
     "docs/compliance/regulatory-perimeter.md": "", "docs/compliance/breach-register.md": "| Id | Role | Aware at / occurred | Told | Closed |\n|---|---|---|---|---|\n| BR-2026-001 | Controller | 2026-12-21 10:00 UTC | | |\n| BR-2026-002 | Processor | 2026-12-21 10:00 UTC | | |\n| BR-2026-003 | Controller | 2026-12-01 10:00 UTC | AP, 2 December 2026 | 2026-12-05 |\n",
     "docs/privacy/data-subject-requests.md": "| Received | Right | Answered |\n|---|---|---|\n| 2027-01-31 | Access | |\n| 2026-12-01 | Access | 2026-12-03 |\n" };
-  const made = (over: Partial<DeadlineSources> = {}) => deadlinesFrom({ pages: new Map(Object.entries(PAGES)), sanctions: { built_at: "2026-12-21T13:43:44.289Z", version: "v" }, exceptions: [{ control: "P01-021", expires: "2027-01-05" }], retirements: [{ model: "claude-old", retires: "2027-01-10", notice: "e-mail" }], securityTxtExpires: "2027-05-01T00:00:00.000Z", ...over });
+  const made = (over: Partial<DeadlineSources> = {}) => deadlinesFrom({ pages: new Map(Object.entries(PAGES)), sanctions: { built_at: "2026-12-21T13:43:44.289Z", version: "v" }, exceptions: [{ control: "P01-021", expires: "2027-01-05" }], retirements: [{ model: "claude-old", retires: "2027-01-10", notice: "e-mail" }], securityTxtExpires: "2027-05-01T00:00:00.000Z", proofs: [], ...over });
   it("counts from what the registers say: 72 hours for a breach, 48 to a company, a month for a request, a quarter, a key's life", () => {
     const due = Object.fromEntries(made().map((d) => [d.id, d.due]));
     expect(due).toMatchObject({ "breach:BR-2026-001": "2026-12-24T10:00:00.000Z", "breach:BR-2026-002": "2026-12-23T10:00:00.000Z", "request:2027-01-31:1": "2027-02-28", access: "2027-01-01", "key:KEY_A": "2026-12-30", "key:undated": null, "exception:P01-021": "2027-01-05", "model:claude-old": "2027-01-10", sanctions: "2026-12-28T13:43:44.289Z" });

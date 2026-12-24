@@ -5,7 +5,7 @@
 import { mergedWork } from "../growth/content.js";
 import type { Deadline } from "../company/api.js";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 /** What /policy is, for a link preview: the CFO changes an agent's limits there, signed with a passkey. */
 const POLICY_DESCRIPTION = "Purser's policy page: the CFO changes an agent's limits there, and every change is signed with a passkey.";
@@ -34,6 +34,7 @@ import { APP_START_SCRIPT, appStartPage } from "../pwa/appPage.js";
 import { APP_ICON_PNGS } from "../pwa/icons.gen.js";
 import { ICON_VERSION } from "../ui/brand/mark.js";
 import type { AppFiles } from "../../worker/src/pwa.js";
+import { scheduledDeadlines } from "../compliance/fresh.js";
 import { inlinePhonePage } from "../approve/integrity.js";
 import { readIndexNowKey } from "../lib/indexNow.js";
 import { htmlToMarkdown } from "../lib/htmlMarkdown.js";
@@ -222,7 +223,9 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     // /inbox: the owner's pilot inbox (src/ops/inboxPage.ts).
     inbox: INBOX_PAGE,
     growthWork: mergedWork(read("../../CHANGELOG.md")),
-    deadlines: (JSON.parse(read("../../docs/evidence/company-deadlines.json")) as { deadlines: Deadline[] }).deadlines,
+    // The dated list, and the records a workflow makes again, read at build (src/compliance/fresh.ts scheduledDeadlines).
+    deadlines: [...(JSON.parse(read("../../docs/evidence/company-deadlines.json")) as { deadlines: Deadline[] }).deadlines,
+      ...scheduledDeadlines({ read: (f) => read(`../../${f}`), list: (d) => readdirSync(new URL(`../../${d}`, import.meta.url)) })],
     proofSamples: PROOF_SAMPLE_TEXT,
     trace: flow(TRACE_PAGE),
     runs: flow(RUNS_PAGE),

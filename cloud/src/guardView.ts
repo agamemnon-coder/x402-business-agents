@@ -12,7 +12,7 @@ export const GUARD_WORDS = {
     g_model: "Triage: {model}", g_triage_off: "Triage off: detectors alone", g_log_ok: "Its log chains", g_log_bad: "Its log does not chain",
     g_canary_ok: "Daily canary seen {when}", g_canary_bad: "Daily canary missed", g_canary_none: "No canary yet",
     g_prop_h: "Waiting for you", g_prop_none: "Nothing waits for you.", g_prop_stop: "Proposed: stop all payments", g_confirm: "Look and decide", g_dismiss: "Dismiss (passkey)",
-    g_inc_h: "Live incidents", g_inc_none: "No incident in the last seven days.",
+    g_inc_h: "Live incidents", g_inc_none: "No incident in the last seven days.", g_inc_ai: "Written by Claude (AI) from what a detector found",
     g_act_h: "What the guard did", g_act_none: "Nothing in the last seven days.", g_undo: "Undo (passkey)", g_undone: "Undone by {who} {when}", g_active: "Stands", g_done: "Done",
     a_hold_payment: "Held a payment", a_pause_agent: "Paused an agent", a_freeze_payee: "Froze a payee", a_require_step_up: "Asked for a step-up before approvals", a_alert_owners: "Alerted the owners", a_open_incident: "Opened an incident", a_alarm_pause: "Paused every payment for at most an hour (critical alarm)",
     g_from_detector: "detector", g_from_triage: "triage, backed by a detector", g_failed: "Could not do it: {why}",
@@ -22,7 +22,7 @@ export const GUARD_WORDS = {
     g_model: "Triage: {model}", g_triage_off: "Triage uit: alleen detectoren", g_log_ok: "Het logboek klopt", g_log_bad: "Het logboek klopt niet",
     g_canary_ok: "Dagelijkse kanarie gezien {when}", g_canary_bad: "Dagelijkse kanarie gemist", g_canary_none: "Nog geen kanarie",
     g_prop_h: "Wacht op jou", g_prop_none: "Er wacht niets op je.", g_prop_stop: "Voorgesteld: alle betalingen stoppen", g_confirm: "Bekijk en beslis", g_dismiss: "Afwijzen (passkey)",
-    g_inc_h: "Lopende incidenten", g_inc_none: "Geen incident in de laatste zeven dagen.",
+    g_inc_h: "Lopende incidenten", g_inc_none: "Geen incident in de laatste zeven dagen.", g_inc_ai: "Geschreven door Claude (AI) op basis van wat een detector vond",
     g_act_h: "Wat de guard deed", g_act_none: "Niets in de laatste zeven dagen.", g_undo: "Ongedaan maken (passkey)", g_undone: "Ongedaan door {who} {when}", g_active: "Staat", g_done: "Gedaan",
     a_hold_payment: "Betaling vastgehouden", a_pause_agent: "Agent gepauzeerd", a_freeze_payee: "Begunstigde bevroren", a_require_step_up: "Extra controle voor goedkeuringen gevraagd", a_alert_owners: "Eigenaren gewaarschuwd", a_open_incident: "Incident geopend", a_alarm_pause: "Alle betalingen hoogstens een uur gepauzeerd (kritiek alarm)",
     g_from_detector: "detector", g_from_triage: "triage, gesteund door een detector", g_failed: "Kon het niet doen: {why}",
@@ -46,7 +46,7 @@ function guardViewOf(g,el,h){
     const ok=h.btn(gdw('g_confirm'),'danger solid','octagon-x'),no=h.btn(gdw('g_dismiss'),'','x');
     withPasskey(ok,async()=>{const card=await h.stop();if(card)li.replaceWith(card)});withPasskey(no,async()=>{await h.undo(p.id);li.remove()});
     const li=el('li','',[el('b','',gdw('g_prop_stop')),el('span','ad',p.why),el('div','row2',[ok,no])]);li.dataset.id=p.id;return li})):el('p','note-ok',gdw('g_prop_none'));
-  const incs=g.incidents.length?el('ul','sc-alarms',g.incidents.map((i)=>el('li','',[el('span','',[pill('sev-'+i.severity,i.severity),' ',i.title]),el('span','ad',i.explanation),el('span','ad',h.stamp(i.at)+' · '+i.kind)]))):el('p','note-ok',gdw('g_inc_none'));
+  const incs=g.incidents.length?el('ul','sc-alarms',g.incidents.map((i)=>{const ai=i.source==='triage';const li=el('li','',[el('span','',[pill('sev-'+i.severity,i.severity),' ',i.title]),el('span','ad',i.explanation),el('span','ad',h.stamp(i.at)+' · '+i.kind+(ai?' · '+gdw('g_inc_ai'):''))]);li.setAttribute('data-ai-generated',ai?'true':'false');return li})):el('p','note-ok',gdw('g_inc_none'));
   const acts=g.actions.filter((a)=>a.action!=='open_incident');
   const actList=acts.length?el('ul','sc-alarms',acts.map((a)=>{
     const state=a.status==='active'?pill('sev-high',gdw('g_active')):a.status==='undone'?pill('sev-none',gdw('g_undone',{who:a.undone_by||'',when:a.undone_at?h.stamp(a.undone_at):''})):pill('sev-info',gdw('g_done'));

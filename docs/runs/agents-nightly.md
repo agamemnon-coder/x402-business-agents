@@ -63,6 +63,9 @@ call is made: the run stops taking invoices, the record says **ABORTED over budg
 where every call failed (a key the API refuses, say) is not passed off as the agents' work: the record says **no
 model answered** and the night exits 4.
 
+The record holds two amounts for the same calls. `usage.cost_usd` is the list price of the tokens used, and is the cost.
+`budget.spent_usd` is what the cap counted: the worst case of each agent's call, taken before it was sent, so it is higher.
+
 ## Signed, or hashed
 
 The record carries the SHA-256 of its own canonical JSON (RFC 8785). Where the repository's audit checkpoint key is
