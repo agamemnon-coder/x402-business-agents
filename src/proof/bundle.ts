@@ -16,7 +16,9 @@
 // under the company's audit checkpoint keys, both of which must verify. The plain JavaScript checks Ed25519 with WebCrypto;
 // ML-DSA-65 is not in WebCrypto, so it is checked only where the caller hands in a verifier (npm run verify-bundle does,
 // with the pinned library; since 21 Dec 2026 /verify too, with the site's ML-DSA worker). Without one, the ML-DSA-65 half is said NOT checked: never a pass. A bundle without the
-// field is labelled "no Purser signature (before hybrid bundles)" and checked as before.
+// field is labelled "no Purser signature (before hybrid bundles)" and checked as before. The keys travel in the file, so
+// without the company's keys pinned (o.trusted) both halves say only that somebody signed it: that check is then said NOT
+// checked, "whose keys these are" (24 Dec), and never "Purser's signature verifies".
 
 // The per-payment STARK (4 Dec; docs/security/stark-proofs.md): a bundle may carry `stark`, a proof that the payment met
 // its tenant's committed policy, with the terms commitment's salt. It is checked by the pinned WebAssembly verifier the
@@ -46,9 +48,9 @@ export const PROOF_MEANS = [
 ] as const;
 /**
  * What Purser's signature adds, for a bundle that carries one (4 Dec): word for word on /verify and in the command line.
- * It says who made the file, not that the engine decided well.
+ * It says who made the file only to a reader who pins the company's keys, and never that the engine decided well.
  */
-export const PROOF_SIGNED_MEANS = "Purser's signature (Ed25519 and ML-DSA, the company's audit checkpoint keys) covers the whole file: the decision and the ledger entries are as Purser's engine made them, not changed since. It proves who made the file, not that the decision was right.";
+export const PROOF_SIGNED_MEANS = "Purser's signature (Ed25519 and ML-DSA, over the whole file) counts only when its keys are pinned, the company's audit checkpoint keys: then the decision and the ledger entries are as Purser's engine made them, not changed since. It then proves who made the file, not that the decision was right. Without pinned keys, by whom is not known: anyone can sign a file with keys of their own.";
 /** The line of PROOF_MEANS that only a refusal's bundle (one with asked terms) bears out. */
 export const PROOF_REFUSAL_MEANS = PROOF_MEANS[1];
 /** What a valid bundle proves, for this bundle: the refusal line only when it carries the asked terms. */
@@ -172,8 +174,11 @@ export interface ProofResult {
   checks: ProofCheck[];
   /** False when a check could not be made here: the result is then not a full verification. */
   complete: boolean;
-  /** Purser's signature: verified (both halves), unchecked (a half not checked here), failed, or none (labelled). */
-  purser: { state: "verified" | "unchecked" | "failed" | "none"; words: string };
+  /**
+   * Purser's signature: verified (both halves, by the pinned keys), unpinned (both halves, by keys nobody pinned: whose is
+   * not known), unchecked (a half not checked here), failed, or none (labelled).
+   */
+  purser: { state: "verified" | "unpinned" | "unchecked" | "failed" | "none"; words: string };
   /** Who signed these terms: the passkey and its post-quantum key, or the passkey alone. Absent when the file is no bundle. */
   approval?: { state: "hybrid" | "unchecked" | "failed" | "passkey-alone"; words: string };
 }
@@ -394,7 +399,7 @@ function pvPurser(b, o, r) {
   if (s === undefined) return finish("none", typeof b.made_at === "string" && Date.parse(b.made_at) < Date.parse(PV_SIGNED_SINCE) ? PV_UNSIGNED_BEFORE : PV_UNSIGNED_AFTER);
   function add(ok, detail, unchecked) {
     r.checks.push(unchecked ? { check: "purser signature", ok: false, detail: detail, unchecked: true } : { check: "purser signature", ok: !!ok, detail: detail });
-    return finish(unchecked ? "unchecked" : ok ? "verified" : "failed", detail);
+    return finish(unchecked || (ok ? "verified" : "failed"), detail);
   }
   var B = /^[A-Za-z0-9_-]+$/, H16 = /^[0-9a-f]{16}$/;
   var suite = pvIsObj(s) && typeof s.sig_scheme === "string" && Object.prototype.hasOwnProperty.call(PV_HYBRIDS, s.sig_scheme) ? PV_HYBRIDS[s.sig_scheme] : null;
@@ -421,13 +426,15 @@ function pvPurser(b, o, r) {
       if (ed === false) return add(false, "Ed25519 (key " + s.key_id + ") does not verify" + over + ": the file was changed after Purser signed it, or another key signed it");
       if (pq === false) return add(false, PQ + " (key " + s.pq_key_id + ") does not verify" + over + ": the file was changed after Purser signed it (a forger of Ed25519 alone cannot make this half)");
       var pins = Array.isArray(o.trusted) ? o.trusted : null;
+      var whose = "; whose keys these are is NOT checked, because none is pinned: compare the key ids with the company's audit checkpoint keys (GET /v1/audit/checkpoint-keys), or pin those with npm run verify-bundle -- <file> --trust";
       if (pins && (pins.indexOf(s.public_key) < 0 || pins.indexOf(s.pq_public_key) < 0)) return add(false, "signed by " + keys + ", which " + (pins.indexOf(s.public_key) < 0 && pins.indexOf(s.pq_public_key) < 0 ? "are" : "is") + " not the pinned key" + (pins.indexOf(s.public_key) < 0 && pins.indexOf(s.pq_public_key) < 0 ? "s" : ""));
       if (ed !== true || pq !== true) {
         return add(false, (ed === true ? "Ed25519 (key " + s.key_id + ") verifies" + over : "Ed25519 (key " + s.key_id + ") NOT checked: this browser has no Ed25519 in WebCrypto")
-          + "; " + PQ + " (key " + s.pq_key_id + ") " + (pq === true ? "verifies" : "NOT checked here: there is no " + PQ + " in WebCrypto; npm run verify-bundle checks both halves"), true);
+          + "; " + PQ + " (key " + s.pq_key_id + ") " + (pq === true ? "verifies" : "NOT checked here: there is no " + PQ + " in WebCrypto; npm run verify-bundle checks both halves") + (pins ? "" : whose), "unchecked");
       }
+      if (!pins) return add(false, "both halves verify, Ed25519 (key " + s.key_id + ") and " + PQ + " (key " + s.pq_key_id + ")," + over + ", so it was not changed since it was signed" + whose, "unpinned");
       return add(true, "Purser's signature verifies, both halves, Ed25519 (key " + s.key_id + ") and " + PQ + " (key " + s.pq_key_id + ")," + over + ": the decision and the ledger entries are as the engine made them"
-        + (pins ? "; both keys pinned" : "; compare the key ids with the company's audit checkpoint keys (GET /v1/audit/checkpoint-keys)"));
+        + "; both keys pinned");
       });
     });
   });

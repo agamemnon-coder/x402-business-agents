@@ -20,6 +20,8 @@ export const VERIFY_BUNDLE_VERDICT = {
   valid: "VALID", validRefused: "Proof valid · payment refused", invalid: "NOT VALID", count: "every check passes ({n} of {n})",
   /** 4 Dec: a bundle whose ML-DSA signature this browser could not check (21 Dec: only when the worker cannot start). */
   partial: "{p} of {n} checks pass; the ML-DSA signature is NOT checked in this browser (npm run verify-bundle checks it)",
+  /** 24 Dec: this page pins no key, so of a signed file it cannot say by whom: added to the headline, and the line. */
+  signer: " · by whom is not known", unpinned: "{p} of {n} checks pass; whose keys signed this file is NOT checked here (npm run verify-bundle checks it, with --trust)",
 } as const;
 
 /**
@@ -27,10 +29,10 @@ export const VERIFY_BUNDLE_VERDICT = {
  * records a refusal (decision.outcome "refused", as src/proof/bundle.ts's checks read it) says the proof is valid and the
  * payment refused. Words only: the checks and their verdict are unchanged. The page runs this function's own text.
  */
-export function verdictWords(ok: boolean, b: unknown, v: { valid: string; validRefused: string; invalid: string }): string {
+export function verdictWords(ok: boolean, b: unknown, v: { valid: string; validRefused: string; invalid: string; signer: string }): string {
   if (!ok) return v.invalid;
-  const d = b && typeof b === "object" ? (b as { decision?: unknown }).decision : null;
-  return d && typeof d === "object" && (d as { outcome?: unknown }).outcome === "refused" ? v.validRefused : v.valid;
+  const d = b && typeof b === "object" ? (b as { decision?: unknown }).decision : null, by = b && typeof b === "object" && (b as { purser_signature?: unknown }).purser_signature !== undefined ? v.signer : "";
+  return (d && typeof d === "object" && (d as { outcome?: unknown }).outcome === "refused" ? v.validRefused : v.valid) + by;
 }
 /** The largest file the page reads. */
 export const VERIFY_BUNDLE_MAX = PROOF_BUNDLE_MAX_BYTES;
@@ -137,7 +139,7 @@ const JS = `
       var passed = v.checks.length - bad.length - unk.length;
       box.className = "vv " + (v.ok ? "ok" : "bad");
       box.replaceChildren(ic(v.ok ? "circle-check" : "octagon-x"), el("span", "", [el("b", "", [verdictWords(v.ok, b, D.verdict)]), " ", el("small", "", [!v.ok ? "failed: " + bad.map(function (c) { return c.check; }).join(", ")
-        : unk.length ? D.verdict.partial.split("{p}").join(String(passed)).split("{n}").join(String(v.checks.length)) : D.verdict.count.split("{n}").join(String(v.checks.length))])]));
+        : unk.length ? (unk.length === 1 && v.purser.state === "unpinned" ? D.verdict.unpinned : D.verdict.partial).split("{p}").join(String(passed)).split("{n}").join(String(v.checks.length)) : D.verdict.count.split("{n}").join(String(v.checks.length))])]));
       box.hidden = false; box.dataset.ok = String(v.ok); box.dataset.failed = bad.map(function (c) { return c.check; }).join(","); box.dataset.unchecked = unk.map(function (c) { return c.check; }).join(",");
       $("v-checks").replaceChildren.apply($("v-checks"), v.checks.map(function (c) {
         var li = el("li", c.unchecked ? "unk" : c.ok ? "ok" : "bad", [ic(c.unchecked ? "triangle-alert" : c.ok ? "check" : "octagon-x"), el("b", "", [c.unchecked ? "NOT CHECKED" : c.ok ? "pass" : "FAIL"]), el("span", "", [el("em", "", [c.check + ": "]), c.detail])]);
@@ -206,7 +208,7 @@ export function verifyBundlePage(samples: ProofSamples): string {
   <dl class="terms" id="v-terms" hidden></dl>
   <ol class="checks" id="v-checks"></ol>
   <p class="purser" id="v-purser"></p>
-  <details class="more"><summary>What this proves</summary><ul>${PROOF_MEANS.map((l) => (l === PROOF_REFUSAL_MEANS ? `<li id="v-means-refusal" hidden>${esc(l)}</li>` : `<li>${esc(l)}</li>`)).join("")}<li id="v-means-signed" hidden>${esc(PROOF_SIGNED_MEANS)} This page checks both halves.</li><li>The same checks, the same code, offline: <code>npm run verify-bundle -- purser-proof.json</code> in the repository, ${esc(REPO_URL.replace(/^https:\/\//, ""))}. The samples are <code>docs/proof/</code> there.</li></ul></details>
+  <details class="more"><summary>What this proves</summary><ul>${PROOF_MEANS.map((l) => (l === PROOF_REFUSAL_MEANS ? `<li id="v-means-refusal" hidden>${esc(l)}</li>` : `<li>${esc(l)}</li>`)).join("")}<li id="v-means-signed" hidden>${esc(PROOF_SIGNED_MEANS)} This page checks both halves, and pins no key.</li><li>The same checks, the same code, offline: <code>npm run verify-bundle -- purser-proof.json</code> in the repository, ${esc(REPO_URL.replace(/^https:\/\//, ""))}. The samples are <code>docs/proof/</code> there.</li></ul></details>
 </section>
 <p class="small muted"><a href="/try/full">${icon("arrow-right", 16)}Make a payment in the live demo, then save its proof</a> · <a href="/proof">${icon("arrow-right", 16)}Proof</a></p>
 </div></main>`;

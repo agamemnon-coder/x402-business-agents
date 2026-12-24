@@ -6,11 +6,13 @@
 // checks, which have no ML-DSA-65, say that half was NOT checked (never a pass); and the bundles made before verify as
 // they did, labelled. Test keys and test money only.
 import { execFileSync } from "node:child_process";
-import { generateKeyPairSync, sign as edSign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign as edSign, sign as nodeSign } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { validVerdict } from "../scripts/try-verdict.js";
 import { keyIdOf, rawPublicKey } from "../src/audit/checkpoint.js";
 import { withPq } from "../src/audit/checkpointer.js";
 import { pqSignerFor, simulatePqMissing } from "../src/audit/pq.js";
@@ -19,6 +21,8 @@ import {
   PROOF_SIGNATURE_V, PROOF_SIGNED_MEANS, PROOF_SIGNED_SINCE, PROOF_UNSIGNED, PROOF_VERIFY_JS, proofMeans, verifyProofBundle, type ProofBundle, type ProofResult,
 } from "../src/proof/bundle.js";
 import { pqProofVerify, proofSigningMessage, signProofBundle } from "../src/proof/bundleSignature.js";
+import { verifyProofBundleIndependent } from "../src/proof/verifyIndependent.js";
+import { VERIFY_BUNDLE_VERDICT, verdictWords } from "../src/proof/verifyPage.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
@@ -153,12 +157,80 @@ describe("a forger of Ed25519 (a future quantum computer) cannot pass a changed 
     b.purser_signature!.sig = oracle(msg);
     expect(failed(await verifyProofBundle(b, full))).toEqual(["purser signature"]);
     // Both halves made by the forger (its own ML-DSA-65 key, Ed25519 under the engine's): it verifies as a pair, so the
-    // keys are what tell it apart. Pinned, it is refused; unpinned, the check names the key ids to compare.
+    // keys are what tell it apart. Pinned, it is refused; unpinned, it is no pass, and the check names the ids to compare.
     const own = signProofBundle({ ...copy(paid), purser_signature: undefined }, { ...theirs, key: fx.key.key, publicKey: fx.key.publicKey, keyId: keyIdOf(fx.key.publicKey) });
     const pinned = await verifyProofBundle(own, { ...full, trusted: [fx.key.publicKey, pqSignerFor(fx.key.key).publicKey] });
     expect(failed(pinned)).toEqual(["purser signature"]);
     expect(purserCheck(pinned)!.detail).toContain(`ML-DSA-65 key ${theirs.pq!.keyId}, which is not the pinned key`);
     expect(purserCheck(await verifyProofBundle(own, full))!.detail).toContain("compare the key ids with the company's audit checkpoint keys");
+  });
+});
+
+describe("a file signed wholly with a stranger's own keys is never called signed by Purser, or VALID, unless a pinned key says so", () => {
+  /** A well-formed paid file: a stranger's own passkey over the terms, a stranger's own Ed25519 and ML-DSA keys over the file. */
+  function strangers(): { b: ProofBundle; pins: string[] } {
+    const { purser_signature: _s, pq_approval: _p, ...b } = copy(paid);
+    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const j = publicKey.export({ format: "jwk" });
+    b.public_key = { format: "cose", alg: -7, cose: Buffer.from(isoCBOR.encode(new Map<number, number | Uint8Array>([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(j.x!, "base64url")], [-3, Buffer.from(j.y!, "base64url")]]))).toString("base64url") };
+    const data = Buffer.concat([Buffer.from(b.assertion.authenticatorData, "base64url"), createHash("sha256").update(Buffer.from(b.assertion.clientDataJSON, "base64url")).digest()]);
+    b.assertion.signature = nodeSign("sha256", data, privateKey).toString("base64url");
+    const theirs = signer();
+    return { b: signProofBundle(b, theirs), pins: [theirs.publicKey, theirs.pq!.publicKey] };
+  }
+  const pinned = () => [fx.key.publicKey, pqSignerFor(fx.key.key).publicKey];
+  const cli = (file: string, trust?: string[]) => { try { return { code: 0, out: execFileSync(process.execPath, ["--import", "tsx", "src/cli/verifyBundle.ts", file, ...(trust ? ["--trust", trust.join(",")] : [])], { encoding: "utf8" }) }; } catch (e) { const x = e as { status: number; stdout: string }; return { code: x.status, out: x.stdout }; } };
+
+  it("the checks: nothing fails, and whose keys these are is said NOT checked; with the company's keys pinned it fails", async () => {
+    for (const b of [strangers().b, paid]) {
+      const r = await verifyProofBundle(b, full);
+      expect(failed(r)).toEqual([]);
+      expect(r).toMatchObject({ ok: true, complete: false, purser: { state: "unpinned" } });
+      expect(purserCheck(r)).toMatchObject({ ok: false, unchecked: true });
+      expect(purserCheck(r)!.detail).toContain("whose keys these are is NOT checked");
+      expect(purserCheck(r)!.detail).not.toContain("Purser's signature verifies");
+      expect(verifyProofBundleIndependent(b)).toMatchObject({ ok: true, purser: "unpinned" });
+    }
+    const { b, pins } = strangers();
+    expect(failed(await verifyProofBundle(b, { ...full, trusted: pinned() }))).toEqual(["purser signature"]);
+    expect(verifyProofBundleIndependent(b, { trusted: pinned() })).toMatchObject({ ok: false, purser: "failed" });
+    // Pinned keys say who signed: the company's for its own file, the stranger's own only for who pins the stranger.
+    for (const [file, trusted] of [[paid, pinned()], [b, pins]] as const) {
+      expect(await verifyProofBundle(file, { ...full, trusted: [...trusted] })).toMatchObject({ ok: true, complete: true, purser: { state: "verified" } });
+      expect(verifyProofBundleIndependent(file, { trusted: [...trusted] })).toMatchObject({ ok: true, purser: "verified" });
+    }
+    // Where the ML-DSA half cannot be checked either, both gaps are named.
+    expect(purserCheck(await verifyProofBundle(b))!.detail).toMatch(/NOT checked here.*whose keys these are is NOT checked/);
+  });
+
+  it("npm run verify-bundle: UNPINNED and exit 3 without --trust, NOT VALID with the company's keys", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "purser-stranger-proof-")), "stranger.json");
+    writeFileSync(file, JSON.stringify(strangers().b));
+    const open = cli(file);
+    expect(open.code, open.out).toBe(3);
+    expect(open.out).toContain(`UNPINNED: ${file}`);
+    expect(open.out).toContain("by whom is not known");
+    expect(open.out).not.toMatch(/\bVALID\b|Purser's signature verifies|pass {2}purser signature/);
+    const shut = cli(file, pinned());
+    expect(shut.code).toBe(1);
+    expect(shut.out).toContain(`NOT VALID: ${file} (purser signature)`);
+  }, 120_000);
+
+  it("/verify pins no key: its headline and its line say that by whom is not known, for a payment and a refusal", () => {
+    expect(verdictWords(true, strangers().b, VERIFY_BUNDLE_VERDICT)).toBe("VALID · by whom is not known");
+    expect(verdictWords(true, refused, VERIFY_BUNDLE_VERDICT)).toBe("Proof valid · payment refused · by whom is not known");
+    expect(verdictWords(false, paid, VERIFY_BUNDLE_VERDICT)).toBe("NOT VALID");
+    expect(verdictWords(true, sample("try-paid.json"), VERIFY_BUNDLE_VERDICT)).toBe("VALID");
+    const line = VERIFY_BUNDLE_VERDICT.unpinned.replace("{p}", "11").replace("{n}", "12");
+    expect(line).toContain("whose keys signed this file is NOT checked");
+    // The recorder of a /try walk takes that one gap, and no other, for a valid file.
+    expect(validVerdict(`VALID · by whom is not known ${line}`)).toBe(true);
+    expect(validVerdict(`VALID · by whom is not known ${line.replace("11 of", "10 of")}`)).toBe(false);
+  });
+
+  it("what the signature proves is said for pinned keys only", () => {
+    expect(PROOF_SIGNED_MEANS).toMatch(/^Purser's signature .* only when its keys are pinned/);
+    expect(PROOF_SIGNED_MEANS).toContain("by whom is not known");
   });
 });
 

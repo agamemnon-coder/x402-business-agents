@@ -180,7 +180,8 @@ try {
   let out = "";
   try { out = execFileSync(process.execPath, [tsx, verifier, file], { encoding: "utf8" }); } catch (e) { out = String((e as { stdout?: string }).stdout ?? e); }
   console.log(out.trim().split("\n").map((l) => `      ${l}`).join("\n"));
-  ok(/\bVALID\b/.test(out) && !/INVALID/.test(out), "npm run verify-bundle on the downloaded proof: VALID");
+  // Signed by the engine with keys this walk does not pin (24 Dec): UNPINNED; a file without that signature: VALID.
+  ok(/^(VALID|UNPINNED): /m.test(out), "npm run verify-bundle on the downloaded proof: nothing fails (VALID, or UNPINNED when it is signed)");
   // 17 Nov: the sample inside the limit that code's cash check holds ("Inside the limit — but cash says wait"), in a
   // second tab (a test company of its own): the financial context on screen, code's decision, and no payout made.
   {

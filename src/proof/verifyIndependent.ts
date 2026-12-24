@@ -40,7 +40,7 @@ const enc = new TextEncoder();
 
 /** One check's verdict, named as the first verifier names it. */
 export interface IndependentCheck { check: string; ok: boolean; unchecked?: true }
-export interface IndependentResult { ok: boolean; checks: IndependentCheck[]; purser: "verified" | "unchecked" | "failed" | "none" }
+export interface IndependentResult { ok: boolean; checks: IndependentCheck[]; purser: "verified" | "unpinned" | "unchecked" | "failed" | "none" }
 export interface IndependentOptions {
   /** The crypto-agility switch (policy, not verification): why a suite of Purser's signature is refused, or null. */
   suiteRefusal?: (sigScheme: string) => string | null;
@@ -315,7 +315,10 @@ const SigHeader = z.object({
   pq_key_id: z.string().regex(HEX16), pq_public_key: z.string().regex(B64), sig: z.string().length(86).regex(B64), pq_sig: z.string().regex(B64),
 }).strict();
 
-/** Purser's countersignature: both halves over "purser.proof-bundle/v2\n" || SHA-256 of the canonical file. */
+/**
+ * Purser's countersignature: both halves over "purser.proof-bundle/v2\n" || SHA-256 of the canonical file. By whom is
+ * known only when the keys are pinned (trusted): without a pin the check stays unchecked, as in the first verifier.
+ */
 function purserState(b: Record<string, unknown>, o: IndependentOptions): { state: IndependentResult["purser"]; check?: IndependentCheck } {
   if (b.purser_signature === undefined) return { state: "none" };
   const fail = { state: "failed" as const, check: { check: "purser signature", ok: false } };
@@ -335,6 +338,7 @@ function purserState(b: Record<string, unknown>, o: IndependentOptions): { state
   const pq = holds(() => suite.lib.verify(Buffer.from(s.pq_sig, "base64url"), msg, pqPub, { context: enc.encode(SIG_V) }));
   if (!ed || !pq) return fail;
   if (o.trusted && (!o.trusted.includes(s.public_key) || !o.trusted.includes(s.pq_public_key))) return fail;
+  if (!o.trusted) return { state: "unpinned", check: { check: "purser signature", ok: false, unchecked: true } };
   return { state: "verified", check: { check: "purser signature", ok: true } };
 }
 
@@ -353,5 +357,5 @@ export function verifyProofBundleIndependent(bundle: unknown, o: IndependentOpti
   }
   const p = formatOk ? purserState(bundle as Record<string, unknown>, o) : { state: "none" as const };
   if (p.check) checks.push(p.check);
-  return { ok: checks.length > 0 && checks.every((c) => c.ok), checks, purser: p.state };
+  return { ok: checks.length > 0 && checks.every((c) => c.ok || c.unchecked === true), checks, purser: p.state };
 }

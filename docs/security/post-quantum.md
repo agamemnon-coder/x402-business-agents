@@ -258,7 +258,9 @@ only against the signed terms and their own hashes. Now the engine countersigns 
   are (`GET /v1/audit/checkpoint-keys`, `GET /v1/engine` `audit_checkpoints.key_id` and `pq_key_id`). With checkpoints
   off, the engine signs nothing (never Ed25519 alone).
 - **The checks.** `npm run verify-bundle -- <file> [--trust <ed25519 key>,<ml-dsa-65 key>]` checks both halves (the
-  library, loaded lazily) and prints `purser signature`; with `--trust`, keys other than the pinned ones fail. The /verify
+  library, loaded lazily) and prints `purser signature`; with `--trust`, keys other than the pinned ones fail. Without it
+  the answer is `UNPINNED` (exit 3), never `VALID`: both halves hold, and by whom is not known. The /verify page pins no
+  key, so its headline over a signed file says "by whom is not known" too. The /verify
   page runs the same plain JavaScript: WebCrypto for the **Ed25519 half**, and since 21 December 2026 the site's own ML-DSA
   worker (`/assets/pq-approval-worker.mjs`, the pinned library) for the **ML-DSA half**. If a browser cannot start the
   worker, that half is shown as **NOT CHECKED**, never a pass. Any change to the file after signing fails both.
@@ -271,12 +273,14 @@ only against the signed terms and their own hashes. Now the engine countersigns 
   signature (before hybrid bundles)"; one made since without it is labelled as made or left without one. Taking the
   whole signature off a new bundle cannot be stopped: the file then proves only what a bundle before 4 December proves.
 
-**What it does not cover.** The keys travel in the file, so a key pair of the forger's own verifies as a pair: pin the
-company's keys (`--trust`) or compare the key ids the check prints. Where a browser could not start the ML-DSA worker, a
+**What it does not cover.** The keys travel in the file, so a key pair of the forger's own verifies as a pair: neither
+the page nor the command calls that Purser's signature, and only pinning the company's keys (`--trust`), or comparing the
+key ids the check prints, says whose it is. A file with the signature taken off is judged by its passkey alone, and
+says so. Where a browser could not start the ML-DSA worker, a
 forger of Ed25519 could change a signed bundle, sign that half again and pass with the ML-DSA half NOT CHECKED (the page
 says so); `npm run verify-bundle` refuses it (tested). It says who made the file, not that the engine decided well. Tests:
 `test/proof-bundle-signature.test.ts` (the pay route's real bundles, a change after signing, stripping, a forger of
-Ed25519, a wrong ML-DSA-65 key, another company's key, a browser's checks, the bundles before).
+Ed25519, a wrong ML-DSA-65 key, another company's key, a file signed wholly with a stranger's keys, a browser's checks, the bundles before).
 
 ### The library
 
