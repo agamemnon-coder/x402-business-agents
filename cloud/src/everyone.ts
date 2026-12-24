@@ -250,18 +250,23 @@ const srvMark=(text)=>{if(L.lang==='en'||typeof text!=='string')return text;cons
 async function signTerms(p){const [v]=await Promise.all([engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/terms'),me().catch(()=>null)]),h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v.canonical));
   if([...new Uint8Array(h)].map((x)=>x.toString(16).padStart(2,'0')).join('')!==p.terms_sha256)throw new Error('not these terms');return {terms:JSON.parse(v.canonical),file:v.payee_on_file}}
 // A request nobody signed in its time holds its invoices until the engine looks again (POST /v1/engine/sync). The page that
-// shows one (ps) asks for that itself: once for each request, when its time has passed while the page still shows it
-// (live), and only for somebody whose role may ask. after(): read again; when the engine does not answer nothing is said.
-const RAN_OUT=new Set(),mayFree=()=>!!ME&&!ME.demo&&(ME.scopes||[]).includes('admin');
+// shows one (ps) asks for that itself, when its time has passed while the page still shows it (live), and only for somebody
+// whose role may ask. A clock that runs ahead asks too early, and an answer can stay away: so again a minute later while the
+// request still waits, three times at most for each request (ASKED: how often, and not before when), however often it is drawn.
+// after(): read again, once it no longer waits; until then nothing is said.
+const ASKED=new Map(),mayFree=()=>!!ME&&!ME.demo&&(ME.scopes||[]).includes('admin');
 async function ranOut(ps,live,after){
   try{await me()}catch(e){return}
-  const left=mayFree()?ps.filter((p)=>p&&p.status==='PENDING_APPROVAL'&&Date.parse(p.expires_at)>0&&!RAN_OUT.has(p.id)):[];if(!left.length||!live())return;
-  const over=left.filter((p)=>Date.parse(p.expires_at)<=Date.now());
-  if(!over.length){setTimeout(()=>ranOut(ps,live,after),Math.min(864e5,...left.map((p)=>Date.parse(p.expires_at)-Date.now()+1000)));return}
-  for(const p of over)RAN_OUT.add(p.id);
-  // In the background: it neither keeps the session open nor asks for a passkey.
-  try{await api('/v1/engine/sync',{method:'POST',bg:true,stepped:true})}catch(e){return}
-  engineStale();if(live())await after()}
+  const left=()=>ps.filter((p)=>p&&p.status==='PENDING_APPROVAL'&&Date.parse(p.expires_at)>0&&(ASKED.get(p.id)||{n:0}).n<3),due=(p)=>{const a=ASKED.get(p.id);return a?a.next:Date.parse(p.expires_at)};
+  if(!mayFree()||!left().length||!live())return;
+  const over=left().filter((p)=>due(p)<=Date.now());
+  if(over.length){
+    for(const p of over)ASKED.set(p.id,{n:(ASKED.get(p.id)||{n:0}).n+1,next:Date.now()+60000});
+    // In the background: it neither keeps the session open nor asks for a passkey.
+    const free=await api('/v1/engine/sync',{method:'POST',bg:true,stepped:true}).then(()=>Promise.all(over.map((p)=>api('/v1/engine/proposals/'+encodeURIComponent(p.id),{bg:true}).then((r)=>r.proposal.status!=='PENDING_APPROVAL',()=>false))),()=>[]);
+    over.forEach((p,i)=>{if(free[i])ASKED.set(p.id,{n:3})});
+    if(free.includes(true)){engineStale();if(live())await after()}}
+  const next=left();if(next.length&&live())setTimeout(()=>ranOut(ps,live,after),Math.max(1000,Math.min(864e5,...next.map((p)=>due(p)-Date.now()+(ASKED.has(p.id)?0:1000)))))}
 // The first stop of the Tab key: past the menu, to the page's title.
 {const a=document.getElementById('skip');a.textContent=sayw(L.lang,'skip');a.onclick=(e)=>{e.preventDefault();const v=document.getElementById('view');evFocus([...v.querySelectorAll('h1,h2')].find(evSeen)||v)}}
 `;
