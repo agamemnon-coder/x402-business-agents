@@ -355,9 +355,10 @@ describe("one supplier invoice, from upload to paid, booked and archived, over H
     expect(await events()).toHaveLength(1);
     expect((await c.req("POST", "/v1/engine/sync", { key: A.key })).json).toMatchObject({ vault_added: [], error: null });
     expect(await before()).toEqual(old);
-    // And back: the archive is still the one it was.
-    expect((await c.req("POST", "/v1/company", { key: A.session, body: { name: was } })).status).toBe(200);
+    // And back, with an admin key: recorded as a key's, not a person's; the archive is still the one it was.
+    expect((await c.req("POST", "/v1/company", { key: A.key, body: { name: was } })).status).toBe(200);
     expect(await before()).toEqual(old);
+    expect(ledger().prepare("SELECT actor FROM audit_log WHERE event = 'company.renamed' ORDER BY seq").all()).toEqual([{ actor: "human" }, { actor: "system" }]);
     expect((await c.req("GET", "/v1/engine", { key: A.session })).json.chains).toEqual({ audit: true, ledger: true });
   });
 });

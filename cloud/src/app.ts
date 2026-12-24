@@ -1654,7 +1654,7 @@ export const ROUTES: Route[] = [
     const was = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "";
     if (b.name !== undefined && b.name !== was) {
       // The books first: the change is in their audit log, and their archive keeps its folder (src/engine/host.ts renameCompany).
-      if (c.env.engine) await c.env.engine(c.caller!.tenantId).renameCompany({ by: c.caller!.principal, from: was, to: b.name });
+      if (c.env.engine) await c.env.engine(c.caller!.tenantId).renameCompany({ by: c.caller!.principal, key: c.caller!.kind !== "session", from: was, to: b.name });
       await c.env.sql.run("UPDATE tenants SET name = ? WHERE id = ?", [b.name, c.caller!.tenantId]);
       c.audit.detail = { ...(c.audit.detail ?? {}), name_from: was, name_to: b.name };
     }

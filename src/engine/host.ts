@@ -2932,10 +2932,10 @@ export class EngineHost {
    * the folder its archive keeps. Signed terms, reports and receipts of before are not touched; what is made from here on
    * carries the new name.
    */
-  renameCompany(a: { by: string; from: string; to: string }): Promise<{ archive: string }> {
+  renameCompany(a: { by: string; key?: boolean; from: string; to: string }): Promise<{ archive: string }> {
     return this.act(async () => {
       const archive = (await this.vaultFiles()).length ? this.archiveFolder() : a.to;
-      audit(this.deps.db, "human", "company.renamed", "company", { from: a.from, to: a.to, archive, by: a.by }, this.now());
+      audit(this.deps.db, a.key ? "system" : "human", "company.renamed", "company", { from: a.from, to: a.to, archive, by: a.by, ...(a.key ? { with: "an API key" } : {}) }, this.now());
       this.deps.company.name = a.to;
       return { archive };
     });

@@ -153,6 +153,13 @@ try {
   await page.goto(`${ORIGIN}/#/sandbox`); await page.waitForSelector(".sb", { timeout: 20_000 }); await look(page, "12-sandbox", true);
   await page.goto(`${ORIGIN}/#/settings`); await page.waitForSelector("#negotiation-agent", { state: "attached", timeout: 20_000 });
   ok(await page.locator("#negotiation-agent a[href$='/try/negotiate']").count() === 1, "the negotiation agent is a beta in Settings");
+  // The company's name: one field, and the page carries it at once.
+  await page.locator("#set-name").scrollIntoViewIfNeeded(); ok(await page.locator("#set-name-save").isDisabled(), "the name is saved only when it is another one");
+  await page.fill("#set-name", "Bakkerij De Nieuwe Korst B.V."); if (shots) await page.screenshot({ path: join(shots, "14-name.png") });
+  await page.click("#set-name-save"); await page.waitForSelector("text=/The name is changed|De naam is gewijzigd/", { timeout: 20_000 });
+  if (shots) await page.screenshot({ path: join(shots, "15-name-saved.png") });
+  await page.reload(); await page.waitForSelector("#set-name", { state: "attached", timeout: 20_000 });
+  ok(await page.inputValue("#set-name") === "Bakkerij De Nieuwe Korst B.V.", "the new name stands after the page is opened again");
   ok(errors.length === 0, `no page logs an error ${errors.join(" | ").slice(0, 400)}`);
 } catch (e) { failed++; console.log("FAIL ", String(e).slice(0, 600), "|", seen.join(" | ").slice(0, 900)); if (shots) for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: join(shots, "failed.png"), fullPage: true }).catch(() => undefined);
 } finally {

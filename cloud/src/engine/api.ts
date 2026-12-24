@@ -367,7 +367,7 @@ export interface EngineApi {
   callbackRecord(a: { person: string; task_id: string; outcome: string; recorded_at: string; credential: unknown }): Promise<{ ok: true; task: CallbackTaskView; lifted: boolean } | { ok: false; code: "not_found" | "conflict" | "refused"; reason: string }>;
   /** The bills held for their account, the numbers a person may call and what was noted (src/policy/billCall.ts). A note pays nothing and ends no hold. */
   /** An owner gives the company another name: written in the audit log; the archive keeps its folder, and nothing of before changes. */
-  renameCompany(a: { by: string; from: string; to: string }): Promise<{ archive: string }>;
+  renameCompany(a: { by: string; key?: boolean; from: string; to: string }): Promise<{ archive: string }>;
   billCalls(): Promise<BillCalls>;
   /** One bill's, for its own page: its `bill` is null when it is not held for its account; null when there is no such bill. */
   billCall(id: string): Promise<{ bill: BillCallView | null } | null>;

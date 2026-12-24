@@ -1428,6 +1428,8 @@ export const LIVE = {
     "bank_statement.imported": "A bank statement was added and read.",
     "bank_statement.check_cleared": "An owner checked a bank statement line with the bank.",
     "bank_statement.refused": "A bank statement was refused, and nothing from it was recorded.",
+    "company.renamed": "The company's name was {from}; it is {to} now.",
+    "company.renamed_plain": "The company was given another name.",
     "vault.filed": "New files in the archive: {files}.",
     "vault.filed_plain": "The archive was brought up to date.",
     "vault.failed": "Filing in the archive failed.",
