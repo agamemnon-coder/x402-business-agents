@@ -17,8 +17,9 @@ import { z } from "zod";
 import type { Caller } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { companyMode, PilotRefused } from "./pilot.js";
-import { ownInvoicesState } from "./pilotAgreement.js";
+import { agreementOf, ownInvoicesState } from "./pilotAgreement.js";
 import { closedDays, LAST_WEEK, pilotDates, type PilotDates } from "./pilotEnd.js";
+import { kybOf } from "./pilotKyb.js";
 import { PILOT_ROLES } from "./pilotProgram.js";
 import { closingSavings, savedHeadline, type Savings } from "./savings.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
@@ -211,11 +212,11 @@ export function pilotNextRoutes<C extends Ctx>(kit: {
   ping(c: C, kind: string): Promise<void>;
 }): { method: "GET" | "POST"; path: string; summary: string; need: "read" | "platform"; run: (c: C) => Promise<Response> }[] {
   return [
-    { method: "GET", path: "/v1/pilot/closing", need: "read", summary: `A pilot company's closing page: { pilot, phase (running, week, day, last, over), ends_on, days_left, closes_on (null while no owner could be told), deletes_on, waits (a request of theirs has no answer yet: it is not closed before one, at the latest on latest_on), latest_on, copies_gone_on, own and practice (its invoices, apart: counts), counted (its finished practice invoices), enough (whether that is ${MIN_FINISHED} or more), hours_minutes (a month, projected from those; null under ${MIN_FINISHED} of them), tried, little, own_open, may_ask, requests (this company's own: kind, when, whether it was answered), answers }. { pilot: false } for any other company. Reads only.`, run: async (c) => {
+    { method: "GET", path: "/v1/pilot/closing", need: "read", summary: `A pilot company's closing page: { pilot, phase (running, week, day, last, over), ends_on, days_left, closes_on (null while no owner could be told), deletes_on, waits (a request of theirs has no answer yet: it is not closed before one, at the latest on latest_on), latest_on, copies_gone_on, own and practice (its invoices, apart: counts), counted (its finished practice invoices), enough (whether that is ${MIN_FINISHED} or more), hours_minutes (a month, projected from those; null under ${MIN_FINISHED} of them), tried, little, kept (whether an agreement and a company check are on record, which stay seven years), own_open, may_ask, requests (this company's own: kind, when, whether it was answered), answers }. { pilot: false } for any other company. Reads only.`, run: async (c) => {
       const t = c.caller!.tenantId, x = await closingOf(c.env.sql, t, c.now);
       if (!x) return kit.json(200, { pilot: false });
       const db = new TenantDb(c.env.sql, t), { dates, ...rest } = x;
-      return kit.json(200, { pilot: true, ...dates, copies_gone_on: dates.deletes_on && new Date(Date.parse(dates.deletes_on) + BACKUP_DAYS * 86_400_000).toISOString().slice(0, 10), ...rest, own_open: (await ownInvoicesState(c.env.sql, t, c.now)) === "open", may_ask: mayAsk(c.caller!),
+      return kit.json(200, { pilot: true, ...dates, copies_gone_on: dates.deletes_on && new Date(Date.parse(dates.deletes_on) + BACKUP_DAYS * 86_400_000).toISOString().slice(0, 10), ...rest, kept: { agreement: !!(await agreementOf(c.env.sql, t)), check: !!(await kybOf(c.env.sql, t)) }, own_open: (await ownInvoicesState(c.env.sql, t, c.now)) === "open", may_ask: mayAsk(c.caller!),
         requests: (await asksOf(db)).map((a) => ({ kind: a.kind, reach: a.reach, at: a.at, answered: !!a.handled_at })), answers: await readAnswers(db) });
     } },
     { method: "POST", path: "/v1/pilot/next", need: "read", summary: `A pilot company only; a signed-in owner or CFO, never a key: { kind: go_on, want (${WANTS.join(", ")}) } or { kind: talk }, with { reach (mail or phone), contact, suits?, question? }. Kept for this company, the contact sealed; the platform's owner reads it and answers in person. Nothing is mailed, bought or switched on by it. At most ${ASKS_A_DAY} a day a company (429 pilot_asked); 403 pilot_role or not_pilot.`, run: async (c) => {

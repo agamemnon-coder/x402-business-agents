@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ADMIN_ROUTE_SCOPES } from "../cloud/src/adminKeys.js";
 import { STARTER_WRITES } from "../cloud/src/auth.js";
+import { CLOSING_JS, CLOSING_WORDS } from "../cloud/src/consoleClosing.js";
 import { CLOSE_DAYS, phaseOf, runPilotEnds } from "../cloud/src/pilotEnd.js";
 import { Answers, ASKS_A_DAY, closingOf, followUp, MIN_FINISHED, NextAsk, pilotEnds, saveAsk, todoOf, type Closing } from "../cloud/src/pilotNext.js";
 import { pilotWindow } from "../cloud/src/pilotWindow.js";
@@ -185,6 +186,17 @@ describe("the figures and the text a person sends", () => {
     expect(x).toMatchObject({ little: false, counted: MIN_FINISHED }); expect(x.hours_minutes).toBeGreaterThan(0);
     expect(followUp({ lang: "en", to: "", company: "B", closing: x, asked: null }).text).toContain(`Projected from ${MIN_FINISHED} practice invoices`);
     expect(followUp({ lang: "nl", to: "", company: "B", closing: x, asked: null }).text).toContain(`Doorgerekend uit ${MIN_FINISHED} oefenfacturen`);
+  });
+
+  it("says what is really kept for seven years: nothing without a record, and only this company's own", async () => {
+    const kept = async (key = p.session) => (await c.req("GET", "/v1/pilot/closing", { key })).json.kept;
+    expect(await kept()).toEqual({ agreement: true, check: true }); // the test's pilot has both
+    await c.env.sql.run("DELETE FROM pilot_kyb WHERE tenant_id = ?", [p.id]); expect(await kept()).toEqual({ agreement: true, check: false });
+    await c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [p.id]); expect(await kept()).toEqual({ agreement: false, check: false });
+    expect(await kept(q.session)).toEqual({ agreement: true, check: true });
+    // The page names one, the other, both, or nothing.
+    expect(CLOSING_JS).toContain("K.agreement&&K.check?'d_stays':K.agreement?'d_stays_a':K.check?'d_stays_c':''");
+    for (const w of [CLOSING_WORDS.en, CLOSING_WORDS.nl]) { expect(w.d_stays_a).toMatch(/agreement|overeenkomst/); expect(w.d_stays_a).not.toMatch(/check|controle/); expect(w.d_stays_c).toMatch(/check|controle/); expect(w.d_stays_c).not.toMatch(/agreement|overeenkomst/); }
   });
 
   it("speaks the company's language, from its own counts, with no price, promise, supplier or percentage", () => {
