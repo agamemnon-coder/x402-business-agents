@@ -34,8 +34,9 @@ What it does not do, on purpose:
   the pages on 10 December. The one `Offer` is `/for-agents`' free sandbox pilot, as before.
 - **No `FAQPage` on `/business`.** Its questions are not shown on the page, and a search engine wants an FAQ's questions
   on the page it describes.
-- **No `sameAs` the repository does not already name.** Add the LinkedIn, Crunchbase or other profile URLs to
-  `organizationNode` in `src/redesign/seoHead.ts` once they exist (see below).
+- **No `sameAs` for a profile that does not exist.** It names the code on GitHub and the LinkedIn page
+  (`https://www.linkedin.com/company/purseragent`, since 24 December). Add a Crunchbase or other profile to `PROFILES` in
+  `src/redesign/seoHead.ts` once it is live (see below).
 - The changes touch only tags in each page's `<head>`: every inline script and style, and so every page's CSP hash, is
   unchanged (`test/seo.test.ts` recomputes them).
 
@@ -54,7 +55,7 @@ Worker serves it at the host's root. To change the key, replace that file (one f
 | Bing Webmaster Tools | Bing's index feeds ChatGPT search and Copilot | At bing.com/webmasters, "Import from Google Search Console": the domain and the sitemap come over. Check "URL inspection" for `/home` and `/nl`. |
 | Google Search Console | See which queries show Purser | Already set up. Submit the sitemap again after this deploy; ask for indexing of `/home`, `/nl` and `/press` under "URL inspection". |
 | One name everywhere: **Purser AI** | "Purser" alone is a ship's officer; the same name and the same link on every profile tell engines the profiles are one entity | Use "Purser AI" and `https://purseragent.com` on every profile below, the GitHub repository's description and website field, the hackathon pages, the YouTube video's description and slides. |
-| LinkedIn company page | A profile engines and assistants trust | Name "Purser AI", website purseragent.com, the one-line description from `/home`, location the Netherlands. Then add its URL to `sameAs` (above). |
+| LinkedIn company page | A profile engines and assistants trust | The page exists and the site names it in `sameAs`. Set its website to `https://purseragent.com`, change "Finalist" to the three awards, and take out any line that says nothing is paid without Face ID: within the limit an agent pays by itself. |
 | Crunchbase and Dealroom profiles | Assistants read them for "who makes …" questions | The same name, website, description and founder; link `/press` for the awards. Add each URL to `sameAs` once it is live. |
 | GitHub profile README | The repository already ranks for `purseragent.com`; the owner's profile is the founder's page | A profile README that says "Founder of Purser AI (purseragent.com)" and links `/press`. |
 | Backlinks from the award and hackathon pages | A link from airwallex.com is the strongest signal the site can get | Ask Airwallex to link `purseragent.com` from the winners' post, and the hackathon's project page (Devpost or similar) to link it too, with "Purser AI" as the text. |

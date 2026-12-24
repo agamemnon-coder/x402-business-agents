@@ -4,7 +4,7 @@
   "title": "Purser",
   "description": "Read Purser's books. Never approves or pays; a propose-scoped token files payments for CFO approval.",
   "version": "2.0.0",
-  "websiteUrl": "https://purser-try.max-31b.workers.dev/connect-ai",
+  "websiteUrl": "https://purseragent.com/docs#connect-ai",
   "repository": {
     "url": "https://github.com/agamemnon-coder/x402-business-agents",
     "source": "github",
