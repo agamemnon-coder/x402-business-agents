@@ -425,12 +425,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
       findings.push({ code: "credit_note", level: "review", detail: `a credit note${cls.kind === "credit_note" ? "" : " by its own words (whatever the model's label)"}: nothing is paid; a person sets it against this supplier's next invoice` });
     }
     if (cls.kind === "reminder" || rules.reminder) {
-      // A reminder is never paid on its own: one that matches an invoice on file is blocked as its copy; one that matches
-      // none goes to a person (red team D).
-      const matched = findings.some((x) => x.code === "duplicate" || x.code === "possible_duplicate");
-      findings.push(matched
-        ? { code: "reminder", level: "warn", detail: "a payment reminder for an invoice on file: it is never paid twice" }
-        : { code: "reminder", level: "review", detail: "a payment reminder that matches no invoice on file: a person finds the invoice it is about; a reminder is never paid on its own" });
+      findings.push(reminderFinding(findings));
     }
     // A canary an agent carried while deciding on this document (src/agents/loop.ts) blocks it too, as one in it does.
     if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, sha)) {
@@ -507,6 +502,16 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     await recheckUnsent(db, deps, clones);
   }
   return { kind: "invoice", invoice: apInvoice(db, id) ?? inv };
+}
+
+/**
+ * A reminder is never paid on its own: one that matches an invoice on file is blocked as its copy; one that matches none
+ * goes to a person (red team D). Asked again on every check: the invoice it matched may be gone.
+ */
+function reminderFinding(findings: readonly Finding[]): Finding {
+  return findings.some((x) => x.code === "duplicate" || x.code === "possible_duplicate")
+    ? { code: "reminder", level: "warn", detail: "a payment reminder for an invoice on file: it is never paid twice" }
+    : { code: "reminder", level: "review", detail: "a payment reminder that matches no invoice on file: a person finds the invoice it is about; a reminder is never paid on its own" };
 }
 
 /**
@@ -697,6 +702,11 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
         if (signals.credit_note && !findings.some((x) => x.code === "credit_note")) findings.push({ code: "credit_note", level: "review", detail: "a credit note by its own words on the page: nothing is paid; a person sets it against this supplier's next invoice" });
         if (signals.reminder && !findings.some((x) => x.code === "reminder")) findings.push({ code: "reminder", level: "review", detail: "a payment reminder by its own words on the page: a reminder is never paid on its own" });
       }
+      // What the document is does not change on a second look (24 Dec 2026: these were put back after the status was decided,
+      // so a real payment reminder became ready to pay, and its payment was filed).
+      const credit = before.find((x) => x.code === "credit_note");
+      if (credit && !findings.some((x) => x.code === "credit_note")) findings.push(credit);
+      if ((inv.doc_kind === "reminder" || before.some((x) => x.code === "reminder")) && !findings.some((x) => x.code === "reminder")) findings.push(reminderFinding(findings));
       // A sandbox company's invoice with a real account stays blocked on every check (src/engine/host.ts puts the block there
       // as it is filed): a second look never makes it payable.
       const real = realIbanOf(before);
@@ -710,9 +720,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     const checked = codeChecks();
     const agent = ran ? enforced(ran, checked) : null;
     const findings = agent ? agent.findings : checked.findings;
-    const all = [...findings, ...before.filter((x) => (x.code === "credit_note" || x.code === "reminder") && !findings.some((y) => y.code === x.code))];
-    const settled = settleClearance(db, inv, clearance, content, all, now), kept = settled.findings;
-    const status = settled.ended ? statusOf(kept) : agent ? agent.status : statusOf(findings);
+    const settled = settleClearance(db, inv, clearance, content, findings, now), kept = settled.findings;
+    // The status is that of everything on the invoice (24 Dec 2026: a reminder kept its finding and was ready to pay all the same).
+    const status = agent && !settled.ended ? agent.status : statusOf(kept);
     if (inv.doc_kind === "invoice" && kept.some((x) => x.code === "credit_note")) db.prepare("UPDATE ap_invoices SET doc_kind = 'credit_note' WHERE id = ?").run(inv.id);
     const next = setStatus(db, inv.id, status, agent ? "checker" : "system", { findings: kept, reason: "checked again" }, now);
     // P13-011: an invoice stored before its order existed draws on it once it is checked again (once only).
