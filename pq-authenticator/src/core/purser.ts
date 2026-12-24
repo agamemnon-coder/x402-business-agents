@@ -1,7 +1,8 @@
 // What the Purser PQ Authenticator agrees to sign, and for whom. It works for Purser's own origins only (ALLOWED), and
 // it signs only a challenge it can explain from what it shows the person in its own window:
 //
-//   approve  SHA-256("purser/approve/v1" ‖ SHA-256(canonical terms)): a payment (or any decision) whose terms it shows;
+//   approve  SHA-256("purser/approve/v1" ‖ SHA-256(canonical terms)): a payment (or any decision) whose terms it shows,
+//            every member of them, or refuses by name;
 //   bind     the same tag over pqBindHash(passkey id, this key's id, SHA-256 of this key's SPKI): binding it to the person's
 //            hardware passkey at enrolment (src/passkey/pqLeg.ts on the server computes the same);
 //   vouch    the same over another new key's bind hash: this key vouches for a new post-quantum key;
@@ -61,7 +62,7 @@ export const pqRevokeHash = (pq: string): Promise<string> => sha256Hex(`purser.p
 
 /** What the approval window shows, and the hash the challenge was found to stand for. */
 export type Explained =
-  | { kind: "approve"; sha256: string; terms: Record<string, unknown>; canonical: string; rows: [string, string][]; headline: { payee: string; amount: string } }
+  | { kind: "approve"; sha256: string; terms: Record<string, unknown>; canonical: string; rows: [string, string][]; title: string; headline: { payee: string; amount: string } | null }
   | { kind: "bind"; sha256: string; partner: string; pq: string; spki: string; rows: [string, string][] }
   | { kind: "vouch"; sha256: string; partner: string; pq: string; spki: string; rows: [string, string][] }
   | { kind: "revoke"; sha256: string; pq: string; rows: [string, string][] };
@@ -70,22 +71,51 @@ const str = (v: unknown): string | null => (typeof v === "string" && v.length > 
 const HEX64 = /^[0-9a-f]{64}$/;
 const ID = /^[A-Za-z0-9_-]{8,400}$/;
 
-/** The facts a person checks, from the terms themselves (only what they hold; nothing is filled in). */
-export function rowsOf(terms: Record<string, unknown>): { rows: [string, string][]; headline: { payee: string; amount: string } } {
-  const payee = str(terms.beneficiary_name) ?? str(terms.vendor) ?? str(terms.payee) ?? str(terms.counterparty) ?? "(no payee in the terms)";
-  const amount = str(terms.amount) ?? str(terms.total) ?? null;
-  const currency = str(terms.currency) ?? "";
-  const rows: [string, string][] = [];
-  const add = (label: string, v: unknown) => { const s = str(v); if (s) rows.push([label, s]); };
-  add("What", terms.kind);
-  add("Payee", payee);
-  if (amount) rows.push(["Amount", `${amount}${currency ? ` ${currency}` : ""}`]);
-  add("Invoice", terms.invoice_no);
-  add("Account ends", terms.iban_last4);
-  add("BIC", terms.bic);
-  add("Proposal", terms.proposal_id);
-  add("Expires", terms.expires_at);
-  return { rows, headline: { payee, amount: amount ? `${amount}${currency ? ` ${currency}` : ""}` : "(no amount in the terms)" } };
+/** The kinds that pay somebody: only these are called a payment. Any other kind, known here or not, is a request. */
+export const PAYMENT_KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", "payment_batch", "refund_batch"]);
+
+/** The longest value this window shows; a longer one is refused, never cut. */
+const MAX_SHOWN = 400;
+/** Control, format (bidi, zero-width), private-use and line-separator characters: a person cannot see them, or sees another order. */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u;
+const unshown = (text: string): string | null => (UNSEEN.test(text) ? "a control or invisible character" : text.length > MAX_SHOWN ? `longer than ${MAX_SHOWN} characters` : null);
+
+/**
+ * Every value in the terms by its path, in canonical order: terms.a, terms.b[0].c, terms["odd name"]; an empty list or
+ * object is a value. Refused by name: a value, or a member's name, that the window cannot show in full.
+ */
+function valuesOf(v: unknown, path: string): [string, unknown][] {
+  if (v !== null && typeof v === "object") {
+    const at: [string, unknown][] = Array.isArray(v) ? v.map((x, i) => [`${path}[${i}]`, x]) : Object.keys(v).sort().map((k) => {
+      const why = unshown(k);
+      if (why) throw new Error(`this window cannot show the name of a member of ${path} in full (${why}): nothing is signed`);
+      return [/^[A-Za-z0-9_-]+$/.test(k) ? `${path}.${k}` : `${path}[${JSON.stringify(k)}]`, (v as Record<string, unknown>)[k]];
+    });
+    if (at.length) return at.flatMap(([p, x]) => valuesOf(x, p));
+  }
+  const why = typeof v === "string" ? unshown(v) : null;
+  if (why) throw new Error(`this window cannot show ${path} in full (${why}): nothing is signed`);
+  return [[path, v]];
+}
+
+/**
+ * What the window shows of the terms: the facts a person checks first, under plain names, then every other member by its
+ * path with its canonical value, so nothing that is signed is left out. Throws, naming the member, when one cannot be
+ * shown in full. A payment's headline is its payee and amount; any other kind has none.
+ */
+export function rowsOf(terms: Record<string, unknown>): { rows: [string, string][]; title: string; headline: { payee: string; amount: string } | null } {
+  const all = valuesOf(terms, "terms");
+  const first = (...keys: string[]) => keys.find((k) => Object.hasOwn(terms, k) && str(terms[k]) !== null);
+  const text = (k: string | undefined) => (k === undefined ? null : str(terms[k]));
+  const payee = first("beneficiary_name", "vendor", "payee", "counterparty"), amount = first("amount", "total");
+  const currency = amount === undefined ? undefined : first("currency");
+  const money = amount === undefined ? null : [text(amount), text(currency)].filter(Boolean).join(" ");
+  const named: [string, string | undefined][] = [["What", first("kind")], ["Payee", payee], ["Amount", amount], ["Invoice", first("invoice_no")], ["Account ends", first("iban_last4")], ["BIC", first("bic")], ["Proposal", first("proposal_id")], ["Expires", first("expires_at")]];
+  const rows = named.flatMap(([label, k]): [string, string][] => (k === undefined ? [] : [[label, k === amount ? money! : text(k)!]]));
+  const shown = new Set([...named.map(([, k]) => k), currency].filter((k) => k !== undefined).map((k) => `terms.${k}`));
+  for (const [path, v] of all) if (!shown.has(path)) rows.push([path, canonical(v)]);
+  if (!PAYMENT_KINDS.has(String(terms.kind))) return { rows, title: "Approve this request?", headline: null };
+  return { rows, title: "Approve this payment?", headline: { payee: text(payee) ?? "(the payee is in the list below)", amount: money ?? "(the amount is in the list below)" } };
 }
 
 /**
@@ -102,9 +132,9 @@ export async function explain(challenge: Uint8Array, claim: unknown, own: { id: 
     try { text = canonical(terms); } catch (e) { return { refused: (e as Error).message }; }
     const hash = await sha256Hex(text);
     if (!(await matches(hash))) return { refused: "the challenge the page asked to sign is not the one of the terms shown here: nothing is signed" };
-    const { rows, headline } = rowsOf(terms as Record<string, unknown>);
-    rows.push(["Terms SHA-256", hash]);
-    return { kind: "approve", sha256: hash, terms: terms as Record<string, unknown>, canonical: text, rows, headline };
+    let shown: ReturnType<typeof rowsOf>;
+    try { shown = rowsOf(terms as Record<string, unknown>); } catch (e) { return { refused: (e as Error).message }; }
+    return { kind: "approve", sha256: hash, terms: terms as Record<string, unknown>, canonical: text, ...shown, rows: [...shown.rows, ["Terms SHA-256", hash]] };
   }
   for (const kind of ["bind", "vouch"] as const) {
     if (c[kind] === undefined) continue;

@@ -153,8 +153,11 @@ page (Purser origin)                 extension
 - **What you see is what you sign**: the page passes its claim in `extensions.purser` (`terms`, `bind`, `vouch` or
   `revoke`). The service worker and then the window each recompute the hash (terms: RFC 8785 canonical JSON, as Purser
   hashes them) and SHA-256("purser/approve/v1" ‖ hash); only when that equals the challenge does the window offer to
-  sign, showing the origin, the payee and the amount from the terms themselves. A challenge it cannot explain is
-  refused and the window says why. Browsers ignore the unknown extension inputs, so the same call is harmless to the
+  sign, showing the origin, the payee and the amount from the terms themselves, and then every other member of the
+  signed terms by its path. Terms with a value it cannot show in full (longer than 400 characters, or with a control or
+  invisible character) are refused, naming the member. "Approve this payment?" stands over payments only; any other kind,
+  such as a policy change, is "Approve this request?" with its kind and its new values. A challenge it cannot explain is
+  refused and the window says why. Tested: test/pq-authenticator-core.test.ts. Browsers ignore the unknown extension inputs, so the same call is harmless to the
   hardware passkey.
 - **Bytes**: section 2c, with AAGUID `8f5c3a61-4d2e-4b7a-9c3e-2a6d5f1b0e47`, flags UP|UV(|AT)|ED, never BE/BS, a
   counter that moves forward, COSE `{1: 7, 3: alg, -1: pub}`, and the authenticator extension `{"purser-uv": …}`.
@@ -295,7 +298,7 @@ authenticator: the ML-DSA credential is the leg beside the hardware passkey, bot
 | Threat | Leg in the extension (PRF) | With the TPM key host |
 |---|---|---|
 | Phishing site | Not on the origin list: no wrapper, nothing asked; and WebAuthn binds both signatures to the origin | same |
-| Page script lies about the payment | The window hashes what it shows; a mismatch is refused | same |
+| Page script lies about the payment | The window hashes what it shows, and shows every member it hashes; a mismatch, or a member it cannot show in full, is refused | same |
 | Malware reading the profile at rest | Wrapped seeds only; PRF secret stays in the platform authenticator | No seed in the profile |
 | Malware in the browser at signing time | Can use the seed for that moment; still needs the hardware passkey's Face ID | Needs the TPM PIN too |
 | Copied profile + PIN fallback | Offline guessing at scrypt cost: weaker, refused by default | TPM lockout |
