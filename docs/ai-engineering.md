@@ -74,7 +74,8 @@ Claude model id in the workflows or the code that is not current.
 
 [`.github/workflows/claude-security-review.yml`](../.github/workflows/claude-security-review.yml) runs
 `anthropics/claude-code-action` on every pull request from this repository's own branches except Dependabot's
-(without the key it passes without running): Claude reads the diff in context with Purser's own
+(without the key it passes without running; when the API refuses the key, its comment on the pull request says
+"Not reviewed by AI" and the check passes with a warning): Claude reads the diff in context with Purser's own
 [scan instructions](../.github/claude-security/scan-instructions.txt) (the money path first), applies the
 [false-positive rules](../.github/claude-security/false-positives.txt) itself, and says what it judges vulnerable in
 one comment on the pull request, replaced on each push.

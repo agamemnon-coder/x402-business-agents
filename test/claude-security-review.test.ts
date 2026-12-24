@@ -6,10 +6,13 @@
 // writes to the pull request and holds no model key); read-only tools; egress blocked; Purser's own instructions; one
 // comment, replaced on each push; and a job that passes with a notice when the key is not set.
 // scripts/ai-review-comment.ts turns the structured output into that comment and holds each finding to the checkout.
-import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { FALSE_POSITIVES, MARKER, MAX_COMMENT, MODEL, REVIEW_SCHEMA, SCAN, clean, parseReview, reviewComment, structuredOutput, type Repo } from "../scripts/ai-review-comment.js";
+import { FALSE_POSITIVES, MARKER, MAX_COMMENT, MODEL, REVIEW_SCHEMA, SCAN, clean, notReviewedComment, parseReview, refusedType, reviewComment, structuredOutput, type Repo } from "../scripts/ai-review-comment.js";
 
 const path = ".github/workflows/claude-security-review.yml";
 const text = readFileSync(path, "utf8");
@@ -54,7 +57,7 @@ describe("the AI security review", () => {
     expect(job.permissions).toEqual({ contents: "read" });
     expect(comment.permissions).toEqual({ "pull-requests": "write" });
     expect(comment.needs).toBe("review");
-    expect(comment.if).toBe("needs.review.outputs.ran == 'true'");
+    expect(comment.if).toBe("needs.review.outputs.comment == 'true'");
     expect(JSON.stringify(comment)).not.toMatch(/ANTHROPIC|claude-code-action|actions\/checkout/);
     expect(text).not.toMatch(/id-token|contents: write|issues: write|actions: (read|write)/);
   });
@@ -120,14 +123,14 @@ describe("the AI security review", () => {
   it("runs only when the key is set, and otherwise passes with a notice", () => {
     expect(job.env!.HAS_KEY).toBe("${{ secrets.KIT11_ANTHROPIC_API_KEY != '' }}");
     // Every step after the notice runs only with the key (11 Dec: some also only on the review step's outcome).
-    for (const s of job.steps.slice(2)) expect({ step: s.name ?? s.uses, if: s.if }).toEqual({ step: s.name ?? s.uses, if: expect.stringMatching(/^env\.HAS_KEY == 'true'( && steps\.claude\.outcome == '(success|failure)')?$/) });
-    // 11 Dec: a call refused before any token passes with a warning; a review that ran and failed still fails; the
-    // comment is made only from a review that succeeded.
+    for (const s of job.steps.slice(2)) expect({ step: s.name ?? s.uses, if: s.if }).toEqual({ step: s.name ?? s.uses, if: expect.stringMatching(/^env\.HAS_KEY == 'true'( && steps\.claude\.outcome == '(success|failure)'| && \(steps\.report\.outcome == 'success' \|\| steps\.refused\.outcome == 'success'\))?$/) });
+    // 11 Dec: a call refused before any token passes with a warning; a review that ran and failed still fails (the
+    // script exits 1 on it); the findings' comment is made only from a review that succeeded.
     const claude = job.steps.find((s) => s.id === "claude")!, refused = job.steps.find((s) => s.id === "refused")!, report = job.steps.find((s) => s.id === "report")!;
     expect((claude as { "continue-on-error"?: boolean })["continue-on-error"]).toBe(true);
+    expect((refused as { "continue-on-error"?: boolean })["continue-on-error"]).toBeUndefined();
     expect(refused.if).toBe("env.HAS_KEY == 'true' && steps.claude.outcome == 'failure'");
-    expect(refused.run).toMatch(/is_error === true && Number\(r\.total_cost_usd \?\? 0\) === 0 && Object\.keys\(r\.modelUsage \?\? \{\}\)\.length === 0/);
-    expect(refused.run).toMatch(/if \(!unused\) \{[^}]*process\.exit\(1\)/);
+    expect(refused.run).toBe('node "$RUNNER_TEMP/review-script/ai-review-comment.ts" --refused "$RUNNER_TEMP/review"\necho "comment=true" >> "$GITHUB_OUTPUT"\n');
     expect(report.if).toBe("env.HAS_KEY == 'true' && steps.claude.outcome == 'success'");
     expect(job.steps[1]!.if).toBe("env.HAS_KEY != 'true'");
     expect(job.steps[1]!.run).toMatch(/^echo "::notice::KIT11_ANTHROPIC_API_KEY is not set/);
@@ -142,7 +145,9 @@ describe("the AI security review", () => {
     expect(report.run).toContain('node "$RUNNER_TEMP/review-script/ai-review-comment.ts" "$RUNNER_TEMP/review"');
     expect(report.env!.EXECUTION_FILE).toBe("${{ steps.claude.outputs.execution_file }}");
     expect(text).not.toContain("outputs.structured_output");
-    expect(job.outputs).toEqual({ ran: "${{ steps.report.outputs.ran }}" });
+    expect(job.outputs).toEqual({ comment: "${{ steps.report.outputs.comment || steps.refused.outputs.comment }}" });
+    // The key is given to the review's step alone: the two that write the comment never see it.
+    for (const s of job.steps.filter((x) => x.run)) expect({ step: s.name, key: /ANTHROPIC/.test(JSON.stringify(s.env ?? {})) }).toEqual({ step: s.name, key: false });
     for (const s of [...job.steps, ...comment.steps]) expect({ step: s.name ?? s.uses, expr: /\$\{\{/.test(s.run ?? "") }).toEqual({ step: s.name ?? s.uses, expr: false });
   });
 
@@ -239,5 +244,53 @@ describe("scripts/ai-review-comment.ts", () => {
     expect(() => parseReview(review([finding({ area: "style" })]))).toThrow(/area/);
     expect(() => parseReview(review([finding({ line: 0 })]))).toThrow(/line/);
     expect(() => parseReview(review([finding({ fix: "" })]))).toThrow(/fix/);
+  });
+});
+
+describe("a review the API refused (24 Dec 2026): the pull request says Not reviewed by AI", () => {
+  const KEY = "sk-ant-api03-MADE-UP-FOR-THIS-TEST";
+  const file = (o: { result?: Record<string, unknown>; assistant?: Record<string, unknown> } = {}) => JSON.stringify([
+    { type: "system", subtype: "init" },
+    ...(o.assistant ? [{ type: "assistant", ...o.assistant }] : []),
+    { type: "result", subtype: "success", is_error: true, total_cost_usd: 0, modelUsage: {}, ...o.result },
+  ]);
+  it("is no refusal when tokens were used, when the run did not end in an error, or when there is no result", () => {
+    expect(refusedType(file({ result: { total_cost_usd: 0.4 } }))).toBeNull();
+    expect(refusedType(file({ result: { modelUsage: { "claude-opus-5-5": { inputTokens: 1 } } } }))).toBeNull();
+    expect(refusedType(file({ result: { is_error: false } }))).toBeNull();
+    expect(refusedType(JSON.stringify([{ type: "system" }]))).toBeNull();
+    expect(refusedType("not json")).toBeNull();
+    expect(refusedType("")).toBeNull();
+  });
+  it("gives the API's error type from a fixed list, and unknown for anything else: never the API's own words", () => {
+    expect(refusedType(file({ assistant: { error: "billing_error" } }))).toBe("billing_error");
+    expect(refusedType(file({ result: { result: 'API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}' } }))).toBe("authentication_error");
+    expect(refusedType(file({ result: { result: "Credit balance is too low" } }))).toBe("billing_error");
+    expect(refusedType(file({ result: { result: `Invalid key ${KEY}` } }))).toBe("unknown");
+    expect(refusedType(file({ assistant: { error: KEY } }))).toBe("unknown");
+    expect(refusedType(file())).toBe("unknown");
+  });
+  it("says it in the title, replaces the one comment, and never reads as a clean review", () => {
+    const body = notReviewedComment("billing_error", ctx);
+    expect(body.split("\n")[0]).toBe(MARKER);
+    expect(body.split("\n")[1]).toBe("### Not reviewed by AI");
+    expect(body).toContain("`billing_error`");
+    expect(body).toContain(`at \`${"b".repeat(12)}\``);
+    expect(body).toContain("[The run](https://github.com/o/r/actions/runs/1)");
+    expect(body).not.toMatch(/no findings|No security issue found/i);
+    expect(notReviewedComment(KEY, ctx)).toContain("`unknown`");
+    expect(notReviewedComment(KEY, ctx)).not.toContain("sk-ant");
+  });
+  it("runs as the workflow runs it: a refusal writes the comment and passes, a review that broke fails and writes none", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ai-review-"));
+    const run = (content: string, out: string) => { writeFileSync(join(dir, "exec.json"), content); return spawnSync(process.execPath, ["scripts/ai-review-comment.ts", "--refused", join(dir, out)], { encoding: "utf8", env: { PATH: process.env.PATH, EXECUTION_FILE: join(dir, "exec.json"), REPO: ctx.repo, HEAD_SHA: ctx.headSha, RUN_URL: ctx.runUrl } }); };
+    const broke = run(file({ result: { total_cost_usd: 1 } }), "a");
+    expect(broke.status).toBe(1);
+    expect(existsSync(join(dir, "a", "comment.md"))).toBe(false);
+    const refused = run(file({ result: { result: `Credit balance is too low ${KEY}` } }), "b");
+    expect(refused.status).toBe(0);
+    expect(refused.stdout).toContain("::warning::Not reviewed by AI");
+    expect(refused.stdout + refused.stderr).not.toContain("sk-ant");
+    expect(readFileSync(join(dir, "b", "comment.md"), "utf8")).toBe(notReviewedComment("billing_error", ctx));
   });
 });

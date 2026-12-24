@@ -68,10 +68,12 @@ a run artifact kept for a day; it holds what the pull request then shows.
 
 ## When the model API refuses (11 December 2026)
 
-When the model call is refused before any token is used (the key's credit or its limit), the job passes with a
-warning that the change was **not** reviewed by the AI, and posts no comment; a review that ran and then failed still
-fails the job. The review was always advisory; this keeps a lapsed key from blocking a merge while it says plainly that
-no AI review took place.
+When the model call is refused before any token is used (the key's credit or its limit), the job passes with a warning
+and, since 24 December 2026, the pull request's comment says **"Not reviewed by AI"** with the API's error type (from a
+fixed list, never the API's own words or a key). It replaces the comment of an earlier push, so an old "no findings"
+does not stand under a change nobody read. Before that day the warning was only in the run's log, under a green check:
+between 11 and 24 December a refused review looked like a review. A review that ran and then failed still fails the job.
+A refusal does not block a merge: that would lock the one maintainer out while the key is not mended.
 
 ## Its limits, said plainly
 

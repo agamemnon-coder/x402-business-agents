@@ -9,6 +9,9 @@
 // copy runs on its own under node (which strips the types).
 //   EXECUTION_FILE=… REPO=owner/name SHA=… HEAD_SHA=… RUN_URL=… node ai-review-comment.ts <out-dir>
 // writes <out-dir>/comment.md and <out-dir>/count.txt.
+//   EXECUTION_FILE=… HEAD_SHA=… RUN_URL=… node ai-review-comment.ts --refused <out-dir>
+// (24 Dec 2026) when the review's step failed: if the API refused it before any token was used, writes a comment that
+// says "Not reviewed by AI" with the API's error type and nothing else of its answer; any other failure exits 1.
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
@@ -51,6 +54,9 @@ export const REVIEW_SCHEMA = {
   },
   required: ["summary", "false_positives_dropped", "findings"],
 } as const;
+
+/** The error types a refusal may be named by: the Anthropic API's and Claude Code's. Anything else is "unknown". */
+export const API_ERRORS = ["authentication_error", "authentication_failed", "permission_error", "billing_error", "rate_limit_error", "rate_limit", "invalid_request_error", "invalid_request", "not_found_error", "request_too_large", "overloaded_error", "timeout_error", "api_error", "server_error"] as const;
 
 type Severity = (typeof SEVERITIES)[number];
 export interface Finding { severity: Severity; area: (typeof AREAS)[number]; title: string; file: string; line: number; trigger?: string; impact: string; fix: string }
@@ -103,13 +109,49 @@ export function structuredOutput(executionFile: string): string {
   return JSON.stringify(result.structured_output);
 }
 
+/**
+ * The API's error type when the model API refused the review before it began (an error result, no cost, no model used),
+ * or null when this was no refusal (the review ran and broke, or there is no result). Only a name from API_ERRORS or
+ * "unknown" comes out, never the API's own words: they are its to choose, and the comment is public.
+ */
+export function refusedType(executionFile: string): string | null {
+  type Message = { type?: string; is_error?: unknown; total_cost_usd?: unknown; modelUsage?: object; error?: unknown; result?: unknown };
+  let messages: Message[];
+  try { messages = [JSON.parse(executionFile) as Message | Message[]].flat(); } catch { return null; }
+  const last = [...messages].reverse().find((m) => m?.type === "result");
+  if (!last || last.is_error !== true || Number(last.total_cost_usd ?? 0) !== 0 || Object.keys(last.modelUsage ?? {}).length > 0) return null;
+  const named = messages.map((m) => m?.error).find((e) => (API_ERRORS as readonly unknown[]).includes(e));
+  if (named) return String(named);
+  const said = String(last.result ?? "");
+  const type = [...said.matchAll(/"type"\s*:\s*"([a-z_]+)"/g)].map((m) => m[1]!).find((t) => (API_ERRORS as readonly string[]).includes(t));
+  return type ?? (/credit balance is too low/i.test(said) ? "billing_error" : "unknown");
+}
+
+const atHead = (ctx: Pick<Ctx, "headSha">) => (/^[0-9a-f]{40}$/.test(ctx.headSha) ? ` at ${code(ctx.headSha.slice(0, 12))}` : "");
+const runLink = (ctx: Pick<Ctx, "runUrl">) => (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.test(ctx.runUrl) ? ` [The run](${ctx.runUrl}).` : "");
+
+/** The comment of a review the API refused. It takes the place of the one before it, so no older "no findings" stands. */
+export function notReviewedComment(type: string, ctx: Pick<Ctx, "headSha" | "runUrl">): string {
+  const known = (API_ERRORS as readonly string[]).includes(type) ? type : "unknown";
+  return `${MARKER}
+### Not reviewed by AI
+
+The model API refused the review before it began, so Claude read nothing of this change${atHead(ctx)}. The API's error type: ${code(known)}.
+
+A person reads this change without the AI's help, or mends the key and runs the review again. Findings on an earlier push are in this comment's edit history.
+
+---
+A warning, not a required check: it does not block the merge.${runLink(ctx)}
+`;
+}
+
 /** The comment: a header, the summary, each finding (most severe first) placed in the checkout, then what it is not. */
 export function reviewComment(json: string, ctx: Ctx, repo: Repo = diskRepo()): { body: string; count: number; unplaced: number } {
   const { summary, dropped, findings } = parseReview(json);
   const okRepo = /^[\w.-]+\/[\w.-]+$/.test(ctx.repo), okSha = /^[0-9a-f]{40}$/.test(ctx.sha);
   const blob = (path: string) => (okRepo && okSha ? `https://github.com/${ctx.repo}/blob/${ctx.sha}/${path}` : "");
   const link = (label: string, path: string) => (blob(path) ? `[${label}](${blob(path)})` : code(label));
-  const head = /^[0-9a-f]{40}$/.test(ctx.headSha) ? ` at ${code(ctx.headSha.slice(0, 12))}` : "";
+  const head = atHead(ctx);
   const sorted = [...findings].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
   let unplaced = 0;
   const items = sorted.map((f, i) => {
@@ -127,7 +169,7 @@ export function reviewComment(json: string, ctx: Ctx, repo: Repo = diskRepo()): 
     ].join("\n");
   });
   const title = findings.length ? `### AI security review: ${findings.length} finding${findings.length === 1 ? "" : "s"}` : "### AI security review: no findings";
-  const run = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.test(ctx.runUrl) ? ` [The run](${ctx.runUrl}).` : "";
+  const run = runLink(ctx);
   const parts = [
     MARKER,
     title, "",
@@ -143,10 +185,18 @@ export function reviewComment(json: string, ctx: Ctx, repo: Repo = diskRepo()): 
 }
 
 if (process.argv[1]?.endsWith("ai-review-comment.ts")) {
-  const out = process.argv[2];
-  if (!out) throw new Error("usage: node ai-review-comment.ts <out-dir> (EXECUTION_FILE, REPO, SHA, HEAD_SHA, RUN_URL in the environment)");
+  const refused = process.argv[2] === "--refused", out = process.argv[refused ? 3 : 2];
+  if (!out) throw new Error("usage: node ai-review-comment.ts [--refused] <out-dir> (EXECUTION_FILE, REPO, SHA, HEAD_SHA, RUN_URL in the environment)");
   const file = process.env.EXECUTION_FILE ?? "";
   if (!file || !existsSync(file)) { console.error("::error::the review left no execution file (it failed before it ran)"); process.exit(1); }
+  if (refused) {
+    const type = refusedType(readFileSync(file, "utf8"));
+    if (type === null) { console.error("::error::the review ran and failed; see the step above"); process.exit(1); }
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, "comment.md"), notReviewedComment(type, { headSha: process.env.HEAD_SHA ?? "", runUrl: process.env.RUN_URL ?? "" }));
+    console.log(`::warning::Not reviewed by AI: the model API refused the review before it began (${type}); docs/security/ai-security-review.md`);
+    process.exit(0);
+  }
   let json: string;
   try { json = structuredOutput(readFileSync(file, "utf8")); } catch { console.error("::error::the review returned no structured output (it failed or ran out of turns)"); process.exit(1); }
   let r: ReturnType<typeof reviewComment>;
