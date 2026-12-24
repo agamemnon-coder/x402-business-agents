@@ -10,11 +10,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { documentText } from "../src/ap/docText.js";
-import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
+import { ingestDocument, recheck, type InboxDeps } from "../src/ap/inbox.js";
 import { KSEF_FA2_NS, KSEF_RULES, receiveKsef } from "../src/ap/ksef.js";
 import { receiveStructured } from "../src/ap/structured.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { holdWays } from "../src/lib/holdClear.js";
 
 const fx = (path: string) => readFileSync(new URL(`../fixtures/${path}`, import.meta.url), "utf8");
 const KSEF = fx("ksef/handcrafted-fa2-invoice.xml");
@@ -106,6 +107,66 @@ describe("the payables inbox takes structured invoices in without the model", ()
     expect(reads()).toEqual([]);
     expect(tasks.every((x) => x.startsWith("ap.review:"))).toBe(true);
   });
+});
+
+describe("a KSeF invoice that says it was paid, whole or in part (outside reading of 24 Dec 2026)", () => {
+  const DUE = "<TerminPlatnosci>";
+  const marked = (marks: string, base = KSEF) => changed(DUE, `${marks}${DUE}`, base);
+  const PAID = "<Zaplacono>1</Zaplacono><DataZaplaty>2026-11-20</DataZaplaty>";
+  const PART = "<ZnacznikZaplatyCzesciowej>1</ZnacznikZaplatyCzesciowej><ZaplataCzesciowa><KwotaZaplatyCzesciowej>300.00</KwotaZaplatyCzesciowej><DataZaplatyCzesciowej>2026-11-20</DataZaplatyCzesciowej></ZaplataCzesciowa>";
+  const now = new Date("2026-11-21T10:00:00Z");
+  const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
+  const codes = (xml: string) => receiveKsef(xml).findings.map((f) => f.code);
+
+  it("holds one marked paid (Zaplacono), and says when it says it was", () => {
+    const hit = receiveKsef(marked(PAID)).findings;
+    expect(hit).toEqual([{ code: "paid_claim", level: "review", detail: expect.stringMatching(/already paid.*Zaplacono.*2026-11-20/) as unknown as string }]);
+  });
+
+  it("holds one paid in part, names what was paid, and never works out a rest: the amount stays the invoice's own", () => {
+    const r = receiveKsef(marked(PART));
+    expect(r.findings).toEqual([{ code: "ksef_part_paid", level: "review", detail: expect.stringMatching(/part of this invoice is already paid.*EUR 300\.00.*does not work out the rest/) as unknown as string }]);
+    expect(r.reading.total).toBe("738.00");
+    expect(JSON.stringify(r)).not.toContain("438.00");
+  });
+
+  it("holds any trace of a payment, however the mark is written: a date or a part alone, an odd value, paid in several parts, a second Platnosc", () => {
+    expect(codes(marked("<DataZaplaty>2026-11-20</DataZaplaty>"))).toEqual(["paid_claim"]);
+    expect(codes(marked("<Zaplacono>tak</Zaplacono>"))).toEqual(["paid_claim"]);
+    expect(codes(marked("<ZnacznikZaplatyCzesciowej>1</ZnacznikZaplatyCzesciowej>"))).toEqual(["ksef_part_paid"]);
+    expect(codes(marked("<ZaplataCzesciowa><KwotaZaplatyCzesciowej>x</KwotaZaplatyCzesciowej></ZaplataCzesciowa>"))).toEqual(["ksef_part_paid"]);
+    // FA(3)'s own value for "paid in full, in several parts": held as paid.
+    expect(codes(marked("<ZnacznikZaplatyCzesciowej>2</ZnacznikZaplatyCzesciowej>"))).toEqual(["paid_claim", "ksef_part_paid"]);
+    expect(codes(changed("</Platnosc>", `</Platnosc><Platnosc>${PAID}</Platnosc>`))).toEqual(["paid_claim"]);
+    // The control: an invoice with no mark is not held for one.
+    expect(codes(KSEF)).toEqual([]);
+  });
+
+  it("a person cannot clear a part payment into paying the whole invoice; a paid mark takes a person's passkey", () => {
+    expect(holdWays(receiveKsef(marked(PART)).findings)).toMatchObject({ clear: false, because: "ksef_part_paid", next: "reject" });
+    expect(holdWays(receiveKsef(marked(PAID)).findings)).toMatchObject({ clear: true });
+  });
+
+  it("an FA(3) document is not read as FA(2): refused, nothing filed", () => {
+    expect(() => receiveStructured(KSEF.replaceAll(KSEF_FA2_NS, "http://crd.gov.pl/wzor/2025/06/25/13775/"))).toThrow(/neither a UBL invoice nor a KSeF FA\(2\) invoice/);
+  });
+
+  for (const [what, marks, code] of [["paid", PAID, "paid_claim"], ["paid in part", PART, "ksef_part_paid"]] as const) {
+    it(`in the inbox: one ${what} is not ready to pay, on arrival and when it is checked again`, async () => {
+      const dir2 = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "einvoice-paid-"));
+      try {
+        const db2 = openDb(":memory:");
+        db2.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_tatra', 'Tatra Outdoor Sp. z o.o.', '2874', ?, 'WBKPPLPP', 'EUR', 'SWIFT')").run(ibanSha("PL61109010140000071219812874"));
+        const d2: InboxDeps = { dir: dir2, reader: parserOnly, now: () => now };
+        const out = await ingestDocument(db2, d2, { bytes: Buffer.from(marked(marks), "utf8"), filename: "fa2.xml", source: "api" });
+        const inv = out.kind === "invoice" ? out.invoice : null;
+        expect(inv?.status).toBe("needs_review");
+        expect(inv?.findings.map((f) => f.code)).toContain(code);
+        const [again] = await recheck(db2, d2, [inv!.id]);
+        expect(again?.status ?? inv?.status).toBe("needs_review");
+      } finally { rmSync(dir2, { recursive: true, force: true }); }
+    });
+  }
 });
 
 describe("KSeF's named rules", () => {

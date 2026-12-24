@@ -14,6 +14,10 @@
 //    ISO 4217 code, the seller's NIP and its checksum, the invoice number and the dates, an account for a transfer, a
 //    due date when something is due, an IBAN's checksum. A broken rule holds the invoice for a person; a correction
 //    (RodzajFaktury KOR, KOR_ZAL, KOR_ROZ) is a credit note, never paid; a third party (Podmiot3) is flagged.
+// 4. An invoice that says it was paid (Zaplacono, DataZaplaty) or paid in part (ZnacznikZaplatyCzesciowej,
+//    ZaplataCzesciowa) waits for a person (24 Dec 2026: the marks were not read, so a paid bill came in ready to pay).
+//    What is left to pay is never worked out here: P_15 stays the amount read, and nobody can clear the part-paid hold
+//    into paying all of it.
 //
 // Not covered: the FA(2) XSD and the Ministry's full validation, KSeF numbers and the UPO (receipt), FA(3), and fetching
 // invoices from KSeF itself (that needs the company's KSeF token or certificate and the KSeF API: planned, not built).
@@ -89,6 +93,30 @@ export function nipValid(nip: string): boolean {
 function accountOf(nrRb: string): string {
   const a = nrRb.replace(/\s+/g, "").toUpperCase();
   return /^\d{26}$/.test(a) ? `PL${a}` : a;
+}
+
+/**
+ * What the invoice itself says was paid already (Platnosc). Any trace counts, whatever its value or how often: a mark
+ * that cannot be read is a question for a person, not a reason to pay. The two marks are FA(2)'s; "2" beside the part
+ * mark is how FA(3) writes "all of it, in several parts".
+ */
+function paidFindings(platnosci: XmlElement[], currency: string): Finding[] {
+  const all = (local: string) => platnosci.flatMap((p) => kids(p, KSEF_FA2_NS, local));
+  const clean = (s: string) => s.replace(/[^\p{L}\p{N} .,:+-]/gu, "").slice(0, 30);
+  const mark = all("Zaplacono"), dates = all("DataZaplaty"), partMark = all("ZnacznikZaplatyCzesciowej"), parts = all("ZaplataCzesciowa");
+  const out: Finding[] = [];
+  if (mark.length || dates.length || partMark.some((x) => t(x) === "2")) {
+    const on = dates.map((x) => clean(t(x))).filter(Boolean).join(", ");
+    out.push({ code: "paid_claim", level: "review", detail: `the invoice is marked already paid (${mark.length ? "Zaplacono" : dates.length ? "DataZaplaty" : "ZnacznikZaplatyCzesciowej 2"}${on ? `, ${on}` : ""}): a person looks in the ledger and at the bank first, so it is not paid twice` });
+  }
+  if (partMark.length || parts.length) {
+    const said = parts.slice(0, 5).map((x) => {
+      const amount = clean(t(child(x, KSEF_FA2_NS, "KwotaZaplatyCzesciowej"))), on = clean(t(child(x, KSEF_FA2_NS, "DataZaplatyCzesciowej")));
+      return `${amount ? `${clean(currency)} ${amount}` : "no amount"}${on ? ` on ${on}` : ""}`;
+    });
+    out.push({ code: "ksef_part_paid", level: "review", detail: `part of this invoice is already paid (${said.length ? `it says ${said.join("; ")}${parts.length > 5 ? "; and more" : ""}` : "it does not say how much"}). Purser does not work out the rest and does not pay the whole: ask the supplier for an invoice for the rest` });
+  }
+  return out;
 }
 
 /** The net (P_13_x) and VAT (P_14_x) fields of FA(2), per rate group. */
@@ -191,6 +219,8 @@ export function receiveKsef(bytes: Uint8Array | string): PeppolResult {
 
   const findings: Finding[] = v.map((x) => ({ code: "ksef_rule", level: "review", detail: `${x.rule.startsWith("PURSER-") ? "Purser's payment rule" : "KSeF FA(2) rule"} ${x.rule} broken: ${x.message}. A person checks the invoice with the supplier before anything is paid` }));
   if (third) findings.push({ code: "ksef_third_party", level: "review", detail: `the invoice names a third party (Podmiot3${thirdName ? `: "${thirdName.slice(0, 80)}"` : ""}), such as a factor or a payer: a person confirms with the supplier on a number on file` });
+  // A correction (KOR) is never paid, so what was paid before it holds nothing.
+  if (invoice.kind === "invoice") findings.push(...paidFindings(kids(fa, KSEF_FA2_NS, "Platnosc"), currency));
   const accounts = new Set(payments.filter((p) => p.account).map((p) => p.account));
   if (accounts.size > 1) findings.push({ code: "ksef_several_accounts", level: "review", detail: `the invoice names ${accounts.size} accounts to pay: a person chooses the one on file` });
   return { invoice, violations: v, reading: readingOf(invoice), text: renderText(invoice), findings };
