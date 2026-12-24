@@ -2,6 +2,7 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { OPS_JS, OPS_WORDS } from "../cloud/src/consolePilotOps.js";
+import { TRACE_JS } from "../cloud/src/consoleTrace.js";
 import { PAYMENT_JS } from "../cloud/src/consolePayment.js";
 import { OWN_BANK_JS } from "../cloud/src/consoleOwnBank.js";
 import { HELD_JS } from "../cloud/src/consoleHeld.js";
@@ -51,7 +52,7 @@ interface Said { h: string; b: string; by: string | null; why: string | null; go
 const say = (NL: boolean) => {
   const { opsAgain } = runInNewContext(`${OPS_JS};({opsAgain})`, { NL }) as { opsAgain(a: object | undefined, write: boolean, bank?: string | null, over?: boolean): Said | null };
   const lang = NL ? "nl" : "en";
-  const { payState } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${OPS_JS};${PAYMENT_JS};${HELD_JS};({payState})`,
+  const { payState } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${OPS_JS};${PAYMENT_JS};${HELD_JS};${TRACE_JS};({payState})`,
     { L: { lang, m: MESSAGES[lang], data: {} }, Intl, Date, setTimeout, el: () => ({}), ic: () => ({}) }) as { payState(i: object, p: object | null): string };
   const top = (again: Again) => payState({ id: "AP-1", status: "waiting_cfo", currency: "EUR", total: "1.00", findings: [] }, { status: "APPROVED", again });
   return { opsAgain, top, all: (a: Again, bank: string | null = "simulated") => { const v = opsAgain(a, true, bank)!; return [top(a), v.h, v.by, v.b, v.why, v.who].filter(Boolean).join(" "); } };

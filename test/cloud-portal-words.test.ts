@@ -19,7 +19,7 @@ import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 type Row = { at: string; b: string; s: string; bad: boolean };
 type Top = { open: { k: string; h?: string; p?: string; href?: string; at?: string }[]; sign: { h: string; p: string; on: boolean | null }[]; watch: { h: string; p: string; on: boolean | null; said?: string | null }[]; h: string; p: string };
 interface Page {
-  payState(i: object, p: object | null, twin?: boolean, bank?: string | null, eng?: object): string; threadOf(i: object, x: object | null, o?: object): { steps: string[] }; happenedOf(i: object, evs: object[] | null, x: object | null): Row[]; whyOf(r: object): [string, string][]; moneyIn(s: string): string;
+  payState(i: object, p: object | null, twin?: boolean, bank?: string | null, eng?: object, th?: object): string; threadOf(i: object, x: object | null, o?: object): { steps: string[] }; happenedOf(i: object, evs: object[] | null, x: object | null): Row[]; whyOf(r: object): [string, string][]; moneyIn(s: string): string;
   homeCount(m: object, items: object[], stands?: Record<string, string>): { k: string | null; n: number; out: { id: string }[] }; wayRows(out: object[], at: object): { id: string }[]; fileRows(items: object[], at: object): { id: string }[]; securityTopOf(m: object, o: object): Top;
 }
 const page = (nl = false): Page => runInNewContext(
@@ -33,13 +33,15 @@ const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH",
 describe("where the money is, in one sentence", () => {
   it("a sent payment is not a paid one, and an approved one waits", () => {
     expect(P.payState(inv({ status: "paid", paid_at: "2026-12-21T21:53:00Z" }), null, false, "simulated")).toMatch(/^Paid on .*stand-in bank inside Purser\.$/);
-    const sent = P.payState(inv({ status: "waiting_cfo" }), { status: "EXECUTED" });
+    const i = inv({ status: "waiting_cfo", proposal_id: "P-1" }), p = { id: "P-1", status: "EXECUTED" }, row = { direction: "out", moved: false, status: "SENT", invoice: { ap_id: i.id }, approval: { proposal_id: "P-1" } };
+    const sent = P.payState(i, p, false, null, {}, P.threadOf(i, row, { pr: p }));
+    expect(P.payState(i, p), "without its row nobody knows").toMatch(/^It is not known yet/);
     expect(sent).toMatch(/Sent, waiting for the bank/);
     expect(sent).not.toMatch(/\bPaid\b/);
     expect(P.payState(inv({ status: "waiting_cfo" }), { status: "PENDING_APPROVAL" })).not.toMatch(/Sent|Paid/);
   });
   it("signed and standing still: the head says why and never that it only waits before it is sent", () => {
-    const i = inv({ status: "waiting_cfo", proposal_id: "P-1" }), p = { id: "P-1", status: "APPROVED" }, wait = { waiting: [{ proposal_id: "P-1", not_before: "2026-12-21T10:10:00Z" }], held: [] };
+    const i = inv({ status: "waiting_cfo", proposal_id: "P-1" }), p = { id: "P-1", status: "APPROVED", terms_sha256: H, signed_note: {} }, wait = { waiting: [{ proposal_id: "P-1", not_before: "2026-12-21T10:10:00Z" }], held: [] };
     for (const [Q, say, held, stop, over, paid] of [[P, "Signed. It waits before it is sent.", /once more/, /All payments are stopped/, /pilot ends before/, /was paid before\. Nothing was sent this time\.$/],
       [page(true), page(true).payState(i, p), /nog een keer/, /Alle betalingen staan nu stil/, /pilot stopt voordat/, /al eerder betaald\. Er is nu niets verstuurd\.$/]] as const) {
       expect(Q.payState(i, p, false, null, { cancel_window: wait })).toBe(say);
@@ -62,7 +64,7 @@ describe("where the money is, in one sentence", () => {
     expect(P.payState(i, { ...p, status: "PENDING_APPROVAL" }, false, null, { emergency_stop: { on: true } })).toBe(P.payState(i, { ...p, status: "PENDING_APPROVAL" }));
   });
   it("the thread: signed is signed, and what it waits for next is never done; the head says what that is", () => {
-    const i = inv({ status: "waiting_cfo", updated_at: "2026-12-21", proposal_id: "P-1" }), sig = { id: "P-1", status: "APPROVED", signed_note: {} };
+    const i = inv({ status: "waiting_cfo", updated_at: "2026-12-21", proposal_id: "P-1" }), sig = { id: "P-1", status: "APPROVED", terms_sha256: H, signed_note: {} };
     const at = (pr: object) => P.threadOf(i, null, { pr }).steps.slice(2, 4), says = (Q: Page, pr: object, eng: object = {}) => Q.payState(i, pr, false, null, eng);
     expect(at({ id: "P-1", status: "PENDING_APPROVAL" })).toEqual(["wait", "next"]);
     expect(at(sig)).toEqual(["done", "next"]);
@@ -70,7 +72,7 @@ describe("where the money is, in one sentence", () => {
     expect(at({ ...sig, status: "EXECUTED" }), "its row was not read").toEqual(["done", "unknown"]);
     const sent = { direction: "out", moved: false, status: "SENT", invoice: { ap_id: i.id }, approval: { proposal_id: "P-1" } };
     expect(P.threadOf(i, sent, { pr: { ...sig, status: "EXECUTED" } }).steps.slice(2, 4)).toEqual(["done", "bank"]);
-    expect([says(P, sig), says(P, { ...sig, status: "EXECUTED" }), says(P, { ...sig, kind: "bank_file_payment" })]).toEqual(["Signed. It waits before it is sent.", expect.stringMatching(/Sent, waiting for the bank/), "Signed. Its file is made when the cancel window ends."]);
+    expect([says(P, sig), says(P, { ...sig, status: "EXECUTED" }), P.payState(i, { ...sig, status: "EXECUTED" }, false, null, {}, P.threadOf(i, sent, { pr: { ...sig, status: "EXECUTED" } })), says(P, { ...sig, kind: "bank_file_payment" })]).toEqual(["Signed. It waits before it is sent.", expect.stringMatching(/^It is not known yet/), expect.stringMatching(/Sent, waiting for the bank/), "Signed. Its file is made when the cancel window ends."]);
   });
   it("a refusal on a Dutch page is in Dutch, or says that its reason stands in English", () => {
     const r = (refused: string) => ({ currency: "EUR", funding: { balance: "1.00", floor: "0" }, rail: { method: "SWIFT" }, rule: {}, refused });

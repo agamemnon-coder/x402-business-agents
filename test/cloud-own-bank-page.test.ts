@@ -105,7 +105,7 @@ describe("where a bank file stands, in one sentence", () => {
     expect(MESSAGES.en["cs.eng.you_signed"]).toBe("You signed this payment, {when}.");
   });
   it("signed and still in the cancel window: no file yet, and nothing says it was sent", () => {
-    const s = EN.payState(inv(), { kind: "bank_file_payment", status: "APPROVED" });
+    const s = EN.payState(inv(), { kind: "bank_file_payment", status: "APPROVED", terms_sha256: "a".repeat(64), signed_note: {} });
     expect(s).toBe("Signed. Its file is made when the cancel window ends.");
     expect(EN.payState(inv(), { kind: "bank_file_payment", status: "PENDING_APPROVAL" })).toMatch(/^Waits/);
   });
