@@ -8,7 +8,7 @@ import { z } from "zod";
 import { changeVaultKey, codeOf, DeepText, vaultOpensWith, type passwordVault } from "../passwords/vault.js";
 import { diskFacts, FlowId, parseRecord, yourKeyView, type KeyRecord, type Look, type YourKeyInput } from "./facts.js";
 import { MAX_SIGN, type OpenAnswer, type OpenRequest } from "./open.js";
-import { sealDeep } from "./vaultKey.js";
+import { parseDoors, sealDeep } from "./vaultKey.js";
 
 export const YOUR_KEY_CALLS = ["yourkey.read", "yourkey.start", "yourkey.sound", "yourkey.vault_open", "yourkey.vault_close", "yourkey.deep", "yourkey.signed", "yourkey.sign_file", "yourkey.git"] as const;
 export type YourKeyCall = (typeof YOUR_KEY_CALLS)[number];
@@ -30,13 +30,15 @@ export function vaultHolder(d: HolderDeps) {
     /** For passwordVault(): the key, null for the old key file, or VaultLocked. */
     key: (): Uint8Array | null => { if (!on()) return null; const h = check(); if (!h) throw new VaultLocked(); h.used = d.now(); return h.key; },
     /** The key as root's screen gave it. The first time, the vault moves from its old key file to it, and the file goes. */
-    take(key: Uint8Array, pub: string): boolean {
+    take(key: Uint8Array, pub: string, doors?: string): boolean {
       if (key.length !== 32) return false;
       if (!vaultOpensWith(d.dir, key)) {
         if (!existsSync(d.keyFile)) return false;
         try { changeVaultKey(d.dir, new Uint8Array(readFileSync(d.keyFile)), key, new Date(d.now())); } catch { return false; }
       }
       if (existsSync(d.keyFile)) { writeFileSync(d.keyFile, Buffer.alloc(32)); rmSync(d.keyFile, { force: true }); }
+      // The lock beside what it locks, for a backup of the home folder: its boxes open only with the key or the paper.
+      if (doors && parseDoors(doors)) try { writeFileSync(join(d.dir, "vault-lock.json"), `${doors}\n`, { mode: 0o600 }); } catch { /* a copy only */ }
       held = { key, pub, since: d.now(), used: d.now() }; return true;
     },
   };
@@ -123,13 +125,13 @@ export function yourKeyCalls(d: YourKeyDeps): Record<YourKeyCall, (body: unknown
       if (!d.holder.on()) return no("not_set_up", "Your passwords are not locked with a key.");
       if (d.holder.isOpen()) return ok(null, "Your passwords are open.");
       const r = await asked({ op: "vault.open" }); if (!r.ok) return no(r.code, r.say);
-      return r.key && r.pub && d.holder.take(new Uint8Array(Buffer.from(r.key, "base64")), r.pub) ? ok(null, "Your passwords are open. They close when you lock the screen or take the key out.") : no("not_opened", "The key opened its lock, but your passwords did not open with it. Nothing was changed.");
+      return r.key && r.pub && d.holder.take(new Uint8Array(Buffer.from(r.key, "base64")), r.pub, r.doors) ? ok(null, "Your passwords are open. They close when you lock the screen or take the key out.") : no("not_opened", "The key opened its lock, but your passwords did not open with it. Nothing was changed.");
     },
     "yourkey.vault_close": async () => { d.holder.forget(); return d.holder.on() ? ok(null, "Your passwords are closed.") : no("not_set_up", "Your passwords are not locked with a key."); },
     "yourkey.deep": async (b) => {
       const x = z.strictObject({ id: z.string(), do: z.enum(["on", "off", "show"]) }).safeParse(b); if (!x.success) return no("bad_request", "Which password?");
       const { id } = x.data;
-      if (x.data.do === "on") { d.holder.key(); const pub = d.holder.pub(); return pub ? ok(d.vault.deepen({ id }, (t) => sealDeep(pub, t, d.now())), "Most secret now: it asks for your key each time.") : no("not_set_up", "First lock your passwords with your key, on the page Your key."); }
+      if (x.data.do === "on") { d.holder.key(); const pub = d.holder.pub(); return pub ? ok(d.vault.deepen({ id }, (title, t) => sealDeep(pub, title, t, d.now())), "Most secret now: it asks for your key each time.") : no("not_set_up", "First lock your passwords with your key, on the page Your key."); }
       const s = d.vault.sealedOf({ id }); if (!s) return no("not_deep", "This one is not most secret.");
       const r = await asked({ op: "vault.secret", title: s.title, sealed: s.sealed }); if (!r.ok || r.text === undefined) return no(r.ok ? "not_opened" : r.code, r.ok ? "Nothing was opened." : r.say);
       if (x.data.do === "off") return ok(d.vault.undeepen({ id }, r.text), "This one opens with the others again.");

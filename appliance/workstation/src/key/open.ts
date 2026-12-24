@@ -16,7 +16,7 @@ export const OpenRequest = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("look"), look: Look }),
 ]);
 export type OpenRequest = z.infer<typeof OpenRequest>;
-export type OpenAnswer = { ok: true; key?: string; pub?: string; text?: string; signature?: string } | { ok: false; code: string; say: string };
+export type OpenAnswer = { ok: true; key?: string; pub?: string; doors?: string; text?: string; signature?: string } | { ok: false; code: string; say: string };
 
 /** What the screen says is being signed, read from the bytes themselves and never from the caller's name for them alone. */
 export function signedWords(ns: "git" | "file", name: string, bytes: Buffer): string[] {
@@ -27,18 +27,22 @@ export function signedWords(ns: "git" | "file", name: string, bytes: Buffer): st
   return [`${kind}: ${subject || "without a title"}`, `Its SHA-256: ${sum}`];
 }
 
-export interface OpenDeps { calm: { may: () => boolean; cancelled: () => void; fine: () => void }; host: Host; screen: <T>(work: (s: KeySteps) => Promise<T>) => Promise<T | null> }
+export interface OpenDeps { calm: { may: () => boolean; cancelled: () => void; fine: () => void }; host: Host; screen: <T>(work: (s: KeySteps) => Promise<T>) => Promise<T | null>; /** The one turn at the key screen, which every writer of the record holds. */ turn: () => (() => void) | null }
 export async function answer(q: OpenRequest, d: OpenDeps): Promise<OpenAnswer> {
-  if (q.op === "look") { const r = d.host.record.read(); if (!r) return { ok: false, code: "not_read", say: "Could not read this." }; d.host.record.write({ ...r, look: q.look }); return { ok: true }; }
+  if (q.op === "look") {
+    const done = d.turn(); if (!done) return { ok: false, code: "busy", say: "The key screen is in use. Finish that first." };
+    try { const r = d.host.record.read(); if (!r) return { ok: false, code: "not_read", say: "Could not read this." }; d.host.record.write({ ...r, look: q.look }); return { ok: true }; } finally { done(); }
+  }
   if (!d.calm.may()) return { ok: false, code: "wait", say: "You just cancelled this. Wait a moment, then ask again." };
   const doors = d.host.doors.read();
   if (q.op !== "sign" && (doors === "none" || doors === null)) return { ok: false, code: "not_set_up", say: doors === null ? "The laptop could not read the lock of your passwords." : "Your passwords are not locked with a key." };
+  if (q.op === "sign" && !d.host.signer.there()) return { ok: false, code: "not_set_up", say: "Signing is not set up yet." };
   let r: Awaited<ReturnType<KeySteps["openVault"]>> | Awaited<ReturnType<KeySteps["showSecret"]>> | Awaited<ReturnType<KeySteps["sign"]>> | null;
   try {
     r = await d.screen<NonNullable<typeof r>>((s) => q.op === "vault.open" ? s.openVault() : q.op === "vault.secret" ? s.showSecret(q.title, q.sealed) : (() => { const b = Buffer.from(q.message, "base64"); return s.sign(q.ns, signedWords(q.ns, q.name, b), b); })());
   } catch { return { ok: false, code: "no_screen", say: "The key screen did not start. Nothing was opened." }; }
   if (r === null) return { ok: false, code: "busy", say: "The key screen is in use. Finish that first." };
-  if (!r.ok) { if (r.why === "cancelled") d.calm.cancelled(); return { ok: false, code: r.why, say: r.why === "cancelled" ? "Cancelled. Nothing was opened or signed." : "Nothing was opened or signed." }; }
+  if (!r.ok) { d.calm.cancelled(); /* also what ended by itself: no program may show the screen again and again */ return { ok: false, code: r.why, say: r.why === "cancelled" ? "Cancelled. Nothing was opened or signed." : "Nothing was opened or signed." }; }
   d.calm.fine();
-  return { ok: true, ...r.v, ...(q.op === "vault.open" && doors !== "none" && doors ? { pub: doors.pub } : {}) };
+  return { ok: true, ...r.v, ...(q.op === "vault.open" && doors !== "none" && doors ? { pub: doors.pub, doors: JSON.stringify(doors) } : {}) };
 }

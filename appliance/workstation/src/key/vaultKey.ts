@@ -41,12 +41,22 @@ export function make(paper: string): { doors: VaultDoors; secrets: Secrets } {
   const r = generateRecipient(), secrets = { open: new Uint8Array(randomBytes(32)), deep: secretKeyFile(r) };
   return { secrets, doors: { v: 1, pub: publicKeyFile(r), doors: [wrap("paper", null, randomBytes(32), paperSecret(paper), secrets)] } };
 }
+/** The paper door made anew for another paper key; the old paper then opens nothing here. The keys' doors stay. */
+export function setPaper(d: VaultDoors, s: Secrets, paper: string): VaultDoors {
+  return VaultDoors.parse({ ...d, doors: [wrap("paper", null, randomBytes(32), paperSecret(paper), s), ...d.doors.filter((x) => x.kind === "key")] });
+}
 export function addDoor(d: VaultDoors, s: Secrets, cred: string, salt: string, secret: Uint8Array): VaultDoors {
   return VaultDoors.parse({ ...d, doors: [...d.doors, wrap("key", cred, Buffer.from(salt, "base64"), secret, s)] });
 }
 export function parseDoors(text: string | null): VaultDoors | null { try { const r = VaultDoors.safeParse(JSON.parse(text ?? "")); return r.success ? r.data : null; } catch { return null; } }
 
 const DEEP = { tenant: "purser-os.passwords.most-secret", purpose: "password-vault" } as const;
-/** purser-desk seals a most secret text with the public half: it can close it, never open it. */
-export const sealDeep = (pub: string, text: string, now: Date) => Buffer.from(sealToRecipient({ ...DEEP, plaintext: new Uint8Array(Buffer.from(text, "utf8")), contentType: "text/plain", now }, parsePublicKeyFile(pub))).toString("base64");
-export const openDeep = (s: Secrets, sealed: string) => Buffer.from(openWithRecipient(new Uint8Array(Buffer.from(sealed, "base64")), parseSecretKeyFile(s.deep), DEEP).plaintext).toString("utf8");
+/** purser-desk seals a most secret text with the public half: it can close it, never open it. Its name is sealed in with
+ *  it, so the key screen can not be made to ask for one name and give the text of another. */
+export const sealDeep = (pub: string, title: string, text: string, now: Date) => Buffer.from(sealToRecipient({ ...DEEP, plaintext: new Uint8Array(Buffer.from(JSON.stringify({ title, text }), "utf8")), contentType: "text/plain", now }, parsePublicKeyFile(pub))).toString("base64");
+const Deep = z.strictObject({ title: z.string(), text: z.string() });
+/** The text, or null when it was sealed under another name. */
+export function openDeep(s: Secrets, title: string, sealed: string): string | null {
+  const d = Deep.parse(JSON.parse(Buffer.from(openWithRecipient(new Uint8Array(Buffer.from(sealed, "base64")), parseSecretKeyFile(s.deep), DEEP).plaintext).toString("utf8")));
+  return d.title === title ? d.text : null;
+}

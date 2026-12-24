@@ -13,7 +13,7 @@
  *     it cannot read; export (a CSV, so other managers can read it) is an outward act: the owner's PIN and key first.
  */
 import { randomBytes, randomInt } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { openWithLocalKey, sealWithLocalKey } from "../../../../src/crypto/pqenc/envelope.js";
@@ -155,10 +155,10 @@ export function passwordVault(o: { dir: string | null; keyFile: string | null; n
       return { id: e.id, password: e.password, notes: e.notes, history: e.history.map((h) => ({ until: h.until, password: h.password })), totp: e.totp ? this.code({ id }) : null };
     },
     /** Close one entry's secrets with a seal this machine cannot open by itself (../key/vaultKey.ts sealDeep), then empty them. */
-    deepen(body: unknown, seal: (text: string) => string): Listed {
+    deepen(body: unknown, seal: (title: string, text: string) => string): Listed {
       const { id } = z.object({ id: Id }).parse(body), all = read(), i = find(all, id), e = all[i]!;
       if (e.deep) throw new Error("this one is most secret already");
-      all[i] = Entry.parse({ ...e, deep: seal(JSON.stringify({ password: e.password, notes: e.notes, totp: e.totp, history: e.history })), password: "", notes: "", totp: "", history: [] });
+      all[i] = Entry.parse({ ...e, deep: seal(e.title, JSON.stringify({ password: e.password, notes: e.notes, totp: e.totp, history: e.history })), password: "", notes: "", totp: "", history: [] });
       write(all); return listed(all).find((x) => x.id === id)!;
     },
     /** What to ask the key to open for an entry, or null when it is not most secret. */
@@ -182,6 +182,7 @@ export function passwordVault(o: { dir: string | null; keyFile: string | null; n
       if (b.id) {
         const i = find(all, b.id), old = all[i]!;
         if (old.deep && (b.password || b.notes || b.totp)) throw new Error("this one is most secret: take that off first, then change it");
+        if (old.deep && b.title !== undefined && b.title !== old.title) throw new Error("This one is most secret and its name is sealed with it. Take the mark off first, then change the name.");
         const pwChanged = b.password !== undefined && b.password !== old.password;
         all[i] = Entry.parse({ ...old, ...b, updated: t, changed: pwChanged ? t : old.changed, history: pwChanged && old.password ? [{ password: old.password, until: t }, ...old.history].slice(0, 10) : old.history });
         write(all); return listed(all).find((e) => e.id === b.id)!;
@@ -228,7 +229,9 @@ export function changeVaultKey(dir: string, from: Uint8Array, to: Uint8Array, no
   writeFileSync(`${file}.part`, sealWithLocalKey({ plaintext: plain, ...as, contentType: "application/json", now }, to), { mode: 0o600 });
   const back = openWithLocalKey(new Uint8Array(readFileSync(`${file}.part`)), to, as).plaintext;
   if (!Buffer.from(back).equals(Buffer.from(plain))) throw new Error("the new seal did not open");
-  renameSync(`${file}.part`, file); return true;
+  // On the disk for sure before the caller destroys the old key.
+  const sync = (p: string) => { const fd = openSync(p, "r"); try { fsyncSync(fd); } finally { closeSync(fd); } };
+  sync(`${file}.part`); renameSync(`${file}.part`, file); sync(dir); return true;
 }
 /** Does this key open the vault in `dir`? True too when there is no vault yet. */
 export function vaultOpensWith(dir: string, key: Uint8Array): boolean {
