@@ -123,8 +123,8 @@ async function pages() {
 
 async function settings() {
   const { p, close } = await w.open(browser, { viewport: { width: 390, height: 844 } });
-  const hash = `#/invoices/${w.waiting[3]!.id}`; await open(p, hash, "#sign-say");
-  const easy = p.locator("#sign-say .ev-easy");
+  const hash = `#/invoices/${w.waiting[3]!.id}`; await open(p, hash, "#pay .ev-read");
+  const easy = p.locator(".ev-easy");
   ok((await easy.getAttribute("aria-pressed")) === "false" && !(await p.isVisible("#sign-say ol")), "Easy reading is off until it is chosen");
   const size = () => p.evaluate(`document.querySelector("#pay dl.facts dd").getBoundingClientRect().height`) as Promise<number>;
   const was = await size(); await easy.click(); await p.waitForTimeout(200);
@@ -135,7 +135,7 @@ async function settings() {
   await p.goto(`${O}/approve/${w.waiting[3]!.proposal!.id}`); await p.waitForSelector("#av-approve");
   ok(await p.evaluate(`document.documentElement.dataset.easy === "on"`), "Easy reading holds on the approval screen too");
   await p.evaluate(`(() => { const o = JSON.parse(localStorage.getItem("purser.easy")); localStorage.setItem("purser.easy", JSON.stringify({ last: true, someone_else: true })); return o; })()`);
-  await open(p, hash, "#sign-say"); ok(await p.evaluate(`document.documentElement.dataset.easy !== "on"`), "another person's choice in this browser is not this person's");
+  await open(p, hash, "#pay .ev-read"); ok(await p.evaluate(`document.documentElement.dataset.easy !== "on"`), "another person's choice in this browser is not this person's");
   await close();
 }
 
@@ -146,16 +146,48 @@ async function voice() {
     Object.defineProperty(window, "SpeechSynthesisUtterance", { value: function (t) { this.text = t; } });
     Object.defineProperty(window, "speechSynthesis", { value: { getVoices: () => window.__voices, addEventListener() {}, cancel() { said.push({ text: "(stopped)" }); }, speak(u) { said.push({ text: u.text, voice: u.voice && u.voice.name, lang: u.lang }); setTimeout(() => u.onend && u.onend(), 30); } } }); }`);
   for (const [where, url] of [["console", `#/invoices/${w.waiting[3]!.id}`], ["approval screen", `approve/${w.waiting[3]!.proposal!.id}`]] as const) {
-    await p.goto(`${O}/${url}`); if (url.startsWith("#")) await p.reload(); await p.waitForSelector("#sign-say .ev-read"); await p.waitForTimeout(300);
+    await p.goto(`${O}/${url}`); if (url.startsWith("#")) await p.reload(); await p.waitForSelector(".ev-read"); await p.waitForTimeout(300);
     await p.evaluate(`window.__voices = [{ name: "far", lang: "en-GB", localService: false, default: true }]`);
-    await p.click("#sign-say .ev-read"); await p.waitForTimeout(200);
-    ok((await p.evaluate(`window.__said.filter((x) => x.text !== "(stopped)").length`)) === 0 && /no English voice of its own/.test((await p.textContent("#sign-say"))!), `${where}: with only a voice on the internet nothing is spoken, and it says why`);
+    await p.click(".ev-read"); await p.waitForTimeout(200);
+    ok((await p.evaluate(`window.__said.filter((x) => x.text !== "(stopped)").length`)) === 0 && /no English voice of its own/.test((await p.textContent(".ev-why"))!), `${where}: with only a voice on the internet nothing is spoken, and it says why`);
     await p.evaluate(`window.__voices.push({ name: "near", lang: "en-US", localService: true }); window.__said.length = 0`);
-    await p.click("#sign-say .ev-read"); await p.waitForTimeout(900);
+    await p.click(".ev-read"); await p.waitForTimeout(900);
     const got = await p.evaluate(`window.__said.filter((x) => x.text !== "(stopped)")`) as { text: string; voice: string }[];
     ok(got.length >= 5 && got.every((x) => x.voice === "near") && WORDS.en.pay.test(got[0]!.text) && got.some((x) => WORDS.en.ends.test(x.text)) && got.at(-1)!.text === WORDS.en.test, `${where}: "Read it to me" speaks the payment with the device's own voice (${got.map((x) => x.text).join(" ")})`);
   }
   await close();
+}
+
+/** The whole account number on file: beside the signed last four, and only when it is the same account. */
+async function onFile() {
+  const it = w.waiting[3]!, places = [["console", `#/invoices/${it.id}`, "#pay .acts .btn.sign", "#pay dl.facts dd:nth-of-type(2)"], ["approval screen", `approve/${it.proposal!.id}`, "#av-approve", "#av .pay"]] as const;
+  const cases = [["the account on file", "", /^On file: (DE[\dA-Z ]{20,})$/], ["another account on file", `[{ state: "match", account: "NL91ABNA0417164300" }]`, /^Careful: this is not the account on file/], ["an account that differs", `[{ state: "differs" }]`, /^Careful: this is not the account on file/], ["no whole number", `[{ state: "none" }]`, /^The full number is not on file\.$/], ["no supplier in it", "[]", /^$/], ["no answer", "undefined", /^The number on file could not be read\.$/]] as const;
+  for (const [what, answer, want] of cases) {
+    const { p, close, errors } = await w.open(browser);
+    if (answer) await p.addInitScript(`{ const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (!/\\/terms$/.test(String(u && u.url || u))) return r; const j = await r.json(); j.payee_on_file = ${answer}; return new Response(JSON.stringify(j), { status: r.status, headers: r.headers }); }; }`);
+    for (const [where, url, button, beside] of places) {
+      await p.goto(`${O}/${url}`); if (url.startsWith("#")) await p.reload(); await p.waitForSelector(button); await p.waitForTimeout(500);
+      const line = ((await p.locator(`${beside} .ev-file > [aria-hidden]`).allTextContents())[0] ?? "").trim(), b = await at(p, button), ends = /ends in (([0-9A-Z] ){3}[0-9A-Z])\./.exec(b)?.[1]?.replace(/ /g, "") ?? "?";
+      ok(want.test(line), `${where}, ${what}: said beside the payee (${line || "nothing"})`);
+      const signs = /On file for this supplier: ([^.]+)\./.exec(b)?.[1]?.replace(/[ ,]/g, "");
+      if (!answer) ok(signs === want.exec(line)?.[1]?.replace(/ /g, "") && signs!.endsWith(ends), `${where}: the whole number is said at the button, after the signed last four (${ends})`);
+      else ok(!signs && !/4 3 0 0|4300/.test(b + line) && ends !== "?", `${where}, ${what}: only the signed last four are said (${ends})`);
+      ok(await p.isEnabled(button), `${where}, ${what}: what may be signed is the server's to decide, as before`);
+    }
+    ok(!errors.length, `${what}: no console or CSP error${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+    await close();
+  }
+}
+
+/** On a laptop of 1440 by 900 the button that signs is in sight, with 77 px to spare for the thread above it (claude/thread-look). */
+async function laptop() {
+  for (const lang of ["en", "nl"] as const) {
+    const { p, close } = await w.open(browser, { lang }); await open(p, `#/invoices/${w.waiting[3]!.id}`, "#pay .acts .btn.sign");
+    const y = await p.evaluate(`(() => { const r = document.querySelector("#pay .acts .btn.sign").getBoundingClientRect(), h = document.querySelector("#pay h2").getBoundingClientRect(), t = document.querySelector("#pay .ev-read").getBoundingClientRect(); return { end: Math.round(r.bottom), line: Math.abs(h.y + h.height / 2 - t.y - t.height / 2) }; })()`) as { end: number; line: number };
+    ok(y.end <= 857 - 60, `${lang}: the sign button ends at ${y.end} px of 900 (857 before; at least 60 less)`);
+    ok(y.line < 4, `${lang}: "Read it to me" and "Easy reading" stand on the card's title line`);
+    await close();
+  }
 }
 
 async function printing() {
@@ -208,7 +240,7 @@ const part = (name: string, run: () => Promise<void>) => run().catch((e: unknown
 await part("sign", async () => { await sign("en", true, 0); });
 await part("sign", async () => { await sign("en", false, 1); });
 await part("sign", async () => { await sign("nl", true, 2); });
-await Promise.all([part("pages", pages), part("settings", settings), part("voice", voice), part("printing", printing), part("forced", forced), part("panel and sign-in", panelAndSignIn)]);
+await Promise.all([part("pages", pages), part("settings", settings), part("voice", voice), part("printing", printing), part("on file", onFile), part("laptop", laptop), part("forced", forced), part("panel and sign-in", panelAndSignIn)]);
 await part("sign", async () => { await sign("nl", false, 3); });
 
 await browser.close();

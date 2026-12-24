@@ -31,7 +31,7 @@ In Chromium, on test data, on 24 December 2026. The checks are in the repository
 
 | What | How | Where |
 |---|---|---|
-| Signing one payment with the keyboard alone | From the page to "signed" and back, in English and Dutch, on the invoice page and the approval page. What a screen reader is given is read from Chromium's accessibility tree: the amount, the payee, the last four of the account, until when, and that it is test money are said before the button and with it. "Signed", "paid" and "not signed" are each said once | [everyone.check.ts](../test/browser/everyone.check.ts) |
+| Signing one payment with the keyboard alone | From the page to "signed" and back, in English and Dutch, on the invoice page and the approval page. What a screen reader is given is read from Chromium's accessibility tree: the amount, the payee, the last four of the account that is signed, the whole number on file for that supplier when it is the same account, until when, and that it is test money are said before the button and with it. "Signed", "paid" and "not signed" are each said once | [everyone.check.ts](../test/browser/everyone.check.ts) |
 | Purser Cloud: Welcome, Home, Invoices, an invoice, Suppliers, Security, Settings | At 320 px (a 1280 px window at 400%): no sideways scroll, the focus never wholly behind a bar, targets of 24 px or apart. With the text spacing of 1.4.12: no text cut off. Also forced colours, and a wrong key told at its field | the same |
 | Home, For companies, Answers, the Dutch page, the pilot form | At 320 px, with and without that text spacing: no sideways scroll. The pilot form keeps the focus inside, names what is missing and ties it to the field | [everyone-site.check.ts](../test/browser/everyone-site.check.ts) |
 | The payment signed on `/try/full` | The payee, the whole account number, the amount and "test money" are said with the button | the same |
@@ -50,7 +50,7 @@ In Chromium, on test data, on 24 December 2026. The checks are in the repository
 
 | Gap | WCAG 2.2 | Where |
 |---|---|---|
-| Only the last four of the account number are shown and said, because the signed terms hold no more. The page does say when it is the account known for that supplier | none fails; it limits what a person can check | the invoice page and the approval page |
+| The signed terms hold only the last four of the account. The whole number shown and said beside them is the one on file for that supplier; when it is another account, or no whole number is on file, the page says so and gives only the last four | none fails; it limits what a person can check | the invoice page and the approval page |
 | Some answers of the server are in English on a Dutch page. They are marked as English on the page, but not when a change is announced | 3.1.2 Language of Parts | Purser Cloud |
 | The payment's terms end after a set time (the page says when). They can't be extended; a new request has to be made and signed | 2.2.1 Timing Adjustable: a limit that protects the payment, but not judged by an outsider | signing |
 | Easy reading and Read it to me are not on the public site or on `/try/full` | none | the site |
