@@ -26,15 +26,16 @@ async function visit() {
   const data = /<script type="application\/json" id="run-data">([\s\S]*?)<\/script>/.exec(pages.check!.en.page)?.[1] ?? /id="run-data"[^>]*>([\s\S]*?)<\/script>/.exec(pages.check!.en.page)![1]!;
   const byId = new Map<string, El>(), $ = (id: string) => { if (!byId.has(id)) byId.set(id, el(id)); return byId.get(id)!; };
   $("run-data").textContent = data;
+  const printed: string[] = [], body = Object.assign(el(), { setAttribute: (_k: string, v: string) => { printed.push(v); } });
   const sent: { id: number; [k: string]: unknown }[] = []; const workers: { onmessage?: (e: unknown) => void }[] = [], load: (() => void)[] = [], made: string[] = [];
   // The page's whole script, with the policy it makes: a worker's address the policy refuses never starts (as in Chrome).
   const js = [...pages.check!.en.page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!).find((x) => x.includes("ic-sheet"))!; let allow = (u: string): string | null => u;
   const trustedTypes = { createPolicy: (_n: string, r: { createScriptURL: (u: string) => string | null }) => { allow = r.createScriptURL; } };
   class Worker { onmessage?: (e: unknown) => void; constructor(url: string) { if (allow(url) === null) throw new TypeError("blocked"); made.push(url); workers.push(this); } postMessage(m: { id: number }) { sent.push(m); } terminate() {} }
-  runInNewContext(js.slice(0, js.indexOf("\n") + 1) + INVOICE_CHECK_JS, { trustedTypes, document: { getElementById: $, createElement: () => el(), documentElement: el(), body: el(), addEventListener() {} }, window: { trustedTypes, addEventListener: (_k: string, f: () => void) => load.push(f), requestIdleCallback: (f: () => void) => f() }, navigator: {}, Worker, setTimeout: () => 0, clearTimeout() {}, Intl, Date, JSON, String, Array, Object, Number });
+  runInNewContext(js.slice(0, js.indexOf("\n") + 1) + INVOICE_CHECK_JS, { trustedTypes, document: { getElementById: $, createElement: () => el(), documentElement: el(), body, addEventListener() {} }, window: { trustedTypes, addEventListener: (_k: string, f: () => void) => load.push(f), requestIdleCallback: (f: () => void) => f() }, navigator: {}, Worker, setTimeout: () => 0, clearTimeout() {}, Intl, Date, JSON, String, Array, Object, Number });
   load.forEach((f) => f());
   const reply = (m: object) => workers.at(-1)!.onmessage!({ data: m }), choose = async (input: string, size = 10) => { $(input).files = [{ size, arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) }]; $(input).on.change!({}); await new Promise((r) => setTimeout(r, 0)); };
-  return { $, sent, made, reply, choose };
+  return { $, printed, sent, made, reply, choose };
 }
 const paper = (kind = "pdf") => ({ kind, lines: ["A"], layered: false, facts: { currency: "EUR" } });
 const answer = (id: number, o: object = {}) => ({ id, ok: true, paper: paper(), findings: [], rows: [], typed: {}, little: false, asked: false, ...o });
@@ -49,6 +50,11 @@ describe("what the page tells a visitor", () => {
   it("that a reader which did not load is our fault, not the file's (9)", async () => {
     const p = await visit(); await p.choose("ic-file"); p.reply({ id: p.sent.at(-1)!.id, ok: false, why: "no_reader" });
     expect(p.$("ic-say").textContent).toBe(T.refusals.no_reader); expect(T.refusals.no_reader).toContain("not your file's fault");
+  });
+  it("on paper what is on the screen: the result once there is one, the call-back form before and after", async () => {
+    const p = await visit(); expect(p.printed.at(-1) ?? "call").toBe("call");
+    await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id)); expect(p.printed.at(-1)).toBe("result");
+    await p.choose("ic-file"); p.reply({ id: p.sent.at(-1)!.id, ok: false, why: "scan" }); expect(p.printed.at(-1)).toBe("call");
   });
   it("only about the second file, when that one is refused (13)", async () => {
     const p = await visit(); await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id));

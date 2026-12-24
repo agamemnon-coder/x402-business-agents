@@ -70,7 +70,7 @@ export const INVOICE_CHECK_JS = `(function () {
   function list(from, all, lines) { var o = el('ol', 'ic-list'); from.forEach(function (f) { o.appendChild(item(f, all.indexOf(f), lines)); }); return o; }
   function show(a) {
     beside = false;
-    now = a; if (a.paper.kind !== 'typed') base = a.paper; say.textContent = ''; say.className = 'ic-say'; form.hidden = true; $('ic-type').setAttribute('aria-expanded', 'false');
+    now = a; paperIs('result'); if (a.paper.kind !== 'typed') base = a.paper; say.textContent = ''; say.className = 'ic-say'; form.hidden = true; $('ic-type').setAttribute('aria-expanded', 'false');
     var first = a.findings.filter(function (f) { return f.ask; }), also = a.findings.filter(function (f) { return !f.ask; }), lines = a.paper.lines;
     out.replaceChildren();
     var some = first.some(function (f) { return f.code !== 'no_account'; });
@@ -99,11 +99,14 @@ export const INVOICE_CHECK_JS = `(function () {
     clear(); $('ic-pick').focus({ preventScroll: true }); root.scrollIntoView({ block: 'start' });
   }
   function clear() {
-    now = base = null; form.reset(); form.hidden = true; say.textContent = ''; say.className = 'ic-say'; out.replaceChildren(); $('ic-head').replaceChildren(); root.classList.remove('done'); $('ic-more').hidden = true; $('ic-start').hidden = false;
+    now = base = null; paperIs('call'); form.reset(); form.hidden = true; say.textContent = ''; say.className = 'ic-say'; out.replaceChildren(); $('ic-head').replaceChildren(); root.classList.remove('done'); $('ic-more').hidden = true; $('ic-start').hidden = false;
     sheet.replaceChildren.apply(sheet, Array.prototype.slice.call(example.cloneNode(true).childNodes)); sheet.classList.add('ex'); $('ic-cap').hidden = false;
     ['supplier', 'no', 'total', 'iban'].forEach(function (k) { $('ic-c-' + k).textContent = ''; });
   }
-  function print(what) { document.body.setAttribute('data-print', what); window.print(); }
+  // The browser's own print key prints what is on the page: the result, or the call-back form when there is none.
+  function paperIs(what) { document.body.setAttribute('data-print', what); }
+  function print(what) { paperIs(what); window.print(); }
+  window.addEventListener('afterprint', function () { paperIs(now ? 'result' : 'call'); });
 
   document.documentElement.classList.add('js');
   $('ic-pick').addEventListener('click', function () { file.click(); });
