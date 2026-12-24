@@ -109,7 +109,7 @@ export async function tenantEvents(sql: Sql, tenantId: string, now: Date, hours 
   const db = new TenantDb(sql, tenantId);
   const out: GuardEvent[] = [];
   try {
-    for (const r of await sql.all<{ seq: number; at: string; kind: string; detail_json: string }>("SELECT seq, at, kind, detail_json FROM security_log WHERE tenant_id = ? AND at >= ? ORDER BY seq DESC LIMIT ?", [tenantId, since, GUARD_ROWS_MAX])) {
+    for (const r of await sql.all<{ seq: number; at: string; kind: string; detail_json: string; route: string | null; status: number | null }>("SELECT seq, at, kind, detail_json, route, status FROM security_log WHERE tenant_id = ? AND at >= ? ORDER BY seq DESC LIMIT ?", [tenantId, since, GUARD_ROWS_MAX])) {
       const e = securityLogEvent(tenantId, r); if (e) out.push(e);
     }
   } catch { /* no security log yet */ }
@@ -226,8 +226,8 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
     async recent(tenant, since) {
       return sql.all<ActionRecord>("SELECT id, action, target, finding, status, at, undone_at, severity, told, tries FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active' OR undone_at >= ?) ORDER BY at", [tenant, since, since]);
     },
-    async proposalWaiting(tenant) {
-      return !!(await sql.first("SELECT 1 FROM guard_proposals WHERE tenant_id = ? AND status = 'waiting'", [tenant]));
+    async proposalWaiting(tenant, alarmAt) {
+      return !!(await sql.first("SELECT 1 FROM guard_proposals WHERE tenant_id = ? AND (status = 'waiting' OR decided_at >= ?)", [tenant, alarmAt]));
     },
     async holdPayment(t, id, a) {
       // The engine first: a payment approved before the hold, waiting out its window, must not run when the window ends.
@@ -382,7 +382,8 @@ export async function guardCron(env: GuardCloudEnv & { askModel?: AskModel | nul
   const tenants = nextTurn(await activeTenants(env.sql, now), await kept(env.sql, TURN_ROW)), failed: string[] = [];
   for (const [i, t] of tenants.entries()) {
     try {
-      const r = await guardPass(port, await tenantEvents(env.sql, t, now), now, { ask, model: m.model, mayTriage: mayTriage(env.sql, now) });
+      const started = (await env.sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [t]))?.created_at ?? null;
+      const r = await guardPass(port, await tenantEvents(env.sql, t, now), now, { ask, startedAt: () => started, model: m.model, mayTriage: mayTriage(env.sql, now) });
       report.tenants.push(...r.tenants);
       for (const x of r.tenants) await noteIncidents(env.sql, x.tenant, x.findings, now);
     } catch (e) { failed.push(t); logEvent("error", "guard_company_failed", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }

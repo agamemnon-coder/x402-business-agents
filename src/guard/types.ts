@@ -32,7 +32,6 @@ export const FINDING_KINDS = [
   "api-abuse", // rate-limit hits, auth failures and access refusals on the API
   "webhook-signature-failure", // inbound webhooks whose HMAC did not check
   "sentinel-drift", // Purser Sentinel's drift alarms (src/sentinel/alarms.ts), and the guard's own canary
-  "supply-chain-alert", // advisories on dependencies, as recorded
   "injection-campaign", // documents flagged for prompt injection, canary trips, suspected invoice fraud
   "account-takeover", // an owner recovery or an approval key added or removed, then a payee change or new payee within a day
   "alert-silencing", // an alert target or chat hook removed, then a payee change within a day: the owners muted first
@@ -40,6 +39,8 @@ export const FINDING_KINDS = [
   "signed-terms-tamper", // a payment refused because its terms, approval or payee were changed after the CFO signed (21 Dec)
   "impossible-travel", // one approver's passkey used from two countries too far apart in time to travel (21 Dec)
   "off-hours-control-change", // who-can-do-what changed outside the company's working hours (21 Dec)
+  "control-change", // who controls the money changed: a person, a safeguard or a rule; then a new payee, or a payment the old limit stopped (24 Dec)
+  "bank-outage", // the bank did not answer: calm, and never counted as a refusal (24 Dec)
 ] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 
@@ -72,6 +73,10 @@ export const GuardEvent = z.strictObject({
   severity: z.enum(GUARD_SEVERITIES).nullable().default(null),
   /** Where a sign-in or passkey check came from: the country only (ISO 3166 alpha-2, Cloudflare's), never an address. */
   geo: z.string().regex(/^[A-Z]{2}$/).nullable().default(null),
+  /** What a payment takes out, in euros; absent when its row does not say (24 Dec: proposal.created). */
+  eur: z.number().min(0).optional(),
+  /** The limit to pay alone before it went up, in euros (0: there was none); only on the change that raised it. */
+  old_limit_eur: z.number().min(0).optional(),
   /** Marks a synthetic event the daily canary injected: counted, acted on never. */
   synthetic: z.boolean().default(false),
 });
@@ -96,6 +101,9 @@ export function unnamedPayee(name: string): string | null {
 /** Keeps a field only when it is a plain token; anything else (free text, an injection) becomes null. */
 const tok = (v: unknown, re: RegExp): string | null => (typeof v === "string" && re.test(v) ? v : null);
 
+/** An amount in euros as the policy and the terms write it ("250.00"), or null. For a comparison here only, never for paying. */
+const euros = (v: unknown): number | null => (typeof v === "number" && v >= 0 && Number.isFinite(v) ? v : typeof v === "string" && /^\d{1,12}(\.\d{1,2})?$/.test(v) ? Number(v) : null);
+
 /** An event from loose input: every field checked, anything unreadable dropped; null when the event itself is unreadable. */
 export function toGuardEvent(x: Record<string, unknown>): GuardEvent | null {
   const id = /^[A-Za-z0-9][A-Za-z0-9_.:@#/-]{0,119}$/;
@@ -107,7 +115,7 @@ export function toGuardEvent(x: Record<string, unknown>): GuardEvent | null {
     reason: tok(typeof x.reason === "string" ? x.reason.toLowerCase() : null, /^[a-z0-9_.-]{1,60}$/),
     score: typeof x.score === "number" && x.score >= 0 && x.score <= 1 ? x.score : null,
     severity: tok(x.severity, /^(critical|high|medium|low)$/),
-    geo: tok(x.geo, /^[A-Z]{2}$/),
+    geo: tok(x.geo, /^[A-Z]{2}$/), ...(euros(x.eur) === null ? {} : { eur: euros(x.eur) }), ...(euros(x.old_limit_eur) === null ? {} : { old_limit_eur: euros(x.old_limit_eur) }),
     synthetic: x.synthetic === true,
   });
   return r.success ? r.data : null;

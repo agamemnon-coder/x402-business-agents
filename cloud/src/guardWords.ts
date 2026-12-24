@@ -1,7 +1,7 @@
 // Sentinel Guard's words for the owner, English and Dutch side by side (24 Dec): one text per kind of finding, the same
 // in the message (./guard.ts) and on the Security page (./guardView.ts). Four lines, always in this order: what happened,
 // how sure Purser is, what is already stopped, and the one thing to do. What was approved or sent since then comes from
-// the company's own audit rows (./guard.ts paymentsSince), never from a fixed sentence.
+// the company's own audit rows (./guardFacts.ts paymentsSince), never from a fixed sentence.
 //
 // A supplier's name is the supplier's own text: it passes shownName first (one line, no link, no markup, cut), and a name
 // that is more than plain words stands in quotation marks, so it cannot pass for a sentence of Purser's.
@@ -43,7 +43,6 @@ const EN: Record<WordKind, Words> = {
   "api-abuse": { t: "Many refused requests", w: "Purser refused a very large number of requests for your company.", d: "Open Settings and revoke every API key you do not use." },
   "webhook-signature-failure": { t: "Messages with a false signature", w: "Messages came in that say they are from your bank or bookkeeping, but their signature is wrong.", d: "Nothing to do for a single one. If it goes on, write to Purser's support." },
   "sentinel-drift": { t: "The guard missed its own test", w: "The guard did not see a test it should have seen.", d: "Look at new payments yourself until this is over, and write to Purser's support." },
-  "supply-chain-alert": { t: "A weakness in software Purser uses", w: "A weakness was published in software that Purser uses.", d: "You need to do nothing. Purser updates it." },
   "injection-campaign": { t: "Documents that try to mislead", w: "Documents came in that try to give Purser's agents orders, or that look like invoice fraud.", d: "Open the documents on the Security page and delete what you do not know. Pay none of them." },
   "account-takeover": { t: "Somebody may have taken over an account", w: "A key that may approve was changed, and then a supplier.", p: "A key that may approve was changed, then the supplier {payee}, and a payment to it was asked.", d: "Ask the person whose key it was whether they did this. Have another owner look before anything is let go." },
   "alert-silencing": { t: "Your alerts were switched off", w: "Somebody removed a place where your company gets its alerts.", p: "Somebody removed a place where your company gets its alerts, then a supplier was changed, and a payment to {payee} was asked.", d: "Ask who removed it. Have another owner look before anything is let go." },
@@ -51,6 +50,8 @@ const EN: Record<WordKind, Words> = {
   "signed-terms-tamper": { t: "A signed payment was changed", w: "A payment was changed after it was signed. Purser refused to pay it.", d: "Do not sign that payment again. Write to Purser's support." },
   "impossible-travel": { t: "One passkey, two countries", w: "One passkey was used in {geo} within an hour.", d: "Ask the person whose passkey it is where they were. If it was not them, remove the passkey in Settings." },
   "off-hours-control-change": { t: "Changes outside working hours", w: "Somebody changed who may do what, outside working hours.", d: "Ask who did it and whether it was meant." },
+  "control-change": { t: "Who controls the money changed", w: "Somebody {what}.", p: "Somebody {what}. Within a day {then}.", d: "Ask who did it and whether it was meant. If nobody knows, stop all payments." },
+  "bank-outage": { t: "Your bank does not answer", w: "Your bank gave Purser no answer {n} times.", d: "You need to do nothing. If it goes on tomorrow, call your bank." },
   "engine-frozen": { t: "A stopped supplier", w: "Payments to {payee} were stopped earlier.", d: "Look at why it was stopped before you let it go." },
 };
 
@@ -73,7 +74,6 @@ const NL: Record<WordKind, Words> = {
   "api-abuse": { t: "Heel veel geweigerde verzoeken", w: "Purser weigerde een heel groot aantal verzoeken voor je bedrijf.", d: "Open Instellingen en trek elke API-sleutel in die je niet gebruikt." },
   "webhook-signature-failure": { t: "Berichten met een valse handtekening", w: "Er kwamen berichten binnen die zeggen van je bank of boekhouding te zijn, maar hun handtekening klopt niet.", d: "Bij een enkele hoef je niets te doen. Houdt het aan, schrijf dan de helpdesk van Purser." },
   "sentinel-drift": { t: "De bewaker miste zijn eigen test", w: "De bewaker zag een test niet die hij had moeten zien.", d: "Kijk zelf naar nieuwe betalingen tot dit voorbij is, en schrijf de helpdesk van Purser." },
-  "supply-chain-alert": { t: "Een zwakke plek in software die Purser gebruikt", w: "Er is een zwakke plek bekendgemaakt in software die Purser gebruikt.", d: "Je hoeft niets te doen. Purser werkt het bij." },
   "injection-campaign": { t: "Documenten die willen misleiden", w: "Er kwamen documenten binnen die de agents van Purser opdrachten proberen te geven, of die op factuurfraude lijken.", d: "Open de documenten op de pagina Beveiliging en verwijder wat je niet kent. Betaal er geen." },
   "account-takeover": { t: "Iemand heeft misschien een account overgenomen", w: "Een sleutel die mag goedkeuren is gewijzigd, en daarna een leverancier.", p: "Een sleutel die mag goedkeuren is gewijzigd, daarna de leverancier {payee}, en er is een betaling aan gevraagd.", d: "Vraag de persoon van die sleutel of die dit zelf deed. Laat een andere eigenaar kijken voordat er iets wordt vrijgegeven." },
   "alert-silencing": { t: "Je meldingen zijn uitgezet", w: "Iemand verwijderde een plek waar je bedrijf zijn meldingen krijgt.", p: "Iemand verwijderde een plek waar je bedrijf zijn meldingen krijgt, daarna is een leverancier gewijzigd, en er is een betaling aan {payee} gevraagd.", d: "Vraag wie dat deed. Laat een andere eigenaar kijken voordat er iets wordt vrijgegeven." },
@@ -81,10 +81,18 @@ const NL: Record<WordKind, Words> = {
   "signed-terms-tamper": { t: "Een getekende betaling is veranderd", w: "Een betaling is veranderd nadat ze getekend was. Purser weigerde haar te betalen.", d: "Teken die betaling niet opnieuw. Schrijf de helpdesk van Purser." },
   "impossible-travel": { t: "Eén passkey, twee landen", w: "Eén passkey is binnen een uur gebruikt in {geo}.", d: "Vraag de persoon van die passkey waar die was. Was die het niet, verwijder de passkey dan in Instellingen." },
   "off-hours-control-change": { t: "Wijzigingen buiten werktijd", w: "Iemand wijzigde buiten werktijd wie wat mag.", d: "Vraag wie het deed en of het de bedoeling was." },
+  "control-change": { t: "Wie over het geld gaat is gewijzigd", w: "Iemand {what}.", p: "Iemand {what}. Binnen een dag {then}.", d: "Vraag wie het deed en of het de bedoeling was. Weet niemand ervan, stop dan alle betalingen." },
+  "bank-outage": { t: "Je bank geeft geen antwoord", w: "Je bank gaf Purser {n} keer geen antwoord.", d: "Je hoeft niets te doen. Is het morgen nog zo, bel dan je bank." },
   "engine-frozen": { t: "Een stilgezette leverancier", w: "Betalingen aan {payee} zijn eerder stilgezet.", d: "Kijk waarom dat was voordat je de leverancier vrijgeeft." },
 };
 
 export const FINDING_WORDS: Readonly<Record<Lang, Record<WordKind, Words>>> = { en: EN, nl: NL };
+
+/** What control-change is about, by the last part of its finding's id (src/guard/detectors.ts CONTROL), and what followed. */
+const CONTROL: Readonly<Record<Lang, { people: string; safeguards: string; policy: string; other: string; payee: string; over: string }>> = {
+  en: { people: "changed who may do what in your company", safeguards: "switched off a safeguard of your company", policy: "changed the rules for payments", other: "changed who controls the money", payee: "a new supplier was added", over: "a payment was asked that the old limit would have kept for a signature" },
+  nl: { people: "wijzigde wie wat mag in je bedrijf", safeguards: "zette een beveiliging van je bedrijf uit", policy: "wijzigde de regels voor betalingen", other: "wijzigde wie over het geld gaat", payee: "kwam er een nieuwe leverancier bij", over: "is een betaling gevraagd waar onder de oude limiet een handtekening voor nodig was" },
+};
 
 const SURE: Readonly<Record<Lang, Record<GuardSeverity, string>>> = {
   en: { critical: "This is almost certainly not normal.", high: "We are fairly sure this is not normal.", medium: "This can be normal. We are not sure.", low: "This is probably normal." },
@@ -143,6 +151,8 @@ export interface WordFacts {
   paidAfter?: boolean;
   minutes?: number | null;
   countries?: readonly string[];
+  /** For control-change: which group of its finding, and what followed. */
+  control?: { about: string; payee: boolean; over: boolean } | null;
   stopped: Stopped;
   /** Null: the company's rows could not be read. */
   paid: Paid | null;
@@ -167,7 +177,8 @@ export function fourLines(f: WordFacts, lang: Lang): [string, string, string, st
   const m = f.minutes, after = m === null || m === undefined || m < 1 || m > 180 ? t.soon : m === 1 ? t.after1 : fill(t.after, { n: m });
   const places = (f.countries ?? []).map((g) => country(g, lang));
   const v = { payee: f.payee || t.unnamed, agent: f.agent || t.some, n: f.n ?? t.several, after, geo: places.length > 1 ? `${places.slice(0, -1).join(", ")} ${t.and} ${places.at(-1)}` : t.geo };
-  const what = fill(f.paidAfter && w.p ? w.p : w.w, v);
+  const c = f.control, cw = CONTROL[lang], followed = c ? [...(c.payee ? [cw.payee] : []), ...(c.over ? [cw.over] : [])] : [];
+  const what = fill((c ? followed.length : f.paidAfter) && w.p ? w.p : w.w, { ...v, what: c && Object.hasOwn(cw, c.about) ? cw[c.about as "people"] : cw.other, then: followed.join(` ${t.and} `) });
   const stops = [
     ...(s.allUntil ? [fill(t.all, { until: s.allUntil })] : []), ...(s.limited ? [t.limited] : []), ...(s.unfrozen ? [t.unfrozen] : []),
     ...(s.freeze.length ? [fill(t.freeze, { payee: s.freeze.length === 1 ? s.freeze[0]! : `${s.freeze.slice(0, -1).join(", ")} ${t.and} ${s.freeze.at(-1)}` })] : []),

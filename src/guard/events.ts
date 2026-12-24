@@ -29,21 +29,41 @@ export function auditRowEvents(tenant: string, r: AuditRowIn): GuardEvent[] {
     id: payees.length > 1 ? `audit:${r.seq}:${i + 1}` : `audit:${r.seq}`, tenant, at: iso(r.ts), source: "audit", kind: r.event.toLowerCase(),
     credential: str(p.credential_id) ?? str(p.credential), proposal: str(p.proposal_id) ?? (subjectIsProposal ? r.subject : null),
     agent: str(p.agent) ?? (r.event.startsWith("velocity.") ? r.subject : null), payee,
+    eur: p.eur, ...(r.event === "policy.changed" ? raised(p) : {}),
     // A blocked payment's check (src/policy/blocked.ts blockedCheck: terms_changed, unsigned, ...) is its reason code.
-    reason: str(p.code) ?? str(p.reason_code) ?? str(p.check), score: typeof p.score === "number" ? p.score : null, severity: str(p.severity),
+    reason: r.event === "policy.changed" ? ruleReason(p) : str(p.code) ?? str(p.reason_code) ?? str(p.check), score: typeof p.score === "number" ? p.score : null, severity: str(p.severity),
   }) ?? []);
 }
 
-export interface SecurityLogRowIn { seq: number; at: string; kind: string; detail_json: string }
+/** The limit to pay alone, when this change raised it: what it was (0 when there was none). */
+function raised(p: Record<string, unknown>): { old_limit_eur?: number } {
+  const num = (v: unknown) => (typeof v === "string" && /^\d{1,12}(\.\d{1,2})?$/.test(v) ? Number(v) : null);
+  const from = num(p.from) ?? 0, to = num(p.to);
+  return p.key === "ap.alone_eur" && to !== null && to > from ? { old_limit_eur: from } : {};
+}
+/** Why a changed setting is no change of who controls the money: it only got tighter, or it is a stop or a guard's restriction. Null: it is one. */
+const ruleReason = (p: Record<string, unknown>): string | null =>
+  (p.method === "tightened_at_once" ? "tightened" : /^(guard\.|stop\.|pause\.|freeze$)/.test(String(p.key ?? "")) ? "stop" : null);
 
-/** A row of Purser Cloud's security log, of this company. A canary trip is its own kind. */
+export interface SecurityLogRowIn { seq: number; at: string; kind: string; detail_json: string; route?: string | null; status?: number | null }
+
+/** The integrity alarms about Purser's own record: the audit log's anchors and checkpoints, the key log, the revocations. */
+const OF_THE_RECORD = /^(audit|keylog|revocation)_[a-z_]{1,50}$/;
+
+/**
+ * A row of Purser Cloud's security log, of this company. A canary trip is its own kind, a person added (one of the many
+ * access changes) too, and an integrity alarm carries what it is about; one its writer calls expected is no event.
+ */
 export function securityLogEvent(tenant: string, r: SecurityLogRowIn): GuardEvent | null {
   const d = obj(r.detail_json);
-  const kind = r.kind === "tamper.alarm" && d.what === "canary_tripped" ? "canary.tripped" : r.kind;
+  if (r.kind === "integrity.alarm" && typeof d.alarm === "string" && d.alarm.startsWith("no:")) return null;
+  const kind = r.kind === "tamper.alarm" && d.what === "canary_tripped" ? "canary.tripped"
+    : r.kind === "integrity.alarm" && OF_THE_RECORD.test(String(d.what)) ? "integrity.record_alarm"
+      : r.kind === "access.change" && r.route === "POST /v1/users" && r.status !== 202 ? "person.added" : r.kind;
   return toGuardEvent({
     id: `seclog:${r.seq}`, tenant, at: iso(r.at), source: "security_log", kind,
     credential: str(d.credential_id) ?? str(d.credential) ?? str(d.key_id), proposal: str(d.proposal) ?? str(d.proposal_id),
-    agent: str(d.agent), reason: str(d.code), geo: str(d.country),
+    agent: str(d.agent), reason: kind === "integrity.record_alarm" ? str(d.reason) : str(d.code), geo: str(d.country),
   });
 }
 
@@ -56,6 +76,6 @@ export function securityEventEvent(tenant: string, r: SecurityEventRowIn): Guard
   return toGuardEvent({
     id: r.id, tenant, at: iso(r.at), source: "security_event", kind: r.kind.toLowerCase(),
     credential: str(d.credential) ?? str(d.credential_id), proposal: str(d.proposal) ?? str(d.proposal_id), agent: str(d.agent),
-    payee: str(d.vendor) ?? str(d.payee), reason: str(d.code), severity: str(d.severity),
+    payee: str(d.vendor) ?? str(d.payee), reason: str(d.code) ?? (r.kind === "audit.checkpoint_reset" ? str(d.reason) : null), severity: str(d.severity),
   });
 }

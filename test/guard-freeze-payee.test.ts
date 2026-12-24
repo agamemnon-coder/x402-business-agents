@@ -285,7 +285,7 @@ describe("a payee frozen in the engine always has a row an owner can undo", () =
 
   it("frozen in the engine, but its row could not be written, and the finding is a day old: the next pass writes it", async () => {
     const A = await company("no-row"), down = { on: true };
-    await happened(A, "approval_key.added", {}, 23 * 60 + 58);
+    await happened(A, "recovery.completed", {}, 23 * 60 + 58);
     await happened(A, "payee.add_requested", { vendor: BERGTEX }, 23 * 60 + 57);
     const p = await pass(A, { sql: failing(/INSERT INTO guard_actions/, down), engine: c.env.engine });
     expect(p!.refused.map((r) => r.action.action)).toContain("freeze_payee");
@@ -301,9 +301,10 @@ describe("a payee frozen in the engine always has a row an owner can undo", () =
 });
 
 describe("what a person undid is not done again on the same evidence", () => {
-  it("an ordinary first day: a key added and the first supplier asked for freezes it; undone, it stays free until something new happens to it", async () => {
+  // (A first approval key and a first supplier no longer freeze anything in a company's first week: test/sentinel-signals.test.ts.)
+  it("an owner recovery, then a supplier asked for, freezes it; undone, it stays free until something new happens to it", async () => {
     const A = await company("first-day");
-    await happened(A, "approval_key.added", {});
+    await happened(A, "recovery.completed", {});
     await happened(A, "payee.add_requested", { vendor: BERGTEX });
     await pass(A);
     expect(frozenIn(A)).toBe(true);

@@ -63,6 +63,8 @@ function stoppedBy(rows: readonly Standing[], name: (key: string) => string): St
   const pause = rows.find((r) => r.action === "alarm_pause"), until = pause && /until (\d{4}-\d\d-\d\dT\d\d:\d\d)/.exec(pause.why)?.[1];
   return { freeze: of("freeze_payee").map(name), hold: of("hold_payment").length, pause: of("pause_agent"), step: of("require_step_up").length > 0, allUntil: until ? timeOf(until) : null };
 }
+/** What a control-change finding is about and what followed, from its id and code's summary. */
+const controlIn = (kind: string, id: string, summary: string) => (kind === "control-change" ? { control: { about: id.split(":").at(-1)!, payee: /new payee\(s\)/.test(summary), over: /above the old limit/.test(summary) } } : {});
 /** What a summary of code's says (src/guard/detectors.ts): a payment that followed, the number it begins with, the countries it names. */
 const paidIn = (summary: string) => { const m = /, the first after (\d+) min$/.exec(summary); return { paidAfter: /payment\(s\) to it/.test(summary), minutes: m ? Number(m[1]) : null }; };
 const numberIn = (summary: string) => { const m = /^(\d+) /.exec(summary); return m ? Number(m[1]) : null; };
@@ -75,7 +77,7 @@ export async function factsOf(sql: Sql, tenantId: string, fs: readonly GuardFind
   return fs.map((f, i): WordFacts => {
     const mine = rows.filter((r) => r.action === "alarm_pause" || r.finding === f.id.slice(0, 200) || (r.action === "freeze_payee" && r.target === f.subject.payee) || (r.action === "hold_payment" && (f.subject.proposals ?? []).includes(r.target)));
     return { kind: f.kind, severity: f.severity, payee: f.subject.payee ? name(f.subject.payee) : null, agent: f.subject.agent ?? null, n: numberIn(f.summary), countries: countriesIn(f.summary),
-      ...paidIn(f.summary), stopped: { ...stoppedBy(mine, name), ...(f.unfrozen ? { unfrozen: true } : {}) }, paid: paid[i] ?? null };
+      ...paidIn(f.summary), ...controlIn(f.kind, f.id, f.summary), stopped: { ...stoppedBy(mine, name), ...(f.unfrozen ? { unfrozen: true } : {}) }, paid: paid[i] ?? null };
   });
 }
 
@@ -120,7 +122,7 @@ export async function casesOf(sql: Sql, tenantId: string, since: string): Promis
   return parts.map((p, i): GuardCase => {
     const agent = p.stops.find((r) => r.action === "pause_agent")?.target ?? /^[a-z-]+:t_[A-Za-z0-9_-]+:(?:agent|rate):(.+)$/.exec(p.finding)?.[1] ?? null;
     const f: WordFacts = { kind: p.kind as WordKind, severity: p.severity, payee: p.payee ? name(p.payee) : null, agent, n: numberIn(p.summary), countries: countriesIn(p.summary),
-      ...paidIn(p.summary), stopped: stoppedBy(p.stops, name), paid: paid[i] ?? null };
+      ...paidIn(p.summary), ...controlIn(p.kind, p.finding, p.summary), stopped: stoppedBy(p.stops, name), paid: paid[i] ?? null };
     return {
       finding: p.finding, kind: p.kind, severity: p.severity, at: p.at, title: { en: titleOf(p.kind, "en"), nl: titleOf(p.kind, "nl") }, lines: { en: fourLines(f, "en"), nl: fourLines(f, "nl") },
       stops: p.stops.map((r) => ({ id: r.id, action: r.action, target: r.action === "freeze_payee" ? name(r.target) : r.target })), told: p.alert?.told ?? null,

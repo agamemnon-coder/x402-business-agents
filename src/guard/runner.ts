@@ -108,8 +108,8 @@ export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string,
         return { ...(r.setting && !on ? { undone_at: s?.updated_at ?? null } : {}), id: r.id, action: r.action, target: r.target, finding: r.finding, at: r.at, status: r.setting ? (on ? "active" : "undone") : "done", severity: r.severity, told: r.told, tries: r.tries };
       });
     },
-    async proposalWaiting() {
-      return !!db.prepare("SELECT 1 FROM proposals WHERE kind = 'policy_change' AND status = 'PENDING_APPROVAL' AND created_by = 'purser-guard'").get();
+    async proposalWaiting(_tenant, alarmAt) {
+      return !!db.prepare("SELECT 1 FROM proposals p WHERE p.kind = 'policy_change' AND p.created_by = 'purser-guard' AND (p.status = 'PENDING_APPROVAL' OR EXISTS (SELECT 1 FROM audit_log a WHERE a.event = 'proposal.rejected' AND a.subject = p.proposal_id AND a.ts >= ?))").get(alarmAt);
     },
     holdPayment: (_t, id, a) => restrict("hold_payment", id, a),
     pauseAgent: (_t, agent, a) => restrict("pause_agent", agent, a),
@@ -196,7 +196,7 @@ export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: Age
   if (drift.missed) audit(db, "purser-guard", "sentinel.drift_alarm", "guard-canary", { severity: "high", why: drift.why }, now);
   const m = guardModel(o.modelSetting ?? process.env.GUARD_MODEL, now);
   const records = readGuardRecords(RUNNER_TENANT, new Date(now.getTime() - RUNNER_WINDOW_HOURS * 3_600_000), o.recordsPath);
-  const report = await guardPass(port, runnerEvents(db, now).concat(records, drift.missed ? [toGuardEvent({ id: `drift:${now.getTime()}`, tenant: RUNNER_TENANT, at: now.toISOString(), source: "record", kind: "sentinel.drift_alarm", severity: "high" })!] : []), now, { ask: o.run ? loopAsk(o.run) : null, model: m.model, workHours: () => parseWorkHours((db.prepare("SELECT value FROM settings WHERE key = ?").get(WORK_HOURS_SETTING) as { value: string } | undefined)?.value) });
+  const report = await guardPass(port, runnerEvents(db, now).concat(records, drift.missed ? [toGuardEvent({ id: `drift:${now.getTime()}`, tenant: RUNNER_TENANT, at: now.toISOString(), source: "record", kind: "sentinel.drift_alarm", severity: "high" })!] : []), now, { ask: o.run ? loopAsk(o.run) : null, model: m.model, startedAt: () => (db.prepare("SELECT ts FROM audit_log ORDER BY seq LIMIT 1").get() as { ts: string } | undefined)?.ts ?? null, workHours: () => parseWorkHours((db.prepare("SELECT value FROM settings WHERE key = ?").get(WORK_HOURS_SETTING) as { value: string } | undefined)?.value) });
   if (m.note) report.note = [report.note, m.note].filter(Boolean).join("; ");
   return { report, canary, drift };
 }

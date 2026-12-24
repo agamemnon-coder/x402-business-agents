@@ -18,7 +18,7 @@ export const SUPPORT: Readonly<Record<GuardAction, SupportRule>> = {
   hold_payment: { kinds: ["signature-burst", "new-payee", "bank-details-change", "anomaly-score", "injection-campaign", "payment-refusals", "account-takeover", "alert-silencing", "signed-terms-tamper"], min: "high", target: "proposal" },
   pause_agent: { kinds: ["velocity-spike", "injection-campaign", "anomaly-score"], min: "high", target: "agent" },
   freeze_payee: { kinds: ["new-payee", "bank-details-change", "account-takeover", "alert-silencing"], min: "high", target: "payee" },
-  require_step_up: { kinds: ["signature-burst", "api-abuse", "key-log-event", "account-takeover", "signed-terms-tamper", "impossible-travel", "off-hours-control-change"], min: "high", target: "tenant" },
+  require_step_up: { kinds: ["signature-burst", "api-abuse", "key-log-event", "account-takeover", "signed-terms-tamper", "impossible-travel", "off-hours-control-change", "control-change"], min: "high", target: "tenant" },
   alert_owners: { kinds: "any", min: "medium", target: "tenant" },
   open_incident: { kinds: "any", min: "medium", target: "finding" },
 };
