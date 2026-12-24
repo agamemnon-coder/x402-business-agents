@@ -81,23 +81,30 @@ export interface Closing {
   dates: PilotDates;
   /** Its own invoices and the practice ones, apart (./savings.ts). */
   own: Savings["own"]; practice: Savings["seen"] & { stopped: number };
-  /** The hours a month, on practice invoices; null until it answered the two questions and one was finished. */
+  /** The practice invoices finished: what the hours a month are projected from. */
+  counted: number;
+  /** Whether those are enough to project a month from (MIN_FINISHED). */
+  enough: boolean;
+  /** The hours a month, projected from those; null until it answered the two questions and MIN_FINISHED were finished. */
   hours_minutes: number | null;
   tried: { questions: boolean; practice: boolean; signed: boolean; own: boolean };
-  /** Nothing of its own went in and nothing was paid: too little to judge Purser on, and the page says so. */
+  /** Nothing of its own went in, and no practice invoice was paid or fewer than MIN_FINISHED were finished: too little to judge Purser on, and the page says so. */
   little: boolean;
 }
+
+/** Fewer finished practice invoices than this say nothing about a whole month. */
+export const MIN_FINISHED = 5;
 
 /** Where a pilot company stands at its end, from its own records; null for any other company. */
 export async function closingOf(sql: Sql, tenantId: string, now: Date, o: { open?: boolean } = {}): Promise<Closing | null> {
   const dates = await pilotDates(sql, tenantId, now, o);
   if (!dates) return null;
-  const db = new TenantDb(sql, tenantId), { told, s } = await closingSavings(db, sql);
+  const db = new TenantDb(sql, tenantId), { told, s } = await closingSavings(db, sql), counted = s.seen.alone + s.seen.signed + s.seen.held, enough = counted >= MIN_FINISHED;
   return {
-    dates, own: s.own, practice: { ...s.seen, stopped: s.stopped.n },
-    hours_minutes: told && s.month && s.month.saved_minutes > 0 ? s.month.saved_minutes : null,
+    dates, own: s.own, practice: { ...s.seen, stopped: s.stopped.n }, counted, enough,
+    hours_minutes: told && enough && s.month && s.month.saved_minutes > 0 ? s.month.saved_minutes : null,
     tried: { questions: told, practice: s.seen.total > 0, signed: (await db.count("audit_rows", { event: "proposal.approved" })) > 0, own: s.own.total > 0 },
-    little: s.own.total === 0 && s.seen.alone + s.seen.signed === 0,
+    little: s.own.total === 0 && (s.seen.alone + s.seen.signed === 0 || !enough),
   };
 }
 
@@ -128,7 +135,7 @@ export function followUp(o: { lang: "en" | "nl"; to: string; company: string; cl
     out.push(`Hoi${to ? ` ${to}` : ""},`, over ? `Jullie pilot van Purser bij ${company} is op ${ends} geëindigd.` : `Jullie pilot van Purser bij ${company} loopt tot en met ${ends}.`);
     if (c.little) out.push("Er is nog weinig geprobeerd. Dat geeft niet, maar het is te weinig om Purser op te beoordelen.");
     else out.push([n ? `Er gingen ${n} eigen ${n === 1 ? "factuur" : "facturen"} in${bad ? `. Bij ${bad} zag Purser mogelijke fraude of een dubbele factuur` : ""}.` : "Er gingen nog geen eigen facturen in.",
-      hours ? `Op oefenfacturen scheelt Purser je ongeveer ${hours} per maand. Op je eigen facturen is dat nog niet gemeten.` : ""].filter(Boolean).join(" "));
+      hours ? `Doorgerekend uit ${c.counted} oefenfacturen scheelt Purser je ongeveer ${hours} per maand. Op je eigen facturen is dat nog niet gemeten.` : ""].filter(Boolean).join(" "));
     out.push(o.asked && suits ? `Je vroeg om ${o.asked === "go_on" ? "verder te gaan" : "een gesprek"}. Je schreef wanneer het uitkomt: ${suits}. Past dat nog?` : o.asked === "go_on" ? "Je vroeg om verder te gaan. Wanneer komt het uit om dat samen door te nemen?" : o.asked === "talk" ? "Je vroeg om een gesprek. Wanneer komt het uit?"
       : c.little ? "Zullen we er samen tien minuten naar kijken, met één factuur van jullie zelf? Of wil je liever stoppen? Allebei prima." : "Zullen we tien minuten praten over hoe je verder wilt? Of wil je liever stoppen? Allebei prima.");
     if (closed && d.closes_on && d.deletes_on) out.push(`Purser heeft jullie account op ${day(d.closes_on, lang)} gesloten en verwijdert de gegevens na ${day(d.deletes_on, lang)}.`);
@@ -139,7 +146,7 @@ export function followUp(o: { lang: "en" | "nl"; to: string; company: string; cl
     out.push(`Hi${to ? ` ${to}` : ""},`, over ? `Your pilot of Purser at ${company} ended on ${ends}.` : `Your pilot of Purser at ${company} runs until ${ends}.`);
     if (c.little) out.push("Not much was tried yet. That is fine, but it is too little to judge Purser on.");
     else out.push([n ? `${n} of your own invoices went in${bad ? `. In ${bad} Purser saw possible fraud or a double bill` : ""}.` : "None of your own invoices went in yet.",
-      hours ? `On practice invoices Purser saves you about ${hours} a month. On your own invoices that is not measured yet.` : ""].filter(Boolean).join(" "));
+      hours ? `Projected from ${c.counted} practice invoices, Purser saves you about ${hours} a month. On your own invoices that is not measured yet.` : ""].filter(Boolean).join(" "));
     out.push(o.asked && suits ? `You asked to ${o.asked === "go_on" ? "go on" : "talk"}. You wrote when it suits you: ${suits}. Does that still work?` : o.asked === "go_on" ? "You asked to go on. When suits you to go through it together?" : o.asked === "talk" ? "You asked to talk. When suits you?"
       : c.little ? "Shall we look at it together for ten minutes, with one invoice of your own? Or would you rather stop? Both are fine." : "Shall we talk for ten minutes about what you want next? Or would you rather stop? Both are fine.");
     if (closed && d.closes_on && d.deletes_on) out.push(`Purser closed your account on ${day(d.closes_on, lang)} and deletes its data after ${day(d.deletes_on, lang)}.`);
@@ -196,7 +203,7 @@ export function pilotNextRoutes<C extends Ctx>(kit: {
   ping(c: C, kind: string): Promise<void>;
 }): { method: "GET" | "POST"; path: string; summary: string; need: "read" | "platform"; run: (c: C) => Promise<Response> }[] {
   return [
-    { method: "GET", path: "/v1/pilot/closing", need: "read", summary: "A pilot company's closing page: { pilot, phase (running, week, day, last, over), ends_on, days_left, closes_on (null while no owner could be told), deletes_on, waits (a request of theirs has no answer yet: it is not closed before one, at the latest on latest_on), latest_on, copies_gone_on, own and practice (its invoices, apart: counts), hours_minutes (a month, on practice invoices; null until measured), tried, little, own_open, may_ask, requests (this company's own: kind, when, whether it was answered), answers }. { pilot: false } for any other company. Reads only.", run: async (c) => {
+    { method: "GET", path: "/v1/pilot/closing", need: "read", summary: `A pilot company's closing page: { pilot, phase (running, week, day, last, over), ends_on, days_left, closes_on (null while no owner could be told), deletes_on, waits (a request of theirs has no answer yet: it is not closed before one, at the latest on latest_on), latest_on, copies_gone_on, own and practice (its invoices, apart: counts), counted (its finished practice invoices), enough (whether that is ${MIN_FINISHED} or more), hours_minutes (a month, projected from those; null under ${MIN_FINISHED} of them), tried, little, own_open, may_ask, requests (this company's own: kind, when, whether it was answered), answers }. { pilot: false } for any other company. Reads only.`, run: async (c) => {
       const t = c.caller!.tenantId, x = await closingOf(c.env.sql, t, c.now);
       if (!x) return kit.json(200, { pilot: false });
       const db = new TenantDb(c.env.sql, t), { dates, ...rest } = x;

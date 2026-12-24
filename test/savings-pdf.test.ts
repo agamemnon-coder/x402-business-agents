@@ -32,7 +32,7 @@ describe("what Purser saved you, as a statement", () => {
     const { text, pages } = await read(await make(NORMAL, lang)), nl = lang === "nl", u = nl ? "u" : "h", c = nl ? "," : ".", k = nl ? "." : ",";
     expect(pages).toBe(1);
     // 250 of 303.6 minutes saved in the test; the same share of 1,520 is 1,251, rounded down; 269 are left.
-    for (const t of [COMPANY, nl ? "20 uur per maand terug, op oefenfacturen." : "20 hours a month back, on practice invoices.", `1${k}520`, `303${c}6`, "250", `1${k}251`, `20 ${u} 51 min`, `25 ${u} 20 min`, `4 ${u} 29 min`, `14 ${nl ? "leesbeurten" : "reads"}, 182${k}340 tokens`,
+    for (const t of [COMPANY, nl ? "20 uur per maand terug." : "20 hours a month back.", nl ? "Doorgerekend naar een hele maand, uit 12 oefenfacturen." : "Projected to a whole month, from 12 practice invoices.", nl ? "Doorgerekend per maand" : "Projected a month", `1${k}520`, `303${c}6`, "250", `1${k}251`, `20 ${u} 51 min`, `25 ${u} 20 min`, `4 ${u} 29 min`, `14 ${nl ? "leesbeurten" : "reads"}, 182${k}340 tokens`,
       nl ? "1–22 december 2026" : "1–22 December 2026", nl ? "23 december 2026" : "23 December 2026", `EUR 3${k}451${c}61`, nl ? "geen belofte" : "not a promise"]) expect(text, t).toContain(t);
     for (const r of NORMAL.rows) { expect(text).toContain(r.supplier); expect(text).toContain(r.invoice_no); if (r.ref) expect(text).toContain(r.ref); }
     // The sums of the lines: 7, 3 and 2 of 100.10, and all 12.
@@ -83,7 +83,7 @@ describe("what Purser saved you, as a statement", () => {
     expect(pages).toBe(1);
     expect(text).toContain(w.early);
     expect(text).toContain(w.empty_open.replace("{n}", "3"));
-    for (const t of [w.back.replace("{x} ", ""), w.left, w.result, w.total + ","]) expect(text).not.toContain(t);
+    for (const t of [lang === "nl" ? "per maand terug" : "a month back", w.left, w.result, w.total + ","]) expect(text).not.toContain(t);
   });
 
   it("everything held for a person: no time saved; one that was paid after all keeps its payment", async () => {

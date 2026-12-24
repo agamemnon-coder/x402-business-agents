@@ -26,11 +26,11 @@ export const SAVINGS_PDF_WORDS = {
     title: "What Purser saved you", test_money: "Test money", no_name: "Your company",
     engraved: "Drawn from the figures in this statement:",
     company: "Company", period: "Period", date: "Date", number: "Statement", no_period: "Nothing finished yet",
-    back: "{x} a month back, on practice invoices.", none: "No time saved on practice invoices.", early: "Not enough yet.",
+    back: "{x} a month back.", basis: "Projected to a whole month, from {n} practice {invoices}.", none: "No time saved on practice invoices.", early: "Not enough yet.",
     invoice: "invoice", invoices: "invoices",
     working: "The working", in_minutes: "minutes",
     a: "Your month by hand, {n} {invoices}", b: "Practice by hand, {n} {invoices}", c: "Saved on practice invoices",
-    result: "Back each month", in_hours: "In hours", none_finished: "No invoice of the test is finished yet",
+    result: "Projected a month", in_hours: "In hours", none_finished: "No invoice of the test is finished yet",
     ai: "Claude's part: {n} {reads}, {t} tokens", read: "read", reads: "reads",
     days: "Your month: {n} working days of 8 hours", by_hand: "By hand", left: "Left with Purser",
     col_date: "Date", col_supplier: "Supplier", col_invoice: "Invoice", col_amount: "Amount", col_how: "How it went", col_min: "Minutes", col_hand: "by hand", col_saved: "saved", col_ref: "Payment",
@@ -52,11 +52,11 @@ export const SAVINGS_PDF_WORDS = {
     title: "Wat Purser je bespaarde", test_money: "Testgeld", no_name: "Je bedrijf",
     engraved: "Getekend uit de cijfers van dit overzicht:",
     company: "Bedrijf", period: "Periode", date: "Datum", number: "Overzicht", no_period: "Nog niets afgerond",
-    back: "{x} per maand terug, op oefenfacturen.", none: "Geen tijd bespaard op oefenfacturen.", early: "Nog niet genoeg.",
+    back: "{x} per maand terug.", basis: "Doorgerekend naar een hele maand, uit {n} oefen{invoices}.", none: "Geen tijd bespaard op oefenfacturen.", early: "Nog niet genoeg.",
     invoice: "factuur", invoices: "facturen",
     working: "De berekening", in_minutes: "minuten",
     a: "Je maand met de hand, {n} {invoices}", b: "Oefenen met de hand, {n} {invoices}", c: "Bespaard op oefenfacturen",
-    result: "Elke maand terug", in_hours: "In uren", none_finished: "Nog geen factuur uit de test is afgerond",
+    result: "Doorgerekend per maand", in_hours: "In uren", none_finished: "Nog geen factuur uit de test is afgerond",
     ai: "Het deel van Claude: {n} {reads}, {t} tokens", read: "leesbeurt", reads: "leesbeurten",
     days: "Je maand: {n} werkdagen van 8 uur", by_hand: "Met de hand", left: "Over met Purser",
     col_date: "Datum", col_supplier: "Leverancier", col_invoice: "Factuur", col_amount: "Bedrag", col_how: "Hoe het ging", col_min: "Minuten", col_hand: "zelf", col_saved: "bespaard", col_ref: "Betaling",
@@ -502,7 +502,9 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
     sheet.rule(L, R, 138, .5);
 
     const head = savedHeadline(saved, lang), said = !month ? w.early : saved > 0 ? fill(w.back, { x: `${head.figure} ${head.unit}`.trim() }) : w.none;
-    sheet.text(said, L - 2, 187, sized(said, W, { size: 38, track: -24 }, 20));
+    sheet.text(said, L - 2, 183, sized(said, W, { size: 38, track: -24 }, 20));
+    // From how many the month was projected, right under it: one invoice says less than sixty.
+    if (month && saved > 0) sheet.text(fill(w.basis, { n: n(finished), invoices: invoices(finished) }), L, 201, { ...BODY, cut: "strong" });
 
     // The working, as a sum a reader can redo.
     const wx = L + 292, top = 214;

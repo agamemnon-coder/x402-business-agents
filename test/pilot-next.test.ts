@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ADMIN_ROUTE_SCOPES } from "../cloud/src/adminKeys.js";
 import { STARTER_WRITES } from "../cloud/src/auth.js";
 import { CLOSE_DAYS, phaseOf, runPilotEnds } from "../cloud/src/pilotEnd.js";
-import { Answers, ASKS_A_DAY, closingOf, followUp, NextAsk, pilotEnds, saveAsk, todoOf, type Closing } from "../cloud/src/pilotNext.js";
+import { Answers, ASKS_A_DAY, closingOf, followUp, MIN_FINISHED, NextAsk, pilotEnds, saveAsk, todoOf, type Closing } from "../cloud/src/pilotNext.js";
 import { pilotWindow } from "../cloud/src/pilotWindow.js";
 import { eraseUser, OFFBOARD_GRACE_DAYS, offboardEndedPilot } from "../cloud/src/privacy.js";
 import { TenantDb } from "../cloud/src/tenant.js";
@@ -163,13 +163,28 @@ describe("the days, as the job really does them", () => {
 });
 
 describe("the figures and the text a person sends", () => {
-  const C = (o: Partial<Closing> = {}, d: Partial<Closing["dates"]> = {}): Closing => ({ dates: { phase: "over", ends_on: "2027-01-03", days_left: 0, closes_on: "2027-01-17", deletes_on: "2027-02-16", waits: false, latest_on: "2027-03-18", ...d }, own: { total: 14, clean: 11, unknown: 0, collected: 0, stopped: 1, held: 2, paid: 0, open: 0, stopped_cents: { EUR: 27713 } }, practice: { alone: 6, signed: 2, held: 2, open: 0, total: 10, stopped: 2 }, hours_minutes: 1188, tried: { questions: true, practice: true, signed: true, own: true }, little: false, ...o });
+  const C = (o: Partial<Closing> = {}, d: Partial<Closing["dates"]> = {}): Closing => ({ dates: { phase: "over", ends_on: "2027-01-03", days_left: 0, closes_on: "2027-01-17", deletes_on: "2027-02-16", waits: false, latest_on: "2027-03-18", ...d }, own: { total: 14, clean: 11, unknown: 0, collected: 0, stopped: 1, held: 2, paid: 0, open: 0, stopped_cents: { EUR: 27713 } }, practice: { alone: 6, signed: 2, held: 2, open: 0, total: 10, stopped: 2 }, hours_minutes: 1188, counted: 10, enough: true, tried: { questions: true, practice: true, signed: true, own: true }, little: false, ...o });
 
   it("a company that did nothing is told so, with what is still worth trying; nothing is claimed", async () => {
     const x = (await closingOf(c.env.sql, p.id, c.clock.now))!;
     expect(x).toMatchObject({ little: true, hours_minutes: null, tried: { questions: false, practice: false, signed: false, own: false }, own: { total: 0 } });
     await new TenantDb(c.env.sql, p.id).apply([new TenantDb(c.env.sql, p.id).insert("time_told", { id: "main", invoices: 10, invoices_per: "month", hours: 5, hours_per: "month", told_by: p.owner, told_at: c.clock.now.toISOString() })]);
     expect((await closingOf(c.env.sql, p.id, c.clock.now))!.hours_minutes).toBeNull();
+  });
+
+  it(`${MIN_FINISHED - 1} finished practice invoices are too few for hours a month and for a verdict; ${MIN_FINISHED} are enough, and the text says from how many`, async () => {
+    const db = new TenantDb(c.env.sql, p.id), at = c.clock.now.toISOString();
+    await db.apply([db.insert("time_told", { id: "main", invoices: 100, invoices_per: "month", hours: 20, hours_per: "month", told_by: p.owner, told_at: at })]);
+    const paid = async (id: string) => { await db.apply([db.insert("invoices", { id, vendor: "Practice", invoice_no: id, due_date: "2027-01-30", currency: "EUR", total: "10.00", status: "paid", doc_sha256: "a".repeat(64), received_at: at, updated_at: at, version: 1, body_json: "{}", body_sha256: "b".repeat(64) })]); await c.env.sql.run("INSERT INTO sandbox_generated (tenant_id, invoice_id, scenario, fraud, at) VALUES (?, ?, 'normal', 0, ?)", [p.id, id, at]); };
+    await paid("AP-1");
+    expect(await closingOf(c.env.sql, p.id, c.clock.now)).toMatchObject({ little: true, hours_minutes: null, counted: 1 });
+    for (let i = 2; i < MIN_FINISHED; i++) await paid(`AP-${i}`);
+    expect(await closingOf(c.env.sql, p.id, c.clock.now)).toMatchObject({ little: true, hours_minutes: null, counted: MIN_FINISHED - 1, enough: false });
+    await paid("AP-last");
+    const x = (await closingOf(c.env.sql, p.id, c.clock.now))!;
+    expect(x).toMatchObject({ little: false, counted: MIN_FINISHED }); expect(x.hours_minutes).toBeGreaterThan(0);
+    expect(followUp({ lang: "en", to: "", company: "B", closing: x, asked: null }).text).toContain(`Projected from ${MIN_FINISHED} practice invoices`);
+    expect(followUp({ lang: "nl", to: "", company: "B", closing: x, asked: null }).text).toContain(`Doorgerekend uit ${MIN_FINISHED} oefenfacturen`);
   });
 
   it("speaks the company's language, from its own counts, with no price, promise, supplier or percentage", () => {
@@ -180,7 +195,7 @@ describe("the figures and the text a person sends", () => {
     }
     const en = followUp({ lang: "en", to: "Sam Smith", company: "Bakker Techniek", closing: C(), asked: null }).text;
     expect(en).toContain("14 of your own invoices went in. In 1 Purser saw possible fraud or a double bill.");
-    expect(en).toContain("On practice invoices Purser saves you about 19 hours a month. On your own invoices that is not measured yet.");
+    expect(en).toContain("Projected from 10 practice invoices, Purser saves you about 19 hours a month. On your own invoices that is not measured yet.");
     expect(en).toContain("Or would you rather stop? Both are fine."); expect(en).toContain("closes your account on 17 January 2027 and deletes its data 30 days later");
     expect(followUp({ lang: "nl", to: "Sam", company: "B", closing: C(), asked: "go_on" }).text).toContain("Je vroeg om verder te gaan.");
     // Who said when it suits them is not asked again; what they typed stays one line of text.

@@ -14,13 +14,13 @@ export const CLOSING_WORDS = {
   en: {
     h: "Your pilot", h_running: "Your pilot so far", h_week: "{n} days left", h_day: "Tomorrow is your last day", h_last: "Today is your last day", h_over: "Your pilot is over",
     not: "This company is not in a pilot.",
-    p_hours: "On practice invoices Purser saves you {h} a month.", p_own: "It checked {n} invoices of your own.", p_own1: "It checked one invoice of your own.", p_bad: "In {n} it saw possible fraud or a double bill.", p_bad1: "In one it saw possible fraud or a double bill.",
+    p_hours: "If every month goes as your {n} practice invoices did, Purser saves you {h} a month.", p_own: "It checked {n} invoices of your own.", p_own1: "It checked one invoice of your own.", p_bad: "In {n} it saw possible fraud or a double bill.", p_bad1: "In one it saw possible fraud or a double bill.",
     p_little: "Not much was tried yet. That is fine, but it is too little to judge Purser on.", p_none: "It read and checked your practice invoices.",
     pdf: "Download your report", pdf_ask: "Your report needs two numbers from you.", pdf_go: "Make my report", all: "See every figure",
-    s_own: "Your invoices", s_checked: "read and checked", s_prac: "Practice invoices", s_saved: "saved a month",
+    s_own: "Your invoices", s_checked: "read and checked", s_prac: "Practice invoices", s_saved: "a month, projected",
     try_h: "Still worth trying", t_own: "Put in one invoice of your own", t_practice: "Let ten practice invoices come in", t_signed: "Sign a payment with Face ID", t_questions: "See what invoices cost you now", t_go: "Try it",
     own_h: "Your own invoices", own_0: "None went in.", k_clean: "Passed every check", k_unknown: "Read and checked, supplier not known yet", k_collected: "Your supplier collects this itself", k_stopped: "Possible fraud or a double bill", k_held: "A person had to look", k_paid: "Paid with test money", k_open: "Not finished", own_time: "Time saved: not measured yet",
-    prac_h: "Practice invoices", prac_0: "None came in.", k_alone: "Paid by Purser alone", k_signed: "Paid after you signed", k_heldp: "Stopped or sent to a person", prac_time: "Time saved: {h} a month", prac_none: "Time saved: not counted yet",
+    prac_h: "Practice invoices", prac_0: "None came in.", k_alone: "Paid by Purser alone", k_signed: "Paid after you signed", k_heldp: "Stopped or sent to a person", prac_time: "Time saved: {h} a month, projected from {n} invoices", prac_few: "Time saved: {n} finished is too few to say", prac_none: "Time saved: not counted yet",
     next: "What next?", go: "Go on with Purser", go_p: "Tell Max what you want next.", talk: "Talk to Max", talk_p: "Ask him anything.", stop: "Stop and delete my data", stop_p: "Now, or by doing nothing.",
     role: "An owner or the CFO of your company chooses what comes next.",
     want: "What do you want next?", w_own_invoices: "Go on with our own invoices", w_more_time: "A few more weeks to try it", w_bookkeeper: "Look at it with our bookkeeper", w_unsure: "I don't know yet",
@@ -38,13 +38,13 @@ export const CLOSING_WORDS = {
   nl: {
     h: "Je pilot", h_running: "Je pilot tot nu toe", h_week: "Nog {n} dagen", h_day: "Morgen is je laatste dag", h_last: "Vandaag is je laatste dag", h_over: "Je pilot is afgelopen",
     not: "Dit bedrijf zit niet in een pilot.",
-    p_hours: "Op oefenfacturen scheelt Purser je {h} per maand.", p_own: "Het controleerde {n} facturen van jezelf.", p_own1: "Het controleerde één factuur van jezelf.", p_bad: "Bij {n} zag het mogelijke fraude of een dubbele factuur.", p_bad1: "Bij één zag het mogelijke fraude of een dubbele factuur.",
+    p_hours: "Gaat elke maand zoals je {n} oefenfacturen, dan scheelt Purser je {h} per maand.", p_own: "Het controleerde {n} facturen van jezelf.", p_own1: "Het controleerde één factuur van jezelf.", p_bad: "Bij {n} zag het mogelijke fraude of een dubbele factuur.", p_bad1: "Bij één zag het mogelijke fraude of een dubbele factuur.",
     p_little: "Er is nog weinig geprobeerd. Dat geeft niet, maar het is te weinig om Purser op te beoordelen.", p_none: "Het las en controleerde je oefenfacturen.",
     pdf: "Download je rapport", pdf_ask: "Voor je rapport zijn twee getallen van jou nodig.", pdf_go: "Maak mijn rapport", all: "Bekijk alle cijfers",
-    s_own: "Je facturen", s_checked: "gelezen en gecontroleerd", s_prac: "Oefenfacturen", s_saved: "bespaard per maand",
+    s_own: "Je facturen", s_checked: "gelezen en gecontroleerd", s_prac: "Oefenfacturen", s_saved: "per maand, doorgerekend",
     try_h: "Nog de moeite waard", t_own: "Stuur één factuur van jezelf in", t_practice: "Laat tien oefenfacturen binnenkomen", t_signed: "Teken een betaling met Face ID", t_questions: "Zie wat facturen je nu kosten", t_go: "Proberen",
     own_h: "Je eigen facturen", own_0: "Er gingen er geen in.", k_clean: "Door elke controle", k_unknown: "Gelezen en gecontroleerd, leverancier nog niet bekend", k_collected: "Je leverancier schrijft dit zelf af", k_stopped: "Mogelijke fraude of dubbele factuur", k_held: "Iemand moest kijken", k_paid: "Betaald met testgeld", k_open: "Niet afgerond", own_time: "Tijd bespaard: nog niet gemeten",
-    prac_h: "Oefenfacturen", prac_0: "Er kwamen er geen binnen.", k_alone: "Betaald door Purser alleen", k_signed: "Betaald nadat jij tekende", k_heldp: "Gestopt of naar een mens", prac_time: "Tijd bespaard: {h} per maand", prac_none: "Tijd bespaard: nog niet geteld",
+    prac_h: "Oefenfacturen", prac_0: "Er kwamen er geen binnen.", k_alone: "Betaald door Purser alleen", k_signed: "Betaald nadat jij tekende", k_heldp: "Gestopt of naar een mens", prac_time: "Tijd bespaard: {h} per maand, doorgerekend uit {n} facturen", prac_few: "Tijd bespaard: {n} afgerond is te weinig om iets te zeggen", prac_none: "Tijd bespaard: nog niet geteld",
     next: "Wat nu?", go: "Verder met Purser", go_p: "Vertel Max wat je hierna wilt.", talk: "Praat met Max", talk_p: "Vraag hem wat je wilt.", stop: "Stoppen en mijn gegevens wissen", stop_p: "Nu, of door niets te doen.",
     role: "Een eigenaar of de CFO van je bedrijf kiest wat er hierna gebeurt.",
     want: "Wat wil je hierna?", w_own_invoices: "Verder met onze eigen facturen", w_more_time: "Nog een paar weken proberen", w_bookkeeper: "Er samen met onze boekhouder naar kijken", w_unsure: "Dat weet ik nog niet",
@@ -100,7 +100,7 @@ async function closingView(){const live=running(),m=await me(),[C,T]=await Promi
   if(!C.pilot){view().replaceChildren(stateBox('info','info',pcw('h'),pcw('not'),[]));return}
   const over=C.phase==='over',late=C.phase!=='running',told=!!(T&&T.told),O=C.own,P=C.practice,hours=C.hours_minutes===null?null:nb(hm(wlHours(C.hours_minutes))),link=(k,h,cls)=>{const a=el('a','btn'+(cls||''),k);a.href=h;return a};
   // What it did: one sentence of its own figures, the report, and the seal with the one that says most.
-  const lead=C.little?pcw('p_little'):[hours?pcw('p_hours',{h:hours}):'',O.total?pcw(O.total===1?'p_own1':'p_own',{n:O.total}):'',O.stopped?pcw(O.stopped===1?'p_bad1':'p_bad',{n:O.stopped}):''].filter(Boolean).join(' ')||pcw('p_none');
+  const lead=C.little?pcw('p_little'):[hours?pcw('p_hours',{h:hours,n:C.counted}):'',O.total?pcw(O.total===1?'p_own1':'p_own',{n:O.total}):'',O.stopped?pcw(O.stopped===1?'p_bad1':'p_bad',{n:O.stopped}):''].filter(Boolean).join(' ')||pcw('p_none');
   const h1=el('h1','',pcw('h_'+C.phase,{n:C.days_left})),kids=[h1,el('p','wl-lead',lead)],report=pcw('all');h1.tabIndex=-1;
   if(told){const b=wlPdf('primary');b.id='pc-pdf';b.lastChild.textContent=pcw('pdf');kids.push(el('div','row2',[b,link(report,'#/exit')]))}
   else if(C.may_ask&&!C.little){const s=pcSaid(),Q=wlTwo(null),b=btn(pcw('pdf_go'),'primary');b.type='submit';b.id='pc-make';const f=el('form','wl-q',[el('p','pc-ask2',pcw('pdf_ask')),...Q.rows,el('div','row2',[b,link(report,'#/exit')]),s]);
@@ -115,7 +115,7 @@ async function closingView(){const live=running(),m=await me(),[C,T]=await Promi
   const rows=(xs)=>el('dl','pc-dl',xs.filter(([,n])=>n>0).flatMap(([k,n])=>[el('dt','',pcw(k)),el('dd','num',String(n))]));
   const lane=(id,h,n,none,xs,time,cls)=>{const s=el('section','wl-lane '+cls,[el('div','wl-lh',[el('h2','',pcw(h)),n?el('b','num',String(n)):null].filter(Boolean)),...(n?[rows(xs),el('p','pc-time',time)]:[el('p','',pcw(none))])]);s.id=id;return s};
   const figs=O.total+P.total?el('div','wl-lanes pc-two',[lane('pc-own','own_h',O.total,'own_0',[['k_clean',O.clean],['k_unknown',O.unknown],['k_collected',O.collected],['k_stopped',O.stopped],['k_held',O.held],['k_paid',O.paid],['k_open',O.open]],pcw('own_time'),'l-pays'),
-    lane('pc-practice','prac_h',P.total,'prac_0',[['k_alone',P.alone],['k_signed',P.signed],['k_heldp',P.held],['k_open',P.open]],hours?pcw('prac_time',{h:hours}):pcw('prac_none'),'l-sign')]):null;
+    lane('pc-practice','prac_h',P.total,'prac_0',[['k_alone',P.alone],['k_signed',P.signed],['k_heldp',P.held],['k_open',P.open]],hours?pcw('prac_time',{h:hours,n:C.counted}):told&&C.counted&&!C.enough?pcw('prac_few',{n:C.counted}):pcw('prac_none'),'l-sign')]):null;
   // The three choices: one size, one look. One opens at a time, under them.
   const panel=el('div','pc-panel'),next=el('section','pc-s',[el('h2','',pcw('next'))]);panel.id='pc-panel';next.id='pc-next';panel.hidden=true;
   const asked=el('div','pc-asked');asked.setAttribute('role','status');const waits=(rs)=>rs.some((r)=>!r.answered)&&C.latest_on?pcw('waits',{day:pcDay(C.latest_on)}):null,says=(rs)=>asked.replaceChildren(...rs.slice(0,3).map((r)=>el('p','',[el('b','',pcw('asked_'+r.kind,{day:pcDay(r.at)})),' ',pcw(r.answered?'asked_yes':'asked_no')])),...(waits(rs)?[el('p','pc-waits',waits(rs))]:[]));says(C.requests);

@@ -109,7 +109,7 @@ try {
   ok(/5 days left in your pilot/.test(await text(page, "#td-end")), `a week before, one line (${await text(page, "#td-end")})`); await look(page, "1-home-week", true);
   await page.click("#td-closing"); await page.waitForSelector("#pc-next", { timeout: 20_000 }); await page.waitForTimeout(900);
   const said = await text(page, ".pc .wl-hero"), own = await text(page, "#pc-own");
-  ok(/5 days left/.test(said) && /practice invoices Purser saves you/.test(said), `the closing page opens with its own figures (${said.slice(0, 260)})`);
+  ok(/5 days left/.test(said) && /as your \d+ practice invoices did, Purser saves you/.test(said), `the closing page opens with its own figures (${said.slice(0, 260)})`);
   ok(/not measured yet/.test(own) && !/\b0 h/.test(await text(page, ".pc")), `its own invoices are apart, their time not measured (${own})`);
   await look(page, "2-closing-week", true);
   const file = page.waitForEvent("download"); await page.click("#pc-pdf"); const pdf = await file;

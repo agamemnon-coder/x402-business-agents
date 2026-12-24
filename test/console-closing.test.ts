@@ -8,6 +8,7 @@ import { CLOSING_JS, CLOSING_WORDS } from "../cloud/src/consoleClosing.js";
 import { FIGURE_WORDS } from "../cloud/src/consoleShadow.js";
 import { SAVINGS_PDF_WORDS } from "../cloud/src/savingsPdf.js";
 import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
+import { WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
 import { WANTS } from "../cloud/src/pilotNext.js";
 import { endWords } from "../cloud/src/pilotEnd.js";
 
@@ -66,6 +67,11 @@ describe("the closing page", () => {
     expect(CLOSING_JS).toMatch(/\['k_clean',O\.clean\],\['k_unknown',O\.unknown\]/);
     expect(CLOSING_WORDS.en.k_unknown).toBe("Read and checked, supplier not known yet"); expect(CLOSING_WORDS.nl.k_unknown).toBe("Gelezen en gecontroleerd, leverancier nog niet bekend");
     for (const w of [CLOSING_WORDS.en.k_unknown, CLOSING_WORDS.nl.k_unknown, SAVINGS_PDF_WORDS.en.f_new_supplier, SAVINGS_PDF_WORDS.nl.f_new_supplier]) expect(w).not.toMatch(/passed|every|elke|nothing wrong|niets mis/i);
+  });
+
+  it("hours a month are said to be projected, and from how many practice invoices, on the closing page and the Welcome page", () => {
+    for (const [w, re] of [[CLOSING_WORDS.en, /project|as your \{n\}/], [CLOSING_WORDS.nl, /doorgerekend|zoals je \{n\}/]] as const) { for (const k of ["p_hours", "prac_time"] as const) { expect(w[k]).toMatch(re); expect(w[k]).toContain("{n}"); } expect(w.s_saved).toMatch(re); expect(w.prac_few).toContain("{n}"); }
+    for (const [w, re] of [[WELCOME_WORDS.en, /project/i], [WELCOME_WORDS.nl, /doorgerekend/i]] as const) for (const k of ["t_basis", "t_basis1", "s_saved_h"] as const) expect(w[k], k).toMatch(re);
   });
 
   it("Home and the messages to the owners lead to it", () => {
