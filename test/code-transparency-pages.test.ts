@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { consoleCsp, consolePage } from "../cloud/src/console.js";
+import { portalOf, portalPage } from "../cloud/src/parts/page.js";
 import { TARGETS } from "../scripts/deploy.js";
 import { approvalPages } from "../src/codeTransparency/pages.js";
 import { CODE_MANIFEST_PATH, scriptsOfHtml, sriOf } from "../src/codeTransparency/manifest.js";
@@ -16,8 +17,8 @@ const sha384 = (s: string) => createHash("sha384").update(s, "utf8").digest("bas
 const sha256b64 = (s: string) => createHash("sha256").update(s, "utf8").digest("base64");
 
 describe("the approval pages a manifest lists", () => {
-  it("kit11: the phone's three pages by their one inline script, the app's start page by /assets/app.js and its integrity", () => {
-    const pages = approvalPages("kit11", "https://kit11.max-31b.workers.dev");
+  it("kit11: the phone's three pages by their one inline script, the app's start page by /assets/app.js and its integrity", async () => {
+    const pages = await approvalPages("kit11", "https://kit11.max-31b.workers.dev");
     expect(pages.map((p) => p.path)).toEqual(["/approve/*", "/enrol", "/policy", "/app"]);
     const phone = phonePages();
     const approveScript = scriptsOfHtml(phone.approve.page)[0]!.text;
@@ -29,27 +30,32 @@ describe("the approval pages a manifest lists", () => {
     expect(appScriptIntegrity()).toBe(sriOf(sha384(APP_START_SCRIPT)));
   }, 120_000);
 
-  it("purser-try: the console's scripts hash the same whatever the response's nonce (the nonce is not in the text)", () => {
-    const pages = approvalPages("purser-try", "https://purser-try.max-31b.workers.dev");
+  it("purser-try: the console's scripts hash the same whatever the response's nonce (the nonce is not in the text)", async () => {
+    const pages = await approvalPages("purser-try", "https://purser-try.max-31b.workers.dev");
     expect(pages.map((p) => p.path)).toEqual(["/", "/pdfview"]);
     const cfg = { origin: "https://purser-try.max-31b.workers.dev", rpId: "purser-try.max-31b.workers.dev", mailDomain: "", engine: true };
-    const a = scriptsOfHtml(consolePage("n0nceA", cfg)).map((t) => sha384(t.text));
-    const b = scriptsOfHtml(consolePage("other-nonce", cfg)).map((t) => sha384(t.text));
-    expect(a).toEqual(b);
-    expect(pages[0]!.scripts.map((s) => s.sha384)).toEqual(a);
+    const served = async (n: string) => scriptsOfHtml(await portalPage(n, JSON.stringify(cfg), (x) => consolePage(x, cfg))).map((t) => sha384(t.text));
+    const a = await served("n0nceA");
+    expect(a).toEqual(await served("other-nonce"));
+    expect(pages[0]!.scripts.filter((s) => s.src === null).map((s) => s.sha384)).toEqual(a);
+    // And every file the console may load, by its address and its bytes (cloud/src/parts/page.ts).
+    const { files } = await portalOf((x) => consolePage(x, cfg)), scripts = [...files.values()].filter((f) => f.path.endsWith(".js"));
+    expect(scripts.length).toBeGreaterThan(20);
+    expect(pages[0]!.scripts.filter((s) => s.src !== null)).toEqual(scripts.map((f) => ({ src: f.path, sha384: sha384(String(f.body)) })));
     // The console's CSP still runs only scripts with the response's nonce: the manifest adds to it, it does not replace it.
     expect(consoleCsp("n0nceA")).toContain("'nonce-n0nceA'");
-    expect(() => approvalPages("other", "https://x.example")).toThrow(/no approval pages/);
+    await expect(approvalPages("other", "https://x.example")).rejects.toThrow(/no approval pages/);
   }, 120_000);
 
   // 17 Dec 2026: deploy #27 to #30 failed at the code manifest, because the deploy's third target had no approval pages
   // here, and kit11 and purser-try were skipped with it. app.purseragent.com serves the same console as purser-try.
-  it("purser-cloud: every deploy target has its approval pages; app.purseragent.com's console and PDF frame", () => {
-    for (const t of TARGETS) expect(() => approvalPages(t.name, t.url), t.name).not.toThrow();
-    const pages = approvalPages("purser-cloud", "https://app.purseragent.com");
+  it("purser-cloud: every deploy target has its approval pages; app.purseragent.com's console and PDF frame", async () => {
+    for (const t of TARGETS) await expect(approvalPages(t.name, t.url), t.name).resolves.toBeInstanceOf(Array);
+    const pages = await approvalPages("purser-cloud", "https://app.purseragent.com");
     expect(pages.map((p) => p.path)).toEqual(["/", "/pdfview"]);
     const cfg = { origin: "https://app.purseragent.com", rpId: "app.purseragent.com", mailDomain: "", engine: true };
-    expect(pages[0]!.scripts.map((s) => s.sha384)).toEqual(scriptsOfHtml(consolePage("n", cfg)).map((t) => sha384(t.text)));
+    const own = await portalPage("n", JSON.stringify(cfg), (x) => consolePage(x, cfg));
+    expect(pages[0]!.scripts.filter((s) => s.src === null).map((s) => s.sha384)).toEqual(scriptsOfHtml(own).map((t) => sha384(t.text)));
   }, 120_000);
 });
 

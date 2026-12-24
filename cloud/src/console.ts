@@ -103,6 +103,7 @@ import { SITE_ORIGIN } from "./siteHeader.js";
 import { PRIVACY_NOTICE } from "./privacy.js";
 import type { CloudEnv } from "./app.js";
 import { offered } from "./oidc.js";
+import { portalFile, portalPage } from "./parts/page.js";
 import { APP_ICON_LINKS, cloudAppResponse } from "./pwa.js";
 import { approveViewCsp, approveViewId, approveViewPage } from "./approveView.js";
 import { INCIDENT_BAR, INCIDENT_CSS, INCIDENT_JS } from "./breach/consoleIncident.js";
@@ -967,7 +968,7 @@ const engineStale=()=>{ENG.p=null};
 const stopKnown=(st)=>st||(ENG.down?ENG.last:null);
 /** Asks the engine for the frame of the page (its chip, the stop button, the banner); without an answer it asks again by
  *  itself, after 5 seconds, then 10, up to a minute (in the background: that does not keep the session open). */
-function engineLook(){clearTimeout(ENG.t);engineStatus().then((st)=>{if(!S)return;stopBar(st);
+function engineLook(){clearTimeout(ENG.t);if(ENG.down&&document.hidden){ENG.t=setTimeout(engineLook,5000);return}engineStatus().then((st)=>{if(!S)return;stopBar(st);
   if(ENG.down){ENG.t=setTimeout(engineLook,Math.min(60000,5000*2**ENG.n));ENG.n++}else{ENG.n=0;engineChip(!!st)}},()=>{})}
 // The company switcher's workspace line says the engine is there (test money), and in its title what that means.
 // The footer's one line: the engine's own when it runs (it pays, on a stand-in bank), else the demo company's (jury review,
@@ -1198,7 +1199,7 @@ async function invoicesView(q,embed){
     drawTotals(shown);filterCount();
     list.classList.toggle('selectable',canSel);
     list.append(canSel?selHead(shown):rowHead());if(!shown.length)list.append(stateBox('none','inbox',t('nothing_here'),t('no_invoice_in_state')));
-    for(const i of shown)list.append(canSel?selRow(i):invoiceRow(i));
+    longRows(list,shown,canSel?selRow:invoiceRow);
     drawSel();
   }
   // A ready invoice's tick box beside its row (the row stays the link to the invoice); other rows keep the space.
@@ -2235,6 +2236,10 @@ async function settingsView(q){
   const live=running();title(t('cs.nav.settings'));
   const m=await me();
   const owner=m.scopes.includes('admin');
+  // The cards that ask the server ask it together, and each is waited for in its place below (docs/portal-speed.md): one
+  // after another, this page waited nine times for the line. A card nobody waits for any more fails without a word.
+  const ask=(on,card)=>{if(!on)return null;const p=(async()=>card())();p.catch(()=>{});return p},mineToo=m.kind==='session'&&!m.demo;
+  const asked={ids:ask(mineToo,()=>identitiesCard(m)),sessions:ask(mineToo,()=>sessionsCard()),policy:ask(true,()=>policyCard()),notify:ask(true,()=>notifyCard(m)),ownBank:ask(true,()=>ownAccountCard(m)),cont:ask(true,()=>continuityCard()),kt:ask(true,()=>keyLogCard()),security:ask(owner&&mineToo,()=>securityCard()),menu:ask(owner&&!m.demo,()=>menuPagesCard())};
   // The pages' language: an owner sets the company's; a signed-in person may choose their own (or follow the company).
   // Each is a row with its label right before its select: the company's under Company details, one's own under Profile.
   const langSel=(opts,value,id)=>{const s=el('select','field');s.id=id;for(const [v,l] of opts){const o=el('option','',l);o.value=v;if(v===value)o.selected=true;s.append(o)}return s};
@@ -2247,34 +2252,34 @@ async function settingsView(q){
   let fwd=null;if(m.inbox&&m.scopes.includes('admin')){try{const f=await api('/v1/mail/forwarding-confirmations');if(f.items.length)fwd=note(t('cs.inbox.gmail_code',{code:f.items[0].code,gmail:f.items[0].gmail}),'ok')}catch(e){if(e instanceof Expired)throw e}}
   const company=settingsCard([settingsRow(t('cs.name'),null,el('span','set-val',m.tenant.name)),settingsRow(t('cs.address'),null,el('span','set-val mono',m.tenant.slug)),
     settingsRow(t('cs.inbox'),m.inbox?agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed')),{id:'invoice-address'}),fwd,langCo,langCoMsg]);
-  const ids=m.kind==='session'&&!m.demo?await identitiesCard(m).catch(()=>null):null;
-  const sessions=m.kind==='session'&&!m.demo?await sessionsCard().catch(()=>null):null;
+  const ids=m.kind==='session'&&!m.demo?await asked.ids.catch(()=>null):null;
+  const sessions=m.kind==='session'&&!m.demo?await asked.sessions.catch(()=>null):null;
   // 21 Nov (the owner): Connections has its own tab, so Settings no longer repeats it. Settings holds you, the company,
   // the approval policy in short, notifications, API and MCP access, then people and keys, and the danger zone.
   // 20 Dec (the owner: "veel strakker"): the same cards, arranged by ./consoleSettings.ts: a sub-navigation with a search,
   // sections in four groups (You, Company, Safety, Advanced), simple settings as rows. Who sees and may change what is
   // as before: each card decides, and the API checks again.
-  const [policy,notify]=await Promise.all([policyCard().catch((e)=>{if(e instanceof Expired)throw e;return null}),notifyCard(m).catch((e)=>{if(e instanceof Expired)throw e;return null})]);
+  const [policy,notify]=await Promise.all([asked.policy.catch((e)=>{if(e instanceof Expired)throw e;return null}),asked.notify.catch((e)=>{if(e instanceof Expired)throw e;return null})]);
   const you=youCard(m),access=accessCard(m),fb=feedbackCard(m),danger=dangerCard(m);
   if(you&&langMe)you.append(langMe,langMeMsg);
   if(you){const e=settingsToggle('set-easy',easyOn());e.onchange=()=>easySet(e.checked);you.append(settingsRow(evw('easy'),evw('easy_sub'),e,{for:'set-easy',id:'easy-reading'}))}
-  const ownBank=await ownAccountCard(m);
+  const ownBank=await asked.ownBank;
   const estop=await stopSoon();
   // If a passkey or a person is lost (./continuityView.ts): the continuity check, one's own approval keys, the veto, recoveries.
-  const cont=await continuityCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
+  const cont=await asked.cont.catch((e)=>{if(e instanceof Expired)throw e;return null});
   // The keys that can approve for you, from the company's key log, checked on this device too (./keyLogView.ts).
-  const kt=await keyLogCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
+  const kt=await asked.kt.catch((e)=>{if(e instanceof Expired)throw e;return null});
   // The approver's own security key: its own card for a CFO, inside Security for an owner (securityCard).
   if(!live())return;
   const cards={profile:you,identities:ids,'security-key':null,continuity:cont,keylog:kt,sessions,'company-details':company,'own-bank':ownBank,policy,access,estop,'security-settings':securitySettingsCard(m),'shadow-mode':shadowCard(),'negotiation-agent':betaCard(),feedback:fb,'sign-out':danger};
   if(!owner){if(CFG.engine&&m.kind==='session'&&m.scopes.includes('approve'))cards['security-key']=securityKeyCard();cards['owner-only']=note(t('cs.only_owner',{name:m.tenant.name}));
     view().replaceChildren(head(t('cs.nav.settings')),settingsPage(settingsOf(cards,m)));settingsLand(q);return}
   const people=el('div','card panel');people.id='people';const keys=el('div','card panel');keys.id='keys';const dataCard=el('div','card panel');dataCard.id='data';
-  const security=m.kind==='session'&&!m.demo?await securityCard():null;
+  const security=mineToo?await asked.security:null;
   // Purser Security's command centre (./securityCentreView.ts): a signed-in owner's link to #/security.
   const centre=securityCentreCard(m);
   // Which pages the menu shows (./consolePages.ts): an owner's choice; the demo company keeps its menu.
-  const menuCard=m.demo?null:await menuPagesCard().catch((e)=>{if(e instanceof Expired)throw e;return null});if(!live())return;
+  const menuCard=m.demo?null:await asked.menu.catch((e)=>{if(e instanceof Expired)throw e;return null});if(!live())return;
   Object.assign(cards,{notify,people,keys,'menu-pages':menuCard,security,'security-events':securityEventsCard(m),'security-centre':centre,data:dataCard,offboarding:offboardingCard(m)});
   view().replaceChildren(head(t('cs.nav.settings'),t('cs.settings_lede')),settingsPage(settingsOf(cards,m)));
   // An invite: a one-time link to this console (the secret after the #, so opening it sends it to no server) and its
@@ -3078,8 +3083,12 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405, headers: { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" } });
   if (url.pathname === "/") {
     const n = nonce();
-    return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine, trial: await trialOpen(env), idps: offered(env.oidc), guest: !env.noSamples, tells: { email: !!env.alerts?.email, push: !!env.headless?.vapid } }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
+    // The page in parts (./parts/page.ts, docs/portal-parts.md): consolePage cut into a shell and a file per screen.
+    const cfg: ConsoleConfig = { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine, trial: await trialOpen(env), idps: offered(env.oidc), guest: !env.noSamples, tells: { email: !!env.alerts?.email, push: !!env.headless?.vapid } };
+    return new Response(await portalPage(n, JSON.stringify(cfg), (x) => consolePage(x, cfg)), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
+  const part = await portalFile(url, (x) => consolePage(x, { origin: env.origin, rpId: env.rpId, mailDomain: "" }));
+  if (part) return part;
   // /try is the full demo's old address (src/lib/tryRedirect.ts). The site
   // answers /try itself; this is Purser Cloud's own host.
   if (url.pathname === "/try") return new Response(null, { status: 302, headers: { location: `${SITE_ORIGIN}${tryRedirect(url.search)}`, "cache-control": "no-store", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" } });

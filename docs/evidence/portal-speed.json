@@ -1,0 +1,418 @@
+{
+ "what": "Purser Cloud's portal before (commit b00d3ecc) and after it was cut into parts, measured in Chromium with scripts/portal-speed.ts on one development machine; test data only. Milliseconds and bytes; visits and clicks are the median of three runs, the list and the memory one run each. How: docs/portal-speed.md.",
+ "measured": "2026-12-24",
+ "before": {
+  "phone": {
+   "first_visit": {
+    "fcp": 4220,
+    "lcp": 4220,
+    "long": 1221,
+    "longest": 445,
+    "tasks": 8,
+    "usable": 5288,
+    "requests": 16,
+    "wire": 812075,
+    "page_wire": 655060
+   },
+   "second_visit": {
+    "fcp": 3924,
+    "lcp": 3924,
+    "long": 869,
+    "longest": 291,
+    "tasks": 6,
+    "usable": 4836,
+    "requests": 13,
+    "wire": 665385,
+    "page_wire": 655059
+   },
+   "click_ms": {
+    "invoices": 238,
+    "transactions": 79,
+    "suppliers": 259,
+    "cash": 312,
+    "receivables": 297,
+    "books": 64,
+    "agents": 575,
+    "passports": 402,
+    "tokenisation": 345,
+    "security": 237,
+    "register": 247,
+    "pq": 403,
+    "records": 49,
+    "connections": 435,
+    "settings": 276,
+    "overview": 653
+   },
+   "click_again_ms": {
+    "invoices": 208,
+    "transactions": 60,
+    "suppliers": 248,
+    "cash": 276,
+    "receivables": 260,
+    "books": 97,
+    "agents": 532,
+    "passports": 388,
+    "tokenisation": 315,
+    "security": 235,
+    "register": 256,
+    "pq": 395,
+    "records": 46,
+    "connections": 285,
+    "settings": 248,
+    "overview": 662
+   },
+   "owner_click_ms": {
+    "invoices": 274,
+    "suppliers": 412,
+    "books": 221,
+    "agents": 677,
+    "passports": 393,
+    "security": 410,
+    "register": 210,
+    "pq": 409,
+    "records": 50,
+    "connections": 1018,
+    "pilot": 389,
+    "sandbox": 306,
+    "onboarding": 284,
+    "exit": 227,
+    "settings": 1884,
+    "company": 284,
+    "overview": 759
+   },
+   "list_1000": {
+    "open_ms": 235,
+    "read_all_ms": 6181,
+    "search_ms": 892,
+    "clear_search_ms": 3005,
+    "last_row_ms": 3010,
+    "nodes": 21257
+   },
+   "after_30_minutes": {
+    "heap_start_mb": 3.2,
+    "heap_end_mb": 4.4,
+    "dom_nodes": 1894,
+    "listeners": 77
+   }
+  },
+  "laptop": {
+   "first_visit": {
+    "fcp": 868,
+    "lcp": 868,
+    "long": 187,
+    "longest": 89,
+    "tasks": 2,
+    "usable": 1126,
+    "requests": 16,
+    "wire": 812070,
+    "page_wire": 655055
+   },
+   "second_visit": {
+    "fcp": 800,
+    "lcp": 800,
+    "long": 167,
+    "longest": 87,
+    "tasks": 2,
+    "usable": 1037,
+    "requests": 13,
+    "wire": 665387,
+    "page_wire": 655061
+   },
+   "click_ms": {
+    "invoices": 84,
+    "transactions": 34,
+    "suppliers": 92,
+    "cash": 100,
+    "receivables": 96,
+    "books": 35,
+    "agents": 173,
+    "passports": 135,
+    "tokenisation": 101,
+    "security": 86,
+    "register": 81,
+    "pq": 127,
+    "records": 30,
+    "connections": 135,
+    "settings": 80,
+    "overview": 189
+   },
+   "click_again_ms": {
+    "invoices": 81,
+    "transactions": 28,
+    "suppliers": 91,
+    "cash": 104,
+    "receivables": 87,
+    "books": 42,
+    "agents": 168,
+    "passports": 126,
+    "tokenisation": 91,
+    "security": 84,
+    "register": 80,
+    "pq": 129,
+    "records": 28,
+    "connections": 97,
+    "settings": 75,
+    "overview": 190
+   },
+   "owner_click_ms": {
+    "invoices": 87,
+    "suppliers": 127,
+    "books": 80,
+    "agents": 208,
+    "passports": 131,
+    "security": 131,
+    "register": 77,
+    "pq": 130,
+    "records": 29,
+    "connections": 280,
+    "pilot": 130,
+    "sandbox": 103,
+    "onboarding": 79,
+    "exit": 80,
+    "settings": 558,
+    "company": 87,
+    "overview": 215
+   },
+   "list_1000": {
+    "open_ms": 84,
+    "read_all_ms": 2111,
+    "search_ms": 214,
+    "clear_search_ms": 527,
+    "last_row_ms": 528,
+    "nodes": 21257
+   },
+   "after_30_minutes": {
+    "heap_start_mb": 3,
+    "heap_end_mb": 4.1,
+    "dom_nodes": 1895,
+    "listeners": 77
+   }
+  }
+ },
+ "after": {
+  "phone": {
+   "first_visit": {
+    "fcp": 2132,
+    "lcp": 2132,
+    "long": 547,
+    "longest": 244,
+    "tasks": 5,
+    "usable": 3225,
+    "requests": 26,
+    "wire": 442228,
+    "page_wire": 272460
+   },
+   "second_visit": {
+    "fcp": 656,
+    "lcp": 656,
+    "long": 595,
+    "longest": 313,
+    "tasks": 5,
+    "usable": 1874,
+    "requests": 13,
+    "wire": 31194,
+    "page_wire": 20868
+   },
+   "click_ms": {
+    "invoices": 464,
+    "transactions": 308,
+    "suppliers": 442,
+    "cash": 523,
+    "receivables": 502,
+    "books": 466,
+    "agents": 861,
+    "passports": 405,
+    "tokenisation": 591,
+    "security": 514,
+    "register": 439,
+    "pq": 587,
+    "records": 231,
+    "connections": 637,
+    "settings": 542,
+    "overview": 699
+   },
+   "click_again_ms": {
+    "invoices": 215,
+    "transactions": 55,
+    "suppliers": 249,
+    "cash": 276,
+    "receivables": 272,
+    "books": 106,
+    "agents": 530,
+    "passports": 388,
+    "tokenisation": 311,
+    "security": 231,
+    "register": 239,
+    "pq": 408,
+    "records": 39,
+    "connections": 286,
+    "settings": 244,
+    "overview": 660
+   },
+   "owner_click_ms": {
+    "invoices": 503,
+    "suppliers": 420,
+    "books": 435,
+    "agents": 986,
+    "passports": 404,
+    "security": 668,
+    "register": 402,
+    "pq": 603,
+    "records": 239,
+    "connections": 1173,
+    "pilot": 637,
+    "sandbox": 530,
+    "onboarding": 487,
+    "exit": 432,
+    "settings": 1024,
+    "company": 486,
+    "overview": 774
+   },
+   "list_1000": {
+    "open_ms": 495,
+    "read_all_ms": 2578,
+    "search_ms": 118,
+    "clear_search_ms": 136,
+    "last_row_ms": 5067,
+    "nodes": 21257
+   },
+   "after_30_minutes": {
+    "heap_start_mb": 2.5,
+    "heap_end_mb": 4,
+    "dom_nodes": 1952,
+    "listeners": 81
+   }
+  },
+  "laptop": {
+   "first_visit": {
+    "fcp": 448,
+    "lcp": 448,
+    "long": 84,
+    "longest": 84,
+    "tasks": 1,
+    "usable": 789,
+    "requests": 26,
+    "wire": 442229,
+    "page_wire": 272461
+   },
+   "second_visit": {
+    "fcp": 232,
+    "lcp": 232,
+    "long": 74,
+    "longest": 74,
+    "tasks": 1,
+    "usable": 536,
+    "requests": 13,
+    "wire": 31195,
+    "page_wire": 20869
+   },
+   "click_ms": {
+    "invoices": 143,
+    "transactions": 104,
+    "suppliers": 136,
+    "cash": 154,
+    "receivables": 144,
+    "books": 121,
+    "agents": 241,
+    "passports": 132,
+    "tokenisation": 162,
+    "security": 147,
+    "register": 140,
+    "pq": 179,
+    "records": 79,
+    "connections": 187,
+    "settings": 151,
+    "overview": 214
+   },
+   "click_again_ms": {
+    "invoices": 75,
+    "transactions": 30,
+    "suppliers": 93,
+    "cash": 83,
+    "receivables": 89,
+    "books": 36,
+    "agents": 150,
+    "passports": 126,
+    "tokenisation": 104,
+    "security": 88,
+    "register": 80,
+    "pq": 130,
+    "records": 28,
+    "connections": 113,
+    "settings": 85,
+    "overview": 207
+   },
+   "owner_click_ms": {
+    "invoices": 159,
+    "suppliers": 137,
+    "books": 111,
+    "agents": 264,
+    "passports": 123,
+    "security": 179,
+    "register": 130,
+    "pq": 180,
+    "records": 80,
+    "connections": 349,
+    "pilot": 200,
+    "sandbox": 143,
+    "onboarding": 138,
+    "exit": 130,
+    "settings": 298,
+    "company": 143,
+    "overview": 222
+   },
+   "list_1000": {
+    "open_ms": 142,
+    "read_all_ms": 756,
+    "search_ms": 44,
+    "clear_search_ms": 41,
+    "last_row_ms": 603,
+    "nodes": 21257
+   },
+   "after_30_minutes": {
+    "heap_start_mb": 2.2,
+    "heap_end_mb": 3.7,
+    "dom_nodes": 1953,
+    "listeners": 81
+   }
+  }
+ },
+ "weight_gzip_bytes": {
+  "before": {
+   "page": 654978,
+   "css": 72056
+  },
+  "after": {
+   "en": {
+    "shell": 175362,
+    "look": 33453,
+    "home": 42777,
+    "invoice": 35716,
+    "agents": 25738
+   },
+   "nl": {
+    "shell": 200003,
+    "look": 33453,
+    "home": 43034,
+    "invoice": 36097,
+    "agents": 26041
+   }
+  }
+ },
+ "server_5000_invoices": {
+  "transactions_summary": {
+   "before": {
+    "ms": 80,
+    "rows_read": 12105
+   },
+   "after": {
+    "ms": 38,
+    "rows_read": 5005
+   }
+  },
+  "agents_ms": 127,
+  "cards_ms": 113,
+  "dashboard_ms": 101,
+  "cut_on_a_cold_start_ms": 345
+ }
+}

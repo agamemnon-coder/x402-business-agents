@@ -267,7 +267,7 @@ ok(await page.evaluate(() => { try { return (document.querySelector("iframe.pdff
 await shot("16-factuur-met-pdf");
 await page.goto(`${ORIGIN}/#/invoices/AP-9001`);
 await page.waitForSelector(".card.paper") /* 14 Nov: the invoice reads as a document; was "What Purser read" */;
-ok((await page.$$("script")).length === 1 && (await text()).includes("<script>alert(1)</script> looks like"), "a finding's text with a script tag shows as text");
+ok(await page.evaluate(() => { const all = [...document.scripts], own = all.filter((s) => !s.src); return own.length === 2 && all.every((s) => !s.text.includes("alert(1)")) && all.filter((s) => s.src).every((s) => s.src.startsWith(`${location.origin}/assets/portal/`) && s.integrity.startsWith("sha384-")); }) && (await text()).includes("<script>alert(1)</script> looks like"), "a finding's text with a script tag shows as text");
 
 await page.goto(`${ORIGIN}/#/transactions`);
 await page.waitForSelector(".rows.tx details");
@@ -1264,7 +1264,7 @@ async function guestPass() {
     await p.goto(`${ORIGIN}/#/connections`); await p.waitForSelector(".cx-logos img");
     // 21 Nov (the owner): the products' own logos on Connections, the agents as passes, the charts on Books.
     const logos = await p.locator(".cx-logos img").count();
-    ok(logos >= 20 && await p.locator(".cx-logos img:not([alt])").count() === 0 && await p.locator('.cx-logos img[src^="data:"]').count() === logos, `${tag}: Connections shows the products' own logos (${logos}), each named, none fetched from elsewhere`);
+    ok(logos >= 20 && await p.locator(".cx-logos img:not([alt])").count() === 0 && await p.locator('.cx-logos img:is([src^="data:"], [src^="/assets/portal/"])').count() === logos, `${tag}: Connections shows the products' own logos (${logos}), each named, none fetched from elsewhere`);
     await p.goto(`${ORIGIN}/#/agents`);
     // 13 Dec 2026 (Max: "Agents is very busy … make it enterprise"): one registry of every agent Purser has
     // (cloud/src/agentRoster.ts), the three at work here first; its card, authority, decisions and passport in its drawer.
@@ -1285,7 +1285,7 @@ async function guestPass() {
     await p.waitForSelector("dialog.dk-drawer[open] .adec");
     ok(await p.locator("dialog.dk-drawer[open] .dk-hon").count() === 1 && /test money/.test(await p.locator("dialog.dk-drawer[open] .dk-hon").innerText()), `${tag}: the agent's card in its drawer is labelled under it (test money), not with a badge on it`);
     ok(await p.locator("dialog.dk-drawer[open] .acard img").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-tag, dialog.dk-drawer[open] .acard .ac-chip").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-net.txt").count() === 1, `${tag}: on the card only its name, its mark, the last four and the network, Visa, in text`);
-    ok(await p.locator("dialog.dk-drawer[open] .dk-facts img[alt=Claude]").count() >= 1 && await p.locator('dialog.dk-drawer[open] img:not([src^="data:"])').count() === 0, `${tag}: the card's details carry the real marks (Claude), none fetched from elsewhere`);
+    ok(await p.locator("dialog.dk-drawer[open] .dk-facts img[alt=Claude]").count() >= 1 && await p.locator('dialog.dk-drawer[open] img:not([src^="data:"], [src^="/assets/portal/"])').count() === 0, `${tag}: the card's details carry the real marks (Claude), none fetched from elsewhere`);
     ok(await p.locator("dialog.dk-drawer[open] .adec").isVisible() && await p.locator("dialog.dk-drawer[open] section.rg-pass").count() === 1, `${tag}: a row opens the agent's record in a drawer, with its passport`);
     ok(await p.evaluate(() => { const d = document.querySelector("dialog.dk-drawer[open] .dk-db"); return !!d && d.scrollWidth <= d.clientWidth + 1; }), `${tag}: the drawer: nothing wider than it`);
     if (shots) await p.screenshot({ path: join(shots, `agent-detail-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`) });
