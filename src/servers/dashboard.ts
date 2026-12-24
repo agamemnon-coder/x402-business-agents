@@ -8,6 +8,7 @@ import { MOTION_BODY, MOTION_FILE, MOTION_SRI } from "../ui/sealMotion.js";
 import { PLATE_BODY, PLATE_FILE, PLATE_SRI, PLATE_STILLS } from "../ui/plate.js";
 import { RAIL_STILLS, RAILS_BODY, RAILS_FILE, RAILS_SRI } from "../ui/railScenes.js";
 import { connectionsPage } from "../redesign/connectionsPage.js";
+import { faqPage } from "../redesign/faqPage.js";
 import { SECURITY_VISUALS } from "../redesign/securityVisuals.js";
 import { OG_FILE, withMeta } from "../ui/meta.js";
 import { T0_READBACK_FILE, T0_READBACK_PATH } from "../accounting/t0Readback.js";
@@ -403,6 +404,12 @@ export const PILOT_SCOPE_CSP = styleAndScriptCsp(PILOT_SCOPE_PAGE).replace("img-
 /** /connections (22 Dec 2026): every connection with how far it is, from Purser Cloud's own list (src/redesign/connectionsPage.ts). */
 export const CONNECTIONS_PAGE = withSeo(connectionsPage(), "/connections");
 export const CONNECTIONS_CSP = styleOnlyCsp(CONNECTIONS_PAGE);
+
+/** /faq and /nl/faq (24 Dec 2026): what people ask before they use Purser, from the one file of questions (src/redesign/faqPage.ts). */
+export const FAQ_PAGE = withSeo(faqPage("en"), "/faq");
+export const FAQ_CSP = styleAndScriptCsp(FAQ_PAGE);
+export const FAQ_NL_PAGE = withSeo(faqPage("nl"), "/nl/faq");
+export const FAQ_NL_CSP = styleAndScriptCsp(FAQ_NL_PAGE);
 /** /press (15 Dec 2026): the award, its facts and quotes from the committed record, and the press contact (src/redesign/press.ts). */
 export const PRESS_PAGE = withSeo(pressPage(), "/press");
 export const PRESS_CSP = PRESS_PAGE.includes("<script>") ? styleAndScriptCsp(PRESS_PAGE) : styleOnlyCsp(PRESS_PAGE);
@@ -692,6 +699,14 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   app.get("/connections", (_req, res) => {
     res.setHeader("Content-Security-Policy", CONNECTIONS_CSP);
     res.type("html").send(CONNECTIONS_PAGE);
+  });
+  app.get("/faq", (_req, res) => {
+    res.setHeader("Content-Security-Policy", FAQ_CSP);
+    res.type("html").send(FAQ_PAGE);
+  });
+  app.get("/nl/faq", (_req, res) => {
+    res.setHeader("Content-Security-Policy", FAQ_NL_CSP);
+    res.type("html").send(FAQ_NL_PAGE);
   });
   app.get("/one-pager", (_req, res) => {
     res.setHeader("Content-Security-Policy", ONE_PAGER_CSP);

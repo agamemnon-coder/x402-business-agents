@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import type { Server } from "node:http";
 import express from "express";
 import { T0_READBACK_PATH } from "../accounting/t0Readback.js";
-import { CONNECTIONS_CSP, CONNECTIONS_PAGE, T0_READBACK_TEXT, PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, PROOF_SAMPLE_TEXT, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE, TRY_CSP, TRY_PAGE_OFFLINE, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE, sendInspector, sendAltaTx, ALTA_TX_ROUTE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, MOVED, STATUS_OFFLINE_CSP, STATUS_PAGE_OFFLINE, LEGAL_PAGES } from "../servers/dashboard.js";
+import { CONNECTIONS_CSP, CONNECTIONS_PAGE, FAQ_CSP, FAQ_NL_CSP, FAQ_NL_PAGE, FAQ_PAGE, T0_READBACK_TEXT, PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, PROOF_SAMPLE_TEXT, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE, TRY_CSP, TRY_PAGE_OFFLINE, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE, sendInspector, sendAltaTx, ALTA_TX_ROUTE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, MOVED, STATUS_OFFLINE_CSP, STATUS_PAGE_OFFLINE, LEGAL_PAGES } from "../servers/dashboard.js";
 import { SECURITY_TXT } from "../lib/securityTxt.js";
 import { LEGAL_ROUTES } from "../lib/legalEntity.js";
 import { readFileSync } from "node:fs";
@@ -112,6 +112,8 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   app.get("/privacy", page(PRIVACY_CSP, () => PRIVACY_PAGE));
   app.get("/business", page(BUSINESS_CSP, () => BUSINESS_PAGE));
   app.get("/connections", page(CONNECTIONS_CSP, () => CONNECTIONS_PAGE));
+  app.get("/faq", page(FAQ_CSP, () => FAQ_PAGE));
+  app.get("/nl/faq", page(FAQ_NL_CSP, () => FAQ_NL_PAGE));
   // The pilot form's counter (15 Dec 2026, worker/src/pilotDesk.ts): this server has no pilot desk, so it only says
   // "counted" and keeps nothing, and the page's own call is not a 404 in the console.
   app.post(PILOT_FUNNEL_PATH, (_req, res) => { res.status(204).end(); });
@@ -193,7 +195,7 @@ a{display:inline-block;margin-top:4px;padding:10px 16px;border-radius:8px;backgr
 const LIVE_ONLY_CSP = `default-src 'none'; style-src 'sha256-${createHash("sha256").update(/<style>([\s\S]*?)<\/style>/.exec(LIVE_ONLY_PAGE)![1]!, "utf8").digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 
 /** The pages `--check` fetches once each: every page a juror reaches, both CFO dashboards included. */
-export const CHECK_PATHS = ["/", "/home", "/watch", "/replay", "/proof", "/verify", "/trace", "/runs", "/agents/sourcing", "/agents/support", "/agents/treasury", "/alta", "/metal/report", "/visa", "/airwallex", "/airwallex/calls", "/claude", "/security", "/docs", "/privacy", "/business", "/connections", "/one-pager", "/status", "/books", "/?autonomy", "/?recorded", "/demo", "/live", "/film", "/try", "/tasks", "/month", "/lab"];
+export const CHECK_PATHS = ["/", "/home", "/watch", "/replay", "/proof", "/verify", "/trace", "/runs", "/agents/sourcing", "/agents/support", "/agents/treasury", "/alta", "/metal/report", "/visa", "/airwallex", "/airwallex/calls", "/claude", "/security", "/docs", "/privacy", "/business", "/connections", "/faq", "/nl/faq", "/one-pager", "/status", "/books", "/?autonomy", "/?recorded", "/demo", "/live", "/film", "/try", "/tasks", "/month", "/lab"];
 
 /**
  * The menu printed at start. The main run's CFO dashboard comes first, and each dashboard is named by its own run, its
