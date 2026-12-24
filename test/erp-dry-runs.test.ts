@@ -10,7 +10,7 @@ import { sampleInvoice, sampleJournal, samplePayment, sampleVendor } from "./fak
 const refs = { vendor: () => "1001", invoice: () => "1002" };
 
 describe("a dry run of each connector", () => {
-  it.each(["exact", "bc", "odoo", "moneybird"] as ConnectorName[])("%s: pushes all four kinds against example answers and sends nothing", async (name) => {
+  it.each(["exact", "bc", "odoo", "moneybird", "eboekhouden"] as ConnectorName[])("%s: pushes all four kinds against example answers and sends nothing", async (name) => {
     const { connector, transport, usesExampleSettings } = dryRunConnector(name, {});
     expect(usesExampleSettings).toBe(true);
     const ids = [
@@ -25,7 +25,7 @@ describe("a dry run of each connector", () => {
   });
 
   it("a live connector is not built without the owner's go, the approved number and the call log", () => {
-    for (const name of ["exact", "bc", "odoo"] as ConnectorName[]) {
+    for (const name of ["exact", "bc", "odoo", "eboekhouden"] as ConnectorName[]) {
       expect(() => liveConnector(name, {}, { send: async () => { throw new Error("no call"); } })).toThrow(/^a live run needs .*; nothing was called$/);
     }
   });

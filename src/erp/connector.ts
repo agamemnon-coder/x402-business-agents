@@ -4,7 +4,7 @@
 
 import type { JournalEntry, ObjectKind, Payment, PurchaseInvoice, Vendor } from "./model.js";
 
-export const CONNECTOR_NAMES = ["exact", "bc", "odoo", "moneybird"] as const;
+export const CONNECTOR_NAMES = ["exact", "bc", "odoo", "moneybird", "eboekhouden"] as const;
 export type ConnectorName = (typeof CONNECTOR_NAMES)[number];
 
 export interface HttpRequest {
@@ -99,7 +99,7 @@ export function errorForStatus(status: number, headers: Record<string, string>, 
   return new ErpError("validation", msg, { status });
 }
 
-const SECRET_KEYS = /^(authorization|cookie|x-api-key|api[-_]?key|password|client_secret|refresh_token|access_token|code)$/i;
+const SECRET_KEYS = /^(authorization|cookie|x-api-key|api[-_]?key|password|client_secret|refresh_token|access_?token|code)$/i;
 
 /** A URL with secret-looking query values replaced. */
 export function redactUrl(url: string): string {
@@ -120,7 +120,7 @@ export function redactRequest(req: HttpRequest): HttpRequest {
   else if (body !== undefined) {
     body = body
       .replace(/([A-Z]{2}\d{2}[A-Z0-9]{10,30})/g, (iban) => `${iban.slice(0, 4)}…${iban.slice(-4)}`)
-      .replace(/("(?:Attachment|attachmentContent|datas|password|client_secret|refresh_token)"\s*:\s*)"[^"]*"/g, '$1"[redacted]"')
+      .replace(/("(?:Attachment|attachmentContent|datas|password|client_secret|refresh_token|accessToken)"\s*:\s*)"[^"]*"/g, '$1"[redacted]"')
       .replace(/(<string>)([A-Za-z0-9+/=]{200,})(<\/string>)/g, "$1[base64 redacted]$3")
       .replace(/(client_secret|refresh_token|code)=[^&]*/g, "$1=[redacted]");
     // An Odoo call carries the API key as the third parameter of execute_kw / authenticate.

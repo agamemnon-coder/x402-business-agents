@@ -6,6 +6,7 @@ import { CHART } from "../config/gl.js";
 import { entraTokens, exactTokens, fileTokenStore, staticToken } from "./auth.js";
 import { BusinessCentralConnector, type BcConfig } from "./businessCentral.js";
 import { liveTransport } from "./callBudget.js";
+import { EBOEKHOUDEN_BASE_URL, eboekhoudenConfigFromEnv, EboekhoudenConnector, eboekhoudenSession, type EboekhoudenConfig } from "./eboekhouden.js";
 import { ErpError, fetchTransport, RecordingTransport, type ConnectorName, type ErpConnector, type HttpRequest, type HttpResponse, type Transport } from "./connector.js";
 import { exactConfigFromEnv, ExactConnector, type ExactConfig } from "./exact.js";
 import { moneybirdCallName, moneybirdConfigFromEnv, MoneybirdConnector, type MoneybirdConfig } from "./moneybird.js";
@@ -48,6 +49,12 @@ export const SETTINGS: Record<ConnectorName, { label: string; secrets: string[];
     secrets: ["ERP_MONEYBIRD_TOKEN"],
     settings: ["ERP_MONEYBIRD_ADMINISTRATION_ID", "ERP_MONEYBIRD_TAX_RATES"],
     optional: ["ERP_MONEYBIRD_GL_MAP", "ERP_MONEYBIRD_PROJECTS", "ERP_MONEYBIRD_IGNORE_COST_CENTRES", "ERP_MONEYBIRD_BASE_CURRENCY", "ERP_MONEYBIRD_BASE_URL", "ERP_MONEYBIRD_SANDBOX_ONLY"],
+  },
+  eboekhouden: {
+    label: "e-Boekhouden.nl", live: UNTESTED,
+    secrets: ["ERP_EBOEKHOUDEN_TOKEN"],
+    settings: [],
+    optional: ["ERP_EBOEKHOUDEN_VAT_CODES", "ERP_EBOEKHOUDEN_GL_MAP", "ERP_EBOEKHOUDEN_CREDITOR_ACCOUNT", "ERP_EBOEKHOUDEN_JOURNAL_SIGN", "ERP_EBOEKHOUDEN_COST_CENTRES", "ERP_EBOEKHOUDEN_IGNORE_COST_CENTRES", "ERP_EBOEKHOUDEN_PAYMENT_ACCOUNT"],
   },
 };
 
@@ -131,6 +138,10 @@ export function liveConnector(name: ConnectorName, env: Env, inner: Transport = 
     }
     case "odoo":
       return new OdooConnector(odooConfigFromEnv(env), transport);
+    case "eboekhouden": {
+      const cfg = eboekhoudenConfigFromEnv(env);
+      return new EboekhoudenConnector(cfg, transport, eboekhoudenSession({ baseUrl: cfg.baseUrl, apiToken: env.ERP_EBOEKHOUDEN_TOKEN ?? "", transport }));
+    }
   }
 }
 
@@ -146,14 +157,15 @@ export const EXAMPLE = {
     glMap: {}, projects: {}, ignoreCostCentres: true, verifyTotals: false,
   } satisfies MoneybirdConfig,
   odoo: { url: "https://example.odoo.com", db: "example", login: "purser@example.com", apiKey: "dry-run", companyCurrency: "EUR", purchaseJournalId: 2, bankJournalIds: { "1200": 6, "1201": 7, "1202": 8, "1203": 9 }, generalJournalId: 3, taxIds: { NL21: 21, NL9: 9, NL0: 10, EU_RC: 31, NONEU_RC: 32, EXEMPT: 0, NONE: 0 }, glMap: {}, post: false, verifyTotals: false } satisfies OdooConfig,
+  eboekhouden: { baseUrl: EBOEKHOUDEN_BASE_URL, vatCodes: { NL21: "HOOG_INK_21", NL9: "LAAG_INK_9", NL0: "GEEN", EU_RC: "BI_EU_INK", NONEU_RC: "BU_EU_INK", EXEMPT: "GEEN", NONE: "GEEN" }, glMap: {}, costCentres: {}, ignoreCostCentres: true, journalSign: 1, paymentAccount: "1200", verify: false } satisfies EboekhoudenConfig,
 };
 
 const chartCodes = [...Object.keys(CHART), "1600"];
 const json = (o: unknown, status = 200): HttpResponse => ({ status, headers: {}, body: JSON.stringify(o) });
 const xml = (v: XmlValue): HttpResponse => ({ status: 200, headers: {}, body: `<?xml version="1.0"?><methodResponse><params><param>${encodeValue(v)}</param></params></methodResponse>` });
 
-/** `own`: the customer's own Moneybird settings, when the dry run uses them. */
-function dryAnswer(name: ConnectorName, own?: MoneybirdConfig): (req: HttpRequest, n: number) => HttpResponse {
+/** `own`: the customer's own Moneybird settings, when the dry run uses them; `ownGl`: their account map in another package. */
+function dryAnswer(name: ConnectorName, own?: MoneybirdConfig, ownGl?: Record<string, string>): (req: HttpRequest, n: number) => HttpResponse {
   if (name === "exact") return (req, n) => {
     if (req.method === "GET" && req.url.includes("/financial/GLAccounts")) return json({ d: { results: chartCodes.map((c) => ({ ID: `dry-gl-${c}`, Code: c, Description: CHART[c] ?? "Accounts payable" })) } });
     if (req.method === "GET") return json({ d: { results: [] } });
@@ -177,6 +189,15 @@ function dryAnswer(name: ConnectorName, own?: MoneybirdConfig): (req: HttpReques
     if (path.endsWith("/attachments.json")) return { status: 200, headers: {}, body: "200" };
     return json({ id: String(300000000000000000 + n), total_price_excl_tax: null, total_price_incl_tax: null }, 201);
   };
+  if (name === "eboekhouden") return (req, n) => {
+    const path = new URL(req.url).pathname;
+    // Example ledgers carry Purser's own codes (and whatever codes the customer mapped them to).
+    const category = (c: string) => (c === "1600" ? "CRED" : c.startsWith("12") ? "FIN" : "VW");
+    if (path === "/v1/ledger") return json({ items: [...chartCodes.map((c) => [c, c]), ...Object.entries(ownGl ?? {})].map(([c, code], i) => ({ id: 1000 + i, code, description: CHART[c!] ?? "Creditors", category: category(c!) })) });
+    if (req.method === "GET" && /^\/v1\/mutation\/\d+$/.test(path)) return json({ id: 1002, type: 1, date: "2026-01-01", invoiceNumber: "EXAMPLE", relationId: 1001, rows: [], vat: [] });
+    if (req.method === "GET") return json({ items: [], count: 0 });
+    return json({ id: 5000 + n }, 201);
+  };
   if (name === "bc") return (req, n) => (req.method === "GET" ? json({ value: [] }) : req.method === "PATCH" ? json({}) : req.url.endsWith("Microsoft.NAV.post") ? { status: 204, headers: {}, body: "" } : json({ id: `dry-run-${n}`, "@odata.etag": "W/\"dry\"" }, 201));
   return (req, n) => {
     const body = typeof req.body === "string" ? req.body : "";
@@ -196,9 +217,11 @@ export function dryRunConnector(name: ConnectorName, env: Env): { connector: Erp
   // nothing computed them), else the example settings.
   const own = missingSettings(name, env).length === 0;
   const ownMoneybird = own && name === "moneybird" ? moneybirdConfigFromEnv(env) : undefined;
-  const transport = new RecordingTransport(dryAnswer(name, ownMoneybird));
+  const ownEboekhouden = own && name === "eboekhouden" ? eboekhoudenConfigFromEnv(env) : undefined;
+  const transport = new RecordingTransport(dryAnswer(name, ownMoneybird, ownEboekhouden?.glMap));
   const connector = name === "exact" ? new ExactConnector(own ? exactFromEnv(env) : EXAMPLE.exact, transport, staticToken())
     : name === "moneybird" ? new MoneybirdConnector({ ...(ownMoneybird ?? EXAMPLE.moneybird), verifyTotals: false }, transport, staticToken())
+    : name === "eboekhouden" ? new EboekhoudenConnector({ ...(ownEboekhouden ?? EXAMPLE.eboekhouden), verify: false }, transport, staticToken())
     : name === "bc" ? new BusinessCentralConnector({ ...(own ? bcConfigFromEnv(env) : EXAMPLE.bc), verifyTotals: false }, transport, staticToken())
       : new OdooConnector({ ...(own ? odooConfigFromEnv(env) : EXAMPLE.odoo), verifyTotals: false }, transport);
   return { connector, transport, usesExampleSettings: !own };
