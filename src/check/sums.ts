@@ -15,6 +15,8 @@ export interface Sums {
   lines?: { lines: number; withTotals: number; /** Every line down to the subtotal was read, and each is its own quantity times its price. */ sure?: boolean };
   /** A VAT line that does not fit its own rate. */
   rate?: { line: number; rate: string; base: number; expected: number; tax: number };
+  /** A VAT line was held against what it is of. */
+  rated?: boolean;
 }
 const OFF = /\b(paid before|consigne[s]? rendue|korting|discount|rebate|rabatt?|skonto|nachlass|remise|escompte|descuento|sconto|desconto|zni[żz]ka|aanbetaling|aanbetaald|vooruitbetaald|voorschot|reeds (?:betaald|voldaan)|al betaald|betaald|voldaan|deposit|down payment|prepaid|(?:already |amount )?paid|payment received|anzahlung|abschlag\w*|bereits (?:bezahlt|gezahlt)|geleistete|acompte|d[ée]j[àa] pay[ée]|anticipo|acconto|adiantamento|zaliczka|a conto|credit|tegoed)\b/i;
 const cents = (a: string): number | null => { try { return a ? toCents(a) : null; } catch { return null; } };
@@ -61,7 +63,7 @@ export function sumsOf(written: readonly string[], f: Pick<Facts, "subtotal" | "
   const end = priced.findLastIndex((r) => r.kind === "total" && r.amount === f.total), head = priced.slice(0, Math.max(0, end)), net = head.findIndex((r) => r.kind === "subtotal" && (!f.subtotal || r.amount === f.subtotal));
   // Prices with the tax in them have no subtotal: from the first total on, what is taken off it.
   const begin = net >= 0 || sub !== null ? net : head.findIndex((r) => r.kind === "total" && r.amount !== f.total);
-  const rate = rateOf(rows, sub, total);
+  const perRate = byRate(rows, sub), rate = perRate?.wrong ?? rateOf(rows, sub, total), rated = !!perRate || rows.filter((r) => r.kind === "tax" && [...r.l.matchAll(RATE)].length === 1).length === 1 && sub !== null;
   let verdict: Sums["verdict"] = "unread", sum = total;
   if (begin >= 0) {
     // Every sum the block can stand for: a line whose part in it is not plain may count or not.
@@ -70,11 +72,15 @@ export function sumsOf(written: readonly string[], f: Pick<Facts, "subtotal" | "
     verdict = "ok";
     // A table of rates ("21%  500,00  105,00") says the tax again, or it is the tax: never one row of it and not another.
     const block = priced.slice(begin + 1, end), taxed = block.some((r) => r.kind === "tax" && !isRateRow(r)), known = new Set(priced.slice(begin, end).filter((r) => r.kind !== null && !isRateRow(r)).map((r) => r.amount));
+    let only = false;
     for (const r of block) {
       if (isRateRow(r)) { if (!taxed) nextRuns([...runs].map((x) => x + cents(r.amounts.at(-1)!.amount)!)); continue; }
       if (r.kind === null && !/\p{L}{2}/u.test(r.w) && r.amounts.every((a) => known.has(a.amount))) continue;
-      const v = cents(r.amount)!, off = OFF.test(r.w) || minus(r.l, r.amounts.at(-1)!);
+      const v = cents(r.amount)!, off = OFF.test(r.w) || minus(r.l, r.amounts.at(-1)!), taken = only;
+      only = off && r.amounts.length === 1 && (only || r === block[0]);
       if (r.kind === "total") { if (![...runs].some((x) => near(x, v, 2))) { return { verdict: "wrong", sum: [...runs][0]!, ...(rate ? { rate } : {}) }; } nextRuns([v]); continue; }
+      // A second subtotal after nothing but a discount is what is left, or it is wrong.
+      if (r.kind === "subtotal" && taken && ![...runs].some((x) => near(x, v, 2))) return { verdict: "wrong", sum: [...runs][0]!, ...(rate ? { rate } : {}) };
       if (r.kind === "subtotal") { nextRuns([...runs].some((x) => near(x, v, 2)) ? [v] : [...runs, v]); continue; }
       const step = [...runs].map((x) => x + (off ? -v : v));
       // VAT that is in the price already, a table of rates beside the block ("21%  99,00  20,79"), a sentence with an amount in it.
@@ -97,8 +103,34 @@ export function sumsOf(written: readonly string[], f: Pick<Facts, "subtotal" | "
   const top = rows.indexOf(priced[Math.max(0, begin)]!); let first = top;
   while (begin >= 0 && first > 0 && (itself(rows[first - 1]!) || !rows[first - 1]!.w.trim())) first--;
   const block = rows.slice(first, top).filter((r) => r.amounts.length), whole = block.reduce((a, r) => a + cents(r.amounts.at(-1)!.amount)!, 0);
-  if (verdict !== "wrong" && block.length > 1 && !rows.slice(0, first).some((r) => r.amounts.length) && !near(whole, sub ?? cents(priced[begin]!.amount)!, 2)) return { verdict, sum, lines: { lines: whole, withTotals: whole, sure: true }, ...(rate ? { rate } : {}) };
-  return { verdict, sum, ...(parts && !parts.agree && verdict !== "wrong" && sure ? { lines: { lines: parts.lines, withTotals: parts.withTotals } } : {}), ...(rate ? { rate } : {}) };
+  if (verdict !== "wrong" && block.length > 1 && !rows.slice(0, first).some((r) => r.amounts.length) && !near(whole, sub ?? cents(priced[begin]!.amount)!, 2)) return { verdict, sum, lines: { lines: whole, withTotals: whole, sure: true }, rated, ...(rate ? { rate } : {}) };
+  return { verdict, sum, rated, ...(parts && !parts.agree && verdict !== "wrong" && sure ? { lines: { lines: parts.lines, withTotals: parts.withTotals } } : {}), ...(rate ? { rate } : {}) };
+}
+
+/** VAT per rate against its own base, where the paper gives the bases: a table of rates, or a rate on every line. Trusted only when the bases together are the subtotal. */
+function byRate(rows: readonly { w: string; l: string; line: number; amounts: Found[]; kind: string | null; amount: string }[], sub: number | null): { wrong: Sums["rate"] | null } | null {
+  if (sub === null) return null;
+  const rateIn = (l: string) => { const m = [...l.matchAll(RATE)]; return m.length === 1 ? Number(m[0]![1]!.replace(",", ".")) : null; };
+  const said = rows.filter((r) => r.kind === "tax" && r.amounts.length === 1).map((r) => ({ line: r.line, rate: rateIn(r.l), tax: cents(r.amount)! })).filter((x): x is { line: number; rate: number; tax: number } => x.rate !== null);
+  const wrongOf = (rate: number, base: number, tax: number, line: number, by: number) => { const expected = Math.round((base * rate) / 100); return near(expected, tax, by) ? null : { line, rate: String(rate).replace(".", ","), base, expected, tax }; };
+  const top = rows.findIndex((r) => r.kind !== null && r.amounts.length);
+  const table = rows.slice(top + 1).filter((r) => !/\p{L}{4}/u.test(r.w) && (r.amounts.length === 2 || r.amounts.length === 3)).map((r) => ({ line: r.line, rate: rateIn(r.l), base: cents(r.amounts[0]!.amount)!, tax: cents(r.amounts[1]!.amount)!, rest: r.amounts.slice(1).map((a) => cents(a.amount)!) })).filter((x): x is { line: number; rate: number; base: number; tax: number; rest: number[] } => x.rate !== null && x.rate < 30);
+  // The rows whose bases make the subtotal, from the last one up. Only under the item lines, which can look the same.
+  for (let from = table.length - 1; from >= 0; from--) {
+    const part = table.slice(from);
+    if (!near(part.reduce((a, x) => a + x.base, 0), sub, 2) || new Set(part.map((x) => x.rate)).size !== part.length) continue;
+    // Beside the base stands the tax, or the amount with the tax in it.
+    const wrong = part.filter((x) => { const e = Math.round((x.base * x.rate) / 100); return !x.rest.some((v) => near(v, e, 5) || near(v, x.base + e, 5)); }).map((x) => wrongOf(x.rate, x.base, x.tax, x.line, 5)).find(Boolean) ?? said.map((t) => { const x = part.find((y) => y.rate === t.rate); return x ? wrongOf(x.rate, x.base, t.tax, t.line, 5) : null; }).find(Boolean) ?? null;
+    return { wrong };
+  }
+  const items = rows.slice(0, Math.max(0, top)).filter((r) => r.amounts.length).map((r) => ({ rate: rateIn(r.l), v: cents(r.amounts.at(-1)!.amount)! }));
+  // Shipping or a discount under the subtotal carries VAT of its own: then the lines are not the whole base.
+  const after = rows.slice(top + 1, Math.max(0, rows.findLastIndex((r) => r.kind === "total"))).some((r) => r.amounts.length && r.kind === null);
+  if (!after && said.length && new Set(said.map((t) => t.rate)).size === said.length && items.length && items.every((x) => x.rate !== null) && near(items.reduce((a, x) => a + x.v, 0), sub, 2)) {
+    // Rounded line by line, the tax can be a cent off for each.
+    return { wrong: said.filter((t) => items.some((x) => x.rate === t.rate)).map((t) => wrongOf(t.rate, items.reduce((a, x) => a + (x.rate === t.rate ? x.v : 0), 0), t.tax, t.line, 5 + items.length)).find(Boolean) ?? null };
+  }
+  return null;
 }
 
 /** The first VAT line that is not its rate of anything it could be of: its own base, the subtotal, what stands before it, or the total it is in. */
