@@ -143,7 +143,22 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     for (const x of [inv(undefined, "IBAN ...2051"), inv("IBAN ...2051", "IBAN ...2051"), inv("", ""), { findings: [{ code: "possible_duplicate" }] }, {}]) expect(bank(x), JSON.stringify(x)).toBeNull();
     // The two headings in the past tense hang on the status of every invoice in the pile, and on nothing else.
     expect(OPENING_JS).toContain("paid=(k)=>L[k].length&&L[k].every((i)=>i.status==='paid')");
-for (const w of ["po(paid('pays')?'paid_p':alone?'pays_p':'can_p')", "h(paid('pays')?'paid':alone?'pays':'can','pays')", "h(paid('sign')?'signed':'sign','sign')"]) expect(OPENING_JS).toContain(w);
+for (const w of ["pwT(paid('pays')?'paid_p':alone?'pays_p':'can_p')", "h(paid('pays')?'paid':alone?'pays':'can','pays')", "h(paid('sign')?'signed':'sign','sign')"]) expect(OPENING_JS).toContain(w);
+  });
+
+  it("is a file of its own where the portal comes in parts, and part of the page where it does not", async () => {
+    const film = cut(/const pwFilm=/, "\n"), openingView = () => 0, late = () => 1;
+    const bring = (world: object) => (runInNewContext(`${film};pwFilm`, { openingView, ...world }) as (name: string) => Promise<unknown>)("openingView");
+    expect(await bring({})).toBe(openingView);
+    const asked: string[] = [];
+    expect(await bring({ PART_VIEW: { openingView: late }, partsOf: async (n: string) => { asked.push(n); } })).toBe(late);
+    expect(asked).toEqual(["openingView"]);
+    await expect(bring({ PART_VIEW: {}, partsOf: async () => { throw new Error("did not come"); } })).rejects.toThrow("did not come");
+    // route() names it, which is what cuts it off; and what comes with the sign-in reaches nothing of the film.
+    expect(cut(/async function route\(\)/, "\n}\n")).toContain("pwFilm('openingView')");
+    const first = cut(/async function pwPlay\(o\)/, "\n/** The film.");
+    expect(first).not.toMatch(/\b(?:pwStage|pwCard|pwPaper|pwThing|pwT|PO_W)\b/);
+    expect(first).not.toMatch(/openingView\(/);
   });
 
   it("engraves no placeholder: a key of a batch has no firm's name yet", () => {

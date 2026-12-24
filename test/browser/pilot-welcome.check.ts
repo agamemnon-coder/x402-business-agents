@@ -192,6 +192,24 @@ try {
   ok(await card() === "Van den Bergh & Zonen Installatietechniek B.V." && await B.page.locator("#wl-co, dialog.pkdlg").count() === 0, "the name is kept, without a passkey, and not asked again");
   await B.page.click("#helpbtn"); await B.page.click("#again"); await B.page.waitForSelector("#opening .po-sign.on", { timeout: 30_000 }); await look(B.page, "22-still-end");
   ok(await B.page.locator("#opening .po-paper").count() === 10, "the still picture has all ten"); ok(B.errors.length === 0, `and logs no error ${B.errors.join(" | ").slice(0, 300)}`);
+
+  // The film is a file of its own where the portal comes in parts. Here that file is slow, and then never comes: the first
+  // picture stands meanwhile with Skip, and the page goes on without the film, with the same ten invoices. (Where the page
+  // is still one, partsOf is this check's own; where it comes in parts, the file's request is.)
+  const three = await firm("pilot-drie", "Bakker Techniek"), C = await person(); let made10 = 0, fail = (): void => undefined; const failed10 = new Promise<void>((go) => { fail = go; });
+  await C.page.exposeFunction("filmWaits", () => failed10);
+  await C.page.addInitScript("window.partsOf=async(name)=>{if(name==='openingView'){await window.filmWaits();throw new Error('did not come')}}");
+  await C.page.route("**/assets/portal/opening.*", async (r) => { await failed10; await r.abort(); });
+  await C.page.route("**/v1/sandbox/generate", async (r) => { made10++; await r.continue(); });
+  await C.page.goto(`${ORIGIN}/login`); await C.page.fill("#pilot-key", three); await C.page.press("#pilot-key", "Enter");
+  await C.page.waitForSelector("#opening[open] .po-skip"); await C.page.waitForTimeout(700); await look(C.page, "23-first-picture");
+  const at = async () => JSON.stringify(await C.page.locator("#opening .po-say").boundingBox()), was = await at(); await C.page.waitForTimeout(400);
+  ok(await C.page.locator("#opening .po-say").innerText() === "Purser checks your invoices and pays what you approve." && await C.page.locator("#opening .po-skip").isVisible() && was === await at() && await C.page.locator("#opening :is(canvas, .po-asks, .po-end)").count() === 0, "while the film is on its way: one sentence and Skip, and nothing empty");
+  fail(); await C.page.waitForSelector("#opening", { state: "detached" }); await C.page.waitForSelector("#wl-small", { timeout: 30_000 });
+  ok(made10 === 1 && (await record(C.page)).length === 10 && await C.page.locator("#wl-now .note-bad").count() === 0, "the film never came: the page goes on without it, with the ten invoices, asked for once"); await look(C.page, "24-no-film", true);
+  await C.page.click("#helpbtn"); await C.page.click("#again"); await C.page.waitForTimeout(500);
+  ok(await C.page.locator("#opening").count() === 0 && await C.page.locator("#wl-small").count() === 1, "asked for again from Help: the first steps, and no empty film");
+  ok(C.errors.length === 0, `and logs no error ${C.errors.join(" | ").slice(0, 300)}`);
   ok(errors.length === 0, `no page logs an error ${errors.join(" | ").slice(0, 400)}`);
 } catch (e) { failed++; console.log("FAIL ", String(e).slice(0, 600), "|", seen.join(" | ").slice(0, 900)); if (shots) for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: join(shots, "failed.png"), fullPage: true }).catch(() => undefined);
 } finally {
