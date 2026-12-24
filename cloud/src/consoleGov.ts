@@ -156,5 +156,5 @@ export const GOV_CSS = `
 /* Settings, People on a wide screen: who, role, last sign-in and status on one line, what an owner can do under it. */
 @media (min-width: 761px) { #view table.ppl, #view table.ppl :is(thead, tbody) { display: block; } #view table.ppl tr { display: grid; grid-template-columns: minmax(0, 1.5fr) 130px minmax(0, 1.2fr) 100px; align-items: center; border-bottom: 1px solid var(--border); }
   #view table.ppl :is(th, td) { border: 0; min-width: 0; } #view table.ppl tbody tr:last-child { border-bottom: 0; } #view table.ppl th:last-child { display: none; } #view table.ppl td.acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; text-align: left; white-space: normal; padding: 0 12px 16px; } #view table.ppl td.acts .btn { margin: 0; } #view table.ppl select { width: 100%; } }
-@media (max-width: 760px) { .gv-ps { grid-template-columns: 1fr; } .gv-ids a { min-height: 44px; } #view .gv-i { padding: 16px; } .gv-two { grid-template-columns: 1fr; } .gv-i .acts .btn { flex: 1 1 auto; } .gv-cl label { min-height: 44px; } }
+@media (max-width: 760px) { .td-h .gv-go { margin-left: 0; } .gv-ps { grid-template-columns: 1fr; } .gv-ids a { min-height: 44px; } #view .gv-i { padding: 16px; } .gv-two { grid-template-columns: 1fr; } .gv-i .acts .btn { flex: 1 1 auto; } .gv-cl label { min-height: 44px; } }
 `;

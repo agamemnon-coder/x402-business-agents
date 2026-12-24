@@ -233,6 +233,14 @@ export const ACTIVITIES: readonly Activity[] = [
     sources: "The company's own website, its listing in the Dutch trade register (KvK), LinkedIn as the owner read it by hand, or the person's own invitation; each first message says which",
     retention: "90 days when nothing was sent, 12 months after the last message or answer, and while a pilot or contract runs, erased at once on a stop or on request; the do-not-contact hashes as long as Purser writes to companies ([inventory](../privacy/data-inventory.md#the-growth-desk-the-sites-worker))",
   },
+  {
+    // 24 Dec 2026: Records, Incidents (cloud/src/incidents.ts). The company decides and reports; Purser keeps its lines.
+    id: "R19", controller: "customer", name: "The company's record of data breaches", purpose: "Write down each breach of personal data, count the hours to tell the authority, and keep what was decided",
+    basis: "Art. 6(1)(c) the duty to document and report a breach (Art. 33(1) and 33(5))", subjects: "The people a breach is about, as far as the company writes them down; the owner or CFO who wrote the line",
+    data: "What happened, what it may lead to and what was done, in the company's words (the page asks for no names and no account numbers), rough numbers, kinds of data and of people, the times, the authority's reference, an internal id of who wrote it",
+    rows: ["incident_entries"], recipients: ["cloudflare"],
+    retention: "while the company uses Purser: no line is changed or removed; deleted with the company ([retention](../privacy/retention.md))",
+  },
 ];
 
 /** The record's activities by who decides: the company using Purser (Purser its processor) or Purser itself. */
