@@ -29,8 +29,9 @@
 # Prompt injection: the diff is text a model reads. So the review runs only on pull requests from this repository's own
 # branches, whose authors can push here anyway, never from a fork: a fork's diff never reaches the model or the key
 # (and the action itself skips a fork's pull request, allow_fork_prs "false"). It needs the repository secret
-# KIT11_ANTHROPIC_API_KEY (the key the live runs use); until that is set, the job says so and passes, so it never turns
-# CI red. It is advisory: not a required check, and nothing merges or deploys on its say-so.
+# KIT11_ANTHROPIC_API_KEY (the key the live runs use). It is advisory: not a required check, and nothing merges or
+# deploys on its say-so. A change it could not review (no key, the service refused, the run broke) is a red run that says
+# so, never a green one (24 Dec 2026).
 name: claude-security-review
 on:
   pull_request:
@@ -75,7 +76,7 @@ jobs:
             results-receiver.actions.githubusercontent.com:443
       - name: No key yet
         if: env.HAS_KEY != 'true'
-        run: echo "::notice::KIT11_ANTHROPIC_API_KEY is not set as a repository secret, so the AI security review is skipped (docs/security/ai-security-review.md)."
+        run: echo "::error title=This change was not reviewed by the AI::KIT11_ANTHROPIC_API_KEY is not set as a repository secret (docs/security/ai-security-review.md)"; exit 1
       # GitHub's merge of the pull request into its base, and its two parents: `git diff HEAD^1 HEAD` is what the pull
       # request changes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,11 +88,11 @@ jobs:
         if: env.HAS_KEY == 'true'
         with:
           node-version-file: .nvmrc
-      - name: Keep the comment script out of Claude's reach (a copy outside the checkout)
+      - name: Keep the scripts that run after Claude out of its reach (a copy outside the checkout)
         if: env.HAS_KEY == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/review-script"
-          cp scripts/ai-review-comment.ts "$RUNNER_TEMP/review-script/ai-review-comment.ts"
+          cp scripts/ai-review-comment.ts scripts/ai-refused.ts "$RUNNER_TEMP/review-script/"
       # The change, written out before Claude runs, so Claude needs no command at all: a pre-approved `git diff` or
       # `git log` would also accept --output=<file>, which writes any file, the comment script's copy above included.
       - name: The change as files Claude reads (no command for Claude)
@@ -107,8 +108,7 @@ jobs:
       - name: Claude reviews the pull request's diff (read-only tools)
         id: claude
         if: env.HAS_KEY == 'true'
-        # 11 Dec: a model call refused before any token is used (the key's credit or limit) is the key's, not the
-        # change's; the next step tells the two apart, and only a review that ran and broke fails the job.
+        # The next step says why (refused by the service, or broken) and fails the job either way.
         continue-on-error: true
         uses: anthropics/claude-code-action@9f8ede8e419ef9c96137a6e6da7e943d25a08412 # v1.0.292
         with:
@@ -146,20 +146,14 @@ jobs:
             --allowedTools "Read,Grep,Glob"
             --disallowedTools Bash,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"false_positives_dropped":{"type":"integer"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["critical","high","medium","low"]},"area":{"type":"string","enum":["money-path","tenant-isolation","approvals","webhooks","untrusted-text","secrets","other"]},"title":{"type":"string"},"file":{"type":"string"},"line":{"type":"integer"},"trigger":{"type":"string"},"impact":{"type":"string"},"fix":{"type":"string"}},"required":["severity","area","title","file","line","impact","fix"]}}},"required":["summary","false_positives_dropped","findings"]}'
-      - name: A review the API refused before it began is not run, and says so; any other failure fails
+      # 24 Dec 2026: a refused review is red, not green with a warning (every review since at least 23 Dec was refused, and
+      # showed as passed). Not a required check, so it blocks no merge; it says that no AI looked at this change.
+      - name: Not reviewed, so not green (refused by the service, or broken)
         id: refused
         if: env.HAS_KEY == 'true' && steps.claude.outcome == 'failure'
         env:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
-        run: |
-          node -e '
-            const fs = require("fs"); const f = process.env.EXECUTION_FILE;
-            let r = null;
-            try { const lines = JSON.parse(fs.readFileSync(f, "utf8")); r = [].concat(lines).reverse().find((x) => x && x.type === "result") ?? null; } catch {}
-            const unused = r && r.is_error === true && Number(r.total_cost_usd ?? 0) === 0 && Object.keys(r.modelUsage ?? {}).length === 0;
-            if (!unused) { console.log("::error::the review ran and failed; see the step above"); process.exit(1); }
-            console.log("::warning::the model API refused the review before it began (no tokens used: the key, its credit or its limit), so this change was not reviewed by the AI; docs/security/ai-security-review.md");
-          '
+        run: node "$RUNNER_TEMP/review-script/ai-refused.ts" "This change was not reviewed by the AI"
       - name: The comment, from the structured output (each finding's file and line checked against the checkout)
         id: report
         if: env.HAS_KEY == 'true' && steps.claude.outcome == 'success'

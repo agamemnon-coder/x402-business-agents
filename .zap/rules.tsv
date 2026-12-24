@@ -22,6 +22,10 @@
 # takes no input); ZAP submits the form and finds its own fixed option values (airwallex-sandbox, supplier-invoices, no-wrong-payment)
 # in the page's checkboxes. A value of ZAP's own (ZAP, or a quote) is never in the response; the form is read in the browser only.
 10031	OUTOFSCOPE	^https://purseragent\.com/pilot-scope\?.*$
+# Informational 10031 (24 Dec 2026, issue #728): /pilot?lang=nl. False positive: the page's <html lang> is "nl" when the
+# parameter is exactly nl and "en" for anything else (cloud/src/try/pilotFivePage.ts); the parameter's text is never
+# written into the page. This one URL only; test/zap-rules.test.ts sends hostile values and finds none of them back.
+10031	OUTOFSCOPE	^https://purseragent\.com/pilot\?lang=nl$
 # Medium (Low confidence) 10202: no anti-CSRF token in /business's pilot form. Not applicable (3 Dec): the form is
 # anonymous (no session, no cookie: nothing is done with a visitor's authority), and its endpoint refuses any POST,
 # JSON or plain form, whose Origin is not the site's own (worker/src/pilotDesk.ts; test/pilot-request.test.ts).

@@ -62,7 +62,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - run: npm ci
+      - run: npm ci --ignore-scripts # secrets in this job: no package runs code at install
       - name: The quantum-margin and randomness guards (their report is a sensor's input; a failure is its finding)
         run: |
           mkdir -p "$RUNNER_TEMP/ps"
@@ -112,7 +112,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - if: env.HAS_KEY == 'true'
-        run: npm ci
+        run: npm ci --ignore-scripts # secrets in this job: no package runs code at install
       - name: The briefing (its words stay in the job; the summary gets its counts)
         if: env.HAS_KEY == 'true'
         env:

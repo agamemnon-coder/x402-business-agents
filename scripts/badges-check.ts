@@ -130,12 +130,20 @@ export async function check(url: string, where: string[]): Promise<Result> {
   }
 }
 
+const RETRY_AFTER_MS = 60_000;
+
 async function main(): Promise<void> {
   const byUrl = new Map<string, string[]>();
   for (const b of allBadges()) byUrl.set(b.url, [...(byUrl.get(b.url) ?? []), `${b.page}: ${b.alt}`]);
   const urls = [...byUrl.keys()], results: Result[] = [];
   // Four at a time: polite to the badge services, done in about a minute.
   for (let i = 0; i < urls.length; i += 4) results.push(...await Promise.all(urls.slice(i, i + 4).map((u) => check(u, byUrl.get(u)!))));
+  // A badge service answers one bad picture now and then (22 Dec 2026: the Scorecard's, right the day before and after):
+  // what failed is asked once more after a minute, and only what fails both times fails the check.
+  if (results.some(fails)) {
+    await new Promise((r) => setTimeout(r, RETRY_AFTER_MS));
+    for (const [i, r] of results.entries()) if (fails(r)) { console.error(`asked again: ${r.problem}: ${r.url}`); results[i] = await check(r.url, r.where); }
+  }
   const bad = results.filter(fails), waiting = results.filter((r) => !r.ok && !fails(r));
   console.log(`# Badges and charts: ${results.length - bad.length - waiting.length} of ${results.length} rendered a value` +
     (waiting.length ? `; ${waiting.length} from GitHub's statistics, which GitHub is still computing (a warning)` : "") + "\n");

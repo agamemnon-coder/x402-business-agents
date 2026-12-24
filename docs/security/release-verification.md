@@ -153,22 +153,24 @@ nightly run would show it.
 
 ## The bill of materials
 
-The release's CycloneDX file (`npm sbom --sbom-format cyclonedx --omit dev` on a clean `npm ci` of the tag) is
-reproducible in content, not yet byte for byte: npm writes a random `serialNumber` and the time of the run
-(`metadata.timestamp`) into it. With those two fields set aside, a rebuild with the same npm (10.9.4, the one Node
-22.22.0 ships, as release.yml used for v1.5.4) in a folder of the same name (npm names the root component after the
-folder) is the published file, line for line:
+The CycloneDX file lists every package the lockfile installs at runtime: `npm sbom` on a clean `npm ci` of the tag,
+kept to the lockfile's runtime entries by [scripts/sbom-reproducible.mjs](../../scripts/sbom-reproducible.mjs)
+(`runtime`), which fails when one is missing. Up to v2.0.0 it was made with `npm sbom --omit dev`, which also leaves out
+a runtime package that a development tool needs too: 18 were missing, `zod` among them (found and put right on 24
+December 2026; what Purser runs did not change).
+
+npm writes a random `serialNumber` and the time of the run (`metadata.timestamp`) into the file. From the first release
+after 24 December 2026 release.yml derives both from the tag's commit (`normalise`), so the file no longer changes from
+run to run. For the releases before it, a rebuild with the same npm in a folder of the same name (npm names the root
+component after the folder) is the published file line for line with those two fields set aside (`compare`); v1.5.4:
 
 ```text
 SAME: 10306 lines, with only serialNumber and metadata.timestamp set aside
 ```
 
-A rebuild with another npm (10.9.9) differs in one more line, the tool's version, and in a folder named otherwise, in
-the root component's name; both are expected. [scripts/sbom-reproducible.mjs](../../scripts/sbom-reproducible.mjs)
-compares the two that way (`compare`), and can make the file reproducible byte for byte (`normalise`: the serial
-number derived from the commit, the timestamp from the commit's time). Making the release's bill of materials
-byte-for-byte reproducible needs one change in release.yml, the owner's (below); until then only the tarball's badge
-is claimed.
+A rebuild with another npm differs in one more line, the tool's version, and in a folder named otherwise, in the root
+component's name; both are expected. The nightly check compares with the two fields set aside, for old and new releases
+alike.
 
 ### What the npm bill leaves out (12 December, P17-010)
 
@@ -186,20 +188,6 @@ Workstation's is written by every `workstation-image` run from the built image's
 (`gh attestation verify oci://ghcr.io/agamemnon-coder/purser-os-workstation:<tag> --owner agamemnon-coder`;
 `test/purser-os-image-sbom.test.ts`). Not covered yet: a release step that attaches the workspace files (release.yml, the owner's).
 
-### The change release.yml needs (owner)
-
-In the job `release`, step "Bill of materials (CycloneDX, runtime dependencies)", after `npm sbom ...`, normalise the
-two fields with the commit and its time, before `SHA256SUMS` is written:
-
-```sh
-npm sbom --sbom-format cyclonedx --omit dev > "$RUNNER_TEMP/sbom.raw.json"
-node scripts/sbom-reproducible.mjs normalise "$RUNNER_TEMP/sbom.raw.json" \
-  "dist/x402-business-agents-$TAG.sbom.cdx.json" "$TAG_COMMIT" "$(git log -1 --format=%ct "$TAG_COMMIT")"
-```
-
-The script must be in the tagged commit (it is, from the first tag after this page is merged). The nightly check then
-compares the bill of materials byte for byte too (replace `compare` with a `normalise` of the rebuild and `cmp`).
-
 ## Post-quantum signature (SLH-DSA)
 
 Every signature above is classical (ECDSA P-256 for Sigstore and SLSA, the maintainer's SSH key for the tag). From 4
@@ -207,7 +195,7 @@ December 2026 release.yml's `release` job can also sign `SHA256SUMS` with **SLH-
 NIST security category 3) and publish `SHA256SUMS.slh-dsa.sig` with the other files: one step, right after
 `SHA256SUMS` is written, with the maintainer's secret key from the `release` environment's secret
 `PQ_RELEASE_SIGNING_KEY` in that step's `env` alone. Without the secret it writes a notice and the release is made as
-before. **No key is set yet, so no release carries it yet.** Why this parameter set, the maintainer's steps and what it
+before. v2.0.0 (14 December 2026) is the first release that carries it. Why this parameter set, the maintainer's steps and what it
 does not cover: [post-quantum.md](post-quantum.md#release-signature-slh-dsa).
 
 To check it, in the folder with the release's files and with a clone of this repository (`npm ci` once there):
