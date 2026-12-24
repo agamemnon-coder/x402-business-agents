@@ -317,8 +317,7 @@ describe("the documented error body, and what never leaves the client", () => {
   });
 
   it("no error and no log line carries a body, a header, a key, the credential, or the masked card number", async () => {
-    // Only the hung call may time out: at 30 ms an answered one did too, on a busy machine.
-    const { standIn, client } = setup({ client: { timeoutMs: 1_500 } });
+    const { standIn, client } = setup({ client: { timeoutMs: 30 } });
     const errors: unknown[] = [];
     const tryIt = async (p: Promise<unknown>) => { try { await p; } catch (e) { errors.push(e); } };
     await client.getInstrumentIdentifier(INSTRUMENT);
