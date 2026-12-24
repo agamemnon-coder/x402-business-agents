@@ -168,8 +168,10 @@ function ledger(p: Paid | null, lang: Lang): string {
   return `${a} ${t.and} ${s} ${t.since}.`;
 }
 
-/** Why this person may not let go what a possible takeover stopped: another owner may (`until` null), or they themselves after the wait. */
-export const liftWords = (lang: Lang, until: string | null): string => (until === null
+/** Why this person may not let go what a possible takeover stopped: another owner may (`until` null), one who lost their access first gets it back ("gone"), or they themselves after the wait. */
+export const liftWords = (lang: Lang, until: string | "gone" | null): string => (until === "gone"
+  ? { en: "Another owner lost their access after this alarm began. Give it back to them: they have to look and let it go.", nl: "Een andere eigenaar is de toegang kwijt sinds dit alarm begon. Geef die de toegang terug: die eigenaar moet kijken en het vrijgeven." }
+  : until === null
   ? { en: "Your own access is part of this alarm. Another owner has to look and let it go.", nl: "Je eigen toegang hoort bij dit alarm. Een andere eigenaar moet kijken en het vrijgeven." }
   : { en: `Your own access is part of this alarm, and no other owner can look. You can let it go yourself from ${until}.`, nl: `Je eigen toegang hoort bij dit alarm, en er is geen andere eigenaar die kan kijken. Je kunt het zelf vrijgeven vanaf ${until}.` })[lang];
 

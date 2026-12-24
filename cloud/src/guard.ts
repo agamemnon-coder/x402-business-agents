@@ -505,37 +505,74 @@ export const LIFT_WAIT_HOURS = 72;
 /** The findings that say a person's own access may be stolen. */
 const OF_A_PERSON: ReadonlySet<string> = new Set(["account-takeover", "alert-silencing"]);
 
+type Said = { at: string; actor: string; kind: string; detail_json: string };
+const detailOf = (e: Said): Record<string, unknown> => { try { return (JSON.parse(e.detail_json) ?? {}) as Record<string, unknown>; } catch { return {}; } };
+/** Whose access an event is about: the person or owner it names, else whoever did it. */
+const aboutWhom = (e: Said): unknown => { const d = detailOf(e); return d.person ?? d.owner ?? e.actor; };
+/** Events that may give someone a way into a person's sign-in or approval. */
+const NEW_ACCESS = ["passkey.enrolled", "identity.linked", "approval_key.added", "approval_key.replaced", "recovery.completed"];
+/** A corrected name is none; a corrected e-mail address may be: the notices go there. */
+const givesAccess = (e: Said): boolean => NEW_ACCESS.includes(e.kind) || (e.kind === "person.contact_corrected" && String(detailOf(e).fields ?? "email").split(",").includes("email"));
+const MOVES = ["person.deactivated", "person.reactivated", "person.role_changed"];
+
+/** One owner, now or earlier, as the rule below sees them. */
+interface OwnerThen { id: string; then: boolean; now: boolean; newAccess: boolean; /** Who took their access since: null when nobody did, "" when it is not known. */ takenBy: string | null }
+
+/** The company's people who are an owner now or were one at `began` (made before it), read back from the changes since. */
+async function ownersSince(sql: Sql, t: string, began: string): Promise<OwnerThen[]> {
+  const kinds = [...MOVES, ...NEW_ACCESS, "person.contact_corrected"];
+  const since = await sql.all<Said>(`SELECT at, actor, kind, detail_json FROM security_events WHERE tenant_id = ? AND at >= ? AND kind IN (${kinds.map(() => "?").join(", ")}) ORDER BY at, rowid`, [t, began, ...kinds]);
+  const people = await sql.all<{ id: string; role: string; created_at: string; erased_at: string | null; deactivated_at: string | null }>(`SELECT u.id, u.role, u.created_at, u.erased_at, pa.deactivated_at
+    FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id WHERE u.tenant_id = ? AND (u.erased_at IS NULL OR u.erased_at >= ?)`, [t, began]);
+  return people.map((u) => {
+    const mine = since.filter((e) => aboutWhom(e) === u.id), moves = mine.filter((e) => MOVES.includes(e.kind));
+    const role = moves.find((e) => e.kind === "person.role_changed"), access = moves.find((e) => e.kind !== "person.role_changed");
+    const now = u.role === "owner" && !u.erased_at && !u.deactivated_at;
+    const wasOwner = (role ? detailOf(role).from : u.role) === "owner", wasActive = access ? access.kind === "person.deactivated" : !u.deactivated_at;
+    const takers = moves.filter((e) => e.kind === "person.deactivated" || (e.kind === "person.role_changed" && detailOf(e).from === "owner"));
+    return { id: u.id, then: u.created_at < began && wasOwner && wasActive, now, newAccess: mine.some(givesAccess), takenBy: now ? null : u.erased_at ? "" : takers.at(-1)?.actor ?? "" };
+  }).filter((o) => o.then || o.now);
+}
+
 /**
  * Why this person may not let go what the guard stopped; null: they may (24 Dec). What a takeover or silenced alerts
- * stopped is let go by an owner who is not in the finding: named in none of its events, an owner since before it began,
- * and with no access of their own changed since. With no such owner, by an owner of the company only after LIFT_WAIT_HOURS
- * from the stop. An approval key added in the company's first week does not count: every company starts with one, and its
- * only owner must be able to go on. A stop counts when its own finding is one of those, or when such a finding names its target now.
+ * stopped is let go by another owner: one when it began, not the one who did it or got the access, and with no new way
+ * into their own account since (a corrected name is none). That there was such an owner is read as of when it began, so
+ * nobody makes themselves the only one by a change to another:
+ *   - got a new way in since: that owner may after LIFT_WAIT_HOURS from the stop, nobody else;
+ *   - lost their access to somebody else: nobody may until they have it back;
+ *   - left by themselves, or there never was one: an owner of the company after LIFT_WAIT_HOURS.
+ * The company's very first approval key, added in its first week while it has one owner, is no reason: every company starts
+ * with one. A stop counts when its own finding is one of those, or when such a finding names its target now.
  */
 async function mayLift(sql: Sql, t: string, id: string, by: string, now: Date): Promise<string | null> {
   const row = await sql.first<{ at: string; action: string; target: string; finding: string }>("SELECT at, action, target, finding FROM guard_actions WHERE tenant_id = ? AND id = ?", [t, id]);
   if (!row || row.action === "alarm_pause") return null;
   const events = await tenantEvents(sql, t, now, LIFT_WAIT_HOURS + GUARD_WINDOW_HOURS);
   const started = (await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [t]))?.created_at ?? null;
-  // The event that changed who controls the account is the last part of the finding's id. A company's own first keys are not one.
+  // The event that changed who controls the account is the last part of the finding's id.
   const controlOf = (finding: string) => finding.split(":").slice(2).join(":");
-  const firstKeys = started ? new Set((await sql.all<{ id: string }>("SELECT id FROM security_events WHERE tenant_id = ? AND kind = 'approval_key.added' AND at < ?", [t, new Date(Date.parse(started) + FIRST_WEEK_MS).toISOString()])).map((r) => r.id)) : new Set<string>();
+  const firstKeys = new Set<string>();
+  if (started) for (const k of await sql.all<Said & { id: string }>("SELECT id, at, actor, kind, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'approval_key.added' AND at < ?", [t, new Date(Date.parse(started) + FIRST_WEEK_MS).toISOString()])) {
+    if (detailOf(k).how === "first" && !(await ownersSince(sql, t, k.at)).some((o) => o.id !== aboutWhom(k))) firstKeys.add(k.id);
+  }
   const ofAPerson = (finding: string) => OF_A_PERSON.has(finding.split(":")[0]!) && !firstKeys.has(controlOf(finding));
   const fs = runDetectors(events, now, { startedAt: () => started }).filter((f) => ofAPerson(f.id) && (f.id === row.finding || supportFor(row.action as GuardAction, row.target, t, [f])));
   if (!fs.length && !ofAPerson(row.finding)) return null;
   const ids = [...new Set([row.finding, ...fs.map((f) => f.id)].filter(ofAPerson).map(controlOf).concat(fs.flatMap((f) => f.evidence)))].filter((x) => !/^(audit|seclog):/.test(x)).slice(0, 90);
-  const marks = ids.map(() => "?").join(", ");
-  const said = await sql.all<{ at: string; actor: string; detail_json: string }>(`SELECT at, actor, detail_json FROM security_events WHERE tenant_id = ? AND id IN (${marks})`, [t, ...ids]);
+  const said = await sql.all<Said>(`SELECT at, actor, kind, detail_json FROM security_events WHERE tenant_id = ? AND id IN (${ids.map(() => "?").join(", ")})`, [t, ...ids]);
   const began = said.map((e) => e.at).reduce((a, b) => (b < a ? b : a), row.at);
-  // Whose access changed since then: a sign of the same hand, so no other pair of eyes.
-  said.push(...await sql.all<{ at: string; actor: string; detail_json: string }>("SELECT at, '' AS actor, detail_json FROM security_events WHERE tenant_id = ? AND at >= ? AND kind IN ('person.role_changed', 'person.reactivated', 'person.contact_corrected', 'passkey.enrolled', 'approval_key.added', 'approval_key.replaced', 'recovery.completed')", [t, began]));
-  const owners = await sql.all<{ id: string; created_at: string }>(`SELECT u.id, u.created_at FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id
-    WHERE u.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL AND pa.deactivated_at IS NULL`, [t]);
-  const others = owners.filter((o) => o.created_at < began && !said.some((e) => e.actor === o.id || e.detail_json.includes(JSON.stringify(o.id))));
-  if (others.some((o) => o.id === by)) return null;
-  const until = Date.parse(row.at) + LIFT_WAIT_HOURS * 3_600_000, lang = await languageOf(sql, t);
-  if (others.length) return liftWords(lang, null);
-  return now.getTime() >= until ? null : liftWords(lang, timeOf(new Date(until).toISOString()));
+  // Who did it, and who got the access. Somebody whose key was taken away is neither.
+  const named = new Set<unknown>(said.flatMap((e) => [e.actor, ...(givesAccess(e) ? [aboutWhom(e)] : [])]));
+  const owners = await ownersSince(sql, t, began), others = owners.filter((o) => o.then && !named.has(o.id));
+  const here = others.filter((o) => o.now), clean = here.filter((o) => !o.newAccess);
+  const lang = await languageOf(sql, t), until = Date.parse(row.at) + LIFT_WAIT_HOURS * 3_600_000;
+  const afterTheWait = () => (now.getTime() >= until ? null : liftWords(lang, timeOf(new Date(until).toISOString())));
+  if (clean.length) return clean.some((o) => o.id === by) ? null : liftWords(lang, null);
+  if (here.length) return here.some((o) => o.id === by) ? afterTheWait() : liftWords(lang, null);
+  // Taken from them by one of themselves (each other, or their own doing) is no hand of the person in it.
+  if (others.some((o) => !others.some((x) => x.id === o.takenBy))) return liftWords(lang, "gone");
+  return afterTheWait();
 }
 
 /**

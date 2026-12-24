@@ -3,6 +3,7 @@
 // alone, and what was stopped is let go by an owner who is not in the finding. A company with one owner waits.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { guardCron, LIFT_WAIT_HOURS, undoGuard } from "../cloud/src/guard.js";
+import { changeRole, deactivatePerson, reactivatePerson } from "../cloud/src/people.js";
 import { runDetectors } from "../src/guard/detectors.js";
 import { playbook } from "../src/guard/plan.js";
 import { GuardEvent } from "../src/guard/types.js";
@@ -19,8 +20,8 @@ const pass = () => guardCron({ sql: c.env.sql }, c.clock.now);
 const active = (action = "freeze_payee") => c.env.sql.all<{ id: string; target: string }>("SELECT id, target FROM guard_actions WHERE tenant_id = ? AND action = ? AND status = 'active' ORDER BY target", [A.id, action]);
 const lift = (id: string, person: string) => undoGuard({ sql: c.env.sql }, A.id, id, { kind: "passkey", tenant: A.id, person, verified_at: c.clock.now.toISOString(), role: "owner" }, c.clock.now);
 /** Account taken: this owner's approval key replaced hands, then two suppliers changed and one was to be paid. */
-async function takeover(who: string, kind = "recovery.completed"): Promise<void> {
-  await event(kind, who, { owner: who }, 60);
+async function takeover(who: string, kind = "recovery.completed", detail: Record<string, unknown> = { owner: who }): Promise<void> {
+  await event(kind, who, detail, 60);
   await audit("payee.changed", "c1", { vendor: "Bakker BV" }, 50);
   await audit("payee.changed", "c2", { vendor: "Newco BV" }, 45);
   await audit("proposal.created", "P-1", { kind: "invoice_payment", payees: ["Newco BV"] }, 40);
@@ -77,6 +78,67 @@ describe("two owners", () => {
     await event("person.role_changed", A.owner, { person: B.id, from: "viewer", to: "owner" }, 0);
     expect(await lift(f!.id, B.id)).toMatchObject({ ok: false });
   });
+  const WAITED = (LIFT_WAIT_HOURS + 1) * 3_600_000;
+  const NO = { ok: false, code: "needs_another" };
+  it("the person in it corrects the other owner's name: that owner may still look; the wait never opens for the person in it", async () => {
+    await takeover(A.owner);
+    const [f, g] = await active();
+    await event("person.contact_corrected", A.owner, { person: B.id, fields: "display_name" }, 0);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    later(WAITED);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    expect(await lift(f!.id, B.id)).toMatchObject({ ok: true });
+    expect(await lift(g!.id, B.id)).toMatchObject({ ok: true });
+  });
+  it.each([["person.contact_corrected", { fields: "email" }], ["passkey.enrolled", {}], ["recovery.completed", {}]])("%s of the other owner gives a way in: that owner waits, the person in it still may not", async (kind, detail) => {
+    await takeover(A.owner);
+    const [f] = await active();
+    await event(kind, A.owner, { person: B.id, ...detail }, 0);
+    expect(await lift(f!.id, B.id)).toMatchObject({ ...NO, why: expect.stringMatching(/UTC/) });
+    later(WAITED);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    expect(await lift(f!.id, B.id)).toMatchObject({ ok: true });
+  });
+  it("the person in it deactivates the other owner: nobody lets it go, not after the wait, not an owner added since; that owner may once they are back", async () => {
+    await takeover(A.owner);
+    const [f] = await active(), caller = { kind: "session" as const, principal: A.owner };
+    await deactivatePerson(c.env.sql, { tenantId: A.id, userId: B.id, by: A.owner, caller, now: c.clock.now });
+    later(60_000);
+    const C = await addPerson(c, "alpha", await signIn(c, "alpha", A.ownerPasskey), "owner", "Cy");
+    later(WAITED);
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ...NO, why: expect.stringMatching(/toegang terug/) });
+    expect(await lift(f!.id, C.id)).toMatchObject(NO);
+    await reactivatePerson(c.env.sql, { tenantId: A.id, userId: B.id, by: A.owner, caller, now: c.clock.now });
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    expect(await lift(f!.id, B.id)).toMatchObject({ ok: true });
+  });
+  it("the same for the owner role taken away, and given back; and for an erased owner", async () => {
+    await takeover(A.owner);
+    const [f] = await active(), caller = { kind: "session" as const, principal: A.owner };
+    const role = (r: "viewer" | "owner") => changeRole(c.env.sql, { tenantId: A.id, userId: B.id, role: r, by: A.owner, caller, now: c.clock.now });
+    await role("viewer");
+    later(WAITED);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    await role("owner");
+    expect(await lift(f!.id, B.id)).toMatchObject({ ok: true });
+    const [g] = await active();
+    await c.env.sql.run("UPDATE users SET erased_at = ? WHERE tenant_id = ? AND id = ?", [at(0), A.id, B.id]);
+    expect(await lift(g!.id, A.owner)).toMatchObject(NO);
+  });
+  it("an owner who left by themselves leaves the wait to the one who stays", async () => {
+    await takeover(A.owner);
+    const [f] = await active();
+    await deactivatePerson(c.env.sql, { tenantId: A.id, userId: B.id, by: B.id, caller: { kind: "session", principal: B.id }, now: c.clock.now });
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ...NO, why: expect.stringMatching(/UTC/) });
+    later(WAITED);
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ok: true });
+  });
+  it("whose key was taken away is not whose hand it was: that owner may let it go, the one who took it may not", async () => {
+    await takeover(A.owner, "approval_key.removed", { person: B.id, reason: "removed", owners_told: A.owner });
+    const [f] = await active();
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    expect(await lift(f!.id, B.id)).toMatchObject({ ok: true });
+  });
   it("over the page's own route: 409 with the reason in the company's language, 200 for the other owner", async () => {
     await takeover(A.owner);
     const [f] = await active();
@@ -93,13 +155,31 @@ describe("two owners", () => {
   });
 });
 
-it("a new company's only owner, who added their first key today, can go on: what a changed bank account stopped is theirs to let go", async () => {
-  await takeover(A.owner, "approval_key.added");
-  expect(await active()).not.toHaveLength(0);
-  expect(await lift((await active())[0]!.id, A.owner)).toMatchObject({ ok: true });
-  // A recovery in that week is no first key.
-  await takeover(A.owner);
-  expect(await lift((await active())[0]!.id, A.owner)).toMatchObject({ ok: false, code: "needs_another" });
+describe("the first week", () => {
+  const key = (how: string) => ({ person: A.owner, how, credential: "cred-1" });
+  it("the only owner, who added the company's first key today, can go on: what a changed bank account stopped is theirs to let go", async () => {
+    await takeover(A.owner, "approval_key.added", key("first"));
+    expect(await active()).not.toHaveLength(0);
+    expect(await lift((await active())[0]!.id, A.owner)).toMatchObject({ ok: true });
+    // A recovery in that week is no first key.
+    await takeover(A.owner);
+    expect(await lift((await active())[0]!.id, A.owner)).toMatchObject({ ok: false, code: "needs_another" });
+  });
+  it.each(["endorsed", "cosigned", "recovery", "restart"])("a further key (%s) added in that week is no first key: not theirs to let go at once", async (how) => {
+    later(3 * DAY);
+    await takeover(A.owner, "approval_key.added", key(how));
+    expect(await lift((await active())[0]!.id, A.owner)).toMatchObject({ ok: false, code: "needs_another" });
+  });
+  it("with a second owner the first key is no reason either: the one in it is refused, the other may", async () => {
+    const B = await addPerson(c, "alpha", A.session, "owner", "Bo");
+    later(3 * DAY);
+    await takeover(A.owner, "approval_key.added", key("first"));
+    const [f] = await active();
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ok: false, code: "needs_another" });
+    later((LIFT_WAIT_HOURS + 1) * 3_600_000);
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ok: false, code: "needs_another" });
+    expect(await lift(f!.id, B.id)).toMatchObject({ ok: true });
+  });
 });
 
 describe("one owner", () => {
