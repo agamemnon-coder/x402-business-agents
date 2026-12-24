@@ -197,6 +197,27 @@ describe("ask e-mail: only an allow-listed, authenticated sender with a PDF make
     expect(r).toMatchObject({ outcome: "quarantined", reason: expect.stringMatching(/not the sender/) });
     expect(r.ask_id).toBeUndefined();
   });
+
+  // 24 Dec 2026 (security review): the address was taken from the first <...>, also inside a quoted name or a comment, while
+  // the checks judged the real one: a stranger's own passing domain carried an allow-listed name past them.
+  it("reads the sender where the checks do: an allow-listed address in a quoted name or a comment is not the sender", async () => {
+    const { receiveAskMail } = await import("../cloud/src/headless/channels.js");
+    const uploads: string[] = [];
+    const engine = () => ({ upload: async (d: { filename: string }) => { uploads.push(d.filename); return { kind: "invoice", invoice: { id: "AP-1" } }; } }) as never;
+    const env = { sql: c.env.sql, origin: "https://cloud.test", mailDomain: "asks.test", engine };
+    const allowed = "pays@company.example", key = (await import("node:crypto")).createHash("sha256").update(allowed).digest("hex");
+    await c.env.sql.run("INSERT INTO headless_email_senders (tenant_id, id, sender_sha256, masked, added_by, added_at) VALUES (?, 'hs_ask', ?, 'p***@company.example', 'u_test', ?)", [t.id, key, c.clock.now.toISOString()]);
+    const mail = (from: string, results: string) => receiveAskMail(env, { to: "northwind+asks@asks.test", from: allowed, raw: new TextEncoder().encode(`Authentication-Results: mx.cloudflare.net; ${results}\r\n${from}\r\nTo: northwind+asks@asks.test\r\nContent-Type: application/pdf\r\n\r\nJVBERi0x`) }, c.clock.now);
+    const evil = `dkim=pass header.d=evil.example; dmarc=pass header.from=evil.example; spf=softfail smtp.mailfrom=${allowed}`;
+    for (const from of [`From: "<${allowed}>" <x@evil.example>`, `From: (<${allowed}>) x@evil.example`]) {
+      const r = await mail(from, evil);
+      expect(r, from).toMatchObject({ outcome: "quarantined", reason: expect.stringMatching(/not the sender/) });
+      expect(r.ask_id).toBeUndefined();
+    }
+    expect(uploads).toEqual([]);
+    // The allow-listed person's own mail still makes an ask, with a name in front too.
+    expect(await mail(`From: "Pays, Finance" <Pays@company.example>`, "dkim=pass header.d=company.example; dmarc=pass header.from=company.example; spf=pass smtp.mailfrom=pays@company.example")).toMatchObject({ outcome: "asked" });
+  });
 });
 
 describe("chat signatures: Slack and Teams only with a fresh, valid signature, each message once", () => {
