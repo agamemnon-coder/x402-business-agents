@@ -85,7 +85,7 @@ export function logoBandHtml(o: { note?: boolean; label?: string } = {}): string
  * of their own (docs/connect-claude.md); which of them ran live and which only follow their maker's documents is on the page
  * the link opens.
  */
-export const WORKS_WITH: readonly (BandItem & { /** All black: white on the dark page. */ mono?: boolean })[] = [
+export const WORKS_WITH: readonly (BandItem & { /** All black: white on the dark page. */ mono?: boolean; /** Shorter for the eye: the list before it gives the whole name, once per page. */ shown?: string })[] = [
   { name: "Claude", file: brandFile("claude") },
   { name: "ChatGPT" },
   { name: "Airwallex" },
@@ -93,14 +93,14 @@ export const WORKS_WITH: readonly (BandItem & { /** All black: white on the dark
   { name: "Every AI that speaks MCP", file: brandFile("mcp"), mono: true },
   { name: "Moneybird", file: brandFile("moneybird") },
   { name: "Cursor", file: brandFile("cursor"), mono: true },
-  { name: "Alta (formerly Metal)" },
+  { name: "Alta (formerly Metal)", shown: "Alta" },
   { name: "VS Code", file: brandFile("vscode") },
   { name: "Visa cards" },
 ];
 const WORKS_EACH = 2.2;
 /** A screen reader hears the whole list once; the names that take turns are for the eye. */
 export function worksWithHtml(href: string): string {
-  const one = (b: (typeof WORKS_WITH)[number]) => `<span class="ww-i">${b.file ? `<img src="${asset(b.file)}" alt="" width="18" height="18"${b.mono ? ` class="mono"` : ""} decoding="async">` : ""}${esc(b.name)}</span>`;
+  const one = (b: (typeof WORKS_WITH)[number]) => `<span class="ww-i">${b.file ? `<img src="${asset(b.file)}" alt="" width="18" height="18"${b.mono ? ` class="mono"` : ""} decoding="async">` : ""}${esc(b.shown ?? b.name)}</span>`;
   return `<p class="ww"><span>Works with</span> <span class="ww-all">${esc(WORKS_WITH.map((b) => b.name).join(", "))}.</span> <a class="ww-a" href="${esc(href)}"><span class="ww-all">Every connection</span><span class="ww-v" aria-hidden="true">${WORKS_WITH.map(one).join("")}</span></a></p>`;
 }
 export const WORKS_WITH_CSS = `
