@@ -331,9 +331,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     const logos = Object.fromEntries(Object.entries(BRAND_LOGOS).map(([k, v]) => [k, { name: v.name, uri: v.uri }]));
     const card = render("en", { logos: { ...logos, airwallex: { name: "Airwallex", uri: "data:image/png;base64,AA" } }, icon: (n: string) => el("span", `ic-${n}`) });
     const imgs = (name: string) => find(rowOf(card, name), (n) => n.tag === "img").map((i) => (i as Node & { alt: string }).alt);
-    // A logo that is itself the product's name stands in the name's place: the name stays as text for a screen reader, once.
-    expect(imgs("Airwallex")).toEqual([""]);
-    expect(find(rowOf(card, "Airwallex"), (n) => n.tag === "b" && n.cls === "vh").map(text)).toEqual(["Airwallex"]);
+    expect(imgs("Airwallex")).toEqual(["Airwallex"]);
     // Visa in text only (review, 21 Nov).
     expect(imgs("Visa via Airwallex Airi")).toEqual([]);
     expect(text(find(rowOf(card, "Visa via Airwallex Airi"), (n) => n.cls.includes("cx-letters"))[0]!)).toBe("Visa");

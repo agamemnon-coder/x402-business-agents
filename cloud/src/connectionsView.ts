@@ -76,7 +76,7 @@ function connectionsViewOf(cat,t,tk,el,o){
   const mark=(x)=>tile(x.id,CX_LOGO[x.id],CX_ICON[x.id],CX_MARK[x.id]||String(x.name||'?').slice(0,2));
   // A wordmark cannot be read in a small square and may not be cut: it stands where the name is, whole; the square says what it is.
   const word=(x)=>(CX_LOGO[x.id]||[]).find((k)=>(k==='airwallex'||k==='alta')&&o.logos&&o.logos[k]);
-  const named=(x)=>{const k=word(x),b=el('b',k?'vh':'',cxName(x.name));if(!k)return [b];const i=el('img','k-'+k);i.src=o.logos[k].uri;i.alt='';i.decoding='async';return [el('span','cx-logos cx-word',[i]),b]};
+  const named=(x)=>{const k=word(x),b=el('b',k?'vh':'',cxName(x.name));if(!k)return [b];const i=el('img','k-'+k);i.src=o.logos[k].uri;i.alt=cxName(x.name);i.decoding='async';b.ariaHidden='true';return [el('span','cx-logos cx-word',[i]),b]};
   // The status on the row itself: in words, with a dot that only repeats them.
   const said=(k,soft)=>el('span','cx-st s-'+k+(soft?' soft':''),[el('i',''),t('cs.cx.st.'+k)]);
   const rows=[];
