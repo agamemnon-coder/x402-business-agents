@@ -16,6 +16,7 @@ import { sameModel } from "../claude/models.js";
 import type { Read, Role } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
 import type { Asker } from "./read.js";
+import { legalTokens } from "../policy/fraudCore.js";
 import { cleanText, type ApReading } from "./reading.js";
 
 /** The role the second reader asks for: another model than the scan's own reading (role act) on the runner. */
@@ -62,14 +63,22 @@ export interface SecondVerdict {
   model: string | null;
   /** In words, for the audit row and a person: null when agreed. */
   why: string | null;
+  /** What each reader read where they differ, for the person who checks it: cleaned, an account by its last four characters. Never in the audit row. */
+  values?: ReadTwice[];
 }
+/** One field as the first and the second reader read it. */
+export interface ReadTwice { field: string; first: string; second: string }
 
 const MONEY = /^\d+\.\d{2}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const CCY = /^[A-Z]{3}$/;
 
-/** A name as both readers are held to it: cleaned as every reading is, composed (NFC), spaces collapsed. Case and letters are kept. */
-const nameForm = (s: string) => cleanText(s).normalize("NFC").replace(/\s+/g, " ").trim();
+/**
+ * A name as both readers are held to it (24 Dec 2026): capitals, dots, spaces, accents and the legal form at its end say
+ * nothing ("Bakker B.V." is "bakker bv"); every other letter counts, a lookalike of another script too ("Acme" is not
+ * "Acrne"). The account, the amount, the currency and the date stay exact.
+ */
+export const nameForm = (s: string) => legalTokens(cleanText(s).normalize("NFC")).join("");
 /** An account as a bank reads it: no spaces, no hyphens, upper case. */
 const accountForm = (s: string) => s.replace(/[\s-]/g, "").toUpperCase();
 const accountOf = (iban: string, number: string, routing: string) => {
@@ -80,6 +89,21 @@ const accountOf = (iban: string, number: string, routing: string) => {
 };
 
 type FirstReading = Pick<ApReading, "vendor" | "iban" | "account_number" | "routing_value" | "total" | "currency" | "due_date">;
+
+/** One value as a person is shown it: text and nothing else, at most 80 characters. */
+const shown = (v: string): string => cleanText(v, 80).replace(/[\u201c\u201d]/g, '"') || "nothing";
+/** What each reader read, for the fields they differ on. */
+function valuesOf(off: readonly Compared[], first: FirstReading, s: SecondReading): ReadTwice[] {
+  const ending = (r: { iban: string; account_number: string }) => { const n = accountForm(r.iban) || accountForm(r.account_number); return n ? `ending ${shown(n.slice(-4))}` : "nothing"; };
+  return off.map((k): ReadTwice => {
+    if (k === "account") {
+      const a = ending(first), b = ending(s);
+      return { field: k, first: a, second: a === b && a !== "nothing" ? `${b}, and different before that` : b };
+    }
+    const pair = { supplier: [first.vendor, s.supplier], amount: [first.total, s.amount], currency: [first.currency, s.currency], due_date: [first.due_date, s.due_date] }[k] as [string, string];
+    return { field: k.replace(/_/g, " "), first: shown(pair[0]), second: shown(pair[1]) };
+  });
+}
 
 /**
  * Compares the first reading with the second, field by field, as plain code. Pure. The first may stand only when the
@@ -115,15 +139,15 @@ export function compareSecond(first: FirstReading, firstModel: string | null, se
     if (missing || malformed || a[k] !== b[k]) off.push(k);
   }
   if (!off.length) return { agreed: true, differ: [], model, why: null };
-  return { agreed: false, differ: off.map((k) => `${SECOND_PREFIX}${k}`), model, why: `the second reader (${model}) does not agree on ${off.map((k) => k.replace(/_/g, " ")).join(", ")}` };
+  return { agreed: false, differ: off.map((k) => `${SECOND_PREFIX}${k}`), model, why: `the second reader (${model}) does not agree on ${off.map((k) => k.replace(/_/g, " ")).join(", ")}`, values: valuesOf(off, first, s) };
 }
 
-/** The reading, or a labelled fallback when it took longer than `ms` (the call itself is left to its own timeout). */
-async function within<T>(p: Promise<Read<T>>, ms: number): Promise<Read<T> | null> {
+/** The reading (null when the call threw), or that it took longer than `ms` (the call itself is left to its own timeout). */
+async function within<T>(p: Promise<Read<T>>, ms: number): Promise<{ read: Read<T> | null; late: boolean }> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); });
+  const late = new Promise<{ read: null; late: true }>((resolve) => { timer = setTimeout(() => resolve({ read: null, late: true }), ms); });
   try {
-    return await Promise.race([p.catch(() => null), late]);
+    return await Promise.race([p.then((read) => ({ read, late: false }), () => ({ read: null, late: false })), late]);
   } finally {
     clearTimeout(timer);
   }
@@ -133,7 +157,8 @@ const emptySecond = (): SecondReading => ({ supplier: "", iban: "", account_numb
 
 /**
  * The second, independent reading of a scan and its comparison with the first. Never throws: a reader without image
- * reading, a failure, a refusal or a timeout is a verdict that holds the scan. One call, under SECOND_READER_ROLE; the
+ * reading, a failure, a refusal or a timeout is a verdict that holds the scan. One call, under SECOND_READER_ROLE, and
+ * one more when the first took too long (24 Dec 2026); a failure or a refusal is an answer and is not asked again. The
  * audit row names the model and which fields differ, never a value read.
  */
 export async function secondRead(
@@ -143,12 +168,16 @@ export async function secondRead(
   let read: Read<SecondReading> | null = null;
   let timedOut = false;
   if (reader.askPdf) {
-    const asked = reader.askPdf(
-      { task: `ap.scan:second:${docSha.slice(0, 16)}`, role: SECOND_READER_ROLE, actor: "treasury", schema: SecondReadingSchema, instruction: SECOND_INSTRUCTION, pdf, effort: "medium" },
+    const ask = (again: string) => reader.askPdf!(
+      { task: `ap.scan:second:${docSha.slice(0, 16)}${again}`, role: SECOND_READER_ROLE, actor: "treasury", schema: SecondReadingSchema, instruction: SECOND_INSTRUCTION, pdf, effort: "medium" },
       emptySecond,
     ) as Promise<Read<SecondReading>>;
-    read = await within(asked, opts.timeoutMs ?? SECOND_READ_TIMEOUT_MS);
-    timedOut = read === null;
+    for (const again of ["", ":again"]) {
+      const t = await within(ask(again), opts.timeoutMs ?? SECOND_READ_TIMEOUT_MS);
+      read = t.read;
+      timedOut = t.late;
+      if (!timedOut) break;
+    }
   }
   const verdict = compareSecond(first, firstModel, read ?? { value: emptySecond(), source: "fallback", model: null, note: timedOut ? "timed out" : reader.askPdf ? "no answer" : "no model reads scans here" });
   audit(db, "treasury", "ap.scan_second_read", docSha, { model: verdict.model, agreed: verdict.agreed, differ: verdict.differ, timed_out: timedOut }, now);

@@ -54,7 +54,7 @@ import { documentText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
 import { AI_HOLD_CODE, aiHoldFinding, EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
-import { imageInfo, imageToPdf, readScan, scanFinding, scanRefusal, type ScanResult } from "./scan.js";
+import { imageInfo, imageToPdf, readScan, scanFinding, scanFindingAgain, scanRefusal, type ScanResult } from "./scan.js";
 import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "./store.js";
@@ -696,7 +696,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       }
       // A Peppol invoice keeps its rule findings on every check (src/ap/peppol.ts).
       if (peppol) for (const f of peppol.findings) if (!findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
-      if (scanned) findings.push(scanFinding({ agreed: scanned.agreed === 1 && !!scanned.transcription, differ: JSON.parse(scanned.differ_json) as string[], readings: scanned.readings }));
+      if (scanned) findings.push(scanFindingAgain({ agreed: scanned.agreed === 1 && !!scanned.transcription, differ: JSON.parse(scanned.differ_json) as string[], readings: scanned.readings }, before));
       // Who sent it does not change on a second look: an unverified sender stays a hold.
       const sent = before.find((x) => x.code === "sender_unverified");
       if (sent) findings.push(sent);

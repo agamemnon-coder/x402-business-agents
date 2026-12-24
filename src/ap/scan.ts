@@ -13,8 +13,9 @@ import PDFDocument from "pdfkit";
 import { z } from "zod";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import type { Finding } from "./checkerCore.js";
 import type { Asker } from "./read.js";
-import { SECOND_PREFIX, secondRead } from "./secondReader.js";
+import { nameForm, SECOND_PREFIX, secondRead, type ReadTwice } from "./secondReader.js";
 import { ApReadingSchema, cleanText, ibanValid, type ApReading, realDate } from "./reading.js";
 
 /** The most pages of a scan sent to a model: an invoice has one or two; a longer scan goes to a person. */
@@ -105,6 +106,8 @@ export interface ScanResult {
   boxes: Box[];
   model: string;
   readings: number;
+  /** What the first and the second model read where they differ (src/ap/secondReader.ts); absent: nothing to show. */
+  values?: ReadTwice[];
   /** The first reading's transcription of the pages: the text the code's text checks run on. */
   transcription: string;
 }
@@ -139,7 +142,7 @@ export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: s
   const second = await ask("reverse");
   const b = second.source === "claude" ? scanReading(second.value as ScanReading, pages) : null;
   const differ = b
-    ? AGREE.filter((k) => (k === "iban" ? bankOf(a) !== bankOf(b) : a[k] !== b[k])).map((k) => k as string).concat(a.doc_kind !== b.doc_kind ? ["doc_kind"] : [])
+    ? AGREE.filter((k) => (k === "iban" ? bankOf(a) !== bankOf(b) : k === "vendor" ? nameForm(a.vendor) !== nameForm(b.vendor) : a[k] !== b[k])).map((k) => k as string).concat(a.doc_kind !== b.doc_kind ? ["doc_kind"] : [])
     : [...AGREE];
   // No transcription, no text checks: never agreed (a person reads it).
   const complete = !!bankOf(a).replace(/\|/g, "") && !!a.total && !!a.currency && !!a.invoice_no && (!a.iban || ibanValid(a.iban)) && a.transcription.trim().length > 0;
@@ -149,11 +152,11 @@ export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: s
   // compares the supplier, account, amount, currency and due date, and any difference or no answer holds the scan.
   // Asked only when the scan could otherwise be ready: one that already goes to a person costs no third call.
   const indep = own ? await secondRead(db, reader, pdf, docSha, a, first.model, now, opts.secondReadTimeoutMs === undefined ? {} : { timeoutMs: opts.secondReadTimeoutMs }) : null;
-  return { reading, docKind: doc_kind, agreed: own && !!indep?.agreed, differ: [...differ, ...(indep?.differ ?? [])], boxes, model: first.model ?? "", readings: b ? 2 : 1, transcription };
+  return { reading, docKind: doc_kind, agreed: own && !!indep?.agreed, differ: [...differ, ...(indep?.differ ?? [])], boxes, model: first.model ?? "", readings: b ? 2 : 1, ...(indep?.values?.length ? { values: indep.values } : {}), transcription };
 }
 
 /** The finding a scan carries: a warning when both readings agree, a person otherwise (naming what differs). */
-export function scanFinding(s: Pick<ScanResult, "agreed" | "differ" | "readings">): { code: string; level: "warn" | "review"; detail: string } {
+export function scanFinding(s: Pick<ScanResult, "agreed" | "differ" | "readings" | "values">): { code: string; level: "warn" | "review"; detail: string } {
   if (s.agreed) return { code: "read_from_scan", level: "warn", detail: "read from a scan: two independent readings agree on the IBAN, total, currency, invoice number, supplier and reference, and a second model's own reading agrees on the supplier, account, amount, currency and due date; the code's checks ran on them and on the page's transcription as on any invoice" };
   // The second reader's entries (src/ap/secondReader.ts) are said apart from the two readings'.
   const own = s.differ.filter((d) => !d.startsWith(SECOND_PREFIX));
@@ -163,7 +166,16 @@ export function scanFinding(s: Pick<ScanResult, "agreed" | "differ" | "readings"
     : `the independent second reader (another model) does not agree on ${indep.map((d) => d.replace(/_/g, " ")).join(", ")}`;
   const ownWhy = s.readings < 2 ? "only one reading came back" : `the two readings differ on ${own.map((d) => d.replace(/_/g, " ")).join(", ")}`;
   const why = indep.length && s.readings >= 2 && !own.length ? second : indep.length ? `${ownWhy}, and ${second}` : ownWhy;
-  return { code: "read_from_scan", level: "review", detail: `needs a person: read from a scan, and ${why}; a person checks each field against the page before it can be paid` };
+  return { code: "read_from_scan", level: "review", detail: `needs a person: read from a scan, and ${why}; a person checks each field against the page before it can be paid${s.values?.length ? `. ${VALUES_SAY}${s.values.map((v) => `${v.field}: read “${v.first}”, the second time “${v.second}”`).join("; ")}` : ""}` };
+}
+const VALUES_SAY = "What was read: ";
+/**
+ * The scan's finding on a later check: as it was read, with the values it showed then. They are on the finding only (the
+ * ledger's row names the fields), so a check that says the same keeps them, and a person's word on it still fits.
+ */
+export function scanFindingAgain(s: Pick<ScanResult, "agreed" | "differ" | "readings">, before: readonly Finding[]): Finding {
+  const now = scanFinding(s), was = before.find((f) => f.code === now.code && f.level === now.level);
+  return was?.detail.startsWith(`${now.detail}. ${VALUES_SAY}`) ? { ...now, detail: was.detail } : now;
 }
 
 // ---- photos ----
