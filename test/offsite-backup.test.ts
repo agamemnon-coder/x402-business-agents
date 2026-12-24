@@ -387,6 +387,13 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     expect(r.repeat).toEqual({ since: "2026-12-05T08:30:00.000Z", erased: [{ company: "t_a", person: "u_gone", at: "2026-12-05T08:50:00Z" }], closed: [{ company: "t_shut", at: "2026-12-05T08:45:00Z" }], purged: ["t_gone"] });
     expect(r.after.join("\n")).toMatch(/do each again after the restore[\s\S]*u_gone[\s\S]*t_shut[\s\S]*PURGED[\s\S]*t_gone/);
     expect(w.db().prepare("SELECT COUNT(*) AS n FROM erasures").get()).toEqual({ n: 0 }); // why it is read before
+    // Only the purged list fails: the two lists in hand are still told.
+    const y = wranglerOn(schema());
+    y.snapshot();
+    y.db().exec("INSERT INTO erasures (id, tenant_id, subject, done_by, done_at, detail) VALUES ('e2', 't_a', 'u_gone', 'u_x', '2026-12-05T08:50:00Z', '{}')");
+    const part = await restore(async (a) => (a.some((q) => q.includes("[purged]")) ? { code: 1, stdout: "", stderr: "no" } : y.exec(a)), { ...PROD, keysFile: keysFile() });
+    expect(part.repeat).toMatchObject({ erased: [{ person: "u_gone" }], purged: null });
+    expect(part.after.join("\n")).toMatch(/u_gone[\s\S]*PURGED companies could not be read/);
     // It cannot be read: the restore goes on, and says so rather than that there is none.
     const x = wranglerOn(schema());
     x.snapshot();

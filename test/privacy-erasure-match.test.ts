@@ -38,9 +38,9 @@ describe("an erasure", () => {
     const r = await erase(jan.id);
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     expect(await change(other)).toMatchObject({ status: "pending", decided_by: null, body: expect.stringContaining("Jan Jansen") });
-    expect(r.json).toMatchObject({ changes_refused: [his], key_names_to_check: [among.id] });
+    expect(r.json).toMatchObject({ changes_refused: [his], key_names_to_check: expect.arrayContaining([whole.id, among.id]) });
     const names = Object.fromEntries((await c.env.sql.all<{ id: string; name: string }>("SELECT id, name FROM api_keys WHERE tenant_id = ?", [A.id])).map((k) => [k.id, k.name]));
-    expect([names[whole.id], names[among.id]]).toEqual(["[name]", "laptop of Jan"]);
+    expect([names[whole.id], names[among.id]]).toEqual(["jan", "laptop of Jan"]);
     // What was asked stays, never of whom; the body's keyed hash stays on the row.
     const kept = await change(his);
     expect(kept).toMatchObject({ status: "rejected", decided_by: "purser:person_erased" });
@@ -63,7 +63,30 @@ describe("an erasure", () => {
     const sup = await addPerson(c, "match-co", A.session, "owner", "Bakker");
     await c.env.sql.run("INSERT INTO api_keys (tenant_id, id, name, scopes, secret_sha256, created_by, created_by_user, purpose, created_at, expires_at) VALUES (?, 'k_sup', 'A2A: Bakker', '[\"read\"]', 'x', ?, ?, 'a2a-supplier:abc', '2026-11-01', '2027-11-01')", [A.id, sup.id, sup.id]);
     expect((await erase(sup.id)).status).toBe(200);
+    // Not renamed, but not passed over in silence either.
+    expect((await c.env.sql.first<{ detail: string }>("SELECT detail FROM erasures WHERE tenant_id = ? AND subject = ?", [A.id, sup.id]))!.detail).toMatch(/1 other key name\(s\) hold their name and were kept: k_sup/);
     expect((await c.env.sql.first<{ name: string }>("SELECT name FROM api_keys WHERE id = 'k_sup'"))!.name).toBe("A2A: Bakker");
+  });
+
+  it("a namesake with another address, and a viewer who takes a name first, take nobody else's key or proposal with them", async () => {
+    const key = await make("Payroll"), v = await addPerson(c, "match-co", A.session, "viewer", "Somebody");
+    const real = await propose("/v1/users", { display_name: "Petra Payroll", email: "petra@else.example", role: "cfo" });
+    expect((await c.req("POST", "/v1/me/name", { key: v.session, body: { display_name: "petra@else.example" } })).status).toBe(200);
+    expect((await erase(v.id)).json).toMatchObject({ changes_refused: [], changes_to_check: [] });
+    const w = await addPerson(c, "match-co", A.session, "viewer", "Petra Payroll"), x = await addPerson(c, "match-co", A.session, "viewer", "Payroll");
+    expect((await erase(w.id)).json).toMatchObject({ changes_refused: [], changes_to_check: [real] });
+    expect((await erase(x.id)).json).toMatchObject({ key_names_to_check: [key.id] });
+    expect((await change(real)).status).toBe("pending");
+    expect(await labels()).toContain("Payroll");
+  });
+
+  it("a proposed key with the name in its label is named to the owner; an expired proposal is never called refused", async () => {
+    const p = await addPerson(c, "match-co", A.session, "viewer", "Ella Eerder");
+    const label = await propose("/v1/keys", { name: "laptop of Ella Eerder", scopes: ["read"] }), past = await propose("/v1/users", { display_name: "Ella Eerder", role: "viewer" }), invite = await propose(`/v1/users/${p.id}/enrolment`, undefined);
+    await c.env.sql.run("UPDATE pending_changes SET expires_at = '2026-11-01T00:00:00.000Z' WHERE tenant_id = ? AND id IN (?, ?)", [A.id, past, invite]);
+    expect((await erase(p.id)).json).toMatchObject({ changes_refused: [], changes_to_check: [label] });
+    expect(await change(past)).toMatchObject({ status: "pending", decided_by: null, decided_at: null, body: '{"erased":true,"role":"viewer"}' });
+    expect(await change(invite)).toMatchObject({ status: "pending", decided_by: null });
   });
 
   it("a change confirmed while the erasure is under way keeps its decision, who took it and when", async () => {

@@ -207,7 +207,7 @@ export const AFTER_RESTORE = [
 ];
 
 /** What a restore brings back that was asked to be gone: the people erased and the companies closed after the restore point, by id. */
-export interface Repeat { since: string; erased: { company: string; person: string; at: string }[]; closed: { company: string; at: string }[]; /** Every company purged so far: when is not recorded, so each is looked at. */ purged: string[] }
+export interface Repeat { since: string; erased: { company: string; person: string; at: string }[]; closed: { company: string; at: string }[]; /** Every company purged so far: when is not recorded, so each is looked at. Null: could not be read. */ purged: string[] | null }
 
 /**
  * Read BEFORE the restore, since it takes the record of the erasures back with everything else (24 Dec 2026: until then
@@ -218,15 +218,17 @@ async function toRepeat(exec: Exec, db: string, since: string): Promise<Repeat |
   try {
     const erased = rowsOf(z.object({ tenant_id: z.string(), subject: z.string(), done_at: z.string() }), await query(exec, db, `SELECT tenant_id, subject, done_at FROM erasures WHERE done_at >= '${since}' ORDER BY done_at`), "the erasures");
     const closed = rowsOf(z.object({ id: z.string(), closed_at: z.string() }), await query(exec, db, `SELECT id, closed_at FROM tenants WHERE closed_at >= '${since}' ORDER BY closed_at`), "the closed companies");
-    const purged = rowsOf(z.object({ id: z.string() }), await query(exec, db, "SELECT id FROM tenants WHERE name = '[purged]' ORDER BY id"), "the purged companies");
-    return { since, erased: erased.map((r) => ({ company: r.tenant_id, person: r.subject, at: r.done_at })), closed: closed.map((r) => ({ company: r.id, at: r.closed_at })), purged: purged.map((r) => r.id) };
+    // On its own: when this read fails, the two lists already in hand are not lost with it.
+    let purged: string[] | null = null;
+    try { purged = rowsOf(z.object({ id: z.string() }), await query(exec, db, "SELECT id FROM tenants WHERE name = '[purged]' ORDER BY id"), "the purged companies").map((r) => r.id); } catch { /* said in repeatLine */ }
+    return { since, erased: erased.map((r) => ({ company: r.tenant_id, person: r.subject, at: r.done_at })), closed: closed.map((r) => ({ company: r.id, at: r.closed_at })), purged };
   } catch { return null; }
 }
 const repeatLine = (r: Repeat | null): string => !r
   ? "ERASURES: those made after the restore point could not be read before the restore. Look them up in the security log at the sink and in the register of requests, and do each again."
   : [!r.erased.length && !r.closed.length ? `Erasures: nobody was erased and no company closed since ${r.since}, as the database had it.`
     : `ERASURES, do each again after the restore (it brings them back): ${[...r.erased.map((e) => `person ${e.person} of company ${e.company} (${e.at})`), ...r.closed.map((x) => `company ${x.company}, closed ${x.at}`)].join("; ")}.`,
-  ...(r.purged.length ? [`PURGED companies, look at each: one purged after the restore point has its rows again until the daily job purges it once more: ${r.purged.join(", ")}.`] : [])].join(" ");
+  ...(r.purged === null ? ["PURGED companies could not be read: after the restore, look for closed companies whose rows are back."] : r.purged.length ? [`PURGED companies, look at each: one purged after the restore point has its rows again until the daily job purges it once more: ${r.purged.join(", ")}.`] : [])].join(" ");
 
 /** Reads the undo bookmark and what to erase again, shows both (`say`), and only then restores: a failure half way loses neither. A production database needs --confirm with its name. */
 export async function restore(exec: Exec, o: { database: string; timestamp?: string; bookmark?: string; confirm?: string; keysFile?: string; windowDays?: number; now?: Date; say?: (line: string) => void }): Promise<RestoreRecord> {

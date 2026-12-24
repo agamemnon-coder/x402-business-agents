@@ -25,7 +25,7 @@ type Who = keyof typeof MARKS;
 /** Where the employee's name may stand after the erasure, and why (docs/privacy/trace.md). */
 const EMPLOYEE_STAYS = {
   "d1 audit_rows.payload_json": "who approved a payment: a hash-chained audit row, kept with the books",
-  "d1 api_keys.name": "the label an owner typed for a key of the company, their name among other words: it is named to the owner, never rewritten",
+  "d1 api_keys.name": "the label an owner typed for a key of the company, never rewritten; the erasure names the key to the owner when it holds the name the person has then",
   "engine approvals.approver": "who signed the payment, beside the hash of the terms their passkey signed",
   "engine audit_log.payload_json": "the same audit rows, in the engine that wrote them",
   "engine money_steps.origin_json": "who set a payment's step in motion: the record that it is never sent twice",

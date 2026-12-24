@@ -103,37 +103,40 @@ const REFUSED_HERE = "tenant_id = ? AND decided_by = ? AND decided_at = ? AND id
  * test/privacy-trace.test.ts): the names of API keys, and the changes a key proposed. A person is matched by their id, by
  * their e-mail address or by a whole field (display_name, email, name), never by a word somewhere in it: "Jan" is not
  * "Jan Jansen", and a person called "read" is in no list of scopes (test/privacy-erasure-match.test.ts).
- *   - a key they made (their id; it is revoked now) loses their name anywhere in its label; another key only when its
- *     whole label is their name or address. One that holds their name among other words is named for an owner (`look`).
- *   - a key with a purpose is never renamed: its label is compared letter by letter (./a2aCounterparty.ts binding_taken).
+ *   - a key they made (their id; it is revoked now) loses their name anywhere in its label. Any other key that holds their
+ *     name is named for an owner (`look`), never renamed: whoever may read may choose their own name, "Runner" too.
+ *   - a key with a purpose is never renamed either: its label is compared letter by letter (./a2aCounterparty.ts binding_taken).
+ *   - a proposed person with another e-mail address is somebody else of the same name: named for an owner, not touched.
  */
-async function namedElsewhere(db: TenantDb, userId: string, user: { display_name: string; email: string | null }): Promise<{ keys: { id: string; name: string }[]; look: string[]; changes: { id: string; body: string }[] }> {
+async function namedElsewhere(db: TenantDb, userId: string, user: { display_name: string; email: string | null }): Promise<{ keys: { id: string; name: string }[]; look: string[]; changes: { id: string; body: string }[]; lookChanges: string[] }> {
   const names = [user.display_name, user.email ?? ""].map((n) => n.trim()).filter((n) => n.length > 1);
-  const same = (v: unknown): boolean => typeof v === "string" && names.some((n) => n.normalize("NFC").toLowerCase() === v.normalize("NFC").trim().toLowerCase());
+  const plain = (v: string): string => v.normalize("NFC").trim().toLowerCase();
+  const same = (v: unknown, mine: string | null): boolean => typeof v === "string" && !!mine && mine.trim().length > 1 && plain(v) === plain(mine);
+  const spells = (v: unknown): boolean => typeof v === "string" && withoutNames(v, names) !== v.normalize("NFC");
   const keys: { id: string; name: string }[] = [], look: string[] = [];
   for (const k of await db.select<{ id: string; name: string; purpose: string | null; created_by: string; created_by_user: string | null }>("api_keys")) {
-    if (k.purpose) continue;
-    const without = withoutNames(k.name, names);
-    if (without === k.name.normalize("NFC")) continue;
-    if (k.created_by === userId || k.created_by_user === userId || same(k.name)) keys.push({ id: k.id, name: without });
+    if (!spells(k.name)) continue;
+    if (!k.purpose && (k.created_by === userId || k.created_by_user === userId)) keys.push({ id: k.id, name: withoutNames(k.name, names) });
     else look.push(k.id);
   }
-  const changes: { id: string; body: string }[] = [];
-  for (const r of await db.select<{ id: string; status: string; body: string; params_json: string }>("pending_changes")) {
+  const changes: { id: string; body: string }[] = [], lookChanges: string[] = [];
+  for (const r of await db.select<{ id: string; status: string; body: string; params_json: string; proposed_by_user: string | null }>("pending_changes")) {
     if (!r.body && r.status !== "pending") continue;
     let params: unknown = [], body: Record<string, unknown> = {};
     try { params = JSON.parse(r.params_json); body = (JSON.parse(r.body || "{}") as Record<string, unknown> | null) ?? {}; } catch { /* not JSON: only its id can say whose it is */ }
-    if (!(Array.isArray(params) && params.includes(userId)) && ![body.display_name, body.email, body.name].some(same)) continue;
-    changes.push({ id: r.id, body: r.body ? JSON.stringify({ erased: true, ...Object.fromEntries(CHANGE_KEEPS.filter((f) => f in body).map((f) => [f, body[f]])) }) : "" });
+    const theirs = (Array.isArray(params) && params.includes(userId)) || same(body.email, user.email)
+      || (body.email === undefined && same(body.display_name, user.display_name)) || (r.proposed_by_user === userId && spells(body.name));
+    if (theirs) changes.push({ id: r.id, body: r.body ? JSON.stringify({ erased: true, ...Object.fromEntries(CHANGE_KEEPS.filter((f) => f in body).map((f) => [f, body[f]])) }) : "" });
+    else if (same(body.display_name, user.display_name) || spells(body.name)) lookChanges.push(r.id);
   }
-  return { keys, look, changes };
+  return { keys, look, changes, lookChanges };
 }
 
 /** The feedback that is a person's: sent signed in, or with a key they made (never a supplier's or another key with a purpose). */
 const OWN_FEEDBACK = "tenant_id = ? AND (by_actor = ? OR by_actor IN (SELECT id FROM api_keys WHERE tenant_id = ? AND created_by_user = ? AND purpose IS NULL))";
 const ownFeedback = (tenantId: string, userId: string): SqlValue[] => [tenantId, userId, tenantId, userId];
 
-export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number; changes_refused: string[]; key_names_to_check: string[] }> {
+export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number; changes_refused: string[]; key_names_to_check: string[]; changes_to_check: string[] }> {
   const db = new TenantDb(sql, tenantId);
   const user = await db.one<{ role: string; erased_at: string | null; email: string | null; display_name: string }>("users", { id: userId });
   if (!user) throw new PrivacyRefused(`no person ${userId}`);
@@ -159,7 +162,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
   const refusedHere: SqlValue[] = [tenantId, BY_ERASURE, iso, JSON.stringify(named.changes.map((x) => x.id))];
   const notes = (await sql.first<{ n: number }>(`SELECT COUNT(*) AS n FROM pilot_feedback WHERE ${OWN_FEEDBACK}`, ownFeedback(tenantId, userId)))?.n ?? 0;
   const detail = [`name and e-mail erased; ${creds} passkey(s) removed; ${keys} key(s) revoked; ${sessions} session(s) deleted; ${targets.ids.length} e-mail alert target(s) deleted; ${devices} push device(s) deleted; their name taken out of ${named.keys.length} key name(s) and ${named.changes.length} proposed change(s); ${notes} feedback note(s) deleted`,
-    ...(named.look.length ? [`${named.look.length} other key name(s) hold their name among other words and were kept`] : []),
+    ...(named.look.length ? [`${named.look.length} other key name(s) hold their name and were kept: ${named.look.slice(0, 20).join(" ")}`] : []),
+    ...(named.lookChanges.length ? [`${named.lookChanges.length} other proposed change(s) hold the same name and were kept: ${named.lookChanges.slice(0, 20).join(" ")}`] : []),
     ...(targets.unchecked ? [`${targets.unchecked} e-mail alert target(s) could not be opened to compare and were kept`] : []), "the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive"].join("; ");
   // The erasures row goes first and is the guard: written only if, at commit time, the person is not erased yet and is
   // not the last owner. Two owners erasing each other at once: the second to commit fails as a whole.
@@ -181,12 +185,11 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       db.update("api_keys", { created_by_user: userId, revoked_at: null }, { revoked_at: iso }),
       db.update("api_keys", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
       ...named.keys.map((k) => db.update("api_keys", { id: k.id }, { name: k.name })),
-      // Two statements each: only a change still waiting when this commits is refused; one an owner decided since it was
+      // Only a change still waiting when this commits is refused; one an owner decided since it was
       // read keeps its decision, who took it and when, and loses only the words.
-      ...named.changes.flatMap((x) => [
-        db.update("pending_changes", { id: x.id, status: "pending" }, { status: "rejected", decided_by: BY_ERASURE, decided_at: iso }),
-        db.update("pending_changes", { id: x.id }, { body: x.body }),
-      ]),
+      // Two statements for all of them, however many. One past its day is expired, not waiting: only its words go.
+      { sql: "UPDATE pending_changes SET status = 'rejected', decided_by = ?, decided_at = ? WHERE tenant_id = ? AND status = 'pending' AND expires_at > ? AND id IN (SELECT json_extract(value, '$.id') FROM json_each(?))", params: [BY_ERASURE, iso, tenantId, iso, JSON.stringify(named.changes)] },
+      { sql: "UPDATE pending_changes SET body = (SELECT json_extract(value, '$.body') FROM json_each(?) WHERE json_extract(value, '$.id') = pending_changes.id) WHERE tenant_id = ? AND id IN (SELECT json_extract(value, '$.id') FROM json_each(?))", params: [JSON.stringify(named.changes), tenantId, JSON.stringify(named.changes)] },
       // Counted at commit, not from what was read: the record says how many were really refused.
       { sql: `UPDATE erasures SET detail = detail || '; ' || (SELECT COUNT(*) FROM pending_changes WHERE ${REFUSED_HERE}) || ' waiting change(s) refused' WHERE tenant_id = ? AND id = ?`, params: [...refusedHere, tenantId, `e_${iso}_${userId}`] },
       // Their unused invites, and the ones they started for others, go too (red team round 5).
@@ -205,7 +208,7 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
     throw new PrivacyRefused("the last owner cannot be erased: add another owner first, or close the company's account (another owner was erased at the same time)");
   }
   const refused = await sql.all<{ id: string }>(`SELECT id FROM pending_changes WHERE ${REFUSED_HERE} ORDER BY id`, refusedHere);
-  return { erased: userId, credentials_removed: creds, keys_revoked: keys, sessions_removed: sessions, alert_targets_removed: targets.ids.length, changes_refused: refused.map((r) => r.id), key_names_to_check: named.look };
+  return { erased: userId, credentials_removed: creds, keys_revoked: keys, sessions_removed: sessions, alert_targets_removed: targets.ids.length, changes_refused: refused.map((r) => r.id), key_names_to_check: named.look, changes_to_check: named.lookChanges };
 }
 
 /** How many of a person's own security events their copy carries (the newest first): the log keeps a year. */
