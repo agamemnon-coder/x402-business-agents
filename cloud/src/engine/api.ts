@@ -141,7 +141,7 @@ export interface EngineApi {
   /** What this person may do with it now, or with the open batch it is a line of; null for no such proposal. */
   mayWithdraw(proposalId: string, who: { by_id: string; may_refuse: boolean }): Promise<WithdrawOptions | null>;
   /** A bill a person said no to, opened again by the CFO or an owner: checked from the start, nothing filed. */
-  reopen(invoiceId: string, who: { by: string; by_id: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_said_no"; reason: string }>;
+  reopen(invoiceId: string, who: { by: string; by_id: string }): Promise<{ ok: true; again: boolean; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_said_no"; reason: string }>;
   /**
    * Try again: an approved payment whose execution failed while its payout may be at the bank is run once more by the
    * executor's own resume path (never a second payment), then followed, booked, archived and fed. One that failed before

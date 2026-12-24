@@ -47,7 +47,7 @@ export type Section = typeof SECTIONS[number];
 export interface DeriveRule { events: string[]; patterns: string[] }
 
 /** The approval events: a person's decision (or the second of two), a first signature, code's within the limit. */
-const APPROVAL_EVENTS = ["proposal.approved", "proposal.rejected", "proposal.cosigned", "proposal.factor_signed", "approval.too_late", WITHIN_LIMIT];
+const APPROVAL_EVENTS = ["proposal.approved", "proposal.rejected", "proposal.cosigned", "proposal.factor_signed", "approval.too_late", "proposal.withdrawn", WITHIN_LIMIT];
 
 /** How each reading section is sorted out of the rows today; carried in the signed manifest. */
 export function deriveRules(): Record<Derived, DeriveRule> {

@@ -66,7 +66,7 @@ describe("who", () => {
     expect((await withdraw(p.id, A.session, { as: "no", reason: "x".repeat(301) })).status).toBe(400);
     expect((await c.req("GET", `/v1/engine/proposals/${p.id}`, { key: A.session })).json.proposal).toMatchObject({ status: "PENDING_APPROVAL" });
     const may = async (key: string) => (await c.req("GET", `/v1/engine/proposals/${p.id}/withdraw`, { key })).json;
-    expect(await may(A.session)).toMatchObject({ take_back: true, no: true });
+    expect(await may(A.session)).toMatchObject({ take_back: true, no: true, filer_known: true });
     expect(await may(cfo.session)).toMatchObject({ take_back: false, no: true });
     expect(await may(clerk.session)).toMatchObject({ take_back: false, no: false });
     expect(await may(A.key)).toMatchObject({ take_back: false, no: false });
@@ -74,6 +74,7 @@ describe("who", () => {
   });
   it("what a key filed has no filer: only the CFO or an owner says no to it", async () => {
     const { p } = await filed(A.session).then(async (x) => { await withdraw(x.p.id, A.session, { as: "no" }); expect((await reopen(x.id, A.session)).status).toBe(200); return filed(A.key); });
+    expect((await c.req("GET", `/v1/engine/proposals/${p.id}/withdraw`, { key: cfo.session })).json).toMatchObject({ filer_known: false, take_back: false, no: true });
     expect((await withdraw(p.id, A.session, { as: "take_back" })).json.code).toBe("not_yours");
     expect((await withdraw(p.id, cfo.session, { as: "no" })).status).toBe(200);
   });

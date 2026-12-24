@@ -6,13 +6,16 @@
 // The caller (src/engine/host.ts, from the route) has proven the person: their own passkey session, their user id, and
 // whether they may say no (the CFO, or an owner). Who filed it is read here, from the ledger.
 
-import { setStatus } from "../ap/store.js";
+import type { Finding } from "../ap/checkerCore.js";
+import { keepCheckAgain } from "../ap/notRead.js";
+import { apInvoice, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { cleanText } from "../ap/reading.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { filerOf } from "../engine/filedBy.js";
 import { pastExpiry, transition, type ProposalRow } from "./approvals.js";
 import { BATCH_KIND, batchLinesOf, openBatchOf } from "./batchLines.js";
+import { paidInvoices } from "./paidInvoices.js";
 import { REOPENED, SAID_NO, saidNoStands, TAKEN_BACK, WITHDRAWN, withdrawnOf, type WithdrawAs } from "./saidNo.js";
 
 export interface Withdrawer {
@@ -31,6 +34,9 @@ export type Withdrawn =
   | { ok: false; code: WithdrawRefused; reason: string };
 
 const REASON_MAX = 300;
+/** Holds a bill that was opened again until a check over its own document has finished; that check does not find it again. */
+const REOPENED_FINDING = "reopened";
+const uncheckedSince = (inv: ApInvoiceRow): boolean => inv.status === "needs_review" && inv.findings.some((f) => f.code === REOPENED_FINDING);
 /** The payments a person withdraws: an invoice's on any rail, a file for the own bank, and a batch of them. */
 const KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", BATCH_KIND]);
 
@@ -91,12 +97,12 @@ export function mayWithdraw(db: DB, proposalId: string, who: Pick<Withdrawer, "b
   return { take_back: asked("take_back"), no: asked("no") };
 }
 
-export interface WithdrawOptions { /** What is withdrawn: this payment, or the open batch it is a line of. */ proposal: string; payments: number; /** Null: may, now. Else why not. */ take_back: string | null; no: string | null }
+export interface WithdrawOptions { /** What is withdrawn: this payment, or the open batch it is a line of. */ proposal: string; payments: number; /** Whether a signed-in person is on record as who filed it: not for a key, Purser itself, or a request from before that was kept. */ filer_known: boolean; /** Null: may, now. Else why not. */ take_back: string | null; no: string | null }
 /** The same for whatever is signed as one with it: a line of an open batch is withdrawn with its batch. Null for no such proposal. */
 export function withdrawOptions(db: DB, proposalId: string, who: Pick<Withdrawer, "by_id" | "may_refuse">, now = new Date()): WithdrawOptions | null {
   if (!row(db, proposalId)) return null;
   const proposal = openBatchOf(db, proposalId) ?? proposalId;
-  return { proposal, payments: Math.max(1, row(db, proposal)?.kind === BATCH_KIND ? batchLinesOf(db, proposal).length : 1), ...mayWithdraw(db, proposal, who, now) };
+  return { proposal, payments: Math.max(1, row(db, proposal)?.kind === BATCH_KIND ? batchLinesOf(db, proposal).length : 1), filer_known: !!filerOf(db, proposal), ...mayWithdraw(db, proposal, who, now) };
 }
 
 /** The refusal for the payment itself and, of a batch, for any of its lines. */
@@ -113,6 +119,20 @@ function wholeRefusal(db: DB, p: ProposalRow, now: Date): { ok: false; code: Wit
     if (why) return why;
   }
   return null;
+}
+
+/**
+ * The inbox's bill a payment was filed for. The link is written a moment after the proposal (src/ap/pay.ts), so when the
+ * process stopped in between, the bill is found by the supplier and number in the proposal's terms: the one ready to be
+ * paid, else those held. One that waits on another payment, or is paid or closed, is never it.
+ */
+function billsOf(db: DB, proposalId: string): string[] {
+  const linked = db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? AND status = 'waiting_cfo' ORDER BY id").all(proposalId) as { id: string }[];
+  if (linked.length) return linked.map((x) => x.id);
+  const paid = paidInvoices(db, proposalId);
+  const named = (db.prepare("SELECT id, invoice_no, vendor, status FROM ap_invoices WHERE status IN ('ready', 'needs_review', 'blocked', 'needs_vendor') ORDER BY id").all() as { id: string; invoice_no: string | null; vendor: string | null; status: string }[]).filter((x) => paid.names(x.invoice_no, x.vendor));
+  const ready = named.filter((x) => x.status === "ready");
+  return (ready.length ? ready : named).map((x) => x.id);
 }
 
 /**
@@ -135,12 +155,14 @@ export function withdrawPending(db: DB, proposalId: string, who: Withdrawer, now
     const by = cleanText(who.by, 120), reason = cleanText(who.reason ?? "", REASON_MAX) || null, bills: string[] = [];
     for (const id of ids) {
       transition(db, id, "PENDING_APPROVAL", who.as === "no" ? "REJECTED" : "NEEDS_REAPPROVAL");
-      const mine = (db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? AND status = 'waiting_cfo' ORDER BY id").all(id) as { id: string }[]).map((x) => x.id);
+      const mine = billsOf(db, id);
       audit(db, "human", WITHDRAWN, id, { terms_sha256: row(db, id)!.terms_sha256, as: who.as, by, by_id: who.by_id, how: "signed in with their own passkey; nobody had signed the payment", reason, bills: mine, ...(id !== proposalId ? { batch: { id: proposalId } } : {}),
-        next: who.as === "no" ? "nothing is paid; the bill stays closed until a person opens it again" : "nothing is paid on these terms; filed again, it is a new proposal with a new signature" }, now);
+        next: !mine.length ? "nothing is paid; no invoice in the inbox belongs to it" : who.as === "no" ? "nothing is paid; the bill stays closed until a person opens it again" : "nothing is paid on these terms; filed again, it is a new proposal with a new signature" }, now);
       for (const bill of mine) {
         // The reason here is code's own: a check quotes it (src/ap/checkerCore.ts rejected_before), and a model reads that.
-        if (who.as === "no") setStatus(db, bill, "rejected", "human", { reason: `a person said not to pay it, before ${id} was signed` }, now);
+        if (who.as === "no") setStatus(db, bill, "rejected", "human", { proposal_id: id, reason: `a person said not to pay it, before ${id} was signed` }, now);
+        // The note written while it waited for the CFO says nothing true of it now (as src/ap/pay.ts clearStaleNote).
+        if (who.as === "no") db.prepare("UPDATE ap_invoices SET review_note = NULL, review_by = NULL WHERE id = ?").run(bill);
         audit(db, "human", who.as === "no" ? SAID_NO : TAKEN_BACK, bill, { proposal_id: id, by, by_id: who.by_id }, now);
         bills.push(bill);
       }
@@ -151,16 +173,22 @@ export function withdrawPending(db: DB, proposalId: string, who: Withdrawer, now
 
 /**
  * The CFO or an owner opens a bill again that a person said no to. Only that: one an owner rejected with a passkey, or
- * one closed by a negotiation or a reset, stays closed. It files nothing and clears nothing: the bill is held for a
- * person until the checks ran over it again (the caller does, src/engine/host.ts).
+ * one closed by a negotiation or a reset, stays closed. It files nothing and clears nothing: the bill is held, by a
+ * finding only a finished check takes away, until the checks ran over it again (the caller does, src/engine/host.ts).
+ * When they could not, the engine's alarm tries again by itself (src/ap/notRead.ts), and this may be asked again.
  */
-export function reopenBill(db: DB, invoiceId: string, who: { by: string; by_id: string }, now = new Date()): { ok: true } | { ok: false; code: "not_found" | "not_said_no"; reason: string } {
-  return db.transaction((): { ok: true } | { ok: false; code: "not_found" | "not_said_no"; reason: string } => {
-    const inv = db.prepare("SELECT id, status FROM ap_invoices WHERE id = ?").get(invoiceId) as { id: string; status: string } | undefined;
+export function reopenBill(db: DB, invoiceId: string, who: { by: string; by_id: string }, now = new Date()): { ok: true; again: boolean } | { ok: false; code: "not_found" | "not_said_no"; reason: string } {
+  return db.transaction((): { ok: true; again: boolean } | { ok: false; code: "not_found" | "not_said_no"; reason: string } => {
+    const inv = apInvoice(db, invoiceId);
     if (!inv) return { ok: false, code: "not_found", reason: `no invoice ${invoiceId}` };
+    if (uncheckedSince(inv)) {
+      keepCheckAgain(db, inv, 0, now);
+      return { ok: true, again: true };
+    }
     if (!saidNoStands(db, inv)) return { ok: false, code: "not_said_no", reason: `${invoiceId} is not closed by a "do not pay this", so it is not opened here. Nothing changed` };
-    setStatus(db, invoiceId, "needs_review", "human", { proposal_id: null, reason: "a person opened it again; it is checked from the start" }, now);
+    const held: Finding = { code: REOPENED_FINDING, level: "review", detail: "a person opened it again, and it is not checked yet; nothing is paid until it is" };
+    keepCheckAgain(db, setStatus(db, invoiceId, "needs_review", "human", { proposal_id: null, findings: [held, ...inv.findings], reason: "a person opened it again; it is checked from the start" }, now), 0, now);
     audit(db, "human", REOPENED, invoiceId, { by: cleanText(who.by, 120), by_id: who.by_id }, now);
-    return { ok: true };
+    return { ok: true, again: false };
   }).immediate();
 }

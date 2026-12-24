@@ -1109,7 +1109,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     { method: "GET", path: "/v1/engine/proposals/{id}/withdraw", summary: "What the caller could do with a payment nobody signed yet: { take_back, no } as true or false, why with the reason where it is false, and proposal and payments: what is withdrawn (the batch, for a line of one) and how many payments that is. Always false for a key.", need: "read", run: on(async (c, e) => {
       const who = c.caller!, person = who.kind === "session" && !who.via ? who.user ?? "" : "";
       const may = await e.mayWithdraw(c.params[0]!, { by_id: person, may_refuse: maySayNo(c) });
-      return may ? json(200, { proposal: may.proposal, payments: may.payments, take_back: may.take_back === null, no: may.no === null, why: { take_back: may.take_back, no: may.no } }) : err(404, "no proposal");
+      return may ? json(200, { proposal: may.proposal, payments: may.payments, filer_known: may.filer_known, take_back: may.take_back === null, no: may.no === null, why: { take_back: may.take_back, no: may.no } }) : err(404, "no proposal");
     }) },
     { method: "POST", path: "/v1/engine/proposals/{id}/withdraw", summary: "Close a payment before anybody signed it (a signed-in person's own passkey session only; never a key, an agent or a model; no fresh passkey check, since it only stops money): { as: take_back (the person who filed it: the invoice is ready again) or no (the CFO or an owner: the invoice stays closed until one of them opens it again), reason? (at most 300 characters, kept in the audit log) }. A batch is closed with all its lines. Answers { as, by, at, again, withdrawn }; again is true when it was done before. 403 for whoever may not, 409 with the reason and the way that does work once somebody signed or anything may have left.", need: "read", run: on(async (c, e) => {
       const user = withdrawingPerson(c), id = c.params[0]!;
@@ -1126,7 +1126,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (!maySayNo(c)) throw new AuthError(403, "only the CFO or an owner opens an invoice again that a person said not to pay");
       const out = await e.reopen(id, { by: await displayName(c, user), by_id: user });
       if (!out.ok) return json(out.code === "not_found" ? 404 : 409, { error: out.reason, code: out.code });
-      await kit.tellOwners?.(c, "invoice.reopened", { person: user, invoice: id });
+      if (!out.again) await kit.tellOwners?.(c, "invoice.reopened", { person: user, invoice: id });
       return json(200, { invoice: out.invoice });
     }) },
     { method: "POST", path: "/v1/engine/proposals/{id}/release", summary: "Release an approved payment held because the confirmation of what was signed reached no alert target (a session only, with a fresh passkey check in x-purser-step-up; the approve scope: the CFO, or an owner of a company with no CFO). It is then paid when its cancel window ends, at once when that has passed, every check asked again. Answers { released, status, settled }; payment.hold_released is in the audit log and every owner is told. 409 with the reason when it is not held or a channel is still being told. A key cannot release.", need: "approve", run: on(async (c, e) => {

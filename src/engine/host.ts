@@ -1735,13 +1735,13 @@ export class EngineHost {
   }
 
   /** The CFO or an owner opens a bill again that a person said no to: checked from the start, filed by nobody. */
-  reopen(invoiceId: string, who: { by: string; by_id: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_said_no"; reason: string }> {
+  reopen(invoiceId: string, who: { by: string; by_id: string }): Promise<{ ok: true; again: boolean; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_said_no"; reason: string }> {
     return this.act(async () => {
       const db = this.deps.db, out = reopenBill(db, invoiceId, who, this.now());
       if (!out.ok) return out;
       await this.withClaude(`engine.reopen:${invoiceId}`, (reader) => recheck(db, { now: () => this.now(), reader }, [invoiceId]));
       await this.tell();
-      return { ok: true as const, invoice: this.view(apInvoice(db, invoiceId)!) };
+      return { ok: true as const, again: out.again, invoice: this.view(apInvoice(db, invoiceId)!) };
     });
   }
 

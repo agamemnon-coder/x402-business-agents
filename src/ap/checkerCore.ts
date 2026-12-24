@@ -110,7 +110,7 @@ export interface HistoryInvoice {
   /** When it came in (an ISO time); what "earlier" means. */
   receivedAt: string;
   state: ApStatus;
-  /** Closed because a person said not to pay it (src/policy/saidNo.ts): compared as an open bill of this number and total. */
+  /** Closed because a person said not to pay it (src/policy/saidNo.ts): compared as an open bill, but for its own number with another total (src/ap/checks.ts invoiceCase). */
   saidNo?: true;
   /** The account it asked to be paid to, as accountOfReading gives it; null when it named none. */
   accountKey: string | null;
@@ -594,7 +594,7 @@ function examine(c: InvoiceCase): Examined {
     // one line more, it came back ready to pay as if never rejected).
     if (!same && !f.some((x) => x.code === "duplicate")) {
       const rejected = every
-        .filter((x) => x.state === "rejected" && (!self || copyOf.has(x.id) || cameAt(x) <= self))
+        .filter((x) => x.state === "rejected" && (!self || x.saidNo || copyOf.has(x.id) || cameAt(x) <= self))
         // Rejected as the copy of this very invoice (it came in first, and was read last): that was a word about the
         // copy, never about this one, which else could not be paid any more either (joined review of 22 Dec, finding 49).
         .filter((x) => !c.invoice.id || !x.rejectedCopyOf?.includes(c.invoice.id))

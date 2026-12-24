@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { handle } from "../../cloud/src/app.js";
+import type { DB } from "../../src/db/open.js";
+import { reopenBill } from "../../src/policy/withdraw.js";
 import { FakeAuthenticator } from "../../src/redteam/authenticator.js";
 import { ORIGIN as TEST_ORIGIN, RP, testCloud } from "../support/cloud.js";
 
@@ -17,7 +19,8 @@ if (shots) mkdirSync(shots, { recursive: true });
 let failed = 0;
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
 
-const c = testCloud({ engine: true });
+let ledger: DB | undefined;
+const c = testCloud({ engine: true, onLedger: (_t, db) => { ledger = db; } });
 c.clock.now = new Date();
 const t = await c.tenant("veldhoven-bikes", { pilot: true }), key = t.session;
 await c.env.sql.run("UPDATE tenants SET name='Veldhoven Bikes' WHERE id=?", [t.id]);
@@ -29,7 +32,7 @@ const items = async () => (await c.req("GET", "/v1/engine/invoices", { key })).j
 const statusOf = async (id: string) => (await items()).find((i) => i.id === id)!.status;
 const ready = (await items()).filter((i) => i.status === "ready" && i.payable).map((i) => i.id);
 if (ready.length < 6) throw new Error(`only ${ready.length} ready invoices`);
-const batch = ready.splice(0, 3);
+const batch = ready.splice(0, 3), unfiled = ready.pop()!;
 await c.req("POST", "/v1/engine/batch", { key, body: { invoice_ids: batch } });
 
 const PORT = 8800 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`;
@@ -46,8 +49,8 @@ const server = createServer(async (req, res) => {
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const REASON = "Wrong supplier <img src=x onerror=alert(1)>";
-const SAY = { en: { no: "Do not pay this", back: "Take back", said: /said not to pay this/, taken: /took the payment request back/, happened: /do not pay this/ },
-  nl: { no: "Betaal dit niet", back: "Terugnemen", said: /niet betaald wordt/, taken: /nam het betaalverzoek terug/, happened: /betaal dit niet/ } } as const;
+const SAY = { en: { no: "Do not pay this", back: "Take back", said: /said not to pay this/, taken: /took the payment request back/, happened: /do not pay this/, unknown: /does not know who asked for this/, unchecked: /could not check it yet/ },
+  nl: { no: "Betaal dit niet", back: "Terugnemen", said: /niet betaald wordt/, taken: /nam het betaalverzoek terug/, happened: /betaal dit niet/, unknown: /weet niet wie dit heeft aangevraagd/, unchecked: /nog niet controleren/ } } as const;
 
 /** The owner's own request, as their session files it (the page's origin is not the test client's). */
 const file = async (id: string) => { const e = c.env.engine!(t.id), r = await e.propose(id, undefined, undefined, t.owner); if (!r.ok) throw new Error(`${id}: ${r.reason}`); await e.sync(); };
@@ -105,6 +108,20 @@ for (const lang of ["en", "nl"] as const) {
     await p.waitForTimeout(400);
     ok(await statusOf(id) === "ready" && S.taken.test(await text("#pay")), `${at}: taken back, it is ready again and the card says who took it back`);
     await shot("5-taken-back"); await narrow("the request taken back");
+
+    // The batch was filed by the owner's session, so its filer is known; this one Purser filed by itself.
+    const other = unfiled, e = c.env.engine!(t.id), anon = await e.propose(other); if (!anon.ok) throw new Error(anon.reason); await e.sync();
+    await go(other); await p.waitForSelector("#pay .wd-who");
+    ok(S.unknown.test(await text("#pay .wd-who")) && await p.locator("#pay [data-act=take_back]").count() === 0, `${at}: a request nobody is on record for says so, and is not taken back`);
+    await shot("7-unknown", "#pay .wd"); await narrow("the unknown filer");
+await e.withdrawRequest(anon.proposal.id, { as: "no", by: "Owner", by_id: t.owner, may_refuse: true });
+    // Opened again and never checked (the process stopped): the page does not say it was.
+    reopenBill(ledger!, other, { by: "Owner", by_id: t.owner }); await e.sync();
+    await go(other); await p.waitForSelector("#pay [data-act=reopen]");
+    ok(S.unchecked.test(await text("#pay")) && await p.locator("#ways").count() === 0, `${at}: opened again and not checked, it says so and nothing else`);
+    await shot("8-unchecked"); await narrow("the unchecked invoice");
+    await p.click("#pay [data-act=reopen]"); await p.waitForFunction(() => !document.querySelector("#pay [data-act=reopen]"));
+    ok(await statusOf(other) === "ready", `${at}: checked now, it is ready`);
 
     await go(batch[0]!); await p.waitForSelector("#pay [data-act=say_no]"); await p.click("#pay [data-act=say_no]");
     ok(/\b3\b/.test(await text("#pay .wd-say")), `${at}: for a line of a batch it says how many payments go with it`);

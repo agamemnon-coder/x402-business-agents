@@ -1402,7 +1402,7 @@ function payCard(o){
   // The approver's own key (GET /v1/engine my_passkey), not whoever set one up first: each approver signs with their own.
   const myKey=()=>eng&&(eng.my_passkey||null);
   // Closed because a person said no to it (./consoleWithdraw.ts): who and when, and the way to open it again.
-  if(i.withdrawn&&i.withdrawn.closed)return wdClosed(o);
+  if((i.withdrawn&&i.withdrawn.closed)||wdWaits(i))return wdClosed(o);
   // A paid or rejected invoice has nothing to act on here.
   if(['paid','rejected'].includes(i.status))return null;
   const box=el('section','card panel pay');box.id='pay';

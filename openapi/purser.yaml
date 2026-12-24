@@ -7859,6 +7859,112 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/proposals/{id}/withdraw":
+    get:
+      operationId: getProposalWithdrawal
+      tags:
+        - Engine (payments)
+      summary: "What the caller could do with a payment nobody signed yet: { take_back, no } as true or false, why with the reason where it is false, and proposal and payments: what is withdrawn (the batch, for a line of one) and how many payments that is. Always false for a key."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: withdrawProposal
+      tags:
+        - Engine (payments)
+      summary: "Close a payment before anybody signed it (a signed-in person's own passkey session only; never a key, an agent or a model; no fresh passkey check, since it only stops money): { as: take_back (the person who filed it: the invoice is ready again) or no (the CFO or an owner: the invoice stays closed until one of them opens it again), reason? (at most 300 characters, kept in the audit log) }. A batch is closed with all its lines. Answers { as, by, at, again, withdrawn }; again is true when it was done before. 403 for whoever may not, 409 with the reason and the way that does work once somebody signed or anything may have left."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                as:
+                  type: string
+                  enum:
+                    - take_back
+                    - "no"
+                reason:
+                  type: string
+                  maxLength: 300
+              required:
+                - as
+              additionalProperties: false
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/invoices/{id}/reopen":
+    post:
+      operationId: reopenInvoice
+      tags:
+        - Engine (payments)
+      summary: "Open an invoice again that a person said not to pay (the CFO or an owner, in their own passkey session; never a key): it is checked from the start and nothing is filed or paid; its payment takes a new signature. Answers { invoice }. 409 for an invoice that is closed for another reason, or not closed."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/proposals/{id}/release":
     post:
       operationId: releaseProposal

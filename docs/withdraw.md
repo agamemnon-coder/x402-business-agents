@@ -46,13 +46,15 @@ nothing it does sets another payment free (below).
 - **Taken back is a person's to file again.** An API key, MCP and the autopilot are refused; a person files it.
 - **No is closed for agents.** Filing needs `ready`, and only `reopen` leaves the closed state.
 - **A copy is still a copy.** The checks compare a new invoice with a bill somebody said no to as with an open one, so a
-  second copy is a `duplicate`, and another supplier's copy is held. The one exception is the same number with another
-  total: a corrected invoice. A person looks at that one (`rejected_before`).
+  second copy is a `duplicate`, a near copy waits for a person, and another supplier's copy is held. The one exception is
+  the same number with another total: a corrected invoice. A person looks at that one (`rejected_before`).
 - **Nothing is set free.** An ordinary rejection ends the holds on other suppliers' invoices, so it takes an owner's
   passkey. This does not end them: they stand until an owner releases them, as today.
 - **Open it again:** `POST /v1/engine/invoices/{id}/reopen`, the CFO or an owner, session only. Only a bill whose
   latest mark is `ap.said_no`: never one an owner rejected with a passkey, or one closed by a negotiation or a reset. The
-  transaction sets `needs_review`; the checks then run again and it lands where they put it. It files nothing.
+  transaction sets `needs_review` with the finding `reopened`, which only a finished check takes away and nobody can clear;
+  the checks then run again and it lands where they put it. When they could not (the document does not open, the process
+  stopped), the page says it is not checked yet, the engine's alarm tries again, and a person can ask again. It files nothing.
 - **It is not a signed rejection.** A supplier is confirmed as fraud only over a rejection somebody signed.
 
 ## Races
@@ -64,7 +66,8 @@ The engine does one action at a time, and each decision is one immediate transac
 - withdraw first: the signature is refused, stored as no approval, and the signer is told who withdrew it and when;
 - first signature of two, then withdraw: refused;
 - two withdraws: the second is told it was done already;
-- filing and withdrawing: filing holds the queue until the bill is linked to its proposal.
+- filing and withdrawing: filing holds the queue until the bill is linked to its proposal. When the process stopped in
+  between, a withdraw finds the bill by the supplier and number in the terms; where there is none, the record says so.
 
 ## What the record sees
 

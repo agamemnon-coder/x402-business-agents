@@ -101,9 +101,10 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     .map((x): HistoryInvoice => ({
       ...((): { rejectedCopyOf?: string[] } => { const of = x.status === "rejected" ? numberCopies(JSON.parse(x.findings_json) as Finding[]) : []; return of.length ? { rejectedCopyOf: of } : {}; })(),
       id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no, total: x.total, currency: x.currency, issueDate: x.issue_date, receivedAt: x.received_at,
-      // 24 Dec 2026: one a person said not to pay stands beside this one as an open bill, so its copy is a copy still. With
-      // another total it may be the supplier's corrected invoice: a person looks (rejected_before), as after any rejection.
-      ...(saidNoStands(db, x) && x.total === r.total && x.currency === r.currency ? { state: "waiting_cfo" as const, saidNo: true as const } : { state: x.status }),
+      // 24 Dec 2026: one a person said not to pay stands beside this one as an open bill in every comparison (a near copy, the
+      // bill as issued of an agreed one), so nothing it held is set free. The one exception is its own number with another
+      // total: that may be the supplier's corrected invoice, so a person looks (rejected_before), as after any rejection.
+      ...(saidNoStands(db, x) ? { state: r.invoice_no && sameInvoiceNo(x.invoice_no, r.invoice_no) && (x.total !== r.total || x.currency !== r.currency) ? "rejected" as const : "waiting_cfo" as const, saidNo: true as const } : { state: x.status }),
       // The date the parser read, kept since 22 Dec 2026; before that, an invoice code read was dated by code, and one a
       // model read says so (null: the day it came in counts too, src/ap/checkerCore.ts).
       // A scan's text is a model's own transcription: the parser read no date of its own in it, whatever was kept.

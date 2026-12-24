@@ -7,9 +7,10 @@ import { WITHDRAW_JS, WITHDRAW_WORDS } from "../cloud/src/consoleWithdraw.js";
 type Page = {
   wdSaid(w: unknown): string;
   wdOn(i: object, mine: object | null): { withdrawn?: unknown };
+  wdWaits(i: object | null): boolean;
   wdHappened(e: { event: string; fields?: { by?: string } }): unknown[] | null;
 };
-const page = (lang: "en" | "nl") => runInNewContext(`${WITHDRAW_JS};({wdSaid,wdOn,wdHappened})`, { L: { lang }, stamp: (x: string) => x }) as Page;
+const page = (lang: "en" | "nl") => runInNewContext(`${WITHDRAW_JS};({wdSaid,wdOn,wdWaits,wdHappened})`, { L: { lang }, stamp: (x: string) => x }) as Page;
 const plain = (x: unknown): unknown => JSON.parse(JSON.stringify(x));
 
 describe("the words of a no and of a request taken back", () => {
@@ -34,6 +35,14 @@ describe("the words of a no and of a request taken back", () => {
     expect(plain(p.wdHappened({ event: "ap.said_no", fields: { by: "Robin" } }))).toEqual(["Robin said: do not pay this", "Nothing is paid.", "no"]);
     // Opened again says nothing about money: it may be paid since.
     expect(plain(p.wdHappened({ event: "ap.reopened", fields: { by: "Robin" } }))).toEqual(["Robin opened it again", "", false]);
+  });
+
+  it("never say an invoice was checked while the check has not finished", () => {
+    const p = page("en"), reopened = [{ code: "reopened" }];
+    expect(p.wdWaits({ status: "needs_review", findings: reopened })).toBe(true);
+    expect(p.wdWaits({ status: "needs_review", findings: [{ code: "duplicate" }] })).toBe(false);
+    expect(p.wdWaits({ status: "ready", findings: [] })).toBe(false);
+    expect(p.wdWaits(null)).toBe(false);
   });
 
   it("hold only while the engine and the page's list agree on where the invoice stands", () => {
