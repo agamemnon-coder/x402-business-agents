@@ -83,6 +83,10 @@ describe("a payment the watch has nothing to judge by is not ordinary", () => {
     expect(new Watch().weigh(first).ordinary).toBe(false); expect(w.weigh(blind).ordinary).toBe(false);
     expect(w.weigh({ ...blind, currency: "EUR", eur_cents: 35_000 }).ordinary).toBe(true);
   });
+  it("nor is any, in euros too, while the value of what was paid before is unknown: the largest first bill would look like all others", () => {
+    const w = new Watch(); for (const f of year()) w.see(f.t === "payment" ? { ...f, currency: "USD", eur_cents: null } : f);
+    for (const cents of [35_000, 90_000_000]) expect(w.weigh(pay(NOW, { supplier: "window-washer", cents })).ordinary).toBe(false);
+  });
 });
 
 describe("a new supplier with no other customer", () => {

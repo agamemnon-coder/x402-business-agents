@@ -91,8 +91,10 @@ export function supplierLook(o: LookInput): Look {
   const everybody = new Set([...touched.values()].flat()), typed = [...by.keys()].some((s) => id(added.get(s)?.by).length || by.get(s)!.some((p) => id(p.by).length));
   if (!typed) notes.push({ nl: "Purser legt nog niet vast wie een leverancier toevoegt of een rekening invoert. Of maar één persoon eraan komt, is dus niet te zeggen.", en: "Purser does not record yet who adds a supplier or types in a bill, so it cannot say whether only one person touches one." });
   else if (everybody.size === 1) notes.push({ nl: "Bij u werkt maar één persoon met Purser. Of maar één persoon aan een leverancier komt, zegt hier dus niets.", en: "Only one person works with Purser at your company, so whether only one person touches a supplier says nothing here." });
-  const unknown = pays.filter((p) => p.eur_cents === null && at(p) >= from).length;
-  if (unknown) notes.push({ nl: `Van ${bills(unknown).nl} is de waarde in euro niet bekend; die ${unknown === 1 ? "telt" : "tellen"} niet mee in de bedragen.`, en: `The value in euros of ${bills(unknown).en} is not known, so the amounts leave ${unknown === 1 ? "it" : "them"} out.` });
+  const blank = pays.filter((p) => p.eur_cents === null && at(p) >= from), unknown = blank.length, since = (s: string) => at(pays.find((p) => p.supplier === s)!), whose = [...new Set(blank.map((p) => p.supplier))].sort((a, b) => Number(since(a) >= from) - Number(since(b) >= from) || (a < b ? -1 : 1)), named = whose.slice(0, 5).map((s) => plain(o.names?.get(s) ?? s)).join(", ");
+  // Named, those it knew before these months first: they are otherwise not listed, for nobody can say whether they were paid more than before.
+  const more = whose.length > 5 ? { nl: ` en ${whose.length - 5} andere`, en: ` and ${whose.length - 5} more` } : { nl: "", en: "" };
+  if (unknown) notes.push({ nl: `Van ${bills(unknown).nl} is de waarde in euro niet bekend (${named}${more.nl}); die ${unknown === 1 ? "telt" : "tellen"} niet mee in de bedragen.`, en: `The value in euros of ${bills(unknown).en} is not known (${named}${more.en}), so the amounts leave ${unknown === 1 ? "it" : "them"} out.` });
 
   const span = { nl: `${MONTHS.nl[(m + 9) % 12]} tot en met ${MONTHS.nl[(m + 11) % 12]}`, en: `${MONTHS.en[(m + 9) % 12]} to ${MONTHS.en[(m + 11) % 12]}` };
   const quarter = sum(pays.filter((p) => at(p) >= from && at(p) < to));

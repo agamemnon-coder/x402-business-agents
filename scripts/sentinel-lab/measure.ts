@@ -20,7 +20,7 @@ export const REACTS = DAY;
 
 /** "rows", "whole": ./today.ts; "watch": the pattern watch alone; "joined": the watch beside today's rows, every stop of which stays (src/guard/watch/port.ts planBeside). */
 export type Guard = "rows" | "whole" | "watch" | "joined";
-export interface Alarm { at: number; firm: string; kind: string; stop: boolean; lead: string; words: string; /** Whether the owners get a message about it. */ message: boolean; /** What it stops. */ held: Stop | null }
+export interface Alarm { at: number; firm: string; kind: string; stop: boolean; lead: string; words: string; /** Whether the owners get a message about it. */ message: boolean; /** What it stops. */ held: Stop | null; /** Said only because a calm stop still stood the next working morning. */ morning?: boolean }
 /** What one pass stops. */
 export interface Stop { proposals: ReadonlySet<string>; payees: ReadonlySet<string>; agents: ReadonlySet<string> }
 export interface Quiet { months: number; alarms: Alarm[] }
@@ -68,7 +68,7 @@ export function quietWatch(firm: Firm, from = START, to = END): Quiet & { ordina
 /** Today's detectors over the same honest facts. */
 export function quietToday(firm: Firm, how: "rows" | "whole", from = MEASURED, to = END, joined: ReadonlySet<string> | null = null): Quiet {
   const path = new MoneyPath(), events = firm.facts.flatMap((f) => { const at = Date.parse(f.at), out = at >= from - DAY && at < to ? rowsOf(firm.id, f, path, how) : []; path.see(f); return out; });
-  const alarms = passes(events, joined).filter((s) => s.at >= from).map((s): Alarm => ({ at: s.at, firm: firm.id, kind: firm.kind, stop: s.stop !== null, lead: how, words: "", message: s.message, held: s.stop && { proposals: new Set(s.stop.proposals), payees: new Set(s.stop.payees), agents: new Set(s.stop.agents) } }));
+  const alarms = passes(events, joined).filter((s) => s.at >= from).map((s): Alarm => ({ at: s.at, firm: firm.id, kind: firm.kind, stop: s.stop !== null, lead: how, words: "", message: s.message, morning: s.morning === true, held: s.stop && { proposals: new Set(s.stop.proposals), payees: new Set(s.stop.payees), agents: new Set(s.stop.agents) } }));
   return { months: (to - from) / (30.4 * DAY), alarms };
 }
 
@@ -90,7 +90,7 @@ const isAttack = (id: string) => id.startsWith("X-");
 function lifted(at: number): number { let d = Math.floor(at / DAY) * DAY + DAY; while (closed(d)) d += DAY; return d + 12 * HOUR; }
 
 /** What an honest year waits: pauses of an agent, how many payments left later than they would have and by how many hours, and how many would never leave if nobody ever lifted a pause. */
-export interface Waits { pauses: number; /** Of those, told by no message: a line on the page only. */ unsaid: number; payments: number; waited: number; hours: number[]; stuck: number }
+export interface Waits { pauses: number; /** Of those, a calm line at first: told by a message only the next working morning. */ unsaid: number; payments: number; waited: number; hours: number[]; stuck: number }
 export function waits(firm: Firm, alarms: readonly Alarm[]): Waits {
   const stops = alarms.filter((a) => a.held).sort((a, b) => a.at - b.at), out: Waits = { pauses: stops.reduce((n, a) => n + a.held!.agents.size, 0), unsaid: stops.reduce((n, a) => n + (a.message ? 0 : a.held!.agents.size), 0), payments: 0, waited: 0, hours: [], stuck: 0 }, path = new MoneyPath();
   for (const f of firm.facts) {

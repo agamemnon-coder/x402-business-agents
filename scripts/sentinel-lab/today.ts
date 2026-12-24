@@ -11,6 +11,7 @@ import { structuringFinding, type WindowPayment } from "../../src/policy/structu
 import { runDetectors } from "../../src/guard/detectors.js";
 import { toGuardEvent, type GuardEvent } from "../../src/guard/types.js";
 import type { Fact, PaymentFact } from "../../src/guard/watch/facts.js";
+import { nextMorning } from "../../src/guard/watch/holidays.js";
 import { isCalm, nextAlerts, planBeside, type Seen } from "../../src/guard/watch/port.js";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -71,17 +72,19 @@ export function rowsOf(tenant: string, f: Fact, path: MoneyPath, how: "rows" | "
   }
 }
 
-export interface Said { at: number; stop: { proposals: string[]; payees: string[]; agents: string[] } | null; evidence: string[]; /** Whether the owners get a message, and what it is about. */ message: boolean; loud: string[] }
+export interface Said { at: number; stop: { proposals: string[]; payees: string[]; agents: string[] } | null; evidence: string[]; /** Whether the owners get a message, and what it is about. */ message: boolean; loud: string[]; /** The next morning's, about calm stops that still stand. */ morning?: true }
 
 /**
  * The guard's passes over these events: one after each five minutes in which something happened (between them its window
  * only empties, and no detector finds more in less). The same finding is told once a day; a restriction on the same
  * target counts once, as the guard never takes one twice. `joined`: beside the pattern watch, given the
- * payments it finds ordinary: the same stops, and what is calm is told by no message.
+ * payments it finds ordinary: the same stops, and what is calm is told by one message the next working morning, about all
+ * that still stands. The worst for the owner's peace is assumed: nobody opened the page before it (port.ts stillStanding).
  */
 const factOf = (e: string) => e.replace(/:\d+$/, "");
 export function passes(events: readonly GuardEvent[], joined: ReadonlySet<string> | null = null): Said[] {
   const out: Said[] = [], told = new Map<string, number>(), done = new Map<string, number>();
+  const mornings = new Map<number, Set<string>>();
   let from = 0;
   for (let i = 0; i < events.length;) {
     const now = tick(Date.parse(events[i]!.at));
@@ -100,6 +103,7 @@ export function passes(events: readonly GuardEvent[], joined: ReadonlySet<string
         // Undone by a person within the day, it comes back only on something new: counted again after a day.
         if (now - (done.get(k) ?? -Infinity) < DAY) continue;
         done.set(k, now); list.push(a.target); say(a.finding);
+        if (quiet.has(a.finding) && now - (told.get(a.finding) ?? -Infinity) >= DAY) { const m = nextMorning(now), about = mornings.get(m) ?? new Set<string>(); for (const e of byId.get(a.finding)!.evidence) about.add(factOf(e)); mornings.set(m, about); }
       } else if (a.action === "alert_owners") {
         if (now - (told.get(a.finding) ?? -Infinity) < DAY) continue;
         told.set(a.finding, now); say(a.finding);
@@ -107,5 +111,6 @@ export function passes(events: readonly GuardEvent[], joined: ReadonlySet<string
     }
     if (any) out.push({ at: now, stop: stop.proposals.length || stop.payees.length || stop.agents.length ? stop : null, evidence: [...evidence].map(factOf), message, loud: [...loud].map(factOf) });
   }
-  return out;
+  for (const [at, about] of mornings) out.push({ at: tick(at), stop: null, evidence: [...about], message: true, loud: [...about], morning: true });
+  return out.sort((a, b) => a.at - b.at);
 }

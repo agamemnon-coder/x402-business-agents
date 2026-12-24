@@ -113,6 +113,21 @@ function afterUndo(a: PlannedAction, undone: readonly ActionRecord[], findings: 
   return f ? { ...a, finding: f.id, why: f.id === a.finding ? a.why : f.summary } : null;
 }
 
+/**
+ * What of these planned actions is new against these records: not one that stands or was told within the day (sameAs),
+ * nor one a person undid with nothing new since (afterUndo, with the findings that may support it). guardPass's own
+ * filter, exported for the pattern watch beside it (src/guard/watch/port.ts passBeside).
+ */
+export function freshActions(planned: readonly PlannedAction[], records: readonly ActionRecord[], findings: readonly GuardFinding[], events: readonly GuardEvent[], now: Date): { fresh: PlannedAction[]; skipped: PlannedAction[] } {
+  const byId = new Map(events.map((e) => [e.id, e])), fresh: PlannedAction[] = [], skipped: PlannedAction[] = [];
+  for (const a of planned) {
+    const undone = records.filter((r) => r.status === "undone" && r.action === a.action && r.target === a.target);
+    const again = records.some((r) => sameAs(r, a, now)) ? null : afterUndo(a, undone, findings, byId);
+    if (again) fresh.push(again); else skipped.push(a);
+  }
+  return { fresh, skipped };
+}
+
 async function act(port: GuardPort, a: PlannedAction, f: GuardFinding, t: Triage | null): Promise<void> {
   switch (a.action) {
     case "hold_payment": return port.holdPayment(a.tenant, a.target, a);
@@ -142,13 +157,7 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
     planned.push(...playbook(findings));
     for (const a of t.accepted) if (!planned.some((p) => p.action === a.action && p.target === a.target)) planned.push(a);
     const recent = await port.recent(tenant, new Date(now.getTime() - DAY).toISOString());
-    const byId = new Map(events.filter((e) => e.tenant === tenant).map((e) => [e.id, e]));
-    const fresh: PlannedAction[] = [], skipped: PlannedAction[] = [];
-    for (const a of planned) {
-      const undone = recent.filter((r) => r.status === "undone" && r.action === a.action && r.target === a.target);
-      const again = recent.some((r) => sameAs(r, a, now)) ? null : afterUndo(a, undone, findings, byId);
-      if (again) fresh.push(again); else skipped.push(a);
-    }
+    const { fresh, skipped } = freshActions(planned, recent, findings, events.filter((e) => e.tenant === tenant), now);
     const doneThisHour = recent.filter((r) => TIGHTENING.has(r.action) && Date.parse(r.at) > now.getTime() - HOUR).length;
     const { run, capped } = capActions(fresh, doneThisHour, o.perHour ?? GUARD_ACTIONS_PER_HOUR);
     for (const a of capped) await port.log({ tenant, kind: "guard.capped", action: a.action, target: a.target, finding: a.finding, why: `hourly cap reached: ${a.why}`, from: a.from }, now);

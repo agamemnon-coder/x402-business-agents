@@ -60,7 +60,14 @@ supplier new to the company, with nothing much odd about it), the stop stands an
 Letting it go on takes the passkey, as today. A critical finding always sends a message. So does anything the watch
 did not see, could not judge or could not read. A supplier whose bank account changed is never calm.
 Every finding of the watch is told apart, so none takes the place of an older one: at most one in a pass and three an hour, so a
-flood of them leaves room for a critical message. Of the older detectors' findings the owners hear the most serious one they do not know yet.
+flood of them leaves room for a critical message. Of the older detectors' findings the owners hear the most serious one they do not
+know yet, one at a time and a few an hour; a critical one always goes.
+
+**What still stands the next working morning is told after all**, in one message about all of it, once, at 07:00 UTC:
+
+> Purser stopped this and it still stands: agent payer. You had no message about it yet. Until you let it go on, nothing of it is paid.
+
+That message is about no finding, so it can never support a stop.
 
 ## How long honest payments wait
 
@@ -170,12 +177,15 @@ The guard keeps its playbook, its cap and its powers; the watch only adds findin
 ```ts
 const ledger = ledgerFacts(db, now), seen = watchSeen(tenant, ledger, now);   // src/policy/watchFacts.ts, reads only
 const detected = runDetectors(events, now).filter((f) => f.tenant === tenant && !f.synthetic);
-const { run, capped, calm } = passBeside({ detected, seen, recent, fresh, now });
-// fresh: guardPass's own filter (sameAs and afterUndo) over the records it is given. calm is for the page.
+const recent = await port.recent(tenant, daysBefore(now, BESIDE_DAYS));       // 14 days: a stop of before a long weekend too
+const fresh = (planned, records, findings) => freshActions(planned, records, findings, events, now).fresh;   // src/guard/guard.ts
+const { run, capped, calm, own } = passBeside({ tenant, detected, seen, recent, fresh, now });
+// events: of this company only. calm is for the page. own: what the messages of its own in run are about.
 ```
 
-- Visit a company with a finding of the watch too, also when the detectors found nothing.
-- The gate right before each action, `supportFor`, gets the findings of both together. The alarm pause and the proposed
+- Visit a company with a finding of the watch too, also when the detectors found nothing. And one with a stop that stands, also after
+  days without any event: else nobody hears in the morning.
+- The gate right before each action, `supportFor`, gets the findings of both together, and `own`; without those the messages of its own are refused. The alarm pause and the proposed
   emergency stop come from the detectors' findings alone, as today.
 - `src/guard/` may import only a short list of files, so that it can never reach what pays or approves
   (`test/sentinel-guard.test.ts`). So the caller reads the ledger and hands the facts in; the guard does not.

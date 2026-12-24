@@ -5,8 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { capActions, playbook, SUPPORT, supportFor, TIGHTENING } from "../src/guard/plan.js";
 import { FINDING_KINDS, GUARD_ACTIONS_PER_HOUR, toGuardEvent, type FindingKind, type GuardEvent, type GuardFinding, type GuardSeverity, type PlannedAction } from "../src/guard/types.js";
-import { capBeside, isCalm, ofWatch, passBeside, planBeside, recordsForToday, MAY_BE_CALM, WATCH_ACTIONS_PER_HOUR, WATCH_ALERTS_PER_HOUR, type Seen } from "../src/guard/watch/port.js";
-import { guardPass, type ActionRecord, type GuardPort } from "../src/guard/guard.js";
+import { BESIDE_DAYS, NEXT_ALERTS_PER_HOUR, stillStanding, capBeside, isCalm, ofWatch, passBeside, planBeside, recordsForToday, MAY_BE_CALM, WATCH_ACTIONS_PER_HOUR, WATCH_ALERTS_PER_HOUR, type Seen } from "../src/guard/watch/port.js";
+import { freshActions, guardPass, type ActionRecord, type GuardPort } from "../src/guard/guard.js";
 import { runDetectors } from "../src/guard/detectors.js";
 import { rand } from "../scripts/sentinel-lab/rand.js";
 
@@ -102,17 +102,8 @@ const portOf = (b: Book, now: () => string): GuardPort => {
   const put = async (_t: string, _x: unknown, a: PlannedAction) => { b.add(a, now()); };
   return { recent: async (_t, since) => b.recent(since), proposalWaiting: async () => true, holdPayment: put, pauseAgent: put, freezePayee: put, requireStepUp: async (_t, a) => b.add(a, now()), alertOwners: async (_t, a, f) => { b.add(a, now()); if (f.severity === "critical") b.critical.add(f.id); }, openIncident: async (_t, a) => b.add(a, now()), proposeEmergencyStop: async () => undefined, pausePayments: async () => "unavailable", log: async () => "0" };
 };
-/** guardPass's own filter, which it does not export: sameAs and afterUndo. The first test below holds it equal to guardPass. */
-const freshAt = (now: number, events: readonly GuardEvent[]) => (planned: readonly PlannedAction[], records: readonly ActionRecord[], findings: readonly GuardFinding[]): PlannedAction[] => planned.flatMap((a) => {
-  const mine = records.filter((r) => r.action === a.action && r.target === a.target), restricts = TIGHTENING.has(a.action) && a.action !== "open_incident";
-  if (mine.some((r) => (restricts ? r.status === "active" : r.finding === a.finding && Date.parse(r.at) > now - 24 * HOUR))) return [];
-  const undone = mine.filter((r) => r.status === "undone");
-  if (!undone.length) return [a];
-  const byId = new Map(events.map((e) => [e.id, e])), about = (e: GuardEvent) => (a.action === "freeze_payee" ? e.payee : a.action === "hold_payment" ? e.proposal : a.action === "pause_agent" ? e.agent : null);
-  const newest = (f: GuardFinding) => { const at = f.count > f.evidence.length || a.action === "require_step_up" ? [] : f.evidence.map((x) => byId.get(x)).filter((e): e is GuardEvent => !!e && about(e) === a.target).map((e) => e.at); return at.length ? at.sort().at(-1)! : f.at; };
-  const own = findings.filter((f) => supportFor(a.action, a.target, a.tenant, [f]) && undone.every((r) => !r.undone_at || newest(f) > r.undone_at || (f.id !== r.finding && newest(f) > r.at))), f = own.find((x) => x.id === a.finding) ?? own[0];
-  return f ? [{ ...a, finding: f.id, why: f.id === a.finding ? a.why : f.summary }] : [];
-});
+/** guardPass's own filter (src/guard/guard.ts). */
+const freshAt = (now: number, events: readonly GuardEvent[]) => (planned: readonly PlannedAction[], records: readonly ActionRecord[], findings: readonly GuardFinding[]): PlannedAction[] => freshActions(planned, records, findings, events, new Date(now)).fresh;
 
 /** Two days of a made-up company, a pass every twenty minutes, a person who lifts things now and then. */
 async function days(n: number, mode: "nothing" | "watch"): Promise<{ compare: { t: number; alone: Set<string>; beside: Set<string> }[]; alone: Book; beside: Book; calm: Set<string>; back: number }> {
@@ -134,9 +125,9 @@ async function days(n: number, mode: "nothing" | "watch"): Promise<{ compare: { 
     const day = events.filter((e) => Date.parse(e.at) >= now - 24 * HOUR && Date.parse(e.at) <= now), when = new Date(now);
     await guardPass(portOf(alone, () => iso(now)), day, when);
     const detected = runDetectors(day, when).filter((f) => !f.synthetic), seen: Seen | null = mode === "nothing" ? null : { findings: watched.filter((f) => Date.parse(f.at) > now - 24 * HOUR), ordinary, whole: true };
-    const p = passBeside({ detected, seen, recent: beside.recent(iso(now - 24 * HOUR)), fresh: freshAt(now, day), now: when });
+    const p = passBeside({ tenant: "t_1", detected, seen, recent: beside.recent(iso(now - BESIDE_DAYS * 24 * HOUR)), fresh: freshAt(now, day), now: when });
     for (const a of p.run) {
-      if (!supportFor(a.action, a.target, "t_1", [...detected, ...(seen?.findings ?? [])], a.finding)) throw new Error(`no support for ${a.action} ${a.finding}`);
+      if (!supportFor(a.action, a.target, "t_1", [...detected, ...(seen?.findings ?? []), ...p.own], a.finding)) throw new Error(`no support for ${a.action} ${a.finding}`);
       beside.add(a, iso(now));
       if (a.action === "alert_owners" && detected.some((f) => f.id === a.finding && f.severity === "critical")) beside.critical.add(a.finding);
       if (!ofWatch(a) && liftedOnlyThere.delete(`${a.action}|${a.target}`)) back++;
@@ -152,7 +143,7 @@ async function days(n: number, mode: "nothing" | "watch"): Promise<{ compare: { 
 
 describe("pass after pass, against guardPass itself", () => {
   const RUNS = Array.from({ length: 40 }, (_, n) => n);
-  const now = Date.parse("2026-12-24T10:15:00.000Z"), hold = finding("anomaly-score", "high", { proposals: ["P-1"] }), acts = (recent: ActionRecord[]) => passBeside({ detected: [hold], seen: { findings: [], ordinary: new Set(), whole: true }, recent, fresh: freshAt(now, []), now: new Date(now) }).run.map((a) => `${a.action}|${a.target}`);
+  const now = Date.parse("2026-12-24T10:15:00.000Z"), hold = finding("anomaly-score", "high", { proposals: ["P-1"] }), acts = (recent: ActionRecord[]) => passBeside({ tenant: "t_1", detected: [hold], seen: { findings: [], ordinary: new Set(), whole: true }, recent, fresh: freshAt(now, []), now: new Date(now) }).run.map((a) => `${a.action}|${a.target}`);
   const rec = (n: number, o: Partial<ActionRecord>): ActionRecord => ({ id: `r${n}`, action: "hold_payment", target: `P-${n}`, finding: `anomaly-score:t_1:watch:P-${n}`, status: "active", at: "2026-12-24T10:05:00.000Z", ...o });
   it("the detectors' finding grows serious after a person lifted the watch's hold on the same payment: their hold still comes", () => {
     const lifted = { status: "undone" as const, undone_at: "2026-12-24T10:10:00.000Z" };
@@ -161,13 +152,36 @@ describe("pass after pass, against guardPass itself", () => {
   });
   it("a critical finding that was told when it was less is told once more, and not for ever", () => {
     const f = { ...finding("bank-details-change", "critical", { payee: "kade", proposals: ["P-7"] }), at: "2026-12-24T10:12:00.000Z" }, was = (n: number, at: string) => rec(n, { action: "alert_owners", target: "t_1", finding: f.id, status: "done", at });
-    const told = (recent: ActionRecord[]) => passBeside({ detected: [f], seen: { findings: [], ordinary: new Set(), whole: true }, recent, fresh: freshAt(now, []), now: new Date(now) }).run.filter((a) => a.action === "alert_owners").length;
+    const told = (recent: ActionRecord[]) => passBeside({ tenant: "t_1", detected: [f], seen: { findings: [], ordinary: new Set(), whole: true }, recent, fresh: freshAt(now, []), now: new Date(now) }).run.filter((a) => a.action === "alert_owners").length;
     expect([told([]), told([was(1, "2026-12-24T09:30:00.000Z")]), told([was(1, "2026-12-24T10:13:00.000Z")]), told([was(1, "2026-12-24T09:30:00.000Z"), was(2, "2026-12-24T10:05:00.000Z")])]).toEqual([1, 1, 0, 0]);
+  });
+  it("a calm stop that still stands the next working morning is told, once, all of them in one message, and that message can stop nothing", () => {
+    const fri = "2026-12-18T14:00:00.000Z", stop = (n: number, o: Partial<ActionRecord> = {}) => rec(n, { finding: `anomaly-score:t_1:proposal:P-${n}`, at: fri, ...o }), pause = stop(3, { action: "pause_agent", target: "payer" }), at = (iso: string, rs: ActionRecord[]) => stillStanding("t_1", rs, new Date(iso)), mon = "2026-12-21T07:00:00.000Z";
+    expect(at("2026-12-18T23:00:00.000Z", [stop(1), pause])).toBeNull(); expect(at("2026-12-20T12:00:00.000Z", [stop(1), pause])).toBeNull(); expect(at("2026-12-21T06:55:00.000Z", [stop(1), pause])).toBeNull();
+    const f = at(mon, [stop(1), stop(2), pause])!;
+    expect(f.summary).toBe("Purser stopped this and it still stands: agent payer; payments P-1, P-2. You had no message about it yet. Until you let it go on, nothing of it is paid.");
+    expect(playbook([f]).map((a) => a.action).sort()).toEqual(["alert_owners", "open_incident"]);
+    for (const a of ["hold_payment", "pause_agent", "freeze_payee", "require_step_up"] as const) for (const x of ["P-1", "payer", "t_1"]) expect(supportFor(a, x, "t_1", [f])).toBeNull();
+    // Without any finding left in the guard's day: from the records alone, and not again the next pass or the next day.
+    const book = new Book(); book.rows.push({ ...stop(1), undone_at: null }, { ...pause, undone_at: null });
+    const go = (iso: string) => { const r = passBeside({ tenant: "t_1", detected: [], seen: null, recent: book.recent("2026-12-07"), fresh: freshAt(Date.parse(iso), []), now: new Date(iso) }); for (const a of r.run) book.add(a, iso); return r.run.map((a) => a.action); };
+    expect([go("2026-12-20T09:00:00.000Z"), go(mon), go("2026-12-21T07:05:00.000Z"), go("2026-12-22T07:00:00.000Z")]).toEqual([[], ["alert_owners"], [], []]);
+    // A new stop after it is told the morning after that; over Christmas, the first working day.
+    book.rows.push({ ...stop(4, { at: "2026-12-24T12:00:00.000Z" }), undone_at: null });
+    expect([go("2026-12-25T07:00:00.000Z"), go("2026-12-26T07:00:00.000Z"), go("2026-12-28T07:00:00.000Z"), go("2026-12-29T07:00:00.000Z")]).toEqual([[], [], ["alert_owners"], []]);
+  });
+  it("no such message for what a person lifted, what was told, or what is no stop", () => {
+    const mon = new Date("2026-12-21T07:00:00.000Z"), stop = (o: Partial<ActionRecord> = {}) => rec(1, { finding: "anomaly-score:t_1:proposal:P-1", at: "2026-12-18T14:00:00.000Z", ...o }), told = (at: string, finding = "anomaly-score:t_1:proposal:P-1") => rec(9, { action: "alert_owners", target: "t_1", status: "done", finding, at });
+    for (const rs of [[stop({ status: "undone", undone_at: "2026-12-19T09:00:00.000Z" })], [stop(), told("2026-12-18T14:00:01.000Z")], [stop(), told("2026-12-18T09:00:00.000Z")], [stop({ action: "open_incident", status: "done" })], [stop({ at: "2026-11-02T09:00:00.000Z" })]] as ActionRecord[][]) expect(stillStanding("t_1", rs, mon)).toBeNull();
+    // Whatever else stands untold: the watch's own, a payee frozen in the engine alone.
+    for (const finding of ["anomaly-score:t_1:watch:P-1", "account-takeover:t_1:x", "engine-frozen"]) expect(stillStanding("t_1", [stop({ finding })], mon)).not.toBeNull();
+    expect(stillStanding("t_1", [stop(), told("2026-12-10T09:00:00.000Z")], mon)).not.toBeNull(); // told of an earlier time, not of this one
+    expect(stillStanding("t_1", [stop(), told("2026-12-18T15:00:00.000Z", "payment-refusals:t_1:x")], mon)).not.toBeNull();
   });
   it("a flood of findings of the watch leaves room for the detectors' message: a few an hour, the serious first, none forgotten", () => {
     const many = Array.from({ length: 12 }, (_, i) => finding("anomaly-score", i === 9 ? "high" : "medium", { proposals: [`P-${i}`] }, `anomaly-score:t_1:watch:P-${i}`)), book = new Book(), hourly: number[] = [];
     for (let i = 0; i < 12 * 6; i++) {
-      const t = now + i * 300_000, r = passBeside({ detected: i === 6 ? [finding("tamper-alarm", "critical")] : [], seen: { findings: many, ordinary: new Set(), whole: true }, recent: book.recent(iso(t - 24 * HOUR)), fresh: freshAt(t, []), now: new Date(t) });
+      const t = now + i * 300_000, r = passBeside({ tenant: "t_1", detected: i === 6 ? [finding("tamper-alarm", "critical")] : [], seen: { findings: many, ordinary: new Set(), whole: true }, recent: book.recent(iso(t - 24 * HOUR)), fresh: freshAt(t, []), now: new Date(t) });
       for (const a of r.run) book.add(a, iso(t));
       const alerts = r.run.filter((a) => a.action === "alert_owners");
       if (i === 0) { expect(alerts).toHaveLength(1); expect(alerts[0]!.finding).toBe("anomaly-score:t_1:watch:P-9"); expect(alerts[0]!.why).toContain("And 11 more"); }
@@ -176,6 +190,31 @@ describe("pass after pass, against guardPass itself", () => {
     }
     expect(Math.max(...hourly)).toBe(WATCH_ALERTS_PER_HOUR); expect([...book.told()].filter((f) => ofWatch({ finding: f }))).toHaveLength(12);
   });
+  it("a message recorded as failed goes again after an hour: a critical one, and the morning's", () => {
+    const f = { ...finding("bank-details-change", "critical", { payee: "kade" }), at: "2026-12-24T09:20:00.000Z" }, alert = (n: number, id: string, at: string, status: string) => rec(n, { action: "alert_owners", target: "t_1", finding: id, at, status: status as "done" });
+    const says = (detected: GuardFinding[], recent: ActionRecord[], at: string) => { const t = Date.parse(at); return passBeside({ tenant: "t_1", detected, seen: { findings: [], ordinary: new Set(), whole: true }, recent, fresh: freshAt(t, []), now: new Date(t) }).run.filter((a) => a.action === "alert_owners").length; };
+    const rows = [alert(1, f.id, "2026-12-24T09:00:00.000Z", "done"), alert(2, f.id, "2026-12-24T09:30:00.000Z", "failed")];
+    expect([says([f], rows, "2026-12-24T09:35:00.000Z"), says([f], rows, "2026-12-24T10:35:00.000Z"), says([f], rows.map((r) => ({ ...r, status: "done" as const })), "2026-12-24T10:35:00.000Z")]).toEqual([0, 1, 0]);
+    const stood = [rec(3, { finding: "anomaly-score:t_1:proposal:P-3", at: "2026-12-17T09:00:00.000Z" }), alert(4, "anomaly-score:t_1:morning:2026-12-18", "2026-12-18T07:00:00.000Z", "failed")];
+    expect([says([], stood, "2026-12-18T07:05:00.000Z"), says([], stood, "2026-12-18T08:05:00.000Z")]).toEqual([0, 1]);
+  });
+  it("many serious findings of the detectors': a few further messages an hour, and a critical one at once", () => {
+    const many = Array.from({ length: 12 }, (_, i) => finding("new-payee", "high", { payee: `p${i}` }, `new-payee:t_1:payee:p${String(i).padStart(2, "0")}`)), book = new Book(), said: string[][] = [];
+    for (let i = 0; i < 12 * 5; i++) {
+      const t = now + i * 300_000, r = passBeside({ tenant: "t_1", detected: [...many, ...(i === 11 ? [finding("tamper-alarm", "critical")] : [])], seen: { findings: [], ordinary: new Set(), whole: true }, recent: book.recent(iso(t - 24 * HOUR)), fresh: freshAt(t, []), now: new Date(t) });
+      for (const a of r.run) book.add(a, iso(t));
+      said.push(r.run.filter((a) => a.action === "alert_owners" && !a.finding.includes(":capped:")).map((a) => a.finding));
+    }
+    expect(said.slice(0, 11).flat()).toHaveLength(NEXT_ALERTS_PER_HOUR); expect(said[11]).toEqual(["tamper-alarm:t_1:x"]); expect([...book.told()].filter((f) => f.startsWith("new-payee"))).toHaveLength(12);
+  });
+  it("the message that the cap is full is about itself, once a day; a finding is told in its own words, also when it turns critical", () => {
+    const many = (severity: GuardSeverity, at: string) => Array.from({ length: 12 }, (_, i) => ({ ...finding("anomaly-score", severity, { proposals: [`P-${10 + i}`] }, `anomaly-score:t_1:proposal:P-${10 + i}`), at })), ids = many("high", iso(now)).map((f) => f.subject.proposals![0]!), book = new Book();
+    const go = (i: number, detected: GuardFinding[]) => { const t = now + i * 300_000, r = passBeside({ tenant: "t_1", detected, seen: { findings: [], ordinary: new Set(ids), whole: true }, recent: book.recent(iso(t - 24 * HOUR)), fresh: freshAt(t, []), now: new Date(t) }); for (const a of r.run) { expect(supportFor(a.action, a.target, "t_1", [...detected, ...r.own], a.finding)).not.toBeNull(); book.add(a, iso(t)); } return r.run.filter((a) => a.action === "alert_owners").map((a) => a.finding); };
+    const first = Array.from({ length: 5 }, (_, i) => go(i, many("high", iso(now)))).flat();
+    expect(first).toEqual(["anomaly-score:t_1:capped:2026-12-24"]); // the cap's, once
+    const later = Array.from({ length: 14 }, (_, i) => go(5 + i, many("critical", iso(now + 5 * 300_000)))).flat();
+    expect(later.sort()).toEqual(many("critical", "").map((f) => f.id).sort());
+  });
   it("an hour in which the watch used its whole cap, or more, takes nothing from the detectors'", () => {
     const busy = Array.from({ length: GUARD_ACTIONS_PER_HOUR + 5 }, (_, i) => rec(i + 2, {}));
     expect(acts(busy)).toContain("hold_payment|P-1");
@@ -183,19 +222,22 @@ describe("pass after pass, against guardPass itself", () => {
   });
   it("without the watch it does what guardPass does, record for record", async () => {
     let records = 0;
-    for (const n of RUNS) { const d = await days(n, "nothing"), rows = (b: Book) => b.rows.map((x) => `${x.at} ${x.action} ${x.target} ${x.finding} ${x.status}`).sort(); expect(rows(d.beside)).toEqual(rows(d.alone)); records += d.alone.rows.length; }
+    for (const n of RUNS) { const d = await days(n, "nothing"), rows = (b: Book) => b.rows.filter((x) => !x.finding.includes(":morning:")).map((x) => `${x.at} ${x.action} ${x.target} ${x.finding} ${x.status}`).sort(); expect(rows(d.beside)).toEqual(rows(d.alone)); records += d.alone.rows.length; }
     expect(records).toBeGreaterThan(400);
   }, 60_000);
   it("with it, whatever stands without the watch stands, after every pass and every undo; what was told is told or stands calmly on the page", async () => {
-    let more = 0, held = 0, calm = 0, back = 0;
+    let more = 0, held = 0, calm = 0, back = 0, mornings = 0;
     for (const n of RUNS) {
       const d = await days(n, "watch"), told = d.beside.told();
       for (const c of d.compare) { for (const x of c.alone) if (!c.beside.has(x)) throw new Error(`run ${n}, pass ${c.t}: ${x} does not stand with the watch`); held += c.alone.size; more += c.beside.size - c.alone.size; }
       for (const f of d.alone.told()) if (!told.has(f) && !d.calm.has(f)) throw new Error(`run ${n}: nobody hears of ${f}`);
+      // At the end every stop of the detectors that stood at its next morning was told, by its own message or by the morning's.
+      const end = T0 + 48 * HOUR; if (stillStanding("t_1", d.beside.recent(iso(end - BESIDE_DAYS * 24 * HOUR)), new Date(end))) throw new Error(`run ${n}: a calm stop still stands, and nobody was told in the morning`);
+      mornings += [...told].filter((f) => f.includes(":morning:")).length;
       for (const f of d.alone.critical) if (!d.beside.critical.has(f)) throw new Error(`run ${n}: ${f} was critical, and not told as such`);
       calm += d.calm.size; back += d.back;
     }
     // The runs reach what they are about: stops of both, calm lines, and a stop of the detectors after a person lifted the watch's.
-    expect(held).toBeGreaterThan(500); expect(more).toBeGreaterThan(500); expect(calm).toBeGreaterThan(5); expect(back).toBeGreaterThan(5);
+    expect(held).toBeGreaterThan(500); expect(more).toBeGreaterThan(500); expect(calm).toBeGreaterThan(5); expect(back).toBeGreaterThan(5); expect(mornings).toBeGreaterThan(5);
   }, 60_000);
 });

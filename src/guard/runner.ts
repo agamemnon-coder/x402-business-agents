@@ -74,6 +74,12 @@ export async function settleAlarmPauses(db: DB, now: Date, notify?: OwnerNotify)
   return ended.length;
 }
 
+/** When a person first switched this restriction off after `at`: the CFO's signed policy change, a payee freed (setPayeeFreeze) or a hold lifted (src/engine/host.ts guardHold). */
+function liftedAfter(db: DB, setting: string, at: string): string | null {
+  const of = (prefix: string) => (setting.startsWith(prefix) ? setting.slice(prefix.length) : null);
+  return (db.prepare("SELECT MIN(ts) AS ts FROM audit_log WHERE ts >= ? AND ((event = 'policy.changed' AND subject = ? AND json_extract(payload_json, '$.to') = 'off') OR (event = 'guard.payee_unfrozen' AND subject = ?) OR (event = 'guard.hold_lifted' AND subject = ?))").get(at, setting, of(guardKeys.freeze("")), of(guardKeys.hold(""))) as { ts: string | null }).ts;
+}
+
 /**
  * The runner's port: tighten-only, logged in the audit chain. `alert` tells the owners (the CLI's webhook, or nothing);
  * `notify` tells the owner about the alarm pause through their alert channels (src/ops/alarmNotice.ts ownerChannels).
@@ -93,10 +99,17 @@ export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string,
   return {
     async recent(_tenant, since) {
       const rows = db.prepare("SELECT a.id, a.at, a.action, a.target, a.finding, a.setting FROM guard_actions a LEFT JOIN settings s ON s.key = a.setting WHERE a.at >= ? OR s.value = 'on' OR s.updated_at >= ? ORDER BY a.at").all(since, since) as { id: string; at: string; action: GuardAction; target: string; finding: string; setting: string | null }[];
+      // One setting stands for every action that switched it on. When a person lifted each is the first lift after it, in
+      // the audit log: the setting's own time is only its last, and would let that lift answer an older action as well.
+      const setting = db.prepare("SELECT value, updated_at FROM settings WHERE key = ?"), last = new Map(rows.map((r) => [r.setting, r.id]));
       return rows.map((r): ActionRecord => {
-        const s = r.setting ? db.prepare("SELECT value, updated_at FROM settings WHERE key = ?").get(r.setting) as { value: string; updated_at: string } | undefined : undefined, on = s?.value === "on";
-        // Off again: the CFO's signed policy change lifted it, when the setting was written last.
-        return { ...(r.setting && !on ? { undone_at: s?.updated_at ?? null } : {}), id: r.id, action: r.action, target: r.target, finding: r.finding, at: r.at, status: r.setting ? (on ? "active" : "undone") : "done" };
+        const as = { id: r.id, action: r.action, target: r.target, finding: r.finding, at: r.at };
+        if (!r.setting) return { ...as, status: "done" };
+        const s = setting.get(r.setting) as { value: string; updated_at: string } | undefined, on = s?.value === "on";
+        // The newest action stands for as long as the restriction does, also when a person laid it again.
+        if (on && last.get(r.setting) === r.id) return { ...as, status: "active" };
+        const lift = liftedAfter(db, r.setting, r.at);
+        return on && !lift ? { ...as, status: "active" } : { ...as, status: "undone", undone_at: lift ?? s?.updated_at ?? null };
       });
     },
     async proposalWaiting() {

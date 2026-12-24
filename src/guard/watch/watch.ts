@@ -289,11 +289,12 @@ export class Watch {
   /**
    * The finding, and whether the payment is ordinary to the watch: a new supplier's, with next to nothing to say about it.
    * Only then is the detectors' own finding told calmly (./port.ts isCalm): never for a supplier it knows or whose
-   * account was just changed, before it has learned the company, or without the value in euros: it had nothing to judge by.
+   * account was just changed, before it has learned the company, or without the value in euros, its
+   * own or of enough payments before it: it had nothing to judge by.
    */
   weigh(p: PaymentFact): Weighed {
     const { seen, also } = this.signs(p), now = Date.parse(p.at), first = this.s.suppliers.get(p.supplier)?.first;
-    const points = seen.reduce((a, x) => a + x.points, 0), ordinary = points < DOUBT_AT && p.eur_cents !== null && this.knows(now) && (first === undefined || now - first < FRESH_DAYS * DAY)
+    const points = seen.reduce((a, x) => a + x.points, 0), ordinary = points < DOUBT_AT && p.eur_cents !== null && this.knows(now) && this.s.eur.length >= LEARN_PAYMENTS && (first === undefined || now - first < FRESH_DAYS * DAY)
       && now - (this.s.changed.get(p.supplier) ?? -Infinity) >= FRESH_DAYS * DAY;
     const none = { finding: null, ordinary };
     if (points < TELL_AT) return none;

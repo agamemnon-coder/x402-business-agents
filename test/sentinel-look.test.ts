@@ -105,7 +105,7 @@ describe("the list", () => {
     expect(l.rows.map((r) => r.paid_cents)).toEqual([...l.rows.map((r) => r.paid_cents)].sort((a, b) => b - a));
     expect(l.rows[0]!.nl).not.toMatch(/[\n\u202E]/); expect(l.rows[0]!.nl.length).toBeLessThan(200);
   });
-  it("a bill whose value in euros is unknown is said, not guessed", () => { expect(look([...past(), pay("2026-11-20", "flour-mill", 5000, { eur: null })]).notes.map((x) => x.en).join(" ")).toContain("value in euros of 1 bill"); });
+  it("a bill whose value in euros is unknown is said, not guessed", () => { expect(look([...past(), pay("2026-11-20", "flour-mill", 5000, { eur: null })]).notes.map((x) => x.en).join(" ")).toContain("value in euros of 1 bill is not known (flour-mill)"); });
 });
 
 describe("a supplier somebody knows", () => {

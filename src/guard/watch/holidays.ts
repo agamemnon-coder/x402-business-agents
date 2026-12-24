@@ -30,3 +30,9 @@ export function closedAfter(ms: number): number {
   while (n < 10 && closed(ms + (n + 1) * DAY)) n++;
   return n;
 }
+/** The next working day's morning after `ms`, at 07:00 UTC: eight or nine o'clock in the Netherlands. */
+export function nextMorning(ms: number): number {
+  let day = Math.floor(ms / DAY) * DAY;
+  while (closed(day) || day + 7 * 3_600_000 <= ms) day += DAY;
+  return day + 7 * 3_600_000;
+}

@@ -5,7 +5,7 @@
 //   npm run sentinel:lab -- --check         fail when the committed record is not what the code gives now
 //   npm run sentinel:lab -- --tune          the tuning firms, to the screen: what the rules may be tuned on
 //
-// The first two runs, on other firms and with other rules, are docs/evidence/sentinel-lab-first.json and -second.json: kept as they were.
+// The runs before, on other firms and with other rules, are docs/evidence/sentinel-lab-first.json, -second.json and -third.json: kept as they were.
 //
 // Which attack patterns are still missed is not in the record: --private <file> writes that outside the repository, for
 // the maintainers (SECURITY.md). It refuses a path inside it.
