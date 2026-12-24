@@ -155,7 +155,7 @@ const wlOn=()=>inSandbox(ME)&&wlMarks().on&&!wlMarks().saved;
 const wlBack=()=>{const a=el('a','back wl-back',[ic('arrow-left'),' '+wl('back')]);a.href='#/welcome';return a};
 
 /** Settings, Beta: the negotiation agent on its own page of the demo (cloud/src/try/negotiatePage.ts). Nothing of this company goes there. */
-function betaCard(){const a=outLink(wl('neg_b'),'/try/negotiate');a.className='btn';return settingsCard([settingsRow([NL?'Onderhandelagent ':'Negotiation agent ',el('span','wl-beta',wl('beta'))],wl('neg_p'),a)])}
+function betaCard(){const a=outLink(wl('neg_b'),'/try/negotiate');a.className='btn';return settingsCard([settingsRow(el('span','',[NL?'Onderhandelagent ':'Negotiation agent ',el('span','wl-beta',wl('beta'))]),wl('neg_p'),a)])}
 
 /** The Sandbox page: the practice limit while it is on, and the way to switch it off. Null when it is not on, or cannot be read. */
 async function practiceRow(){const s=await engineStatus().catch((e)=>{if(e instanceof Expired)throw e;return null}),l=s&&s.practice_limit;if(!l)return null;

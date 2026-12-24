@@ -99,7 +99,8 @@ form.bzf-g { margin: 16px 0 0; display: grid; gap: 14px; grid-template-columns: 
 .bzf-g input:not([type="hidden"]):not([type="checkbox"]):not([type="file"]), .bzf-g textarea { width: 100%; min-height: 48px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 400 16px/1.5 var(--font); }
 .bzf-g textarea { min-height: 88px; resize: vertical; }
 .bzf-g ::placeholder { color: var(--muted); opacity: 1; }
-.bzf-g.tried :invalid, .bzf-g :user-invalid { border-color: var(--warn); }
+/* As exact as the rule that draws the border, or that one wins and a wrong field never shows. */
+.bzf-g.tried :invalid, .bzf-g :user-invalid, .bzf-g.tried input:not([type="hidden"]):not([type="checkbox"]):not([type="file"]):invalid, .bzf-g input:not([type="hidden"]):not([type="checkbox"]):not([type="file"]):user-invalid { border-color: var(--warn); }
 /* The honeypot (src/business/pilotRequest.ts): out of sight and out of the layout, never reached by a person. */
 .bzf-g .hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
 label.pr-terms { display: flex; align-items: flex-start; gap: 10px; color: var(--muted); cursor: pointer; }
@@ -122,6 +123,7 @@ small.pr-n { justify-self: end; }
 .pr-drop.has label, .pr-drop.has input[type="file"] { pointer-events: none; }
 .pr-dz, .pr-pick { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; border-radius: 12px; border: 1px dashed var(--track); }
 .pr-drop:hover .pr-dz, .pr-drop.over .pr-dz, .pr-drop:focus-within .pr-dz { border-color: var(--track); }
+.pr-drop:has(input:focus-visible) .pr-dz { outline: 3px solid var(--accent); outline-offset: 2px; }
 .pr-dz > span:last-child, .pr-pick > span:nth-child(2) { display: grid; min-width: 0; }
 .pr-dz b, .pr-pick b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pr-dz small, .pr-pick small { color: var(--muted); font-size: 14px; }

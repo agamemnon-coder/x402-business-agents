@@ -78,6 +78,7 @@ details.deep section.band { padding: 8px 0 20px; border-top: 0; } details.deep s
 .proofp .wrap { max-width: 1280px; }
 @media (min-width: 2000px) { .proofp .wrap { max-width: 1680px; } }
 .proofp [id] { scroll-margin-top: 80px; }
+.proofp :is(a, button, summary, input) { scroll-margin-top: 130px; }
 .runline { margin: 26px 0 10px; }
 .split { margin: 0 0 14px; font-size: 24px; font-weight: 600; max-width: 46em; }
 .nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

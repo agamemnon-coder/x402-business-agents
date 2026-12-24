@@ -80,7 +80,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(BUSINESS_PAGE).toMatch(/property="og:description" content="Invoices on autopilot/);
     expect(head).toMatch(/<button class="btn primary"[^>]*popovertarget="pilot"/);
     expect(head).toContain(`href="${DEMO_PATH}"`);
-    expect(m).toMatch(/<div class="bzr" id="pilot" popover>/);
+    expect(m).toMatch(/<div class="bzr" id="pilot" popover role="dialog" aria-labelledby="bzf-h">/);
     // The question of 21 Nov stays in the page's description (search and link previews), not on the page.
     expect(BUSINESS_PAGE).toContain(`<meta name="description" content="${BUSINESS_QUESTION}`);
     // 2 Dec (site audit): the pilot's line says the key is a sandbox company's, test money.

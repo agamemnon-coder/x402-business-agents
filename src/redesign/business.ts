@@ -351,7 +351,7 @@ export const PILOT_JS = `(function () {
         var fin = document.getElementById("pilot-done"), fref = document.getElementById("pilot-done-ref");
         var fh = document.getElementById("pilot-done-h");
         if (fh && again2) fh.textContent = ${JSON.stringify("Request already received")};
-        if (fin) { if (fref) fref.textContent = x.b.reference; form.hidden = true; fin.hidden = false; if (fin.parentElement) fin.parentElement.classList.add("sent"); }
+        if (fin) { if (fref) fref.textContent = x.b.reference; form.hidden = true; fin.hidden = false; if (fin.parentElement) fin.parentElement.classList.add("sent"); if (fh && fh.focus) { fh.tabIndex = -1; fh.focus(); } }
       }, function () { failed("offline"); });
     }
     file().then(function (f) { sendFile = f; return solve(); }).then(function (p) { send(p, false); }, function (e) { busy = false; if (btn) btn.disabled = false; say(e && e.message ? e.message : ${JSON.stringify(PILOT_FAILED)}, "bad"); });
@@ -457,7 +457,7 @@ ${partHtml(TEAM)}
 ${partHtml({ id: "rules", head: "Seven rules no agent can talk its way past", sub: "They are code, not instructions to an AI, and each has a test that tries to break it.", rows: GUARANTEES.map((g) => ({ title: g.title, text: g.line })), extra: `<p><a href="security">${esc("Security, in full")}</a></p>` })}
 ${proofPart()}
 ${partHtml({ id: "rails", head: "What it works with", sub: BUSINESS_HONEST, rows: RAILS_ROW.map((r) => ({ title: r.name, text: r.what, href: r.href })) })}
-<div class="bzr" id="pilot" popover>
+<div class="bzr" id="pilot" popover role="dialog" aria-labelledby="bzf-h">
 ${pilotPassHtml(PILOT_NEXT)}
 <section class="bzf pr" aria-labelledby="bzf-h"><button class="bzx" type="button" popovertarget="pilot" popovertargetaction="hide" aria-label="${esc("Close")}"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 <div class="pr-form"><h2 id="bzf-h">${esc(PILOT_TITLE)}</h2><p class="pr-lead">${esc(PILOT_LEAD)}</p>
