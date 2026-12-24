@@ -1,10 +1,10 @@
 // A payment, followed from its invoice to the books (23 Dec 2026, the owner: "make sure that the invoices really have
 // transactions that you can trace back"): on a paid invoice's page, five links of one chain, each with its own id and
-// day, and a way to the page it is on. Since 24 Dec 2026 it is the thread of src/ui/thread.ts, for every state of an invoice. Everything comes from the company's transactions register (GET /v1/transactions,
+// day, and a way to the page it is on. Since 24 Dec 2026 it is the thread of src/ui/threadLook.ts, for every state of an invoice. Everything comes from the company's transactions register (GET /v1/transactions,
 // src/money/register.ts), which names the invoice, the approval, the bank's own id and the bookings of each payment. A
 // link the register does not hold says so; nothing is guessed.
 
-import { THREAD_CSS, THREAD_JS } from "../../src/ui/thread.js";
+import { THREAD_CSS, THREAD_JS } from "../../src/ui/threadLook.js";
 
 export const TRACE_WORDS = {
   en: {
@@ -43,7 +43,7 @@ const tcw=(k,v)=>{let s=TC_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entri
 const traceRow=(id,rows)=>(rows||[]).find((x)=>x.moved&&x.direction==='out'&&x.invoice&&x.invoice.ap_id===id)||null;
 /** The register's row for this invoice's payment while it is on its way too: the one that moved, else the newest sent. */
 const threadRow=(id,rows)=>traceRow(id,rows)||(rows||[]).find((x)=>x.direction==='out'&&x.invoice&&x.invoice.ap_id===id)||null;
-/** An invoice as the six steps of src/ui/thread.ts, each from its own record and from nothing else: the invoice's status,
+/** An invoice as the six steps of src/ui/threadLook.ts, each from its own record and from nothing else: the invoice's status,
  *  its row in the register (x, or null) and, where the page has them, the engine's view of its payment request (o.pr),
  *  that a check holds it (o.held), what a person said of the request before anybody signed (withdrawn) and whether the reader may sign (o.signer). What no record says is unknown. Pure. */
 function threadOf(i,x,o){

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { FAMILY, familyTokens } from "../../src/ui/family.js";
 import { SEAL_CSS, SEAL_JS } from "../../src/ui/seal.js";
-import { THREAD_CSS, THREAD_JS } from "../../src/ui/thread.js";
+import { THREAD_CSS, THREAD_JS } from "../../src/ui/threadLook.js";
 
 const shots = process.argv[2] ?? "";
 if (shots) mkdirSync(shots, { recursive: true });

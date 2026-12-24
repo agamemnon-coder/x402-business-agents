@@ -1,10 +1,10 @@
-// The thread (src/ui/thread.ts, 24 Dec 2026): one payment, six steps, one drawing on every surface. The picture may never
+// The thread (src/ui/threadLook.ts, 24 Dec 2026): one payment, six steps, one drawing on every surface. The picture may never
 // claim a step that the record does not hold: what is missing is dots, what is not known is the word "unknown", and each
 // state has a shape and a word of its own, so nothing hangs on a colour.
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { SEAL_JS } from "../src/ui/seal.js";
-import { THREAD_CSS, THREAD_JS } from "../src/ui/thread.js";
+import { THREAD_CSS, THREAD_JS } from "../src/ui/threadLook.js";
 import { FakeDocument, type FakeElement } from "./support/fakeDom.js";
 
 type State = "done" | "wait" | "held" | "refused" | "bank" | "next" | "unknown";

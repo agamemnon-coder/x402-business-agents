@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
-import { THREAD_STEPS } from "../src/ui/thread.js";
+import { THREAD_STEPS } from "../src/ui/threadLook.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { runPage, type PageAnswer } from "./support/pageScript.js";
 
