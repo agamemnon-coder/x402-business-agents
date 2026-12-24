@@ -5,11 +5,12 @@ import { createHash } from "node:crypto";
 import { createContext, Script } from "node:vm";
 import ts from "typescript";
 import { consoleCsp, consolePage, consoleResponse } from "../cloud/src/console.js";
+import { UNUSED_WORDS } from "../cloud/src/parts/unusedWords.js";
 import { UNUSED_CLASSES } from "../cloud/src/parts/unusedCss.js";
 import { itemsOf, splitCss } from "../cloud/src/parts/css.js";
 import { blocksOf } from "../cloud/src/parts/lex.js";
 import { HINT_JS, LOADER_JS, PART_WORDS } from "../cloud/src/parts/loader.js";
-import { cutPage, documentOf, pieces, portalPage, rulesIn, type Portal, type PortalLang } from "../cloud/src/parts/page.js";
+import { cutPage, documentOf, inOneLanguage, pieces, portalPage, rulesIn, type Portal, type PortalLang } from "../cloud/src/parts/page.js";
 import { CEREMONY, LATE_WITH_PASSKEY, SHELL_ROOTS, SIGNS, splitScript } from "../cloud/src/parts/split.js";
 import type { CloudEnv } from "../cloud/src/app.js";
 
@@ -43,6 +44,35 @@ describe("the reader of the console's script", () => {
       ["a call after a statement without its ';'", "const a=1\nfoo();", /without its ';'/], ["a bracket too many", "function a(){}}\nconst b=1;", /nothing opened/], ["a bracket too few", "function a(){\nconst b=1;", /not closed/],
     ] as const) expect(() => blocksOf(src), what).toThrow(why);
     expect(() => splitScript("function route(){}\nconst a=1;\nconst a=2;")).toThrow(/twice/);
+  });
+});
+
+describe("one language a file", () => {
+  it("every table of words answers in each file as the whole one does in that language", () => {
+    const src = blocksOf(one.script), run = (text: string, name: string) => { try { return JSON.stringify(new Script(`${text}\n;${name}`).runInContext(createContext({}))); } catch { return null; } };
+    let cut = 0;
+    for (const lang of LANGS) {
+      const served = new Map([p.shell, ...p.late.values()].flatMap((f) => blocksOf(text(f[lang])).flatMap((b) => b.names.map((n) => [n, b.text] as const))));
+      for (const b of src) for (const n of b.names) {
+        if (!new RegExp(`\\b${n} ?= ?\\{\\s*"?(?:en|nl)"?:`).test(b.text) || n === "LS") continue;
+        const was = run(b.text, n), is = run(served.get(n)!, n);
+        if (was === null) continue;
+        expect(is, n).not.toBeNull();
+        const w = JSON.parse(was) as Record<string, Record<string, unknown>>, s = JSON.parse(is!) as typeof w;
+        if (is !== was) cut++;
+        // The page's own language word for word; asked in English for a word, there is one in the same cases.
+        for (const [k, v] of Object.entries(w[lang]!)) expect(s[lang]![k], `${n} ${k}`).toEqual(v);
+        for (const k of new Set([...Object.keys(w.en!), ...Object.keys(s.en!)])) expect(!!s.en![k], `${n}.en ${k}`).toBe(!!w.en![k]);
+      }
+    }
+    expect(cut).toBeGreaterThan(60);
+  });
+  it("a table asked for a language of its own choice keeps both", () => {
+    const both = "const T={en:{a:'one'},nl:{a:'een'}};";
+    for (const [use, left] of [["T[NL?'nl':'en'].a", false], ["T.en.a", false], ["T[lang].a", true], ["f(T)", true]] as const) {
+      const all = blocksOf(`${both}\nconst x=()=>${use};`), s = inOneLanguage(all[0]!, "nl", all);
+      expect(s.includes("one"), use).toBe(left);
+    }
   });
 });
 
@@ -86,7 +116,7 @@ describe("what can be late", () => {
     // Only a view itself may name one: a whole card of the shell's placed on its page, or a session opened a step further.
     const named = Object.fromEntries(late.map((b) => [b.names.join(), [...b.words].filter((w) => asks.has(w)).sort()] as const).filter(([, w]) => w.length));
     // invoiceView: the card of a "this is not our account" with its way back (cloud/src/consoleBillCall.ts), whole.
-    expect(named).toEqual({ invoiceView: ["billDenied"], securityView: ["stopCard"], settingsView: ["securityCard", "stepUp"] });
+    expect(named).toEqual({ startView: ["enrolPasskey", "hasPasskeys", "signIn"], invoiceView: ["billDenied"], securityView: ["stopCard"], settingsView: ["securityCard", "stepUp"] });
     // The same found in a script of its own: the wrapper goes to the shell, a view that signs stays there whole.
     const own = splitScript(`function route(){return [aView,bView]}\nroute();\nfunction approvalCredential(){return navigator.credentials.get({})}\nfunction wrap(){return approvalCredential()}\nfunction send(){return api('/x/approve')}\nfunction aView(){return [wrap(),send(),'${"a".repeat(3000)}']}\nfunction bView(){return approvalCredential()}`);
     expect([...own.views.keys()]).toEqual(["aView"]);
@@ -150,7 +180,9 @@ describe("nothing is lost", () => {
     // But for the selectors of classes nothing carries any more (cloud/src/parts/unusedCss.ts).
     const has = (sel: string) => (sel.replace(/\([^()]*\)/g, "").match(/\.[A-Za-z_][\w-]*/g) ?? []).some((c) => UNUSED_CLASSES.has(c.slice(1)));
     const used = (list: string[]) => list.flatMap((r) => { const at = r.lastIndexOf("|", r.indexOf("{")) + 1, to = r.indexOf("{", at), left = r.slice(at, to).split(/,(?![^(]*\))/).filter((x) => !has(x)); return left.length ? [r.slice(0, at) + left.map((x) => x.trim()).join(",") + r.slice(to)] : []; });
-    expect(used(plain(whole))).toEqual(used(plain(one.css)));
+    // White space round a declaration's signs says nothing; everywhere else it is compared.
+    const tidy = (list: string[]) => list.map((r) => r.replace(/("[^"]*"|'[^']*'|url\([^)]*\))|\s*([;:,{}])\s*/g, (_m, q: string | undefined, c: string) => q ?? c).replace(/;(\}?)$/, "$1"));
+    expect(tidy(used(plain(whole)))).toEqual(tidy(used(plain(one.css))));
     for (const r of plain(whole)) expect(has(r.slice(0, r.indexOf("{"))), r.slice(0, 80)).toBe(false);
     for (const c of UNUSED_CLASSES) expect(new RegExp(`(?<![\\w-])${c}(?![\\w-])`).test(one.head + one.body + one.script), `${c} is named again: take it off the list`).toBe(false);
   });
@@ -163,11 +195,14 @@ describe("nothing is lost", () => {
   });
   it("each language's words are whole: the shell's and the late files' together", () => {
     const LS = JSON.parse(/^const LS=(\{[\s\S]*\});?$/.exec(p.split.by.get("LS")!.text)![1]!) as Record<PortalLang, { m: Record<string, string> }>;
+    const code = p.split.blocks.filter((b) => b.names[0] !== "LS").map((b) => b.text).join("\n") + one.head + one.body;
     for (const lang of LANGS) {
       const own = JSON.parse(/const LS=\(\(x\)=>\(\{en:x,nl:x\}\)\)\((\{.*\})\);/.exec(text(p.shell[lang]))![1]!) as { lang: string; m: Record<string, string> };
       const moved = Object.assign({}, ...[...p.late.values()].map((f) => JSON.parse(/^partWords\((\{.*\})\);$/m.exec(text(f[lang]))?.[1] ?? "{}") as object)) as Record<string, string>;
       expect(own.lang).toBe(lang);
-      expect({ ...own.m, ...moved }).toEqual(LS[lang].m);
+      // All but the words nobody says any more (cloud/src/parts/unusedWords.ts), and none of those is said by the script.
+      expect({ ...own.m, ...moved }).toEqual(Object.fromEntries(Object.entries(LS[lang].m).filter(([k]) => !UNUSED_WORDS.has(k) || k in own.m || k in moved)));
+      for (const k of UNUSED_WORDS) if (new RegExp(`['"\`]${k.replace(/\./g, "\\.")}['"\`]`).test(code)) expect(k in own.m || k in moved, k).toBe(true);
       expect(Object.keys(moved).length).toBeGreaterThan(500);
     }
   });

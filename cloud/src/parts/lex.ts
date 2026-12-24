@@ -28,7 +28,7 @@ const BEFORE_REGEX = new Set(["return", "typeof", "case", "in", "of", "delete", 
 const DECLARES = /^(?:async function|function|class|const|let|var)\b/;
 
 /** The end of the string, template or regular expression that starts at `at`. */
-function literalEnd(s: string, at: number): number {
+export function literalEnd(s: string, at: number): number {
   const q = s[at]!;
   let set = false;
   for (let i = at + 1; i < s.length; i++) {

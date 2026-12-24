@@ -21,10 +21,19 @@ export const SIGNS = /\bapproval(?:Credential|Passkey)\b|\/approve['"`]/;
  * company's approval (its passkey opens the admin's own session, cloud/src/adminPasskeys.ts), and no company opens it.
  */
 export const LATE_WITH_PASSKEY: readonly string[] = ["platformView"];
-/** In the shell by name, beside what CEREMONY finds: signing, stop-all and the sign-in, each with all it reaches. */
-export const SHELL_ROOTS: readonly string[] = ["payCard", "signFold", "signBar", "batchAbove", "awxSign", "decidedBox", "openStop", "stopCard", "signInView", "signUpView", "startView", "enrolView", "deletedView", "passkeyNextView"];
-/** A file smaller than this goes to the shell: a request costs more than it saves. */
-export const SMALL = 2_500;
+/**
+ * In the shell by name, beside what CEREMONY finds: signing, stop-all and the sign-in, each with all it reaches. A new
+ * company's first page (startView) is not: it signs no payment, and what makes its passkey (enrolPasskey) is here.
+ */
+export const SHELL_ROOTS: readonly string[] = ["payCard", "signFold", "signBar", "batchAbove", "awxSign", "decidedBox", "openStop", "stopCard", "signInView", "signUpView", "enrolView", "deletedView", "passkeyNextView"];
+/** What one more file costs a screen, in characters of script: about what a slow phone fetches in the time one request takes. */
+const FILE_COSTS = 4_000;
+/** What a character in the shell costs, in screens: everybody waits for it, before anything stands. */
+const SHELL_COSTS = 5;
+/** What each late file adds to the page at / for everybody (its two addresses and hashes), in the same measure. */
+const LISTED = 3_000;
+/** The most files one screen loads (cloud/src/parts/budget.ts filesPerScreen). */
+const MOST_FILES = 4;
 
 export interface Split {
   blocks: Block[];
@@ -63,6 +72,63 @@ function reach(from: Iterable<Block>, needs: ReadonlyMap<Block, readonly Block[]
   return seen;
 }
 
+/**
+ * The late statements in files. To begin with, those that exactly the same views need make one file. Then files go
+ * together, or to the shell, as long as that costs less: a character costs every view that loads it, a file each of them a
+ * request. A statement's own needs always go at least where it goes, so a view never misses one. `views: null` is the shell.
+ */
+function share(list: readonly { block: Block; views: readonly string[] }[], needs: ReadonlyMap<Block, readonly Block[]>, names: readonly string[]): { views: string[] | null; blocks: Block[] }[] {
+  const bit = new Map(names.map((v, i) => [v, 1n << BigInt(i)])), ALL = 1n << BigInt(names.length);
+  interface Group { views: bigint; n: number; size: number; blocks: Block[]; needs: Set<bigint> }
+  const count = (v: bigint) => { if (v === ALL) return 0; let n = 0; for (let x = v; x; x &= x - 1n) n++; return n; };
+  const at = new Map<Block, bigint>(list.map((x) => [x.block, x.views.reduce((m, v) => m | bit.get(v)!, 0n)]));
+  const cost = (size: number, views: bigint, n: number) => (views === ALL ? size * SHELL_COSTS : (size + FILE_COSTS) * n + LISTED);
+  let groups = new Map<bigint, Group>();
+  const regroup = () => {
+    groups = new Map();
+    for (const { block } of list) {
+      const v = at.get(block)!; let g = groups.get(v);
+      if (!g) groups.set(v, g = { views: v, n: count(v), size: 0, blocks: [], needs: new Set() });
+      g.blocks.push(block); g.size += block.text.length;
+      for (const x of needs.get(block)!) { const w = at.get(x); if (w !== undefined && w !== v) g.needs.add(w); }
+    }
+  };
+  /** Where every group stands when `some` go to the views `to`: they, and what they need, at least there. */
+  const moved = (some: readonly bigint[], to: bigint): Map<bigint, bigint> => {
+    const out = new Map<bigint, bigint>(), todo = some.map((v) => [v, to] as const);
+    for (let x = todo.pop(); x; x = todo.pop()) {
+      const [from, more] = x, was = out.get(from) ?? from, now = was === ALL || more === ALL ? ALL : was | more;
+      if (out.has(from) && now === was) continue;
+      out.set(from, now);
+      for (const w of groups.get(from)!.needs) todo.push([w, now]);
+    }
+    return out;
+  };
+  const gain = (m: ReadonlyMap<bigint, bigint>): number => {
+    // The groups that change, by where they end; one that stands there already takes them in.
+    const ends = new Map<bigint, number>();
+    let before = 0, after = 0;
+    for (const [from, to] of m) { const g = groups.get(from)!; before += cost(g.size, from, g.n); ends.set(to, (ends.get(to) ?? 0) + g.size); }
+    for (const [to, size] of ends) { const there = m.has(to) ? undefined : groups.get(to); if (there) before += cost(there.size, to, there.n); after += cost(size + (there?.size ?? 0), to, count(to)); }
+    return before - after;
+  };
+  for (let round = 0; round < 200; round++) {
+    regroup();
+    const loads = names.map((_v, i) => [...groups.keys()].filter((g) => g !== ALL && g & (1n << BigInt(i))));
+    const crowded = loads.find((x) => x.length > MOST_FILES);
+    // A screen with too many files gives the pair that costs least, gain or not. A view's own large file stays its own.
+    const some = [...groups.values()].filter((g) => g.views !== ALL && (g.n > 1 || g.size < FILE_COSTS) && (!crowded || crowded.includes(g.views)));
+    let best: { m: Map<bigint, bigint>; g: number } | null = null;
+    const take = (m: Map<bigint, bigint>) => { const g = gain(m); if (!best || g > best.g) best = { m, g }; };
+    for (const [i, a] of some.entries()) { take(moved([a.views], ALL)); for (const b of some.slice(i + 1)) take(moved([a.views, b.views], a.views | b.views)); }
+    const found = best as { m: Map<bigint, bigint>; g: number } | null;
+    if (!found || (found.g <= 0 && !crowded)) break;
+    for (const [b, v] of at) { const to = found.m.get(v); if (to !== undefined) at.set(b, to); }
+  }
+  regroup();
+  return [...groups.values()].map((g) => ({ views: g.views === ALL ? null : names.filter((v) => g.views & bit.get(v)!), blocks: g.blocks }));
+}
+
 export function splitScript(script: string): Split {
   const blocks = blocksOf(script), by = new Map<string, Block>();
   for (const b of blocks) for (const n of b.names) { if (by.has(n)) throw new Error(`the console's script makes ${n} twice`); by.set(n, b); }
@@ -89,17 +155,12 @@ export function splitScript(script: string): Split {
     const others = new Set([...shell, ...cut]); others.delete(b);
     for (const x of reach([b], needs, others)) users.set(x, [...(users.get(x) ?? []), view]);
   }
-  const files = new Map<string, { views: string[]; blocks: Block[] }>();
-  for (const b of blocks) {
-    const u = users.get(b);
-    if (!u) continue;
-    const key = u.join(" "), f = files.get(key) ?? { views: u, blocks: [] };
-    f.blocks.push(b); files.set(key, f);
-  }
   // What no view and no shell reaches is dead; it goes with the shell, so nothing is ever missing (test/portal-parts.test.ts names it).
   for (const b of blocks) if (!users.has(b)) shell.add(b);
-  for (const [key, f] of files) if (f.blocks.reduce((n, b) => n + b.text.length, 0) < SMALL && !f.blocks.some((b) => cut.has(b))) { files.delete(key); for (const b of f.blocks) for (const x of reach([b], needs, cut)) shell.add(x); }
-  for (const [key, f] of files) { f.blocks = f.blocks.filter((b) => !shell.has(b)); if (!f.blocks.length) files.delete(key); }
+  const files = new Map<string, { views: string[]; blocks: Block[] }>();
+  for (const f of share(blocks.filter((b) => users.has(b)).map((b) => ({ block: b, views: users.get(b)! })), needs, [...late.values()])) {
+    if (f.views === null) for (const b of f.blocks) shell.add(b); else files.set(f.views.join(" "), { views: f.views, blocks: f.blocks });
+  }
   // A file needs only files that at least the same views use, so the most used come first.
   const sorted = [...files.values()].sort((a, b) => b.views.length - a.views.length || a.blocks[0]!.i - b.blocks[0]!.i);
   const lateFiles = sorted.map((f, i) => ({ id: f.views.length === 1 ? f.views[0]!.replace(/View$/, "").toLowerCase() : `shared${i + 1}`, ...f }));

@@ -14,6 +14,8 @@
 import { ttDefaultJs } from "../../../src/ui/trustedTypes.js";
 import { IMMUTABLE_CACHE } from "../../../src/ui/assetVersions.js";
 import { logEvent } from "../log.js";
+import { literalEnd } from "./lex.js";
+import { UNUSED_WORDS } from "./unusedWords.js";
 import { UNUSED_CLASSES } from "./unusedCss.js";
 import { itemsOf, splitCss, type LateRule } from "./css.js";
 import type { Block } from "./lex.js";
@@ -66,13 +68,59 @@ const words = (v: unknown): v is Record<string, string> => !!v && typeof v === "
 /** Every use of a words statement that reads the page's language, or English for what is not said in Dutch. */
 const READS = (name: string) => new RegExp(`\\b${name.replace(/\$/g, "\\$")}(?:\\[(?:NL|L\\.lang==='nl')\\?'nl':'en'\\]|\\[L\\.lang\\]|\\.en\\[)|\\bvxw\\(${name},`, "g");
 
+/** The page's language, as the console's modules ask for it. */
+const PAGE_LANG = String.raw`(?:\[(?:NL|L\.lang ?=== ?'nl'|document\.documentElement\.lang ?=== ?'nl') ?\? ?'nl' ?: ?'en'\]|\[L\.lang\])`;
+const AT_LANG = new RegExp(`^${PAGE_LANG}`);
+/** The object that starts at `at`, when it is only words: its end and its entries, else null (code in it, a template). */
+function plainObject(s: string, at: number): { end: number; entries: { key: string; value: string }[] } | null {
+  const entries: { key: string; value: string }[] = [];
+  let depth = 0, from = at + 1, key = "";
+  for (let i = at; i < s.length; i++) {
+    const c = s[i]!;
+    if (c === "'" || c === '"') { i = literalEnd(s, i) - 1; continue; }
+    if (c === "`" || c === "(" || c === "/" || c === "=" || c === ";") return null;
+    if (c === "{" || c === "[") { depth++; continue; }
+    if (depth === 1 && c === ":" && !key) { key = s.slice(from, i).replace(/["'\s]/g, ""); from = i + 1; continue; }
+    if (c === "}" || c === "]") depth--;
+    if ((depth === 1 && c === ",") || !depth) { if (key) entries.push({ key, value: s.slice(from, i).trim() }); key = ""; from = i + 1; }
+    if (!depth) return { end: i + 1, entries };
+  }
+  return null;
+}
+/** An object's keys and brackets without its texts: two with the same shape answer the same questions. */
+const shape = (s: string): string => { let out = ""; for (let i = 0; i < s.length;) { const c = s[i]!; if (c === "'" || c === '"') { const e = literalEnd(s, i); out += /^\s*:/.test(s.slice(e, e + 8)) ? s.slice(i + 1, e - 1) : e - i > 2 ? "#" : "-"; i = e; } else { if (!/\s/.test(c)) out += c; i++; } } return out.replace(/,(?=[}\]])/g, ""); };
+/**
+ * Every table {en: …, nl: …} in a statement that has the same shape in both languages and is only ever asked for the
+ * page's own language, or for whether English has a word: both questions have one answer, so one language is enough.
+ */
+function sameShape(b: Block, lang: PortalLang, all: readonly Block[]): string {
+  let out = "", from = 0;
+  for (const m of b.text.matchAll(/(?:\bconst |,\s*)([A-Za-z_$][\w$]*) ?= ?(?=\{\s*"?(?:en|nl)"?:)/g)) {
+    const at = m.index + m[0].length;
+    if (at < from) continue;
+    const o = plainObject(b.text, at);
+    if (!o || o.entries.map((e) => e.key).sort().join() !== "en,nl") continue;
+    const [en, nl] = ["en", "nl"].map((k) => o.entries.find((e) => e.key === k)!.value) as [string, string];
+    if (!en.startsWith("{") || shape(en) !== shape(nl)) continue;
+    if (!AT_LANG.test(b.text.slice(o.end, o.end + 90))) {
+      const name = m[1]!.replace(/\$/g, "\\$"), says = new RegExp(`(?<![\\w$.])${name}(?![\\w$])`, "g"), asks = new RegExp(`(?<![\\w$.])${name}(?:${PAGE_LANG}|\\.en(?![\\w$]))|\\bvxw\\(${name},`, "g");
+      const own = b.text.slice(0, at - m[0].length + m[0].indexOf(m[1]!)) + b.text.slice(o.end);
+      const others = all.filter((x) => x !== b && x.words.has(m[1]!)).map((x) => x.text);
+      if (b.names.includes(m[1]!) ? ![own, ...others].every((t) => (t.match(says) ?? []).length === (t.match(asks) ?? []).length) : (own.match(says) ?? []).length !== (own.match(asks) ?? []).length) continue;
+    }
+    out += `${b.text.slice(from, at)}((x)=>({en:x,nl:x}))(${lang === "en" ? en : nl})`;
+    from = o.end;
+  }
+  return out + b.text.slice(from);
+}
 /**
  * A words statement in one language. English keeps English. Dutch keeps Dutch, and in place of the English a list that
  * answers the two questions the console asks of it: is there such a word, and what is it where Dutch has none.
  * Anything used in another way keeps both languages: a word too many, never one too few.
  */
-function inOneLanguage(b: Block, lang: PortalLang, all: readonly Block[]): string {
+export function inOneLanguage(b: Block, lang: PortalLang, all: readonly Block[]): string {
   const w = wordsOf(b);
+  if (w?.name !== "LS" && w?.name !== "ACCOUNTS") { const own = sameShape(b, lang, all); if (own !== b.text) return own; }
   if (!w) return b.text;
   const { name, both, tail } = w, json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
   // The page's two catalogues and the accounts' names: whichever is asked for, the file's own language is the answer.
@@ -153,15 +201,16 @@ export async function cutPage(html: string): Promise<Portal> {
 
   // The catalogue's words only late files say travel with them. Saying the beginning of a key is saying it ('cs.tab.'+k, or
   // 'cs.tab'+n): any beginning of three letters or more that holds a dot or ends in a line.
-  const sayers = new Map<string, Set<string>>(), moved = new Map<string, string[]>();
+  const sayers = new Map<string, Set<string>>(), moved = new Map<string, string[]>(), unsaid: string[] = [];
   for (const s of [{ id: "", strings: shellSays.strings }, ...lateSays]) for (const x of s.strings) { const own = sayers.get(x); if (own) own.add(s.id); else sayers.set(x, new Set([s.id])); }
   for (const k of Object.keys(catalogue.en.m)) {
     if (!(k in catalogue.nl.m)) continue;
     const by = new Set(sayers.get(k));
     for (let i = 3; i < k.length && !by.has(""); i++) for (const id of sayers.get(k.slice(0, i)) ?? []) if (k[i - 1] === "_" || k.lastIndexOf(".", i - 1) >= 0) by.add(id);
+    if (!by.size && UNUSED_WORDS.has(k)) { unsaid.push(k); continue; }
     if (by.size && by.size <= 3 && !by.has("")) for (const id of by) { const own = moved.get(id); if (own) own.push(k); else moved.set(id, [k]); }
   }
-  const gone = new Set([...moved.values()].flat());
+  const gone = new Set([...unsaid, ...[...moved.values()].flat()]);
 
   const cut = new Set(split.views.keys());
   const textOf = (b: Block, lang: PortalLang): string => {
