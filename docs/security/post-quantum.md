@@ -83,6 +83,8 @@ the signatures were Ed25519 alone, which Shor's algorithm breaks. From 30 Novemb
   the marker. Each kind of record is signed under its own FIPS 204 context string (`purser.checkpoint/v1`,
   `purser.checkpoint-intent/v1`, `purser.signed-manifest/v1`, and `purser.proof-bundle/v2` for a bundle, below),
   deterministically, so the same manifest gives the same bytes, as with Ed25519.
+  A payment's dossier is signed as a whole the same way since 24 December 2026, under `purser.payment-dossier/v1`
+  ([dossier.md](../dossier.md)).
 - **No downgrade.** Once a chain of checkpoints has a hybrid checkpoint or a hybrid intent, every checkpoint and every
   intent after it must be hybrid under the chain's ML-DSA-65 key (`downgrade` otherwise), and a hybrid line with another
   ML-DSA-65 key is `unknown_key`. Rotation hands both keys on (`rotate_to.pq_public_key`).
