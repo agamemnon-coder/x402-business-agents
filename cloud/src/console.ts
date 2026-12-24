@@ -1459,7 +1459,7 @@ function payCard(o){
     if(sealStateOf(p,myIds())==='cosigned'){draw([sealOf(p),...terms(p),said,bankLine(p),print(p)]);return}
     const needs=el('div','');
     draw([sealOf(p),twin?note(pmw('twin_btn'),'warn'):null,p.supplier_collects?note(pmw('debit'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...terms(p),noChannel(p),needs,p.spc&&mine&&!keyNext?el('p','sub',t('cs.spc.check')):null,
-      el('div','acts',[b]),said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)])}
+      mine?signSay(signTerms(p),b,{due:i.due_date,known:(i.checks_passed||[]).includes('bank_on_file')}):null,el('div','acts',[b]),mine?otherWay():null,said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)])}
   // The dedicated approval screen (cloud/src/approveView.ts): the same approval on a page with nothing else on it, which
   // hashes the exact terms itself and shows the amount, the payee and every signed field first.
   function trustedLink(p){const a=el('a','btn',[ic('shield-check'),t('cs.eng.trusted_open')]);a.href='/approve/'+encodeURIComponent(p.id);a.id='open-approve-view';return a}
