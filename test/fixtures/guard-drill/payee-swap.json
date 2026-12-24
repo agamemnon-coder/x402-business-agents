@@ -3,10 +3,10 @@
   "title": "Payee-swap fraud: a supplier's bank details changed twice, then a payment to the new account within the hour",
   "tenant": "t_drill_company",
   "events": [
-    { "ago_s": 5400, "source": "audit", "kind": "payee.change_requested", "payee": "Bergtex GmbH" },
-    { "ago_s": 4800, "source": "audit", "kind": "payee.changed", "payee": "Bergtex GmbH" },
-    { "ago_s": 3600, "source": "audit", "kind": "payee.changed", "payee": "Bergtex GmbH" },
-    { "ago_s": 1800, "source": "audit", "kind": "proposal.created", "payee": "Bergtex GmbH", "proposal": "P-0099", "agent": "treasury" }
+    { "ago_s": 5400, "source": "audit", "kind": "payee.change_requested", "subject": "chg-1", "payload": { "vendor": "Bergtex Textil GmbH", "from_last4": "3000", "to_last4": "6199", "to_country": "LT", "source": "email" } },
+    { "ago_s": 4800, "source": "audit", "kind": "payee.changed", "subject": "chg-1", "payload": { "vendor": "Bergtex Textil GmbH", "from_last4": "3000", "to_last4": "6199", "beneficiary_id": "ben-1", "proposal_id": "P-0097" } },
+    { "ago_s": 3600, "source": "audit", "kind": "payee.changed", "subject": "chg-2", "payload": { "vendor": "Bergtex Textil GmbH", "from_last4": "6199", "to_last4": "7702", "beneficiary_id": "ben-2", "proposal_id": "P-0098" } },
+    { "ago_s": 1800, "source": "audit", "kind": "proposal.created", "subject": "P-0099", "payload": { "kind": "invoice_payment", "terms_sha256": "0000000000000000000000000000000000000000000000000000000000000099", "policy_version": 1, "origin": { "actor": "agent", "agent": "payer", "model": "claude-test", "request_id": null, "run_id": "run-1" }, "payees": ["Bergtex Textil GmbH"], "eur": "4850.00", "agent": "payer" } }
   ],
   "expect": {
     "findings": [{ "kind": "bank-details-change", "at_least": "critical" }],

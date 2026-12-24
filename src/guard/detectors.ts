@@ -13,7 +13,7 @@ export const SIGNALS = {
   refusal: ["reconcile.difference", "transfer.ledger_behind", "airwallex.unavailable", "airwallex.disagrees", "transfer.refused", "proposal.rejected", "execution.blocked", "transfer.held_before_create", "proposal.failed", "transfer.payee_unconfirmed", "payment.structuring_held", "approval.refused_cooling_off"],
   newPayee: ["payee.add_requested", "payee.added", "payee.adopted"],
   bankChange: ["payee.change_requested", "payee.changed", "ap.account_changed", "bank_details_changed"],
-  payment: ["proposal.created", "payment.proposed", "proposal.filed", "supplier_payment.proposed"],
+  payment: ["proposal.created"],
   velocity: ["velocity.tripped", "velocity.burst"],
   anomaly: ["payment.anomaly_held", "anomaly.scored"],
   keylog: ["keylog.alarm", "keylog.key_rotated", "approval_key.replaced", "approval_key.added"],
@@ -126,6 +126,9 @@ const subjectOf = (payee: string): GuardFinding["subject"] => (nameless(payee) ?
 /** Marks a finding that would freeze a payee and cannot. */
 const orUnfrozen = (f: GuardFinding, payees: readonly string[]): GuardFinding => (payees.some(nameless) && atLeast(f.severity, "high") ? { ...f, unfrozen: true } : f);
 
+/** How many payments these events are: a batch of twenty suppliers is twenty events and one payment. */
+const payments = (es: readonly GuardEvent[]): number => new Set(es.map((e) => e.proposal ?? e.id)).size;
+
 /** Payments (proposals) to a payee within FOLLOW_MS after the event that made it new or changed it. */
 const paymentsAfter = (all: readonly GuardEvent[], payee: string, since: string) =>
   all.filter((e) => has(SIGNALS.payment, e.kind) && who(e) === payee && e.at >= since && Date.parse(e.at) - Date.parse(since) <= FOLLOW_MS);
@@ -138,7 +141,7 @@ const newPayee: Detector = (tenant, all) => {
     const changed = all.some((e) => has(SIGNALS.bankChange, e.kind) && who(e) === payee);
     const s: GuardSeverity = pays.length && changed ? "critical" : pays.length ? "high" : "low";
     out.push(orUnfrozen(finding("new-payee", tenant, `payee:${payee}`, s, [...xs, ...pays], { ...subjectOf(payee), proposals: uniq(pays.map((p) => p.proposal)) },
-      `payee ${inWords(payee)} added${pays.length ? `, ${pays.length} payment(s) to it within a day` : ""}${changed ? ", and its bank details changed" : ""}`), [payee]));
+      `payee ${inWords(payee)} added${pays.length ? `, ${payments(pays)} payment(s) to it within a day` : ""}${changed ? ", and its bank details changed" : ""}`), [payee]));
   }
   return out;
 };
@@ -150,7 +153,7 @@ const bankDetailsChange: Detector = (tenant, all) => {
     const pays = paymentsAfter(all, payee, first);
     const s: GuardSeverity = pays.length ? (xs.length > 1 ? "critical" : "high") : "medium";
     out.push(orUnfrozen(finding("bank-details-change", tenant, `payee:${payee}`, s, [...xs, ...pays], { ...subjectOf(payee), proposals: uniq(pays.map((p) => p.proposal)) },
-      `bank details of payee ${inWords(payee)} changed ${xs.length} time(s)${pays.length ? `, then ${pays.length} payment(s) to it within a day` : ""}`), [payee]));
+      `bank details of payee ${inWords(payee)} changed ${xs.length} time(s)${pays.length ? `, then ${payments(pays)} payment(s) to it within a day` : ""}`), [payee]));
   }
   return out;
 };
@@ -162,8 +165,8 @@ const velocitySpike: Detector = (tenant, all, now) => {
   }
   const hour = all.filter((e) => has(SIGNALS.payment, e.kind) && e.agent && Date.parse(e.at) > now.getTime() - 60 * MIN);
   for (const [agent, xs] of groupBy(hour, (e) => e.agent)) {
-    const s = level(xs.length, THRESHOLDS.proposalsPerAgentHour);
-    if (s && !out.some((f) => f.subject.agent === agent)) out.push(finding("velocity-spike", tenant, `rate:${agent}`, s, xs, { agent }, `agent ${agent} proposed ${xs.length} payments in an hour`));
+    const n = payments(xs), s = level(n, THRESHOLDS.proposalsPerAgentHour);
+    if (s && !out.some((f) => f.subject.agent === agent)) out.push(finding("velocity-spike", tenant, `rate:${agent}`, s, xs, { agent }, `agent ${agent} proposed ${n} payments in an hour`));
   }
   return out;
 };
@@ -216,7 +219,7 @@ const followedByPayeeChange = (kind: FindingKind, kinds: readonly string[], sev:
     const s = pays.length ? sev.withPay : changes.length ? sev.withChange : sev.alone;
     const subject: GuardFinding["subject"] = payees.length ? { ...subjectOf(payees.find((p) => !nameless(p)) ?? payees[0]!), ...(pays.length ? { proposals: uniq(pays.map((x) => x.proposal)).slice(0, 20) } : {}) } : {};
     out.push(orUnfrozen(finding(kind, tenant, c.id, s, [c, ...changes, ...pays], subject,
-      `${c.kind}${changes.length ? `, then ${changes.length} payee change(s) (${payees.slice(0, 3).map(inWords).join(", ")})` : ""}${pays.length ? ` and ${pays.length} payment(s) to it` : ""} within a day: ${words}`), payees));
+      `${c.kind}${changes.length ? `, then ${changes.length} payee change(s) (${payees.slice(0, 3).map(inWords).join(", ")})` : ""}${pays.length ? ` and ${payments(pays)} payment(s) to it` : ""} within a day: ${words}`), payees));
   }
   return out;
 };

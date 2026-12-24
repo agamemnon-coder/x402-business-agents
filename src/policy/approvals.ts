@@ -36,6 +36,7 @@ import { notaryRefusalDetail } from "../notary/guard.js";
 import { requestedInside } from "../engine/requestedBy.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
+import { proposalParties } from "./proposalParties.js";
 import { personName, samePerson } from "../lib/personName.js";
 import { accountOf, sameSigner } from "./samePeople.js";
 import { atOnceToRecord, CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
@@ -161,7 +162,7 @@ export function createProposal(
       args.evidence === undefined ? null : JSON.stringify(args.evidence), explanation ?? null,
       terms.expires_at, now.toISOString(), policy.version,
     );
-    audit(db, args.createdBy, "proposal.created", terms.proposal_id, { kind: terms.kind, terms_sha256: sha, policy_version: policy.version, origin: (origin as Json | null) ?? null, ...(terms.two_people !== undefined && terms.two_people !== args.terms.two_people ? { two_people: terms.two_people } : {}) }, now);
+    audit(db, args.createdBy, "proposal.created", terms.proposal_id, { kind: terms.kind, terms_sha256: sha, policy_version: policy.version, origin: (origin as Json | null) ?? null, ...proposalParties(db, terms, args.createdBy, origin), ...(terms.two_people !== undefined && terms.two_people !== args.terms.two_people ? { two_people: terms.two_people } : {}) }, now);
     // 2 Dec (should-fix 6): an outside agent's key id (the engine's propose, src/engine/requestedBy.ts withRequester), in
     // this same transaction: the proposal and who asked for it are written together, or neither. Last, so nothing after it fails.
     if (sanctions && "held" in sanctions) recordHeldAtFiling(db, terms.proposal_id, sanctions.screening, now);

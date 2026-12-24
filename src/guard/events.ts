@@ -3,7 +3,7 @@
 // invoice's words, a memo, a reason sentence) is never carried, so it can never reach a detector's summary or the model.
 // Every event passes toGuardEvent (zod; invariant 6); one that does not parse is dropped.
 
-import { toGuardEvent, type GuardEvent } from "./types.js";
+import { payeeKey, toGuardEvent, unnamedPayee, type GuardEvent } from "./types.js";
 
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 function obj(json: string | null | undefined): Record<string, unknown> {
@@ -13,18 +13,25 @@ const iso = (t: string) => { const d = new Date(t); return Number.isNaN(d.getTim
 
 export interface AuditRowIn { seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string }
 
-/** An audit row (the runner's audit_log, or the engine's rows synced to Purser Cloud's audit_rows). The guard's own rows are skipped. */
-export function auditRowEvent(tenant: string, r: AuditRowIn): GuardEvent | null {
-  if (r.actor === "purser-guard") return null;
+/**
+ * An audit row as events (the runner's audit_log, or the engine's rows synced to Purser Cloud's audit_rows): one, or one
+ * for each supplier a payment or a batch names (`audit:<seq>:<n>`, src/policy/proposalParties.ts), so a batch cannot hide
+ * the one supplier whose bank details changed. The guard's own rows are skipped.
+ */
+export function auditRowEvents(tenant: string, r: AuditRowIn): GuardEvent[] {
+  if (r.actor === "purser-guard") return [];
   const p = obj(r.payload_json);
   const subjectIsProposal = typeof r.subject === "string" && /^P-[\w-]{1,80}$/.test(r.subject);
-  return toGuardEvent({
-    id: `audit:${r.seq}`, tenant, at: iso(r.ts), source: "audit", kind: r.event.toLowerCase(),
+  const named = [str(p.vendor) ?? str(p.payee), ...(Array.isArray(p.payees) ? p.payees.map(str) : [])].filter((n): n is string => n !== null);
+  // The same supplier in two spellings of one key is one event; a name without a key keeps its own (./types.ts unnamedPayee).
+  const payees = [...new Map(named.map((n) => [payeeKey(n) ?? unnamedPayee(n) ?? "", n])).values()];
+  return (payees.length ? payees : [null]).flatMap((payee, i) => toGuardEvent({
+    id: payees.length > 1 ? `audit:${r.seq}:${i + 1}` : `audit:${r.seq}`, tenant, at: iso(r.ts), source: "audit", kind: r.event.toLowerCase(),
     credential: str(p.credential_id) ?? str(p.credential), proposal: str(p.proposal_id) ?? (subjectIsProposal ? r.subject : null),
-    agent: str(p.agent) ?? (r.event.startsWith("velocity.") ? r.subject : null), payee: str(p.vendor) ?? str(p.payee),
+    agent: str(p.agent) ?? (r.event.startsWith("velocity.") ? r.subject : null), payee,
     // A blocked payment's check (src/policy/blocked.ts blockedCheck: terms_changed, unsigned, ...) is its reason code.
     reason: str(p.code) ?? str(p.reason_code) ?? str(p.check), score: typeof p.score === "number" ? p.score : null, severity: str(p.severity),
-  });
+  }) ?? []);
 }
 
 export interface SecurityLogRowIn { seq: number; at: string; kind: string; detail_json: string }

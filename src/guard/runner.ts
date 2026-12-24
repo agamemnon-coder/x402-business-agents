@@ -15,7 +15,7 @@ import { STOP_KEY } from "../policy/emergencyStop.js";
 import { guardKeys, isGuardKey } from "../policy/guardHold.js";
 import { frozen } from "../policy/rules.js";
 import { canaryDue, canaryMissed, runCanary, type CanaryResult } from "./canary.js";
-import { auditRowEvent, type AuditRowIn } from "./events.js";
+import { auditRowEvents, type AuditRowIn } from "./events.js";
 import { parseWorkHours, WORK_HOURS_SETTING } from "./detectors.js";
 import { readGuardRecords } from "./records.js";
 import { onRandomnessFailure } from "../crypto/random.js";
@@ -45,7 +45,7 @@ export function guardTables(db: DB): void { for (const s of TABLES) db.prepare(s
 export function runnerEvents(db: DB, now: Date, hours = RUNNER_WINDOW_HOURS, tenant = RUNNER_TENANT): GuardEvent[] {
   const since = new Date(now.getTime() - hours * 3_600_000).toISOString();
   const rows = db.prepare("SELECT seq, ts, actor, event, subject, payload_json FROM audit_log WHERE ts >= ? ORDER BY seq").all(since) as AuditRowIn[];
-  return rows.flatMap((r) => { const e = auditRowEvent(tenant, r); return e ? [e] : []; });
+  return rows.flatMap((r) => auditRowEvents(tenant, r));
 }
 
 function setOn(db: DB, key: string, now: Date): void {

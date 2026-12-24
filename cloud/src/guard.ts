@@ -21,7 +21,7 @@
 
 import { oncePerDb } from "./oncePerDb.js";
 import { canaryDue, canaryMissed, CANARY_TENANT, guardCanaryMissed, runCanary, type CanaryResult } from "../../src/guard/canary.js";
-import { securityEventEvent, securityLogEvent, auditRowEvent } from "../../src/guard/events.js";
+import { securityEventEvent, securityLogEvent, auditRowEvents } from "../../src/guard/events.js";
 import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "../../src/guard/guard.js";
 import { guardModel, type TriageAsk } from "../../src/guard/triage.js";
 import { undo, type PasskeyProof, type UndoResult } from "../../src/guard/undo.js";
@@ -88,7 +88,7 @@ export async function tenantEvents(sql: Sql, tenantId: string, now: Date, hours 
   }
   try {
     for (const r of await db.select<{ seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string }>("audit_rows", { ts: { op: ">=", v: since } }, { order: ["seq"], desc: true, limit: GUARD_ROWS_MAX })) {
-      const e = auditRowEvent(tenantId, r); if (e) out.push(e);
+      out.push(...auditRowEvents(tenantId, r));
     }
   } catch { /* no synced rows */ }
   return out.filter((e) => e.tenant === tenantId);
