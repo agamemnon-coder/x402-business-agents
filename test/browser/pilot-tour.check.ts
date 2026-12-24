@@ -26,7 +26,7 @@ if (shots) mkdirSync(shots, { recursive: true });
 const pick = (name: string, all: string[]) => (process.env[name] ? process.env[name]!.split(",") : all);
 const COMPANIES = pick("ONLY", ["demo", "pilot", "empty", "wrong"]), WIDTHS = pick("WIDTHS", ["1440", "390"]).map(Number), SCHEMES = pick("SCHEMES", ["light", "dark"]) as ("light" | "dark")[];
 /** The menu's pages, and those a link opens. "invoice" is one invoice; "agent" one agent's panel; "ask" Ask Purser. */
-const ROUTES = pick("ROUTES", ["overview", "invoices", "invoice", "transactions", "suppliers", "cash", "receivables", "books", "agents", "agent", "passports", "tokenisation", "security", "callbacks", "register", "pq", "records", "connections", "airwallex", "sandbox", "pilot", "settings", "company", "ask", "exit", "card-frozen", "card-declined", "card-back", "card-none", "card-phone"]);
+const ROUTES = pick("ROUTES", ["overview", "invoices", "invoice", "transactions", "suppliers", "cash", "receivables", "books", "agents", "agent", "passports", "tokenisation", "security", "callbacks", "register", "pq", "records", "connections", "airwallex", "sandbox", "pilot", "settings", "settings-people", "settings-passkeys", "settings-security", "company", "ask", "exit", "card-frozen", "card-declined", "card-back", "card-none", "card-phone"]);
 /** The card's states: whose panel is opened, and whether the card is turned over (with the keyboard). */
 const CARD: Record<string, string> = { agent: "support", "card-frozen": "treasury", "card-back": "support", "card-declined": "sourcing", "card-none": "checker" };
 
@@ -118,11 +118,13 @@ async function walk(browser: Browser, company: string, width: number, scheme: "l
         if (shots) { await page.screenshot({ path: join(shots, `${company}-${route}-back-${width}-${scheme}.png`) }); await page.keyboard.press("Space"); await page.screenshot({ path: join(shots, `${company}-${route}-${width}-${scheme}.png`) }); }
         await page.goto("about:blank"); continue;
       }
-      await page.goto(`${ORIGIN}/#/${route === "invoice" ? `invoices/${inv}` : CARD[route] ? "agents" : route === "ask" ? "overview" : route}`);
+      await page.goto(`${ORIGIN}/#/${route === "invoice" ? `invoices/${inv}` : CARD[route] ? "agents" : route === "ask" ? "overview" : route.replace("settings-", "settings?at=")}`);
       await page.waitForSelector("main .skel", { state: "detached", timeout: 15_000 });
       await page.locator("main :is(h1, h2, h3, b)").first().waitFor({ timeout: 8_000 });
       await page.waitForTimeout(300);
       if (await page.locator("body.signin, #passkey").count()) throw new Error("the sign-in page, not the company's");
+      // Settings' overview: a company without an approval key reads that nobody can approve, above the rows.
+      if (route === "settings" && (company === "pilot" || company === "empty") && !/Nobody can approve payments/.test(await page.locator(".set-warn").first().innerText({ timeout: 5_000 }).catch(() => ""))) fail(`${at}: the warning is not above the settings`);
       if (CARD[route]) {
         const row = page.locator(`tr#roster-${CARD[route]}`).first();
         if (!(await row.count())) continue;

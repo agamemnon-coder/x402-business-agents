@@ -278,9 +278,27 @@ await page.waitForSelector("text=VAT overview");
 await settle();
 await shot("09-boekhouding");
 await page.goto(`${ORIGIN}/#/settings`);
-await page.waitForSelector("text=API keys");
+await page.waitForSelector(".set-over .set-or");
 await settle();
 await shot("10-instellingen");
+// 24 Dec 2026: Settings opens on an overview, one row per part; a part opens alone; a search finds in all of them.
+const setSeen = () => page.evaluate(() => ({ rows: [...document.querySelectorAll<HTMLElement>(".set-over .set-or")].filter((n) => n.offsetParent).length, open: [...document.querySelectorAll<HTMLElement>(".set-sec")].filter((n) => n.offsetParent).map((n) => n.id), at: document.activeElement?.id, hash: location.hash, y: scrollY }));
+const setAll = await setSeen(), setParts = await page.locator(".set-sec").count();
+ok(setAll.rows === setParts && setParts >= 12 && setAll.open.length === 0, `Settings opens on its overview: ${setAll.rows} rows for ${setParts} parts, none of them open`);
+ok(await page.evaluate(() => document.documentElement.scrollHeight) <= 1400, "the overview of Settings is about one screen");
+let setAsks = 0; const setCount = (r: { url(): string }) => { if (r.url().includes("/v1/")) setAsks++; };
+page.on("request", setCount);
+await page.focus(".set-or[href='#/settings?at=people']"); await page.keyboard.press("Enter");
+const setOne = await setSeen();
+page.off("request", setCount);
+ok(setOne.open.join() === "set-people" && setOne.rows === 0 && setOne.at === "set-people" && setOne.hash === "#/settings?at=people" && setAsks === 0, `a part opens alone, from the keyboard, with the focus on it and no request (${JSON.stringify(setOne)}, ${setAsks} requests)`);
+await page.goBack(); await page.waitForFunction(() => (document.querySelector(".set-over") as HTMLElement | null)?.offsetParent);
+ok((await setSeen()).open.length === 0 && new URL(page.url()).hash === "#/settings", "Back returns to the overview");
+await page.waitForSelector("main .skel", { state: "detached" }); await page.waitForSelector("table.ppl", { state: "attached" });
+await page.fill("#set-q", "language"); const setFind = await setSeen();
+ok(setFind.open.includes("set-profile") && setFind.open.includes("set-company") && setFind.rows === 0, `a search shows what it finds in every part (${setFind.open.join(", ")})`);
+await page.keyboard.press("Escape");
+ok((await setSeen()).rows === setParts, "clearing the search brings the overview back");
 ok(await page.locator("a.cx-pointer").count() === 0 && await page.locator(".set-danger").count() === 1, "Settings no longer repeats Connections (its own tab) and ends on the danger zone");
 // Connections (21 Nov, its own tab): one card per connection with its honest label; where each stands for this company;
 // a button only where the console really connects it; the cards that connect below.
@@ -313,8 +331,11 @@ await page.fill("#connections input.cx-q", "Slack and Microsoft Teams");
 await page.locator("#connections li.cx-row", { hasText: "Slack and Microsoft Teams messages" }).locator(".cx-act .btn").click();
 await page.waitForSelector("#chat");
 ok(new URL(page.url()).hash === "#/connections/chat", "a row's Set up opens its form at #/connections/chat");
-await page.goto(`${ORIGIN}/#/settings`);
-await page.waitForSelector("text=API keys");
+// What a card warns about stands above the rows, in the card's own words, and opens that card's part.
+const setWarn = page.locator(".set-warn").first(), setTold = await page.evaluate(() => document.querySelector("#set-passkeys .note-warn")?.textContent ?? null);
+ok((await setWarn.count()) > 0 === (setTold !== null), `the overview warns when, and only when, the passkeys card does (${setTold})`);
+if (setTold) { await setWarn.click(); ok((await setSeen()).open.join() === "set-passkeys" && (await page.locator("#set-passkeys").innerText()).includes(setTold), "the warning opens Passkeys and keys, where it is explained"); }
+await page.goto(`${ORIGIN}/#/settings?at=offboarding`);
 // Close and offboard (cloud/src/offboardingView.ts): on the owner's Settings, its four steps, the export first and the
 // rest closed until their turn. Nothing is pressed: offboarding would close this test company.
 await page.waitForSelector("#offboarding");
@@ -325,6 +346,8 @@ ok(JSON.stringify(offState) === JSON.stringify([false, true, true, true]), `offb
 ok((await page.getAttribute("#offboarding a", "href"))?.endsWith("/privacy") ?? false, "offboarding links /privacy");
 if (shots) await page.locator("#offboarding").screenshot({ path: join(shots, "10b-offboarding.png") });
 // An invite: one-time link and its QR code, which a phone's camera reads as exactly that link.
+await page.goto(`${ORIGIN}/#/settings?at=people`);
+await page.waitForSelector("table.ppl");
 await page.fill('input[placeholder="Name"]', "Fleur (test person)");
 await page.click("text=Add and invite");
 await page.waitForSelector("img.qr");
@@ -370,7 +393,7 @@ await page.click("#alert-add");
 await page.waitForSelector("#alerts >> text=a***@example.com");
 ok(!((await page.textContent("#alerts")) ?? "").includes("alerts@example.com"), "Settings, Alerts shows an e-mail address masked, never whole");
 // 5 Dec 2026 (ASVS A4f): "Ask again before sensitive changes" is on by default; no switch to flip.
-await page.goto(`${ORIGIN}/#/settings`);
+await page.goto(`${ORIGIN}/#/settings?at=security`);
 await page.waitForSelector("#step-up");
 ok(await page.isChecked("#step-up"), "Settings, Security: \"Ask again before sensitive changes\" is on by default");
 await page.goto(`${ORIGIN}/#/connections/alerts`);
@@ -400,8 +423,8 @@ for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r
   await shot(name);
 }
 // The invite on the phone.
-await page.goto(`${ORIGIN}/#/settings`);
-await page.waitForSelector("text=API keys");
+await page.goto(`${ORIGIN}/#/settings?at=people`);
+await page.waitForSelector("#people table.ppl");
 await page.fill('input[placeholder="Name"]', "Sam (test person)");
 await page.click("text=Add and invite");
 await page.waitForSelector("img.qr");
@@ -412,10 +435,9 @@ if (shots) await page.screenshot({ path: join(shots, "19-telefoon-uitnodigen.png
 
 // A person's own language: Dutch for them while the company stays English, with Dutch amounts; then back to the company's.
 await page.setViewportSize({ width: 1440, height: 1000 });
-await page.goto(`${ORIGIN}/#/settings`);
-await page.waitForSelector("text=API keys");
+await page.goto(`${ORIGIN}/#/settings?at=my-language`);
 await page.locator('label:has-text("My language") + select').selectOption("nl");
-await page.waitForSelector(`text=${tr("nl", "cs.api_keys")}`, { timeout: 20_000 });
+await page.waitForSelector(`label:has-text("${tr("nl", "cs.language_mine")}")`, { timeout: 20_000 });
 ok((await page.evaluate(() => document.documentElement.lang)) === "nl", "a person who chooses Dutch gets the console in Dutch");
 await page.goto(`${ORIGIN}/#/overview`);
 await page.waitForSelector(`text=${TODAY_WORDS.nl.need_h}`, { timeout: 20_000 });
@@ -438,8 +460,8 @@ await settle();
 const booksText = await page.innerText("main");
 ok(!/\(received\)|Transfer fee|balance before the run|sandbox test money|\binvoice\b/.test(booksText), "the Dutch journal has no English entries");
 ok(!(booksText.includes(tr("nl", "cs.nothing_quarter")) && !/5b[^\n]*€\s?0,00/.test(booksText)), "the VAT overview never says 'nothing this quarter' above input VAT");
-await page.goto(`${ORIGIN}/#/settings`);
-await page.waitForSelector(`text=${tr("nl", "cs.api_keys")}`, { timeout: 20_000 });
+await page.goto(`${ORIGIN}/#/settings?at=keys`);
+await page.waitForSelector(`#keys h2:has-text("${tr("nl", "cs.api_keys")}")`, { timeout: 20_000 });
 await page.waitForSelector("text=runner", { timeout: 20_000 });
 await settle();
 const setText = await page.innerText("main");
@@ -469,9 +491,9 @@ if (shots) {
   await shot("19b-overzicht-nederlands-telefoon");
   if (was) await page.setViewportSize(was);
 }
-await page.goto(`${ORIGIN}/#/settings`);
+await page.goto(`${ORIGIN}/#/settings?at=my-language`);
 await page.locator(`label:has-text("${tr("nl", "cs.language_mine")}") + select`).selectOption("");
-await page.waitForSelector("text=API keys", { timeout: 20_000 });
+await page.waitForSelector('label:has-text("My language")', { timeout: 20_000 });
 ok((await page.evaluate(() => document.documentElement.lang)) === "en", "following the company again brings its English back");
 
 // An ended session goes back to sign-in, with a word about why.
@@ -565,7 +587,7 @@ async function engineSecondKey(E: EnginePass, cdp: CDPSession, internal: string)
     await cdp.send("WebAuthn.setAutomaticPresenceSimulation", { authenticatorId: usb, enabled: which === "key" });
   };
   await touch("key");
-  await p.goto(`${E.origin}/#/settings`);
+  await p.goto(`${E.origin}/#/settings?at=security`);
   await p.waitForSelector("#add-key");
   ok(await p.isChecked("#step-up"), "second key: Settings, Security shows \"Ask again before sensitive changes\" on by default");
   await p.click("#add-key");

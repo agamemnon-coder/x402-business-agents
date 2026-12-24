@@ -54,10 +54,10 @@ export const CO_WORDS = {
     policy_agents_n: "{n} agent cards with limits", policy_see: "See the agents' limits",
     alerts_h: "Notifications", alerts_sub: "Who hears when a payment waits for the CFO.", alerts_set: "{n} alert targets", alerts_none: "No alert target yet",
     alerts_go: "Set up alerts", access_h: "API and MCP access", access_sub: "How software reads this company.",
-    mcp_addr: "MCP address", rest_addr: "REST API", your_scopes: "This session may", keys_owner: "Keys are made by an owner, under People and keys below.",
+    mcp_addr: "MCP address", rest_addr: "REST API", your_scopes: "This session may", keys_owner: "An owner makes keys, under API keys above.",
     fbx_open: "Pilot desk", fbx_h: "Pilot desk", fbx_t_report: "Report", fbx_t_ask: "Ask Purser", fbx_t_mine: "My reports", fbx_ask_ph: "Ask about your invoices…", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Report instead; the Purser team answers.", fbx_ask_fine: "AI · reads only your records · never pays", fbx_ask_s1: "What needs me today?", fbx_ask_s2: "Why was one held?", fbx_ask_s3: "What waits for approval?", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_k_bug: "Bug", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What happened?", fbx_page: "Page: {page}", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. The Purser team reads every note.", fbx_fail: "Not sent: ", pf_fb_h: "Feedback from testers", pf_fb_sub: "Newest first. Each note says its kind and the page it came from.", pf_fb_none: "No feedback yet.", 
     fb_h: "Feedback", fb_sub: "Tell us what works and what does not. The Purser team reads it; at most 2,000 characters.", fb_send: "Send", fb_thanks: "Thank you: received.", fb_fail: "Not sent: ",
-    danger_h: "Danger zone", danger_sub: "Sign out of this browser. Your session ends at once.", danger_guest: "Leave the demo company. Nothing you saw is kept.",
+    danger_sub: "Your session in this browser ends at once.", danger_guest: "Leave the demo company. Nothing you saw is kept.",
   },
   nl: {
     tap_open: "Tik nog eens om te openen", click_open: "Klik om de lijst te openen", key_open: "Enter opent de lijst", open_tab: "Open de pagina", net_so_far: "Netto tot nu",
@@ -89,10 +89,10 @@ export const CO_WORDS = {
     policy_agents_n: "{n} agentkaarten met limieten", policy_see: "Bekijk de limieten van de agents",
     alerts_h: "Meldingen", alerts_sub: "Wie het hoort als een betaling op de CFO wacht.", alerts_set: "{n} meldingsadressen", alerts_none: "Nog geen meldingsadres",
     alerts_go: "Meldingen instellen", access_h: "API- en MCP-toegang", access_sub: "Hoe software dit bedrijf leest.",
-    mcp_addr: "MCP-adres", rest_addr: "REST-API", your_scopes: "Deze sessie mag", keys_owner: "Sleutels maakt een eigenaar, onder Mensen en sleutels hieronder.",
+    mcp_addr: "MCP-adres", rest_addr: "REST-API", your_scopes: "Deze sessie mag", keys_owner: "Een eigenaar maakt sleutels, onder API-sleutels hierboven.",
     fbx_open: "Pilotdesk", fbx_h: "Pilotdesk", fbx_t_report: "Melden", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Mijn meldingen", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Melden; het Purser-team antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom vastgehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er?", fbx_page: "Pagina: {page}", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", pf_fb_h: "Feedback van testers", pf_fb_sub: "Nieuwste eerst. Elke melding zegt wat voor soort het is en van welke pagina.", pf_fb_none: "Nog geen feedback.", 
     fb_h: "Feedback", fb_sub: "Vertel ons wat werkt en wat niet. Het Purser-team leest het; maximaal 2.000 tekens.", fb_send: "Versturen", fb_thanks: "Dank je: ontvangen.", fb_fail: "Niet verstuurd: ",
-    danger_h: "Gevarenzone", danger_sub: "Uitloggen in deze browser. Je sessie stopt meteen.", danger_guest: "Het demobedrijf verlaten. Er wordt niets bewaard.",
+    danger_sub: "Je sessie in deze browser stopt meteen.", danger_guest: "Het demobedrijf verlaten. Er wordt niets bewaard.",
   },
 } as const;
 
@@ -443,7 +443,5 @@ ul.cl-list.ok li .ic { color: var(--ok); } ul.cl-list.no li .ic { color: var(--b
 #view > .dgrid + .cl-addr, #view > .cl-addr + .dcard { margin-top: 16px; }
 .cl-k .kpi b { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
 .set-who { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; } .set-who > div { display: grid; min-width: 0; } .set-who b { overflow-wrap: anywhere; }
-.set-danger { border-color: color-mix(in srgb, var(--bad) 30%, var(--border)); }
-.set-danger h2 { color: var(--bad); }
 .card.panel .btn.sm { margin-top: 10px; }
 `;

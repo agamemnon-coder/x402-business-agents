@@ -71,6 +71,21 @@ export const STILL_CSS = `
 /* Payments: what it was for is read whole, on a second line if it must; an icon beside words never shrinks. */
 .signed-in #view .trow > .what .wt .sub { display: block; white-space: normal; overflow: visible; text-wrap: balance; } .signed-in #view .trow .pill::before, .signed-in #view .trow .pill > .ic { flex: none; }
 /* Settings: a part's name is a heading a person can read from a phone, not a grey label. */
+:root .signed-in #view h2.set-og { margin: 0 0 10px; font-size: 18px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text); }
+/* A row or a list entry of Settings is a place to go, not a word in a sentence: ink, no line under it. */
+:root .signed-in #view li > a.set-or, :root .signed-in #view .set-wrap a.set-back { color: var(--text); text-decoration: none; } :root .signed-in #view li > a.set-nb { color: var(--muted); text-decoration: none; } :root .signed-in #view li > a.set-nb[aria-current="true"] { color: var(--text); }
+:root .signed-in #view .set-sec:is(:focus, :focus-visible) { outline: none !important; }
+@media (max-width: 640px) { :root .signed-in #view .set-or { grid-template-columns: 22px minmax(0, 1fr) 16px; } :root .signed-in #view .set-or > .set-on { grid-column: 2; grid-row: 2; text-align: left; max-width: none; color: var(--text); } :root .signed-in #view .set-or > .set-on:empty { display: none; } :root .signed-in #view .set-or > .ic:last-child { grid-column: 3; grid-row: 1; } }
+/* People: a person on one line, what can be done with them on the next; nothing cut off. */
+@media (min-width: 641px) {
+  :root .signed-in #view table.ppl, :root .signed-in #view table.ppl tbody { display: block; } :root .signed-in #view table.ppl thead { display: block; } :root .signed-in #view table.ppl th { display: block; padding: 0; border: 0; } :root .signed-in #view table.ppl th:last-child { display: none; } :root .signed-in #view table.ppl thead tr { padding: 4px 0 8px; }
+  :root .signed-in #view table.ppl tr { display: grid; grid-template-columns: minmax(0, 1fr) 150px 176px 84px; gap: 12px 20px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--border); }
+  :root .signed-in #view table.ppl td { display: block; padding: 0; border: 0; } :root .signed-in #view table.ppl td.pn { display: flex; align-items: center; gap: 10px; } :root .signed-in #view table.ppl select { width: 100%; }
+  :root .signed-in #view table.ppl td.acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; } :root .signed-in #view table.ppl td.acts:empty { display: none; } :root .signed-in #view table.ppl td.acts .btn { margin: 0; }
+}
+/* One part of Settings open: the part is the title; the page's own name stays for a screen reader. */
+:root .signed-in #view:has(.set-wrap[data-mode="one"]) > .head .lede { display: none; } :root .signed-in #view:has(.set-wrap[data-mode="one"]) > .head { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+:root .signed-in #view .set-wrap[data-mode="one"] .set-sec > h2.set-sh { margin: 4px 0 6px; font-size: 28px; line-height: 1.2; }
 :root .signed-in #view .set-sec > h2.set-sh { margin: 12px 0 0; font-size: 18px; font-weight: 600 !important; letter-spacing: 0; text-transform: none; color: var(--text); }
 .signed-in #view .tl-grid { gap: 0 48px; }
 /* Cash: each currency's balance is its own choice; the one that is open is underlined. */

@@ -74,7 +74,7 @@ for (const [w, scheme, lang] of [[1280, "light", "en"], [1280, "dark", "nl"], [3
   await sound("What's new"); await shot("whats-new");
 
   // Every setting the search offers this owner is on the Settings page, and nothing on the page is missing from the search.
-  await p.goto(`${ORIGIN}/#/settings`); await p.waitForSelector("#set-danger"); await p.waitForTimeout(500);
+  await p.goto(`${ORIGIN}/#/settings`); await p.waitForSelector("#set-danger", { state: "attached" }); await p.waitForTimeout(500);
   const drawn = await p.evaluate(() => [...document.querySelectorAll("#view .set-sec")].map((x) => x.id.slice(4)));
   const onPage = new Set(await p.evaluate(() => [...document.querySelectorAll("#view [id]")].map((x) => x.id)));
   const find = async (q: string) => { await p.keyboard.press("Control+k"); await p.waitForSelector("dialog.kdlg[open]"); await p.fill("dialog.kdlg input", q); await p.waitForTimeout(350); return p.$$eval("dialog.kdlg ul.kr li[role=option]", (l) => l.map((x) => x.textContent!.trim())); };
