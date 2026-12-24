@@ -145,6 +145,31 @@ describe("on the runner", () => {
   });
 });
 
+describe("on the runner, the cap (review of 24 Dec)", () => {
+  // Payments in the same finding, one more kind of finding beside it, and a channel that takes medium findings or none.
+  function capped(o: { alert: boolean }) {
+    const db = openDb(":memory:"), sent: string[] = [];
+    let now = NOW, up = true;
+    const notify = async (m: { text: string }) => { if (up) sent.push(m.text); return [{ channel: "email" as const, ok: up, detail: "" }]; };
+    const alert = async (_t: string, why: string) => { if (!up) throw new Error("down"); sent.push(why); };
+    const put = (event: string, subject: string, payload: Record<string, unknown>, ago = 60_000) => audit(db, "awx-executor", event, subject, payload, new Date(now.getTime() - ago));
+    return { db, sent, put, set: (x: boolean) => { up = x; }, later: (m: number) => { now = new Date(now.getTime() + m * 60_000); }, more: (k: string, to: number) => { for (let i = 0; i < to; i++) put("proposal.created", `P-${k}${i}`, { kind: "invoice_payment", payees: ["Bakker BV"] }); },
+      swap: () => { put("payee.changed", "chg-1", { vendor: "Bakker BV" }); put("proposal.created", "P-1", { kind: "invoice_payment", payees: ["Bakker BV"] }); },
+      pass: () => runnerGuardPass(db, { now, notify: notify as never, ...(o.alert ? { alert } : {}) }) };
+  }
+  it("a medium finding is new in the same pass: the owner's own channel still reads the number, once", async () => {
+    const r = capped({ alert: false });
+    r.swap();
+    await r.pass();
+    r.later(5);
+    r.more("c", 20);
+    r.put("payee.changed", "chg-2", { vendor: "Newco BV" });
+    await r.pass();
+    for (let i = 0; i < 4; i++) { r.later(5); await r.pass(); }
+    expect(r.sent.filter((t) => /12 more were not stopped/.test(t))).toHaveLength(1);
+  });
+});
+
 describe("in Purser Cloud", () => {
   let c: TestCloud, A: TestTenant;
   let mails: { to: string; subject: string; text: string }[], fails: boolean, failsFor: string | null, seq = 0;
@@ -352,6 +377,20 @@ describe("in Purser Cloud", () => {
       expect(to("owner@example.com")).toHaveLength(1);
       expect(to("owner@example.com")[0]!.text).toMatch(/more were not stopped/);
     });
+  });
+  // The number of things not stopped always reaches the owners, and only a message that carried it answers the cap (review of 24 Dec).
+  const morePayments = async (k: string, n: number) => { for (let i = 0; i < n; i++) await row("proposal.created", `P-${k}${i}`, { kind: "invoice_payment", payees: ["Bakker BV"], agent: "payer" }, 1); };
+  const withNumber = () => mails.filter((m) => m.to === "owner@example.com" && /more were not stopped/.test(m.text));
+  it("the cap is reached while a medium finding is new, with no alert target: the owner's mail has the number, once", async () => {
+    await swap();
+    await pass();
+    minutes(5);
+    await morePayments("c", 20);
+    await row("payee.changed", "chg-2", { vendor: "Newco BV" }, 1);
+    await pass();
+    for (let i = 0; i < 4; i++) { minutes(5); await pass(); }
+    expect(withNumber()).toHaveLength(1);
+    expect(withNumber()[0]!.text).toContain("12 more were not stopped");
   });
   it("the subject of the owners' own mail says that it is an alarm", async () => {
     await swap();

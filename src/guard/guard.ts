@@ -60,7 +60,8 @@ export interface GuardPort {
    * One message with every one of these findings (`capped`: how many actions the hourly cap left undone), and a record of
    * each finding with how many people or channels it reached, 0 when nobody, and which owners' own mail did not go: a
    * finding that comes back only for those goes to them alone, unless `a.target` is CAP_ALERT: then nobody was told of the
-   * cap yet, so everything goes to everybody, and the records are of that target. Answers that; an adapter that cannot
+   * cap yet, so everything goes to everybody, and the records are of that target. A record of that target counts as told
+   * only by a message that carried the number (`capped` above 0). Answers that; an adapter that cannot
    * know answers nothing.
    */
   alertOwners(tenant: string, a: PlannedAction, fs: readonly GuardFinding[], o?: { capped: number }): Promise<AlertResult | void>;
@@ -239,11 +240,12 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
     // The owners last (24 Dec), so the message says what is stopped now: one message with every finding not told yet, told
     // while it was less severe, or whose message reached nobody or missed an owner. A pause tells its own finding (the port records it).
     if (pause === "armed" || pause === "limited") recent = await port.recent(tenant, dayAgo);
-    const due = findings.filter((f) => supportFor("alert_owners", tenant, tenant, findings, f.id) && untold(recent, now, about(f)))
-      .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || (a.id < b.id ? -1 : 1));
-    // The cap is told to everybody once a day; an owner that message missed is tried again with its finding, above.
+    // The cap is told to everybody once a day; an owner that message missed is tried again with its finding. The finding
+    // behind it (high or critical: ./plan.ts) is always in that message, or one with medium findings alone would carry the
+    // number and go past the owners' own addresses.
     const cap = notStopped.length > 0 && untold(recent, now, (r) => r.target === CAP_ALERT, false);
-    if (!due.length && cap) due.push(...findings.filter((f) => f.id === notStopped[0]!.finding).slice(0, 1));
+    const due = findings.filter((f) => (supportFor("alert_owners", tenant, tenant, findings, f.id) && untold(recent, now, about(f))) || (cap && f.id === notStopped[0]!.finding))
+      .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || (a.id < b.id ? -1 : 1));
     if (due.length) {
       const top = due[0]!;
       const a: PlannedAction = { action: "alert_owners", tenant, target: cap ? CAP_ALERT : tenant, finding: top.id, why: due.map((f) => f.summary).join("; ").slice(0, 400), severity: top.severity, ...(top.since ? { since: top.since } : {}), from: "detector" };
