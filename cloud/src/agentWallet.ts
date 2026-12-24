@@ -38,7 +38,7 @@ const RELIEF=` + json(RELIEF) + String.raw`;
 const CARD_FONT='Inter,Helvetica Neue,Arial,sans-serif';
 const DK_W={en:{
   phone:'Add to phone',nego:'Watch a negotiation',
-  no_card:'No card of its own',code_only:'Code only',of:'of {cap} this month',sim_card:'Simulated card · test money',sbx_card:'Sandbox card · test money',issuer_h:'Issuer',issuer:'Airwallex (sandbox)',alta_h:'On chain',alta:'An Alta (formerly Metal) mandate',
+  no_card:'No card of its own',no_yet:'No card yet',turn:'Turn the card over',sample:'Your card',m_model:'Model and issuer',m_auth:'Who may approve what',m_token:'Payment token',declined:'Last purchase declined: {amt} at {who}',code_only:'Code only',of:'of {cap} this month',sim_card:'Simulated card · test money',sbx_card:'Sandbox card · test money',issuer_h:'Issuer',issuer:'Airwallex (sandbox)',alta_h:'On chain',alta:'An Alta (formerly Metal) mandate',
   close:'Close',model_h:'Model',ran:'This company\'s records show it run with {m}',limit_h:'Limit',code_h:'Where it lives in code',sw:'Turned on in the runner with {sw}=on',
   phone_h:'{name} on your phone',wal_btn:'Add to Apple Wallet',wal_busy:'Making the pass…',wal_fail:'The pass could not be made: {why}',
   wal_wait:'Apple Wallet: waiting for the pass certificate',wal_nocard:'Apple Wallet: only for an agent with a card',
@@ -55,7 +55,7 @@ const DK_W={en:{
   },
 nl:{
   phone:'Op je telefoon',nego:'Bekijk een onderhandeling',
-  no_card:'Geen eigen kaart',code_only:'Alleen code',of:'van {cap} deze maand',sim_card:'Gesimuleerde kaart · testgeld',sbx_card:'Sandboxkaart · testgeld',issuer_h:'Uitgever',issuer:'Airwallex (sandbox)',alta_h:'Op de chain',alta:'Een Alta-mandaat (voorheen Metal)',
+  no_card:'Geen eigen kaart',no_yet:'Nog geen kaart',turn:'Draai de kaart om',sample:'Je kaart',m_model:'Model en uitgever',m_auth:'Wie wat mag goedkeuren',m_token:'Betaaltoken',declined:'Laatste aankoop geweigerd: {amt} bij {who}',code_only:'Alleen code',of:'van {cap} deze maand',sim_card:'Gesimuleerde kaart · testgeld',sbx_card:'Sandboxkaart · testgeld',issuer_h:'Uitgever',issuer:'Airwallex (sandbox)',alta_h:'Op de chain',alta:'Een Alta-mandaat (voorheen Metal)',
   close:'Sluiten',model_h:'Model',ran:'De gegevens van dit bedrijf tonen hem met {m}',limit_h:'Limiet',code_h:'Waar hij in de code staat',sw:'Aan in de runner met {sw}=on',
   phone_h:'{name} op je telefoon',wal_btn:'Toevoegen aan Apple Wallet',wal_busy:'Pas wordt gemaakt…',wal_fail:'De pas kon niet worden gemaakt: {why}',
   wal_wait:'Apple Wallet: wacht op het pascertificaat',wal_nocard:'Apple Wallet: alleen voor een agent met een kaart',
@@ -103,31 +103,50 @@ const companyName=()=>ME&&ME.tenant?String(ME.tenant.name||''):'';
 function initialsOf(name){const m=/[A-Za-z0-9]/.exec(name);return (m?m[0]:'P').toUpperCase()}
 
 // --- One card's face -------------------------------------------------------------------------------------------------
-// x: {id,name,status,statusText,last4,currency,spent,cap,model,demo,frozen}
+// x: {id,name,status,statusText,last4,currency,spent,cap,demo,frozen,per,month,pays,net,facts,foot}
 function cardFace(x){
-  const preset=styleOf(x.id);
-  const face=el('div','acard p-'+preset+(x.last4?'':' bare')+(x.frozen?' frozen':'')+(x.status==='off'?' dim':''));
+  const face=el('span','acard p-'+styleOf(x.id)+(x.frozen?' frozen':''));
   if(DESIGN.color)face.style.setProperty('--brand',DESIGN.color);
   // 27 Nov (Obsidian, cloud/src/agentCardArt.ts cardSvg: the same art the phone's page draws as markup): a few <use> of
   // the page's shared shapes (#pc-defs), the agent's relief, the medallion with Purser's quill (or the company's own
   // initials or logo), the chip, the words; the status, the month and the honesty label under the card (cardMeta).
   const rel=RELIEF[x.id]||'lines';
+  const word=(cls,px,py,size,gapPx,fill,text,more)=>pcEl('text',Object.assign({class:cls,x:px,y:py,'font-family':CARD_FONT,'font-weight':600,'font-size':size,'letter-spacing':gapPx,fill},more||{}),text);
   const mark=DESIGN.logo?pcEl('image',{class:'ac-mark',href:DESIGN.logo,x:182,y:88,width:64,height:80,preserveAspectRatio:'xMidYMid meet','clip-path':'url(#pc-mo)'})
-    :DESIGN.initials?pcEl('text',{class:'ac-mark',x:214,y:136,'text-anchor':'middle','font-family':CARD_FONT,'font-weight':600,'font-size':22,'letter-spacing':2,fill:'url(#pc-ch)'},DESIGN.initials)
+    :DESIGN.initials?word('ac-mark',214,136,22,2,'url(#pc-ch)',DESIGN.initials,{'text-anchor':'middle'})
     :pcEl('use',{class:'ac-pf',href:'#pc-quill'});
-  const art=pcEl('svg',{class:'ac-art',viewBox:'0 0 428 270','aria-hidden':'true',focusable:'false'},[pcEl('use',{href:'#pc-ground'}),
+  face.append(pcEl('svg',{class:'ac-art',viewBox:'0 0 428 270','aria-hidden':'true',focusable:'false'},[pcEl('use',{href:'#pc-ground'}),
     pcEl('g',{mask:'url(#pc-fade)'},[pcEl('use',{href:'#pc-rel-'+rel,opacity:.2}),pcEl('g',{mask:'url(#pc-band)'},pcEl('use',{href:'#pc-rel-'+rel,opacity:.75}))]),
-    pcEl('use',{href:'#pc-medal'}),mark,pcEl('use',{href:'#pc-frame'}),pcEl('use',{href:'#pc-word'}),x.last4?pcEl('use',{href:'#pc-chip',x:34,y:110}):null,
-    x.last4?pcEl('text',{class:'ac-num',x:34,y:212,'font-family':CARD_FONT,'font-weight':500,'font-size':13,'letter-spacing':2.4,fill:'url(#pc-pw)'},'•••• '+x.last4)
-      :pcEl('text',{class:'ac-num none',x:34,y:212,'font-family':CARD_FONT,'font-weight':500,'font-size':11,'letter-spacing':.4,fill:'#8e929b'},dw('no_card')),
-    pcEl('text',{class:'ac-name',x:34,y:233,'font-family':CARD_FONT,'font-weight':600,'font-size':7.6,'letter-spacing':2,fill:'url(#pc-pw)'},String(x.name).toUpperCase()),
-    x.last4?pcEl('text',{class:'ac-net txt',x:394,y:234,'text-anchor':'end',transform:'skewX(-10)','transform-origin':'394 234','font-family':'Arial Black,'+CARD_FONT,'font-weight':900,'font-size':17,'letter-spacing':.6,fill:'url(#pc-vs)'},'VISA'):null,
-    pcEl('use',{href:'#pc-sheen'})]);
-  face.append(art,el('span','ac-shine'));
-  const C=x.currency?cur(x.currency)+gap(x.currency):'';
-  face.setAttribute('role','img');
-  face.setAttribute('aria-label',[x.name,x.last4?'•••• '+x.last4:dw('no_card'),x.statusText,x.spent!==null&&x.cap>0?C+cents(x.spent)+' '+dw('of',{cap:C+cents(x.cap)}):null,x.last4?honestOf(x):null].filter(Boolean).join(', '));
+    pcEl('use',{href:'#pc-medal'}),mark,pcEl('use',{href:'#pc-frame'}),pcEl('use',{href:'#pc-word'}),pcEl('use',{href:'#pc-chip',x:34,y:110}),
+    x.frozen?pcEl('use',{class:'ac-frost',href:'#pc-frost'}):null,
+    word('ac-num',34,212,15,2.4,'url(#pc-pw)',x.last4?'•••• '+x.last4:'••••',{'font-weight':500}),
+    word('ac-name',34,234,9,1.8,'url(#pc-pw)',String(x.name).toUpperCase()),
+    x.net?word('ac-net txt',394,234,9,1.6,'url(#pc-vs)',String(x.net).toUpperCase(),{'text-anchor':'end'})
+      :pcEl('text',{class:'ac-net txt',x:394,y:234,'text-anchor':'end',transform:'skewX(-10)','transform-origin':'394 234','font-family':'Arial Black,'+CARD_FONT,'font-weight':900,'font-size':17,'letter-spacing':.6,fill:'url(#pc-vs)'},'VISA'),
+    pcEl('use',{href:'#pc-sheen'})]),el('span','ac-shine'));
   return face}
+// What the card may do: the words on its back, and what a screen reader hears of it.
+function cardFacts(x){
+  if(x.facts)return x.facts;
+  const m=(c)=>(x.currency?cur(x.currency)+gap(x.currency):'')+cents(c);
+  return [x.per?[t('cs.agents.lim_purchase'),m(x.per)]:null,x.month?[t('cs.agents.lim_month'),m(x.month)]:null,x.pays?[t('cs.agents.lim_merchants'),x.pays]:null].filter(Boolean)}
+// The card itself, everywhere one is shown: a button that turns it over (its limits are on the back), with the light where
+// the pointer is. Its limits are its description, so nobody has to turn it to hear them.
+let CARD_N=0;
+function metalCard(x){
+  const facts=cardFacts(x),id='pcard'+(++CARD_N);
+  const back=el('span','pcbk',[pcEl('svg',{class:'ac-art',viewBox:'0 0 428 270','aria-hidden':'true',focusable:'false'},pcEl('use',{href:'#pc-back'})),
+    el('span','pcbk-b',[el('span','pcbk-h',x.name),...facts.map(([k,v])=>el('span','pcbk-r',[el('span','',k),el('b','',v)])),el('span','pcbk-f',x.foot||honestOf(x))])]);
+  const inner=el('span','pcard-in',[cardFace(x),back]);inner.setAttribute('aria-hidden','true');
+  const b=el('button','pcard-b',inner);b.type='button';b.setAttribute('aria-pressed','false');b.setAttribute('aria-describedby',id);
+  b.setAttribute('aria-label',[x.name,x.last4?'•••• '+x.last4:null,x.statusText,dw('turn')].filter(Boolean).join(', '));b.title=dw('turn');
+  const said=el('span','pcard-sr',facts.map(([k,v])=>k+': '+v+'.').join(' '));said.id=id;
+  const card=el('div','pcard',[b,said]);
+  b.onclick=()=>{card.classList.add('turning');setTimeout(()=>card.classList.remove('turning'),650);b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'))};
+  tilt(card);
+  return card}
+// Where a card would be, when there is none: an empty place in a card's shape, never a card.
+function noCard(words){return el('div','nocard',[dkIc('feather'),el('span','',words)])}
 // An SVG element with its attributes and children (text as text nodes, never markup).
 function pcEl(tag,attrs,kids){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs)e.setAttribute(k,String(attrs[k]));for(const c of [].concat(kids??[])){if(c===null||c===undefined||c===false)continue;e.append(typeof c==='string'?document.createTextNode(c):c)}return e}
 // The honesty label of a card (everything simulated is labelled): the demo's simulated card, or the Airwallex sandbox's.
@@ -135,19 +154,19 @@ const honestOf=(x)=>x.demo?dw('sim_card'):dw('sbx_card');
 // Under the card, in small muted words: its status and honesty label, then what it spent of its month's limit on a thin meter.
 function cardMeta(x,tail){
   const C=x.currency?cur(x.currency)+gap(x.currency):'';
-  const st=el('p','dk-st',[el('i','dk-dot '+x.status),el('span','',x.statusText),x.last4?el('span','dk-hon',honestOf(x)):null,tail||null].filter(Boolean));
-  if(!(x.spent!==null&&x.cap>0))return el('div','dk-meta',st);
+  const st=el('p','dk-st',[el('i','dk-dot '+(x.cardText?(x.cardOn?'active':'paused'):x.status)),el('span','',x.cardText||x.statusText),x.last4?el('span','dk-hon',honestOf(x)):null,tail||null].filter(Boolean));
+  const no=x.declined?el('p','dk-no',[ic('ban'),el('span','',dw('declined',{amt:eurc(x.declined.amount_cents),who:x.declined.merchant||t('cs.cards.merchant')}))]):null;
+  if(!(x.own!==false&&x.spent!==null&&x.cap>0))return el('div','dk-meta',[st,no]);
   const bar=el('span','ac-bar'+(x.spent>=x.cap?' full':''));const f=el('span','');bar.append(f);f.dataset.w=Math.min(100,x.spent/x.cap*100).toFixed(1);
-  // The same share as a ring in the agent's own colour (consoleColor.ts): what the card spent of its month's limit.
-  const pct=Math.min(100,x.spent/x.cap*100),ring=el('span','dk-ring'+(x.spent>=x.cap?' full':''),[el('b','num',Math.round(pct)+'%')]);ring.style.setProperty('--p',pct.toFixed(1));ring.setAttribute('aria-hidden','true');
-  return el('div','dk-meta g'+passHue(x),[st,el('div','dk-mw',[ring,el('p','dk-mt',[el('span','',[el('b','num',C+cents(x.spent)),' '+dw('of',{cap:C+cents(x.cap)})]),bar])])])}
+  return el('div','dk-meta',[st,el('p','dk-mt',[el('span','',[el('b','num',C+cents(x.spent)),' '+dw('of',{cap:C+cents(x.cap)})]),bar]),no])}
 // Meters fill once drawn (at once with reduced motion).
 function fillMeters(root){const go=()=>{for(const f of root.querySelectorAll('.ac-bar > span[data-w]'))f.style.width=f.dataset.w+'%'};if(RM())go();else requestAnimationFrame(()=>requestAnimationFrame(go))}
-// Tilt and shine under a mouse pointer; nothing with reduced motion or a touch.
-function tilt(host,face){
-  host.addEventListener('pointermove',(e)=>{if(RM()||e.pointerType!=='mouse')return;const r=host.getBoundingClientRect();const px=(e.clientX-r.left)/r.width,py=(e.clientY-r.top)/r.height;
-    face.style.setProperty('--ry',((px-.5)*10).toFixed(2)+'deg');face.style.setProperty('--rx',((.5-py)*8).toFixed(2)+'deg');face.style.setProperty('--mx',(px*100).toFixed(1)+'%');face.style.setProperty('--my',(py*100).toFixed(1)+'%')});
-  host.addEventListener('pointerleave',()=>{for(const k of ['--rx','--ry','--mx','--my'])face.style.removeProperty(k)})}
+// The light falls where the mouse is and the card leans to it; nothing with reduced motion or a touch.
+function tilt(card){const st=card.style;
+  card.addEventListener('pointermove',(e)=>{if(RM()||e.pointerType!=='mouse')return;const r=card.getBoundingClientRect();const px=(e.clientX-r.left)/r.width,py=(e.clientY-r.top)/r.height;
+    const back=card.firstChild.getAttribute('aria-pressed')==='true';card.classList.add('lit');
+    st.setProperty('--ry',((px-.5)*10).toFixed(2)+'deg');st.setProperty('--rx',((.5-py)*8).toFixed(2)+'deg');st.setProperty('--mx',((back?1-px:px)*100).toFixed(1)+'%');st.setProperty('--my',(py*100).toFixed(1)+'%')});
+  card.addEventListener('pointerleave',()=>{card.classList.remove('lit');for(const k of ['--rx','--ry'])st.removeProperty(k)})}
 
 // --- The deck's model: one entry per agent, from the roster and the company's records --------------------------------
 function deckAgents(recs,CV,demo){
@@ -158,10 +177,14 @@ function deckAgents(recs,CV,demo){
     // An agent the records do not name yet may still hold a live sandbox card (its panel is in the drawer).
     const status=rec?String(rec.status).replace(/[^a-z]/g,''):lc?(lc.status==='ACTIVE'?'active':'paused'):'off';
     const statusText=rec?tk('cs.agents.status.'+rec.status,rec.status):lc?(lc.status==='ACTIVE'?t('cs.cards.active'):t('cs.cards.frozen')):(r.switch?sw('st_switch'):sw('st_code'));
-    const spent=c&&c.per_month&&c.spent_month!==null&&c.spent_month!==undefined?toCents(c.spent_month):null;
-    return {r,rec,live,face:{id:r.id,name:rec?rec.name:r.name,status,statusText,last4:(lc&&lc.last4)||(c&&c.last4)||null,currency:c?c.currency:null,spent,cap:c&&c.per_month?toCents(c.per_month):0,
+    // A live sandbox card is its own card: what the records' card spent is not told as if this one spent it.
+    const own=!lc||c&&c.last4===lc.last4,spent=c&&c.per_month&&c.spent_month!==null&&c.spent_month!==undefined?toCents(c.spent_month):null;
+    const last=live&&(live.transactions||[])[0]||null;
+    return {r,rec,live,face:{id:r.id,name:rec?rec.name:r.name,status,statusText,last4:(lc&&lc.last4)||(c&&c.last4)||null,currency:c?c.currency:lc?'EUR':null,spent,cap:c&&c.per_month?toCents(c.per_month):0,
       // The model its code sets (the roster, held to the code by a test); the drawer adds what the records show ran.
-      model:r.model||(rec&&rec.models&&rec.models[0])||null,ran:rec&&rec.models||[],demo,role:r.role||'',frozen:lc?lc.status!=='ACTIVE':status!=='active'&&!!rec},at:!!(rec||live)}});
+      model:r.model||(rec&&rec.models&&rec.models[0])||null,ran:rec&&rec.models||[],demo:demo&&!lc,role:r.role||'',
+      own,per:lc?lc.per_tx_cents:c&&c.per_purchase?toCents(c.per_purchase):null,month:lc?lc.monthly_cents:c&&c.per_month?toCents(c.per_month):null,pays:c&&c.pays_for||null,declined:last&&!last.approved?last:null,
+      cardText:lc?(lc.status==='ACTIVE'?t('cs.cards.active'):lc.status==='INACTIVE'?t('cs.cards.frozen'):lc.status.charAt(0)+lc.status.slice(1).toLowerCase()):null,cardOn:lc?lc.status==='ACTIVE':null,frozen:lc?lc.status!=='ACTIVE':status!=='active'&&!!rec},at:!!(rec||live)}});
   // Those at work in this company first, each group in the roster's order.
   return [...all.filter((x)=>x.at),...all.filter((x)=>!x.at)]}
 
@@ -195,21 +218,24 @@ function codeBlock(r){
     el('ul','rs-code',r.code.map((p)=>el('li','',[(()=>{const a=el('a','mono',p);a.href=REPO_BLOB+p;a.target='_blank';a.rel='noopener';return a})()])))])])}
 function openDrawer(x,ctx){
   const r=x.r,rec=x.rec;
-  const face=cardFace(x.face);
+  const card=x.face.last4?metalCard(x.face):noCard(dw(x.live?'no_yet':'no_card'));
   const acts=el('div','dk-acts',[rec?phoneBtn(x,ctx):null,r.see&&r.id!=='sourcing'?(()=>{const a=el('a','btn ghost2',[ic('play'),r.see.label==='Watch a negotiation'?dw('nego'):r.see.label]);a.href=r.see.href;return a})():null]);
   const facts=el('dl','dk-facts',[el('dt','',dw('model_h')),el('dd','',[r.model||x.face.model?el('span','dk-mod',[dkLogo('claude')?dkImg(dkLogo('claude'),'Claude'):null,el('span','mono',x.face.model)]):el('span','sub',dw('code_only')),r.model_note?el('span','sub',r.model_note):null,
       x.face.ran.some((m)=>m!==x.face.model)?el('span','sub',dw('ran',{m:x.face.ran.join(', ')})):null]),
-    x.face.last4?el('dt','',dw('issuer_h')):null,x.face.last4?el('dd','',el('span','dk-mod',[dkLogo('airwallex')?dkImg(dkLogo('airwallex'),'Airwallex'):null,el('span','',dw('issuer'))])):null,
+    x.face.last4?el('dt','',dw('issuer_h')):null,x.face.last4?el('dd','',el('span','dk-mod',dkLogo('airwallex')?[el('span','dk-plate',dkImg(dkLogo('airwallex'),'Airwallex')),el('span','','sandbox')]:[el('span','',dw('issuer'))])):null,
     ALTA_AGENTS.includes(r.id)?el('dt','',dw('alta_h')):null,ALTA_AGENTS.includes(r.id)?el('dd','',el('span','dk-mod',[dkLogo('alta')?dkImg(dkLogo('alta'),nx('Alta (formerly Metal)')):null,el('span','',dw('alta'))])):null,
     r.limit&&!(rec&&rec.card)?el('dt','',dw('limit_h')):null,r.limit&&!(rec&&rec.card)?el('dd','',r.limit):null]);
-  const blocks=rec?agentRecord(rec,ctx.demo,x.live,ctx.CV):x.live&&ctx.CV?[liveCardPanel(x.live,ctx.CV)]:[];
+  const R=rec?agentRecord(rec,ctx.demo,x.live,ctx.CV):{main:x.live&&ctx.CV?[liveCardPanel(x.live,ctx.CV)]:[],more:[]};
   const tok=rec&&ctx.P?partnerTokenBlock(ctx.P,rec.id):null;
   // 13 Dec 2026 (the registry, cloud/src/consoleRegistry.ts): what sat under each card on the page is here: its authority,
   // its passport with its KYA card and A2A receipts, and for the Sourcing agent the negotiation replay.
   const pass=ctx.passBlock&&ctx.pass?ctx.passBlock(ctx.pass(r.id)):null;
   const nego=r.id==='sourcing'?negoBand():null;
-  const d=dialog('dk-drawer',x.face.name,[el('div','dk-top',[el('div','dk-cw',[face,cardMeta(x.face)]),el('div','dk-tx',[el('p','dk-role',r.role),el('p','',r.job),acts])]),facts,pass,...blocks,authorityOf(r.id),nego,tok,codeBlock(r)]);
-  tilt(d.querySelector('.dk-cw'),face);fillMeters(d);
+  // What one looks up now and then waits in rows that open: its passport, its model, what it learns, its token.
+  const code=codeBlock(r),fold=(h,node)=>node?el('details','dk-fold',[el('summary','',h),el('div','dk-fb',node)]):null;
+  const more=el('div','dk-more',[fold(dw('m_model'),facts),pass?fold(agrw('pass_h'),pass):null,...R.more.map(([h,n])=>fold(h,n)),fold(dw('m_auth'),authorityOf(r.id)),fold(dw('m_token'),tok),code?fold(dw('code_h'),code.querySelector('.rs-hb')):null]);
+  const d=dialog('dk-drawer',x.face.name,[el('div','dk-top',[el('div','dk-cw',[card,x.face.last4?cardMeta(x.face):null]),el('div','dk-tx',[el('p','dk-role',r.role),el('p','',r.job),acts])]),...R.main.filter(Boolean),nego,more]);
+  fillMeters(d);
   return d}
 
 // --- Add to phone: Apple Wallet when the certificate is set, and always the QR to a read-only view --------------------
@@ -223,7 +249,7 @@ function openPhone(x,ctx){
       catch(e){if(e instanceof Expired)return;out.textContent=dw('wal_fail',{why:e.message})}finally{wal.disabled=false}}}
   else{wal=btn(hasCard?dw('wal_wait'):dw('wal_nocard'),'dk-wal off','wallet');wal.disabled=true;wal.setAttribute('aria-disabled','true')}
   const qr=el('div','dk-qr',el('span','sub',dw('qr_busy')));
-  const d=dialog('dk-phone',dw('phone_h',{name:x.face.name}),[el('div','dk-pc',[cardFace(x.face),cardMeta(x.face)]),wal,out,el('h3','',dw('qr_h')),qr]);
+  const d=dialog('dk-phone',dw('phone_h',{name:x.face.name}),[el('div','dk-pc',x.face.last4?[metalCard(x.face),cardMeta(x.face)]:[noCard(dw('no_card'))]),wal,out,el('h3','',dw('qr_h')),qr]);
   fillMeters(d);
   const styles={};styles[x.r.id]=styleOf(x.r.id);
   api('/v1/agents/'+encodeURIComponent(x.r.id)+'/phone-card/link',{method:'POST',body:{design:{styles,color:DESIGN.color,initials:DESIGN.initials}}}).then((r)=>{
@@ -263,7 +289,7 @@ function openDesign(items){
       if(p==='brand'&&DESIGN.color)b.style.setProperty('--brand',DESIGN.color);
       b.onclick=()=>{DESIGN.styles[x.r.id]=p;changed();drawStyles();const n=styles.querySelector('[data-a="'+x.r.id+'"] .dk-sw.on');if(n)n.focus()};opts.append(b)}
     g.dataset.a=x.r.id;g.append(opts);return g}));drawStyles();
-  const pv=el('div','dk-pv');const preview=()=>{const x=items[0];if(x)pv.replaceChildren(cardFace(x.face));fillMeters(pv)};preview();
+  const pv=el('div','dk-pv');const preview=()=>{const x=items.find((i)=>i.face.last4)||items[0];if(x)pv.replaceChildren(metalCard(x.face.last4?x.face:Object.assign({},x.face,{frozen:false,statusText:dw('sample'),facts:[]})))};preview();
   const reset=btn(dw('d_reset'),'ghost2','');reset.onclick=()=>{DESIGN={v:1,color:null,initials:null,logo:null,styles:{}};col.value='#007f78';ini.value='';changed();drawMark();drawStyles()};
   const save=DESIGN_MODE==='company'?btn(dw('d_save'),'primary','check'):null;
   if(save)save.onclick=async()=>{save.disabled=true;msg.textContent=dw('d_saving');try{const r=await api('/v1/card-design',{method:'POST',body:DESIGN});DESIGN=Object.assign(DESIGN,r.design);msg.textContent=dw('d_saved')}catch(e){if(e instanceof Expired)return;msg.textContent=dw('d_save_fail',{why:e.message})}finally{save.disabled=false}};
@@ -300,7 +326,7 @@ export const WALLET_CSS = CARD_ART_CSS + `
 .dk-st > span:not(.dk-hon) { color: var(--text); font-weight: 550; }
 .dk-st .dk-hon { color: var(--faint, var(--muted)); } .dk-st .dk-hon::before { content: "·"; margin-right: 8px; color: var(--faint, var(--muted)); }
 .dk-mt { display: grid; gap: 5px; font-variant-numeric: tabular-nums; } .dk-mt b { font-weight: 600; color: var(--text); }
-.dk-meta .ac-bar { display: block; height: 2px; border-radius: 999px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
+.dk-meta .ac-bar { display: block; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
 .dk-meta .ac-bar > span { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #a97b25, #d9b768); transition: width 1.1s cubic-bezier(.2,.75,.2,1); }
 .dk-meta .ac-bar.full > span { background: var(--bad, #dc2626); }
 @media (prefers-reduced-motion: reduce) { .dk-meta .ac-bar > span { transition: none; } }
@@ -333,14 +359,17 @@ dialog.dk-drawer[open] { animation: dk-slide .32s cubic-bezier(.2,.75,.2,1); }
 .btn.dk-x { width: 36px; height: 36px; padding: 0; justify-content: center; flex: none; }
 .dk-db { overflow: auto; padding: 16px 20px 22px; display: grid; gap: 16px; align-content: start; overscroll-behavior: contain; }
 .dk-db > * { min-width: 0; } .dk-db > p { margin: 0; }
-.dk-top { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.dk-top { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 24px; align-items: start; } .dk-cw { display: grid; gap: 14px; }
 .dk-top .dk-tx { display: grid; gap: 8px; } .dk-top p { margin: 0; } .dk-role { font-weight: 650; }
-.dk-facts { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px 12px; margin: 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.dk-facts { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px 12px; margin: 0; }
+.dk-more { border-top: 1px solid var(--border); } .dk-fold { border-bottom: 1px solid var(--border); } .dk-fold > summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; font-weight: 600; list-style: none; } .dk-fold > summary::-webkit-details-marker { display: none; }
+.dk-fold > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); } .dk-fold[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+.dk-fb { padding: 4px 0 20px; } .dk-fb > * { border: 0 !important; padding: 0 !important; margin: 0; } .dk-fb > * > h3:first-child, .dk-fb > * > .th:first-child h3 { display: none; } .dk-fb small { font-size: 14px; }
 .dk-facts dt { color: var(--muted); font-size: 13px; font-weight: 600; } .dk-facts dd { margin: 0; display: grid; gap: 3px; }
-.dk-mod { display: inline-flex; align-items: center; gap: 6px; } .dk-mod img { width: 16px; height: 16px; }
+.dk-plate { display: inline-flex; padding: 6px 9px; border-radius: 6px; background: #fff; } .dk-mod { display: inline-flex; align-items: center; gap: 6px; } .dk-mod img { width: auto; height: 16px; max-width: 120px; object-fit: contain; } .dk-mod img[alt="Airwallex"] { height: 13px; }
 .dk-db .lims, .dk-db .rules, .dk-db .adec, .dk-db .alearn, .dk-db .lcard, .dk-db .adet { padding-top: 12px; border-top: 1px solid var(--border); }
 .dk-db .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.dk-phone .dk-pc { max-width: 340px; width: 100%; justify-self: center; }
+.dk-phone .dk-pc { max-width: 340px; width: 100%; justify-self: center; display: grid; gap: 14px; }
 .btn.dk-wal { justify-content: center; background: #000; color: #fff; border-color: #000; height: 44px; }
 .btn.dk-wal.off { background: transparent; color: var(--muted); border-style: dashed; border-color: var(--border); opacity: 1; cursor: not-allowed; height: auto; min-height: 44px; white-space: normal; }
 .dk-phone h3 { margin: 4px 0 0; font-size: 15px; }
@@ -374,7 +403,7 @@ button.dk-sw:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
 @media (max-width: 640px) {
   dialog.dk-dlg, dialog.dk-drawer { margin: auto 0 0; width: 100vw; max-width: 100vw; height: auto; max-height: 92vh; border-radius: 18px 18px 0 0; }
   dialog.dk-dlg[open], dialog.dk-drawer[open] { animation: dk-up .3s cubic-bezier(.2,.75,.2,1); }
-  .dk-db { padding: 14px 16px 20px; } .dk-top { grid-template-columns: minmax(0, 1fr); } .dk-top .dk-cw { max-width: 320px; }
+  .dk-db { padding: 14px 16px 20px; } .dk-top { grid-template-columns: minmax(0, 1fr); } 
   .dk-db .rules { grid-template-columns: minmax(0, 1fr); }
   .dk-qr { grid-template-columns: minmax(0, 1fr); justify-items: center; } .dk-qt { justify-items: center; text-align: center; }
   .dk-row { grid-template-columns: minmax(0, 1fr) auto; } .dk-row > .dk-lab { grid-column: 1 / -1; } .dk-row > .dk-mrow { grid-column: 1 / -1; }
@@ -389,7 +418,7 @@ button.dk-sw:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
 @media print { .dk-acts { display: none; } }
 
 /* 11 Dec: the negotiation agent with its own eyebrow. 13 Dec 2026: in the Sourcing agent's drawer, the card smaller. */
-.dk-drawer .dk-cw { max-width: 260px; } .dk-drawer .dk-nego { margin-top: 0; }
+.dk-no { display: flex; gap: 6px; align-items: flex-start; color: var(--bad); } .dk-no .ic svg { width: 16px; height: 16px; margin-top: 2px; } .dk-drawer .dk-nego { margin-top: 0; }
 .dk-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
 .dk-row > .dk-mrow { grid-column: 2 / -1; }
 .dk-neb { margin: 0 0 4px; } .dk-nchip { display: inline-flex; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; color: var(--accent); background: var(--accent-soft); }
