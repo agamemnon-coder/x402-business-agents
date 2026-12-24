@@ -185,7 +185,7 @@ So since 30 November a supplier payment needs **two different people's** Face ID
 | | |
 |---|---|
 | Setting | `approval.two_people_multiple`: off, 2, 3, 4, 5 or 10 times. **Default 3.** |
-| Usual amount | The median of the supplier's last 6 paid payments in the same currency (by its Airwallex beneficiary, else its name). |
+| Usual amount | The median of the supplier's last 6 paid payments in the same currency (by its Airwallex beneficiary, else its name). Since 24 December also over every beneficiary the same supplier name was paid under, so a changed account does not make its usual amount unknown: whichever of the two asks for two people decides. A new payee stays new, whatever its name. |
 | Minimum history | 4 paid payments in that currency. With fewer, nothing is usual yet and the rule does not apply. |
 | Where it is written | In the terms the passkeys sign (`two_people`: the usual amount, the currency, the multiple, how many paid payments). |
 | What the phone shows | "Two people must approve: EUR 9,000.00 is more than 3 times Bergtex Textil GmbH's usual EUR 1,000.00 (the median of its last 4 paid invoices)". |

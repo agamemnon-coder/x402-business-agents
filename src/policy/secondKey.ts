@@ -17,6 +17,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
 import { fxConversionEur, fxPartsEurCents, payeeTotals, supplierPaymentEur, totalCents } from "./fourEyes.js";
+import { legalName } from "./fraudCore.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
 import { accountOf, holderByName, passkeyRevokedAt, sameHolder, type Signer } from "./samePeople.js";
 
@@ -147,6 +148,23 @@ function countryOf(db: DB, t: PaymentTerms): string | null {
   } catch { return null; }
 }
 export const samePayee = (a: PaymentTerms, b: PaymentTerms) => (a.beneficiary_id && b.beneficiary_id ? a.beneficiary_id === b.beneficiary_id : !!a.vendor && a.vendor === b.vendor);
+
+/**
+ * The same payee, or a supplier of the same name under another beneficiary id: a changed account and another route (SWIFT,
+ * local) each make a new id (24 Dec 2026). A name proves nothing, so only where the wider history makes a rule stricter:
+ * what is usual (./usualAmount.ts, ./anomaly.ts), never whether a payee is new or known.
+ */
+export function sameSupplierAs(t: PaymentTerms): (x: PaymentTerms) => boolean {
+  const read = new Map<string, string>();
+  const namesOf = (p: PaymentTerms & { beneficiary_name?: unknown; creditor?: unknown }): string[] =>
+    [p.vendor?.startsWith("mcp:") ? null : p.vendor, p.beneficiary_name, (p.creditor as { name?: unknown } | undefined)?.name].flatMap((n) => {
+      if (typeof n !== "string") return [];
+      if (!read.has(n)) read.set(n, legalName(n));
+      return read.get(n) || [];
+    });
+  const mine = new Set(namesOf(t));
+  return (x) => samePayee(x, t) || namesOf(x).some((n) => mine.has(n));
+}
 
 /**
  * Every payment that was paid (EXECUTED), with when it was approved, oldest first: on every rail (PAYMENT_KINDS), each

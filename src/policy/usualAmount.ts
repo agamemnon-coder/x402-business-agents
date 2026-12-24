@@ -6,7 +6,8 @@
 //   approval.two_people_multiple  more than this many times the usual amount (default 3; off). CFO policy: lower or on
 //                                 tightens (the phone may), higher or off loosens (src/policy/loosens.ts: Face ID on the runner)
 // "Usual" is the median of the payee's last USUAL_LAST_PAID paid payments (EXECUTED, src/policy/secondKey.ts paidBefore)
-// in the payment's own currency, by beneficiary, else by vendor; with fewer than USUAL_MIN_PAID paid, the rule says
+// in the payment's own currency, by beneficiary, else by vendor, and again over every id a supplier of the same name was
+// paid by (a changed account is a new id): the lower answer stands, so that only asks for more. With fewer than USUAL_MIN_PAID paid, the rule says
 // nothing (too little to say what is usual).
 //
 // Where it holds: createProposal writes the requirement and its numbers into the terms (two_people), inside its write
@@ -32,7 +33,7 @@ import { splitWhy } from "./fourEyes.js";
 import { twoPeopleWords } from "./twoPeopleWords.js";
 import { policyValue } from "./rules.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
-import { paidBefore, samePayee, type Paid, type PaymentTerms } from "./secondKey.js";
+import { paidBefore, samePayee, sameSupplierAs, type Paid, type PaymentTerms } from "./secondKey.js";
 import { plainCents } from "./withinLimit.js";
 
 export const TWO_PEOPLE_KEY = "approval.two_people_multiple";
@@ -89,13 +90,18 @@ export function usualAmountRule(t: PaymentTerms & { proposal_id?: string }, paid
   if (multiple === null || typeof t.currency !== "string") return null;
   const amount = plainCents(String(t.amount));
   if (amount === null) return null;
-  const same = paid
-    .filter((x) => samePayee(x, t) && x.currency === t.currency && (x as { proposal_id?: unknown }).proposal_id !== t.proposal_id)
-    .map((x) => ({ cents: plainCents(String(x.amount)), at: x.first_at })).filter((c): c is { cents: number; at: string } => c.cents !== null);
-  // Twice the median, so no half cent is rounded away (as src/policy/anomaly.ts); measured against where a rising run started.
-  const base = usualBaseline(same, { last: USUAL_LAST_PAID, min: USUAL_MIN_PAID, ...(now ? { now } : {}) });
-  if (!base || base.med2 <= 0 || 2 * amount <= multiple * base.med2) return null;
-  return { rule: "unusual_amount", usual: fromCents(base.med2 >> 1), currency: t.currency, multiple: String(multiple), median_of: String(base.of) };
+  const currency = t.currency;
+  const over = (is: (x: PaymentTerms) => boolean): TwoPeople | null => {
+    const same = paid
+      .filter((x) => is(x) && x.currency === currency && (x as { proposal_id?: unknown }).proposal_id !== t.proposal_id)
+      .map((x) => ({ cents: plainCents(String(x.amount)), at: x.first_at })).filter((c): c is { cents: number; at: string } => c.cents !== null);
+    // Twice the median, so no half cent is rounded away (as src/policy/anomaly.ts); measured against where a rising run started.
+    const base = usualBaseline(same, { last: USUAL_LAST_PAID, min: USUAL_MIN_PAID, ...(now ? { now } : {}) });
+    if (!base || base.med2 <= 0 || 2 * amount <= multiple * base.med2) return null;
+    return { rule: "unusual_amount", usual: fromCents(base.med2 >> 1), currency, multiple: String(multiple), median_of: String(base.of) };
+  };
+  // The payee's own history, then the supplier's under every id it was paid by: the second only ever asks for more.
+  return over((x) => samePayee(x, t)) ?? over(sameSupplierAs(t));
 }
 
 /** Whether signed terms carry the requirement. Any value but none counts (fail closed): only code writes it. */
