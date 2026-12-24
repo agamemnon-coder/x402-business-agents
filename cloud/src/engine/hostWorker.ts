@@ -55,6 +55,7 @@ import { canaryReporting } from "./canaryAlarm.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
 import { resendEmail } from "../alerts.js";
 import { SAMPLES } from "./samples.gen.js";
+import { afterProposal } from "./events.js";
 import { cloudTarget } from "./target.js";
 import { blobVault } from "./vaultR2.js";
 import { rpAllowed } from "../hostOrigin.js";
@@ -197,7 +198,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const bank = keptAsItActs(standInBank(bankStore), bankStore);
   const keepBank = () => state.set("bank", bankToText(bank));
   const blobs = cloudBlobs(env, sql);
-  const target = cloudTarget(new TenantDb(sql, tenantId), blobs, () => new Date());
+  const target = cloudTarget(new TenantDb(sql, tenantId), blobs, () => new Date(), { sql, out: outbound, ...(notice.alerts ? { providers: notice.alerts } : {}), retryDelayMs: 500, origin: env.ORIGIN });
   const own = { rpId: env.RP_ID, origin: env.ORIGIN };
   // A test company with the AwxFx binding: its quotes asked of the Airwallex sandbox (./liveFx.ts), under the switch
   // awx_fx; each quote it locks noted (live, or the recorded rate and why) in the object's own table, and logged.
@@ -305,7 +306,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is filed, and written by the engine in the
     // proposal's own transaction (src/engine/requestedBy.ts).
-    propose: async (invoiceId, via, from) => withAlonePayout(await kept(acts.propose(invoiceId, via, from)), (id) => host.terms(id),
+    propose: async (invoiceId, via, from) => withAlonePayout(await afterProposal(await kept(acts.propose(invoiceId, via, from)), tenantId, () => kept(host.sync())), (id) => host.terms(id),
       (proposalId, termsSha256, terms) => sandboxPayout({ ...payoutKit, source: payoutOn ? payoutKit.source : null, proposalId, termsSha256, terms })),
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.
@@ -395,7 +396,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     },
     payoutSimulate: async (proposalId) => payoutOn ? simulatePayout({ ...payoutKit, proposalId }) : { ok: false as const, reason: "no_binding" as const, note: null },
     addSupplier: async (invoiceId, v) => kept(acts.addSupplier(invoiceId, v)),
-    proposeBatch: async (ids) => kept(acts.proposeBatch(ids)),
+    proposeBatch: async (ids) => afterProposal(await kept(acts.proposeBatch(ids)), tenantId, () => kept(host.sync())),
     depositIn: async (a) => kept(acts.depositIn(a)),
     airwallex: async () => acts.view(),
     exportBatch: async () => host.exportBatch(),

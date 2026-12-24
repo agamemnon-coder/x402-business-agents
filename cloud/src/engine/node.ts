@@ -16,6 +16,7 @@ import type { Blobs, Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
 import { SAMPLES } from "./samples.gen.js";
+import { afterProposal, type EngineTold } from "./events.js";
 import { cloudTarget } from "./target.js";
 import { blobVault } from "./vaultR2.js";
 import { rpAllowed } from "../hostOrigin.js";
@@ -73,6 +74,8 @@ export interface NodeEngineEnv {
   ledgerFor?: (tenantId: string) => DB | null;
   /** Tests only, with ledgerFor: the documents that copy reads, instead of none. */
   docsFor?: (tenantId: string) => DocStore;
+  /** How the company's webhook, alerts and chat hooks are reached for the engine's own events (./events.ts), as in the Durable Object. Absent: none is raised. */
+  told?: EngineTold;
   /**
    * The key log's secret (the Worker's PURSER_CLOUD_CHECKPOINT_KEY; ../keylog/setup.ts), and how owners are told: each
    * company's approver-key log is on, as in the Durable Object. Absent: off, as before.
@@ -107,7 +110,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   useDocStore(db, env.docsFor?.(tenantId) ?? memoryDocs());
   const kept = { text: null as string | null };
   const bank = standInBank({ load: () => kept.text, save: (text) => { kept.text = text; } });
-  const target = cloudTarget(tenant, env.blobs, env.now ?? (() => new Date()));
+  const target = cloudTarget(tenant, env.blobs, env.now ?? (() => new Date()), env.told ? { sql: env.sql, ...env.told } : undefined);
   const notes = new Map<string, string>();
   const fx = env.liveFx
     ? withLiveFx(bank, { company: tenantId, source: env.liveFx.source, allowed: env.liveFx.allowed, db, keep: { get: (id) => notes.get(id) ?? null, set: (id, n) => { notes.set(id, n); } } })
@@ -179,6 +182,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       }
       return (await e).host;
     };
+    const told = async <T extends { ok: boolean; alone?: unknown }>(out: T): Promise<T> => (env.told ? afterProposal(out, tenantId, async () => (await host()).sync()) : out);
     const acts = async () => { await host(); return (await engines.get(tenantId)!).acts; };
     const api: EngineApi = {
       status: async () => (await host()).status(),
@@ -190,7 +194,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       propose: async (invoiceId, via, from) => {
         // v1.7.0 (agent identity): an outside agent's key id on the proposal, checked before anything is filed and written
         // in the proposal's own transaction (2 Dec, should-fix 6; src/engine/requestedBy.ts).
-        const out = await (await acts()).propose(invoiceId, via, from);
+        const out = await told(await (await acts()).propose(invoiceId, via, from));
         const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
         return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
           company: tenantId, proposalId, termsSha256, terms, source: trial ? null : env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
@@ -292,7 +296,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         return simulatePayout({ company: tenantId, proposalId, source: env.livePayout.source, allowed: env.livePayout.allowed, db, keep: { get: (pid) => payoutNotes.get(pid) ?? null, set: (pid, n) => { payoutNotes.set(pid, n); } } });
       },
       addSupplier: async (invoiceId, v) => (await acts()).addSupplier(invoiceId, v),
-      proposeBatch: async (ids) => (await acts()).proposeBatch(ids),
+      proposeBatch: async (ids) => told(await (await acts()).proposeBatch(ids)),
       depositIn: async (a) => (await acts()).depositIn(a),
       airwallex: async () => (await acts()).view(),
       exportBatch: async () => (await host()).exportBatch(),

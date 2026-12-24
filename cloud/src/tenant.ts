@@ -92,6 +92,8 @@ const COLUMNS = {
   // A2A tasks a supplier's agent started over POST /v1/a2a (21 Dec 2026; cloud/src/a2aCounterparty.ts): which supplier,
   // which key, the message's id and hash, and the invoice it filed. No invoice text; never restored into another company.
   a2a_tasks: ["id", "counterparty", "key_id", "message_id", "request_sha256", "skill", "state", "invoice_id", "invoice_no", "doc_sha256", "filed_kind", "failure", "created_at", "updated_at"],
+  // The hosted engine's business events for the company's webhook, each one row before it is sent (24 Dec 2026; cloud/src/engine/events.ts).
+  engine_events: ["id", "type", "invoice_id", "data_json", "created_at", "attempts", "tried_at", "sent_at"],
   // A supplier's agent's corrections of its own invoices (24 Dec 2026; cloud/src/a2aCorrections.ts): the old one is not proposed or approved while one is open.
   a2a_corrections: ["id", "counterparty", "old_task_id", "old_invoice_id", "new_task_id", "reason", "created_at", "ended_at", "ended_by"],
 } as const;
