@@ -34,7 +34,7 @@ export interface WatchInput {
   settings: Settings;
 }
 
-const Sanctions = z.object({ status: z.enum(["fresh", "stale", "missing"]), updated_at: z.string().max(40).nullable() });
+const Sanctions = z.object({ status: z.enum(["fresh", "stale", "missing", "unknown"]), updated_at: z.string().max(40).nullable() });
 const Cloud = z.object({ ok: z.boolean(), build: z.object({ sha: z.string().max(60).nullable(), built_at: z.string().max(40).nullable().optional() }).optional(), security: z.object({ ok: z.boolean() }).optional(), integrity: z.object({ ok: z.boolean() }).optional(), sanctions: Sanctions.optional() });
 const Site = z.object({ status: z.string().max(60), alerts: z.array(z.string().max(100)).max(50), build: z.object({ sha: z.string().max(60).nullable() }).optional(), security: z.object({ ok: z.boolean() }).optional() });
 const parse = <T>(schema: z.ZodType<T>, s: SiteAnswer): T | null => { try { return schema.safeParse(JSON.parse(s.answer?.body ?? "")).data ?? null; } catch { return null; } };
@@ -62,8 +62,11 @@ export function alarmItems(alarms: readonly Alarm[]): Item[] {
       act: open, ...(unseen.length ? { also: { do: "seen", ids: unseen, label: { en: "I saw it", nl: "Ik zag het" } } } : {}),
     }];
   });
-  return [...down, ...alarms.filter((a) => siteOf(a) === null).map((a): Item => {
-    const what = a.summary.split(":")[0]!, since = hourWords(a.since);
+  // The sanctions list's alarm carries its Dutch line under the English one (src/ops/uptime.ts), and its second step replaces the first.
+  const passed = (a: Alarm) => a.key.startsWith("list_") && a.key.endsWith(":late") && alarms.some((o) => o.key === a.key.replace(/:late$/, ":old"));
+  return [...down, ...alarms.filter((a) => siteOf(a) === null && !passed(a)).map((a): Item => {
+    const what = a.summary.split(":")[0]!, since = hourWords(a.since), [en, nl] = a.key.startsWith("list_") ? a.summary.split("\n") : [];
+    if (en && nl) return { id: `${ALARM_ITEMS}${id(a)}`, from: "watch", group: "security", due: null, title: { en: what, nl: nl.split(":")[0]! }, why: { en: `${en} Since ${since.en}.`, nl: `${nl} Sinds ${since.nl}.` }, act: open };
     return { id: `${ALARM_ITEMS}${id(a)}`, from: "watch", group: "security", due: null, title: { en: what, nl: what }, why: { en: `${a.summary}. Since ${since.en}.`, nl: `Dit alarm staat sinds ${since.nl}. Op de statuspagina staan de metingen.` }, act: open };
   })];
 }
@@ -77,15 +80,15 @@ export const heldFrom = (updatedAt: string): number => Date.parse(updatedAt) + N
 /** The daily run that loads a missing list: 03:17 UTC (cloud/wrangler.jsonc). The first one after `since`. */
 const LOAD_MIN = 3 * 60 + 17, LOAD_GRACE_MS = 30 * 60_000;
 function nextLoad(since: number): number { const day = since - (since % DAY_MS) + LOAD_MIN * 60_000; return day > since ? day : day + DAY_MS; }
-const noList = (l: z.infer<typeof Sanctions>): boolean => l.status === "missing" || !l.updated_at || !Number.isFinite(Date.parse(l.updated_at));
+const noList = (l: z.infer<typeof Sanctions>): boolean => l.status !== "unknown" && (l.status === "missing" || !l.updated_at || !Number.isFinite(Date.parse(l.updated_at)));
 /** Which Workers have no list, and since when: from the first look that saw it, or from the live build when that is older. */
 export function listMissing(sites: readonly SiteAnswer[], before: WatchInput["listMissingSince"], now: number): NonNullable<WatchInput["listMissingSince"]> {
   const out: NonNullable<WatchInput["listMissingSince"]> = {};
   for (const s of sites) {
     const c = s.name === "site" ? null : parse(Cloud, s), built = Date.parse(c?.build?.built_at ?? "");
     if (c?.sanctions && noList(c.sanctions)) out[s.name] = Math.min(before?.[s.name] ?? now, Number.isFinite(built) ? built : now);
-    // No answer is no news: what was seen before stands.
-    else if (!c?.sanctions && before?.[s.name] !== undefined) out[s.name] = before[s.name]!;
+    // No answer, or one that could not read the list, is no news: what was seen before stands.
+    else if ((!c?.sanctions || c.sanctions.status === "unknown") && before?.[s.name] !== undefined) out[s.name] = before[s.name]!;
   }
   return out;
 }
@@ -117,8 +120,9 @@ export function watch(w: WatchInput): WatchReport {
     // ── The sanctions list (docs/security/sanctions-screening.md) ──
     if (!cloud) continue;
     const list = cloud.sanctions, name: Words = { en: `Sanctions list, ${lower(n.en)}`, nl: `Sanctielijst, ${lower(n.nl)}` };
-    const also: Act = { do: "copy", text: UPDATE_LIST, label: { en: "Copy the command", nl: "Kopieer het commando" } }, health = open(s.url, "See what it says", "Bekijk wat er staat"), steps = open(`${REPO_URL}/blob/main/docs/security/sanctions-screening.md#owner-steps-weekly`, "Open the steps", "Open de stappen");
+    const also: Act = { do: "copy", text: UPDATE_LIST, label: { en: "Copy the command", nl: "Kopieer het commando" } }, health = open(s.url, "See what it says", "Bekijk wat er staat"), steps = open(`${REPO_URL}/blob/main/docs/security/sanctions-screening.md#owner-steps-by-hand`, "Open the steps", "Open de stappen");
     if (!list) check(`sanctions:${s.name}`, name, "unknown", "Its health page does not say.", "De gezondheidspagina zegt er niets over.");
+    else if (list.status === "unknown") check(`sanctions:${s.name}`, name, "unknown", "Its health page could not read it just now.", "De gezondheidspagina kon hem nu niet lezen.");
     else if (noList(list)) {
       // It loads by itself at the next daily run. Until that has passed nobody has to do anything, and Today stays quiet.
       const load = nextLoad(w.listMissingSince?.[s.name] ?? w.now), h = hourWords(load);

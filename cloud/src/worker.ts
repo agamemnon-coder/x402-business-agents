@@ -25,6 +25,7 @@ import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
 import { pruneAgreements, useBedrockSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
+import { renewSanctionsList } from "./sanctionsRenewal.js";
 import { pruneSecurityLog } from "./securityLog.js";
 import { d1Sql, type D1Like, type R2Like, type Sql } from "./store.js";
 import { ENGINE_MODE, engineStubs, type EngineNamespace } from "./engine/client.js";
@@ -596,6 +597,10 @@ export default {
       await edge("stats_prune_failed", () => pruneCounts(env.sql, new Date()));
     }
     await guard();
+    // 24 Dec 2026: the sanctions list renewed from the EU's own file, once a day whatever the cron (./sanctionsRenewal.ts).
+    // Late in the job: it reads 32 MB in parts (about 5 s of CPU), and one that died there would have skipped nothing else
+    // but the sweep below. Only where engines screen against it.
+    if (env.engine) await edge("sanctions_list_renewal_error", () => renewSanctionsList(env.sql, env.outbound!, new Date(), { asset: env.asset }));
     // P15-010: and the object store (./blobSweep.ts): a key in any object, any object outside a company's own places, of
     // a company gone or of an export past its day is a finding; accounts and addresses are counted per place. Last of
     // the daily jobs: it reads up to 500 objects, and if that runs the invocation into its CPU limit, the prunes, the
