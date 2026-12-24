@@ -6,6 +6,9 @@ it to the SEPA bank files Purser wrote ([bank-file.md](bank-file.md)). No bank i
 against a real bank's statement, and every IBAN and statement in this repository is made up (documentation IBANs, test
 money).
 
+Purser also reads MT940 and the CSV of some banks, with the same rules after the file is read:
+[bank-statements.md](bank-statements.md). This page is about camt.053 and about the matching, which every format shares.
+
 A bank file payout is `FILED` once its file is written: handed out, not paid. The statement is how Purser learns what
 the bank booked. It **only records and flags**: it never moves money, never makes or resends a file, and never changes
 a payout row, a proposal or the signed terms.
@@ -13,14 +16,14 @@ a payout row, a proposal or the signed terms.
 ## Use
 
 ```sh
-npm run camt053 -- statement.xml      # the ledger in KIT11_DB
+npm run camt053 -- statement.xml      # or an MT940 or CSV file; the ledger in KIT11_DB
 ```
 
 It prints a short report, flags first. Exit codes: `0` read with no flag, `3` read with flags a person must check, `1`
 refused (nothing recorded), `2` usage.
 
-In Purser Cloud: `POST /v1/engine/bank-statements` with the XML as the body (`Content-Type: application/xml` or
-`text/xml`, at most 4 MB), for an owner (an owner's session or an admin key) or the approver (the CFO, or an owner of
+In Purser Cloud: `POST /v1/engine/bank-statements` with the file as the body (`Content-Type: application/xml` or
+`text/xml`, or `text/plain` or `text/csv` for the other formats; at most 4 MB), for an owner (an owner's session or an admin key) or the approver (the CFO, or an owner of
 a company with no CFO). A viewer, an accountant, the AP clerk and a read-only key get 403 before the body is read. The
 company is always the caller's own: the route asks the caller's own company's engine, whose ledger holds only that
 company's payouts. Answers `{ statement: { statement_sha256, msg_id, version, again, lines, counts, ... } }`, or 400 with
@@ -90,7 +93,7 @@ account is kept as its SHA-256 (`iban_sha256`), so a line without a reference ca
 ## Limits
 
 - No live bank connection: no EBICS, no bank API; the company downloads the statement from its bank.
-- camt.053 only: not camt.052 (intraday) or camt.054 (notifications). No camt.053 XSD is vendored, so a statement is not
+- Of the camt messages, camt.053 only: not camt.052 (intraday) or camt.054 (notifications). No camt.053 XSD is vendored, so a statement is not
   validated against the schema; only the fields above are read.
 - One line for a payment, whatever it says, closes its file: pending, booked, returned and flagged ones, and a flagged one an
   owner answered with "the bank paid it". Only "the bank did not pay it", signed with the owner's passkey for every flagged line
