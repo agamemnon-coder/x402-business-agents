@@ -1057,7 +1057,7 @@ if(new URLSearchParams(location.search).get('neg')!=='1'){
 
 // v2: the test-money pill, the four stages on top, the partners' proof on the start screen and the way to it at the end.
 if(!document.querySelector('body > .pv-money'))document.body.append(mk('div','pv-money',PC.money));
-const stages=mk('ol','pv-stages',PC.stages.map((t,i)=>mk('li','',[mk('span','n',String(i+1)),mk('span','t',t),mk('span','ts',PC.stagesShort[i])])));
+const stages=mk('ol','pv-stages',PC.stages.map((t,i)=>mk('li','',[mk('span','n',String(i+1)),mk('span','t',t),mk('span','ts',PC.stagesShort[i])])));stages.setAttribute('aria-label','The steps of a payment');
 document.body.append(stages);
 document.body.prepend(mk('div','pv-aurora',''));
 const aloneRun=()=>{try{const st=JSON.parse(sessionStorage.getItem('purser.try')||'{}');return !!(st&&st.proposal&&st.proposal.alone)}catch(e){return false}};
@@ -1183,7 +1183,7 @@ function v2(){
    if(m0&&innerWidth<1280&&cap.parentElement===m0&&cap.nextElementSibling!==rail)cap.after(rail)}
   const k=stageOf();document.body.classList.toggle('pv-staged',k>=0);
   // 21 Nov: the classes change only when the stage does, so a stage that just ended ticks once ('just'), not on every redraw.
-  {const g0=cap.dataset.k||'';const al=g0==='workAlone'||g0==='booksAlone';const sk=k+'|'+al;if(stages.dataset.sk!==sk){stages.dataset.sk=sk;[...stages.querySelectorAll(':scope > li:not(.x)')].forEach((li,i)=>{const c=al&&i===1?'notneeded':i<k?'done':i===k?'cur':'';li.className=c+(c==='done'&&li.dataset.st!=='done'&&li.dataset.st!==undefined?' just':'');li.dataset.st=c})}}
+  {const g0=cap.dataset.k||'';const al=g0==='workAlone'||g0==='booksAlone';const sk=k+'|'+al;if(stages.dataset.sk!==sk){stages.dataset.sk=sk;[...stages.querySelectorAll(':scope > li:not(.x)')].forEach((li,i)=>{const c=al&&i===1?'notneeded':i<k?'done':i===k?'cur':'';li.className=c+(c==='done'&&li.dataset.st!=='done'&&li.dataset.st!==undefined?' just':'');li.dataset.st=c;if(c==='cur')li.setAttribute('aria-current','step');else li.removeAttribute('aria-current')})}}
   // 21 Nov: the stage bar's track fills to the current stage (a CSS transition; none with reduced motion). The bar is put
   // back into each new screen, so it starts from where it was before it moves on.
   {const p=String(k<0?0:Math.min(k,PC.stages.length-1)/(PC.stages.length-1));if(!stagesWereIn&&LASTP!==null&&LASTP!==p){stages.style.setProperty('--p',LASTP);void stages.offsetWidth}if(stages.style.getPropertyValue('--p')!==p)stages.style.setProperty('--p',p);LASTP=p}

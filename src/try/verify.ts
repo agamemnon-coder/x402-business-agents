@@ -161,7 +161,7 @@ const CSS = `main { padding: 22px 0 28px; }
 .box > * { min-width: 0; }
 .pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .pick input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
-.pick input[type=file]:focus-visible + .btn, .pick label:focus-within { outline: 2px solid var(--accent); }
+.pick input[type=file]:focus-visible + .btn, .pick label:focus-within, .pick label:has(+ input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
 .muted { color: var(--muted); } .small { font-size: 16px; }
 .vv { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 12px; padding: 14px; border-radius: 14px; font-size: clamp(19px, 2.2vw, 23px); font-weight: 600; }
 .vv svg { width: 34px; height: 34px; }

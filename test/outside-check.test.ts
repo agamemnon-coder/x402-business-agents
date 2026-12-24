@@ -1,7 +1,11 @@
 // What a visitor meets from the outside (24 Dec 2026): faults found by opening every public page, each kept fixed here.
 import { describe, expect, it } from "vitest";
+import { consolePage } from "../cloud/src/console.js";
+import { presentExtra } from "../cloud/src/try/presentMode.js";
 import { ANSWER_PATHS } from "../src/redesign/answers.js";
+import { legalDocPage } from "../src/redesign/legal.js";
 import { buildPages } from "../src/relay/assets.js";
+import { MESSAGES } from "../src/ui/i18n.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 
 const BASE = "https://purseragent.com";
@@ -67,5 +71,78 @@ describe("what the browser fetches and reads out", () => {
 
   it("every column of an answer's table has a name", async () => {
     for (const p of ANSWER_PATHS) expect((await get(p))!.html, p).not.toMatch(/<th[^>]*>\s*<\/th>/);
+  });
+});
+
+describe("the keyboard, the screen reader and small screens", () => {
+  const page = async (p: string) => (await get(p))!.html;
+  it("focus shows on the pilot order form, the proof file picker and the sample invoice (WCAG 2.4.7)", async () => {
+    const scope = await page("/pilot-scope");
+    expect(scope).toMatch(/\.ps input:focus-visible,\.ps select:focus-visible,\.ps textarea:focus-visible\{outline: 3px/);
+    expect(scope).not.toMatch(/\.ps input:focus[^{]*\{[^}]*outline: none/);
+    expect(await page("/verify")).toContain(".pick label:has(+ input:focus-visible) { outline: 3px");
+    expect(await page("/business")).toContain(".pr-drop:has(input:focus-visible) .pr-dz { outline: 3px");
+    expect(await page("/proof")).toContain(".proofp :is(a, button, summary, input) { scroll-margin-top: 130px; }");
+  });
+  it("a wrong field's red border is as exact as the plain one, so it wins (WCAG 3.3.1)", async () => {
+    const html = await page("/business"), plain = '.bzf-g input:not([type="hidden"]):not([type="checkbox"]):not([type="file"])';
+    expect(html).toContain(`${plain}:user-invalid { border-color: var(--warn); }`);
+    expect(html.indexOf(`${plain}:user-invalid`)).toBeGreaterThan(html.indexOf(`${plain}, .bzf-g textarea {`));
+  });
+  it("the pilot form is a named dialog, and the received screen takes the focus", async () => {
+    const html = await page("/business");
+    expect(html).toContain('id="pilot" popover role="dialog" aria-labelledby="bzf-h"');
+    expect(html).toContain('<h2 id="bzf-h">');
+    expect(html).toContain("fh.tabIndex = -1; fh.focus();");
+  });
+  it("the annex preview is not read out again on every key, and its row is one column on a phone", async () => {
+    const html = await page("/pilot-scope");
+    expect(/<pre id="ps-out"[^>]*>/.exec(html)![0]).not.toContain("aria-live");
+    expect(html).toContain("@media (max-width:520px){.ps .ps-row{grid-template-columns: minmax(0,1fr);}}");
+  });
+  it("a button keeps an edge in the high contrast of the system", async () => {
+    expect(await page("/home")).toContain("@media (forced-colors: active) { .btn { border: 1px solid ButtonText; } }");
+  });
+  it("the demo's steps have a name and say which one is on", () => {
+    const { script } = presentExtra("public");
+    expect(script).toContain("stages.setAttribute('aria-label','The steps of a payment')");
+    expect(script).toContain("li.setAttribute('aria-current','step')");
+  });
+});
+
+describe("what a page says", () => {
+  it("an answer's late font never moves the text under the reader", async () => {
+    for (const p of ANSWER_PATHS) { const { html } = (await get(p))!; expect(html, p).toContain("font-display: optional"); expect(html, p).not.toContain("font-display: swap"); }
+  });
+  it("a Dutch legal page has its badge and its date in Dutch", () => {
+    const nl = legalDocPage("voorwaarden");
+    expect(nl).toContain("Alleen testgeld</");
+    expect(nl).not.toContain("Test money only</");
+    expect(nl).not.toMatch(/Datum <b>[^<]*(?:January|February|March|May|June|July|August|October|December)/);
+    expect(legalDocPage("terms")).toContain("Test money only</");
+  });
+  it("the structured data promises post-quantum only beside the passkey", async () => {
+    for (const p of ["/home", "/security", "/business"]) expect((await get(p))!.html, p).not.toContain("checks. Post-quantum signatures.");
+  });
+});
+
+describe("the portal", () => {
+  const portal = consolePage("n0nce", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "", engine: true });
+  it("the red buttons' words win from every refused colour, so 'Stop all payments' can be read", () => {
+    const refused = portal.indexOf("{ color: var(--refused) !important; }");
+    expect(refused).toBeGreaterThan(0);
+    expect(portal).toContain(":root:root:root:root body .btn.danger.solid { color: var(--surface) !important; }");
+  });
+  it("the beta row's title is one element, never '[object HTMLSpanElement]'", () => {
+    expect(portal).toContain("settingsRow(el('span','',[NL?'Onderhandelagent ':'Negotiation agent ',el('span','wl-beta',wl('beta'))])");
+  });
+  it("on a phone the people, the agents and a page's buttons stay inside the page", () => {
+    expect(portal).toContain("#view table.ppl td:nth-child(3) { grid-column: 1 / -1; }");
+    expect(portal).toContain(".head .tools { min-width: 0; max-width: 100%; }");
+    expect(portal).toContain(".rg-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;");
+  });
+  it("every scope has its word in both languages", () => {
+    for (const k of ["cs.scope.approve", "cs.scope.admin"] as const) for (const l of ["en", "nl"] as const) expect(MESSAGES[l][k], `${l} ${k}`).toBeTruthy();
+    expect(MESSAGES.nl["cs.scope.approve"]).toBe("goedkeuren");
   });
 });
