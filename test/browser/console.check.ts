@@ -757,7 +757,7 @@ async function engineUpload(E: EnginePass) {
   const lines = await p.$$eval("#work li", (ls) => ls.map((l) => ({ time: l.querySelector("time")?.textContent ?? "", who: l.querySelector("b")?.textContent ?? "", text: l.querySelector("span")?.textContent ?? "" })));
   const received = lines.find((l) => /came in and was checked/.test(l.text));
   ok(!!received && received.who === "The parser" && /^\d{2}:\d{2}:\d{2}$/.test(received.time), `engine pass: the panel "At work" shows the received line, who and when (${JSON.stringify(received ?? lines[0] ?? null)})`);
-  ok(await p.locator("#work ol[aria-live] li").count() <= 6 && await p.getAttribute("#work ol[aria-live]", "aria-live") === "polite", "engine pass: the panel shows at most six lines in view, in a polite live region");
+  ok(await p.locator("#work > ol li").count() <= 6 && await p.locator("#work [aria-live]").count() === 0, "engine pass: the panel shows at most six lines in view, and does not read its log out by itself (24 Dec 2026)");
   await E.settle();
 
   // The screenshots: the Invoices page with the panel, after the upload, laptop and phone, light and dark.
@@ -859,7 +859,7 @@ async function enginePay(E: EnginePass): Promise<Proposal> {
   const proposal = ((await res.json()) as { proposal: Proposal }).proposal;
   ok(res.status() === 200 && /^[0-9a-f]{64}$/.test(proposal.terms_sha256) && proposal.status === "PENDING_APPROVAL", `engine pass: "Read and sign" filed the payment (${proposal.id})`);
   await p.waitForSelector("#pay dl.read");
-  const shown = await p.$$eval("#pay dl.facts dt", (ds) => ds.map((dt) => [dt.textContent ?? "", dt.nextElementSibling?.textContent ?? ""]));
+  const shown = await p.$$eval("#pay dl.facts dt", (ds) => ds.map((dt) => [dt.textContent ?? "", [...(dt.nextElementSibling?.childNodes ?? [])].filter((n) => !(n as Element).classList?.contains("vh")).map((n) => n.textContent).join("")])); // as seen: an account's ending is also said in words (.vh)
   ok(await p.locator("#pay > dl.facts dt").count() === Math.min(4, proposal.facts.length), "engine pass: the first four facts are in view, the rest in a fold, as on the phone page");
   ok(JSON.stringify(shown) === JSON.stringify(proposal.facts) && shown.length > 0, `engine pass: the proposal shows the engine's facts as it gives them (${shown.length} facts, the first ${JSON.stringify(shown[0])})`);
   ok((await p.textContent("#pay-bank"))?.trim() === tr("en", "cs.eng.stand_in"), "engine pass: under the button, the line that it runs on the stand-in bank with test money and nothing is sent to Airwallex");

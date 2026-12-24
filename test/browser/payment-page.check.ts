@@ -93,7 +93,7 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   } else {
     const bar = p.locator(".signbar"), box = (await bar.boundingBox())!, tabs = (await p.locator(".btabs").boundingBox())!;
     ok(box.y + box.height <= tabs.y + 1 && box.y > 0, `${at}: the bar to sign stands above the tabs`);
-    const said = (await bar.textContent()) ?? "", facts = await p.$$eval("#pay > dl.facts dd", (d) => d.map((x) => x.textContent ?? ""));
+    const said = (await bar.textContent()) ?? "", facts = await p.$$eval("#pay > dl.facts dd", (d) => d.map((x) => [...x.childNodes].filter((n) => !(n as Element).classList?.contains("vh")).map((n) => n.textContent).join(""))); // as seen, without the words for a screen reader
     ok(said.includes(facts[0]!) && said.includes(facts[1]!), `${at}: with the same amount and payee as the terms (${facts.slice(0, 2).join(", ")})`);
     const lines = await p.$$eval(".sb-t .nb", (l) => l.map((e) => e.getClientRects().length));
     ok(lines.length === 1 && lines[0] === 1, `${at}: the account's ending stands on one line in the bar`);

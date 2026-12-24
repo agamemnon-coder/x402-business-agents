@@ -17,8 +17,9 @@ export async function everyoneCloud() {
   await c.env.sql.run("UPDATE tenants SET name='Veldhoven Bikes' WHERE id=?", [t.id]);
   await c.req("POST", "/v1/sandbox/generate", { key, body: { pack: "mixed", n: 14 } });
   const items = async () => (await c.req("GET", "/v1/engine/invoices", { key })).json.items as Item[];
+  // The smallest four, so that signing them all never meets the cash floor.
   const waiting: Item[] = [];
-  for (const i of (await items()).filter((x) => x.status === "ready").slice(0, 4)) {
+  for (const i of (await items()).filter((x) => x.status === "ready" && /^(Bergtex|Stockline)/.test(x.vendor)).sort((a, b) => Number(a.total) - Number(b.total)).slice(0, 4)) {
     await c.req("POST", `/v1/engine/invoices/${i.id}/pay`, { key, body: {} });
     waiting.push((await items()).find((x) => x.id === i.id)!);
   }

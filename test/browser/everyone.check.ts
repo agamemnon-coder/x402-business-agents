@@ -62,10 +62,12 @@ async function sign(lang: "en" | "nl", console_: boolean, n: number) {
   const cancelled = await ears.heard(); tell(`${name}: said after a prompt that was cancelled`, cancelled);
   ok(cancelled.filter((x) => W.cancel.test(x)).length === 1 && cancelled.length === 1, `${name}: a cancelled prompt is said once, and nothing else (${cancelled.length} announcements)`);
   ok(await p.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(button)})`), `${name}: after it the focus is on the button again (${(await active(p)) || "nowhere"})`);
-  await p.keyboard.press("Enter"); await p.waitForTimeout(3500);
-  const done = await ears.heard(); tell(`${name}: said after signing`, done);
+  await p.keyboard.press("Enter");
+  // Until the end is said (at most 15 s: the machine may be busy), then a second more for what should not follow.
+  const done: string[] = []; for (let i = 0; i < 15; i++) { await p.waitForTimeout(1000); done.push(...await ears.heard()); if (i > 1 && done.some((x) => (console_ ? W.paid : W.signed).test(x))) break; }
+  await p.waitForTimeout(1000); done.push(...await ears.heard()); tell(`${name}: said after signing`, done);
   ok(done.filter((x) => W.signed.test(x)).length === 1, `${name}: "signed" is said once (${done.length} announcements)`);
-  if (console_) ok(done.filter((x) => W.paid.test(x)).length === 1, `${name}: "paid" is said once`);
+  if (console_) ok(done.filter((x) => W.paid.test(x)).length === 1, `${name}: "paid" is said once${done.some((x) => W.paid.test(x)) ? "" : ` (${done.join(" / ")})`}`);
   ok(done.length <= 2 && done.join(" ").length < 300, `${name}: and nothing else is (${done.join(" ").length} characters)`);
   ok(await active(p), `${name}: the focus is not lost after signing (${(await active(p)) || "nowhere"})`);
   ok(!errors.length, `${name}: no console or CSP error${errors.length ? `: ${errors.join(" | ")}` : ""}`);
@@ -101,6 +103,7 @@ async function pages() {
     const over = await p.evaluate("document.documentElement.scrollWidth - innerWidth") as number;
     ok(over <= 0, `${name} at 320 px (1280 at 400%): no sideways scroll (${over} px)`);
     const hid = await hiddenFocus(p); ok(!hid.length, `${name} at 320 px: the focus is never behind a bar${hid.length ? `: ${hid.join(", ")}` : ""}`);
+    const bare = await p.evaluate(`[...document.querySelectorAll("th")].filter((h) => h.checkVisibility() && !h.textContent.trim()).length`) as number; ok(!bare, `${name}: every table column has a name (${bare} without)`);
     const small = await p.evaluate(SMALL) as string[]; ok(!small.length, `${name} at 320 px: targets of 24 px, or apart${small.length ? `: ${small.join(", ")}` : ""}`);
     await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(150);
     const was = await p.evaluate(CUT) as string[]; await p.evaluate(SPACING); await p.waitForTimeout(150);
@@ -177,12 +180,35 @@ async function forced() {
   await close();
 }
 
+/** Ask Purser on a phone covers the page: the focus stays in it; Escape gives it back. And what the sign-in refuses is tied to its field. */
+async function panelAndSignIn() {
+  const { p, close } = await w.open(browser, { viewport: { width: 320, height: 640 } });
+  await open(p, "#/overview", "#pask-fab"); await p.focus("#pask-fab"); await p.keyboard.press("Enter"); await p.waitForTimeout(1500);
+  // Each control of the page behind is asked to take the focus: what the panel covers must refuse it.
+  const behind = await p.evaluate(`[...document.querySelectorAll("a[href],button,summary,input")].filter((e) => { if (e.closest("#pask-panel")) return false; e.focus(); return document.activeElement === e; }).map((e) => (e.textContent || e.getAttribute("aria-label") || "").trim().slice(0, 30))`) as string[];
+  ok(!behind.length, `Ask Purser at 320 px: the focus can't go to the page it covers (${behind.length}: ${behind.slice(0, 4).join(", ")})`);
+  await p.evaluate(`document.querySelector("#pask-panel iframe").contentWindow.focus()`); await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+  ok(await p.evaluate(`document.querySelector("#pask-panel").hidden && document.activeElement.id === "pask-fab" && !document.querySelector("[inert]")`), "Ask Purser: Escape closes it, and the page and the focus are back");
+  await close();
+  const out = await w.open(browser, { out: true }), q = out.p; await q.goto(`${O}/#/sign-in`); await q.waitForSelector("#pilot-key");
+  await q.fill("#pilot-key", "wrong"); await q.click("#pilot-key-go"); await q.waitForTimeout(500);
+  ok(await q.evaluate(`(() => { const f = document.activeElement, d = document.getElementById(f.getAttribute("aria-describedby") || "-"); return f.id === "pilot-key" && f.getAttribute("aria-invalid") === "true" && !!d && d.textContent.length > 10; })()`), "sign-in: a wrong key is said at its field (aria-invalid, and the reason as its description)");
+  await q.locator("#pilot-key").pressSequentially("x"); ok(await q.evaluate(`!document.querySelector("#pilot-key").hasAttribute("aria-invalid")`), "sign-in: and the mark goes once it is changed");
+  ok(await q.evaluate(`(() => { const e = document.querySelector("#pilot-key"); e.value = ""; const t = new DataTransfer(); t.setData("text/plain", "pck_x"); return e.dispatchEvent(new ClipboardEvent("paste", { clipboardData: t, cancelable: true, bubbles: true })); })()`), "sign-in: a key can be pasted (3.3.8), and nothing asks for a puzzle");
+  await out.close();
+  const nl = await w.open(browser, { lang: "nl" }); await open(nl.p, "#/overview"); ok((await nl.p.textContent("#skip")) === "Naar de pagina", "the way past the menu is in the page's language");
+  // What the server says is English, also on a Dutch page: marked, so a Dutch voice does not read it.
+  await nl.p.route(/\/v1\/invoices\?/, (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "The ledger is busy; try again" }) }));
+  await nl.p.goto(`${O}/#/invoices`); await nl.p.reload(); await nl.p.waitForSelector("text=The ledger is busy", { timeout: 8000 }).catch(() => undefined);
+  ok(await nl.p.evaluate(`[...document.querySelectorAll("[lang=en]")].some((e) => e.textContent.includes("The ledger is busy"))`), `the server's English words on a Dutch page are marked as English`); await nl.close();
+}
+
 /** One part that breaks off (a control that is not there) is one failure, and the others still run. */
 const part = (name: string, run: () => Promise<void>) => run().catch((e: unknown) => ok(false, `${name} stopped: ${String(e).split("\n")[0]}`));
 await part("sign", async () => { await sign("en", true, 0); });
 await part("sign", async () => { await sign("en", false, 1); });
 await part("sign", async () => { await sign("nl", true, 2); });
-await Promise.all([part("pages", pages), part("settings", settings), part("voice", voice), part("printing", printing), part("forced", forced)]);
+await Promise.all([part("pages", pages), part("settings", settings), part("voice", voice), part("printing", printing), part("forced", forced), part("panel and sign-in", panelAndSignIn)]);
 await part("sign", async () => { await sign("nl", false, 3); });
 
 await browser.close();
