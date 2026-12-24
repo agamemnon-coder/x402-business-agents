@@ -353,7 +353,7 @@ async function invoiceView(id){
   // What holds it stands in the card on top: here only what that card does not say.
   const told=new Set(ways&&mine.hold?mine.hold.reasons.map((r)=>r.code+'\n'+r.detail):[]),more=fs.filter((f)=>!told.has(f.code+'\n'+f.detail));
   for(const f of more){const m=RES[f.level]||['circle-minus',f.level];fl.append(el('li',f.level,[ic(m[0]),el('span','',[el('b','',m[1]+': '),finding(f)])]))}
-  const checks=ways&&!more.length&&!held()?null:el('div','card panel',[el('h2','',t('dt.checks')),fl]);if(ways&&pay&&pay.dataset.idle==='true')pay.hidden=true;
+  const checks=ways&&!more.length&&!held()?null:el('div','card panel',[el('h2','',t('dt.checks')),fl,printChecksBtn(()=>({i:cur0,mine,passed:!fs.length&&!held(),state:payState(cur0,req,held(),bank,engNow),rows:happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})}))]);if(ways&&pay&&pay.dataset.idle==='true')pay.hidden=true;
   const getDoc=btn(t('cs.download'),'','download');
   getDoc.onclick=async()=>{getDoc.disabled=true;try{await download('/v1/invoices/'+encodeURIComponent(id)+'/document',(i.invoice_no||i.id).replace(/[^\w.-]+/g,'_')+'.pdf')}catch(e){if(!(e instanceof Expired))getDoc.after(note(e.message,'bad'))}finally{getDoc.disabled=false}};
   const pages=el('div','pages',[el('p','wait',t('drawing_document'))]);
