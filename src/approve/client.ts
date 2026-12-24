@@ -329,6 +329,21 @@ function utcMinute(iso: string): string {
   return `${d.getUTCDate()} ${MONTH_SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
 }
 
+/**
+ * What a lift of a stop ends, for the person who signs it: which stop, what set it and when, as its terms name it
+ * (lifts_stop, lifts_agent_stops: src/policy/emergencyStop.ts). One that names none is refused when it runs, and says so.
+ */
+export function stopsLifted(t: Record<string, unknown>, lang: "en" | "nl" = "en"): [string, string][] {
+  const nl = lang === "nl", agents = isObj(t.lifts_agent_stops) ? t.lifts_agent_stops : {};
+  return arr(t.changes).filter(isObj).filter((c) => (c.key === "freeze" || /^(stop|pause)\./.test(str(c.key))) && c.from === "on" && c.to !== "on").map((c) => {
+    const ref = str(c.key === "freeze" ? t.lifts_stop : agents[str(c.key)]), i = ref.lastIndexOf("@"), by = ref.slice(0, i), when = utcMinute(ref.slice(i + 1));
+    const how = by === "velocity" ? (nl ? "automatisch gestopt" : "stopped automatically") : by === "incident" ? (nl ? "gestopt na een incident" : "stopped after an incident")
+      : by === "setting" ? (nl ? "gezet als instelling" : "set as a setting") : `${nl ? "getekend als" : "signed as"} ${by}`;
+    const said = i < 1 ? (nl ? "niet genoemd, dus deze opheffing wordt geweigerd" : "not named, so this lift will be refused") : `${how}, ${nl ? when.replace(/ (Mar|May|Oct) /, (m) => ({ " Mar ": " mrt ", " May ": " mei ", " Oct ": " okt " })[m]!).replace(/ [A-Z][a-z]{2} /, (m) => m.toLowerCase()) : when}`;
+    return [nl ? "Heft alleen deze stop op" : "Ends only this stop", `${str(c.label)}: ${said}`];
+  });
+}
+
 /** A signed deadline in seconds, in words; a value that is no time is shown as it is (it is then also a problem above). */
 function untilWords(seconds: string): string {
   const d = new Date(Number(seconds) * 1000);
@@ -589,7 +604,7 @@ function describeKind(t: Obj, names: Record<string, string>): Facts {
       amount: one ? shown(one.to) : `${changes.length} settings`,
       margin: null,
       recipient: "nobody: no money moves",
-      rows: [...changes.map((c) => [str(c.label), `${shown(c.from)} → ${shown(c.to)}`] as [string, string]), ["Reason", str(t.reason)]],
+      rows: [...changes.map((c) => [str(c.label), `${shown(c.from)} → ${shown(c.to)}`] as [string, string]), ...stopsLifted(t), ["Reason", str(t.reason)]],
       short: "this policy change",
       // Switching segregation of duties off is said in so many words, not as one more setting that loosens.
       warnings: changes.filter((c) => policyLoosens({ key: str(c.key), from: str(c.from), to: str(c.to) })).map((c) => (str(c.key) === "approval.policy_sod_eur" && str(c.to) === ""

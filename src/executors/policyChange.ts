@@ -17,7 +17,7 @@ import { approvalMethod, learnedRefusal, type LearnedTerms } from "../learning/g
 import { SECURE_TIME_REQUIRED, secureTimeUnavailable } from "../time/secureClock.js";
 import { BROWSER_CONFIRMED_KEY, browserConfirmedRefusal } from "../policy/browserConfirmed.js";
 import { ALARM_PAUSE_KEY, alarmLiftRefusal, liftAlarmPause } from "../policy/alarmPause.js";
-import { emergencyStopRef, liftsStop, STOP_KEY, stopLiftRefusal } from "../policy/emergencyStop.js";
+import { liftTerms, stopKeysLifted, stopLiftRefusal } from "../policy/emergencyStop.js";
 import { liftPersonStop, PERSON_STOP_KEY, personStopLiftRefusal } from "../policy/personStop.js";
 
 export type PolicyChange = {
@@ -33,6 +33,8 @@ export interface PolicyChangeTerms extends Terms {
   reason: string;
   /** Only on a lift of the emergency stop: which stop (src/policy/emergencyStop.ts emergencyStopRef). */
   lifts_stop?: string;
+  /** Only on a lift of an agent's stop or pause: which one, per key (stop.*, pause.*; the same file). */
+  lifts_agent_stops?: Record<string, string>;
   // learned (a learned suggestion that loosens the policy, src/learning/guard.ts LearnedTerms): its cooling-off and evidence.
   // proposed_by (a string, only when a person is named): who proposed it, never its approver (src/policy/policySod.ts);
   // proposed_by_id beside it in the Cloud: that signed-in person's user id, whose keys never approve it (src/engine/host.ts).
@@ -101,11 +103,10 @@ export function proposePolicyChange(db: DB, req: { changes: { key: string; to: s
   if (by === undefined && createdBy === "human" && sod.length) {
     throw new Error(`segregation of duties applies (${sod.map((c) => `${c.key}: ${c.why}`).join("; ")}): name who proposes it, who then cannot approve it (--by <person> on the command line; in Purser Cloud, the signed-in person)`);
   }
-  const stop = liftsStop({ changes }) ? emergencyStopRef(db) : null;
   const terms: PolicyChangeTerms = {
     ...termsEnvelopeV3(db), kind: "policy_change", proposal_id: nextProposalId(db),
     expires_at: new Date(now.getTime() + (req.ttlMs ?? PROPOSAL_TTL_MS)).toISOString().replace(/\.\d{3}Z$/, "Z"),
-    changes, reason: req.reason, ...(stop !== null ? { lifts_stop: stop } : {}), ...(req.learned ? { learned: req.learned } : {}), ...(by !== undefined ? { proposed_by: by } : {}), ...(byId !== undefined ? { proposed_by_id: byId } : {}),
+    changes, reason: req.reason, ...liftTerms(db, { changes }), ...(req.learned ? { learned: req.learned } : {}), ...(by !== undefined ? { proposed_by: by } : {}), ...(byId !== undefined ? { proposed_by_id: byId } : {}),
   };
   return createProposal(db, { terms, createdBy }, now);
 }
@@ -134,10 +135,10 @@ export function executePolicyChange(db: DB, proposalId: string, now = new Date()
   applyPolicyChanges(db, proposalId, terms, now);
 }
 
-/** The stop was pulled or lifted: every other lift still waiting, signed or not, was for a stop that is over. */
-function closeOldLifts(db: DB, by: string, now: Date): void {
+/** A stop (the emergency stop, an agent's stop or pause) was set or lifted: every other lift of it still waiting, signed or not, was for a stop that is over. */
+function closeOldLifts(db: DB, key: string, by: string, now: Date): void {
   const open = db.prepare("SELECT proposal_id, terms_json FROM proposals WHERE kind = 'policy_change' AND proposal_id <> ? AND status IN ('PENDING_APPROVAL', 'APPROVED', 'FAILED')").all(by) as { proposal_id: string; terms_json: string }[];
-  for (const p of open) if (liftsStop(JSON.parse(p.terms_json) as PolicyChangeTerms)) closeAsStale(db, p.proposal_id, { error: "the emergency stop it was asked for is over: a lift ends only the stop it names" }, {}, now);
+  for (const p of open) if (stopKeysLifted(JSON.parse(p.terms_json) as PolicyChangeTerms).includes(key)) closeAsStale(db, p.proposal_id, { error: "the stop it was asked for is over: a lift ends only the stop it names" }, {}, now);
 }
 
 /** Applies an approved, begun policy change in one transaction and marks it executed. */
@@ -155,7 +156,7 @@ export function applyPolicyChanges(db: DB, proposalId: string, terms: PolicyChan
       db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
         .run(c.key, c.to, now.toISOString());
       audit(db, "human", "policy.changed", c.key, { key: c.key, label: c.label, from: c.from, to: c.to, proposal_id: proposalId }, now);
-      if (c.key === STOP_KEY) closeOldLifts(db, proposalId, now);
+      if (stopKeysLifted({ changes: [{ key: c.key, to: "" }] }).length) closeOldLifts(db, c.key, proposalId, now);
     }
     finishExecution(db, proposalId, "EXECUTED", { changes: String(terms.changes.length) }, now);
   }).immediate();

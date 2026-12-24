@@ -13,6 +13,7 @@ import type { DB } from "../db/open.js";
 import { applyPolicyChanges, checkChanges, type PolicyChangeTerms } from "../executors/policyChange.js";
 import { beginExecution, finishExecution } from "./approvals.js";
 import { alarmLiftRefusal } from "./alarmPause.js";
+import { stopLiftRefusal } from "./emergencyStop.js";
 import { personStopLiftRefusal } from "./personStop.js";
 import { fromCents, toCents } from "../lib/money.js";
 import type { Agent } from "../config/policy.js";
@@ -66,8 +67,9 @@ export function pausedCredential(db: DB, agent: string): string | null {
 export async function executePauseChange(db: DB, proposalId: string, chain: PauseChain, now = new Date()): Promise<void> {
   const terms = beginExecution<PolicyChangeTerms>(db, proposalId, (t) => {
     if (t.kind !== "policy_change") throw new Error(`${proposalId} is not a policy change`);
-    // A lift of the alarm pause riding along: the owner's passkey only (src/policy/alarmPause.ts).
-    const lift = alarmLiftRefusal(db, proposalId, t.changes) ?? personStopLiftRefusal(db, proposalId, t.changes);
+    // A lift of the alarm pause riding along: the owner's passkey only (src/policy/alarmPause.ts). A resume, or a lift of a
+    // stop riding along, ends only the one it was signed for (./emergencyStop.ts).
+    const lift = alarmLiftRefusal(db, proposalId, t.changes) ?? personStopLiftRefusal(db, proposalId, t.changes) ?? stopLiftRefusal(db, proposalId, t);
     if (lift) throw new Error(lift);
     checkChanges(db, t.changes);
   }, now);
@@ -91,6 +93,13 @@ export async function executePauseChange(db: DB, proposalId: string, chain: Paus
       finishExecution(db, proposalId, "FAILED", { error: `resume ${agent}: ${(e as Error).message}` }, now);
       throw e;
     }
+  }
+
+  // The chain took its time: a stop set meanwhile (an incident) is not the one signed for, and nothing is switched off.
+  const later = resumes.length ? stopLiftRefusal(db, proposalId, terms) : null;
+  if (later) {
+    finishExecution(db, proposalId, "FAILED", { error: later }, now);
+    throw new Error(later);
   }
 
   // The switch, in one transaction with the rest of the change.

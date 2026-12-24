@@ -43,7 +43,7 @@ import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
-import { batchCard, batchFacts, describeTerms, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
+import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
 import { checkpointHealth, CheckpointConfigError, type CheckpointHealth } from "../audit/checkpointer.js";
 import { buildDisputePack, EvidenceRefusal, revealIntent, type EvidenceAnswer } from "../evidence/disputePack.js";
@@ -598,7 +598,11 @@ export function termsFacts(terms: Record<string, unknown>, lang: "en" | "nl"): {
 function otherFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts: [string, string][]; warnings: string[] } {
   if (terms.kind === "payee_add" || terms.kind === "payee_change") return supplierFacts(terms, lang);
   const f = describeTerms(terms, {});
-  if (terms.kind === "policy_change") return { facts: f.rows, warnings: lang === "nl" ? f.warnings.map(LOOSENS_NL) : f.warnings };
+  if (terms.kind === "policy_change") {
+    if (lang === "en") return { facts: f.rows, warnings: f.warnings };
+    const lifted = stopsLifted(terms).map(([, v]) => v), nl = stopsLifted(terms, "nl");
+    return { facts: f.rows.map((r) => nl[lifted.indexOf(r[1])] ?? r), warnings: f.warnings.map(LOOSENS_NL) };
+  }
   if (terms.kind === "dev_test") return { facts: f.rows, warnings: [] };
   // Agents' new budgets: what the CFO signs as money is their total, as the terms bind it, not the price of one query.
   if (terms.kind === "mandate_replace") {
