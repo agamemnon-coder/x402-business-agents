@@ -1,0 +1,231 @@
+// What one person loosens in the payment rules waits a day, or for a second person (src/policy/loosenWait.ts). The wait
+// is in the terms the CFO signs, so another waiting time is another hash; signed by one person alone the old rule holds
+// until then. First in the engine itself, then through the Cloud's routes, with an invoice that the old limit still holds.
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { startDue } from "../cloud/src/looseningWait.js";
+import { useDocStore } from "../src/ap/docStore.js";
+import { openDb } from "../src/db/open.js";
+import { EngineHost, parserOnly } from "../src/engine/host.js";
+import { standInBank } from "../src/engine/standInBank.js";
+import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
+import { termsHash } from "../src/lib/terms.js";
+import { secondPersonChallengeOf } from "../src/lib/challengeDomain.js";
+import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { EN } from "./fakes/apInvoices.js";
+import { pdfOf } from "./fakes/pdf.js";
+import { addPerson, cloudAssertion, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+
+const HOUR = 3_600_000;
+/** A day after `d`, as the terms write it. */
+const day = (d: Date) => new Date(d.getTime() + 24 * HOUR).toISOString().replace(/\.\d{3}Z$/, "Z");
+const KEY = "approval.four_eyes_eur"; // "" asks nobody for a second approver, so clearing it loosens
+
+async function world(others: string[] | "fails" = ["u_carla", "u_olaf"]) {
+  const db = openDb(":memory:");
+  const kept = new Map<string, Buffer>();
+  useDocStore(db, { put: (sha, b) => { kept.set(sha, Buffer.from(b)); return sha; }, get: (p) => kept.get(p)! });
+  // The executors read the machine's own clock: the date is held, and moved here.
+  const clock = { get now() { return new Date(); }, set now(d: Date) { vi.setSystemTime(d); } };
+  const who = { others };
+  let text: string | null = null;
+  const bank = standInBank({ load: () => text, save: (t: string) => { text = t; } });
+  const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, rp: { rpId: RP, origin: ORIGIN }, company: { name: "Wait Co", lang: "en" }, vault: null, feed: null, now: () => clock.now,
+    others: async (p) => { if (who.others === "fails") throw new Error("no database"); return who.others.filter((x) => x !== p); } });
+  const keys: Record<string, FakeAuthenticator> = {};
+  for (const [label, person] of [["Carla CFO", "u_carla"], ["Olaf Owner", "u_olaf"]] as const) {
+    keys[label] = new FakeAuthenticator();
+    const start = await host.passkeyStart(undefined, label === "Carla CFO" ? undefined : { person });
+    const done = await host.passkeyFinish({ code: start.code, credential: keys[label]!.register({ challenge: start.challenge, origin: ORIGIN, rpId: RP }), label, person, ...(label === "Carla CFO" ? {} : { cosigned: { by: "u_carla", at: clock.now.toISOString() } }) } as never);
+    if (!done.ok) throw new Error(done.reason);
+  }
+  db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, '5000.00', '2026-11-01') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(KEY);
+  clock.now = new Date(clock.now.getTime() + 48 * HOUR); // past any wait of the second passkey
+  let n = 0;
+  const approve = (label: string, p: { id: string; terms_sha256: string; challenge: string }) => host.approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: keys[label]!.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++n }) });
+  const value = () => (db.prepare("SELECT value FROM settings WHERE key = ?").get(KEY) as { value: string }).value;
+  const ask = async (by: "Carla CFO" | "Olaf Owner" = "Carla CFO", to = "") => {
+    const out = await host.changeSecurity([{ key: KEY, to }], { by, byId: by === "Carla CFO" ? "u_carla" : "u_olaf", freshPasskey: true });
+    if (!out.ok || !out.proposal) throw new Error(JSON.stringify(out));
+    return out.proposal;
+  };
+  const status = (id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
+  const second = { by: "Olaf Owner", by_id: "u_olaf", credential_id: "cred", assertion: { authenticatorData: "a", clientDataJSON: "c", signature: "s" } };
+  return { db, host, clock, who, approve, value, ask, status, second };
+}
+
+describe("in the engine", () => {
+  beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
+  beforeEach(() => { vi.setSystemTime(new Date("2026-11-08T12:00:00Z")); });
+  afterAll(() => { vi.useRealTimers(); });
+
+  it("signed by the one who asked: the old rule holds for a day, then it starts by itself", async () => {
+    const w = await world(), p = await w.ask(), starts = day(w.clock.now);
+    const out = await w.approve("Carla CFO", p);
+    expect(out.status, out.message).toBe("approved");
+    expect(out.message).toContain(`starts on ${starts.slice(0, 16).replace("T", " ")} UTC, or when another owner or CFO confirms it`);
+    expect(out.cooldown_until).toBe(starts);
+    expect(w.value()).toBe("5000.00");
+    // The executor itself refuses, whoever calls it.
+    await expect((async () => executePolicyChange(w.db, p.id, w.clock.now))()).rejects.toThrow(/one person signed it: it starts at/);
+    expect([w.value(), w.status(p.id)]).toEqual(["5000.00", "APPROVED"]);
+    w.clock.now = new Date(w.clock.now.getTime() + 23 * HOUR);
+    expect(await w.host.retry(p.id)).toMatchObject({ status: "nothing_to_retry", again_at: starts });
+    expect(w.value()).toBe("5000.00");
+    w.clock.now = new Date(w.clock.now.getTime() + 2 * HOUR);
+    await w.host.retry(p.id);
+    expect([w.value(), w.status(p.id)]).toEqual(["", "EXECUTED"]);
+  });
+
+  it("the waiting time is in the signed terms: another one is another hash, and a change in the database is refused", async () => {
+    const w = await world(), p = await w.ask();
+    const terms = JSON.parse((w.db.prepare("SELECT terms_json AS t FROM proposals WHERE proposal_id = ?").get(p.id) as { t: string }).t) as { wait: { not_before: string; asked_by_id: string } };
+    expect(terms.wait).toMatchObject({ not_before: day(w.clock.now), asked_by_id: "u_carla" });
+    const sooner = { ...terms, wait: { ...terms.wait, not_before: day(new Date(w.clock.now.getTime() - 24 * HOUR)) } };
+    expect(termsHash(sooner as never)).not.toBe(p.terms_sha256);
+    await w.approve("Carla CFO", p);
+    try { w.db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = ?").run(JSON.stringify(sooner), p.id); } catch { /* the ledger's own trigger refuses the write */ }
+    await w.host.retry(p.id).catch(() => undefined);
+    expect(w.value()).toBe("5000.00");
+  });
+
+  it("asked by one and signed by the other, two people looked: at once", async () => {
+    const w = await world(), p = await w.ask("Olaf Owner");
+    const out = await w.approve("Carla CFO", p);
+    expect([out.status, out.cooldown_until, w.value()], out.message).toEqual(["approved", undefined, ""]);
+  });
+
+  it("confirmed by a second person it starts now; by the signer, by name or by account, or over other terms: refused", async () => {
+    const w = await world(), p = await w.ask();
+    const b = { ...w.second, proposal_id: p.id, terms_sha256: p.terms_sha256 };
+    expect(await w.host.policyWaitConfirm(b)).toMatchObject({ ok: false }); // not signed yet
+    await w.approve("Carla CFO", p);
+    expect(await w.host.policyWaitConfirm({ ...b, by_id: "u_carla" })).toMatchObject({ ok: false, reason: expect.stringMatching(/signed this yourself/) });
+    expect(await w.host.policyWaitConfirm({ ...b, by: "Carla CFO (Finance)", by_id: "u_carla2" })).toMatchObject({ ok: false, reason: expect.stringMatching(/signed this yourself/) });
+    expect(await w.host.policyWaitConfirm({ ...b, terms_sha256: "0".repeat(64) })).toMatchObject({ ok: false });
+    await w.host.retry(p.id);
+    expect(w.value()).toBe("5000.00");
+    expect((await w.host.policyWaits()).map((x) => [x.proposal_id, x.signed_by_id])).toEqual([[p.id, "u_carla"]]);
+    expect(await w.host.policyWaitConfirm(b)).toEqual({ ok: true });
+    await w.host.retry(p.id);
+    expect([w.value(), w.status(p.id), await w.host.policyWaits()]).toEqual(["", "EXECUTED", []]);
+  });
+
+  it("stopped while it waits: it never runs, not a day later either", async () => {
+    const w = await world(), p = await w.ask();
+    await w.approve("Carla CFO", p);
+    expect(await w.host.policyWaitStop({ proposal_id: p.id, by: "Olaf Owner", by_id: "u_olaf" })).toEqual({ ok: true });
+    expect(await w.host.policyWaitStop({ proposal_id: p.id, by: "Olaf Owner", by_id: "u_olaf" })).toMatchObject({ ok: false });
+    expect(await w.host.policyWaitConfirm({ ...w.second, proposal_id: p.id, terms_sha256: p.terms_sha256 })).toMatchObject({ ok: false });
+    w.clock.now = new Date(w.clock.now.getTime() + 30 * HOUR);
+    await w.host.retry(p.id);
+    expect(w.value()).toBe("5000.00");
+  });
+
+  it("a tightening starts at once; so does everything when nobody else decides", async () => {
+    const w = await world();
+    const out = await w.host.changeSecurity([{ key: KEY, to: "1000.00" }], { by: "Carla CFO", byId: "u_carla", freshPasskey: false });
+    expect(out).toMatchObject({ ok: true, proposal: null });
+    expect(w.value()).toBe("1000.00");
+    w.who.others = [];
+    const p = await w.ask();
+    expect((await w.approve("Carla CFO", p)).cooldown_until).toBeUndefined();
+    expect(w.value()).toBe("");
+  });
+
+  it("lifting the emergency stop does not wait", async () => {
+    const w = await world();
+    w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('freeze', 'on', '2026-11-01') ON CONFLICT(key) DO UPDATE SET value = 'on'").run();
+    const out = await w.host.emergencyStop(false, "Olaf Owner", "u_olaf");
+    if (!out.ok) throw new Error(out.reason);
+    const done = await w.approve("Carla CFO", out.proposal);
+    expect([done.status, done.cooldown_until]).toEqual(["approved", undefined]);
+    expect((w.db.prepare("SELECT value FROM settings WHERE key = 'freeze'").get() as { value: string }).value).toBe("off");
+  });
+
+  it("a loosening an agent filed without a wait is not signed while others could look, nor when nobody can say who they are", async () => {
+    const w = await world();
+    const file = () => { const p = proposePolicyChange(w.db, { changes: [{ key: KEY, to: "" }], reason: "an agent asks" }, "claude", w.clock.now); return w.host.proposal(p.proposal_id); };
+    const p = (await file())!;
+    expect(await w.approve("Carla CFO", p)).toMatchObject({ status: "refused", message: expect.stringMatching(/without a waiting time/) });
+    w.who.others = "fails";
+    expect((await w.approve("Carla CFO", p)).status).toBe("refused");
+    expect([w.value(), w.status(p.id)]).toEqual(["5000.00", "PENDING_APPROVAL"]);
+  });
+
+  it("not signed within ten minutes, it is asked for again, though its terms run on", async () => {
+    const w = await world(), p = await w.ask();
+    w.clock.now = new Date(w.clock.now.getTime() + 11 * 60_000);
+    expect((await w.approve("Carla CFO", p)).status).not.toBe("approved");
+    expect([w.value(), w.status(p.id)]).toEqual(["5000.00", "EXPIRED"]);
+  });
+});
+
+describe("through the Cloud", () => {
+  let c: TestCloud, A: TestTenant, bea: TestPerson, phone: FakeAuthenticator, n = 0;
+  beforeEach(async () => {
+    c = testCloud({ engine: true });
+    A = await c.tenant("northwind");
+    await c.req("POST", "/v1/company", { key: A.session, body: { language: "en" } });
+    phone = new FakeAuthenticator();
+    const st = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
+    const fin = await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: st.json.code, credential: phone.register({ challenge: st.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
+    if (fin.status !== 200) throw new Error(JSON.stringify(fin.json));
+    bea = await addPerson(c, "northwind", A.session, "owner", "Bea Owner");
+  }, 60_000);
+  afterEach(() => c.close());
+
+  const four = async (key: string) => ((await c.req("GET", "/v1/engine/policy/security", { key })).json.groups as { settings: { key: string; value: string }[] }[]).flatMap((g) => g.settings).find((s) => s.key === KEY)!.value;
+  const sign = async (session: string, id: string, p: { terms_sha256: string; challenge: string }) => c.req("POST", `/v1/engine/proposals/${id}/approve`, { key: session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++n }) } });
+  const loosen = async () => {
+    expect((await c.req("POST", "/v1/engine/policy/security", { key: A.session, body: { changes: [{ key: KEY, to: "100.00" }] } })).status).toBe(200);
+    const r = await c.req("POST", "/v1/engine/policy/security", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { changes: [{ key: KEY, to: "" }] } });
+    const p = r.json.proposal as { id: string; terms_sha256: string; challenge: string };
+    const s = await sign(A.session, p.id, p);
+    expect(s.json, JSON.stringify(s.json)).toMatchObject({ status: "approved" });
+    return p.id;
+  };
+  interface Item { id: string; kind: string; statement: string; mine: boolean; can_confirm: boolean }
+  const items = async (key: string) => (await c.req("GET", "/v1/waiting", { key })).json.items as Item[];
+
+  it("the old limit still refuses the payment; a colleague's passkey starts the new one; nobody else's does", async () => {
+    const id = await loosen();
+    expect(await four(A.session)).toBe("100.00");
+    // An invoice above the old limit, signed by one person: it still waits for the second approver.
+    expect((await c.req("POST", "/v1/engine/documents", { key: A.session, body: { filename: "b.pdf", mime: "application/pdf", base64: (await pdfOf(EN)).toString("base64") } })).status).toBe(200);
+    const pay = (await c.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: A.session })).json.proposal as { id: string; terms_sha256: string; challenge: string };
+    await sign(A.session, pay.id, pay);
+    expect(((await c.req("GET", `/v1/engine/proposals/${pay.id}`, { key: A.session })).json.proposal as { status: string }).status).toBe("PENDING_APPROVAL");
+
+    const [mine] = await items(A.session), [i] = await items(bea.session);
+    expect([mine!.id, mine!.kind, mine!.mine, mine!.can_confirm, i!.can_confirm]).toEqual([id, "rule", true, false, true]);
+    const confirm = async (session: string, p: TestPerson["passkey"], statement = i!.statement) => c.req("POST", `/v1/waiting/${id}/confirm`, { key: session, body: { credential_id: p.credential_id, assertion: cloudAssertion(p, await secondPersonChallengeOf(statement)) } });
+    expect((await confirm(A.session, A.ownerPasskey)).json.code).toBe("own_change");
+    expect((await confirm(A.key, bea.passkey)).status).toBe(403);
+    expect((await confirm(bea.session, bea.passkey, `${i!.statement}x`)).status).toBe(401);
+    const B = await c.tenant("othercorp"), beth = await addPerson(c, "othercorp", B.session, "owner", "Beth Other");
+    expect((await confirm(beth.session, beth.passkey)).status).toBe(404);
+    expect((await c.req("POST", `/v1/waiting/${id}/stop`, { key: beth.session })).status).toBe(404);
+    expect(await four(A.session)).toBe("100.00");
+
+    const ok = await confirm(bea.session, bea.passkey);
+    expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+    expect(await four(A.session)).toBe("");
+    expect(await items(bea.session)).toEqual([]);
+    const kinds = ((await c.req("GET", "/v1/security/events?limit=100", { key: A.session })).json.items as { kind: string }[]).map((e) => e.kind);
+    expect(kinds).toEqual(expect.arrayContaining(["policy.waits", "security.loosening_confirmed"]));
+    expect(kinds).not.toContain("policy.signed");
+  }, 120_000);
+
+  it("removed first, the colleague still counts; stopped, it never starts", async () => {
+    expect((await c.req("POST", `/v1/users/${bea.id}/deactivate`, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).status).toBe(200);
+    const id = await loosen();
+    expect(await four(A.session)).toBe("100.00");
+    expect((await c.req("POST", `/v1/waiting/${id}/stop`, { key: A.session })).status).toBe(200);
+    c.clock.now = new Date(c.clock.now.getTime() + 30 * HOUR);
+    const s = await signIn(c, "northwind", A.ownerPasskey);
+    await startDue(c.env, c.clock.now);
+    await c.req("POST", `/v1/engine/proposals/${id}/retry`, { key: s });
+    expect(await four(s)).toBe("100.00");
+    expect(await items(s)).toEqual([]);
+  }, 120_000);
+});

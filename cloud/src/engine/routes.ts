@@ -1091,7 +1091,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         if (now && now.on !== stopBefore) await kit.tellOwners?.(c, now.on ? "emergency_stop.on" : "emergency_stop.lifted", { person: c.caller!.user, proposal: c.params[0]!, since: now.since });
         // Any other policy the CFO signed is told to every owner, and counts as the pilot's step "policy set"
         // (../pilotProgress.ts); the emergency stop has its own notice above.
-        else if (out.status === "approved") await kit.tellOwners?.(c, "policy.signed", { person: c.caller!.user, proposal: c.params[0]! });
+        // One that waits a day or for a second person says so, and when (src/policy/loosenWait.ts).
+        else if (out.status === "approved") await kit.tellOwners?.(c, out.cooldown_until ? "policy.waits" : "policy.signed", { person: c.caller!.user, proposal: c.params[0]!, ...(out.cooldown_until ? { starts_at: out.cooldown_until } : {}) });
       }
       return json(200, out);
     }) },

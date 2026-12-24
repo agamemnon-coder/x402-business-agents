@@ -277,6 +277,12 @@ export interface Facts {
   unit: string;
 }
 
+/** When a change that makes a rule less strict starts (src/policy/loosenWait.ts): what the signed terms say of its waiting time. */
+function startsRow(t: Obj): [string, string][] {
+  const at = isObj(t.wait) ? str(t.wait.not_before) : "";
+  return at ? [["Starts", `${at.slice(0, 16).replace("T", " ")} UTC, or at once if another owner or CFO asked for it or confirms it`]] : [];
+}
+
 /**
  * Whether a policy change makes it less strict; the same rule the runner enforces (src/policy/rules.ts loosens):
  * the phone may only tighten (review N2), so the page says so before Face ID instead of after.
@@ -589,7 +595,7 @@ function describeKind(t: Obj, names: Record<string, string>): Facts {
       amount: one ? shown(one.to) : `${changes.length} settings`,
       margin: null,
       recipient: "nobody: no money moves",
-      rows: [...changes.map((c) => [str(c.label), `${shown(c.from)} → ${shown(c.to)}`] as [string, string]), ["Reason", str(t.reason)]],
+      rows: [...changes.map((c) => [str(c.label), `${shown(c.from)} → ${shown(c.to)}`] as [string, string]), ...startsRow(t), ["Reason", str(t.reason)]],
       short: "this policy change",
       // Switching segregation of duties off is said in so many words, not as one more setting that loosens.
       warnings: changes.filter((c) => policyLoosens({ key: str(c.key), from: str(c.from), to: str(c.to) })).map((c) => (str(c.key) === "approval.policy_sod_eur" && str(c.to) === ""

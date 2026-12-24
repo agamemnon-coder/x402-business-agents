@@ -42,6 +42,7 @@ import { atOnceToRecord, CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOW
 import { CANARY_CHECKED_AT_CREATE, canaryHold, canaryIn, canaryOfTerms, canaryTrippedFor, documentOf, recordCanaryTrip, tripCanary } from "./canary.js";
 import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
 import { learnedRefusal } from "../learning/guard.js";
+import { pastSignBy } from "./loosenWait.js";
 import { SECURE_TIME_REQUIRED, secureTimeRefusal, secureTimes } from "../time/secureClock.js";
 import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
 import { MEASURED_ENGINE_REFUSED, measuredEngineRefusal } from "./measuredEngine.js";
@@ -175,8 +176,11 @@ const timeIsUp = (p: Pick<ProposalRow, "expires_at">, now: Date): boolean => !(D
 /** The same rule for a reader that only asks (src/ap/correct.ts): expireDue marks it the next time it runs. Never earlier than the verified floor. */
 export const pastExpiry = (db: DB, p: Pick<ProposalRow, "expires_at">, local: Date): boolean => timeIsUp(p, secureTimes(db, local).expiry);
 
+/** Also an unsigned loosening whose terms outlive its waiting time: it is signed within the usual time, or not at all (./loosenWait.ts). */
+const isOver = (p: ProposalRow, now: Date): boolean => timeIsUp(p, now) || (p.status === "PENDING_APPROVAL" && pastSignBy(p, now));
+
 function expireIfDue(db: DB, p: ProposalRow, now: Date): boolean {
-  if (!timeIsUp(p, now)) return false;
+  if (!isOver(p, now)) return false;
   if (p.status === "PENDING_APPROVAL" || p.status === "APPROVED" || p.status === "FAILED") {
     transition(db, p.proposal_id, p.status, "EXPIRED");
     audit(db, "system", "proposal.expired", p.proposal_id, { expires_at: p.expires_at }, now);
@@ -990,6 +994,6 @@ export function expireDue(db: DB, local = new Date()): string[] {
   // 4 Dec: never earlier than the verified floor (src/time/secureClock.ts).
   const now = secureTimes(db, local).expiry;
   const due = (db.prepare("SELECT * FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED')").all() as ProposalRow[])
-    .filter((p) => timeIsUp(p, now));
+    .filter((p) => isOver(p, now));
   return db.transaction(() => due.filter((p) => expireIfDue(db, p, now)).map((p) => p.proposal_id)).immediate();
 }
