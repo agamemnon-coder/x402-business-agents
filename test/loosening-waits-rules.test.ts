@@ -13,7 +13,7 @@ import { secondPersonChallengeOf } from "../src/lib/challengeDomain.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { addPerson, cloudAssertion, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPasskey, addPerson, cloudAssertion, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const HOUR = 3_600_000;
 /** A day after `d`, as the terms write it. */
@@ -137,6 +137,18 @@ describe("in the engine", () => {
     expect(await w.host.policyWaitConfirm(b)).toEqual({ ok: true });
     await w.host.retry(p.id);
     expect([w.value(), w.status(p.id), await w.host.policyWaits()]).toEqual(["", "EXECUTED", []]);
+  });
+
+  it("signed with an approval passkey of less than a day: nobody starts it sooner, whoever they are; it waits its day", async () => {
+    const w = await world(undefined, 1), p = await w.ask();
+    await w.approve("Carla CFO", p);
+    expect(await w.host.policyWaitConfirm({ ...w.second, proposal_id: p.id, terms_sha256: p.terms_sha256 })).toMatchObject({ ok: false, reason: expect.stringMatching(/here for less than a day/) });
+    await w.host.retry(p.id);
+    expect(w.value()).toBe("5000.00");
+    expect((await w.host.policyWaits()).map((x) => x.signer_new)).toEqual([true]);
+    w.clock.now = new Date(w.clock.now.getTime() + 25 * HOUR);
+    await w.host.retry(p.id);
+    expect(w.value()).toBe("");
   });
 
   it("stopped while it waits: it never runs, not a day later either", async () => {
@@ -270,6 +282,31 @@ describe("through the Cloud", () => {
     expect([r.status, r.json.code]).toEqual([409, "too_new"]);
     expect(await four(A.session)).toBe("100.00");
     expect((await c.req("POST", `/v1/waiting/${id}/stop`, { key: nina.session })).status).toBe(200);
+  }, 120_000);
+
+  it("the other way round: the signer's account just got a new passkey, so a colleague of years starts no rule sooner either", async () => {
+    const mine = await addPasskey(c, "northwind", A.session, A.owner), id = await loosen();
+    const refusedToBea = async () => {
+      const i = (await items(bea.session)).find((x) => x.id === id)!;
+      expect(i).toMatchObject({ can_confirm: false, why_not: "asker_new" });
+      const r = await c.req("POST", `/v1/waiting/${id}/confirm`, { key: bea.session, body: { credential_id: bea.passkey.credential_id, assertion: cloudAssertion(bea.passkey, await secondPersonChallengeOf(i.statement)) } });
+      expect([r.status, r.json.code], JSON.stringify(r.json)).toEqual([409, "asker_new"]);
+      expect(await four(A.session)).toBe("100.00");
+    };
+    await refusedToBea();
+    expect((await c.req("DELETE", `/v1/users/${A.owner}/passkeys/${mine.credential_id}`, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).status).toBe(200);
+    A.session = await signIn(c, "northwind", A.ownerPasskey);
+    await refusedToBea();
+  }, 120_000);
+
+  it("nor when the approval passkey that signed is new, or the signer was just added", async () => {
+    const id = await loosen(), kept = c.env.engine!;
+    c.env.engine = (t) => { const e = kept(t); return new Proxy(e, { get: (o, k) => k === "policyWaits" ? async () => (await o.policyWaits()).map((w) => ({ ...w, signer_new: true })) : Reflect.get(o, k) as unknown }); };
+    expect((await items(bea.session))[0]).toMatchObject({ id, can_confirm: false, why_not: "asker_new" });
+    c.env.engine = kept;
+    expect((await items(bea.session))[0]).toMatchObject({ can_confirm: true });
+    await c.env.sql.run("UPDATE users SET created_at = ? WHERE tenant_id = ? AND id = ?", [c.clock.now.toISOString(), A.id, A.owner]);
+    expect((await items(bea.session))[0]).toMatchObject({ can_confirm: false, why_not: "asker_new" });
   }, 120_000);
 
   it("one person with two accounts: renaming either one, or both, starts no rule sooner", async () => {

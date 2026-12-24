@@ -13,7 +13,7 @@ import {
 } from "../src/agentpass/passport.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
-import { addPerson, cloudAssertion, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, aDayOn, cloudAssertion, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(7));
 const subAgent = compositeSigner(new Uint8Array(32).fill(11));
@@ -25,6 +25,7 @@ beforeEach(async () => {
   c = testCloud();
   t = await c.tenant("northwind");
   cfo = await addPerson(c, "northwind", t.session, "cfo", "Casey CFO");
+  await aDayOn(c, "northwind", t, cfo);
 });
 afterEach(() => { vi.restoreAllMocks(); useCloudPqSecret(null); c.close(); });
 

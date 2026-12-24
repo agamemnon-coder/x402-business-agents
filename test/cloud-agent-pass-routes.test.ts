@@ -10,7 +10,7 @@ import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { passportChallenge, signSpend, verifyKya, verifyPassport, type PassportBody, type SpendRequest } from "../src/agentpass/passport.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
-import { addPerson, cloudAssertion, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPasskey, addPerson, aDayOn, cloudAssertion, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(7));
 const agentKey = { scheme: agent.scheme, key_id: agent.key_id, ed25519: agent.ed25519, ml_dsa_65: agent.ml_dsa_65 };
@@ -21,6 +21,7 @@ beforeEach(async () => {
   c = testCloud();
   t = await c.tenant("northwind");
   cfo = await addPerson(c, "northwind", t.session, "cfo", "Casey CFO");
+  await aDayOn(c, "northwind", t, cfo);
 });
 afterEach(() => { useCloudPqSecret(null); c.close(); });
 
@@ -152,6 +153,49 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
     const twin = await addPerson(c, "northwind", t.session, "owner", "Casey CFO");
     expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: twin.session, body: { credential_id: twin.passkey.credential_id, assertion: cloudAssertion(twin.passkey, challengeFor(reqSha)) } })).json).toMatchObject({ code: "same_person" });
     expect((await check(p, big)).json).toMatchObject({ ok: false, code: "needs_cfo", ask_status: "first_approved" });
+  });
+
+  describe("one person is never both people of an ask, in either order", () => {
+    type Pk = TestPerson["passkey"];
+    const ask = async () => { const p = await issued(), big = spend(p, { amount_cents: 80_000 }), r = await check(p, big); return { p, big, id: r.json.ask_id as string, sha: r.json.request_sha256 as string }; };
+    const approve = async (a: { id: string; sha: string }, session: string, pk: Pk) => { const r = await c.req("POST", `/v1/agents/asks/${a.id}/approve`, { key: session, body: { credential_id: pk.credential_id, assertion: cloudAssertion(pk, challengeFor(a.sha)) } }); return [r.status, r.json.code ?? r.json.status]; };
+    const status = async (a: { id: string }) => (await c.env.sql.first<{ s: string }>("SELECT status AS s FROM agent_spend_asks WHERE id = ?", [a.id]))!.s;
+
+    it("the second: an account of a moment ago, a renamed second account, or a new passkey in an old one gives no second approval", async () => {
+      const twin = await addPerson(c, "northwind", t.session, "owner", "Casey CFO (Finance)");
+      await aDayOn(c, "northwind", t, cfo, twin);
+      const zed = await addPerson(c, "northwind", t.session, "owner", "Zed Puppet"), mine = await addPasskey(c, "northwind", t.session, t.owner), a = await ask();
+      expect(await approve(a, cfo.session, cfo.passkey)).toEqual([200, "first_approved"]);
+      expect(await approve(a, zed.session, zed.passkey)).toEqual([409, "too_new"]);
+      expect(await approve(a, twin.session, twin.passkey)).toEqual([403, "same_person"]);
+      expect((await c.req("POST", "/v1/me/name", { key: twin.session, body: { display_name: "Tess Third" } })).status).toBe(200);
+      expect(await approve(a, twin.session, twin.passkey)).toEqual([409, "too_new"]);
+      expect(await approve(a, await signIn(c, "northwind", mine), mine)).toEqual([409, "too_new"]);
+      expect((await check(a.p, a.big)).json).toMatchObject({ ok: false, code: "needs_cfo", ask_status: "first_approved" });
+      // The owner's own old passkey: a second person.
+      expect(await approve(a, t.session, t.ownerPasskey)).toEqual([200, "approved"]);
+    });
+
+    it("the first: a CFO of a moment ago, or a new passkey in the CFO's old account, gives no first approval the owner can add to", async () => {
+      const zed = await addPerson(c, "northwind", t.session, "cfo", "Zed Puppet"), a = await ask();
+      expect(await approve(a, zed.session, zed.passkey)).toEqual([409, "first_new"]);
+      const mine = await addPasskey(c, "northwind", t.session, cfo.id);
+      expect(await approve(a, await signIn(c, "northwind", mine), mine)).toEqual([409, "first_new"]);
+      expect(await status(a)).toBe("waiting");
+    });
+
+    it("a first approval already given by one of those, or by someone renamed since, takes no second one; a day later both count", async () => {
+      const a = await ask(), mine = await addPasskey(c, "northwind", t.session, cfo.id);
+      await c.env.sql.run("UPDATE agent_spend_asks SET status = 'first_approved', first_by = ?, first_at = ? WHERE id = ?", [cfo.id, c.clock.now.toISOString(), a.id]);
+      expect((await c.req("DELETE", `/v1/users/${cfo.id}/passkeys/${mine.credential_id}`, { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey) })).status).toBe(200);
+      expect(await approve(a, t.session, t.ownerPasskey)).toEqual([409, "asker_new"]);
+      await aDayOn(c, "northwind", t, cfo);
+      const b = await ask();
+      expect(await approve(b, cfo.session, cfo.passkey)).toEqual([200, "first_approved"]);
+      expect((await c.req("POST", "/v1/me/name", { key: cfo.session, body: { display_name: "Someone Else" } })).status).toBe(200);
+      expect(await approve(b, t.session, t.ownerPasskey)).toEqual([409, "asker_renamed"]);
+      expect([await status(a), await status(b)]).toEqual(["first_approved", "first_approved"]);
+    });
   });
 
   it("a rejected ask is never accepted; a decided ask is not decided again", async () => {

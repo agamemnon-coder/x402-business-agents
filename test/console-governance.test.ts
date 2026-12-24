@@ -168,7 +168,7 @@ describe("what one person made less strict (cloud/src/consoleWait.ts)", () => {
   });
 
   it("who may not start it sooner reads why in one short line, and can stop it", async () => {
-    for (const lang of ["en", "nl"] as const) for (const why of ["too_new", "asker_renamed", "own_change"] as const) {
+    for (const lang of ["en", "nl"] as const) for (const why of ["too_new", "asker_renamed", "asker_new", "own_change"] as const) {
       const c = (await card([{ ...item, asked_by: "u2", can_confirm: false, why_not: why }], [{ id: "u2", name: "Bea Owner" }], lang))!;
       expect(all(c, "button").map((b) => b.textContent)).toEqual([WAIT_WORDS[lang].b_stop]);
       expect(c.textContent).toContain(WAIT_WORDS[lang][why]);

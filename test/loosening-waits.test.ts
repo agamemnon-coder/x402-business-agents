@@ -80,6 +80,75 @@ describe("with a colleague who could look at it", () => {
     expect((await list(await signIn(c, "northwind", twin.passkey))).items).toMatchObject([{ can_confirm: true, why_not: null }]);
   });
 
+  // The other way round: the second account asks, and the first owner, who has been here for years, starts it.
+  describe("an asker who may be the confirmer's own second account", () => {
+    const askOff = async (p: { session: string; passkey: Pk }) => { const r = await ask(p.session, p.passkey, "POST", "/v1/security/settings", { step_up: false }); expect(r.status, JSON.stringify(r.json)).toBe(202); return (await list(A.session)).items[0]!; };
+    /** The first owner may not start it, and the page knows; it stays on, waits its day, and can be stopped. */
+    const waitsItsDay = async (i: Item) => {
+      A.session = await signIn(c, "northwind", A.ownerPasskey);
+      expect((await list(A.session)).items.find((x) => x.id === i.id)).toMatchObject({ mine: false, can_confirm: false, why_not: "asker_new" });
+      const r = await confirm(A.session, A.ownerPasskey, i);
+      expect([r.status, r.json.code], JSON.stringify(r.json)).toEqual([409, "asker_new"]);
+      expect(await stepUp()).toBe(true);
+    };
+    const own = async (path: string, body?: unknown, method = "POST") => { const r = await ask(A.session, A.ownerPasskey, method, path, body); expect(r.status, `${path} ${JSON.stringify(r.json)}`).toBeLessThan(300); return r; };
+
+    it("an account added a moment ago asks: nobody starts it sooner, also not after waiting", async () => {
+      const zed = await addPerson(c, "northwind", A.session, "owner", "Zed Puppet"), i = await askOff(zed);
+      await waitsItsDay(i);
+      expect((await confirm(bea.session, bea.passkey, i)).json.code).toBe("asker_new");
+      later(23);
+      await waitsItsDay(i);
+      // Its day over, it starts by itself, as every change does.
+      later(1.1);
+      expect(await startDue(c.env, c.clock.now)).toEqual({ started: 1, dropped: 0 });
+    });
+
+    it("a new passkey in a colleague's old account asks: the same, also when that passkey is taken away again", async () => {
+      const mine = await addPasskey(c, "northwind", A.session, bea.id), i = await askOff({ session: await signIn(c, "northwind", mine), passkey: mine });
+      await waitsItsDay(i);
+      await own(`/v1/users/${bea.id}/passkeys/${mine.credential_id}`, undefined, "DELETE");
+      await waitsItsDay(i);
+    });
+
+    it("a passkey moved from the first owner's account to the colleague's asks: the same", async () => {
+      const moved = await addPasskey(c, "northwind", A.session, A.owner);
+      await aDay(bea);
+      await own(`/v1/users/${A.owner}/passkeys/${moved.credential_id}`, undefined, "DELETE");
+      A.session = await signIn(c, "northwind", A.ownerPasskey);
+      const there = await addPasskey(c, "northwind", A.session, bea.id, moved);
+      expect(there.credential_id).toBe(moved.credential_id);
+      await waitsItsDay(await askOff({ session: await signIn(c, "northwind", there), passkey: there }));
+    });
+
+    it("someone just made owner, just let back in, or erased and invited again asks: the same", async () => {
+      const vic = await addPerson(c, "northwind", A.session, "viewer", "Vic Viewer");
+      await aDay(bea, vic);
+      await own(`/v1/users/${vic.id}/role`, { role: "owner" });
+      const stop = async (i: Item) => expect((await c.req("POST", `/v1/waiting/${i.id}/stop`, { key: A.session })).status).toBe(200);
+      let i = await askOff({ session: await signIn(c, "northwind", vic.passkey), passkey: vic.passkey });
+      await waitsItsDay(i); await stop(i);
+      await own(`/v1/users/${bea.id}/deactivate`); await own(`/v1/users/${bea.id}/reactivate`);
+      i = await askOff({ session: await signIn(c, "northwind", bea.passkey), passkey: bea.passkey });
+      await waitsItsDay(i); await stop(i);
+      await own(`/v1/users/${bea.id}/erase`);
+      const again = await addPerson(c, "northwind", A.session, "owner", "Bea Owner");
+      await waitsItsDay(await askOff(again));
+    });
+
+    it("a day later the same people are two people again", async () => {
+      const mine = await addPasskey(c, "northwind", A.session, bea.id);
+      await aDay(bea);
+      const i = await askOff({ session: await signIn(c, "northwind", mine), passkey: mine });
+      // A passkey the asker adds after asking takes nothing back.
+      later(0.1);
+      A.session = await signIn(c, "northwind", A.ownerPasskey);
+      await addPasskey(c, "northwind", A.session, bea.id);
+      expect((await confirm(A.session, A.ownerPasskey, i)).status).toBe(200);
+      expect(await stepUp()).toBe(false);
+    });
+  });
+
   describe("one person with two accounts, and a rename", () => {
     let twin: TestPerson;
     beforeEach(async () => { twin = await addPerson(c, "northwind", A.session, "owner", "OWNER (Finance)"); await aDay(bea, twin); });

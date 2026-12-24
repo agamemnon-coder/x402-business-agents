@@ -7,7 +7,8 @@
 // any of them can stop it. Only who already decided here a day before the change was asked for, with that same passkey,
 // confirms it (./deciders.ts noSecond): an account or a passkey added since could be the asker's own. One name is one
 // person: the asker's name as it was when they asked is kept in the row, and a new name for either of them, in the day
-// before or since, makes nobody a second person sooner. For them the change simply waits its day. Tightening is never held up. The CFO's payment rules do the same inside the signed terms
+// before or since, makes nobody a second person sooner. Who asked is held to the same day (asker_new): a new account, or a
+// colleague's old one with a new passkey in it, may be the confirmer's own, so what it asks starts sooner for nobody. For them the change simply waits its day. Tightening is never held up. The CFO's payment rules do the same inside the signed terms
 // (src/policy/loosenWait.ts); GET /v1/waiting lists both.
 //
 // Who else there is counts the last 24 hours: an owner who first deactivates, demotes or erases the colleague, or takes
@@ -132,8 +133,8 @@ export async function waitingList(env: WaitEnv, c: Caller, now: Date): Promise<{
   const db = new TenantDb(env.sql, c.tenantId), iso = now.toISOString();
   const names = new Map((await db.select<{ id: string; display_name: string }>("users", {})).map((u) => [u.id, u.display_name]));
   const items: Waiting[] = [];
-  const add = async (x: Omit<Waiting, "mine" | "can_confirm" | "why_not">, then: (string | undefined)[]) => {
-    const why_not = await noSecond(env.sql, c.tenantId, { person: c.user!, passkey: "any", asker: x.asked_by, then, asked: askedAt(x) });
+  const add = async (x: Omit<Waiting, "mine" | "can_confirm" | "why_not">, then: (string | undefined)[], signed?: { at: string; new_key: boolean }) => {
+    const why_not = await noSecond(env.sql, c.tenantId, { person: c.user!, passkey: "any", asker: x.asked_by, then, asked: askedAt(x), ...(signed ? { acted: new Date(signed.at) } : {}) }) ?? (signed?.new_key ? "asker_new" : null);
     items.push({ ...x, mine: x.asked_by === c.user, can_confirm: why_not === null, why_not });
   };
   for (const r of await open(db)) {
@@ -144,7 +145,7 @@ export async function waitingList(env: WaitEnv, c: Caller, now: Date): Promise<{
   }
   for (const w of env.engine ? await env.engine(c.tenantId).policyWaits() : []) {
     await add({ id: w.proposal_id, kind: "rule", what: "rule", changes: w.changes, asked_by: w.signed_by_id, asked_by_name: (w.signed_by_id && names.get(w.signed_by_id)) || w.signed_by,
-      asked_at: w.signed_at, starts_at: w.not_before, statement: statementOf(c.tenantId, w.proposal_id, w.terms_sha256) }, [w.signed_by]);
+      asked_at: w.signed_at, starts_at: w.not_before, statement: statementOf(c.tenantId, w.proposal_id, w.terms_sha256) }, [w.signed_by], { at: w.signed_at, new_key: w.signer_new });
   }
   const others = await otherDeciders(env.sql, c.tenantId, c.user, now);
   return { items: items.sort((x, y) => x.starts_at.localeCompare(y.starts_at)), others: others.map((id) => ({ id, name: names.get(id) ?? id })) };
@@ -157,6 +158,7 @@ const NOT_SECOND: Record<NoSecond, string> = {
   own_change: "you asked for this yourself, or under another account with your name: another owner or CFO confirms it, or it starts when its waiting time is over",
   too_new: "whoever starts a change sooner decided here, with this same passkey and under this same name, for a day before it was asked for; you did not yet. You can stop it, or it starts when its waiting time is over",
   asker_renamed: "whoever asked for this got another name here less than a day before, or since. So it cannot be started sooner. You can stop it, or it starts when its waiting time is over",
+  asker_new: "whoever asked for this, or the passkey they asked or signed with, was here for less than a day. So it cannot be started sooner. You can stop it, or it starts when its waiting time is over",
 };
 const refuse = (why: NoSecond) => new WaitRefused(409, why, NOT_SECOND[why]);
 

@@ -10,7 +10,7 @@ import { passportChallenge, signSpend, type PassportBody } from "../src/agentpas
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { delegationChallenge } from "../cloud/src/headless/delegation.js";
-import { addPerson, cloudAssertion, ORIGIN, signIn, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, aDayOn, cloudAssertion, ORIGIN, signIn, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(9));
 const agentKey = { scheme: agent.scheme, key_id: agent.key_id, ed25519: agent.ed25519, ml_dsa_65: agent.ml_dsa_65 };
@@ -22,6 +22,7 @@ beforeEach(async () => {
   t = await c.tenant("northwind");
   cfo = await addPerson(c, "northwind", t.session, "cfo", "Casey CFO");
   deputy = await addPerson(c, "northwind", t.session, "accountant", "Dana Deputy");
+  await aDayOn(c, "northwind", t, cfo, deputy);
 });
 afterEach(() => { useCloudPqSecret(null); c.close(); });
 

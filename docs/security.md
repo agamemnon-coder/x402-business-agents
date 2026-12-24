@@ -542,7 +542,10 @@ Seven findings of a security review of Purser Cloud, each fixed with a test that
   target, webhook or chat hook hears nothing for 24 hours (`ALERT_TARGET_DELAY_HOURS`) unless a second owner confirms it
   with their own passkey (`POST /v1/alerts/pending/{id}/confirm`); the owner who made the change cannot. Since 24 December
   that second owner, their role, their passkey and their name must be older than a day before the change, and neither may
-  have the name of who made it (`cloud/src/deciders.ts` `noSecond`): one person cannot make their own second owner.
+  have the name of who made it. Who made the change is held to the same day, also when they used an API key: a change by
+  a new account, or from an old one with a new passkey in it (also one taken away since), waits its time for everyone
+  (`cloud/src/deciders.ts` `noSecond`). So one person cannot make their own second owner within a day, in either order;
+  who holds two people's passkeys for longer than a day counts as two people.
 - **The second-channel confirmation fails closed** (`cloud/src/app.ts` `confirmApproval`, `src/engine/host.ts`;
   `test/cloud-confirm-hold.test.ts`). Confirmations count in a bucket of their own (60 an hour), never the ordinary
   alerts' 30. With the CFO's cancel window set, the engine holds an approved payment until the cloud says its

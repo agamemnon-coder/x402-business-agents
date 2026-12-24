@@ -171,7 +171,7 @@ export interface EngineDeps {
    * deciders.ts otherDeciders). Absent (a runner): nobody knows, so a loosening gets no waiting time.
    */
   others?: (person: string | null) => Promise<string[]>;
-  /** Whether this person decides here, with every passkey they have, for a day or longer (cloud/src/deciders.ts decidedBefore). Absent: nobody who asks counts as a second person. */
+  /** Whether this person decides here, with every passkey they have, for a day or longer (cloud/src/deciders.ts askedBefore). Absent: nobody who asks counts as a second person. */
   decidesLong?: (person: string) => Promise<boolean>;
   /** The bank a payment to this payee is planned at now (cloud/src/engine/awxWire.ts); absent: nobody knows, so no practice payment goes out at once. */
   planBank?: (beneficiaryId: string) => "simulated" | "airwallex";

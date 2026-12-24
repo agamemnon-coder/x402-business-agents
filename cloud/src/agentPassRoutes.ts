@@ -33,7 +33,6 @@ import { checkStandardProof, looksLikeSubPassportVc, looksLikeVc, passportFromVc
 import { companyDid, companyDidDocument, companyOfDid } from "../../src/agentpass/did.js";
 import { EDDSA_JCS_2022 } from "../../src/crypto/dataIntegrity.js";
 import { verifierPage } from "./agentPassVerify.js";
-import { personName, samePerson } from "../../src/lib/personName.js";
 import type { CfoVerify, ChainView, Passport, PassportBody as PassportBodyT, Trust, TrackRecord } from "../../src/agentpass/passportCore.js";
 /** The passport core: it loads no passkey checker, so the Worker starts without one (test/cloud-engine-bundle.test.ts). */
 const lib = async () => passportCore;
@@ -57,6 +56,7 @@ export const issuedHere: CfoVerify = (assertion, _sha, key, challenge) => {
 import { canonicalJson } from "../../src/lib/canonicalJson.js";
 import { compositeKeyId, COMPOSITE_SCHEME, type CompositeKey } from "../../src/crypto/compositeSig.js";
 import { TRY_TENANT_ID, withinRate, type Caller } from "./auth.js";
+import { askedBefore, noSecond } from "./deciders.js";
 import { companySigner, companyVerifyKeys } from "./pqSigning.js";
 import { d1ChainReserver, d1Reserver } from "./agentPass.js";
 import type { Sql } from "./store.js";
@@ -397,6 +397,27 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
 }
 
 /**
+ * Two people for one ask, by the rule of everything that takes a second person (./deciders.ts noSecond, 24 Dec 2026): the
+ * first approver as who asked, the second with the passkey that signs. Neither an account, a passkey, a role nor a name of
+ * less than a day counts, in either order. A first approval nobody could add a second one to is refused at once. A test
+ * company of the hands-on demo lives a day at most, so there only two accounts or one name are one person.
+ */
+async function twoPeople(c: AgentPassCtx, ask: AskRow, me: string, passkey: string): Promise<void> {
+  const t = c.db!.tenantId, sql = c.env.sql;
+  const why = ask.status === "first_approved"
+    ? await noSecond(sql, t, { person: me, passkey: { id: passkey }, asker: ask.first_by, then: [], asked: new Date(ask.first_at ?? 0) })
+    : (await askedBefore(sql, t, me, c.now)) ? null : "first_new";
+  if (why === "own_change") throw new AgentPassRefused(403, "same_person", "the second approval is a different person's (two accounts under one name are one person)");
+  if (why === null || TRY_TENANT_ID.test(t)) return;
+  throw new AgentPassRefused(409, why, {
+    first_new: "you are new here, or your name or a passkey of yours is. You can approve this first when that is a day old; another CFO can do it now",
+    too_new: "you are new here, or your passkey or your name is. The second approval is by someone who was here a day before the first one",
+    asker_new: "who approved this first was here for less than a day, so nobody can approve it as the second person. Reject it and let the agent ask again",
+    asker_renamed: "the name of who approved this first changed, so nobody can approve it as the second person. Reject it and let the agent ask again",
+  }[why]);
+}
+
+/**
  * An ask approved with the passkey over SHA-256("purser/approve/v1" || the request's SHA-256): exactly that request. The
  * CFO approves first, and a second, different person always signs it too: an owner or another CFO, each with their own
  * passkey (money-path review, 12 Dec, rounds 5 and 6). Always, so that neither four eyes nor two people for an unusual
@@ -422,18 +443,14 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   if (!ask) throw new AgentPassRefused(404, "not_found", "no such ask");
   if (ask.status !== "waiting" && ask.status !== "first_approved") throw new AgentPassRefused(409, "decided", `this ask was ${ask.status} already`);
   if (ask.status === "waiting" && who.role !== "cfo") throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask first");
-  // Under the CFO-alone rule, the CFO who approved first may complete the ask with a new signature: one person, recorded as one.
-  if (ask.status === "first_approved" && !(alone && ask.first_by === who.user)) {
-    const names = await db.select<{ id: string; display_name: string }>("users", { id: { in: [ask.first_by ?? "", who.user] } }, { limit: 2 });
-    const nameOf = (id: string | null) => personName(names.find((u) => u.id === id)?.display_name ?? "");
-    if (ask.first_by === who.user || !ask.first_by || samePerson(nameOf(ask.first_by), nameOf(who.user))) throw new AgentPassRefused(403, "same_person", "the second approval is a different person's (two accounts under one name are one person)");
-  }
   const stop = await stopped(who.tenantId);
   if (stop) throw new AgentPassRefused(409, "emergency_stop", stop);
   // Read once who asks and the ask are known: another company's or a missing ask is 404 whatever the body.
   const b = await readBody();
   const cred = await db.one<CredRow>("credentials", { credential_id: b.credential_id });
   if (!cred || cred.user_id !== who.user) throw new AgentPassRefused(403, "not_your_passkey", "that passkey is not one of yours");
+  // Under the CFO-alone rule, the CFO who approved first may complete the ask with a new signature: one person, recorded as one.
+  if (!alone || (ask.status === "first_approved" && ask.first_by !== who.user)) await twoPeople(c, ask, who.user, cred.credential_id);
   const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: approvalChallengeOf(ask.request_sha256), origin: c.env.origin, rpId: c.env.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AgentPassRefused(403, "cfo_signature", `the passkey did not sign this request (${v.why})`);
   const needsTwo = !alone;
@@ -1007,7 +1024,7 @@ export function agentPassRoutes<C extends AgentPassCtx>(kit: AgentPassKit<C>): A
     { method: "POST", path: "/v1/agents/a2a", summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge, chain? } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust), payment_simulate { amount_eur, payee?, first_payment?, alone_limit_eur?, emergency_stop? } (a dry run of Purser Cloud's default rules: who must act before a payment is paid, and why; nothing is read, stored or paid), agent_receipt and agent_ap2_mandate, agent_permission_check { company, passport_sha256, chain?, request, signature, action } (as POST /v1/agents/permission-check: a non-money scope, never a payment), agent_verify { company?, document, chain? } (as POST /v1/agents/verify, nothing stored), agent_status_list { company } (as GET /v1/agents/status-list). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602. Nothing here approves a payment.", need: "public", run: go(async (c) => a2a(c, await kit.body(c, A2aBody, 64_000), (t) => kit.stopped(c, t))) },
     { method: "GET", path: "/v1/agents/receipts", summary: "Public: the paying company's signed receipt for one reserved agent spend (?company=<address>&passport_sha256=&request_sha256=): the payer's passport and agent, the payee, the amount (integer cents), the currency, the request's SHA-256 as the terms, the spend's id, and who allowed it (passport, or cfo_passkey over an ask); for a sub-agent's spend (passport_sha256 its sub-passport's), the chain from the CFO's passport down to it. Signed with the company's composite key (Ed25519 + ML-DSA-65); check it against GET /v1/agents/trust. It says the spend was reserved within the company's controls, not that a merchant was paid.", need: "public", run: go(async (c) => receipt(c, companyParam(c.url), c.url.searchParams.get("passport_sha256") ?? "", c.url.searchParams.get("request_sha256") ?? "")) },
     { method: "GET", path: "/v1/agents/asks", summary: "The company's agent asks: spends over an agent's passport waiting for the CFO, and the decided ones (newest first, at most 200): the passport, the request's SHA-256, payee, amount (integer cents), currency, why it is over, status (waiting, approved, rejected), who decided and when. Reads only.", need: "read", run: go(async (c) => ({ asks: (await c.db!.select<AskRow>("agent_spend_asks", {}, { order: ["asked_at"], desc: true, limit: 200 })).map(({ request_json, ...a }) => ({ ...a, request: JSON.parse(request_json) as unknown })) })) },
-    { method: "POST", path: "/v1/agents/asks/{id}/approve", summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey, then a second, different person always approves it too (an owner or another CFO; two accounts under one name are one person): { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop.", need: "read", run: go(async (c) => approveAsk(c, c.params[0] ?? "", () => kit.body(c, ApproveAskBody, 16_000), (t) => kit.stopped(c, t))) },
+    { method: "POST", path: "/v1/agents/asks/{id}/approve", summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey, then a second, different person always approves it too (an owner or another CFO; two accounts under one name are one person, and an account, role, name or passkey of less than a day counts for neither, 409): { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop.", need: "read", run: go(async (c) => approveAsk(c, c.params[0] ?? "", () => kit.body(c, ApproveAskBody, 16_000), (t) => kit.stopped(c, t))) },
     { method: "POST", path: "/v1/agents/asks/{id}/reject", summary: "An owner or the CFO, signed in, rejects a waiting agent ask: the agent's request is never accepted.", need: "read", run: go(async (c) => rejectAsk(c, c.params[0] ?? "")) },
   ];
 }

@@ -5,7 +5,8 @@
 // confirmed it afterwards with their own passkey. Any other owner or CFO can stop it while it waits.
 // Someone who decides here for less than a day before the change was asked for is no second person: one owner could have
 // added that account, or that key, a moment ago. The Cloud says it of who asks and who confirms (cloud/src/deciders.ts
-// decidedBefore), and this file of the approval keys that sign.
+// noSecond, which asks it of both), and this file of the approval keys that sign: a key of less than a day signs for
+// nobody who counts, neither as one of two signatures nor as the one another person confirms.
 //
 // Not for a tightening, and not for lifting a stop (the emergency stop, a person's stop, the alarm pause, an agent's
 // pause or stop, Sentinel Guard's holds): what stands still may start again without a day's delay. Terms without `wait`
@@ -78,6 +79,8 @@ export interface PolicyWait {
   signed_by: string; signed_by_id: string | null; signed_at: string;
   /** Why it need not wait: another person asked, two people signed, or a second one confirmed. */
   second: "asked" | "signed" | "confirmed" | null;
+  /** The approval key that signed was not here a day before the change was asked for: whoever holds it may be the one who wants to confirm it. */
+  signer_new: boolean;
 }
 
 /** An approved loosening with a wait in its signed terms, whether or not that is over; null for anything else. */
@@ -91,7 +94,8 @@ export function policyWaitOf(db: DB, proposalId: string): PolicyWait | null {
   if (!wait) return null;
   const signer = p.credential_id ? accountOf(db, p.credential_id) : null;
   return { proposal_id: p.proposal_id, terms_sha256: p.terms_sha256, changes, not_before: String(wait.not_before), expires_at: p.expires_at,
-    signed_by: personName(p.approver), signed_by_id: signer, signed_at: p.signed_at, second: secondPerson(db, p.proposal_id, p.terms_sha256, wait, { name: personName(p.approver), account: signer, key: p.credential_id }) };
+    signed_by: personName(p.approver), signed_by_id: signer, signed_at: p.signed_at, second: secondPerson(db, p.proposal_id, p.terms_sha256, wait, { name: personName(p.approver), account: signer, key: p.credential_id }),
+    signer_new: !oldKey(db, p.credential_id, wait) };
 }
 
 /** Whether this approval key was here a day before the change was asked for. One the ledger does not date was not. */
@@ -136,6 +140,7 @@ export function confirmPolicyWait(db: DB, a: SecondPerson & { proposal_id: strin
     if (w.terms_sha256 !== a.terms_sha256) return { ok: false, reason: "your passkey signed other terms than the ones that wait" };
     // Whose the signature is, by account and by name, as four eyes reads it; a signer nobody can name has no second person.
     if (w.signed_by_id === null || w.signed_by_id === a.by_id || samePerson(w.signed_by, a.by)) return { ok: false, reason: "you signed this yourself: another owner or CFO confirms it, or it starts when its waiting time is over" };
+    if (w.signer_new) return { ok: false, reason: "the approval passkey that signed this was here for less than a day: nobody starts it sooner, it starts when its waiting time is over" };
     audit(db, "human", WAIT_CONFIRMED, a.proposal_id, { terms_sha256: a.terms_sha256, by: a.by.slice(0, 120), by_id: a.by_id, credential_id: a.credential_id, assertion: a.assertion }, now);
     return { ok: true };
   }).immediate();

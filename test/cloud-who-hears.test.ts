@@ -142,6 +142,23 @@ describe("a second owner who may be the first one's own", () => {
     expect(await confirm(await fresh(b), id)).toEqual([200, undefined]);
   });
 
+  it("the other way round: a new account, a new passkey in an old account, or a key either made, adds it; the old owner confirms nothing", async () => {
+    const addAs = async (p: { session: string; passkey: TestPerson["passkey"] }) => `alert.${(await c.req("POST", "/v1/alerts/targets", { key: p.session, headers: await stepUpHeaders(c, p.session, p.passkey), body: { channel: "email", target: `ap-${++n}@example.com` } })).json.id as string}`;
+    const mine = { session: t.session, passkey: t.ownerPasskey };
+    const zed = await addPerson(c, "acme", t.session, "owner", "Zed Puppet"), byZed = await addAs(zed);
+    expect(await confirm(mine, byZed)).toEqual([409, "asker_new"]);
+    expect(await confirm(await fresh(b), byZed)).toEqual([409, "asker_new"]);
+    await waits(byZed);
+    const key = await addPasskey(c, "acme", t.session, b.id), asBea = { session: await signIn(c, "acme", key), passkey: key };
+    const byBea = await addAs(asBea);
+    // The webhook, set with an admin key that account made.
+    const made = await c.req("POST", "/v1/keys", { key: asBea.session, headers: await stepUpHeaders(c, asBea.session, key), body: { name: "hook", scopes: ["read", "admin"] } });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    expect((await c.req("POST", "/v1/webhook", { key: made.json.api_key as string, body: { url: "https://hooks.example/by-a-new-key" } })).status).toBe(200);
+    expect((await c.req("DELETE", `/v1/users/${b.id}/passkeys/${key.credential_id}`, { key: t.session, headers: await upT() })).status).toBe(200);
+    for (const id of [byBea, "webhook.main"]) { expect(await confirm(mine, id), id).toEqual([409, "asker_new"]); await waits(id); }
+  });
+
   it("two accounts under one name are one person, renamed or not, and so is an owner behind a key", async () => {
     const twin = await addPerson(c, "acme", t.session, "owner", "Owner (Finance)");
     await later(25);
