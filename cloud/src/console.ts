@@ -1685,7 +1685,7 @@ async function callbacksView(_q,flash){const onPage=running();
   // Recorded: the latest outcomes, who and when.
   const done=q.done.length?el('section','flat',[el('h2','',t('cs.cb.done_h')),el('ul','cbdone',q.done.map((d)=>el('li','',[el('b','',d.task_id+' · '+d.vendor),' ',d.account,' · ',tk('cs.cb.o.'+d.outcome,d.outcome),' · ',cbWhen(d.recorded_at),d.person?' · '+t('cs.cb.by',{person:d.person}):''])))]):null;
   // The master data: what is on file, and (an owner) a contact added from the company's own records.
-  const contacts=el('section','flat',[el('h2','',t('cs.cb.contacts_h')),el('p','sub',q.contacts.length?t('cs.cb.need_phone'):t('cs.cb.contacts_none')+' '+t('cs.cb.need_phone'))]);
+  const contacts=el('section','flat',[el('h2','',t('cs.cb.contacts_h')),el('p','sub',q.contacts.length?t('cs.cb.need_phone'):t('cs.cb.contacts_none')+' '+t('cs.cb.need_phone')),el('p','sub',t('cs.cb.contacts_lede'))]);
   if(q.contacts.length)contacts.append(el('ul','cbcontacts',q.contacts.map((c)=>el('li','',[el('b','',c.vendor+' · '+c.contact_id),' ',cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)}))]))));
   if(owner){
     const vendor=el('input','field');vendor.maxLength=200;vendor.autocomplete='off';
@@ -1698,7 +1698,7 @@ async function callbacksView(_q,flash){const onPage=running();
       try{const r=await engineCall('/v1/engine/supplier-contacts',{method:'POST',body:Object.assign({vendor:vendor.value.trim(),kind:kind.value,value:value.value.trim(),source:source.value},ref.value.trim()?{source_ref:ref.value.trim()}:{})});
         return callbacksView(null,[t('cs.cb.added',{id:r.contact.contact_id}),'ok'])}
       catch(e){add.disabled=false;fail(e)}};
-    contacts.append(el('details','cb-add',[el('summary','',t('cs.cb.add_h')),el('p','sub',t('cs.cb.contacts_lede')),el('div','form2',[fld(t('cs.cb.vendor'),vendor),fld(t('cs.cb.kind'),kind),fld(t('cs.cb.value'),value),fld(t('cs.cb.source'),source),fld(t('cs.cb.source_ref'),ref)]),el('div','row2',[add])]))}
+    contacts.append(el('details','cb-add',[el('summary','',t('cs.cb.add_h')),el('div','form2',[fld(t('cs.cb.vendor'),vendor),fld(t('cs.cb.kind'),kind),fld(t('cs.cb.value'),value),fld(t('cs.cb.source'),source),fld(t('cs.cb.source_ref'),ref)]),el('div','row2',[add])]))}
   if(!onPage())return;view().replaceChildren(...[head(t('cs.cb.title'),t('cs.cb.lede')),q.on?null:note(t('cs.cb.off'),'warn'),msg,q.tasks.length?tasks:null,q.waiting.length?waiting:null,q.tasks.length||q.waiting.length?null:still('people',t('cs.cb.none_h'),t('cs.cb.waiting_none')),done,contacts].filter(Boolean));
 }
 
