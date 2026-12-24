@@ -26,7 +26,7 @@ GENERATED=(
 )
 
 # One long line of names that several branches make longer: union-line.py keeps both sides' names, and refuses the rest.
-LISTS=(cloud/src/console.ts cloud/src/engine/api.ts cloud/src/restore.ts test/cloud-engine-object.test.ts)
+LISTS=(cloud/src/console.ts cloud/src/engine/api.ts cloud/src/restore.ts test/cloud-engine-object.test.ts src/compliance/gdpr.ts test/cloud-engine.test.ts)
 # Copied or counted from another file: recount.py writes them.
 COUNTED=(cloud/src/schema.ts docs/security/data-classification.md)
 

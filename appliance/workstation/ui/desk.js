@@ -897,7 +897,7 @@
   // Pilot (pilot.js): where the pilot stands, from the committed records.
   function viewPilot() {
     var box = h("div", { cls: "stack" });
-    box.appendChild(h("div", null, h("h1", { text: "Pilot" }), h("p", { cls: "lede", style: "margin:0", text: "The seven acceptance tests from the committed record, the ten onboarding steps, the rollback. Test money only." })));
+    box.appendChild(h("div", null, h("h1", { text: "Pilot" }), h("p", { cls: "lede", style: "margin:0", text: "The seven acceptance tests from the committed record, the eleven onboarding steps, the rollback. Test money only." })));
     window.PurserPilot.mount(box, { h: h, ui: ui, call: call });
     return Promise.resolve(box);
   }

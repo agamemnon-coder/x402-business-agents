@@ -5,7 +5,7 @@
 // also not when nothing is found. It reads; it cannot pay, approve or change anything. A supplier's name or number is
 // shown as text the supplier wrote; no other invoice text is repeated.
 import { ALONE_EVENTS, ALONE_KEY, aloneFrom, type AloneRecord, type AloneRow } from "../../../src/lib/aloneRule.js";
-import { STOPPED_BY, TODAY_WORDS, WHY } from "../consoleToday.js";
+import { heldReason, STOPPED_BY, TODAY_WORDS, type HeldInvoice } from "../consoleToday.js";
 import { pilotMoney } from "../pilot.js";
 import { withAccess } from "../people.js";
 import { ON_ITS_WAY, paymentStands, type Stand } from "../portalHome.js";
@@ -110,10 +110,8 @@ const name = (s: unknown) => String(s ?? "").replace(/[[\]*`<>|]/g, " ").replace
 /** Why an invoice is held, in one line: the same rule and words as the home page (../consoleToday.ts heldWhy). */
 function why(i: Inv, lang: AskLang): string {
   const W = TODAY_WORDS[lang] as unknown as Record<string, string>;
-  const all = i.findings ?? [], hard = all.filter((f) => f && f.level !== "warn" && f.level !== "info"), use = hard.length ? hard : all;
-  const code = use.flatMap((f) => f.signals ?? []).some((s) => s.code === "bank_details_changed") ? "bank_details_changed" : use[0]?.code;
-  if (!code && i.status === "needs_vendor") return W.w_new!;
-  return W[(code && WHY[code]) || "w_person"]!;
+  const h = heldReason(i as HeldInvoice);
+  return (W[h.key] ?? W.w_person!).replace("{id}", h.of);
 }
 const line = (i: Inv, lang: AskLang) => `${name(i.vendor).replace(/[()]/g, " ")} (${name(i.invoice_no).replace(/[()]/g, " ")}), ${amount(i.currency ?? "EUR", i.total ?? "0", lang)}`;
 

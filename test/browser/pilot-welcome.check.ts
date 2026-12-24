@@ -1,6 +1,6 @@
 // The first ten minutes of a pilot in Chromium (23 Dec 2026): a pilot key opens the company at once, with no passkey asked;
-// the Welcome page's six steps: two questions, ten practice invoices, the small ones paid by Purser (here the passkey is
-// made), a held one looked at, a big one signed, the statement taken. A virtual authenticator stands in for Face ID and a
+// the Welcome page's six steps: ten practice invoices, the small ones paid by Purser (here the passkey is made), a held
+// one looked at, a big one signed, two questions (or skipped), the statement taken. A virtual authenticator stands in for Face ID and a
 // stand-in for Claude, so nothing leaves this machine.
 // Run: npx tsx test/browser/pilot-welcome.check.ts [screenshot dir]
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -78,8 +78,9 @@ try {
   ok(await page.locator("dialog.pkdlg").count() === 0, "and no passkey is asked for");
   ok(await page.locator("#rqp").isHidden(), "somebody in a pilot is not asked to request one");
   await look(page, "2-welcome", true);
-  await page.fill("#wl-n", "120"); await page.fill("#wl-h", "26"); await page.click(".wl-q button[type=submit]");
-  await page.waitForSelector("#wl-get", { timeout: 15_000 });
+  ok(await page.locator("#wl-get").count() === 1 && await page.locator("#wl-now input").count() === 0, "nothing is asked first: the one button brings the invoices in");
+  ok(/Nothing yet/.test(await page.innerText("#wl-lane-pays")) && /Every payment/.test(await page.innerText("#wl-lane-sign")), "before the switch, the page says that every payment is signed");
+  const t0 = Date.now();
   // A stand-in for Claude's answer (no key here, and nothing leaves this machine): the tokens of ten calls.
   const calls = Array.from({ length: 10 }, (_x, k) => ({ at: new Date().toISOString(), what: k % 4 === 3 ? "decide" : "read", tokens: 2980 + (k * 733) % 1900, ms: 1200 + k * 90 }));
   const sum = (w: string) => ({ calls: calls.filter((c) => c.what === w).length, tokens: calls.filter((c) => c.what === w).reduce((n, c) => n + c.tokens, 0) });
@@ -91,6 +92,7 @@ try {
   ok(await page.locator("#wl-get:disabled").count() === 1, "the invoices show while the rest is still being read");
   await look(page, "2b-reading"); let10();
   await page.waitForSelector("#wl-small", { timeout: 60_000 });
+  ok(await page.locator("#wl-lane-stop .wl-row").count() > 0, `one click and ${((Date.now() - t0) / 1000).toFixed(1)} s to the first stopped invoice (the reader is a stand-in, and the pictures taken on the way count)`);
   ok(await page.locator("dialog.pkdlg").count() === 0, "ten practice invoices without a passkey");
   await look(page, "3-invoices", true);
   await page.click("#wl-small"); await page.waitForSelector("dialog.pkdlg[open]");
@@ -114,6 +116,7 @@ try {
   await page.click("#wl-small"); await page.check("#privacy-ok"); await page.click("#pk-first");
   await page.waitForSelector("#wl-small-step.done", { timeout: 60_000 });
   ok(await page.locator("#wl-lane-pays .wl-why.ok").count() >= 2, `the small ones are paid without a signature (${(await page.innerText("#wl-lane-pays")).replace(/\s+/g, " ")})`);
+  ok(/up to €500/.test(await page.innerText("#wl-lane-pays")) && /Everything else/.test(await page.innerText("#wl-lane-sign")), "after the switch, the page says Purser pays up to the limit");
   await look(page, "5-small-paid", true);
   await page.click("#wl-held"); await page.waitForSelector(".dhead", { timeout: 20_000 }); await page.waitForTimeout(800);
   await look(page, "6-held", true);
@@ -130,7 +133,15 @@ try {
   let drawn = false; for (let n = 0; n < 60 && !drawn; n++) { await page.waitForTimeout(250); drawn = await page.evaluate("(() => { const c = document.querySelector('.purser-note canvas'); if (!c || !c.width) return false; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 400) if (d[i]) return true; return false; })()"); }
   ok(drawn, "the signed note is drawn"); if (shots) await page.screenshot({ path: join(shots, "8a-note.png") }); await look(page, "8-signed", true);
   ok(await page.locator("#trace li").count() === 5 && await page.locator("#trace .wait").count() === 0, `the payment is followed to the books (${(await page.innerText("#trace")).replace(/\\s+/g, " ").slice(0, 400)})`);
-  await page.click("a.wl-back"); await page.waitForSelector("#wl-pdf", { timeout: 20_000 });
+  await page.click("a.wl-back"); await page.waitForSelector("#wl-n", { timeout: 20_000 });
+  await look(page, "8b-questions", true);
+  await page.click("#wl-skip"); await page.waitForSelector("#wl-ask", { timeout: 20_000 });
+  ok(await page.locator(".wl-all").count() === 1, "the two questions can be skipped, and are one button away"); await look(page, "8c-skipped", true);
+  await page.click("#wl-ask"); await page.waitForSelector("#wl-n");
+  await page.evaluate("(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('purser.cloud.steps.')), v = JSON.parse(localStorage.getItem(k)); delete v.saved; localStorage.setItem(k, JSON.stringify(v)); })()");
+  await page.fill("#wl-n", "120"); await page.fill("#wl-h", "26");
+  ok(/Show what it saves me/.test(await page.innerText(".wl-q button[type=submit]")), "the button says what comes next");
+  await page.click(".wl-q button[type=submit]"); await page.waitForSelector("#wl-pdf", { timeout: 20_000 });
   await look(page, "9-saved", true);
   const file = page.waitForEvent("download"); await page.click("#wl-pdf");
   ok((await file).suggestedFilename() === "purser-hours-saved.pdf", "the statement is a PDF");

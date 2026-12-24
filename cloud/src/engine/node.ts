@@ -321,6 +321,9 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       callbackOpen: async (a) => (await host()).callbackOpen(a),
       callbackStatement: async (a) => (await host()).callbackStatement(a),
       callbackRecord: async (a) => (await host()).callbackRecord(a),
+      billCalls: async () => (await host()).billCalls(),
+      billCallStatement: async (a) => (await host()).billCallStatement(a),
+      billCallRecord: async (a) => (await host()).billCallRecord(a),
       keyLog: async (q) => { await host(); return keyLogAnswer((await engines.get(tenantId)!).db, q ?? {}, env.now?.() ?? new Date()); },
       wipe: async () => {
         wiping.add(tenantId);

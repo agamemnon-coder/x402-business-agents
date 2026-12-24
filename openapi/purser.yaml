@@ -6795,6 +6795,117 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/bill-calls":
+    get:
+      operationId: listBillCalls
+      tags:
+        - Engine (payments)
+      summary: "The bills held because of their bank account, to call the supplier about (a signed-in owner, CFO or AP clerk; never a key): { outcomes (THEIRS, NOT_THEIRS, NO_ANSWER), bills: [{ invoice_id, invoice_no, vendor, account_last4, received_at, contacts (the numbers on file that may be called: from before the bill came, or put on file since with where else it was found and printed on no bill with this account), notes (for this very account, each with who, when and whether its signature stands), denied (the first time somebody said this account is not theirs) }] }. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/bill-calls/{id}/statement":
+    get:
+      operationId: getBillCallStatement
+      tags:
+        - Engine (payments)
+      summary: "What to sign for a note of a call about one held bill, now (a signed-in owner, CFO or AP clerk; never a key): ?contact= (K-…) and ?outcome= (THEIRS, NOT_THEIRS or NO_ANSWER). Answers { outcome, recorded_at, statement (canonical: the bill, its document, the supplier, the account's SHA-256, the contact, the code, the time), statement_sha256, challenge (base64url SHA-256(\"purser/bill-call/v1\" || statement_sha256)), rp_id, allow (the person's own approval keys) }; good for 15 minutes. 403 with the reason when the bill is not held for its account, the number may not be called about it, or the person holds no approval key past its cooling-off; 404 for no invoice."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/bill-calls/{id}/note":
+    post:
+      operationId: noteBillCall
+      tags:
+        - Engine (payments)
+      summary: "Note what the supplier said on a call about one held bill, with the person's own approval passkey (a signed-in owner, CFO or AP clerk with their passkey; never a key, an agent or a model): { contact_id, outcome (a fixed code, no free text), recorded_at (the statement's), credential (the passkey's assertion over the statement's challenge) }. Answers 201 { note_id, bill, approves: false }. It is a note: the bill stays held, nothing becomes payable, and a payment later still needs its own call-back. NOT_THEIRS is named first on every bill that asks for the same account. Every owner is told. 403 refused with the reason; 404 for no invoice."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                contact_id:
+                  type: string
+                  pattern: "^K-\\d{4,9}$"
+                outcome:
+                  type: string
+                  enum:
+                    - THEIRS
+                    - NOT_THEIRS
+                    - NO_ANSWER
+                recorded_at:
+                  type: string
+                  pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+                credential:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+              required:
+                - contact_id
+                - outcome
+                - recorded_at
+                - credential
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/invoices":
     get:
       operationId: listPayableInvoices

@@ -47,6 +47,7 @@ export const SIGNIN_WORDS = {
     rep_q: "You already linked a {p} account to this company. The one you choose now takes its place, and the old one stops logging you in.", rep_go: "Replace it", rep_no: "Keep the old one",
     unlinked: "Your passkey is made. The accounts linked to you before ({list}) no longer log you in. Link your own again in Settings.",
     invite_spent: "This invite was used, replaced or has expired. Ask an owner of your company for a new one.",
+    pk_first: "First time here? Open the link in your invitation again: you make your passkey there.",
     pk_failed: "That passkey did not work. Use one you made for Purser Cloud, or type your company's address under Trouble logging in.",
     inv_h: "You're invited to {company}", inv_p: "You'll join as {person}. Choose how you want to log in.", inv_check: "Checking your invite…", inv_pk: "Make a passkey",
     inv_note: "With a passkey you can sign payments and change settings. With an account alone you can look.", inv_bad: "This invite doesn't work any more",
@@ -78,6 +79,7 @@ export const SIGNIN_WORDS = {
     rep_q: "Je hebt al een {p}-account aan dit bedrijf gekoppeld. Het account dat je nu kiest komt daarvoor in de plaats, en met het oude kun je niet meer inloggen.", rep_go: "Vervangen", rep_no: "Het oude houden",
     unlinked: "Je passkey is gemaakt. Met de accounts die aan je gekoppeld waren ({list}) kun je niet meer inloggen. Koppel je eigen account opnieuw in Instellingen.",
     invite_spent: "Deze uitnodiging is gebruikt, vervangen of verlopen. Vraag een eigenaar van je bedrijf om een nieuwe.",
+    pk_first: "Eerste keer hier? Open de link uit je uitnodiging opnieuw: daar maak je je passkey.",
     pk_failed: "Die passkey werkte niet. Gebruik er een die je voor Purser Cloud maakte, of typ het adres van je bedrijf onder Lukt inloggen niet.",
     inv_h: "Je bent uitgenodigd voor {company}", inv_p: "Je doet mee als {person}. Kies hoe je wilt inloggen.", inv_check: "Je uitnodiging wordt gecontroleerd…", inv_pk: "Maak een passkey",
     inv_note: "Met een passkey teken je betalingen en wijzig je instellingen. Met alleen een account kun je kijken.", inv_bad: "Deze uitnodiging werkt niet meer",
@@ -141,7 +143,7 @@ async function siDone(slug,link){try{localStorage.setItem('purser.cloud.slug',sl
   go(takePage(slug)||'#/overview')}
 async function siPasskey(b,status,slug,link){b.disabled=true;
   try{await signIn(slug||null,status);await siDone(S.slug,link)}
-  catch(e){if(!(e instanceof Expired))status.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.status===401&&!slug?si('pk_failed'):signInWords(e),'bad'))}finally{b.disabled=false}}
+  catch(e){if(!(e instanceof Expired))status.replaceChildren(...[note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.status===401&&!slug?si('pk_failed'):signInWords(e),'bad'),e.name==='NotAllowedError'?el('p','fine',si('pk_first')):null].filter(Boolean))}finally{b.disabled=false}}
 const siLink=(words,href)=>{const a=el('a','',words);a.href=href;return a};
 // A pilot key as somebody pasted it: the key alone, or the whole start link it came in. What is not one comes back as it is.
 const keyOf=(v)=>{const s=String(v||'').trim(),m=/[#?&]k=(pck_[A-Za-z0-9_-]{10,200})(?:&|$)/.exec(s);return m?m[1]:s};

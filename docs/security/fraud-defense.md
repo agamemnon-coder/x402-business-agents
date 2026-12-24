@@ -54,6 +54,12 @@ to type.
   is refused and audited when recorded, and refused again at the execution guard just before the payment. A "yes" by
   e-mail that a company's record holds from before this rule therefore no longer counts for a payment that is not out
   yet; the page says so and asks for a call. A phone number is chosen before an e-mail address.
+- **A note of a call is not a call-back** (24 December 2026). In a pilot a company calls about its own held bills, which
+  Purser never pays. What was said is kept as a note (`src/policy/billCall.ts`): the supplier's, not the supplier's, or
+  nobody answered, signed with a passkey under a tag of its own ("purser/bill-call/v1") over the bill, its account and the
+  number called. It ends no hold, adds no payee and no payment check reads it, so when the company pays that account for
+  real, the call-back above is still asked. A "no" is named first on every later bill with that account, whoever sends
+  it. A number put on file after the bill came counts only with the place it was found, and never when the bill prints it.
 - **A number from the bill is not a known number** (22 December 2026). What a bill's page and the mail it came with
   print is kept with the document as digits and addresses only (`printedMeta`). A contact put on file after that document
   came and printed on it, or on another bill with the same new account, is refused. One on file before it came is the

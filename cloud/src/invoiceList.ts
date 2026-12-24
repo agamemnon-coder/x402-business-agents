@@ -26,11 +26,13 @@ function invoiceQuery(items,q){q=q||{};const fold=(s)=>String(s==null?'':s).norm
   return out.map((i,n)=>[i,n,key(i)]).sort((a,b)=>{const x=a[2],y=b[2];if(x===y)return a[1]-b[1];if(x===null)return 1;if(y===null)return -1;return (x<y?-1:1)*dir}).map((r)=>r[0])}
 // The suppliers in the list, each once, by name.
 function invoiceSuppliers(items){return [...new Set((items||[]).map((i)=>i.vendor).filter((v)=>typeof v==='string'&&v))].sort((a,b)=>a.localeCompare(b))}
+// Not a bill of its own: a second copy or a reminder of one on file. One that was paid after all is.
+function invCopy(i){return i.status!=='paid'&&(i.doc_kind==='reminder'||(i.findings||[]).some((f)=>f&&(f.code==='duplicate'||f.code==='reminder')))}
 // Totals per currency, in cents: [[currency, cents, count]], the largest first. An amount that does not read is left
-// out and counted in skipped.
-function currencyTotals(items){const m=new Map();let skipped=0;for(const i of items||[]){const c=invCents(i.total);if(c===null||!/^[A-Z]{3}$/.test(String(i.currency||''))){skipped++;continue}
+// out and counted in skipped; a second copy or a reminder in copies; a credit note is taken off.
+function currencyTotals(items){const m=new Map();let skipped=0,copies=0;for(const i of items||[]){if(invCopy(i)){copies++;continue}const raw=invCents(i.total),c=raw!==null&&(i.doc_kind==='credit_note'||i.credit_note)?-Math.abs(raw):raw;if(c===null||!/^[A-Z]{3}$/.test(String(i.currency||''))){skipped++;continue}
   const e=m.get(i.currency)||[i.currency,0,0];e[1]+=c;e[2]++;m.set(i.currency,e)}
-  return {rows:[...m.values()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])),skipped}}
+  return {rows:[...m.values()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])),skipped,copies}}
 // The rates Purser recorded: the FX advisor's conversions (GET /v1/treasury fx.proposals), each { buy_currency, buy_cents,
 // sell_currency, indicative_sell_cents, rate, rate_at, proposal_id }. A converted total into the largest currency, only
 // when each other currency has a recorded pair with it (either way round; the newest by rate_at): the amounts as

@@ -5,8 +5,9 @@
 //                   opens, then this page. No passkey yet: such a session reads and makes practice invoices, nothing else.
 //   firstPasskey()  the passkey, made the first time something needs it (./console.ts stepUp), in one window. Then the
 //                   thing that was asked goes on.
-//   welcomeView()   six steps, each done by what the company's own records say, not by a click: what invoices cost it
-//                   today, ten practice invoices, the small ones paid by Purser, one held, a big one signed, the hours saved.
+//   welcomeView()   six steps, each done by what the company's own records say, not by a click: ten practice invoices, the
+//                   small ones paid by Purser, one held, a big one signed, what invoices cost today (may be skipped),
+//                   the hours saved.
 //   claudeWork()    Claude at work: the tokens of each answered call, from the audit log (GET /v1/sandbox/claude).
 //   timeCard()      the month before and after, from the two answers (GET /v1/sandbox/time), and the statement as a PDF.
 //
@@ -17,45 +18,45 @@ import { COMPANY_PASS_DOMAIN } from "./consoleStart.js";
 export const WELCOME_WORDS = {
   en: {
     h: "Welcome to Purser", h_n: "Welcome, {name}", all_h: "That is Purser.", all_p: "You saw it read, check, pay and stop. Make more practice invoices, or look at your figures.", all_home: "Go to Home", all_more: "More practice invoices",
-    n: "{a} of {b} done", line_h: "Your first steps", line_b: "Go on", back: "Back to your first steps",
-    s_time: "What do invoices cost you now?",
-    q_name: "Your company", q_n: "How many invoices do you get?", q_h: "How many hours do they take?", q_week: "a week", q_month: "a month", q_go: "Go on", q_bad: "Fill in both numbers.", q_change: "Change the answers",
+    n: "{a} of {b} done", line_h: "Your first steps", line_b: "To your first steps", back: "Back to your first steps",
+    s_time: "What do invoices cost you now?", s_time_p: "Two answers, and your report shows the hours Purser saves you.",
+    q_n: "How many invoices do you get?", q_h: "How many hours do they take?", q_week: "a week", q_month: "a month", q_go: "Show what it saves me", q_keep: "Save my answers", q_skip: "Skip this", q_ask: "See what it saves me", q_bad: "Fill in both numbers.", q_change: "Change the answers",
     s_get: "Let ten invoices come in", s_get_p: "Claude reads each one and Purser's own code checks it. A few have a trap in them.", s_get_np: "Purser reads each one and checks it. A few have a trap in them.", s_get_b: "Bring in ten invoices", s_get_w: "Reading and checking",
     s_small: "Let Purser pay the small ones", s_small_p: "{n} invoices of at most {max}. Switch it on once with your passkey. After that nobody has to touch them.", s_small_b: "Switch on and pay {n}", s_small_b1: "Switch on and pay it",
     s_held: "Purser stopped this one", s_held_p: "{why}. Nothing is paid while it is stopped.", s_held_b: "See what to do",
     s_sign: "This one waits for you", s_sign_p: "It is above {max}, so it waits for your signature. You sign this exact amount to this exact account.", s_sign_b: "Open and sign",
     s_saved: "See what it saves you", s_saved_p: "Your statement has every invoice on it.", s_saved_b: "Download the statement", s_saved_t: "Follow a payment",
     c_h: "Claude at work", c_on: "On", c_off: "Off", c_unit: "tokens", c_none: "Claude has read nothing here yet.", c_miss: "Claude could not be reached. Purser's own reader read these.", c_offp: "Claude is off here. Purser's own reader does the reading.", c_read: "Reading invoices", c_decide: "Deciding what to do", c_left: "{n} of {b} Claude reads left", c_cost: "Costs us {amt} so far", c_tip: "{what}: {n} tokens in {s} s", c_desc: "Tokens of the last {n} calls, oldest first: {list}.",
-    t_h: "Your time on invoices", t_ask: "Answer two questions and see what Purser saves.", t_askb: "Answer them", t_none: "Counted from your first payment.", t_none_h: "Not counted yet", t_big: "saved a month", t_now: "Now", t_with: "With Purser", t_a: "a month", t_basis1: "Counted from one invoice.", t_basis: "Counted from {n} invoices.", t_pdf: "Statement (PDF)",
+    t_h: "Your time on invoices", t_ask: "Answer two questions and see what Purser saves.", t_askb: "Go to the two questions", t_none: "Counted from your first payment.", t_none_h: "Not counted yet", t_big: "saved a month", t_now: "Now", t_with: "With Purser", t_a: "a month", t_basis1: "Counted from one invoice.", t_basis: "Counted from {n} invoices.", t_pdf: "Statement (PDF)",
     pk_h: "Make your passkey", pk_p: "This is how you sign from now on. Your face or finger stays on your device.", pk_two: "Your device asks twice: once to make it, once to try it.", pk_b: "Make my passkey", pk_no: "Not now", pk_stop: "Nothing changed. Purser needs your passkey for this.", pk_x: "Close",
     pl_h: "Small practice invoices", pl_p: "Purser pays the ones it made up to {max} without a signature.", pl_off: "Switch off",
     neg_p: "Two AI agents bargain over an early-payment discount, inside limits the code holds. A made-up supplier, on its own page.", neg_b: "Try it", beta: "Beta",
-    core: "Purser reads your invoices and pays the small ones. The big ones wait for your Face ID. What looks wrong, it stops.", f_we: "We are", f_n: "We get", f_n2: "invoices", f_h: "They take us", f_h2: "hours",
+    core: "Purser reads your invoices and pays the small ones. The big ones wait for your Face ID. What looks wrong, it stops.", f_n: "We get", f_n2: "invoices", f_h: "They take us", f_h2: "hours",
     s_small_p1: "One invoice of at most {max}. Switch it on once with your passkey. After that nobody has to touch them.", s_sign_p2: "Purser does not pay this one alone. You sign this exact amount to this exact account.", s_saved_h: "That saves you {h} a month", pl_co: "Test money", pl_n: "{a} of {b}", pl_read: "read and checked",
     pl_small: "Small invoices", pl_pays: "Purser pays", pl_stop: "Stopped", pl_sign: "Your Face ID signs", pl_saved: "Saved", pl_month: "a month",
-    pl_paid: "paid", l_pays: "Purser pays", l_pays_p: "Up to {max}, once you switch it on. Nobody has to touch them.", l_sign: "You sign", l_sign_p: "Everything else. Only your Face ID can approve it.", l_stop: "Purser stops",
+    pl_paid: "paid", l_pays: "Purser pays", l_pays_p: "Practice invoices up to {max}. Nobody has to touch them.", l_pays_off: "Nothing yet. Switch it on, and Purser pays practice invoices up to {max}.", l_sign: "You sign", l_sign_p: "Everything else. Only your Face ID can approve it.", l_sign_off: "Every payment, for now. Only your Face ID can approve it.", l_stop: "Purser stops",
     l_stop_p: "Something is wrong. Look at it first.", l_all: "See all {n}", r_paying: "Paying", r_paid: "Paid", r_sign: "Waits for your Face ID",
     r_way: "On its way", r_signed: "Signed and paid",
   },
   nl: {
     h: "Welkom bij Purser", h_n: "Welkom, {name}", all_h: "Dat is Purser.", all_p: "Je zag het lezen, controleren, betalen en tegenhouden. Maak meer oefenfacturen of bekijk je cijfers.", all_home: "Naar Home", all_more: "Meer oefenfacturen",
-    n: "{a} van {b} klaar", line_h: "Je eerste stappen", line_b: "Verder", back: "Terug naar je eerste stappen",
-    s_time: "Wat kosten facturen je nu?",
-    q_name: "Je bedrijf", q_n: "Hoeveel facturen krijg je?", q_h: "Hoeveel uur kosten ze?", q_week: "per week", q_month: "per maand", q_go: "Verder", q_bad: "Vul beide getallen in.", q_change: "Antwoorden wijzigen",
+    n: "{a} van {b} klaar", line_h: "Je eerste stappen", line_b: "Naar je eerste stappen", back: "Terug naar je eerste stappen",
+    s_time: "Wat kosten facturen je nu?", s_time_p: "Twee antwoorden, en je rapport laat zien hoeveel uur Purser je scheelt.",
+    q_n: "Hoeveel facturen krijg je?", q_h: "Hoeveel uur kosten ze?", q_week: "per week", q_month: "per maand", q_go: "Laat zien wat het scheelt", q_keep: "Bewaar mijn antwoorden", q_skip: "Sla dit over", q_ask: "Bekijk wat het scheelt", q_bad: "Vul beide getallen in.", q_change: "Antwoorden wijzigen",
     s_get: "Laat tien facturen binnenkomen", s_get_p: "Claude leest ze en de code van Purser controleert ze. In een paar zit een valstrik.", s_get_np: "Purser leest ze en controleert ze. In een paar zit een valstrik.", s_get_b: "Haal tien facturen op", s_get_w: "Lezen en controleren",
     s_small: "Laat Purser de kleine betalen", s_small_p: "{n} facturen van hoogstens {max}. Zet het één keer aan met je passkey. Daarna hoeft niemand ze aan te raken.", s_small_b: "Aanzetten en {n} betalen", s_small_b1: "Aanzetten en betalen",
     s_held: "Deze hield Purser tegen", s_held_p: "{why}. Er wordt niets betaald zolang hij stilstaat.", s_held_b: "Bekijk wat je moet doen",
     s_sign: "Deze wacht op jou", s_sign_p: "Het bedrag is hoger dan {max}, dus hij wacht op jou. Jij tekent voor precies dit bedrag en precies deze rekening.", s_sign_b: "Openen en tekenen",
     s_saved: "Kijk wat het je bespaart", s_saved_p: "In je overzicht staat elke factuur.", s_saved_b: "Download het overzicht", s_saved_t: "Volg een betaling",
     c_h: "Claude aan het werk", c_on: "Aan", c_off: "Uit", c_unit: "tokens", c_none: "Claude heeft hier nog niets gelezen.", c_miss: "Claude was niet bereikbaar. Purser las deze zelf.", c_offp: "Claude staat hier uit. Purser leest zelf.", c_read: "Facturen lezen", c_decide: "Bepalen wat er moet gebeuren", c_left: "Nog {n} van {b} keer lezen met Claude", c_cost: "Kost ons tot nu toe {amt}", c_tip: "{what}: {n} tokens in {s} s", c_desc: "Tokens van de laatste {n} keer, oudste eerst: {list}.",
-    t_h: "Jouw tijd aan facturen", t_ask: "Beantwoord twee vragen en zie wat Purser bespaart.", t_askb: "Beantwoorden", t_none: "Telt vanaf je eerste betaling.", t_none_h: "Nog niet geteld", t_big: "bespaard per maand", t_now: "Nu", t_with: "Met Purser", t_a: "per maand", t_basis1: "Geteld over één factuur.", t_basis: "Geteld over {n} facturen.", t_pdf: "Overzicht (PDF)",
+    t_h: "Jouw tijd aan facturen", t_ask: "Beantwoord twee vragen en zie wat Purser bespaart.", t_askb: "Naar de twee vragen", t_none: "Telt vanaf je eerste betaling.", t_none_h: "Nog niet geteld", t_big: "bespaard per maand", t_now: "Nu", t_with: "Met Purser", t_a: "per maand", t_basis1: "Geteld over één factuur.", t_basis: "Geteld over {n} facturen.", t_pdf: "Overzicht (PDF)",
     pk_h: "Maak je passkey", pk_p: "Hiermee teken je voortaan. Je gezicht of vinger blijft op je apparaat.", pk_two: "Je apparaat vraagt het twee keer: één keer om hem te maken, één keer om hem te proberen.", pk_b: "Maak mijn passkey", pk_no: "Niet nu", pk_stop: "Er is niets veranderd. Hiervoor heeft Purser je passkey nodig.", pk_x: "Sluiten",
     pl_h: "Kleine oefenfacturen", pl_p: "Purser betaalt zijn eigen oefenfacturen tot {max} zonder handtekening.", pl_off: "Zet uit",
     neg_p: "Twee AI-agenten onderhandelen over korting voor snel betalen, binnen grenzen die de code bewaakt. Met een verzonnen leverancier, op een eigen pagina.", neg_b: "Proberen", beta: "Bèta",
-    core: "Purser leest je facturen en betaalt de kleine. De grote wachten op jouw Face ID. Wat niet klopt, houdt het tegen.", f_we: "Wij zijn", f_n: "Wij krijgen", f_n2: "facturen", f_h: "Ze kosten ons", f_h2: "uur",
+    core: "Purser leest je facturen en betaalt de kleine. De grote wachten op jouw Face ID. Wat niet klopt, houdt het tegen.", f_n: "Wij krijgen", f_n2: "facturen", f_h: "Ze kosten ons", f_h2: "uur",
     s_small_p1: "Eén factuur van hoogstens {max}. Zet het één keer aan met je passkey. Daarna hoeft niemand ze aan te raken.", s_sign_p2: "Deze betaalt Purser niet alleen. Jij tekent voor precies dit bedrag en precies deze rekening.", s_saved_h: "Dat scheelt je {h} per maand", pl_co: "Testgeld", pl_n: "{a} van {b}", pl_read: "gelezen en gecontroleerd",
     pl_small: "Kleine facturen", pl_pays: "Purser betaalt", pl_stop: "Tegengehouden", pl_sign: "Jouw Face ID tekent", pl_saved: "Bespaard", pl_month: "per maand",
-    pl_paid: "betaald", l_pays: "Purser betaalt", l_pays_p: "Tot {max}, zodra jij het aanzet. Niemand hoeft ze aan te raken.", l_sign: "Jij tekent", l_sign_p: "Al het andere. Alleen jouw Face ID keurt het goed.", l_stop: "Purser stopt",
+    pl_paid: "betaald", l_pays: "Purser betaalt", l_pays_p: "Oefenfacturen tot {max}. Niemand hoeft ze aan te raken.", l_pays_off: "Nog niets. Zet het aan, dan betaalt Purser oefenfacturen tot {max}.", l_sign: "Jij tekent", l_sign_p: "Al het andere. Alleen jouw Face ID keurt het goed.", l_sign_off: "Voorlopig elke betaling. Alleen jouw Face ID keurt het goed.", l_stop: "Purser stopt",
     l_stop_p: "Er klopt iets niet. Kijk er eerst naar.", l_all: "Bekijk alle {n}", r_paying: "Betalen", r_paid: "Betaald", r_sign: "Wacht op jouw Face ID",
     r_way: "Onderweg", r_signed: "Getekend en betaald",
   },
@@ -64,18 +65,19 @@ export const WELCOME_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 /**
- * Which steps are done, from what the company's records hold; `marks`: the two only a person can finish (looked, took).
+ * Which steps are done, from what the company's records hold; `marks`: what only a person can finish (looked, took the
+ * report, skipped the two questions).
  * Plain JavaScript in one string, as ./sessionWarn.ts does it: a function's own source is rewritten by each bundler, and
  * then the page served is never the page whose fingerprint is published (docs/evidence/approval-page.json).
  */
-export const STEPS_DONE_JS = String.raw`(x)=>({time:x.told,get:x.items.length>0,small:x.items.length>0&&(x.alone>0||!x.items.some((i)=>i.small)),held:x.items.length>0&&(!!x.marks.held||!x.items.some((i)=>i.held)),sign:x.items.length>0&&(x.signed>0||!x.items.some((i)=>i.big)),saved:x.items.length>0&&!!x.marks.saved})`;
+export const STEPS_DONE_JS = String.raw`(x)=>({time:x.told||(x.items.length>0&&!!x.marks.skip),get:x.items.length>0,small:x.items.length>0&&(x.alone>0||!x.items.some((i)=>i.small)),held:x.items.length>0&&(!!x.marks.held||!x.items.some((i)=>i.held)),sign:x.items.length>0&&(x.signed>0||!x.items.some((i)=>i.big)),saved:x.items.length>0&&!!x.marks.saved})`;
 
 export const WELCOME_JS = String.raw`
 // --- Welcome: the first steps, Claude at work and the time saved (./consoleWelcome.ts) ---------------------------------
 const WL_W=` + json(WELCOME_WORDS) + String.raw`;
 const wl=(k,v)=>{let s=WL_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const stepsDone=` + STEPS_DONE_JS + String.raw`;
-const WL_STEPS=['time','get','small','held','sign','saved'],WL_MAX=50000,WL_CALM=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const WL_STEPS=['get','small','held','sign','time','saved'],WL_MAX=50000,WL_CALM=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const inSandbox=(m)=>!!(m&&m.sandbox&&m.sandbox.on);
 // What a person looked at and took, in this browser only: nothing is decided by it.
 const wlKey=()=>'purser.cloud.steps.'+(S&&S.slug||'');
@@ -139,7 +141,7 @@ function claudeWork(){
 const wlHours=(m)=>m>=600?Math.floor(m/60)*60:Math.floor(m);
 // The month before and after, and the statement. T: GET /v1/sandbox/time.
 function timeCard(T,o){const box=el('section','card wl-c'),s=T&&T.savings;box.id='time-saved';box.append(el('div','wl-h',[el('h2','',wl('t_h'))]));
-  if(!T||!T.told){const a=el('a','btn',wl('t_askb'));a.href='#/welcome';box.append(el('p','',wl('t_ask')),...(o&&o.bare?[]:[a]));return box}
+  if(!T||!T.told){const a=el('a','btn',wl('t_askb'));a.href='#/welcome?ask=time';box.append(el('p','',wl('t_ask')),...(o&&o.bare?[]:[a]));return box}
   if(!s||!s.month||!(s.seen.alone+s.seen.signed)){box.append(el('p','wl-top',el('b','wl-big',wl('t_none_h'))),el('p','',wl('t_none')));return box}
   const sv=wlHours(s.month.saved_minutes),n=s.seen.alone+s.seen.signed+s.seen.held,top=Math.max(1,s.month.before_minutes);
   const row=(k,v,cls)=>{const i=el('i',cls);i.style.width=Math.max(1,v/top*100).toFixed(1)+'%';return el('div','wl-r',[el('span','',wl(k)),el('b','num',hm(v)),el('span','wl-t',i)])};
@@ -174,7 +176,9 @@ const wlSum=(xs)=>mc('EUR',xs.reduce((n,i)=>n+toCents(i.total),0));
 function wlLanes(){
   const box=el('div','wl-lanes'),seen=new Set();let first=true;
   const DEF=[['pays','circle-check','l_pays'],['sign','scan-face','l_sign'],['stop','octagon-x','l_stop']];
-  return {el:box,set(items,H,busy){const by=Object.fromEntries(((H&&H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by])),at=(H&&H.stands)||{},L={pays:[],sign:[],stop:[]};
+  const rule=(w,on)=>wl(w==='l_stop'?'l_stop_p':w+(on?'_p':'_off'),{max:wlMax()});
+  /** on: the practice limit is on, so Purser pays the small ones; off, everything that is paid waits for a signature. */
+  return {el:box,set(items,H,on,busy){const by=Object.fromEntries(((H&&H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by])),at=(H&&H.stands)||{},L={pays:[],sign:[],stop:[]};
     for(const i of items){const k=wlLane(i,by);if(k)L[k].push(i)}
     L.stop.sort((a,b)=>(wlFraud(b)?1:0)-(wlFraud(a)?1:0));L.sign.sort((a,b)=>(a.status==='paid'?1:0)-(b.status==='paid'?1:0)||toCents(b.total)-toCents(a.total));
     const says=(k,i)=>k==='stop'?heldWhy(i):i.status==='paid'?wl(k==='sign'?'r_signed':'r_paid'):busy&&busy.has(i.id)?wl('r_paying'):k==='pays'?readyWhy(i):wl(TD_ON.includes(at[i.id])?'r_way':'r_sign');
@@ -182,7 +186,7 @@ function wlLanes(){
         const a=el('a','wl-row'+(fresh?' in':''),[el('span','wl-rm',[el('b','',String(i.vendor||i.id)),el('span','wl-why'+(paid?' ok':''),[busy&&busy.has(i.id)?el('i','wl-dot'):paid?ic('check'):null,says(k,i)])]),el('span','num',maI(i))]);
         a.href='#/invoices/'+encodeURIComponent(i.id);if(k==='stop')a.onclick=()=>wlMark('held');return a});
       if(xs.length>4){const a=el('a','wl-row wl-more',[wl('l_all',{n:xs.length}),ic('arrow-right')]);a.href=k==='stop'?'#/invoices?f=held':'#/invoices';rows.push(a)}
-      const s=el('section','wl-lane l-'+k,[el('div','wl-lh',[ic(icon),el('h2','',wl(w)),el('b','num',xs.length?String(xs.length):'')]),el('p','',wl(w+'_p',{max:wlMax()})),el('div','wl-rows',rows)]);s.id='wl-lane-'+k;return s}));
+      const s=el('section','wl-lane l-'+k,[el('div','wl-lh',[ic(icon),el('h2','',wl(w)),el('b','num',xs.length?String(xs.length):'')]),el('p','',rule(w,on)),el('div','wl-rows',rows)]);s.id='wl-lane-'+k;return s}));
     for(const i of items)seen.add(i.id);first=false}}}
 /** The limit in whole euros, as people say it. */
 const wlMax=()=>mc('EUR',WL_MAX).replace(/[.,]00$/,'');
@@ -211,13 +215,13 @@ async function welcomeView(){
   title(wl('h'));wlMark('on');
   const bar=el('ol','wl-s'),now=el('div','wl-now'),cc=claudeWork(),strip=el('div','wl-strip'),seal=wlSeal(),lanes=wlLanes();let D=null,open=null;now.id='wl-now';
   view().replaceChildren(el('div','wl',[el('div','wl-hero',[el('div','wl-left',[bar,now]),seal.el]),lanes.el,strip]));
-  const read=async()=>{engineStale();const [time,claude,ev,H]=await Promise.all([wlSoft('/v1/sandbox/time'),wlSoft('/v1/sandbox/claude'),wlSoft('/v1/engine/invoices'),wlSoft('/v1/home')]);return {time,claude,items:(ev&&ev.items)||[],H}};
+  const read=async()=>{engineStale();const [time,claude,ev,H,eng]=await Promise.all([wlSoft('/v1/sandbox/time'),wlSoft('/v1/sandbox/claude'),wlSoft('/v1/engine/invoices'),wlSoft('/v1/home'),engineStatus().catch((e)=>{if(e instanceof Expired)throw e;return null})]);return {time,claude,items:(ev&&ev.items)||[],H,on:!!(eng&&eng.practice_limit)}};
   const name=()=>(ME&&ME.tenant.name)||'Purser';
   // While Purser reads: each invoice comes into its lane as soon as it is read, and the counter follows Claude's own record.
-  const watching=async(run,had,of)=>{let on=true,k=0;const show=(n)=>{seal.say('',wl('pl_n',{a:n,b:of}),wl('pl_read'));seal.ring((1+n/of)/WL_STEPS.length)};show(0);seal.busy(true);
+  const watching=async(run,had,of)=>{let on=true,k=0;const show=(n)=>{seal.say('',wl('pl_n',{a:n,b:of}),wl('pl_read'));seal.ring(n/of/WL_STEPS.length)};show(0);seal.busy(true);
     const tick=async()=>{while(on&&live()){await new Promise((ok)=>setTimeout(ok,1200));if(!on||!live())return;
       const [ev,c]=await Promise.all([api('/v1/engine/invoices',{bg:true}).catch(()=>null),k++%2?null:api('/v1/sandbox/claude',{bg:true}).catch(()=>null)]);if(!on||!live())return;
-      if(ev){show(Math.max(0,Math.min(of,(ev.items||[]).length-had)));lanes.set(ev.items||[],D.H)}if(c&&c.calls){cc.set(c);if(!cc.el.isConnected)strip.prepend(cc.el)}}};
+      if(ev){show(Math.max(0,Math.min(of,(ev.items||[]).length-had)));lanes.set(ev.items||[],D.H,D.on)}if(c&&c.calls){cc.set(c);if(!cc.el.isConnected)strip.prepend(cc.el)}}};
     tick();try{return await run()}finally{on=false;seal.busy(false)}};
   const said=()=>{const s=el('div','wl-said');s.setAttribute('role','status');return s};
   const fail=(s,e)=>{if(!(e instanceof Expired))s.replaceChildren(note(e.message,'bad'))};
@@ -225,30 +229,30 @@ async function welcomeView(){
   // Each step: its heading, what stands under it, and what the seal shows. Null when the company has nothing for it.
   const STEP={
     time(){const s=said(),T=D.time&&D.time.told;seal.say('',name(),wl('pl_co'));
-      const field=(id,v,label,mode)=>{const x=el('input','field');x.id=id;x.type='text';x.autocomplete='off';x.setAttribute('aria-label',label);if(mode){x.inputMode='decimal';x.maxLength=6}else x.maxLength=80;if(v)x.value=String(v);return x};
+      const field=(id,v,label,mode)=>{const x=el('input','field');x.id=id;x.type='text';x.autocomplete='off';x.setAttribute('aria-label',label);if(mode){x.inputMode='decimal';x.maxLength=6}if(v)x.value=String(v);return x};
       const per=(label,v)=>{const x=el('select','field',[['week','q_week'],['month','q_month']].map(([k,w])=>{const o=el('option','',wl(w));o.value=k;return o}));x.value=v||'month';x.setAttribute('aria-label',label);return x};
-      const co=field('wl-name',name(),wl('q_name')),n=field('wl-n',T&&T.invoices,wl('q_n'),1),h=field('wl-h',T&&T.hours,wl('q_h'),1),np=per(wl('q_n'),T&&T.invoices_per),hp=per(wl('q_h'),T&&T.hours_per);
-      co.oninput=()=>{const v=co.value.trim()||name();seal.say('',v,wl('pl_co'))};
-      const go1=btn(wl('q_go'),'primary');go1.type='submit';
-      const f=el('form','wl-q',[el('p','',[wl('f_we'),' ',co]),el('p','',[wl('f_n'),' ',n,' '+wl('f_n2')+' ',np]),el('p','',[wl('f_h'),' ',h,' '+wl('f_h2')+' ',hp]),acts(go1),s]);
+      const n=field('wl-n',T&&T.invoices,wl('q_n'),1),h=field('wl-h',T&&T.hours,wl('q_h'),1),np=per(wl('q_n'),T&&T.invoices_per),hp=per(wl('q_h'),T&&T.hours_per);
+      const counted=!!(D.H&&D.H.totals.alone+D.H.totals.signed),go1=btn(wl(counted?'q_go':'q_keep'),'primary');go1.type='submit';
+      // Skipped, the first steps are done without a report of hours; the questions stay one button away.
+      const skip=T?null:btn(wl('q_skip'));if(skip){skip.id='wl-skip';skip.onclick=()=>{wlMark('skip');wlMark('saved');open=null;draw(true).catch(()=>{})}}
+      const f=el('form','wl-q',[el('p','',[wl('f_n'),' ',n,' '+wl('f_n2')+' ',np]),el('p','',[wl('f_h'),' ',h,' '+wl('f_h2')+' ',hp]),acts(...[go1,skip].filter(Boolean)),s]);
       f.onsubmit=async(e)=>{e.preventDefault();const num=(x)=>Number(x.value.trim().replace(',','.')),a=num(n),b=num(h);if(!(a>=1&&Number.isInteger(a)&&b>0)){s.replaceChildren(note(wl('q_bad'),'bad'));(a>=1&&Number.isInteger(a)?h:n).focus();return}
-        go1.disabled=true;try{const to=co.value.trim();if(to&&ME&&to!==ME.tenant.name){await api('/v1/company',{method:'POST',body:{name:to}});ME=null;await me()}
-          await api('/v1/sandbox/time',{method:'POST',body:{invoices:a,invoices_per:np.value,hours:b,hours_per:hp.value}});open=null;await draw(true)}catch(x){go1.disabled=false;fail(s,x)}};
-      return [T?wl('s_time'):wl('h_n',{name:name()}),p(wl('core')),f]},
+        go1.disabled=true;try{await api('/v1/sandbox/time',{method:'POST',body:{invoices:a,invoices_per:np.value,hours:b,hours_per:hp.value}});open=null;await draw(true)}catch(x){go1.disabled=false;fail(s,x)}};
+      return [wl('s_time'),p(wl('s_time_p')),f]},
     get(){const s=said(),b=btn(wl('s_get_b'),'primary','sparkles');b.id='wl-get';seal.say('',name(),wl('pl_co'));
       b.onclick=async()=>{b.disabled=true;s.replaceChildren(el('p','wl-w',[el('i','wl-dot'),wl('s_get_w')]));
         try{const r=await watching(()=>api('/v1/sandbox/generate',{method:'POST',body:{pack:'mixed',n:10}}),D.items.length,10);if(!r.filed.length&&r.not_filed.length)throw new Error(r.not_filed[0].reason);
           if(!S.via)await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);await draw(true)}
-        catch(x){b.disabled=false;seal.say('',name(),wl('pl_co'));fail(s,x)}};return [wl('s_get'),p(wl(D.claude&&D.claude.on?'s_get_p':'s_get_np')),acts(b),s]},
+        catch(x){b.disabled=false;seal.say('',name(),wl('pl_co'));fail(s,x)}};return [wl('h_n',{name:name()}),p(wl('core')),p(wl(D.claude&&D.claude.on?'s_get_p':'s_get_np')),acts(b),s]},
     small(){const s=said(),xs=D.items.filter(wlSmall).slice(0,6);if(!xs.length)return null;
       const all=()=>seal.say(wl('pl_small'),wlSum(xs),wl('pl_pays'),'circle-check');all();const b=btn(xs.length===1?wl('s_small_b1'):wl('s_small_b',{n:xs.length}),'primary','scan-face');b.id='wl-small';
       b.onclick=async()=>{b.disabled=true;s.replaceChildren();
         // The owner's switch (POST /v1/sandbox/practice-limit) asks for the passkey; each payment is then the engine's to decide.
-        try{await api('/v1/sandbox/practice-limit',{method:'POST',body:{}});seal.busy(true);let paid=0,bad=null;const items=D.items.map((i)=>({...i}));
-          for(const x of xs){seal.say('',wl('pl_n',{a:paid,b:xs.length}),wl('pl_paid'),'circle-check');lanes.set(items,D.H,new Set([x.id]));
+        try{await api('/v1/sandbox/practice-limit',{method:'POST',body:{}});D.on=true;seal.busy(true);let paid=0,bad=null;const items=D.items.map((i)=>({...i}));
+          for(const x of xs){seal.say('',wl('pl_n',{a:paid,b:xs.length}),wl('pl_paid'),'circle-check');lanes.set(items,D.H,D.on,new Set([x.id]));
             const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(x.id)+'/pay',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e;return {error:e}});if(!live())return;
             if(r.alone){paid++;items.find((i)=>i.id===x.id).status='paid'}else if(r.error)bad=r.error}
-          seal.say('',wl('pl_n',{a:paid,b:xs.length}),wl('pl_paid'),'circle-check');lanes.set(items,D.H);
+          seal.say('',wl('pl_n',{a:paid,b:xs.length}),wl('pl_paid'),'circle-check');lanes.set(items,D.H,D.on);
           await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);await new Promise((ok)=>setTimeout(ok,WL_CALM()||bad?0:1100));seal.busy(false);await draw(true);if(bad&&live())now.append(note(bad.message,'bad'))}
         catch(x){b.disabled=false;seal.busy(false);all();fail(s,x)}};
       return [wl('s_small'),p(wl(xs.length===1?'s_small_p1':'s_small_p',{n:xs.length,max:wlMax()})),acts(b),s]},
@@ -264,16 +268,17 @@ async function welcomeView(){
   async function draw(move){D=await read();if(!live())return;
     const d=wlDone(D.time&&D.time.told,D.items,D.H),n=wlCount(d),all=n===WL_STEPS.length,cur=open||WL_STEPS.find((k)=>!d[k]);
     bar.replaceChildren(...WL_STEPS.map((k,x)=>{const li=el('li',k===cur?'now':d[k]?'done':'',el('span','vh',(x+1)+'. '+wl('s_'+k)));li.id='wl-'+k+'-step';li.title=wl('s_'+k);if(k===cur)li.setAttribute('aria-current','step');return li}));
-    seal.ring(n/WL_STEPS.length);seal.draw(name(),cur&&cur!=='time'?cur:'',cur==='held');
+    seal.ring(n/WL_STEPS.length);seal.draw(name(),cur&&cur!=='get'?cur:'',cur==='held');
     const link=(k,h,cls)=>{const a=el('a','btn'+cls,wl(k));a.href=h;return a};let got;
-    if(all&&!open){const h=saved();if(h)seal.say(wl('pl_saved'),h,wl('pl_month'));else seal.say('',name(),wl('pl_co'));const row=acts(link('all_home','#/overview',' primary'),link('all_more','#/sandbox',''));row.classList.add('wl-all');got=[wl('all_h'),p(wl('all_p')),row]}
+    if(all&&!open){const h=saved();if(h)seal.say(wl('pl_saved'),h,wl('pl_month'));else seal.say('',name(),wl('pl_co'));const ask=!(D.time&&D.time.told)&&btn(wl('q_ask'));if(ask){ask.id='wl-ask';ask.onclick=()=>{open='time';draw(true).catch(()=>{})}}
+      const row=acts(...[link('all_home','#/overview',' primary'),link('all_more','#/sandbox',''),ask].filter(Boolean));row.classList.add('wl-all');got=[wl('all_h'),p(wl('all_p')),row]}
     else got=STEP[cur]()||[wl('s_'+cur)];
     const h1=el('h1','',got[0]);h1.tabIndex=-1;now.replaceChildren(h1,...got.slice(1));now.classList.remove('in');void now.offsetWidth;now.classList.add('in');
-    lanes.set(D.items,D.H);
+    lanes.set(D.items,D.H,D.on);
     const T=D.time&&D.time.told,tc=saved()?timeCard(D.time,{bare:true}):null;if(tc&&T){const c=el('button','linkish',wl('q_change'));c.type='button';c.onclick=()=>{open='time';draw(true).catch(()=>{})};tc.append(el('p','',c))}
     cc.set(D.claude,D.items.length>0);strip.replaceChildren(...[D.items.length?cc.el:null,tc].filter(Boolean));
     if(move){scrollTo({top:0,behavior:WL_CALM()?'auto':'smooth'});h1.focus({preventScroll:true})}}
-  await draw()}
+  if(/[?&]ask=time/.test(location.hash))open='time';await draw()}
 `;
 
 export const WELCOME_CSS = `
@@ -297,7 +302,7 @@ ol.wl-s { list-style: none; display: flex; gap: 6px; margin: 0 0 30px; padding: 
 .wl-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: wl-beat 1s ease-in-out infinite alternate; } @keyframes wl-beat { from { opacity: .25; transform: scale(.7); } to { opacity: 1; transform: none; } }
 /* The two questions, as a sentence one fills in. */
 .wl-q { margin-top: 26px; } .signed-in #view .wl-q > p { margin: 0 0 8px; font-size: 21px; line-height: 1.5; font-weight: 560; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; } .signed-in #view .wl-q .field { width: auto; min-width: 0; height: 42px; padding: 0 2px; border: 0 !important; border-bottom: 2px solid var(--track) !important; border-radius: 0; background: none; color: var(--accent); font: 640 21px/1.2 var(--face); box-shadow: none !important; } .signed-in #view .wl-q .field:focus-visible { border-bottom-color: var(--accent) !important; }
-.signed-in #view .wl-q #wl-name { flex: 0 1 300px; } .signed-in #view .wl-q :is(#wl-n, #wl-h) { width: 76px; text-align: center; } .wl-q select option { background: var(--surface); color: var(--text); } .wl-q .row2 { margin-top: 24px; }
+.signed-in #view .wl-q :is(#wl-n, #wl-h) { width: 76px; text-align: center; } .wl-q select option { background: var(--surface); color: var(--text); } .wl-q .row2 { margin-top: 24px; }
 /* The seal: the drawing, the ring round it, and the dark middle with the words. The middle is dark by day too, as on the site. */
 .wl-seal { position: relative; width: 100%; aspect-ratio: 1; container-type: inline-size; overflow: clip; } .wl-sl { position: absolute; inset: 2%; } .wl-sl[hidden] { display: none; } .wl-seal svg:not(.wl-pl svg) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .wl-seal circle { fill: none; stroke-width: 1.3; } .wl-r0 { stroke: var(--border); } .wl-r1 { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .9s cubic-bezier(.2, .7, .2, 1); }
