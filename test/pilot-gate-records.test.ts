@@ -167,6 +167,14 @@ describe("a withdrawal and what happens beside it", () => {
     expect(await told(T)).toBe(0);
   });
 
+  it("a record made right after: it says that the older one was withdrawn and the new one stands", async () => {
+    const T = await c.tenant("rec-race-after");
+    const real = c.env.sql, sql = new Proxy(real, { get: (o, k) => k !== "batch" ? ((v: unknown) => typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(o) : v)(Reflect.get(o, k)) : async (...a: Parameters<Sql["batch"]>) => { const r = await o.batch(...a); await recordAgreement(real, T.id, signed as AgreementBody, "platform:other", c.clock.now); return r; } });
+    await expect(withdrawAgreement(sql, T.id, "platform:a", c.clock.now)).rejects.toMatchObject({ status: 409, code: "agreement_replaced", message: expect.stringMatching(/^the older record was withdrawn/) });
+    expect(await told(T)).toBe(1);
+    expect(await agreementOf(real, T.id)).toMatchObject({ withdrawn_at: null });
+  });
+
   it("two at once: one withdraws, the other hears that it was done already, and it is logged once", async () => {
     const T = await c.tenant("rec-race-two");
     const sql = between(() => withdrawAgreement(c.env.sql, T.id, "platform:first", c.clock.now));
@@ -194,6 +202,9 @@ describe("a withdrawal and what happens beside it", () => {
     const of = (await agreementsByCompany(c.env.sql));
     expect(of.get(T.id)).toEqual({ version: "0.2", signed_on: signed.signed_on, draft: true });
     expect(of.get(U.id)).not.toHaveProperty("draft");
+    // A row that cannot be read is no final text; the page still shows every company.
+    await c.env.sql.run("UPDATE pilot_agreement_texts SET texts_json = '{' WHERE tenant_id = ?", [U.id]);
+    expect((await agreementsByCompany(c.env.sql)).get(U.id)).toMatchObject({ draft: true });
     for (const w of [AGREEMENT_WORDS.en, AGREEMENT_WORDS.nl]) expect((w as Record<string, string>).has_draft).toBeTruthy();
     expect(AGREEMENT_JS).toContain("agw(a.draft?'has_draft':'has'");
   }, 60_000);

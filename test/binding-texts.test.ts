@@ -3,7 +3,7 @@
 // same version number, a version nobody committed, a hash the caller brings.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { AgreementBody, acceptedTexts } from "../cloud/src/pilotAgreement.js";
+import { AgreementBody, acceptedTexts, isDraftVersion } from "../cloud/src/pilotAgreement.js";
 import { BINDING_KEYS, bindingTexts, LEGAL_DOCS, legalTermsStamp } from "../src/redesign/legal.js";
 
 interface Text { doc: string; version: string; sha256: string }
@@ -35,6 +35,10 @@ describe("the committed hash of each binding text", () => {
 
   it("the file is what the committed texts say today", () => {
     expect(drift()).toEqual([]);
+  });
+
+  it("version 0.2 stays the draft it was signed as: a final text has a new number, so that a company signs it", () => {
+    for (const l of ["en", "nl"] as const) expect(isDraftVersion("0.2", l), l).toBe(true);
   });
 
   it("holds one hash per text and version, five texts in each language, and the same hash the site's terms stamp shows", () => {

@@ -203,8 +203,24 @@ describe("without a recorded agreement, every way in is refused before anything 
       expect(pays).not.toThrow();
       expect(await reported()).toBe(c.clock.now.toISOString());
 
+      // The same for every reason the gate has: the runner goes on paying what was signed.
+      for (const [k, close] of ["DELETE FROM pilot_leak_contacts WHERE tenant_id = ?", "DELETE FROM pilot_agreement_texts WHERE tenant_id = ?",
+        "INSERT INTO pilot_agreement_withdrawals (tenant_id, recorded_at, version, withdrawn_at, withdrawn_by) SELECT tenant_id, recorded_at, version, 'x', 'x' FROM pilot_agreement WHERE tenant_id = ?",
+        "UPDATE subprocessor_agreements SET withdrawn_at = 'x' WHERE provider = 'resend' AND ? <> ''"].entries()) {
+        await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+        await c.env.sql.run(close, [T.id]);
+        c.clock.now = new Date(start.getTime() + (125 + k * 62) * 60_000);
+        expect(pays, close).toThrow(/binding expired/);
+        await expect(push(), close).rejects.toThrow(/403 Your own invoices/);
+        expect(pays, close).not.toThrow();
+        expect(await reported(), close).toBe(c.clock.now.toISOString());
+      }
+      expect([await count("invoices", T), await count("documents", T)]).toEqual(held);
+      await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+      await c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [T.id]);
+
       // Any other refusal still stops the push where it is: no health report is taken for a run that failed.
-      c.clock.now = new Date(start.getTime() + 62 * 60_000);
+      c.clock.now = new Date(c.clock.now.getTime() + 60_000);
       const broken: typeof c.fetch = async (u, i) => (new URL(String(u)).pathname === "/v1/sync" ? new Response(JSON.stringify({ error: "away" }), { status: 503 }) : c.fetch(u, i));
       await expect(pushToCloud(db, { url: ORIGIN, key: T.key, fetch: broken }, c.clock.now)).rejects.toThrow(/503 away/);
       expect(await reported()).not.toBe(c.clock.now.toISOString());
