@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
-import { KEY_PRINTS_TABLE, keyPrint } from "../cloud/src/engine/companyKeyKept.js";
+import { companyKeyKept, KEY_PRINTS_TABLE, keyPrint } from "../cloud/src/engine/companyKeyKept.js";
 import { FILED_TABLE, filedRegister } from "../cloud/src/engine/filedPayouts.js";
 import { nodeEngines } from "../cloud/src/engine/node.js";
 import { guardCron } from "../cloud/src/guard.js";
@@ -25,7 +25,7 @@ import { setPersonStop, standingPersonStop } from "../src/policy/personStop.js";
 import { laterAttemptIds } from "../src/payouts/requestId.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { ORIGIN, RP, setOwnAccount, TEST_CLOUD_DEFAULTS, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, cloudAssertion, ORIGIN, RP, setOwnAccount, TEST_CLOUD_DEFAULTS, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { SENT_WORDS } from "../src/payouts/outside.js";
 
 const OWN = { name: "Northwind Outdoor B.V.", iban: "BE68539007547034", bic: "GKCCBEBB" };
@@ -49,6 +49,7 @@ interface Proposal { id: string; kind: string; status: string; terms_sha256: str
 interface World { c: TestCloud; t: TestTenant; db: () => DB; awx: FakeAirwallex; awxState: { down: boolean; asked: string[] }; d1: { silent: boolean; writesFail: boolean; stopsFail: boolean }; phone: FakeAuthenticator; restore(copy: Buffer): void }
 let open: TestCloud | null = null, counter = 0;
 afterEach(() => { open?.close(); open = null; });
+const KEY_LOG = { keyLog: { secret: "dGVzdC1vbmx5LWtleWxvZy1zZWNyZXQtbm90LWEtc2VjcmV0" } };
 
 /** The documents outlive a restore here, and come along with another company's copy, as the ledger's copy names them. */
 const kept = new Map<string, Buffer>();
@@ -572,8 +573,8 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
     expect(files(w)).toBe(1);
   }, 60_000);
 
-  it("a refused copy with the key log on and no anchor in D1: none of its approval keys is logged as this company's, no owner is told of one, no anchor is written, and the right engine pays on", async () => {
-    const { w, copy } = await withAnothersCopy({ keyLog: { secret: "dGVzdC1vbmx5LWtleWxvZy1zZWNyZXQtbm90LWEtc2VjcmV0" } });
+  it("a refused copy with the key log on and no anchor in D1: its approval keys are logged in that engine alone, no owner is told of one, no anchor is written, and the right engine pays on", async () => {
+    const { w, copy } = await withAnothersCopy(KEY_LOG);
     const own = snapshot(w), credential = (new Database(copy).prepare("SELECT credential_id FROM passkeys WHERE status = 'ACTIVE'").get() as { credential_id: string }).credential_id;
     expect(await w.c.env.sql.all("SELECT 1 FROM keylog_anchors", [])).toHaveLength(1);
     await w.c.env.sql.run("DELETE FROM keylog_anchors", []);
@@ -584,7 +585,7 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
       for (let n = 0; n < 2; n += 1) expect((await w.c.req("GET", "/v1/engine/invoices", { key: w.t.session })).status).toBe(200);
       expect(await w.c.env.sql.all("SELECT * FROM keylog_anchors", [])).toEqual([]);
       expect(await events()).toEqual(before);
-      expect(w.db().prepare("SELECT 1 FROM keylog_entries WHERE tenant_id = ?").all(w.t.id)).toEqual([]);
+      expect(w.db().prepare("SELECT 1 FROM keylog_entries WHERE tenant_id = ?").all(w.t.id)).toHaveLength(1);
       expect(await everything(w)).not.toContain(credential.slice(0, 12));
     }
     w.restore(own);
@@ -603,6 +604,49 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
     await look();
     expect(await told()).toBe(1);
     expect(await w.c.env.sql.all("SELECT size FROM keylog_anchors", [])).toEqual([{ size: 1 }]);
+  }, 90_000);
+
+  it.each([["still open", false], ["opened again in between", true]])("a refused engine with an empty key log, an approval key added in it, then the key accepted, the engine %s: the company's earlier key still pays, the new one waits", async (_, again) => {
+    const w = await world(KEY_LOG), bea = await addPerson(w.c, "northwind", w.t.session, "owner", "Bea Owner");
+    // As a company whose log starts here: no entries in the engine, no anchor in D1.
+    const before = new Database(snapshot(w));
+    before.exec("DELETE FROM keylog_entries; DELETE FROM keylog_heads");
+    await w.c.env.sql.run("DELETE FROM keylog_anchors", []);
+    await w.c.env.sql.run("UPDATE engine_key_prints SET print = ?", ["f".repeat(64)]);
+    w.restore(before.serialize());
+    const logged = () => (w.db().prepare("SELECT entry_json AS j FROM keylog_entries WHERE tenant_id = ? ORDER BY seq").all(w.t.id) as { j: string }[])
+      .map((e) => JSON.parse(e.j) as { credential_id: string; authorised_by: { kind: string; how?: string } }).map((e) => [e.credential_id, e.authorised_by.how ?? e.authorised_by.kind]);
+    const told = async (id: string) => (await w.c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'approval_key.logged'", [w.t.id])).filter((e) => e.detail_json.includes(id.slice(0, 12))).length;
+    const start = await told(w.phone.credentialId);
+    // A second owner's key, on the first owner's word.
+    const added = new FakeAuthenticator("platform"), s = await w.c.req("POST", "/v1/engine/passkey/start", { key: bea.session });
+    const credential = added.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP });
+    const finish = (extra: object) => w.c.req("POST", "/v1/engine/passkey/finish", { key: bea.session, body: { code: s.json.code, credential, ...extra } });
+    const asks = await finish({});
+    expect(asks.json, JSON.stringify(asks.json)).toMatchObject({ code: "endorsement_required" });
+    const done = await finish({ cosign: { credential_id: w.t.ownerPasskey.credential_id, assertion: cloudAssertion(w.t.ownerPasskey, (asks.json.endorse as { challenge: string }).challenge) } });
+    expect(done.json, JSON.stringify(done.json)).toMatchObject({ how: "cosigned" });
+    // Both in that engine's own log, in their order; nothing of it has left the engine.
+    expect(logged()).toEqual([[w.phone.credentialId, "first_key"], [added.credentialId, "cosigned"]]);
+    expect(await w.c.env.sql.all("SELECT * FROM keylog_anchors", [])).toEqual([]);
+    expect(await told(added.credentialId)).toBe(0);
+    if (again) w.restore(snapshot(w));
+    const id = await plainBill(w);
+    await refused(w, id, true, /came back with another company key/);
+    await w.c.env.sql.run("UPDATE engine_key_prints SET print = 'compared'", []);
+    // The new key is still cooling off: it pays nothing.
+    const p = await planned(w, id), own = w.phone;
+    w.phone = added;
+    await sign(w, p);
+    expect(files(w)).toBe(0);
+    w.phone = own;
+    const paid = await sign(w, statusOf(w, p) === "PENDING_APPROVAL" ? p : await planned(w, id));
+    expect(paid.status, JSON.stringify(paid.json)).toBe(200);
+    expect(files(w), JSON.stringify(paid.json)).toBe(1);
+    expect(await w.c.env.sql.all("SELECT size FROM keylog_anchors", [])).toEqual([{ size: 2 }]);
+    expect([await told(w.phone.credentialId) - start, await told(added.credentialId)]).toEqual([1, 1]);
+    // Opened again, it held a log that D1 had no anchor for: the owners hear that too, once.
+    expect(await w.c.env.sql.all("SELECT 1 FROM security_events WHERE tenant_id = ? AND kind = 'keylog.alarm'", [w.t.id])).toHaveLength(again ? 1 : 0);
   }, 90_000);
 
   it("the key accepted: what the engine held at its open is written then, and an owner can undo the freeze", async () => {
@@ -707,6 +751,23 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
     await refused(w, id, true, /could not check that this company's engine still has its own key/);
     await w.c.env.sql.exec("DROP TABLE engine_key_prints");
     expect((await pay(w, id)).status).toBe(200);
+  }, 60_000);
+
+  it("asked again, it reads one row: the table is looked for once per open, and again only after a read that failed", async () => {
+    const w = await world(), real = w.c.env.sql;
+    let asked: string[] = [], fails = false;
+    const note = <T>(q: string, f: () => Promise<T>): Promise<T> => { asked.push(q.split(" ")[0]!); return fails ? Promise.reject(new Error("D1 timed out")) : f(); };
+    const sql: Sql = { ...real, exec: (q) => note(q, () => real.exec(q)), run: (q, p) => note(q, () => real.run(q, p)), first: (q, p) => note(q, () => real.first(q, p)), all: (q, p) => note(q, () => real.all(q, p)) };
+    const otherLedger = companyKeyKept({ db: w.db(), sql, tenantId: w.t.id });
+    const statements = async () => { asked = []; const why = await otherLedger(); return { why, asked }; };
+    expect(await statements()).toEqual({ why: null, asked: ["CREATE", "SELECT"] });
+    expect(await statements()).toEqual({ why: null, asked: ["SELECT"] });
+    fails = true;
+    expect((await statements()).why).toMatch(/could not check/);
+    fails = false;
+    expect(await statements()).toEqual({ why: null, asked: ["CREATE", "SELECT"] });
+    await real.run("UPDATE engine_key_prints SET print = ?", ["f".repeat(64)]);
+    expect((await statements()).why).toMatch(/another company key/);
   }, 60_000);
 
   it("the migration makes the table the code makes", () => {

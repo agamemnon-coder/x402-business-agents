@@ -10,8 +10,10 @@
 //                  the company's SQLite: read when the engine opens (the guard's "last seen"), written after each action
 //                  that moved it, never lowered. A store cut back below it, or rewritten, is refused (rollback, fork).
 //   not accepted   an engine whose company key is not accepted (../engine/companyKeyKept.ts) may hold another company's
-//                  keys: none is logged, no owner is told of one, nothing is published and no anchor is written until the
-//                  key is. So a company with no anchor in D1 learns none from it; its keys count for nothing meanwhile.
+//                  keys: its log goes on in its own SQLite, but no owner is told of a key, nothing is published and no
+//                  anchor is written until the key is. So a company with no anchor in D1 learns none from it. The keys it
+//                  had are logged at the open all the same, before one added meanwhile: only an empty log adopts them. If
+//                  it opens again before the key is accepted, the owners then also hear that its log had no anchor.
 //   first use      a company with no anchor and an empty log: its active approval keys are logged as they stand, the
 //                  oldest as first_key and the others adopted (trust on first use), and every owner is told.
 //   after each     (keyLogging) the new heads go to the outside witness (./witness.ts) and to the company's signed
@@ -110,9 +112,10 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
   let published = anchor?.size ?? 0;
   let alerted = anchor?.alerted ?? 0;
   const stored = (db.prepare("SELECT COUNT(*) AS n FROM keylog_entries WHERE tenant_id = ?").get(tenantId) as { n: number }).n;
-  // First use: the keys as they stand, logged once by the first flush below (and told to every owner, as key events).
-  let adopt = !anchor && stored === 0;
-  if (!anchor && stored) {
+  if (!anchor && stored === 0) {
+    // First use: the keys as they stand, logged once (and told to every owner by the first flush that may, as key events).
+    try { adoptActiveKeys(db, now()); } catch (e) { alarms.push({ kind: "refused_entry", detail: `the company's keys could not be logged: ${(e as Error).message.slice(0, 200)}` }); }
+  } else if (!anchor) {
     // Entries but no anchor: what guards against a store cut back was gone. The stored log is taken as it is, and said.
     alarms.push({ kind: "rollback", detail: `no anchor for a key log of ${stored} entries: it is trusted as stored (trust on first use)` });
   }
@@ -126,11 +129,8 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
   let republish = rotated, tellRotated = rotated;
   const flush = async (): Promise<void> => {
     // An engine not accepted: its alarms wait too, as they may name another company's keys (companyKeyKept says why).
+    // Asked every time, as every flush writes the anchor.
     if (await a.otherLedger?.()) return;
-    if (adopt) {
-      adopt = false;
-      try { adoptActiveKeys(db, now()); } catch (e) { alarms.push({ kind: "refused_entry", detail: `the company's keys could not be logged: ${(e as Error).message.slice(0, 200)}` }); }
-    }
     if (tellRotated) {
       tellRotated = false;
       await tell("keylog.key_rotated", { key_id: signer.keyId, pq_key_id: signer.pq.keyId, note: "the key log's signing key changed with the Worker secret: clients that pinned the old keys pin the new ones" });

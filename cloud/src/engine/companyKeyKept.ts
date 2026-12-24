@@ -56,10 +56,12 @@ export const acceptedOnly = (otherLedger: () => Promise<string | null>) => async
 
 /**
  * Why this engine may not plan or pay as far as its key goes, or null. Asked when it opens (so a new company's
- * fingerprint is kept from the start) and before every plan and payment; never throws. Once it said yes it reads one row.
+ * fingerprint is kept from the start), before every plan and payment, and after every action before anything is written
+ * for the company (../keylog/setup.ts); never throws. Once it said yes it reads one row: the table is made once per open,
+ * and again after a read that failed.
  */
 export function companyKeyKept(o: { db: DB; sql: Sql; tenantId: string; now?: () => Date }): () => Promise<string | null> {
-  let told = false;
+  let told = false, made = false;
   const refuse = async (why: "another_key" | "not_the_ledger_that_paid"): Promise<string> => {
     if (told) return OTHER_KEY_WORDS;
     told = true;
@@ -71,7 +73,8 @@ export function companyKeyKept(o: { db: DB; sql: Sql; tenantId: string; now?: ()
   return async () => {
     try {
       const mine = keyPrint(o.db);
-      await o.sql.exec(KEY_PRINTS_TABLE);
+      if (!made) await o.sql.exec(KEY_PRINTS_TABLE);
+      made = true;
       let kept = await row();
       if (!kept) {
         const before = await paidBefore(o.db, o.sql, o.tenantId);
@@ -86,6 +89,7 @@ export function companyKeyKept(o: { db: DB; sql: Sql; tenantId: string; now?: ()
       }
       return kept?.print === mine ? null : await refuse("another_key");
     } catch (e) {
+      made = false;
       logEvent("error", "engine_key_unread", { tenant: o.tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
       return KEY_UNREAD_WORDS;
     }

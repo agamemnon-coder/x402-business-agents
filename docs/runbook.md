@@ -447,6 +447,8 @@ were already paid ([backup-and-restore.md](ops/backup-and-restore.md#before-real
    ```
 
    The next payment keeps the new key's fingerprint in its place (`engine_key_accepted` in the log). Write down who compared, and when.
+   Each owner is then told of the approval keys in that engine. If the company had no `keylog_anchors` row and the engine opened again
+   while it was refused, they also get one alarm, `keylog.alarm` ("no anchor for a key log of ... entries"): it belongs to this step.
 
 ## Purser Cloud (added 9 November)
 
