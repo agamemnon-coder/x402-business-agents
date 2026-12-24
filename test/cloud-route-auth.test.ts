@@ -39,6 +39,9 @@ const PUBLIC: Record<string, string> = {
   "GET /v1/connect/{provider}/callback": "the provider's redirect: stores nothing, forwards the code to the signed-in owner's console",
   "GET /v1/wallet-pass/{link}": "Safari's Add to Apple Wallet sends no header: the 5-minute link a signed-in reader made carries a MAC over company, agent and expiry; 404 without passes configured",
   "POST /v1/connect/airwallex/webhook": "Airwallex's: its own signature is checked, failures are counted per address",
+  // 24 Dec 2026, the links a calendar and a spreadsheet read (cloud/src/feeds.ts).
+  "GET /v1/feeds/{token}/invoices.csv": "a spreadsheet's: the 256-bit token an owner made is the credential; the invoice list only, read-only; any other token is the same 404, limited per address and per link",
+  "GET /v1/feeds/{token}/due.ics": "a calendar's: the 256-bit token an owner made is the credential; what is due only, read-only; any other token is the same 404, limited per address and per link",
   "GET /v1/openapi.json": "the API's description",
   // 13 Dec 2026, Headless Purser (cloud/src/headless/): three doors that carry their own proof; none approves.
   "GET /v1/headless/audit/{token}": "an auditor's read-only view by a signed link: an HMAC over company and link row, ended, revoked or altered is 404; limited per address",

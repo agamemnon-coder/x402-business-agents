@@ -23,6 +23,7 @@ import { bankToText, standInBank } from "../src/engine/standInBank.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
+import { retryWebhooks } from "../cloud/src/webhookOutbox.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
@@ -146,6 +147,24 @@ describe("a proposal the engine makes above the limit", () => {
     expect(waits()).toHaveLength(1);
     expect((await e.approve(proposal)).settled?.invoice_status).toBe("paid");
     expect(await new TenantDb(c.env.sql, t.id).one("invoices", { id: invoice })).toMatchObject({ status: "paid" });
+  });
+
+  it("a webhook that was down gets the same event later, by its proposal's id, and only once", async () => {
+    await chosen(t.id);
+    broken.add("hooks.example");
+    const e = await engine(t.id);
+    const { proposal } = await e.propose();
+    const ids = () => new Set(waits().map((s) => (JSON.parse(s.body) as { id: string }).id));
+    expect(ids().size).toBe(1);
+    expect((JSON.parse(waits()[0]!.body) as { data: Record<string, string> }).data.proposal_id).toBe(proposal.id);
+    broken.clear(); sent.length = 0;
+    const later = new Date(at.getTime() + 2 * 3_600_000);
+    await retryWebhooks(c.env.sql, () => later, env().outbound);
+    expect(waits()).toHaveLength(1);
+    await retryWebhooks(c.env.sql, () => new Date(later.getTime() + 24 * 3_600_000), env().outbound);
+    await e.host.sync();
+    expect(waits()).toHaveLength(1);
+    expect(ids().size).toBe(1);
   });
 
   it("a phone whose subscription is gone (410) is removed; the payment waits on", async () => {

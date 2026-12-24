@@ -92,6 +92,10 @@ const COLUMNS = {
   // A2A tasks a supplier's agent started over POST /v1/a2a (21 Dec 2026; cloud/src/a2aCounterparty.ts): which supplier,
   // which key, the message's id and hash, and the invoice it filed. No invoice text; never restored into another company.
   a2a_tasks: ["id", "counterparty", "key_id", "message_id", "request_sha256", "skill", "state", "invoice_id", "invoice_no", "doc_sha256", "filed_kind", "failure", "created_at", "updated_at"],
+  // Secret read-only links and the webhook's events on their way (24 Dec 2026; cloud/src/feeds.ts, webhookOutbox.ts):
+  // never restored into another company; the links' hashes never leave in an export.
+  feed_links: ["id", "kind", "token_sha256", "with_names", "created_by", "created_at", "last_used_at", "revoked_at", "revoked_by"],
+  webhook_outbox: ["id", "hook_ref", "type", "body", "status", "attempts", "created_at", "next_at", "last_attempt_at", "last_status"],
 } as const;
 
 /** A supplier's A2A caps (cloud/src/a2aCounterparty.ts capsOf): since the day's and the period's start. */
@@ -114,8 +118,8 @@ export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
 
 /** Tables whose rows may be deleted at all (a person's credentials on erasure, a removed webhook, alert target or chat
  *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired, an erased person's push devices, a leaving
- *  company's ask-mail senders; nothing else). */
-const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders"]);
+ *  company's ask-mail senders, an old webhook event and a feed link revoked long ago; nothing else). */
+const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders", "feed_links", "webhook_outbox"]);
 
 export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] } | { has: string };
 export type Where = Record<string, Cond>;

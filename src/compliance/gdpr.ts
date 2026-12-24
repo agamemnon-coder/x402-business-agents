@@ -64,7 +64,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // pending_changes (5 Dec): a person, key, invite or erasure an API key proposed, until an owner confirms or refuses it.
     // people_access (12 Dec): whether a person was deactivated, by whom and when, and their last sign-in (cloud/src/people.ts).
     // sealed_files (22 Dec): the keys of the company's files, kept only wrapped (cloud/src/sealedFiles.ts); its row names the engine's too.
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
+    rows: ["users", "identity_links", "api_keys", "feed_links", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
@@ -122,7 +122,7 @@ export const ACTIVITIES: readonly Activity[] = [
     id: "R7", controller: "customer", name: "Approval alerts", purpose: "Tell the approver a payment waits, with a link and nothing that approves",
     basis: "Art. 6(1)(b) contract (an alert the company switched on)", subjects: "The people the company names as alert targets",
     data: "Phone number, e-mail address, chat webhook, push subscription; the alert's message (amount, payee, link)",
-    rows: ["alert_targets", "chat_hooks", "push_subs", "headless_push_subs", "headless_channel_links"], recipients: ["resend", "twilio", "slack", "ntfy", "microsoft", "google", "discord", "telegram", "cloudflare"],
+    rows: ["alert_targets", "chat_hooks", "webhook_outbox", "push_subs", "headless_push_subs", "headless_channel_links"], recipients: ["resend", "twilio", "slack", "ntfy", "microsoft", "google", "discord", "telegram", "cloudflare"],
     retention: "until an owner removes them, sealed at rest in Purser Cloud; deleted at offboarding, and an e-mail target that is an erased person's own address on erasure ([Cloud](../privacy/retention.md))",
   },
   {

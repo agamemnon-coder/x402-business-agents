@@ -87,6 +87,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "alert.channel_off": "Purser stopped posting to a place that failed twenty times in a row; a test that works switches it back on",
   "webhook.set": "The company's signed webhook was set or changed",
   "webhook.removed": "The company's signed webhook was removed",
+  "feed_link.created": "A secret link to read what is due was made, for a calendar or a spreadsheet",
+  "feed_link.revoked": "A secret link for a calendar or a spreadsheet was stopped",
   "chat_hook.set": "A company chat channel was set or changed",
   "chat_hook.removed": "A company chat channel was removed",
   "security.step_up_on": "Ask again before sensitive changes was switched on",

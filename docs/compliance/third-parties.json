@@ -296,7 +296,7 @@
       "service": "Sign-in, Gmail and Drive as invoice sources, Sheets",
       "functions": ["Sign-in to Purser Cloud (opt-in)", "Invoice source (opt-in)"],
       "criticality": "optional",
-      "hosts": ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com", "gmail.googleapis.com", "sheets.googleapis.com"],
+      "hosts": ["chat.googleapis.com", "accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com", "gmail.googleapis.com", "sheets.googleapis.com"],
       "data_shared": [{ "level": "Restricted", "what": "A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder" }],
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: developer apps",

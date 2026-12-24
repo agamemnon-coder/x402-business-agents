@@ -26,6 +26,13 @@ types, so the compiled package needs nothing installed at run time.
 | Proposal | Propose Payment | `POST /v1/engine/invoices/{id}/pay` |
 | Proposal | Get Status | `GET /v1/engine/proposals/{id}` |
 
+## Workflows without the node
+
+[`workflows/`](workflows) holds two workflows to import that use n8n's own nodes only: one proposes the invoices that are
+ready, one checks a Purser event's signature and reads the invoice again. `npm run n8n:workflows` in the repository's root
+writes them; `test/n8n-workflows.test.ts` checks them. Not run in n8n yet. How to start:
+[no-code.md](../../docs/integrations/no-code.md#n8n).
+
 ## Credential
 
 **Purser API**: your Purser Cloud URL and an API key. An owner makes the key in Purser Cloud (Settings, API keys,

@@ -3789,15 +3789,15 @@ export class EngineHost {
   }
 
   /**
-   * camt.053 reconciliation (src/payouts/statementRecon.ts): what the company's bank booked for the bank files this
+   * Bank statement reconciliation (src/payouts/statementRecon.ts; CAMT.053, MT940 or a bank's CSV): what the company's bank booked for the bank files this
    * ledger wrote, recorded and flagged. It writes only its own rows and audit rows: no money moves, nothing is resent,
    * no payout row, proposal or terms change. The same statement again changes nothing. `by`: who imports it (a person or
    * a key of this company), on every audit row it writes. `onlyWithFile`: nothing is read unless this ledger wrote a bank
    * file, whatever became of it (the company's own papers are not taken in yet: cloud/src/pilotAgreement.ts).
    */
-  importBankStatement(xml: string, by: ImportBy, onlyWithFile = false): ImportResult {
+  importBankStatement(file: string, by: ImportBy, onlyWithFile = false): ImportResult {
     if (onlyWithFile && !this.deps.db.prepare("SELECT 1 FROM bank_files LIMIT 1").get()) return { ok: false, code: "no_bank_file", reason: "no bank file was made for this company; no statement is read" };
-    return importBankStatement(this.deps.db, xml, by, this.now());
+    return importBankStatement(this.deps.db, file, by, this.now());
   }
 }
 

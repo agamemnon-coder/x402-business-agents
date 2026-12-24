@@ -7672,7 +7672,7 @@ paths:
       operationId: importBankStatement
       tags:
         - Engine (payments)
-      summary: "Import a camt.053 bank statement of the company's own account (Content-Type: application/xml or text/xml, at most 4 MB; the account must be the one bank files are paid from). Each debit is matched to a bank file payout that was FILED only on the exact EndToEndId, amount, currency and creditor IBAN: booked, pending, returned (with its reason), or flagged for a person (amount_mismatch, currency_mismatch, iban_mismatch, unknown_end_to_end_id, duplicate_booking, return_reversed, conflicting_restatement, booked_before_file); the importer (the signed-in person, or the key) is named on every audit row. Answers { statement: { statement_sha256, msg_id, again, lines, counts, ... } }; the same statement again answers again: true and records nothing. It only records and flags: no money moves, no file is resent, no payout or terms change. An owner or the approver only; 400 with the reason for a statement it cannot read (a DOCTYPE, an entity, a bad amount) or of another account. 403 agreement_missing while the company's signed pilot agreement is not recorded, unless Purser already made a bank file for it. Test money only: no bank is called."
+      summary: "Import a bank statement file of the company's own account: CAMT.053, MT940 or the bank's CSV, told by its content (Content-Type: application/xml, text/xml, text/plain or text/csv, at most 4 MB; the account must be the one bank files are paid from). Each debit is matched to a bank file payout that was FILED only on the exact EndToEndId, amount, currency and creditor IBAN: booked, pending, returned (with its reason), or flagged for a person (amount_mismatch, currency_mismatch, iban_mismatch, unknown_end_to_end_id, duplicate_booking, return_reversed, conflicting_restatement, booked_before_file); the importer (the signed-in person, or the key) is named on every audit row. Answers { statement: { statement_sha256, msg_id, again, lines, counts, ... } }; the same statement again answers again: true and records nothing. It only records and flags: no money moves, no file is resent, no payout or terms change. An owner or the approver only; 400 with the reason for a statement it cannot read (an unknown layout, half a file, balances that do not add up, a DOCTYPE, a bad amount) or of another account. 403 agreement_missing while the company's signed pilot agreement is not recorded, unless Purser already made a bank file for it. Test money only: no bank is called."
       security:
         - bearer:
             - read
@@ -10869,6 +10869,255 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/webhook/deliveries":
+    get:
+      operationId: listWebhookDeliveries
+      tags:
+        - Company
+      summary: "The signed webhook's last 20 events, newest first: { deliveries: [{ id, type, status (waiting: Purser sends it again at next_at; delivered; given_up; stopped: the webhook was replaced, removed or switched off), sends, last_status, created_at, last_attempt_at, next_at, can_send_again }] }. Never an event's body."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/webhook/test":
+    post:
+      operationId: testWebhook
+      tags:
+        - Company
+      summary: "Send one signed webhook.test event to the company's webhook now: { delivered, status } (the status the receiver answered; 0 when nothing answered). It holds nothing of the company and is not sent again. At most 10 an hour. One that arrives switches a webhook that was off back on."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/webhook/deliveries/{id}/again":
+    post:
+      operationId: sendWebhookEventAgain
+      tags:
+        - Company
+      summary: "Send an event Purser gave up on once more, with the same id and body and a new signature, to the webhook it was for: { id, delivered, status }. 409 when that webhook was replaced or is off, or Purser is still sending it by itself."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/feeds":
+    get:
+      operationId: listFeedLinks
+      tags:
+        - Company
+      summary: "The company's read-only links for a calendar and a spreadsheet, newest first: { links: [{ id, kind (sheet or calendar), with_names, created_by, created_at, last_used_at, revoked_at }] }. Never a link's address: that is shown once, when it is made."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: makeFeedLink
+      tags:
+        - Company
+      summary: "Make a read-only link: { kind: sheet (the invoice list as CSV) | calendar (what is due, as iCalendar), with_names (calendar only: the suppliers' names in it; off unless set) }. Answers its address once. Anyone who has the address reads that file until the link is stopped. A signed-in owner after a fresh passkey assertion, never a key; every owner is told; at most 3 live links of a kind."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum:
+                    - sheet
+                    - calendar
+                with_names:
+                  type: boolean
+              required:
+                - kind
+              additionalProperties: false
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/feeds/{id}":
+    delete:
+      operationId: stopFeedLink
+      tags:
+        - Company
+      summary: "Stop a read-only link at once: its address answers 404 from now on. A signed-in owner after a fresh passkey assertion; every owner is told."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/invoices.csv":
+    get:
+      operationId: exportInvoicesCsv
+      tags:
+        - Company
+      summary: "The company's invoices as CSV: invoice_number, supplier, amount, currency, due_day, status; at most 10,000, those due last first. No account number and no document. A read key as Authorization: Bearer, or as the password of Basic authentication (any user name), which Excel's Power Query keeps by itself."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/feeds/{token}/invoices.csv":
+    get:
+      operationId: readInvoicesFeed
+      tags:
+        - Company
+      summary: "The invoice list behind a company's secret link (POST /v1/feeds, kind sheet), for a spreadsheet that cannot sign in: the same CSV as GET /v1/invoices.csv. Any link that is not live answers the same 404. HEAD is answered too."
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/feeds/{token}/due.ics":
+    get:
+      operationId: readDueCalendar
+      tags:
+        - Company
+      summary: "What is due behind a company's secret link (POST /v1/feeds, kind calendar), as iCalendar (RFC 5545): one all-day event per open invoice, at most 500, with the amount and a link to Purser Cloud, and the supplier's name only when the owner chose so. Any link that is not live answers the same 404. HEAD is answered too."
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
       responses:
         "200":
           description: OK
