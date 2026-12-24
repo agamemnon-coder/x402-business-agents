@@ -22,6 +22,7 @@ import { COPY_JS } from "../src/redesign/runs.js";
 import { DEMO_CONNECTOR_TOKEN, PILOT_LABEL, PILOT_PATH, PURSER_CLOUD_MCP } from "../src/ui/more.js";
 import { LIVE_RUN_EXPECTED_MS, RUNNER_DOWN_AFTER_MS } from "../src/ops/publicHealth.js";
 import { RUNS_TITLE, liveRuns } from "../src/redesign/runs.js";
+import { CHECK_TARGETS, summarize, withChecks } from "../src/ops/syntheticChecks.js";
 import { STATUS_RUNS, latestRuns, runLabels, statusPage } from "../src/redesign/status.js";
 import { buildPages } from "../src/relay/assets.js";
 import { sqlOver, startLocalRelay } from "../src/relay/local.js";
@@ -313,7 +314,7 @@ describe("/docs on the site", () => {
 // /status.
 
 /** What the page shows once its script has run: the card's tone and each line, as a reader sees them. */
-interface Shown { tone: string | null; head: string; site: string; runner: string; sync: string; alarms: string; agents: string | null; good: string[]; bad: string[] }
+interface Shown { tone: string | null; head: string; site: string; alarms: string; good: string[]; bad: string[] }
 interface Answer { status: number; json(): Promise<unknown> }
 /** The page's elements that carry an id, as its HTML has them: enough of a document for the page's one script. */
 function fakeDocument(html: string) {
@@ -339,18 +340,16 @@ async function shown(html: string, health: () => Promise<Answer>): Promise<Shown
   for (let i = 0; i < 600 && card.attrs["data-tone"] === undefined; i++) await new Promise((r) => setTimeout(r, 5));
   expect(asked).toEqual([["health", { cache: "no-store", credentials: "omit" }]]);
   const t = (id: string) => els.get(id)!.textContent;
-  const lines = ["st-site", "st-runner", "st-sync", "st-alarms"];
+  const lines = ["st-site", "st-alarms"];
   return {
-    tone: card.attrs["data-tone"] ?? null, head: t("st-head"), site: t("st-site"), runner: t("st-runner"), sync: t("st-sync"), alarms: t("st-alarms"),
-    agents: els.get("st-agents-row")!.hidden ? null : t("st-agents"),
+    tone: card.attrs["data-tone"] ?? null, head: t("st-head"), site: t("st-site"), alarms: t("st-alarms"),
     good: lines.filter((id) => els.get(id)!.className === "good"), bad: lines.filter((id) => els.get(id)!.className === "bad"),
   };
 }
 const answer = (status: number, body: unknown): (() => Promise<Answer>) => async () => ({ status, json: async () => body });
 /** What the page shows while nothing was read: its HTML as served, and (word for word otherwise) after a failed read. */
-const UNREAD = { site: "Not read", runner: "Not read", sync: "Not read", alarms: "Not read", agents: null, good: [], bad: [] };
+const UNREAD = { site: "Not read", alarms: "Not read", good: [], bad: [] };
 const COULD_NOT = { tone: "unread", head: "The status could not be read just now", ...UNREAD };
-const minutes = (ms: number) => `${ms / 60_000} minute${ms === 60_000 ? "" : "s"}`;
 
 describe("/status: what the page says before anything is read, and without JavaScript", () => {
   const html = statusPage(), text = mainText(html);
@@ -369,20 +368,38 @@ describe("/status: what the page says before anything is read, and without JavaS
 
   it("starts neutral: nothing in its HTML says the site is up, that no alarm stands or that a run is or is not going on", () => {
     const now = plain(card(html, "now"));
-    expect(now).toBe("Live status not read yet Live Site — Runner — Last runner sync — Alarms — Try agents today — The raw answer: /health");
+    expect(now).toBe("Live status not read yet Live Site — Purser Cloud and MCP — Alarms — The raw answer: /health");
     expect(card(html, "now")).toMatch(/<article class="pc card" id="now" aria-live="polite">/);
     expect(card(html, "now")).not.toMatch(/data-tone|class="good"|class="bad"/);
     // The words a read answer brings are only in the script, never in the page's own text.
     for (const word of [/\bUp\b/, /\bNone\b/, /No live run/, /in progress/, /Syncing/, /all good/i, /operational/i]) expect({ word: String(word), found: word.test(text) }).toEqual({ word: String(word), found: false });
-    // The line for the Try page's agents is hidden until an answer carries it.
-    expect(card(html, "now")).toMatch(/<div id="st-agents-row" hidden>/);
   });
 
   it("says what is live and what is a dated record (site audit, 2 Dec: 'Last sync 14 Nov' read as a stalled site)", () => {
-    expect(text).toContain("Live: whether the site is up, read when you open this page, and the hourly checks. Dated: the latest live runs and the runner's last sync, each from its record.");
+    expect(text).toContain("Is Purser working? The site, read as you open this page; Purser Cloud and the MCP server, checked every hour. Below: the latest live runs, each with its date.");
     expect(card(html, "now")).toMatch(/<span class="pill live">Live<\/span>/);
     expect(card(html, "checks")).toMatch(/<span class="pill live">Live<\/span>/);
     expect(card(html, "runs")).toMatch(/<span class="pill dated">Dated records<\/span>/);
+  });
+
+  it("never names the internal machine that made the recorded runs, nor its budget (24 Dec 2026): a company checks its product here", () => {
+    const js = scriptBody(scriptBlocks(html)[0]!);
+    for (const words of [text, js, /<meta name="description" content="([^"]*)"/.exec(html)![1]!]) expect(words).not.toMatch(/demo runner|Last runner sync|Runner retired|Relay and runner|Try agents|live_agents_today/i);
+  });
+
+  it("the first card's line on Purser Cloud and MCP says passed only when both passed a recent check", () => {
+    const now = Date.parse("2026-12-24T09:30:00.000Z"), at = "2026-12-24T09:00:00.000Z";
+    const rows = (bad: string[] = [], skip: string[] = []) => CHECK_TARGETS.filter((t) => !skip.includes(t.key)).map((t) => ({ at, target: t.key, status: bad.includes(t.key) ? 503 : 200, ms: 100, ok: !bad.includes(t.key), error: null }));
+    const line = (s: Parameters<typeof withChecks>[1]) => /Purser Cloud and MCP (.*?) Alarms/.exec(plain(card(withChecks(html, s), "now")))![1];
+    expect(line(null)).toBe("Not read");
+    expect(line(summarize([], now))).toBe("Not checked yet");
+    expect(line(summarize(rows(["mcp"]), now))).toBe("Failed the last hourly check, 24 Dec 2026, 09:00 UTC");
+    expect(line(summarize(rows(["app_signin"]), now))).toBe("Failed the last hourly check, 24 Dec 2026, 09:00 UTC");
+    expect(line(summarize(rows([], ["mcp"]), now))).toBe("Not checked yet");
+    expect(line(summarize(rows(), now + 4 * 3600_000))).toBe("Not checked since 24 Dec 2026, 09:00 UTC");
+    // The site's own pages failing is the site's line, not this one.
+    expect(line(summarize(rows(["proof"]), now))).toBe("Passed the last hourly check, 24 Dec 2026, 09:00 UTC");
+    expect(line(summarize(rows(), now))).toBe("Passed the last hourly check, 24 Dec 2026, 09:00 UTC");
   });
 
   it("links to /health, the raw answer, in the page itself, so a reader without JavaScript has it too", () => {
@@ -428,7 +445,7 @@ describe("/status against the local relay (src/relay/local.ts): the quiet state 
     const h = await health();
     expect(h.status).toBe(200);
     expect(await h.json()).toEqual({ status: "recorded_demo", words: "Recorded demo · the live runner runs during live runs", runner: "off", alerts: [], checked_at: null, last_sync: null, build: { sha: null, built_at: null }, security: { ok: true } });
-    expect(await shown(html, health)).toEqual({ tone: "quiet", head: "Site up, no live run right now", site: "Up", runner: "Off between runs", sync: "Runner off; none on record", alarms: "No report on record", agents: null, good: ["st-site"], bad: [] });
+    expect(await shown(html, health)).toEqual({ tone: "quiet", head: "Site up", site: "Up", alarms: "No report on record", good: ["st-site"], bad: [] });
   });
 
   it("live: a runner syncs, so a live run is in progress and no alarm stands", async () => {
@@ -436,8 +453,7 @@ describe("/status against the local relay (src/relay/local.ts): the quiet state 
     const h = await health();
     expect(h.status).toBe(200);
     expect(await h.json()).toMatchObject({ status: "ok", runner: "up", alerts: [] });
-    expect(await shown(html, health)).toEqual({ tone: "ok", head: "A live run is in progress", site: "Up", runner: "Syncing", sync: `In the last ${minutes(RUNNER_DOWN_AFTER_MS)}`, alarms: "None", agents: null, good: ["st-site", "st-runner", "st-alarms"], bad: [] });
-    expect(minutes(RUNNER_DOWN_AFTER_MS)).toBe("2 minutes");
+    expect(await shown(html, health)).toEqual({ tone: "ok", head: "Site up, a live run is in progress", site: "Up", alarms: "None", good: ["st-site", "st-alarms"], bad: [] });
   });
 });
 
@@ -459,19 +475,19 @@ describe("/status against the relay's own logic at other times (worker/src/core.
     return { sync, later: (ms: number) => { clock += ms; }, health: () => relay.fetch(new Request("https://x.test/health")) };
   }
 
-  it("quiet after a live run: the last sync's time, in UTC, and no alarm at that sync", async () => {
+  it("quiet after a live run: no alarm at the last one", async () => {
     const r = relayAt();
     await r.sync();
     r.later(LIVE_RUN_EXPECTED_MS + 1000);
     expect((await r.health()).status).toBe(200);
-    expect(await shown(html, r.health)).toEqual({ tone: "quiet", head: "Site up, no live run right now", site: "Up", runner: "Off between runs", sync: "Runner off; last synced 12 Nov 2026, 09:30 UTC (a dated record, not live)", alarms: "None at last sync", agents: null, good: ["st-site"], bad: [] });
+    expect(await shown(html, r.health)).toEqual({ tone: "quiet", head: "Site up", site: "Up", alarms: "None at the last live run", good: ["st-site"], bad: [] });
   });
 
   it("quiet, with an alarm that stood at the last sync: named, and not called none", async () => {
     const r = relayAt({ alerts: ["ledger_mismatch", "card_drift"] });
     await r.sync();
     r.later(LIVE_RUN_EXPECTED_MS + 1000);
-    expect(await shown(html, r.health)).toMatchObject({ tone: "quiet", head: "Site up, no live run right now", site: "Up", alarms: "ledger_mismatch, card_drift (at last sync)", bad: ["st-alarms"] });
+    expect(await shown(html, r.health)).toMatchObject({ tone: "quiet", head: "Site up", site: "Up", alarms: "ledger_mismatch, card_drift (at the last live run)", bad: ["st-alarms"] });
   });
 
   it("a live run whose runner stopped syncing is an alarm, said plainly (the answer is a 503)", async () => {
@@ -481,31 +497,23 @@ describe("/status against the relay's own logic at other times (worker/src/core.
     const h = await r.health();
     expect(h.status).toBe(503);
     expect(await h.json()).toMatchObject({ status: "alert", runner: "down", alerts: ["runner_down"] });
-    expect(await shown(html, r.health)).toEqual({ tone: "alarm", head: "Live run expected, but the runner stopped syncing", site: "Up", runner: "Not syncing", sync: `Over ${minutes(RUNNER_DOWN_AFTER_MS)} ago`, alarms: "runner_down", agents: null, good: ["st-site"], bad: ["st-runner", "st-alarms"] });
+    expect(await shown(html, r.health)).toEqual({ tone: "alarm", head: "Site up, with an alarm", site: "Up", alarms: "runner_down", good: ["st-site"], bad: ["st-alarms"] });
   });
 
   it("a live run with an alarm from the runner: the alarm's code, never 'None'", async () => {
     const r = relayAt({ alerts: ["ledger_mismatch"] });
     await r.sync();
     expect((await r.health()).status).toBe(503);
-    expect(await shown(html, r.health)).toEqual({ tone: "alarm", head: "A live run is in progress, with an alarm", site: "Up", runner: "Syncing", sync: `In the last ${minutes(RUNNER_DOWN_AFTER_MS)}`, alarms: "ledger_mismatch", agents: null, good: ["st-site", "st-runner"], bad: ["st-alarms"] });
+    expect(await shown(html, r.health)).toEqual({ tone: "alarm", head: "Site up, with an alarm", site: "Up", alarms: "ledger_mismatch", good: ["st-site"], bad: ["st-alarms"] });
   });
 
   it("a declared live run with no sync yet, and a runner that sends no health report: alarms, not 'all good'", async () => {
     const declared = relayAt({ liveRun: true });
-    expect(await shown(html, declared.health)).toEqual({ tone: "alarm", head: "Live run declared, but the runner has not synced", site: "Up", runner: "No sync on record", sync: "None on record", alarms: "No health report from the runner", agents: null, good: ["st-site"], bad: ["st-runner", "st-alarms"] });
+    expect(await shown(html, declared.health)).toEqual({ tone: "alarm", head: "Site up, with an alarm", site: "Up", alarms: "No health report from the live run", good: ["st-site"], bad: ["st-alarms"] });
     const old = relayAt({ health: false });
     await old.sync();
     expect(await (await old.health()).json()).toMatchObject({ status: "alert", runner: "up", alerts: [] });
-    expect(await shown(html, old.health)).toMatchObject({ tone: "alarm", head: "A live run is in progress, with an alarm", runner: "Syncing", alarms: "No health report from the runner", bad: ["st-alarms"] });
-  });
-
-  it("shows the Try page's live agents' spend of the day when /health carries it, as /health gives it", async () => {
-    const quiet = { status: "recorded_demo", words: "x", runner: "off", alerts: [], checked_at: null, last_sync: null };
-    expect((await shown(html, answer(200, { ...quiet, live_agents_today: { usd: 0.1234, budget_usd: 10 } }))).agents).toBe("$0.12 of $10.00");
-    expect((await shown(html, answer(200, quiet))).agents).toBeNull();
-    // An odd figure is left out; the rest of the answer still stands.
-    for (const odd of [{ usd: "1", budget_usd: 10 }, { usd: -1, budget_usd: 10 }, { usd: 1 }, "x", { usd: 1, budget_usd: 0 }]) expect(await shown(html, answer(200, { ...quiet, live_agents_today: odd }))).toMatchObject({ tone: "quiet", agents: null });
+    expect(await shown(html, old.health)).toMatchObject({ tone: "alarm", head: "Site up, with an alarm", alarms: "No health report from the live run", bad: ["st-alarms"] });
   });
 });
 
@@ -514,21 +522,21 @@ describe("/status with no runner expected (the demo runner retired 14 Nov 2026)"
   const html = statusPage();
   const retired = { status: "ok", runner: "retired", words: "x", alerts: [], alerts_at_last_sync: [], checked_at: "2026-11-14T12:00:00.000Z", last_sync: "2026-11-14T12:00:00.000Z" };
 
-  it("calm, with the retirement and the last sync as a dated record", async () => {
-    expect(await shown(html, answer(200, retired))).toEqual({ tone: "quiet", head: "Site up; the demo runner is retired, its runs are recorded", site: "Up", runner: "Retired 14 Nov 2026", sync: "Last synced 14 Nov 2026, 12:00 UTC (a dated record, not live)", alarms: "None", agents: null, good: ["st-site", "st-alarms"], bad: [] });
-    expect(await shown(html, answer(200, { ...retired, last_sync: null, checked_at: null }))).toMatchObject({ tone: "quiet", sync: "None on record" });
-    expect(await shown(html, answer(200, { ...retired, alerts_at_last_sync: ["ledger_mismatch"] }))).toMatchObject({ tone: "quiet", alarms: "None now; ledger_mismatch at the runner's last sync", good: ["st-site"] });
+  it("calm, and the internal machine is not named", async () => {
+    expect(await shown(html, answer(200, retired))).toEqual({ tone: "quiet", head: "Site up", site: "Up", alarms: "None", good: ["st-site", "st-alarms"], bad: [] });
+    expect(await shown(html, answer(200, { ...retired, last_sync: null, checked_at: null }))).toMatchObject({ tone: "quiet", alarms: "None" });
+    expect(await shown(html, answer(200, { ...retired, alerts_at_last_sync: ["ledger_mismatch"] }))).toMatchObject({ tone: "quiet", alarms: "None now; ledger_mismatch at the last live run", good: ["st-site"] });
   });
 
   it("a security alarm is an alarm, never 'None'", async () => {
-    expect(await shown(html, answer(503, { ...retired, status: "alert", alerts: ["security_alarm"] }))).toEqual({ tone: "alarm", head: "Site up, with a security alarm in the last 24 hours", site: "Up", runner: "Retired 14 Nov 2026", sync: "Last synced 14 Nov 2026, 12:00 UTC (a dated record, not live)", alarms: "security_alarm", agents: null, good: ["st-site"], bad: ["st-alarms"] });
+    expect(await shown(html, answer(503, { ...retired, status: "alert", alerts: ["security_alarm"] }))).toEqual({ tone: "alarm", head: "Site up, with a security alarm in the last 24 hours", site: "Up", alarms: "security_alarm", good: ["st-site"], bad: ["st-alarms"] });
   });
 
   it("against the relay's own logic: its answer, read by the page", async () => {
     const relay = new Relay(sqlOver(new Database(":memory:")), { relayToken: "status-retired-token", runnerExpected: false });
     const live = () => relay.fetch(new Request("https://x.test/health/live"));
     expect((await live()).status).toBe(200);
-    expect(await shown(html, () => relay.fetch(new Request("https://x.test/health")))).toMatchObject({ tone: "quiet", runner: "Retired 14 Nov 2026", sync: "None on record", alarms: "None" });
+    expect(await shown(html, () => relay.fetch(new Request("https://x.test/health")))).toMatchObject({ tone: "quiet", head: "Site up", alarms: "None" });
   });
 
   it("anything else with a retired runner is not read as good", async () => {
@@ -732,8 +740,8 @@ describe("/status on the site", () => {
     }
     const real = decode(/<details class="real" id="real">([\s\S]*?)<\/details>/.exec(STATUS_PAGE)?.[1] ?? "");
     expect(real).toContain("Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.");
-    expect(real).toContain("The live part is this site's own /health, read by your browser when the page opens.");
-    expect(real).toContain("No live run in progress is the normal state: the hosted pages replay the recorded run.");
+    expect(real).toContain("The site's state is its own /health, read by your browser when the page opens. Purser Cloud and the MCP server: the last hourly check.");
+    expect(real).toContain("The hosted pages show recorded runs, each with its date.");
     expect(real).not.toMatch(/Northwind|Real Claude decisions/);
     expect(STATUS_PAGE).not.toMatch(/certified|endorsed|approved by|uptime|SLA\b/i);
   });

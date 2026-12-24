@@ -1,6 +1,6 @@
 // /status (12 Nov): a calm status page. The live part is the site's own /health (worker/src/core.ts, the relay), read by
-// the visitor's browser with one small script and said in plain words: the site is up, whether a live run is going on
-// ("no live run in progress" is the normal quiet state, not an error), the runner's last sync, the alarm codes.
+// the visitor's browser with one small script and said in plain words: the site is up, and the alarm codes. Purser Cloud
+// and the MCP server: the last hourly check, which the Worker writes in (src/ops/syntheticChecks.ts withChecks).
 //
 // The page can never show a false "all good": its HTML is neutral ("not read yet"), and only an answer in /health's own
 // shape, with a status that fits it, turns a line positive. A failed request, an answer that is no JSON or any other
@@ -12,8 +12,7 @@
 // "offline": the copy `npm run judge` serves. That server has no /health and no runner, so its copy says so, carries no
 // script and links to the hosted page instead of an address that would not answer.
 
-import { RUNNER_DOWN_AFTER_MS, RUNNER_RETIRED_DAY } from "../ops/publicHealth.js";
-import { CHECKS_END, CHECKS_START } from "../ops/syntheticChecks.js";
+import { CHECKS_END, CHECKS_START, CLOUD_END, CLOUD_LINE_LABEL, CLOUD_START } from "../ops/syntheticChecks.js";
 import { SITE_URL } from "../ui/meta.js";
 import { REPO_BLOB } from "./metalStory.js";
 import { labelPill, outLink, productPage, repoHref, siteLink } from "./productPage.js";
@@ -51,8 +50,6 @@ export function runLabels(rows: { money: string }[]): { pill: string | null; gro
   return labels.length === 1 ? { pill: labels[0]!, groups: false } : { pill: null, groups: true };
 }
 
-const minutes = (ms: number) => `${ms / 60_000} minute${ms === 60_000 ? "" : "s"}`;
-
 /**
  * The page's one script. It asks for "health" (the site's own /health, relative to the page; the page's policy allows
  * no other address) and writes text only. Every state it can end in is listed here; anything that is not /health's own
@@ -61,11 +58,8 @@ const minutes = (ms: number) => `${ms / 60_000} minute${ms === 60_000 ? "" : "s"
 export const STATUS_JS = `(function () {
   var card = document.getElementById("now");
   if (!card) return;
-  var DOWN = ${JSON.stringify(minutes(RUNNER_DOWN_AFTER_MS))};
-  var RETIRED = ${JSON.stringify(`Retired ${RUNNER_RETIRED_DAY}`)};
   var CODE = /^[a-z0-9_]{1,40}$/;
   function put(id, text, cls) { var e = document.getElementById(id); if (e) { e.textContent = text; e.className = cls || ""; } }
-  function agents(text) { var row = document.getElementById("st-agents-row"); if (row) row.hidden = text === null; if (text !== null) put("st-agents", text); }
   function when(iso) {
     var d = typeof iso === "string" ? new Date(iso) : null;
     if (!d || isNaN(d.getTime())) return null;
@@ -74,10 +68,9 @@ export const STATUS_JS = `(function () {
   function comp(id, text, state) { var e = document.getElementById(id); if (e) { e.textContent = text; e.className = "st-chip " + state; } }
   function unread() {
     card.setAttribute("data-tone", "unread");
-    comp("st-c-site", "Not read", "unknown"); comp("st-c-relay", "Not read", "unknown");
+    comp("st-c-site", "Not read", "unknown");
     put("st-head", "The status could not be read just now");
-    put("st-site", "Not read"); put("st-runner", "Not read"); put("st-sync", "Not read"); put("st-alarms", "Not read");
-    agents(null);
+    put("st-site", "Not read"); put("st-alarms", "Not read");
   }
   function show(http, b) {
     if (!b || typeof b !== "object" || !Array.isArray(b.alerts)) return unread();
@@ -86,7 +79,7 @@ export const STATUS_JS = `(function () {
     var quiet = http === 200 && b.status === "recorded_demo" && b.runner === "off";
     var ok = http === 200 && b.status === "ok" && b.runner === "up" && n === 0;
     var alarm = http === 503 && b.status === "alert" && (b.runner === "up" || b.runner === "down" || b.runner === "unknown");
-    // No runner expected (the demo runner retired, 14 Nov 2026): calm while no security alarm stands, else an alarm.
+    // No runner expected (since 14 Nov 2026): calm while no security alarm stands, else an alarm.
     var retired = b.runner === "retired" && ((http === 200 && b.status === "ok" && n === 0) || (http === 503 && b.status === "alert" && n > 0));
     if (!quiet && !ok && !alarm && !retired) return unread();
     var last = b.last_sync == null ? null : when(b.last_sync);
@@ -96,40 +89,22 @@ export const STATUS_JS = `(function () {
     put("st-site", "Up", "good");
     comp("st-c-site", "Up", "up");
     if (retired) {
-      comp("st-c-relay", "Runner retired", "unknown");
       card.setAttribute("data-tone", n ? "alarm" : "quiet");
-      put("st-head", n ? "Site up, with a security alarm in the last 24 hours" : "Site up; the demo runner is retired, its runs are recorded");
-      put("st-runner", RETIRED);
-      put("st-sync", last ? "Last synced " + last + " (a dated record, not live)" : "None on record");
-      put("st-alarms", n ? codes : before.length ? "None now; " + before.join(", ") + " at the runner's last sync" : "None", n ? "bad" : before.length ? "" : "good");
-      return agentsOf(b);
-    }
-    comp("st-c-relay", b.runner === "up" ? "Syncing" : b.runner === "off" ? "Off between runs" : b.runner === "down" ? "Not syncing" : "No sync on record", b.runner === "up" ? "up" : b.runner === "down" ? "down" : "unknown");
-    if (quiet) {
+      put("st-head", n ? "Site up, with a security alarm in the last 24 hours" : "Site up");
+      put("st-alarms", n ? codes : before.length ? "None now; " + before.join(", ") + " at the last live run" : "None", n ? "bad" : before.length ? "" : "good");
+    } else if (quiet) {
       card.setAttribute("data-tone", "quiet");
-      put("st-head", "Site up, no live run right now");
-      put("st-runner", "Off between runs");
-      // The runner is off: its last sync is an old record, said as one, never as if it were live (production review, 3 Dec).
-      put("st-sync", last ? "Runner off; last synced " + last + " (a dated record, not live)" : "Runner off; none on record");
-      put("st-alarms", n ? codes + " (at last sync)" : b.checked_at == null ? "No report on record" : "None at last sync", n ? "bad" : "");
+      put("st-head", "Site up");
+      put("st-alarms", n ? codes + " (at the last live run)" : b.checked_at == null ? "No report on record" : "None at the last live run", n ? "bad" : "");
     } else if (ok) {
       card.setAttribute("data-tone", "ok");
-      put("st-head", "A live run is in progress");
-      put("st-runner", "Syncing", "good");
-      put("st-sync", "In the last " + DOWN);
+      put("st-head", "Site up, a live run is in progress");
       put("st-alarms", "None", "good");
     } else {
       card.setAttribute("data-tone", "alarm");
-      put("st-head", b.runner === "down" ? "Live run expected, but the runner stopped syncing" : b.runner === "unknown" ? "Live run declared, but the runner has not synced" : "A live run is in progress, with an alarm");
-      put("st-runner", b.runner === "up" ? "Syncing" : b.runner === "down" ? "Not syncing" : "No sync on record", b.runner === "up" ? "good" : "bad");
-      put("st-sync", b.runner === "up" ? "In the last " + DOWN : b.runner === "down" ? "Over " + DOWN + " ago" : "None on record");
-      put("st-alarms", n ? codes : "No health report from the runner", "bad");
+      put("st-head", "Site up, with an alarm");
+      put("st-alarms", n ? codes : "No health report from the live run", "bad");
     }
-    agentsOf(b);
-  }
-  function agentsOf(b) {
-    var a = b.live_agents_today;
-    agents(a && typeof a === "object" && typeof a.usd === "number" && typeof a.budget_usd === "number" && isFinite(a.usd) && isFinite(a.budget_usd) && a.usd >= 0 && a.budget_usd > 0 ? "$" + a.usd.toFixed(2) + " of $" + a.budget_usd.toFixed(2) : null);
   }
   try {
     fetch("health", { cache: "no-store", credentials: "omit" })
@@ -201,13 +176,13 @@ table.ck thead th { color: var(--muted); font-weight: 600; border-top: 0; }
 }`;
 
 /**
- * What is live and what is a dated record (site audit, 2 Dec: "Last sync 14 Nov" read as a stalled site): the runner
- * syncs only during a live run, so between runs its last sync is the record of the last one, and says so.
+ * What is live and what is a dated record (site audit, 2 Dec 2026). The internal machine that made the recorded runs is
+ * not on the page since 24 Dec 2026: a company checks here whether the product works, and /health still names it.
  */
-export const STATUS_LEAD = "Live: whether the site is up, read when you open this page, and the hourly checks. Dated: the latest live runs and the runner's last sync, each from its record.";
+export const STATUS_LEAD = "Is Purser working? The site, read as you open this page; Purser Cloud and the MCP server, checked every hour. Below: the latest live runs, each with its date.";
 const LIVE_PILL = `<span class="pill live">Live</span>`;
 
-const line = (label: string, id: string, rowId = "") => `<div${rowId ? ` id="${rowId}" hidden` : ""}><dt>${esc(label)}</dt><dd id="${id}">—</dd></div>`;
+const line = (label: string, id: string) => `<div><dt>${esc(label)}</dt><dd id="${id}">—</dd></div>`;
 
 /**
  * The hourly synthetic checks (src/ops/syntheticChecks.ts). Hosted, the Worker fills in what is between the markers
@@ -235,7 +210,7 @@ const newestWith = (rows: RunRow[], partner: string) => [...rows].filter((r) => 
 
 /**
  * The components (13 Dec 2026, the owner: an enterprise status page), each from what checks it today and nothing else:
- * the site and the relay from /health, read by this page; Purser Cloud and the MCP server from the hourly checks (their
+ * the site from /health, read by this page; Purser Cloud and the MCP server from the hourly checks (their
  * state is in that card); Airwallex's sandbox, Alta's testnet and Claude are not checked live, so they say so, with the
  * newest run on record; A2A is not checked either.
  */
@@ -244,7 +219,6 @@ function componentsHtml(): string {
   const notLive = { text: "Not checked live" };
   const comps: Comp[] = [
     { key: "site", icon: "globe", name: "Site", from: "This site's /health, read as the page opens", chip: { id: "st-c-site", text: "Not read yet" } },
-    { key: "relay", icon: "arrow-left-right", name: "Relay and runner", from: "/health: whether the live runner syncs", chip: { id: "st-c-relay", text: "Not read yet" } },
     { key: "cloud", icon: "database", name: "Purser Cloud", from: "app.purseragent.com and the demo: log-in, API and /try, checked hourly", chip: { text: "Hourly checks" } },
     { key: "mcp", icon: "link-2", name: "MCP server", from: "MCP initialize on Purser Cloud, checked hourly", chip: { text: "Hourly checks" } },
     { key: "airwallex", icon: "landmark", name: "Airwallex sandbox", from: "Newest run on record:", chip: notLive, run: newestWith(all, "Airwallex") },
@@ -263,7 +237,7 @@ export function statusPage(mode: StatusMode = "hosted"): string {
   const rows = liveRuns().filter((r) => !r.partial).slice(0, STATUS_RUNS), runs = latestRuns(rows), { pill, groups } = runLabels(rows);
   const now = mode === "hosted"
     ? `<article class="pc card" id="now" aria-live="polite"><h2><span class="ic">${icon("circle-dot", 19)}</span><span id="st-head">Live status not read yet</span>${LIVE_PILL}</h2>
-    <dl class="kv">${line("Site", "st-site")}${line("Runner", "st-runner")}${line("Last runner sync", "st-sync")}${line("Alarms", "st-alarms")}${line("Try agents today", "st-agents", "st-agents-row")}</dl>
+    <dl class="kv">${line("Site", "st-site")}<div><dt>${CLOUD_LINE_LABEL}</dt>${CLOUD_START}<dd>—</dd>${CLOUD_END}</div>${line("Alarms", "st-alarms")}</dl>
     <div class="links">${siteLink("health", "The raw answer: /health")}</div></article>`
     : `<article class="pc card" id="now"><h2><span class="ic">${icon("circle-dot", 19)}</span>No live status in this copy</h2>
     <p>It runs on your computer, with no runner behind it.</p>
@@ -282,13 +256,13 @@ ${checksCard(mode)}
     key: "status", title: "Status", h1: "Status", label: "Sandbox and testnet only", lead,
     // The offline copy (npm run judge) keeps the plain head and no script: no silk light there.
     ...(mode === "hosted" ? { hero: heroHtml({ pill: labelPill("Sandbox and testnet only"), h1: "Status", lead }) } : {}),
-    description: "Purser's status in plain words: whether the site is up and a live run is in progress, the runner's last sync and alarms, and the five latest live runs. Sandbox and testnet only.",
+    description: "Is Purser working right now? The site, Purser Cloud and the MCP server, checked every hour, any alarms, and the five latest live runs. Test money only.",
     body, css: STATUS_CSS, ...(mode === "hosted" ? { js: STATUS_JS } : {}),
     source: "Source: this site's own /health (worker/src/core.ts) and each run's record, as /runs lists them (src/redesign/runs.ts).",
     real: mode === "hosted" ? [
       "Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.",
-      "The live part is this site's own /health, read by your browser when the page opens.",
-      "No live run in progress is the normal state: the hosted pages replay the recorded run.",
+      "The site's state is its own /health, read by your browser when the page opens. Purser Cloud and the MCP server: the last hourly check.",
+      "The hosted pages show recorded runs, each with its date.",
     ] : [
       "Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.",
       "This offline copy has no runner and no /health, so it shows no live status.",
