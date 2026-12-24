@@ -19,7 +19,7 @@ import { personName, samePerson } from "../lib/personName.js";
 import { ALARM_PAUSE_KEY } from "./alarmPause.js";
 import { STOP_KEY } from "./emergencyStop.js";
 import { loosens } from "./loosens.js";
-import { LOOSEN_LATE_MS, LOOSEN_WAIT_MS } from "./loosenWaitTime.js";
+import { LOOSEN_LATE_MS, LOOSEN_WAIT_MS } from "../lib/loosenWaitTime.js";
 import { PERSON_STOP_KEY } from "./personStop.js";
 import { accountOf, countPeople, sameSigner, type Signer } from "./samePeople.js";
 

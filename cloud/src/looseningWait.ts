@@ -18,7 +18,7 @@ import { z } from "zod";
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
 import { SECOND_PERSON_TAG, secondPersonChallengeOf } from "../../src/lib/challengeDomain.js";
 import { samePerson } from "../../src/lib/personName.js";
-import { LOOSEN_LATE_MS, LOOSEN_WAIT_MS } from "../../src/policy/loosenWaitTime.js";
+import { LOOSEN_LATE_MS, LOOSEN_WAIT_MS } from "../../src/lib/loosenWaitTime.js";
 import type { Caller } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { DECIDES, otherDeciders } from "./deciders.js";

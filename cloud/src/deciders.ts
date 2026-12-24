@@ -1,6 +1,6 @@
 // Who decides in a company besides one person (24 Dec 2026): for what one person loosens (./looseningWait.ts, and the
 // engine's payment rules, src/policy/loosenWait.ts). Every query names the company.
-import { LOOSEN_WAIT_MS } from "../../src/policy/loosenWaitTime.js";
+import { LOOSEN_WAIT_MS } from "../../src/lib/loosenWaitTime.js";
 import type { Sql } from "./store.js";
 
 export const DECIDES: readonly string[] = ["owner", "cfo"];
