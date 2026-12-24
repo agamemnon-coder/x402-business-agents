@@ -1,0 +1,180 @@
+{
+  "made_up": true,
+  "warning": "MADE-UP firms and attacks, generated from a seed (scripts/sentinel-lab/). These figures say how the guard does in this laboratory, not in any real company.",
+  "generated_by": "npm run sentinel:lab",
+  "seed": 20261225,
+  "firms": {
+    "made": 1400,
+    "held_out": 664,
+    "kinds": [
+      "bakery",
+      "builder",
+      "web shop",
+      "agency",
+      "care home",
+      "wholesaler",
+      "holding"
+    ],
+    "honest_facts_in_two_years": 1140470
+  },
+  "attack_kinds": 15,
+  "assumed": "The person who must sign is fooled and signs the next working day; the call-back, the bank's payee check and the Checker are passed. The figures are Sentinel's alone.",
+  "measured": {
+    "src/guard/detectors.ts": "1b5a55599981cc9763c8a10b54c6f749016da88966d213a6b94d4ea42fbc9519",
+    "src/guard/watch/watch.ts": "9335e77d15cf1508773570114173315bfd55e1580cd64266a7699631a5f1640d",
+    "src/guard/watch/port.ts": "f1757b02e8dcedad9e8422c7e2a3b6b275bb4f494b28136494d0519315e7c043"
+  },
+  "a_paused_agent": "A person lifts the pause at noon the next working day; paid_if_a_pause_never_ended counts it as never lifted.",
+  "attack_kinds_where_joined_lets_more_be_paid_than_today": {
+    "tuning_firms": 0,
+    "tuning_firms_without_who_typed_it": 0,
+    "held_out": 1,
+    "held_out_without_who_typed_it": 1,
+    "held_out_if_a_pause_never_ended": 2
+  },
+  "today": {
+    "false_alarms_per_firm_per_month": 1.17,
+    "false_stops_per_firm_per_month": 0.758,
+    "firms_over_one_a_month": 0.393,
+    "worst_firm_per_month": 7.083,
+    "attacks": 2656,
+    "told": 0.393,
+    "stopped": 0.267,
+    "median_hours_to_first_word": 0.083,
+    "money_at_risk_eur": 47317639,
+    "paid_with_stops_only": 0.78,
+    "paid_if_a_pause_never_ended": 0.744,
+    "paid_when_told_people_act_in_a_day": 0.67
+  },
+  "today_given_payee_and_agent": {
+    "false_alarms_per_firm_per_month": 1.752,
+    "false_stops_per_firm_per_month": 1.336,
+    "firms_over_one_a_month": 0.742,
+    "worst_firm_per_month": 8.083,
+    "attacks": 2656,
+    "told": 0.628,
+    "stopped": 0.598,
+    "median_hours_to_first_word": 0.167,
+    "money_at_risk_eur": 47317639,
+    "paid_with_stops_only": 0.358,
+    "paid_if_a_pause_never_ended": 0.335,
+    "paid_when_told_people_act_in_a_day": 0.304
+  },
+  "pattern_watch": {
+    "false_alarms_per_firm_per_month": 0.682,
+    "false_stops_per_firm_per_month": 0.124,
+    "firms_over_one_a_month": 0.13,
+    "worst_firm_per_month": 1.667,
+    "attacks": 2656,
+    "told": 0.853,
+    "stopped": 0.595,
+    "median_hours_to_first_word": 2.036,
+    "money_at_risk_eur": 47317639,
+    "paid_with_stops_only": 0.474,
+    "paid_if_a_pause_never_ended": 0.474,
+    "paid_when_told_people_act_in_a_day": 0.293
+  },
+  "joined": {
+    "false_alarms_per_firm_per_month": 1.007,
+    "false_stops_per_firm_per_month": 0.308,
+    "firms_over_one_a_month": 0.386,
+    "worst_firm_per_month": 3.583,
+    "attacks": 2656,
+    "told": 0.857,
+    "stopped": 0.618,
+    "median_hours_to_first_word": 1.134,
+    "money_at_risk_eur": 47317639,
+    "paid_with_stops_only": 0.457,
+    "paid_if_a_pause_never_ended": 0.448,
+    "paid_when_told_people_act_in_a_day": 0.28
+  },
+  "pattern_watch_first_year": {
+    "false_alarms_per_firm_per_month": 0.661,
+    "false_stops_per_firm_per_month": 0.213,
+    "firms_over_one_a_month": 0.139,
+    "worst_firm_per_month": 2.167
+  },
+  "pattern_watch_rougher_firms": {
+    "false_alarms_per_firm_per_month": 1.506,
+    "false_stops_per_firm_per_month": 0.317,
+    "firms_over_one_a_month": 0.747,
+    "worst_firm_per_month": 3.583,
+    "attacks": 2656,
+    "told": 0.851,
+    "stopped": 0.604,
+    "median_hours_to_first_word": 2.583,
+    "money_at_risk_eur": 49441576,
+    "paid_with_stops_only": 0.469,
+    "paid_if_a_pause_never_ended": 0.469,
+    "paid_when_told_people_act_in_a_day": 0.265
+  },
+  "joined_when_the_ledger_does_not_say_who_typed_it": {
+    "false_alarms_per_firm_per_month": 0.962,
+    "false_stops_per_firm_per_month": 0.28,
+    "firms_over_one_a_month": 0.354,
+    "worst_firm_per_month": 3.583,
+    "attacks": 2656,
+    "told": 0.805,
+    "stopped": 0.564,
+    "median_hours_to_first_word": 0.787,
+    "money_at_risk_eur": 47317639,
+    "paid_with_stops_only": 0.492,
+    "paid_if_a_pause_never_ended": 0.481,
+    "paid_when_told_people_act_in_a_day": 0.308
+  },
+  "monthly_list_if_an_owner_looks_every_month": {
+    "not_caught_only_on_the_list": true,
+    "ledger_says_who_typed_it": {
+      "honest_rows_per_look": {
+        "mean": 6.47,
+        "median": 7,
+        "one_in_ten_looks_has_at_least": 10
+      },
+      "honest_rows_that_did_not_fit": 11315,
+      "attacks": 2656,
+      "with_a_look_after_the_start": 2656,
+      "on_the_list": 0.916,
+      "on_the_list_because_of_it": 0.84,
+      "median_days_to_the_list": 18.4
+    },
+    "ledger_does_not_say": {
+      "honest_rows_per_look": {
+        "mean": 5.61,
+        "median": 5,
+        "one_in_ten_looks_has_at_least": 10
+      },
+      "honest_rows_that_did_not_fit": 5872,
+      "attacks": 2656,
+      "with_a_look_after_the_start": 2656,
+      "on_the_list": 0.913,
+      "on_the_list_because_of_it": 0.837,
+      "median_days_to_the_list": 18.3
+    }
+  },
+  "small_model_against_points": {
+    "fitted_on": "tuning firms",
+    "judged_on": "held-out",
+    "weights": 40,
+    "points": {
+      "false_alarms": 0.837,
+      "attacks_seen": 0.849
+    },
+    "learned_weights": {
+      "just_under": {
+        "false_alarms": 0.541,
+        "attacks_seen": 0.778
+      },
+      "just_over": {
+        "false_alarms": 0.859,
+        "attacks_seen": 0.779
+      },
+      "attacks_seen_at_the_points_false_alarms": 0.779
+    }
+  },
+  "pattern_watch_attack_kinds_by_share_told": {
+    "95% or more": 7,
+    "80 to 95%": 4,
+    "50 to 80%": 3,
+    "under 50%": 1
+  }
+}
