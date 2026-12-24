@@ -187,7 +187,7 @@ ${heroHtml({ h1: "Your pilot, in a sandbox", lead: `${offer.length[0]!.toUpperCa
 <div class="sk-grid g2"><article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon("building-2", 20)}</span><h3>You bring</h3></div><ul class="ps-ul">${offer.you_bring.map((x) => `<li>${esc(x[0]!.toUpperCase() + x.slice(1))}</li>`).join("")}<li>A person decides: your approver signs above the limit with a passkey (Face ID)</li></ul></article>
 <article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon("agent", 20)}</span><h3>Purser does</h3></div><ul class="ps-ul">${purserDoes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></article></div></section>
 <section class="sk-sec" id="guarantees" aria-labelledby="guarantees-h">${headHtml("Guarantees, each in code", "Each names who refuses and the test that holds it.", "guarantees-h")}
-<div class="sk-grid">${GUARANTEES.filter((g) => g.id in G_ICON).map((g) => `<a class="sk-card" href="${esc(`${REPO_BLOB}/${g.test}`)}"><span class="sk-ic">${icon(G_ICON[g.id] ?? "shield-check", 20)}</span><h3>${esc(g.promise)}</h3><p>${esc(g.by)} · <code>${esc(g.test)}</code></p></a>`).join("")}</div></section>
+<div class="sk-grid">${GUARANTEES.filter((g) => g.id in G_ICON).map((g) => `<a class="sk-card" href="${esc(`${REPO_BLOB}${g.test}`)}"><span class="sk-ic">${icon(G_ICON[g.id] ?? "shield-check", 20)}</span><h3>${esc(g.promise)}</h3><p>${esc(g.by)} · <code>${esc(g.test)}</code></p></a>`).join("")}</div></section>
 <section class="sk-sec" id="success" aria-labelledby="success-h">${headHtml("What you measure", "Pick yours in the scope below; each is written into Annex A.", "success-h")}
 <ul class="ps-sc">${SUCCESS.map(([, l], i) => `<li class="card"><span class="ps-n">${i + 1}</span>${esc(l)}</li>`).join("")}</ul></section>
 <section class="sk-sec" id="scope" aria-labelledby="scope-h">${headHtml("Draft your pilot's scope", "Answer what you know; leave the rest. The annex is written as you type, here in your browser: nothing is sent anywhere. Test money only.", "scope-h")}
@@ -208,7 +208,7 @@ ${heroHtml({ h1: "Your pilot, in a sandbox", lead: `${offer.length[0]!.toUpperCa
   <fieldset><legend>What success looks like</legend>${box("success", SUCCESS)}</fieldset>
   <label>Ending the pilot<textarea name="exit" rows="2" maxlength="300"></textarea></label>
 </form>
-<div class="ps-side"><div class="ps-h">Annex A · preview</div><pre id="ps-out" aria-live="polite"></pre>
+<div class="ps-side"><div class="ps-h">Annex A · preview</div><pre id="ps-out" tabindex="0" role="region" aria-label="Annex A, preview" aria-live="polite"></pre>
 <div class="ps-act"><button class="btn primary" id="ps-save" type="button">${icon("file-check", 16)}Save as Markdown</button><button class="btn" id="ps-copy" type="button">Copy</button></div>
 <p class="note">The annex belongs to the pilot agreement (<a href="https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/compliance/templates/pilot-agreement.md">the template</a>). Fill it in together and sign it with the agreement.</p></div>
 </div></section>

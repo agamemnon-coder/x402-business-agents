@@ -110,7 +110,7 @@ export function filmWatchPage(o: { id?: string | null; runs?: RunShown[] } = {})
 <section class="hero"><div class="wrap">
   <h1>Purser, the demo in ${len}</h1>
   <div class="player" id="player"${id ? ` data-id="${id}"` : ""}>${poster}</div>
-  <ul class="labels" aria-label="What is real and what is simulated">${LABELS.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ul>
+  <ul class="labels" tabindex="0" aria-label="What is real and what is simulated">${LABELS.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ul>
   <p class="about">The video in the hackathon submission, the same one Home, /proof and the README link. Also on YouTube: <a href="${esc(PROMO_URL)}" target="_blank" rel="noopener">${esc(PROMO_LINK)}&nbsp;↗</a>.</p>
 </div></section>
 <div class="wrap">

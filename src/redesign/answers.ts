@@ -106,5 +106,7 @@ export function answersIndexPage(text: (path: string) => string = repoText): str
 
 /** Every answer page by its key (index, or the slug), for the site's Worker and the local server. */
 export function answerPages(text: (path: string) => string = repoText): Record<string, string> {
-  return { index: answersIndexPage(text), ...Object.fromEntries(ANSWERS.map((a) => [a.slug, answerPage(a.slug, text)])) };
+  // Served one level down (/answers/<slug>): the page's own relative links and assets made absolute, as /agents/<id>'s are.
+  const abs = (html: string) => html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+  return { index: abs(answersIndexPage(text)), ...Object.fromEntries(ANSWERS.map((a) => [a.slug, abs(answerPage(a.slug, text))])) };
 }
