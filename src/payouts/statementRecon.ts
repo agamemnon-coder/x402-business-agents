@@ -1,5 +1,5 @@
-// camt.053 reconciliation: what the company's bank says it booked, matched to the bank files Purser wrote
-// (src/payouts/bankFile.ts). A FILED payout means the file was written and handed out, not that the bank paid it; the
+// Bank statement reconciliation: what the company's bank says it booked (a camt.053, MT940 or bank CSV file, read by
+// ./statementFile.ts into one shape), matched to the bank files Purser wrote (src/payouts/bankFile.ts). A FILED payout means the file was written and handed out, not that the bank paid it; the
 // statement is how Purser learns what happened. It only records and flags (CLAUDE.md, invariants 2, 3 and 6):
 //
 //   - it never moves money, never makes or resends a file, never changes a payout row, a proposal or terms: it writes
@@ -36,7 +36,9 @@ import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { BANK_FILE_METHOD, bankFileDebtor, bankFileIds, type BankFileTerms } from "./bankFile.js";
-import { Camt053Refused, parseCamt053, type Camt053, type StatementEntry, type StatementTx } from "./camt053.js";
+import type { Camt053, StatementEntry, StatementTx } from "./camt053.js";
+import { StatementRefused } from "./statementBytes.js";
+import { parseStatementFile } from "./statementFile.js";
 
 export type ReconOutcome = "booked" | "pending" | "returned" | "amount_mismatch" | "currency_mismatch" | "unknown_end_to_end_id" | "duplicate_booking" | "iban_mismatch"
   | "return_reversed" | "conflicting_restatement" | "booked_before_file";
@@ -159,7 +161,7 @@ const againOf = (db: DB, statementSha: string, s: Stored): ImportResult => {
 const isConstraint = (e: unknown) => e instanceof Error && (/constraint/i.test(e.message) || /^SQLITE_CONSTRAINT/.test(String((e as { code?: unknown }).code ?? "")));
 
 /**
- * Imports a camt.053 statement into this ledger: each debit line (and each credit that returns a payout) matched to a
+ * Imports a bank statement file (camt.053, MT940 or a bank's CSV) into this ledger: each debit line (and each credit that returns a payout) matched to a
  * FILED bank file payout or flagged, each recorded once with an audit row naming who imported it. Moves nothing;
  * changes no payout.
  */
@@ -176,9 +178,9 @@ export function importBankStatement(db: DB, input: Uint8Array | string, by: Impo
   if (before) return againOf(db, statementSha, before);
   let doc: Camt053;
   try {
-    doc = parseCamt053(input);
+    doc = parseStatementFile(input);
   } catch (e) {
-    if (e instanceof Camt053Refused) return refuse(e.code, e.message);
+    if (e instanceof StatementRefused) return refuse(e.code, e.message);
     throw e;
   }
   // The company's own account: a statement of any other account is not this company's, and matches nothing here.
@@ -250,9 +252,11 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line
         const reversesReturn = cd === "DBIT" && n.reversal;
         if (cd === "CRDT" && !isReturn) { ignored++; return; }
         // The line's identity: the bank's own reference (the same entry in a later statement is the same line), else
-        // its place in this file (an entry with no reference in an overlapping statement is flagged, never missed).
+        // the name its place in the bank's running balance gives it (./statementText.ts nameLines, only where that is
+        // sure), else its place in this file (a line with neither in an overlapping statement is flagged, never missed).
         const key = n.ref !== null
           ? shaBytes(`ref\u0000${s.accountIban}\u0000${n.ref}\u0000${ti}\u0000${n.status}\u0000${cd}`)
+          : n.lineKey !== undefined ? shaBytes(`line\u0000${s.accountIban}\u0000${n.lineKey}\u0000${ti}\u0000${n.status}\u0000${cd}`)
           : shaBytes(`pos\u0000${statementSha}\u0000${si}\u0000${n.index}\u0000${ti}`);
         const amount = tx?.amountCents ?? n.amountCents;
         const currency = tx?.currency ?? n.currency;
@@ -338,7 +342,7 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line
 /** A short report a person reads: the flags first, loudly; then what was booked, pending and returned. */
 export function statementReport(r: StatementImport): string {
   const out: string[] = [];
-  out.push(`camt.053 ${r.msg_id} (${r.version}), account ending ${r.iban_last4}, sha256 ${r.statement_sha256.slice(0, 16)}…${r.again ? " — imported before: nothing recorded again" : ""}`);
+  out.push(`${r.version.startsWith("camt.") ? "camt.053 " : ""}${r.msg_id} (${r.version}), account ending ${r.iban_last4}, sha256 ${r.statement_sha256.slice(0, 16)}…${r.again ? " — imported before: nothing recorded again" : ""}`);
   out.push(`${r.lines.length} line(s): ${RECON_OUTCOMES.filter((o) => r.counts[o]).map((o) => `${r.counts[o]} ${o}`).join(", ") || "none"}${r.seen_before ? `; ${r.seen_before} already recorded from an earlier statement` : ""}${r.ignored ? `; ${r.ignored} credit(s) not a payout, not recorded` : ""}`);
   const row = (l: ReconLine) => `${l.request_id ?? l.end_to_end_id ?? "(no EndToEndId)"}: ${eur(l.amount_cents, l.currency)} ${l.credit_debit}${l.reversal ? " (reversal)" : ""} ${l.entry_status}${l.booking_date ? ` ${l.booking_date}` : ""}: ${l.detail}`;
   for (const l of r.lines.filter((x) => x.outcome === "duplicate_booking")) out.push(`!! DUPLICATE BOOKING: ${row(l)}`);
