@@ -185,6 +185,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       seed: async () => (await host()).seed(),
       upload: async (doc) => (await host()).upload(doc),
       invoices: async () => (await host()).invoices(),
+      finder: async (paid, refused) => (await host()).finder(paid, refused),
       invoice: async (id) => (await host()).invoice(id),
       // 16 Nov: the agent's own payment within the limit, once paid, also asked of the Airwallex sandbox (./livePayout.ts withAlonePayout).
       propose: async (invoiceId, via, from) => {

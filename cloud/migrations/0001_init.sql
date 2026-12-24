@@ -833,3 +833,6 @@ CREATE TABLE IF NOT EXISTS pilot_agreement (tenant_id TEXT NOT NULL PRIMARY KEY,
 -- What a pilot company says invoices cost it today (23 Dec 2026, 0052_time_told.sql; cloud/src/savings.ts): how many it
 -- gets and the hours they take, a week or a month. Its own answer, changed by asking again; no invoice is in it.
 CREATE TABLE IF NOT EXISTS time_told (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), invoices INTEGER NOT NULL CHECK (invoices >= 1), invoices_per TEXT NOT NULL CHECK (invoices_per IN ('week', 'month')), hours REAL NOT NULL CHECK (hours > 0), hours_per TEXT NOT NULL CHECK (hours_per IN ('week', 'month')), told_by TEXT NOT NULL, told_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- What a person answered to a finding of the Finder (24 Dec 2026, 0089_finder_answers.sql; cloud/src/finder.ts): right, or
+-- not this one, and the euros it stood for then. No supplier's name and no invoice text: what it was about is a hash.
+CREATE TABLE IF NOT EXISTS finder_answers (tenant_id TEXT NOT NULL, id TEXT NOT NULL, scope TEXT NOT NULL, kind TEXT NOT NULL, answer TEXT NOT NULL CHECK (answer IN ('right', 'wrong', 'open')), currency TEXT NOT NULL, basis TEXT CHECK (basis IN ('once', 'year')), cents INTEGER, claims_json TEXT NOT NULL, by_user TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));

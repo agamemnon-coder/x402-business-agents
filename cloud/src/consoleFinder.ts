@@ -1,0 +1,186 @@
+// Purser Cloud's Finder page (#/finder, 24 Dec 2026; GET /v1/finder in ./finder.ts, docs/finder.md) and its one card on
+// Home: what the company's own invoices say about money that leaks and paper that is missing. Each finding is one
+// sentence with its invoices one click away; a person says "Right" or "Not this one". The sentences are written here from
+// numbers the engine calculated: no model, and no amount from anywhere else. Nothing here approves, pays or holds, and a
+// mail to a supplier is only a text to copy or to open in one's own mail program, without an address.
+// Supplier names, invoice lines and quotes are supplier-written text: set as text, never markup (invariant 6).
+//
+// The script goes into the console at __UI__ (cloud/src/console.ts) after ./consoleShadow.ts and ./consoleToday.ts, whose
+// shared parts it uses (vxw, vxMoney, vxLink, tdLab, tdRow, tdMark, tdN, stampDay), and the console's helpers.
+
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+
+export const FINDER_WORDS = {
+  en: {
+    h: "Finder", home_h: "Found in your invoices", new1: "New: {s}", newn: "{n} new. The first: {s}", old: "Nothing new since you looked.", found: "{sum} found, confirmed by you", look: "Look", back: "Home",
+    none_h: "Nothing to look at", none: "Purser compared {n} invoices and credit notes and found nothing that costs you money or is missing.", left_h: "You answered everything", left: "Purser compares again with every new invoice.", few: "Purser needs a few months of invoices before it can compare them. There are {n} now.",
+    top1: "One thing", topn: "{n} things", worth1: "{n} worth {sum}", worth: "{n} worth {sum}", plain: "{n} to look at", year: "{amt} a year", once: "{amt} once", and: " and ",
+    lede: "Purser compared your own invoices. You say what is right.", lede_unsure1: "One only looks like it, and is not in the amount.", lede_unsuren: "{n} only look like it, and are not in the amount.",
+    reading: "Purser reads your invoices once: {done} of {of}.", unopened: "{n} documents could not be opened and are left out.", older: "Only the newest are compared: {n} older ones are left out.", cut: "There is too much text to compare every word: something may be missed.", cut_none_h: "Not everything is compared", cut_none: "Your invoices hold too much text to compare. Purser cannot say that there is nothing.",
+    g_day: "Has a last day", g_money: "Costs you money", g_paper: "Missing paper",
+    confirmed: "Money found, confirmed by you: {sum}.", confirmed0: "Nothing is counted as found until you say it is right.",
+    right: "Right", wrong: "Not this one", take: "Take back", said_right: "Right. {what}", said_wrong: "Not this one. {what}", s_right: "Noted as right.", s_wrong: "Noted. It does not come back.", s_open: "Taken back.",
+    ev1: "Show the invoice", evn: "Show {n} invoices", mail: "Write a mail", mail_p: "Purser sends nothing. Use the address you know, not one from an invoice.", copy: "Copy", open: "Open in your mail", mail_l: "Mail to {vendor}",
+    answered: "Answered", quiet1: "One more is not shown: you turned down two like it from the same supplier.", quietn: "{n} more are not shown: you turned down two like them from the same supplier.", more: "{n} more follow when you answer these.",
+    looks: "Looks like: {s}", why: "Not sure, because {why}.",
+    price_up: "{vendor} costs {amt} a year more for {what}.", price_up_u: "From {from} to {to} each since {day}, without VAT.", price_up_p: "From {from} to {to} since {day}, without VAT.", indexed: "The invoice calls it an indexation.",
+    twice_period: "{vendor} billed {month} twice: {amt} too much.", twice_line: "{vendor} billed the same thing twice: {amt} too much.", twice_two: "{vendor} and {other} both bill you for {what}.", twice_contracts: "{vendor} bills two contracts for {what}.",
+    twice_p: "It is {what}, with VAT.", overlap_p: "The cheaper one costs {amt} a year, without VAT.", contracts_p: "One of them costs {amt} a year, without VAT.",
+    early_discount: "Pay {vendor} by {by} and {amt} comes off.", early_discount_p: "You then pay {to}, not {from}.",
+    credit_unused: "{vendor} gave you a credit note of {amt} that no invoice has taken off.", credit_unused_p: "Ask {vendor} to pay it back, or take it off the next invoice.", credit_promised: "{vendor} promised a credit of {amt} and it did not come.",
+    missing: "No invoice from {vendor} for {month}.", missing_q: "No invoice from {vendor} for the period from {month}.", missing_p: "{n} others are here. You need it for the month end and the VAT return.",
+    renewal_notice: "{vendor}: cancel by {by}, or it goes on.", renewal_on: "{vendor}: the contract ends or renews on {by}.", quote: "The invoice says: “{q}”",
+    rests: "This rests on {n} invoices only.",
+    u_words_changed: "the words on the invoice changed too", u_two_contracts: "you may need both", u_two_suppliers: "you may use both on purpose", u_no_period: "the invoices name no period", u_no_invoice_named: "the credit note names no invoice that is here", u_big_step: "it is a big step for one price", u_maybe_ended: "it may simply have ended", u_irregular_use: "you do not buy it in a steady rhythm",
+    m_hello: "Hello,", m_bye: "Kind regards,", m_price_s: "Question about invoice {no}", m_price: "On invoice {no} of {day} the price of \"{what}\" is {to}. Before, on invoice {no0}, it was {from}. Why did it change, and can the old price stay?",
+    m_twice_s: "Billed twice: invoices {no0} and {no}", m_twice: "Invoices {no0} and {no} both bill \"{what}\". Please check this and send a credit note of {amt} if it was billed twice.",
+    m_credit_s: "Credit note {no}", m_credit: "Your credit note {no} of {day} for {amt} has not been taken off any invoice. Please pay it back, or tell us which invoice you will take it off.",
+    m_promised_s: "Credit promised on invoice {no}", m_promised: "On invoice {no} of {day} you promised a credit of {amt}. It has not reached us. Please send it.",
+    m_missing_s: "Invoice for {month}", m_missing: "We have no invoice from you for {month}. Please send it, or tell us that none is coming.",
+  },
+  nl: {
+    h: "Vinder", home_h: "Gevonden in je facturen", new1: "Nieuw: {s}", newn: "{n} nieuw. De eerste: {s}", old: "Niets nieuws sinds je keek.", found: "{sum} gevonden, door jou bevestigd", look: "Bekijk", back: "Vandaag",
+    none_h: "Niets om naar te kijken", none: "Purser vergeleek {n} facturen en creditnota's en vond niets dat je geld kost of ontbreekt.", left_h: "Je hebt alles beantwoord", left: "Purser vergelijkt opnieuw bij elke nieuwe factuur.", few: "Purser heeft een paar maanden facturen nodig om te vergelijken. Er zijn er nu {n}.",
+    top1: "Eén ding", topn: "{n} dingen", worth1: "{n} van {sum}", worth: "{n}, samen {sum}", plain: "{n} om naar te kijken", year: "{amt} per jaar", once: "{amt} eenmalig", and: " en ",
+    lede: "Purser vergeleek je eigen facturen. Jij zegt wat klopt.", lede_unsure1: "Eén lijkt er alleen op en zit niet in het bedrag.", lede_unsuren: "{n} lijken er alleen op en zitten niet in het bedrag.",
+    reading: "Purser leest je facturen één keer: {done} van {of}.", unopened: "{n} documenten gingen niet open en doen niet mee.", older: "Alleen de nieuwste worden vergeleken: {n} oudere doen niet mee.", cut: "Er is te veel tekst om elk woord te vergelijken: er kan iets gemist zijn.", cut_none_h: "Niet alles is vergeleken", cut_none: "In je facturen staat te veel tekst om te vergelijken. Purser kan niet zeggen dat er niets is.",
+    g_day: "Heeft een laatste dag", g_money: "Kost je geld", g_paper: "Ontbreekt",
+    confirmed: "Geld gevonden, door jou bevestigd: {sum}.", confirmed0: "Niets telt als gevonden tot jij zegt dat het klopt.",
+    right: "Klopt", wrong: "Deze niet", take: "Terugdraaien", said_right: "Klopt. {what}", said_wrong: "Deze niet. {what}", s_right: "Genoteerd: klopt.", s_wrong: "Genoteerd. Het komt niet terug.", s_open: "Teruggedraaid.",
+    ev1: "Toon de factuur", evn: "Toon {n} facturen", mail: "Schrijf een mail", mail_p: "Purser verstuurt niets. Gebruik het adres dat je kent, niet een adres van een factuur.", copy: "Kopieer", open: "Open in je mail", mail_l: "Mail aan {vendor}",
+    answered: "Beantwoord", quiet1: "Nog één staat hier niet: je wees er twee van die soort van dezelfde leverancier af.", quietn: "Nog {n} staan hier niet: je wees er twee van die soort van dezelfde leverancier af.", more: "Nog {n} volgen als je deze beantwoordt.",
+    looks: "Lijkt zo: {s}", why: "Niet zeker, want {why}.",
+    price_up: "{vendor} kost {amt} per jaar meer voor {what}.", price_up_u: "Van {from} naar {to} per stuk sinds {day}, zonder btw.", price_up_p: "Van {from} naar {to} sinds {day}, zonder btw.", indexed: "De factuur noemt het een indexering.",
+    twice_period: "{vendor} rekende {month} twee keer: {amt} te veel.", twice_line: "{vendor} rekende hetzelfde twee keer: {amt} te veel.", twice_two: "{vendor} en {other} rekenen allebei {what}.", twice_contracts: "{vendor} rekent twee contracten voor {what}.",
+    twice_p: "Het gaat om {what}, met btw.", overlap_p: "De goedkoopste kost {amt} per jaar, zonder btw.", contracts_p: "Eén ervan kost {amt} per jaar, zonder btw.",
+    early_discount: "Betaal {vendor} uiterlijk {by} en er gaat {amt} af.", early_discount_p: "Je betaalt dan {to} in plaats van {from}.",
+    credit_unused: "{vendor} gaf je een creditnota van {amt} die op geen factuur is afgetrokken.", credit_unused_p: "Vraag {vendor} het terug te betalen, of trek het af van de volgende factuur.", credit_promised: "{vendor} beloofde {amt} terug en dat kwam niet.",
+    missing: "Geen factuur van {vendor} voor {month}.", missing_q: "Geen factuur van {vendor} voor de periode vanaf {month}.", missing_p: "Er zijn er {n} andere. Je hebt hem nodig voor de maandafsluiting en de btw-aangifte.",
+    renewal_notice: "{vendor}: zeg op uiterlijk {by}, anders loopt het door.", renewal_on: "{vendor}: het contract eindigt of verlengt op {by}.", quote: "De factuur zegt: “{q}”",
+    rests: "Dit rust op maar {n} facturen.",
+    u_words_changed: "de woorden op de factuur veranderden ook", u_two_contracts: "misschien heb je ze allebei nodig", u_two_suppliers: "misschien gebruik je ze bewust allebei", u_no_period: "de facturen noemen geen periode", u_no_invoice_named: "de creditnota noemt geen factuur die hier is", u_big_step: "het is een grote stap voor één prijs", u_maybe_ended: "misschien is het gewoon gestopt", u_irregular_use: "je koopt het niet in een vast ritme",
+    m_hello: "Hallo,", m_bye: "Met vriendelijke groet,", m_price_s: "Vraag over factuur {no}", m_price: "Op factuur {no} van {day} is de prijs van \"{what}\" {to}. Eerder, op factuur {no0}, was dat {from}. Waarom is de prijs veranderd, en kan de oude prijs blijven?",
+    m_twice_s: "Twee keer gefactureerd: {no0} en {no}", m_twice: "Op de facturen {no0} en {no} staat allebei \"{what}\". Wil je dit nakijken en een creditnota van {amt} sturen als het twee keer is gefactureerd?",
+    m_credit_s: "Creditnota {no}", m_credit: "Jullie creditnota {no} van {day} voor {amt} is nog op geen factuur afgetrokken. Wil je het bedrag terugbetalen, of zeggen van welke factuur jullie het aftrekken?",
+    m_promised_s: "Beloofd tegoed op factuur {no}", m_promised: "Op factuur {no} van {day} beloofden jullie {amt} terug. Dat hebben wij niet ontvangen. Wil je de creditnota sturen?",
+    m_missing_s: "Factuur voor {month}", m_missing: "Wij hebben geen factuur van jullie voor {month}. Wil je die sturen, of laten weten dat er geen komt?",
+  },
+} as const;
+
+export const FINDER_JS = String.raw`
+// --- The Finder (24 Dec 2026) ----------------------------------------------------------------------------------------
+const FIW=` + json(FINDER_WORDS) + String.raw`;
+const fiw=(k,v)=>vxw(FIW,k,v);
+const fiDay=(d)=>nb(stampDay(Date.parse(d+'T12:00:00Z'))),fiMonth=(m)=>new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-15T12:00:00Z'));
+/** Whole euros for a heading; to the cent everywhere else. */
+const fiRound=(c,n)=>nb(vxMoney(c,Math.round(n/100)*100).replace(/[.,]00$/,''));
+const fiSum=(M,f)=>(M||[]).flatMap((x)=>[x.year?fiw('year',{amt:f(x.currency,x.year)}):null,x.once?fiw('once',{amt:f(x.currency,x.once)}):null]).filter(Boolean).join(fiw('and'));
+/** "Three things worth EUR 412 a year": only what is certain is in the amount. */
+const fiTop=(D)=>{const n=D.items.length+(D.more||0),s=fiSum(D.money.open,fiRound),w=n===1?fiw('top1'):fiw('topn',{n:tdN(n)});return s?fiw(n===1?'worth1':'worth',{n:w,sum:s}):fiw('plain',{n:w})};
+/** What a finding says: one sentence, and the lines under it. Every amount is the engine's. */
+function fiSay(f){
+  const d=f.detail||{},m=(n)=>nb(vxMoney(f.currency,n)),v={vendor:f.vendor,other:f.other||'',what:f.what||'',amt:f.cents===null?'':m(f.cents),from:d.from===undefined?'':m(d.from),to:d.to===undefined?'':m(d.to),by:f.by?fiDay(f.by):'',day:d.since?fiDay(d.since):'',month:d.month?fiMonth(d.month):'',n:d.seen||0};
+  let k=f.kind,p=[];
+  if(k==='price_up'){p=[fiw(d.unit?'price_up_u':'price_up_p',v),d.indexed?fiw('indexed'):null]}
+  else if(k==='twice'){k=f.other?'twice_two':d.variant==='overlap'?'twice_contracts':d.variant==='period'&&d.month?'twice_period':'twice_line';p=[fiw(f.other?'overlap_p':d.variant==='overlap'?'contracts_p':'twice_p',v)]}
+  else if(k==='early_discount')p=[fiw('early_discount_p',v)];
+  else if(k==='credit'){k=d.variant==='promised'?'credit_promised':'credit_unused';p=[d.variant==='promised'?fiw('quote',{q:d.quote}):fiw('credit_unused_p',v)]}
+  else if(k==='missing'){k=d.step>1?'missing_q':k;p=[fiw('missing_p',v)]}
+  else if(k==='renewal'){k=d.notice&&d.notice===f.by?'renewal_notice':'renewal_on';p=[fiw('quote',{q:d.quote})]}
+  if(f.rests_on<3)p.push(fiw('rests',{n:f.rests_on}));
+  const u=f.unsure||[];if(u.length)p.push(fiw('why',{why:u.map((x)=>fiw('u_'+x)).join(fiw('and'))}));
+  const s=fiw(k,v);return{s:u.length?fiw('looks',{s}):s,p:p.filter(Boolean)}}
+/** A mail for a person to send: a text, its subject, and no address. null: there is nothing to ask a supplier. */
+function fiMail(f,company){
+  const d=f.detail||{},E=f.invoices,a=E[0]||{},z=E[E.length-1]||a,no=(e)=>e.no||(e.date?fiDay(e.date):''),m=(n)=>vxMoney(f.currency,n);
+  const x=f.kind==='price_up'?['m_price',{no:no(z),no0:no(a),day:z.date?fiDay(z.date):'',what:f.what,from:m(d.from),to:m(d.to)}]
+    :f.kind==='twice'&&!f.other&&d.variant!=='overlap'?['m_twice',{no0:no(a),no:no(z),what:f.what,amt:m(f.cents)}]
+    :f.kind==='credit'?[d.variant==='promised'?'m_promised':'m_credit',{no:no(a),day:a.date?fiDay(a.date):'',amt:m(f.cents)}]
+    :f.kind==='missing'?['m_missing',{month:fiMonth(d.month)}]:null;
+  return x?{subject:fiw(x[0]+'_s',x[1]),body:[fiw('m_hello'),'',fiw(x[0],d.variant!=='unused'&&f.kind!=='price_up'&&d.variant!=='promised'||(f.kind==='price_up'?z:a).no?x[1]:{...x[1],no:''}).replace(/  +/g,' '),'',fiw('m_bye'),company].join('\n')}:null}
+const fiFold=(label,kids)=>el('details','fi-more',[el('summary','',label),el('div','fi-in',kids)]);
+const fiEvidence=(f)=>fiFold(f.invoices.length===1?fiw('ev1'):fiw('evn',{n:f.invoices.length}),[el('ul','fi-ev',f.invoices.map((e)=>el('li','',[el('span','',[vxLink(e.id,e.no||e.id),el('span','m',fiDay(e.date)+(e.words?' · '+e.words:''))]),e.cents===null?null:el('span','amt',vxMoney(f.currency,e.cents))])))]);
+function fiMailBox(f,company){const M=fiMail(f,company);if(!M)return null;
+  const ta=el('textarea','field');ta.rows=9;ta.value=M.body;ta.setAttribute('aria-label',fiw('mail_l',{vendor:f.vendor}));
+  const cp=btn(fiw('copy'),'','copy');cp.onclick=async()=>{try{await navigator.clipboard.writeText(ta.value);cp.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){ta.focus();ta.select()}};
+  const op=el('a','btn',fiw('open')),to=()=>{op.href='mailto:?subject='+encodeURIComponent(M.subject)+'&body='+encodeURIComponent(ta.value)};to();ta.oninput=to;
+  return fiFold(fiw('mail'),[el('p','m',fiw('mail_p')),ta,el('div','acts',[cp,op])])}
+/** The engine's answer once every document is read: some at a time, told as it goes; null when the page was left or there is no engine. */
+async function fiLoad(live,told){
+  for(let i=0,last=-1;i<400;i++){const D=await api('/v1/finder',i?{bg:true}:undefined);if(!live())return null;if(!D.on)return D;
+    const r=D.reading,at=r.done+r.unopened;if(at>=r.of||at===last)return D;last=at;if(told)told(r)}
+  return null}
+async function finderView(){
+  const live=running();title(fiw('h'));
+  const back=el('a','back',[ic('arrow-left'),' '+fiw('back')]);back.href='#/overview';
+  const state=el('p','lede');state.setAttribute('role','status');
+  const [D,who]=await Promise.all([fiLoad(live,(r)=>{state.textContent=fiw('reading',r);if(!state.isConnected)view().replaceChildren(back,el('div','head',[el('div','',[el('h1','',fiw('h')),state])]))}),me()]);
+  if(!live()||!D)return;
+  const page=el('div','fi');view().replaceChildren(back,page);
+  const may=who.kind==='session'&&!who.demo&&vxWriter(who),company=who.tenant?who.tenant.name:'';
+  // What was just answered stays where it stood, with a way back, until the page is opened again.
+  const just=new Map();
+  const send=async(f,answer,b,at)=>{b.disabled=true;
+    try{const N=await api('/v1/finder/answers',{method:'POST',body:{id:f.id,answer}});if(!live())return;
+      if(answer==='open')just.delete(f.id);else just.set(f.id,{f,answer,at});draw(N);said.className='vh';said.textContent=fiw('s_'+answer);
+      const row=[...page.querySelectorAll('[data-f]')].find((x)=>x.dataset.f===f.id),g=row&&row.querySelector('button');if(g)g.focus()}
+    catch(e){if(e instanceof Expired)return;b.disabled=false;said.className='fi-said';said.replaceChildren(note(e.message,'bad'));said.scrollIntoView({block:'center'})}};
+  const said=el('div','fi-said');said.setAttribute('role','status');
+  const row=(f,i)=>{const s=fiSay(f),r=el('li','fi-row',[el('div','fi-t',[el('p','fi-s',s.s),s.p.length?el('p','m',s.p.join(' ')):null,el('div','fi-links',[fiEvidence(f),may?fiMailBox(f,company):null])])]);r.dataset.f=f.id;
+    if(may){const y=btn(fiw('right')),n=btn(fiw('wrong'),'fi-no');y.onclick=()=>send(f,'right',y,i);n.onclick=()=>send(f,'wrong',n,i);for(const b of [y,n])b.setAttribute('aria-label',b.textContent+': '+s.s);r.append(el('div','fi-do',[y,n]))}return r};
+  const done=(f,answer)=>{const s=fiSay({...f,unsure:[]}).s,r=el('li','fi-row fi-done',[el('div','fi-t',el('p','',fiw('said_'+answer,{what:s})))]);r.dataset.f=f.id;
+    if(may){const b=btn(fiw('take'),'fi-no');b.onclick=()=>send(f,'open',b,0);b.setAttribute('aria-label',fiw('take')+': '+s);r.append(el('div','fi-do',b))}return r};
+  const groups=[['g_day',['early_discount','renewal']],['g_money',['price_up','twice','credit']],['g_paper',['missing']]];
+  function draw(D){
+    const n=D.reading.of,unsure=D.items.filter((f)=>f.unsure.length).length,out=[];
+    const nothing=!D.items.length&&!just.size&&!D.answered.length;
+    out.push(el('div','head',[el('div','',[el('h1','',D.items.length?fiTop(D):fiw(nothing?(D.reading.cut?'cut_none_h':'none_h'):'left_h')),el('p','lede',D.items.length?[fiw('lede'),unsure?' '+(unsure===1?fiw('lede_unsure1'):fiw('lede_unsuren',{n:tdN(unsure)})):''].join(''):!nothing?fiw('left'):fiw(D.reading.cut?'cut_none':n<12?'few':'none',{n}))])]));
+    const sum=fiSum(D.money.confirmed,vxMoney);if(!nothing)out.push(el('p',sum?'fi-sum':'m fi-none',sum?fiw('confirmed',{sum}):fiw('confirmed0')));
+    out.push(said);
+    for(const [h,kinds] of groups){
+      const rows=D.items.map((f,i)=>({f,i,at:i})).filter((x)=>kinds.includes(x.f.kind)).map((x)=>({at:x.i,r:row(x.f,x.i)}));
+      for(const [,j] of just)if(kinds.includes(j.f.kind))rows.push({at:j.at-.5,r:done(j.f,j.answer)});
+      if(rows.length)out.push(el('section','fi-g',[el('h2','',fiw(h)),el('ul','fi-list',rows.sort((a,b)=>a.at-b.at).map((x)=>x.r))]))}
+    if(D.more)out.push(el('p','m',fiw('more',{n:D.more})));
+    const old=D.answered.filter((f)=>!just.has(f.id));
+    if(old.length)out.push(fiFold(fiw('answered')+' ('+old.length+')',[el('ul','fi-list',old.map((f)=>done(f,f.answer)))]));
+    if(D.quiet)out.push(el('p','m',D.quiet===1?fiw('quiet1'):fiw('quietn',{n:D.quiet})));
+    if(D.reading.unopened)out.push(el('p','m',fiw('unopened',{n:D.reading.unopened})));
+    if(D.reading.older)out.push(el('p','m',fiw('older',{n:D.reading.older})));
+    if(D.reading.cut&&!nothing)out.push(el('p','m',fiw('cut')));
+    page.replaceChildren(...out)}
+  if(!D.on){page.replaceChildren(head(fiw('none_h'),fiw('few',{n:0})));return}
+  draw(D);fiSaw(D)}
+/** Which findings this browser has shown on the page: what is new is told once, and never again as if it were. */
+const fiKey=()=>'purser.finder.'+((S&&S.slug)||'');
+const fiSeen=()=>{try{return JSON.parse(localStorage.getItem(fiKey())||'[]')}catch(x){return[]}};
+const fiSaw=(D)=>{try{localStorage.setItem(fiKey(),JSON.stringify(D.items.map((f)=>f.id).slice(0,200)))}catch(x){}};
+/** Home's one card: the sum and what is new; nothing new, and it says that. Not there while nothing was ever found. */
+function finderCard(){
+  const box=el('section','');box.id='td-finder';box.hidden=true;const live=running();
+  engineStatus().then(async(on)=>{if(!on||!live())return;const D=await fiLoad(live);if(!D||!D.on||!live())return;const got=fiSum(D.money.confirmed,fiRound);if(!D.items.length&&!got)return;
+    const seen=fiSeen(),fresh=(Array.isArray(seen)?D.items.filter((f)=>!seen.includes(f.id)):D.items),n=fresh.length+(fresh.length?D.more||0:0),first=n?fiSay(fresh[0]).s:'';
+    const a=el('a','btn',fiw('look'));a.href='#/finder';
+    box.append(tdLab(fiw('home_h')),el('div','card rows',tdRow({name:D.items.length?fiTop(D):fiw('found',{sum:got}),href:'#/finder',sub:!n?fiw('old'):n===1?fiw('new1',{s:first}):fiw('newn',{n:tdN(n),s:first}),mark:tdMark('search'),right:a})));box.hidden=false}).catch(()=>{});
+  return box}
+`;
+
+export const FINDER_CSS = `
+#td-finder { margin-top: 34px; } #td-finder .lab { margin-top: 0; }
+.fi { max-width: 860px; }
+.fi p { margin: 0; } .fi .m { color: var(--muted); font-size: 16px; line-height: 1.5; }
+.fi-g { margin-top: 38px; } .fi-g h2 { margin: 0 0 4px; font-size: 18px; }
+.fi-list, .fi-ev { list-style: none; margin: 0; padding: 0; }
+.fi-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 28px; padding: 20px 0; border-top: 1px solid var(--border); }
+.fi-g .fi-row:first-child { border-top: 0; } .fi-g .fi-list { border-bottom: 1px solid var(--border); }
+.fi-t { min-width: 0; overflow-wrap: anywhere; } .fi-s { font-size: 17px; font-weight: 600; line-height: 1.4; } .fi-s + .m { margin-top: 4px; }
+.fi-do { display: flex; align-items: flex-start; gap: 8px; } .fi-do .btn { white-space: nowrap; } .signed-in #view .fi :is(.btn, summary) { min-height: 44px; height: auto; }
+.fi-links { display: flex; flex-wrap: wrap; gap: 0 24px; } .fi-links > [open] { flex: 1 0 100%; }
+.fi-done { align-items: center; color: var(--muted); font-size: 16px; }
+.fi-more { margin-top: 6px; } .fi-more > summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--accent); font-size: 16px; font-weight: 600; list-style: none; } .fi-more > summary::-webkit-details-marker { display: none; }
+.fi-more > summary:hover { text-decoration: underline; text-underline-offset: 3px; } .fi-t .fi-more { margin-top: 0; }
+.fi-ev li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 16px; } .fi-ev li > span:first-child { min-width: 0; } .fi-ev .m { display: block; } .fi-ev .amt { white-space: nowrap; }
+.fi-in textarea { width: 100%; margin: 10px 0; font-size: 16px; line-height: 1.5; } .fi-in .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.fi .fi-none { margin-top: 10px; } .fi .fi-sum { margin-top: 10px; font-size: 17px; font-weight: 600; } .fi-said:empty { display: none; }
+@media (max-width: 760px) { .fi-row { grid-template-columns: minmax(0, 1fr); } .fi-do .btn { flex: 1; } }
+`;
