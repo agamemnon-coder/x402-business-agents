@@ -129,7 +129,7 @@ const EXTRA_CSS = `
 /* 12 Dec 2026: hidden means hidden (its display: flex showed an empty bar above every company's invoices). */
 .selbar[hidden] { display: none; }
 .signed-in #view :is(.selpanel, .awx) dl.read dd.mono { white-space: normal; word-break: break-all; min-width: 0; }
-.selpanel h2 { font-weight: 600; font-size: 18px; line-height: 1.35; } .selpanel details { margin: 12px 0; }
+.selpanel h2 { font-weight: 600; font-size: 18px; line-height: 1.35; } .selpanel details { margin: 12px 0; } .td-all, .td-h + .selpanel { margin: 14px 0 0; } .td-h + .selpanel { margin-bottom: 14px; }
 .seltbl td.num { font-variant-numeric: tabular-nums; font-weight: 300; white-space: nowrap; } .seltbl .pill { font-weight: 400; }
 .pdfframe { display: block; width: 100%; max-width: 820px; height: 600px; border: 0; background: #fff; border-radius: 6px; box-shadow: 0 1px 2px rgba(16,24,40,.08), 0 8px 24px -8px rgba(16,24,40,.18); }
 .idps { display: grid; gap: 8px; margin-top: 10px; }
