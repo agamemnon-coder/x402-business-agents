@@ -63,8 +63,11 @@ export const approvalKey = (data: Record<string, string>, moment: string): strin
 /** The row of one event for one place in alert_deliveries. */
 export const deliveryId = async (tenantId: string, key: string, targetId: string): Promise<string> => `ad_${(await sha256Hex(`${tenantId}|${key}|${targetId}`)).slice(0, 32)}`;
 /**
- * Confirmations of an approval per company per hour, in a bucket of their own (security review item 2): ordinary alerts
- * that used up their hour never stop the second channel that shows the CFO what was signed.
+ * Signed payments confirmed per company per hour, in a bucket of their own (security review item 2): ordinary alerts
+ * that used up their hour never stop the second channel that shows the CFO what was signed. It counts PAYMENTS, not
+ * messages: one approval takes one place, however many addresses hear it, so an address more never holds a payment more.
+ * The messages stay bounded: 60 approvals to at most MAX_ALERT_TARGETS addresses is 600 an hour, each tried at most
+ * ALERT_ATTEMPTS times, and every approval is a passkey signature.
  */
 export const CONFIRMATIONS_PER_HOUR = 60;
 export const MAX_ALERT_TARGETS = 10;
@@ -428,10 +431,11 @@ export interface ConfirmationMessage { proposal_id: string; terms_sha256: string
  * WhatsApp, e-mail, Slack and Teams. This is a second channel the approval page's script does not control: a page that
  * showed the CFO one payment and had the passkey sign another cannot change what this says. It approves nothing and
  * carries no token, code or reply word; the only link is the console's front page. One delivery per approval and target
- * (idempotent), capped in a bucket of its own (CONFIRMATIONS_PER_HOUR) and recorded like an approval alert.
+ * (idempotent), recorded like an approval alert. The approval takes one place in the company's hour before anything is
+ * sent (CONFIRMATIONS_PER_HOUR, takePlace), once for all addresses; without a place every delivery is capped.
  * A target that was switched off after failing again and again is tried once here, and one that takes it is on again: an
- * outage that is over never leaves every later payment held. What the deliveries add up to is the caller's (cloud/src/app.ts confirmApproval, 30 Nov): none delivered holds a payment in its
- * cancel window, and any failed or capped one is an alarm.
+ * outage that is over never leaves every later payment held. What the deliveries add up to is the caller's
+ * (cloud/src/app.ts confirmApproval, 30 Nov): none delivered holds a payment in its cancel window, and any failed or capped one is an alarm.
  */
 export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMessage): Promise<Delivery[]> {
   const db = new TenantDb(env.sql, env.tenantId);
@@ -440,8 +444,29 @@ export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMess
   const targets = await liveTargetsOf(env.sql, env.tenantId, env.now);
   const ev = { key: `approval.confirmed|${c.proposal_id}|${c.terms_sha256}|${c.approved_at}`, invoice_id: c.proposal_id, event: "approval.confirmed" };
   const out: Delivery[] = [];
-  for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message), { bucket: `confirm:${env.tenantId}`, max: CONFIRMATIONS_PER_HOUR }, true));
+  if (!targets.length) return out;
+  const place = await takePlace(env, db, ev);
+  for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message), place, true));
   return out;
+}
+
+/**
+ * One approval's place in the company's hour of confirmations: true when it has one. Its row in alert_deliveries, the
+ * count and the answer are written in one transaction, so a retry (or two at once) finds the first answer and never
+ * takes a second place, and a crash leaves either nothing or a counted place. The row starts as capped: without a
+ * count within the cap it stays so, and the payment is held.
+ */
+async function takePlace(env: DispatchEnv, db: TenantDb, ev: { key: string; invoice_id: string }): Promise<boolean> {
+  const id = await deliveryId(env.tenantId, ev.key, "event.place"), iso = env.now.toISOString();
+  const bucket = `confirm:${env.tenantId}`, hour = Math.floor(env.now.getTime() / 3_600_000) * 3600;
+  try {
+    await db.apply([
+      db.insert("alert_deliveries", { id, event_key: ev.key, invoice_id: ev.invoice_id, channel: "event", target_id: "event.place", target_mask: "a place in the hour", status: "capped", attempts: 0, http_status: null, provider_ref: null, created_at: iso, updated_at: iso }),
+      { sql: "INSERT INTO rate_hits (bucket, window_start, count) VALUES (?, ?, 1) ON CONFLICT(bucket, window_start) DO UPDATE SET count = count + 1", params: [bucket, hour] },
+      { sql: "UPDATE alert_deliveries SET status = 'sent' WHERE tenant_id = ? AND id = ? AND (SELECT count FROM rate_hits WHERE bucket = ? AND window_start = ?) <= ?", params: [env.tenantId, id, bucket, hour, CONFIRMATIONS_PER_HOUR] },
+    ]);
+  } catch (e) { if (!(e instanceof WriteConflict)) throw e; }
+  return (await db.one<{ status: string }>("alert_deliveries", { id }))?.status === "sent";
 }
 
 /**
@@ -574,8 +599,12 @@ function notifierFor(channel: AlertChannel, env: DispatchEnv, data: Record<strin
 /** A target as a delivery needs it; `off_since` and `failures` for the ones that can be switched off. */
 interface Reached { id: string; channel: AlertChannel; target: string | null; off_since?: string | null; failures?: number }
 
-/** `tryOff`: a switched-off target gets one try (a confirmation). `ev`: the event's idempotency key, the record it is about (an invoice; for a confirmation, the proposal) and its name. */
-async function deliverOne(env: DispatchEnv, db: TenantDb, ev: { key: string; invoice_id: string; event: string }, t: Reached, send: ((target: string, idempotencyKey: string) => Promise<SendResult>) | null, cap: { bucket: string; max: number }, tryOff = false): Promise<Delivery> {
+/**
+ * `cap`: this delivery's own bucket, or whether the event already has its place. `tryOff`: a switched-off target gets
+ * one try (a confirmation). `ev`: the event's idempotency key, the record it is about (an invoice; for a confirmation,
+ * the proposal) and its name.
+ */
+async function deliverOne(env: DispatchEnv, db: TenantDb, ev: { key: string; invoice_id: string; event: string }, t: Reached, send: ((target: string, idempotencyKey: string) => Promise<SendResult>) | null, cap: { bucket: string; max: number } | boolean, tryOff = false): Promise<Delivery> {
   const alert = ev;
   const masked = t.target === null ? "***" : maskTarget(t.channel, t.target);
   const id = await deliveryId(env.tenantId, alert.key, t.id);
@@ -595,7 +624,7 @@ async function deliverOne(env: DispatchEnv, db: TenantDb, ev: { key: string; inv
   // Nor one that was switched off after failing again and again: recorded as failed, so what it did not hear is seen.
   if (t.target === null || (t.off_since && !tryOff)) status = "failed";
   else if (!send) status = "no_provider";
-  else if (!(await withinRate(env.sql, cap.bucket, env.now, { windowSec: 3600, max: cap.max }))) status = "capped";
+  else if (!(typeof cap === "boolean" ? cap : await withinRate(env.sql, cap.bucket, env.now, { windowSec: 3600, max: cap.max }))) status = "capped";
   else {
     const tries = t.off_since ? 1 : ALERT_ATTEMPTS;
     // What throws in the webhook's own code is not an answer: it goes to the caller, and the event is offered again.

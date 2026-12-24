@@ -65,7 +65,7 @@ import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
 import { NewSink, removeSink, setSink, SinkRefused, sinkOf, forwardEvidence } from "./evidenceSink.js";
 import { messageRoutes } from "./messageRoutes.js";
-import { sendEnv, tellAfterPush } from "./businessEvents.js";
+import { pushAndTell, sendEnv } from "./businessEvents.js";
 import { cloudHealth, companyStatus, HealthReport, MonitorRefused, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
 import type { EngineApi } from "./engine/api.js";
 import { probeWorkerTls } from "./tlsProbe.js";
@@ -1814,13 +1814,13 @@ export const ROUTES: Route[] = [
     }
     const head = (await syncState(db(c))).ledger.entry_id;
     // The new files count toward the company's storage quota (./storageQuota.ts; ASVS V12.1.3).
-    const applied = await applySync(db(c), c.env.blobs, b, c.now, { kind: c.caller!.kind, principal: c.caller!.principal },
+    const store = () => applySync(db(c), c.env.blobs, b, c.now, { kind: c.caller!.kind, principal: c.caller!.principal },
       (bytes, files) => reserveStorage(c.env.sql, c.caller!.tenantId, bytes, files, c.now, c.env.storageQuota));
     // What it changed is told (./businessEvents.ts, which the cloud's own engine uses too): the company's channels, its
     // people's alerts, the approvers' phones and its signed webhook. A message never approves anything. The first three go
     // out after the answer where the Worker allows it: each delivery's row makes it idempotent either way.
-    await tellAfterPush(c.env, db(c), b, before, head, c.now);
-    return json(200, { applied });
+    // Noted before it is stored, so a crash in between loses no message; a refused push tells nothing.
+    return json(200, { applied: await pushAndTell(c.env, db(c), b, before, head, c.now, store) });
   } },
   { method: "GET", path: "/v1/sync/state", summary: "Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds.", need: "sync", run: async (c) => (await pqSyncGate(c, null)) ?? json(200, await syncState(db(c))) },
   { method: "GET", path: "/v1/mail/forwarding-confirmations", summary: "Gmail's forwarding confirmation codes that reached the company's Purser address in the last seven days (code and Gmail address only), for the owner who is setting up forwarding from Gmail.", need: "admin", run: async (c) => json(200, { items: await forwardingConfirmations(db(c), c.now) }) },

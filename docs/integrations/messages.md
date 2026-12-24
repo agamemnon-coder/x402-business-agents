@@ -54,7 +54,7 @@ A payment that Purser's own engine files is told at once, and so is one that com
 (`cloud/src/businessEvents.ts`; until 24 December 2026 only the runner's were told).
 
 - **Once.** Each message is written down before it is sent, so the same event again sends nothing. That is a choice:
-  Purser would rather lose one message than send it twice. After a crash the next feed, or a job that runs every
+  Purser would rather lose one message than send it twice. After a crash the next feed, the runner's next push, or a job that runs every
   five minutes, tells what was not told yet; only a message that was being sent at that very moment can be lost. The
   signed webhook loses nothing: its events wait in a queue. The payment itself keeps waiting in Purser either way.
 - **No burst.** When a company's books are first filled, only a payment that began to wait in the last 15 minutes is
@@ -69,7 +69,7 @@ A payment that Purser's own engine files is told at once, and so is one that com
 | | |
 |---|---|
 | Tries | three, only after no answer, a 429 or a 5xx; Purser waits as long as the product asks, up to 10 seconds |
-| Per hour | 30 alerts for each person or place, 30 messages for each channel, 30 phone notices, 10 tests for each place |
+| Per hour | 30 alerts for each person or place, 30 messages for each channel, 30 phone notices, 10 tests for each place. The confirmations of signed payments count apart: 60 payments for a company, however many places hear them (at most ten); over that the payment is held |
 | Switched off | after 20 failures in a row; every owner is told; a test that works switches it on again. The confirmation of a signed payment still tries it once, and one that arrives switches it on too |
 | Redirects | never followed |
 

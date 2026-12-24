@@ -373,6 +373,9 @@ describe("a crash and the freeze", () => {
     await chosen(t.id);
     const { invoice } = await (await engine(t.id, { tell: crashed })).propose();
     const set = (sql: string, v: string) => c.env.sql.run(`UPDATE invoices SET ${sql} WHERE tenant_id = ? AND id = ?`, [v, t.id, invoice]);
+    // As a store does it: the version before is kept.
+    const tdb = new TenantDb(c.env.sql, t.id), was = (await tdb.one<{ version: number; body_json: string }>("invoices", { id: invoice }))!;
+    await tdb.apply([tdb.insert("object_history", { kind: "invoice", id: invoice, version: was.version, body_json: was.body_json, body_sha256: "h", replaced_at: later(3).toISOString() })]);
     await set("updated_at = ?", later(3).toISOString());
     await tellOpenNotes(env(), later(5));
     expect(four()).toEqual([1, 1, 1, 1]);

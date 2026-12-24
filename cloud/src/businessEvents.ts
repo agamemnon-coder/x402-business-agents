@@ -11,7 +11,7 @@
 //   - NEVER TWICE rather than never lost, for a chat, an e-mail and a phone. Each send first claims its row in
 //     alert_deliveries, so a feed that is sent again, or resumed after a crash, tells no place a second time. Before the
 //     batch is stored, a note of what is about to happen is written there too (channel "event"); a crash after the store
-//     and before the telling leaves it open, and the next feed or the five-minute job (tellOpenNotes) tells it. What a
+//     and before the telling leaves it open, and the next feed or push, or the five-minute job (tellOpenNotes), tells it. What a
 //     crash can still lose is one place's message, in the moment between its claim and its send. The signed webhook
 //     loses nothing there: its outbox is its claim and its queue (./webhookOutbox.ts);
 //   - the first fill of an empty read model is history, not news, also when it is interrupted and goes on later: only a
@@ -19,7 +19,9 @@
 //   - a /try test company and the guests' demo company tell nobody, and a closed company neither;
 //   - while the platform is frozen no NEW event is told: the notes stay open and are told after it. A webhook event that
 //     was queued before the freeze is still sent again, on purpose: the freeze stops money, not notices already queued.
-// A runner's push keeps what it did: its gates and its answer are the route's own.
+// A runner's push (pushAndTell) has the same notes, written once its gates let it pass; its gates and its answer are the
+// route's own, and what it tells is what it always told. A push that is refused, or loses to another, tells nothing: a
+// note counts only when the change it was written for is stored.
 
 import { isClosingKey } from "../../src/ledger/reports.js";
 import { DEMO_CONNECTOR_TENANT, withinRate } from "./auth.js";
@@ -139,13 +141,6 @@ async function tell(env: TellEnv, tenantId: string, found: readonly BusinessEven
   return { aside: Promise.all(aside).then(() => whole) };
 }
 
-/** A runner's push: stored by the route, then told. Answers once the signed webhook's events are out, as before. */
-export async function tellAfterPush(env: TellEnv, db: TenantDb, batch: SyncBatch, before: Map<string, string>, ledgerHead: number, now: Date): Promise<void> {
-  const { aside } = await tell(env, db.tenantId, await eventsOf(db, batch, before, ledgerHead, env.origin), now);
-  if (env.waitUntil) env.waitUntil(aside);
-  else await aside;
-}
-
 /** How recent a waiting payment is told on the first fill of an empty read model. */
 export const FIRST_FILL_MS = 15 * 60_000;
 /** An open note is looked at again after this long: before it, the feed that wrote it may still be telling. */
@@ -195,14 +190,32 @@ export const firstFill = {
 /** A note of what is about to happen: `event_key` is its kind, `about`, which one (the proposal, the ledger entry) and the moment (or the entry's hash). */
 interface Note { id: string; event_key: string; invoice_id: string; attempts: number; created_at: string }
 
-async function writeNote(db: TenantDb, type: BusinessEvent["type"], about: string, which: string, moment: string, now: Date): Promise<string> {
+async function writeNote(db: TenantDb, type: BusinessEvent["type"], about: string, which: string, moment: string, now: Date): Promise<{ note: Note; made: boolean }> {
   const a = { key: `${type}|${about}|${which}|${moment}`, about, channel: "event", target: NOTE, mask: "a note to tell" };
-  const made = await claim(db, a, now);
-  if (made) return made;
-  // There already: the feed was refused or stopped before. One given up meanwhile counts again.
-  const id = await claimId(db.tenantId, `${a.key}|${NOTE}`);
-  await db.apply([db.update("alert_deliveries", { id, status: "failed" }, { status: "sending", attempts: 0, updated_at: now.toISOString() })]);
-  return id;
+  const made = await claim(db, a, now), id = made ?? await claimId(db.tenantId, `${a.key}|${NOTE}`);
+  const note: Note = { id, event_key: a.key, invoice_id: about, attempts: 0, created_at: now.toISOString() };
+  if (made) return { note, made: true };
+  // There already: the batch was refused or stopped before. One given up meanwhile counts again, from now.
+  const again = await db.change(db.update("alert_deliveries", { id, status: "failed" }, { status: "sending", attempts: 0, created_at: now.toISOString(), updated_at: now.toISOString() }));
+  return { note, made: again === 1 };
+}
+
+/** A note's parts: its kind, which one (the proposal, the ledger entry) and the moment (or the entry's hash). */
+function partsOf(n: Note): { type: string; which: string; moment: string } {
+  const type = n.event_key.slice(0, n.event_key.indexOf("|")), rest = n.event_key.slice(type.length + n.invoice_id.length + 2), cut = rest.lastIndexOf("|");
+  return { type, which: rest.slice(0, cut), moment: rest.slice(cut + 1) };
+}
+
+/**
+ * Whether the change a note was written for was stored: as it is now, or as a kept version when it changed since. A note
+ * is written before the store, so one whose batch was refused, or never came to its store, must tell nothing.
+ */
+async function isStored(db: TenantDb, n: Note): Promise<boolean> {
+  const { type, which, moment } = partsOf(n);
+  if (type === "books.closed") return (await db.one<{ entry_hash: string }>("ledger_entries", { entry_id: Number(which) }))?.entry_hash === moment;
+  if ((await db.one<{ updated_at: string }>("invoices", { id: n.invoice_id }))?.updated_at === moment) return true;
+  const kept = await db.select<{ body_json: string }>("object_history", { kind: "invoice", id: n.invoice_id }, { order: ["version"], desc: true });
+  return kept.some((v) => (JSON.parse(v.body_json) as { updated_at?: unknown }).updated_at === moment);
 }
 
 /** Tells what a crash or a freeze left untold, if it is still so: the same status, and the same proposal or ledger entry. */
@@ -214,8 +227,7 @@ async function tellNote(env: TellEnv, db: TenantDb, n: Note, now: Date): Promise
   }
 }
 async function tellNoteOnce(env: TellEnv, db: TenantDb, n: Note, now: Date): Promise<void> {
-  const type = n.event_key.slice(0, n.event_key.indexOf("|")), rest = n.event_key.slice(type.length + n.invoice_id.length + 2), cut = rest.lastIndexOf("|");
-  const which = rest.slice(0, cut), moment = rest.slice(cut + 1);
+  const { type, which, moment } = partsOf(n);
   let events: BusinessEvent[] = [];
   if (type === "books.closed") {
     const entry = await db.one<{ entry_hash: string; entry_json: string }>("ledger_entries", { entry_id: Number(which) });
@@ -224,7 +236,7 @@ async function tellNoteOnce(env: TellEnv, db: TenantDb, n: Note, now: Date): Pro
     const row = await db.one<{ status: string; body_json: string }>("invoices", { id: n.invoice_id });
     const stands = row && (type === "payment.reopened" ? row.status !== "paid" : row.status === (type === "payment.paid" ? "paid" : "waiting_cfo") && proposalOf(JSON.parse(row.body_json)) === which);
     const was = new Map([[n.invoice_id, type === "payment.reopened" ? "paid" : "before"]]);
-    if (stands) events = await eventsOf(db, { invoices: [{ id: n.invoice_id, updated_at: moment }], ledger_entries: [] } as unknown as SyncBatch, was, 0, env.origin);
+    if (stands && (await isStored(db, n))) events = await eventsOf(db, { invoices: [{ id: n.invoice_id, updated_at: moment }], ledger_entries: [] } as unknown as SyncBatch, was, 0, env.origin);
   }
   const whole = await (await tell(env, db.tenantId, events, now, new Map([[n.invoice_id, moment]]))).aside;
   const status = !events.length ? "failed" : whole ? "sent" : n.attempts + 1 >= NOTE_TRIES ? "failed" : "sending";
@@ -249,46 +261,93 @@ export async function tellOpenNotes(from: TellEnv, now: Date): Promise<{ notes: 
   return { notes: rows.length };
 }
 
+/** What a batch is compared with: the statuses and the ledger's head before it was stored. */
+interface Before { statuses: ReadonlyMap<string, string>; head: number }
+
+/** Writes a note of each event the batch is about to cause, before it is stored; answers every note's id and which are new. */
+async function takeNotes(db: TenantDb, batch: SyncBatch, b: Before, firstFill: boolean, now: Date): Promise<{ all: Note[]; made: Note[] }> {
+  const found: { type: BusinessEvent["type"]; about: string; which: string; moment: string }[] = [];
+  for (const i of batch.invoices) {
+    const was = b.statuses.get(i.id);
+    if (i.status === was || (firstFill && !recent(i.updated_at, now))) continue;
+    const type = was === "paid" ? "payment.reopened" : i.status === "waiting_cfo" ? "approval.needed" : i.status === "paid" && was ? "payment.paid" : null;
+    if (type) found.push({ type, about: i.id, which: proposalOf(i.body), moment: i.updated_at });
+  }
+  if (!firstFill) for (const e of batch.ledger_entries) {
+    if (e.entry_id > b.head && isClosingKey(e.source_key)) found.push({ type: "books.closed", about: `books ${e.source_key!.slice("close-year:".length)}`, which: String(e.entry_id), moment: e.entry_hash });
+  }
+  const all: Note[] = [], made: Note[] = [];
+  for (const f of found) {
+    const w = await writeNote(db, f.type, f.about, f.which, f.moment, now);
+    all.push(w.note);
+    if (w.made) made.push(w.note);
+  }
+  return { all, made };
+}
+
+/** The batch was refused, or lost to another: its notes are closed, but not one whose change is stored all the same. */
+async function withdraw(db: TenantDb, notes: readonly Note[], now: Date): Promise<void> {
+  try { for (const n of notes) if (!(await isStored(db, n))) await settle(db, n.id, "failed", now); } catch (e) { failed(db.tenantId, "events.note_failed", e); }
+}
+
+/**
+ * After the store: tells what the batch changed, closes its notes, then tells what an earlier crash or freeze left open.
+ * Answers once the signed webhook's events are out; `aside` is the rest. Neither ever throws.
+ */
+async function tellStored(env: TellEnv, db: TenantDb, batch: SyncBatch, b: Before | null, notes: readonly Note[], firstFill: boolean, now: Date): Promise<{ aside: Promise<void> }> {
+  const tenantId = db.tenantId, threw = (e: unknown) => failed(tenantId, "events.tell_failed", e);
+  try {
+    // No news is told while the platform is frozen, nor for a company that closed meanwhile; an open note waits.
+    const open = await env.sql.first<{ ok: number }>("SELECT 1 AS ok FROM tenants WHERE id = ? AND closed_at IS NULL", [tenantId]);
+    if (!open || (await freezeState(env.sql)).on) return { aside: Promise.resolve() };
+    const at = new Map(batch.invoices.map((i) => [i.id, i.updated_at]));
+    const events = b ? (await eventsOf(db, batch, new Map(b.statuses), b.head, env.origin)).filter((e) => !firstFill || (e.type === "approval.needed" && recent(at.get(e.data.invoice_id ?? "") ?? "", now))) : [];
+    const told = await tell(env, tenantId, events, now, at);
+    const aside = (async () => {
+      // Something threw: the notes stay open, and telling again reaches only who was not reached.
+      if (await told.aside) for (const n of notes) await settle(db, n.id, "sent", now);
+      if (tellsNobody(tenantId)) return;
+      const mine = new Set(notes.map((n) => n.id));
+      const left = (await db.select<Note>("alert_deliveries", { channel: "event", target_id: NOTE, status: "sending" }, { order: ["attempts", "created_at"], limit: NOTES_PER_RUN }))
+        .filter((n) => !mine.has(n.id) && Date.parse(n.created_at) <= now.getTime() - NOTE_AGAIN_MS);
+      for (const n of left) await tellNote(env, db, n, now);
+    })().catch(threw);
+    return { aside };
+  } catch (e) { threw(e); return { aside: Promise.resolve() }; }
+}
+
+/** Notes, the store, and the notes withdrawn when the store refuses. What the notes do never reaches the store. */
+async function storeWithNotes<T>(db: TenantDb, batch: SyncBatch, b: Before | null, firstFill: boolean, now: Date, apply: () => Promise<T>): Promise<{ applied: T; notes: Note[] }> {
+  let notes: { all: Note[]; made: Note[] } = { all: [], made: [] };
+  if (b && !tellsNobody(db.tenantId)) try { notes = await takeNotes(db, batch, b, firstFill, now); } catch (e) { failed(db.tenantId, "events.note_failed", e); }
+  try { return { applied: await apply(), notes: notes.all }; } catch (e) { await withdraw(db, notes.made, now); throw e; }
+}
+
+/**
+ * A runner's push: noted, stored through `apply` once the route's own gates let it pass, then told. A refusal is the
+ * caller's to answer, and tells nothing. Answers once the signed webhook's events are out, as before. What it tells is
+ * what it always told: a bill the cloud never held that comes in paid is history.
+ */
+export async function pushAndTell<T>(env: TellEnv, db: TenantDb, batch: SyncBatch, before: Map<string, string>, ledgerHead: number, now: Date, apply: () => Promise<T>): Promise<T> {
+  const b: Before = { statuses: before, head: ledgerHead };
+  const { applied, notes } = await storeWithNotes(db, batch, b, false, now, apply);
+  const { aside } = await tellStored(env, db, batch, b, notes, false, now);
+  if (env.waitUntil) env.waitUntil(aside);
+  else await aside;
+  return applied;
+}
+
 /** Purser Cloud's own engine: stores a batch through `apply`, then tells what it changed. What telling does never reaches the feed. */
 export async function applyAndTell<T>(from: TellEnv, db: TenantDb, batch: SyncBatch, now: Date, o: { firstFill: boolean; apply: () => Promise<T> }): Promise<T> {
   if (tellsNobody(db.tenantId)) return o.apply();
   // The engine is in the middle of an action when it feeds: asking it anything here would wait for itself.
   const env: TellEnv = { ...from, engine: undefined };
-  const tenantId = db.tenantId;
-  let before = new Map<string, string>(), head = 0;
-  const notes: string[] = [];
-  let looked = false;
+  let b: Before | null = null;
   try {
-    before = await statusesBefore(db, batch);
-    head = (await db.select<{ entry_id: number }>("ledger_entries", {}, { order: ["entry_id"], desc: true, limit: 1 }))[0]?.entry_id ?? 0;
-    looked = true;
-    for (const i of batch.invoices) {
-      const was = before.get(i.id);
-      if (i.status === was || (o.firstFill && !recent(i.updated_at, now))) continue;
-      const type = was === "paid" ? "payment.reopened" : i.status === "waiting_cfo" ? "approval.needed" : i.status === "paid" && was ? "payment.paid" : null;
-      if (type) notes.push(await writeNote(db, type, i.id, proposalOf(i.body), i.updated_at, now));
-    }
-    if (!o.firstFill) for (const e of batch.ledger_entries) {
-      if (e.entry_id > head && isClosingKey(e.source_key)) notes.push(await writeNote(db, "books.closed", `books ${e.source_key!.slice("close-year:".length)}`, String(e.entry_id), e.entry_hash, now));
-    }
-  } catch (e) { failed(tenantId, "events.note_failed", e); }
-  const applied = await o.apply();
-  const work = (async () => {
-    try {
-      // No news is told while the platform is frozen, nor for a company that closed meanwhile; an open note waits.
-      const open = await env.sql.first<{ ok: number }>("SELECT 1 AS ok FROM tenants WHERE id = ? AND closed_at IS NULL", [tenantId]);
-      if (!open || (await freezeState(env.sql)).on) return;
-      if (looked) {
-        const at = new Map(batch.invoices.map((i) => [i.id, i.updated_at]));
-        const events = (await eventsOf(db, batch, before, head, env.origin)).filter((e) => !o.firstFill || (e.type === "approval.needed" && recent(at.get(e.data.invoice_id ?? "") ?? "", now)));
-        // Something threw: the notes stay open, and telling again reaches only who was not reached.
-        if (await (await tell(env, tenantId, events, now, at)).aside) for (const id of notes) await settle(db, id, "sent", now);
-      }
-      const left = (await db.select<Note>("alert_deliveries", { channel: "event", target_id: NOTE, status: "sending" }, { order: ["attempts", "created_at"], limit: NOTES_PER_RUN }))
-        .filter((n) => !notes.includes(n.id) && Date.parse(n.created_at) <= now.getTime() - NOTE_AGAIN_MS);
-      for (const n of left) await tellNote(env, db, n, now);
-    } catch (e) { failed(tenantId, "events.tell_failed", e); }
-  })();
+    b = { statuses: await statusesBefore(db, batch), head: (await db.select<{ entry_id: number }>("ledger_entries", {}, { order: ["entry_id"], desc: true, limit: 1 }))[0]?.entry_id ?? 0 };
+  } catch (e) { failed(db.tenantId, "events.note_failed", e); }
+  const { applied, notes } = await storeWithNotes(db, batch, b, o.firstFill, now, o.apply);
+  const work = tellStored(env, db, batch, b, notes, o.firstFill, now).then((t) => t.aside);
   if (env.waitUntil) env.waitUntil(work);
   else await work;
   return applied;
