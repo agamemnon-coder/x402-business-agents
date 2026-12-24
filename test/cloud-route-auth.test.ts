@@ -138,11 +138,15 @@ describe("sensitive settings are step-up routes", () => {
       // 23 Dec: the practice limit takes the signature off small practice invoices: who gives that signature switches it.
       "POST /v1/sandbox/practice-limit"]);
     const needOf = (k: string) => k.startsWith("POST /v1/engine/passkey/") || k.startsWith("POST /v1/engine/security-key/") ? "approve" : AP_STEP_UP.has(k) ? "ap" : "admin";
+    // 24 Dec: what a takeover stopped is an owner's to let go (admin), or the CFO's (approve) while the owner who should
+    // is gone, so no one scope names both: the route itself refuses everyone else, every key too
+    // (test/sentinel-takeover-lift.test.ts "over the route").
+    const OWNER_OR_CFO = "POST /v1/security/guard/{id}/undo";
     for (const k of STEP_UP_ROUTES) {
       expect(table.has(k), k).toBe(true);
-      expect(needOf(k), k).toBe(table.get(k)!.need);
+      expect(k === OWNER_OR_CFO ? "read" : needOf(k), k).toBe(table.get(k)!.need);
     }
-    for (const k of ALWAYS_STEP_UP_ROUTES) expect(table.get(k)?.need, k).toBe(AP_STEP_UP.has(k) ? "ap" : APPROVER_STEP_UP.has(k) ? "approve" : "admin");
+    for (const k of ALWAYS_STEP_UP_ROUTES) expect(table.get(k)?.need, k).toBe(k === OWNER_OR_CFO ? "read" : AP_STEP_UP.has(k) ? "ap" : APPROVER_STEP_UP.has(k) ? "approve" : "admin");
     expect(SESSION_ONLY_ROUTES.has("POST /v1/engine/proposals/{id}/release")).toBe(true);
     for (const k of AP_STEP_UP) expect(SESSION_ONLY_ROUTES.has(k) && ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
     // 22 Dec: stopping payments is an owner's (admin) or the approver's (approve), so no one scope names both: the route

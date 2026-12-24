@@ -2,6 +2,7 @@
 // changed, or the alerts were cut, and then suppliers changed: every supplier of the finding is frozen, not the first one
 // alone, and what was stopped is let go by an owner who is not in the finding. A company with one owner waits.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { openApi } from "../cloud/src/app.js";
 import { GUARD_ROWS_MAX, guardCron, LIFT_LONG_WAIT_HOURS, LIFT_WAIT_HOURS, undoGuard } from "../cloud/src/guard.js";
 import { changeRole, deactivatePerson, reactivatePerson } from "../cloud/src/people.js";
 import { runDetectors } from "../src/guard/detectors.js";
@@ -444,7 +445,15 @@ describe("the other owner is gone: it does not stay stopped for ever", () => {
     const V = await addPerson(c, "alpha", await signIn(c, "alpha", A.ownerPasskey), "viewer", "Vi");
     expect((await c.req("GET", "/v1/security/guard", { key: V.session })).status).toBe(403);
     expect((await c.req("POST", path, { key: V.session, headers: await stepUpHeaders(c, V.session, V.passkey) })).status).toBe(403);
-    expect((await c.req("POST", path, { key: A.key })).status).toBe(403);
+    // No key, whatever its scope, and the read API does not list what it could never answer.
+    const own = await signIn(c, "alpha", A.ownerPasskey);
+    const auditor = await c.req("POST", "/v1/security/auditor-keys", { key: own, headers: await stepUpHeaders(c, own, A.ownerPasskey), body: { name: "Auditor" } });
+    expect(auditor.status).toBe(201);
+    for (const key of [A.key, auditor.json.api_key as string]) {
+      expect((await c.req("GET", "/v1/security/guard", { key })).status).toBe(403);
+      expect((await c.req("POST", path, { key })).status).toBe(403);
+    }
+    expect(Object.keys(openApi("https://x.example", { readOnly: true }).paths as object)).not.toContain("/v1/security/guard");
     expect((await active()).map((x) => x.id)).toEqual([f!.id, g!.id]);
     expect((await c.req("POST", path, { key: cfo, headers: await stepUpHeaders(c, cfo, C.passkey) })).status).toBe(200);
     expect((await active()).map((x) => x.id)).toEqual([g!.id]);

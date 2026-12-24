@@ -2715,8 +2715,9 @@ const IDEMPOTENCY_PARAMETER = { name: "Idempotency-Key", in: "header", required:
 const IDEMPOTENCY_ERRORS = { 409: ERROR("Refused by the engine (the sentence says why), or a request with this Idempotency-Key still running"), 422: ERROR("This Idempotency-Key was used for another request in the last 24 hours") };
 
 /** OpenAPI 3.1, generated from the route table. */
-/** The read API alone: every GET a read-scoped key may call (no admin, sync, platform or hands-on demo route). */
-const isReadRoute = (r: { method: string; path: string; need: string }) => r.method === "GET" && r.need === "read" && r.path.startsWith("/v1/") && !r.path.startsWith("/v1/try") && !r.path.startsWith("/v1/engine") && !r.path.startsWith("/v1/edge");
+/** The read API alone: every GET a read-scoped key may call (no admin, sync, platform or hands-on demo route,
+ * nor what Sentinel Guard stopped, which only an owner's or the CFO's session reads: guardReader). */
+const isReadRoute = (r: { method: string; path: string; need: string }) => r.method === "GET" && r.need === "read" && r.path.startsWith("/v1/") && !r.path.startsWith("/v1/try") && !r.path.startsWith("/v1/engine") && !r.path.startsWith("/v1/edge") && r.path !== "/v1/security/guard";
 
 /**
  * The document. readOnly: the read API alone (/v1/openapi.read.json). publicOnly: without the internal routes (the
