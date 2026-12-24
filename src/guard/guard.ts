@@ -11,7 +11,7 @@
 import { runDetectors, type WorkHours } from "./detectors.js";
 import { capActions, playbook, proposeFor, stopWorthy, supportFor, TIGHTENING } from "./plan.js";
 import { scrubText, triage, type Triage, type TriageAsk } from "./triage.js";
-import { GUARD_ACTIONS_PER_HOUR, GUARD_MODEL_DEFAULT, type GuardAction, type GuardEvent, type GuardFinding, type PlannedAction, type PlannedProposal } from "./types.js";
+import { atLeast, GUARD_ACTIONS_PER_HOUR, GUARD_MODEL_DEFAULT, SEVERITY_RANK, type GuardAction, type GuardEvent, type GuardFinding, type PlannedAction, type PlannedProposal } from "./types.js";
 
 export type LogKind = "guard.action" | "guard.refused" | "guard.capped" | "guard.proposal" | "guard.undone" | "guard.canary" | "guard.triage" | "guard.alarm_pause";
 /** What the alarm pause did for a critical finding (src/policy/alarmPause.ts ArmOutcome); "unavailable": the adapter could not reach it. */
@@ -113,6 +113,25 @@ function afterUndo(a: PlannedAction, undone: readonly ActionRecord[], findings: 
   return f ? { ...a, finding: f.id, why: f.id === a.finding ? a.why : f.summary } : null;
 }
 
+/** Further messages an hour, beyond the pass's own. */
+const NEXT_ALERTS_PER_HOUR = 3;
+/**
+ * The message that goes when the pass's own (one, about the most serious finding) was told already: about the most
+ * serious other finding of at least high severity nobody was told of, one a pass, so a told one never keeps it quiet for
+ * the day; at most NEXT_ALERTS_PER_HOUR, critical ones apart, for an adapter sends only so many an hour (cloud/src/alerts.ts)
+ * and a critical message must still fit. And once more about a finding that turned critical after its one message: it said less then.
+ */
+function nextUntold(findings: readonly GuardFinding[], recent: readonly ActionRecord[], now: Date): PlannedAction | null {
+  const lately = new Set(recent.filter((r) => r.action === "alert_owners" && Date.parse(r.at) > now.getTime() - HOUR).map((r) => r.finding)).size;
+  for (const f of [...findings].sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || (a.id < b.id ? -1 : 1))) {
+    const a = atLeast(f.severity, "high") ? playbook([f]).find((x) => x.action === "alert_owners") : undefined;
+    if (!a || (f.severity !== "critical" && lately >= NEXT_ALERTS_PER_HOUR)) continue;
+    const told = recent.filter((r) => sameAs(r, a, now));
+    if (!told.length || (f.severity === "critical" && told.length === 1 && told[0]!.at < (f.alarm_at ?? f.at))) return a;
+  }
+  return null;
+}
+
 async function act(port: GuardPort, a: PlannedAction, f: GuardFinding, t: Triage | null): Promise<void> {
   switch (a.action) {
     case "hold_payment": return port.holdPayment(a.tenant, a.target, a);
@@ -149,14 +168,24 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
       const again = recent.some((r) => sameAs(r, a, now)) ? null : afterUndo(a, undone, findings, byId);
       if (again) fresh.push(again); else skipped.push(a);
     }
+    if (!fresh.some((a) => a.action === "alert_owners")) { const next = nextUntold(findings, recent, now); if (next) fresh.push(next); }
     const doneThisHour = recent.filter((r) => TIGHTENING.has(r.action) && Date.parse(r.at) > now.getTime() - HOUR).length;
-    const { run, capped } = capActions(fresh, doneThisHour, o.perHour ?? GUARD_ACTIONS_PER_HOUR);
+    const { run: allowed, capped } = capActions(fresh, doneThisHour, o.perHour ?? GUARD_ACTIONS_PER_HOUR);
+    // The message that the cap is full is about itself, once a day: under a held-back finding's name it would come every
+    // pass, and count as having told that finding. Its own finding is medium and names nothing, so it supports no stop.
+    const full: GuardFinding = { id: `anomaly-score:${tenant}:capped:${now.toISOString().slice(0, 10)}`, kind: "anomaly-score", tenant, severity: "medium", at: now.toISOString(), subject: {}, count: capped.length, evidence: [], summary: "", synthetic: false };
+    const run = allowed.flatMap((a) => {
+      if (a.action !== "alert_owners" || fresh.includes(a)) return [a];
+      const own: PlannedAction = { ...a, finding: full.id };
+      full.summary = a.why;
+      return recent.some((r) => sameAs(r, own, now)) ? [] : [own];
+    });
     for (const a of capped) await port.log({ tenant, kind: "guard.capped", action: a.action, target: a.target, finding: a.finding, why: `hourly cap reached: ${a.why}`, from: a.from }, now);
 
     const done: PlannedAction[] = [], refused: TenantResult["refused"] = [];
     for (const a of run) {
       // The gate again, right before the action: a finding of this company, of a matching kind and severity, names it.
-      const f = supportFor(a.action, a.target, tenant, findings, a.finding);
+      const f = supportFor(a.action, a.target, tenant, a.finding === full.id ? [full] : findings, a.finding);
       if (!f || a.tenant !== tenant) {
         const why = "no supporting detector finding at execution";
         refused.push({ action: a, why });
