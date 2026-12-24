@@ -836,7 +836,7 @@ export const ROUTES: Route[] = [
     // 21 Dec 2026: the official sanctions list the engines screen against (./sanctionsList.ts): ok: false while it is
     // missing (never uploaded) or stale; then payments above the limit to pay alone are held. A warning, not a 503.
     const sanctions = await sanctionsHealth(c.env.sql, c.now);
-    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, ai: c.env.ai?.(await aiOutages(c.env.sql)) ?? null, sanctions });
+    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, mail: { ok: mailReady(c.env) }, ai: c.env.ai?.(await aiOutages(c.env.sql)) ?? null, sanctions });
   } },
   { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes, the webhook (never its secret), and which integrity keys (the audit checkpoint secret, the passkey enrolment seal key) are unset where the engine runs and what is off for each (never a value).", need: "admin", run: async (c) => json(200, { ...(await companyStatus(c.env.sql, c.caller!.tenantId, c.now)), integrity: c.env.integrity ?? null }) },
   { method: "POST", path: "/v1/health/report", summary: "The runner reports its health: alert codes and severities (their words are dropped). Alerts raised or cleared since the last report go to the company's webhook.", need: "sync", run: async (c) => {

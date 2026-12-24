@@ -8,6 +8,8 @@
 //     with its own idempotency key; not only to whoever made the change;
 //   - an e-mail to the person whose own passkey it was (`person`), when they are not an owner (ASVS V2.5.5: the user
 //     is told when their authentication factor changes, not only the owners), through the same provider.
+// Where no mail can go (no provider on this cloud, or no owner has an address) the event, the webhook and the log say "no
+// e-mail was sent" (24 Dec 2026): a mail that did not go is never claimed, nor left for the reader to guess.
 // It tells; it never approves or undoes anything, and it carries no link, token or code (a notice someone forges could
 // otherwise lead an owner to a page of theirs). Telling never fails the request it is about: a failure is logged.
 import type { AlertProviders } from "./alerts.js";
@@ -108,7 +110,10 @@ export const NOTICE_WORDS: Record<string, string> = {
   "ask.switched_off": "Ask Purser was switched off for the company",
 };
 
-export interface NoticeResult { event_id: string | null; owners: string[]; /** The security event every owner reads was written (a caller that must not go on untold checks it). */ recorded?: boolean; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
+export interface NoticeResult { event_id: string | null; owners: string[]; /** The security event every owner reads was written (a caller that must not go on untold checks it). */ recorded?: boolean; emails: { owner: string; to: string; status: "sent" | "failed" }[]; /** No owner could be mailed, and why; the event says it too. */ no_mail?: "no_provider" | "no_address"; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
+
+/** What the event, the webhook and the log say when no owner could be mailed. */
+const NO_MAIL = { no_provider: "no e-mail was sent: this cloud has no mail provider", no_address: "no e-mail was sent: no owner has an address" } as const;
 
 /** Notices about a person's own authentication factor: that person is told too (ASVS V2.5.5). */
 export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.completed$)/;
@@ -124,14 +129,17 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
     const owners = (await t.select<{ id: string; email: string | null; erased_at: string | null }>("users", { role: "owner" }, { order: ["id"] })).filter((o) => !o.erased_at);
     out.owners = owners.map((o) => o.id);
     const iso = now.toISOString();
+    const email = env.alerts?.email;
+    if (!email) out.no_mail = "no_provider"; else if (!owners.some((o) => o.email)) out.no_mail = "no_address";
+    const said: Record<string, string> = out.no_mail ? { email: NO_MAIL[out.no_mail] } : {};
+    if (out.no_mail) logEvent("warn", "security_notice_email", { kind: n.kind, status: out.no_mail, note: NO_MAIL[out.no_mail] }, now);
     if (n.event !== false) {
       out.event_id = `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
-      await t.apply([t.insert("security_events", { id: out.event_id, at: iso, kind: n.kind, actor: n.actor, detail_json: JSON.stringify({ ...n.detail, owners_told: out.owners.join(" ") }) })]);
+      await t.apply([t.insert("security_events", { id: out.event_id, at: iso, kind: n.kind, actor: n.actor, detail_json: JSON.stringify({ ...n.detail, owners_told: out.owners.join(" "), ...said }) })]);
       out.recorded = true;
     }
-    const data = Object.fromEntries(Object.entries({ ...n.detail, by: n.actor, at: iso, owners_told: String(out.owners.length) }).map(([k, v]) => [k, v ?? ""]));
+    const data = Object.fromEntries(Object.entries({ ...n.detail, by: n.actor, at: iso, owners_told: String(out.owners.length), ...said }).map(([k, v]) => [k, v ?? ""]));
     await notify(env.sql, tenantId, n.hook, data, now, env.outbound, env.retryDelayMs);
-    const email = env.alerts?.email;
     if (email) {
       const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
       const facts = Object.entries(n.detail).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
