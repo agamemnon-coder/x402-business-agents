@@ -133,6 +133,49 @@ describe("two owners", () => {
     later(WAITED);
     expect(await lift(f!.id, A.owner)).toMatchObject({ ok: true });
   });
+  // A second finding, on the other owner's new access and the same supplier, takes nothing from them and gives the first person nothing (review of 24 Dec).
+  const change = (by: string) => c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, ?, ?, 'payee.change_requested', ?, ?, ?, ?)",
+    [A.id, 900 + ++n, at(0), by, `chg-${n}`, JSON.stringify({ vendor: "Bakker BV" }), "0".repeat(64), String(n).padStart(64, "0")]);
+  it.each(["freeze_payee", "hold_payment", "require_step_up"])("the other owner adds a key in good faith and the supplier changes once more (%s): the first person never, the other after the wait", async (action) => {
+    await takeover(A.owner);
+    await event("approval_key.removed", A.owner, { person: B.id, reason: "role changed" }, 5);
+    await event("approval_key.added", B.id, { person: B.id, how: "endorsed", credential: "cred-b" }, 3);
+    await change(A.owner);
+    await audit("proposal.created", "P-1", { kind: "invoice_payment", payees: ["Bakker BV"] }, 0);
+    later(60_000);
+    await pass();
+    const [f] = await active(action);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    expect(await lift(f!.id, B.id)).toMatchObject({ ...NO, why: expect.stringMatching(/UTC/) });
+    later(WAITED);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    expect(await lift(f!.id, B.id)).toMatchObject({ ok: true });
+  });
+  it("the same with no trick: the other owner adds a key that day; and before the stop, when the supplier changes only after both", async () => {
+    await event("recovery.completed", A.owner, { owner: A.owner }, 60);
+    await event("approval_key.added", B.id, { person: B.id, how: "endorsed", credential: "cred-b" }, 50);
+    await change(A.owner);
+    await audit("proposal.created", "P-1", { kind: "invoice_payment", payees: ["Bakker BV"] }, 0);
+    await pass();
+    const [f] = await active();
+    later(WAITED);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    expect(await lift(f!.id, B.id)).toMatchObject({ ok: true });
+  });
+  it("the first alarm does not fade: days later, when only the other owner's own key is recent, the first person still may not", async () => {
+    // The freeze is an ordinary finding's, so only the detectors say that a takeover names this supplier.
+    await audit("payee.changed", "c0", { vendor: "Bakker BV" }, 90);
+    await audit("proposal.created", "P-0", { kind: "invoice_payment", payees: ["Bakker BV"] }, 80);
+    await pass();
+    const [f] = await active();
+    await takeover(A.owner);
+    later(5 * DAY);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    await event("approval_key.added", B.id, { person: B.id, how: "endorsed", credential: "cred-b" }, 5);
+    await change(A.owner);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    expect(await lift(f!.id, B.id)).toMatchObject({ ok: true });
+  });
   it("whose key was taken away is not whose hand it was: that owner may let it go, the one who took it may not", async () => {
     await takeover(A.owner, "approval_key.removed", { person: B.id, reason: "removed", owners_told: A.owner });
     const [f] = await active();

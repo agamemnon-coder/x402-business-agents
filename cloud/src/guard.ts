@@ -24,7 +24,7 @@ import { canaryDue, canaryMissed, CANARY_TENANT, guardCanaryMissed, runCanary, t
 import { securityEventEvent, securityLogEvent, auditRowEvents } from "../../src/guard/events.js";
 import { FIRST_WEEK_MS, runDetectors } from "../../src/guard/detectors.js";
 import { allAnswered, supportFor } from "../../src/guard/plan.js";
-import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "../../src/guard/guard.js";
+import { CAP_ALERT, guardPass, ofTheLastDay, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "../../src/guard/guard.js";
 import { guardModel, type TriageAsk } from "../../src/guard/triage.js";
 import { undo, type PasskeyProof, type UndoResult } from "../../src/guard/undo.js";
 import { atLeast, GUARD_TRIAGE_PER_HOUR, payeeKey, type GuardAction, type GuardEvent, type GuardFinding, type GuardSeverity } from "../../src/guard/types.js";
@@ -61,7 +61,7 @@ export const GUARD_SCHEMA = [
 ];
 
 /** Columns added after the tables were first made (24 Dec): a database from before gets them here, once. */
-const ADDED: Readonly<Record<string, readonly string[]>> = { guard_actions: ["severity TEXT", "since TEXT", "told INTEGER", "tries INTEGER", "missed TEXT"], guard_incidents: ["last_at TEXT"], guard_proposals: ["alarms TEXT"] };
+const ADDED: Readonly<Record<string, readonly string[]>> = { guard_actions: ["severity TEXT", "since TEXT", "told INTEGER", "tries INTEGER", "missed TEXT", "first_at TEXT"], guard_incidents: ["last_at TEXT"], guard_proposals: ["alarms TEXT"] };
 const createTables = oncePerDb(GUARD_SCHEMA), upToDate = new WeakSet<Sql>();
 export async function guardTables(sql: Sql): Promise<void> {
   await createTables(sql);
@@ -256,12 +256,12 @@ const missedOf = (t: Told | null): string | null => (t && t.told > 0 && t.missed
 export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()): GuardPort {
   const { sql } = env;
   const restrict = async (tenant: string, action: GuardAction, target: string, a: { finding: string; why: string; from: string; severity?: string; since?: string }, now: Date, status: "active" | "done" = "active", told: Told | null = null) => {
-    await sql.run("INSERT INTO guard_actions (tenant_id, id, at, action, target, finding, why, origin, status, severity, since, told, missed, tries) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
-      [tenant, newId("ga"), now.toISOString(), action, target.slice(0, 120), a.finding.slice(0, 200), a.why.slice(0, 500), a.from, status, a.severity ?? null, a.since ?? null, told?.told ?? null, missedOf(told)]);
+    await sql.run("INSERT INTO guard_actions (tenant_id, id, at, action, target, finding, why, origin, status, severity, since, told, missed, first_at, tries) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
+      [tenant, newId("ga"), now.toISOString(), action, target.slice(0, 120), a.finding.slice(0, 200), a.why.slice(0, 500), a.from, status, a.severity ?? null, a.since ?? null, told?.told ?? null, missedOf(told), told?.told ? now.toISOString() : null]);
   };
   return {
     async recent(tenant, since) {
-      return sql.all<ActionRecord>("SELECT id, action, target, finding, status, at, undone_at, severity, told, tries, json_array_length(missed) AS missed FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active' OR undone_at >= ?) ORDER BY at", [tenant, since, since]);
+      return sql.all<ActionRecord>("SELECT id, action, target, finding, status, at, undone_at, severity, told, tries, first_at, json_array_length(missed) AS missed FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active' OR undone_at >= ?) ORDER BY at", [tenant, since, since]);
     },
     async proposalWaiting(tenant, alarms) {
       if (await sql.first("SELECT 1 FROM guard_proposals WHERE tenant_id = ? AND status = 'waiting'", [tenant])) return true;
@@ -286,25 +286,30 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
     requireStepUp: (t, a) => restrict(t, "require_step_up", t, a, now()),
     async alertOwners(t, a, fs, o) {
       const clock = now(), lang = await languageOf(sql, t), out = { told: 0, missed: 0 };
-      // Findings told already, at this severity, whose message missed an owner: to those owners alone. All others go to everybody.
-      const before = await sql.all<{ finding: string; severity: GuardSeverity | null; told: number | null; tries: number | null; missed: string | null }>("SELECT finding, severity, told, tries, missed FROM guard_actions WHERE tenant_id = ? AND action = 'alert_owners' AND (told = 0 OR missed IS NOT NULL)", [t]);
-      const rowOf = (f: GuardFinding) => before.find((r) => r.finding === f.id.slice(0, 200));
-      const partly = (f: GuardFinding) => { const r = rowOf(f); return !!r?.missed && atLeast(r.severity ?? f.severity, f.severity); };
+      // The message a finding is tried again with: of the last day, told at least as severe, and it reached nobody (then it
+      // goes to everybody again) or missed an owner (then to that owner alone). An older one, or a cap nobody read yet, is no
+      // retry but a new message: to everybody, in a row of its own that counts from the start.
+      const cap = a.target === CAP_ALERT;
+      type Before = { id: string; target: string; finding: string; severity: GuardSeverity | null; told: number | null; tries: number | null; missed: string | null; at: string; first_at: string | null };
+      const before = (await sql.all<Before>("SELECT id, target, finding, severity, told, tries, missed, at, first_at FROM guard_actions WHERE tenant_id = ? AND action = 'alert_owners' AND (told = 0 OR missed IS NOT NULL) ORDER BY at DESC, rowid DESC", [t])).filter((r) => ofTheLastDay(r, clock));
+      const rowOf = (f: GuardFinding) => before.find((r) => r.finding === f.id.slice(0, 200) && atLeast(r.severity ?? f.severity, f.severity) && (!cap || (r.target === CAP_ALERT && !r.missed)));
+      const partly = (f: GuardFinding) => !!rowOf(f)?.missed;
       for (const group of [fs.filter((f) => !partly(f)), fs.filter(partly)]) {
         if (!group.length) continue;
-        const again = partly(group[0]!);
-        const m = ownerMessage(await factsOf(sql, t, group, clock), lang, { capped: again ? 0 : o?.capped ?? 0 });
+        const again = partly(group[0]!), rows = group.map(rowOf).filter((r) => r !== undefined);
+        // Who was missed reads the number too when it was in the message they missed.
+        const m = ownerMessage(await factsOf(sql, t, group, clock), lang, { capped: again && !rows.some((r) => r.target === CAP_ALERT) ? 0 : o?.capped ?? 0 });
         // The try this is, in the key: a target the last try did not reach is asked again, one it did is never asked twice.
         const what = (await sha256Hex(group.map((f) => `${f.id}|${f.severity}`).sort().join("\n"))).slice(0, 24);
-        const key = `${what}|${clock.toISOString().slice(0, 10)}|${Math.max(0, ...group.map((f) => rowOf(f)?.tries ?? 0)) + 1}`;
+        const key = `${what}|${clock.toISOString().slice(0, 10)}|${Math.max(0, ...rows.map((r) => r.tries ?? 0)) + 1}${cap ? "|cap" : ""}${again ? `|${rows[0]!.first_at ?? rows[0]!.at}` : ""}`;
         const r = again
-          ? await tellMissed(env, t, [...new Set(group.flatMap((f) => JSON.parse(rowOf(f)!.missed!) as string[]))], { key, text: m.text }, clock)
+          ? await tellMissed(env, t, [...new Set(rows.flatMap((x) => JSON.parse(x.missed!) as string[]))], { key, text: m.text }, clock)
           : await tell(env, t, { key, finding: group[0]!, ...m, owners: group.some((f) => atLeast(f.severity, "high")) }, clock);
         // After the sending, so the record is what came of it: one row for each finding, the same row when it is tried again.
         for (const f of group) {
-          const told = { told: r.told + (again ? rowOf(f)?.told ?? 0 : 0), missed: r.missed };
-          const kept = await sql.run("UPDATE guard_actions SET told = ?, missed = ?, tries = tries + 1, at = ?, severity = ? WHERE tenant_id = ? AND action = 'alert_owners' AND finding = ? AND (told = 0 OR missed IS NOT NULL)", [told.told, missedOf(told), clock.toISOString(), f.severity, t, f.id.slice(0, 200)]);
-          if (!kept.changes) await restrict(t, "alert_owners", a.target, { finding: f.id, why: f.summary, from: a.from, severity: f.severity, ...(f.since ? { since: f.since } : {}) }, clock, "done", told);
+          const row = rowOf(f), told = { told: r.told + (again ? row?.told ?? 0 : 0), missed: r.missed };
+          if (row) await sql.run("UPDATE guard_actions SET told = ?, missed = ?, tries = tries + 1, at = ?, first_at = COALESCE(first_at, ?), severity = ? WHERE tenant_id = ? AND id = ?", [told.told, missedOf(told), clock.toISOString(), told.told ? clock.toISOString() : null, f.severity, t, row.id]);
+          else await restrict(t, "alert_owners", a.target, { finding: f.id, why: f.summary, from: a.from, severity: f.severity, ...(f.since ? { since: f.since } : {}) }, clock, "done", told);
         }
         out.told += r.told;
         // One that reached nobody at all missed nobody in particular: it goes to everybody again.
@@ -593,8 +598,10 @@ async function ownersSince(sql: Sql, t: string, began: string): Promise<OwnerThe
  * Why this person may not let go what the guard stopped; null: they may (24 Dec). What a takeover or silenced alerts
  * stopped is let go by another owner: one when it began, not the one who did it or got the access, and with no new way
  * into their own account since (a corrected name is none). That there was such an owner is read as of when it began, so
- * nobody makes themselves the only one by a change to another:
- *   - got a new way in since: that owner may after LIFT_WAIT_HOURS from the stop, nobody else;
+ * nobody makes themselves the only one by a change to another. Who is in it is read from the first event behind the stop
+ * that is about an owner, however long ago, never from a later one: an owner who is only in a later finding (their own new
+ * key, say, and then the same supplier again) is still another owner, and the first person gains nothing by it.
+ *   - got a new way in since, or is in a later finding: that owner may after LIFT_WAIT_HOURS from the stop, nobody else;
  *   - lost their access to somebody else: nobody may until they have it back;
  *   - left by themselves, or there never was one: an owner of the company after LIFT_WAIT_HOURS.
  * The company's very first approval key, added in its first week while it has one owner, is no reason: every company starts
@@ -605,7 +612,8 @@ async function mayLift(sql: Sql, t: string, id: string, by: string, now: Date): 
   const row = await sql.first<{ at: string; action: string; target: string; finding: string }>("SELECT at, action, target, finding FROM guard_actions WHERE tenant_id = ? AND id = ?", [t, id])
     ?? await sql.first<{ at: string; action: string; target: string; finding: string }>("SELECT at, 'require_step_up' AS action, tenant_id AS target, finding FROM guard_proposals WHERE tenant_id = ? AND id = ?", [t, id]);
   if (!row || row.action === "alarm_pause") return null;
-  const events = await tenantEvents(sql, t, now, LIFT_WAIT_HOURS + GUARD_WINDOW_HOURS);
+  // From a day before the stop: a takeover does not fade while what it stopped still stands.
+  const events = await tenantEvents(sql, t, now, GUARD_WINDOW_HOURS + Math.max(LIFT_WAIT_HOURS, (now.getTime() - Date.parse(row.at)) / 3_600_000));
   const started = (await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [t]))?.created_at ?? null;
   // The event that changed who controls the account is the last part of the finding's id.
   const controlOf = (finding: string) => finding.split(":").slice(2).join(":");
@@ -616,13 +624,17 @@ async function mayLift(sql: Sql, t: string, id: string, by: string, now: Date): 
   const ofAPerson = (finding: string) => OF_A_PERSON.has(finding.split(":")[0]!) && !firstKeys.has(controlOf(finding));
   const fs = runDetectors(events, now, { startedAt: () => started }).filter((f) => ofAPerson(f.id) && (f.id === row.finding || supportFor(row.action as GuardAction, row.target, t, [f])));
   if (!fs.length && !ofAPerson(row.finding)) return null;
-  const ids = [...new Set([row.finding, ...fs.map((f) => f.id)].filter(ofAPerson).map(controlOf).concat(fs.flatMap((f) => f.evidence)))].filter((x) => !/^(audit|seclog):/.test(x)).slice(0, 90);
-  const said = await sql.all<Said>(`SELECT at, actor, kind, detail_json FROM security_events WHERE tenant_id = ? AND id IN (${ids.map(() => "?").join(", ")})`, [t, ...ids]);
-  const began = said.map((e) => e.at).reduce((a, b) => (b < a ? b : a), row.at);
+  const ids = [...new Set([row.finding, ...fs.map((f) => f.id)].filter(ofAPerson).map(controlOf))].filter((x) => !/^(audit|seclog):/.test(x));
+  const said: Said[] = [];
+  for (let i = 0; i < ids.length; i += 90) said.push(...await sql.all<Said>(`SELECT at, actor, kind, detail_json FROM security_events WHERE tenant_id = ? AND id IN (${ids.slice(i, i + 90).map(() => "?").join(", ")})`, [t, ...ids.slice(i, i + 90)]));
+  said.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const began = [row.at, ...said.map((e) => e.at)].reduce((a, b) => (b < a ? b : a));
+  const owners = await ownersSince(sql, t, began);
   // Who did it, and who got the access. Somebody whose key was taken away is neither.
-  const named = new Set<unknown>(said.flatMap((e) => [e.actor, ...(givesAccess(e) ? [aboutWhom(e)] : [])]));
-  const owners = await ownersSince(sql, t, began), others = owners.filter((o) => o.then && !named.has(o.id));
-  const here = others.filter((o) => o.now), clean = here.filter((o) => !o.newAccess);
+  const inIt = (e: Said): unknown[] => [e.actor, ...(givesAccess(e) ? [aboutWhom(e)] : [])];
+  const first = new Set(inIt(said.find((e) => owners.some((o) => inIt(e).includes(o.id))) ?? { at: "", actor: "", kind: "", detail_json: "{}" })), later = new Set(said.flatMap(inIt));
+  const others = owners.filter((o) => o.then && !first.has(o.id));
+  const here = others.filter((o) => o.now), clean = here.filter((o) => !o.newAccess && !later.has(o.id));
   const lang = await languageOf(sql, t), until = Date.parse(row.at) + LIFT_WAIT_HOURS * 3_600_000;
   const afterTheWait = () => (now.getTime() >= until ? null : liftWords(lang, timeOf(new Date(until).toISOString())));
   if (clean.length) return clean.some((o) => o.id === by) ? null : liftWords(lang, null);

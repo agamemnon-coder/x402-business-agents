@@ -221,6 +221,98 @@ describe("in Purser Cloud", () => {
     await pass();
     expect(mails.map((m) => m.to)).toEqual(["owner@example.com"]);
   });
+  // One owner whose mail always fails takes no alarm away from the owners who can be reached (review of 24 Dec).
+  describe("one owner's mail fails for good", () => {
+    const to = (who: string) => mails.filter((m) => m.to === who);
+    let changes = 0;
+    /** The same supplier once more: its account changed, then a payment asked. */
+    const again = async () => { changes++; await row("payee.changed", `chg-n${changes}`, { vendor: "Bakker BV" }, 4); await row("proposal.created", `P-n${changes}`, { kind: "invoice_payment", payees: ["Bakker BV"], agent: "payer" }, 2); };
+    const passes = async (n: number, every: number) => { for (let i = 0; i < n; i++) { minutes(every); await pass(); } };
+    const rows = () => c.env.sql.all<{ target: string; told: number; missed: string | null; tries: number }>("SELECT target, told, missed, tries FROM guard_actions WHERE tenant_id = ? AND action = 'alert_owners' AND finding LIKE 'bank-details-change%' ORDER BY at", [A.id]);
+    beforeEach(() => { failsFor = "second@example.com"; changes = 0; });
+
+    it("the same supplier is changed again 29 days later: a new alarm, told to everybody", async () => {
+      await swap();
+      await pass();
+      await passes(6, 60);
+      expect(to("owner@example.com")).toHaveLength(1);
+      minutes(29 * 24 * 60);
+      await again();
+      await pass();
+      expect(to("owner@example.com")).toHaveLength(2);
+      expect((await rows()).at(-1)).toEqual({ target: A.id, told: 1, missed: '["u_second"]', tries: 1 });
+    });
+    it("the same when the missed owner left in between: told counts the new message only", async () => {
+      await swap();
+      await pass();
+      await leaves("u_second");
+      minutes(29 * 24 * 60);
+      await again();
+      await target("finance@example.com");
+      await pass();
+      expect(to("owner@example.com")).toHaveLength(2);
+      expect((await rows()).at(-1)).toMatchObject({ told: 2, missed: null });
+      expect((await rows()).map((r) => r.told)).toEqual([1, 2]);
+    });
+    it("an alarm that goes on for more than a day is told again after a day, not at each try for the missed owner", async () => {
+      await swap();
+      await pass();
+      await passes(23, 60);
+      expect(to("owner@example.com")).toHaveLength(1);
+      minutes(60);
+      await again();
+      await pass();
+      await passes(3, 60);
+      expect(to("owner@example.com")).toHaveLength(2);
+    });
+    it("a message that reached nobody a month ago does not slow the new alarm down", async () => {
+      fails = true;
+      await swap();
+      await pass();
+      await passes(8, 120);
+      minutes(29 * 24 * 60);
+      await again();
+      await pass();
+      fails = false;
+      minutes(5);
+      await pass();
+      expect(to("owner@example.com")).toHaveLength(1);
+    });
+    it("the hourly cap is reached after the message: everybody reached reads the number once, and nothing is asked every five minutes", async () => {
+      let tries = 0;
+      const send = c.env.alerts!.email!.send.bind(c.env.alerts!.email);
+      c.env.alerts!.email!.send = async (m) => { if (m.to === failsFor) tries++; return send(m); };
+      await swap();
+      await pass();
+      for (let i = 0; i < 20; i++) await row("proposal.created", `P-c${i}`, { kind: "invoice_payment", payees: ["Bakker BV"], agent: "payer" }, 1);
+      await passes(6, 5);
+      const said = to("owner@example.com").filter((m) => /more were not stopped/.test(m.text));
+      expect(said).toHaveLength(1);
+      expect(said[0]!.text).toContain("12 more were not stopped");
+      expect((await rows()).filter((r) => r.target === "cap")).toHaveLength(1);
+      expect(to("owner@example.com")).toHaveLength(2);
+      expect(tries).toBeLessThanOrEqual(5);
+      // The missed owner reads it too, once the mail goes.
+      failsFor = null;
+      await passes(4, 5);
+      expect(to("second@example.com")).toHaveLength(1);
+      expect(to("second@example.com")[0]!.text).toMatch(/more were not stopped/);
+      expect(to("owner@example.com")).toHaveLength(2);
+    });
+    it("the cap is reached while nobody could be told: tried at growing intervals, then told with the number", async () => {
+      fails = true;
+      await swap();
+      await pass();
+      for (let i = 0; i < 20; i++) await row("proposal.created", `P-c${i}`, { kind: "invoice_payment", payees: ["Bakker BV"], agent: "payer" }, 1);
+      await passes(6, 5);
+      const n = (await logged()).length;
+      expect(n).toBeLessThan(6);
+      fails = false;
+      await passes(4, 5);
+      expect(to("owner@example.com")).toHaveLength(1);
+      expect(to("owner@example.com")[0]!.text).toMatch(/more were not stopped/);
+    });
+  });
   it("the subject of the owners' own mail says that it is an alarm", async () => {
     await swap();
     await pass();
