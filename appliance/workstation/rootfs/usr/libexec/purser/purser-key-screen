@@ -77,7 +77,7 @@ app.connect("activate", () => {
     for (const s of v.say) box.append(text(s, "say"));
     if (Number.isInteger(v.tries)) box.append(text(v.tries === 1 ? "The key says 1 try is left. A wrong PIN now blocks it for good." : `The key says ${v.tries} tries are left.`, "tries"));
     let field = null, again = null;
-    if (v.kind === "show") { const g = v.secret.split("-"), l = text([g.slice(0, 2), g.slice(2, 4), g.slice(4, 6), g.slice(6)].map((x) => x.join("   ")).join("\n"), "secret"); l.update_property([Gtk.AccessibleProperty.LABEL], [g.map((x) => x.split("").join(" ")).join(", ")]); l.wrap = false; l.focusable = true; box.append(l); }
+    if (v.kind === "show") { const g = v.secret.split("-"), l = text([g.slice(0, 2), g.slice(2, 4), g.slice(4, 6), g.slice(6)].map((x) => x.join("-")).join("-\n"), "secret"); l.update_property([Gtk.AccessibleProperty.LABEL], [g.map((x) => x.split("").join(" ")).join(", dash, ")]); l.wrap = false; l.focusable = true; box.append(l); }
     if (v.kind === "pin" || v.kind === "newpin") { field = new Gtk.PasswordEntry({ show_peek_icon: true }); field.update_property([Gtk.AccessibleProperty.LABEL], [v.title]); box.append(field); }
     if (v.kind === "newpin") { box.append(text("Type it once more", "say")); again = new Gtk.PasswordEntry({ show_peek_icon: true }); again.update_property([Gtk.AccessibleProperty.LABEL], ["The same PIN again"]); box.append(again); }
     if (v.kind === "paper") { field = new Gtk.Entry({ input_purpose: Gtk.InputPurpose.ALPHA }); field.update_property([Gtk.AccessibleProperty.LABEL], ["Your paper key"]); box.append(field); }

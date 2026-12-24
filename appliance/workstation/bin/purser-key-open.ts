@@ -19,5 +19,5 @@ const p = OpenRequest.safeParse(body);
 // A question nobody answered counts as cancelled, so it can not come back at once. A minute before systemd's own limit;
 // purser-key-tidy then brings the owner back, as after any end.
 setTimeout(() => { calm().cancelled(); say({ ok: false, code: "cancelled", say: "Nobody answered on the key screen. Nothing was opened or signed." }); process.exit(0); }, 14 * 60_000).unref();
-say(p.success ? await answer(p.data, { unlocked: () => desktopOpen(user), calm: calm(), host: fileHost(user), screen: (work) => withScreen(user, work), turn: () => takeTurn() }) : { ok: false, code: "bad_request", say: "This is not something the key can be asked." });
+say(p.success ? await answer(p.data, { unlocked: () => desktopOpen(user), stillOpen: () => desktopOpen(user, undefined, false), calm: calm(), host: fileHost(user), screen: (work) => withScreen(user, work), turn: () => takeTurn() }) : { ok: false, code: "bad_request", say: "This is not something the key can be asked." });
 process.exit(0);

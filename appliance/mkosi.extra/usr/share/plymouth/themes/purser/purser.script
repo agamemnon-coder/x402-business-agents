@@ -265,6 +265,8 @@ fun panel_for(prompt) {
   # systemd-cryptsetup's own words (src/cryptsetup/cryptsetup.c): "Please enter TPM2 PIN:", "Please enter TPM2 or
   # security token PIN:", "Please enter recovery key for disk root:". A second PIN prompt in one boot means the TPM
   # refused the first answer (a wrong PIN; each one counts against the TPM's lockout).
+  # "Please enter passphrase or recovery key for disk ...": a disk with both, after an empty or a wrong PIN. No alarm.
+  if (contains(prompt, "passphrase or recovery key")) return "panel-either.png";
   if (contains(prompt, "recovery key")) return "panel-recovery.png";
   # The installer's disk passphrase ("Please enter passphrase for disk <model> (luks-<uuid>):"), until W4 hands it to the TPM.
   if (contains(prompt, "passphrase")) return "panel-passphrase.png";

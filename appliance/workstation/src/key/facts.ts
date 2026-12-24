@@ -25,7 +25,7 @@ export const LOST_HOW = "At the sign-in screen, hold Ctrl and Alt and press F5. 
 export const KEY_AT_START = false;
 export const NOT_AT_START = "Not in this version. At start, a key and your paper key do not go together yet, and the paper key comes first.";
 /** Where the paper key goes at start (rootfs/usr/lib/bootc/kargs.d/20-purser-disk-ways-in.toml makes this true). */
-export const PAPER_AT_START = "Start PIN forgotten? When the laptop asks for it, press Enter with nothing typed. Then it asks for a recovery key: type your paper key there.";
+export const PAPER_AT_START = "Start PIN forgotten? When the laptop asks for it, press Enter with nothing typed. Then it asks for a recovery key: type your paper key there, in small letters and with the dashes.";
 export const NEVER_PAYS = "This laptop never approves a payment. That is always done on your phone or on the approval screen, never here.";
 
 /** What one key can do on this laptop, from its own getInfo; `why` is the plain reason when it can not. */
@@ -163,13 +163,15 @@ export function yourKeyView(x: YourKeyInput): YourKeyView {
   if (x.disk && x.disk.keys > 0 && r?.stale.disk) steps[3] = { id: "disk-lost", flow: "disk-off", title: "Open the disk at start", state: "off", say: "The lost key still has a way into the disk. Take the keys off.", button: "Take keys off" };
   else if (x.disk && x.disk.keys > 0) steps.splice(4, 0, { id: "disk-off", flow: "disk-off", title: "Take keys off the disk", state: "off", say: "For a lost key. Your start PIN and your paper key stay.", button: "Take keys off" });
   if (n !== null && n > 1) steps.push({ id: "drop", flow: "drop", title: "Is a key lost?", state: "off", say: "Keep the keys you still have, and the lost one no longer signs you in.", button: "A key is lost" });
-  // The lock is made but the passwords are still under the old one: "On" would not be true yet.
+  // From another laptop, with the copy of their lock: a new lock here would never fit them, so that step is not offered.
   const vs = steps.find((s) => s.id === "vault")!;
+  if (x.lockCopy) Object.assign(vs, { flow: null, state: "off", say: "They came from another laptop, with a copy of their lock. Put it back with this laptop's paper key and the old paper or a key.", button: null });
+  // The lock is made but the passwords are still under the old one: "On" would not be true yet.
   if (vs.state === "on" && x.vaultWaits) Object.assign(vs, { state: "wait", say: "One more step: open your passwords once, below on this page. Until then they still open without your key." });
   const warning = n === 1 && x.disk?.paper === 0 ? "You have one login key and no recovery key on paper. If you lose this key, you can not get in. Make the paper key now." : null;
   const plugged = x.keys === null ? null : x.keys.map((k) => { const c = k.info ? canDo(k.info) : null; return { name: k.name, ok: !!c && c.standard && c.why === null, say: c ? c.why ?? "This key can do everything on this page." : NOT_READ }; });
   const spare = n === null ? { state: "unknown" as const, say: NOT_READ } : n >= 2 ? { state: "on" as const, say: `Yes: ${n} keys can sign you in.` } : n === 1 ? { state: "wait" as const, say: "No. If you lose this key, your paper key is the only way back." } : { state: "off" as const, say: "No key signs you in yet." };
-  const next = warning ? "paper" : steps.find((s) => s.state === "off" && s.flow !== null && s.id !== "disk-off" && s.id !== "drop")?.id ?? null;
+  const next = warning ? "paper" : steps.find((s) => s.state === "off" && (s.flow !== null || (s.id === "vault" && x.lockCopy)) && s.id !== "disk-off" && s.id !== "drop")?.id ?? null;
   return { plugged, spare, used: r === null ? NOT_READ : r.used ? `${r.used.at.slice(0, 16).replace("T", " ")} UTC, ${USED[r.used.what]}. Signing in is not counted here.` : "Not used here yet. Signing in is not counted.", steps, next, sound: r?.look.sound ?? null, lost: !!r?.lost && n === 0, never: NEVER_PAYS, signPub: r?.sign?.pub ?? null, warning, lockCopy: x.lockCopy === true,
     away: x.agentsResume ? { title: "The screen locks and your agents pause", say: "Put it back and nothing starts by itself. You start your agents again." }
       : { title: "The screen locks", say: x.agentsResume === false ? "Your agents go on working: they pause only when an operator key is set up, because without one nobody could start them again." : "Could not read whether your agents pause too." } };

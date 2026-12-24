@@ -192,7 +192,8 @@ describe("the paper, the keys and the passwords stay together", () => {
   const newPaper = async (w: KeyWorld, end: [RegExp, Reply | string][]) => { let p = ""; const o = new Owner([[/Your recovery key/, SECOND], [/pen and paper/, YES], [/disk password/, "the long disk password"], [/Write this down/, (v) => { p = v.secret!; return YES; }], [/paper key/, () => p], ...end]); const r = await steps(w, o).flow("paper"); return { r, o, p }; };
   const opens = async (w: KeyWorld, paper: string) => (await steps(w, new Owner([[/Open/, SECOND], [/paper/, paper], [/paper/, CANCEL]])).openVault()).ok;
   it("a new paper key opens the passwords too, with the key in hand; the old paper then opens nothing there", async () => {
-    const { w } = await locked(), { r, p } = await newPaper(w, [[/One more thing/, YES], [/Your passwords/, YES], [/PIN/, PIN]]);
+    const { w } = await locked(), { r, o, p } = await newPaper(w, [[/One more thing/, YES], [/Your passwords/, YES], [/PIN/, PIN]]);
+    expect(o.last.say[0]).toMatch(/open Passwords once[\s\S]*new backup[\s\S]*Keep the old paper until both/);
     expect(r.ok).toBe(true); expect(await opens(w, p)).toBe(true); expect(await opens(w, PAPER)).toBe(false); expect(w.record!.vault!.paper).toBe(true);
   });
   it("put off, it says the passwords need the old paper, and the step on the page mends it with the key", async () => {
@@ -279,8 +280,13 @@ describe("signing, practising, a first PIN", () => {
     w.broken.add("ssh-keygen"); expect((await steps(w, new Owner([[/another key/, YES], [/paper/, PAPER], [/PIN/, PIN]])).flow("sign")).ok).toBe(false); expect(w.signer).toBe(a.own); w.broken.clear();
     expect((await steps(w, new Owner([[/another key/, YES], [/paper/, PAPER], [/PIN/, PIN]])).flow("sign")).ok).toBe(true); expect(w.signer).toBe(b.own);
   });
+  it("practising before any key signs in tries only the key: PIN and touch, nothing kept, and not counted as practice", async () => {
+    const w = withPaper(), k = pinned(); w.plugged = [k]; const o = new Owner([[/Practise/, YES], [/PIN/, PIN]]);
+    expect((await steps(w, o).flow("try")).ok).toBe(true); expect(o.last.say[0]).toMatch(/does not sign you in/); expect(w.record!.practised).toBeNull(); expect(w.mappings).toBe(""); expect(slotsOf(w)).toHaveLength(3);
+    w.plugged = [new FakeKey(null)]; const n = new Owner([[/Practise/, YES]]); expect((await steps(w, n).flow("try")).ok).toBe(false); expect(n.last.say[0]).toMatch(/no PIN yet/);
+  });
   it("a key that signs nobody in here is told so when practising; a set PIN is never changed", async () => {
-    const w = withPaper(); w.plugged = [pinned()]; const o = new Owner([[/Practise/, YES]]); expect((await steps(w, o).flow("try")).ok).toBe(false); expect(w.record!.practised).toBeNull();
+    const w = withPaper(); w.mappings = "owner:AAAAAAAAAAAAAAAAAAAAAAAA,BBBBBBBBBBBBBBBBBBBBBBBB,es256,+presence\n"; w.plugged = [pinned()]; const o = new Owner([[/Practise/, YES]]); expect((await steps(w, o).flow("try")).ok).toBe(false); expect(w.record!.practised).toBeNull();
     const p = new Owner([]); expect((await steps(w, p).flow("pin")).ok).toBe(false); expect(p.last.say[0]).toMatch(/never changes or clears/);
     const n = new FakeKey(null); w.plugged = [n]; expect((await steps(w, new Owner([[/Choose a PIN/, "12345"], [/Choose a PIN/, "123456"]])).flow("pin")).ok).toBe(true); expect(n.pin).toBe("123456");
   });

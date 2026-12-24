@@ -21,9 +21,10 @@
         box.textContent = ""; box.removeAttribute("aria-busy");
         if (!r || !r.ok) { box.appendChild(h("p", { cls: "yk-say", role: "status", text: "Could not read this." })); box.appendChild(k.act("call.yourkey.read", load, { label: "Try again", primary: true })); return; }
         var d = r.data, next = d.steps.filter(function (s) { return s.id === d.next; })[0];
+        var putBack = function (first) { return k.act("call.yourkey.vault_open", function () { k.call("yourkey.vault_open", null, load); }, { label: "Put the lock back", primary: first }); };
         if (d.warning) box.appendChild(h("p", { cls: "yk-warn", role: "alert", text: d.warning }));
         if (next) {
-          var b = k.act("call.yourkey.start", start(next.flow), { label: next.button, primary: true });
+          var b = next.id === "vault" && d.lockCopy ? putBack(true) : k.act("call.yourkey.start", start(next.flow), { label: next.button, primary: true });
           box.appendChild(h("section", { cls: "yk-next" }, h("p", { cls: "yk-turn", text: d.lost ? "Your lost key is off. Next:" : "Next" }), h("h2", { text: next.title }), h("p", { cls: "yk-say", text: next.say }), b));
         }
         box.appendChild(part("Now", [
@@ -36,7 +37,7 @@
           return row(s.title, s.id === "disk-off" || s.id === "drop" ? null : s.state, s.say, b);
         }), "Each step opens the key screen. Esc cancels, and nothing hurries you."));
         if (d.vaultOpen !== null) box.appendChild(part("Passwords now", [row(d.vaultOpen ? "Open" : "Closed", null, d.lockCopy ? "They came from another laptop, with a copy of their lock. Put it back with this laptop's paper key and the old paper or a key." : d.vaultOpen ? "They close when you lock the screen, take a key out, or leave them ten minutes." : "Your key or your paper key opens them.",
-          d.vaultOpen ? k.act("call.yourkey.vault_close", function () { k.call("yourkey.vault_close", null, load); }, { label: "Close them" }) : k.act("call.yourkey.vault_open", function () { k.call("yourkey.vault_open", null, load); }, { label: d.lockCopy ? "Put the lock back" : "Open with my key" }))]));
+          d.vaultOpen ? k.act("call.yourkey.vault_close", function () { k.call("yourkey.vault_close", null, load); }, { label: "Close them" }) : d.lockCopy ? (d.next === "vault" ? null : putBack(false)) : k.act("call.yourkey.vault_open", function () { k.call("yourkey.vault_open", null, load); }, { label: "Open with my key" }))]));
         if (d.signPub) { var sg = h("div"); box.appendChild(sg); signed(sg, d); }
         box.appendChild(h("section", { cls: "yk-part" }, h("h2", { text: "If you lose your key" }), h("ol", { cls: "yk-ol" },
           h("li", { text: "Take your recovery key on paper, or your spare key." }),

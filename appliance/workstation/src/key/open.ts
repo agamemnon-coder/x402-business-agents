@@ -29,13 +29,14 @@ export function signedWords(ns: "git" | "file", name: string, bytes: Buffer): st
   return [`${kind}: ${subject || "without a title"}`, `Its SHA-256: ${sum}`];
 }
 
-export interface OpenDeps { /** The owner's desktop is in front and not locked. */ unlocked: () => Promise<boolean>; calm: { may: () => boolean; cancelled: () => void; fine: () => void }; host: Host; screen: <T>(work: (s: KeySteps) => Promise<T>) => Promise<T | null>; /** The one turn at the key screen, which every writer of the record holds. */ turn: () => (() => void) | null }
+export interface OpenDeps { /** The owner's desktop is in front and not locked. */ unlocked: () => Promise<boolean>; /** Not locked meanwhile. The key screen itself is in front then, so only the lock is asked. */ stillOpen: () => Promise<boolean>; calm: { may: () => boolean; cancelled: () => void; fine: () => void }; host: Host; screen: <T>(work: (s: KeySteps) => Promise<T>) => Promise<T | null>; /** The one turn at the key screen, which every writer of the record holds. */ turn: () => (() => void) | null }
 export async function answer(q: OpenRequest, d: OpenDeps): Promise<OpenAnswer> {
   if (q.op === "look") {
     const done = d.turn(); if (!done) return { ok: false, code: "busy", say: "The key screen is in use. Finish that first." };
     try { const r = d.host.record.read(); if (!r) return { ok: false, code: "not_read", say: "Could not read this." }; d.host.record.write({ ...r, look: q.look }); return { ok: true }; } finally { done(); }
   }
-  // A locked laptop with the key still in it: no question, no three words, and no signature for a touch.
+  // A locked laptop with the key still in it: no question. It is asked again before the answer goes out, because the
+  // laptop may lock while a question waits. The lock mark is the desktop's own word: a help, not a wall (YOUR-KEY.md, Limits).
   const LOCKED = { ok: false as const, code: "locked", say: "The screen is locked. Unlock it first." };
   if (!(await d.unlocked())) return LOCKED;
   if (!d.calm.may()) return { ok: false, code: "wait", say: "You just cancelled this. Wait a moment, then ask again." };
@@ -49,6 +50,7 @@ export async function answer(q: OpenRequest, d: OpenDeps): Promise<OpenAnswer> {
   } catch { return { ok: false, code: "no_screen", say: "The key screen did not start. Nothing was opened." }; }
   if (r === null) return { ok: false, code: "busy", say: "The key screen is in use. Finish that first." };
   if (!r.ok) { d.calm.cancelled(); /* also what ended by itself: no program may show the screen again and again */ return { ok: false, code: r.why, say: r.why === "cancelled" ? "Cancelled. Nothing was opened or signed." : "Nothing was opened or signed." }; }
+  if (!(await d.stillOpen())) { d.calm.cancelled(); return { ok: false, code: "locked", say: "The screen locked while the question was open, so the answer was thrown away. Unlock it and ask again." }; }
   d.calm.fine();
   return { ok: true, ...r.v, ...(q.op === "vault.open" && doors !== "none" && doors ? { pub: doors.pub, doors: JSON.stringify(doors) } : {}) };
 }

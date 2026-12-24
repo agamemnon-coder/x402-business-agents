@@ -117,7 +117,7 @@ export function keySteps({ tools, screen, host }: Deps) {
       const { p, older } = await typePaper("Read it from your paper. The laptop checks it and changes nothing."), pw = paperOpensVault(p);
       if (older) return `This is an older paper key. It still opens the disk, but a newer one was made. Check the newer one.${pw ? " Keep this one too: your passwords still need it." : ""}`;
       note((r) => ({ ...r, ...(r.vault && pw !== null ? { vault: { ...r.vault, paper: pw } } : {}) }));
-      return pw === false ? "This paper key opens the disk, but not your passwords: those still need an older paper key. Choose Use my new paper on the page Your key." : "Your paper key is right. Keep it away from the laptop.";
+      return pw === false ? "This paper key opens the disk, but not your passwords: those still need an older paper key. Choose Use my new paper on the page Your key." : "Your paper key is right. Does your paper have the 7 dashes between the groups? If not, write them in: when the laptop starts, it takes the key only in small letters and with the dashes. Keep it away from the laptop.";
     }
     if (!before.some((s) => s.type === "password" || s.type === "recovery")) return stop("The disk opens only with your start PIN or a key, and this page can not make a paper key with those yet. " + NOTHING);
     await choose("Take a pen and paper", ["The laptop shows a new recovery key once, here only. You write it down and type it over.", "Do not take a photo of it."], "I have pen and paper");
@@ -132,7 +132,7 @@ export function keySteps({ tools, screen, host }: Deps) {
     try { host.record.write(r0); } catch { return stop("The laptop's disk is full or can not be written. Make room first. " + NOTHING); }
     const made = await tools.addPaper(disk, unlock), after = await slotsOf(disk), fresh = after.filter((s) => !before.some((b) => b.slot === s.slot));
     if (!made || fresh.length !== 1 || fresh[0]!.type !== "recovery") return stop("The new paper key was not made as it should. Your old ways in still work. Start again later.");
-    const show = async () => { await say({ kind: "show", title: "Write this down", say: ["Write down all 8 groups. After this step nobody can see it again, not even you.", "Write this under it: Lost key? Sign-in screen: Ctrl + Alt + F5, or with Fn too."], secret: made, primary: "I wrote it down" }); };
+    const show = async () => { await say({ kind: "show", title: "Write this down", say: ["Write down all 8 groups in small letters, with the dashes between them. When the laptop starts, it takes the key only like that. After this step nobody can see it again, not even you.", "Write this under it: Lost key? Sign-in screen: Ctrl + Alt + F5, or with Fn too."], secret: made, primary: "I wrote it down" }); };
     let p: string;
     try {
       await show(); ({ p } = await typePaper("Now type it over from your paper. This proves the paper is right.", { slots: [fresh[0]!.slot], again: show }));
@@ -144,6 +144,7 @@ export function keySteps({ tools, screen, host }: Deps) {
       if (now === null || (await choose("One more thing: your passwords", ["They still open with your old paper key only. Change that now, with your key or the old paper."], "Change it now", "Later")) === "second") return "Your new paper key opens the disk, but not your passwords yet. Keep the old paper until you choose Use my new paper on the page Your key.";
       // The date stays: a key lost since then still has its door, and only the passwords' own step takes it away.
       host.doors.write(setPaper(now, await otherWayIn(now, "Your passwords"), p)); note((r) => ({ ...r, ...(r.vault ? { vault: { ...r.vault, paper: true } } : {}) }));
+      return "Your new paper key opens the disk and your passwords. Now open Passwords once, then make a new backup of your files. Keep the old paper until both are done: older backups still need it, or a key.";
     }
     return "Your paper key works. Keep it away from the laptop, somewhere you can reach on a bad day.";
   }
@@ -370,7 +371,14 @@ export function keySteps({ tools, screen, host }: Deps) {
     const what = (await choose("Practise for a bad day", ["Nothing changes. Which one do you want to try?"], "A key", "My paper key")) === "first" ? "key" as const : "paper" as const;
     if (what === "paper") await typePaper("Read it from your paper, as you would on a bad day.");
     else {
-      const k = await oneKey((c) => c.login, "Put the key in that you want to try"), cred = await isOneOf(k, LOGIN_RP, mappingsOf(host.mappings.read(), host.user).map(handleOf));
+      const mine = mappingsOf(host.mappings.read(), host.user), k = await oneKey((c) => c.login, "Put the key in that you want to try");
+      if (!mine.length) {
+        // No key signs in yet: the key is tried for itself. Nothing is kept, on it or here, and it is no practice for a bad day.
+        if ((await tools.info(k.dev))?.options.clientPin !== true) return stop("This key has no PIN yet. Choose Set a PIN first.");
+        await withPin(k, "The laptop only tries the key. It keeps nothing.", "Touch your key", (x, s) => tools.provePin(k.dev, x, s));
+        return "Your key, its PIN and its touch work here. It does not sign you in, and your password works as before.";
+      }
+      const cred = await isOneOf(k, LOGIN_RP, mine.map(handleOf));
       if (!cred) return stop("This key does not sign you in on this laptop. You can add it on the page Your key.");
       const r = await touch("Touch your key", [TOUCH], (s) => tools.touchLogin(k.dev, cred, s)); if (!r.ok) return stop("The key did not answer. Try your other key too.");
     }

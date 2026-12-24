@@ -68,12 +68,12 @@ export function matchKept(host: Host): boolean {
   host.mappings.write(withMappings(now, host.user, []) + linesOf(kept, host.user)); return true;
 }
 /** Is the owner's desktop in front of someone now, and not locked? What can not be read counts as locked. The key screen
- *  is not for whoever finds a locked laptop with a key in it. */
-export async function desktopOpen(user: string, run: (args: string[]) => Promise<string> = (a) => sh("loginctl", a)): Promise<boolean> {
+ *  is not for whoever finds a locked laptop with a key in it. `front` false: only the lock, for when the key screen is in front. */
+export async function desktopOpen(user: string, run: (args: string[]) => Promise<string> = (a) => sh("loginctl", a), front = true): Promise<boolean> {
   try {
     const id = (await run(["show-user", user, "-p", "Display", "--value"])).trim(); if (!/^[\w-]{1,32}$/.test(id)) return false;
     const s = (await run(["show-session", id, "-p", "Active", "-p", "LockedHint"])).split("\n").map((l) => l.trim());
-    return s.includes("Active=yes") && s.includes("LockedHint=no");
+    return (!front || s.includes("Active=yes")) && s.includes("LockedHint=no");
   } catch { return false; }
 }
 export const ownerHere = () => desktopOwner(textOr("/etc/group", ""), textOr("/etc/passwd", ""));

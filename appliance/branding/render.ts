@@ -132,6 +132,7 @@ const ASSETS: Record<string, string> = {
   "panel-retry.png": panel({ accent: PALETTE.warn, icon: I.lockRetry, nl: "Verkeerde PIN: probeer het opnieuw", en: "Wrong PIN: try again", chips: ["TPM 2.0 + PIN", "Dictionary-attack lockout"], hint: "Elke foute poging telt in de TPM; na te veel blokkeert hij een tijd.<br>Each wrong try counts in the TPM; after too many it locks for a while." }),
   "panel-token.png": panel({ accent: PALETTE.info, icon: I.key, nl: "Voer de PIN in (TPM of beveiligingssleutel)", en: "Enter the PIN (TPM or security key)", chips: ["TPM 2.0 + PIN", "FIDO2 + PIN", "LUKS2"], hint: "Met een FIDO2-sleutel: raak hem aan als hij knippert.<br>With a FIDO2 key: touch it when it blinks." }),
   "panel-recovery.png": panel({ accent: PALETTE.bad, icon: I.shieldAlert, nl: "De TPM opent de schijf niet: herstelsleutel nodig", en: "The TPM did not open the disk: recovery key needed", chips: ["Recovery key", "Split 2 of 3 (KEYS.md)"], hint: "De opstartketen is veranderd (Secure Boot, firmware, een niet-ondertekende image). Typ de herstelsleutel; meld het.<br>The boot chain changed (Secure Boot, firmware, an unsigned image). Type the recovery key; report it." }),
+  "panel-either.png": panel({ accent: PALETTE.info, icon: I.key, nl: "Typ uw herstelsleutel of schijfwachtwoord", en: "Type your recovery key or disk password", chips: ["Small letters, with the dashes"], hint: "Kleine letters, met de streepjes. De puntjes stoppen bij 32: typ gewoon door.<br>The dots stop at 32: keep typing. Not asked for your PIN first? Then the start of this laptop changed." }),
   "panel-passphrase.png": panel({ accent: PALETTE.info, icon: I.shieldLock, nl: "Voer het schijfwachtwoord in", en: "Enter the disk passphrase", chips: ["LUKS2", "AES-XTS"], hint: "Het wachtwoord dat u bij de installatie koos. Later neemt de TPM met een PIN dit over.<br>The passphrase you chose at install; the TPM with a PIN takes over later." }),
   "panel-generic.png": panel({ accent: PALETTE.info, icon: I.shieldLock, nl: "Invoer gevraagd", en: "Input requested", detail: true, hint: "Purser OS vraagt dit tijdens het opstarten.<br>Purser OS asks for this while it starts." }),
   "msg-tpm-unseal.png": pill(PALETTE.info, I.chip, "De TPM controleert de PIN", "The TPM is checking the PIN"),
@@ -148,7 +149,9 @@ const ASSETS: Record<string, string> = {
 async function assets(browser: Browser): Promise<void> {
   const ctx = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 1200, height: 900 } });
   const p = await ctx.newPage();
+  const only = process.env.PURSER_ASSETS?.split(",");
   for (const [name, html] of Object.entries(ASSETS)) {
+    if (only && !only.includes(name)) continue;
     await p.setContent(html);
     await p.evaluate(() => document.fonts.ready);
     await p.locator("#a").screenshot({ path: join(THEME, name), omitBackground: true });

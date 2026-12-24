@@ -30,6 +30,9 @@ paper key had never been asked for.
 | A disk with a password and a paper key: one wrong, then the paper key | 2 | opened |
 | A disk with only a password, no chip | 1 | opened |
 
+The paper key was typed as it is made: small letters, with the 7 dashes. Without the dashes, with spaces, or in capitals the same
+kind of slot refused it in a second test on an ordinary file (cryptsetup, no virtual machine): systemd passes on what was typed.
+
 So the shortest way: press Enter with nothing typed, then type the paper key. Only empty answers, one after the other, stopped the
 start after three of them at the second question; starting again begins from the front.
 

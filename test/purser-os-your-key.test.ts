@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 // "Your key", the page and what stands behind it (appliance/workstation/src/key/{facts,desk,open,screen,host,away}.ts,
 // ui/your-key.js, the units). Refusals first: what was not read is never guessed, a locked vault stays locked, a cancelled
 // question can not be repeated at once, nobody but the owner is answered, and nothing starts when a key comes back.
@@ -10,7 +11,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { OPEN, pause } from "../appliance/workstation/src/agentControl.js";
 import { awayState } from "../appliance/workstation/src/key/away.js";
 import { IDLE_MS, readRecord, signer, vaultHolder, yourKeyCalls, type Exec, type YourKeyDeps } from "../appliance/workstation/src/key/desk.js";
-import { diskFacts, emptyRecord, FlowId, loginGuard, NOT_READ, yourKeyView, type KeyRecord, type YourKeyInput } from "../appliance/workstation/src/key/facts.js";
+import { diskFacts, emptyRecord, FlowId, loginGuard, NOT_READ, PAPER_AT_START, yourKeyView, type KeyRecord, type YourKeyInput } from "../appliance/workstation/src/key/facts.js";
 import { desktopOpen, fileHost, matchKept, mayAsk, settingUp, takeTurn, xkbEnv } from "../appliance/workstation/src/key/host.js";
 import { answer, OpenRequest, signedWords } from "../appliance/workstation/src/key/open.js";
 import { socketScreen } from "../appliance/workstation/src/key/screen.js";
@@ -58,6 +59,10 @@ describe("the passwords' key in the desk's memory", () => {
     return { d, keyFile, s, holder, vault: passwordVault({ dir: d, keyFile, key: holder.key, now: () => new Date(s.now) }) };
   };
   const on = { ...emptyRecord("owner"), vault: { at: NOW.toISOString(), keys: 1, paper: true } } as KeyRecord, K = new Uint8Array(32).fill(7);
+  it("the lock of a backup goes back over a key file made here, and that file is kept, not destroyed", () => {
+    const w = world(on); w.holder.take(K, "pub"); w.vault.save({ title: "Bank", password: "p" }); writeFileSync(w.keyFile, Buffer.alloc(32, 9));
+    expect(w.holder.take(K, "pub", undefined, true)).toBe(true); expect(existsSync(w.keyFile)).toBe(false); expect(readFileSync(`${w.keyFile}.other`)).toEqual(Buffer.alloc(32, 9)); expect(w.vault.list()).toHaveLength(1);
+  });
   it("locked: nothing is listed, no new key is made, and an unreadable record counts as locked", () => {
     for (const rec of [on, null]) { const w = world(rec); expect(() => w.vault.list()).toThrow(/Open them with your key/); expect(() => w.vault.save({ title: "x" })).toThrow(); expect(existsSync(w.keyFile)).toBe(false); }
   });
@@ -83,7 +88,7 @@ describe("the passwords' key in the desk's memory", () => {
 });
 
 describe("what the desktop may ask of the key", () => {
-  const deps = (o: { may?: boolean; busy?: boolean; locked?: boolean } = {}) => { const d = dir(), host = fileHost("owner", d), log: string[] = []; return { log, host, d: { unlocked: async () => !o.locked, calm: { may: () => o.may ?? true, cancelled: () => { log.push("cancelled"); }, fine: () => { log.push("fine"); } }, turn: () => (o.busy ? null : () => undefined), host, screen: async () => { log.push("screen"); return { ok: false, why: "cancelled" } as never; } } }; };
+  const deps = (o: { may?: boolean; busy?: boolean; locked?: boolean } = {}) => { const d = dir(), host = fileHost("owner", d), log: string[] = []; return { log, host, d: { unlocked: async () => !o.locked, stillOpen: async () => !o.locked, calm: { may: () => o.may ?? true, cancelled: () => { log.push("cancelled"); }, fine: () => { log.push("fine"); } }, turn: () => (o.busy ? null : () => undefined), host, screen: async () => { log.push("screen"); return { ok: false, why: "cancelled" } as never; } } }; };
   it("nothing else parses: no approval, no payment, no other field", () => {
     for (const b of [null, {}, { op: "approve" }, { op: "pay", amount: 1 }, { op: "vault.open", pin: "1" }, { op: "sign", ns: "payment", name: "x", message: "" }, { op: "vault.secret", title: "x", sealed: "<script>" }]) expect(OpenRequest.safeParse(b).success, JSON.stringify(b)).toBe(false);
   });
@@ -225,13 +230,26 @@ describe("wired into the image, in plain words", () => {
 describe("after the attack of 24 December", () => {
   it("a locked laptop with the key in it is asked nothing: no signature, no passwords, no three words", async () => {
     const d = dir(), host = fileHost("owner", d), log: string[] = []; writeFileSync(host.signer.file, "x");
-    for (const q of [{ op: "sign", ns: "file", name: "x", message: "" }, { op: "vault.open" }, { op: "vault.restore", doors: "{}" }] as const) expect(await answer(q, { unlocked: async () => false, calm: { may: () => true, cancelled: () => { log.push("c"); }, fine: () => undefined }, host, screen: async () => { log.push("screen"); throw new Error(); }, turn: () => null })).toMatchObject({ ok: false, code: "locked" });
+    for (const q of [{ op: "sign", ns: "file", name: "x", message: "" }, { op: "vault.open" }, { op: "vault.restore", doors: "{}" }] as const) expect(await answer(q, { unlocked: async () => false, stillOpen: async () => false, calm: { may: () => true, cancelled: () => { log.push("c"); }, fine: () => undefined }, host, screen: async () => { log.push("screen"); throw new Error(); }, turn: () => null })).toMatchObject({ ok: false, code: "locked" });
     expect(log).toEqual([]);
     const say = (id: string, s: string) => async (a: string[]) => (a[0] === "show-user" ? id : s);
     expect(await desktopOpen("owner", say("2\n", "Active=yes\nLockedHint=no\n"))).toBe(true);
     for (const [id, s] of [["2", "Active=yes\nLockedHint=yes"], ["2", "Active=no\nLockedHint=no"], ["2", ""], ["", "Active=yes\nLockedHint=no"], ["2 x", "Active=yes\nLockedHint=no"]] as const) expect(await desktopOpen("owner", say(id, s)), s).toBe(false);
     expect(await desktopOpen("owner", async () => { throw new Error("no loginctl"); })).toBe(false);
     expect(readFileSync(join(WS, "bin/purser-key-setup.ts"), "utf8")).toMatch(/flow\.data !== "lost" && !\(await desktopOpen\(user\)\)\) \{[^}]*process\.exit\(1\)/);
+  });
+  it("the laptop locks while the question waits: a touch gives no signature, and the question can not come back at once", async () => {
+    const d = dir(), host = fileHost("owner", d); writeFileSync(host.signer.file, "x");
+    for (const still of [true, false]) {
+      const log: string[] = [];
+      const r = await answer({ op: "sign", ns: "file", name: "x", message: "" }, { unlocked: async () => true, stillOpen: async () => still, calm: { may: () => true, cancelled: () => { log.push("c"); }, fine: () => { log.push("f"); } }, host, screen: async () => ({ ok: true, v: { signature: "SIG" } }) as never, turn: () => null });
+      expect(r.ok).toBe(still); expect(JSON.stringify(r).includes("SIG")).toBe(still); expect(log).toEqual([still ? "f" : "c"]);
+    }
+    // While the key screen is in front the desktop is not: only the lock is asked then, and what can not be read is locked.
+    const say = (s: string) => async (a: string[]) => (a[0] === "show-user" ? "2" : s);
+    expect(await desktopOpen("owner", say("Active=no\nLockedHint=no"), false)).toBe(true);
+    for (const s of ["Active=no\nLockedHint=yes", ""]) expect(await desktopOpen("owner", say(s), false)).toBe(false);
+    expect(readFileSync(join(WS, "bin/purser-key-open.ts"), "utf8")).toContain("stillOpen: () => desktopOpen(user, undefined, false)");
   });
   it("the list of login keys is this laptop's own, in /var, and an older system's list does not count; the first list found is kept", () => {
     const d = dir(), h = fileHost("owner", d), f = join(d, "etc/security/purser-u2f-keys"); mkdirSync(join(d, "etc/security"), { recursive: true });
@@ -256,7 +274,27 @@ describe("after the attack of 24 December", () => {
   it("the passwords of another laptop: the copy of their lock is offered only while this laptop has none", () => {
     const d = dir(), keyFile = join(d, "k"), s = { rec: emptyRecord("owner") as KeyRecord | null }, h = vaultHolder({ dir: d, keyFile, record: () => s.rec, now: () => +NOW, awayAt: () => null, screenLocked: () => false }), lock = JSON.stringify(make("p").doors);
     expect(h.copy()).toBeNull(); writeFileSync(join(d, "vault.pqenc"), "x"); writeFileSync(join(d, "vault-lock.json"), "{}"); expect(h.copy()).toBeNull(); writeFileSync(join(d, "vault-lock.json"), lock); expect(h.copy()).toBe(lock);
-    writeFileSync(keyFile, "x"); expect(h.copy()).toBeNull(); rmSync(keyFile); s.rec = null; expect(h.copy()).toBeNull();
+    // A password was saved here before the backup came back: that key file does not fit, so the way back is still offered, and it is kept.
+    writeFileSync(keyFile, randomBytes(32)); expect(h.copy()).toBe(lock); expect(h.on()).toBe(true); s.rec = null; expect(h.copy()).toBeNull();
+    // The key file that does open the passwords: nothing came from elsewhere.
+    const o = dir(), kf = join(o, "k"), own = vaultHolder({ dir: o, keyFile: kf, record: () => emptyRecord("owner"), now: () => +NOW, awayAt: () => null, screenLocked: () => false }); passwordVault({ dir: o, keyFile: kf, key: own.key, now: () => NOW }).save({ title: "a", password: "b" }); writeFileSync(join(o, "vault-lock.json"), lock);
+    expect(own.copy()).toBeNull(); expect(own.on()).toBe(false);
+  });
+  it("while a backup's lock waits, the page offers that and never a new lock, which would not fit the passwords", async () => {
+    const rec = { ...emptyRecord("owner"), paper: { at: NOW.toISOString(), slot: 1 } }, v = yourKeyView({ ...base, record: rec, loginKeys: 2, lockCopy: true });
+    expect(v.steps.find((x) => x.id === "vault")).toMatchObject({ flow: null, button: null, say: expect.stringMatching(/Put it back/) }); expect(v.next).toBe("vault");
+    const started: string[] = [], gone: string[] = [], h = (copy: string | null) => ({ waits: () => false, copy: () => copy, on: () => true, isOpen: () => false, forget: () => { gone.push("x"); }, sweep: () => undefined, pub: () => null, key: () => null, take: () => false });
+    const calls = (copy: string | null) => yourKeyCalls({ start: async (u: string) => { started.push(u); return true; }, holder: h(copy) } as unknown as YourKeyDeps);
+    expect(await calls("{}")["yourkey.start"]({ flow: "vault" })).toMatchObject({ ok: false, code: "lock_copy" }); expect(started).toEqual([]);
+    // After a new paper key the passwords are closed, so the next opening writes the copy of the lock as it is now.
+    await calls(null)["yourkey.start"]({ flow: "paper" }); expect(started).toEqual(["purser-key-setup@paper.service"]); expect(gone).toHaveLength(1);
+  });
+  it("the paper key is shown as the start wants it, and every text about the start says so", () => {
+    expect(R("usr/libexec/purser/purser-key-screen")).toContain('map((x) => x.join("-")).join("-\\n")');
+    expect(PAPER_AT_START).toMatch(/small letters and with the dashes/);
+    for (const f of ["YOUR-KEY.md", "FIRST-TRY.md"]) expect(readFileSync(join(WS, f), "utf8")).toMatch(/Enter the disk PIN[\s\S]*Type your recovery key or disk password[\s\S]*small letters, with the/);
+    const s = readFileSync(join(WS, "../mkosi.extra/usr/share/plymouth/themes/purser/purser.script"), "utf8"), either = s.indexOf('"passphrase or recovery key")) return "panel-either.png"');
+    expect(either).toBeGreaterThan(0); expect(either).toBeLessThan(s.indexOf('"recovery key")) return "panel-recovery.png"')); expect(existsSync(join(WS, "../mkosi.extra/usr/share/plymouth/themes/purser/panel-either.png"))).toBe(true);
   });
   it("console 5 always says something, ends a desktop question first, and never cuts off a step of the owner", () => {
     const bin = dir(), log = join(bin, "log"), run = (start: number, code: string) => { writeFileSync(join(bin, "systemctl"), `#!/bin/sh\necho "$*" >> ${log}\ncase "$1" in start) exit ${start};; show) echo ${code};; esac\n`, { mode: 0o755 }); rmSync(log, { force: true }); return spawnSync(join(WS, "rootfs/usr/libexec/purser/purser-lost-key"), [], { encoding: "utf8", env: { PATH: `${bin}:/usr/bin:/bin` } }); };

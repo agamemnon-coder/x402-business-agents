@@ -50,11 +50,11 @@ The sign-in screen and the lock screen show this line too: *Lost your key? Have 
 4. **Afterwards, always**, in *Your key*: *Take keys off the disk* if the page shows it, *Lock them again* (your passwords) and *Set it up again* (your signature). Until then the lost key and its PIN still open those.
 5. **Someone may have your key and its PIN?** An old copy of your files or of the passwords' lock, from a backup, still opens with them. Change the passwords that matter most.
 
-**Start PIN forgotten.** Start the laptop. When it asks for the "TPM2 PIN", press Enter with nothing typed. The question changes to "passphrase or recovery key". Type your paper key there, or the long disk password. After three wrong or empty answers at that question the start stops: hold the power button until the laptop is off, and start again. Nothing is lost. This was seen in a [virtual machine](../../docs/runs/2026-12-24-paper-key-at-start-vm.md), not yet on a real ThinkPad.
+**Start PIN forgotten.** Start the laptop. When it says "Enter the disk PIN", press Enter with nothing typed. The question changes to "Type your recovery key or disk password". Type your paper key **in small letters, with the 7 dashes**, or the long disk password. Only the key screen forgives capitals and missing dashes. The dots stop at 32: go on typing. Is a right key refused? The start may use a US keyboard: there the dash is the key to the right of the 0. After three wrong or empty answers at that question the start stops: hold the power button until the laptop is off, and start again. Nothing is lost. This was seen in a [virtual machine](../../docs/runs/2026-12-24-paper-key-at-start-vm.md), not yet on a real ThinkPad.
 
-**A new paper key** opens the disk at once. Your passwords have their own lock: the laptop asks to change that too, with your key or the old paper. Keep the old paper until the page says it is done. The old paper goes on opening the disk, so destroy it afterwards.
+**A new paper key** opens the disk at once. Your passwords have their own lock: the laptop asks to change that too, with your key or the old paper. Keep the old paper until the page says it is done. Then open Passwords once and make a new backup of your files, because the backup holds a copy of that lock. Older backups still need the old paper or a key. The old paper also goes on opening the disk, so destroy it only when you no longer need those backups.
 
-**A new laptop.** Put your home folder back from the backup, make a paper key for the new laptop, then choose *Put the lock back* in *Your key*. It asks the new paper key, and the old paper key or a key that opened your passwords before.
+**A new laptop.** Put your home folder back from the backup, make a paper key for the new laptop, then choose *Put the lock back* in *Your key*. Do this before you save a new password there. It asks the new paper key, and the old paper key or a key that opened your passwords before.
 
 Without a spare key **and** without the paper there is no way back. That is why the steps ask for one of them first.
 
@@ -65,7 +65,7 @@ Without a spare key **and** without the paper there is no way back. That is why 
 1. Open Settings, *Your key*, with no key in. You see "No key is in." **Stop here if** the page does not open or shows an error.
 2. *Make one* (your recovery key on paper). Write it down and type it over. **Stop here if** it does not say that you typed it right.
 3. Put your key in. If it has no PIN: *Set a PIN*. **Stop here if** the key screen does not show your own three words.
-4. *Practise now*, once with the key and once with the paper. **Stop here if** one of the two did not work.
+4. *Practise now*, once with the key (its PIN and a touch) and once with the paper. **Stop here if** one of the two did not work.
 
 You can leave it at this for as long as you like.
 
@@ -76,9 +76,9 @@ You need: the first five minutes done, the laptop on its charger, two **normal**
 | | Do | You should see | Go back |
 |---|---|---|---|
 | 1 | Put in the Solo 2 with Purser's firmware | "This key carries Purser's own test firmware" | Take it out |
-| 2 | **Before any key can sign you in:** lock with Super and L. Hold Ctrl and Alt and press F5. If nothing happens, hold Fn too. | "One moment...", then "No key is needed to sign in. Your password is enough." | Ctrl, Alt and F1. **Does this not work? Do not go on.** It is the way back for a lost key. |
-| 3 | *Use my key*, then choose *A second key* and put in key 2 | "2 keys can sign you in now", and the line says **On trial** | Restart: the trial is over, your password alone works |
-| 4 | Save your work. Lock with Super and L. Unlock with the password and a touch, twice with each key | Each unlock works. | Can not unlock? Restart: your password alone works. |
+| 2 | **Before any key can sign you in:** lock with Super and L. Hold Ctrl and Alt and press F5. If nothing happens, hold Fn too. | "One moment...", then "No key is needed to sign in. Your password is enough." | Press Enter (*Close*): the lock screen is back. **Does this not work? Do not go on.** It is the way back for a lost key. |
+| 3 | Save your work: the screen locks when you swap keys. *Use my key*, then choose *A second key* and put in key 2 | "2 keys can sign you in now", and the line says **On trial** | Restart: the trial is over, your password alone works |
+| 4 | Lock with Super and L. Unlock with the password and a touch, twice with each key | Each unlock works. | Can not unlock? Restart: your password alone works. |
 | 5 | Lock. Hold Ctrl and Alt and press F5. If nothing happens, hold Fn too. Type the paper key | Your password alone signs you in. Then do step 3 and 4 again. | Restart |
 | 6 | *Keep it*, and type the paper key if it asks | The words "On trial" are gone. | From now on: step 5 takes the keys off |
 | 7 | Take the key out while signed in, then put it back | The screen locks. If you have an operator key, your agents are paused and stay paused. | Start your agents yourself |
@@ -99,7 +99,7 @@ You need: the first five minutes done, the laptop on its charger, two **normal**
 - **Someone who has your laptop for an evening and brings it back.** The part that starts the laptop is not encrypted, and the chip checks only that the software is signed, not that it is yours. A skilled thief could put a false start screen there and catch your start PIN. The key does not stop this. Did the laptop leave your sight in a place you do not trust? Do not type your PIN: let your helper look at it first.
 - **"A program on your desktop asks...".** Any program that runs as you can put a question on the key screen, also a bad one. Touch the key only when you just asked for something yourself. Else press Esc.
 - The passwords are open in the desktop's memory while you use them. A program running as you could then read the ordinary ones, not the most secret ones. The key locks the file, not a running desktop. A most secret one you open is shown to the desktop, that one only.
-- A signature needs a touch, not the PIN. The key screen does not answer while the laptop is locked, but do not leave the key in an open laptop.
+- A signature needs a touch, not the PIN. The desktop's questions to the key are refused when the laptop is locked, before the question and again before the answer. That is a help, not a wall: a bad program running as you could get around it. So take the key out when you leave, and finish or cancel an open step first.
 - **Your key does not open the disk at start in this version.** In our test, a laptop that asked for a key there never asked for the paper key when the start PIN was forgotten. The paper key comes first. Your start PIN opens the disk.
 - Your key guards the sign-in screen and the lock screen, beside your password. It does not replace a strong password.
 - **Lockdown Mode** keeps new USB devices out. A key that was taken out works again after a restart with the key in. The lock screen says so.

@@ -23,23 +23,28 @@ export function vaultHolder(d: HolderDeps) {
   let held: { key: Uint8Array; pub: string; since: number; used: number } | null = null;
   const forget = () => { held?.key.fill(0); held = null; };
   const check = () => { if (held && ((d.awayAt() ?? 0) >= held.since || d.now() - held.used > IDLE_MS || d.now() < held.since || d.screenLocked())) forget(); return held; };
+  /** Does the old key file open the passwords that are there? One made on this laptop before the backup came back does not. */
+  const oldKeyFits = () => { if (!existsSync(d.keyFile)) return false; try { return vaultOpensWith(d.dir, new Uint8Array(readFileSync(d.keyFile))); } catch { return false; } };
+  /** The lock's copy that came with the passwords from another laptop, when this one has no lock and no old key that fits. */
+  const copy = (): string | null => { if (d.record()?.vault !== null || !existsSync(join(d.dir, "vault.pqenc")) || !existsSync(join(d.dir, "vault-lock.json")) || oldKeyFits()) return null; try { const t = readFileSync(join(d.dir, "vault-lock.json"), "utf8"); return t.length <= 100_000 && parseDoors(t) ? t : null; } catch { return null; } };
   /** Locked with a key? A record that can not be read counts as yes; so does a vault whose old key file is gone. */
-  const on = () => { const r = d.record(); return r === null || r.vault !== null || (!existsSync(d.keyFile) && existsSync(join(d.dir, "vault.pqenc"))); };
+  const on = () => { const r = d.record(); return r === null || r.vault !== null || copy() !== null || (!existsSync(d.keyFile) && existsSync(join(d.dir, "vault.pqenc"))); };
   return {
     /** The lock is made, and the passwords still lie under the old key file: they move at the first opening. */
     waits: () => d.record()?.vault != null && existsSync(d.keyFile),
-    /** The lock's copy that came with the passwords from another laptop, when this one has no lock and no old key. */
-    copy: (): string | null => { if (d.record()?.vault !== null || existsSync(d.keyFile) || !existsSync(join(d.dir, "vault.pqenc"))) return null; try { const t = readFileSync(join(d.dir, "vault-lock.json"), "utf8"); return t.length <= 100_000 && parseDoors(t) ? t : null; } catch { return null; } },
+    copy,
     on, forget, sweep: () => { check(); }, isOpen: () => !on() || check() !== null, pub: () => check()?.pub ?? null,
     /** For passwordVault(): the key, null for the old key file, or VaultLocked. */
     key: (): Uint8Array | null => { if (!on()) return null; const h = check(); if (!h) throw new VaultLocked(); h.used = d.now(); return h.key; },
     /** The key as root's screen gave it. The first time, the vault moves from its old key file to it, and the file goes. */
-    take(key: Uint8Array, pub: string, doors?: string): boolean {
+    take(key: Uint8Array, pub: string, doors?: string, cameBack = false): boolean {
       if (key.length !== 32) return false;
       if (!vaultOpensWith(d.dir, key)) {
         if (!existsSync(d.keyFile)) return false;
         try { changeVaultKey(d.dir, new Uint8Array(readFileSync(d.keyFile)), key, new Date(d.now())); } catch { return false; }
       }
+      // `cameBack`: the passwords came from a backup, so a key file made here never fitted them. It may open another copy: kept.
+      if (cameBack && existsSync(d.keyFile)) renameSync(d.keyFile, `${d.keyFile}.other`);
       if (existsSync(d.keyFile)) { writeFileSync(d.keyFile, Buffer.alloc(32)); rmSync(d.keyFile, { force: true }); }
       // The lock beside what it locks, for a backup of the home folder: its boxes open only with the key or the paper.
       if (doors && parseDoors(doors)) try { writeFileSync(join(d.dir, "vault-lock.json"), `${doors}\n`, { mode: 0o600 }); } catch { /* a copy only */ }
@@ -122,6 +127,9 @@ export function yourKeyCalls(d: YourKeyDeps): Record<YourKeyCall, (body: unknown
     "yourkey.start": async (b) => {
       const f = z.strictObject({ flow: FlowId }).safeParse(b); if (!f.success) return no("bad_request", "This is not a step of this page.");
       if (f.data.flow === "lost") return no("not_here", `You are signed in already. ${LOST_HOW}`);
+      if (f.data.flow === "vault" && d.holder.copy() !== null) return no("lock_copy", "Your passwords came from another laptop. First put their lock back, on this page.");
+      // Closed now, so the next opening writes the copy of the lock as it is after this step.
+      if (f.data.flow === "paper" || f.data.flow === "vault") d.holder.forget();
       return (await d.start(`purser-key-setup@${f.data.flow}.service`)) ? ok(null, "Look at the key screen.") : no("not_started", "This step did not start. Nothing was changed.");
     },
     "yourkey.sound": async (b) => { const x = z.strictObject({ on: z.boolean() }).safeParse(b); if (!x.success) return no("bad_request", "On or off?"); const r = await dress(x.data.on); return r.ok ? ok(null, x.data.on ? "Sound on" : "Sound off") : no(r.code, r.say); },
@@ -129,7 +137,7 @@ export function yourKeyCalls(d: YourKeyDeps): Record<YourKeyCall, (body: unknown
       if (!d.holder.on()) return no("not_set_up", "Your passwords are not locked with a key.");
       if (d.holder.isOpen()) return ok(null, "Your passwords are open.");
       const copy = d.holder.copy(), r = await asked(copy ? { op: "vault.restore", doors: copy } : { op: "vault.open" }); if (!r.ok) return no(r.code, r.say);
-      return r.key && r.pub && d.holder.take(new Uint8Array(Buffer.from(r.key, "base64")), r.pub, r.doors) ? ok(null, "Your passwords are open. They close when you lock the screen or take the key out.") : no("not_opened", "The key opened its lock, but your passwords did not open with it. Nothing was changed.");
+      return r.key && r.pub && d.holder.take(new Uint8Array(Buffer.from(r.key, "base64")), r.pub, r.doors, copy !== null) ? ok(null, "Your passwords are open. They close when you lock the screen or take the key out.") : no("not_opened", "The key opened its lock, but your passwords did not open with it. Nothing was changed.");
     },
     "yourkey.vault_close": async () => { d.holder.forget(); return d.holder.on() ? ok(null, "Your passwords are closed.") : no("not_set_up", "Your passwords are not locked with a key."); },
     "yourkey.deep": async (b) => {
