@@ -1436,7 +1436,7 @@ function payCard(o){
     if(p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),said,bankLine(p),print(p)]);
       signedBefore(p).then(({q,held})=>{if(held||!o.approve)return;const w=windowFor(eng,q.id);draw([w?goesNote(eng,w.not_before,goesAt(q,w.not_before)):null,...terms(p),decidedParts(q,decided(q)).cancel(),said,bankLine(p),print(p)])},(e)=>{if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))});return}
     // Who approves (docs/security/roles.md): the CFO; an owner only in a company with no CFO, and then the card says so.
-    if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([p.status==='PENDING_APPROVAL'?sealOf(p):null,fileOf(p),...terms(p),p.status==='PENDING_APPROVAL'?note(t('cs.eng.cfo_approves')):null,bankLine(p),print(p)]);return}
+    if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([p.status==='PENDING_APPROVAL'?sealOf(p):null,fileOf(p),...terms(p),p.status==='PENDING_APPROVAL'?note(t('cs.eng.cfo_approves')):null,p.status==='PENDING_APPROVAL'&&o.owner?el('p','fine',[t('cs.eng.cfo_away')+' ',(()=>{const a=el('a','',t('cs.eng.cfo_add'));a.href='#/settings?at=people';return a})()]):null,bankLine(p),print(p)]);return}
     if(!hasPasskeys()){draw([...terms(p),note(t('cs.no_passkeys'),'bad'),bankLine(p),print(p)]);return}
     // What this page cannot show (no amount, no payee, a line of a batch) it does not ask anyone to sign (./batchCard.ts).
     const unseen=noSign(p);if(unseen){draw([...terms(p),note(unseen,'bad'),bankLine(p),print(p)]);return}
@@ -1518,7 +1518,7 @@ function payCard(o){
       const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});head=t('cs.eng.pay_h');box.classList.remove('next');proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()});
     // Or as a file for the company's own bank: the same request with from, the same card after it.
     const other=o.write?obOffer(i,act,async()=>{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST',body:{from:'own_bank'}});head=t('cs.eng.pay_h');box.classList.remove('next');proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()}):null;
-    draw([el('p','lead',why.why+(why.alone?'':' '+t('cs.eng.ready'))),b?el('div','acts',[b]):null,other,said])}
+    draw([el('p','lead',why.why+(why.alone?'':' '+t('cs.eng.ready'))),b?el('div','acts',[b]):why.alone?null:el('p','note-info',t(o.approve?'cs.eng.sent_to_you':'cs.eng.owner_sends')),other,said])}
   // Not ready: the checks further down say why (the pay route's 409 is never asked just to learn it); where the reason is
   // not a check, the rule the engine's payable comes from (src/ap/detail.ts actionsFor) says it.
   else{const why=i.status==='needs_vendor'?t('action.needs_vendor'):i.status==='ready'?t('action.currency_not_paid',{currency:i.currency||''}):'';
