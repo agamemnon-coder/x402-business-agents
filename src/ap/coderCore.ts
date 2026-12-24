@@ -48,8 +48,6 @@ export interface VatRegime {
   reverse_charge: ReverseCharge;
   /** The invoice's own words say the VAT is reverse-charged. */
   states_reverse_charge: boolean;
-  /** The invoice's own words say it is exempt from VAT, and not because the goods leave the country (statesExempt). */
-  states_exemption?: boolean | undefined;
   /** The invoice charges VAT (its tax is above zero). */
   charges_vat: boolean;
   /** ISO alpha-2, or "" when the supplier's record and its VAT id do not say, or disagree. */
@@ -317,18 +315,6 @@ function statesReverse(text: string): boolean {
   return false;
 }
 
-/** The invoice's own words for an exemption: Dutch, English, German, French. */
-const STATES_EXEMPT = /(?:vrijgesteld|vrijstelling)\s+(?:van\s+)?(?:de\s+)?(?:btw|omzetbelasting)|btw[\s-]*(?:vrij(?:gesteld)?|vrijstelling)\b|kleineondernemersregeling|(?:exempt(?:ed)?|exemption)\s+from\s+(?:vat|value\s+added\s+tax)|vat[\s-]*exempt(?:ion)?\b|(?:umsatz|mehrwert)steuer(?:frei|befreit)|von\s+der\s+umsatzsteuer\s+befreit|kleinunternehmer|exon[ée]r[ée]e?s?\s+de\s+(?:la\s+)?tva/gi;
-/** Free of VAT because the goods or the service cross a border: the buyer owes the VAT at home. */
-const CROSSES_BORDER = /intra[\s-]*commun|innergemeinschaftlich|\bexport|\bausfuhr|\buitvoer/i;
-
-/** Whether the text says the invoice is exempt from VAT: one mention its own words do not deny, on an invoice that names no sale over a border. */
-function statesExempt(text: string): boolean {
-  if (CROSSES_BORDER.test(text)) return false;
-  for (const m of text.matchAll(STATES_EXEMPT)) if (!DENIED_BEFORE.test(text.slice(Math.max(0, m.index - 60), m.index))) return true;
-  return false;
-}
-
 /**
  * The hints code works out from the supplier's VAT id and country, the company's country, the invoice's tax and the
  * invoice's own words (a mention of a reverse charge that the invoice does not deny). An invoice that charges VAT has
@@ -339,8 +325,7 @@ function statesExempt(text: string): boolean {
 export function vatRegime(hints: { supplierVatId: string; supplierCountry: string; companyCountry: string; tax: string; text: string }): VatRegime {
   const x = obj(hints);
   const charges = (cents(x.tax) ?? 0) > 0;
-  const text = str(x.text).slice(0, CODER_TEXT_LIMIT).normalize("NFC");
-  const states = statesReverse(text);
+  const states = statesReverse(str(x.text).slice(0, CODER_TEXT_LIMIT).normalize("NFC"));
   const named = /^[A-Za-z]{2}$/.test(str(x.supplierCountry).trim()) ? str(x.supplierCountry).trim().toUpperCase() : "";
   const fromId = vatIdCountry(str(x.supplierVatId));
   // A record of one country and a VAT id of another: code cannot tell which it is.
@@ -351,7 +336,7 @@ export function vatRegime(hints: { supplierVatId: string; supplierCountry: strin
       : country === home ? (states ? "nl" : "none")
         : EU_COUNTRIES.includes(country) ? (states || fromId ? "eu" : "unknown")
           : "non_eu";
-  return { reverse_charge: reverse, states_reverse_charge: states, ...(!states && statesExempt(text) ? { states_exemption: true } : {}), charges_vat: charges, supplier_country: country };
+  return { reverse_charge: reverse, states_reverse_charge: states, charges_vat: charges, supplier_country: country };
 }
 
 /** The case of one invoice, from its reading and text and the company's books: the lines and the regime hints are worked out here. */
@@ -414,7 +399,7 @@ function normal(input: unknown): CodingCase {
     })),
     regime: {
       reverse_charge: kinds.includes(str(regime.reverse_charge)) ? (regime.reverse_charge as ReverseCharge) : "unknown",
-      states_reverse_charge: regime.states_reverse_charge === true, states_exemption: regime.states_exemption === true, charges_vat: regime.charges_vat === true, supplier_country: str(regime.supplier_country),
+      states_reverse_charge: regime.states_reverse_charge === true, charges_vat: regime.charges_vat === true, supplier_country: str(regime.supplier_country),
     },
     engineDefault: { account: str(def.account), rule: str(def.rule), cost_centre: str(def.cost_centre) },
     today: str(c.today),
@@ -467,15 +452,15 @@ function abroadCountry(c: CodingCase): string {
   return supplier && home && supplier !== home ? cleanText(supplier, 40) : "";
 }
 /**
- * Why a 0% code does not fit an invoice without VAT, or null when it does: the supplier is one of the company's own
- * country, or the invoice itself says it is exempt. A supplier of another country, or of one code does not know, charges
- * no VAT mostly because the company owes it (a reverse charge): "without VAT" would leave that out of every return.
+ * Why a 0% code does not fit an invoice without VAT, or null when it does: only for a supplier code knows to be of the
+ * company's own country. A supplier of another country, or of one code does not know, charges no VAT mostly because the
+ * company owes it (a reverse charge): "without VAT" would leave that out of every return. What the invoice says of an
+ * exemption settles nothing here (24 Dec 2026: a footer for exempt customers did): a person is asked.
  */
 function zeroRefused(c: CodingCase): string | null {
-  if (c.regime.states_exemption) return null;
   const supplier = c.regime.supplier_country.trim().toUpperCase(), abroad = abroadCountry(c);
-  if (abroad) return `the supplier is in ${abroad} and the invoice does not say it is exempt from VAT`;
-  if (!supplier || supplier !== c.company.country.trim().toUpperCase()) return "code does not know the supplier's country and the invoice does not say it is exempt from VAT";
+  if (abroad) return `the supplier is in ${abroad}, so your company may owe the VAT itself (reverse charge)`;
+  if (!supplier || supplier !== c.company.country.trim().toUpperCase()) return "code does not know the supplier's country, so your company may owe the VAT itself (reverse charge)";
   return c.regime.reverse_charge === "none" ? null : "the VAT of this invoice is reverse-charged";
 }
 /** The one question that settles the VAT of an invoice without any, for the person who codes it. */
@@ -483,7 +468,7 @@ function zeroQuestion(c: CodingCase): string {
   const abroad = abroadCountry(c), home = c.company.country.trim().toUpperCase() === "NL" ? "the Netherlands" : cleanText(c.company.country.trim().toUpperCase(), 40) || "your own country";
   return abroad ? `Do you owe the VAT on this invoice yourself (reverse charge)? The supplier is in ${abroad} and the invoice charges no VAT, so no VAT code is set. A person codes the VAT; code does not guess.`
     : c.regime.supplier_country ? "Why does this invoice charge no VAT? The supplier is in your own country, and no VAT code is set. A person codes the VAT; code does not guess."
-      : `Is this supplier in ${home}? The invoice charges no VAT and does not say why, so no VAT code is set. A person codes the VAT; code does not guess.`;
+      : `Is this supplier in ${home}? The invoice charges no VAT, so no VAT code is set. A person codes the VAT; code does not guess.`;
 }
 /** The company's own input VAT as a sentence names it: "Dutch input VAT" for a Dutch company. */
 const homeVat = (c: CodingCase) => `${c.company.country.trim().toUpperCase() === "NL" ? "Dutch" : cleanText(c.company.country.trim().toUpperCase(), 40)} input VAT`;

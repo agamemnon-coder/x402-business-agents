@@ -313,7 +313,7 @@ describe("fallbackCoding: what code alone decides", () => {
   it("an invoice without VAT: no VAT code, because code cannot show which rule applies", () => {
     const out = fallbackCoding(caseOf(SINGLE));
     expect(out).toMatchObject({ status: "needs_review", lines: [{ account: "6900", vat_code: null, net_cents: 185000, vat_cents: 0 }] });
-    expect(out.review).toBe("Is this supplier in the Netherlands? The invoice charges no VAT and does not say why, so no VAT code is set. A person codes the VAT; code does not guess.");
+    expect(out.review).toBe("Is this supplier in the Netherlands? The invoice charges no VAT, so no VAT code is set. A person codes the VAT; code does not guess.");
   });
 
   it("uses the supplier's last coding when it still fits", () => {
@@ -512,7 +512,7 @@ describe("enforceCoding: the rules, one by one", () => {
   it("zero_rate_mismatch: a 0% code only when the invoice charges no VAT", () => {
     const c = caseOf(NL);
     refused(c, all(c, "6900", "P0"), "zero_rate_mismatch", "VAT code P0 charges nothing and the invoice charges 84.00 of VAT");
-    const none = caseOf(NL_NO_VAT);
+    const none = caseOf(NL_NO_VAT, { country: "NL" });
     expect(enforceCoding(none, coding(all(none, "6900", "P0")))).toMatchObject({ status: "coded", source: "claude", overridden_by: null, lines: [{ vat_code: "P0", vat_cents: 0 }], vat_cents: 0, total_cents: 45000 });
   });
 
@@ -530,6 +530,15 @@ describe("enforceCoding: the rules, one by one", () => {
       ["a Dutch bill that says its VAT is reverse-charged", NL_VERLEGD, "NL"],
       ["a German supplier whose bill is free of VAT as goods sent to another EU country", `${SINGLE}\nSteuerfreie innergemeinschaftliche Lieferung, umsatzsteuerfrei.`, "DE"],
       ["one that says 0% and no reason", `${SINGLE}\nVAT 0%`, ""],
+      // The review of 24 Dec 2026: words about an exemption are no proof of one. Boilerplate opened the 0% guess again.
+      ["the United States, with a line for exempt customers", `${US_SAAS}\nIf you are VAT exempt, send us your certificate.`, "US"],
+      ["the same, the country not known", `${US_SAAS}\nIf you are VAT exempt, send us your certificate.`, ""],
+      ["exempt for somebody else", `${US_SAAS}\nThis service is VAT-exempt for non-EU buyers.`, "US"],
+      ["a line about refunds", `${US_SAAS}\nPrices shown are exempt from VAT refunds.`, ""],
+      ["the same in Dutch", `${US_SAAS}\nAls u bent vrijgesteld van btw, stuur ons dan uw verklaring.`, ""],
+      ["and in German", `${US_SAAS}\nWenn Sie von der Umsatzsteuer befreit sind, senden Sie uns den Nachweis.`, "US"],
+      ["a foreign service that says it is exempt: a person decides that", `${SINGLE}\nThis service is exempt from VAT.`, "DE"],
+      ["a supplier under the Dutch small business scheme whose country is not known", NL_NO_VAT, ""],
     ])("%s", (_name, text, country) => {
       const c = caseOf(text, { country });
       expect(c.invoice.tax === "" || c.invoice.tax === "0.00").toBe(true);
@@ -544,15 +553,14 @@ describe("enforceCoding: the rules, one by one", () => {
 
     it("asks one question a person can answer", () => {
       const c = caseOf(US_SAAS);
-      expect(p0(c).review).toBe("Is this supplier in the Netherlands? The invoice charges no VAT and does not say why, so no VAT code is set. A person codes the VAT; code does not guess.");
+      expect(p0(c).review).toBe("Is this supplier in the Netherlands? The invoice charges no VAT, so no VAT code is set. A person codes the VAT; code does not guess.");
       expect(enforceCoding(c, coding(all(c, "6100", null))).review).toBe(p0(c).review);
     });
 
     it.each([
-      ["a Dutch supplier under the small business scheme, with no VAT id", NL_NO_VAT, ""],
-      ["Dutch bank fees that say they are exempt", NL_BANK_FEES, ""],
+      ["a Dutch supplier under the small business scheme, with no VAT id", NL_NO_VAT, "NL"],
+      ["Dutch bank fees that say they are exempt", NL_BANK_FEES, "NL"],
       ["a supplier code knows to be Dutch, though the bill gives no reason", NL_BANK_FEES.replace("Vrijgesteld van btw (financiële dienst).", ""), "NL"],
-      ["a foreign service that says it is exempt", `${SINGLE}\nThis service is exempt from VAT.`, "DE"],
     ])("the honest use: %s keeps its 0%% code", (_name, text, country) => {
       const c = caseOf(text, { country });
       expect(p0(c)).toMatchObject({ status: "coded", source: "claude", overridden_by: null });
@@ -560,10 +568,9 @@ describe("enforceCoding: the rules, one by one", () => {
       expect(told(c)).toContain("P0: Purchase without VAT. Charges nothing: allowed.");
     });
 
-    it("\"not exempt from VAT\" is no exemption, and the last guard knows the rule", () => {
-      expect(p0(caseOf(`${SINGLE}\nThis service is not exempt from VAT.`)).overridden_by).toBe("zero_rate_mismatch");
-      const c = caseOf(NL_NO_VAT), ok = p0(c);
-      expect(codingHolds({ ...c, regime: { ...c.regime, states_exemption: false } }, ok)).toBe(false);
+    it("the last guard knows the rule", () => {
+      const c = caseOf(NL_NO_VAT, { country: "NL" }), ok = p0(c);
+      expect(codingHolds({ ...c, regime: { ...c.regime, supplier_country: "" } }, ok)).toBe(false);
     });
   });
 
@@ -802,7 +809,7 @@ describe("answerCoderTool: what each tool shows", () => {
     expect(none).toContain("P21: Purchase, 21% (reclaimable). Refused: the invoice charges no VAT.");
     expect(none).toContain("PRC_EU: Purchase from another EU country (reverse charge). Reverse charge: allowed, code's checks show this kind.");
     expect(none).toContain("PRC_NL: Purchase, VAT reverse-charged to us (Netherlands). Reverse charge: refused, code's checks do not show this kind.");
-    expect(none).toContain("P0: Purchase without VAT. Charges nothing: refused, because the supplier is in DE and the invoice does not say it is exempt from VAT.");
+    expect(none).toContain("P0: Purchase without VAT. Charges nothing: refused, because the supplier is in DE, so your company may owe the VAT itself (reverse charge).");
     expect(ask(caseOf(MESSY), "vat_codes").text).toContain("The invoice charges VAT 295.38 on a net of 1554.62 (19.00% of the net).");
   });
 
