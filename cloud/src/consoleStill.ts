@@ -67,7 +67,9 @@ export const STILL_CSS = `
 /* Books and Your pilot: the parts stand on the ground, a line between them; a balance per currency has no box of its own. */
 .signed-in #view :is(.bcharts, .pp-grid) .dcard, html body .signed-in #view#view > :is(.pp-saved, .pp-checks, .pp-where, .pp-flowcard) { background: none !important; border: 0 !important; border-top: 1px solid var(--border) !important; border-radius: 0 !important; box-shadow: none !important; padding: 20px 0 12px !important; }
 .signed-in #view :is(.bcharts .dgrid, .pp-grid, .split2.books2) { gap: 28px 48px; } .signed-in #view .split2.books2 > .flat { margin-top: 0; } .signed-in #view .bsc { border: 0; padding: 0; gap: 8px; font-size: 15px; } .signed-in #view .bsheet { gap: 20px 40px; margin-top: 16px; } .signed-in #view .chnone { font-size: 17px; margin: 0 0 28px; }
-.cb-add { margin-top: 16px; } .signed-in #view .cb-add > summary { font-weight: 600; font-size: 17px; cursor: pointer; min-height: 44px; color: var(--accent); } .signed-in #view .flat p.sub { font-size: 15px; max-width: 66ch; }
+.cb-add { margin-top: 16px; } .signed-in #view .cb-add > summary { width: fit-content; font-weight: 600; font-size: 15px; cursor: pointer; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-sizing: border-box; } .cb-add[open] > summary { margin-bottom: 14px; } .signed-in #view .flat p.sub { font-size: 15px; max-width: 66ch; }
+/* Payments: what it was for is read whole, on a second line if it must; an icon beside words never shrinks. */
+.signed-in #view .trow > .what .wt .sub { display: block; white-space: normal; overflow: visible; text-wrap: balance; } .signed-in #view .trow .pill::before, .signed-in #view .trow .pill > .ic { flex: none; }
 /* Settings: a part's name is a heading a person can read from a phone, not a grey label. */
 :root .signed-in #view .set-sec > h2.set-sh { margin: 12px 0 0; font-size: 18px; font-weight: 600 !important; letter-spacing: 0; text-transform: none; color: var(--text); }
 .signed-in #view .tl-grid { gap: 0 48px; }
