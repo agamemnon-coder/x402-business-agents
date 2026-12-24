@@ -15,6 +15,7 @@ import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { SAMPLES } from "../cloud/src/engine/samples.gen.js";
+import { samplePdf, sampleSourcesOn } from "../src/engine/tryWorld.js";
 import { isTestIban } from "../src/config/testIbans.js";
 
 const RP = "engine.example.invalid";
@@ -58,7 +59,9 @@ async function paidBill(w: Awaited<ReturnType<typeof sandbox>>) {
   if (!p.ok) throw new Error(p.reason);
   expect((await w.acts.approve(w.sign(p.proposal))).status).toBe("approved");
   expect((await w.host.invoice(id))!.status).toBe("paid");
-  return { id, sample: SAMPLES.find((s) => s.key === "clean")! };
+  // The file as this company had it: its samples are dated by its own day (src/engine/host.ts tray).
+  const day = (w.db.prepare("SELECT MIN(received_at) AS at FROM ap_documents").get() as { at: string }).at.slice(0, 10), sample = sampleSourcesOn(day).find((s) => s.key === "clean")!;
+  return { id, sample: { filename: sample.filename, bytes: await samplePdf(sample) } };
 }
 
 describe("the sandbox reset", () => {
@@ -142,7 +145,7 @@ describe("the sandbox reset", () => {
     expect(auditAfter.some((a) => a.event === "sandbox.reset")).toBe(true);
     // What makes a bill pay once is untouched.
     expect(w.db.prepare("SELECT * FROM company_key").all()).toEqual(key);
-    const again = await w.host.upload({ bytes: Buffer.from(sample.base64, "base64"), filename: sample.filename, mime: "application/pdf" });
+    const again = await w.host.upload({ bytes: sample.bytes, filename: sample.filename, mime: "application/pdf" });
     expect(again.kind).toBe("duplicate_document");
     expect(again.invoice!.id).toBe(id);
     const re = await w.acts.propose(id);

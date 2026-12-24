@@ -1,10 +1,9 @@
 // The scenario library (src/try/scenarios/): at least 24 distinct scenarios from blocks, every event in it, the same
-// seed always picking the same one, the generated PDFs up to date, and every scenario's right answer equal to what the
+// seed always picking the same one, the generated list up to date, and every scenario's right answer equal to what the
 // engine's deterministic checks answer with no Claude (the Node engine reads with Purser's parser), played through the
 // cloud's own route in a fresh test company each. Nothing reaches the network.
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { pdfOf } from "../src/e2e/documents.js";
 import { decisionOf } from "../src/try/endCard.js";
 import { EVENTS } from "../src/try/scenarios/blocks.js";
 import { LIBRARY, scenariosFile } from "../src/try/scenarios/library.js";
@@ -22,9 +21,8 @@ describe("the library", () => {
     expect(JSON.stringify(LIBRARY)).not.toMatch(/\blive\b/i);
   });
 
-  it("the generated PDFs are up to date with the texts", async () => {
-    const pdfs = await Promise.all(LIBRARY.map((s) => Promise.all(s.files.map(async (f) => (await pdfOf(f.text)).toString("base64")))));
-    expect(readFileSync("cloud/src/try/scenarios.gen.ts", "utf8")).toBe(scenariosFile(pdfs));
+  it("the generated list is up to date with the library", () => {
+    expect(readFileSync("cloud/src/try/scenarios.gen.ts", "utf8")).toBe(scenariosFile());
     expect(SCENARIOS.map((s) => s.id)).toEqual(LIBRARY.map((s) => s.id));
   });
 

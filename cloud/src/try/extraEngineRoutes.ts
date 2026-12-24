@@ -23,7 +23,6 @@ import { on, readSwitches, type Switches } from "./switches.js";
 async function switches(c: TryEngineCtx): Promise<Switches | null> {
   try { return await readSwitches(c.env.sql); } catch { return null; }
 }
-const fromB64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
 
 /** The payables line's doc_ref for an inbox invoice (src/ap/ledgerKey.ts ledgerInvoiceNo; a test holds the two equal). */
 export const ledgerRef = (invoiceNo: string, vendor: string): string => `${invoiceNo.trim()} · ${vendor.trim()}`;
@@ -58,8 +57,8 @@ export function tryExtraEngineRoutes<C extends TryEngineCtx>(kit: Omit<EngineKit
       if (!e) return err(404, "the engine is not switched on for this cloud");
       const { scenario, company } = pick(SCENARIOS, seed);
       let last = null as Awaited<ReturnType<typeof e.upload>> | null;
-      for (const f of scenario.files) {
-        try { last = await e.upload({ bytes: fromB64(f.base64), filename: f.filename, mime: "application/pdf" }); } catch (x) {
+      for (const i of scenario.files.keys()) {
+        try { last = await e.uploadScenario(scenario.id, i); } catch (x) {
           const said = x instanceof Error ? x.message : String(x);
           if (/nothing was filed$/.test(said)) throw new BadRequest(said.slice(0, 500));
           throw x;

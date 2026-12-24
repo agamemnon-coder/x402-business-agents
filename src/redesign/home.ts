@@ -142,7 +142,7 @@ const twoHtml = () => {
 <div class="sum">${T.parts.map((p, i) => `${i ? `<span class="op" aria-hidden="true">${i === 1 ? "+" : "="}</span>` : ""}<div><div class="ring" role="img" aria-label="${esc(words[p.sig])}" data-purser-seal data-terms-sha256="${SAMPLE_SHA256}" data-state="signed" data-signatures="${p.sig}"></div><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div>`).join("")}</div></div></section>`;
 };
 /** The note's fields for the demo's invoice, before anyone signed it: said on the note itself. */
-export const EXAMPLE_NOTE = { sha: SAMPLE_SHA256, signatures: "passkey,pq", amount: euros(SIGNED.cents), payee: SIGNED.vendor, invoice: SIGNED.no, due: SIGNED.dueLong, account: "", at: HOME_COPY.note.unsigned } as const;
+export const EXAMPLE_NOTE = { sha: SAMPLE_SHA256, signatures: "passkey,pq", amount: euros(SIGNED.cents), payee: SIGNED.vendor, invoice: SIGNED.no, due: SIGNED.due, account: "", at: HOME_COPY.note.unsigned } as const;
 const noteHtml = () => {
   const N = HOME_COPY.note;
   return `<section class="part" id="note" aria-labelledby="h-note"><div class="wrap"><div class="nt"><h2 id="h-note">${esc(N.head)}</h2><div><p class="lead">${esc(N.lead)}</p><a class="btn" href="/verify">${esc(N.check)}</a></div></div>

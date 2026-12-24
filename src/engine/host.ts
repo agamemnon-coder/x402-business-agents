@@ -83,7 +83,10 @@ import { yearIndexPath } from "../vault/layout.js";
 import { sha256, type VaultSink } from "../vault/sink.js";
 import { actionBudget, type ClaudeAccess } from "./budget.js";
 import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
+import { SAMPLE_DUE_DAYS } from "../config/trySample.js";
 import { invoicePdf } from "./invoicePdf.js";
+import { pdfOf } from "../e2e/documents.js";
+import { libraryOn } from "../try/scenarios/library.js";
 import { copyInputs, copyRangeRefusal, heldByChecks, PRACTICE } from "../lib/practiceCopy.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
@@ -91,7 +94,7 @@ import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } f
 import { PRACTICE_MADE, practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
-import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
+import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, rowOf, samplePdf, sampleSourcesOn, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
 import { ibanSha } from "../agents/invoice.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
 import { proofBundle } from "./proofBundle.js";
@@ -980,10 +983,9 @@ export class EngineHost {
   /** The try company's paid original (seedPaid): once, safe to repeat; it never moves money on the stand-in bank. */
   private async seedPaidOriginal(): Promise<void> {
     const { db } = this.deps;
-    const s = (this.deps.samples ?? []).find((x) => x.key === PAID_SAMPLE);
-    if (!s) return;
-    const bytes = Buffer.from(s.base64, "base64");
-    if (db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha256(bytes))) return;
+    const s = this.tray().find((x) => x.key === PAID_SAMPLE);
+    if (!s || this.firstFiled([s.filename])) return;
+    const bytes = await s.pdf();
     const now = this.now();
     const out = await ingestDocument(db, { dir: NO_FOLDER, reader: parserOnly, now: () => now, agents: false }, { bytes, filename: s.filename, mime: "application/pdf", source: "upload" });
     const inv = firstInvoice(out);
@@ -2841,8 +2843,8 @@ export class EngineHost {
     const { db } = this.deps;
     if (db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(docSha256)) return;
     // The seeded paid original (seedPaid) is the company's history, not the visitor's: it does not count.
-    const seeded = this.deps.seedPaid ? (this.deps.samples ?? []).find((x) => x.key === PAID_SAMPLE) : undefined;
-    const n = (db.prepare("SELECT COUNT(*) AS n FROM ap_documents WHERE sha256 <> ?").get(seeded ? sha256(Buffer.from(seeded.base64, "base64")) : "") as { n: number }).n;
+    const paid = this.deps.seedPaid ? (this.deps.samples ?? []).find((x) => x.key === PAID_SAMPLE) : undefined;
+    const n = (db.prepare("SELECT COUNT(*) AS n FROM ap_documents WHERE sha256 <> ?").get((paid && this.firstFiled([paid.filename])?.sha256) ?? "") as { n: number }).n;
     if (n >= max) throw new Error(`this test company holds ${n} documents, its limit of ${max}; nothing was filed`);
   }
 
@@ -2853,10 +2855,34 @@ export class EngineHost {
     }
   }
 
+  /** The first document filed under one of these names: its fingerprint and when it came in. */
+  private firstFiled(names: string[]): { sha256: string; received_at: string } | undefined {
+    if (!names.length) return undefined;
+    return this.deps.db.prepare(`SELECT sha256, received_at FROM ap_documents WHERE filename IN (${names.map(() => "?").join(", ")}) ORDER BY received_at, rowid LIMIT 1`).get(...names) as { sha256: string; received_at: string } | undefined;
+  }
+
+  /** The day this company's demo invoices are dated by: when its first sample was filed, today before that. */
+  private sampleDay(): string {
+    return (this.firstFiled((this.deps.samples ?? []).map((s) => s.filename))?.received_at ?? this.now().toISOString()).slice(0, 10);
+  }
+
+  /**
+   * The samples as this company has them. Their dates stand from the day its first sample was filed (a test company of
+   * /try: the paid original, filed as the company is made), so a sample stays the very same file for as long as the
+   * company lives; before that, they are dated today. A company whose first sample is one of the committed files (made
+   * before the dates moved, 24 Dec 2026) keeps the committed files.
+   */
+  private tray(): { key: string; title: string; filename: string; expect?: Sample["expect"]; row?: Sample["row"]; pdf: () => Promise<Buffer> }[] {
+    const files = this.deps.samples ?? [], first = this.firstFiled(files.map((s) => s.filename));
+    const bytesOf = (s: Sample) => Buffer.from(s.base64, "base64");
+    if (first && files.some((s) => sha256(bytesOf(s)) === first.sha256)) return files.map((s) => ({ key: s.key, title: s.title, filename: s.filename, expect: s.expect, row: s.row, pdf: async () => bytesOf(s) }));
+    return sampleSourcesOn(this.sampleDay()).filter((s) => files.some((f) => f.key === s.key)).map((s) => ({ key: s.key, title: s.title, filename: s.filename, expect: s.expect, row: rowOf(s), pdf: () => samplePdf(s) }));
+  }
+
   /** The sample invoices, in the tray's order: what the visitor does, never what the engine will answer. */
   samples(): { key: string; title: string; filename: string; expect?: Sample["expect"]; row?: Sample["row"] }[] {
     // 14 Nov (inbox table): each sample's row (what its document says) and the engine's measured outcome for it.
-    return (this.deps.samples ?? []).map((s) => ({ key: s.key, title: s.title, filename: s.filename, ...(s.expect ? { expect: s.expect } : {}), ...(s.row ? { row: s.row } : {}) }));
+    return this.tray().map((s) => ({ key: s.key, title: s.title, filename: s.filename, ...(s.expect ? { expect: s.expect } : {}), ...(s.row ? { row: s.row } : {}) }));
   }
 
   /**
@@ -2867,9 +2893,9 @@ export class EngineHost {
    */
   uploadSample(key: string): Promise<UploadResult | null> {
     return this.act(async () => {
-      const s = (this.deps.samples ?? []).find((x) => x.key === key);
+      const s = this.tray().find((x) => x.key === key);
       if (!s) return null;
-      const bytes = Buffer.from(s.base64, "base64");
+      const bytes = await s.pdf();
       if (key === CASH_SAMPLE) { this.roomFor(sha256(bytes)); this.commitForCashSample(); }
       if (key === CLEAN_SAMPLE && this.deps.db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha256(bytes))) {
         const fields = this.freshClean();
@@ -2877,6 +2903,14 @@ export class EngineHost {
         return this.ingest({ bytes: pdf, filename: `bergtex-${fields.invoiceNo}.pdf`, mime: "application/pdf" });
       }
       return this.ingest({ bytes, filename: s.filename, mime: "application/pdf" });
+    });
+  }
+
+  /** One file of a scenario of the library, as an upload of its PDF, dated by the company's day; null when there is none. */
+  uploadScenario(id: string, file: number): Promise<UploadResult | null> {
+    return this.act(async () => {
+      const f = libraryOn(this.sampleDay()).find((s) => s.id === id)?.files[file];
+      return f ? this.ingest({ bytes: await pdfOf(f.text), filename: f.filename, mime: "application/pdf" }) : null;
     });
   }
 
@@ -2890,7 +2924,7 @@ export class EngineHost {
     let n = 1;
     while (taken.has(`BTX-2026-${30 + n}`) && n < 500) n++;
     const day = (plus: number) => new Date(this.now().getTime() + plus * 86_400_000).toISOString().slice(0, 10);
-    return { ...CLEAN, invoiceNo: `BTX-2026-${30 + n}`, amountCents: CLEAN.amountCents + 1_250 * n, issueDate: day(0), dueDate: day(14) };
+    return { ...CLEAN, invoiceNo: `BTX-2026-${30 + n}`, amountCents: CLEAN.amountCents + 1_250 * n, issueDate: day(0), dueDate: day(SAMPLE_DUE_DAYS) };
   }
 
   /**

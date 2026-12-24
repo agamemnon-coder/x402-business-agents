@@ -77,7 +77,7 @@ describe("the drawing on the page", () => {
 
 describe("what is drawn", () => {
   it("has no words, no supplier, no date, no amount and no invoice number: only lines from the fingerprint", () => {
-    const all = PLATE_JS.toLowerCase(); for (const w of [SIGNED.vendor, SIGNED.vendor.split(" ")[0]!, SIGNED.no, SIGNED.due, SIGNED.dueLong, "test money", "1,850", "1850", "gmbh", "airwallex"]) expect(all, w).not.toContain(w.toLowerCase());
+    const all = PLATE_JS.toLowerCase(); for (const w of [SIGNED.vendor, SIGNED.vendor.split(" ")[0]!, SIGNED.no, SIGNED.due, "test money", "1,850", "1850", "gmbh", "airwallex"]) expect(all, w).not.toContain(w.toLowerCase());
     expect(PLATE_JS).not.toMatch(/fillText|strokeText|measureText|\.font\b|micro\(/); expect(DEMO_JS).not.toMatch(/\.micro\(|askedText/);
   });
   it("is the site's own seal: the same wave, and every line from PurserSeal.rings", () => {

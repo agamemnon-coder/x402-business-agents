@@ -53,6 +53,7 @@ import { presentExtra, V2_COPY } from "./try/presentMode.js";
 import { VIS_CSS, visScript } from "./try/visuals.js";
 import { NEG_CSS, NEG_TRY_JS, negKitJs } from "./try/negotiateKit.js";
 import { SAMPLES } from "./engine/samples.gen.js";
+import { SAMPLE_DUE_DAYS } from "../../src/config/trySample.js";
 import { AGENTS_CSS, AGENTS_JS } from "./try/agentsScene.js";
 import { ENTRY_CSS, ENTRY_JS } from "./try/entry.js";
 import { KEY_STEP_JS } from "./keyStep.js";
@@ -2395,14 +2396,13 @@ const TESTS_HREF = "https://github.com/agamemnon-coder/x402-business-agents/blob
 /** The page: one document, its config in a meta tag (the origin and the passkey RP id, for the screens that sign). */
 /** extra: the app shell and "How Purser works" (cloud/src/try/presentMode.ts); recording mode's too with /try?present=1. */
 /** over: the v2 preview's words (cloud/src/try/presentMode.ts V2_COPY), merged over the copy key by key; none on plain /try. */
-/** The start's card: the first sample the engine offers, its supplier, number, amount and due day as the page writes them. */
+/** The start's card: the first sample the engine offers, its supplier, number and amount as the page writes them. Its due date moves with the day you start. */
 function startSample(): { vendor: string; invoice_no: string; money: string; due: string } | null {
   const r = SAMPLES.find((x) => x.key === "clean")?.row;
   if (!r) return null;
   const n = Number(r.amount);
   const money = `${r.currency} ${new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`;
-  const due = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${r.due_date}T12:00:00Z`));
-  return { vendor: r.vendor, invoice_no: r.invoice_no, money, due };
+  return { vendor: r.vendor, invoice_no: r.invoice_no, money, due: `${SAMPLE_DUE_DAYS} days after you start` };
 }
 
 /**

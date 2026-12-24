@@ -96,7 +96,7 @@ export function heroSvg(theme: Theme, layout: Layout, still = false): string {
       (wide ? [says.join(" ")] : says).map((t, n) => line(t, cx, capY + n * cap * 1.4, { size: cap, cut: "text", fill: c.sub, anchor: "middle" })).join("") + `</g>`;
   };
   const words = still ? state("t2", euros(SIGNED.cents), "Signed", signedSay, c.title) : state("t1", euros(SIGNED.cents), "Waiting", wait, c.title) + state("t2", euros(SIGNED.cents), "Signed", signedSay, c.title) + state("t3", euros(SIGNED.cents + 1), "Refused", refusedSay, c.bad);
-  const say = { payee: SIGNED.vendor, invoice: SIGNED.no, due: SIGNED.dueLong }, mr = R * 1.075, mp = wide ? 7.4 : 10, glyphs = new Map<string, string>();
+  const say = { payee: SIGNED.vendor, invoice: SIGNED.no, due: SIGNED.due }, mr = R * 1.075, mp = wide ? 7.4 : 10, glyphs = new Map<string, string>();
   const signedMicro = SEAL.micro({ ...say, amount: euros(SIGNED.cents) }), askedMicro = SEAL.micro({ ...say, amount: euros(SIGNED.cents + 1) });
 
   // ---- the headline ----

@@ -242,6 +242,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       pqLegRecoveryCancel: async (a) => (await host()).pqLegRecoveryCancel(a),
       samples: async () => (await host()).samples(),
       uploadSample: async (key) => (await host()).uploadSample(key),
+      uploadScenario: async (id, file) => (await host()).uploadScenario(id, file),
       clearHold: async (id, twins) => (await host()).clearHold(id, twins),
       rejectHold: async (id, credential) => (await host()).rejectHold(id, credential),
       rejectInvoice: async (a) => (await host()).rejectInvoice(a),

@@ -10,6 +10,7 @@
 // says who reads the invoices (Claude, by Anthropic in the United States, reads their text) and offers Purser's parser
 // alone instead. The page's script talks to this deployment's routes and to the site's sign-in (/api/pilot-signin,
 // /auth/pilot/<provider>/start?to=pilot) on the same host; it holds the trial's visitor token in sessionStorage only.
+import { SAMPLE_DUE_DAYS } from "../../../src/config/trySample.js";
 import { SAMPLE_SHA256, SIGNED } from "../../../src/redesign/homeDemo.js";
 import { ICON_LINKS } from "../brand.js";
 import { consoleCsp } from "../console.js";
@@ -616,7 +617,7 @@ const PQ_WORDS: Record<string, string> = {
 };
 
 const exampleAmount = (nl: boolean) => `€${nl ? "\u00a0" : ""}${(SIGNED.cents / 100).toLocaleString(nl ? "nl-NL" : "en-US", { minimumFractionDigits: 2 })}`;
-const exampleDue = (nl: boolean) => new Date(`${SIGNED.dueIso}T12:00:00Z`).toLocaleDateString(nl ? "nl-NL" : "en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+const exampleDue = (nl: boolean) => (nl ? `over ${SAMPLE_DUE_DAYS} dagen` : SIGNED.due);
 
 export function pilotPage(n: string, cfg: PilotPageCfg, lang: TrialLang = "en"): string {
   const nl = lang === "nl", copy = nl ? COPY_NL : COPY, steps = nl ? STEPS_NL : STEPS;
