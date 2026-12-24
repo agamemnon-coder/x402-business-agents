@@ -129,7 +129,8 @@ try {
   await page.waitForTimeout(1500);
   let drawn = false; for (let n = 0; n < 60 && !drawn; n++) { await page.waitForTimeout(250); drawn = await page.evaluate("(() => { const c = document.querySelector('.purser-note canvas'); if (!c || !c.width) return false; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 400) if (d[i]) return true; return false; })()"); }
   ok(drawn, "the signed note is drawn"); if (shots) await page.screenshot({ path: join(shots, "8a-note.png") }); await look(page, "8-signed", true);
-  ok(await page.locator("#trace li").count() === 5 && await page.locator("#trace .wait").count() === 0, `the payment is followed to the books (${(await page.innerText("#trace")).replace(/\\s+/g, " ").slice(0, 400)})`);
+  const steps = await page.$$eval('#thread [role="tab"]', (l) => l.map((e) => [(e as HTMLElement).dataset.step, (e as HTMLElement).dataset.state].join(" ")));
+  ok(steps.join(", ") === "invoice done, checked done, signed done, paid done, booked done, proof done", `the payment is followed to the books (${steps.join(", ")})`);
   await page.click("a.wl-back"); await page.waitForSelector("#wl-pdf", { timeout: 20_000 });
   await look(page, "9-saved", true);
   const file = page.waitForEvent("download"); await page.click("#wl-pdf");
