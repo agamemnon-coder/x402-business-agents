@@ -19,22 +19,12 @@
 
 import { z } from "zod";
 import { mailText } from "../ap/eml.js";
-import { callBytes, callJson, clean, safeId, WorkplaceError, type Fetch, type TokenSource } from "./http.js";
+import { GRAPH_API, GRAPH_DOWNLOAD_HOSTS, graphId, nextOf } from "./graphCalls.js";
+import { callBytes, callJson, clean, WorkplaceError, type Fetch, type TokenSource } from "./http.js";
 import { invoiceLike, MAX_FETCH_BYTES, type FetchedFile, type PollResult, type SkippedFile } from "./inbox.js";
 
-export const GRAPH_API = "https://graph.microsoft.com/v1.0";
-/** Graph ids are base64-like (letters, digits, -, _, =, +, /, .; a SharePoint drive id starts with b!); a well-known folder name (inbox) is letters. */
-const GRAPH_ID = /^[A-Za-z0-9=_+/.!-]{1,512}$/;
-const enc = (what: string, id: string) => encodeURIComponent(safeId(what, id, GRAPH_ID));
-
-/** A next page only on Graph's own address: a nextLink elsewhere is refused, so a page can never send the token away. */
-function nextOf(link: string | undefined, base: string): string | undefined {
-  if (!link) return undefined;
-  let u: URL, b: URL;
-  try { u = new URL(link); b = new URL(base); } catch { throw new WorkplaceError("invalid", "Graph answered a next page that is not a URL"); }
-  if (u.origin !== b.origin || !u.pathname.startsWith(b.pathname)) throw new WorkplaceError("invalid", "Graph answered a next page on another address; it is not followed");
-  return u.toString();
-}
+export { GRAPH_API };
+const enc = graphId;
 
 const Messages = z.object({
   value: z.array(z.object({
@@ -171,7 +161,7 @@ export async function pollOneDriveFolder(cfg: OneDriveFolderConfig): Promise<Pol
       if (!invoiceLike(filename, mime)) { skipped.push({ provider: "onedrive", ref: item.id, filename, reason: `${mime} is not an invoice type` }); continue; }
       if (size > cap) { skipped.push({ provider: "onedrive", ref: item.id, filename, reason: `${size} bytes is above the cap of ${cap}; not fetched` }); continue; }
       try {
-        const bytes = await callBytes(`${drive}/items/${enc("a drive item id", item.id)}/content`, cap, o);
+        const bytes = await callBytes(`${drive}/items/${enc("a drive item id", item.id)}/content`, cap, { ...o, redirectHosts: GRAPH_DOWNLOAD_HOSTS });
         files.push({ provider: "onedrive", ref: item.id, filename, mime, bytes, meta: { drive_id: clean(cfg.driveId, 200), folder: clean(cfg.folderPath, 200), item_id: clean(item.id, 200), modified: clean(item.lastModifiedDateTime, 40) } });
       } catch (e) {
         skipped.push({ provider: "onedrive", ref: item.id, filename, reason: (e as Error).message });

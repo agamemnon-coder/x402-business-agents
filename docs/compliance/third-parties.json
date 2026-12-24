@@ -278,17 +278,17 @@
     {
       "id": "microsoft",
       "name": "Microsoft (Entra ID, Graph, Business Central, Teams)",
-      "service": "Sign-in, Outlook and OneDrive as invoice sources, Business Central as a bookkeeping sink, Teams incoming webhooks",
+      "service": "Sign-in, Outlook, OneDrive and SharePoint as invoice sources, Business Central as a bookkeeping sink, Teams incoming webhooks",
       "functions": ["Sign-in to Purser Cloud (opt-in)", "Invoice source and bookkeeping sink (opt-in)", "Approval alerts to the company's own Teams channel (opt-in)"],
       "criticality": "optional",
       "hosts": ["login.microsoftonline.com", "graph.microsoft.com", "api.businesscentral.dynamics.com"],
-      "configured_hosts": "A Teams incoming webhook is the company's own URL",
+      "configured_hosts": "A Teams incoming webhook is the company's own URL; a file's download goes to the company's own sharepoint.com address or a OneDrive one that Graph names",
       "data_shared": [{ "level": "Restricted", "what": "A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder; journal entries; an approval alert's message" }],
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: developer apps",
       "substitutes": "Passkey sign-in without a linked account; other invoice sources",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/workplace/", "src/erp/businessCentral.ts", "cloud/src/oidc.ts"]
+      "code": ["src/workplace/", "src/erp/businessCentral.ts", "cloud/src/oidc.ts", "cloud/src/sources/"]
     },
     {
       "id": "google",
@@ -302,7 +302,21 @@
       "contract": "none: developer apps",
       "substitutes": "Passkey sign-in without a linked account; other invoice sources",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/workplace/", "src/vault/gdrive.ts", "cloud/src/oidc.ts"]
+      "code": ["src/workplace/", "src/vault/gdrive.ts", "cloud/src/oidc.ts", "cloud/src/sources/"]
+    },
+    {
+      "id": "dropbox",
+      "name": "Dropbox",
+      "service": "A folder in Dropbox as an invoice source",
+      "functions": ["Invoice source (opt-in)"],
+      "criticality": "optional",
+      "hosts": ["www.dropbox.com", "api.dropboxapi.com", "content.dropboxapi.com"],
+      "data_shared": [{ "level": "Restricted", "what": "Invoices read from Purser's own app folder in the company's Dropbox" }],
+      "location": "The provider's (docs/privacy/data-inventory.md)",
+      "contract": "none: a developer app",
+      "substitutes": "Other invoice sources, or an upload",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/workplace/dropbox.ts", "cloud/src/sources/"]
     },
     {
       "id": "apple",

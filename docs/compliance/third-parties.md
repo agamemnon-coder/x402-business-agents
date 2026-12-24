@@ -6,7 +6,7 @@
 
 **Every outside service Purser's code calls: what it does for Purser, what it receives, how critical it is, and how it would be replaced.**
 
-[![Providers: 36](https://img.shields.io/badge/providers-36-007f78?style=flat-square&labelColor=0b1c2c)](#the-register)&nbsp;[![Critical: 3](https://img.shields.io/badge/critical-3-46596a?style=flat-square&labelColor=0b1c2c)](exit-plans.md)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](exit-plans.md#contracts-what-a-production-contract-must-include)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md)
+[![Providers: 37](https://img.shields.io/badge/providers-37-007f78?style=flat-square&labelColor=0b1c2c)](#the-register)&nbsp;[![Critical: 3](https://img.shields.io/badge/critical-3-46596a?style=flat-square&labelColor=0b1c2c)](exit-plans.md)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](exit-plans.md#contracts-what-a-production-contract-must-include)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md)
 
 </div>
 
@@ -41,13 +41,13 @@ flowchart LR
   P --> github
   eusanctionslist["European Commission (EU consolidated financial sanctions list)<br/>important"]
   P --> eusanctionslist
-  OPT["28 optional integrations<br/>opt-in, per company"]
+  OPT["29 optional integrations<br/>opt-in, per company"]
   P -.-> OPT
 ```
 
 ## The register
 
-36 providers: 3 critical, 4 important, 28 optional (switched on per company), 1 not in the product. Critical or important means the function it supports stops or degrades without it (DORA Art. 3(22)); each has an [exit plan](exit-plans.md).
+37 providers: 3 critical, 4 important, 29 optional (switched on per company), 1 not in the product. Critical or important means the function it supports stops or degrades without it (DORA Art. 3(22)); each has an [exit plan](exit-plans.md).
 
 | Provider | Function for Purser | Data it receives (level) | Criticality | Hosts the code calls | Location | Contract | Exit and substitution |
 |---|---|---|---|---|---|---|---|
@@ -65,8 +65,9 @@ flowchart LR
 | **Intuit QuickBooks Online** | Bookkeeping sink (opt-in) | Invoices, suppliers and journal entries (Restricted) | optional (opt-in) | `appcenter.intuit.com`, `oauth.platform.intuit.com`, `developer.api.intuit.com` | The provider's (docs/privacy/data-inventory.md) | none: a developer app | Any other bookkeeping sink, or none |
 | **Exact Online** | Bookkeeping sink (opt-in) | Invoices, suppliers and journal entries (Restricted) | optional (opt-in) | `start.exactonline.nl` | The provider's (docs/privacy/data-inventory.md) | none: a developer app | Any other bookkeeping sink, or none |
 | **Odoo** | Bookkeeping sink (opt-in) | Invoices, suppliers and journal entries (Restricted) | optional (opt-in) | none (Each company's own Odoo address, set by the company) | The provider's (docs/privacy/data-inventory.md) | none | Any other bookkeeping sink, or none |
-| **Microsoft (Entra ID, Graph, Business Central, Teams)** | Sign-in to Purser Cloud (opt-in); Invoice source and bookkeeping sink (opt-in); Approval alerts to the company's own Teams channel (opt-in) | A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder; journal entries; an approval alert's message (Restricted) | optional (opt-in) | `login.microsoftonline.com`, `graph.microsoft.com`, `api.businesscentral.dynamics.com` (A Teams incoming webhook is the company's own URL) | The provider's (docs/privacy/data-inventory.md) | none: developer apps | Passkey sign-in without a linked account; other invoice sources |
+| **Microsoft (Entra ID, Graph, Business Central, Teams)** | Sign-in to Purser Cloud (opt-in); Invoice source and bookkeeping sink (opt-in); Approval alerts to the company's own Teams channel (opt-in) | A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder; journal entries; an approval alert's message (Restricted) | optional (opt-in) | `login.microsoftonline.com`, `graph.microsoft.com`, `api.businesscentral.dynamics.com` (A Teams incoming webhook is the company's own URL; a file's download goes to the company's own sharepoint.com address or a OneDrive one that Graph names) | The provider's (docs/privacy/data-inventory.md) | none: developer apps | Passkey sign-in without a linked account; other invoice sources |
 | **Google (Sign-In, Gmail, Drive, Sheets)** | Sign-in to Purser Cloud (opt-in); Invoice source (opt-in) | A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder (Restricted) | optional (opt-in) | `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`, `gmail.googleapis.com`, `sheets.googleapis.com` | The provider's (docs/privacy/data-inventory.md) | none: developer apps | Passkey sign-in without a linked account; other invoice sources |
+| **Dropbox** | Invoice source (opt-in) | Invoices read from Purser's own app folder in the company's Dropbox (Restricted) | optional (opt-in) | `www.dropbox.com`, `api.dropboxapi.com`, `content.dropboxapi.com` | The provider's (docs/privacy/data-inventory.md) | none: a developer app | Other invoice sources, or an upload |
 | **Apple (Sign in with Apple)** | Sign-in to Purser Cloud (opt-in) | A sign-in request; Purser receives the account's subject and e-mail (Restricted) | optional (opt-in) | `appleid.apple.com` | The provider's (docs/privacy/data-inventory.md) | none: a developer account | Passkey sign-in without a linked account |
 | **Slack** | Approval alerts with a link to the passkey page, never a way to approve (opt-in) | An approval alert's message (amount, payee, link) (Restricted) | optional (opt-in) | `hooks.slack.com` | The provider's (docs/privacy/data-inventory.md) | none | E-mail or WhatsApp alerts, or the phone's push notification |
 | **ntfy** | Approval alerts to the CFO's phone with a link to the passkey page, never a way to approve (opt-in) | An approval alert's message (amount, payee, link) (Restricted) | optional (opt-in) | `ntfy.sh` | The provider's, or the company's own server (docs/privacy/data-inventory.md) | none | E-mail, WhatsApp, Slack or Teams alerts, or the phone's push notification |
@@ -110,6 +111,7 @@ Per provider: who Purser would contract with, that entity's country, where the d
 | **Odoo** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Microsoft (Entra ID, Graph, Business Central, Teams)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Google (Sign-In, Gmail, Drive, Sheets)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Dropbox** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Apple (Sign in with Apple)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Slack** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **ntfy** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |

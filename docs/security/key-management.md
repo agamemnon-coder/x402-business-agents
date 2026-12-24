@@ -294,6 +294,9 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `XERO_OAUTH_CLIENT_SECRET` | Xero OAuth client secret (Connect Xero, per company) | Worker secret | maintainer | 1 year, or as Xero requires |
 | `QUICKBOOKS_OAUTH_CLIENT_SECRET` | QuickBooks Online OAuth client secret | Worker secret | maintainer | 1 year, or as Intuit requires |
 | `EXACT_OAUTH_CLIENT_SECRET` | Exact Online OAuth client secret | Worker secret | maintainer | 1 year |
+| `SOURCES_GOOGLE_CLIENT_SECRET` | Bills from Google Drive and Gmail: the OAuth client secret | Worker secret | maintainer | 1 year |
+| `SOURCES_MICROSOFT_CLIENT_SECRET` | Bills from OneDrive, SharePoint and Outlook: the client secret | Worker secret | maintainer | at most 2 years (Microsoft's limit) |
+| `SOURCES_DROPBOX_CLIENT_SECRET` | Bills from Dropbox: the app secret | Worker secret | maintainer | 1 year |
 | `OIDC_GOOGLE_CLIENT_SECRET` | Sign in with Google: the OAuth client secret | Worker secret | maintainer | 1 year |
 | `OIDC_MICROSOFT_CLIENT_SECRET` | Sign in with Microsoft: the client secret | Worker secret | maintainer | at most 2 years (Microsoft's limit) |
 | `OIDC_MICROSOFT_CERT_KEY` | Sign in with Microsoft by `private_key_jwt` (X-PLAN-008): the RSA private key (PKCS#8 PEM) of the certificate credential on the app registration; set, the client secret is not read or sent | Worker secret | maintainer | the certificate's life; at once on suspicion |
@@ -425,6 +428,7 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `ERP_XERO_REFRESH_TOKEN` | Xero refresh token | runner environment | company owner | as Xero rotates it (60 days) |
 | `PURSER_GOOGLE_CLIENT_SECRET` | Google Workspace OAuth client secret | runner environment | company owner | 1 year |
 | `PURSER_MS_CLIENT_SECRET` | Microsoft 365 OAuth client secret | runner environment | company owner | at most 2 years (Microsoft's limit) |
+| `PURSER_DROPBOX_CLIENT_SECRET` | Dropbox OAuth app secret | runner environment | company owner | 1 year |
 | `KIT11_GDRIVE_TOKEN` | Google Drive access for the archive export | runner environment | company owner | as Google sets |
 | `KIT11_GRAPH_TOKEN` | Microsoft Graph access for mail | runner environment | company owner | as Microsoft sets |
 | `PURSER_FIREWALL_UPSTREAM_TOKEN` | The bearer the MCP approval firewall (`npm run mcp:firewall`, src/cli/mcpFirewall.ts) sends to an HTTP upstream finance MCP server; read from the environment only, never the command line, and never passed to a stdio upstream | runner environment | company owner | as the upstream sets |

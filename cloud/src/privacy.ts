@@ -129,6 +129,9 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       db.delete("identity_links", { user_id: userId }),
       { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
       { sql: "DELETE FROM oauth_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
+      // A folder or mailbox they signed in to for the company is theirs: Purser stops reading it (24 Dec 2026).
+      { sql: "DELETE FROM bill_source_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
+      { sql: "DELETE FROM bill_sources WHERE tenant_id = ? AND connected_by = ?", params: [tenantId, userId] },
       db.update("api_keys", { created_by_user: userId, revoked_at: null }, { revoked_at: iso }),
       db.update("api_keys", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
       // Their unused invites, and the ones they started for others, go too (red team round 5).
@@ -259,6 +262,10 @@ function closeStatements(tenantId: string, iso: string, purgeAfter: string): { s
     { sql: "DELETE FROM oauth_states WHERE tenant_id = ?", params: [tenantId] },
     { sql: "DELETE FROM books_connections WHERE tenant_id = ?", params: [tenantId] },
     { sql: "DELETE FROM oidc_states WHERE tenant_id = ?", params: [tenantId] },
+    // The folders and mailboxes it connected, and the names of the files seen there (cloud/src/sources/).
+    { sql: "DELETE FROM bill_sources WHERE tenant_id = ?", params: [tenantId] },
+    { sql: "DELETE FROM bill_source_states WHERE tenant_id = ?", params: [tenantId] },
+    { sql: "DELETE FROM bill_source_files WHERE tenant_id = ?", params: [tenantId] },
     // The approvers' push devices and the company's Slack and Teams links (22 Dec 2026): no push goes to a company that is
     // gone, and its chat workspace can be linked by the company that uses it next.
     { sql: "DELETE FROM headless_push_subs WHERE tenant_id = ?", params: [tenantId] },
@@ -418,7 +425,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
 export const EDGE_TENANT_TABLES = ["agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops"] as const;
 
 /** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
-export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
+export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "bill_sources", "bill_source_states", "tenant_deks"] as const;
 
 /**
  * Tables that name the company in a column called `tenant`, not `tenant_id` (review, 21 Dec): the deployment's daily

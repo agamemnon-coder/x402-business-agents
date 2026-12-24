@@ -10853,6 +10853,236 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/sources":
+    get:
+      operationId: listBillSources
+      tags:
+        - Company
+      summary: "The folders and mailboxes the company's bills come in from (Google Drive, OneDrive, SharePoint, Dropbox, Outlook, Gmail): for each, whether it can be connected here, the folder it reads, when Purser last looked, what it took in and what it refused and why. Never a token."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sources/{provider}/start":
+    post:
+      operationId: startBillSource
+      tags:
+        - Company
+      summary: "Start connecting a folder or mailbox (a signed-in owner, a fresh passkey): answers the provider's own sign-in address. Purser asks the right to read only."
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sources/{provider}/callback":
+    get:
+      operationId: billSourceCallback
+      tags:
+        - Company
+      summary: "Where the provider sends the owner's browser back: forwards the code and state to the console (in the address's fragment), where the signed-in owner finishes. Stores nothing."
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sources/{provider}/finish":
+    post:
+      operationId: finishBillSource
+      tags:
+        - Company
+      summary: "Finish connecting: the owner who started it sends the code and state back; Purser exchanges the code and keeps the tokens sealed for this company only. Nothing is read until a folder is chosen. Every owner is told."
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  pattern: "^[\\x21-\\x7e]{1,2048}$"
+                state:
+                  type: string
+                  pattern: "^[A-Za-z0-9._~-]{16,512}$"
+              required:
+                - code
+                - state
+              additionalProperties: false
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sources/{provider}/folders":
+    get:
+      operationId: listBillSourceFolders
+      tags:
+        - Company
+      summary: "The folders to choose from (a signed-in owner): at the top, inside one (?in=<ref>), or by an address pasted from the browser (?link=, Google Drive and SharePoint). Answers { folders: [{ ref, name, inside }] }."
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sources/{provider}/folder":
+    post:
+      operationId: chooseBillSourceFolder
+      tags:
+        - Company
+      summary: "Choose the one folder, mail folder or label Purser reads (a signed-in owner, a fresh passkey): { ref, also_existing? }. What stands in it now is left alone unless also_existing is true. Every owner is told."
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                ref:
+                  type: string
+                  pattern: "^[\\x21-\\x7e]{1,1100}$"
+                also_existing:
+                  type: boolean
+              required:
+                - ref
+              additionalProperties: false
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sources/{provider}":
+    delete:
+      operationId: disconnectBillSource
+      tags:
+        - Company
+      summary: "Disconnect (a signed-in owner, a fresh passkey): Purser drops the tokens at once and reads nothing more; Google and Dropbox are told to end the access too. The bills already taken in stay. Every owner is told."
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/webhook/deliveries":
     get:
       operationId: listWebhookDeliveries
