@@ -179,6 +179,36 @@ async function onFile() {
   }
 }
 
+/** The account on file and the button: held while it is read, and read again at the press; another answer asks for a new press. */
+async function onFilePress() {
+  const it = w.waiting[3]!, places = [["console", `#/invoices/${it.id}`, "#pay .acts .btn.sign", "#pay"], ["approval screen", `approve/${it.proposal!.id}`, "#av-approve", "#av"]] as const;
+  const SAME = `[{ state: "match", account: "DE89370400440532013000" }]`;
+  // window.__file: what each read of the terms answers, in turn (the last one stays); "fail" and "hang" for a read that does.
+  const hook = (answers: string[]) => `{ window.__file = [${answers.join(",")}]; window.__asked = 0; const real = window.fetch; window.fetch = async (u, o) => {
+    if (!/\\/terms$/.test(String(u && u.url || u))) return real(u, o); const a = window.__file.length > 1 ? window.__file.shift() : window.__file[0];
+    if (a === "hang") return new Promise(() => {}); if (a === "slow") await new Promise((r) => { window.__go = r; }); const r = await real(u, o), j = await r.json(); if (a === "fail") delete j.payee_on_file; else if (a !== "slow") j.payee_on_file = a;
+    return new Response(JSON.stringify(j), { status: r.status, headers: r.headers }); }; navigator.credentials.get = async () => { window.__asked++; throw new DOMException("no", "NotAllowedError"); }; }`;
+  for (const width of [1440, 390]) for (const [where, url, button, card] of places) {
+    const tag = `${where} at ${width} px`;
+    const go = async (answers: string[]) => { const o = await w.open(browser, { viewport: { width, height: 900 } }); await o.p.addInitScript(hook(answers)); await o.p.goto(`${O}/${url}`); return o; };
+    const asked = (p: Page) => p.evaluate("window.__asked") as Promise<number>, text = async (p: Page) => (await p.locator(card).innerText()).replace(/\s+/g, " ");
+    const press = async (p: Page) => { await p.click(button); await p.waitForTimeout(700); };
+    for (const [what, first, then, word] of [["another account", SAME, `[{ state: "differs" }]`, "Careful: this is not the account on file"], ["no number any more", SAME, `[{ state: "none" }]`, "The full number is not on file."], ["a read that fails", SAME, `"fail"`, "The number on file could not be read."]] as const) {
+      const { p, close } = await go([first, then]); await p.waitForSelector(`${button}:enabled`); await press(p);
+      ok(await asked(p) === 0 && /This press signed nothing/.test(await text(p)) && (await text(p)).includes(word), `${tag}, ${what} at the press: no passkey is asked, and the page shows it as it is now`);
+      await p.waitForSelector(`${button}:enabled`); await press(p); ok(await asked(p) === 1, `${tag}, ${what}: a new press asks for the passkey`);
+      await close();
+    }
+    const { p, close } = await go([SAME]); await p.waitForSelector(`${button}:enabled`); await press(p); ok(await asked(p) === 1, `${tag}: the same answer at the press asks for the passkey at once`); await close();
+    if (where !== "console") continue;
+    const s = await go([`"slow"`]); await s.p.waitForSelector(button); await s.p.waitForTimeout(300);
+    ok(await s.p.isDisabled(button) && /Checking the account on file/.test(await text(s.p)), `${tag}: while the account on file is read the button waits, and it says so`);
+    await s.p.evaluate("window.__go()"); await s.p.waitForSelector(`${button}:enabled`, { timeout: 3000 }); ok(/On file: DE89/.test(await text(s.p)), `${tag}: with the answer in, it can be pressed`); await s.close();
+    const h = await go([`"hang"`]); await h.p.waitForSelector(button); await h.p.waitForSelector(`${button}:enabled`, { timeout: 12_000 }).catch(() => {});
+    ok(await h.p.isEnabled(button) && /The number on file could not be read/.test(await text(h.p)), `${tag}: no answer for long: it says so, and the person decides`); await h.close();
+  }
+}
+
 /** On a laptop of 1440 by 900 the button that signs is in sight, and its card stays short whatever stands above it (513 px down to the button before 24 Dec 2026). */
 async function laptop() {
   for (const lang of ["en", "nl"] as const) {
@@ -242,7 +272,7 @@ const part = (name: string, run: () => Promise<void>) => run().catch((e: unknown
 await part("sign", async () => { await sign("en", true, 0); });
 await part("sign", async () => { await sign("en", false, 1); });
 await part("sign", async () => { await sign("nl", true, 2); });
-await Promise.all([part("pages", pages), part("settings", settings), part("voice", voice), part("printing", printing), part("on file", onFile), part("laptop", laptop), part("forced", forced), part("panel and sign-in", panelAndSignIn)]);
+await Promise.all([part("pages", pages), part("settings", settings), part("voice", voice), part("printing", printing), part("on file", onFile), part("on file, at the press", onFilePress), part("laptop", laptop), part("forced", forced), part("panel and sign-in", panelAndSignIn)]);
 await part("sign", async () => { await sign("nl", false, 3); });
 
 await browser.close();
