@@ -9,6 +9,7 @@
 // No database, no SDK and no Node modules, so the runner (src/agents/loop.ts runAgent) and a Worker (src/try/claude.ts
 // claudeAgentAsk) run the very same agent. The pattern is src/agents/timingCore.ts.
 
+import { untagged as untaggedOf } from "../lib/untagged.js";
 import { precedentBlock, type Precedent } from "../learning/precedent.js";
 import { z } from "zod";
 import { plainReason, REASON_MAX_CHARS, sentenceCount } from "../agents/timingCore.js";
@@ -1166,8 +1167,8 @@ export const CHECKER_SYSTEM = [
 /** The reminder when the agent stops without deciding (the runner's `unfinished`). */
 export const CHECKER_UNFINISHED = "you have not decided yet: call decide with pay, ask_cfo, hold or reject.";
 
-/** No planted tag ends the data early: the tags the prompt wraps data in are taken out of the data itself. */
-const untagged = (s: string) => s.replace(/<\s*\/?\s*(?:document|reading)\s*>/gi, "");
+/** No planted tag ends the data early: the tags the prompt wraps data in are taken out of the data itself, until none is left (src/lib/untagged.ts). */
+const untagged = (s: string) => untaggedOf(s, ["document", "reading", "precedent"]);
 
 /** The prompt the agent wakes with: the company, today, and the invoice as data (the fields read, then the document's text). */
 export function checkerPrompt(c: InvoiceCase): string {
