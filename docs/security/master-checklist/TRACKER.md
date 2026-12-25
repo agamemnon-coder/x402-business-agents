@@ -15,8 +15,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 570 |
-| partial | 400 |
+| done | 568 |
+| partial | 402 |
 | open_code | 43 |
 | open_owner | 69 |
 | open_partner | 9 |
@@ -24,8 +24,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | duplicate | 23 |
 | **total** | **1147** |
 
-Who does the open and partial ones: code (a pull request here) 184, of which P1 9,
-P2 108, P3 67; the owner 257, of which P1
+Who does the open and partial ones: code (a pull request here) 185, of which P1 9,
+P2 109, P3 67; the owner 258, of which P1
 88; outside parties 15;
 later (not before a pilot) 65.
 

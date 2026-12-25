@@ -88,7 +88,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 21 Dec: two invoices that look like copies of each other: their ids, who released the pair and that person's note.
     // 22 Dec: what a person corrected in an invoice's reading, by the name they sign in with (src/ap/correct.ts).
     // 24 Dec: rows a sync key wrote into a company's books, taken out by the platform and set aside.
-    rows: ["invoices", "books_set_aside", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_finder_facts", "finder_answers", "ap_corrections", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "bill_calls", "bill_call_withdrawals", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "engine_events", "a2a_corrections", "ap_clone_holds", "book_codes", "ap_booking_changes"],
+    rows: ["invoices", "books_set_aside", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_finder_facts", "finder_answers", "ap_corrections", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "bill_calls", "bill_call_withdrawals", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "engine_events", "a2a_corrections", "ap_clone_holds", "ap_booking_changes"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },

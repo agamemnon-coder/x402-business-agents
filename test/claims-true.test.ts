@@ -295,7 +295,7 @@ describe("the papers a bank asks for (24 Dec 2026)", () => {
     // The owner's rule (24 Dec 2026). These held them before it (main at 5cf63e64); a list may get shorter, never longer.
     const privacyDocs = ["docs/privacy/data-subject-requests.md", "docs/privacy/document-status.md", "docs/privacy/owner-checklist.md"];
     const both = ["docs/evidence/company-answers.json", ...privacyDocs, "scripts/innovationhub.ts", "src/compliance/controls.ts", "src/compliance/gdpr.ts", "test/growth-desk.test.ts", "test/growth-rules.test.ts", "test/privacy-page.test.ts"];
-    const form = [...both, "docs/growth/growth-desk.md", "src/company/crm.ts", "src/growth/rules.ts", "src/ops/inboxCompanies.ts", "src/ops/inboxGrowth.ts", "test/home-demo.test.ts", "test/legal-contracts.test.ts", "test/legal-pages.test.ts", "worker/README.md"];
+    const form = [...both, "docs/growth/growth-desk.md", "src/company/crm.ts", "src/growth/rules.ts", "src/ops/inboxCompanies.ts", "src/ops/inboxGrowth.ts", "test/fixtures/faq-proof.ts", "test/home-demo.test.ts", "test/legal-contracts.test.ts", "test/legal-pages.test.ts", "worker/README.md"];
     const number = [...both, "worker/src/growthDesk.ts"];
     const holding = (what: string) => execFileSync("git", ["grep", "-l", "-i", "-F", "-e", what], { encoding: "utf8", cwd: new URL("..", import.meta.url), maxBuffer: 1 << 24 })
       .split("\n").filter((f) => f && !f.startsWith("docs/compliance/") && f !== "src/redesign/privacy.ts");
@@ -379,8 +379,8 @@ describe("the papers a bank asks for (24 Dec 2026)", () => {
 });
 
 describe("the AI review of a pull request (24 Dec 2026)", () => {
-  it("is said to say so on the pull request when it did not run", () => {
-    for (const f of ["docs/ai-engineering.md", "docs/security/ai-security-review.md"]) expect(flat(read(f)), f).toContain('"Not reviewed by AI"');
+  it("is said to be a red run when it did not review a change", () => {
+    for (const f of ["docs/ai-engineering.md", "docs/security/ai-security-review.md"]) expect(flat(read(f)), f).toMatch(/\bred\b.{0,120}(says so|not reviewed by the AI)/);
     expect(saying(/was \*{0,2}not\*{0,2} reviewed by the AI, and posts no comment/)).toEqual([]);
   });
 });

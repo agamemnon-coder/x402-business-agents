@@ -360,7 +360,7 @@ to a SHA.
   The limits of this:
   - `anomaly.scored` carries the rules' score (0.8 for one rule, 0.9 for two or more, 0.95 for an amount that cannot be
     read). The fraud-defense model, when it is merged, can write its own score into the same event.
-  - A planted record that was read (`honeytoken.used`) belongs to no company, so a company's guard does not see it. The
+  - A planted record that was read (`honeytoken.used`) is not tied to any one company: a company's guard does not see it. The
     platform's own alarm does.
   - **The Cloud guard does not see** the deploy's records file, or the CSPRNG and PQ alarms of the Worker's own
     process. Only the runner wires those. A CSPRNG failure in the Worker still refuses every secret it would have drawn.
