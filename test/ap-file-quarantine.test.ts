@@ -76,4 +76,16 @@ describe("the quarantine of refused files", () => {
     decideQuarantined(db2, e, a, { decision: "delete", by: "Anna", note: "the first copy" }, NOW);
     expect(readdirSync(join(e, "quarantine"))).toHaveLength(1);
   });
+
+  // An e-mail stays queued while the virus check is away (src/cloudsync/client.ts): 200 retries pushed every other held file out.
+  it("the same file tried again and again is one row, and pushes no other held file out; once decided on, it is a new one", () => {
+    const dir = mkdtempSync(join(tmpdir(), "quar-")), db = openDb(":memory:");
+    const other = quarantineFile(db, dir, { bytes: evil(), filename: "evil.pdf", source: "email", sender: "Mallory", finding: "f" }, NOW);
+    const again = (i: number) => quarantineFile(db, dir, { bytes: Buffer.from("bill"), filename: "bill.pdf", source: "email", sender: "Anna", finding: "the virus scanner did not answer; the file is not filed" }, new Date(NOW.getTime() + i));
+    const id = again(1);
+    for (let i = 2; i < MAX_HELD + 5; i++) expect(again(i)).toBe(id);
+    expect(quarantinedFiles(db).map((q) => [q.id, q.purged_at])).toEqual([[id, null], [other, null]]);
+    decideQuarantined(db, dir, id, { decision: "delete", by: "Anna", note: "looked at it" }, NOW);
+    expect(again(999)).not.toBe(id);
+  });
 });
