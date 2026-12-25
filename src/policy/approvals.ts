@@ -13,7 +13,8 @@ import { loosens } from "./loosens.js";
 import type { DB } from "../db/open.js";
 import { correctedStop } from "../lib/correctionFields.js";
 import { prefixMatches, rejectionSha256, termsHash, type Terms } from "../lib/terms.js";
-import { fourEyes } from "./fourEyes.js";
+import { EARLIER_COUNTED, earlierRead, fourEyes } from "./fourEyes.js";
+import { PAYMENT_KINDS } from "./paymentOf.js";
 import { proposerOf, sodChanges, sodThreshold } from "./policySod.js";
 import { recordFactor, samePayee, secondKeyReasons, type PaymentTerms } from "./secondKey.js";
 import { policyVersion } from "./versions.js";
@@ -29,7 +30,7 @@ import { aloneLimitInForce, sourceWords } from "./aloneLimit.js";
 import { practiceAloneRefusal, practiceLimitInForce } from "./practiceAlone.js";
 import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
-import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
+import { twoPeopleReason, twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, resumeRefusal, WITHIN_LIMIT } from "./signedApproval.js";
 import { typedApprovalRefusal } from "./typedApproval.js";
 import { notaryRefusalDetail } from "../notary/guard.js";
@@ -200,6 +201,9 @@ export function approvedAlternative(db: DB, p: Pick<ProposalRow, "proposal_id" |
   return others.find((o) => replaced(o.terms_json).some((h) => mine.has(h)))?.proposal_id ?? null;
 }
 
+/** The kinds whose approval says that the earlier payments to its payee were counted (src/policy/fourEyes.ts approvedBeforeParts). */
+const countsEarlier = (kind: string): boolean => PAYMENT_KINDS.has(kind) || kind === BATCH_KIND;
+
 export type Decision = "APPROVED" | "REJECTED";
 export type ApprovalMethod = "web" | "cli" | "telegram" | "passkey";
 
@@ -296,7 +300,9 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     const sod = args.decision === "APPROVED" && p.kind === "policy_change" ? sodChanges(db, p.terms_json, now) : [];
     const sodWhy = sod.length ? { threshold_eur: sodThreshold(db), loosens: sod.map((c) => ({ key: c.key, from: c.from, to: c.to, why: c.why })) } : null;
     // 30 Nov: an amount far above what the payee is usually paid (src/policy/usualAmount.ts) says why two people.
-    const unusual = args.decision === "APPROVED" ? twoPeopleWhy(db, p) : null;
+    // 24 Dec: so do the earlier payments to the same payee that take it above the threshold (src/policy/fourEyes.ts).
+    const seen = earlierRead();
+    const unusual = args.decision === "APPROVED" ? twoPeopleWhy(db, p, undefined, now, seen) : null;
     const rule = sodWhy ? "segregation of duties: this loosens the CFO policy above the threshold" : unusual ? `four eyes: ${unusual}` : "four eyes";
     if (args.decision === "APPROVED" && p.kind === "policy_change") {
       // One reading of a name on both sides (src/lib/personName.ts; red team round 2, finding B: "Carla CFO " signed
@@ -308,7 +314,7 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
       if (sodWhy && proposer === "human") throw new Error(`${p.proposal_id} has no proven proposer, so nobody can tell its proposer from its approver (segregation of duties: this loosens the CFO policy above the threshold); propose it again naming who proposes it (--by <person>, or signed in to Purser Cloud)`);
       if (samePerson(person, proposer)) throw new Error(`${person} proposed ${p.proposal_id}, so ${person} cannot approve it (segregation of duties)`);
     }
-    if (args.decision === "APPROVED" && fourEyes(db, p, undefined, now)) {
+    if (args.decision === "APPROVED" && fourEyes(db, p, undefined, now, { seen })) {
       // E1, four eyes: two different people, each with their own passkey, and never the one who proposed it. The
       // first signature is kept and the proposal waits; the second approves. One person's rejection stops it.
       if (args.method !== "passkey" || !passkey || !signer) throw new Error(`${p.proposal_id} needs the passkeys of two different people (${rule})`);
@@ -324,7 +330,7 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
       db.prepare("INSERT INTO cosignatures (proposal_id, credential_id, person, approver, terms_sha256, assertion_sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(p.proposal_id, signer.credential_id, person, approver, p.terms_sha256, signer.assertion_sha256, now.toISOString());
       if (signed.length === 0) {
-        audit(db, "human", "proposal.cosigned", p.proposal_id, { terms_sha256: p.terms_sha256, approver, person, of: "1 of 2", method: args.method, passkey, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(unusual ? { unusual_amount: unusual } : {}) }, now);
+        audit(db, "human", "proposal.cosigned", p.proposal_id, { terms_sha256: p.terms_sha256, approver, person, of: "1 of 2", method: args.method, passkey, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(unusual ? { [twoPeopleReason(db, p, undefined, now) ? "unusual_amount" : "earlier_payments"]: unusual } : {}) }, now);
         return "PENDING_APPROVAL";
       }
       approver = [...signed.map((x) => x.approver), approver].join(" + ");
@@ -343,7 +349,7 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     // (./practiceNow.ts): recorded beside it, and asked again from the rows each time the window is read.
     const atOnce = atOnceToRecord(db, p.proposal_id, args.method, window, now);
     audit(db, "human", args.decision === "APPROVED" ? "proposal.approved" : "proposal.rejected", p.proposal_id,
-      { terms_sha256: p.terms_sha256, approver, method: args.method, note: args.note ?? null, ...(passkey ? { passkey } : {}), policy_version: policy.version, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(window ? { cancel_window: window } : {}), ...(atOnce ? { practice_now: { ...atOnce } } : {}) }, now);
+      { terms_sha256: p.terms_sha256, approver, method: args.method, note: args.note ?? null, ...(passkey ? { passkey } : {}), policy_version: policy.version, ...(args.decision === "APPROVED" && countsEarlier(p.kind) ? EARLIER_COUNTED : {}), ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(window ? { cancel_window: window } : {}), ...(atOnce ? { practice_now: { ...atOnce } } : {}) }, now);
     if (p.kind === BATCH_KIND) decideBatchLines(db, p, args.decision, approver, args.method, passkey, policy.version, now);
     return args.decision;
   }).immediate();
@@ -409,8 +415,9 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     if (decision === "not_within") {
       return no(`${String(currency)} ${String(amount)} is not within the ${args.limit.currency} ${args.limit.amount} the agent may pay alone`);
     }
-    if (fourEyes(db, p)) {
-      const unusual = twoPeopleWhy(db, p);
+    const seen = earlierRead();
+    if (fourEyes(db, p, undefined, now, { seen })) {
+      const unusual = twoPeopleWhy(db, p, undefined, now, seen);
       return no(`${p.proposal_id} needs two people's approval (four eyes${unusual ? `: ${unusual}` : ""})`);
     }
     const highRisk = secondKeyReasons(db, p, now);
@@ -496,7 +503,7 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     audit(db, "system", WITHIN_LIMIT, p.proposal_id, {
       terms_sha256: p.terms_sha256, approver, method: POLICY_METHOD, agent: args.agent, rule: args.rule.slice(0, 600),
       // Within the limit, the amount is a string and the currency is the limit's own (aloneDecision).
-      amount: String(amount), currency: args.limit.currency, limit: `${args.limit.currency} ${args.limit.amount}`, policy_version: policy.version,
+      amount: String(amount), currency: args.limit.currency, limit: `${args.limit.currency} ${args.limit.amount}`, policy_version: policy.version, ...EARLIER_COUNTED,
       // Where the limit comes from, in words: signed by the CFO (and which policy change), or a labelled system default.
       limit_source: sourceWords(inForce.source),
       // The task mandate it stands on, and the task token it came with (src/policy/taskMandates.ts, taskTokens.ts).
@@ -554,7 +561,7 @@ function decideBatchLines(db: DB, batch: ProposalRow, decision: Decision, approv
     transition(db, proposal_id, "PENDING_APPROVAL", decision);
     const window = decision === "APPROVED" ? windowToRecord(db, line.kind, method, now) : null;
     audit(db, "human", decision === "APPROVED" ? "proposal.approved" : "proposal.rejected", proposal_id,
-      { terms_sha256: line.terms_sha256, approver, method, note, batch: { id: batch.proposal_id, terms_sha256: batch.terms_sha256 }, ...(passkey ? { passkey } : {}), policy_version: policyVersionNo, ...(window ? { cancel_window: window } : {}) }, now);
+      { terms_sha256: line.terms_sha256, approver, method, note, batch: { id: batch.proposal_id, terms_sha256: batch.terms_sha256 }, ...(passkey ? { passkey } : {}), policy_version: policyVersionNo, ...(decision === "APPROVED" ? EARLIER_COUNTED : {}), ...(window ? { cancel_window: window } : {}) }, now);
   }
 }
 

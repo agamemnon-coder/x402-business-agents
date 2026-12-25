@@ -143,7 +143,17 @@ describe("one true sentence per status, on a payment the engine made (review a62
     expect(m((x) => { x.payment.status = "APPROVED"; })[4]![1]).toBe("Signed; not sent to the bank yet.");
     expect(m((x) => { x.payment.status = "EXECUTING"; })[4]![1]).toBe("Being sent to the bank now; not paid yet.");
     expect(m((x) => { x.payment.status = "EXPIRED"; })[4]![1]).toBe("Expired: nobody signed in time. Nothing was paid.");
-    expect(m((x) => { x.payment.status = "FAILED"; x.audit.rows.push({ seq: 999, ts: "2026-12-05T10:00:00Z", actor: "system", event: "payment.rationale", subject: "P-0001", payload: { refused: "the balance is below the floor" }, prev_hash: "", row_hash: "" }); })[4]![1]).toBe("Held: the balance is below the floor");
+    expect(m((x) => { x.payment.status = "FAILED"; x.rail.transfers = []; x.audit.rows.push({ seq: 999, ts: "2026-12-05T10:00:00Z", actor: "system", event: "payment.rationale", subject: "P-0001", payload: { refused: "the balance is below the floor" }, prev_hash: "", row_hash: "" }); })[4]![1]).toBe("Held: the balance is below the floor");
+    // FAILED here while the bank has, or may have, the payment: what the bank says, never that nothing was paid (24 Dec).
+    const failed = (status: string, transfer_id: string | null, event?: string) => m((x) => {
+      x.payment.status = "FAILED"; x.rail.transfers = [{ ...x.rail.transfers[0]!, status, transfer_id } as never];
+      if (event) x.audit.rows.push({ seq: 999, ts: "2026-12-05T10:00:00Z", actor: "awx-executor", event, subject: "T", payload: { reason: "another amount" }, prev_hash: "", row_hash: "" });
+    })[4]![1];
+    expect(failed("PAID", "T")).toBe(`Paid, EUR ${real.payment.amount}; the bank says PAID.`);
+    expect(failed("PROCESSING", "T")).toMatch(/at the bank.*Do not pay it by hand/);
+    expect(failed("SUBMITTING", null)).toMatch(/may have reached the bank.*Do not pay it by hand/);
+    // Flagged as not what was signed: a person checks it, and it is not called paid.
+    for (const e of ["transfer.follow_refused", "transfer.row_conflict"]) expect(failed("PAID", "T", e)).toMatch(/does not match what is on record.*A person checks it/);
     // No invoice: no checks said to have passed.
     expect(m((x) => { x.checks.invoices = []; })[1]![1]).toBe("No invoice: no invoice checks ran.");
     // Read by code, by a structured e-invoice, by nothing, by a model: each as it was.

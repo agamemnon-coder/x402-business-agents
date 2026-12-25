@@ -70,9 +70,14 @@ export const withoutAddresses = (text: string): string => text.replace(EMAIL, " 
 const MAX_DIGITS = 400_000;
 const DIGITS = "printed_digits", ADDRESSES = "printed_addresses";
 
+/** The digits and addresses of one text. A mail's are read once, for all the documents it brings (src/ap/inbox.ts mailSays). */
+export interface PrintedIn { digits: string; addresses: readonly string[] }
+export const printedIn = (text: string): PrintedIn => ({ digits: documentDigits(text), addresses: addressesIn(text) });
+
 /** What a document's record starts with: what its page and its mail print. `texts` in the order they were read. */
-export function printedMeta(texts: readonly string[]): Record<string, string> {
-  const digits = texts.map(documentDigits).filter(Boolean).join(" "), addresses = [...new Set(texts.flatMap(addressesIn))].join(" ");
+export function printedMeta(texts: readonly (string | PrintedIn)[]): Record<string, string> {
+  const read = texts.map((t) => (typeof t === "string" ? printedIn(t) : t));
+  const digits = read.map((r) => r.digits).filter(Boolean).join(" "), addresses = [...new Set(read.flatMap((r) => r.addresses))].join(" ");
   return { ...(digits ? { [DIGITS]: digits.slice(0, MAX_DIGITS) } : {}), ...(addresses ? { [ADDRESSES]: addresses.slice(0, MAX_DIGITS) } : {}) };
 }
 
@@ -80,7 +85,7 @@ type Meta = Record<string, unknown>;
 const metaOf = (json: string | null | undefined): Meta => { try { return JSON.parse(json || "{}") as Meta; } catch { return {}; } };
 
 /** A document filed again by another mail: what that mail prints is added. */
-export function notePrinted(db: DB, docSha: string, texts: readonly string[]): void {
+export function notePrinted(db: DB, docSha: string, texts: readonly (string | PrintedIn)[]): void {
   const row = db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(docSha) as { meta_json: string | null } | undefined;
   const more = printedMeta(texts);
   if (!row || !Object.keys(more).length) return;
@@ -88,7 +93,8 @@ export function notePrinted(db: DB, docSha: string, texts: readonly string[]): v
   let changed = false;
   for (const [k, v] of Object.entries(more)) {
     const had = typeof meta[k] === "string" ? (meta[k] as string) : "";
-    const add = v.split(" ").filter((x) => !had.split(" ").includes(x)).join(" ");
+    // A set: a mail can name some 28,000 addresses, and each was looked for in all of those kept.
+    const kept = new Set(had.split(" ")), add = v.split(" ").filter((x) => !kept.has(x)).join(" ");
     if (add) { meta[k] = `${had} ${add}`.trim().slice(0, MAX_DIGITS); changed = true; }
   }
   if (changed) db.prepare("UPDATE ap_documents SET meta_json = ? WHERE sha256 = ?").run(JSON.stringify(meta), docSha);
@@ -109,20 +115,22 @@ export function onlyPrinted(metaJson: string | null): { digits: string; addresse
   return { digits: kept(DIGITS), addresses: kept(ADDRESSES) };
 }
 
-/** What one document prints, and when it came. `cut`: it holds more numbers than are kept, so what it prints is not wholly known. */
-export interface Printed { id: string; at: string; digits: string; addresses: string; cut?: true }
+/** What one document prints, and when it came. `cut`: it holds more numbers than are kept, so what it prints is not wholly known.
+ * `unread`: a page without a text layer that nobody's reading transcribed (24 Dec 2026): what it prints is not known at all. */
+export interface Printed { id: string; at: string; digits: string; addresses: string; cut?: true; unread?: true }
 
 /**
  * What Purser read of a document besides its text layer: a scan's transcription (the only words a scan has), the
  * reading, the findings and the note on it, and its sender and subject. One more printed text, with the document's own
  * arrival time: a supplier's own number on file before the scan came stays the supplier's own.
  */
-function alsoRead(db: DB, r: { id: string; doc: string; reading_json: string | null; findings_json: string | null; review_note: string | null; meta_json: string | null }): string[] {
+function alsoRead(db: DB, r: { id: string; doc: string; reading_json: string | null; findings_json: string | null; review_note: string | null; meta_json: string | null }): { texts: string[]; transcribed: boolean } {
   const texts = [r.reading_json ?? "", r.findings_json ?? "", r.review_note ?? "", withoutPrinted(r.meta_json)];
-  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_scan_readings'").get()) return texts;
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_scan_readings'").get()) return { texts, transcribed: false };
   const scan = db.prepare("SELECT transcription FROM ap_scan_readings WHERE invoice_id = ?").get(r.id) as { transcription: string | null } | undefined;
   // Kept encrypted and it does not open: it throws, and nothing is verified on a page nobody could look at.
-  return scan ? [...texts, readTranscription(db, { doc_sha256: r.doc, transcription: scan.transcription }) ?? ""] : texts;
+  const said = scan ? readTranscription(db, { doc_sha256: r.doc, transcription: scan.transcription }) ?? "" : "";
+  return { texts: [...texts, said], transcribed: said.trim() !== "" };
 }
 
 /** The documents that brought an account: the one the change names, and every bill of this supplier that carries it. */
@@ -130,21 +138,26 @@ export function printedWith(db: DB, change: { source: string | null; vendor: str
   // A ledger without an inbox has no documents. Any other error is thrown: a check that cannot be made refuses.
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_invoices'").get()) return [];
   const src = change.source ?? "";
-  const rows = db.prepare(`SELECT i.id, i.doc_sha256 AS doc, i.reading_json, i.findings_json, i.review_note, d.received_at AS at, d.meta_json, (i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?) AS own FROM ap_invoices i JOIN ap_documents d ON d.sha256 = i.doc_sha256
-    WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ? OR i.vendor = ? ORDER BY d.received_at, i.id`).all(src, src, src, src, src, src, change.vendor) as { id: string; doc: string; reading_json: string | null; findings_json: string | null; review_note: string | null; at: string; meta_json: string | null; own: number }[];
+  const rows = db.prepare(`SELECT i.id, i.doc_sha256 AS doc, i.reading_json, i.findings_json, i.review_note, d.received_at AS at, d.meta_json, d.text_chars, (i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?) AS own FROM ap_invoices i JOIN ap_documents d ON d.sha256 = i.doc_sha256
+    WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ? OR i.vendor = ? ORDER BY d.received_at, i.id`).all(src, src, src, src, src, src, change.vendor) as { id: string; doc: string; reading_json: string | null; findings_json: string | null; review_note: string | null; at: string; meta_json: string | null; text_chars: number; own: number }[];
   const carries = (json: string | null): boolean => { const iban = metaOf(json).iban; return typeof iban === "string" && !!iban && ibanSha(iban) === change.accountSha256; };
   return rows.filter((r) => r.own || carries(r.reading_json)).map((r) => {
-    const m = metaOf(r.meta_json), more = alsoRead(db, r), kept = (k: string) => (typeof m[k] === "string" ? (m[k] as string) : "");
+    const m = metaOf(r.meta_json), { texts: more, transcribed } = alsoRead(db, r), kept = (k: string) => (typeof m[k] === "string" ? (m[k] as string) : "");
     return {
       id: r.id, at: r.at, digits: [kept(DIGITS), ...more.map(documentDigits)].filter(Boolean).join(" "), addresses: [kept(ADDRESSES), ...more.flatMap(addressesIn)].filter(Boolean).join(" "),
       ...(kept(DIGITS).length >= MAX_DIGITS || kept(ADDRESSES).length >= MAX_DIGITS ? { cut: true as const } : {}),
+      ...(r.text_chars === 0 && !transcribed ? { unread: true as const } : {}),
     };
   });
 }
 
-/** Whether a document prints this contact (its last nine digits, or the address), or holds too much for Purser to tell. */
-export function prints(p: Printed, c: { kind: "phone" | "email"; value_norm: string }): "yes" | "unknown" | null {
+/** Printed on it, too long to tell, or a page Purser could not read. */
+export type OnBill = "yes" | "unknown" | "unread";
+
+/** Whether a document prints this contact (its last nine digits, or the address), or holds too much for Purser to tell, or was never read. */
+export function prints(p: Printed, c: { kind: "phone" | "email"; value_norm: string }): OnBill | null {
   if (!c.value_norm) return null;
   if (c.kind === "email" ? p.addresses.split(" ").includes(c.value_norm) : p.digits.includes(c.value_norm)) return "yes";
+  if (p.unread) return "unread";
   return p.cut || p.digits.length >= MAX_DIGITS || p.addresses.length >= MAX_DIGITS ? "unknown" : null;
 }

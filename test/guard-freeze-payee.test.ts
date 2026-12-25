@@ -223,12 +223,12 @@ describe("the freeze is where the money is, or it is not reported", () => {
     expect(p).toMatchObject({ payee_frozen: true });
     const rows = () => db(A).prepare("SELECT subject, payload_json FROM audit_log WHERE event = 'guard.payee_frozen'").all() as { subject: string }[];
     expect(rows().map((r) => r.subject)).toEqual([KEY]);
-    expect(await reapplyKeptFreezes({ db: db(A), sql: c.env.sql, tenantId: A.id })).toEqual([]);
+    expect(await reapplyKeptFreezes({ db: db(A), sql: c.env.sql, tenantId: A.id, otherLedger: null })).toEqual([]);
     expect(rows()).toHaveLength(1);
     // A cloud whose guard never ran has no table; one that cannot be read keeps the engine shut.
     const says = (m: string) => ({ all: async () => { throw new Error(m); } }) as never;
-    expect(await reapplyKeptFreezes({ db: db(A), sql: says("no such table: guard_actions"), tenantId: A.id })).toEqual([]);
-    await expect(reapplyKeptFreezes({ db: db(A), sql: says("D1 is overloaded"), tenantId: A.id })).rejects.toThrow(/overloaded/);
+    expect(await reapplyKeptFreezes({ db: db(A), sql: says("no such table: guard_actions"), tenantId: A.id, otherLedger: null })).toEqual([]);
+    await expect(reapplyKeptFreezes({ db: db(A), sql: says("D1 is overloaded"), tenantId: A.id, otherLedger: null })).rejects.toThrow(/overloaded/);
   });
 });
 
@@ -256,8 +256,8 @@ describe("a payee frozen in the engine always has a row an owner can undo", () =
     await freeze(A);
     expect((await undo(A)).status).toBe(200);
     db(A).prepare("UPDATE settings SET value = 'on' WHERE key = ?").run(`guard.freeze.${KEY}`);
-    await reapplyKeptFreezes({ db: db(A), sql: c.env.sql, tenantId: A.id, now: () => c.clock.now });
-    await reapplyKeptFreezes({ db: db(A), sql: c.env.sql, tenantId: A.id, now: () => c.clock.now });
+    await reapplyKeptFreezes({ db: db(A), sql: c.env.sql, tenantId: A.id, otherLedger: null, now: () => c.clock.now });
+    await reapplyKeptFreezes({ db: db(A), sql: c.env.sql, tenantId: A.id, otherLedger: null, now: () => c.clock.now });
     expect((await c.env.sql.all("SELECT 1 FROM guard_actions WHERE tenant_id = ? AND status = 'active'", [A.id])), "once").toHaveLength(1);
     await undoWorks(A);
   });

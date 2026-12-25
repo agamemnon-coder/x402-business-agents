@@ -104,8 +104,9 @@ export function liveTryTotals(records: LiveTryRecord[] = liveTryRecords()): Live
   const valid = runs.reduce((a, r) => {
     if (!isRec(r.bundle)) return a;
     // /verify's verdict: "VALID …", or since its redeploy of 19 Nov "Proof valid · payment refused …" for a refusal's
-    // proof; either way every check passed, and the repository's verifier agrees.
-    const ok = (b: unknown) => isRec(b) && /^(VALID\b|Proof valid\b)/.test(String(b.verify_page ?? "")) && /every check passes/.test(String(b.verify_page ?? "")) && isRec(b.repo_verifier) && b.repo_verifier.ok === true;
+    // proof; either way every check passed (since 24 Dec of a signed file: every one but whose keys signed it, which
+    // that page cannot know), and the repository's verifier agrees.
+    const ok = (b: unknown) => isRec(b) && /^(VALID\b|Proof valid\b)/.test(String(b.verify_page ?? "")) && /every check passes|whose keys signed this file is NOT checked here/.test(String(b.verify_page ?? "")) && isRec(b.repo_verifier) && b.repo_verifier.ok === true;
     return a + (ok(r.bundle.downloaded) ? 1 : 0) + (ok(r.bundle.paid) ? 1 : 0);
   }, 0);
   const stepped = (k: string) => (r: J) => isRec(r.steps_ms) && typeof r.steps_ms[k] === "number";

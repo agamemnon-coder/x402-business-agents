@@ -99,6 +99,16 @@ describe("the continuity card", () => {
     expect(find(render(CFO, three)!, (n) => n.id === "cont-add")[0]!.disabled).toBe(true);
   });
 
+  it("a key in its cooling-off on one's own account can be stopped by the person who holds another that approves (24 Dec 2026)", async () => {
+    calls.length = 0;
+    const planted = { ...one, credential_id: "k-planted", label: "Carla CFO (key 2)", cooling_until: "2026-12-05T09:00:00Z" };
+    const card = render(CFO, { ...ENG, my_passkeys: [one, planted] })!;
+    expect(ids(card)).toEqual(["cont-remove-k-planted", "cont-add", "cont-stop-k-sock", "cont-rec-rr_1"]);
+    expect(text(find(card, (n) => n.id === "cont-remove-k-planted")[0]!)).toBe("Stop this key");
+    await find(card, (n) => n.id === "cont-remove-k-planted")[0]!.onclick!();
+    expect(calls).toEqual(["revoke k-planted", "reload"]);
+  });
+
   it("one's own security key is shown and removed, also with no approval key left (a lost phone) and without the approve scope", async () => {
     const usb = { credential_id: "k-usb", label: "Carla CFO" };
     expect(ids(render(CFO, { ...ENG, my_security_keys: [usb] })!)).toEqual(["cont-remove-k-usb", "cont-add", "cont-stop-k-sock", "cont-rec-rr_1"]);

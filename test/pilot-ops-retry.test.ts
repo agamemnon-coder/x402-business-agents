@@ -151,7 +151,7 @@ describe("a payment whose answer never came", () => {
     expect(await proposal(id)).toMatchObject({ status: "FAILED", again: { state: "unknown" } });
     const r = await again(id);
     expect(r.status).toBe(409);
-    expect(r.json.error).toMatch(/may be at the bank.*looked up there.*nothing was sent/);
+    expect(r.json.error).toMatch(/may have reached the bank.*looking it up.*Do not pay it by hand/);
     expect(sent).toBe(1);
     expect((await proposal(id)).status).toBe("FAILED");
     expect(await invoice()).toMatchObject({ payable: false });

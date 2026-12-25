@@ -112,8 +112,8 @@ describe("a key added while one is active", () => {
     expect(keys).toHaveLength(2);
     expect(keys).toEqual(expect.arrayContaining([
       // Each key says its kind since the hybrid post-quantum approval (4 Dec): neither has a leg here.
-      { credential_id: w.owner.credentialId, label: "Owner", person: "u_owner", how: "first", cooling_until: null, kind: "classical", kind_words: "classical (no post-quantum leg)" },
-      { credential_id: cfo.credentialId, label: "CFO", person: "u_cfo", how: "endorsed", cooling_until: new Date(t0 + 60_000).toISOString(), kind: "classical", kind_words: "classical (no post-quantum leg)" },
+      { credential_id: w.owner.credentialId, label: "Owner", person: "u_owner", how: "first", cooling_until: null, enrolled_at: expect.any(String) as string, kind: "classical", kind_words: "classical (no post-quantum leg)" },
+      { credential_id: cfo.credentialId, label: "CFO", person: "u_cfo", how: "endorsed", cooling_until: new Date(t0 + 60_000).toISOString(), enrolled_at: new Date(t0).toISOString(), kind: "classical", kind_words: "classical (no post-quantum leg)" },
     ]));
 
     w.clock.now = new Date(t0 + 61_000);

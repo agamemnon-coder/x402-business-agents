@@ -91,7 +91,10 @@ describe("a scan's date is a model's word", { timeout: 60_000 }, () => {
   it("the scan came first: the December invoice it is a copy of is held and not paid", async () => {
     const w = await world({ page });
     const a = await w.scan();
-    expect(a.status, a.why).toBe("ready");
+    // Dated February and in since December: from 24 December 2026 a very old bill waits by itself (src/ap/fraudChecks.ts).
+    expect(a.status, a.why).toBe("needs_review");
+    expect(a.twins).toEqual([]);
+    expect(a.why).toContain("more than half a year before it came in");
     const b = await w.text(bill("BTX-2026-21", "2 December 2026"));
     expect(b).toMatchObject({ status: "needs_review", twins: [a.id] });
     expect(b.why).toContain(`${a.id} is a scan, and only a model read its date`);
@@ -114,7 +117,10 @@ describe("a scan's date is a model's word", { timeout: 60_000 }, () => {
     let page = read(bill("BTX-2026-21", "2 February 2026"));
     const w = await world({ page: () => page });
     const a = await w.scan();
-    expect(a.status, a.why).toBe("ready");
+    // Dated February and in since December: from 24 December 2026 a very old bill waits by itself (src/ap/fraudChecks.ts).
+    expect(a.status, a.why).toBe("needs_review");
+    expect(a.twins).toEqual([]);
+    expect(a.why).toContain("more than half a year before it came in");
     page = read(bill("BTX-2026-94", "2 December 2026"));
     const b = await w.scan();
     expect(b).toMatchObject({ status: "needs_review", twins: [a.id] });

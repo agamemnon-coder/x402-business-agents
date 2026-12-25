@@ -91,6 +91,8 @@ export const PQ_CONTEXT = {
   transparencyStatement: "purser.transparency-statement.hybrid/v1",
   /** A payment's dispute evidence pack (10 Dec; src/evidence/disputePack.ts, docs/evidence-for-disputes.md). */
   disputeEvidence: "purser.dispute-evidence/v1",
+  /** A payment's whole authorisation dossier (24 Dec; src/dossier/signature.ts, docs/dossier.md). */
+  paymentDossier: "purser.payment-dossier/v1",
 } as const;
 export type PqContext = keyof typeof PQ_CONTEXT;
 

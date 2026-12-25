@@ -30,21 +30,24 @@ import { verifyAuditChain } from "../audit/log.js";
 import type { Purpose, RecipientPublic, RecipientSecret } from "../crypto/pqenc/envelope.js";
 import { archivePolicyFrom, openArchive, sealArchive, type ArchivePolicy } from "../crypto/pqenc/archive.js";
 import type { SuiteOptions } from "../crypto/pqenc/suites.js";
+import { LEDGER_SEALED } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { gitTreeOf } from "../cli/sealedFiles.js";
 
 export const BACKUP_FORMAT = "purser-offsite-backup/v1";
-export type BackupKind = "runner-ledger" | "d1";
+/** runner-ledger and d1: npm run backup:offsite. engine (one company's engine) and copy-list (what a copy holds): npm run copy:take (./platformCopy.ts). */
+export type BackupKind = "runner-ledger" | "d1" | "engine" | "copy-list";
+const KINDS = ["runner-ledger", "d1", "engine", "copy-list"] as const;
 export class BackupRefused extends Error {}
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
 
-const RunnerChains = z.strictObject({ audit_log: z.strictObject({ rows: z.number().int().min(0), head: z.string() }), erasables: z.strictObject({ intact: z.number().int(), erased: z.number().int() }) });
+const RunnerChains = z.strictObject({ audit_log: z.strictObject({ rows: z.number().int().min(0), head: z.string() }), erasables: z.strictObject({ intact: z.number().int(), erased: z.number().int(), sealed: z.number().int().optional() }) });
 const D1Chains = z.record(z.string(), z.strictObject({ audit_rows: z.number().int().min(0), audit_head: z.string().nullable(), ledger_entries: z.number().int().min(0), ledger_head: z.string().nullable() }));
 export const Manifest = z.strictObject({
   format: z.literal(BACKUP_FORMAT),
-  kind: z.enum(["runner-ledger", "d1"]),
+  kind: z.enum(KINDS),
   source: z.string().min(1).max(200),
   created_at: z.string().datetime(),
   plaintext_sha256: hex64,
@@ -54,17 +57,19 @@ export const Manifest = z.strictObject({
 });
 export type Manifest = z.infer<typeof Manifest>;
 export const Index = z.strictObject({
-  format: z.literal(BACKUP_FORMAT), name: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,120}$/), kind: z.enum(["runner-ledger", "d1"]),
+  format: z.literal(BACKUP_FORMAT), name: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,120}$/), kind: z.enum(KINDS),
   created_at: z.string().datetime(), data_sha256: hex64, data_bytes: z.number().int().min(0), manifest_sha256: hex64, recipient_kid: hex64,
   /** The owner's backup-signing key over everything above (Ed25519 + ML-DSA-65, ./offsiteBackup.ts signIndex). */
   signature: z.strictObject({ signer: hex64, ed25519: z.string().regex(/^[A-Za-z0-9_-]+$/).max(200), ml_dsa_65: z.string().regex(/^[A-Za-z0-9_-]+$/).max(8000) }),
 });
 export type Index = z.infer<typeof Index>;
 
-const PURPOSE: Record<BackupKind, Purpose> = { "runner-ledger": "ledger-backup", d1: "d1-backup" };
-const CONTENT: Record<BackupKind, string> = { "runner-ledger": "application/vnd.sqlite3", d1: "application/sql" };
-/** The envelope's tenant: the runner, or the D1 database by name. */
-export const tenantOf = (kind: BackupKind, source: string) => (kind === "runner-ledger" ? "runner" : `d1:${source}`);
+const PURPOSE: Record<BackupKind, Purpose> = { "runner-ledger": "ledger-backup", d1: "d1-backup", engine: "ledger-backup", "copy-list": "backup-manifest" };
+const CONTENT: Record<BackupKind, string> = { "runner-ledger": "application/vnd.sqlite3", d1: "application/sql", engine: "application/vnd.sqlite3", "copy-list": "application/json" };
+/** The envelope's tenant: the runner, the D1 database by name, one company's engine, or a copy's list. */
+export const tenantOf = (kind: BackupKind, source: string) => (kind === "runner-ledger" ? "runner" : `${kind}:${source}`);
+/** An engine's source: its Worker and the company's id (also the object's name). */
+export const engineSource = (worker: string, tenantId: string) => `${worker}.${tenantId}`;
 
 export interface Facts { tables: Record<string, number>; chains: Manifest["chains"] }
 
@@ -88,14 +93,37 @@ function counts(db: Database.Database): Record<string, number> {
   return out;
 }
 
-/** The runner's ledger: integrity, every table's rows, the audit chain whole from its genesis, the sealed texts beside it. */
-export function ledgerFacts(db: Database.Database): Facts {
+/**
+ * The runner's ledger: integrity, every table's rows, the audit chain whole from its genesis, the sealed texts beside it.
+ * `sealedKeys`: an engine keeps the keys of those texts encrypted (src/db/ledgerSeal.ts), and no key for that is here: such
+ * a text is held against the hash the chain carries and counted as sealed, not opened. Any other fault still refuses.
+ */
+export function ledgerFacts(db: Database.Database, sealedKeys = false): Facts {
   integrity(db);
   const chain = verifyAuditChain(db as unknown as DB);
   if (!chain.ok) throw new BackupRefused(`the audit chain breaks at row ${chain.seq}: ${chain.reason}`);
   const er = verifyErasables(db as unknown as DB);
-  if (!er.ok) throw new BackupRefused(`${er.problems.length} sealed text(s) beside the chain are tampered or missing`);
-  return { tables: counts(db), chains: { audit_log: { rows: chain.rows, head: chain.head }, erasables: { intact: er.intact, erased: er.erased } } };
+  const keyOf = db.prepare("SELECT k.key FROM audit_blobs b JOIN audit_blob_keys k ON k.key_id = b.key_id WHERE b.sha256 = ?");
+  const sealed = sealedKeys ? er.problems.filter((p) => p.status === "tampered" && p.why?.startsWith("its key does not open") && (keyOf.get(p.ref) as { key: string } | undefined)?.key.startsWith(LEDGER_SEALED)).length : 0;
+  if (er.problems.length > sealed) throw new BackupRefused(`${er.problems.length - sealed} sealed text(s) beside the chain are tampered or missing`);
+  return { tables: counts(db), chains: { audit_log: { rows: chain.rows, head: chain.head }, erasables: { intact: er.intact, erased: er.erased, ...(sealedKeys ? { sealed } : {}) } } };
+}
+
+/** One company's engine (its object's SQLite file, as Cloudflare exports it): a ledger, and pinned to that company. */
+export function engineFacts(db: Database.Database, source: string): Facts {
+  let pinned: string | undefined;
+  try { pinned = (db.prepare("SELECT value FROM do_state WHERE key = 'tenant'").get() as { value: string } | undefined)?.value; } catch { /* no such table */ }
+  if (!pinned) throw new BackupRefused("not a company's engine: the file does not say whose it is");
+  if (source.slice(source.indexOf(".") + 1) !== pinned) throw new BackupRefused("this is another company's engine, not the one asked for: refused");
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audit_log'").get()) throw new BackupRefused("the engine's file holds no ledger");
+  return ledgerFacts(db, true);
+}
+
+/** The facts of a backup's plaintext, read in memory; nothing is written to disk. */
+export async function factsOf(kind: BackupKind, source: string, plaintext: Uint8Array): Promise<Facts> {
+  if (kind === "copy-list") return { tables: {}, chains: {} };
+  const db = kind === "d1" ? loadSql(new TextDecoder().decode(plaintext)) : openImage(plaintext);
+  try { return kind === "d1" ? await d1Facts(db) : kind === "engine" ? engineFacts(db, source) : ledgerFacts(db); } finally { db.close(); }
 }
 
 /** Purser Cloud's D1: integrity, every table's rows, and per company both hash chains (cloud/src/restore.ts verifyChains). */
@@ -152,6 +180,9 @@ const IDENT = String.raw`(?:"(?:[^"]|"")+"|\[[^\]]+\]|\`[^\`]+\`|[A-Za-z_][A-Za-
 /** The only statements a D1 export holds and a scratch load runs: schema and rows of unqualified (main) tables. */
 const ALLOWED: readonly RegExp[] = [
   /^PRAGMA\s+defer_foreign_keys\s*=\s*(TRUE|FALSE|ON|OFF|0|1)$/i,
+  // D1 writes these two itself, where a table counts its own rows (AUTOINCREMENT) and where the database has statistics.
+  /^DELETE\s+FROM\s+sqlite_sequence$/i,
+  /^ANALYZE\s+sqlite_schema$/i,
   new RegExp(String.raw`^CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?${IDENT}\s*\(`, "i"),
   new RegExp(String.raw`^CREATE\s+(UNIQUE\s+)?INDEX\s+(IF\s+NOT\s+EXISTS\s+)?${IDENT}\s+ON\s+${IDENT}\s*\(`, "i"),
   new RegExp(String.raw`^CREATE\s+TRIGGER\s+(IF\s+NOT\s+EXISTS\s+)?${IDENT}\s+(BEFORE|AFTER|INSTEAD\s+OF)\s+(INSERT|UPDATE|DELETE)\b[\s\S]*\bON\s+${IDENT}\s+[\s\S]*\bBEGIN\b[\s\S]*\bEND$`, "i"),
@@ -233,6 +264,11 @@ export function sqlDump(db: Database.Database): string {
     L.push(`${o.sql};`);
     for (const r of db.prepare(`SELECT * FROM "${o.name.replace(/"/g, '""')}"`).raw().all() as unknown[][]) L.push(`INSERT INTO "${o.name.replace(/"/g, '""')}" VALUES(${r.map(lit).join(",")});`);
   }
+  // As D1 does for the tables that number their own rows.
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'sqlite_sequence'").get()) {
+    L.push("DELETE FROM sqlite_sequence;");
+    for (const r of db.prepare("SELECT name, seq FROM sqlite_sequence").raw().all() as unknown[][]) L.push(`INSERT INTO "sqlite_sequence" ("name","seq") VALUES(${r.map(lit).join(",")});`);
+  }
   for (const o of objs.filter((x) => x.type !== "table")) L.push(`${o.sql};`);
   return `${L.join("\n")}\n`;
 }
@@ -248,17 +284,15 @@ export interface ArchiveOptions { archive?: ArchivePolicy; suites?: SuiteOptions
 /** Checks the database, then seals it and its facts to the recipient. Refuses a database that does not check. */
 export async function makeBackup(kind: BackupKind, source: string, plaintext: Uint8Array, recipient: RecipientPublic, signer: BackupSigner, now = new Date(), o: ArchiveOptions = {}): Promise<{ backup: SealedBackup; manifest: Manifest }> {
   const policy = o.archive ?? archivePolicyFrom();
-  let db: Database.Database;
-  if (kind === "runner-ledger") db = openImage(plaintext);
-  else db = loadSql(new TextDecoder().decode(plaintext));
-  let facts: Facts;
-  try { facts = kind === "runner-ledger" ? ledgerFacts(db) : await d1Facts(db); } finally { db.close(); }
+  const facts = await factsOf(kind, source, plaintext);
   const created_at = now.toISOString();
   const manifest: Manifest = { format: BACKUP_FORMAT, kind, source, created_at, plaintext_sha256: sha256(plaintext), plaintext_bytes: plaintext.length, tables: facts.tables, chains: facts.chains };
   const tenant = tenantOf(kind, source);
   const data = sealArchive({ plaintext, tenant, purpose: PURPOSE[kind], contentType: CONTENT[kind], now }, recipient, policy, o.suites);
   const sealedManifest = sealArchive({ plaintext: new TextEncoder().encode(JSON.stringify(manifest)), tenant, purpose: "backup-manifest", contentType: "application/json", now }, recipient, policy, o.suites);
-  const name = `${kind}-${source.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "db"}-${created_at.replace(/[:.]/g, "-").toLowerCase()}`;
+  // Two companies' ids may differ in capitals only, and a file's name says nothing of a company: an engine's carries a hash.
+  const label = kind === "engine" ? `${source.slice(0, source.indexOf("."))}-${sha256(new TextEncoder().encode(source)).slice(0, 16)}` : source;
+  const name = `${kind}-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "db"}-${created_at.replace(/[:.]/g, "-").toLowerCase()}`;
   const unsigned = { format: BACKUP_FORMAT, name, kind, created_at, data_sha256: sha256(data), data_bytes: data.length, manifest_sha256: sha256(sealedManifest), recipient_kid: recipient.kid } as const;
   const index: Index = { ...unsigned, signature: { signer: keySha256(signer), ...signer.sign(indexMessage(unsigned), SIGN_CONTEXT) } };
   return { backup: { name, index, data, manifest: sealedManifest }, manifest };
@@ -366,7 +400,7 @@ export async function fetchBackup(dest: Destination, name: string): Promise<{ in
 }
 
 /** A restore into a scratch database, checked against the manifest. Returns the facts found. */
-export async function restoreInto(kind: BackupKind, plaintext: Uint8Array, manifest: Manifest, scratchPath: string): Promise<Facts> {
+export async function restoreInto(kind: "runner-ledger" | "d1", plaintext: Uint8Array, manifest: Manifest, scratchPath: string): Promise<Facts> {
   const sidecars = [`${scratchPath}-wal`, `${scratchPath}-shm`, `${scratchPath}-journal`];
   for (const f of [scratchPath, ...sidecars]) if (existsSync(f)) throw new BackupRefused(`${f} exists: a restore never writes over a database or its files`);
   // A refused restore leaves nothing behind: the scratch file and its -wal and -shm are deleted.

@@ -126,7 +126,7 @@ describe("what gives no push", () => {
   });
 
   it("each failure to keep a person's stop or a revoked key is an alarm of its own, also with the same words as the last", async () => {
-    const api = revocationMirroring({ act: () => Promise.resolve(1) }, { db: () => new Proxy({}, { get: () => { throw new Error("away"); } }) as never, sql: c.env.sql, tenantId: A.id, known: () => new Set() });
+    const api = revocationMirroring({ act: () => Promise.resolve(1) }, { db: () => new Proxy({}, { get: () => { throw new Error("away"); } }) as never, sql: c.env.sql, tenantId: A.id, known: () => new Set(), held: () => null });
     for (let i = 0; i < 2; i++) await expect(api.act()).rejects.toThrow(/reported as failed/);
     expect(await c.env.sql.all("SELECT 1 FROM security_log WHERE kind = 'integrity.alarm'")).toHaveLength(2);
   });

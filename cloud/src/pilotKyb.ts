@@ -59,9 +59,10 @@ const RANK = { clear: 0, potential: 1, exact: 2 } as const;
 /**
  * The check of a KYB record, before anything is written: the row to keep, or a KybRefused saying why not. Pure.
  * `cloud`: the list Purser Cloud holds (./sanctionsList.ts cloudScreen), which the routes always pass: the company and the
- * signatory are screened again here against the same list, and a screening that says less than this one finds (clear for a
- * potential hit, anything for an exact one) is refused; null (no list uploaded) refuses, fail closed. Left out only by a
- * test of the rest of the check.
+ * signatory are screened again here, and a screening that says less than this one finds (clear for a potential hit,
+ * anything for an exact one) is refused; null (no list uploaded) refuses, fail closed. The list here is the screening's
+ * own, or a newer one: since 24 Dec 2026 it renews itself every day (./sanctionsRenewal.ts). A listed name that only the
+ * newer list finds is refused too: nobody reviewed that one. Left out only by a test of the rest of the check.
  */
 export function checkKyb(b: KybBody, by: string, now: Date, list: ListRecord = DEPLOYED, cloud?: CloudScreen | null): KybRow {
   if (REFUSED_COUNTRIES.has(b.country)) throw new KybRefused("kyb_country", `a company established in ${b.country} cannot be a Purser customer (the services bans of Regulation (EU) No 833/2014 Art. 5n and 765/2006); nothing was recorded`);
@@ -75,13 +76,16 @@ export function checkKyb(b: KybBody, by: string, now: Date, list: ListRecord = D
   if (cloud !== undefined) {
     // Money-path review (21 Dec 2026, finding 5): the result in the body is not taken on its word.
     if (!cloud) throw new KybRefused("kyb_screening", "Purser Cloud holds no sanctions list to check this screening against: upload this deployment's list (POST /v1/admin/sanctions) and try again; nothing was recorded");
-    if (cloud.sha256 !== s.list_sha256) throw new KybRefused("kyb_screening", `the screening used another sanctions list (${s.list_version}) than the one Purser Cloud holds (${cloud.version}): upload this deployment's list (POST /v1/admin/sanctions) and try again; nothing was recorded`);
+    const same = cloud.sha256 === s.list_sha256;
+    if (!same && !(Date.parse(cloud.built_at) > Date.parse(s.list_updated_at))) throw new KybRefused("kyb_screening", `the screening used another sanctions list (${s.list_version}) than the one Purser Cloud holds (${cloud.version}), which is not newer: upload this deployment's list (POST /v1/admin/sanctions) and try again; nothing was recorded`);
     const threshold = Math.min(s.threshold, Number(SANCTIONS_THRESHOLD_DEFAULT));
     const here = [cloud.screen(b.company_name, threshold), cloud.screen(b.signatory_name, threshold)];
     const found = here.some((x) => x.result === "exact") ? "exact" : here.some((x) => x.result === "potential") ? "potential" : "clear";
     const names = here.flatMap((x) => x.hits).slice(0, 3).map((h) => `${h.listed_name}, ${h.list} ${h.id}`).join("; ");
     if (found === "exact") throw new KybRefused("kyb_sanctions_hit", `screened again here, the company or the signatory is on the official sanctions list (${names}): no pilot; nothing was recorded`);
-    if (RANK[found] > RANK[s.result]) throw new KybRefused("kyb_screening", `the screening says "${s.result}", but screened again here against the same list it is "${found}" (${names}): screen again (npm run sanctions:screen) and have a person review the hit; nothing was recorded`);
+    if (RANK[found] > RANK[s.result]) throw new KybRefused("kyb_screening", `the screening says "${s.result}", but screened again here against Purser Cloud's list (${cloud.version}) it is "${found}" (${names}): screen again (npm run sanctions:screen) and have a person review the hit; nothing was recorded`);
+    const unseen = same ? [] : here.flatMap((x) => x.hits).filter((h) => !s.hits.some((k) => k.list === h.list && k.id === h.id));
+    if (unseen.length) throw new KybRefused("kyb_screening", `Purser Cloud's list is newer than the one you screened with, and also finds ${unseen.slice(0, 3).map((h) => `${h.listed_name}, ${h.list} ${h.id}`).join("; ")}: run npm run sanctions:update, deploy, and screen again; nothing was recorded`);
   }
   if (s.result === "potential" && !b.potential_hit_review) throw new KybRefused("kyb_review_missing", `the screening found a potential hit (${s.hits.slice(0, 3).map((h) => `${h.listed_name}, ${h.list} ${h.id}`).join("; ")}): a person decides; say in potential_hit_review why this is not the listed party`);
   const domain = emailDomain(b.signatory_email);

@@ -20,7 +20,7 @@ import { SimulateQuery, simulatePayment } from "../../../src/lib/policySimulator
 import { Intent, intentOf, ruleDraftOf, TALK_HELP, type AskSource } from "../../../src/headless/terms.js";
 import { withinRate } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
-import { headersOf, senderAuthOf, senderAuthWords } from "../mailAuth.js";
+import { fromAddressOf, headersOf, senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import { PilotRefused, reserveIntake } from "../pilot.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
@@ -194,11 +194,10 @@ export async function receiveAskMail(env: TalkEnv & { mailDomain?: string }, mai
   // The header From is what DMARC aligns with (src/lib/mailAuth.ts): it must be the envelope sender too, and on the
   // allow-list (the money-path review: an allow-listed envelope with another domain's passing From is not taken).
   // Only the header is read here (the Worker carries no e-mail parser: test/cloud-engine-bundle.test.ts); the engine's
-  // inbox parses the whole message. Exactly one From line, or it is not taken.
-  const froms = headersOf(mail.raw).filter((h) => h.name === "from");
-  if (froms.length !== 1) return quarantine("not exactly one From line: not taken");
-  const fromLine = froms[0]!.value;
-  const headerFrom = (/<([^<>\s]+@[^<>\s]+)>/.exec(fromLine)?.[1] ?? fromLine).trim().toLowerCase();
+  // inbox parses the whole message. Exactly one From line, or it is not taken; its address is read by the same function the
+  // sender checks use (24 Dec 2026: the first <...> was taken here, also one inside a quoted name or a comment).
+  if (headersOf(mail.raw).filter((h) => h.name === "from").length !== 1) return quarantine("not exactly one From line: not taken");
+  const headerFrom = fromAddressOf(mail.raw);
   if (!headerFrom || headerFrom !== mail.from.trim().toLowerCase()) return quarantine("the From line is not the sender: not taken");
   const allowed = await db.one<{ id: string }>("headless_email_senders", { sender_sha256: senderKey(headerFrom), removed_at: null });
   if (!allowed) return quarantine("sender not on the company's allow-list");

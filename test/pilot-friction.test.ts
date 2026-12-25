@@ -148,6 +148,14 @@ describe("onboarding progress: the one next step, in words, with its page", () =
     expect(linksOf(bad)).not.toContain("javascript:alert(1)");
     // Under 75% of the quota, no notice; from 75%, a warning with the reset day.
     expect((await renderView("onboardingView", { "/v1/pilot/progress": progress, "/v1/usage": { ...usage, used: 10 } }, { sandbox: { pilot: true } })).kids.some((k) => /cs\.quota/.test(textOf(k)))).toBe(false);
+    // E-mails that wait for a place (24 Dec 2026) are said at any count of the quota, and only while there are some.
+    const waits = await renderView("onboardingView", { "/v1/pilot/progress": progress, "/v1/usage": { ...usage, used: 0, mail_refused_at_quota: 0, mail_waiting_new_senders: 4 } }, { sandbox: { pilot: true } });
+    expect(textOf(waits.kids[1]!)).toBe('cs.quota.waiting{"n":"4"}');
+    // From whom, those only typed apart; and while the pilot stands still, what then holds, with the refused ones.
+    const from = [{ sender: "newsupplier.nl", checked: true, emails: 2 }, { sender: "jan@gmail.com", checked: true, emails: 1 }, { sender: "bergtex.example", checked: false, emails: 1 }];
+    const ended = await renderView("onboardingView", { "/v1/pilot/progress": progress, "/v1/usage": { ...usage, used: 30, mail_refused_at_quota: 2, mail_waiting_new_senders: 4, mail_waiting_from: from, intake_ended: "days" } }, { sandbox: { pilot: true } });
+    expect(textOf(ended.kids[1]!)).toBe('cs.quota.waiting_ended{"n":"4"} cs.quota.waiting_from{"who":"newsupplier.nl (2), jan@gmail.com"} cs.quota.waiting_typed{"who":"bergtex.example"} cs.quota.mail_ended{"n":"2"}');
+    for (const lang of ["en", "nl"] as const) for (const [k, v] of [["waiting", "{n}"], ["waiting_ended", "{n}"], ["mail_ended", "{n}"], ["waiting_from", "{who}"], ["waiting_typed", "{who}"]] as const) expect((MESSAGES[lang] as Record<string, string>)[`cs.quota.${k}`]).toContain(v);
     expect(textOf((await renderView("onboardingView", { "/v1/pilot/progress": progress, "/v1/usage": { ...usage, used: 80, mail_refused_at_quota: 0 } }, { sandbox: { pilot: true } })).kids[1]!)).toMatch(/cs\.quota\.near\{"used":"80","quota":"100","reset":"2027-01-01"\}/);
   });
 
@@ -157,7 +165,9 @@ describe("onboarding progress: the one next step, in words, with its page", () =
     expect(onboarding).toMatch(/ppQuota\(U\)/);
     expect(onboarding).toMatch(/feedbackCard\(m\)/);
     const pilot = PILOT_JS.slice(PILOT_JS.indexOf("async function pilotView"), PILOT_JS.indexOf("// --- Onboarding progress"));
-    expect(pilot).toMatch(/ppQuota\(U\)/);
+    expect(pilot).toMatch(/ppQuota\(U\),ppWaiting\(U\)/);
+    // And beside the inbox address in Settings, where an owner looks for an invoice that did not come.
+    expect(consolePage("n0nce", { origin: "https://app.example", rpId: "app.example", mailDomain: "" })).toMatch(/\{id:'invoice-address'\}\),held,/);
     // 18 Dec 2026: the pilot page's feedback is the pilot desk (the corner button on every pilot page, consoleCompany.ts
     // feedbackFab); the page itself ends with Discover more.
     expect(pilot).toMatch(/ppMore\(\)/);
@@ -182,9 +192,11 @@ describe("the month's invoice quota: what happened and what to do", () => {
       expect((refused as PilotRefused).message).toBe(quotaUsedWords(1, now));
       expect((refused as PilotRefused).message).toMatch(new RegExp(`nothing was filed\\. The count starts again on ${nextMonthStart(now)}; to go on sooner, ask Purser to raise the quota \\(the Feedback box`));
       expect((await intakeUsage(c.env.sql, P.id, now)).used).toBe(1);
-      // An e-mail at the quota: refused, nothing filed, marked as the quota's.
+      // An own e-mail (a member's) at the quota: refused, nothing filed, marked as the quota's. A new sender's never
+      // counts against it, so it is not refused there (test/mail-new-senders.test.ts).
+      await c.env.sql.run("UPDATE users SET email = 'owner@quota.example' WHERE tenant_id = ?", [P.id]);
       const mail = async (tenant: string, id: string) => {
-        await c.env.blobs.put(`t/${tenant}/mail/${id}.eml`, new TextEncoder().encode("Subject: invoice\r\n\r\nsee attached\r\n"));
+        await c.env.blobs.put(`t/${tenant}/mail/${id}.eml`, new TextEncoder().encode("Authentication-Results: mx.cloudflare.net; dmarc=pass header.from=quota.example\r\nFrom: owner@quota.example\r\nSubject: invoice\r\n\r\nsee attached\r\n"));
         await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, ?, ?, ?, ?, ?, 'queued')", [tenant, id, `t/${tenant}/mail/${id}.eml`, id, 10, now.toISOString()]);
         return fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine! }, { tenant_id: tenant, mail_id: id }, 1);
       };

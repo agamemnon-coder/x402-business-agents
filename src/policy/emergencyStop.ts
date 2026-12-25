@@ -14,6 +14,7 @@
 // the stop: it never writes or lifts STOP_KEY, and stopState below reads the CFO's stop alone.
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { repeatsEarlierChange } from "../lib/policyRows.js";
 import { STOP_WORDS } from "../lib/stopWords.js";
 import { frozen, halt } from "./rules.js";
 
@@ -23,18 +24,67 @@ export { STOP_WORDS };
 
 export interface StopState {
   on: boolean;
-  /** When the policy change that set it as it stands was applied, and which proposal it was; null when never changed. */
+  /** When the policy change that set it as it stands was applied, and which proposal it was; null when never changed, and
+   * no proposal for a row that only repeats an earlier change (src/lib/policyRows.ts). */
   since: string | null;
   proposal_id: string | null;
 }
 
 /** Whether the stop is on now, and since when (the last policy.changed of the key). Reads only. */
 export function stopState(db: DB): StopState {
-  const last = db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = 'policy.changed' AND subject = ? ORDER BY seq DESC LIMIT 1").get(STOP_KEY) as { ts: string; payload_json: string } | undefined;
+  const rows = db.prepare("SELECT seq, ts, payload_json FROM audit_log WHERE event = 'policy.changed' AND subject = ? ORDER BY seq").all(STOP_KEY) as { seq: number; ts: string; payload_json: string }[];
+  const last = rows.at(-1);
   const proposal = (() => {
-    try { const p = last ? JSON.parse(last.payload_json) as { proposal_id?: unknown } : {}; return typeof p.proposal_id === "string" ? p.proposal_id : null; } catch { return null; }
+    try { const p = last && !repeatsEarlierChange(rows, last) ? JSON.parse(last.payload_json) as { proposal_id?: unknown } : {}; return typeof p.proposal_id === "string" ? p.proposal_id : null; } catch { return null; }
   })();
   return { on: frozen(db), since: last?.ts ?? null, proposal_id: proposal };
+}
+
+/**
+ * The stop that is on, by the change that pulled it and when, or null: what a lift signs (lifts_stop in its terms), so a
+ * signature for one stop never ends a later one (24 Dec 2026; as personStopRef, ./personStop.ts).
+ */
+export function emergencyStopRef(db: DB): string | null {
+  const s = stopState(db);
+  return s.on ? `${s.proposal_id ?? "setting"}@${s.since ?? "unknown"}` : null;
+}
+
+interface Lift { changes?: readonly { key: string; to: string }[]; lifts_stop?: unknown; lifts_agent_stops?: unknown }
+
+/** The stops these changes lift: the emergency stop, an agent's or a task card's automatic stop (stop.*), an agent's pause (pause.*). */
+export const stopKeysLifted = (t: Lift): string[] => (t.changes ?? []).filter((c) => c.to !== "on" && (c.key === STOP_KEY || /^(stop|pause)\./.test(c.key))).map((c) => c.key);
+
+/**
+ * The stop.* or pause.* that is on, by what set it (the proposal, else "velocity", "incident" or "setting") and when, or
+ * null: every writer of these settings moves updated_at, a second incident while the agent stands still too.
+ */
+function agentStopRef(db: DB, key: string): string | null {
+  const s = db.prepare("SELECT updated_at FROM settings WHERE key = ? AND value = 'on'").get(key) as { updated_at: string } | undefined;
+  if (!s) return null;
+  const agent = key.slice(key.indexOf(".") + 1);
+  const last = db.prepare(`SELECT event, json_extract(payload_json, '$.proposal_id') AS id FROM audit_log WHERE (event = 'policy.changed' AND subject = @key)
+    OR (@key LIKE 'stop.%' AND ((event = 'velocity.tripped' AND subject = @agent) OR (event = 'upstream.let_through_incident' AND json_extract(payload_json, '$.stopped') = @agent))) ORDER BY seq DESC LIMIT 1`)
+    .get({ key, agent }) as { event: string; id: string | null } | undefined;
+  const by = last?.event === "velocity.tripped" ? "velocity" : last?.event === "upstream.let_through_incident" ? "incident" : last?.id ?? "setting";
+  return `${by}@${s.updated_at}`;
+}
+
+/** What a lift signs besides its changes: which stops it ends, so it never ends a later one. Nothing for any other change. */
+export function liftTerms(db: DB, t: Lift): { lifts_stop?: string; lifts_agent_stops?: Record<string, string> } {
+  const keys = stopKeysLifted(t), stop = keys.includes(STOP_KEY) ? emergencyStopRef(db) : null;
+  const agents = keys.filter((k) => k !== STOP_KEY).flatMap((k) => { const ref = agentStopRef(db, k); return ref === null ? [] : [[k, ref] as const]; });
+  return { ...(stop !== null ? { lifts_stop: stop } : {}), ...(agents.length ? { lifts_agent_stops: Object.fromEntries(agents) } : {}) };
+}
+
+/** Why this policy change may not lift a stop that is on, or null. One that names no stop was filed before 24 Dec 2026. */
+export function stopLiftRefusal(db: DB, proposalId: string, t: Lift): string | null {
+  const signed = (t.lifts_agent_stops && typeof t.lifts_agent_stops === "object" ? t.lifts_agent_stops : {}) as Record<string, unknown>;
+  for (const key of stopKeysLifted(t)) {
+    const now = key === STOP_KEY ? emergencyStopRef(db) : agentStopRef(db, key);
+    if (now === null || (key === STOP_KEY ? t.lifts_stop : signed[key]) === now) continue;
+    return `${proposalId} was not signed for the ${key === STOP_KEY ? "emergency stop" : `stop (${key})`} that is on now, so the stop stays: ask for the lift again`;
+  }
+  return null;
 }
 
 /**

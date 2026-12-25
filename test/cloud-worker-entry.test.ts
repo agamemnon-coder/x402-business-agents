@@ -2,11 +2,15 @@
 // a session secret, wires alerts and OAuth only when every setting they need is there, counts requests after the
 // answer, keeps e-mail queued when no engine runs, and its daily job never lets one failing step skip the others.
 import Database from "better-sqlite3";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { alertsOf, connectOf, oidcOf, type Bindings } from "../cloud/src/worker.js";
 import { ENGINE_MODE } from "../cloud/src/engine/client.js";
 import type { D1Like } from "../cloud/src/store.js";
 import { RECOVERY_REQUESTS_SCHEMA } from "../cloud/src/recovery.js";
+import { GUARD_CRON } from "../cloud/src/guard.js";
+import { SANCTIONS_ASSET_PATH } from "../cloud/src/sanctionsList.js";
+import { SOURCES, type SanctionsDataset } from "../src/compliance/sanctions/list.js";
+import { committedSanctionsText } from "./support/sanctionsCloud.js";
 import { isSealed, useFieldKey } from "../cloud/src/sealedFields.js";
 import { testAgreementRows } from "./support/pilotAgreement.js";
 
@@ -40,6 +44,8 @@ const bindings = (over: Partial<Bindings> = {}): Bindings & { DB: ReturnType<typ
   ({ DB: d1(), SESSION_SECRET: SECRET, ADMIN_TOKEN_SHA256: "0".repeat(64), RP_ID: "cloud.test", ORIGIN: "https://cloud.test", ...over }) as Bindings & { DB: ReturnType<typeof d1> };
 
 afterEach(() => { vi.restoreAllMocks(); });
+// The daily job renews the sanctions list from the EU's site (cloud/src/sanctionsRenewal.ts): never from a test.
+beforeEach(() => { vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("no network in a test")); });
 
 describe("starting the Worker", () => {
   it("refuses every entry point without a session secret of at least 32 characters", async () => {
@@ -322,6 +328,38 @@ describe("the Worker with its bindings", () => {
     // With AUTOPILOT off, the job still finishes.
     await expect(worker.scheduled({}, { ...b, AUTOPILOT: "off" })).resolves.toBeUndefined();
   });
+
+  it("the daily job renews the sanctions list from the EU's address, once; the guard's cron, the platform freeze and a Worker without an engine never ask", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const list = committedSanctionsText(), esc = (x: string) => x.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    // The committed list as the EU would publish it now, with one company more: past every real floor and limit.
+    const COMMITTED = (JSON.parse(list) as SanctionsDataset).entries.length;
+    const xml = `<export xmlns="http://eu.europa.ec/fpi/fsd/export" generationDate="${new Date().toISOString()}">${[...(JSON.parse(list) as SanctionsDataset).entries, { id: "EU.99999.01", type: "entity", names: ["Quorvin Talbeck Trading"] }]
+      .map((e) => `<sanctionEntity euReferenceNumber="${esc(e.id)}"><subjectType code="${e.type === "person" ? "person" : "enterprise"}"/>${e.names.map((n) => `<nameAlias wholeName="${esc(n)}"/>`).join("")}</sanctionEntity>`).join("\n")}</export>`;
+    const net = vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => { if (String(u) === SOURCES.EU.url) return new Response(xml); throw new Error("no network in a test"); });
+    const asked = () => net.mock.calls.filter(([u]) => new URL(String(u)).host === "webgate.ec.europa.eu").length;
+    const { ns } = engineNs(), ASSETS = { fetch: async (r: Request) => (new URL(r.url).pathname === SANCTIONS_ASSET_PATH ? new Response(list) : new Response("no", { status: 404 })) } as never;
+    const b = bindings({ ENGINE: ns as never, ENGINE_MODE, ASSETS, AUTOPILOT: "off" });
+    await worker.fetch(new Request("https://cloud.test/v1/health"), b);
+    const freeze = (on: string | null) => { b.DB.db.exec("CREATE TABLE IF NOT EXISTS platform_freeze (id TEXT PRIMARY KEY CHECK (id = 'freeze'), on_since TEXT, by TEXT, reason TEXT, updated_at TEXT NOT NULL)"); b.DB.db.prepare("INSERT OR REPLACE INTO platform_freeze (id, on_since, by, reason, updated_at) VALUES ('freeze', ?, 'ops', 'drill', '2026-12-21T10:00:00Z')").run(on); };
+    await worker.scheduled({ cron: GUARD_CRON }, b);
+    freeze("2026-12-21T10:00:00Z");
+    await worker.scheduled({}, b);
+    freeze(null);
+    const plain = bindings({ ASSETS });
+    await worker.fetch(new Request("https://cloud.test/v1/health"), plain);
+    await worker.scheduled({}, plain);
+    expect(asked()).toBe(0);
+    await worker.scheduled({}, b);
+    // The demo's cron runs every hour: the second run asks nothing.
+    await worker.scheduled({}, b);
+    expect(asked()).toBe(1);
+    expect(b.DB.db.prepare("SELECT state, code FROM sanctions_renewal").all()).toEqual([{ state: "renewed", code: null }]);
+    expect(b.DB.db.prepare("SELECT uploaded_by, entries FROM sanctions_list").all()).toEqual([{ uploaded_by: "platform:webgate.ec.europa.eu", entries: COMMITTED + 1 }]);
+    expect(b.DB.db.prepare("SELECT entries, gone_entries, gone_names FROM sanctions_renewals").all()).toEqual([{ entries: COMMITTED + 1, gone_entries: 0, gone_names: 0 }]);
+  }, 90_000);
 
   it("a try sweep that fails is logged, and the rest of the daily job still runs", async () => {
     const { ns } = engineNs();

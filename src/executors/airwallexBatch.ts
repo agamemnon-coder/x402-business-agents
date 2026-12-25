@@ -33,6 +33,7 @@ import { batchLinesOf, BATCH_KIND, type BatchTerms } from "../policy/batchLines.
 import { eurInFlightCents } from "../policy/available.js";
 import { exclusive } from "../policy/payoutLock.js";
 import { originJson } from "../provenance/origin.js";
+import { closedButHeld, laterAttemptHeld, ledgerBehindWords, recordLedgerBehind, refuseIfLedgerBehind, replacementRequestId } from "../payouts/requestId.js";
 import type { AirwallexRail } from "../airwallex/port.js";
 import { batchTransferOn, BATCH_TRANSFER_FLAG, type AwxBatch, type AwxBatchItem, type BatchItemIn, type BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { describeTransferStatus } from "../airwallex/approvals.js";
@@ -235,6 +236,19 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     if (own.terms_sha256 !== l.terms_sha256) throw new Error(`${l.proposal_id} is not approved on the terms signed in the batch`);
   }
 
+  // Before a new batch: no bill in it has a later attempt at Airwallex, nor a transfer under a payout this ledger closed.
+  // One begun before is looked up first, below; that is asked again before anything is submitted.
+  const billsOf = (JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(batchId) as { terms_json: string }).terms_json) as BatchTerms).lines.map((l) => ({ sha: l.terms_sha256, terms: l.terms as unknown as InvoicePaymentTerms }));
+  // Each line's own request id too: a transfer there is this bill's payment already, which this ledger does not know of.
+  if (!prior) for (const l of billsOf) {
+    const id = l.terms.transfer_request_id, own = await rails.rail.findTransferByRequestIdStrict(id);
+    if (own) {
+      recordLedgerBehind(db, id, { requestId: id, status: own.status }, l.sha);
+      throw new Error(ledgerBehindWords({ requestId: id, status: own.status }));
+    }
+    await refuseIfLedgerBehind(db, rails.rail, id, l.sha, l.terms, { again: true });
+  }
+
   // 1 and 2: every check, and in the same transaction the payout rows and the record of the Airwallex batch, under the
   // payout lock: from the moment the floor is judged, these rows count as money under way.
   const lines = await exclusive(db, async () => {
@@ -354,8 +368,23 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
         quotes: batch.quotes.map((q) => ({ source_currency: q.sourceCurrency, transfer_currency: q.transferCurrency, payer_pays: fromCents(q.payerPaysCents), fee: fromCents(q.feeCents), fee_currency: q.feeCurrency })),
       });
       if (differences.length) return await refuse(batch, differences, read);
-      // The holds, the payee and each line's expiry, again just before submit (several calls have passed).
-      const late = [...lines.map((l) => lineRefusalNow(db, l, now())), signerStopped(db, batchId)].filter((x): x is string => !!x);
+      // What Airwallex holds of these bills under another payout: one the ledger closed, or, for a batch begun before (the
+      // ledger may be an older copy since), a later attempt; and under the line's own request id. Asked first: a stop set while it answers is seen below.
+      const others: (string | null)[] = [];
+      for (const l of lines) {
+        const id = l.terms.transfer_request_id;
+        others.push(await closedButHeld(db, rails.rail, l.terms, now()));
+        const own = await rails.rail.findTransferByRequestIdStrict(id);
+        if (own) others.push(ledgerBehindWords({ requestId: id, status: own.status }));
+        const later = prior ? await laterAttemptHeld(rails.rail, id) : null;
+        if (!own && !later) continue;
+        if (later) others.push(ledgerBehindWords(later));
+        // The refusal closes this line's payout, so its bill's next plan takes the next id: said of that one, so it is not planned.
+        recordLedgerBehind(db, replacementRequestId(id), later ?? { requestId: id, status: own!.status }, l.terms_sha256);
+      }
+      // The holds, the payee and each line's expiry, again just before submit (several calls have passed): no call to the
+      // bank may come between this and the submit.
+      const late = [...others, ...lines.map((l) => lineRefusalNow(db, l, now())), signerStopped(db, batchId)].filter((x): x is string => !!x);
       if (late.length) return await refuse(batch, late, read);
       // 6: submit.
       batch = await rails.batches.submitBatch(batch.id);

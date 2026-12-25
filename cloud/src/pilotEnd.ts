@@ -102,7 +102,8 @@ export async function closedMails(env: PilotEndEnv, tenantId: string, people: re
 /** Closes one ended pilot: everything in the database in one guarded write, then the engine's approval keys (./closing.ts). */
 async function close(env: PilotEndEnv, tenantId: string, row: EndRow, now: Date): Promise<boolean> {
   const { sql } = env;
-  const people = await sql.all<{ id: string; role: string; email: string | null }>("SELECT id, role, email FROM users WHERE tenant_id = ? AND erased_at IS NULL ORDER BY id", [tenantId]);
+  const people = await sql.all<{ id: string; role: string; email: string | null }>(`SELECT u.id, u.role, u.email FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id
+    WHERE u.tenant_id = ? AND u.erased_at IS NULL AND pa.deactivated_at IS NULL ORDER BY u.id`, [tenantId]);
   const nl = (await sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "nl";
   const out = await offboardEndedPilot(sql, { tenantId, endedBefore: row.ends_at, now, engine: Boolean(env.engine) });
   if (!out) return false;

@@ -400,7 +400,7 @@ describe("try again: a payment whose execution failed, run once more over HTTP",
     for (const key of [t.session, t.key]) {
       const again = await retry(key);
       expect(again.status).toBe(409);
-      expect(again.json.error).toBe("P-0001 is EXECUTED: there is nothing to try again; nothing was paid");
+      expect(again.json.error).toBe("P-0001 is EXECUTED: there is nothing to try again; the bank has paid it. Do not pay it by hand");
     }
     expect((await c.req("POST", "/v1/engine/proposals/P-0404/retry", { key: t.session })).status).toBe(404);
     expect(((await c.req("GET", "/v1/payments", { key: t.session })).json.items as unknown[])).toHaveLength(1);
@@ -704,11 +704,13 @@ describe("the Worker's bundle", () => {
     // src/executors, better-sqlite3 through src/db) arrives only where a host loads it: never from the route table.
     const out = await build({ entryPoints: ["cloud/src/worker.ts"], bundle: true, write: false, metafile: true, format: "esm", platform: "neutral", packages: "external", logLevel: "silent" });
     // A file of our own that arrives by import() is read on first use, not at the start: the statement of the hours saved
-    // (cloud/src/savingsPdf.ts, which draws with pdfkit), and the papers a
+    // (cloud/src/savingsPdf.ts, which draws with pdfkit), the daily renewal of the sanctions list (24 Dec 2026,
+    // cloud/src/sanctionsFetch.ts and sanctionsHistory.ts, with the reader of the EU's file), and the papers a
     // pilot ends with (keepsFile.ts and what it draws with). Nothing else.
     const all = out.metafile.inputs, eager = new Set<string>(), walk = (f: string): void => { if (eager.has(f) || !all[f]) return; eager.add(f); for (const i of all[f].imports) if (i.kind !== "dynamic-import") walk(i.path); };
     walk("cloud/src/worker.ts");
-    expect(Object.keys(all).filter((f) => !eager.has(f)).sort()).toEqual(["cloud/src/keepsAccountant.ts", "cloud/src/keepsFile.ts", "cloud/src/keepsPage.ts", "cloud/src/keepsReport.ts", "cloud/src/keepsWords.ts", "cloud/src/pdfLetters.gen.ts", "cloud/src/savingsPdf.ts"]);
+    expect(Object.keys(all).filter((f) => !eager.has(f)).sort()).toEqual(["cloud/src/keepsAccountant.ts", "cloud/src/keepsFile.ts", "cloud/src/keepsPage.ts", "cloud/src/keepsReport.ts", "cloud/src/keepsWords.ts", "cloud/src/pdfLetters.gen.ts", "cloud/src/sanctionsFetch.ts", "cloud/src/sanctionsHistory.ts", "cloud/src/savingsPdf.ts",
+      "src/ap/xmlStrict.ts", "src/compliance/sanctions/euStream.ts", "src/compliance/sanctions/list.ts"]);
     const inputs = [...eager];
     expect(inputs).toContain("cloud/src/engine/routes.ts");
     expect(inputs.filter((p) => /^src\/(engine|ap|executors|vault|passkey|db|agents|claude|cloudsync|audit|policy|redteam)\//.test(p) || /^src\/ledger\/(core|feed)\.ts$/.test(p)

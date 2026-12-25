@@ -9,8 +9,10 @@ import type { PaymentDossier } from "../src/dossier/dossier.js";
 import type { ShadowReport } from "../src/shadow/replay.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
+import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
 import { listedSession, ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
+let fx: CheckpointFixture;
 let c: TestCloud;
 let A: TestTenant;
 let B: TestTenant;
@@ -23,6 +25,7 @@ const send = (path: string, key: string, body: string, type = "text/csv") =>
   c.fetch(`${ORIGIN}${path}`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": type, origin: ORIGIN }, body });
 
 beforeAll(async () => {
+  fx = useCheckpointKey();
   c = testCloud({ engine: true });
   A = await c.tenant("northwind");
   B = await c.tenant("bravo");
@@ -35,7 +38,7 @@ beforeAll(async () => {
   const pay = await c.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: A.session });
   expect(pay.status, JSON.stringify(pay.json)).toBe(200);
 }, 120_000);
-afterAll(() => c.close());
+afterAll(() => { c.close(); fx.restore(); });
 
 describe("GET /v1/engine/proposals/{id}/dossier", () => {
   it("answers the payment's dossier to a read key, and it checks offline", async () => {
@@ -48,7 +51,10 @@ describe("GET /v1/engine/proposals/{id}/dossier", () => {
     expect(d.signature.verifies).toBe(false);
     expect(d.audit.rows.map((x) => x.event)).toContain("proposal.created");
     expect(d.checks.invoices[0]).toMatchObject({ id: "AP-0001", invoice_no: "BTX-2026-21" });
-    expect(verifyDossier(d).checks.filter((x) => !x.ok)).toEqual([]);
+    // Signed whole with the engine's audit key: VALID to who pins it, never to who does not, nor once a word is changed.
+    expect(verifyDossier(d, { trusted: [fx.key.publicKey] }).checks.filter((x) => !x.ok)).toEqual([]);
+    expect(verifyDossier(d).verdict).toBe("not_tied");
+    expect(verifyDossier({ ...d, payment: { ...d.payment, status: "EXECUTED" } }, { trusted: [fx.key.publicKey] }).verdict).toBe("not_valid");
     // The invoice's id finds it too; a viewer reads it.
     expect((await c.req("GET", "/v1/engine/proposals/AP-0001/dossier", { key: viewer })).status).toBe(200);
   }, 60_000);

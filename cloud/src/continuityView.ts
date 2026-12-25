@@ -5,7 +5,8 @@
 //     in the company safe); it warns, it never blocks;
 //   - the signed-in approver's own approval keys, each shown, with "Add a second key" (POST /v1/engine/passkey/start
 //     { add: true }, then the usual endorsement by an active key and the cooling-off) and "Remove" on a key past its
-//     cooling-off while another such key stays (a lost phone);
+//     cooling-off while another such key stays (a lost phone), and "Stop this key" on one still in its cooling-off
+//     (one they did not make), while they hold a key that approves;
 //   - other people's keys in their cooling-off, with "Stop this key" (the veto), for an owner or an approver whose own key
 //     is past its cooling-off; never one's own;
 //   - recoveries still in progress (waiting for their second platform admin, or issued and not redeemed), with Cancel.
@@ -47,7 +48,7 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
       const li=el('li','',[el('span','',k.label+' · '+(k.cooling_until?t('cs.cont.cooling',{when:f.stamp(k.cooling_until)}):t('cs.cont.active'))+' · '+(k.kind_words||t(hybrid?'cs.pq.hybrid':'cs.pq.classical')))]);
       if(a.pqEnrol&&a.pqRemove){const pq=btn(t(hybrid?'cs.pq.remove':'cs.pq.add'),'',hybrid?'x':'key-round');pq.id='cont-pq-'+k.credential_id;
         pq.onclick=async()=>{pq.disabled=true;try{await (hybrid?a.pqRemove(k.credential_id):a.pqEnrol(k.credential_id));say(msg,t(hybrid?'cs.pq.removed':'cs.pq.added'),'ok');a.reload()}catch(e){pq.disabled=false;fail(msg,e)}};li.append(' ',pq)}
-      if(!k.cooling_until&&ready.length>1){const rm=btn(t('cs.cont.remove'),'','x');rm.id='cont-remove-'+k.credential_id;
+      if(k.cooling_until?ready.length:ready.length>1){const rm=btn(t(k.cooling_until?'cs.cont.stop':'cs.cont.remove'),'','x');rm.id='cont-remove-'+k.credential_id;
         rm.onclick=async()=>{rm.disabled=true;try{await a.revoke(k.credential_id);say(msg,t('cs.cont.removed'),'ok');a.reload()}catch(e){rm.disabled=false;fail(msg,e)}};li.append(' ',rm)}
       return li}));
     const add=btn(t('cs.cont.add'),'primary','key-round');add.id='cont-add';add.disabled=!mine.length||mine.length>=3;

@@ -166,10 +166,10 @@ for (const width of [1440, 390]) {
     await page.setInputFiles("#v-file", f);
     await page.waitForFunction((n) => (document.getElementById("v-status")?.textContent ?? "").includes(n), `${name}-${width}.json`);
     const v = await verdict();
-    ok(v.ok === "true" && v.lines >= 10 && v.pass === v.lines, `${tag}: the ${name} proof from /try passes every line (${v.pass}/${v.lines})`);
+    ok(v.ok === "true" && v.lines >= 10 && v.pass === v.lines - (b.purser_signature ? 1 : 0), `${tag}: the ${name} proof from /try passes every line, whose keys signed it aside (${v.pass}/${v.lines})`);
     // 19 Nov 2026 (live review: a big green "VALID 11 of 11" over a refused payment): the headline says what is valid.
     const head = (await page.textContent("#v-verdict b")) ?? "";
-    ok(head === (name === "refused" ? VERIFY_BUNDLE_VERDICT.validRefused : VERIFY_BUNDLE_VERDICT.valid), `${tag}: the ${name} proof's headline reads "${head}"`);
+    ok(head === (name === "refused" ? VERIFY_BUNDLE_VERDICT.validRefused : VERIFY_BUNDLE_VERDICT.valid) + (b.purser_signature ? VERIFY_BUNDLE_VERDICT.signer : ""), `${tag}: the ${name} proof's headline reads "${head}"`);
     if (name === "refused") ok((await page.locator('#v-checks li[data-check="asked terms"]').innerText()).includes("cannot cover them"), `${tag}: the refusal's line shows the asked terms hash differently`);
     const refusalLine = await page.locator("#v-means-refusal").evaluate((li) => !(li as HTMLElement).hidden);
     ok(refusalLine === (name === "refused"), `${tag}: "What this proves" names the refusal ${name === "refused" ? "for the refused proof" : "not for the paid proof"}`);

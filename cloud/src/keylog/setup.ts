@@ -9,6 +9,11 @@
 //   the anchor     the latest head the cloud saw, in D1 (keylog_anchors, one row per company, by tenant id), outside
 //                  the company's SQLite: read when the engine opens (the guard's "last seen"), written after each action
 //                  that moved it, never lowered. A store cut back below it, or rewritten, is refused (rollback, fork).
+//   not accepted   an engine whose company key is not accepted (../engine/companyKeyKept.ts) may hold another company's
+//                  keys: its log goes on in its own SQLite, but no owner is told of a key, nothing is published and no
+//                  anchor is written until the key is. So a company with no anchor in D1 learns none from it. The keys it
+//                  had are logged at the open all the same, before one added meanwhile: only an empty log adopts them. If
+//                  it opens again before the key is accepted, the owners then also hear that its log had no anchor.
 //   first use      a company with no anchor and an empty log: its active approval keys are logged as they stand, the
 //                  oldest as first_key and the others adopted (trust on first use), and every owner is told.
 //   after each     (keyLogging) the new heads go to the outside witness (./witness.ts) and to the company's signed
@@ -29,6 +34,7 @@ import { notify } from "../monitor.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { recordFinding } from "../securityLog.js";
 import type { Sql } from "../store.js";
+import type { OtherLedger } from "../engine/heldAtOpen.js";
 import { publishKeyLogHead } from "./witness.js";
 
 const ANCHORS = "CREATE TABLE IF NOT EXISTS keylog_anchors (tenant_id TEXT PRIMARY KEY, log_id TEXT NOT NULL, size INTEGER NOT NULL, root TEXT NOT NULL, head_json TEXT NOT NULL, alerted INTEGER NOT NULL, at TEXT NOT NULL)";
@@ -76,7 +82,7 @@ function keyLogState(db: DB, tenantId: string): Record<string, string | number |
 }
 
 /** Sets the company's key log up on its ledger; call before the engine acts. Off without the secret. */
-export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; secret: string | undefined; previousSecret?: string | undefined; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql"> }): Promise<CompanyKeyLog> {
+export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; secret: string | undefined; previousSecret?: string | undefined; otherLedger: OtherLedger | null; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql"> }): Promise<CompanyKeyLog> {
   const { db, sql, tenantId } = a;
   const now = a.now ?? (() => new Date());
   if (!a.secret) return OFF;
@@ -107,7 +113,7 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
   let alerted = anchor?.alerted ?? 0;
   const stored = (db.prepare("SELECT COUNT(*) AS n FROM keylog_entries WHERE tenant_id = ?").get(tenantId) as { n: number }).n;
   if (!anchor && stored === 0) {
-    // First use: the keys as they stand, logged once (and told to every owner below, as key events).
+    // First use: the keys as they stand, logged once (and told to every owner by the first flush that may, as key events).
     try { adoptActiveKeys(db, now()); } catch (e) { alarms.push({ kind: "refused_entry", detail: `the company's keys could not be logged: ${(e as Error).message.slice(0, 200)}` }); }
   } else if (!anchor) {
     // Entries but no anchor: what guards against a store cut back was gone. The stored log is taken as it is, and said.
@@ -120,10 +126,15 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
     }
   };
 
-  let republish = rotated;
-  if (rotated) await tell("keylog.key_rotated", { key_id: signer.keyId, pq_key_id: signer.pq.keyId, note: "the key log's signing key changed with the Worker secret: clients that pinned the old keys pin the new ones" });
-
+  let republish = rotated, tellRotated = rotated;
   const flush = async (): Promise<void> => {
+    // An engine not accepted: its alarms wait too, as they may name another company's keys (companyKeyKept says why).
+    // Asked every time, as every flush writes the anchor.
+    if (await a.otherLedger?.()) return;
+    if (tellRotated) {
+      tellRotated = false;
+      await tell("keylog.key_rotated", { key_id: signer.keyId, pq_key_id: signer.pq.keyId, note: "the key log's signing key changed with the Worker secret: clients that pinned the old keys pin the new ones" });
+    }
     try {
       const v = verifiedKeyLog(db);
       if (v?.ok) {

@@ -18,7 +18,7 @@ import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
 import { supplierPaymentEur } from "./fourEyes.js";
 import { policyValue } from "./rules.js";
-import { NEW_PAYEE_DAYS, paidBefore, samePayee, type Paid, type PaymentTerms } from "./secondKey.js";
+import { NEW_PAYEE_DAYS, paidBefore, samePayee, sameSupplierAs, type Paid, type PaymentTerms } from "./secondKey.js";
 import { USUAL_WINDOW_DAYS, usualBaseline } from "./usualAmount.js";
 import { plainCents } from "./withinLimit.js";
 
@@ -88,12 +88,16 @@ export function anomalyReasonsFrom(th: AnomalyThresholds, p: { kind: string; ter
     const eur = supplierPaymentEur(p.terms_json);
     if (eur === null || plainCents(eur)! > th.newPayeeEurCents) out.push(`new payee (first paid less than ${NEW_PAYEE_DAYS} days ago) above EUR ${fromCents(th.newPayeeEurCents)}`);
   }
-  const same = mine.filter((x) => x.currency === t.currency).map((x) => ({ cents: plainCents(String(x.amount)), at: x.first_at })).filter((c): c is { cents: number; at: string } => c.cents !== null);
   // Twice the median, so no half cent is rounded away; against where a rising run started, once three were paid before
-  // the current window (usualBaseline).
-  const base = th.multiple ? usualBaseline(same, { last: th.history, min: 1 }) : null;
-  const older = base && now ? usualBaseline(same.filter((x) => Date.parse(x.at) < now.getTime() - USUAL_WINDOW_DAYS * 86_400_000), { last: th.history, min: 3 }) : null;
-  const usual = base && older && older.med2 < base.med2 ? older : base;
-  if (th.multiple && usual && 2 * amount > th.multiple * usual.med2) out.push(`unusual amount: over ${th.multiple}x ${who}'s median of ${t.currency} ${fromCents(usual.med2 >> 1)} (last ${usual.of} paid${usual === older ? ` before the last ${USUAL_WINDOW_DAYS} days` : ""})`);
+  // the current window (usualBaseline). The payee's own history, then the supplier's under every id: only ever stricter.
+  const unusual = (history: Paid[]): string | null => {
+    const same = history.filter((x) => x.currency === t.currency).map((x) => ({ cents: plainCents(String(x.amount)), at: x.first_at })).filter((c): c is { cents: number; at: string } => c.cents !== null);
+    const base = th.multiple ? usualBaseline(same, { last: th.history, min: 1 }) : null;
+    const older = base && now ? usualBaseline(same.filter((x) => Date.parse(x.at) < now.getTime() - USUAL_WINDOW_DAYS * 86_400_000), { last: th.history, min: 3 }) : null;
+    const usual = base && older && older.med2 < base.med2 ? older : base;
+    return th.multiple && usual && 2 * amount > th.multiple * usual.med2 ? `unusual amount: over ${th.multiple}x ${who}'s median of ${t.currency} ${fromCents(usual.med2 >> 1)} (last ${usual.of} paid${usual === older ? ` before the last ${USUAL_WINDOW_DAYS} days` : ""})` : null;
+  };
+  const odd = unusual(mine) ?? unusual(paid.filter(sameSupplierAs(t)));
+  if (odd) out.push(odd);
   return out;
 }

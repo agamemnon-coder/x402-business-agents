@@ -179,6 +179,53 @@ describe("the vault: approves only what the person confirmed on its own screen, 
     expect(r.code).toBe("hash_mismatch");
     expect(prompts).toHaveLength(0);
   });
+  // 24 Dec 2026: the screen showed the first 16 members by name and 120 characters of each, and the vault signed the rest.
+  it("signs only what the screen can show whole: a 17th member, 121 characters, an odd name or a hidden character is refused", async () => {
+    const many = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`m${String(i).padStart(2, "0")}`, "x"]));
+    const base = Object.keys(terms()).filter((k) => !["schema", "kind", "proposal_id", "expires_at"].includes(k)).length;
+    let n = 0;
+    const send = async (over: Record<string, unknown>) => {
+      const t = terms(over), { vault, prompts } = vaultWith(() => new Promise(() => undefined));
+      const r = await ask(vault, { op: "approval.request", id: `a-1000000${n++}`, terms: t, expect_terms_sha256: termsHash(t) });
+      return { code: r.code ?? "asked", message: String(r.message ?? ""), fields: prompts[0]?.fields ?? null };
+    };
+    expect(await send(many(16 - base))).toMatchObject({ code: "asked", fields: { length: 16 } });
+    expect(await send(many(17 - base))).toMatchObject({ code: "bad_terms", fields: null, message: expect.stringMatching(/17 rows/) });
+    expect((await send({ memo: "y".repeat(120) })).code).toBe("asked");
+    for (const over of [{ memo: "y".repeat(121) }, { "Payee ": "Thief Ltd" }, { memo: "to \u202eretsevnI" }, { memo: "Fjord\u200b Textiles" }, { memo: "two\nlines" }, { refund: { to: { deep: "x" } } }, { memo: "" }]) {
+      const r = await send(over);
+      if ("memo" in over && over.memo === "") expect(r.fields).toContainEqual(["memo", "(empty)"]);
+      else expect(r, JSON.stringify(over)).toMatchObject({ code: "bad_terms", fields: null });
+    }
+  });
+
+  it("a batch shows each payment on its own row, a policy change each rule, both with their number", async () => {
+    const line = (id: string, amount: string, over: Record<string, unknown> = {}) => { const t = { ...terms({ proposal_id: id, amount, vendor: "Bergtex Textil GmbH", iban_last4: "3000", ...over }), payee: undefined }; const clean = JSON.parse(JSON.stringify(t)) as Terms; return { proposal_id: id, kind: "supplier_payment", terms_sha256: termsHash(clean), terms: clean }; };
+    const batch = (lines: unknown[], over: Record<string, unknown> = {}) => ({ schema: "kit11.approval-terms/v1", kind: "payment_batch", proposal_id: "P-0050", expires_at: "2026-12-04T15:00:00Z", count: String(lines.length), totals: { EUR: "30.00", USD: "5.00" }, test_money: true, lines, ...over }) as unknown as Terms;
+    let n = 0;
+    const send = async (t: Terms) => {
+      const { vault, prompts } = vaultWith(() => new Promise(() => undefined));
+      const r = await ask(vault, { op: "approval.request", id: `a-2000000${n++}`, terms: t, expect_terms_sha256: termsHash(t) });
+      return { code: r.code ?? "asked", fields: prompts[0]?.fields ?? null };
+    };
+    const two = await send(batch([line("P-0001", "10.00"), line("P-0002", "20.00", { platform_fee: { amount: "0.10", currency: "EUR" } })]));
+    expect(two.fields).toEqual([
+      ["count", "2"], ["lines", "2 in all"],
+      ["lines.1", "P-0001: EUR 10.00 to Bergtex Textil GmbH, account ending 3000"],
+      ["lines.2", "P-0002: EUR 20.00 plus EUR 0.10 fee to Bergtex Textil GmbH, account ending 3000"],
+      ["test_money", "true"], ["totals", "EUR 30.00, USD 5.00"],
+    ]);
+    // A line that names no payee, or whose own hash is not that of its terms, is not one a person can check.
+    expect((await send(batch([line("P-0001", "10.00", { vendor: null })]))).code).toBe("bad_terms");
+    expect((await send(batch([{ ...line("P-0001", "10.00"), terms_sha256: "0".repeat(64) }]))).code).toBe("bad_terms");
+    expect((await send(batch(Array.from({ length: 13 }, (_, i) => line(`P-01${i + 10}`, "1.00"))))).code).toBe("bad_terms");
+
+    const change = { schema: "kit11.approval-terms/v1", kind: "policy_change", proposal_id: "P-0051", expires_at: "2026-12-04T15:00:00Z", reason: "two rules", changes: [{ key: "ap.auto_max", label: "Limit", from: "500", to: "900" }, { key: "payee.vop", label: "Name check", from: "on", to: "off" }] } as unknown as Terms;
+    expect((await send(change)).fields).toEqual([
+      ["changes", "2 in all"], ["changes.1", "key ap.auto_max, label Limit, from 500, to 900"], ["changes.2", "key payee.vop, label Name check, from on, to off"], ["reason", "two rules"],
+    ]);
+  });
+
   it("refuses a touch over another challenge, for another relying party, without user presence, and a refusal on the screen", async () => {
     for (const [name, make] of [
       ["another challenge", (f: Fido) => touchOf(f, confirmChallenge(Buffer.alloc(32, 1).toString("base64url")).toString("base64"))],

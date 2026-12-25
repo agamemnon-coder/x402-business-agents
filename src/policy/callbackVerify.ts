@@ -39,7 +39,7 @@ import { assertionSha256, verifyStoredSignature } from "../passkey/storedSignatu
 import { BATCH_KIND } from "./batchLines.js";
 import { CALLBACK_KEY } from "./fraudDefenseRule.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
-import { onlyPrinted, prints, printedWith, withoutPrinted, type Printed } from "./printedContacts.js";
+import { onlyPrinted, prints, printedWith, withoutPrinted, type OnBill, type Printed } from "./printedContacts.js";
 import { sameSigner, signerOf, type Signer } from "./samePeople.js";
 
 export { CALLBACK_KEY };
@@ -264,12 +264,13 @@ export function contactRefusal(c: ContactRow, change: ChangeToVerify): string | 
   // asked about twice (addFoundPhone), an earlier bill being such a place.
   const on = onTheBill(c, change);
   if (!on || (c.source_ref && !namesTheBill(c.source_ref, change.newSupplier === true) && (change.newSupplier || change.found?.contacts.includes(c.contact_id)))) return null;
+  if (on.how === "unread") return `Purser could not read ${on.id}, so whether it prints contact ${c.contact_id}, put on file after it came, is not known: a person calls the supplier on a contact from before it, or one found somewhere else than on this bill or in an e-mail`;
   if (on.how === "unknown") return `${on.id} holds more numbers than Purser can check, so whether it prints contact ${c.contact_id}, put on file after it came, is not known: a person calls the supplier on a contact from before it`;
   return `contact ${c.contact_id} is printed on ${on.id} or in the mail it came with, and was put on file after that: a number from the bill reaches whoever wrote the bill; say where else you found it, not on ${change.newSupplier ? "the" : "this"} invoice or in an e-mail`;
 }
 
 /** The first document with this account that came before the contact was put on file and prints it, or may. */
-function onTheBill(c: ContactRow, change: ChangeToVerify): { id: string; how: "yes" | "unknown" } | null {
+function onTheBill(c: ContactRow, change: ChangeToVerify): { id: string; how: OnBill } | null {
   for (const p of change.printed ?? []) {
     const how = Date.parse(c.added_at) >= Date.parse(p.at) ? prints(p, c) : null;
     if (how) return { id: p.id, how };
@@ -278,7 +279,7 @@ function onTheBill(c: ContactRow, change: ChangeToVerify): { id: string; how: "y
 }
 /**
  * The bill this contact is also printed on, for whoever calls it (22 Dec 2026): a supplier's own number often is, and
- * a thief's bill prints the thief's. Null for one on file before the bill came, and for one no bill prints.
+ * a thief's bill prints the thief's. Null for one on file before the bill came, and for one no bill prints. A bill Purser could not read counts as one that may.
  */
 export const printedOn = (c: ContactRow, change: ChangeToVerify): string | null => onTheBill(c, change)?.id ?? null;
 
@@ -320,8 +321,8 @@ export function phoneFor(db: DB, change: ChangeToVerify): ContactRow | null {
 /** A refusal a person can answer: the number is on the supplier's own bill too, and they say they found it elsewhere. */
 export class PrintedOnBill extends Error {
   readonly code = "printed_on_bill" as const;
-  constructor(readonly printed_on: string, how: "yes" | "unknown" = "yes") {
-    super(`${how === "yes" ? `this number is also printed on ${printed_on} or in the mail it came with` : `${printed_on} holds more numbers than Purser can check, so this number may be printed on it too`}. A thief's bill prints the thief's number: put it on file only if you found it somewhere else yourself`);
+  constructor(readonly printed_on: string, readonly how: OnBill = "yes") {
+    super(`${how === "unread" ? `Purser could not read ${printed_on}, so this number may be printed on it` : how === "yes" ? `this number is also printed on ${printed_on} or in the mail it came with` : `${printed_on} holds more numbers than Purser can check, so this number may be printed on it too`}. A thief's bill prints the thief's number: put it on file only if you found it somewhere else yourself`);
     this.name = "PrintedOnBill";
   }
 }

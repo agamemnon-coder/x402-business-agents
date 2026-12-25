@@ -1,8 +1,9 @@
 // The approval window: the extension's own page, which the page's scripts cannot reach or draw over. It shows where the
-// request comes from and, for a payment, the payee and the amount from the terms themselves; it hashes those terms
-// itself and offers to sign only when they give exactly the challenge (what you see is what you sign). It unlocks the
-// key store with the platform passkey's PRF (Face ID, Touch ID, Windows Hello) or a PIN, and hands the unlock key (a
-// non-extractable WebCrypto key) or the PIN to the service worker, which alone unwraps and signs.
+// request comes from and, for a payment, the payee and the amount from the terms themselves, then every other member of
+// them (one it cannot show in full is refused); it hashes those terms itself and offers to sign only when they give
+// exactly the challenge (what you see is what you sign). It unlocks the key store with the platform
+// passkey's PRF (Face ID, Touch ID, Windows Hello) or a PIN, and hands the unlock key (a non-extractable
+// WebCrypto key) or the PIN to the service worker, which alone unwraps and signs.
 
 import { b64u, unb64u } from "./core/bytes.js";
 import { explain, type Explained } from "./core/purser.js";
@@ -97,8 +98,8 @@ async function main() {
   }
   if (v.op === "get" && ex && !("refused" in ex)) {
     if (ex.kind === "approve") {
-      $("title").textContent = "Approve this payment?";
-      what.append(el("p", "payee", ex.headline.payee), el("p", "amount", ex.headline.amount));
+      $("title").textContent = ex.title;
+      if (ex.headline) what.append(el("p", "payee", ex.headline.payee), el("p", "amount", ex.headline.amount));
     } else $("title").textContent = ex.kind === "revoke" ? "Remove this post-quantum key?" : ex.kind === "vouch" ? "Vouch for a new post-quantum key?" : "Bind this post-quantum key?";
     what.append(rows(ex.rows), el("p", "match ok", "✓ The challenge is SHA-256(\"purser/approve/v1\" ‖ the hash of exactly what is shown here)."));
   }

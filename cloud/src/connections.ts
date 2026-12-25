@@ -10,6 +10,7 @@
 //              EXPORTS, built from each product's published import columns (read 13 Nov), not live integrations.
 
 import { isClosingKey } from "../../src/ledger/reports.js";
+import { csvCell } from "../../src/lib/csv.js";
 import type { SyncBatch } from "./sync.js";
 import type { TenantDb } from "./tenant.js";
 
@@ -77,14 +78,8 @@ export function chatMessage(e: BusinessEvent, to: "slack" | "teams"): Record<str
   } }] };
 }
 
-// CSV exports. RFC 4180: comma, CRLF, a field quoted when it holds a comma, quote or line break; a cell that would start
-// a spreadsheet formula (= + - @ tab) is prefixed with ' (OWASP CSV injection) unless it is a plain number.
-const cell = (v: string | number | null | undefined): string => {
-  let s = v === null || v === undefined ? "" : String(v);
-  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-const csv = (header: string[], rows: (string | number | null | undefined)[][]) => [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+// CSV exports. RFC 4180: comma, CRLF; each cell through the one guard every export uses (src/lib/csv.ts).
+const csv = (header: string[], rows: (string | number | null | undefined)[][]) => [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 const dmy = (iso: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");
 const rate = (net: string, tax: string) => (Number(net) ? ((Number(tax) / Number(net)) * 100).toFixed(0) : "0");
 const cents = (c: number) => (c / 100).toFixed(2);

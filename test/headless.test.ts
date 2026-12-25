@@ -3,14 +3,14 @@
 // payment ask inside a delegation the CFO signed; approving is always the CFO's own passkey.
 // Refusals: an API key or another role delegating, a delegation signed over the payment challenge, an expired, revoked,
 // over-the-amount or other-currency delegation, another company's ask or auditor link, a revoked auditor link.
-import { randomBytes } from "node:crypto";
+import { createHash, createPublicKey, randomBytes, verify as verifySignature } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { passportChallenge, signSpend, type PassportBody } from "../src/agentpass/passport.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { delegationChallenge } from "../cloud/src/headless/delegation.js";
-import { addPerson, cloudAssertion, ORIGIN, signIn, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, stepUpHeaders, cloudAssertion, ORIGIN, signIn, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 import { portalWhole } from "./support/portalWhole.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(9));
@@ -162,9 +162,47 @@ describe("the console's microphone (13 Dec 2026)", () => {
   });
 });
 
+/** What an auditor runs, with nothing of Purser's: how_to_verify.delegations step by step. `key` is the CFO's fingerprint, from the CFO. */
+function auditorAccepts(d: Record<string, unknown>, key: string): boolean {
+  const sha = (b: string | Buffer) => createHash("sha256").update(b);
+  const s = d.signature as { authenticator_data: string; client_data_json: string; signature: string } | null;
+  const pub = d.public_key as { x: string; y: string } | null;
+  if (!s || !pub) return false;
+  const raw = (v: string) => Buffer.from(v, "base64url");
+  if (sha(Buffer.concat([raw(pub.x), raw(pub.y)])).digest("hex") !== key) return false;
+  const terms = sha(String(d.terms)).digest();
+  const client = JSON.parse(raw(s.client_data_json).toString("utf8")) as { type: string; challenge: string };
+  if (client.type !== "webauthn.get" || client.challenge !== sha(Buffer.concat([Buffer.from("purser/delegate/v1"), terms])).digest("base64url")) return false;
+  if ((raw(s.authenticator_data)[32]! & 5) !== 5) return false;
+  return verifySignature("sha256", Buffer.concat([raw(s.authenticator_data), sha(raw(s.client_data_json)).digest()]), createPublicKey({ key: { kty: "EC", crv: "P-256", ...pub }, format: "jwk" }), raw(s.signature));
+}
+
 describe("auditor links: read only, expiring, revocable, one company's", () => {
+  // 24 Dec 2026: the view told the auditor to check the CFO's signature, which was never kept.
+  it("an auditor checks a delegation's signature from the view alone, and one changed amount, or another key, is refused", async () => {
+    expect((await delegate()).status).toBe(201);
+    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey), body: { days: 7, label: "Year-end audit" } });
+    const path = `/v1/headless/audit/${String(l.json.url).split("/").pop()!}`;
+    const read = async () => (await c.req("GET", path)).json as { how_to_verify: Record<string, string>; delegations: Record<string, unknown>[] };
+    // The CFO's fingerprint as the CFO gives it, not as this database does.
+    const jwk = await c.env.sql.first<{ x: string; y: string }>("SELECT x, y FROM credentials WHERE credential_id = ?", [cfo.passkey.credential_id]);
+    const key = createHash("sha256").update(Buffer.from(jwk!.x, "base64url")).update(Buffer.from(jwk!.y, "base64url")).digest("hex");
+    const view = await read(), d = view.delegations[0]!;
+    expect(auditorAccepts(d, key)).toBe(true);
+    expect(d.public_key_sha256).toBe(key);
+    expect(auditorAccepts({ ...d, terms: String(d.terms).replace("80000", "80001") }, key)).toBe(false);
+    expect(auditorAccepts(d, "0".repeat(64))).toBe(false);
+    expect(view.how_to_verify.delegations).toMatch(/fingerprint.*from the CFO/);
+    // The CFO's passkey is gone (they left): what they signed still verifies.
+    await c.env.sql.run("DELETE FROM credentials WHERE tenant_id = ? AND user_id = ?", [t.id, cfo.id]);
+    expect(auditorAccepts((await read()).delegations[0]!, key)).toBe(true);
+    // One signed before the signature was kept says so, and asks no one to verify it.
+    await c.env.sql.run("DELETE FROM headless_delegation_proofs WHERE tenant_id = ?", [t.id]);
+    expect((await read()).delegations[0]).toMatchObject({ signature: null, signature_note: expect.stringMatching(/checked when it was made, not kept/) as string });
+  });
+
   it("the CFO makes one; it reads; revoked it does not; a made-up token does not", async () => {
-    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 7, label: "Year-end audit" } });
+    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey), body: { days: 7, label: "Year-end audit" } });
     expect(l.status, JSON.stringify(l.json)).toBe(201);
     const url = String(l.json.url ?? l.json.link ?? "");
     const token = url.split("/").pop() ?? "";
@@ -199,6 +237,27 @@ describe("ask e-mail: only an allow-listed, authenticated sender with a PDF make
     const r = await receiveAskMail(env, { to: "northwind+asks@asks.test", from: "ap@supplier.example", raw: other }, c.clock.now);
     expect(r).toMatchObject({ outcome: "quarantined", reason: expect.stringMatching(/not the sender/) });
     expect(r.ask_id).toBeUndefined();
+  });
+
+  // 24 Dec 2026 (security review): the address was taken from the first <...>, also inside a quoted name or a comment, while
+  // the checks judged the real one: a stranger's own passing domain carried an allow-listed name past them.
+  it("reads the sender where the checks do: an allow-listed address in a quoted name or a comment is not the sender", async () => {
+    const { receiveAskMail } = await import("../cloud/src/headless/channels.js");
+    const uploads: string[] = [];
+    const engine = () => ({ upload: async (d: { filename: string }) => { uploads.push(d.filename); return { kind: "invoice", invoice: { id: "AP-1" } }; } }) as never;
+    const env = { sql: c.env.sql, origin: "https://cloud.test", mailDomain: "asks.test", engine };
+    const allowed = "pays@company.example", key = (await import("node:crypto")).createHash("sha256").update(allowed).digest("hex");
+    await c.env.sql.run("INSERT INTO headless_email_senders (tenant_id, id, sender_sha256, masked, added_by, added_at) VALUES (?, 'hs_ask', ?, 'p***@company.example', 'u_test', ?)", [t.id, key, c.clock.now.toISOString()]);
+    const mail = (from: string, results: string) => receiveAskMail(env, { to: "northwind+asks@asks.test", from: allowed, raw: new TextEncoder().encode(`Authentication-Results: mx.cloudflare.net; ${results}\r\n${from}\r\nTo: northwind+asks@asks.test\r\nContent-Type: application/pdf\r\n\r\nJVBERi0x`) }, c.clock.now);
+    const evil = `dkim=pass header.d=evil.example; dmarc=pass header.from=evil.example; spf=softfail smtp.mailfrom=${allowed}`;
+    for (const from of [`From: "<${allowed}>" <x@evil.example>`, `From: (<${allowed}>) x@evil.example`]) {
+      const r = await mail(from, evil);
+      expect(r, from).toMatchObject({ outcome: "quarantined", reason: expect.stringMatching(/not the sender/) });
+      expect(r.ask_id).toBeUndefined();
+    }
+    expect(uploads).toEqual([]);
+    // The allow-listed person's own mail still makes an ask, with a name in front too.
+    expect(await mail(`From: "Pays, Finance" <Pays@company.example>`, "dkim=pass header.d=company.example; dmarc=pass header.from=company.example; spf=pass smtp.mailfrom=pays@company.example")).toMatchObject({ outcome: "asked" });
   });
 });
 
@@ -282,7 +341,7 @@ describe("more refusals from the money-path review", () => {
   });
 
   it("an auditor token with another company's id is not valid", async () => {
-    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 7, label: "Audit" } });
+    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey), body: { days: 7, label: "Audit" } });
     const token = String(l.json.url).split("/").pop()!;
     const other = await c.tenant("other-co");
     const parts = token.split(".");

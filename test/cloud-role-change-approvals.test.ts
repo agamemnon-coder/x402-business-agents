@@ -286,3 +286,39 @@ describe("an approval is the signed-in person's, with their own key", () => {
     expect(await c.env.sql.first("SELECT kind FROM security_events WHERE tenant_id = ? AND kind = 'security_key.removed'", [A.id])).not.toBeNull();
   });
 });
+
+describe("the approval key of someone whose access ended (24 Dec 2026)", () => {
+  const started = async (who: { session: string; passkey: TestTenant["ownerPasskey"] }) => c.req("POST", "/v1/engine/passkey/start", { key: who.session, headers: await stepUpHeaders(c, who.session, who.passkey) });
+
+  it("a CFO deactivated gets none, reactivated they do; a change that is refused leaves them able to", async () => {
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const barred = async () => c.env.engine!(A.id).admitPasskey(cfo.id);
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/deactivate`, {})).status).toBe(200);
+    // The engine keeps the mark after the database's step (and gives it back once, here only to look).
+    expect(await barred()).toEqual({ admitted: true });
+    expect(await barred()).toEqual({ admitted: false });
+    await c.env.engine!(A.id).forgetPasskey(cfo.id, { why: "deactivation" });
+    const back = await asOwner("POST", `/v1/users/${cfo.id}/reactivate`, {});
+    expect(back.status, JSON.stringify(back.json)).toBe(200);
+    expect(back.json.note).toBeUndefined();
+    expect(await barred()).toEqual({ admitted: false });
+    const session = await signIn(c, SLUG, cfo.passkey);
+    expect((await started({ session, passkey: cfo.passkey })).status).toBe(200);
+  });
+
+  it("between the engine's step and the database's no key is started, and a role that does not approve keeps it so", async () => {
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    await c.env.engine!(A.id).forgetPasskey(cfo.id, { why: "deactivation" });
+    const s = await started(cfo);
+    expect(s.status, JSON.stringify(s.json)).toBe(403);
+    expect(s.json.error).toMatch(/does not approve payments/);
+    const dana = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    // Another role that approves: they enrol; one that does not: the engine goes on refusing.
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/role`, { role: "viewer" })).status).toBe(200);
+    expect(await c.env.engine!(A.id).admitPasskey(cfo.id)).toEqual({ admitted: true });
+    await c.env.engine!(A.id).forgetPasskey(cfo.id, { why: "deactivation" });
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/role`, { role: "cfo" })).status).toBe(200);
+    expect(await c.env.engine!(A.id).admitPasskey(cfo.id)).toEqual({ admitted: false });
+    expect(dana.id).not.toBe(cfo.id);
+  });
+});

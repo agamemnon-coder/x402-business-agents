@@ -220,7 +220,8 @@ export function paymentEntries(db: DB, inv: ApInvoiceRow, returned: ReturnedPayo
   const amount = toCents(t.amount);
   const bank = bankAccountFor(inv.currency);
   const out: ApEntry[] = [];
-  const p = inv.proposal_id ? db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ? AND status = 'EXECUTED'").get(inv.proposal_id) as { kind: string; terms_json: string } | undefined : undefined;
+  const p = inv.proposal_id ? db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { kind: string; terms_json: string } | undefined : undefined;
+  // Its payout is PAID, so its conversion was made, also when the payment itself ended FAILED (src/payouts/atBank.ts).
   const c = p?.kind === "supplier_payment" ? (JSON.parse(p.terms_json) as { conversion: null | { buy_currency: string; buy_amount: string; sell_currency: string; sell_amount: string; client_rate: string; quote_id: string } }).conversion : null;
   if (c) {
     const fx = `${memo}: bought ${c.buy_currency} ${c.buy_amount} for ${c.sell_currency} ${c.sell_amount} (rate ${c.client_rate}, quote ${c.quote_id})`;

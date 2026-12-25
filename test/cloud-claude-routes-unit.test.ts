@@ -100,7 +100,7 @@ describe("the OAuth routes", () => {
   it("the token endpoint takes JSON as well as a form (only its string values), and says when the JSON is not JSON", async () => {
     const bad = await run({ method: "POST", path: "/oauth/token", caller: null, body: "{nope" });
     expect(bad).toMatchObject({ status: 400, json: { error: "invalid_request", error_description: "the body is not JSON" } });
-    const grant = await run({ method: "POST", path: "/oauth/token", caller: null, body: JSON.stringify({ grant_type: "authorization_code", code: 5 }) });
+    const grant = await run({ method: "POST", path: "/oauth/token", caller: null, body: JSON.stringify({ grant_type: "authorization_code", code: 5, client_id: 5, code_verifier: "v".repeat(43) }) });
     expect(grant.json).toMatchObject({ error: "invalid_client" });
     const form = await run({ method: "POST", path: "/oauth/token", caller: null, body: "grant_type=password", contentType: "application/x-www-form-urlencoded" });
     expect(form.json).toMatchObject({ error: "unsupported_grant_type" });

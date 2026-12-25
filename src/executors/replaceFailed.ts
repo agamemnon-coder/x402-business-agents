@@ -22,7 +22,7 @@
 
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
-import { replacementRequestId } from "../payouts/requestId.js";
+import { closedButHeld, replacementRequestId } from "../payouts/requestId.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
 import { negotiationOf, type InvoicePaymentTerms } from "../agents/euroBill.js";
@@ -208,6 +208,11 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   const guard = guardRefusal(db, rail, proposalId, t, now());
   if (guard) return stop("guard", guard);
 
+  // An earlier payment of this bill that the ledger closed as never sent, and the bank lists after all: a person's.
+  let earlier: string | null;
+  try { earlier = await closedButHeld(db, rail, t, now()); } catch (e) { return stop("read_failed", `whether Airwallex holds an earlier payment of this bill could not be read (${(e as Error).message.slice(0, 120)})`); }
+  if (earlier) return stop("held", earlier);
+
   // The approval itself (signerStopped: a new send needs a key that still stands), the invoice it pays (rejected, or copied by another supplier's since: src/policy/letGo.ts), every hold the executor checks, then the floor on fresh balances, before anything is written.
   const holdNow = () => invoiceRefusal(db, proposalId, { replacement: true }) ?? (kind === "supplier_payment" ? supplierHold(db, t as SupplierPaymentTerms, now()) : invoiceHold(db, t as InvoicePaymentTerms, now()) ?? payeeReason(db, t as InvoicePaymentTerms)) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, proposalId, t, now()) ?? signerStopped(db, proposalId);
   const held = holdNow();
@@ -224,7 +229,7 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
     // Written before it is sent, once: the unique index allows one live payout per invoice, and the check below one
     // replacement per payout, in the same transaction.
     return db.transaction((): string | null => {
-      if (db.prepare("SELECT 1 FROM transfers WHERE replaces_request_id = ?").get(original)) return "replaced already by another runner";
+      if (db.prepare("SELECT 1 FROM transfers WHERE replaces_request_id = ? OR request_id = ?").get(original, newId)) return "replaced already by another runner, or by a new payment of the bill";
       db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, replaces_request_id, approval_sha256, updated_at, origin_json) VALUES (?, ?, ?, ?, ?, ?, 'SUBMITTING', ?, ?, ?, ?)")
         .run(newId, t.invoice_no, t.amount, t.currency, t.method, fee, original, sha, now().toISOString(), originJson());
       return null;

@@ -76,6 +76,12 @@ export function dossierPdf(d: PaymentDossier): Promise<Buffer> {
   line("Checkpoint", cp ? `n ${cp.n}, rows 1 to ${cp.entries}, head ${cp.head.slice(0, 16)}…, key ${cp.key_id}, ${cp.ts}; signature ${cp.signature_valid ? "verifies" : "DOES NOT VERIFY"}; ${cp.covers_rows ? "covers this payment's rows" : "does not cover all of this payment's rows yet"}` : "none (checkpoints are off for this ledger)", cp && cp.signature_valid && cp.covers_rows ? OK : INK);
   for (const r of d.audit.rows) mono(`${String(r.seq).padStart(5)}  ${r.ts.slice(0, 19)}  ${r.event.padEnd(28).slice(0, 28)}  ${r.row_hash.slice(0, 20)}…`);
 
+  h2("The company's signature");
+  const by = d.company_signature;
+  if (by?.signed) line("Signed by", `the company's audit checkpoint key ${by.key_id} (${by.sig_scheme}), over the whole dossier, as its JSON file carries it`);
+  else para(by ? `The company did not sign this dossier: ${by.reason}.` : "The company did not sign this dossier.", BAD);
+  para("This PDF is for reading: the signature is in the dossier's JSON file, and only that file can be checked. A PDF alone proves nothing.", MUTED);
+
   h2("How to check this offline");
   for (const v of d.verify) para(`• ${v}`);
 

@@ -216,6 +216,16 @@ An independent review found two weaknesses on the money path. Both are fixed, ea
   that record stands, a limit was in force at that moment and the exact amount is within it, with the signed limit's
   own signature re-verified. `npm run verify` accepts such an approval on the same terms, names the source on its
   line, and fails one without them. Proof: `test/alone-limit-signed.test.ts`.
+  Since 24 December a signed change counts at the first row that names it only (`src/lib/policyRows.ts`): the row of
+  an old, higher limit written into the log a second time, word for word or with another value, gives no limit, and neither does a default or a practice limit
+  once the limit was ever changed. The same rule holds for a task mandate, a company of the group, a card's limits and
+  hours, the settings of the post-quantum key and who lifted the emergency stop. Proof: `test/policy-change-replay.test.ts`.
+  Purser Cloud reads a company's emergency stop from the synced log when that company's runner keeps the books: there an
+  "off" lifts it for cards and agent passports only as a passkey-signed change, at the row that change wrote while it ran
+  (`cloud/src/signedChange.ts`), and anything else refuses. That copy holds no terms and no signatures: somebody who
+  writes the runner's ledger file could still lift the stop there, by making up every row of a new signed change, or, with
+  less, by completing a signed change that never ran, of any setting: its created and approved rows are true ones, and the
+  copy has nothing to compare the "off" with. Proof: `test/agent-cards.test.ts`.
 
 What this did not close then, a passkey written into the database file, the outside audit closed (below).
 
@@ -238,8 +248,9 @@ What this did not close then, a passkey written into the database file, the outs
 - **Finding 1.3, a passkey written into the database.** Before, it was enrolled. Now the enrolment ceremony seals each
   passkey: an HMAC of its id, public key, RP id, origin, person and enrolment time, with a key outside the ledger
   (`PURSER_ENROLMENT_SEAL_KEY`, or `passkey-seal.key` in the keys directory; `src/passkey/seal.ts`). The intake of a
-  signature, the execution guard, a card raise, an endorsement of a new key and `npm run verify` refuse a passkey
-  without a valid seal; health raises `passkey_unsealed` (critical). A passkey enrolled before the seal is sealed with
+  signature, the execution guard, a card raise, an endorsement of a new key, `npm run verify` and `npm run dossier`
+  refuse a passkey without a valid seal; health raises `passkey_unsealed` (critical). A passkey enrolled before the seal
+  is sealed with
   `npm run passkey -- seal <fingerprint>`, on the runner. Proof: `test/passkey-seal.test.ts`.
 - **Finding 1.3, telling every owner.** In Purser Cloud each passkey, approval key or security key added, replaced or
   removed, and each step of an owner recovery, is a security event naming the owners told, an event to the alert
@@ -565,8 +576,9 @@ Seven findings of a security review of Purser Cloud, each fixed with a test that
   export into a new one, not done here. A company recorded in the EU is never reached outside it.
 - **Inbound invoice e-mail is checked for its sender** (`cloud/src/mailAuth.ts`, `src/ap/inbox.ts` `senderFinding`;
   `test/cloud-mail-auth.test.ts`). The Worker reads Cloudflare Email Routing's own SPF, DKIM and DMARC result (the
-  newest ARC instance or the topmost Authentication-Results, authserv-id `mx.cloudflare.net`), never one the sender wrote
-  lower down. Anything but a pass holds the invoice for a person with the finding `sender_unverified`, which the CFO
+  topmost result in the message, authserv-id `mx.cloudflare.net`), never one the sender wrote lower down, whatever number
+  it carries. Since 24 December SPF and DKIM count without DMARC only when one of them passed for the From line's own
+  domain: before, a stranger's own domain passed under a supplier's name. Anything but a pass holds the invoice for a person with the finding `sender_unverified`, which the CFO
   sees; it survives a re-check.
 - **MCP marks supplier-written text as untrusted** (`cloud/src/claude/mcp.ts`; `test/cloud-mcp-untrusted.test.ts`). A tool
   result with a supplier's name, invoice number, invoice text or memo says so in the text the model reads and names the
@@ -713,8 +725,9 @@ makes Purser Cloud verify a certificate chain.
   the console says so; an accountant or viewer reads. No API key holds `approve`. The matrix of roles, scopes and
   actions is [security/roles.md](security/roles.md), held to the code by `test/cloud-roles.test.ts`.
 - **The approval key's life in Purser Cloud** (20 November, review finding 2): a key added while one is active needs
-  an active approval key's signature over its id and public-key hash, or a second owner's passkey co-signature, or a
-  recovery by two platform admins; it then approves nothing for a cooling-off of 72 hours (configurable, never under 24
+  an active approval key's signature over its id and public-key hash, or a second owner's passkey co-signature (not
+  every owner's: [security/roles.md](security/roles.md), "Who confirms a new approval key"), or a recovery by two
+  platform admins; it then approves nothing for a cooling-off of 72 hours (configurable, never under 24
   in the deployed Worker; 0 on /try's test companies, labelled). Refusals are in the security log and the engine's
   audit log; every owner is told through the security events and the alert webhook. Owner recovery takes two named
   admin keys, one to ask and a different one to approve (`test/cloud-key-life.test.ts`,

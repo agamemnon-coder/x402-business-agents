@@ -3730,7 +3730,7 @@ paths:
       operationId: listProposedChanges
       tags:
         - Company
-      summary: "Changes an API key proposed (a key, a person, a passkey enrolment, an erasure): each waits for a signed-in owner's fresh passkey assertion, a day at most. { items: [{ id, route, params, body, proposed_by, proposed_at, expires_at, status, decided_by, decided_at, result_status }] }, newest first."
+      summary: "Changes an API key proposed (a key, a person, a passkey enrolment, an erasure): each waits for a signed-in owner's fresh passkey assertion, a day at most. { items: [{ id, route, params, body, proposed_by, proposed_at, expires_at, status, decided_by, decided_at, result_status }] }, newest first. body is null once the change is confirmed, refused or expired and forgotten: what was asked names people."
       security:
         - bearer:
             - admin
@@ -4356,7 +4356,7 @@ paths:
       operationId: deactivateUser
       tags:
         - Access
-      summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked and their open invites are cancelled; they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included."
+      summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked, their open invites are cancelled and their own e-mail address leaves the alert targets (alert_targets_left: who else hears, masked, for the owner to look at); they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included."
       parameters:
         - name: id
           in: path
@@ -4596,7 +4596,7 @@ paths:
       operationId: correctUser
       tags:
         - Access
-      summary: "Correct a person's display name or e-mail address (GDPR Art. 16): a signed-in owner whose passkey was checked in the last five minutes, never a key (the e-mail address is where security notices go; every owner is told): { display_name?, email? (null clears it) }. Never an erased person, never under a legal hold; says which fields changed. A supplier's bank details are never corrected here (the payee-change procedure)."
+      summary: "Correct a person's display name or e-mail address (GDPR Art. 16): a signed-in owner with a fresh passkey assertion for this change (a sign-in just now is not enough), never a key (the e-mail address is where security notices go; every owner is told, and so is the old address): { display_name?, email? (null clears it) }. Never an erased person, never under a legal hold; says which fields changed. A supplier's bank details are never corrected here (the payee-change procedure)."
       parameters:
         - name: id
           in: path
@@ -4608,7 +4608,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -4765,7 +4765,7 @@ paths:
       operationId: closeCompany
       tags:
         - Company
-      summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7). The approval keys in its engine go right after: approval_keys says removed, or pending while they wait for the engine or a legal hold."
+      summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7). The approval keys in its engine go right after: approval_keys says removed, or pending while they wait for the engine or a legal hold. Every owner is told."
       security:
         - bearer:
             - admin
@@ -7100,7 +7100,7 @@ paths:
       operationId: revokeApprovalKey
       tags:
         - Engine (payments)
-      summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off; one's own security key (the second key of high-risk payments) at any time. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so."
+      summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone, or a new one in its cooling-off that its person did not make) only while keeping another key past its cooling-off; one's own security key (the second key of high-risk payments) at any time. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so."
       parameters:
         - name: credential
           in: path
@@ -7911,7 +7911,7 @@ paths:
       operationId: getDisputeEvidence
       tags:
         - Company
-      summary: "One agent payment's (a proposal's id, its invoice's or its transfer's) or agent card purchase's (its transaction id) dispute evidence pack, purser.dispute-evidence/v1 (docs/evidence-for-disputes.md): the mandate (the CFO's passkey signature over the exact terms with their hash and WebAuthn assertion, or the policy limit in force), what the agent did (payee, amount as a decimal string, currency, time, rail, request id), the checks code ran with their verdicts and row hashes, the intent commitment of each agent run behind it (never the prompt), and the audit-chain position; signed with the company's audit key, Ed25519 and ML-DSA. Answers { evidence }; check it offline with npm run verify-evidence. The company's own payments only (another company's answers 404); 409 when no key can sign it, or when its signed terms hold an unsalted hash of the payee's account (a bank file payment), which no pack carries. Read only. Test money only."
+      summary: "One agent payment's (a proposal's id, its invoice's or its transfer's) or agent card purchase's (its transaction id) dispute evidence pack, purser.dispute-evidence/v1 (docs/evidence-for-disputes.md): the mandate (the CFO's passkey signature over the exact terms with their hash and WebAuthn assertion, or the policy limit in force), what the agent did (payee, amount as a decimal string, currency, time, rail, request id), the checks code ran with their verdicts and row hashes, the intent commitment of each agent run behind it (never the prompt), and the audit-chain position; signed with the company's audit key, Ed25519 and ML-DSA. Answers { evidence }; check it offline with npm run verify-evidence. The company's own payments only (another company's answers 404); 409 when no key can sign it, when the approval on record does not stand (its signature, or the limit it was paid within), when the ledger does not match its latest signed audit checkpoint, or when its signed terms hold an unsalted hash of the payee's account (a bank file payment), which no pack carries. Read only. Test money only."
       parameters:
         - name: id
           in: path
@@ -7940,7 +7940,7 @@ paths:
       operationId: revealDisputeIntent
       tags:
         - Company
-      summary: "The same dispute evidence pack with each agent run's intent opened: the salt and the prompt exactly as sent to the model (already redacted and minimised), which the verifier checks against the signed commitment. A signed-in owner after a fresh passkey assertion only, never a key or another role; every owner is told first, and when they cannot be told nothing is revealed (503). 404 for a payment the company does not hold; 409 when no agent run committed an intent, or its prompt was erased. Answers { evidence }. Test money only."
+      summary: "The same dispute evidence pack with each agent run's intent opened: the salt and the prompt exactly as sent to the model (already redacted and minimised), which the verifier checks against the signed commitment. A signed-in owner after a fresh passkey assertion only, never a key or another role; every owner is told first, and when they cannot be told nothing is revealed (503). 404 for a payment the company does not hold; 409 when no agent run committed an intent, or its prompt was erased, and for every reason the pack itself is refused: the approval on record does not stand, or the ledger does not match its latest signed audit checkpoint. Answers { evidence }. Test money only."
       parameters:
         - name: id
           in: path
@@ -10891,7 +10891,7 @@ paths:
       operationId: createAuditorLink
       tags:
         - Company
-      summary: "An owner or the CFO, signed in, makes an auditor's read-only link: { days (1 to 30), label }. Answers its url once: /v1/headless/audit/{token}, signed (HMAC) and bound to this company and its row."
+      summary: "An owner or the CFO, signed in, makes an auditor's read-only link, with a fresh passkey assertion: { days (1 to 30), label }. Answers its url once: /v1/headless/audit/{token}, signed (HMAC) and bound to this company and its row. Every owner is told, without the url. It ends when its maker is deactivated, erased or given another role."
       requestBody:
         required: true
         content:
@@ -10916,6 +10916,29 @@ paths:
         - bearer:
             - read
       x-purser-needs: read
+      x-purser-step-up: "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    get:
+      operationId: listAuditorLinks
+      tags:
+        - Company
+      summary: "An owner or the CFO, signed in, reads the company's auditors' links: each one's label, who made it, when it ends, and whether it is active, expired, revoked or ended (whoever made it is no active owner or CFO any more). Never a url: that is shown once."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK
@@ -10934,7 +10957,7 @@ paths:
       operationId: revokeAuditorLink
       tags:
         - Company
-      summary: "An owner or the CFO, signed in, ends an auditor's link at once."
+      summary: "An owner or the CFO, signed in, ends an auditor's link at once, whoever made it. Every owner is told."
       parameters:
         - name: id
           in: path
@@ -10963,7 +10986,7 @@ paths:
       operationId: readAuditorView
       tags:
         - Company
-      summary: "The auditor's view, by the signed link alone: the company's asks (canonical terms and SHA-256 to recompute), the CFO's delegations (terms, hash, challenge, public passkey to verify), payments and refusals. Read only; an altered, ended, revoked or another company's token is 404. 30 a minute per address."
+      summary: "The auditor's view, by the signed link alone: the company's asks (canonical terms and SHA-256 to recompute), the CFO's delegations (terms, hash, challenge, signature and public key to verify), payments and refusals. Read only; an altered, ended, revoked or another company's token is 404. 30 a minute per address."
       parameters:
         - name: token
           in: path

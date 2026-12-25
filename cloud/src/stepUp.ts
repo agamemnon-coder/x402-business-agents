@@ -125,6 +125,11 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   "POST /v1/engine/proposals/{id}/release",
   // A Sentinel posture key for the workstation's Cloud app (./auth.ts POSTURE_KEY_PURPOSE): an owner's, with a fresh assertion.
   "POST /v1/security/posture-keys",
+  // An outside auditor's link (./headless/auditor.ts, 24 Dec 2026): whoever has it reads the company's approvals record
+  // for up to 30 days, so a stolen session must not make one.
+  "POST /v1/headless/auditor-links",
+  // A person's e-mail address is where security notices go (24 Dec 2026): a stolen session must not turn them away.
+  "POST /v1/users/{id}/profile",
   // An external auditor key (./auth.ts AUDITOR_KEY_PURPOSE): an owner's, with a fresh assertion.
   "POST /v1/security/auditor-keys",
   // A supplier's agent key for A2A (./a2aCounterparty.ts): an owner's, with a fresh assertion.

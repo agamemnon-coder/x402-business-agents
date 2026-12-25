@@ -147,6 +147,8 @@
     "drill:keys": "tsx src/cli/keyDrill.ts",
     "drill:deletion": "tsx src/cli/deletionDrill.ts",
     "backup:offsite": "tsx src/cli/offsiteBackup.ts",
+    "copy:take": "tsx src/cli/platformCopy.ts take",
+    "copy:check": "tsx src/cli/platformCopy.ts check",
     "uptime:probe": "tsx scripts/uptime-probe.ts",
     "airwallex:replay": "tsx src/cli/airwallexReplay.ts",
     "airwallex:lost-answer": "tsx src/cli/airwallexLostAnswer.ts",

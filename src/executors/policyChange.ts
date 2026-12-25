@@ -7,7 +7,7 @@ import { PROPOSAL_TTL_MS } from "../config/policy.js";
 import type { DB } from "../db/open.js";
 import { type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
-import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
+import { beginExecution, closeAsStale, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
 import { sodChanges } from "../policy/policySod.js";
 import { policyValue, ruleFor, validateChange } from "../policy/rules.js";
 import { autonomyOn } from "../config/agents.js";
@@ -17,6 +17,7 @@ import { approvalMethod, learnedRefusal, type LearnedTerms } from "../learning/g
 import { SECURE_TIME_REQUIRED, secureTimeUnavailable } from "../time/secureClock.js";
 import { BROWSER_CONFIRMED_KEY, browserConfirmedRefusal } from "../policy/browserConfirmed.js";
 import { ALARM_PAUSE_KEY, alarmLiftRefusal, liftAlarmPause } from "../policy/alarmPause.js";
+import { liftTerms, stopKeysLifted, stopLiftRefusal } from "../policy/emergencyStop.js";
 import { liftPersonStop, PERSON_STOP_KEY, personStopLiftRefusal } from "../policy/personStop.js";
 
 export type PolicyChange = {
@@ -30,6 +31,8 @@ export interface PolicyChangeTerms extends Terms {
   kind: "policy_change";
   changes: PolicyChange[];
   reason: string;
+  // lifts_stop (a string, only on a lift of the emergency stop): which stop (src/policy/emergencyStop.ts emergencyStopRef).
+  // lifts_agent_stops (only on a lift of an agent's stop or pause): which one, per key (stop.*, pause.*; the same file).
   // learned (a learned suggestion that loosens the policy, src/learning/guard.ts LearnedTerms): its cooling-off and evidence.
   // proposed_by (a string, only when a person is named): who proposed it, never its approver (src/policy/policySod.ts);
   // proposed_by_id beside it in the Cloud: that signed-in person's user id, whose keys never approve it (src/engine/host.ts).
@@ -101,7 +104,7 @@ export function proposePolicyChange(db: DB, req: { changes: { key: string; to: s
   const terms: PolicyChangeTerms = {
     ...termsEnvelopeV3(db), kind: "policy_change", proposal_id: nextProposalId(db),
     expires_at: new Date(now.getTime() + (req.ttlMs ?? PROPOSAL_TTL_MS)).toISOString().replace(/\.\d{3}Z$/, "Z"),
-    changes, reason: req.reason, ...(req.learned ? { learned: req.learned } : {}), ...(by !== undefined ? { proposed_by: by } : {}), ...(byId !== undefined ? { proposed_by_id: byId } : {}),
+    changes, reason: req.reason, ...liftTerms(db, { changes }), ...(req.learned ? { learned: req.learned } : {}), ...(by !== undefined ? { proposed_by: by } : {}), ...(byId !== undefined ? { proposed_by_id: byId } : {}),
   };
   return createProposal(db, { terms, createdBy }, now);
 }
@@ -123,11 +126,17 @@ export function executePolicyChange(db: DB, proposalId: string, now = new Date()
     const learned = learnedRefusal(row, approvalMethod(db, proposalId), now);
     if (learned) throw new Error(learned);
     // The alarm pause (src/policy/alarmPause.ts) is lifted early only on the owner's passkey, never a typed hash.
-    const lift = alarmLiftRefusal(db, proposalId, t.changes) ?? personStopLiftRefusal(db, proposalId, t.changes);
+    const lift = alarmLiftRefusal(db, proposalId, t.changes) ?? personStopLiftRefusal(db, proposalId, t.changes) ?? stopLiftRefusal(db, proposalId, t);
     if (lift) throw new Error(lift);
     checkChanges(db, t.changes);
   }, now);
   applyPolicyChanges(db, proposalId, terms, now);
+}
+
+/** A stop (the emergency stop, an agent's stop or pause) was set or lifted: every other lift of it still waiting, signed or not, was for a stop that is over. */
+function closeOldLifts(db: DB, key: string, by: string, now: Date): void {
+  const open = db.prepare("SELECT proposal_id, terms_json FROM proposals WHERE kind = 'policy_change' AND proposal_id <> ? AND status IN ('PENDING_APPROVAL', 'APPROVED', 'FAILED')").all(by) as { proposal_id: string; terms_json: string }[];
+  for (const p of open) if (stopKeysLifted(JSON.parse(p.terms_json) as PolicyChangeTerms).includes(key)) closeAsStale(db, p.proposal_id, { error: "the stop it was asked for is over: a lift ends only the stop it names" }, {}, now);
 }
 
 /** Applies an approved, begun policy change in one transaction and marks it executed. */
@@ -145,6 +154,7 @@ export function applyPolicyChanges(db: DB, proposalId: string, terms: PolicyChan
       db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
         .run(c.key, c.to, now.toISOString());
       audit(db, "human", "policy.changed", c.key, { key: c.key, label: c.label, from: c.from, to: c.to, proposal_id: proposalId }, now);
+      if (stopKeysLifted({ changes: [{ key: c.key, to: "" }] }).length) closeOldLifts(db, c.key, proposalId, now);
     }
     finishExecution(db, proposalId, "EXECUTED", { changes: String(terms.changes.length) }, now);
   }).immediate();

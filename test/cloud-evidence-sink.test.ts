@@ -201,7 +201,7 @@ describe("what the sink receives", () => {
     await setSink();
     await forward();
     const ledger = openDb(":memory:");
-    const cp = await companyCheckpoints({ db: ledger, sql: c.env.sql, tenantId: t.id, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: "test-only-cloud-checkpoint-secret-0123456789ABCDEFabcdef" }, now: () => c.clock.now });
+    const cp = await companyCheckpoints({ db: ledger, sql: c.env.sql, tenantId: t.id, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: "test-only-cloud-checkpoint-secret-0123456789ABCDEFabcdef" }, otherLedger: null, now: () => c.clock.now });
     expect(cp.on).toBe(true);
     // The checkpoint, and since 5 Dec (L1) its anchor's signed statement beside it.
     expect((await c.env.sql.all("SELECT kind FROM evidence_outbox WHERE tenant_id = ? ORDER BY kind", [t.id]))).toEqual([{ kind: "audit.anchor" }, { kind: "audit.checkpoint" }]);

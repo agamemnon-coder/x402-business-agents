@@ -15,7 +15,8 @@
 // ledger alone: docs/ops/backup-and-restore.md says so.
 import type { DB } from "../db/open.js";
 import { recordBlocked, recordLookupClear } from "../policy/blocked.js";
-import { laterAttemptIds } from "./requestId.js";
+import type { Transfer } from "../airwallex/port.js";
+import { closedUnsent, laterAttemptIds, recordFoundAfterClose, type PayoutBill } from "./requestId.js";
 
 /** A file made for the company's own bank, as kept outside the ledger. No account number, no amount. */
 export interface FiledPayout {
@@ -34,7 +35,7 @@ export interface OutsidePayouts {
   /** Runs `fn` with the rail's calls going to Airwallex. */
   atAirwallex<T>(fn: () => Promise<T>): Promise<T>;
   /** The transfer Airwallex holds under a request id, asked strictly; throws when Airwallex cannot answer. */
-  findAtAirwallex(requestId: string): Promise<{ status: string } | undefined>;
+  findAtAirwallex(requestId: string): Promise<Pick<Transfer, "id" | "status" | "currency" | "amountCents"> | undefined>;
   /** Which of these request ids this company's money was ever spoken for at Airwallex. Throws when unreadable. */
   sentToAirwallex(requestIds: readonly string[]): Promise<string[]>;
   /** The files made under these request ids. Throws when unreadable. */
@@ -51,6 +52,12 @@ export interface OutsidePayouts {
    * already stands is only finished in the record. A host without one has no last day.
    */
   over?(): Promise<string | null>;
+  /**
+   * Why this ledger may not be the one that paid this company's bills, in words, or null: it came back with another
+   * company key, so its request ids are not those of the bills already paid (cloud/src/engine/companyKeyKept.ts, which
+   * also says no when it cannot be read). Asked first, on both routes, before a plan and before a payment.
+   */
+  otherLedger?(): Promise<string | null>;
 }
 
 /** What the rail's host keeps outside the ledger, or null for a host that keeps nothing. */
@@ -67,7 +74,7 @@ export const AWX_UNREAD = "Airwallex could not be asked whether it already holds
 
 /**
  * Why a payment may not be planned or made, with the refusing check's own code for the record (src/policy/blocked.ts):
- * payment_unchecked when the look-up gave no answer, which is no sign of another payment, so it may be tried again; the
+ * payment_unchecked when the look-up gave no answer (or could prove nothing: otherLedger), which is no sign of another payment, so it may be tried again; the
  * others when it found one. The code comes with the words, never read from them.
  */
 export interface OutsideRefusal { words: string; check: "payment_unchecked" | "filed_at_own_bank" | "paid_before_restore" }
@@ -84,6 +91,9 @@ const idsOf = (requestId: string): string[] => [requestId, ...laterAttemptIds(re
  */
 export async function filedRefusal(outside: OutsidePayouts | null, requestId: string, own?: string): Promise<OutsideRefusal | null> {
   if (!outside) return null;
+  // Under another company key the ids below are other ids, and finding nothing under them would prove nothing.
+  const other = await outside.otherLedger?.();
+  if (other) return unchecked(other);
   let rows: FiledPayout[];
   try { rows = await outside.filed(idsOf(requestId)); } catch { return unchecked(FILED_UNREAD); }
   return rows.some((r) => !(own && r.request_id === requestId && r.terms_sha256 === own && r.made_at === null)) ? { words: FILED_WORDS, check: "filed_at_own_bank" } : null;
@@ -102,6 +112,29 @@ export async function ownBankRefusal(outside: OutsidePayouts | null, a: { reques
       const held = await outside.findAtAirwallex(id);
       if (held) return sent(HELD_WORDS(held.status));
     } catch { return unchecked(AWX_UNREAD); }
+  }
+  return null;
+}
+
+const CLOSED_HELD = (status: string) => `Airwallex holds an earlier payment of this bill after all (${status}), one Purser had closed as never sent. No file is made; a person checks it first`;
+
+/**
+ * Why no file is made because of a payout of this bill the ledger closed with no transfer id, or null. The own bank cannot
+ * refuse a second payment, so Airwallex is asked again right before the file (24 Dec): each closed payout that ever went
+ * there, or all of them where it holds the payee. No answer: no file.
+ */
+export async function closedAtAirwallexRefusal(db: DB, outside: OutsidePayouts | null, a: { bill: PayoutBill; beneficiaryId: string }, now: Date): Promise<OutsideRefusal | null> {
+  const closed = closedUnsent(db, a.bill).filter((r) => r.method !== "BANK_FILE");
+  if (!outside || !closed.length) return null;
+  let went: ReadonlySet<string>;
+  try { went = new Set(await outside.sentToAirwallex(closed.map((r) => r.request_id))); } catch { return unchecked(FILED_UNREAD); }
+  const there = outside.payeeAtAirwallex(a.beneficiaryId);
+  for (const r of closed.filter((x) => there || went.has(x.request_id))) {
+    let held: Awaited<ReturnType<OutsidePayouts["findAtAirwallex"]>>;
+    try { held = await outside.findAtAirwallex(r.request_id); } catch { return unchecked(AWX_UNREAD); }
+    if (!held) continue;
+    recordFoundAfterClose(db, r, held, now);
+    return sent(CLOSED_HELD(held.status));
   }
   return null;
 }

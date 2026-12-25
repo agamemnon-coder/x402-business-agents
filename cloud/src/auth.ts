@@ -854,6 +854,7 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
         db.update("api_keys", { created_by_user: e.user_id, revoked_at: null }, { revoked_at: iso }),
         db.update("api_keys", { created_by: e.user_id, revoked_at: null }, { revoked_at: iso }),
         db.update("enrolments", { created_by_user: e.user_id, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+        db.update("headless_auditor_links", { created_by: e.user_id, revoked_at: null }, { revoked_at: iso }),
         db.delete("identity_links", { user_id: e.user_id }),
         // A link or an invite acceptance they had open at a provider cannot finish afterwards.
         { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [a.tenantId, e.user_id] },

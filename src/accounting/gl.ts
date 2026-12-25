@@ -8,6 +8,7 @@ import { bookable } from "../ap/books.js";
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import { apInvoices } from "../ap/store.js";
 import type { DB } from "../db/open.js";
+import { csvCell } from "../lib/csv.js";
 import { baseUnitsToCents, fromCents, toCents } from "../lib/money.js";
 
 export interface JournalLine {
@@ -195,19 +196,13 @@ export function journal(db: DB): JournalLine[] {
 
 const COLUMNS: (keyof JournalLine)[] = ["date", "source", "ref", "description", "counterparty", "agent", "cost_centre", "gl_account", "gl_name", "bank_account", "amount", "currency", "proof", "approval", "rule"];
 
-/** A text cell that a spreadsheet would read as a formula gets a leading apostrophe; the amount column stays a number. */
-function cell(key: keyof JournalLine, v: string): string {
-  const safe = key !== "amount" && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-}
-
 /**
  * The journal as CSV. `extra` adds columns after the standard ones, each a text value per line (the month-end pack adds
  * the approval hash behind a line's proposal); the standard columns and their order never change.
  */
 export function journalCsv(lines: JournalLine[], extra: { name: string; value: (l: JournalLine) => string }[] = []): string {
   const head = [...COLUMNS, ...extra.map((e) => e.name)].join(",");
-  const row = (l: JournalLine) => [...COLUMNS.map((k) => cell(k, l[k])), ...extra.map((e) => cell("ref", e.value(l)))].join(",");
+  const row = (l: JournalLine) => [...COLUMNS.map((k) => l[k]), ...extra.map((e) => e.value(l))].map(csvCell).join(",");
   return [head, ...lines.map(row)].join("\r\n") + "\r\n";
 }
 

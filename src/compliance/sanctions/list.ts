@@ -56,12 +56,12 @@ const sha256 = (b: Uint8Array | string) => createHash("sha256").update(b).digest
 /** A test's smaller bounds for its fixture files (the floors of size and entries); the published files use SOURCES'. */
 export interface Bounds { minBytes?: number; minEntries?: number }
 
-function checkSize(list: ListName, bytes: Uint8Array, b: Bounds = {}): void {
+export function checkSize(list: ListName, bytes: number, b: Bounds = {}): void {
   const s = { ...SOURCES[list], ...b };
-  if (bytes.length < s.minBytes || bytes.length > s.maxBytes) throw new SanctionsIngestRefused(list, "size", `${bytes.length} bytes, outside ${s.minBytes} to ${s.maxBytes}`);
+  if (bytes < s.minBytes || bytes > s.maxBytes) throw new SanctionsIngestRefused(list, "size", `${bytes} bytes, outside ${s.minBytes} to ${s.maxBytes}`);
 }
 
-function xml(list: ListName, bytes: Uint8Array): XmlElement {
+export function xml(list: ListName, bytes: Uint8Array): XmlElement {
   try {
     return parseXmlStrict(bytes, XML_LIMITS);
   } catch (e) {
@@ -100,38 +100,50 @@ function generated(list: ListName, at: string | null, now: Date): string {
   return new Date(t).toISOString();
 }
 
-function floor(list: ListName, n: number, b: Bounds = {}): void {
+export function floor(list: ListName, n: number, b: Bounds = {}): void {
   const min = b.minEntries ?? SOURCES[list].minEntries;
   if (n < min) throw new SanctionsIngestRefused(list, "count", `${n} entries, fewer than the ${min} this list always has`);
 }
 
 export interface Parsed { generated_at: string; entries: SanctionsEntry[] }
 
-/** The EU Financial Sanctions Files, XML 1.1 (root <export> in http://eu.europa.ec/fpi/fsd/export). */
-export function parseEu(bytes: Uint8Array, now: Date, b: Bounds = {}): Parsed {
-  checkSize("EU", bytes, b);
-  const root = xml("EU", bytes);
-  const NS = "http://eu.europa.ec/fpi/fsd/export";
-  if (root.local !== "export" || root.ns !== NS) throw new SanctionsIngestRefused("EU", "format", `root <${root.local}> in "${root.ns}", not the EU's <export>`);
-  const at = generated("EU", attr(root, "generationDate"), now);
+const EU_NS = "http://eu.europa.ec/fpi/fsd/export";
+
+/** The EU file's root, checked: its <export>, and when the EU generated it. */
+export function euGenerated(root: XmlElement, now: Date): string {
+  if (root.local !== "export" || root.ns !== EU_NS) throw new SanctionsIngestRefused("EU", "format", `root <${root.local}> in "${root.ns}", not the EU's <export>`);
+  return generated("EU", attr(root, "generationDate"), now);
+}
+
+/** The entries under an EU <export> (all of them, or one part's: ./euStream.ts). */
+export function euEntries(root: XmlElement): SanctionsEntry[] {
   const entries: SanctionsEntry[] = [];
-  for (const e of kids(root, NS, "sanctionEntity")) {
-    const code = attr(child(e, NS, "subjectType"), "code");
+  for (const e of kids(root, EU_NS, "sanctionEntity")) {
+    const code = attr(child(e, EU_NS, "subjectType"), "code");
     const type = code === "person" ? "person" : code === "enterprise" ? "entity" : null;
     if (!type) throw new SanctionsIngestRefused("EU", "schema", `an entity of subject type "${String(code)}"`);
-    const names = distinctNames(kids(e, NS, "nameAlias").map((n) => attr(n, "wholeName") ?? ""));
+    const names = distinctNames(kids(e, EU_NS, "nameAlias").map((n) => attr(n, "wholeName") ?? ""));
     if (!names.length) continue; // only names in another script: nothing screening can read
-    const countries = uniq([...kids(e, NS, "citizenship"), ...kids(e, NS, "address")].map((c) => iso2(attr(c, "countryIso2Code"))).filter((c): c is string => c !== null)).slice(0, 40);
+    const countries = uniq([...kids(e, EU_NS, "citizenship"), ...kids(e, EU_NS, "address")].map((c) => iso2(attr(c, "countryIso2Code"))).filter((c): c is string => c !== null)).slice(0, 40);
     const id = attr(e, "euReferenceNumber") || `EU-logical-${attr(e, "logicalId") ?? ""}`;
     entries.push(entry("EU", { id, list: "EU", type, names, countries }));
   }
+  return entries;
+}
+
+/** The EU Financial Sanctions Files, XML 1.1 (root <export> in http://eu.europa.ec/fpi/fsd/export). */
+export function parseEu(bytes: Uint8Array, now: Date, b: Bounds = {}): Parsed {
+  checkSize("EU", bytes.length, b);
+  const root = xml("EU", bytes);
+  const at = euGenerated(root, now);
+  const entries = euEntries(root);
   floor("EU", entries.length, b);
   return { generated_at: at, entries };
 }
 
 /** The UN Security Council consolidated list (root <CONSOLIDATED_LIST>). Countries are given as names there: not kept. */
 export function parseUn(bytes: Uint8Array, now: Date, b: Bounds = {}): Parsed {
-  checkSize("UN", bytes, b);
+  checkSize("UN", bytes.length, b);
   const root = xml("UN", bytes);
   if (root.local !== "CONSOLIDATED_LIST") throw new SanctionsIngestRefused("UN", "format", `root <${root.local}>, not the UN's <CONSOLIDATED_LIST>`);
   const at = generated("UN", attr(root, "dateGenerated"), now);
@@ -177,7 +189,7 @@ function csvRows(text: string): string[][] {
  * was fetched stands for it (the update script fetches the current publication).
  */
 export function parseOfac(bytes: Uint8Array, now: Date, b: Bounds = {}): Parsed {
-  checkSize("OFAC", bytes, b);
+  checkSize("OFAC", bytes.length, b);
   let text: string;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { throw new SanctionsIngestRefused("OFAC", "format", "not UTF-8 text"); }
   // OFAC ends its file with the old end-of-file mark (0x1A): not a row.
@@ -207,16 +219,19 @@ function withoutQuery(url: string): string {
   return url.split("?")[0]!;
 }
 
+/** A file read and checked, with where it came from. */
+export interface ParsedFile { list: ListName; url: string; fetched_at: string; sha256: string; bytes: number; parsed: Parsed }
+
 /** The dataset from the parsed files: entries sorted by list and id; the version names each list and its date. */
 export function buildDataset(files: { list: ListName; url: string; bytes: Uint8Array; fetched_at: string }[], now: Date, b: Bounds = {}): SanctionsDataset {
   if (!files.some((f) => f.list === "EU")) throw new SanctionsIngestRefused("EU", "count", "the EU consolidated list is required");
-  const sources: SanctionsSource[] = [];
-  const entries: SanctionsEntry[] = [];
-  for (const f of files) {
-    const p = PARSERS[f.list](f.bytes, now, b);
-    sources.push({ list: f.list, url: withoutQuery(f.url), generated_at: p.generated_at, fetched_at: f.fetched_at, sha256: sha256(f.bytes), bytes: f.bytes.length, entries: p.entries.length });
-    entries.push(...p.entries);
-  }
+  return datasetOf(files.map((f) => ({ list: f.list, url: f.url, fetched_at: f.fetched_at, parsed: PARSERS[f.list](f.bytes, now, b), sha256: sha256(f.bytes), bytes: f.bytes.length })), now);
+}
+
+/** The dataset of files already read (the update script's whole files, or the one ./euStream.ts read in parts). */
+export function datasetOf(files: readonly ParsedFile[], now: Date): SanctionsDataset {
+  const sources: SanctionsSource[] = files.map((f) => ({ list: f.list, url: withoutQuery(f.url), generated_at: f.parsed.generated_at, fetched_at: f.fetched_at, sha256: f.sha256, bytes: f.bytes, entries: f.parsed.entries.length }));
+  const entries = files.flatMap((f) => f.parsed.entries);
   entries.sort((a, b) => (a.list === b.list ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.list < b.list ? -1 : 1));
   const version = sources.map((s) => `${s.list} ${s.generated_at.slice(0, 10)} ${s.sha256.slice(0, 12)}`).join(", ");
   return SanctionsDataset.parse({ schema: SANCTIONS_SCHEMA, version, built_at: now.toISOString(), sources, entries });

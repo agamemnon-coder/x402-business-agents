@@ -14,10 +14,18 @@ What is built and what is not (20 Nov 2026):
   once, unknown addresses refused (`cloud/src/mail.ts`); and, new, Gmail's forwarding confirmation code shown to the
   company's owners in Settings (below).
 - **Built, tested with header fixtures: sender checks (SPF, DKIM, DMARC).** Purser reads the result Cloudflare Email
-  Routing writes on arrival (`src/lib/mailAuth.ts`), never one the sender wrote. An invoice from a message that fails
+  Routing writes on arrival (`src/lib/mailAuth.ts`), never one the sender wrote, and SPF or DKIM of another domain than the
+  From line's does not count. An invoice from a message that fails
   them, or carries none, waits for a person (`sender_unverified`); a pass lowers no other check. Forwarding breaks SPF
   (the message then comes from Google's or Microsoft's servers); DKIM usually survives, and Gmail and Microsoft 365 add
   ARC seals. Rules and limits: [payables.md](../payables.md).
+- **A pilot company's day.** Mail from suppliers it has not paid before counts against nothing and has places for 50
+  invoices a day, 20 from one sender. Mail its own mailbox forwards has 50 of its own when the forwarding server writes the
+  company's domain, or a member's address, on the envelope, as Gmail's automatic forwarding is known to do (not checked
+  live). A rule that keeps the supplier on the envelope cannot be told from a stranger's mail and shares those places. Any
+  more waits, and is filed on a later day by itself: at the next daily job for a sender that passed the checks, unless
+  many other such senders, or many companies' e-mail, wait before it
+  ([cloud.md](../cloud.md), "Fair use").
 - **Not tested live:** no mail domain is routed yet, so no message from Gmail or Outlook has reached Purser.
 
 ## Gmail (a personal Google account)
@@ -68,4 +76,4 @@ is the other way, and also needs no per-user setting.
 
 Send one PDF invoice to the mailbox you forward. Within a few minutes it is in Purser Cloud, Invoices. If not:
 Settings, "Your connections", "Invoices by e-mail" must say connected; the runner (or the cloud's engine) must be
-running to file it.
+running to file it. A pilot company also sees in Settings, under the address, how many e-mails wait for a later day and from whom.

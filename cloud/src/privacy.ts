@@ -14,9 +14,12 @@ import { withoutNames } from "../../src/lib/personalData.js";
 import { logEvent } from "./log.js";
 import { ensureRecoveryTable } from "./recovery.js";
 import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
+import { DROPPED_COUNTERS } from "./securityLog.js";
 import { ensureSessionsTable } from "./sessions.js";
 import { FILE_KEY_TABLES, shredFileKeys } from "./sealedFiles.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
+import { unsignAsks } from "./people.js";
+import { forgetPersonInChanges } from "./pendingChanges.js";
 import { TENANT_TABLES, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
 /**
@@ -165,6 +168,7 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
     ...(named.look.length ? [`${named.look.length} other key name(s) hold their name and were kept: ${named.look.slice(0, 20).join(" ")}`] : []),
     ...(named.lookChanges.length ? [`${named.lookChanges.length} other proposed change(s) hold the same name and were kept: ${named.lookChanges.slice(0, 20).join(" ")}`] : []),
     ...(targets.unchecked ? [`${targets.unchecked} e-mail alert target(s) could not be opened to compare and were kept`] : []), "the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive"].join("; ");
+  const aboutThem = await forgetPersonInChanges(db, { id: userId, email: user.email, name: user.display_name }, now);
   // The erasures row goes first and is the guard: written only if, at commit time, the person is not erased yet and is
   // not the last owner. Two owners erasing each other at once: the second to commit fails as a whole.
   try {
@@ -195,6 +199,10 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       // Their unused invites, and the ones they started for others, go too (red team round 5).
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
       db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+      db.update("headless_auditor_links", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
+      unsignAsks(db, userId),
+      // What a key proposed about them names them too: void, and forgotten (24 Dec 2026).
+      ...aboutThem,
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still
       // being built is never kept (its parts leave the store right after, purgeEndedExportParts).
       db.update("exports", { status: "ready" }, { status: "expired", expires_at: iso }),
@@ -263,7 +271,7 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
 /**
  * Rectification (21 Dec 2026, GDPR Art. 16): a person's display name and e-mail address, corrected. A person corrects
  * their own name (POST /v1/me/name); an owner corrects a person's name or e-mail (POST /v1/users/{id}/profile, a control
- * route: a session's passkey checked in the last five minutes, always, as for a role change). Never an erased person (their row is a pseudonym now) and never while a legal hold keeps every record
+ * route: a fresh passkey assertion for this change, always, as for a role change). Never an erased person (their row is a pseudonym now) and never while a legal hold keeps every record
  * as it is. A supplier's bank details are never corrected here: only by the payee-change procedure.
  */
 export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, change: { display_name?: string; email?: string | null }): Promise<{ id: string; display_name: string; email: string | null; changed: string[] }> {
@@ -489,7 +497,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
  * Sentinel Guard findings, card actions, autopilot digests, approval-key revocations and key-log heads stayed. Every
  * table with a company's id is in one list here or in KEPT_PAST_PURGE (test/privacy-coverage.test.ts reads the schema).
  */
-export const EDGE_TENANT_TABLES = ["agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "pilot_leak_contacts", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops"] as const;
+export const EDGE_TENANT_TABLES = ["agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "engine_key_prints", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "pilot_leak_contacts", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops"] as const;
 
 /** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
 export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
@@ -615,6 +623,7 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
   // The body of a change a key proposed (it may hold a person's name and address): a change waits a day, its body goes
   // CHANGE_BODY_DAYS after it was proposed; who proposed what route, and who decided, stays. Not under a legal hold.
   await sql.run("UPDATE pending_changes SET body = '' WHERE body <> '' AND proposed_at < ? AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds)", [new Date(now.getTime() - CHANGE_BODY_DAYS * 86_400_000).toISOString()]);
-  await sql.run("DELETE FROM rate_hits WHERE window_start < ?", [Math.floor(now.getTime() / 1000) - 86_400]);
+  // The security log's counts of what it left out stay until its own job has told them (./securityLog.ts).
+  await sql.run("DELETE FROM rate_hits WHERE window_start < ? AND NOT (bucket >= ? AND bucket < ?)", [Math.floor(now.getTime() / 1000) - 86_400, ...DROPPED_COUNTERS]);
   return purged;
 }

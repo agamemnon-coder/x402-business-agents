@@ -57,7 +57,7 @@ import { ownersBudget, ownersRefusals } from "../metal/ownersBudget.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { resolve } from "node:path";
 import { meetNewDeclines } from "../agents/declineTrigger.js";
-import { pausedCredential, pausesNotRevoked, syncPauses } from "../policy/pause.js";
+import { pausedCredential, pausesNotRevoked, resumesUnknown, syncPauses } from "../policy/pause.js";
 import { LivePauseChain } from "../metal/pauseChain.js";
 import { osProcesses } from "../ops/processes.js";
 import { asWorldGroup, holdRunnerLock } from "../ops/runnerLock.js";
@@ -375,7 +375,7 @@ async function quarantineTick(): Promise<void> {
   }
   // 4.2 A pause whose revoke failed or was cut off by a crash: finish it now (review of 4.2). Purser refused the agent
   // all along; this makes the chain refuse it too. A failure here stays a health alarm until it succeeds.
-  if (agentsOn() && pausesNotRevoked(db).length) {
+  if (agentsOn() && pausesNotRevoked(db).length + resumesUnknown(db).length) {
     try {
       const done = await syncPauses(db, new LivePauseChain(() => "resume-sync", (agent) => pausedCredential(db, agent)));
       if (done.length) console.log(`${stamp()} recover  paused agent(s) revoked on chain: ${done.join(", ")}`);

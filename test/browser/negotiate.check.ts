@@ -210,7 +210,7 @@ async function sane(page: Page, what: string): Promise<void> {
     return vp.evaluate(() => ({ ok: document.getElementById("v-verdict")?.getAttribute("data-ok"), text: document.getElementById("v-verdict")?.textContent ?? "", lines: document.querySelectorAll("#v-checks li").length, pass: document.querySelectorAll("#v-checks li.ok").length, page: document.querySelector("main")?.textContent ?? "" }));
   };
   const good = await verdict(JSON.stringify(proof));
-  ok(good.ok === "true" && good.text.trim().startsWith(VERIFY_BUNDLE_VERDICT.valid) && good.text.includes(`${good.lines} of ${good.lines}`) && good.pass === good.lines && good.lines >= 10 && good.page.includes("EUR 1,813.00"), `/verify: VALID, every line passes (${good.pass}/${good.lines}), with EUR 1,813.00 in the terms`);
+  ok(good.ok === "true" && good.text.trim().startsWith(VERIFY_BUNDLE_VERDICT.valid) && good.text.includes(`${good.pass} of ${good.lines}`) && good.pass === good.lines - ((proof as { purser_signature?: unknown }).purser_signature ? 1 : 0) && good.lines >= 10 && good.page.includes("EUR 1,813.00"), `/verify: VALID, every line passes (${good.pass}/${good.lines}), with EUR 1,813.00 in the terms`);
   ok(good.page.includes("EUR 1,850.00 to EUR 1,813.00") && good.page.includes("EUR 37.00") && good.page.includes(agreedSha), "/verify: the negotiation beside the terms: EUR 1,850.00 to EUR 1,813.00, EUR 37.00 off, the agreement's SHA-256");
   if (shots) await vp.screenshot({ path: join(shots, "verify-valid-390.png"), fullPage: true });
   const worse = await verdict(JSON.stringify(edited));

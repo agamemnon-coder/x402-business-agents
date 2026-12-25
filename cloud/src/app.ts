@@ -2,6 +2,7 @@
 // the OpenAPI document (/v1/openapi.json), so the two cannot disagree. Every tenant route works through the caller's
 // TenantDb; a route never names a tenant itself.
 
+import { cappedText } from "../../src/lib/cappedBody.js";
 import { edgeKey } from "./netKey.js";
 import { cardActionThroughFreeze, freezeState, frozenAnswer, passesFreeze, setFreeze } from "./platformFreeze.js";
 import { oncePerDb } from "./oncePerDb.js";
@@ -14,12 +15,12 @@ import { aiOutages, type AiOutage } from "./aiOutage.js";
 import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, scopesOf, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
 import { consolePages, setConsolePages } from "./consolePages.js";
-import { accessReview, accessReviewCsv, cfosBesides, changeRole, deactivatePerson, lastCfo, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
+import { accessReview, accessReviewCsv, cfosBesides, changeRole, deactivatePerson, isDeactivated, lastCfo, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
 import { withUnsettled } from "./billState.js";
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
 import { registerCsv } from "../../src/money/registerShape.js";
@@ -33,6 +34,8 @@ import { QuotaExceeded, reserveStorage, type StorageQuota } from "./storageQuota
 import { endSession, listSessions } from "./sessions.js";
 import { WriteConflict } from "./tenant.js";
 import { TenantDb } from "./tenant.js";
+import { changeBehind } from "./signedChange.js";
+import { repeatsEarlierChange, type PolicyRow } from "../../src/lib/policyRows.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
@@ -103,7 +106,7 @@ import { walletPassFor, walletPassLink, walletPassByLink, type PassConfig } from
 import { designOf, negotiationPreview, phoneCardLink, phoneCardResponse, saveDesign } from "./agentPhoneCard.js";
 import { cleanDesign } from "./agentCardArt.js";
 import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView, latestEdgeRun, signCardAction, startCardAction, type CardsPort } from "./agentCards.js";
-import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, liveTargetsOf, maskTarget, NewTarget, NO_ALERT_TARGET, noChannelYet, removeTarget, sendPlain, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
+import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, liveTargetsOf, maskTarget, NewTarget, NO_ALERT_TARGET, noChannelYet, removeTarget, sendPlain, targetsOfPerson, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
 import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken , sessionOnly } from "./stepUp.js";
@@ -140,7 +143,7 @@ import { extendPilotWindow, pilotOver } from "./pilotWindow.js";
 import { recordSubprocessorAgreement, SubprocessorAgreementBody, subprocessorAgreements, withdrawSubprocessorAgreement } from "./subprocessorAgreements.js";
 import { AgreementBody, agreementOf, isGateRefusal, leakContacts, leakContactOf, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen, RUNNER_GATE_CODE, switchedOnServices, withdrawAgreement } from "./pilotAgreement.js";
 import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
-import { cloudScreen, sanctionsHealth, seedSanctionsList, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, storeSanctionsList, type CloudScreen } from "./sanctionsList.js";
+import { cloudScreen, sanctionsHealth, seedSanctionsList, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, uploadSanctionsList, type CloudScreen } from "./sanctionsList.js";
 import { routeMailFor, type MailRouteCfg } from "./mailRoute.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
@@ -300,6 +303,8 @@ export interface CloudEnv {
    * Worker var. Unset: the defaults.
    */
   securityAlarms?: string;
+  /** The ids of the honeytokens the operator planted (the Worker secret HONEYTOKEN_IDS, separated by commas): each has its own rows and alarm in the security log. */
+  honeytokenIds?: string;
   /**
    * The platform operator's own ntfy topic (Worker secrets OPERATOR_NTFY_URL and OPERATOR_NTFY_TOKEN, 18 Dec 2026): a
    * tester's feedback pings it with the company's address and the kind of note, never the text. Unset: no ping.
@@ -369,21 +374,9 @@ const adminRefusal = (e: unknown): Response => { if (e instanceof AdminPasskeyRe
  * content-length the whole body was read before its size was checked; 200 MB on a public route).
  */
 async function readCapped(req: Request, maxBytes: number): Promise<string> {
-  if (!req.body) return "";
-  const reader = req.body.getReader();
-  const parts: Uint8Array[] = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    n += value.byteLength;
-    if (n > maxBytes) { await reader.cancel().catch(() => {}); throw new BadRequest(`the body is larger than ${maxBytes} bytes`); }
-    parts.push(value);
-  }
-  const all = new Uint8Array(n);
-  let o = 0;
-  for (const p of parts) { all.set(p, o); o += p.byteLength; }
-  return new TextDecoder().decode(all);
+  const text = await cappedText(req, maxBytes);
+  if (text === null) throw new BadRequest(`the body is larger than ${maxBytes} bytes`);
+  return text;
 }
 
 /** A body that does not say it is JSON (ASVS V13.1.5, V13.2.5): refused with 415 before a byte of it is read. */
@@ -670,9 +663,45 @@ async function mayStopRecovery(c: Ctx): Promise<void> {
   if (no) throw new AuthError(403, no);
 }
 
-/** A person change (./people.ts): its security event was written with the change; every owner is told the rest. */
+/**
+ * A person's notice address was replaced or removed (24 Dec 2026): the OLD address is told, once, that it hears no more.
+ * Without it, whoever takes over one owner's session could turn every later notice away from the others unseen. It names
+ * no new address and carries no link. Never fails the request.
+ */
+async function tellOldAddress(c: Ctx, old: string, person: string): Promise<void> {
+  const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "a company";
+  const at = c.now.toISOString();
+  const email = c.env.alerts?.email;
+  let ok: boolean;
+  try {
+    ok = !!email && (await email.send({ to: old, idempotencyKey: `old-address:${c.caller!.tenantId}:${person}:${at}`,
+      subject: `[Purser] This address no longer gets ${company}'s security notices`,
+      text: `An owner of ${company} changed the e-mail address Purser Cloud has for you at ${at.slice(0, 16).replace("T", " ")} UTC. Notices about passkeys, approval keys and payments no longer come to this address. If you did not ask for this, tell the company's other owners now, and look at Settings, Security: every owner reads who changed it there. This message approves nothing and carries no link.` })).ok;
+  } catch { ok = false; }
+  logEvent(ok ? "info" : "warn", "person.old_address_told", { tenant: c.caller!.tenantId, person, to: maskTarget("email", old), status: ok ? "sent" : email ? "failed" : "no_provider" });
+}
+
+/**
+ * A person was erased: they are told at the address they had, read before the erasure took it (24 Dec 2026). An only
+ * owner could otherwise erase the CFO and put their own person in that place without the CFO hearing of it. One notice,
+ * for whoever is erased, with no link; the address goes in no event, and in the log only masked. Never fails the request.
+ */
+async function tellErased(c: Ctx, old: string, person: string): Promise<void> {
+  const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]).catch(() => null))?.name ?? "a company";
+  const at = c.now.toISOString();
+  const email = c.env.alerts?.email;
+  let ok: boolean;
+  try {
+    ok = !!email && (await email.send({ to: old, idempotencyKey: `erased:${c.caller!.tenantId}:${person}:${at}`,
+      subject: `[Purser] Your access to ${company} was stopped`,
+      text: `Your access to ${company} on Purser Cloud was stopped at ${at.slice(0, 16).replace("T", " ")} UTC, by ${c.caller!.principal}: your account there was erased, and your sessions, passkeys and approval keys no longer work. This is the last message to this address about it.\n\nIf you did not expect it, tell another owner of the company, or Purser, at once.\nThis message approves nothing and carries no link.` })).ok;
+  } catch { ok = false; }
+  logEvent(ok ? "info" : "warn", "person.erased_told", { tenant: c.caller!.tenantId, person, to: maskTarget("email", old), status: ok ? "sent" : email ? "failed" : "no_provider" }, c.now);
+}
+
+/** A person change (./people.ts): its security event was written with the change; every owner is told the rest, and a deactivated person of their own deactivation. */
 async function tellPersonChange(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
-  await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event: false }, c.now);
+  await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event: false, ...(kind === "person.deactivated" ? { person: detail.person ?? null } : {}) }, c.now);
 }
 
 /** Only a signed-in owner (a passkey session, never a key): a person's deactivation, reactivation, role and the access review. */
@@ -698,15 +727,43 @@ async function revokeApprovalKeys(c: Ctx, id: string, reason: string): Promise<{
   }
 }
 
-async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
-  await toldOwners(c, kind, detail);
+/**
+ * A person whose approval keys were revoked may add one again when the database says so: they have access and a role that
+ * approves (src/engine/host.ts admitPasskey). False: the engine could not be reached, and they still get none.
+ */
+async function admitIfApprover(c: Ctx, id: string): Promise<boolean> {
+  try {
+    const person = await db(c).one<{ role: Role; erased_at: string | null }>("users", { id });
+    if (!c.env.engine || !person || person.erased_at || !scopesOf(person.role, { companyHasCfo: false }).has("approve") || (await isDeactivated(c.env.sql, c.caller!.tenantId, id))) return true;
+    await c.env.engine(c.caller!.tenantId).admitPasskey(id);
+    return true;
+  } catch (e) {
+    logEvent("error", "person_engine_failed", { error: e instanceof Error ? e.message : String(e) }, c.now);
+    return false;
+  }
+}
+const NOT_ADMITTED = { note: "the engine could not be reached, so this person cannot add an approval key yet: deactivate and reactivate them to try again" };
+
+/**
+ * The database's step after the engine's. Refused: the person keeps their place, so they may add a key again. Written:
+ * the engine is asked once more, for a key that came in between.
+ */
+async function afterRevoking<T extends object>(c: Ctx, id: string, reason: string, write: () => Promise<T>): Promise<T & { note?: string }> {
+  let out: T;
+  try { out = await write(); } catch (e) { await admitIfApprover(c, id); throw e; }
+  await revokeApprovalKeys(c, id, reason);
+  return (await admitIfApprover(c, id)) ? out : { ...out, ...NOT_ADMITTED };
+}
+
+async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>, approvers?: string[]): Promise<void> {
+  await toldOwners(c, kind, detail, approvers);
 }
 
 /** Tells every owner, as tellOwners; true only when the security event every owner reads was written, for a route that must fail closed untold. */
-async function toldOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<boolean> {
+async function toldOwners(c: Ctx, kind: string, detail: Record<string, string | null>, approvers?: string[]): Promise<boolean> {
   // Every owner, not only whoever made the change (outside audit, finding 1.3): ./ownerNotice.ts.
   // The person whose approval key or security key it was (detail.person) is told too (ASVS V2.5.5).
-  const r = await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, person: detail.person ?? null }, c.now);
+  const r = await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, person: detail.person ?? null, ...(approvers?.length ? { approvers } : {}) }, c.now);
   return r.recorded === true && r.owners.length > 0;
 }
 
@@ -774,6 +831,7 @@ async function runConfirmedChange(c: Ctx, change: ChangeRow): Promise<Response> 
 /** The card actions that let an agent's card spend, or spend on it: refused while the company's emergency stop is on. */
 const CARD_SPEND_KINDS: ReadonlySet<string> = new Set(["issue", "unfreeze", "limits", "test", "edge"]);
 const STOP_UNREAD = "the company's emergency stop could not be read, so no card action that can spend runs now; try again";
+const STOP_UNSIGNED = "the company's emergency stop could not be read: the last record that lifts it stands on no signed change, so no card action that can spend runs until the CFO turns the stop on and lifts it again with the passkey";
 const STOP_ON = "the CFO's emergency stop is on: no card is issued, unfrozen, raised or tested until the CFO lifts it with the passkey";
 /** A person's stop (src/policy/personStop.ts), without their name: an agent passport's check answers outside the company. */
 const PERSON_ON = "a person of the company stopped every payment: nothing is spent, and no card is issued, unfrozen, raised or tested, until payments are started again with an approval passkey";
@@ -782,7 +840,9 @@ const PERSON_ON = "a person of the company stopped every payment: nothing is spe
  * The company's emergency stop (src/policy/emergencyStop.ts) asked before a card action that could spend, as the
  * runner's stop holds every card: why not, or null. A freeze, and a tidy of older cards, always go. With an engine in
  * the cloud it is the engine's; with none (a company whose runner keeps the books) it is the runner's, as its audit log
- * synced here says: the newest policy.changed row for the stop ("freeze", the runner's stopState). Either way a stop
+ * synced here says: the newest policy.changed row for the stop ("freeze", the runner's stopState). An "on" holds, signed
+ * or not; an "off" lifts it only as a change signed with the passkey, at its own row (./signedChange.ts,
+ * src/lib/policyRows.ts; 24 Dec: the row of an old "off" written into the runner's log again lifted it). Either way a stop
  * that cannot be read refuses (fails closed); a company whose synced log never pulled the stop is not stopped. The
  * alarm pause holds the same actions (src/policy/alarmPause.ts): the engine's, or the runner's synced one (runnerPauseRefusal).
  */
@@ -802,16 +862,16 @@ async function companyStop(c: Ctx, tenantId: string): Promise<string | null> {
     // The CFO's stop first, then a person's stop, then the alarm pause a critical alarm armed (src/policy/rules.ts halt, the same order).
     return st.emergency_stop?.on ? STOP_ON : st.person_stop ? PERSON_ON : st.alarm_pause ? PAUSE_ON : null;
   }
-  let row: { payload_json: string } | null;
   try {
-    row = await c.env.sql.first<{ payload_json: string }>("SELECT payload_json FROM audit_rows WHERE tenant_id = ? AND event = 'policy.changed' AND subject = 'freeze' ORDER BY seq DESC LIMIT 1", [tenantId]);
+    const db = new TenantDb(c.env.sql, tenantId);
+    const rows = await db.select<PolicyRow>("audit_rows", { event: "policy.changed", subject: "freeze" }, { order: ["seq"] }), row = rows.at(-1);
+    if (row) {
+      const to = (JSON.parse(row.payload_json) as { to?: unknown }).to;
+      if (to === "on") return STOP_ON;
+      if (!(to === "off" || to === "")) return STOP_UNREAD;
+      if (repeatsEarlierChange(rows, row) || !(await changeBehind(db, row))) return STOP_UNSIGNED;
+    }
   } catch { return STOP_UNREAD; }
-  if (row) {
-    let to: unknown;
-    try { to = (JSON.parse(row.payload_json) as { to?: unknown }).to; } catch { return STOP_UNREAD; }
-    if (to === "on") return STOP_ON;
-    if (!(to === "off" || to === "")) return STOP_UNREAD;
-  }
   return runnerPauseRefusal(c, tenantId);
 }
 
@@ -1254,10 +1314,10 @@ export const ROUTES: Route[] = [
     return json(200, { mode });
   } },
 
-  { method: "POST", path: "/v1/admin/sanctions", summary: "For the platform owner, when a deployment did not take its own list by itself (GET /v1/health says so): the official sanctions list the engines screen every payee against (docs/security/sanctions-screening.md). The body is docs/evidence/sanctions/sanctions-list.json exactly as committed with the deployed code (Content-Type: application/json, at most 8,000,000 bytes); its SHA-256 must be the dataset hash in docs/evidence/sanctions/record.json, so a tampered, older or other list is refused (409 sanctions_list_mismatch) and nothing is written; it must pass the schema (400 sanctions_list_invalid). Owner only: an admin key with every scope. Answers { sanctions: { sha256, version, built_at, entries, parts, uploaded_at } }; every company's engine uses it within minutes. One list for the deployment, not per company: it is public and holds no company's data.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/sanctions", summary: "For the platform owner, when a deployment did not take its own list by itself (GET /v1/health says so): the official sanctions list the engines screen every payee against (docs/security/sanctions-screening.md). The body is docs/evidence/sanctions/sanctions-list.json exactly as committed with the deployed code (Content-Type: application/json, at most 8,000,000 bytes); its SHA-256 must be the dataset hash in docs/evidence/sanctions/record.json, so a tampered, older or other list is refused (409 sanctions_list_mismatch) and nothing is written; it must pass the schema (400 sanctions_list_invalid); a newer list that is whole, such as one renewed by itself, stays (409 sanctions_list_older). Owner only: an admin key with every scope. Answers { sanctions: { sha256, version, built_at, entries, parts, uploaded_at } }; every company's engine uses it within minutes. One list for the deployment, not per company: it is public and holds no company's data.", need: "platform", run: async (c) => {
     const text = await rawJson(c, SANCTIONS_UPLOAD_MAX_BYTES);
     const by = `platform:${c.audit.admin ?? "legacy"}`;
-    const stored = await storeSanctionsList(c.env.sql, text, by, c.now);
+    const stored = await uploadSanctionsList(c.env.sql, text, by, c.now);
     c.audit.detail = { sanctions_sha256: stored.sha256.slice(0, 16), entries: stored.entries };
     logEvent("info", "sanctions_list_uploaded", { version: stored.version, sha256: stored.sha256.slice(0, 16), entries: stored.entries, by }, c.now);
     return json(200, { sanctions: { sha256: stored.sha256, version: stored.version, built_at: stored.built_at, entries: stored.entries, parts: stored.parts, uploaded_at: stored.uploaded_at } });
@@ -1653,7 +1713,7 @@ export const ROUTES: Route[] = [
     return json(200, { sandbox: true, pilot: mode.pilot, test_money: true, test_ibans: TEST_IBANS, live_routes_refused: [...SANDBOX_LIVE_ROUTES],
       invoices: await intakeUsage(c.env.sql, c.caller!.tenantId, c.now), money: await pilotMoney(c.env.sql, c.caller!.tenantId, c.now), defaults: PILOT_DEFAULTS, set_at: mode.set_at });
   } },
-  { method: "GET", path: "/v1/usage", summary: "This month's invoices taken in, for the pilot's meter: { month, used, quota (null: no quota), remaining, percent, by_channel (mail, upload, generated, manual, ai), milestones_reached (of 25, 50, 75 and 100 percent), resets_on (the first of the next month, when the count starts again), mail_refused_at_quota (e-mails the inbox refused this month at the quota; nothing of them was filed) }. used counts the company's own invoices; practice ({ used, quota }) the ones Purser generated, apart. A refused or duplicate document is given back. Reads only.", need: "read", run: async (c) =>
+  { method: "GET", path: "/v1/usage", summary: "This month's invoices taken in, for the pilot's meter: { month, used, quota (null: no quota), remaining, percent, by_channel (mail, upload, generated, manual, ai), milestones_reached (of 25, 50, 75 and 100 percent), resets_on (the first of the next month, when the count starts again), mail_refused_at_quota (e-mails the inbox refused this month at the quota or because the pilot stood still; nothing of them was filed; once the pilot stands still, all since it began), mail_waiting_new_senders (e-mails that wait now because the day's places for senders the company does not know yet were used; filed on a later day by themselves, or once a pilot that stands still is extended), mail_waiting_from (their senders, at most 40: { sender, checked, emails }; checked false: the name is only what the From line says), intake_ended (days or invoices when the pilot takes in none of the company's own any more, else null) }. used counts the company's own invoices; practice ({ used, quota }) the ones Purser generated, apart. A refused or duplicate document is given back. Reads only.", need: "read", run: async (c) =>
     json(200, await intakeUsage(c.env.sql, c.caller!.tenantId, c.now)) },
   { method: "GET", path: "/v1/me", summary: "Who is calling: the company, and the key's scopes or the person's role; approves says why a person may approve (cfo, or owner_without_cfo: an owner of a company with no CFO), null when they may not; frozen says since when the platform freeze stands ({ since }), null when it does not, never who set it or why; own_invoices says whether the company's own invoices are taken in: open, or the code of what is missing, such as agreement_missing (docs/pilot/agreement-gate.md).", need: "read", run: async (c) => {
     const t = await c.env.sql.first<{ slug: string; name: string; language: string }>("SELECT slug, name, language FROM tenants WHERE id = ?", [c.caller!.tenantId]);
@@ -1980,7 +2040,7 @@ export const ROUTES: Route[] = [
     securityOwner(c);
     return json(200, await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c)));
   } },
-  { method: "GET", path: "/v1/changes", summary: "Changes an API key proposed (a key, a person, a passkey enrolment, an erasure): each waits for a signed-in owner's fresh passkey assertion, a day at most. { items: [{ id, route, params, body, proposed_by, proposed_at, expires_at, status, decided_by, decided_at, result_status }] }, newest first.", need: "admin", run: async (c) =>
+  { method: "GET", path: "/v1/changes", summary: "Changes an API key proposed (a key, a person, a passkey enrolment, an erasure): each waits for a signed-in owner's fresh passkey assertion, a day at most. { items: [{ id, route, params, body, proposed_by, proposed_at, expires_at, status, decided_by, decided_at, result_status }] }, newest first. body is null once the change is confirmed, refused or expired and forgotten: what was asked names people.", need: "admin", run: async (c) =>
     json(200, { items: await listChanges(c.env.sql, c.caller!.tenantId, c.now) }) },
   { method: "POST", path: "/v1/changes/{id}/challenge", summary: "The passkey challenge that confirms this change and no other (a signed-in owner; never a key): derived from the change's id and its MAC, one use, five minutes. Answers { challenge_id, challenge, expires_at }; the passkey signs it as a sign-in challenge.", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner confirms a change a key proposed, with their passkey");
@@ -2136,7 +2196,7 @@ export const ROUTES: Route[] = [
       return json(200, r);
     } catch (e) { if (e instanceof DigestRefused) return json(e.status, { error: e.message, code: e.code }); throw e; }
   } },
-  { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked and their open invites are cancelled; they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked, their open invites are cancelled and their own e-mail address leaves the alert targets (alert_targets_left: who else hears, masked, for the owner to look at); they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "deactivates a person");
     const id = c.params[0]!;
     c.audit.detail = { ...(c.audit.detail ?? {}), person: id };
@@ -2146,9 +2206,13 @@ export const ROUTES: Route[] = [
     await precheckPersonChange(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, change: "deactivate" });
     const engine = await revokeApprovalKeys(c, id, "deactivated");
     if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
-    const out = await deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
-    await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked) });
-    return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
+    // Their own address stops hearing of payments with their access; what else hears is for the owner to look at.
+    const hears = await targetsOfPerson(c.env.sql, c.caller!.tenantId, id, c.now);
+    const out = await afterRevoking(c, id, "deactivated", () => deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now, alerts: hears.own }));
+    for (const t of hears.own) await tellRemoved(c, t.channel, t.target, `target:${t.id}`);
+    await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked), alert_targets_removed: String(out.alert_targets_removed) });
+    return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided, alert_targets_left: hears.left,
+      ...(hears.own.length && !hears.left.length ? { alerts_note: "nobody is told any more when a payment waits: add an alert target (Settings, Alerts)" } : {}) });
   } },
   { method: "POST", path: "/v1/users/{id}/reactivate", summary: "Reactivate a deactivated person (a signed-in owner, with a fresh passkey assertion): they sign in again with their passkeys. Keys revoked at the deactivation stay revoked; an approver enrols a new approval key.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "reactivates a person");
@@ -2156,7 +2220,7 @@ export const ROUTES: Route[] = [
     c.audit.detail = { ...(c.audit.detail ?? {}), person: id };
     const out = await reactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
     await tellPersonChange(c, "person.reactivated", { person: id });
-    return json(200, out);
+    return json(200, (await admitIfApprover(c, id)) ? out : { ...out, ...NOT_ADMITTED });
   } },
   { method: "POST", path: "/v1/users/{id}/role", summary: "Change a person's role: { role } (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (also into the CFO role: they enrol a new key, endorsed and cooling off; 502 and nothing changed when the engine cannot be reached); then their sessions end and the API keys behind them are revoked. Never takes the owner role from the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "changes a person's role");
@@ -2170,7 +2234,7 @@ export const ROUTES: Route[] = [
     // An engine that cannot be reached leaves nothing changed.
     const engine = await revokeApprovalKeys(c, id, "role changed");
     if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
-    const out = await changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now });
+    const out = await afterRevoking(c, id, "role changed", () => changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now }));
     await tellPersonChange(c, "person.role_changed", { person: id, from: out.from, to: out.to, keys_revoked: String(out.keys_revoked) });
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
@@ -2230,21 +2294,26 @@ export const ROUTES: Route[] = [
     const b = await body(c, UserBody);
     const id = `u_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
     const t = db(c);
-    await t.apply([t.insert("users", { id, display_name: b.display_name, email: b.email ?? null, role: b.role, created_at: c.now.toISOString() })]);
+    await t.apply([t.insert("users", { id, display_name: b.display_name, email: b.email ?? null, role: b.role, created_at: c.now.toISOString() }),
+      // Who added them (24 Dec 2026): that owner does not also confirm their approval key while another could (./keyVouch.ts).
+      t.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "person.added", actor: c.caller!.principal, detail_json: JSON.stringify({ person: id, role: b.role, by_user: c.caller!.user }) })]);
     return json(201, { id, role: b.role });
   } },
-  { method: "POST", path: "/v1/users/{id}/profile", summary: "Correct a person's display name or e-mail address (GDPR Art. 16): a signed-in owner whose passkey was checked in the last five minutes, never a key (the e-mail address is where security notices go; every owner is told): { display_name?, email? (null clears it) }. Never an erased person, never under a legal hold; says which fields changed. A supplier's bank details are never corrected here (the payee-change procedure).", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/users/{id}/profile", summary: "Correct a person's display name or e-mail address (GDPR Art. 16): a signed-in owner with a fresh passkey assertion for this change (a sign-in just now is not enough), never a key (the e-mail address is where security notices go; every owner is told, and so is the old address): { display_name?, email? (null clears it) }. Never an erased person, never under a legal hold; says which fields changed. A supplier's bank details are never corrected here (the payee-change procedure).", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ display_name: z.string().trim().min(1).max(120).optional(), email: z.string().trim().email().max(200).nullable().optional() }).strict().refine((x) => x.display_name !== undefined || x.email !== undefined, "send a display_name or an email"));
+    const old = b.email !== undefined ? (await db(c).one<{ email: string | null }>("users", { id: c.params[0]! }))?.email ?? null : null;
     const out = await rectifyPerson(c.env.sql, c.caller!.tenantId, c.params[0]!, { ...(b.display_name !== undefined ? { display_name: b.display_name } : {}), ...(b.email !== undefined ? { email: b.email } : {}) });
     c.audit.detail = { ...(c.audit.detail ?? {}), person: c.params[0]!, rectified: out.changed.join(",") || "nothing" };
     // The e-mail address is where security notices go (./ownerNotice.ts): every owner is told of a correction.
     if (out.changed.length) await tellOwners(c, "person.contact_corrected", { person: c.params[0]!, fields: out.changed.join(",") });
+    if (old && out.changed.includes("email")) await tellOldAddress(c, old, c.params[0]!);
     return json(200, out);
   } },
   { method: "POST", path: "/v1/users/{id}/erase", summary: "Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive).", need: "admin", run: async (c) => {
     const id = c.params[0]!;
     // A repeat erase finishes what an earlier one could not (the engine's part); the cloud's part is done only once.
-    const already = (await db(c).one<{ erased_at: string | null }>("users", { id }))?.erased_at;
+    const before = await db(c).one<{ erased_at: string | null; email: string | null }>("users", { id });
+    const already = before?.erased_at;
     const out = already ? null : await eraseUser(c.env.sql, c.caller!.tenantId, id, c.caller!.principal, c.now);
     // The company's engine knows the passkey a person enrolled by their id (cloud/src/engine/routes.ts): it goes too.
     let engineFailed = false;
@@ -2254,6 +2323,7 @@ export const ROUTES: Route[] = [
     if (out?.changes_refused.length) await tellOwners(c, "change.rejected", { person: id, reason: "erased", changes: out.changes_refused.join(" ") });
     // What still holds the name is told before the engine's step: when that fails, the answer is a 502 without it.
     if (out && (out.key_names_to_check.length || out.changes_to_check.length)) await tellOwners(c, "person.name_left", { person: id, keys: out.key_names_to_check.join(" ") || null, changes: out.changes_to_check.join(" ") || null });
+    if (out && before?.email) await tellErased(c, before.email, id);
     if (c.env.engine) {
       try {
         const gone = await c.env.engine(c.caller!.tenantId).forgetPasskey(id);
@@ -2267,7 +2337,7 @@ export const ROUTES: Route[] = [
     }
     await purgeEndedExportParts(c.env.sql, c.env.blobs, c.caller!.tenantId);
     if (engineFailed) return err(502, `${id} is erased, but the engine could not revoke the person's approval passkey yet: erase again to finish`);
-    return out ? json(200, out) : err(409, `${id} was already erased`);
+    return out ? json(200, { ...out, alert_targets_left: (await targetsOfPerson(c.env.sql, c.caller!.tenantId, id, c.now)).left }) : err(409, `${id} was already erased`);
   } },
   { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read.", need: "admin", run: async (c) => {
     need(c.caller!, "read");
@@ -2287,9 +2357,12 @@ export const ROUTES: Route[] = [
     const r = await download(c.env.sql, c.env.blobs, c.env.origin, c.env.sessionSecret, c.params[0]!, c.params[1]!, c.url.searchParams, c.now, c.req.headers.get(EXPORT_LINK_HEADER));
     return new Response(typeof r.body === "string" ? r.body : new Uint8Array(r.body), { status: r.status, headers: { ...JSON_HEADERS, ...(r.status === 200 ? { "content-disposition": `attachment; filename="${c.params[0]!}-${c.params[1]!}.json"` } : {}) } });
   } },
-  { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7). The approval keys in its engine go right after: approval_keys says removed, or pending while they wait for the engine or a legal hold.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7). The approval keys in its engine go right after: approval_keys says removed, or pending while they wait for the engine or a legal hold. Every owner is told.", need: "admin", run: async (c) => {
     const id = c.caller!.tenantId, out = await closeTenant(c.env.sql, id, c.now, Boolean(c.env.engine));
     const keys = c.env.engine ? await dropClosedKeys(c.env, c.now, id) : null;
+    // Closing takes an admin key too, so an owner may not know of it (24 Dec 2026): every owner is told; their addresses stay until the purge.
+    await tellEveryOwner(c.env, id, { kind: "company.closed", actor: c.caller!.principal, hook: "security.company_closed", detail: { purge_after: out.purge_after },
+      say: `Your company's account on Purser Cloud was closed at ${out.closed_at.slice(0, 16).replace("T", " ")} UTC, by ${c.caller!.principal}. Nobody can sign in any more and no key works. The company's records are kept until ${out.purge_after} and are deleted after that day.\n\nEvery owner of the company gets this notice. If you did not expect it, tell Purser before that day.\nThis notice carries no link.` }, c.now);
     return json(200, { ...out, ...(keys ? { approval_keys: keys.done === 1 ? "removed" : "pending" } : {}) });
   } },
   { method: "POST", path: "/v1/offboarding", summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the approval keys in its engine go right after (approval_keys: removed, or pending when the engine is away: Purser tries again, and no one can sign in or sign meanwhile); the bookkeeping is kept for a 30-day grace period, or archived seven years when the body says archive_years: 7 (the company's instruction, recorded), then purged.", need: "admin", run: async (c) => {
@@ -2368,7 +2441,8 @@ export const ROUTES: Route[] = [
   // the CFO app's stats and push. Nothing here approves a payment.
   ...headlessRoutes<Ctx>({ json, body, raw: (c, types, max) => textBody(c, types, max), stopped: (c, tenantId) => companyStop(c, tenantId),
     freshPasskey: (c) => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now),
-    displayName: async (c, user) => (await c.db!.one<{ display_name: string }>("users", { id: user }))?.display_name ?? "the CFO" }),
+    displayName: async (c, user) => (await c.db!.one<{ display_name: string }>("users", { id: user }))?.display_name ?? "the CFO",
+    tellOwners: (c, kind, detail) => tellOwners(c, kind, detail) }),
 
   // Post-quantum (cloud/src/pqStatus.ts): what is post-quantum for the company, from its records, and its public keys.
   ...pqRoutes<Ctx>({ json }),
@@ -2548,9 +2622,10 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       if (!under) return err(429, "too many requests from this address; wait a minute");
     }
     if (hit.r.need === "public") {
-      // The consent page, where a person pastes a token, is held to the sign-in limit per address. OAuth's registration and
-      // token requests come from a client's servers (claude.ai's share addresses) and carry nothing guessable.
-      if ((hit.r.path.startsWith("/v1/auth/") || hit.r.path.startsWith("/v1/admin/signin") || hit.r.path === "/oauth/authorize") && !(await withinRate(env.sql, `ip:${edgeKey(ip)}`, now, { windowSec: 60, max: rate.signInPerMinute }))) return err(429, "too many sign-in attempts; wait a minute");
+      // The consent page, where a person pastes a token, is held to the sign-in limit per address; so is the token request
+      // (24 Dec 2026), because it can make Purser fetch a document from an address the caller names (./claude/oauth.ts).
+      // Registration comes from a client's servers (claude.ai's share addresses), fetches nothing and carries nothing guessable.
+      if ((hit.r.path.startsWith("/v1/auth/") || hit.r.path.startsWith("/v1/admin/signin") || hit.r.path === "/oauth/authorize" || hit.r.path === "/oauth/token") && !(await withinRate(env.sql, `ip:${edgeKey(ip)}`, now, { windowSec: 60, max: rate.signInPerMinute }))) return err(429, "too many sign-in attempts; wait a minute");
     } else if (hit.r.need === "platform") {
       // Named, scoped, expiring admin keys (./adminKeys.ts), or the legacy token while it is set. No lockout: a flood of
       // wrong tokens from an address must never lock the right one out (test/try-redteam.test.ts; a key is 256 random
@@ -2720,7 +2795,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof URIError) return err(400, "the address is not valid percent-encoding");
     if (e instanceof UnsupportedMediaType) return err(415, e.message);
     if (e instanceof QuotaExceeded) return err(413, e.message);
-    if (e instanceof SanctionsUploadRefused) return json(e.code === "sanctions_list_mismatch" ? 409 : e.code === "sanctions_list_too_large" ? 413 : 400, { error: e.message, code: e.code });
+    if (e instanceof SanctionsUploadRefused) return json(e.code === "sanctions_list_mismatch" || e.code === "sanctions_list_older" ? 409 : e.code === "sanctions_list_too_large" ? 413 : 400, { error: e.message, code: e.code });
     if (e instanceof KybRefused) return json(e.code === "kyb_sanctions_hit" || e.code === "kyb_country" ? 403 : 409, { error: e.message, code: e.code });
     if (e instanceof StarterLinkRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof PilotRefused) { const r = json(e.status, { error: e.message, code: e.code }); if (e.status === 429) r.headers.set("retry-after", "3600"); return r; }

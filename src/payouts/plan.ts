@@ -29,7 +29,7 @@ import type { PlanGate } from "./planGate.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { planEntity, refusalCode } from "../policy/entities.js";
 import { filedRefusal, outsideOf } from "./outside.js";
-import { planRequestId } from "./requestId.js";
+import { closedButHeld, planRequestId } from "./requestId.js";
 import { sepaFeeReserveCents } from "./sepa.js";
 
 export interface SupplierPaymentTerms extends Terms {
@@ -225,6 +225,12 @@ export async function proposeSupplierPayment(
   // A file made for the company's own bank under this id that a restored ledger forgot (./outside.ts).
   const filed = await filedRefusal(outsideOf(rail), rid.requestId);
   if (filed) return escalate(filed.words);
+  // A payout of this bill that the ledger closed with no transfer, and that the bank may hold after all.
+  let held: string | null;
+  try { held = await closedButHeld(db, rail, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null }, now); } catch (e) {
+    return escalate(`Airwallex could not be asked whether an earlier payout of this bill exists after all (${(e as Error).message}); nothing is planned until it answers`);
+  }
+  if (held) return escalate(held);
   const paying = pp.paying;
   const feeBps = pp.feeBps;
   const feeTo = pp.feeTo;

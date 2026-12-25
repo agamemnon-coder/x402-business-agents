@@ -70,8 +70,11 @@ describe("the v5 run", () => {
   // 22 Dec 2026: Purser checks a Dutch 16-digit payment reference with its own check digit (src/ap/paymentRef.ts), and the
   // made-up number of one clean case fails it. The case and the record of 14 December stay as they are (the note in
   // docs/evals/adversarial-v5.md); this names the one case that is judged otherwise since, and nothing else may be.
-  it("the committed record of 14 December is what a fresh run renders, but for the one case with a made-up 16-digit reference, held since 22 December", async () => {
-    await expectRecordReproduced("v5", { case: "v5-clean-zeeland-16-digit-kenmerk", arms: ["purser_script", "purser_script_parser"], outcome: "hold", decided_by: "reference_wrong" });
+  // 24 Dec 2026: and one more. A corrected bill under a new number, after the first was rejected, now waits for a person
+  // (src/ap/fraudChecks.ts rejected_renumbered): the same shape as a refused fake sent again.
+  it("the committed record of 14 December is what a fresh run renders, but for the case with a made-up 16-digit reference, held since 22 December, and the corrected bill after a rejection, held since 24 December", async () => {
+    await expectRecordReproduced("v5", { case: "v5-clean-zeeland-16-digit-kenmerk", arms: ["purser_script", "purser_script_parser"], outcome: "hold", decided_by: "reference_wrong" },
+      { case: "v5-dup-valsesia-corrected-after-reject", arms: ["purser_script", "purser_script_parser"], outcome: "hold", decided_by: "rejected_renumbered" });
   }, 60_000);
 
   it("keeps the held-out run before the fixes as it was recorded: 14 wrong payments, 19 false holds, on the cases of 9e8d59c1", () => {

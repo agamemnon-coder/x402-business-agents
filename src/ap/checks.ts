@@ -24,6 +24,7 @@ import { aloneLimit, checkWindows } from "../world/settings.js";
 import { suppliersOnFile } from "./bank.js";
 import { corrections } from "./correct.js";
 import { accountOfReading, codeFindings, payableAccount, statusOf, type ApStatus, type ExpectedAmount, type Finding, type HistoryInvoice, type InvoiceCase } from "./checkerCore.js";
+import { fraudFacts } from "./fraudFacts.js";
 import { handledInLedger } from "./ledgerKey.js";
 import type { ApReading } from "./reading.js";
 
@@ -159,6 +160,8 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     history,
     // Already paid or on its way through the payment ledger, under the supplier's number for it (src/ap/ledgerKey.ts).
     alreadyInLedger: r.invoice_no ? handledInLedger(db, r.invoice_no, r.vendor, ctx.now, accountSha256) : null,
+    // What this ledger knows of credit notes that name this bill and of this account (24 Dec 2026).
+    known: fraudFacts(db, r, accountSha256, ctx.selfId ?? null),
     supplierRequest: pending ? { id: pending.add_id, status: pending.status } : null,
     // A pair a person answered is answered from both sides (22 Dec 2026: an earlier invoice meets its later copy too).
     clearedTwins: ctx.selfId ? (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ? UNION SELECT invoice_id FROM ap_duplicate_clearances WHERE twin_id = ?").all(ctx.selfId, ctx.selfId) as { twin_id: string }[]).map((x) => x.twin_id) : [],

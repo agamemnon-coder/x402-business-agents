@@ -110,6 +110,6 @@ describe("Purser Cloud's object store sweep", () => {
     const worker = readFileSync(new URL("../cloud/src/worker.ts", import.meta.url), "utf8");
     const at = (needle: string) => { const i = worker.indexOf(needle); expect(i, needle).toBeGreaterThan(0); return i; };
     const sweep = at('"blob_sweep_failed"');
-    for (const before of ['"security_log_prune_failed"', '"sessions_prune_failed"', '"key_expiry_warn_failed"', '"evidence_forward_failed"', '"stats_prune_failed"', "await guard();\n    // P15-010"]) expect(at(before), before).toBeLessThan(sweep);
+    for (const before of ['"security_log_prune_failed"', '"sessions_prune_failed"', '"key_expiry_warn_failed"', '"evidence_forward_failed"', '"stats_prune_failed"', "await guard();\n    // 24 Dec 2026: the sanctions list", '"sanctions_list_renewal_error"']) expect(at(before), before).toBeLessThan(sweep);
   });
 });

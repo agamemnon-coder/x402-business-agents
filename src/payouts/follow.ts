@@ -4,6 +4,8 @@
 // payout.transfer.paid webhook only prompts this; its body is never trusted for money), its row follows (IN_APPROVAL in
 // Airwallex's own approval workflow, SCHEDULED, PROCESSING, SENT, PAID), and once it is PAID the Purser fee Airwallex took
 // with it (application_fees) is counted and booked. A payout that failed voids its fee. Nothing here sends anything.
+// 24 December: so is the payout of a payment not finished, failed or expired while the bank has its transfer, once its
+// terms, hash and amount still match and the bank's transfer is this one; else a person is asked (transfer.follow_refused).
 //
 // PAID is not always final (Airwallex, "Late failures after PAID": a transfer can still move to FAILED when the local
 // clearing system or the recipient bank rejects it; keep listening for payout.transfer.failed). A paid payout is read
@@ -14,7 +16,9 @@
 import type { PayoutRail, Transfer } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
-import { takePlatformFee } from "../executors/supplierPayment.js";
+import { recordFee as supplierFee, takePlatformFee } from "../executors/supplierPayment.js";
+import { recordFee as invoiceFee } from "../executors/invoicePayment.js";
+import { anothersPayout, flag, followProblem, notThisTransfer } from "./atBank.js";
 import { recordRationale } from "./rationale.js";
 import { RETURNED_AFTER_PAID } from "./feeKept.js";
 import type { PlatformFields, SupplierPaymentTerms } from "./plan.js";
@@ -52,18 +56,27 @@ export function liveRequestId(db: DB, requestId: string): string {
 }
 
 export async function followPayouts(db: DB, rail: PayoutRail, now = new Date(), opts: FollowOptions = {}): Promise<Followed[]> {
-  // Each executed payment's payout, and its replacement when a failed one was replaced (followed the same way).
-  const rows = db.prepare(`SELECT p.proposal_id, p.terms_json, p.terms_sha256, t.transfer_id, t.status, t.replaces_request_id FROM proposals p
+  // Each executed payment's payout, and its replacement when a failed one was replaced (followed the same way). And
+  // (24 December) that of a payment not finished, or ended otherwise, while the bank has its transfer (a read that failed
+  // after the create): read until it is final, and once PAID only when a late return is asked for. Its fee and a replacement stay
+  // with the executed ones.
+  const rows = db.prepare(`SELECT p.proposal_id, p.kind, p.status AS proposal_status, p.terms_json, p.terms_sha256, t.request_id, t.transfer_id, t.status, t.amount, t.currency, t.approval_sha256, t.fee_actual, t.replaces_request_id FROM proposals p
     JOIN transfers t ON t.request_id = json_extract(p.terms_json, '$.transfer_request_id') OR t.replaces_request_id = json_extract(p.terms_json, '$.transfer_request_id')
-    WHERE p.kind IN ('supplier_payment', 'invoice_payment') AND p.status = 'EXECUTED' AND t.transfer_id IS NOT NULL ORDER BY p.proposal_id, t.rowid`).all() as
-    { proposal_id: string; terms_json: string; terms_sha256: string; transfer_id: string; status: string; replaces_request_id: string | null }[];
+    WHERE p.kind IN ('supplier_payment', 'invoice_payment') AND t.transfer_id IS NOT NULL
+      AND (p.status = 'EXECUTED' OR (p.status IN ('EXECUTING', 'FAILED', 'EXPIRED', 'NEEDS_REAPPROVAL') AND t.status NOT IN ('FAILED', 'CANCELLED'))) ORDER BY p.proposal_id, t.rowid`).all() as
+    { proposal_id: string; kind: string; proposal_status: string; terms_json: string; terms_sha256: string; request_id: string; transfer_id: string; status: string; amount: string; currency: string; approval_sha256: string; fee_actual: string | null; replaces_request_id: string | null }[];
   const out: Followed[] = [];
   const replaceOn = !!opts.replaceFailed;
   const failedFirst: string[] = [];
   const moved = new Set<string>();
   for (const r of rows) {
+    const executed = r.proposal_status === "EXECUTED";
+    if (!executed && r.status === "PAID" && !recheckDue(db, r.transfer_id)) continue;
+    if (!executed && anothersPayout(db, r.proposal_id, r)) continue;
+    const wrong = executed ? null : followProblem(db, r.proposal_id, r);
+    if (wrong) { flag(db, r, wrong, now); continue; }
     const terms = JSON.parse(r.terms_json) as SupplierPaymentTerms & PlatformFields;
-    const fee = terms.platform_fee;
+    const fee = executed ? terms.platform_fee : undefined;
     const feeRow = () => (fee ? db.prepare("SELECT status FROM platform_fees WHERE request_id = ?").get(fee.request_id) as { status: string } | undefined : undefined);
     let status = r.status;
     let fresh: Transfer | null = null;
@@ -73,6 +86,12 @@ export async function followPayouts(db: DB, rail: PayoutRail, now = new Date(), 
     if (!FINAL.has(status) || recheck || (status === "PAID" && fee && ["DUE", undefined].includes(feeRow()?.status))) {
       try {
         fresh = await rail.getTransfer(r.transfer_id);
+        // The executor read the transfer back itself for one it finished; where an error cut that short, it is checked here.
+        const cutShort = !executed || !!db.prepare("SELECT 1 FROM audit_log WHERE event = 'transfer.left_to_follow_up' AND subject = ?").get(r.transfer_id);
+        const other = cutShort ? notThisTransfer(r, fresh) : null;
+        if (other) { flag(db, r, other, now); continue; }
+        // Nor did the executor get to the bank's own fee, and its alarm when it is more than was approved.
+        if (cutShort && fresh.status === "PAID" && r.fee_actual === null) (r.kind === "supplier_payment" ? supplierFee : invoiceFee)(db, fresh, terms as never, r.approval_sha256);
         if (recheck) audit(db, "awx-executor", "transfer.rechecked", r.transfer_id, { status: fresh.status, read: "read again at Airwallex after a webhook" }, now);
         if (fresh.status !== status) {
           db.prepare("UPDATE transfers SET status = ?, failure_type = ?, failure_reason = ?, updated_at = ? WHERE transfer_id = ?")
@@ -94,7 +113,7 @@ export async function followPayouts(db: DB, rail: PayoutRail, now = new Date(), 
       }
     }
     // A first payout failed for good: handed to the hook after the loop, which replaces it once or leaves it to a person.
-    if (replaceOn && !r.replaces_request_id && (status === "FAILED" || status === "CANCELLED")) failedFirst.push(r.proposal_id);
+    if (replaceOn && executed && !r.replaces_request_id && (status === "FAILED" || status === "CANCELLED")) failedFirst.push(r.proposal_id);
     if (!fee) continue;
     const row = feeRow();
     if (status === "FAILED" || status === "CANCELLED") {

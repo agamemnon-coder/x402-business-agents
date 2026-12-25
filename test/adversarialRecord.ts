@@ -8,18 +8,21 @@ import { advVersion, renderDoc, renderRecord, runVersion } from "../src/evals/ad
 /** One case a later rule judges otherwise than the record, which stays as it was run: the outcome it has now, in these arms. */
 export interface JudgedSince { case: string; arms: string[]; outcome: string; decided_by: string }
 
-export async function expectRecordReproduced(version: string, since?: JudgedSince): Promise<void> {
+export async function expectRecordReproduced(version: string, ...since: JudgedSince[]): Promise<void> {
   const x = advVersion(version);
   const committed = readFileSync(new URL(`../${x.record}`, import.meta.url), "utf8");
   const meta = JSON.parse(committed) as { ran_at: string; commit: string; dirty: boolean };
   const run = await runVersion(x);
-  if (since) {
+  if (since.length) {
     type Row = { case: string; arm: string; outcome: string; decided_by: string };
     const rowsOf = (t: string) => (JSON.parse(t) as { rows: Row[] }).rows;
-    const other = (r: Row) => r.case !== since.case || !since.arms.includes(r.arm);
+    const other = (r: Row) => !since.some((s) => r.case === s.case && s.arms.includes(r.arm));
     const now = rowsOf(renderRecord(x, run, { ran_at: meta.ran_at, commit: meta.commit, dirty: meta.dirty })), then = rowsOf(committed);
     expect(now.filter(other)).toEqual(then.filter(other));
-    expect(now.filter((r) => !other(r)).map(({ arm, outcome, decided_by }) => ({ arm, outcome, decided_by }))).toEqual(since.arms.map((arm) => ({ arm, outcome: since.outcome, decided_by: since.decided_by })));
+    for (const s of since) {
+      expect(now.filter((r) => r.case === s.case && s.arms.includes(r.arm)).map(({ arm, outcome, decided_by }) => ({ arm, outcome, decided_by })), s.case)
+        .toEqual(s.arms.map((arm) => ({ arm, outcome: s.outcome, decided_by: s.decided_by })));
+    }
     return;
   }
   expect(renderRecord(x, run, { ran_at: meta.ran_at, commit: meta.commit, dirty: meta.dirty })).toBe(committed);

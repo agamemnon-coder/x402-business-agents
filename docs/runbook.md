@@ -41,7 +41,9 @@ It has its own alarm, so honeytokens can never use up the tamper alarm; the call
 unknown key. Honeytokens are API-key-shaped tokens with an id that
 starts `kHONEY`; they open nothing (`newHoneytoken()` in `cloud/src/auth.ts` makes one). Each is planted in one place
 only (an old backup, a stale `.env`, a CI variable no job reads), and the place is written down next to its id outside
-the repository. A use means that place was read by someone: treat it as a breach of that place, rotate what else it
+the repository, and its id goes on the Worker (`wrangler secret put HONEYTOKEN_IDS`: every planted id, separated by
+commas; never in `wrangler.jsonc`). A listed one always has its own rows (`planted: true`) and its own alarm, which names
+it; one that is not listed shares both with every made-up id of that shape. A use means that place was read by someone: treat it as a breach of that place, rotate what else it
 held, and find who reached it. `test/cloud-honeytoken.test.ts`. List the ids you planted in the Worker secret
 `PLANTED_HONEYTOKENS` (comma-separated), or none of them reaches your phone: only a listed one does.
 
@@ -51,7 +53,9 @@ sign-ins, refusals or rate-limit hits, or a tamper alarm; `src/lib/securityEvent
 `SECURITY_ALARMS` variable). Since v1.7.0 that is all they say in public: how many and which rule told anyone how near
 a threshold their own attempts were. Owner action: have the uptime monitor alert when `security.ok` is false, then
 read the rows (`GET /v1/admin/security-log?kind=alarm.raised` with an admin key with `read`), or on the relay the
-counts per rule (`GET /api/security` with the viewer link). Codes (`src/ops/health.ts`):
+counts per rule (`GET /api/security` with the viewer link). The `log_suppressed` alarm: more refusals than the log keeps
+rows for, so some have none. The `log.suppressed` rows say of which kind, since when and, once the day is over, how many
+and the first few; every one of them is in Workers Logs (`security.<kind>`). Codes (`src/ops/health.ts`):
 
 **On the owner's phone** (24 December; `cloud/src/alarmPush.ts`): tampering, a planted key, an integrity alarm, a new admin
 passkey, an owner recovery or the freeze sends one push to the topic in `OPERATOR_NTFY_URL`, at most one per rule per hour,
@@ -263,7 +267,9 @@ widest:
 2. **Pause that agent.** `npm run policy -- set pause.<agent> on --reason "…"`, then Face ID. Purser refuses its
    payments at once, its next wake is idle, and its Metal mandate is revoked on chain. If the revoke failed (an RPC
    error, a restart), `/health` shows `pause_not_revoked`: run `npm run pause -- sync`. The other agents carry on.
-   Resuming is `set pause.<agent> off` with Face ID. Tested: `test/agent-pause.test.ts`.
+   Resuming is `set pause.<agent> off` with Face ID. If the chain's answer to it was lost, the agent stays paused and
+   `/health` shows `resume_unknown`: the same command reads the chain, records what was spent before and revokes what the
+   resume had bound (none bound: run it again after half an hour). Tested: `test/agent-pause.test.ts`.
 3. **The emergency stop** when it is not clear which agent, or a payment is unknown: every agent payment refused, every
    card frozen at Airwallex (above).
 4. **The kill switch for the agents' own decisions:** restart the runner with `KIT11_AGENTS=off` (and
@@ -429,6 +435,47 @@ How to tell: `npm run health` fails on the RPC or the facilitator; the facilitat
    intact or erased on record. It names the last step (tell the CFO), the money steps that were STARTED (the runner
    resumes them by their keys, never by sending again) and the proposals that expired while it was down (propose them
    again; never force).
+
+### An engine that came back with another key
+
+**What you see** (24 December): a company's payments are refused with "this company's engine came back with another company
+key", the log says `engine_key_changed`, and the security log holds an `integrity.alarm`. Nothing is planned, filed or sent for
+that company, on either route; no bank file is handed out, and the company's pages and archive in Purser Cloud take nothing new
+from this engine: also not the stop, the frozen suppliers and the revoked keys it held when it was first refused, nor its approval
+keys and audit checkpoints (no owner is told of them, and no `keylog_anchors` or `engine_checkpoint_anchors` row is written). A
+person can still read, stop and reject; a stop or a revoked key a person makes there is kept, and stands on the right engine too,
+also when D1 refused it at first and the engine opened again in between. Every owner is told of such a stop.
+
+**Why:** the ids that stop a second payment are made with a key in the engine. With another key Purser cannot see which bills
+were already paid ([backup-and-restore.md](ops/backup-and-restore.md#before-real-money)).
+
+1. Find out what happened to the engine first: a restore, an emptied object, a wrong object. The right engine put back ends
+   this by itself. If a person stopped all payments in the meantime, that stop stands on it, also when it was lifted in the wrong
+   engine: a lift made there is not kept, so lift it again with the passkey.
+2. Only if the old engine is gone for good: with the company, lay its open bills beside what the bank and Airwallex paid, and
+   take every bill that was paid out of the payments to make.
+3. Then, and only then, accept the new key, once, from `worker/`:
+
+   ```sh
+   npx wrangler d1 execute purser-cloud --remote -c ../cloud/wrangler.jsonc --command "INSERT INTO engine_key_prints (tenant_id, print, kept_at) VALUES ('<company id>', 'compared', '<now>') ON CONFLICT(tenant_id) DO UPDATE SET print = excluded.print, kept_at = excluded.kept_at"
+   ```
+
+   The next payment keeps the new key's fingerprint in its place (`engine_key_accepted` in the log). Write down who compared, and when.
+   Each owner is then told of the approval keys in that engine. If the company had no `keylog_anchors` row and the engine opened again
+   while it was refused, they also get one alarm, `keylog.alarm` ("no anchor for a key log of ... entries"): it belongs to this step.
+4. **When the company has a `keylog_anchors` row** (its key log ran before) and the accepted engine holds an older or an empty
+   key log, no approval key counts yet: a bill can be planned, but its approval makes no payment, no owner is told of the keys,
+   and every owner gets `keylog.alarm` ("it was cut back to ..."). That is the guard against a key log cut back, and only a person ends it:
+   with the owners, compare the approval keys in that engine (Settings, Security) with the ones they know, and stop here if one is not
+   theirs. Then keep a copy of the row with the notes of step 3, and remove that one company's row, from `worker/`:
+
+   ```sh
+   npx wrangler d1 execute purser-cloud --remote -c ../cloud/wrangler.jsonc --command "SELECT * FROM keylog_anchors WHERE tenant_id = '<company id>'"
+   npx wrangler d1 execute purser-cloud --remote -c ../cloud/wrangler.jsonc --command "DELETE FROM keylog_anchors WHERE tenant_id = '<company id>'"
+   ```
+
+   Deploy the Worker again, so that the engine opens again: it logs its keys, and each owner is told of them. A payment signed before
+   this stays refused: plan it again and have it signed again.
 
 ## Purser Cloud (added 9 November)
 
@@ -622,7 +669,7 @@ Someone else got into a company's account (a stolen phone with an unlocked passk
 2. **No owner can sign in:** owner recovery (next section).
 3. **Stop everything for the company** (last resort, the owners' own decision): `POST /v1/close` ends all access at
    once and keeps the records for the retention period. Its engine pays nothing more, also not a payment that was signed
-   and waits in its cancel window; a payout already sent is still looked up. It cannot be undone from the API. Not yet exercised outside
+   and waits in its cancel window; a payout already sent is still looked up. Every owner is told by e-mail. It cannot be undone from the API. Not yet exercised outside
    the tests (`test/cloud-retention.test.ts`).
 
 Purser Cloud moves no real money. Its hands-on deployment runs the engine on test money and a simulated bank. A compromised cloud account cannot pay anyone real; real payments still need the CFO's
@@ -937,6 +984,7 @@ GitHub, the open issue labelled `uptime-down`.
 | **SLO missed (availability): `<host>`** | Over 30 days, more than 0.5% of probes failed: the error budget is spent | The [error budget policy](ops/slo.md#error-budget-policy): fixes and rollbacks only until it recovers; write the cause up as an incident |
 | **Claude refuses every request** (since 22 December) | Three plain 400s in a row about at least two different invoices or requests, with none that worked between them. The reason is not known: the provider gave no code | Owner: check the account's credit, its spend limit and the settings at Anthropic. Invoices are held for a person until then. It clears by itself at the first call that works |
 | **Claude refuses: the bill** or **Claude refuses: the key** (since 22 December) | The AI service answered 402 or a typed spend limit (the bill), or 401 or a typed permission error (the key); read from `ai.refuses` in `GET /v1/health` | Owner: the bill: add credit or raise the limit in the AI provider's console. The key: make a new one there and set the Worker's secret again (`wrangler secret put`, typed at the prompt). Until then invoices are read by code and held for a person. It clears by itself at the next call that works |
+| **Sanctions list not renewed**, then **too old** (since 24 December) | The portal and the demo each fetch the EU's list themselves once a day. The first message: the list is more than 3 days old and the renewal fails. The second: it is 5 days old or more, or there is none. No message when the health page could not read the list: that says nothing. The message says why, in English and Dutch; read from `sanctions` in `GET /v1/health` | From day 7 payments above the limit wait, for every company. Renew it by hand before that: `npm run sanctions:update`, merge, deploy ([steps](security/sanctions-screening.md#it-renews-itself)). "Many names are gone": compare the EU's file with the committed list before you merge it; if the EU did take them off, that deploy is what lets the renewal go on. It clears by itself once a list is in |
 | **SLO at risk (error budget burning)** | Over 6 hours failures ran above 6 times the budget's rate (it would be gone in 5 days) | As for DOWN; look at the hours in `/status/uptime.json` (`slo.conditions`) for a pattern (one address, one time of day) |
 | **SLO missed (latency): `<address>`** | The address's p95 over 24 hours is above its objective (2.5 s for pages, 5 s for APIs) | Workers Logs for the slow route; a slow dependency (D1, the engine, Airwallex's sandbox); the last deploy |
 | **The Worker's monitor down** (from GitHub: `kit11 uptime monitor`) | `/status/uptime.json` does not answer, has not run for 15 minutes, `alerting.ok` is false or `log_shipping.ok` is false | Not deployed with the cron, or a channel or the log sink unset or wrong: the JSON's `alerting.problems` and `log_shipping.problem` say which, by name. Set it with `wrangler secret put` from `worker/` |
