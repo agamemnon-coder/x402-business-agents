@@ -621,7 +621,7 @@ function vendorLine(ls: readonly string[]): string {
  * 24 Dec 2026 (the pilot set, src/evals/pilotSet.ts): a number printed in groups, "Factuurnummer: KP 2026/3317" or
  * "2026 0452". The first was read as no number, so an ordinary bill was held; the second as "2026", so a supplier's next
  * bill had the same number. By the one rule of creditNo.ts (GROUPED_NO), after the number's label or, digits alone, in the
- * heading ("Factuur 2026 0452"); other words, a date or a second label right after it are read as before.
+ * heading ("Factuur 2026 0452"); other words or a date right after it are read as before.
  */
 const SPACED = [
   new RegExp(`^[ \\t]*(?:invoice\\s*(?:no\\.?|number|nr\\.?|#)|factuur[\\s-]*(?:nummer|nr\\.?|no\\.?)|rechnungs?[\\s-]*(?:nummer|nr\\.?))[ \\t]*[:#]?[ \\t]*${GROUPED_NO}`, "imu"),

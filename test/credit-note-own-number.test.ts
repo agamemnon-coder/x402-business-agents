@@ -3,7 +3,9 @@
 // it; an ordinary invoice reads as it did.
 import { describe, expect, it } from "vitest";
 import { creditedInvoiceNo, parseApFallback } from "../src/ap/reading.js";
+import { pdfText } from "../src/ap/pdfText.js";
 import { DE, EN, NL } from "./fakes/apInvoices.js";
+import { render } from "./fakes/pdf.js";
 
 const NOTES: Record<string, [text: string, own: string, of: string]> = {
   "English, the invoice named first": ["Bergtex Textil GmbH\nCREDIT NOTE\nInvoice number: BTX-2026-21\nCredit note number: CN-2026-004\nTotal credit EUR 121.00", "CN-2026-004", "BTX-2026-21"],
@@ -59,7 +61,17 @@ describe("a number printed in groups", () => {
     expect(creditedInvoiceNo(note(...ls))).toBe(of);
     expect(parseApFallback(note(...ls)).invoice_no).toBe("");
   });
-  it.each(["Factuurnummer: 2026 0452", "Factuur 2026 0452", "Factuurnummer: 2026 0452   Factuurdatum: 3 november 2026", "Factuur 2026 0452 van 3 november 2026"])("the bill reads the same: %s", (line) => {
+  it.each(["Factuurnummer: 2026 0452", "Factuur 2026 0452", "Factuurnummer: 2026 0452   Factuurdatum: 3 november 2026", "Factuur 2026 0452 van 3 november 2026", "Factuurnummer: 2026 0452 Factuurdatum: 3 november 2026", "Factuurnummer 2026 0452 Klantnr. 88", "Invoice number: 2026 0452 Invoice date: 3 November 2026", "Factuurnummer: 2026 0452 | Datum: 03-11-2026"])("the bill reads the same: %s", (line) => {
     expect(parseApFallback(`Kantoorvakhandel Pronk B.V.\n${line}\nTotaal te betalen € 12,10`).invoice_no).toBe("2026 0452");
+  });
+  // A real PDF's two columns come out as one line with one blank between them, so the bill was "2026" and its credit note's "2026 0452".
+  it("a bill whose number and date stand beside each other in a PDF", async () => {
+    const pdf = await render((d) => { d.text("Kantoorvakhandel Pronk B.V.", 50, 60); d.text("Factuurnummer: 2026 0452", 50, 100, { lineBreak: false }); d.text("Factuurdatum: 3 november 2026", 300, 100, { lineBreak: false }); d.text("Totaal te betalen \u20ac 12,10", 50, 140); });
+    const { text } = await pdfText(pdf);
+    expect(text).toContain("Factuurnummer: 2026 0452 Factuurdatum: 3 november 2026");
+    expect(parseApFallback(text).invoice_no).toBe("2026 0452");
+  });
+  it.each([["Factuurnummer: 4471 12 stuks retour", "4471"], ["Factuurnummer: 4471 Datum: 03-11-2026", "4471"], ["Factuurnummer DATUM 2026-11-03 Klantnummer 4410", ""]])("other words after it are no label: %s", (line, no) => {
+    expect(parseApFallback(`Kantoorvakhandel Pronk B.V.\n${line}\nTotaal te betalen € 12,10`).invoice_no).toBe(no);
   });
 });

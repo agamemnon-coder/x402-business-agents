@@ -5,12 +5,14 @@
 // its own: then it has none, and a person looks. Pure text, no model.
 
 const NO = "([A-Z0-9\\u00C0-\\u024F][A-Z0-9\\u00C0-\\u024F\\-/.]*\\d[A-Z0-9\\u00C0-\\u024F\\-/.]*)(?=[\\s,;)]|$)";
+const NEXT_LABEL = "(?:\\p{L}*(?:datum|nummer|nr)|(?:\\p{L}+ )?(?:date|number|no))(?![\\p{L}\\p{N}])";
 /**
  * 24 Dec 2026: a number printed in groups, "KP 2026/3317" or "2026 0452", read by one rule for a bill (reading.ts) and for
  * the credit note that names it, so the two are the same number: a few capitals before a number, or digits alone, up to
- * the end of the line or its column, a mark, or the word before a date.
+ * the end of the line or its column, a mark, the word before a date, or the next label. That label matters: a PDF's two
+ * columns come out as one line with one blank between them ("Factuurnummer: 2026 0452 Factuurdatum: 3 november 2026").
  */
-export const GROUPED_NO = "([A-Z]{1,5} \\d[A-Z0-9\\-/.]*|\\d{2,8}(?: \\d{2,8}){1,2})(?=\\.?\\s*$|\\s{2}|\\t|\\s*(?:,(?!\\d)|[;)])|\\s+(?:van|vom|of|from|dated|d\\.?d\\.?)(?![\\p{L}\\p{N}]))";
+export const GROUPED_NO = "([A-Z]{1,5} \\d[A-Z0-9\\-/.]*|\\d{2,8}(?: \\d{2,8}){1,2})(?=\\.?\\s*$|\\s{2}|\\t|\\s*(?:,(?!\\d)|[;)|])|\\s+(?:van|vom|of|from|dated|d\\.?d\\.?)(?![\\p{L}\\p{N}])|\\s+" + NEXT_LABEL + ")";
 const DAY = "(?:0?[1-9]|[12]\\d|3[01])", MONTH = "(?:0?[1-9]|1[0-2])";
 const A_DATE = new RegExp(`^[A-Z]+ (?:\\d{4}-${MONTH}-${DAY}|${DAY}[./-]${MONTH}[./-](?:\\d{2}|\\d{4}))$`);
 /** Whether what GROUPED_NO found is a number (its pattern takes small letters too): never a label's "NO", or a date after a word. */
