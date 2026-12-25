@@ -4,7 +4,16 @@
 // that moves no money falls back to the simulated bank, labelled, while money never does; a payee made at Airwallex
 // gets a twin at the simulated bank, and a transfer paid to the twin answers with the payee the CFO signed for; one
 // batch transfer is Airwallex only, every line checked before any is spoken for.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
+import { parseInvoiceFallback } from "../src/agents/invoice.js";
+import { openDb } from "../src/db/open.js";
+import { execute } from "../src/executors/index.js";
+import { decide } from "../src/policy/approvals.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
+import { setSetting } from "../src/world/settings.js";
+import { FakeAirwallex } from "./fakes/airwallex.js";
 import { ACT_CURRENCIES, ActCapReached, ActOff, RoutedRail, failureWords, fromAirwallexSide, refusedOutright, type ActGuard, type Bank, type Rails3, type RouteRow, type RouteStore } from "../src/airwallex/routedRail.js";
 import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import { GatewayRefused } from "../src/airwallex/gatewayRules.js";
@@ -328,6 +337,29 @@ describe("payees: a twin at the simulated bank, and the payee the CFO signed for
     expect((await s.rail.findTransferByRequestIdStrict("req-sepa"))!.beneficiaryId).toBe(made.id);
     expect((await s.rail.transitionTransfer(tr.id, "PAID")).beneficiaryId).toBe(made.id);
     expect(s.guard.spent).toEqual([]);
+  });
+
+  it.each(["airwallex", "simulated"] as const)("the create's answer names another payee than the one sent (%s): said as it is, never as the signed payee", async (at) => {
+    const s = setup(), made = await s.rail.within("airwallex", () => s.rail.createBeneficiary(sepaPayee));
+    const bank_ = at === "airwallex" ? s.awx : s.sim, other = at === "airwallex" ? "BEN-awx-other" : "ben_999", send = bank_.rail.createTransfer.bind(bank_.rail);
+    bank_.rail.createTransfer = async (t) => ({ ...await send(t), beneficiaryId: other });
+    const tr = await s.rail.within(at, () => s.rail.createTransfer(transfer("req-other", made.id)));
+    expect(tr.beneficiaryId).toBe(other);
+  });
+
+  it("the executor stops right after such a create: nothing is settled, and a person is told", async () => {
+    const db = permitTypedApprovals(openDb(":memory:")), sim = new FakeAirwallex(), rail = new RoutedRail(new FakeAirwallex() as unknown as Rails3, sim as unknown as Rails3, memoryRoutes(), guardOf().g);
+    await seedTreasury(db, rail, rail);
+    setSetting(db, "human", "eur_obligations", "0.00");
+    setSetting(db, "treasury", "eur_floor", "1000.00");
+    const bill = readFileSync(new URL("../fixtures/bergtex-invoice-BTX-2026-11.txt", import.meta.url), "utf8"), out = await proposeInvoicePayment(db, rail, parseInvoiceFallback(bill), bill);
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    const id = out.proposal.proposal_id, send = sim.createTransfer.bind(sim);
+    decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: out.proposal.terms_sha256.slice(0, 8), approver: "test", method: "cli" });
+    sim.createTransfer = async (t) => ({ ...await send(t), beneficiaryId: "ben_999" });
+    await expect(execute(db, id, undefined, undefined, { rail, sim: rail })).rejects.toThrow(/goes to the payee ben_999, not to/);
+    expect(sim.calls.filter((c) => c.startsWith("transition"))).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM transfers WHERE status = 'PAID'").get()).toEqual({ n: 0 });
   });
 
   it("the payee is read at the bank its payment goes to, by that bank's id, and answers under the signed one (24 Dec 2026)", async () => {
