@@ -197,7 +197,7 @@ Built and tested, **not deployed** (deploys are by hand; each needs secrets only
 
 | What | How | Record |
 |---|---|---|
-| Uptime monitor and SLO alerts | The kit11 Worker probes both hosts every five minutes; down after two failures, the 30-day availability budget, its 6-hour burn and p95 latency judged; one alert per incident, told again every half hour while an address stays down and the owner has not seen it, and one recovery to the owner's channels (secrets); `/status/uptime.json`. An independent probe from GitHub Actions every 15 minutes, outside Cloudflare. Fails closed and visibly with no channel set ([runbook.md](../runbook.md#uptime-and-slo-alerts-added-5-december)) | [uptime-probe-2026-12-05.md](../evidence/uptime-probe-2026-12-05.md): one run by hand, every address up, the Worker's monitor not yet deployed |
+| Uptime monitor and SLO alerts | The kit11 Worker probes both hosts every five minutes; down after two failures, the 30-day availability budget, its 6-hour burn and p95 latency judged; one alert per incident, told again every half hour while an address stays down and the owner has not seen it, and one recovery to the owner's channels (secrets); `/status/uptime.json`. An independent probe from GitHub Actions, outside Cloudflare, on a schedule (GitHub decides its timing, so no interval is promised). Fails closed and visibly with no channel set ([runbook.md](../runbook.md#uptime-and-slo-alerts-added-5-december)) | [uptime-probe-2026-12-05.md](../evidence/uptime-probe-2026-12-05.md): one run by hand, every address up, the Worker's monitor not yet deployed |
 | Security log shipping | Both Workers' security events (rate limits, refusals, failed signatures, tamper alarms) as gzip NDJSON to the owner's Logpush-compatible sink; the cursor moves only on a 2xx; unset: visible on `/status/uptime.json` and in every run's log | `test/log-shipping.test.ts` |
 | Sealed off-site backups | The runner's ledger and Purser Cloud's D1, checked (rows, every hash chain), sealed with X-Wing to the owner's key, pushed to a second location and read back; restored into a scratch database against a sealed manifest; D1 Time Travel scripted with its refusals | [backup-drill.md](../evidence/backup-drill.md): 17 of 17 steps, test data |
 | The runner's retention | Operational rows deleted and sealed free text crypto-shredded past their periods; the books and the chain kept ([retention.md](../compliance/retention.md)) | `test/retention-apply.test.ts` |
@@ -365,7 +365,7 @@ The bill of materials is not reproduced this way: `npm sbom` writes a serial num
 | API compatibility | Since 30 November 2026, CI checks `openapi/purser.yaml` against the latest release tag's with `oasdiff breaking` (pinned by version and SHA-256) and fails on a breaking change within a major version; the MCP tools' input and output schemas are held to a snapshot within a major version (`test/mcp-tools-snapshot.test.ts`). | CI job `static`, `fixtures/mcp-tools/schemas.json` |
 
 What only the owner can switch on, click by click, and what is done (private vulnerability reporting, the OpenSSF Best
-Practices badge, and since 19 November the ruleset on `main`, with 13 required checks as GitHub's API read on 2 December 2026) or still open (Dependabot alerts
+Practices badge, and since 19 November the ruleset on `main`, with 14 required checks as GitHub's API read on 11 December 2026) or still open (Dependabot alerts
 and security updates to check): [owner-actions.md](owner-actions.md). To
 report a vulnerability: [SECURITY.md](../../SECURITY.md).
 

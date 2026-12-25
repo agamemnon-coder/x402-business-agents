@@ -73,6 +73,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "person.reactivated": "A deactivated person was reactivated",
   "person.role_changed": "A person's role was changed: their sessions and keys stopped",
   "person.contact_corrected": "A person's name or e-mail address was corrected",
+  "person.name_left": "A person was erased, but API key labels or proposed changes still hold their name: look at each",
   "change.proposed": "An API key proposed a change that waits for an owner's passkey",
   "change.confirmed": "A change an API key proposed was confirmed with an owner's passkey",
   "change.rejected": "A change an API key proposed was refused",

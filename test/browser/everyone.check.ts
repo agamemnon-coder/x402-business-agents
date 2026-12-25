@@ -161,12 +161,18 @@ async function voice() {
 /** The whole account number on file: beside the signed last four, and only when it is the same account. */
 async function onFile() {
   const it = w.waiting[3]!, places = [["console", `#/invoices/${it.id}`, "#pay .acts .btn.sign", "#pay dl.facts dd:nth-of-type(2)"], ["approval screen", `approve/${it.proposal!.id}`, "#av-approve", "#av .pay"]] as const;
-  const cases = [["the account on file", "", /^On file: (DE[\dA-Z ]{20,})$/], ["another account on file", `[{ state: "match", account: "NL91ABNA0417164300" }]`, /^Careful: this is not the account on file/], ["an account that differs", `[{ state: "differs" }]`, /^Careful: this is not the account on file/], ["no whole number", `[{ state: "none" }]`, /^The full number is not on file\.$/], ["no supplier in it", "[]", /^$/], ["no answer", "undefined", /^The number on file could not be read\.$/]] as const;
+  const cases = [["the account on file", "", /^On file: (DE[\dA-Z ]{20,})$/], ["another account on file", `[{ state: "match", account: "NL91ABNA0417164300" }]`, /./], ["an account that differs", `[{ state: "differs" }]`, /./], ["no whole number", `[{ state: "none" }]`, /^The full number is not on file\.$/], ["no supplier in it", "[]", /^$/], ["no answer", "undefined", /^The number on file could not be read\.$/]] as const;
   for (const [what, answer, want] of cases) {
     const { p, close, errors } = await w.open(browser);
     if (answer) await p.addInitScript(`{ const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (!/\\/terms$/.test(String(u && u.url || u))) return r; const j = await r.json(); j.payee_on_file = ${answer}; return new Response(JSON.stringify(j), { status: r.status, headers: r.headers }); }; }`);
     for (const [where, url, button, beside] of places) {
-      await p.goto(`${O}/${url}`); if (url.startsWith("#")) await p.reload(); await p.waitForSelector(button); await p.waitForTimeout(500);
+      await p.goto(`${O}/${url}`); if (url.startsWith("#")) await p.reload(); const off = /another account|differs/.test(what); await p.waitForSelector(off ? `${beside} .ev-file a` : button); await p.waitForTimeout(500);
+      if (off) {
+        const says = (await p.locator(`${beside} .ev-file`).innerText()).trim(), href = await p.getAttribute(`${beside} .ev-file a`, "href");
+        ok(await p.locator(button).count() === 0 && await p.locator(".signbar").count() === 0 && says.startsWith(`Another account is on file for `) && says.includes("call the supplier on a number you already have") && /#\/suppliers\/.+/.test(href!), `${where}, ${what}: no button to sign it, and beside the payee what to do (${says})`);
+        ok(await p.evaluate("document.documentElement.scrollWidth - innerWidth") as number <= 0, `${where}, ${what}: no sideways scroll`);
+        continue;
+      }
       const line = ((await p.locator(`${beside} .ev-file > [aria-hidden]`).allTextContents())[0] ?? "").trim(), b = await at(p, button), ends = /ends in (([0-9A-Z] ){3}[0-9A-Z])\./.exec(b)?.[1]?.replace(/ /g, "") ?? "?";
       ok(want.test(line), `${where}, ${what}: said beside the payee (${line || "nothing"})`);
       const signs = /On file for this supplier: ([^.]+)\./.exec(b)?.[1]?.replace(/[ ,]/g, "");
@@ -193,12 +199,17 @@ async function onFilePress() {
     const go = async (answers: string[]) => { const o = await w.open(browser, { viewport: { width, height: 900 } }); await o.p.addInitScript(hook(answers)); await o.p.goto(`${O}/${url}`); return o; };
     const asked = (p: Page) => p.evaluate("window.__asked") as Promise<number>, text = async (p: Page) => (await p.locator(card).innerText()).replace(/\s+/g, " ");
     const press = async (p: Page) => { await p.click(button); await p.waitForTimeout(700); };
-    for (const [what, first, then, word] of [["another account", SAME, `[{ state: "differs" }]`, "Careful: this is not the account on file"], ["no number any more", SAME, `[{ state: "none" }]`, "The full number is not on file."], ["a read that fails", SAME, `"fail"`, "The number on file could not be read."]] as const) {
+    for (const [what, first, then, word] of [["no number any more", SAME, `[{ state: "none" }]`, "The full number is not on file."], ["a read that fails", SAME, `"fail"`, "The number on file could not be read."]] as const) {
       const { p, close } = await go([first, then]); await p.waitForSelector(`${button}:enabled`); await press(p);
       ok(await asked(p) === 0 && /This press signed nothing/.test(await text(p)) && (await text(p)).includes(word), `${tag}, ${what} at the press: no passkey is asked, and the page shows it as it is now`);
       await p.waitForSelector(`${button}:enabled`); await press(p); ok(await asked(p) === 1, `${tag}, ${what}: a new press asks for the passkey`);
       await close();
     }
+    const d = await go([SAME, `[{ state: "differs" }]`, SAME]); await d.p.waitForSelector(`${button}:enabled`); await press(d.p);
+    ok(await asked(d.p) === 0 && /This press signed nothing\. Another account is on file for /.test(await text(d.p)) && await d.p.locator(button).count() === 0 && await d.p.locator(".signbar").count() === 0, `${tag}, another account at the press: no passkey is asked and the button is gone`);
+    ok(await d.p.evaluate(`document.activeElement === document.querySelector("${card} .ev-file a")`) as boolean && await d.p.evaluate("document.documentElement.scrollWidth - innerWidth") as number <= 0, `${tag}, another account at the press: the focus goes to that supplier's link, and no sideways scroll`);
+    if (shots) await d.p.locator(card).screenshot({ path: `${shots}/one-off-${where.split(" ")[0]}-${width}.png` });
+    await d.close();
     const { p, close } = await go([SAME]); await p.waitForSelector(`${button}:enabled`); await press(p); ok(await asked(p) === 1, `${tag}: the same answer at the press asks for the passkey at once`); await close();
     if (where !== "console") continue;
     const s = await go([`"slow"`]); await s.p.waitForSelector(button); await s.p.waitForTimeout(300);
@@ -206,6 +217,45 @@ async function onFilePress() {
     await s.p.evaluate("window.__go()"); await s.p.waitForSelector(`${button}:enabled`, { timeout: 3000 }); ok(/On file: DE89/.test(await text(s.p)), `${tag}: with the answer in, it can be pressed`); await s.close();
     const h = await go([`"hang"`]); await h.p.waitForSelector(button); await h.p.waitForSelector(`${button}:enabled`, { timeout: 12_000 }).catch(() => {});
     ok(await h.p.isEnabled(button) && /The number on file could not be read/.test(await text(h.p)), `${tag}: no answer for long: it says so, and the person decides`); await h.close();
+  }
+}
+
+/** A batch of the invoices a person ticked: each payment with the account on file, and the press reads it again. */
+async function batch() {
+  for (const width of [1440, 390]) {
+    const { p, close, errors } = await w.open(browser, { viewport: { width, height: 900 } });
+    await p.addInitScript(`{ window.__n = 0; window.__asked = 0; const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (!/\\/terms$/.test(String(u && u.url || u)) || (!location.pathname.startsWith("/approve") && ++window.__n < 2)) return r; const j = await r.json(); window.__pid = j.proposal_id; j.payee_on_file = j.terms.lines.map(() => ({ state: "differs" })); return new Response(JSON.stringify(j), { status: r.status, headers: r.headers }); }; navigator.credentials.get = async () => { window.__asked++; throw new DOMException("no", "NotAllowedError"); }; }`);
+    await open(p, "#/invoices", ".selrow:not(.th) .selcb input"); await p.locator(".selrow:not(.th) .selcb input")[width === 1440 ? "first" : "last"]().check(); await p.click(".selbar .btn.primary");
+    const sign = p.locator(".selpanel .acts .btn.primary"); await sign.waitFor(); await p.waitForSelector(".selpanel .acts .btn.primary:enabled");
+    const text = async () => (await p.locator(".selpanel").innerText()).replace(/\s+/g, " "), said = await p.locator(".selpanel .ev-say > .vh").last().textContent() ?? "";
+    ok(/On file: [A-Z0-9 ]{9,}/.test(await text()) && /On file for this supplier: \w \w \w \w,/.test(said), `a batch at ${width} px: the whole account on file is shown and said at its payment`);
+    ok(await p.evaluate("document.documentElement.scrollWidth - innerWidth") as number <= 0, `a batch at ${width} px: no sideways scroll`);
+    if (shots) await p.locator(".selpanel").screenshot({ path: `${shots}/batch-${width}.png` });
+    // The device's prompt is refused twice: one message, not two.
+    if (width === 1440) { await p.evaluate("window.__n = -9"); for (let i = 0; i < 2; i++) { await sign.click(); await p.waitForTimeout(700); } const left = await p.locator(".selpanel > [data-press]").allInnerTexts(), asks = await p.evaluate("window.__asked"); ok(left.length === 1 && asks === 2, `a batch: the message of an earlier press goes at the next one (${asks} presses, left: ${left.join(" | ")})`); await p.evaluate("window.__asked = 0; window.__n = 9"); }
+    await sign.click(); await p.waitForTimeout(900);
+    const line = p.locator(".selpanel .bt-line .ev-file"), link = line.locator("a"), pid = await p.evaluate("window.__pid") as string;
+    ok(await p.evaluate("window.__asked") === 0 && /This press signed nothing\. Another account is on file for /.test(await text()) && await sign.count() === 0, `a batch at ${width} px: another account at the press, no passkey is asked and there is no button to sign it with`);
+    ok(/^Another account is on file for .+\. Do not sign this batch\. It stops at \d\d:\d\d(, [^.]+)?\. After that you can file the others again\./.test((await line.innerText()).trim()) && /#\/suppliers\/.+/.test((await link.getAttribute("href"))!), `a batch at ${width} px: said under the payee's name, with a link to that supplier (${(await line.innerText()).trim()})`);
+    ok(await p.evaluate(`document.activeElement === document.querySelector(".selpanel .ev-file a")`) as boolean, `a batch at ${width} px: the focus goes to that link`);
+    if (shots) await p.locator(".selpanel").screenshot({ path: `${shots}/batch-off-${width}.png` });
+    await p.goto(`${O}/approve/${pid}`); await p.waitForSelector("#av .ev-file a");
+    ok(await p.locator("#av-approve").count() === 0 && /Do not sign this batch/.test(await p.locator("#av").innerText()), `a batch at ${width} px: the approval page has no button for it either`);
+    ok(!errors.length, `a batch at ${width} px: no console or CSP error${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+    await close();
+  }
+}
+
+/** The time of a waiting request has passed on this page's clock: the list and the invoice's page each ask the engine once to look again; before it, never. */
+async function ranOut() {
+  for (const [what, ahead, want] of [["before its time", 0, 0], ["past its time", 20, 1]] as const) for (const [where, url, there] of [["the list", "#/invoices", ".selrow:not(.th)"], ["an invoice", `#/invoices/${w.waiting[3]!.id}`, "#pay"]] as const) {
+    const { p, close, errors } = await w.open(browser); let asked = 0; p.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/v1/engine/sync")) asked++; });
+    // Only what the engine says of the time is moved: the session keeps its own.
+    if (ahead) await p.addInitScript(`{ const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (!/\\/v1\\/engine\\/invoices$/.test(String(u && u.url || u))) return r; const t = (await r.text()).replace(/"expires_at":"[^"]+"/g, '"expires_at":"2026-01-01T00:00:00Z"'); return new Response(t, { status: r.status, headers: r.headers }); }; }`);
+    await open(p, url, there); await p.waitForTimeout(2500);
+    ok(asked === want && await p.locator(there).count() > 0, `${where}, ${what}: the engine is asked to look again ${want} time(s) (${asked})`);
+    ok(!errors.length, `${where}, ${what}: no console or CSP error${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+    await close();
   }
 }
 
@@ -272,7 +322,7 @@ const part = (name: string, run: () => Promise<void>) => run().catch((e: unknown
 await part("sign", async () => { await sign("en", true, 0); });
 await part("sign", async () => { await sign("en", false, 1); });
 await part("sign", async () => { await sign("nl", true, 2); });
-await Promise.all([part("pages", pages), part("settings", settings), part("voice", voice), part("printing", printing), part("on file", onFile), part("on file, at the press", onFilePress), part("laptop", laptop), part("forced", forced), part("panel and sign-in", panelAndSignIn)]);
+await Promise.all([part("pages", pages), part("settings", settings), part("voice", voice), part("printing", printing), part("on file", onFile), part("on file, at the press", onFilePress), part("ran out", ranOut), part("batch", batch), part("laptop", laptop), part("forced", forced), part("panel and sign-in", panelAndSignIn)]);
 await part("sign", async () => { await sign("nl", false, 3); });
 
 await browser.close();

@@ -72,6 +72,7 @@ import { HOLDS_CSS, HOLDS_JS } from "./consoleHolds.js";
 import { OWN_BANK_CSS, OWN_BANK_JS } from "./consoleOwnBank.js";
 import { WAYS_CSS, WAYS_JS } from "./consoleWays.js";
 import { BILL_CALL_CSS, BILL_CALL_JS } from "./consoleBillCall.js";
+import { FINDER_CSS, FINDER_JS } from "./consoleFinder.js";
 import { SUPPLIERS_CSS, SUPPLIERS_JS } from "./consoleSuppliers.js";
 import { WALLET_CSS, WALLET_JS } from "./agentWallet.js";
 import { REGISTRY_CSS, REGISTRY_JS } from "./consoleRegistry.js";
@@ -766,7 +767,8 @@ function startView(q){
   title(t('cs.setup'));
   let key='',slug='',info=null,sync=null;
   // An invite link (16 Dec 2026): the company's address and the starter key in the fragment, never sent to a server. They
-  // leave the address bar and the history at once, as the enrolment link's secret does; the page keeps them in memory.
+  // leave the address bar and the history as soon as this page runs, as the enrolment link's secret does; the page keeps
+  // them in memory. Until its file is in they stay in the address, so "Try again" opens the same invite.
   const inv=q&&q.get('c')&&q.get('k')?{c:String(q.get('c')).toLowerCase(),k:String(q.get('k'))}:null;
   // Until the passkey is made, changing the page's language opens the same invite again (siLang, ./consoleSignIn.ts).
   if(inv){history.replaceState(null,'','#/start');siKeep='#/start?c='+encodeURIComponent(inv.c)+'&k='+encodeURIComponent(inv.k)}
@@ -1121,17 +1123,21 @@ function why(i){const fs=i.findings||[];const f=fs.filter(x=>x.level!=='warn')[0
 const rowHead=()=>el('div','row th',[el('span','',t('supplier')),el('span','',t('invoice')),el('span','',t('due')),el('span','amt',t('amount')),el('span','',t('status')),el('span','',t('why')),el('span','')]);
 // Where a payment somebody decided on stands (GET /v1/home stands): the list calls those waiting_cfo too, and a signed one
 // does not wait for a signature. Read with the list; an invoice not in it waits, as its status says.
-let STANDS={};
-const readStands=async(items)=>{STANDS=items.some((i)=>i.status==='waiting_cfo')?((await api('/v1/home').catch((e)=>{if(e instanceof Expired)throw e;return null}))||{}).stands||{}:{}};
+// Not in it, and no terms there that ask for a signature (or an engine that does not answer): nobody here knows.
+let HOME_AT={stands:{},terms:{},half:[]};
+const readStands=async(items)=>{const h=items.some((i)=>i.status==='waiting_cfo')?await api('/v1/home').catch((e)=>{if(e instanceof Expired)throw e;return null}):null;HOME_AT={stands:h&&h.stands||{},terms:h&&h.terms||{},half:h&&h.half||[]}};
+const goesOn=(i)=>(i.unsettled||[]).length>0&&i.unsettled.every((q)=>q.why==='out'&&q.proposal_id===i.proposal_id)&&['signed','alone','running'].includes(HOME_AT.stands[i.id]);
+const waitsAt=(i)=>billOpen(i)&&!goesOn(i)?'unknown':HOME_AT.stands[i.id]||(ENG.down||!HOME_AT.terms[i.id]?'unknown':HOME_AT.half.includes(i.id)?'half':'');
 const standChip=(s)=>el('span','st',[ic(['blocked','unfinished'].includes(s)?'triangle-alert':'clock'),td('ls_'+s)]);
+const waitChip=(i)=>{const s=waitsAt(i);return !s?chip(i.status,i.status_words):s==='unknown'||s==='half'?el('span','st',[ic('clock'),thw()[s]]):standChip(s)};
 function invoiceRow(i){
   const a=el('a','row s-'+String(i.status||'').replace(/[^a-z_]/g,''));a.href='#/invoices/'+encodeURIComponent(i.id);
   const sup=el('span','sup',[av(i.vendor),el('span','sn',i.vendor||t('unknown_supplier'))]);sup.title=i.vendor||'';
   const no=el('span','no',[i.invoice_no||t('no_number'),el('span','sub',[el('code','idc',i.id)])]);no.title=i.invoice_no||'';
   const late=i.due_date&&i.due_date<today&&!['paid','rejected'].includes(i.status)&&!obDone(i.own_bank);
   // Why it is not paid, and what a person does about it; nothing where nothing is left to do.
-  const w=why(i);const st=i.status,[y,nxt]=st==='ready'?[readyWhy(i),td('n_pay')]:st==='waiting_cfo'?['',STANDS[i.id]||i.own_bank?'':td('n_sign')]:['paid','bank_file'].includes(st)?['','']:['needs_review','needs_vendor','blocked'].includes(st)?[heldWhy(i),heldNext(i)]:[w[1],''];const wy=el('span','why',[y?el('span','',y):null,nxt?el('b','',nxt):null]);wy.title=w[2]||w[1];
-  a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[isCn(i)&&i.total?'-':null,el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[i.status==='waiting_cfo'&&STANDS[i.id]&&!i.own_bank?standChip(STANDS[i.id]):chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
+  const w=why(i);const st=i.status,open=!['paid','rejected'].includes(st)&&billOpen(i),[y,nxt]=open?['','']:st==='ready'?[readyWhy(i),td('n_pay')]:st==='waiting_cfo'?['',i.own_bank||!['','half'].includes(waitsAt(i))?'':td('n_sign')]:['paid','bank_file'].includes(st)?['','']:['needs_review','needs_vendor','blocked'].includes(st)?[heldWhy(i),heldNext(i)]:[w[1],''];const wy=el('span','why',[y?el('span','',y):null,nxt?el('b','',nxt):null]);wy.title=w[2]||w[1];
+  a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[isCn(i)&&i.total?'-':null,el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[open||i.status==='waiting_cfo'&&!i.own_bank?waitChip(i):chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
   const g=ic('chevron-right');g.className='go';a.append(g);return a}
 // Which invoices the ledger books (GET /v1/books/bookings), for the Booked filter; read with the list.
 let BOOKED={};
@@ -1232,12 +1238,12 @@ async function invoicesView(q,embed){
     const signer=((await me()).scopes||[]).includes('approve');const sign=signer?btn(t('cs.sel.sign'),'primary','scan-face'):null;
     const panel=el('div','card panel selpanel'),out=ids.filter((x)=>!(r.planned||[]).some((y)=>y.id===x));
     const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),el('p','sub',t('cs.sel.lede')),...(st?[dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st)]
-      :batchAbove(p,{sign,wait:note(t('cs.sel.waits'),'info'),more:out.length?[batchTable(out,r,null)]:[]})));
-    if(sign)sign.onclick=async()=>{sign.disabled=true;
+      :batchAbove(p,{sign,over:()=>{selOut.replaceChildren();return reload()},wait:note(t('cs.sel.waits'),'info'),more:out.length?[batchTable(out,r,null)]:[]})));
+    if(sign)sign.onclick=async()=>{sign.disabled=true;pressSaid(panel);
       try{const a=await awxSign(p);const st={};
         for(const x of r.planned||[]){try{st[x.id]=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(x.proposal_id))).proposal.status}catch(e){if(e instanceof Expired)throw e}}
         const held=a.status==='approved'?await decidedBox(p.id,reload):null;show(st,held?[]:[note(a.message,a.status==='approved'?'ok':'bad')]);if(held)panel.append(held);AWX.p=null;await reload()}
-      catch(e){if(!(e instanceof Expired)){sign.disabled=false;panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
+      catch(e){if(!(e instanceof Expired)){sign.disabled=false;pressSaid(panel,e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message)}}};
     show(null);selOut.replaceChildren(panel)}
   let gen=0;
   async function page(){const g=gen;const p=await api('/v1/invoices?limit=200'+(cursor?'&cursor='+encodeURIComponent(cursor):''));if(g!==gen)return;await readStands(all.concat(p.items));if(g!==gen)return;all=all.concat(p.items);cursor=p.next_cursor;more.hidden=!cursor;drawSuppliers();draw()}
@@ -1258,6 +1264,8 @@ async function invoicesView(q,embed){
   // An invoice that arrived, was paid or was filed in the archive: the list is read again.
   if(eng)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='ap.received'||e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))reload()};
   await page();
+  // A request nobody signed in its time frees its invoices again (./everyone.ts ranOut): asked for by whoever may.
+  if(eng&&mayFree()&&all.some((i)=>i.status==='waiting_cfo'))api('/v1/engine/invoices',{bg:true}).then((r)=>ranOut((r.items||[]).filter((i)=>i.status==='waiting_cfo').map((i)=>i.proposal),live,reload)).catch(()=>{});
 }
 const RES={block:['octagon-x',t('res.block')],review:['triangle-alert',t('res.review')],wait:['clock',t('res.wait')],warn:['triangle-alert',t('res.warn')]};
 // --- The proof on a paid invoice (engine only): paid, booked, archived, each from what the read model and the archive say --
@@ -1445,6 +1453,8 @@ function payCard(o){
     return ran?{q:p,held:decidedCard(p,eng,decided(p))}:{q,held:decidedCard(q,eng,decided(q,!!p.batch))}};
   // The engine says it (src/policy/practiceNow.ts): this one goes out at once, so no word here about a wait it does not have.
   const noChannel=(p)=>p.practice_now?note(t('cs.eng.practice_now'),'info'):p.kind!=='policy_change'&&((eng&&eng.cancel_window)||{}).minutes>0&&eng.alert_channels===0?el('p','note-info',[t('cs.eng.no_channel')+' ',channelLink()]):null;
+  // An earlier payment of the same invoice (./billState.ts): out, not known, or ''. From the invoice's own list, and from the engine's routes.
+  const earlier=(p)=>{if(p&&MOVES_NOTHING.includes(p.kind))return '';const xs=[earlierIn(o.unsettled&&o.unsettled(),p&&p.id),earlierOn(p)];return xs.includes('out')?'out':xs.find(Boolean)||''};
   function proposal(p){
     o.strays.hidden=['PENDING_APPROVAL','APPROVED'].includes(p.status);
     if(p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),said,bankLine(p),print(p)]);
@@ -1469,12 +1479,14 @@ function payCard(o){
     const twin=!!(p.copy_held||(i.same_invoice&&i.same_invoice.held)),held=twin||!!p.supplier_collects;if(held)b.disabled=true;
     // This person signed already and a second one signs next (four eyes): nothing more to press here.
     if(sealStateOf(p,myIds())==='cosigned'){draw([sealOf(p),...terms(p),said,bankLine(p),print(p)]);return}
+    // Signing it could pay the invoice twice: nothing to press.
+    const was=earlier(p);if(was==='out'){draw([...terms(p),earlierNote(p,was),said,bankLine(p),print(p)]);return}
     // The supplier's account on file beside the payee, each payment of a batch its own; what a voice says of it all is in signSay (./everyone.ts).
     const shown=terms(p),at=shown.filter(Boolean).flatMap((n)=>[...n.querySelectorAll('.bt-line')]),payee=shown.filter((n)=>n&&n.matches('dl.facts')).map((n)=>n.querySelectorAll('dd')[1])[0];
-    const say=mine?signSay(signTerms(p),b,{due:i.due_date,again:()=>signTerms(p),apart:true,slots:fileSlots(at.length?at:payee&&/\u2026[0-9A-Z]{1,4}/.test(payee.textContent)?[payee]:[])}):null;
+    const say=mine?signSay(signTerms(p),b,{due:i.due_date,again:()=>signTerms(p),frees:mayFree,apart:true,slots:fileSlots(at.length?at:payee&&/\u2026[0-9A-Z]{1,4}/.test(payee.textContent)?[payee]:[])}):null;
     const needs=el('div','');
     draw([sealOf(p),twin?note(pmw('twin_btn'),'warn'):null,p.supplier_collects?note(pmw('debit'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...shown,noChannel(p),needs,p.spc&&mine&&!keyNext?el('p','sub',t('cs.spc.check')):null,
-      say,el('div','acts',[b]),mine?otherWay():null,said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)],say&&say.tools)}
+      say,earlierNote(p,was),el('div','acts',[b]),mine?otherWay():null,said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)],say&&say.tools)}
   // The dedicated approval screen (cloud/src/approveView.ts): the same approval on a page with nothing else on it, which
   // hashes the exact terms itself and shows the amount, the payee and every signed field first.
   function trustedLink(p){const a=el('a','btn',[ic('shield-check'),t('cs.eng.trusted_open')]);a.href='/approve/'+encodeURIComponent(p.id);a.id='open-approve-view';return a}
@@ -1528,6 +1540,7 @@ function payCard(o){
     draw([sealOf(p),note(t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),s.error?note(srvSaid(s.error)+' '+t('cs.eng.approval_stays'),'warn'):null,s.transfer_status==='FILED'?fileOf({...p,status:'EXECUTED'}):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p),el('p','fine',r.message)]),said]);
     await o.moved()}
   if(i.status==='waiting_cfo'&&i.proposal)proposal(i.proposal);
+  else if(i.payable&&earlier(null)==='out')draw([earlierNote(null,'out'),said]);
   else if(i.payable){
     const why=askWhy(i,eng&&eng.practice_limit),b=o.write?btn(why.alone?pmw('n_pay'):o.approve?t('cs.eng.pay'):pmw('n_send'),'primary',why.alone?null:'scan-face'):null;box.classList.add('next');head=pmw(why.alone?'n_alone_h':'n_h');
     // Filed: the proposal shows; the engine then feeds the read model, so the head says what the engine says.
@@ -1537,13 +1550,14 @@ function payCard(o){
       const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});head=t('cs.eng.pay_h');box.classList.remove('next');proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()});
     // Or as a file for the company's own bank: the same request with from, the same card after it.
     const other=o.write?obOffer(i,act,async()=>{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST',body:{from:'own_bank'}});head=t('cs.eng.pay_h');box.classList.remove('next');proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()}):null;
-    draw([el('p','lead',why.why+(why.alone?'':' '+t('cs.eng.ready'))),b?el('div','acts',[b]):why.alone?null:el('p','note-info',o.approve?t('cs.eng.sent_to_you'):t('cs.eng.owner_sends')),other,said])}
+    draw([el('p','lead',why.why+(why.alone?'':' '+t('cs.eng.ready'))),earlier(null)&&(b||other)?note(bcw().pay_unknown,'warn'):null,b?el('div','acts',[b]):why.alone?null:el('p','note-info',o.approve?t('cs.eng.sent_to_you'):t('cs.eng.owner_sends')),other,said])}
   // Not ready: the checks further down say why (the pay route's 409 is never asked just to learn it); where the reason is
   // not a check, the rule the engine's payable comes from (src/ap/detail.ts actionsFor) says it.
   else{const why=i.status==='needs_vendor'?t('action.needs_vendor'):i.status==='ready'?t('action.currency_not_paid',{currency:i.currency||''}):'';
     // A new supplier (14 Nov): the owner's check, the payee's bank through Airwallex, then the CFO's passkey (cloud/src/awxActUi.ts).
     const sup=o.write&&i.status==='needs_vendor'?awxSupplier(i,(p,checked)=>{proposal(p);if(checked)box.insertBefore(checked,box.children[1])}):null;
-    box.dataset.idle=String(!sup&&!why);draw([el('p','lead',why?t('cs.eng.not_yet_why',{why}):t('cs.eng.not_yet')),sup])}
+    // Money that came back is the thread's to know (./consoleTrace.ts); told() says it again once the thread was read.
+    const lead=el('p','lead','');box.told=()=>{const th=threadOfHead(i,i.proposal||null,false),back=!!th&&th.steps[3]==='back';box.dataset.idle=String(!sup&&!why&&!back);if(back)box.hidden=false;lead.textContent=back?pmw('card_back'):why?t('cs.eng.not_yet_why',{why}):t('cs.eng.not_yet')};box.told();draw([lead,sup])}
   return box}
 // The supplier's PDF is drawn in a sandboxed frame with an opaque origin (red team round 5): pdf.js parses it there, in
 // a worker, under its own policy and time limit; the frame cannot reach this page, its session or the API. This page
@@ -2325,7 +2339,7 @@ async function settingsView(q){
         acts.append(tog,' ')}
       if(!p.erased_at&&!off){const inv=btn(t('cs.invite'),'','key-round');inv.onclick=async()=>{inv.disabled=true;try{await invite(p)}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{inv.disabled=false}};
         const er=btn(t('cs.erase'),'danger','x');er.onclick=async()=>{const typed=prompt(t('cs.erase_prompt',{name:p.display_name}));if(typed===null)return;if(typed.trim()!==p.display_name){people.append(note(t('cs.name_mismatch'),'bad'));return}
-          try{await api('/v1/users/'+encodeURIComponent(p.id)+'/erase',{method:'POST'});await drawPeople()}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}};
+          try{const r=await api('/v1/users/'+encodeURIComponent(p.id)+'/erase',{method:'POST'});await drawPeople();const left=[...(r.key_names_to_check||[]),...(r.changes_to_check||[])];if(left.length)people.append(note(t('cs.erase_left',{ids:left.join(', ')}),'warn'))}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}};
         const pks=btn(t('cs.passkeys'),'','scan-face');pks.onclick=async()=>{pks.disabled=true;try{await passkeys(p)}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{pks.disabled=false}};
         acts.append(inv,' ',pks,' ',er)}
       let roleCell=el('span','pill'+(p.role==='owner'?' warn':''),tk('cs.role.'+p.role,p.role));
@@ -2680,6 +2694,8 @@ async function route(){
       return route()}
     // Jury review, 13 Nov: a skeleton of the page while it loads, not a blank "Loading …" (still said to a screen reader).
     view().replaceChildren(el('div','skel',[el('span','vh',t('loading')),el('i','sk-h'),el('i','sk-l'),el('div','sk-cards',[el('i',''),el('i',''),el('i','')]),el('i','sk-b')]));
+    // The first minute's film is asked for as the first steps open, where it has not been played (./consoleOpening.ts).
+    if(path==='/welcome'&&S.via==='starter'&&!wlMarks().opened)pwFilm('openingView').catch(()=>{});
     const m=/^\/invoices\/([^/]+)(?:\/([a-z]{1,12}))?$/.exec(path);
     if(m)return await invoiceView(decodeURIComponent(m[1]),m[2]);
     const sp=/^\/suppliers\/([^/]+)$/.exec(path);
@@ -2692,7 +2708,7 @@ async function route(){
       // The line on top names the tab in words, not its address.
       const cb=$('#crumbs b');if(cb&&rcf[1]&&run===RUN)cb.textContent=t('cs.rec.tab.'+rcf[1]);return}
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
-    const pages={'/welcome':welcomeView,'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/exit':exitView,'/incident':incidentView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
+    const pages={'/welcome':welcomeView,'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/finder':finderView,'/exit':exitView,'/incident':incidentView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     await pages[path](q);shell();navCountOnce();
@@ -2978,11 +2994,11 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + OPENING_JS + TRACE_JS + HOLDS_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + INCIDENT_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + PRINT_CHECKS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + OPENING_JS + TRACE_JS + HOLDS_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + FINDER_JS + INCIDENT_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + PRINT_CHECKS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + INCIDENT_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + EVENTS_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + OPENING_CSS + TRACE_CSS + FAQ_CSS + SEAL_CSS + EVERYONE_CONSOLE_CSS + PRINT_CHECKS_CSS + CARD_LIVE_CSS + STILL_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + FINDER_CSS + INCIDENT_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + EVENTS_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + OPENING_CSS + TRACE_CSS + FAQ_CSS + SEAL_CSS + EVERYONE_CONSOLE_CSS + PRINT_CHECKS_CSS + CARD_LIVE_CSS + STILL_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -2998,7 +3014,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + OPENING_STAGE_JS + OPENING_JS + TRACE_JS + HOLDS_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + INCIDENT_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + OPENING_STAGE_JS + OPENING_JS + TRACE_JS + HOLDS_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + FINDER_JS + INCIDENT_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

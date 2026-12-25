@@ -44,6 +44,7 @@ const CSS = `${KIT_CSS}
 main.sk.pr-nl { padding-bottom: 72px; }
 .nl-sec { margin-top: 56px; }
 /* A long Dutch word breaks on a narrow phone; it does not widen the page. */
+/* The tilted paper of ./homePaper.ts reaches past the edge of a phone, as on Home (.home). */ main.pr-nl { overflow-x: clip; }
 .nl-sec h2 { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .pr-nl > .wrap > .nl-sec:first-child { margin-top: 8px; }
 .nl-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }

@@ -103,6 +103,12 @@ export function withoutPrinted(metaJson: string | null): string {
   return JSON.stringify(meta);
 }
 
+/** Only what a document prints, as kept: its digits and its addresses. For the look on a person's request (./callbackVerify.ts documentsCarrying). */
+export function onlyPrinted(metaJson: string | null): { digits: string; addresses: string } {
+  const m = metaOf(metaJson), kept = (k: string) => (typeof m[k] === "string" ? (m[k] as string) : "");
+  return { digits: kept(DIGITS), addresses: kept(ADDRESSES) };
+}
+
 /** What one document prints, and when it came. `cut`: it holds more numbers than are kept, so what it prints is not wholly known. */
 export interface Printed { id: string; at: string; digits: string; addresses: string; cut?: true }
 

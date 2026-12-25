@@ -266,7 +266,7 @@ async function start(){
   // Each line of a batch with what the engine warns about for it: its own terms' reading, never the engine's figures.
   const sent=(factsIn(p,LANG).batch_card||{}).lines||[];
   if(m.batch)for(const l of m.batch.lines)l.warnings=(sent.find((x)=>x.id===l.id)||{}).warnings||[];
-  const every=m.batch?el('section','head',[el('h2','',t('av.payments_h')),batchLines(m.batch,LANG)]):null;if(every)every.id='av-batch';
+  const every=m.batch?el('section','head',[el('h2','',t('av.payments_h')),batchLines(m.batch,LANG,p)]):null;if(every)every.id='av-batch';
   // A kind whose amount or payee is not in the fields read above (a policy change, a new supplier): what the engine reads in it, in words.
   const facts=factsIn(p,LANG).facts||[];
   const inWords=!m.batch&&(!m.amounts.length||!m.payee)&&facts.length?el('section','head',[el('h2','',t('av.facts_h')),...facts.map(([k,x])=>el('div','fact',[el('p','k',avVisible(k)),el('p','',avVisible(x))]))]):null;if(inWords)inWords.id='av-facts';
@@ -291,6 +291,8 @@ async function start(){
   else if(p.copy_held)act.append(note(t('av.copy_held'),'bad'));
   // A bill its supplier collects itself (409 supplier_collects).
   else if(p.supplier_collects)act.append(note(t('av.supplier_collects'),'bad'));
+  // An earlier payment of the same invoice is out (./billState.ts): signing this one could pay it twice.
+  else if(earlierOn(p)==='out')act.append(earlierNote(p,'out',LANG));
   else if(!(me.scopes||[]).includes('approve')&&me.raises_to&&(me.raises_to.scopes||[]).includes('approve'))act.append(note(t('av.account_only'),'info'));
   else if(!(me.scopes||[]).includes('approve'))act.append(note(t('av.cfo_only'),'info'));
   else if(!(window.PublicKeyCredential&&navigator.credentials))act.append(note(t('av.no_webauthn'),'bad'));
@@ -327,8 +329,8 @@ async function start(){
     else if(p.kind!=='policy_change'&&eng.cancel_window&&eng.cancel_window.minutes>0&&eng.alert_channels===0)act.append(note(t('cs.eng.no_channel'),'info'));
     // The supplier's whole account on file, beside the payee: it is not signed, and is shown only when it ends as the terms do.
     const at=m.batch?[...every.querySelectorAll('.bt-line')]:m.account?[...kids[0].querySelectorAll('.pay')]:[];
-    const what=signSay(check.terms,b,{h:'h2',file:v.payee_on_file,slots:fileSlots(at),again:async()=>({terms:check.terms,file:(await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/terms')).payee_on_file})});
-    act.append(what,b,otherWay(),el('p','fine',t('av.holder',{name:mine.label})));
+    const what=signSay(check.terms,b,{h:'h2',file:v.payee_on_file,frees:()=>!me.demo&&(me.scopes||[]).includes('admin'),slots:fileSlots(at),again:async()=>({terms:check.terms,file:(await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/terms')).payee_on_file})});
+    act.append(what,...(earlierOn(p)?[earlierNote(p,earlierOn(p),LANG)]:[]),...(what.off?[note(what.off,'warn')]:[b]),otherWay(),el('p','fine',t('av.holder',{name:mine.label})));
     // "Why Face ID?" (16 Dec 2026): what the signature is for and what it covers, closed so the terms stay first.
     act.append(el('details','why',[el('summary','',t('cs.eng.why_h')),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]));
   }

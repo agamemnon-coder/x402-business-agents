@@ -86,8 +86,8 @@ van tevoren in te lichten.
 ## 7. Rechten van betrokkenen
 
 De verwerker helpt de verwerkingsverantwoordelijke verzoeken te beantwoorden van mensen die hun rechten uitoefenen
-(art. 12 tot en met 22 AVG), met de routes van Purser Cloud die de Engelse tekst noemt: inzage via `GET /v1/me` en de
-export van de onderneming, rectificatie via `/v1/me` (bankgegevens van een leverancier alleen via de procedure voor gewijzigde bankgegevens), verwijdering via `POST /v1/users/{id}/erase` (de administratie
+(art. 12 tot en met 22 AVG), met de routes van Purser Cloud die de Engelse tekst noemt: inzage via `GET /v1/me/data` en de
+export van de onderneming, rectificatie via `POST /v1/me/name` of door een eigenaar via `POST /v1/users/{id}/profile` (bankgegevens van een leverancier alleen via de procedure voor gewijzigde bankgegevens), verwijdering via `POST /v1/users/{id}/erase` (de administratie
 blijft bewaard, art. 17 lid 3 sub b AVG), en overdraagbaarheid via de export in JSON en CSV. Een verzoek dat de
 verwerker rechtstreeks bereikt, geeft hij binnen **{{dsr_forward}}** door aan de verwerkingsverantwoordelijke; hij
 beantwoordt het niet zelf.
@@ -141,7 +141,7 @@ die de verwerker zelf verplicht de gegevens te bewaren. *Counsel: open. Bevestig
 
 De verwerker geeft persoonsgegevens alleen door buiten de EER op instructie van de verwerkingsverantwoordelijke en
 alleen volgens hoofdstuk V van de AVG. Per subverwerker staat in [transfers.md](../transfers.md) waar de gegevens heen
-gaan en welk mechanisme nodig zou zijn. **Vandaag is er geen in werking of vastgelegd**; Anthropic, Resend en Twilio
+gaan en welk mechanisme nodig zou zijn. **Vandaag is er geen bevestigd voor het account van Purser; bij vier aanbieders noemen hun eigen voorwaarden er een**; Anthropic, Resend en Twilio
 zitten in de Verenigde Staten. Voordat persoonsgegevens naar een subverwerker buiten de EER gaan, regelt de verwerker
 een mechanisme (bijvoorbeeld het EU-VS Data Privacy Framework als de ontvanger eraan deelneemt, of de
 modelcontractbepalingen) en legt hij het vast. *Counsel: open. Per subverwerker het mechanisme kiezen en bijvoegen.*

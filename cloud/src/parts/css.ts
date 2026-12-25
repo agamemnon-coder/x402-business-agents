@@ -52,6 +52,9 @@ function needed(selector: string): string[] {
 /** A rule's text with its white space at the least; strings keep theirs. */
 const tight = (s: string): string => s.replace(/("[^"]*"|'[^']*')|\/\*[\s\S]*?\*\/|\s+/g, (_m, q: string | undefined) => q ?? " ").trim();
 
+/** A rule's declarations without the white space nobody reads, strings and addresses untouched. */
+const tightBody = (s: string): string => tight(s).replace(/("[^"]*"|'[^']*'|url\([^)]*\))|\s*([;,{}])\s*|(?<=^|[;{])([\w-]+)\s*:\s*/g, (_m, q: string | undefined, c: string | undefined, name: string | undefined) => q ?? c ?? `${name!}:`).replace(/(?<=^|[;{])([\w-]+)\s*:\s+/g, "$1:").replace(/;$/, "");
+
 export interface CssSplit { shell: string; late: Map<string, LateRule[]>; rules: number }
 
 /**
@@ -90,7 +93,7 @@ export function splitCss(css: string, home: (name: string) => readonly string[] 
         if (left.length < all.length) it.head = left.join(",").trim();
       }
       const homes = it.body !== null && !it.head.startsWith("@") ? homesOf(it.head) : null;
-      const text = it.body === null ? `${tight(it.head)};` : `${tight(it.head)}{${tight(it.body)}}`;
+      const text = it.body === null ? `${tight(it.head)};` : `${tight(it.head)}{${tightBody(it.body)}}`;
       if (!homes) { open = false; run.push(text); continue; }
       close();
       if (!open) { kept.push("@media all{}"); gap++; open = true; order = 0; }

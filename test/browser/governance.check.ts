@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { handle } from "../../cloud/src/app.js";
-import { EN } from "../fakes/apInvoices.js";
+import { EN, NL } from "../fakes/apInvoices.js";
 import { pdfOf } from "../fakes/pdf.js";
 import { addPerson, cloudAssertion, ORIGIN as TEST_ORIGIN, RP as TEST_RP, stepUpHeaders, testCloud } from "../support/cloud.js";
 import { accessReviewChallengeOf } from "../../src/lib/challengeDomain.js";
@@ -28,6 +28,8 @@ await c.env.sql.run("UPDATE tenants SET name = 'Northwind Outdoor', language = '
 const up = await c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: "bergtex.pdf", mime: "application/pdf", base64: (await pdfOf(EN)).toString("base64") } });
 ok(up.status === 200, "an invoice is read");
 ok((await c.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: t.session })).status === 200, "its payment is filed");
+// And one the checks hold: its supplier is not on file. The one above waits for a signature, which the month says apart from held.
+ok((await c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: "zeeland.pdf", mime: "application/pdf", base64: (await pdfOf(NL)).toString("base64") } })).status === 200, "a second invoice is read, and held");
 ok((await c.req("POST", "/v1/engine/sync", { key: t.session })).status === 200, "the read model is fed");
 await addPerson(c, "northwind-gov", t.session, "viewer", "Vera de Vries");
 const h = await stepUpHeaders(c, t.session, t.ownerPasskey);
@@ -83,7 +85,7 @@ const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Pro
   } },
   { name: "monthly", hash: "#/records/monthly", wait: ".rec-month", check: async (p) => {
     const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
-    return [[!heads.includes("Paid") && heads.includes("Held") && heads.includes("Kept monthly reports"), `held and kept; nothing was paid, so no empty Paid list (${heads.join(", ")})`],
+    return [[!heads.includes("Paid") && heads.includes("Held, still open") && heads.includes("Kept monthly reports"), `held and kept; nothing was paid, so no empty Paid list (${heads.join(", ")})`],
       [(await p.locator("#rec-mail").count()) === 0 && /sends no e-mail yet/.test((await p.locator(".rec-state").first().textContent()) ?? ""), "no mail on this cloud: said, and no switch"],
       [await sameLine(p), "the amount stays on the first line, at the right"],
       [(await p.locator("#crumbs b").textContent()) === "Monthly report", "the line on top names the tab in words"],

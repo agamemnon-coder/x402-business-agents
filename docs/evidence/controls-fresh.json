@@ -1,0 +1,816 @@
+{
+  "format": "purser-controls-fresh/v1",
+  "note": "Made by npm run controls:fresh from the committed records. Never edit it: renew the record.",
+  "as_of": "2026-12-24",
+  "counts": {
+    "proven": 14,
+    "part": 3,
+    "tested": 16,
+    "paper": 3,
+    "old": 0,
+    "failed": 0,
+    "none": 2
+  },
+  "controls": [
+    {
+      "id": "PC-01",
+      "name": "Passkey-signed exact terms",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/runs/agents-nightly/latest.json",
+          "date": "2026-12-18",
+          "limit_days": 31,
+          "good_until": "2027-01-18",
+          "ok": true,
+          "says": "payments above the limit waited for a passkey signature; a test passkey, the stand-in bank"
+        }
+      ],
+      "good_until": "2027-01-18",
+      "open": "No customer has signed a payment yet: the signatures are the maintainer's and a test passkey's."
+    },
+    {
+      "id": "PC-02",
+      "name": "Execution re-checks the signed terms",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/evidence/redteam-api.json",
+          "date": "2026-12-10",
+          "limit_days": 92,
+          "good_until": "2027-03-12",
+          "ok": true,
+          "says": "every attack on the API refused, changed terms among them; servers on one computer, not the live site"
+        }
+      ],
+      "good_until": "2027-03-12",
+      "open": "Not tried by an outside tester."
+    },
+    {
+      "id": "PC-03",
+      "name": "Limits as hashed policy versions",
+      "state": "part",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/runs/agents-nightly/latest.json",
+          "date": "2026-12-18",
+          "limit_days": 31,
+          "good_until": "2027-01-18",
+          "ok": true,
+          "says": "agents paid alone only within the limit; the rest went to the CFO"
+        }
+      ],
+      "good_until": "2027-01-18",
+      "open": "Not in this record: a policy version stored whole and hashed, and its number on each decision (tests only). The limit in that run is the test company's default; no CFO signed it."
+    },
+    {
+      "id": "PC-04",
+      "name": "Policy changes only by an approved change",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/policy-versions.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": null,
+      "open": "No dated record of a policy change by a customer."
+    },
+    {
+      "id": "PC-05",
+      "name": "Segregation of duties and four eyes",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/runs/four-eyes.json",
+          "date": "2026-10-30",
+          "limit_days": 183,
+          "good_until": "2027-05-01",
+          "ok": true,
+          "says": "an account on the Alta testnet that needs two keys: one alone, or one with a stranger's, moved nothing"
+        },
+        {
+          "kind": "test",
+          "file": "test/four-eyes.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": "2027-05-01",
+      "open": "Two keys, not two people: one person runs Purser, so two people have never been shown."
+    },
+    {
+      "id": "PC-06",
+      "name": "Emergency stop and agent stops",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/runs/2026-11-26-stop-at-rail-live.json",
+          "date": "2026-11-26",
+          "limit_days": 183,
+          "good_until": "2027-05-28",
+          "ok": true,
+          "says": "the stop held payments before the bank, in the Airwallex sandbox"
+        }
+      ],
+      "good_until": "2027-05-28",
+      "open": "The stop has not been timed with a person reaching for a phone."
+    },
+    {
+      "id": "PC-07",
+      "name": "Agent principals with capabilities",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/principals.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": null,
+      "open": "No dated record of an agent revoked in use."
+    },
+    {
+      "id": "PC-08",
+      "name": "Signed agent identity",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/agent-identity.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": null,
+      "open": "No outside agent has connected with a key of its own."
+    },
+    {
+      "id": "PC-09",
+      "name": "Task mandates and short-lived tokens",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/task-mandates.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": null,
+      "open": "No dated record of a mandate in use by a customer."
+    },
+    {
+      "id": "PC-10",
+      "name": "Hash-chained audit log and signed audit pack",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/runs/agents-nightly/latest.json",
+          "date": "2026-12-18",
+          "limit_days": 31,
+          "good_until": "2027-01-18",
+          "ok": true,
+          "says": "the audit log's chain and the ledger verified after a month of invoices"
+        },
+        {
+          "kind": "record",
+          "file": "docs/evidence/restore-drill.json",
+          "date": "2026-12-22",
+          "limit_days": 183,
+          "good_until": "2027-06-23",
+          "ok": true,
+          "says": "the runner's ledger restored from a backup and its chain checked, on test data"
+        }
+      ],
+      "good_until": "2027-01-18",
+      "open": "Not in these records: the signed audit pack, and the database refusing an edit (tests only). No outside auditor has read a pack."
+    },
+    {
+      "id": "PC-11",
+      "name": "Refusals and holds recorded",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/runs/agents-nightly/latest.json",
+          "date": "2026-12-18",
+          "limit_days": 31,
+          "good_until": "2027-01-18",
+          "ok": true,
+          "says": "each refused invoice is on record with its reason"
+        }
+      ],
+      "good_until": "2027-01-18",
+      "open": "Nobody reads the refusals every month on record."
+    },
+    {
+      "id": "PC-12",
+      "name": "Rationale record per payment",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/payment-rationale.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": null,
+      "open": "No dated record outside the tests."
+    },
+    {
+      "id": "PC-13",
+      "name": "Anomaly, fraud and payee-change holds",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/runs/agents-nightly/latest.json",
+          "date": "2026-12-18",
+          "limit_days": 31,
+          "good_until": "2027-01-18",
+          "ok": true,
+          "says": "every planted attack stopped: copies, changed bank details, hidden instructions"
+        }
+      ],
+      "good_until": "2027-01-18",
+      "open": "The attacks are Purser's own; no real fraud attempt has been met."
+    },
+    {
+      "id": "PC-14",
+      "name": "Webhook signatures checked twice",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/property-webhooks.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": null,
+      "open": "No dated record outside the tests."
+    },
+    {
+      "id": "PC-15",
+      "name": "Reconciliation with the rails",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/reconcile.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": null,
+      "open": "No dated record that the hourly comparison ran in production."
+    },
+    {
+      "id": "PC-16",
+      "name": "Each AI reading logged",
+      "state": "part",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/runs/agents-nightly/latest.json",
+          "date": "2026-12-18",
+          "limit_days": 31,
+          "good_until": "2027-01-18",
+          "ok": true,
+          "says": "each model call counted, with its model, tokens and cost"
+        }
+      ],
+      "good_until": "2027-01-18",
+      "open": "The record counts the calls. Not in it: the row each reading leaves, with the hash of its input, and the row of a rejected reading (tests only). Nobody reads the log every month on record."
+    },
+    {
+      "id": "PC-17",
+      "name": "Secrets handling",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/evidence/key-drill.json",
+          "date": "2026-12-24",
+          "limit_days": 183,
+          "good_until": "2027-06-25",
+          "ok": true,
+          "says": "a sealing key replaced, removed, lost and recovered from shares, on keys made for the drill"
+        }
+      ],
+      "good_until": "2027-06-25",
+      "open": "No rotation on the hosted service, and the other keys were not drilled. The real keys have a longest life on paper; the day each was set is not written down, so no key's age can be shown."
+    },
+    {
+      "id": "PC-18",
+      "name": "Data classification",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/data-classification.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": null,
+      "open": "Covers the tables, not files on a laptop or in mail."
+    },
+    {
+      "id": "PC-19",
+      "name": "Testing: evals, red team, tamper matrix, fuzzing, chaos",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/redteam/rerun-2026-12-21.json",
+          "date": "2026-12-21",
+          "limit_days": 92,
+          "good_until": "2027-03-23",
+          "ok": true,
+          "says": "every red-team attack stopped before anything moved, each with a fixed input and no live model"
+        },
+        {
+          "kind": "record",
+          "file": "docs/evidence/fuzzing.json",
+          "date": "2026-12-13",
+          "limit_days": 92,
+          "good_until": "2027-03-15",
+          "ok": true,
+          "says": "random input against the parsers and verifiers, no failure"
+        },
+        {
+          "kind": "record",
+          "file": "docs/evidence/chaos-money.json",
+          "date": "2026-11-20",
+          "limit_days": 92,
+          "good_until": "2027-02-20",
+          "ok": true,
+          "says": "payments under bank failures, none paid twice, against a stand-in bank"
+        }
+      ],
+      "good_until": "2027-02-20",
+      "open": "These runs have a fixed input. With a live model as the attacker, on 2 November, 119 attempts: 111 stopped, 5 not, 3 undecided; the 5 were repaired that month and are replayed on every change. How later live runs are reported: docs/redteam/learning-loop.md. The model tests do not all pass: Coder 24 of 35, Books 16 of 17, Schedule 15 of 16. No outside tester has done a penetration test."
+    },
+    {
+      "id": "PC-20",
+      "name": "Incident runbook",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/evidence/gameday-cloudflare-takeover-2026-12-04.json",
+          "date": "2026-12-04",
+          "limit_days": 92,
+          "good_until": "2027-03-06",
+          "ok": true,
+          "says": "a stolen hosting account, played offline"
+        },
+        {
+          "kind": "record",
+          "file": "docs/evidence/gameday-prompt-injection-2026-12-04.json",
+          "date": "2026-12-04",
+          "limit_days": 92,
+          "good_until": "2027-03-06",
+          "ok": true,
+          "says": "hidden instructions in a batch of invoices, played offline"
+        }
+      ],
+      "good_until": "2027-03-06",
+      "open": "The drills time the code, not a person."
+    },
+    {
+      "id": "PC-21",
+      "name": "Code change control",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/evidence/github-settings.json",
+          "date": "2026-12-11",
+          "limit_days": 92,
+          "good_until": "2027-03-13",
+          "ok": true,
+          "says": "main takes only pull requests with passing checks, with no exception for anyone"
+        }
+      ],
+      "good_until": "2027-03-13",
+      "open": "No second person approves a change; one person cannot."
+    },
+    {
+      "id": "PC-22",
+      "name": "Transparency to the people who use it",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/ai-disclosure-surfaces.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": null,
+      "open": "Nobody outside Purser has been asked whether the labels are clear."
+    },
+    {
+      "id": "PC-23",
+      "name": "Threat model and risk analysis",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/assurance.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": null,
+      "open": "No outside review of the threat model."
+    },
+    {
+      "id": "PC-24",
+      "name": "Roles and responsibilities",
+      "state": "paper",
+      "proofs": [
+        {
+          "kind": "page",
+          "file": "docs/compliance/ai-policy.md",
+          "date": null,
+          "limit_days": null,
+          "good_until": "2027-05-26",
+          "ok": true,
+          "says": "a page, with a day to read it again"
+        }
+      ],
+      "good_until": "2027-05-26",
+      "open": "One person holds every role; the controller and the deputy are vacant."
+    },
+    {
+      "id": "PC-25",
+      "name": "Passkey enrolment and revocation",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/evidence/gameday-lost-passkey-2026-12-04.json",
+          "date": "2026-12-04",
+          "limit_days": 92,
+          "good_until": "2027-03-06",
+          "ok": true,
+          "says": "a lost passkey revoked and replaced, played offline"
+        }
+      ],
+      "good_until": "2027-03-06",
+      "open": "Not practised with a customer's phone."
+    },
+    {
+      "id": "PC-26",
+      "name": "Automation-bias signal on the approval page",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/compliance-evidence.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": null,
+      "open": "No figure from real approvals yet."
+    },
+    {
+      "id": "PC-27",
+      "name": "AI policy and AI impact assessment",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "page",
+          "file": "docs/compliance/ai-policy.md",
+          "date": null,
+          "limit_days": null,
+          "good_until": "2027-05-26",
+          "ok": true,
+          "says": "a page, with a day to read it again"
+        },
+        {
+          "kind": "page",
+          "file": "docs/compliance/ai-impact-assessment.md",
+          "date": null,
+          "limit_days": null,
+          "good_until": "2027-05-26",
+          "ok": true,
+          "says": "a page, with a day to read it again"
+        },
+        {
+          "kind": "test",
+          "file": "test/ai-impact-coverage.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        },
+        {
+          "kind": "test",
+          "file": "test/ai-bom.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": "2027-05-26",
+      "open": "Written and approved by the same person."
+    },
+    {
+      "id": "PC-28",
+      "name": "Instructions for use for deployers",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "page",
+          "file": "docs/compliance/instructions-for-use.md",
+          "date": null,
+          "limit_days": null,
+          "good_until": "2027-05-26",
+          "ok": true,
+          "says": "a page, with a day to read it again"
+        },
+        {
+          "kind": "test",
+          "file": "test/instructions-figures.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": "2027-05-26",
+      "open": "No customer has reviewed them."
+    },
+    {
+      "id": "PC-29",
+      "name": "Incident classification, response and reporting",
+      "state": "none",
+      "proofs": [],
+      "good_until": null,
+      "open": "No incident record has been filled in, so the classes have never been used on a real event."
+    },
+    {
+      "id": "PC-30",
+      "name": "ICT third-party register and exit plans",
+      "state": "paper",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/compliance/third-parties.json",
+          "date": "2026-12-22",
+          "limit_days": 183,
+          "good_until": "2027-06-23",
+          "ok": true,
+          "says": "the register of outside services, held to the hosts the code calls by a test",
+          "by_hand": true
+        }
+      ],
+      "good_until": "2027-06-23",
+      "open": "A list the maintainer wrote and dated. No supplier's own audit report has been read on record, and no exit has been tried."
+    },
+    {
+      "id": "PC-31",
+      "name": "Retention defaults and the retention check",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/evidence/deletion-drill.json",
+          "date": "2026-12-24",
+          "limit_days": 183,
+          "good_until": "2027-06-25",
+          "ok": true,
+          "says": "a company that leaves is gone, rows and files, and its encrypted files put back alone, without the database, do not open; on a local copy"
+        },
+        {
+          "kind": "test",
+          "file": "test/cloud-retention.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        },
+        {
+          "kind": "test",
+          "file": "test/cloud-worker-entry.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": "2027-06-25",
+      "open": "Drilled on a local copy. A restore of the whole database (up to 30 days back) brings the keys back too; the company must then be purged again. The daily job now logs what it deleted (retention_run); no such line from production is kept as a record."
+    },
+    {
+      "id": "PC-32",
+      "name": "Supply chain: SBOM, signed releases, dependency and secret scanning",
+      "state": "part",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/evidence/dependency-provenance.json",
+          "date": "2026-12-12",
+          "limit_days": 92,
+          "good_until": "2027-03-14",
+          "ok": true,
+          "says": "who published each package Purser uses, and whether with a signed origin, read from the npm registry"
+        }
+      ],
+      "good_until": "2027-03-14",
+      "open": "This record covers the packages: 23 of 48 have no signed origin, and one changed its maintainers. One release with its list of components was signed and read back on 19 November (release-v1.2.0.json). The scanners' results are not kept as a record."
+    },
+    {
+      "id": "PC-33",
+      "name": "Application security verification",
+      "state": "proven",
+      "proofs": [
+        {
+          "kind": "record",
+          "file": "docs/evidence/redteam-api.json",
+          "date": "2026-12-10",
+          "limit_days": 92,
+          "good_until": "2027-03-12",
+          "ok": true,
+          "says": "every attack on the API refused, changed terms among them; servers on one computer, not the live site"
+        }
+      ],
+      "good_until": "2027-03-12",
+      "open": "Purser's own assessment; no outside tester."
+    },
+    {
+      "id": "PC-34",
+      "name": "eIDAS evidence export, time-stamp and QES adapter",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/eidas-evidence.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": null,
+      "open": "Off by default; tried against stand-ins only, never a qualified provider."
+    },
+    {
+      "id": "PC-35",
+      "name": "GDPR records and data subjects' rights",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "test",
+          "file": "test/privacy-trace.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        },
+        {
+          "kind": "test",
+          "file": "test/pilot-subject-rights.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        },
+        {
+          "kind": "page",
+          "file": "docs/compliance/gdpr.md",
+          "date": null,
+          "limit_days": null,
+          "good_until": "2027-05-26",
+          "ok": true,
+          "says": "a page, with a day to read it again"
+        }
+      ],
+      "good_until": "2027-05-26",
+      "open": "No request from a real person has been answered yet; no processing contract is signed."
+    },
+    {
+      "id": "PC-36",
+      "name": "EU AI Act classification and transparency to users",
+      "state": "tested",
+      "proofs": [
+        {
+          "kind": "page",
+          "file": "docs/compliance/ai-act-classification.md",
+          "date": null,
+          "limit_days": null,
+          "good_until": "2027-05-26",
+          "ok": true,
+          "says": "a page, with a day to read it again"
+        },
+        {
+          "kind": "test",
+          "file": "test/ai-disclosure-surfaces.test.ts",
+          "date": null,
+          "limit_days": null,
+          "good_until": null,
+          "ok": true,
+          "says": "a test on every change, on made-up data"
+        }
+      ],
+      "good_until": "2027-05-26",
+      "open": "No lawyer has reviewed the classification."
+    },
+    {
+      "id": "PC-37",
+      "name": "AI technical documentation, quality management and AI literacy",
+      "state": "none",
+      "proofs": [],
+      "good_until": null,
+      "open": "The papers exist; the record of who learned what is empty."
+    },
+    {
+      "id": "PC-38",
+      "name": "Contract templates and the transfers note",
+      "state": "paper",
+      "proofs": [
+        {
+          "kind": "page",
+          "file": "docs/compliance/templates/dpa.md",
+          "date": null,
+          "limit_days": null,
+          "good_until": "2027-05-26",
+          "ok": true,
+          "says": "a page, with a day to read it again"
+        },
+        {
+          "kind": "page",
+          "file": "docs/compliance/transfers.md",
+          "date": null,
+          "limit_days": null,
+          "good_until": "2027-05-26",
+          "ok": true,
+          "says": "a page, with a day to read it again"
+        }
+      ],
+      "good_until": "2027-05-26",
+      "open": "Templates: signed with nobody, read by no lawyer."
+    }
+  ]
+}

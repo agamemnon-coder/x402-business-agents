@@ -2,8 +2,8 @@
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
   "network": 238,
-  "process": 144,
-  "file-write": 476,
+  "process": 148,
+  "file-write": 482,
   "dynamic-code": 15,
   "time-literal": 55,
   "opaque-blob": 0,
@@ -285,6 +285,10 @@
   "src/cli/decisionCount.ts": {
    "file-write": 1
   },
+  "src/cli/deletionDrill.ts": {
+   "process": 2,
+   "file-write": 2
+  },
   "src/cli/demo-record.ts": {
    "file-write": 4
   },
@@ -361,6 +365,10 @@
   },
   "src/cli/judgeTry.ts": {
    "network": 2
+  },
+  "src/cli/keyDrill.ts": {
+   "process": 2,
+   "file-write": 2
   },
   "src/cli/keySplit.ts": {
    "file-write": 2
@@ -839,6 +847,9 @@
   },
   "src/ops/ctWatch.ts": {
    "network": 1
+  },
+  "src/ops/deletionDrill.ts": {
+   "file-write": 2
   },
   "src/ops/gateDeps.ts": {
    "process": 2

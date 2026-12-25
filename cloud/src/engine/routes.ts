@@ -18,6 +18,7 @@ import { cancelRecoveriesOf } from "../recovery.js";
 import { freshPasskey, StepUpRequired } from "../stepUp.js";
 import { boundText, clearCheckOther, HoldChallengeBody, HoldProof, startHoldAction, takeHoldAction, ownAccountText, type HoldStatement } from "../holdActions.js";
 import { BadRequest } from "../read.js";
+import { withEarlier, withUnsettled } from "../billState.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
@@ -430,6 +431,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     return items.map((i) => (i.hold?.clear && /^\d{1,12}\.\d{2}$/.test(i.total) && Math.round(Number(i.total) * 100) > cap
       ? { ...i, hold: { ...i.hold, clear: false, because: "over_cap", next: null, refusal: `${i.id} is over this company's cap for one payment (${money(cap)} of test money): nobody can wave that through` } } : i));
   };
+  /** Each with `unsettled`, as the company's list has it (../billState.ts): a page that draws these (Welcome) says "waits for
+   *  your signature" only when no payment of the invoice may be out, and without this answer it says that nobody knows. */
+  const openSaid = async (c: C, items: InvoiceView[]) => (c.db ? withUnsettled(c.db, items.map((i) => ({ ...i, proposal_id: i.proposal?.id ?? null }))) : items);
   /** The hold a person is asked about, as the engine holds it now; throws the refusal in the engine's words. */
   const heldNow = async (c: C, e: EngineApi, id: string): Promise<NonNullable<InvoiceView["hold"]>> => {
     const inv = await e.invoice(id);
@@ -486,6 +490,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     const engine = c.env.engine?.(c.caller!.tenantId);
     return engine ? run(c, engine) : err(404, "the engine is not switched on for this cloud");
   };
+  /** What an older request of the same invoice is, beside the button that signs (../billState.ts). Display only: the engine decides about paying. */
+  const earlierSaid = async <T extends { id: string; kind: string; status: string }>(c: C, e: EngineApi, p: T): Promise<T> => (c.db ? withEarlier(c.db, p, () => e.invoices()) : p);
   return [
     { method: "GET", path: "/v1/engine", summary: "Where the company's engine stands: the mode (test_money: it pays on a stand-in bank), the approval passkey, the stand-in bank's balances, and whether the audit and ledger chains verify. 404 on every /v1/engine route when the cloud runs no engine.", need: "read", run: on(async (c, e) => {
       // The caller's own approval keys (2 Dec: a person may hold more than one), the one to sign with first (past its
@@ -812,7 +818,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "bill_call.noted", { person: user, invoice: out.bill.invoice_id, outcome: b.outcome, vendor: out.bill.vendor.slice(0, 120), account: out.bill.account_last4 });
       return json(201, { note_id: out.note_id, bill: out.bill, approves: false });
     }) },
-    { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; { items }.", need: "read", run: on(async (c, e) => json(200, { items: await withCap(c, await e.invoices()) })) },
+    { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; unsettled as on GET /v1/invoices, for each that is not paid; { items }.", need: "read", run: on(async (c, e) => json(200, { items: await openSaid(c, await withCap(c, await e.invoices())) })) },
     { method: "POST", path: "/v1/engine/invoices/{id}/pay", summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone when a signed-in person files it (never for a key: what a key files always waits for the CFO): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves. Optional body { from: \"own_bank\" }: the payment is planned as a SEPA file for the company's own bank instead, always for a person's Face ID; refused when no own account is set, for a bill agreed by negotiation and for a payee with no BIC on file.", need: "propose", run: on(async (c, e) => {
       const inv = await e.invoice(c.params[0]!);
       if (!inv) return err(404, "no invoice");
@@ -828,9 +834,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const out = await e.propose(c.params[0]!, via, choice?.from);
       return out.ok ? json(200, { proposal: out.proposal, ...(out.alone ? { alone: out.alone, settled: out.settled ?? null, ...(out.airwallex_payout ? { airwallex_payout: out.airwallex_payout } : {}) } : {}), ...(out.alone_declined ? { alone_declined: out.alone_declined } : {}) }) : err(409, out.reason);
     }) },
-    { method: "GET", path: "/v1/engine/proposals/{id}", summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }.", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/engine/proposals/{id}", summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }. While it waits for a signature, `earlier` names what an older payment request of the same invoice (or of a batch line's) is, when there is one: out (at the bank, or in a file that was taken) or unknown, also when the company's own copy knows a payment by this very request.", need: "read", run: on(async (c, e) => {
       const proposal = await e.proposal(c.params[0]!);
-      return proposal ? json(200, { proposal }) : err(404, "no proposal");
+      return proposal ? json(200, { proposal: await earlierSaid(c, e, proposal) }) : err(404, "no proposal");
     }) },
     { method: "GET", path: "/v1/engine/proposals/{id}/bank-file", summary: "The SEPA credit transfer file (ISO 20022 pain.001.001.09) an approved bank file payment was executed as: { bank_file: { proposal_id, request_id, terms_sha256, msg_id, format, xml, xml_sha256, filed_at, warning? } }; 404 when none was filed. A signed-in person who may approve, never a key: the file holds both full account numbers. The file is made once, by execution after the CFO's passkey over the exact terms, and every read returns the same bytes and writes one audit row: who took it, for which payment. 409, with the reason, while the emergency stop is on, when the payee was blocked since, once any line of the bank's statement is on record for the payment (pending and answered ones too), and while Purser cannot note that the file was made. Only after an owner recorded that the bank did not pay is it handed out again, with a warning. Purser sends it to no bank; test money only.", need: "approve", run: on(async (c, e) => {
       const who = c.caller!;
@@ -1215,7 +1221,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         await pilotPrecheck(c.env.sql, c.caller!.tenantId, totals, c.now);
       }
       const out = await e.proposeBatch(b.invoice_ids);
-      return out.ok ? json(201, out) : json(409, { error: out.reason, not_planned: out.not_planned ?? [] });
+      return out.ok ? json(201, { ...out, proposal: await earlierSaid(c, e, out.proposal) }) : json(409, { error: out.reason, not_planned: out.not_planned ?? [] });
     }) },
     { method: "POST", path: "/v1/engine/deposit", summary: "Money in (a session only): { amount } up to 500.00 USD, a deposit on the bank's simulation into the company's USD account (the Airwallex sandbox's deposit simulation, or the simulated bank), recorded once and booked as a payment that names no invoice (held in suspense). Test money. Answers { deposit_id, status, amount, currency, settled }.", need: "admin", run: on(async (c, e) => {
       signedIn(c);

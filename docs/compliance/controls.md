@@ -149,9 +149,9 @@ Each row below maps one requirement of a framework to the Purser controls that a
 | CC7.2 | Monitor system components and their operation for anomalies that indicate malicious acts or errors. | PC-13, PC-15, PC-11 | evidence in ledger |  |
 | CC7.3 | Evaluate security events to decide whether they are incidents. | PC-29, PC-11, PC-20 | documented | the classification is a person's decision and is not yet recorded in the ledger |
 | CC7.4 | Respond to identified security incidents with a defined incident response programme. | PC-06, PC-20 | evidence in ledger |  |
-| CC7.5 | Recover from identified security incidents. | PC-20 | documented | no recorded restore test |
+| CC7.5 | Recover from identified security incidents. | PC-20 | documented | a restore is drilled on record for the runner's ledger only, on test data (docs/evidence/restore-drill.md); never for Purser Cloud |
 | CC8.1 (configuration: the CFO policy) | Changes are authorised, documented, tested and approved before they are implemented. | PC-04, PC-03, PC-05 | evidence in ledger |  |
-| CC8.1 (software) | Changes are authorised, documented, tested and approved before they are implemented. | PC-21, PC-19 | documented | one maintainer: most changes have no second human reviewer (the ruleset on main requires a pull request and 11 checks, no review); no signed commits yet |
+| CC8.1 (software) | Changes are authorised, documented, tested and approved before they are implemented. | PC-21, PC-19 | documented | one maintainer: most changes have no second human reviewer (the ruleset on main requires a pull request and 14 checks, read on 11 December 2026, and no review) |
 
 ## DORA, Regulation (EU) 2022/2554
 
@@ -166,7 +166,7 @@ Each row below maps one requirement of a framework to the Purser controls that a
 | Art. 9(4)(e) | Documented ICT change management: changes recorded, tested, assessed and approved in a controlled way. | PC-04, PC-03, PC-21 | evidence in ledger | for the CFO policy; software changes are documented only (see SOC 2 CC8.1) |
 | Art. 10(1) | Promptly detect anomalous activities. | PC-13, PC-15, PC-11 | evidence in ledger |  |
 | Art. 11(2)(c) | Activate, without delay, plans that contain an ICT-related incident and prevent further damage. | PC-06, PC-20 | evidence in ledger |  |
-| Art. 12(1) | Backup policies and procedures, and restoration and recovery procedures and methods. | PC-20, PC-10 | **gap** | no backup policy for the runner's ledger and no recorded restore test (the hash chains would show a restore that lost or changed a row) |
+| Art. 12(1) | Backup policies and procedures, and restoration and recovery procedures and methods. | PC-20, PC-10 | **gap** | the runner's ledger has a restore drill on record, on test data; Purser Cloud's stores have none (the hash chains would show a restore that lost or changed a row) |
 | Art. 17(1) | An ICT-related incident management process to detect, manage and notify incidents. | PC-29, PC-20, PC-11 | documented | the roles are named, but one person holds them today |
 | Art. 17(2) | Record ICT-related incidents and significant cyber threats. | PC-11, PC-10, PC-15, PC-14 | evidence in ledger | the events are recorded; an incident's classification and record (incident-response.md's template) are kept outside the ledger |
 | Art. 18(1) | Classify ICT-related incidents by the criteria the regulation sets. | PC-29, PC-11 | documented | Purser's own classes, with the regulation's criteria named; the thresholds of the regulatory technical standards are not applied (Purser is not a financial entity) |
@@ -235,7 +235,7 @@ Each row below maps one requirement of a framework to the Purser controls that a
 |---|---|---|---|---|
 | Art. 21(2)(a) | Policies on risk analysis and information system security. | PC-23, PC-27, PC-18 | documented |  |
 | Art. 21(2)(b) | Incident handling: detect, analyse, contain and respond to incidents. | PC-29, PC-06, PC-11 | evidence in ledger | the decision that an event is an incident is not recorded in the ledger |
-| Art. 21(2)(c) | Business continuity, such as backup management and disaster recovery, and crisis management. | PC-20, PC-30 | **gap** | the runbook covers recovery steps and the exit plans the providers, but there is no backup policy for the runner's ledger and no recorded restore test |
+| Art. 21(2)(c) | Business continuity, such as backup management and disaster recovery, and crisis management. | PC-20, PC-30 | **gap** | the runbook covers recovery steps and the exit plans the providers, but only the runner's ledger has a restore drill on record, on test data; Purser Cloud's stores have none |
 | Art. 21(2)(d) | Supply chain security, including the relationships with direct suppliers and service providers. | PC-30, PC-32 | documented |  |
 | Art. 21(2)(e) | Security in acquisition, development and maintenance, including vulnerability handling and disclosure. | PC-21, PC-32, PC-33 | documented |  |
 | Art. 21(2)(f) | Policies and procedures to assess the effectiveness of the cybersecurity measures. | PC-19, PC-33 | documented | self-assessed and tested in CI; no independent assessment or penetration test |
@@ -262,7 +262,7 @@ Each row below maps one requirement of a framework to the Purser controls that a
 | A.7.1 | Physical security perimeters. | PC-30 | **gap** | no premises of its own: the runner runs on its owner's machine and Purser Cloud in Cloudflare's data centres, whose physical security Purser has not assessed |
 | A.8.5 | Secure authentication. | PC-01, PC-08, PC-25 | evidence in ledger |  |
 | A.8.8 | Management of technical vulnerabilities. | PC-32, PC-33 | documented |  |
-| A.8.13 | Information backup, kept and tested. | PC-20 | **gap** | no backup policy for the runner's ledger and no recorded restore test |
+| A.8.13 | Information backup, kept and tested. | PC-20 | **gap** | only the runner's ledger has a restore drill on record, on test data; Purser Cloud's stores have none |
 | A.8.15 | Logging: logs that record activities, exceptions and faults, produced, kept, protected and analysed. | PC-10, PC-16, PC-31 | evidence in ledger |  |
 | A.8.16 | Monitoring of networks, systems and applications for anomalous behaviour. | PC-11, PC-13, PC-15, PC-14 | evidence in ledger |  |
 | A.8.24 | Rules for the effective use of cryptography, including key management. | PC-17 | documented |  |
@@ -276,16 +276,16 @@ Each row below maps one requirement of a framework to the Purser controls that a
 - EU AI Act Art. 9(2): re-rated a gap (v1.7.0, AI-governance review): the risk register (ai-impact-assessment.md) has owners and a review date, but its first review is due 26 May 2027: it has not yet run as a continuous process.
 - EU AI Act Art. 72(1): a proportionate plan is written (qms.md, 21 Dec 2026: what reaches a person by itself, what is read on a fixed day, the AI incident path), but not in the form of the Art. 72(3) template, its first review has not run, the AI incident monitors push to no one, and no data from any deployment is collected.
 - ISO/IEC 42001:2023 A.4.6: the roles and the competences each needs are written (ai-literacy.md), but no one's competences or training are recorded.
-- DORA Art. 12(1): no backup policy for the runner's ledger and no recorded restore test (the hash chains would show a restore that lost or changed a row).
+- DORA Art. 12(1): the runner's ledger has a restore drill on record, on test data; Purser Cloud's stores have none (the hash chains would show a restore that lost or changed a row).
 - DORA Art. 30(1): no contract yet: test and developer accounts on the providers' standard terms; templates/ict-contract-clauses.md lists the clauses Art. 30(2) and (3) require, per provider of the register, as a template only.
 - GDPR Art. 28: a gap until a DPA is signed (30 Nov, compliance review: it read documented while nothing was signed). A template (templates/dpa.md) with every Art. 28(3) item exists, not legal advice, not reviewed by counsel and signed with nobody: no business has real data on Purser Cloud; the subprocessors are on their standard terms and no agreement with any of them is recorded.
 - GDPR Art. 44: for Anthropic, Cloudflare, Resend and Twilio the mechanism their own standard terms name is recorded (22 December 2026), but which terms Purser's accounts are under is not confirmed, the transfer assessment for Anthropic is a draft no lawyer has read, and for the other providers nothing is recorded.
 - eIDAS Art. 25(2): no qualified signature has been made: the CSC adapter is tested against a mock server only; there is no QTSP contract and no qualified signing credential.
-- NIS2 Art. 21(2)(c): the runbook covers recovery steps and the exit plans the providers, but there is no backup policy for the runner's ledger and no recorded restore test.
+- NIS2 Art. 21(2)(c): the runbook covers recovery steps and the exit plans the providers, but only the runner's ledger has a restore drill on record, on test data; Purser Cloud's stores have none.
 - NIS2 Art. 21(2)(g): awareness material is written (ai-literacy.md, its security habits), but there is no training programme and no record of anyone's training.
 - ISO/IEC 27001:2022 A.6.3: awareness material is written (ai-literacy.md, its security habits), but there is no training programme and no record of anyone's training.
 - ISO/IEC 27001:2022 A.7.1: no premises of its own: the runner runs on its owner's machine and Purser Cloud in Cloudflare's data centres, whose physical security Purser has not assessed.
-- ISO/IEC 27001:2022 A.8.13: no backup policy for the runner's ledger and no recorded restore test.
+- ISO/IEC 27001:2022 A.8.13: only the runner's ledger has a restore drill on record, on test data; Purser Cloud's stores have none.
 
 And the parts still open in rows that are mapped:
 
@@ -309,8 +309,8 @@ And the parts still open in rows that are mapped:
 - ISO/IEC 42001:2023 A.8.4: one person holds the incident roles today (the maintainer), with no deputy.
 - ISO/IEC 42001:2023 A.10.3: the register and the AI policy's supplier rules rest on the suppliers' public documents; no supplier was assessed beyond them.
 - SOC 2 CC7.3: the classification is a person's decision and is not yet recorded in the ledger.
-- SOC 2 CC7.5: no recorded restore test.
-- SOC 2 CC8.1 (software): one maintainer: most changes have no second human reviewer (the ruleset on main requires a pull request and 11 checks, no review); no signed commits yet.
+- SOC 2 CC7.5: a restore is drilled on record for the runner's ledger only, on test data (docs/evidence/restore-drill.md); never for Purser Cloud.
+- SOC 2 CC8.1 (software): one maintainer: most changes have no second human reviewer (the ruleset on main requires a pull request and 14 checks, read on 11 December 2026, and no review).
 - DORA Art. 6(1): no management body; the review the AI policy sets has not run yet.
 - DORA Art. 9(4)(e): for the CFO policy; software changes are documented only (see SOC 2 CC8.1).
 - DORA Art. 17(1): the roles are named, but one person holds them today.

@@ -74,6 +74,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Post-quantum: what is hybrid, classical or not set up for the company, from its records | `GET /v1/pq` | yes | yes | yes | yes | yes | yes | read |
 | Post-quantum: the company's public keys to pin (export manifests, security-event checkpoints, webhooks) | `GET /v1/pq/keys` | yes | yes | yes | yes | yes | yes | read |
 | Shadow mode: say what the company did with an invoice in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/marks` | yes | yes | no | no | no | yes | none (session only) |
+| The Finder: say a finding is right or not this one, or take that back (a signed-in person; a key is refused; 24 Dec) | `POST /v1/finder/answers` | yes | yes | no | no | no | yes | none (session only) |
 | Shadow mode: import the company's payments file, each row paid in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/import` | yes | yes | no | no | no | yes | none (session only) |
 | Bring the company's supplier list (never a full IBAN; on the list is not on file: a new supplier still waits for a person's check and the CFO's passkey; a signed-in person; 12 Dec) | `POST /v1/suppliers/import` | yes | yes | no | no | no | yes | none (session only) |
 | Fetch the SEPA bank file a payment was executed as (it holds both full IBANs; v1.7.0) | `GET /v1/engine/proposals/{id}/bank-file` | no | yes | yes | no | no | no | never |

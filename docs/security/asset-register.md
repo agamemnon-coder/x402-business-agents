@@ -10,13 +10,35 @@ this page joins them.
 | Data (tables) | [data-classification](data-classification.md), [data inventory](../privacy/data-inventory.md) | maintainer |
 | Secrets and keys | [key-management](key-management.md), [key-custody](key-custody.md) | owner |
 | Vendors and sub-processors | [third-parties](../compliance/third-parties.md) | owner |
-| Accounts | GitHub (agamemnon-coder), Cloudflare (Workers, D1, domain), Airwallex sandbox, Alta testnet, Axiom (logs, EU), Google Cloud (KMS, when set up), npm (publishing), domain registrar | owner; each with a hardware-key second factor |
+| Accounts | GitHub (agamemnon-coder), Cloudflare (Workers, D1, domain), Airwallex sandbox, Alta testnet, Axiom (logs, EU), Google Cloud (KMS, when set up), npm (publishing), domain registrar | owner; the rule is a hardware-key second factor on each, confirmed in the quarterly [access review](access-recertification.md) |
 | APIs we expose | `openapi/purser.yaml`, `openapi/purser.public.yaml`; MCP tools in `cloud/src/claude/mcp.ts` | maintainer |
 | APIs we call | Airwallex, Alta, Anthropic, Google KMS, ntfy, Axiom: [third-parties](../compliance/third-parties.md) | maintainer |
 | Hardware | Purser OS nodes (appliance), Purser Key (firmware/), Solo 2 Hacker, YubiKeys | owner |
 | Firmware | `firmware/` and `hardware/` with their locks; Purser OS image pins `appliance/pins/inputs.env` | maintainer |
 | Payment rails | Airwallex sandbox (`src/airwallex/`), Alta testnet (`src/metal/`), x402 on Base Sepolia (`src/x402/`): test money only | owner |
 | Domains and certificates | purseragent.com, app.purseragent.com, workers.dev hosts; Cloudflare-managed TLS | owner |
+
+## What each Worker is connected to (24 December 2026)
+
+Every store, queue, service and limit a deployed Worker can reach, by the name its code uses. A binding that is in a
+Worker's config and not here, or here and gone from the config, fails `test/asset-register.test.ts`.
+
+| Worker | Binding | What it is | Holds a company's or a person's data |
+|---|---|---|---|
+| `purser-cloud` | `DB` | D1 database `purser-cloud`; the documents and e-mails are in it too (there is no R2 bucket) | yes |
+| `purser-cloud` | `ENGINE` | Durable Object `CompanyEngine`: one company's ledger and documents each | yes |
+| `purser-cloud` | `AWX_GATEWAY` | the entrypoint `AwxGateway` of `kit11`: the Airwallex sandbox | passes through |
+| `purser-cloud` | `INBOX_QUEUE` | the queue `purser-cloud-inbox`, and `purser-cloud-inbox-dlq` for what failed eight times: a mail's id, never its text | ids |
+| `purser-cloud` | `EDGE_LIMIT` | a rate limit | no |
+| `purser-try` | `DB` | D1 database `purser-try` | made-up companies, and what a visitor brings |
+| `purser-try` | `ENGINE` | Durable Object `CompanyEngine` | the same |
+| `purser-try` | `AWX_GATEWAY`, `AWX_FX`, `AWX_READ`, `AWX_CARDS` | the entrypoints `AwxGateway`, `AwxFx`, `AwxRead` and `AwxCards` of `kit11`: the Airwallex sandbox | passes through |
+| `purser-try` | `SITE` | the Worker `kit11` | passes through |
+| `purser-try` | `EDGE_LIMIT` | a rate limit | no |
+| `kit11` | `RELAY` | Durable Object `RelayObject`: the site's desks, pilot requests and the company's record | yes |
+| `kit11` | `TRY_ENGINE` | the Worker `purser-try` | passes through |
+| `kit11` | `PILOT_EMAIL` | Cloudflare's e-mail sending: notices to the owner | yes |
+| `kit11` | `AWX_GATEWAY_LIMIT`, `EDGE_LIMIT_PILOT`, `EDGE_LIMIT_SIGNIN`, `EDGE_LIMIT_X402`, `EDGE_LIMIT_MARKDOWN` | rate limits | no |
 
 ## Security events (P20-001)
 
@@ -36,6 +58,6 @@ layers on the posture page; the OS and the runner keep their own logs.
 | Purser OS | auditd rules, Guard, the boot check (`appliance/`) | the device's journal, its Status panel |
 | Payment rails | Airwallex and Alta webhooks (HMAC verified, then the object read), x402 settlements | the runner's audit chain, the reconciliation |
 
-`test/asset-register.test.ts` fails when a Worker config, a Sentinel sensor or an event family in the code is missing here.
+`test/asset-register.test.ts` fails when a Worker config, a binding of a Worker, a Sentinel sensor or an event family in the code is missing here.
 
 Reviewed with each release; a new asset class is added here in the PR that introduces it.

@@ -60,7 +60,7 @@ tables are also made by their module on first use.
 | `enrolments` | Invites: who, when, a hash of the secret | Personal: account management | Contract (b) | Until used or cancelled; row until the purge | Cancelled at erasure and offboarding; deleted at the purge |
 | `api_keys` | Key name, scopes, hash of the secret, who made it | Personal (who made it) | Contract (b) | Revoked keys stay as a record until the purge | Revoked at erasure and offboarding; deleted at the purge |
 | `recovery_requests` | Owner recovery by two platform admins: the owner's id, the admins' key ids, the check made | Personal (ids), security | Security (f) | Unapproved: a day after expiry. Approved: a year | Daily job `pruneRecoveryRequests`; deleted at offboarding and the purge |
-| `oauth_states`, `oidc_states`, `oauth_codes`, `oauth_consents` | Short-lived sign-in and connection states (ids, hashes; a sign-in with an account is kept nowhere until it finishes) | Technical | Contract (b) | Minutes | Deleted when used, or when expired on the next use; the company's OAuth and OIDC states also at closing and offboarding |
+| `oauth_states`, `oidc_states`, `oauth_codes`, `oauth_consents` | Short-lived sign-in and connection states (ids, hashes; a sign-in with an account is kept nowhere until it finishes) | Technical | Contract (b) | Minutes | Deleted when used, or when expired on the next use, and at the latest by the daily job ([cloud/src/spentStates.ts](../../cloud/src/spentStates.ts), 24 December 2026); the company's OAuth and OIDC states also at closing and offboarding |
 | `oauth_connections`, `books_connections` | The company's connected accounts (tokens sealed, encrypted) | Credentials | Contract (b) | While connected | Deleted at disconnection, closing and offboarding |
 
 ### Bookkeeping (statutory)
@@ -116,10 +116,53 @@ chains: a changed byte would break the chain, so they are kept or deleted whole,
 | `time_told` | What a pilot company says invoices cost it today (23 Dec): how many, how many hours, a week or a month, who said so (an id) and when | Technical; an id | Contract (b) | Until the purge | In the export; not restored into another company; deleted at the purge |
 | `breach_notices` | What the company was shown about a data leak that touched it (24 Dec): numbers per kind of data, fixed words, notes shared by Purser's owner | Technical; no personal data | Legal obligation (c), Art. 33(2) | Until the purge | In the export; not restored into another company; deleted at the purge |
 | `breach_events` | Purser's own register of possible data leaks (24 Dec): a company's id, numbers, times, decisions and reasons, the admin's id; names, addresses and keys are refused where code can see them | Technical; an id | Legal obligation (c), Art. 33(5) | Kept past the purge: the supervisor may ask for it; how long is the owner's to set | Never changed or deleted (database triggers) |
+| `finder_answers` | What a person answered to a finding of the Finder (24 Dec): right or not this one, the kind, the amount it stood for, who (an id) and when; what it was about is a hash, no supplier's name and no invoice text | Financial; an id | Contract (b) | Until the purge | In the export; not restored into another company; deleted at the purge |
 | `pilot_end` | The end of a pilot (21 Dec 2026): the day its notices are about, when its owners were told, when that reached someone and after how many tries, the random receipt they check the deletion with, when it was closed and when everything was gone; no name, address or figure of the company | Technical | Contract (b); showing that the deletion was done | After the purge the row stays, as the proof of it | Not in the export: the receipt's page says the same (`/#/deleted`) |
 | `closing_keys` | A company that closed and whose engine still has to drop its people's approval keys: the company's id and since when | Technical | Contract (b) | Minutes: until the engine answered, or until a legal hold on the company is released | Deleted by the five-minute job once the keys are gone; deleted at the purge |
 | `engine_companies`, `autopilot_runs` | Which companies run the nightly autopilot; its digests | Financial summary | Contract (b) | 90 days; a purged company's at once | `pruneAutopilot` |
 | `sanctions_list`, `sanctions_list_parts` | The official sanctions list (21 Dec): the names, list ids, types and countries the EU (and the UN and OFAC) publish of the persons and entities they list, exactly as committed in the repository; who uploaded it (a platform admin's id). One list for the deployment, no company's data | Public data published by the authorities (personal data of the listed persons) | Legal obligation (c): screening payees against the sanctions in force (Sanctiewet 1977, the EU sanctions regulations) | Until the next upload replaces it | Replaced in full by the next `POST /v1/admin/sanctions` |
+
+### Beside the tables above: where else a person can be named
+
+Added on 24 December 2026, after two made-up people were followed through every table ([trace.md](trace.md)): this page did
+not name these. [test/privacy-coverage.test.ts](../../test/privacy-coverage.test.ts) now refuses a new table with a column
+that can name a person and no row on this page.
+
+| Table | What of a person | Kept | How it goes |
+|---|---|---|---|
+| `pending_changes` | The body of a change an API key proposed: for a new person their name and e-mail | The body 30 days after it was proposed (a change can be confirmed for one day); who proposed and who decided, until the purge | The daily job (`purgeExpired`); an erasure of the person it names empties it at once and refuses it if it still waited |
+| `idempotency_keys` | The answer to a repeated request, as it was given | A day | The daily job. An erasure does not touch it: without its row a request could run twice |
+| `pilot_feedback` | What a person wrote to Purser about the pilot, under their id | Until they are erased, or the purge | Deleted on erasure (since 24 December); in their own copy |
+| `people_access` | When a person last signed in, and whether an owner switched them off, by id | Until the purge | The purge; the id names no one after an erasure |
+| `invoice_work` | A colleague's note on an invoice, under their id | With the books | The purge; the note stays after an erasure, as the company's record of the invoice |
+| `headless_kyb` | The beneficial owners an owner typed in the business check (a sandbox): name, share, country | Until the purge, or until an owner sends it again without them | The purge |
+| `headless_asks`, `headless_delegations`, `headless_quarantine` | Who asked for a payment, who may sign for the CFO and until when (ids); a refused sender as a SHA-256 | Until the purge | The purge |
+| `headless_auditor_links` | The label an owner gave an auditor's link | Until the purge | The purge |
+| `shadow_marks`, `card_actions`, `device_revocations` | Who did it, by id; a device's name | Until the purge | The purge |
+| `awx_notes`, `awx_fx_notes`, `awx_payout_notes`, `guard_canaries` | Purser's own notes and a label: no person is asked for | Until the purge | The purge |
+
+In each company's engine and in the runner:
+
+| Table | What of a person | Kept | How it goes |
+|---|---|---|---|
+| `money_steps`, `transfers` (`origin_json`) | Who set a payment in motion, by name: the record that it is never sent twice | With the books | The engine's wipe at the purge; an erasure leaves it |
+| `ap_documents` (`filename`, `meta_json`) | The file's name as the company gave it; the numbers and addresses an invoice prints | With the books | The same |
+| `ap_file_quarantine` | Who sent a file that was refused, and its name | The file 30 days, or a year when kept as evidence; the row until the purge | The daily job deletes the file; the wipe the row |
+| `ar_invoices`, `ar_payments` | A customer's contact address; who paid | With the books | The wipe at the purge |
+| `callback_tasks`, `second_channel_devices`, `second_channel_confirmations`, `second_factors`, `security_keys`, `security_key_windows`, `pq_legs`, `pq_leg_windows`, `engine_passkey_people`, `engine_enrolment_people`, `notary_reenrolments` | Who confirmed a bank account by phone, and whose passkey, security key or second device it is (an id, a name or a label), beside what was signed | With the books they prove; a window minutes | The wipe at the purge; an erasure leaves the proof |
+| `agent_messages` | What a person and an agent wrote to each other | The runner's own rule: a year (`npm run retention -- --apply`, by hand today) | That command; in an engine the wipe |
+| `ap_duplicate_clearances`, `recon_exceptions`, `mcp_firewall_reviews`, `agent_identity_settings` | Who decided, and their note | With the books | The wipe at the purge |
+| `customer_passkeys`, `sale_settlements_v2`, `tokenize_txs` | A buyer's passkey label; wallet addresses on the testnet | The company that runs the runner decides | By that company |
+| `obligations`, `balance_snapshots`, `autopilot_files`, `key_rotation_heads`, `notary_urls`, `measured_engine_state` | A label, a file's name or a setting: no person is asked for | The same | The same |
+
+At the site's own Worker (`worker/src/`):
+
+| Table | What of a person | Kept | How it goes |
+|---|---|---|---|
+| `sec_log` | The visitor's network (the address cut short) in a security event | 90 days; the database refuses an earlier delete | On each sync, after 91 days |
+| `try_hits`, `ts_hits`, `ts_worlds` | The visitor's address (IPv4 whole, IPv6 cut to its network), to count tries | A day; an hour; until the test world ends | Pruned on the next visit |
+| `x402_payments` | The wallet address that paid on the testnet | No end is set for a testnet payment | Not deleted; the same address is on the public chain |
+| `hooks`, `alta_tx_cache`, `awx_fx_cache`, `ar_cache`, `mi_cache` | What a partner's sandbox or testnet sent or answered: test data | A cache minutes; a hook a day, 500 at most | Overwritten |
 
 ### Hands-on demo (`/try`)
 
@@ -151,6 +194,7 @@ Two of its tables hold a person's data beside the books (22 December 2026):
 | `supplier_contacts` | A supplier's contact person: a phone number or an e-mail address (separate rows), where an owner took it from (`source`, `source_ref`), when | While the company uses Purser; the contact's own rows until they ask | The owner: export `GET /v1/engine/supplier-contacts/{id}/export`, erasure `POST /v1/engine/supplier-contacts/{id}/erase` (refused while a signed call-back names them, and under a legal hold). Two numbers are one person's only when their last nine digits match and neither names another country (`+31 (0)113` is `+31 113`); a number without its country, on file with two countries, is refused with the question which one. What stays after an erasure: the invoices that carry the number (bookkeeping: the document encrypted, the text read from it not), in the audit log a plain SHA-256 of the number's last nine digits (`callback.contact_added`, part of the chain, and short enough to be guessed back), and a verified payee change's own sentence (`payee.change_verified`, also in the signed terms) |
 | `ap_corrections` | What a person corrected in an invoice's reading, or typed for a document nobody could read: every field as it was read and as they made it (the supplier's name, account and amounts), the name of who did it, when | With the books: it is the invoice's own evidence, recorded once and never changed (the database refuses an update or a delete) | The engine's wipe at the purge. An erasure of the person who corrected leaves their name in it, as in the record of who approved a payment (Art. 17(3)(b), the books) |
 | `ap_hold_clearances` | Each hold a person ended with their passkey: which invoice, the reasons, who (an id) and their note, when, and when and why it ended | With the books | The engine's wipe at the purge; an erasure leaves it, for the same reason |
+| `ap_finder_facts` | What the Finder read from each invoice to compare it with others (24 Dec): its lines, the months it bills for, a discount, a renewal, and whom it is for (a participant, employee or policy) as a short hash only; made from the document by code, encrypted in a company's engine, no bank account | With the books | The engine's wipe at the purge; made again from the document when it is gone |
 | `bank_files` | The SEPA file (pain.001) made for the company's own bank: the payee's name and IBAN, the amount, the terms' SHA-256 | With the books | The engine's wipe at the purge. Not encrypted by Purser (Cloudflare encrypts it at rest); a second request gives back the same bytes |
 
 What "Your data" in the portal says (Records, Your data; `cloud/src/yourData.ts`) is made from the same lists the purge

@@ -1,0 +1,54 @@
+{
+  "format": "purser-key-drill/v1",
+  "date": "2026-12-24",
+  "commit": "e33424aec81d",
+  "node": "v22.24.0",
+  "pass": true,
+  "steps": [
+    {
+      "id": "sealed",
+      "what": "what the company gave is stored sealed, not readable in the table, and opens with the key",
+      "pass": true
+    },
+    {
+      "id": "stranger",
+      "what": "with another key it does not open",
+      "pass": true
+    },
+    {
+      "id": "overlap",
+      "what": "a new key is set, the old one kept beside it: everything still opens",
+      "pass": true
+    },
+    {
+      "id": "replaced",
+      "what": "after the daily job the old key is taken away: everything opens with the new one alone",
+      "pass": true
+    },
+    {
+      "id": "retired",
+      "what": "the old key alone opens nothing any more",
+      "pass": true
+    },
+    {
+      "id": "one-share",
+      "what": "the new key is split in three shares: one share gives nothing back",
+      "pass": true
+    },
+    {
+      "id": "altered",
+      "what": "a damaged share is refused",
+      "pass": true
+    },
+    {
+      "id": "recovered",
+      "what": "the key is lost and two of the three shares bring it back: everything opens again",
+      "pass": true
+    }
+  ],
+  "not_shown": [
+    "When any real key was set or last replaced: those days are not written down yet (docs/security/key-management.md, \"When each was last set\").",
+    "A rotation on the hosted service.",
+    "The other keys: each has its own rotation steps and tests (docs/security/key-rotation.md)."
+  ]
+}

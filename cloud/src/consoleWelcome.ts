@@ -142,7 +142,7 @@ const wlHours=(m)=>m>=600?Math.floor(m/60)*60:Math.floor(m);
 function timeCard(T,o){const box=el('section','card wl-c'),s=T&&T.savings;box.id='time-saved';box.append(el('div','wl-h',[el('h2','',wl('t_h'))]));
   if(!T||!T.told){const a=el('a','btn',wl('t_askb'));a.href='#/welcome?ask=time';box.append(el('p','',wl('t_ask')),...(o&&o.bare?[]:[a]));return box}
   if(!s||!s.month||!(s.seen.alone+s.seen.signed)){box.append(el('p','wl-top',el('b','wl-big',wl('t_none_h'))),el('p','',wl(s&&s.basis==='practice'&&s.rows.length?'t_practice':'t_none')),...(s&&s.rows.length&&!(o&&o.bare)?[wlPdf('')]:[]));return box}
-  const sv=wlHours(s.month.saved_minutes),n=s.seen.alone+s.seen.signed+s.seen.unsaid+s.seen.failed+s.seen.held,top=Math.max(1,s.month.before_minutes);
+  const sv=wlHours(s.month.saved_minutes),n=s.seen.alone+s.seen.signed+s.seen.unsaid+s.seen.failed+s.seen.held+s.seen.checked,top=Math.max(1,s.month.before_minutes);
   const row=(k,v,cls)=>{const i=el('i',cls);i.style.width=Math.max(1,v/top*100).toFixed(1)+'%';return el('div','wl-r',[el('span','',wl(k)),el('b','num',hm(v)),el('span','wl-t',i)])};
   box.append(el('p','wl-top',[el('b','wl-big num',hm(sv)),' ',el('span','',wl('t_big'))]),row('t_now',s.month.before_minutes,'k0'),row('t_with',s.month.before_minutes-sv,'k1'),el('p','',n===1?wl('t_basis1'):wl('t_basis',{n})),...(o&&o.bare?[]:[wlPdf('')]));
   return box}
@@ -180,7 +180,7 @@ function wlLanes(){
   return {el:box,set(items,H,on,busy){const by=Object.fromEntries(((H&&H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by])),at=(H&&H.stands)||{},L={pays:[],sign:[],stop:[]};
     for(const i of items){const k=wlLane(i,by);if(k)L[k].push(i)}
     L.stop.sort((a,b)=>(wlFraud(b)?1:0)-(wlFraud(a)?1:0));L.sign.sort((a,b)=>(a.status==='paid'?1:0)-(b.status==='paid'?1:0)||toCents(b.total)-toCents(a.total));
-    const says=(k,i)=>k==='stop'?heldWhy(i):i.status==='paid'?wl(k==='sign'?'r_signed':'r_paid'):busy&&busy.has(i.id)?wl('r_paying'):k==='pays'?readyWhy(i):wl(TD_ON.includes(at[i.id])?'r_way':'r_sign');
+    const says=(k,i)=>k==='stop'?heldWhy(i):i.status==='paid'?wl(k==='sign'?'r_signed':'r_paid'):busy&&busy.has(i.id)?wl('r_paying'):['ready','waiting_cfo'].includes(i.status)&&(billOpen(i)&&!TD_ON.includes(at[i.id])||at[i.id]==='unfinished')?td('at_unfinished'):k==='pays'?readyWhy(i):wl(TD_ON.includes(at[i.id])?'r_way':'r_sign');
     box.replaceChildren(...DEF.map(([k,w])=>{const xs=L[k],rows=xs.slice(0,4).map((i)=>{const fresh=!first&&!seen.has(i.id),paid=i.status==='paid';
         const a=el('a','wl-row'+(fresh?' in':''),[el('span','wl-rm',[el('b','',String(i.vendor||i.id)),el('span','wl-why'+(paid?' ok':''),[busy&&busy.has(i.id)?el('i','wl-dot'):paid?ic('check'):null,says(k,i)])]),el('span','num',maI(i))]);
         a.href='#/invoices/'+encodeURIComponent(i.id);if(k==='stop')a.onclick=()=>wlMark('held');return a});

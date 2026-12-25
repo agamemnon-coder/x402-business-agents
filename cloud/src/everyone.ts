@@ -19,7 +19,7 @@ export const EVERYONE_WORDS = {
     pay: "You pay {amount}.", to: "To {payee}.", account: "Account: {account}.", ends: "The account ends in {last4}.",
     file: "On file for this supplier: {account}.", file_differs: "Careful: this is not the account on file for this supplier.", file_none: "The full number is not on file.", file_error: "The number on file could not be read.", file_wait: "Checking the account on file.", file_changed: "This press signed nothing. What is on file for this supplier's account has just changed. Read it again, and press again if you agree.", file_lost: "This press signed nothing. The number on file could not be read just now. Press again if you want to sign without it.", file_short: "On file: {account}",
     invoice: "For invoice {no}.", due: "The invoice asks for payment by {day}.", until: "You can sign until {time} on {day}, your time.", test: "This is test money. No real money moves.",
-    batch: "You sign {n} payments at once.", together: "Together {amount}.", line: "Payment {i}. {amount} to {payee}.",
+    press_none: "This press signed nothing.", file_batch: "Another account is on file for {name}. Do not sign this batch.", file_stops_batch: "It stops at {time}.", file_stops: "It stops at {time}.", file_batch_then: "After that you can file the others again.", file_one: "Another account is on file for {name}. Do not sign this.", file_one_then: "This invoice asks for a different account: call the supplier on a number you already have and ask for a new invoice.", undrawn: "This batch is not shown on the page, so nothing is signed. Reload the page and look at it first.", file_open: "Open this supplier", batch_one: "You sign 1 payment.", batch: "You sign {n} payments at once.", together: "Together {amount}.", line: "Payment {i}. {amount} to {payee}.",
     h: "What you sign", read: "Read it to me", stop: "Stop reading", easy: "Easy reading", no_voice: "This device has no English voice of its own. Purser does not send the payment to a voice on the internet.",
     other_way: "No Face ID? Your device then asks for a fingerprint or its PIN. Another phone or a security key works too, once it holds your passkey.",
     easy_sub: "Larger text, more contrast, short sentences and no movement. Kept for you, in this browser.", skip: "Skip to the page", ending: "ending in {last4}", acts: "What you can do",
@@ -28,7 +28,7 @@ export const EVERYONE_WORDS = {
     pay: "Je betaalt {amount}.", to: "Aan {payee}.", account: "Rekening: {account}.", ends: "De rekening eindigt op {last4}.",
     file: "Bekend van deze leverancier: {account}.", file_differs: "Let op: dit is niet de rekening die we van deze leverancier kennen.", file_none: "Het volledige nummer is niet bekend.", file_error: "Het bekende nummer kon niet worden gelezen.", file_wait: "De bekende rekening wordt nagekeken.", file_changed: "Met deze druk is niets getekend. Wat er van de rekening van deze leverancier bekend is, is zojuist veranderd. Lees het opnieuw en druk opnieuw als je akkoord bent.", file_lost: "Met deze druk is niets getekend. Het bekende nummer kon nu niet worden gelezen. Druk opnieuw als je zonder dat nummer wilt tekenen.", file_short: "Bekend: {account}",
     invoice: "Voor factuur {no}.", due: "De factuur vraagt betaling voor of op {day}.", until: "Je kunt tekenen tot {time} op {day}, jouw tijd.", test: "Dit is testgeld. Er gaat geen echt geld weg.",
-    batch: "Je tekent {n} betalingen in een keer.", together: "Samen {amount}.", line: "Betaling {i}. {amount} aan {payee}.",
+    press_none: "Met deze druk is niets getekend.", file_batch: "Voor {name} is een ander rekeningnummer bekend. Teken deze batch niet.", file_stops_batch: "Hij stopt om {time}.", file_stops: "Het stopt om {time}.", file_batch_then: "Daarna kun je de andere opnieuw indienen.", file_one: "Voor {name} is een ander rekeningnummer bekend. Teken dit niet.", file_one_then: "Op deze factuur staat een andere rekening: bel de leverancier op een nummer dat je al hebt en vraag om een nieuwe factuur.", undrawn: "Deze batch staat niet op de pagina, dus er is niets getekend. Laad de pagina opnieuw en bekijk hem eerst.", file_open: "Open deze leverancier", batch_one: "Je tekent 1 betaling.", batch: "Je tekent {n} betalingen in een keer.", together: "Samen {amount}.", line: "Betaling {i}. {amount} aan {payee}.",
     h: "Wat je tekent", read: "Lees het voor", stop: "Stop met voorlezen", easy: "Makkelijk lezen", no_voice: "Dit apparaat heeft zelf geen Nederlandse stem. Purser stuurt de betaling niet naar een stem op internet.",
     other_way: "Geen Face ID? Dan vraagt je apparaat om een vingerafdruk of de pincode. Een andere telefoon of een beveiligingssleutel kan ook, als je passkey daarop staat.",
     easy_sub: "Grotere tekst, meer contrast, korte zinnen en geen beweging. Onthouden voor jou, in deze browser.", skip: "Naar de pagina", ending: "eindigt op {last4}", acts: "Wat je kunt doen",
@@ -79,7 +79,7 @@ function sayTerms(t,lang,more){const x=more||{},out=[],put=(k,v)=>{const s=sayw(
     return {amount:p?sayAmount(p.currency,p.amount,lang):null,payee:typeof name==='string'&&name.trim()?sayPlain(name):null,raw:acct,account:typeof acct==='string'?sayAccount(acct,lang):null}},none=()=>{const s=sayw(lang,'file_error');return {see:s,say:s}},fileOf=(p,i)=>!p.account?null:x.file?sayFile(p.raw,x.file[i],lang):none();
   if(t.kind==='payment_batch'){const ls=(Array.isArray(t.lines)?t.lines:[]).map((l)=>of(l&&l.terms)),sums=Object.keys(t.totals||{}).sort().map((c)=>sayAmount(c,t.totals[c],lang));
     if(!ls.length||ls.some((l)=>!l.amount||!l.payee)||!sums.length||sums.some((s)=>!s))return [];
-    put('batch',{n:ls.length});put('together',{amount:sums.join(lang==='nl'?' en ':' and ')});
+    put(ls.length===1?'batch_one':'batch',{n:ls.length});put('together',{amount:sums.join(lang==='nl'?' en ':' and ')});
     ls.forEach((l,i)=>{const s=sayw(lang,'line',{i:i+1,amount:l.amount,payee:l.payee});const f=fileOf(l,i);out.push({see:s+(l.account?' '+l.account.see:'')+(f?' '+f.see:''),say:s+(l.account?' '+l.account.say:'')+(f?' '+f.say:'')})})}
   else{const p=of(t);if(!p.amount||!p.payee)return [];
     put('pay',{amount:p.amount});put('to',{payee:p.payee});if(p.account){out.push(p.account);const f=fileOf(p,0);if(f)out.push({see:f.see,say:f.say})}
@@ -150,13 +150,14 @@ function keepFocus(root){
 
 /**
  * The block at the button that signs: signSay(terms, button, more) puts the payment's sentences (SAY_JS) before it, for a
- * screen reader always, in sight in Easy reading and while they are read aloud. more: due, h (the heading's tag),
+ * screen reader always, in sight in Easy reading and while they are read aloud. more: due, id (when a page may
+ * have two), h (the heading's tag),
  * file (the account on file for each payment, src/engine/payeeOnFile.ts), slots (fileSlots: where it is shown beside the
  * payee), apart (the two buttons are not in the block but in box.tools, for the card's title line), again (reads {terms,
  * file} once more). terms: the terms, or a promise of {terms, file}: until it is in, or for 8 seconds, the button waits.
  * box.again(), right before the passkey is asked: null when the account on file is still what the page shows, else it is
  * shown as it is now and the answer is what to say: that press signs nothing. No answer is a state like any other, said
- * once: it stops nobody who presses again.
+ * once: it stops nobody who presses again. box.off: why there is no button (a payee's account on file is another one).
  */
 export const READ_JS = String.raw`
 // --- What you sign, in short sentences, and aloud (cloud/src/everyone.ts) ----------------------------------------------------
@@ -174,10 +175,19 @@ function fillFile(s,raw,f){const x=f?sayFile(raw,f,evLang()):{state:'file_error'
   const eye=evEl('span','',x.short);eye.setAttribute('aria-hidden','true');s.dataset.state=x.state;s.replaceChildren(eye,evEl('span','vh',' '+x.say))}
 // The signed last four of each payment, as sayTerms reads them.
 const signedEnds=(t)=>(t.kind==='payment_batch'?(t.lines||[]).map((l)=>l&&l.terms):[t]).map((p)=>{const c=p&&p.kind==='bank_file_payment'&&p.creditor?p.creditor:p;return c?c.account||c.iban_last4:null});
-function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang();box.id='sign-say';
-  const said=evEl('div','vh'),seen=evEl('ol','ev-lines'),why=evEl('p','ev-why'),read=evEl('button','ev-btn ev-read',evw('read'));said.id='sign-say-text';seen.setAttribute('aria-hidden','true');seen.hidden=!easyOn();why.setAttribute('role','status');read.type='button';
+function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang();box.id=(more&&more.id)||'sign-say';
+  const said=evEl('div','vh'),seen=evEl('ol','ev-lines'),why=evEl('p','ev-why'),read=evEl('button','ev-btn ev-read',evw('read'));said.id=box.id+'-text';seen.setAttribute('aria-hidden','true');seen.hidden=!easyOn();why.setAttribute('role','status');read.type='button';
   const row=evEl('div','ev-row');row.append(read,easyBtn());if(more&&more.apart){row.append(why);box.tools=row}box.append(evEl((more&&more.h)||'h3','vh',evw('h')),said,seen,...(box.tools?[]:[row,why]));let lines=[];
-  let shown=null,last=null;const slots=(more&&more.slots)||[],fill=(tm,file)=>{const f=shown=file||null;last=tm;lines=sayTerms(tm,lang,Object.assign({},more,{file:f}));const ends=signedEnds(tm);slots.forEach((s,i)=>f&&!f[i]?s.remove():fillFile(s,ends[i],f&&f[i]));read.hidden=!lines.length;said.replaceChildren(...lines.map((l)=>evEl('p','',l.say)));seen.replaceChildren(...lines.map((l)=>evEl('li','',l.see)));if(lines.length)button.setAttribute('aria-describedby',said.id)};
+  let shown=null,last=null;const slots=(more&&more.slots)||[],fill=(tm,file)=>{const f=shown=file||null;last=tm;lines=sayTerms(tm,lang,Object.assign({},more,{file:f}));const ends=signedEnds(tm);slots.forEach((s,i)=>f&&!f[i]?s.remove():fillFile(s,ends[i],f&&f[i]));if(f)stop(tm,ends,f);read.hidden=!lines.length;said.replaceChildren(...lines.map((l)=>evEl('p','',l.say)));seen.replaceChildren(...lines.map((l)=>evEl('li','',l.see)));if(lines.length)button.setAttribute('aria-describedby',said.id)};
+  // A payment whose payee has another account on file, alone or in a batch, is not signed: it has no button (nor the bar
+  // that leads to it), for as long as this card stands. An account that is not on file or could not be read changes nothing.
+  const stop=(tm,ends,f)=>{const many=tm.kind==='payment_batch',who=(many?(tm.lines||[]).map((l)=>l.terms):[tm]).map((x,i)=>(sayFile(ends[i],f[i],lang)||{}).state==='file_differs'?sayPlain(x.beneficiary_name||(x.creditor&&x.creditor.name)||x.vendor||'?'):null);if(!who.some(Boolean))return;
+    const day=sayDay(tm.expires_at,lang),time=day?sayTime(tm.expires_at,lang)+(new Date(tm.expires_at).toDateString()===new Date().toDateString()?'':', '+day):null;
+    // "After that ..." is said only to somebody whose page may free the others then (ranOut below); the rest is so for everyone.
+    const then=[time?evw(many?'file_stops_batch':'file_stops',{time}):'',!many?evw('file_one_then'):more&&more.frees&&more.frees()?evw('file_batch_then'):''].filter(Boolean).map((x)=>' '+x).join(''),line=(name)=>evw(many?'file_batch':'file_one',{name});box.off=[...new Set(who.filter(Boolean))].map(line).join(' ')+then;lines.push({say:box.off,see:box.off});if(button.bar)button.bar.remove();button.remove();
+    who.forEach((name,i)=>{if(!name)return;const s=slots[i]||box.appendChild(evEl('p','ev-file'));const a=evEl('a','',evw('file_open'));a.href='/#/suppliers';s.dataset.state='file_differs';s.replaceChildren(line(name)+then+' ',a);
+      // Its page is the one of the record on file now, not of the one in the terms; two of one name: the list of suppliers.
+      api('/v1/engine/payees').then((P)=>{const x=(P.items||[]).filter((y)=>y.name.trim().toLowerCase()===name.trim().toLowerCase());if(x.length===1)a.href='/#/suppliers/'+encodeURIComponent(x[0].beneficiary_id)}).catch(()=>{})})};
   let run=0;const quiet=()=>{run++;if(window.speechSynthesis)speechSynthesis.cancel();read.textContent=evw('read');seen.dataset.reading='off';seen.hidden=!easyOn();for(const li of seen.children)li.classList.remove('on');evStop=()=>{}};
   read.onclick=async()=>{if(seen.dataset.reading==='on')return quiet();evStop();const mine=++run;why.textContent='';const v=pickVoice(await evVoices(),lang);if(mine!==run||!box.isConnected)return;
     if(!v){why.textContent=evw('no_voice');return}
@@ -190,8 +200,9 @@ function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang()
   if(terms&&typeof terms.then==='function'){const off=button.disabled,wait=evw('file_wait');read.hidden=true;button.disabled=true;slots.forEach((s)=>{s.textContent=wait});if(!slots.length)why.textContent=wait;
     inTime(terms,8000).then((r)=>fill(r.terms,r.file),()=>{slots.forEach((s)=>fillFile(s));if(slots.length){said.replaceChildren(evEl('p','',evw('file_error')));button.setAttribute('aria-describedby',said.id)}}).finally(()=>{if(why.textContent===wait)why.textContent='';button.disabled=off})}
   else fill(terms,more&&more.file);
-  box.again=async()=>{let r=null;try{r=await inTime(more.again(),5000)}catch(e){}const f=(r&&r.file)||null;if(JSON.stringify(f)===JSON.stringify(shown))return null;
-    fill(r?r.terms:last,f);return evw(f?'file_changed':'file_lost')};
+  box.again=async()=>{if(box.off)return evw('press_none')+' '+box.off;let r=null;try{r=await inTime(more.again(),5000)}catch(e){}const f=(r&&r.file)||null;if(JSON.stringify(f)===JSON.stringify(shown))return null;
+fill(r?r.terms:last,f);if(box.off){const a=slots.map((s)=>s.querySelector('a')).find(Boolean);if(a)a.focus()}
+    return box.off?evw('press_none')+' '+box.off:evw(f?'file_changed':'file_lost')};
   return box}
 `;
 
@@ -236,8 +247,26 @@ const EV_SRV=new Set(),srvSaid=(x)=>{if(typeof x==='string'&&x.trim())EV_SRV.add
 const srvMark=(text)=>{if(L.lang==='en'||typeof text!=='string')return text;const m=[...EV_SRV].filter((x)=>text.includes(x)).sort((a,b)=>b.length-a.length)[0];if(!m)return text;
   const i=text.indexOf(m),s=evEl('span','',m);s.lang='en';return [text.slice(0,i),s,text.slice(i+m.length)].filter(Boolean)};
 // Read again each time the card is drawn, never kept: the account on file may have changed since.
-async function signTerms(p){const v=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/terms'),h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v.canonical));
+async function signTerms(p){const [v]=await Promise.all([engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/terms'),me().catch(()=>null)]),h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v.canonical));
   if([...new Uint8Array(h)].map((x)=>x.toString(16).padStart(2,'0')).join('')!==p.terms_sha256)throw new Error('not these terms');return {terms:JSON.parse(v.canonical),file:v.payee_on_file}}
+// A request nobody signed in its time holds its invoices until the engine looks again (POST /v1/engine/sync). The page that
+// shows one (ps) asks for that itself, when its time has passed while the page still shows it (live), and only for somebody
+// whose role may ask. A clock that runs ahead asks too early, and an answer can stay away: so again a minute later while the
+// request still waits, three times at most for each request (ASKED: how often, and not before when), however often it is drawn.
+// after(): read again, once it no longer waits; until then nothing is said.
+const ASKED=new Map(),mayFree=()=>!!ME&&!ME.demo&&(ME.scopes||[]).includes('admin');
+async function ranOut(ps,live,after){
+  try{await me()}catch(e){return}
+  const left=()=>ps.filter((p)=>p&&p.status==='PENDING_APPROVAL'&&Date.parse(p.expires_at)>0&&(ASKED.get(p.id)||{n:0}).n<3),due=(p)=>{const a=ASKED.get(p.id);return a?a.next:Date.parse(p.expires_at)};
+  if(!mayFree()||!left().length||!live())return;
+  const over=left().filter((p)=>due(p)<=Date.now());
+  if(over.length){
+    for(const p of over)ASKED.set(p.id,{n:(ASKED.get(p.id)||{n:0}).n+1,next:Date.now()+60000});
+    // In the background: it neither keeps the session open nor asks for a passkey.
+    const free=await api('/v1/engine/sync',{method:'POST',bg:true,stepped:true}).then(()=>Promise.all(over.map((p)=>api('/v1/engine/proposals/'+encodeURIComponent(p.id),{bg:true}).then((r)=>r.proposal.status!=='PENDING_APPROVAL',()=>false))),()=>[]);
+    over.forEach((p,i)=>{if(free[i])ASKED.set(p.id,{n:3})});
+    if(free.includes(true)){engineStale();if(live())await after()}}
+  const next=left();if(next.length&&live())setTimeout(()=>ranOut(ps,live,after),Math.max(1000,Math.min(864e5,...next.map((p)=>due(p)-Date.now()+(ASKED.has(p.id)?0:1000)))))}
 // The first stop of the Tab key: past the menu, to the page's title.
 {const a=document.getElementById('skip');a.textContent=sayw(L.lang,'skip');a.onclick=(e)=>{e.preventDefault();const v=document.getElementById('view');evFocus([...v.querySelectorAll('h1,h2')].find(evSeen)||v)}}
 `;

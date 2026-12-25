@@ -8,6 +8,7 @@
 //   unsaid    paid, and the log does not say who decided: said so, and no time saved is claimed
 //   failed    sent, and then the payment failed or came back (./paymentLog.ts): no time saved is claimed
 //   held      held for a person by Purser's checks, or turned down by one: no time saved is claimed, whatever happened next
+//   checked   it passed every check and names a real account, which a pilot does not pay: no time saved is claimed
 //   open      not finished: left out
 //   aside     taken out by a reset, or replaced by negotiated terms: left out
 //   credits   credit notes: no invoices, left out of everything
@@ -15,16 +16,16 @@
 // Reads go through the tenant-scoped data layer (./tenant.ts; invariant 4). A supplier's name and number are data.
 import { z } from "zod";
 import { localDay } from "./localDay.js";
-import { billsOf, heldByChecks, loadInvoices, stoppedAsFraud, type Invoice } from "./pilotFigures.js";
+import { billsOf, heldByChecks, loadInvoices, REAL, stoppedAsFraud, withoutRule, type Invoice } from "./pilotFigures.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
-export interface SavedRow { date: string; supplier: string; invoice_no: string; amount: string; currency: string; how: "alone" | "signed" | "unsaid" | "failed" | "held"; saved_minutes: number; ref: string | null }
+export interface SavedRow { date: string; supplier: string; invoice_no: string; amount: string; currency: string; how: "alone" | "signed" | "unsaid" | "failed" | "held" | "checked"; saved_minutes: number; ref: string | null }
 export interface Savings {
   told: { invoices_per_month: number; minutes_per_month: number; minutes_per_invoice: number };
   sign_minutes: number;
   /** `total` is every invoice, so without `credits`. */
-  seen: { alone: number; signed: number; unsaid: number; failed: number; held: number; open: number; aside: number; credits: number; total: number };
+  seen: { alone: number; signed: number; unsaid: number; failed: number; held: number; checked: number; open: number; aside: number; credits: number; total: number };
   saved_minutes: number;
   /** Of the minutes the finished invoices would have taken by hand; null when nothing is finished. */
   share: number | null;
@@ -72,6 +73,8 @@ function ended(i: Invoice): SavedRow["how"] | "open" | "aside" {
   if (i.failed) return "failed";
   // Taken out by Purser itself, unless a fraud or double-bill finding still stands on it.
   if (i.aside && !stoppedAsFraud(i)) return "aside";
+  // Only the pilot's own rule stands on it: nothing was found.
+  if (i.status !== "paid" && i.status !== "rejected" && i.findings.some((f) => f.code === REAL) && !heldByChecks(withoutRule(i))) return "checked";
   if (heldByChecks(i) || i.status === "rejected" || (i.let_go && i.status === "paid")) return "held";
   return i.status === "paid" ? i.decided ?? "unsaid" : "open";
 }
@@ -87,8 +90,8 @@ function once(bills: readonly Invoice[]): Invoice[] {
 
 /** The figures over these invoices: pure. */
 export function savingsOf(told: Savings["told"], all: readonly Invoice[], ai: Savings["ai"]): Savings {
-  const each = told.minutes_per_invoice, bills = billsOf(all), apiece = once(bills), own = apiece.filter((i) => i.group === "yours"), basis = own.length ? "yours" as const : "practice" as const, invoices = own.length ? own : apiece, seen: Savings["seen"] = { alone: 0, signed: 0, unsaid: 0, failed: 0, held: 0, open: 0, aside: 0, credits: all.filter((i) => i.credit && (basis === "practice" || i.group === "yours")).length, total: invoices.length }, stopped: Savings["stopped"] = { n: 0, cents: {} }, rows: SavedRow[] = [];
-  const saves = { alone: each, signed: Math.max(0, Math.round((each - SIGN_MINUTES) * 10) / 10), unsaid: 0, failed: 0, held: 0 };
+  const each = told.minutes_per_invoice, bills = billsOf(all), apiece = once(bills), own = apiece.filter((i) => i.group === "yours"), basis = own.length ? "yours" as const : "practice" as const, invoices = own.length ? own : apiece, seen: Savings["seen"] = { alone: 0, signed: 0, unsaid: 0, failed: 0, held: 0, checked: 0, open: 0, aside: 0, credits: all.filter((i) => i.credit && (basis === "practice" || i.group === "yours")).length, total: invoices.length }, stopped: Savings["stopped"] = { n: 0, cents: {} }, rows: SavedRow[] = [];
+  const saves = { alone: each, signed: Math.max(0, Math.round((each - SIGN_MINUTES) * 10) / 10), unsaid: 0, failed: 0, held: 0, checked: 0 };
   for (const i of [...invoices].sort((a, b) => (a.row.received_at < b.row.received_at ? -1 : a.row.received_at > b.row.received_at ? 1 : a.row.id < b.row.id ? -1 : 1))) {
     const how = ended(i), m = /^(\d{1,13})(?:\.(\d{1,2}))?$/.exec(i.row.total), cur = /^[A-Z]{3}$/.test(i.row.currency) ? i.row.currency : null;
     seen[how]++;

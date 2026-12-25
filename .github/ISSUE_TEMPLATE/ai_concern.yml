@@ -1,0 +1,52 @@
+# A concern about what Purser's AI did or said (ISO/IEC 42001 A.3.3; docs/compliance/ai-policy.md): a wrong or misleading
+# answer, text not marked as AI, an agent that went outside its task, unfair treatment of a supplier. Not a security flaw:
+# that goes privately (config.yml). Held to docs/compliance/qms.md by test/repo-community.test.ts.
+name: A concern about the AI
+description: Purser's AI misled someone, was not recognisable as AI, or did something it should not
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for saying so. **This form is public.** If your concern names a person or a company, or is about a way to break in, use the private form instead ([SECURITY.md](https://github.com/agamemnon-coder/x402-business-agents/blob/main/SECURITY.md)). If money may go the wrong way now, stop the agents first (the emergency stop in Purser), then write.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it about?
+      options:
+        - It said something wrong or misleading
+        - I could not tell it was AI
+        - An agent did something outside its task
+        - It treated a person or a supplier unfairly
+        - A person's data was used where it should not be
+        - Something else about the AI
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where did you meet it?
+      description: The page or the agent, and the day.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what should have happened?
+      description: The AI's own words where you have them, without names or amounts of a real company.
+    validations:
+      required: true
+  - type: textarea
+    id: harm
+    attributes:
+      label: Who was affected, and how?
+      description: Leave it open if nobody was.
+    validations:
+      required: false
+  - type: checkboxes
+    id: redacted
+    attributes:
+      label: Nothing real in this report
+      options:
+        - label: I removed names, real invoices, account numbers, e-mail addresses, keys and passwords.
+          required: true

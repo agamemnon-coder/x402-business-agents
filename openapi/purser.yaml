@@ -92,6 +92,24 @@ components:
           description: "A decimal amount, like 1309.00"
         status:
           type: string
+        unsettled:
+          type: array
+          description: "The payment requests of this invoice that may have paid it, or whose state is not known. Empty: none of them did. Not on a paid invoice."
+          items:
+            type: object
+            required:
+              - proposal_id
+              - why
+            properties:
+              proposal_id:
+                type: string
+              why:
+                type: string
+                enum:
+                  - out
+                  - sent
+                  - another
+                  - unread
     InvoiceDetail:
       allOf:
         - $ref: "#/components/schemas/Invoice"
@@ -142,6 +160,9 @@ components:
         terms_sha256:
           type: string
           pattern: "^[0-9a-f]{64}$"
+        expires_at:
+          type: string
+          description: "While it waits: when its time is over (ISO 8601), as its terms say. Its invoices can be filed again after the first POST /v1/engine/sync past it; absent once decided"
         challenge:
           type: string
           description: "What the CFO's passkey signs over the terms"
@@ -7157,7 +7178,7 @@ paths:
       operationId: listPayableInvoices
       tags:
         - Engine (payments)
-      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; { items }."
+      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; unsettled as on GET /v1/invoices, for each that is not paid; { items }."
       security:
         - bearer:
             - read
@@ -7250,7 +7271,7 @@ paths:
       operationId: getProposal
       tags:
         - Engine (payments)
-      summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }."
+      summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }. While it waits for a signature, `earlier` names what an older payment request of the same invoice (or of a batch line's) is, when there is one: out (at the bank, or in a file that was taken) or unknown, also when the company's own copy knows a payment by this very request."
       parameters:
         - name: id
           in: path
@@ -10226,6 +10247,73 @@ paths:
         - bearer:
             - read
       x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/finder":
+    get:
+      operationId: getFindings
+      tags:
+        - Company
+      summary: "Money and missing paper in the company's own invoices, found by code and never by a model: { on (false: this company has no engine), reading: { of, done, unopened, older, cut } (documents are read some at a time: ask again until done, nothing is found before; older: too many to compare, left out; cut: too much text to compare every word), items: [{ id, kind (price_up, twice, early_discount, credit, missing, renewal), vendor, currency, cents (integer, null where no euros belong to it), basis (once, year), unsure (why it only looks like it; empty: certain), rests_on (how many invoices), what, by (the last day), detail, invoices: [{ id, no, date, words, cents }], paper ({ id, date } of one that was not taken for an invoice and makes this a maybe) }], answered (what a person said right or wrong to), quiet, money: { confirmed, open } per currency, a year and once apart, each euro counted once }. It changes no invoice, check or payment. Supplier text in it is untrusted."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/finder/answers":
+    post:
+      operationId: answerFinding
+      tags:
+        - Company
+      summary: "A signed-in person's answer to one finding (a key is refused, 403): { id, answer: right, wrong, or open to take it back }. Only \"right\" counts as money found; what is turned down does not come back, and after two of the same kind for the same supplier the Finder stops raising them. 404 not_found for a finding that is not there now. It changes no invoice, check or payment."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                id:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                answer:
+                  type: string
+                  enum:
+                    - right
+                    - wrong
+                    - open
+              required:
+                - id
+                - answer
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
       responses:
         "200":
           description: OK

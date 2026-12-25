@@ -11,7 +11,7 @@ import { committedSanctionsText } from "./support/sanctionsCloud.js";
 // 7 days old is refused, so on the machine's own day this file failed a week after the last list.
 onSampleDay(new Date(Date.parse((JSON.parse(committedSanctionsText()) as { built_at: string }).built_at) + 3_600_000));
 
-interface Home { currency: string; weeks: { week: string; alone: number; alone_cents: number; signed: number; signed_cents: number }[]; totals: { alone: number; alone_cents: number; signed: number; signed_cents: number }; held: { total: number; waiting: number; paid: number; reasons: { code: string; count: number }[] }; terms: Record<string, string>; stands: Record<string, string>; paid: { payee: string; amount: string; by: string; settled: boolean; signatures: string | null; terms_sha256: string | null; invoice_id: string | null }[] }
+interface Home { half: string[]; currency: string; weeks: { week: string; alone: number; alone_cents: number; signed: number; signed_cents: number }[]; totals: { alone: number; alone_cents: number; signed: number; signed_cents: number }; held: { total: number; waiting: number; paid: number; reasons: { code: string; count: number }[] }; terms: Record<string, string>; stands: Record<string, string>; paid: { payee: string; amount: string; by: string; settled: boolean; signatures: string | null; terms_sha256: string | null; invoice_id: string | null }[] }
 interface Inv { id: string; vendor: string; invoice_no: string; total: string; status: string }
 let c: TestCloud, A: TestTenant, B: TestTenant, all: Inv[], paid: Inv, terms: string;
 const phone = new FakeAuthenticator("platform");
@@ -52,6 +52,16 @@ describe("GET /v1/home", () => {
     const p = (await get(`/v1/engine/proposals/${w.proposal_id}`)).json.proposal as { terms_sha256: string };
     expect(h.terms).toEqual({ [w.id]: p.terms_sha256 });
     expect(h.stands, "nobody decided on it yet").toEqual({});
+  });
+
+  it("names a payment one of two people signed: still waiting, for the second, and no longer once somebody decided", async () => {
+    const w = ((await get("/v1/invoices?status=waiting_cfo")).json.items as { id: string; proposal_id: string }[])[0]!, was = await home(); expect(was.half).toEqual([]);
+    const top = (await c.env.sql.all<{ n: number }>("SELECT MAX(seq) AS n FROM audit_rows WHERE tenant_id = ?", [A.id]))[0]!.n, put = (k: number, event: string) => c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, '2026-12-24T10:00:00.000Z', 'human', ?, ?, '{}', '0', ?)", [A.id, top + k, event, w.proposal_id, `h${k}`]);
+    try {
+      await put(1, "proposal.cosigned"); expect(await home()).toMatchObject({ half: [w.id], stands: {}, terms: was.terms });
+      expect((await home(B.session)).half, "another company's").toEqual([]);
+      await put(2, "proposal.approved"); expect(await home()).toMatchObject({ half: [], stands: { [w.id]: "signed" } });
+    } finally { await c.env.sql.run("DELETE FROM audit_rows WHERE tenant_id = ? AND seq > ?", [A.id, top]); }
   });
 
   it("counts what the checks held, by reason, as the list shows it", async () => {

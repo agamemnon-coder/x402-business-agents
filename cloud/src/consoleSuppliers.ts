@@ -70,7 +70,8 @@ async function payeeView(id){
 async function suppliersView(){
   const live=running();title(suw('h'));
   // With an engine: which of them are payees on file, each with its own page (payeeView), and what its bank last said.
-  const [first,pays,R]=await Promise.all([api('/v1/suppliers/summary'),await engineStatus()?api('/v1/engine/payees').catch((e)=>{if(e instanceof Expired)throw e;return null}):null,threadData().catch((e)=>{if(e instanceof Expired)throw e;return null})]);
+  // All three are asked at once: nothing is waited for while a read stands alone, or its failure is nobody's.
+  const [first,pays,R]=await Promise.all([api('/v1/suppliers/summary'),engineStatus().then((on)=>on?api('/v1/engine/payees').catch((e)=>{if(e instanceof Expired)throw e;return null}):null),threadData().catch((e)=>{if(e instanceof Expired)throw e;return null})]);
   const payee=new Map(((pays&&pays.items)||[]).map((p)=>[p.name.trim().toLowerCase(),p]));const who=await me().catch(()=>null);if(!live())return;
   // The pilot's first step: the company's own list, imported by a signed-in person (owner or AP clerk).
   const imp=vxWriter(who)?el('details','fr-more su-imp',[el('summary','',[ic('chevron-right'),suw('imp_h')]),el('p','',suw('imp_lede')),el('p','',suw('imp_rule')),

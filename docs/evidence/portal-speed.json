@@ -414,5 +414,115 @@
   "cards_ms": 113,
   "dashboard_ms": 101,
   "cut_on_a_cold_start_ms": 345
+ },
+ "after_the_joins_24_december": {
+  "what": "The joined portal (six more branches) before and after its budget was kept again: first and next visit, median of three.",
+  "before": {
+   "phone": {
+    "first_visit": {
+     "fcp": 2532,
+     "lcp": 2532,
+     "long": 997,
+     "longest": 474,
+     "tasks": 8,
+     "usable": 3971,
+     "requests": 26,
+     "wire": 474818,
+     "page_wire": 305044
+    },
+    "second_visit": {
+     "fcp": 812,
+     "lcp": 812,
+     "long": 1249,
+     "longest": 488,
+     "tasks": 8,
+     "usable": 2382,
+     "requests": 13,
+     "wire": 34632,
+     "page_wire": 24300
+    }
+   },
+   "laptop": {
+    "first_visit": {
+     "fcp": 544,
+     "lcp": 1140,
+     "long": 269,
+     "longest": 269,
+     "tasks": 1,
+     "usable": 1101,
+     "requests": 26,
+     "wire": 474816,
+     "page_wire": 305042
+    },
+    "second_visit": {
+     "fcp": 260,
+     "lcp": 864,
+     "long": 265,
+     "longest": 265,
+     "tasks": 1,
+     "usable": 829,
+     "requests": 13,
+     "wire": 34633,
+     "page_wire": 24301
+    }
+   }
+  },
+  "after": {
+   "phone": {
+    "first_visit": {
+     "fcp": 2428,
+     "lcp": 2428,
+     "long": 988,
+     "longest": 519,
+     "tasks": 8,
+     "usable": 3804,
+     "requests": 25,
+     "wire": 454125,
+     "page_wire": 284351
+    },
+    "second_visit": {
+     "fcp": 656,
+     "lcp": 656,
+     "long": 1122,
+     "longest": 505,
+     "tasks": 8,
+     "usable": 2165,
+     "requests": 13,
+     "wire": 33677,
+     "page_wire": 23345
+    }
+   },
+   "laptop": {
+    "first_visit": {
+     "fcp": 532,
+     "lcp": 1108,
+     "long": 229,
+     "longest": 229,
+     "tasks": 1,
+     "usable": 1060,
+     "requests": 25,
+     "wire": 454124,
+     "page_wire": 284350
+    },
+    "second_visit": {
+     "fcp": 332,
+     "lcp": 856,
+     "long": 245,
+     "longest": 245,
+     "tasks": 1,
+     "usable": 822,
+     "requests": 13,
+     "wire": 33678,
+     "page_wire": 23346
+    }
+   }
+  },
+  "weight_gzip_bytes": {
+   "shell_en": 181565,
+   "shell_nl": 207507,
+   "look": 35497,
+   "page": 23144,
+   "late_files": 36
+  }
  }
 }

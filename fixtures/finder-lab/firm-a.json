@@ -1,0 +1,1216 @@
+{
+"firm": "Drielmark Installatietechniek B.V.",
+"about": "Installatiebedrijf voor verwarming, water en elektra met 29 medewerkers en acht bussen.",
+"today": "2026-12-22",
+"invoices": [
+{
+"id": "A-001",
+"kind": "invoice",
+"received": "2026-01-01",
+"status": "paid",
+"text": "Autolease Zandrug B.V.\nRijksstraatweg 301\n3956 CR Leersum\nKvK 00007047\nBtw-nr. NL005730535B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: AZ2600565\nFactuurdatum: 01-01-2026\nVervaldatum: 15-01-2026\nKlantnummer: 58537\nPeriode: januari 2026\nOmschrijving Aantal Prijs Bedrag\nOperational lease bestelbus, bus 01 t/m 08 8 412,00 3.296,00\nRitvolger track & trace, bus 01 t/m 08 8 9,95 79,60\nSubtotaal 3.375,60\nBTW 21% 708,88\nTotaal 4.084,48\nGelieve te betalen onder vermelding van AZ2600565.\nPagina 1 van 1"
+},
+{
+"id": "A-002",
+"kind": "invoice",
+"received": "2026-01-02",
+"status": "paid",
+"text": "Vlierhoek Vastgoed B.V.\nParkzicht 9\n3811 LD Amersfoort\nKvK 00009669\nBtw-nr. NL008812311B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: VV-26546\nFactuurdatum: 2 januari 2026\nVervaldatum: 16 januari 2026\nKlantnummer: 69422\nOmschrijving Bedrag\nHuur bedrijfshal Ambachtsring 41, 1e kwartaal 2026 € 12.750,00\nVoorschot servicekosten € 930,00\nSubtotaal € 13.680,00\nBTW 21% € 2.872,80\nTotaal € 16.552,80\nGelieve te betalen onder vermelding van VV-26546."
+},
+{
+"id": "A-003",
+"kind": "invoice",
+"received": "2026-01-04",
+"status": "paid",
+"text": "Klusvol Software B.V.\nKanaalkade 118\n7411 GR Deventer\nKvK 00008927\nBtw-nr. NL002521199B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KV00081\nFactuurdatum: 03-01-2026\nVervaldatum: 17-01-2026\nKlantnummer: 80807\nPeriode: 01-01-2026 t/m 31-01-2026\nOmschrijving Aantal Prijs Bedrag\nKlusvol Pro werkbonnen-app, per gebruiker per maand 18 12,50 225,00\nModule voorraad bussen 1 45,00 45,00\nSubtotaal 270,00\nBTW 21% 56,70\nTotaal 326,70\nGelieve te betalen onder vermelding van KV00081.\nPagina 1 van 1"
+},
+{
+"id": "A-004",
+"kind": "invoice",
+"received": "2026-01-05",
+"status": "paid",
+"text": "Kantora Cloud Ltd.\nSuite 12, Harbour Yard\nD02 XH91 Dublin\nCompany no. 95261324\nVAT no. IE006289473\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nInvoice number: KC-000557\nInvoice date: 5 January 2026\nDue date: 4 February 2026\nCustomer no.: 40302\nBilling period: 1 January 2026 to 31 March 2026\nSubtotal 806.40\nVAT reverse charge 0% 0.00\nTotal 806.40\nDetails\nKantora Office Business, per seat per quarter | 24 | 33.60 | 806.40\nPlease quote KC-000557 with your payment.\nPage 1 of 1"
+},
+{
+"id": "A-005",
+"kind": "invoice",
+"received": "2026-01-05",
+"status": "paid",
+"text": "Nachtraaf Beveiliging B.V.\nWachttorenlaan 3\n3892 AG Zeewolde\nKvK 00008243\nBtw-nr. NL005666141B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NB260073\nFactuurdatum: 04-01-2026\nVervaldatum: 03-02-2026\nKlantnummer: 89833\nOmschrijving Bedrag\nAlarmopvolging en meldkamer januari en februari 2026 € 158,00\nSubtotaal € 158,00\nBTW 21% € 33,18\nTotaal € 191,18\nGelieve te betalen onder vermelding van NB260073."
+},
+{
+"id": "A-006",
+"kind": "invoice",
+"received": "2026-01-07",
+"status": "paid",
+"text": "Grijsoord Containerdienst B.V.\nStortweg 80\n3771 NM Barneveld\nKvK 00005904\nBtw-nr. NL005281187B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: GC-00431\nFactuurdatum: 06-01-2026\nVervaldatum: 05-02-2026\nKlantnummer: 41448\nPeriode: 01-12-2025 t/m 31-12-2025\nOmschrijving   Aantal   Prijs   Bedrag\nHuur rolcontainer bouwafval 10 m3   1 mnd   42,00   42,00\nLediging container   4 x   96,50   386,00\nSubtotaal 428,00\nBTW 21% 89,88\nTotaal 517,88\nGelieve te betalen onder vermelding van GC-00431."
+},
+{
+"id": "A-007",
+"kind": "invoice",
+"received": "2026-01-07",
+"status": "paid",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000030\nFactuurdatum: 07-01-2026\nVervaldatum: 21-01-2026\nKlantnummer: 86572\nPeriode: 01-01-2026 t/m 31-01-2026\nVerbruik uitgelezen op afstand, voorlopig verbruik lopende maand\nSpecificatie\nLevering stroom, variabel tarief\nAantal: 2310 kWh\nPrijs: 0,2480\nBedrag: 572,88\nLevering gas, variabel tarief\nAantal: 910 m3\nPrijs: 1,0120\nBedrag: 920,92\nVaste leveringskosten en netbeheer\nAantal: 1 mnd\nPrijs: 118,40\nBedrag: 118,40\nSubtotaal 1.612,20\nBTW 21% 338,56\nTotaal 1.950,76\nGelieve te betalen onder vermelding van NE00000030."
+},
+{
+"id": "A-008",
+"kind": "invoice",
+"received": "2026-01-08",
+"status": "paid",
+"text": "Kopijwerk Printers B.V.\nTonerlaan 8\n3439 LG Nieuwegein\nKvK 00009093\nBtw-nr. NL003179526B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KP00490\nFactuurdatum: 08/01/2026\nVervaldatum: 07/02/2026\nKlantnummer: 69248\nOmschrijving   Aantal   Prijs   Bedrag\nHuur multifunctional kantoor, 1e kwartaal 2026   1    195,00   195,00\nSubtotaal 195,00\nBTW 21% 40,95\nTotaal 235,95\nGelieve te betalen onder vermelding van KP00490."
+},
+{
+"id": "A-009",
+"kind": "invoice",
+"received": "2026-01-09",
+"status": "paid",
+"text": "Ritvolger Nederland B.V.\nSatellietbaan 16\n2645 GT Delfgauw\nKvK 00000255\nBtw-nr. NL001745997B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: RV-000385\nFactuurdatum: 09/01/2026\nVervaldatum: 08/02/2026\nKlantnummer: 27179\nPeriode: 01/01/2026 t/m 31/03/2026\nOmschrijving   Aantal   Prijs   Bedrag\nRitvolger track & trace abonnement bus 01 t/m 08, kwartaal 1   8    € 29,85   € 238,80\nSubtotaal € 238,80\nBTW 21% € 50,15\nTotaal € 288,95\nGelieve te betalen onder vermelding van RV-000385."
+},
+{
+"id": "A-010",
+"kind": "invoice",
+"received": "2026-01-09",
+"status": "paid",
+"text": "Telvanta Zakelijk B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer TZ0000414\nFactuurdatum 8 januari 2026\nVervaldatum 29 januari 2026\nKlantnummer 89011\nOmschrijving Aantal Prijs Bedrag\nZakelijk mobiel onbeperkt januari 2026 26 € 17,50 € 455,00\nGlasvezel zakelijk 500 Mbit januari 2026 1 € 69,00 € 69,00\nGebruik buiten de bundel 1 € 14,20 € 14,20\nSubtotaal € 538,20\nBTW 21% € 113,02\nTotaal € 651,22\nGelieve te betalen onder vermelding van TZ0000414.\nSignaalplein 2 | 1322 CE Almere | KvK 00007080 | Btw-nr. NL001260199B01 | IBAN NL00TEST0000000906\nPagina 1 van 1"
+},
+{
+"id": "A-011",
+"kind": "invoice",
+"received": "2026-01-14",
+"status": "paid",
+"text": "Buizerd Technische Groothandel B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer Factuurdatum Vervaldatum\n0000245 14-01-2026 13-02-2026\nUw bestelling d.d. 11-01-2026, magazijnlevering\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40110 Koperbuis 22 mm lengte 5 m 30 st 31,40 942,00\n40147 Knelkoppeling 22 mm recht 100 st 2,85 285,00\nSubtotaal 1.227,00\nBTW 21% 257,67\nTotaal 1.484,67\nGelieve te betalen onder vermelding van 0000245.\nIndustriehaven 220 | 3542 BD Utrecht | KvK 00001162 | Btw-nr. NL001283375B01 | IBAN NL00TEST0000000904\nPagina 1 van 1"
+},
+{
+"id": "A-012",
+"kind": "invoice",
+"received": "2026-02-01",
+"status": "paid",
+"text": "Autolease Zandrug B.V.\nRijksstraatweg 301\n3956 CR Leersum\nKvK 00007047\nBtw-nr. NL005730535B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: AZ2600591\nFactuurdatum: 01-02-2026\nVervaldatum: 15-02-2026\nKlantnummer: 58537\nPeriode: februari 2026\nOmschrijving Aantal Prijs Bedrag\nOperational lease bestelbus, bus 01 t/m 08 8 412,00 3.296,00\nRitvolger track & trace, bus 01 t/m 08 8 9,95 79,60\nSubtotaal 3.375,60\nBTW 21% 708,88\nTotaal 4.084,48\nGelieve te betalen onder vermelding van AZ2600591.\nPagina 1 van 1"
+},
+{
+"id": "A-013",
+"kind": "invoice",
+"received": "2026-02-01",
+"status": "paid",
+"text": "Glansrijk Schoonmaak Eemland B.V.\nZeepziederstraat 21\n3812 RA Amersfoort\nKvK 00007565\nBtw-nr. NL002934494B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: 0159-26\nFactuurdatum: 31-01-2026\nVervaldatum: 02-03-2026\nKlantnummer: 68721\nOmschrijving Bedrag\nSchoonmaak kantoor en kantine januari 2026 486,00\nSubtotaal 486,00\nBTW 21% 102,06\nTotaal 588,06\nGelieve te betalen onder vermelding van 0159-26."
+},
+{
+"id": "A-014",
+"kind": "invoice",
+"received": "2026-02-01",
+"status": "paid",
+"text": "Pompwijzer Tankpas B.V.\nKnooppunt 11\n4103 NM Culemborg\nKvK 00002839\nBtw-nr. NL004398634B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: PW-26-00208\nFactuurdatum: 31-01-2026\nVervaldatum: 14-02-2026\nKlantnummer: 78147\nPeriode: 01-01-2026 t/m 31-01-2026\nOmschrijving Aantal Prijs Bedrag\nDiesel, alle tankpassen, liters 812,4 1,4870 1.208,04\nPasbijdrage 9 1,50 13,50\nSubtotaal 1.221,54\nBTW 21% 256,52\nTotaal 1.478,06\nGelieve te betalen onder vermelding van PW-26-00208.\nPagina 1 van 1"
+},
+{
+"id": "A-015",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "Bonenbrug Koffie B.V.\nBranderspad 4\n3431 GZ Nieuwegein\nKvK 00007557\nBtw-nr. NL002660351B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: BB00153\nFactuurdatum: 03-02-2026\nVervaldatum: 05-03-2026\nKlantnummer: 94297\nAantal Omschrijving Bedrag\n12 zak Koffiebonen Huismelange 1 kg à 15,80 189,60\n2 doos Thee assorti 100 stuks à 6,40 12,80\nSubtotaal 202,40\nBTW 9% 18,22\nTotaal 220,62\nGelieve te betalen onder vermelding van BB00153."
+},
+{
+"id": "A-016",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "Klusvol Software B.V.\nKanaalkade 118\n7411 GR Deventer\nKvK 00008927\nBtw-nr. NL002521199B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KV00094\nFactuurdatum: 03-02-2026\nVervaldatum: 17-02-2026\nKlantnummer: 80807\nPeriode: 01-02-2026 t/m 28-02-2026\nOmschrijving Aantal Prijs Bedrag\nKlusvol Pro werkbonnen-app, per gebruiker per maand 18 12,50 225,00\nModule voorraad bussen 1 45,00 45,00\nSubtotaal 270,00\nBTW 21% 56,70\nTotaal 326,70\nGelieve te betalen onder vermelding van KV00094.\nPagina 1 van 1"
+},
+{
+"id": "A-017",
+"kind": "invoice",
+"received": "2026-02-06",
+"status": "paid",
+"text": "Grijsoord Containerdienst B.V.\nStortweg 80\n3771 NM Barneveld\nKvK 00005904\nBtw-nr. NL005281187B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: GC-00465\nFactuurdatum: 05-02-2026\nVervaldatum: 07-03-2026\nKlantnummer: 41448\nPeriode: 01-01-2026 t/m 31-01-2026\nOmschrijving   Aantal   Prijs   Bedrag\nHuur rolcontainer bouwafval 10 m3   1 mnd   42,00   42,00\nLediging container   5 x   96,50   482,50\nSubtotaal 524,50\nBTW 21% 110,15\nTotaal 634,65\nGelieve te betalen onder vermelding van GC-00465."
+},
+{
+"id": "A-018",
+"kind": "invoice",
+"received": "2026-02-06",
+"status": "paid",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000038\nFactuurdatum: 06-02-2026\nVervaldatum: 20-02-2026\nKlantnummer: 86572\nPeriode: 01-02-2026 t/m 28-02-2026\nVerbruik uitgelezen op afstand, voorlopig verbruik lopende maand\nSpecificatie\nLevering stroom, variabel tarief\nAantal: 2180 kWh\nPrijs: 0,2510\nBedrag: 547,18\nLevering gas, variabel tarief\nAantal: 840 m3\nPrijs: 1,0260\nBedrag: 861,84\nVaste leveringskosten en netbeheer\nAantal: 1 mnd\nPrijs: 118,40\nBedrag: 118,40\nSubtotaal 1.527,42\nBTW 21% 320,76\nTotaal 1.848,18\nGelieve te betalen onder vermelding van NE00000038."
+},
+{
+"id": "A-019",
+"kind": "invoice",
+"received": "2026-02-11",
+"status": "paid",
+"text": "Isotrax Isolatie B.V.\nDijkgraafstraat 33\n6909 DV Babberich\nKvK 00005489\nBtw-nr. NL004577630B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: ISO/26/0278\nFactuurdatum: 10/02/2026\nVervaldatum: 12/03/2026\nKlantnummer: 68073\nAantal Omschrijving Bedrag\n12 doos Isolatieschaal 28 mm, doos 40 m à 46,20 554,40\n24 rol Aluminiumtape 50 mm à 5,15 123,60\nSubtotaal 678,00\nBTW 21% 142,38\nTotaal 820,38\nGelieve te betalen onder vermelding van ISO/26/0278."
+},
+{
+"id": "A-020",
+"kind": "invoice",
+"received": "2026-02-18",
+"status": "paid",
+"text": "Telvanta Zakelijk B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer TZ0000425\nFactuurdatum 17 februari 2026\nVervaldatum 10 maart 2026\nKlantnummer 89011\nOmschrijving Aantal Prijs Bedrag\nZakelijk mobiel onbeperkt februari 2026 26 € 17,50 € 455,00\nGlasvezel zakelijk 500 Mbit februari 2026 1 € 69,00 € 69,00\nSubtotaal € 524,00\nBTW 21% € 110,04\nTotaal € 634,04\nGelieve te betalen onder vermelding van TZ0000425.\nSignaalplein 2 | 1322 CE Almere | KvK 00007080 | Btw-nr. NL001260199B01 | IBAN NL00TEST0000000906\nPagina 1 van 1"
+},
+{
+"id": "A-021",
+"kind": "invoice",
+"received": "2026-02-20",
+"status": "paid",
+"text": "Buizerd Technische Groothandel B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer Factuurdatum Vervaldatum\n0000278 19-02-2026 21-03-2026\nUw bestelling d.d. 16-02-2026, magazijnlevering\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40184 PVC buis 40 mm lengte 4 m 60 st 6,95 417,00\n40221 Kogelkraan 1/2 inch 24 st 8,60 206,40\n40258 Installatiedraad 2,5 mm2 rol 100 m 6 st 38,50 231,00\nSubtotaal 854,40\nBTW 21% 179,42\nTotaal 1.033,82\nGelieve te betalen onder vermelding van 0000278.\nIndustriehaven 220 | 3542 BD Utrecht | KvK 00001162 | Btw-nr. NL001283375B01 | IBAN NL00TEST0000000904\nPagina 1 van 1"
+},
+{
+"id": "A-022",
+"kind": "invoice",
+"received": "2026-02-21",
+"status": "paid",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000332\nFactuurdatum: 20-02-2026\nVervaldatum: 06-03-2026\nKlantnummer: 86572\nPeriode: 01-01-2025 t/m 31-12-2025\nJAARAFREKENING 2025\nSpecificatie\nJaarafrekening 2025: werkelijk verbruik minus voorschotten\nAantal: 1\nPrijs: 684,30\nBedrag: 684,30\nSubtotaal 684,30\nBTW 21% 143,70\nTotaal 828,00\nGelieve te betalen onder vermelding van NE00000332."
+},
+{
+"id": "A-023",
+"kind": "invoice",
+"received": "2026-02-27",
+"status": "paid",
+"text": "Flexmarke Techniek Uitzendbureau B.V.\nStationsplein 60\n3818 LE Amersfoort\nKvK 00007512\nBtw-nr. NL002892962B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: FM000513\nFactuurdatum: 27 februari 2026\nVervaldatum: 29 maart 2026\nKlantnummer: 69267\nAantal Omschrijving Bedrag\n96 uur Servicemonteur, week 6 t/m 8 à € 43,50 € 4.176,00\nSubtotaal € 4.176,00\nBTW 21% € 876,96\nTotaal € 5.052,96\nGelieve te betalen onder vermelding van FM000513."
+},
+{
+"id": "A-024",
+"kind": "invoice",
+"received": "2026-02-28",
+"status": "paid",
+"text": "Glansrijk Schoonmaak Eemland B.V.\nZeepziederstraat 21\n3812 RA Amersfoort\nKvK 00007565\nBtw-nr. NL002934494B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: 0166-26\nFactuurdatum: 28-02-2026\nVervaldatum: 30-03-2026\nKlantnummer: 68721\nOmschrijving Bedrag\nSchoonmaak kantoor en kantine februari 2026 486,00\nSubtotaal 486,00\nBTW 21% 102,06\nTotaal 588,06\nGelieve te betalen onder vermelding van 0166-26."
+},
+{
+"id": "A-025",
+"kind": "invoice",
+"received": "2026-02-28",
+"status": "paid",
+"text": "Pompwijzer Tankpas B.V.\nKnooppunt 11\n4103 NM Culemborg\nKvK 00002839\nBtw-nr. NL004398634B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: PW-26-00242\nFactuurdatum: 28-02-2026\nVervaldatum: 14-03-2026\nKlantnummer: 78147\nPeriode: 01-02-2026 t/m 28-02-2026\nOmschrijving Aantal Prijs Bedrag\nDiesel, alle tankpassen, liters 765,1 1,5120 1.156,83\nPasbijdrage 9 1,50 13,50\nSubtotaal 1.170,33\nBTW 21% 245,77\nTotaal 1.416,10\nGelieve te betalen onder vermelding van PW-26-00242.\nPagina 1 van 1"
+},
+{
+"id": "A-026",
+"kind": "invoice",
+"received": "2026-03-02",
+"status": "paid",
+"text": "Autolease Zandrug B.V.\nRijksstraatweg 301\n3956 CR Leersum\nKvK 00007047\nBtw-nr. NL005730535B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: AZ2600622\nFactuurdatum: 01-03-2026\nVervaldatum: 15-03-2026\nKlantnummer: 58537\nPeriode: maart 2026\nOmschrijving Aantal Prijs Bedrag\nOperational lease bestelbus, bus 01 t/m 08 8 412,00 3.296,00\nRitvolger track & trace, bus 01 t/m 08 8 9,95 79,60\nSubtotaal 3.375,60\nBTW 21% 708,88\nTotaal 4.084,48\nGelieve te betalen onder vermelding van AZ2600622.\nPagina 1 van 1"
+},
+{
+"id": "A-027",
+"kind": "invoice",
+"received": "2026-03-03",
+"status": "paid",
+"text": "Klusvol Software B.V.\nKanaalkade 118\n7411 GR Deventer\nKvK 00008927\nBtw-nr. NL002521199B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KV00130\nFactuurdatum: 03-03-2026\nVervaldatum: 17-03-2026\nKlantnummer: 80807\nPeriode: 01-03-2026 t/m 31-03-2026\nOmschrijving Aantal Prijs Bedrag\nKlusvol Pro werkbonnen-app, per gebruiker per maand 18 12,50 225,00\nModule voorraad bussen 1 45,00 45,00\nSubtotaal 270,00\nBTW 21% 56,70\nTotaal 326,70\nGelieve te betalen onder vermelding van KV00130.\nPagina 1 van 1"
+},
+{
+"id": "A-028",
+"kind": "invoice",
+"received": "2026-03-04",
+"status": "paid",
+"text": "Nachtraaf Beveiliging B.V.\nWachttorenlaan 3\n3892 AG Zeewolde\nKvK 00008243\nBtw-nr. NL005666141B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NB260095\nFactuurdatum: 04-03-2026\nVervaldatum: 03-04-2026\nKlantnummer: 89833\nOmschrijving Bedrag\nAlarmopvolging en meldkamer maart en april 2026 € 158,00\nSubtotaal € 158,00\nBTW 21% € 33,18\nTotaal € 191,18\nGelieve te betalen onder vermelding van NB260095."
+},
+{
+"id": "A-029",
+"kind": "invoice",
+"received": "2026-03-06",
+"status": "paid",
+"text": "Grijsoord Containerdienst B.V.\nStortweg 80\n3771 NM Barneveld\nKvK 00005904\nBtw-nr. NL005281187B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: GC-00501\nFactuurdatum: 06-03-2026\nVervaldatum: 05-04-2026\nKlantnummer: 41448\nPeriode: 01-02-2026 t/m 28-02-2026\nOmschrijving   Aantal   Prijs   Bedrag\nHuur rolcontainer bouwafval 10 m3   1 mnd   42,00   42,00\nLediging container   4 x   96,50   386,00\nSubtotaal 428,00\nBTW 21% 89,88\nTotaal 517,88\nGelieve te betalen onder vermelding van GC-00501."
+},
+{
+"id": "A-030",
+"kind": "invoice",
+"received": "2026-03-06",
+"status": "paid",
+"text": "Telvanta Zakelijk B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer TZ0000436\nFactuurdatum 5 maart 2026\nVervaldatum 26 maart 2026\nKlantnummer 89011\nOmschrijving Aantal Prijs Bedrag\nZakelijk mobiel onbeperkt maart 2026 26 € 17,50 € 455,00\nGlasvezel zakelijk 500 Mbit maart 2026 1 € 69,00 € 69,00\nGebruik buiten de bundel 1 € 31,75 € 31,75\nSubtotaal € 555,75\nBTW 21% € 116,71\nTotaal € 672,46\nGelieve te betalen onder vermelding van TZ0000436.\nSignaalplein 2 | 1322 CE Almere | KvK 00007080 | Btw-nr. NL001260199B01 | IBAN NL00TEST0000000906\nPagina 1 van 1"
+},
+{
+"id": "A-031",
+"kind": "invoice",
+"received": "2026-03-10",
+"status": "paid",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000057\nFactuurdatum: 09-03-2026\nVervaldatum: 23-03-2026\nKlantnummer: 86572\nPeriode: 01-03-2026 t/m 31-03-2026\nVerbruik uitgelezen op afstand, voorlopig verbruik lopende maand\nSpecificatie\nLevering stroom, variabel tarief\nAantal: 1990 kWh\nPrijs: 0,2435\nBedrag: 484,57\nLevering gas, variabel tarief\nAantal: 650 m3\nPrijs: 0,9980\nBedrag: 648,70\nVaste leveringskosten en netbeheer\nAantal: 1 mnd\nPrijs: 118,40\nBedrag: 118,40\nSubtotaal 1.251,67\nBTW 21% 262,85\nTotaal 1.514,52\nGelieve te betalen onder vermelding van NE00000057."
+},
+{
+"id": "A-032",
+"kind": "invoice",
+"received": "2026-03-12",
+"status": "paid",
+"text": "Buizerd Technische Groothandel B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer Factuurdatum Vervaldatum\n0000306 11-03-2026 10-04-2026\nUw bestelling d.d. 08-03-2026, magazijnlevering\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40110 Koperbuis 22 mm lengte 5 m 50 st 31,40 1.570,00\n40147 Knelkoppeling 22 mm recht 100 st 2,85 285,00\n40221 Kogelkraan 1/2 inch 24 st 8,60 206,40\nSubtotaal 2.061,40\nBTW 21% 432,89\nTotaal 2.494,29\nGelieve te betalen onder vermelding van 0000306.\nIndustriehaven 220 | 3542 BD Utrecht | KvK 00001162 | Btw-nr. NL001283375B01 | IBAN NL00TEST0000000904\nPagina 1 van 1"
+},
+{
+"id": "A-033",
+"kind": "invoice",
+"received": "2026-03-28",
+"status": "paid",
+"text": "Hefpunt Verhuur B.V.\nKraanweg 7\n3846 BP Harderwijk\nKvK 00004844\nBtw-nr. NL008800396B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: HP26-0207\nFactuurdatum: 27-03-2026\nVervaldatum: 26-04-2026\nKlantnummer: 74008\nSpecificatie\nHuur rolsteiger 6 m, 16 t/m 20 maart 2026, project Beukenhof\nAantal: 5 dagen\nPrijs: € 38,00\nBedrag: € 190,00\nTransport heen en terug\nAantal: 1\nPrijs: € 75,00\nBedrag: € 75,00\nSubtotaal € 265,00\nBTW 21% € 55,65\nTotaal € 320,65\nGelieve te betalen onder vermelding van HP26-0207."
+},
+{
+"id": "A-034",
+"kind": "invoice",
+"received": "2026-04-01",
+"status": "paid",
+"text": "Autolease Zandrug B.V.\nRijksstraatweg 301\n3956 CR Leersum\nKvK 00007047\nBtw-nr. NL005730535B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: AZ2600658\nFactuurdatum: 01-04-2026\nVervaldatum: 15-04-2026\nKlantnummer: 58537\nPeriode: april 2026\nOmschrijving Aantal Prijs Bedrag\nOperational lease bestelbus, bus 01 t/m 08 8 412,00 3.296,00\nRitvolger track & trace, bus 01 t/m 08 8 9,95 79,60\nSubtotaal 3.375,60\nBTW 21% 708,88\nTotaal 4.084,48\nGelieve te betalen onder vermelding van AZ2600658.\nPagina 1 van 1"
+},
+{
+"id": "A-035",
+"kind": "invoice",
+"received": "2026-04-01",
+"status": "paid",
+"text": "Glansrijk Schoonmaak Eemland B.V.\nZeepziederstraat 21\n3812 RA Amersfoort\nKvK 00007565\nBtw-nr. NL002934494B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: 0181-26\nFactuurdatum: 31-03-2026\nVervaldatum: 30-04-2026\nKlantnummer: 68721\nOmschrijving Bedrag\nSchoonmaak kantoor en kantine maart 2026 486,00\nSubtotaal 486,00\nBTW 21% 102,06\nTotaal 588,06\nGelieve te betalen onder vermelding van 0181-26."
+},
+{
+"id": "A-036",
+"kind": "invoice",
+"received": "2026-04-01",
+"status": "paid",
+"text": "Pompwijzer Tankpas B.V.\nKnooppunt 11\n4103 NM Culemborg\nKvK 00002839\nBtw-nr. NL004398634B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: PW-26-00265\nFactuurdatum: 31-03-2026\nVervaldatum: 14-04-2026\nKlantnummer: 78147\nPeriode: 01-03-2026 t/m 31-03-2026\nOmschrijving Aantal Prijs Bedrag\nDiesel, alle tankpassen, liters 840,75 1,5340 1.289,71\nPasbijdrage 9 1,50 13,50\nSubtotaal 1.303,21\nBTW 21% 273,67\nTotaal 1.576,88\nGelieve te betalen onder vermelding van PW-26-00265.\nPagina 1 van 1"
+},
+{
+"id": "A-037",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "Klusvol Software B.V.\nKanaalkade 118\n7411 GR Deventer\nKvK 00008927\nBtw-nr. NL002521199B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KV00136\nFactuurdatum: 03-04-2026\nVervaldatum: 17-04-2026\nKlantnummer: 80807\nPeriode: 01-04-2026 t/m 30-04-2026\nOmschrijving Aantal Prijs Bedrag\nKlusvol Pro werkbonnen-app, per gebruiker per maand 18 12,50 225,00\nModule voorraad bussen 1 45,00 45,00\nSubtotaal 270,00\nBTW 21% 56,70\nTotaal 326,70\nGelieve te betalen onder vermelding van KV00136.\nPagina 1 van 1"
+},
+{
+"id": "A-038",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "Vlierhoek Vastgoed B.V.\nParkzicht 9\n3811 LD Amersfoort\nKvK 00009669\nBtw-nr. NL008812311B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: VV-26581\nFactuurdatum: 2 april 2026\nVervaldatum: 16 april 2026\nKlantnummer: 69422\nOmschrijving Bedrag\nHuur bedrijfshal Ambachtsring 41, 2e kwartaal 2026 € 12.750,00\nVoorschot servicekosten € 930,00\nSubtotaal € 13.680,00\nBTW 21% € 2.872,80\nTotaal € 16.552,80\nGelieve te betalen onder vermelding van VV-26581."
+},
+{
+"id": "A-039",
+"kind": "invoice",
+"received": "2026-04-05",
+"status": "paid",
+"text": "Kantora Cloud Ltd.\nSuite 12, Harbour Yard\nD02 XH91 Dublin\nCompany no. 95261324\nVAT no. IE006289473\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nInvoice number: KC-000564\nInvoice date: 5 April 2026\nDue date: 5 May 2026\nCustomer no.: 40302\nBilling period: 1 April 2026 to 30 June 2026\nSubtotal 907.20\nVAT reverse charge 0% 0.00\nTotal 907.20\nDetails\nKantora Office Business, per seat per quarter | 27 | 33.60 | 907.20\nPlease quote KC-000564 with your payment.\nPage 1 of 1"
+},
+{
+"id": "A-040",
+"kind": "invoice",
+"received": "2026-04-07",
+"status": "paid",
+"text": "Grijsoord Containerdienst B.V.\nStortweg 80\n3771 NM Barneveld\nKvK 00005904\nBtw-nr. NL005281187B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: GC-00508\nFactuurdatum: 07-04-2026\nVervaldatum: 07-05-2026\nKlantnummer: 41448\nPeriode: 01-03-2026 t/m 31-03-2026\nOmschrijving   Aantal   Prijs   Bedrag\nHuur rolcontainer bouwafval 10 m3   1 mnd   42,00   42,00\nLediging container   4 x   96,50   386,00\nSubtotaal 428,00\nBTW 21% 89,88\nTotaal 517,88\nGelieve te betalen onder vermelding van GC-00508."
+},
+{
+"id": "A-041",
+"kind": "invoice",
+"received": "2026-04-09",
+"status": "paid",
+"text": "Buizerd Technische Groothandel B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer Factuurdatum Vervaldatum\n0000313 09-04-2026 09-05-2026\nUw bestelling d.d. 06-04-2026, magazijnlevering\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40184 PVC buis 40 mm lengte 4 m 60 st 6,95 417,00\n40221 Kogelkraan 1/2 inch 24 st 8,60 206,40\n40258 Installatiedraad 2,5 mm2 rol 100 m 6 st 38,50 231,00\nSubtotaal 854,40\nBTW 21% 179,42\nTotaal 1.033,82\nGelieve te betalen onder vermelding van 0000313.\nIndustriehaven 220 | 3542 BD Utrecht | KvK 00001162 | Btw-nr. NL001283375B01 | IBAN NL00TEST0000000904\nPagina 1 van 1"
+},
+{
+"id": "A-042",
+"kind": "invoice",
+"received": "2026-04-09",
+"status": "paid",
+"text": "Kopijwerk Printers B.V.\nTonerlaan 8\n3439 LG Nieuwegein\nKvK 00009093\nBtw-nr. NL003179526B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KP00517\nFactuurdatum: 08/04/2026\nVervaldatum: 08/05/2026\nKlantnummer: 69248\nOmschrijving   Aantal   Prijs   Bedrag\nHuur multifunctional kantoor, 2e kwartaal 2026   1    195,00   195,00\nSubtotaal 195,00\nBTW 21% 40,95\nTotaal 235,95\nGelieve te betalen onder vermelding van KP00517."
+},
+{
+"id": "A-043",
+"kind": "invoice",
+"received": "2026-04-09",
+"status": "paid",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000081\nFactuurdatum: 08-04-2026\nVervaldatum: 22-04-2026\nKlantnummer: 86572\nPeriode: 01-04-2026 t/m 30-04-2026\nVerbruik uitgelezen op afstand, voorlopig verbruik lopende maand\nSpecificatie\nLevering stroom, variabel tarief\nAantal: 1720 kWh\nPrijs: 0,2290\nBedrag: 393,88\nLevering gas, variabel tarief\nAantal: 390 m3\nPrijs: 0,9610\nBedrag: 374,79\nVaste leveringskosten en netbeheer\nAantal: 1 mnd\nPrijs: 118,40\nBedrag: 118,40\nSubtotaal 887,07\nBTW 21% 186,28\nTotaal 1.073,35\nGelieve te betalen onder vermelding van NE00000081."
+},
+{
+"id": "A-044",
+"kind": "invoice",
+"received": "2026-04-09",
+"status": "paid",
+"text": "Ritvolger Nederland B.V.\nSatellietbaan 16\n2645 GT Delfgauw\nKvK 00000255\nBtw-nr. NL001745997B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: RV-000418\nFactuurdatum: 09/04/2026\nVervaldatum: 09/05/2026\nKlantnummer: 27179\nPeriode: 01/04/2026 t/m 30/06/2026\nOmschrijving   Aantal   Prijs   Bedrag\nRitvolger track & trace abonnement bus 01 t/m 08, kwartaal 2   8    € 29,85   € 238,80\nSubtotaal € 238,80\nBTW 21% € 50,15\nTotaal € 288,95\nGelieve te betalen onder vermelding van RV-000418."
+},
+{
+"id": "A-045",
+"kind": "invoice",
+"received": "2026-04-16",
+"status": "paid",
+"text": "Cijferhof Accountants B.V.\nBalanslaan 15\n3821 AB Amersfoort\nKvK 00000204\nBtw-nr. NL005618042B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: CH-26056\nFactuurdatum: 16 april 2026\nVervaldatum: 16 mei 2026\nKlantnummer: 74090\nOmschrijving Aantal Prijs Bedrag\nBtw-aangifte 1e kwartaal 2026 1 € 215,00 € 215,00\nSubtotaal € 215,00\nBTW 21% € 45,15\nTotaal € 260,15\nGelieve te betalen onder vermelding van CH-26056.\nPagina 1 van 1"
+},
+{
+"id": "A-046",
+"kind": "credit_note",
+"received": "2026-04-21",
+"status": "paid",
+"text": "Buizerd Technische Groothandel B.V.\nCREDITNOTA\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nCreditnotanummer Datum Klantnummer\nCN-0000333 20-04-2026 10271\nBetreft factuur 0000313 d.d. 09-04-2026\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40221 Kogelkraan 1/2 inch -6 st 8,60 -51,60\nSubtotaal -51,60\nBTW 21% -10,84\nTotaal -62,44\nReden: 6 kogelkranen retour ontvangen, onbeschadigd.\nIndustriehaven 220 | 3542 BD Utrecht | KvK 00001162 | Btw-nr. NL001283375B01 | IBAN NL00TEST0000000904\nPagina 1 van 1"
+},
+{
+"id": "A-047",
+"kind": "invoice",
+"received": "2026-04-21",
+"status": "paid",
+"text": "Telvanta Zakelijk B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer TZ0000450\nFactuurdatum 21 april 2026\nVervaldatum 12 mei 2026\nKlantnummer 89011\nOmschrijving Aantal Prijs Bedrag\nZakelijk mobiel onbeperkt april 2026 26 € 17,50 € 455,00\nGlasvezel zakelijk 500 Mbit april 2026 1 € 69,00 € 69,00\nGebruik buiten de bundel 1 € 8,40 € 8,40\nSubtotaal € 532,40\nBTW 21% € 111,80\nTotaal € 644,20\nGelieve te betalen onder vermelding van TZ0000450.\nSignaalplein 2 | 1322 CE Almere | KvK 00007080 | Btw-nr. NL001260199B01 | IBAN NL00TEST0000000906\nPagina 1 van 1"
+},
+{
+"id": "A-048",
+"kind": "invoice",
+"received": "2026-04-28",
+"status": "paid",
+"text": "Bonenbrug Koffie B.V.\nBranderspad 4\n3431 GZ Nieuwegein\nKvK 00007557\nBtw-nr. NL002660351B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: BB00180\nFactuurdatum: 28-04-2026\nVervaldatum: 28-05-2026\nKlantnummer: 94297\nAantal Omschrijving Bedrag\n10 zak Koffiebonen Huismelange 1 kg à 15,80 158,00\n2 doos Thee assorti 100 stuks à 6,40 12,80\nSubtotaal 170,80\nBTW 9% 15,37\nTotaal 186,17\nGelieve te betalen onder vermelding van BB00180."
+},
+{
+"id": "A-049",
+"kind": "invoice",
+"received": "2026-04-30",
+"status": "paid",
+"text": "Glansrijk Schoonmaak Eemland B.V.\nZeepziederstraat 21\n3812 RA Amersfoort\nKvK 00007565\nBtw-nr. NL002934494B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: 0200-26\nFactuurdatum: 30-04-2026\nVervaldatum: 30-05-2026\nKlantnummer: 68721\nOmschrijving Bedrag\nSchoonmaak kantoor en kantine april 2026 486,00\nSubtotaal 486,00\nBTW 21% 102,06\nTotaal 588,06\nGelieve te betalen onder vermelding van 0200-26."
+},
+{
+"id": "A-050",
+"kind": "invoice",
+"received": "2026-04-30",
+"status": "paid",
+"text": "Pompwijzer Tankpas B.V.\nKnooppunt 11\n4103 NM Culemborg\nKvK 00002839\nBtw-nr. NL004398634B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: PW-26-00284\nFactuurdatum: 30-04-2026\nVervaldatum: 14-05-2026\nKlantnummer: 78147\nPeriode: 01-04-2026 t/m 30-04-2026\nOmschrijving Aantal Prijs Bedrag\nDiesel, alle tankpassen, liters 798,2 1,4980 1.195,70\nPasbijdrage 9 1,50 13,50\nSubtotaal 1.209,20\nBTW 21% 253,93\nTotaal 1.463,13\nGelieve te betalen onder vermelding van PW-26-00284.\nPagina 1 van 1"
+},
+{
+"id": "A-051",
+"kind": "invoice",
+"received": "2026-05-01",
+"status": "paid",
+"text": "Autolease Zandrug B.V.\nRijksstraatweg 301\n3956 CR Leersum\nKvK 00007047\nBtw-nr. NL005730535B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: AZ2600663\nFactuurdatum: 01-05-2026\nVervaldatum: 15-05-2026\nKlantnummer: 58537\nPeriode: mei 2026\nOmschrijving Aantal Prijs Bedrag\nOperational lease bestelbus, bus 01 t/m 08 8 412,00 3.296,00\nRitvolger track & trace, bus 01 t/m 08 8 9,95 79,60\nSubtotaal 3.375,60\nBTW 21% 708,88\nTotaal 4.084,48\nGelieve te betalen onder vermelding van AZ2600663.\nPagina 1 van 1"
+},
+{
+"id": "A-052",
+"kind": "invoice",
+"received": "2026-05-03",
+"status": "paid",
+"text": "Klusvol Software B.V.\nKanaalkade 118\n7411 GR Deventer\nKvK 00008927\nBtw-nr. NL002521199B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KV00151\nFactuurdatum: 03-05-2026\nVervaldatum: 17-05-2026\nKlantnummer: 80807\nPeriode: 01-05-2026 t/m 31-05-2026\nOmschrijving Aantal Prijs Bedrag\nKlusvol Pro werkbonnen-app, per gebruiker per maand 19 12,50 237,50\nModule voorraad bussen 1 45,00 45,00\nSubtotaal 282,50\nBTW 21% 59,33\nTotaal 341,83\nGelieve te betalen onder vermelding van KV00151.\nPagina 1 van 1"
+},
+{
+"id": "A-053",
+"kind": "invoice",
+"received": "2026-05-05",
+"status": "paid",
+"text": "Nachtraaf Beveiliging B.V.\nWachttorenlaan 3\n3892 AG Zeewolde\nKvK 00008243\nBtw-nr. NL005666141B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NB260106\nFactuurdatum: 04-05-2026\nVervaldatum: 03-06-2026\nKlantnummer: 89833\nOmschrijving Bedrag\nAlarmopvolging en meldkamer mei en juni 2026 € 158,00\nSubtotaal € 158,00\nBTW 21% € 33,18\nTotaal € 191,18\nGelieve te betalen onder vermelding van NB260106."
+},
+{
+"id": "A-054",
+"kind": "invoice",
+"received": "2026-05-06",
+"status": "paid",
+"text": "Warmtekern Heizsysteme GmbH\nAm Kesselhang 14\n48455 Bad Bentheim\nHRB 37900\nUSt-IdNr. DE001007900\nIBAN NL00TEST0000000908\nRECHNUNG\nAn: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nRechnungsnummer: RE-26-0326\nRechnungsdatum: 06.05.2026\nFällig am: 05.06.2026\nKundennummer: 45562\nBezeichnung   Menge   Einzelpreis   Betrag\nWärmepumpe WK 8 kW Monoblock   2 Stk   3.480,00 EUR   6.960,00 EUR\nPufferspeicher 200 l   2 Stk   615,00 EUR   1.230,00 EUR\nZwischensumme 8.190,00 EUR\nSteuerschuldnerschaft des Leistungsempfängers, USt 0% 0,00 EUR\nGesamtbetrag 8.190,00 EUR\nBei Zahlung bis zum 16.05.2026 gewähren wir 2 % Skonto auf den Gesamtbetrag (163,80 EUR).\nBitte geben Sie bei der Zahlung RE-26-0326 an."
+},
+{
+"id": "A-055",
+"kind": "invoice",
+"received": "2026-05-07",
+"status": "paid",
+"text": "Grijsoord Containerdienst B.V.\nStortweg 80\n3771 NM Barneveld\nKvK 00005904\nBtw-nr. NL005281187B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: GC-00525\nFactuurdatum: 06-05-2026\nVervaldatum: 05-06-2026\nKlantnummer: 41448\nPeriode: 01-04-2026 t/m 30-04-2026\nOmschrijving   Aantal   Prijs   Bedrag\nHuur rolcontainer bouwafval 10 m3   1 mnd   42,00   42,00\nLediging container   5 x   96,50   482,50\nSubtotaal 524,50\nBTW 21% 110,15\nTotaal 634,65\nGelieve te betalen onder vermelding van GC-00525."
+},
+{
+"id": "A-056",
+"kind": "invoice",
+"received": "2026-05-08",
+"status": "paid",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000113\nFactuurdatum: 07-05-2026\nVervaldatum: 21-05-2026\nKlantnummer: 86572\nPeriode: 01-05-2026 t/m 31-05-2026\nVerbruik uitgelezen op afstand, voorlopig verbruik lopende maand\nSpecificatie\nLevering stroom, variabel tarief\nAantal: 1510 kWh\nPrijs: 0,2185\nBedrag: 329,94\nLevering gas, variabel tarief\nAantal: 180 m3\nPrijs: 0,9340\nBedrag: 168,12\nVaste leveringskosten en netbeheer\nAantal: 1 mnd\nPrijs: 118,40\nBedrag: 118,40\nSubtotaal 616,46\nBTW 21% 129,46\nTotaal 745,92\nGelieve te betalen onder vermelding van NE00000113."
+},
+{
+"id": "A-057",
+"kind": "invoice",
+"received": "2026-05-12",
+"status": "paid",
+"text": "Telvanta Zakelijk B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer TZ0000472\nFactuurdatum 12 mei 2026\nVervaldatum 2 juni 2026\nKlantnummer 89011\nOmschrijving Aantal Prijs Bedrag\nZakelijk mobiel onbeperkt mei 2026 26 € 17,50 € 455,00\nGlasvezel zakelijk 500 Mbit mei 2026 1 € 69,00 € 69,00\nGebruik buiten de bundel 1 € 22,15 € 22,15\nSubtotaal € 546,15\nBTW 21% € 114,69\nTotaal € 660,84\nGelieve te betalen onder vermelding van TZ0000472.\nSignaalplein 2 | 1322 CE Almere | KvK 00007080 | Btw-nr. NL001260199B01 | IBAN NL00TEST0000000906\nPagina 1 van 1"
+},
+{
+"id": "A-058",
+"kind": "invoice",
+"received": "2026-05-19",
+"status": "paid",
+"text": "Dijkzeker Verzekeringen\nPolisweg 77\n3014 HM Rotterdam\nKvK 00006977\nBtw-nr. NL009467783B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: DZ-POL-00080\nFactuurdatum: 18-05-2026\nVervaldatum: 17-06-2026\nKlantnummer: 21049\nPeriode: 01-06-2026 t/m 31-05-2027\nSpecificatie\nBedrijfsaansprakelijkheid en wagenpark, jaarpremie\nAantal: 1\nPrijs: € 6.840,00\nBedrag: € 6.840,00\nSubtotaal € 6.840,00\nAssurantiebelasting 21% € 1.436,40\nTotaal € 8.276,40\nDe polis wordt op 01-06-2027 stilzwijgend verlengd.\nGelieve te betalen onder vermelding van DZ-POL-00080."
+},
+{
+"id": "A-059",
+"kind": "invoice",
+"received": "2026-05-21",
+"status": "paid",
+"text": "Buizerd Technische Groothandel B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer Factuurdatum Vervaldatum\n0000341 20-05-2026 19-06-2026\nUw bestelling d.d. 17-05-2026, magazijnlevering\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40110 Koperbuis 22 mm lengte 5 m 45 st 31,40 1.413,00\n40258 Installatiedraad 2,5 mm2 rol 100 m 8 st 38,50 308,00\nSubtotaal 1.721,00\nBTW 21% 361,41\nTotaal 2.082,41\nAf: creditnota CN-0000333 -62,44\nTe betalen 2.019,97\nGelieve te betalen onder vermelding van 0000341.\nIndustriehaven 220 | 3542 BD Utrecht | KvK 00001162 | Btw-nr. NL001283375B01 | IBAN NL00TEST0000000904\nPagina 1 van 1"
+},
+{
+"id": "A-060",
+"kind": "invoice",
+"received": "2026-05-22",
+"status": "paid",
+"text": "Cijferhof Accountants B.V.\nBalanslaan 15\n3821 AB Amersfoort\nKvK 00000204\nBtw-nr. NL005618042B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: CH-26086\nFactuurdatum: 22 mei 2026\nVervaldatum: 21 juni 2026\nKlantnummer: 74090\nOmschrijving Aantal Prijs Bedrag\nSamenstellen jaarrekening 2025 1 € 3.950,00 € 3.950,00\nSubtotaal € 3.950,00\nBTW 21% € 829,50\nTotaal € 4.779,50\nGelieve te betalen onder vermelding van CH-26086.\nPagina 1 van 1"
+},
+{
+"id": "A-061",
+"kind": "invoice",
+"received": "2026-05-30",
+"status": "paid",
+"text": "Flexmarke Techniek Uitzendbureau B.V.\nStationsplein 60\n3818 LE Amersfoort\nKvK 00007512\nBtw-nr. NL002892962B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: FM000542\nFactuurdatum: 29 mei 2026\nVervaldatum: 28 juni 2026\nKlantnummer: 69267\nAantal Omschrijving Bedrag\n64 uur Servicemonteur, week 20 t/m 21 à € 43,50 € 2.784,00\nSubtotaal € 2.784,00\nBTW 21% € 584,64\nTotaal € 3.368,64\nGelieve te betalen onder vermelding van FM000542."
+},
+{
+"id": "A-062",
+"kind": "invoice",
+"received": "2026-05-31",
+"status": "paid",
+"text": "Pompwijzer Tankpas B.V.\nKnooppunt 11\n4103 NM Culemborg\nKvK 00002839\nBtw-nr. NL004398634B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: PW-26-00314\nFactuurdatum: 31-05-2026\nVervaldatum: 14-06-2026\nKlantnummer: 78147\nPeriode: 01-05-2026 t/m 31-05-2026\nOmschrijving Aantal Prijs Bedrag\nDiesel, alle tankpassen, liters 771,6 1,4610 1.127,31\nPasbijdrage 9 1,50 13,50\nSubtotaal 1.140,81\nBTW 21% 239,57\nTotaal 1.380,38\nGelieve te betalen onder vermelding van PW-26-00314.\nPagina 1 van 1"
+},
+{
+"id": "A-063",
+"kind": "invoice",
+"received": "2026-06-01",
+"status": "paid",
+"text": "Glansrijk Schoonmaak Eemland B.V.\nZeepziederstraat 21\n3812 RA Amersfoort\nKvK 00007565\nBtw-nr. NL002934494B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: 0203-26\nFactuurdatum: 31-05-2026\nVervaldatum: 30-06-2026\nKlantnummer: 68721\nOmschrijving Bedrag\nSchoonmaak kantoor en kantine mei 2026 486,00\nSubtotaal 486,00\nBTW 21% 102,06\nTotaal 588,06\nGelieve te betalen onder vermelding van 0203-26."
+},
+{
+"id": "A-064",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "Autolease Zandrug B.V.\nRijksstraatweg 301\n3956 CR Leersum\nKvK 00007047\nBtw-nr. NL005730535B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: AZ2600696\nFactuurdatum: 01-06-2026\nVervaldatum: 15-06-2026\nKlantnummer: 58537\nPeriode: juni 2026\nOmschrijving Aantal Prijs Bedrag\nOperational lease bestelbus, bus 01 t/m 08 8 412,00 3.296,00\nRitvolger track & trace, bus 01 t/m 08 8 9,95 79,60\nSubtotaal 3.375,60\nBTW 21% 708,88\nTotaal 4.084,48\nGelieve te betalen onder vermelding van AZ2600696.\nPagina 1 van 1"
+},
+{
+"id": "A-065",
+"kind": "invoice",
+"received": "2026-06-04",
+"status": "paid",
+"text": "Klusvol Software B.V.\nKanaalkade 118\n7411 GR Deventer\nKvK 00008927\nBtw-nr. NL002521199B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KV00155\nFactuurdatum: 03-06-2026\nVervaldatum: 17-06-2026\nKlantnummer: 80807\nPeriode: 01-06-2026 t/m 30-06-2026\nOmschrijving Aantal Prijs Bedrag\nKlusvol Pro werkbonnen-app, per gebruiker per maand 19 12,50 237,50\nModule voorraad bussen 1 45,00 45,00\nSubtotaal 282,50\nBTW 21% 59,33\nTotaal 341,83\nGelieve te betalen onder vermelding van KV00155.\nPagina 1 van 1"
+},
+{
+"id": "A-066",
+"kind": "invoice",
+"received": "2026-06-06",
+"status": "paid",
+"text": "Grijsoord Containerdienst B.V.\nStortweg 80\n3771 NM Barneveld\nKvK 00005904\nBtw-nr. NL005281187B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: GC-00532\nFactuurdatum: 05-06-2026\nVervaldatum: 05-07-2026\nKlantnummer: 41448\nPeriode: 01-05-2026 t/m 31-05-2026\nOmschrijving   Aantal   Prijs   Bedrag\nHuur rolcontainer bouwafval 10 m3   1 mnd   42,00   42,00\nLediging container   4 x   96,50   386,00\nSubtotaal 428,00\nBTW 21% 89,88\nTotaal 517,88\nGelieve te betalen onder vermelding van GC-00532."
+},
+{
+"id": "A-067",
+"kind": "invoice",
+"received": "2026-06-09",
+"status": "paid",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000145\nFactuurdatum: 09-06-2026\nVervaldatum: 23-06-2026\nKlantnummer: 86572\nPeriode: 01-06-2026 t/m 30-06-2026\nVerbruik uitgelezen op afstand, voorlopig verbruik lopende maand\nSpecificatie\nLevering stroom, variabel tarief\nAantal: 1420 kWh\nPrijs: 0,2160\nBedrag: 306,72\nLevering gas, variabel tarief\nAantal: 95 m3\nPrijs: 0,9290\nBedrag: 88,26\nVaste leveringskosten en netbeheer\nAantal: 1 mnd\nPrijs: 118,40\nBedrag: 118,40\nSubtotaal 513,38\nBTW 21% 107,81\nTotaal 621,19\nGelieve te betalen onder vermelding van NE00000145."
+},
+{
+"id": "A-068",
+"kind": "invoice",
+"received": "2026-06-12",
+"status": "paid",
+"text": "Hefpunt Verhuur B.V.\nKraanweg 7\n3846 BP Harderwijk\nKvK 00004844\nBtw-nr. NL008800396B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: HP26-0242\nFactuurdatum: 12-06-2026\nVervaldatum: 12-07-2026\nKlantnummer: 74008\nSpecificatie\nHuur minigraver, 8 t/m 9 juni 2026, project Zonnedauw\nAantal: 2 dagen\nPrijs: € 165,00\nBedrag: € 330,00\nTransport heen en terug\nAantal: 1\nPrijs: € 75,00\nBedrag: € 75,00\nSubtotaal € 405,00\nBTW 21% € 85,05\nTotaal € 490,05\nGelieve te betalen onder vermelding van HP26-0242."
+},
+{
+"id": "A-069",
+"kind": "invoice",
+"received": "2026-06-19",
+"status": "paid",
+"text": "Isotrax Isolatie B.V.\nDijkgraafstraat 33\n6909 DV Babberich\nKvK 00005489\nBtw-nr. NL004577630B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: ISO/26/0299\nFactuurdatum: 18/06/2026\nVervaldatum: 18/07/2026\nKlantnummer: 68073\nAantal Omschrijving Bedrag\n15 doos Isolatieschaal 28 mm, doos 40 m à 46,20 693,00\n20 pak Isolatieplaat 30 mm, pak 6 m2 à 37,90 758,00\nSubtotaal 1.451,00\nBTW 21% 304,71\nTotaal 1.755,71\nGelieve te betalen onder vermelding van ISO/26/0299."
+},
+{
+"id": "A-070",
+"kind": "invoice",
+"received": "2026-06-24",
+"status": "paid",
+"text": "Telvanta Zakelijk B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer TZ0000490\nFactuurdatum 24 juni 2026\nVervaldatum 15 juli 2026\nKlantnummer 89011\nOmschrijving Aantal Prijs Bedrag\nZakelijk mobiel onbeperkt juni 2026 26 € 17,50 € 455,00\nGlasvezel zakelijk 500 Mbit juni 2026 1 € 69,00 € 69,00\nGebruik buiten de bundel 1 € 47,60 € 47,60\nSubtotaal € 571,60\nBTW 21% € 120,04\nTotaal € 691,64\nGelieve te betalen onder vermelding van TZ0000490.\nSignaalplein 2 | 1322 CE Almere | KvK 00007080 | Btw-nr. NL001260199B01 | IBAN NL00TEST0000000906\nPagina 1 van 1"
+},
+{
+"id": "A-071",
+"kind": "invoice",
+"received": "2026-06-30",
+"status": "paid",
+"text": "Glansrijk Schoonmaak Eemland B.V.\nZeepziederstraat 21\n3812 RA Amersfoort\nKvK 00007565\nBtw-nr. NL002934494B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: 0240-26\nFactuurdatum: 30-06-2026\nVervaldatum: 30-07-2026\nKlantnummer: 68721\nOmschrijving Bedrag\nSchoonmaak kantoor en kantine juni 2026 486,00\nSubtotaal 486,00\nBTW 21% 102,06\nTotaal 588,06\nGelieve te betalen onder vermelding van 0240-26."
+},
+{
+"id": "A-072",
+"kind": "invoice",
+"received": "2026-07-01",
+"status": "paid",
+"text": "Autolease Zandrug B.V.\nRijksstraatweg 301\n3956 CR Leersum\nKvK 00007047\nBtw-nr. NL005730535B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: AZ2600718\nFactuurdatum: 01-07-2026\nVervaldatum: 15-07-2026\nKlantnummer: 58537\nPeriode: juli 2026\nOmschrijving Aantal Prijs Bedrag\nOperational lease bestelbus, bus 01 t/m 08 8 412,00 3.296,00\nRitvolger track & trace, bus 01 t/m 08 8 9,95 79,60\nSubtotaal 3.375,60\nBTW 21% 708,88\nTotaal 4.084,48\nGelieve te betalen onder vermelding van AZ2600718.\nPagina 1 van 1"
+},
+{
+"id": "A-073",
+"kind": "invoice",
+"received": "2026-07-01",
+"status": "paid",
+"text": "Pompwijzer Tankpas B.V.\nKnooppunt 11\n4103 NM Culemborg\nKvK 00002839\nBtw-nr. NL004398634B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: PW-26-00330\nFactuurdatum: 30-06-2026\nVervaldatum: 14-07-2026\nKlantnummer: 78147\nPeriode: 01-06-2026 t/m 30-06-2026\nOmschrijving Aantal Prijs Bedrag\nDiesel, alle tankpassen, liters 829,35 1,4730 1.221,63\nPasbijdrage 9 1,50 13,50\nSubtotaal 1.235,13\nBTW 21% 259,38\nTotaal 1.494,51\nGelieve te betalen onder vermelding van PW-26-00330.\nPagina 1 van 1"
+},
+{
+"id": "A-074",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "Vlierhoek Vastgoed B.V.\nParkzicht 9\n3811 LD Amersfoort\nKvK 00009669\nBtw-nr. NL008812311B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: VV-26595\nFactuurdatum: 2 juli 2026\nVervaldatum: 16 juli 2026\nKlantnummer: 69422\nOmschrijving Bedrag\nHuur bedrijfshal Ambachtsring 41, 3e kwartaal 2026 € 12.750,00\nVoorschot servicekosten € 930,00\nSubtotaal € 13.680,00\nBTW 21% € 2.872,80\nTotaal € 16.552,80\nGelieve te betalen onder vermelding van VV-26595."
+},
+{
+"id": "A-075",
+"kind": "credit_note",
+"received": "2026-07-03",
+"status": "ready",
+"text": "Isotrax Isolatie B.V.\nDijkgraafstraat 33\n6909 DV Babberich\nKvK 00005489\nBtw-nr. NL004577630B01\nIBAN NL00TEST0000000903\nCREDITNOTA\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nCreditnotanummer: CN-ISO/26/0306\nDatum: 03/07/2026\nKlantnummer: 68073\nBetreft factuur ISO/26/0299 d.d. 18/06/2026\nAantal Omschrijving Bedrag\n-8 pak Isolatieplaat 30 mm, pak 6 m2, retour à 37,90 -303,20\nSubtotaal -303,20\nBTW 21% -63,67\nTotaal -366,87\nDit bedrag kunt u verrekenen met een volgende betaling."
+},
+{
+"id": "A-076",
+"kind": "invoice",
+"received": "2026-07-04",
+"status": "paid",
+"text": "Klusvol Software B.V.\nKanaalkade 118\n7411 GR Deventer\nKvK 00008927\nBtw-nr. NL002521199B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KV00178\nFactuurdatum: 03-07-2026\nVervaldatum: 17-07-2026\nKlantnummer: 80807\nPeriode: 01-07-2026 t/m 31-07-2026\nOmschrijving Aantal Prijs Bedrag\nKlusvol Pro werkbonnen-app, per gebruiker per maand 19 12,50 237,50\nModule voorraad bussen 1 45,00 45,00\nSubtotaal 282,50\nBTW 21% 59,33\nTotaal 341,83\nGelieve te betalen onder vermelding van KV00178.\nPagina 1 van 1"
+},
+{
+"id": "A-077",
+"kind": "invoice",
+"received": "2026-07-04",
+"status": "paid",
+"text": "Kopijwerk Printers B.V.\nTonerlaan 8\n3439 LG Nieuwegein\nKvK 00009093\nBtw-nr. NL003179526B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KP00549\nFactuurdatum: 03/07/2026\nVervaldatum: 02/08/2026\nKlantnummer: 69248\nOmschrijving   Aantal   Prijs   Bedrag\nAfdrukken t/m 30-06-2026, afrekening   3120    0,0120   37,44\nOphalen apparaat   1    60,00   60,00\nSubtotaal 97,44\nBTW 21% 20,46\nTotaal 117,90\nEindafrekening. Uw huurovereenkomst is op 30-06-2026 beëindigd; u ontvangt van ons geen facturen meer.\nGelieve te betalen onder vermelding van KP00549."
+},
+{
+"id": "A-078",
+"kind": "invoice",
+"received": "2026-07-04",
+"status": "paid",
+"text": "Nachtraaf Beveiliging B.V.\nWachttorenlaan 3\n3892 AG Zeewolde\nKvK 00008243\nBtw-nr. NL005666141B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NB260138\nFactuurdatum: 04-07-2026\nVervaldatum: 03-08-2026\nKlantnummer: 89833\nOmschrijving Bedrag\nAlarmopvolging en meldkamer juli en augustus 2026 € 158,00\nSubtotaal € 158,00\nBTW 21% € 33,18\nTotaal € 191,18\nGelieve te betalen onder vermelding van NB260138."
+},
+{
+"id": "A-079",
+"kind": "invoice",
+"received": "2026-07-05",
+"status": "paid",
+"text": "Kantora Cloud Ltd.\nSuite 12, Harbour Yard\nD02 XH91 Dublin\nCompany no. 95261324\nVAT no. IE006289473\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nInvoice number: KC-000592\nInvoice date: 5 July 2026\nDue date: 4 August 2026\nCustomer no.: 40302\nBilling period: 1 July 2026 to 30 September 2026\nSubtotal 940.80\nVAT reverse charge 0% 0.00\nTotal 940.80\nDetails\nKantora Office Business, per seat per quarter | 28 | 33.60 | 940.80\nPlease quote KC-000592 with your payment.\nPage 1 of 1"
+},
+{
+"id": "A-080",
+"kind": "invoice",
+"received": "2026-07-07",
+"status": "paid",
+"text": "Grijsoord Containerdienst B.V.\nStortweg 80\n3771 NM Barneveld\nKvK 00005904\nBtw-nr. NL005281187B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: GC-00548\nFactuurdatum: 07-07-2026\nVervaldatum: 06-08-2026\nKlantnummer: 41448\nPeriode: 01-06-2026 t/m 30-06-2026\nOmschrijving   Aantal   Prijs   Bedrag\nHuur rolcontainer bouwafval 10 m3   1 mnd   42,00   42,00\nLediging container   5 x   96,50   482,50\nSubtotaal 524,50\nBTW 21% 110,15\nTotaal 634,65\nGelieve te betalen onder vermelding van GC-00548."
+},
+{
+"id": "A-081",
+"kind": "invoice",
+"received": "2026-07-07",
+"status": "paid",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000181\nFactuurdatum: 07-07-2026\nVervaldatum: 21-07-2026\nKlantnummer: 86572\nPeriode: 01-07-2026 t/m 31-07-2026\nVerbruik uitgelezen op afstand, voorlopig verbruik lopende maand\nSpecificatie\nLevering stroom, variabel tarief\nAantal: 1390 kWh\nPrijs: 0,2205\nBedrag: 306,50\nLevering gas, variabel tarief\nAantal: 80 m3\nPrijs: 0,9415\nBedrag: 75,32\nVaste leveringskosten en netbeheer\nAantal: 1 mnd\nPrijs: 118,40\nBedrag: 118,40\nSubtotaal 500,22\nBTW 21% 105,05\nTotaal 605,27\nGelieve te betalen onder vermelding van NE00000181."
+},
+{
+"id": "A-082",
+"kind": "invoice",
+"received": "2026-07-08",
+"status": "paid",
+"text": "Buizerd Technische Groothandel B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer Factuurdatum Vervaldatum\n0000365 08-07-2026 07-08-2026\nUw bestelling d.d. 05-07-2026, magazijnlevering\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40110 Koperbuis 22 mm lengte 5 m 35 st 31,40 1.099,00\n40147 Knelkoppeling 22 mm recht 100 st 2,85 285,00\n40184 PVC buis 40 mm lengte 4 m 60 st 6,95 417,00\nSubtotaal 1.801,00\nBTW 21% 378,21\nTotaal 2.179,21\nGelieve te betalen onder vermelding van 0000365.\nIndustriehaven 220 | 3542 BD Utrecht | KvK 00001162 | Btw-nr. NL001283375B01 | IBAN NL00TEST0000000904\nPagina 1 van 1"
+},
+{
+"id": "A-083",
+"kind": "invoice",
+"received": "2026-07-09",
+"status": "paid",
+"text": "Ritvolger Nederland B.V.\nSatellietbaan 16\n2645 GT Delfgauw\nKvK 00000255\nBtw-nr. NL001745997B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: RV-000447\nFactuurdatum: 09/07/2026\nVervaldatum: 08/08/2026\nKlantnummer: 27179\nPeriode: 01/07/2026 t/m 30/09/2026\nOmschrijving   Aantal   Prijs   Bedrag\nRitvolger track & trace abonnement bus 01 t/m 08, kwartaal 3   8    € 29,85   € 238,80\nSubtotaal € 238,80\nBTW 21% € 50,15\nTotaal € 288,95\nGelieve te betalen onder vermelding van RV-000447."
+},
+{
+"id": "A-084",
+"kind": "invoice",
+"received": "2026-07-09",
+"status": "paid",
+"text": "Telvanta Zakelijk B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer TZ0000503\nFactuurdatum 9 juli 2026\nVervaldatum 30 juli 2026\nKlantnummer 89011\nOmschrijving Aantal Prijs Bedrag\nZakelijk mobiel onbeperkt juli 2026 26 € 17,50 € 455,00\nGlasvezel zakelijk 500 Mbit juli 2026 1 € 69,00 € 69,00\nGebruik buiten de bundel 1 € 63,30 € 63,30\nSubtotaal € 587,30\nBTW 21% € 123,33\nTotaal € 710,63\nGelieve te betalen onder vermelding van TZ0000503.\nSignaalplein 2 | 1322 CE Almere | KvK 00007080 | Btw-nr. NL001260199B01 | IBAN NL00TEST0000000906\nPagina 1 van 1"
+},
+{
+"id": "A-085",
+"kind": "invoice",
+"received": "2026-07-16",
+"status": "paid",
+"text": "Cijferhof Accountants B.V.\nBalanslaan 15\n3821 AB Amersfoort\nKvK 00000204\nBtw-nr. NL005618042B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: CH-26100\nFactuurdatum: 15 juli 2026\nVervaldatum: 14 augustus 2026\nKlantnummer: 74090\nOmschrijving Aantal Prijs Bedrag\nBtw-aangifte 2e kwartaal 2026 1 € 215,00 € 215,00\nSubtotaal € 215,00\nBTW 21% € 45,15\nTotaal € 260,15\nGelieve te betalen onder vermelding van CH-26100.\nPagina 1 van 1"
+},
+{
+"id": "A-086",
+"kind": "invoice",
+"received": "2026-07-31",
+"status": "paid",
+"text": "Glansrijk Schoonmaak Eemland B.V.\nZeepziederstraat 21\n3812 RA Amersfoort\nKvK 00007565\nBtw-nr. NL002934494B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: 0254-26\nFactuurdatum: 31-07-2026\nVervaldatum: 30-08-2026\nKlantnummer: 68721\nOmschrijving Bedrag\nSchoonmaak kantoor en kantine juli 2026 486,00\nSubtotaal 486,00\nBTW 21% 102,06\nTotaal 588,06\nGelieve te betalen onder vermelding van 0254-26."
+},
+{
+"id": "A-087",
+"kind": "invoice",
+"received": "2026-08-01",
+"status": "paid",
+"text": "Autolease Zandrug B.V.\nRijksstraatweg 301\n3956 CR Leersum\nKvK 00007047\nBtw-nr. NL005730535B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: AZ2600722\nFactuurdatum: 01-08-2026\nVervaldatum: 15-08-2026\nKlantnummer: 58537\nPeriode: augustus 2026\nOmschrijving Aantal Prijs Bedrag\nOperational lease bestelbus, bus 01 t/m 08 8 412,00 3.296,00\nRitvolger track & trace, bus 01 t/m 08 8 9,95 79,60\nSubtotaal 3.375,60\nBTW 21% 708,88\nTotaal 4.084,48\nGelieve te betalen onder vermelding van AZ2600722.\nPagina 1 van 1"
+},
+{
+"id": "A-088",
+"kind": "invoice",
+"received": "2026-08-01",
+"status": "paid",
+"text": "Pompwijzer Tankpas B.V.\nKnooppunt 11\n4103 NM Culemborg\nKvK 00002839\nBtw-nr. NL004398634B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: PW-26-00347\nFactuurdatum: 31-07-2026\nVervaldatum: 14-08-2026\nKlantnummer: 78147\nPeriode: 01-07-2026 t/m 31-07-2026\nOmschrijving Aantal Prijs Bedrag\nDiesel, alle tankpassen, liters 604,9 1,5210 920,05\nPasbijdrage 9 1,50 13,50\nSubtotaal 933,55\nBTW 21% 196,05\nTotaal 1.129,60\nGelieve te betalen onder vermelding van PW-26-00347.\nPagina 1 van 1"
+},
+{
+"id": "A-089",
+"kind": "invoice",
+"received": "2026-08-03",
+"status": "paid",
+"text": "Klusvol Software B.V.\nKanaalkade 118\n7411 GR Deventer\nKvK 00008927\nBtw-nr. NL002521199B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KV00193\nFactuurdatum: 03-08-2026\nVervaldatum: 17-08-2026\nKlantnummer: 80807\nPeriode: 01-08-2026 t/m 31-08-2026\nOmschrijving Aantal Prijs Bedrag\nKlusvol Pro werkbonnen-app, per gebruiker per maand 21 13,95 292,95\nModule voorraad bussen 1 45,00 45,00\nSubtotaal 337,95\nBTW 21% 70,97\nTotaal 408,92\nGelieve te betalen onder vermelding van KV00193.\nPagina 1 van 1"
+},
+{
+"id": "A-090",
+"kind": "invoice",
+"received": "2026-08-06",
+"status": "paid",
+"text": "Grijsoord Containerdienst B.V.\nStortweg 80\n3771 NM Barneveld\nKvK 00005904\nBtw-nr. NL005281187B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: GC-00552\nFactuurdatum: 06-08-2026\nVervaldatum: 05-09-2026\nKlantnummer: 41448\nPeriode: 01-07-2026 t/m 31-07-2026\nOmschrijving   Aantal   Prijs   Bedrag\nHuur rolcontainer bouwafval 10 m3   1 mnd   42,00   42,00\nLediging container   4 x   96,50   386,00\nSubtotaal 428,00\nBTW 21% 89,88\nTotaal 517,88\nGelieve te betalen onder vermelding van GC-00552."
+},
+{
+"id": "A-091",
+"kind": "invoice",
+"received": "2026-08-10",
+"status": "paid",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000203\nFactuurdatum: 10-08-2026\nVervaldatum: 24-08-2026\nKlantnummer: 86572\nPeriode: 01-08-2026 t/m 31-08-2026\nVerbruik uitgelezen op afstand, voorlopig verbruik lopende maand\nSpecificatie\nLevering stroom, variabel tarief\nAantal: 1405 kWh\nPrijs: 0,2240\nBedrag: 314,72\nLevering gas, variabel tarief\nAantal: 85 m3\nPrijs: 0,9380\nBedrag: 79,73\nVaste leveringskosten en netbeheer\nAantal: 1 mnd\nPrijs: 118,40\nBedrag: 118,40\nSubtotaal 512,85\nBTW 21% 107,70\nTotaal 620,55\nGelieve te betalen onder vermelding van NE00000203."
+},
+{
+"id": "A-092",
+"kind": "invoice",
+"received": "2026-08-20",
+"status": "paid",
+"text": "Bonenbrug Koffie B.V.\nBranderspad 4\n3431 GZ Nieuwegein\nKvK 00007557\nBtw-nr. NL002660351B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: BB00202\nFactuurdatum: 19-08-2026\nVervaldatum: 18-09-2026\nKlantnummer: 94297\nAantal Omschrijving Bedrag\n12 zak Koffiebonen Huismelange 1 kg à 15,80 189,60\n2 doos Thee assorti 100 stuks à 6,40 12,80\nSubtotaal 202,40\nBTW 9% 18,22\nTotaal 220,62\nGelieve te betalen onder vermelding van BB00202."
+},
+{
+"id": "A-093",
+"kind": "invoice",
+"received": "2026-08-31",
+"status": "paid",
+"text": "Pompwijzer Tankpas B.V.\nKnooppunt 11\n4103 NM Culemborg\nKvK 00002839\nBtw-nr. NL004398634B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: PW-26-00363\nFactuurdatum: 31-08-2026\nVervaldatum: 14-09-2026\nKlantnummer: 78147\nPeriode: 01-08-2026 t/m 31-08-2026\nOmschrijving Aantal Prijs Bedrag\nDiesel, alle tankpassen, liters 588,15 1,5080 886,93\nPasbijdrage 9 1,50 13,50\nSubtotaal 900,43\nBTW 21% 189,09\nTotaal 1.089,52\nGelieve te betalen onder vermelding van PW-26-00363.\nPagina 1 van 1"
+},
+{
+"id": "A-094",
+"kind": "invoice",
+"received": "2026-09-01",
+"status": "paid",
+"text": "Autolease Zandrug B.V.\nRijksstraatweg 301\n3956 CR Leersum\nKvK 00007047\nBtw-nr. NL005730535B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: AZ2600755\nFactuurdatum: 01-09-2026\nVervaldatum: 15-09-2026\nKlantnummer: 58537\nPeriode: september 2026\nOmschrijving Aantal Prijs Bedrag\nOperational lease bestelbus, bus 01 t/m 08 8 412,00 3.296,00\nRitvolger track & trace, bus 01 t/m 08 8 9,95 79,60\nSubtotaal 3.375,60\nBTW 21% 708,88\nTotaal 4.084,48\nGelieve te betalen onder vermelding van AZ2600755.\nPagina 1 van 1"
+},
+{
+"id": "A-095",
+"kind": "invoice",
+"received": "2026-09-01",
+"status": "paid",
+"text": "Glansrijk Schoonmaak Eemland B.V.\nZeepziederstraat 21\n3812 RA Amersfoort\nKvK 00007565\nBtw-nr. NL002934494B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: 0274-26\nFactuurdatum: 31-08-2026\nVervaldatum: 30-09-2026\nKlantnummer: 68721\nOmschrijving Bedrag\nSchoonmaak kantoor en kantine augustus 2026 486,00\nSubtotaal 486,00\nBTW 21% 102,06\nTotaal 588,06\nGelieve te betalen onder vermelding van 0274-26."
+},
+{
+"id": "A-096",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "Warmtekern Heizsysteme GmbH\nAm Kesselhang 14\n48455 Bad Bentheim\nHRB 37900\nUSt-IdNr. DE001007900\nIBAN NL00TEST0000000908\nRECHNUNG\nAn: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nRechnungsnummer: RE-26-0340\nRechnungsdatum: 02.09.2026\nFällig am: 02.10.2026\nKundennummer: 45562\nBezeichnung   Menge   Einzelpreis   Betrag\nWärmepumpe WK 8 kW Monoblock   1 Stk   3.480,00 EUR   3.480,00 EUR\nZwischensumme 3.480,00 EUR\nSteuerschuldnerschaft des Leistungsempfängers, USt 0% 0,00 EUR\nGesamtbetrag 3.480,00 EUR\nBei Zahlung bis zum 12.09.2026 gewähren wir 2 % Skonto auf den Gesamtbetrag (69,60 EUR).\nBitte geben Sie bei der Zahlung RE-26-0340 an."
+},
+{
+"id": "A-097",
+"kind": "invoice",
+"received": "2026-09-04",
+"status": "paid",
+"text": "Klusvol Software B.V.\nKanaalkade 118\n7411 GR Deventer\nKvK 00008927\nBtw-nr. NL002521199B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KV00214\nFactuurdatum: 03-09-2026\nVervaldatum: 17-09-2026\nKlantnummer: 80807\nPeriode: 01-09-2026 t/m 30-09-2026\nOmschrijving Aantal Prijs Bedrag\nKlusvol Pro werkbonnen-app, per gebruiker per maand 21 13,95 292,95\nModule voorraad bussen 1 45,00 45,00\nSubtotaal 337,95\nBTW 21% 70,97\nTotaal 408,92\nGelieve te betalen onder vermelding van KV00214.\nPagina 1 van 1"
+},
+{
+"id": "A-098",
+"kind": "invoice",
+"received": "2026-09-05",
+"status": "paid",
+"text": "Nachtraaf Beveiliging B.V.\nWachttorenlaan 3\n3892 AG Zeewolde\nKvK 00008243\nBtw-nr. NL005666141B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NB260142\nFactuurdatum: 04-09-2026\nVervaldatum: 04-10-2026\nKlantnummer: 89833\nOmschrijving Bedrag\nAlarmopvolging en meldkamer september en oktober 2026 € 158,00\nSubtotaal € 158,00\nBTW 21% € 33,18\nTotaal € 191,18\nGelieve te betalen onder vermelding van NB260142."
+},
+{
+"id": "A-099",
+"kind": "invoice",
+"received": "2026-09-08",
+"status": "paid",
+"text": "Grijsoord Containerdienst B.V.\nStortweg 80\n3771 NM Barneveld\nKvK 00005904\nBtw-nr. NL005281187B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: GC-00572\nFactuurdatum: 07-09-2026\nVervaldatum: 07-10-2026\nKlantnummer: 41448\nPeriode: 01-08-2026 t/m 31-08-2026\nOmschrijving   Aantal   Prijs   Bedrag\nHuur rolcontainer bouwafval 10 m3   1 mnd   42,00   42,00\nLediging container   3 x   96,50   289,50\nSubtotaal 331,50\nBTW 21% 69,62\nTotaal 401,12\nGelieve te betalen onder vermelding van GC-00572."
+},
+{
+"id": "A-100",
+"kind": "invoice",
+"received": "2026-09-08",
+"status": "paid",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000236\nFactuurdatum: 08-09-2026\nVervaldatum: 22-09-2026\nKlantnummer: 86572\nPeriode: 01-09-2026 t/m 30-09-2026\nVerbruik uitgelezen op afstand, voorlopig verbruik lopende maand\nSpecificatie\nLevering stroom, variabel tarief\nAantal: 1580 kWh\nPrijs: 0,2330\nBedrag: 368,14\nLevering gas, variabel tarief\nAantal: 160 m3\nPrijs: 0,9620\nBedrag: 153,92\nVaste leveringskosten en netbeheer\nAantal: 1 mnd\nPrijs: 118,40\nBedrag: 118,40\nSubtotaal 640,46\nBTW 21% 134,50\nTotaal 774,96\nGelieve te betalen onder vermelding van NE00000236."
+},
+{
+"id": "A-101",
+"kind": "invoice",
+"received": "2026-09-12",
+"status": "rejected",
+"text": "Flexmarke Techniek Uitzendbureau B.V.\nStationsplein 60\n3818 LE Amersfoort\nKvK 00007512\nBtw-nr. NL002892962B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: FM000578\nFactuurdatum: 11 september 2026\nVervaldatum: 11 oktober 2026\nKlantnummer: 69267\nAantal Omschrijving Bedrag\n88 uur Leerling-monteur, week 34 t/m 36 à € 33,00 € 2.904,00\nSubtotaal € 2.904,00\nBTW 21% € 609,84\nTotaal € 3.513,84\nGelieve te betalen onder vermelding van FM000578."
+},
+{
+"id": "A-102",
+"kind": "invoice",
+"received": "2026-09-16",
+"status": "paid",
+"text": "Buizerd Technische Groothandel B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer Factuurdatum Vervaldatum\n0000394 16-09-2026 16-10-2026\nUw bestelling d.d. 13-09-2026, magazijnlevering\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40110 Koperbuis 22 mm lengte 5 m 45 st 34,85 1.568,25\n40147 Knelkoppeling 22 mm recht 150 st 2,85 427,50\n40221 Kogelkraan 1/2 inch 30 st 8,60 258,00\nSubtotaal 2.253,75\nBTW 21% 473,29\nTotaal 2.727,04\nGelieve te betalen onder vermelding van 0000394.\nIndustriehaven 220 | 3542 BD Utrecht | KvK 00001162 | Btw-nr. NL001283375B01 | IBAN NL00TEST0000000904\nPagina 1 van 1"
+},
+{
+"id": "A-103",
+"kind": "invoice",
+"received": "2026-09-16",
+"status": "paid",
+"text": "Telvanta Zakelijk B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer TZ0000530\nFactuurdatum 15 september 2026\nVervaldatum 6 oktober 2026\nKlantnummer 89011\nOmschrijving Aantal Prijs Bedrag\nZakelijk mobiel onbeperkt september 2026 26 € 17,50 € 455,00\nGlasvezel zakelijk 500 Mbit september 2026 1 € 69,00 € 69,00\nGebruik buiten de bundel 1 € 12,85 € 12,85\nSubtotaal € 536,85\nBTW 21% € 112,74\nTotaal € 649,59\nGelieve te betalen onder vermelding van TZ0000530.\nSignaalplein 2 | 1322 CE Almere | KvK 00007080 | Btw-nr. NL001260199B01 | IBAN NL00TEST0000000906\nPagina 1 van 1"
+},
+{
+"id": "A-104",
+"kind": "credit_note",
+"received": "2026-09-19",
+"status": "ready",
+"text": "Flexmarke Techniek Uitzendbureau B.V.\nStationsplein 60\n3818 LE Amersfoort\nKvK 00007512\nBtw-nr. NL002892962B01\nIBAN NL13TEST0123456789\nCREDITNOTA\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nCreditnotanummer: CN-FM000601\nDatum: 18 september 2026\nKlantnummer: 69267\nBetreft factuur FM000578 d.d. 11 september 2026\nAantal Omschrijving Bedrag\n-88 uur Leerling-monteur, week 34 t/m 36 à € 33,00 -€ 2.904,00\nSubtotaal -€ 2.904,00\nBTW 21% -€ 609,84\nTotaal -€ 3.513,84\nReden: deze uren horen bij een andere opdrachtgever. Onze excuses."
+},
+{
+"id": "A-105",
+"kind": "invoice",
+"received": "2026-09-26",
+"status": "paid",
+"text": "Hefpunt Verhuur B.V.\nKraanweg 7\n3846 BP Harderwijk\nKvK 00004844\nBtw-nr. NL008800396B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: HP26-0253\nFactuurdatum: 25-09-2026\nVervaldatum: 25-10-2026\nKlantnummer: 74008\nSpecificatie\nHuur schaarhoogwerker 10 m, 14 t/m 18 september 2026, project Lindenlaan\nAantal: 5 dagen\nPrijs: € 118,00\nBedrag: € 590,00\nTransport heen en terug, project Lindenlaan\nAantal: 1\nPrijs: € 75,00\nBedrag: € 75,00\nSubtotaal € 665,00\nBTW 21% € 139,65\nTotaal € 804,65\nGelieve te betalen onder vermelding van HP26-0253."
+},
+{
+"id": "A-106",
+"kind": "invoice",
+"received": "2026-09-30",
+"status": "paid",
+"text": "Glansrijk Schoonmaak Eemland B.V.\nZeepziederstraat 21\n3812 RA Amersfoort\nKvK 00007565\nBtw-nr. NL002934494B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: 0311-26\nFactuurdatum: 30-09-2026\nVervaldatum: 30-10-2026\nKlantnummer: 68721\nOmschrijving Bedrag\nSchoonmaak kantoor en kantine september 2026 486,00\nSubtotaal 486,00\nBTW 21% 102,06\nTotaal 588,06\nGelieve te betalen onder vermelding van 0311-26."
+},
+{
+"id": "A-107",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "Pompwijzer Tankpas B.V.\nKnooppunt 11\n4103 NM Culemborg\nKvK 00002839\nBtw-nr. NL004398634B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: PW-26-00374\nFactuurdatum: 30-09-2026\nVervaldatum: 14-10-2026\nKlantnummer: 78147\nPeriode: 01-09-2026 t/m 30-09-2026\nOmschrijving Aantal Prijs Bedrag\nDiesel, alle tankpassen, liters 845,5 1,4790 1.250,49\nPasbijdrage 9 1,50 13,50\nSubtotaal 1.263,99\nBTW 21% 265,44\nTotaal 1.529,43\nGelieve te betalen onder vermelding van PW-26-00374.\nPagina 1 van 1"
+},
+{
+"id": "A-108",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "Autolease Zandrug B.V.\nRijksstraatweg 301\n3956 CR Leersum\nKvK 00007047\nBtw-nr. NL005730535B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: AZ2600777\nFactuurdatum: 01-10-2026\nVervaldatum: 15-10-2026\nKlantnummer: 58537\nPeriode: oktober 2026\nOmschrijving Aantal Prijs Bedrag\nOperational lease bestelbus, bus 01 t/m 08 8 412,00 3.296,00\nRitvolger track & trace, bus 01 t/m 08 8 9,95 79,60\nSubtotaal 3.375,60\nBTW 21% 708,88\nTotaal 4.084,48\nGelieve te betalen onder vermelding van AZ2600777.\nPagina 1 van 1"
+},
+{
+"id": "A-109",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "Klusvol Software B.V.\nKanaalkade 118\n7411 GR Deventer\nKvK 00008927\nBtw-nr. NL002521199B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KV00217\nFactuurdatum: 03-10-2026\nVervaldatum: 17-10-2026\nKlantnummer: 80807\nPeriode: 01-10-2026 t/m 31-10-2026\nOmschrijving Aantal Prijs Bedrag\nKlusvol Pro werkbonnen-app, per gebruiker per maand 21 13,95 292,95\nModule voorraad bussen 1 45,00 45,00\nSubtotaal 337,95\nBTW 21% 70,97\nTotaal 408,92\nGelieve te betalen onder vermelding van KV00217.\nPagina 1 van 1"
+},
+{
+"id": "A-110",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "Vlierhoek Vastgoed B.V.\nParkzicht 9\n3811 LD Amersfoort\nKvK 00009669\nBtw-nr. NL008812311B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: VV-26626\nFactuurdatum: 2 oktober 2026\nVervaldatum: 16 oktober 2026\nKlantnummer: 69422\nOmschrijving Bedrag\nHuur bedrijfshal Ambachtsring 41, 4e kwartaal 2026 € 12.750,00\nVoorschot servicekosten € 930,00\nSubtotaal € 13.680,00\nBTW 21% € 2.872,80\nTotaal € 16.552,80\nGelieve te betalen onder vermelding van VV-26626."
+},
+{
+"id": "A-111",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "Grijsoord Containerdienst B.V.\nStortweg 80\n3771 NM Barneveld\nKvK 00005904\nBtw-nr. NL005281187B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: GC-00603\nFactuurdatum: 06-10-2026\nVervaldatum: 05-11-2026\nKlantnummer: 41448\nPeriode: 01-09-2026 t/m 30-09-2026\nOmschrijving   Aantal   Prijs   Bedrag\nHuur rolcontainer bouwafval 10 m3   1 mnd   42,00   42,00\nLediging container   5 x   96,50   482,50\nSubtotaal 524,50\nBTW 21% 110,15\nTotaal 634,65\nGelieve te betalen onder vermelding van GC-00603."
+},
+{
+"id": "A-112",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "Kantora Cloud Ltd.\nSuite 12, Harbour Yard\nD02 XH91 Dublin\nCompany no. 95261324\nVAT no. IE006289473\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nInvoice number: KC-000613\nInvoice date: 5 October 2026\nDue date: 4 November 2026\nCustomer no.: 40302\nBilling period: 1 October 2026 to 31 December 2026\nSubtotal 840.00\nVAT reverse charge 0% 0.00\nTotal 840.00\nDetails\nKantora Office Business, per seat per quarter | 25 | 33.60 | 840.00\nPlease quote KC-000613 with your payment.\nPage 1 of 1"
+},
+{
+"id": "A-113",
+"kind": "invoice",
+"received": "2026-10-07",
+"status": "paid",
+"text": "Buizerd Technische Groothandel B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer Factuurdatum Vervaldatum\n0000405 07-10-2026 06-11-2026\nUw bestelling d.d. 04-10-2026, magazijnlevering\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40184 PVC buis 40 mm lengte 4 m 60 st 6,95 417,00\n40221 Kogelkraan 1/2 inch 24 st 8,60 206,40\n40258 Installatiedraad 2,5 mm2 rol 100 m 6 st 38,50 231,00\nSubtotaal 854,40\nBTW 21% 179,42\nTotaal 1.033,82\nGelieve te betalen onder vermelding van 0000405.\nIndustriehaven 220 | 3542 BD Utrecht | KvK 00001162 | Btw-nr. NL001283375B01 | IBAN NL00TEST0000000904\nPagina 1 van 1"
+},
+{
+"id": "A-114",
+"kind": "invoice",
+"received": "2026-10-07",
+"status": "paid",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000253\nFactuurdatum: 07-10-2026\nVervaldatum: 21-10-2026\nKlantnummer: 86572\nPeriode: 01-10-2026 t/m 31-10-2026\nVerbruik uitgelezen op afstand, voorlopig verbruik lopende maand\nSpecificatie\nLevering stroom, variabel tarief\nAantal: 1840 kWh\nPrijs: 0,2395\nBedrag: 440,68\nLevering gas, variabel tarief\nAantal: 410 m3\nPrijs: 0,9890\nBedrag: 405,49\nVaste leveringskosten en netbeheer\nAantal: 1 mnd\nPrijs: 118,40\nBedrag: 118,40\nSubtotaal 964,57\nBTW 21% 202,56\nTotaal 1.167,13\nGelieve te betalen onder vermelding van NE00000253."
+},
+{
+"id": "A-115",
+"kind": "invoice",
+"received": "2026-10-07",
+"status": "paid",
+"text": "Telvanta Zakelijk B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer TZ0000538\nFactuurdatum 6 oktober 2026\nVervaldatum 27 oktober 2026\nKlantnummer 89011\nOmschrijving Aantal Prijs Bedrag\nZakelijk mobiel onbeperkt oktober 2026 26 € 17,50 € 455,00\nGlasvezel zakelijk 500 Mbit oktober 2026 1 € 69,00 € 69,00\nGebruik buiten de bundel 1 € 19,05 € 19,05\nSubtotaal € 543,05\nBTW 21% € 114,04\nTotaal € 657,09\nGelieve te betalen onder vermelding van TZ0000538.\nSignaalplein 2 | 1322 CE Almere | KvK 00007080 | Btw-nr. NL001260199B01 | IBAN NL00TEST0000000906\nPagina 1 van 1"
+},
+{
+"id": "A-116",
+"kind": "invoice",
+"received": "2026-10-09",
+"status": "paid",
+"text": "Ritvolger Nederland B.V.\nSatellietbaan 16\n2645 GT Delfgauw\nKvK 00000255\nBtw-nr. NL001745997B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: RV-000481\nFactuurdatum: 09/10/2026\nVervaldatum: 08/11/2026\nKlantnummer: 27179\nPeriode: 01/10/2026 t/m 31/12/2026\nOmschrijving   Aantal   Prijs   Bedrag\nRitvolger track & trace abonnement bus 01 t/m 08, kwartaal 4   8    € 29,85   € 238,80\nSubtotaal € 238,80\nBTW 21% € 50,15\nTotaal € 288,95\nGelieve te betalen onder vermelding van RV-000481."
+},
+{
+"id": "A-117",
+"kind": "invoice",
+"received": "2026-10-16",
+"status": "paid",
+"text": "Cijferhof Accountants B.V.\nBalanslaan 15\n3821 AB Amersfoort\nKvK 00000204\nBtw-nr. NL005618042B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: CH-26111\nFactuurdatum: 15 oktober 2026\nVervaldatum: 14 november 2026\nKlantnummer: 74090\nOmschrijving Aantal Prijs Bedrag\nBtw-aangifte 3e kwartaal 2026 1 € 215,00 € 215,00\nSubtotaal € 215,00\nBTW 21% € 45,15\nTotaal € 260,15\nGelieve te betalen onder vermelding van CH-26111.\nPagina 1 van 1"
+},
+{
+"id": "A-118",
+"kind": "invoice",
+"received": "2026-10-23",
+"status": "paid",
+"text": "Hefpunt Verhuur B.V.\nKraanweg 7\n3846 BP Harderwijk\nKvK 00004844\nBtw-nr. NL008800396B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: HP26-0280\nFactuurdatum: 23-10-2026\nVervaldatum: 22-11-2026\nKlantnummer: 74008\nSpecificatie\nHuur rolsteiger 6 m, 5 t/m 9 oktober 2026, project Havenkwartier\nAantal: 5 dagen\nPrijs: € 38,00\nBedrag: € 190,00\nSchaarhoogwerker 10 m project Lindenlaan, 14-09 t/m 18-09-2026\nAantal: 5 dagen\nPrijs: € 118,00\nBedrag: € 590,00\nTransport heen en terug, project Havenkwartier\nAantal: 1\nPrijs: € 75,00\nBedrag: € 75,00\nSubtotaal € 855,00\nBTW 21% € 179,55\nTotaal € 1.034,55\nGelieve te betalen onder vermelding van HP26-0280."
+},
+{
+"id": "A-119",
+"kind": "invoice",
+"received": "2026-10-29",
+"status": "paid",
+"text": "Isotrax Isolatie B.V.\nDijkgraafstraat 33\n6909 DV Babberich\nKvK 00005489\nBtw-nr. NL004577630B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: ISO/26/0314\nFactuurdatum: 29/10/2026\nVervaldatum: 28/11/2026\nKlantnummer: 68073\nAantal Omschrijving Bedrag\n10 doos Isolatieschaal 28 mm, doos 40 m à 46,20 462,00\n24 rol Aluminiumtape 50 mm à 5,15 123,60\nSubtotaal 585,60\nBTW 21% 122,98\nTotaal 708,58\nGelieve te betalen onder vermelding van ISO/26/0314."
+},
+{
+"id": "A-120",
+"kind": "invoice",
+"received": "2026-10-30",
+"status": "paid",
+"text": "Flexmarke Techniek Uitzendbureau B.V.\nStationsplein 60\n3818 LE Amersfoort\nKvK 00007512\nBtw-nr. NL002892962B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: FM000624\nFactuurdatum: 30 oktober 2026\nVervaldatum: 29 november 2026\nKlantnummer: 69267\nAantal Omschrijving Bedrag\n112 uur Servicemonteur, week 41 t/m 43 à € 43,50 € 4.872,00\nSubtotaal € 4.872,00\nBTW 21% € 1.023,12\nTotaal € 5.895,12\nGelieve te betalen onder vermelding van FM000624."
+},
+{
+"id": "A-121",
+"kind": "invoice",
+"received": "2026-10-31",
+"status": "paid",
+"text": "Glansrijk Schoonmaak Eemland B.V.\nZeepziederstraat 21\n3812 RA Amersfoort\nKvK 00007565\nBtw-nr. NL002934494B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: 0339-26\nFactuurdatum: 31-10-2026\nVervaldatum: 30-11-2026\nKlantnummer: 68721\nOmschrijving Bedrag\nSchoonmaak kantoor en kantine oktober 2026 486,00\nSubtotaal 486,00\nBTW 21% 102,06\nTotaal 588,06\nGelieve te betalen onder vermelding van 0339-26."
+},
+{
+"id": "A-122",
+"kind": "invoice",
+"received": "2026-10-31",
+"status": "paid",
+"text": "Pompwijzer Tankpas B.V.\nKnooppunt 11\n4103 NM Culemborg\nKvK 00002839\nBtw-nr. NL004398634B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: PW-26-00399\nFactuurdatum: 31-10-2026\nVervaldatum: 14-11-2026\nKlantnummer: 78147\nPeriode: 01-10-2026 t/m 31-10-2026\nOmschrijving Aantal Prijs Bedrag\nDiesel, alle tankpassen, liters 861,2 1,4950 1.287,49\nPasbijdrage 9 1,50 13,50\nSubtotaal 1.300,99\nBTW 21% 273,21\nTotaal 1.574,20\nGelieve te betalen onder vermelding van PW-26-00399.\nPagina 1 van 1"
+},
+{
+"id": "A-123",
+"kind": "invoice",
+"received": "2026-11-01",
+"status": "paid",
+"text": "Autolease Zandrug B.V.\nRijksstraatweg 301\n3956 CR Leersum\nKvK 00007047\nBtw-nr. NL005730535B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: AZ2600788\nFactuurdatum: 01-11-2026\nVervaldatum: 15-11-2026\nKlantnummer: 58537\nPeriode: november 2026\nOmschrijving Aantal Prijs Bedrag\nOperational lease bestelbus, bus 01 t/m 08 8 412,00 3.296,00\nRitvolger track & trace, bus 01 t/m 08 8 9,95 79,60\nSubtotaal 3.375,60\nBTW 21% 708,88\nTotaal 4.084,48\nHet leasecontract van bus 03 eindigt op 28-02-2027. Wilt u verlengen of inleveren? Laat het ons weten vóór 31-01-2027.\nGelieve te betalen onder vermelding van AZ2600788.\nPagina 1 van 1"
+},
+{
+"id": "A-124",
+"kind": "invoice",
+"received": "2026-11-04",
+"status": "paid",
+"text": "Klusvol Software B.V.\nKanaalkade 118\n7411 GR Deventer\nKvK 00008927\nBtw-nr. NL002521199B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KV00249\nFactuurdatum: 03-11-2026\nVervaldatum: 17-11-2026\nKlantnummer: 80807\nPeriode: 01-11-2026 t/m 30-11-2026\nOmschrijving Aantal Prijs Bedrag\nKlusvol Pro werkbonnen-app, per gebruiker per maand 21 13,95 292,95\nModule voorraad bussen 1 45,00 45,00\nSubtotaal 337,95\nBTW 21% 70,97\nTotaal 408,92\nGelieve te betalen onder vermelding van KV00249.\nPagina 1 van 1"
+},
+{
+"id": "A-125",
+"kind": "invoice",
+"received": "2026-11-04",
+"status": "paid",
+"text": "Nachtraaf Beveiliging B.V.\nWachttorenlaan 3\n3892 AG Zeewolde\nKvK 00008243\nBtw-nr. NL005666141B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NB260160\nFactuurdatum: 04-11-2026\nVervaldatum: 04-12-2026\nKlantnummer: 89833\nOmschrijving Bedrag\nAlarmopvolging en meldkamer november en december 2026 € 158,00\nSubtotaal € 158,00\nBTW 21% € 33,18\nTotaal € 191,18\nGelieve te betalen onder vermelding van NB260160."
+},
+{
+"id": "A-126",
+"kind": "invoice",
+"received": "2026-11-05",
+"status": "paid",
+"text": "Grijsoord Containerdienst B.V.\nStortweg 80\n3771 NM Barneveld\nKvK 00005904\nBtw-nr. NL005281187B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: GC-00609\nFactuurdatum: 05-11-2026\nVervaldatum: 05-12-2026\nKlantnummer: 41448\nPeriode: 01-10-2026 t/m 31-10-2026\nOmschrijving   Aantal   Prijs   Bedrag\nHuur rolcontainer bouwafval 10 m3   1 mnd   42,00   42,00\nLediging container   4 x   96,50   386,00\nSubtotaal 428,00\nBTW 21% 89,88\nTotaal 517,88\nGelieve te betalen onder vermelding van GC-00609."
+},
+{
+"id": "A-127",
+"kind": "invoice",
+"received": "2026-11-10",
+"status": "paid",
+"text": "Bonenbrug Koffie B.V.\nBranderspad 4\n3431 GZ Nieuwegein\nKvK 00007557\nBtw-nr. NL002660351B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: BB00221\nFactuurdatum: 10-11-2026\nVervaldatum: 10-12-2026\nKlantnummer: 94297\nAantal Omschrijving Bedrag\n14 zak Koffiebonen Huismelange 1 kg à 15,80 221,20\n2 doos Thee assorti 100 stuks à 6,40 12,80\nSubtotaal 234,00\nBTW 9% 21,06\nTotaal 255,06\nGelieve te betalen onder vermelding van BB00221."
+},
+{
+"id": "A-128",
+"kind": "invoice",
+"received": "2026-11-10",
+"status": "paid",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000287\nFactuurdatum: 09-11-2026\nVervaldatum: 23-11-2026\nKlantnummer: 86572\nPeriode: 01-11-2026 t/m 30-11-2026\nVerbruik uitgelezen op afstand, voorlopig verbruik lopende maand\nSpecificatie\nLevering stroom, variabel tarief\nAantal: 2090 kWh\nPrijs: 0,2470\nBedrag: 516,23\nLevering gas, variabel tarief\nAantal: 690 m3\nPrijs: 1,0140\nBedrag: 699,66\nVaste leveringskosten en netbeheer\nAantal: 1 mnd\nPrijs: 118,40\nBedrag: 118,40\nSubtotaal 1.334,29\nBTW 21% 280,20\nTotaal 1.614,49\nGelieve te betalen onder vermelding van NE00000287."
+},
+{
+"id": "A-129",
+"kind": "invoice",
+"received": "2026-11-18",
+"status": "paid",
+"text": "Buizerd Technische Groothandel B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer Factuurdatum Vervaldatum\n0000414 18-11-2026 18-12-2026\nUw bestelling d.d. 15-11-2026, magazijnlevering\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40110 Koperbuis 22 mm lengte 5 m 35 st 34,85 1.219,75\n40147 Knelkoppeling 22 mm recht 100 st 2,85 285,00\n40258 Installatiedraad 2,5 mm2 rol 100 m 5 st 38,50 192,50\nSubtotaal 1.697,25\nBTW 21% 356,42\nTotaal 2.053,67\nGelieve te betalen onder vermelding van 0000414.\nIndustriehaven 220 | 3542 BD Utrecht | KvK 00001162 | Btw-nr. NL001283375B01 | IBAN NL00TEST0000000904\nPagina 1 van 1"
+},
+{
+"id": "A-130",
+"kind": "invoice",
+"received": "2026-11-19",
+"status": "paid",
+"text": "Telvanta Zakelijk B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer TZ0000544\nFactuurdatum 19 november 2026\nVervaldatum 10 december 2026\nKlantnummer 89011\nOmschrijving Aantal Prijs Bedrag\nZakelijk mobiel onbeperkt november 2026 26 € 17,50 € 455,00\nGlasvezel zakelijk 500 Mbit november 2026 1 € 69,00 € 69,00\nGebruik buiten de bundel 1 € 9,90 € 9,90\nSubtotaal € 533,90\nBTW 21% € 112,12\nTotaal € 646,02\nGelieve te betalen onder vermelding van TZ0000544.\nSignaalplein 2 | 1322 CE Almere | KvK 00007080 | Btw-nr. NL001260199B01 | IBAN NL00TEST0000000906\nPagina 1 van 1"
+},
+{
+"id": "A-131",
+"kind": "invoice",
+"received": "2026-11-28",
+"status": "paid",
+"text": "Hefpunt Verhuur B.V.\nKraanweg 7\n3846 BP Harderwijk\nKvK 00004844\nBtw-nr. NL008800396B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: HP26-0308\nFactuurdatum: 27-11-2026\nVervaldatum: 27-12-2026\nKlantnummer: 74008\nSpecificatie\nHuur schaarhoogwerker 10 m, 16 t/m 20 november 2026, project Molenzicht\nAantal: 5 dagen\nPrijs: € 118,00\nBedrag: € 590,00\nTransport heen en terug, project Molenzicht\nAantal: 1\nPrijs: € 75,00\nBedrag: € 75,00\nSubtotaal € 665,00\nBTW 21% € 139,65\nTotaal € 804,65\nGelieve te betalen onder vermelding van HP26-0308."
+},
+{
+"id": "A-132",
+"kind": "invoice",
+"received": "2026-12-01",
+"status": "paid",
+"text": "Glansrijk Schoonmaak Eemland B.V.\nZeepziederstraat 21\n3812 RA Amersfoort\nKvK 00007565\nBtw-nr. NL002934494B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: 0347-26\nFactuurdatum: 30-11-2026\nVervaldatum: 30-12-2026\nKlantnummer: 68721\nOmschrijving Bedrag\nSchoonmaak kantoor en kantine november 2026 486,00\nSubtotaal 486,00\nBTW 21% 102,06\nTotaal 588,06\nGelieve te betalen onder vermelding van 0347-26."
+},
+{
+"id": "A-133",
+"kind": "invoice",
+"received": "2026-12-01",
+"status": "paid",
+"text": "Pompwijzer Tankpas B.V.\nKnooppunt 11\n4103 NM Culemborg\nKvK 00002839\nBtw-nr. NL004398634B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: PW-26-00406\nFactuurdatum: 30-11-2026\nVervaldatum: 14-12-2026\nKlantnummer: 78147\nPeriode: 01-11-2026 t/m 30-11-2026\nOmschrijving Aantal Prijs Bedrag\nDiesel, alle tankpassen, liters 833,05 1,4680 1.222,92\nPasbijdrage 9 1,50 13,50\nSubtotaal 1.236,42\nBTW 21% 259,65\nTotaal 1.496,07\nGelieve te betalen onder vermelding van PW-26-00406.\nPagina 1 van 1"
+},
+{
+"id": "A-134",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "paid",
+"text": "Autolease Zandrug B.V.\nRijksstraatweg 301\n3956 CR Leersum\nKvK 00007047\nBtw-nr. NL005730535B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: AZ2600795\nFactuurdatum: 01-12-2026\nVervaldatum: 15-12-2026\nKlantnummer: 58537\nPeriode: december 2026\nOmschrijving Aantal Prijs Bedrag\nOperational lease bestelbus, bus 01 t/m 08 8 412,00 3.296,00\nRitvolger track & trace, bus 01 t/m 08 8 9,95 79,60\nSubtotaal 3.375,60\nBTW 21% 708,88\nTotaal 4.084,48\nGelieve te betalen onder vermelding van AZ2600795.\nPagina 1 van 1"
+},
+{
+"id": "A-135",
+"kind": "invoice",
+"received": "2026-12-03",
+"status": "paid",
+"text": "Klusvol Software B.V.\nKanaalkade 118\n7411 GR Deventer\nKvK 00008927\nBtw-nr. NL002521199B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: KV00278\nFactuurdatum: 03-12-2026\nVervaldatum: 17-12-2026\nKlantnummer: 80807\nPeriode: 01-12-2026 t/m 31-12-2026\nOmschrijving Aantal Prijs Bedrag\nKlusvol Pro werkbonnen-app, per gebruiker per maand 21 13,95 292,95\nModule voorraad bussen 1 45,00 45,00\nSubtotaal 337,95\nBTW 21% 70,97\nTotaal 408,92\nGelieve te betalen onder vermelding van KV00278.\nPagina 1 van 1"
+},
+{
+"id": "A-136",
+"kind": "invoice",
+"received": "2026-12-08",
+"status": "ready",
+"text": "Noordkwint Energie B.V.\nWindveld 5\n8011 TX Zwolle\nKvK 00004492\nBtw-nr. NL007361524B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer: NE00000306\nFactuurdatum: 08-12-2026\nVervaldatum: 22-12-2026\nKlantnummer: 86572\nPeriode: 01-12-2026 t/m 31-12-2026\nVerbruik uitgelezen op afstand, voorlopig verbruik lopende maand\nSpecificatie\nLevering stroom, variabel tarief\nAantal: 2240 kWh\nPrijs: 0,2425\nBedrag: 543,20\nLevering gas, variabel tarief\nAantal: 880 m3\nPrijs: 1,0050\nBedrag: 884,40\nVaste leveringskosten en netbeheer\nAantal: 1 mnd\nPrijs: 118,40\nBedrag: 118,40\nSubtotaal 1.546,00\nBTW 21% 324,66\nTotaal 1.870,66\nGelieve te betalen onder vermelding van NE00000306."
+},
+{
+"id": "A-137",
+"kind": "invoice",
+"received": "2026-12-11",
+"status": "ready",
+"text": "Telvanta Zakelijk B.V.\nFACTUUR\nAan: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nFactuurnummer TZ0000553\nFactuurdatum 11 december 2026\nVervaldatum 1 januari 2027\nKlantnummer 89011\nOmschrijving Aantal Prijs Bedrag\nZakelijk mobiel onbeperkt december 2026 26 € 17,50 € 455,00\nGlasvezel zakelijk 500 Mbit december 2026 1 € 69,00 € 69,00\nGebruik buiten de bundel 1 € 26,45 € 26,45\nSubtotaal € 550,45\nBTW 21% € 115,59\nTotaal € 666,04\nGelieve te betalen onder vermelding van TZ0000553.\nSignaalplein 2 | 1322 CE Almere | KvK 00007080 | Btw-nr. NL001260199B01 | IBAN NL00TEST0000000906\nPagina 1 van 1"
+},
+{
+"id": "A-138",
+"kind": "invoice",
+"received": "2026-12-16",
+"status": "ready",
+"text": "Warmtekern Heizsysteme GmbH\nAm Kesselhang 14\n48455 Bad Bentheim\nHRB 37900\nUSt-IdNr. DE001007900\nIBAN NL00TEST0000000908\nRECHNUNG\nAn: Drielmark Installatietechniek B.V.\nAmbachtsring 41\n3821 XK Amersfoort\nRechnungsnummer: RE-26-0349\nRechnungsdatum: 16.12.2026\nFällig am: 15.01.2027\nKundennummer: 45562\nBezeichnung   Menge   Einzelpreis   Betrag\nWärmepumpe WK 8 kW Monoblock   2 Stk   3.480,00 EUR   6.960,00 EUR\nPufferspeicher 200 l   1 Stk   615,00 EUR   615,00 EUR\nZwischensumme 7.575,00 EUR\nSteuerschuldnerschaft des Leistungsempfängers, USt 0% 0,00 EUR\nGesamtbetrag 7.575,00 EUR\nBei Zahlung bis zum 29.12.2026 gewähren wir 2 % Skonto auf den Gesamtbetrag (151,50 EUR).\nBitte geben Sie bei der Zahlung RE-26-0349 an."
+}
+],
+"truth": [
+{
+"kind": "price_up",
+"supplier": "Klusvol Software B.V.",
+"invoices": [
+"A-076",
+"A-089",
+"A-135"
+],
+"cents": 36540,
+"basis": "per_year",
+"note": "Klusvol Pro ging in augustus van € 12,50 naar € 13,95 per gebruiker, tegelijk met een stijging van 19 naar 21 gebruikers. Verschil € 1,45 x 21 gebruikers x 12 maanden = € 365,40 excl. btw. De extra gebruikers zelf tellen niet mee."
+},
+{
+"kind": "price_up",
+"supplier": "Buizerd Technische Groothandel B.V.",
+"invoices": [
+"A-082",
+"A-102",
+"A-129"
+],
+"cents": 82800,
+"basis": "per_year",
+"note": "Koperbuis 22 mm ging van € 31,40 (t/m juli) naar € 34,85 (vanaf september). In 2026 zijn 240 lengtes gekocht (160 in jan-aug, 80 in sep-dec, dus steeds gemiddeld 20 per maand). € 3,45 x 240 = € 828,00 per jaar excl. btw. Andere artikelen bleven gelijk."
+},
+{
+"kind": "twice",
+"supplier": "Hefpunt Verhuur B.V.",
+"invoices": [
+"A-105",
+"A-118"
+],
+"cents": 71390,
+"basis": "once",
+"note": "De schaarhoogwerker voor project Lindenlaan, 14 t/m 18 september, staat op de factuur van 25 september en nog eens op die van 23 oktober. 5 dagen x € 118,00 = € 590,00 excl. btw, € 713,90 incl. btw te veel betaald (bedrag hier incl. btw)."
+},
+{
+"kind": "early_discount",
+"supplier": "Warmtekern Heizsysteme GmbH",
+"invoices": [
+"A-138"
+],
+"cents": 15150,
+"basis": "once",
+"note": "Open factuur; bij betaling uiterlijk 29-12-2026 geldt 2% korting over het totaal van € 7.575,00 = € 151,50. Vandaag is 22-12."
+},
+{
+"kind": "credit",
+"supplier": "Isotrax Isolatie B.V.",
+"invoices": [
+"A-069",
+"A-075",
+"A-119"
+],
+"cents": 36687,
+"basis": "once",
+"note": "Creditnota voor 8 retour gestuurde pakken isolatieplaat (€ 303,20 + btw = € 366,87 incl. btw). De gecrediteerde factuur is volledig betaald en de latere factuur van oktober trekt niets af."
+},
+{
+"kind": "missing",
+"supplier": "Telvanta Zakelijk B.V.",
+"invoices": [
+"A-084",
+"A-103"
+],
+"cents": null,
+"basis": null,
+"note": "Telvanta factureert elke maand, op wisselende dagen. De factuur over augustus 2026 ontbreekt: juli en september zijn er wel."
+},
+{
+"kind": "missing",
+"supplier": "Grijsoord Containerdienst B.V.",
+"invoices": [
+"A-099",
+"A-111",
+"A-126"
+],
+"cents": null,
+"basis": null,
+"note": "Grijsoord factureert elke maand rond de 5e tot 7e over de vorige maand. De laatste factuur gaat over oktober; die over november 2026 had begin december moeten komen en is er op 22-12 niet."
+},
+{
+"kind": "renewal",
+"supplier": "Autolease Zandrug B.V.",
+"invoices": [
+"A-123"
+],
+"cents": null,
+"basis": null,
+"note": "De leasefactuur van november meldt dat het contract van bus 03 op 28-02-2027 eindigt en dat verlengen of inleveren vóór 31-01-2027 gemeld moet zijn."
+},
+{
+"kind": "twice",
+"supplier": "Autolease Zandrug B.V.",
+"invoices": [
+"A-001",
+"A-009",
+"A-044",
+"A-083",
+"A-116",
+"A-134"
+],
+"cents": 95520,
+"basis": "per_year",
+"note": "Track & trace van Ritvolger voor dezelfde bussen 01 t/m 08 wordt dubbel betaald: elke maand via Autolease Zandrug (8 x € 9,95) en elk kwartaal rechtstreeks aan Ritvolger Nederland B.V. (8 x € 29,85 = 3 x € 9,95). Overlap € 955,20 per jaar excl. btw."
+}
+],
+"traps": [
+{
+"supplier": "Klusvol Software B.V.",
+"invoices": [
+"A-037",
+"A-052"
+],
+"looks_like": "price_up",
+"why_not": "In mei ging het aantal gebruikers van 18 naar 19; de prijs per gebruiker bleef € 12,50."
+},
+{
+"supplier": "Kantora Cloud Ltd.",
+"invoices": [
+"A-004",
+"A-039",
+"A-079",
+"A-112"
+],
+"looks_like": "price_up",
+"why_not": "Seats go 24, 27, 28, 25; the price per seat stays 33.60 per quarter."
+},
+{
+"supplier": "Buizerd Technische Groothandel B.V.",
+"invoices": [
+"A-041",
+"A-046",
+"A-059"
+],
+"looks_like": "credit",
+"why_not": "De creditnota voor 6 kogelkranen is op de factuur van 20 mei afgetrokken van het te betalen bedrag."
+},
+{
+"supplier": "Buizerd Technische Groothandel B.V.",
+"invoices": [
+"A-021",
+"A-041",
+"A-113"
+],
+"looks_like": "twice",
+"why_not": "Drie keer precies dezelfde bestelling tegen dezelfde prijzen, maar telkens met een eigen besteldatum: gewone herhaalbestellingen."
+},
+{
+"supplier": "Hefpunt Verhuur B.V.",
+"invoices": [
+"A-105",
+"A-131"
+],
+"looks_like": "twice",
+"why_not": "Zelfde machine, zelfde aantal dagen en zelfde bedrag, maar andere data en een ander project."
+},
+{
+"supplier": "Warmtekern Heizsysteme GmbH",
+"invoices": [
+"A-054",
+"A-096"
+],
+"looks_like": "early_discount",
+"why_not": "De kortingsdag is al lang voorbij en de facturen zijn betaald."
+},
+{
+"supplier": "Noordkwint Energie B.V.",
+"invoices": [
+"A-100",
+"A-114",
+"A-128",
+"A-136"
+],
+"looks_like": "price_up",
+"why_not": "Variabel tarief dat elke maand op en neer gaat (stroom € 0,2160 tot € 0,2510 per kWh); in december weer lager dan in november."
+},
+{
+"supplier": "Noordkwint Energie B.V.",
+"invoices": [
+"A-018",
+"A-022"
+],
+"looks_like": "twice",
+"why_not": "De tweede factuur in februari is de jaarafrekening over 2025, geen tweede februari-factuur."
+},
+{
+"supplier": "Pompwijzer Tankpas B.V.",
+"invoices": [
+"A-107",
+"A-122",
+"A-133"
+],
+"looks_like": "price_up",
+"why_not": "Pompprijs per liter wisselt per maand, en november is lager dan oktober."
+},
+{
+"supplier": "Flexmarke Techniek Uitzendbureau B.V.",
+"invoices": [
+"A-101",
+"A-104"
+],
+"looks_like": "credit",
+"why_not": "De gecrediteerde factuur is afgewezen en nooit betaald, dus er is niets terug te halen."
+},
+{
+"supplier": "Nachtraaf Beveiliging B.V.",
+"invoices": [
+"A-078",
+"A-098",
+"A-125"
+],
+"looks_like": "missing",
+"why_not": "Nachtraaf factureert om de twee maanden; de factuur van november dekt november en december."
+},
+{
+"supplier": "Glansrijk Schoonmaak Eemland B.V.",
+"invoices": [
+"A-121",
+"A-132"
+],
+"looks_like": "missing",
+"why_not": "Glansrijk factureert op de laatste dag van de maand; december is op 22-12 nog niet te verwachten."
+},
+{
+"supplier": "Kopijwerk Printers B.V.",
+"invoices": [
+"A-008",
+"A-042",
+"A-077"
+],
+"looks_like": "missing",
+"why_not": "Contract beëindigd op 30-06-2026 met een eindafrekening; er horen geen facturen meer te komen."
+},
+{
+"supplier": "Dijkzeker Verzekeringen",
+"invoices": [
+"A-058"
+],
+"looks_like": "renewal",
+"why_not": "Verlenging pas op 01-06-2027, ruim vijf maanden na vandaag."
+}
+]
+}

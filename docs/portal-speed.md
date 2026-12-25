@@ -54,6 +54,20 @@ else running, both versions side by side. The Worker's own code answers from thi
 [test/portal-budget.test.ts](../test/portal-budget.test.ts) holds these to a budget. Css that nobody uses any more was small:
 about 1 KB of it.
 
+## After the joins, 24 December 2026
+
+More branches had put the first script over its budget. It is within it again (207,507 bytes in Dutch, 181,565 in English;
+the budget is 212,000), with a stylesheet of 35,497 and 36 late files. The joined portal before and after that, measured
+side by side as above; it does more than the portal of the first table, so the two tables do not compare.
+
+| | Slow phone, before | after | Office laptop, before | after |
+|---|---|---|---|---|
+| First visit: first paint | 2,532 ms | 2,428 ms | 544 ms | 532 ms |
+| First visit: Home can be used | 3,971 ms | 3,804 ms | 1,101 ms | 1,060 ms |
+| Next visit: first paint | 812 ms | 656 ms | 260 ms | 332 ms |
+| Next visit: Home can be used | 2,382 ms | 2,165 ms | 829 ms | 822 ms |
+| Page, script and css: first visit | 305,044 B | 284,351 B | the same | the same |
+
 ## Server and database, with 5,000 invoices and 5,000 transactions in one company
 
 - No screen asked the server twice for the same, and none polls while its tab is hidden, except that the engine's retry did;

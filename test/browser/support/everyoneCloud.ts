@@ -19,7 +19,11 @@ export async function everyoneCloud() {
   const items = async () => (await c.req("GET", "/v1/engine/invoices", { key })).json.items as Item[];
   // The smallest four, so that signing them all never meets the cash floor.
   const waiting: Item[] = [];
-  for (const i of (await items()).filter((x) => x.status === "ready" && /^(Bergtex|Stockline)/.test(x.vendor)).sort((a, b) => Number(a.total) - Number(b.total)).slice(0, 4)) {
+  // The last of them is always Bergtex's, whose account the checks know (DE89 ... 3000): the pack is drawn at random.
+  const ready = (await items()).filter((x) => x.status === "ready" && /^(Bergtex|Stockline)/.test(x.vendor)).sort((a, b) => Number(a.total) - Number(b.total));
+  const last = ready.find((x) => x.vendor.startsWith("Bergtex"));
+  if (!last) throw new Error("this practice pack has no ready invoice of Bergtex: run again");
+  for (const i of [...ready.filter((x) => x !== last).slice(0, 3), last]) {
     await c.req("POST", `/v1/engine/invoices/${i.id}/pay`, { key, body: {} });
     waiting.push((await items()).find((x) => x.id === i.id)!);
   }

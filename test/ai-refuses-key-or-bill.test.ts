@@ -4,13 +4,17 @@
 // works again. Refusals first: nothing an invoice could have written decides it, a company that turned Claude off is no
 // outage, and no key, prompt or provider's sentence reaches the row, the health answer, a log line or the alarm.
 import Anthropic from "@anthropic-ai/sdk";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { aiFetch, aiRefused, aiStatus, aiUnavailable, AI_BREAKER, AI_EVENTS, resetAiBreakers, UNAVAILABLE_HEADER, type AiChainEnv, type AiFetchOptions, type AiLog } from "../src/lib/aiChain.js";
 import { aiOutages, aiTeller, type AiOutage } from "../cloud/src/aiOutage.js";
 import { actionBudget, budgetedClient, tryClaudeClient } from "../src/engine/budget.js";
 import { ALARM_TARGETS, evaluate, transitions, UPTIME_TARGETS, type AlertState } from "../src/ops/uptime.js";
 import { runChecks, type CheckRow } from "../src/ops/syntheticChecks.js";
 import { testCloud } from "./support/cloud.js";
+
+// These tests are about the chain once a fallback is on: as if the register held its whole row. That it is refused while it
+// does not is test/fallback-recorded.test.ts.
+vi.mock("../src/compliance/recordedServices.js", () => ({ fallbackRecorded: () => true }));
 
 const KEY = ["not", "a", "real", "key"].join("-");
 const TOKEN = ["fake", "bedrock", "token", "for", "tests", "only"].join("_");

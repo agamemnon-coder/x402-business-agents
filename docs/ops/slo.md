@@ -6,7 +6,7 @@
 
 **Three objectives for Purser Cloud, their error budgets, and the external monitor that would measure them: configuration only, no account made.**
 
-[![SLOs: 3, targets](https://img.shields.io/badge/SLOs-3%2C_targets-007f78?style=flat-square&labelColor=0b1c2c)](#the-objectives)&nbsp;[![Monitor: built, not deployed](https://img.shields.io/badge/monitor-built%2C_not_deployed-46596a?style=flat-square&labelColor=0b1c2c)](#the-monitor-that-runs-5-december)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](../go-live.md)
+[![SLOs: 3, targets](https://img.shields.io/badge/SLOs-3%2C_targets-007f78?style=flat-square&labelColor=0b1c2c)](#the-objectives)&nbsp;[![Monitor: runs, no month measured](https://img.shields.io/badge/monitor-runs%2C_no_month_measured-46596a?style=flat-square&labelColor=0b1c2c)](#the-monitor-that-runs-5-december)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](../go-live.md)
 
 [Objectives](#the-objectives) · [Error budget](#error-budget-policy) · [Monitor](#the-external-monitor) · [Record](#record)
 
@@ -19,7 +19,7 @@
 | The maintainer | 1.0 | 30 November 2026 | After the first full month measured, and at least on 30 May 2027 |
 
 > [!IMPORTANT]
-> **Objectives, not promises, and not measured yet.** No monitor runs and no month has been measured. Purser Cloud's
+> **Objectives, not promises, and not measured yet.** A monitor runs since December 2026 ([record](../evidence/uptime-runs-2026-12-24.md)); no full month has been measured. Purser Cloud's
 > public test preview carries no service level agreement and no customer relies on it. These objectives are what the
 > owner would watch before a pilot; a contract may promise less ([templates/pilot-agreement.md](../compliance/templates/pilot-agreement.md)
 > promises none).
@@ -55,8 +55,9 @@ the first thing every AI client connected to Purser's MCP server does; `/try` is
 
 ## The monitor that runs (5 December)
 
-Built and tested, not deployed yet. The kit11 Worker probes both hosts every five minutes and the GitHub probe every
-15 minutes (`src/ops/uptime.ts`, `scripts/uptime-probe.ts`): `/`, the security page, `/health`, `/health/live` and
+Both run ([record](../evidence/uptime-runs-2026-12-24.md)). The kit11 Worker probes both hosts every five minutes; the
+GitHub probe runs on a schedule (GitHub decides its timing, so no interval is promised) (`src/ops/uptime.ts`,
+`scripts/uptime-probe.ts`): `/`, the security page, `/health`, `/health/live` and
 `/v1/health`. It judges, per host, **objective 1** above (availability 99.5% over 30 days, its error budget, and the
 budget's burn over 6 hours above 6x), and per address a p95 latency over 24 hours of **2.5 s** for pages and **5 s**
 for APIs, set from what `/status.json` measured from the same Worker over 7 days (pages 0.3 to 1.6 s, APIs 3.0 s at

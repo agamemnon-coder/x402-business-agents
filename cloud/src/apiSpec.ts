@@ -21,6 +21,8 @@ export const API_SCHEMAS: Record<string, Schema> = {
     properties: {
       id: { type: "string", description: "Like AP-0004" }, version: { type: "integer" },
       vendor: S, invoice_no: S, due_date: { type: "string", description: "YYYY-MM-DD" }, currency: S, total: { type: "string", description: "A decimal amount, like 1309.00" }, status: S,
+      unsettled: { type: "array", description: "The payment requests of this invoice that may have paid it, or whose state is not known. Empty: none of them did. Not on a paid invoice.",
+        items: { type: "object", required: ["proposal_id", "why"], properties: { proposal_id: S, why: { type: "string", enum: ["out", "sent", "another", "unread"] } } } },
     },
   },
   InvoiceDetail: {
@@ -37,6 +39,7 @@ export const API_SCHEMAS: Record<string, Schema> = {
       id: { type: "string", description: "Like P-0009" }, kind: S,
       status: { type: "string", description: "PENDING_APPROVAL, APPROVED, EXECUTED, FAILED, REJECTED or EXPIRED" },
       terms_sha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
+      expires_at: { type: "string", description: "While it waits: when its time is over (ISO 8601), as its terms say. Its invoices can be filed again after the first POST /v1/engine/sync past it; absent once decided" },
       challenge: { type: "string", description: "What the CFO's passkey signs over the terms" },
       payees: { type: "array", items: S, description: "Every payee name in the terms, as written there and on file; a batch's lines included" },
       payee_frozen: { type: "boolean", description: "True when Sentinel Guard froze one of these payees, by its name or its account: approving answers 423 until an owner undoes it with the passkey; absent otherwise" },
@@ -352,6 +355,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/insights": "getInsights",
   "GET /v1/home": "getHome",
   "GET /v1/search": "searchRecords",
+  "GET /v1/finder": "getFindings",
+  "POST /v1/finder/answers": "answerFinding",
   "GET /v1/shadow/decisions": "getShadowDecisions",
   "GET /v1/approvals/register": "listApprovalDecisions",
   "GET /v1/suppliers/summary": "listSupplierSummaries",

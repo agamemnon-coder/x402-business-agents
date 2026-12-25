@@ -1,0 +1,1376 @@
+{
+ "firm": "Rietgors Wegvervoer B.V.",
+ "about": "Haulage firm, about 30 people and 22 trucks, one yard in Zaltbommel. Twelve months of supplier invoices.",
+ "today": "2026-12-22",
+ "invoices": [
+  {
+   "id": "k-001",
+   "kind": "invoice",
+   "received": "2025-12-30",
+   "status": "paid",
+   "text": "Stalling Waalbrug\nbewaakt parkeren voor vrachtwagens\n\nHUURNOTA januari 2026\nnr 1700, 29-12-2025\n\nHuurder: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel\n\n22 parkeerplaatsen, per plaats 62,50      1.375,00\n4 stroompunten koelwagens, à 18,00         72,00\nbtw 21%                                   303,87\nte betalen                              1.750,87\n\nvóór de 1e van de maand op NL00TEST0000000709"
+  },
+  {
+   "id": "k-002",
+   "kind": "invoice",
+   "received": "2026-01-03",
+   "status": "paid",
+   "text": "Laadplan Software\n\nFactuur            LP-5200\nDatum              02-01-2026\nAfnemer            Rietgors Wegvervoer B.V.\n                   Kluitweg 9, 5300 ZZ Zaltbommel\nUw contract        t/m 31-12-2028\n\nRitplanning voor transportbedrijven, pakket Vloot 25\n1e kwartaal 2026: 3 maanden à 145,00\n\n   Netto            435,00\n   Btw 21%           91,35\n   Totaal           526,35\n\nWij incasseren op de 15e."
+  },
+  {
+   "id": "k-003",
+   "kind": "invoice",
+   "received": "2026-01-05",
+   "status": "paid",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nV E R Z A M E L F A C T U U R\n\nAan        : Rietgors Wegvervoer B.V.                 Nummer : 71040\nTankadres  : Kluitweg 9, Zaltbommel                  Datum  : 04-01-2026\n\nLev.datum   Bon      Product                  Liters   Dagprijs/l       Bedrag\n08-12-2025  30210    Diesel B7 bulk           18.200       1,1920    21.694,40\n22-12-2025  30234    Diesel B7 bulk           17.450       1,1855    20.686,98\n\n                                            Totaal exclusief btw     42.381,38\n                                                         Btw 21%      8.900,09\n                                            Totaal inclusief btw     51.281,47\n\nDagprijs volgens onze lijst op de dag van levering, inclusief accijns.\nIncasso 14 dagen na factuurdatum."
+  },
+  {
+   "id": "k-004",
+   "kind": "invoice",
+   "received": "2026-01-05",
+   "status": "paid",
+   "text": "Winterglad Terreinbeheer\n\nfactuurnr     2541\ndatum         4 jan. 2026\nklant         Rietgors Wegvervoer B.V.\n\ngladheidsbestrijding december 2025, terrein Kluitweg 9\nseizoen november t/m maart\n\nbeschikbaarheid per maand        1 x 120,00      120,00\nstrooibeurt                      2 x  95,00      190,00\n\nnetto 310,00 | 21% btw 65,10 | totaal 375,10\nbinnen 30 dagen op NL00TEST0000000718"
+  },
+  {
+   "id": "k-005",
+   "kind": "invoice",
+   "received": "2026-01-06",
+   "status": "paid",
+   "text": "Disselboom Verzekeringen\nPostbus 71, 4000 ZZ Tiel\n\nProlongatienota             Vlootpolis VL-60412\nNota 90211                  05-01-2026\nRietgors Wegvervoer B.V.\n\nDekking      WA en casco vrachtauto's\nTermijn      01-01-2026 t/m 31-03-2026\n\n20 voertuigen x € 338,50               € 6.770,00\nAssurantiebelasting 21%                € 1.421,70\nTotaal                                 € 8.191,70\n\nTe voldoen binnen 30 dagen op NL00TEST0000000708"
+  },
+  {
+   "id": "k-006",
+   "kind": "invoice",
+   "received": "2026-01-07",
+   "status": "paid",
+   "text": "Arbodienst De Middenberm\nverzuimbegeleiding en keuringen\n\nDeclaratie 2610418\nDeclaratiedatum: 06-01-2026\nWerkgever: Rietgors Wegvervoer B.V., aansluitnr. 2207\n\nBasispakket verzuim 1e kwartaal 2026\nAantal werknemers: 29\nTarief per werknemer per kwartaal: € 29,40\nBedrag: € 852,60\nBtw 21%: € 179,05\nTotaal: € 1.031,65\n\nBetaling binnen 30 dagen, NL00TEST0000000715. U ontvangt elk kwartaal een declaratie."
+  },
+  {
+   "id": "k-007",
+   "kind": "invoice",
+   "received": "2026-01-10",
+   "status": "paid",
+   "text": "Tolboog Europa  *  tol voor vrachtverkeer\n\nTOLFACTUUR DECEMBER 2025\nFactuur TE-202512-0733 / 09-01-2026 / contractnr 55-0733\nRietgors Wegvervoer B.V.\n\nOmschrijving                              Netto      Btw        Bruto\nTol België                             2.140,35     0,00     2.140,35\nMaut Duitsland                         3.318,72     0,00     3.318,72\nServicekosten kastje, 22 x 1,95           42,90     9,01        51,91\nTotaal                                 5.501,97     9,01     5.510,98\n\nKilometers en ritten staan in de bijlage. Afschrijving binnen 10 dagen."
+  },
+  {
+   "id": "k-008",
+   "kind": "invoice",
+   "received": "2026-01-15",
+   "status": "paid",
+   "text": "Blauwtank AdBlue Service --- levering met eigen pomp\n\nFactuur 8801\nLeverdatum en factuurdatum 14-01-2026\n\nRietgors Wegvervoer B.V.\nKluitweg 9, 5300 ZZ Zaltbommel\n\nAdBlue in bulk      2.000 liter      € 0,420 per liter      € 840,00\nBezorging                                                    € 35,00\n\nBedrag zonder btw   € 875,00\nBtw 21%             € 183,75\nBedrag met btw      € 1.058,75\n\nBetalen binnen 21 dagen op NL00TEST0000000716"
+  },
+  {
+   "id": "k-009",
+   "kind": "invoice",
+   "received": "2026-01-16",
+   "status": "paid",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nINVOICE RBT/26/4107\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\nInvoiced:   15/01/2026\nService:    15/01/2026 to 15/02/2026\n\nVehicle unit subscription, live map and driver hours\n20 vehicles at EUR 11.40 per month\n\nSubtotal EUR 228.00\nVAT reverse charged EUR 0.00\nTotal EUR 228.00\n\nDirect debit within 7 days."
+  },
+  {
+   "id": "k-010",
+   "kind": "invoice",
+   "received": "2026-01-20",
+   "status": "paid",
+   "text": "Chauffeursdesk Betuwe                      Factuur CB-3310\nuitzendbureau voor transport                   19-01-2026\n\nInlener: Rietgors Wegvervoer B.V.\nWeken 2 - 3, 2026\n\nUursoort                          Uren    Tarief      Bedrag\nChauffeur CE, normale uren          72     38,90    2.800,80\n                                        Subtotaal   2.800,80\n                                        BTW 21%       588,17\n                                        Totaal      3.388,97\n\nVoldoen binnen 14 dagen. G-rekening niet van toepassing. NL00TEST0000000711"
+  },
+  {
+   "id": "k-011",
+   "kind": "invoice",
+   "received": "2026-01-23",
+   "status": "paid",
+   "text": "BANDENLOODS PROFIELSTEE\ntruck - trailer - bestel\nBedrijvenweg 55, 5300 ZZ Zaltbommel\n\nNota 26060    22-01-2026    kenteken 00-TST-04\nRietgors Wegvervoer B.V.\n\n4 st  315/70 R22,5 aandrijfas        à  389,00 =  1.556,00\n4 st  Montage en balanceren          à   28,00 =    112,00\n4 st  Afvoer oude band               à    9,50 =     38,00\n\nsubtotaal 1.706,00 / btw 21% 358,26 / totaal 2.064,26 euro\n\nGraag binnen 30 dagen naar NL00TEST0000000702"
+  },
+  {
+   "id": "k-012",
+   "kind": "invoice",
+   "received": "2026-01-29",
+   "status": "paid",
+   "text": "Stalling Waalbrug\nbewaakt parkeren voor vrachtwagens\n\nHUURNOTA februari 2026\nnr 1721, 28-01-2026\n\nHuurder: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel\n\n22 parkeerplaatsen, per plaats 62,50      1.375,00\n4 stroompunten koelwagens, à 18,00         72,00\nbtw 21%                                   303,87\nte betalen                              1.750,87\n\nvóór de 1e van de maand op NL00TEST0000000709"
+  },
+  {
+   "id": "k-013",
+   "kind": "invoice",
+   "received": "2026-02-05",
+   "status": "paid",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nV E R Z A M E L F A C T U U R\n\nAan        : Rietgors Wegvervoer B.V.                 Nummer : 71159\nTankadres  : Kluitweg 9, Zaltbommel                  Datum  : 04-02-2026\n\nLev.datum   Bon      Product                  Liters   Dagprijs/l       Bedrag\n09-01-2026  30267    Diesel B7 bulk           19.020       1,2010    22.843,02\n23-01-2026  30291    Diesel B7 bulk           18.760       1,2235    22.952,86\n\n                                            Totaal exclusief btw     45.795,88\n                                                         Btw 21%      9.617,13\n                                            Totaal inclusief btw     55.413,01\n\nDagprijs volgens onze lijst op de dag van levering, inclusief accijns.\nIncasso 14 dagen na factuurdatum."
+  },
+  {
+   "id": "k-014",
+   "kind": "invoice",
+   "received": "2026-02-05",
+   "status": "paid",
+   "text": "Winterglad Terreinbeheer\n\nfactuurnr     2572\ndatum         4 feb. 2026\nklant         Rietgors Wegvervoer B.V.\n\ngladheidsbestrijding januari 2026, terrein Kluitweg 9\nseizoen november t/m maart\n\nbeschikbaarheid per maand        1 x 120,00      120,00\nstrooibeurt                      6 x  95,00      570,00\n\nnetto 690,00 | 21% btw 144,90 | totaal 834,90\nbinnen 30 dagen op NL00TEST0000000718"
+  },
+  {
+   "id": "k-015",
+   "kind": "invoice",
+   "received": "2026-02-07",
+   "status": "paid",
+   "text": "Pannenhilfe Heidekreuz GmbH\nLKW-Notdienst Tag und Nacht, 29640 Schneverdingen\n\nRechnung 26-0219 vom 04.02.2026\nKunde: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel, Niederlande\nFahrzeug 00-TST-06, Panne am 31.01.2026\n\n- Einsatz A7, Anfahrt km, 64 x 2,10 EUR: 134,40 EUR\n- Monteurstunde, 2 x 98,00 EUR: 196,00 EUR\n- Lichtmaschine, 1 x 412,00 EUR: 412,00 EUR\n\nNetto 742,40 EUR, 0% USt. (Steuerschuldnerschaft des Leistungsempfängers)\nRechnungsbetrag: 742,40 EUR\n\nZahlbar sofort ohne Abzug. DE00TEST0000000717"
+  },
+  {
+   "id": "k-016",
+   "kind": "invoice",
+   "received": "2026-02-10",
+   "status": "paid",
+   "text": "Tolboog Europa  *  tol voor vrachtverkeer\n\nTOLFACTUUR JANUARI 2026\nFactuur TE-202601-0733 / 09-02-2026 / contractnr 55-0733\nRietgors Wegvervoer B.V.\n\nOmschrijving                              Netto      Btw        Bruto\nTol België                             2.265,10     0,00     2.265,10\nMaut Duitsland                         3.471,05     0,00     3.471,05\nServicekosten kastje, 22 x 1,95           42,90     9,01        51,91\nTotaal                                 5.779,05     9,01     5.788,06\n\nKilometers en ritten staan in de bijlage. Afschrijving binnen 10 dagen."
+  },
+  {
+   "id": "k-017",
+   "kind": "invoice",
+   "received": "2026-02-11",
+   "status": "paid",
+   "text": "Sjorhout & Spanband Handel\nladingzekering, stuwhout, dekkleden\n\nFACTUUR B10388\ndatum 10/2/2026          klantcode RIET\nRietgors Wegvervoer B.V., Kluitweg 9, 5300 ZZ Zaltbommel\n\nSpanband 9 m, 5 ton, met ratel          40 x   14,80      592,00\nHoekbeschermer kunststof               100 x    1,15      115,00\n\ngoederen                                                 707,00\nbtw 21%                                                  148,47\ntotaal                                                   855,47\n\n30 dagen netto, NL00TEST0000000713"
+  },
+  {
+   "id": "k-018",
+   "kind": "invoice",
+   "received": "2026-02-15",
+   "status": "paid",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nINVOICE RBT/26/4373\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\nInvoiced:   15/02/2026\nService:    15/02/2026 to 15/03/2026\n\nVehicle unit subscription, live map and driver hours\n20 vehicles at EUR 11.40 per month\n\nSubtotal EUR 228.00\nVAT reverse charged EUR 0.00\nTotal EUR 228.00\n\nDirect debit within 7 days."
+  },
+  {
+   "id": "k-019",
+   "kind": "invoice",
+   "received": "2026-02-19",
+   "status": "paid",
+   "text": "Truckgarage De Krukas                       werkplaats en onderdelen\n\nWerkplaatsnota W12077\n18-02-2026\nKlant       Rietgors Wegvervoer B.V.\nVoertuig    00-TST-08, 412.300 km\n\nArbeid\n  Werkplaats, uur                               6     89,00     534,00\nOnderdelen\n  Onderhoudspakket groot                        1    486,00     486,00\n  Motorolie 10W-40, liter                      38      5,90     224,20\n\n  Netto                                                       1.244,20\n  Btw 21%                                                       261,28\n  Totaal te betalen                                           1.505,48\n\nBetaling 14 dagen na notadatum, NL00TEST0000000703."
+  },
+  {
+   "id": "k-020",
+   "kind": "invoice",
+   "received": "2026-02-26",
+   "status": "paid",
+   "text": "Stalling Waalbrug\nbewaakt parkeren voor vrachtwagens\n\nHUURNOTA maart 2026\nnr 1742, 25-02-2026\n\nHuurder: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel\n\n22 parkeerplaatsen, per plaats 62,50      1.375,00\n4 stroompunten koelwagens, à 18,00         72,00\nbtw 21%                                   303,87\nte betalen                              1.750,87\n\nvóór de 1e van de maand op NL00TEST0000000709"
+  },
+  {
+   "id": "k-021",
+   "kind": "invoice",
+   "received": "2026-03-01",
+   "status": "paid",
+   "text": "Koppelrit Charters\nook voor uw drukke dagen\n\nVrachtnota 2026-018\n27-02-2026\nt.n.v. Rietgors Wegvervoer B.V.\n\nRit 26-0188, geladen 19-02\n   Zaltbommel - Groningen, volle wagen        585,00\n\nVracht totaal   585,00\n21% btw         122,85\nNota totaal     707,85\n\n30 dagen na notadatum, NL00TEST0000000712, vrachtbrieven bijgevoegd"
+  },
+  {
+   "id": "k-022",
+   "kind": "invoice",
+   "received": "2026-03-04",
+   "status": "paid",
+   "text": "Schuimhal Truckwash\nHavenstraat 200, Zaltbommel\n\nFactuur 460                       3 maart 2026\nRietgors Wegvervoer B.V.\nWasbeurten op rekening, januari - februari 2026\n\nBon    Datum   Kenteken    Wasbeurt                  Bedrag\n5147   13-01   00-TST-05   Trekker met oplegger       58,00\n5190   20-01   00-TST-12   Trekker solo               34,00\n5230   03-02   00-TST-09   Trekker met oplegger       58,00\n5270   17-02   00-TST-21   Bakwagen                   41,00\n\nExcl. btw 191,00    Btw 21% 40,11    Totaal 231,11\nBetalen binnen 14 dagen: NL00TEST0000000710"
+  },
+  {
+   "id": "k-023",
+   "kind": "credit_note",
+   "received": "2026-03-04",
+   "status": "paid",
+   "text": "Sjorhout & Spanband Handel\nladingzekering, stuwhout, dekkleden\n\nCREDITNOTA BC-207\ndatum 3/3/2026          klantcode RIET\nRietgors Wegvervoer B.V., Kluitweg 9, 5300 ZZ Zaltbommel\n\nSpanband 9 m, 5 ton, met ratel          -5 x   14,80      -74,00\n\ngoederen                                                 -74,00\nbtw 21%                                                  -15,54\ntotaal                                                   -89,54\n\n5 spanbanden retour, bij factuur B10388. Gaat van uw volgende factuur af."
+  },
+  {
+   "id": "k-024",
+   "kind": "invoice",
+   "received": "2026-03-05",
+   "status": "paid",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nV E R Z A M E L F A C T U U R\n\nAan        : Rietgors Wegvervoer B.V.                 Nummer : 71278\nTankadres  : Kluitweg 9, Zaltbommel                  Datum  : 04-03-2026\n\nLev.datum   Bon      Product                  Liters   Dagprijs/l       Bedrag\n10-02-2026  30324    Diesel B7 bulk           18.110       1,2380    22.420,18\n24-02-2026  30348    Diesel B7 bulk           18.900       1,2190    23.039,10\n\n                                            Totaal exclusief btw     45.459,28\n                                                         Btw 21%      9.546,45\n                                            Totaal inclusief btw     55.005,73\n\nDagprijs volgens onze lijst op de dag van levering, inclusief accijns.\nIncasso 14 dagen na factuurdatum."
+  },
+  {
+   "id": "k-025",
+   "kind": "invoice",
+   "received": "2026-03-05",
+   "status": "paid",
+   "text": "Winterglad Terreinbeheer\n\nfactuurnr     2605\ndatum         4 mrt. 2026\nklant         Rietgors Wegvervoer B.V.\n\ngladheidsbestrijding februari 2026, terrein Kluitweg 9\nseizoen november t/m maart\n\nbeschikbaarheid per maand        1 x 120,00      120,00\nstrooibeurt                      4 x  95,00      380,00\n\nnetto 500,00 | 21% btw 105,00 | totaal 605,00\nbinnen 30 dagen op NL00TEST0000000718"
+  },
+  {
+   "id": "k-026",
+   "kind": "invoice",
+   "received": "2026-03-10",
+   "status": "paid",
+   "text": "Chauffeursdesk Betuwe                      Factuur CB-3352\nuitzendbureau voor transport                   09-03-2026\n\nInlener: Rietgors Wegvervoer B.V.\nWeken 9 - 10, 2026\n\nUursoort                          Uren    Tarief      Bedrag\nChauffeur CE, normale uren          64     38,90    2.489,60\nChauffeur CE, zaterdag               8     58,35      466,80\n                                        Subtotaal   2.956,40\n                                        BTW 21%       620,84\n                                        Totaal      3.577,24\n\nVoldoen binnen 14 dagen. G-rekening niet van toepassing. NL00TEST0000000711"
+  },
+  {
+   "id": "k-027",
+   "kind": "invoice",
+   "received": "2026-03-10",
+   "status": "paid",
+   "text": "Tolboog Europa  *  tol voor vrachtverkeer\n\nTOLFACTUUR FEBRUARI 2026\nFactuur TE-202602-0733 / 09-03-2026 / contractnr 55-0733\nRietgors Wegvervoer B.V.\n\nOmschrijving                              Netto      Btw        Bruto\nTol België                             2.098,44     0,00     2.098,44\nMaut Duitsland                         3.190,88     0,00     3.190,88\nServicekosten kastje, 22 x 1,95           42,90     9,01        51,91\nTotaal                                 5.332,22     9,01     5.341,23\n\nKilometers en ritten staan in de bijlage. Afschrijving binnen 10 dagen."
+  },
+  {
+   "id": "k-028",
+   "kind": "invoice",
+   "received": "2026-03-12",
+   "status": "paid",
+   "text": "Blauwtank AdBlue Service --- levering met eigen pomp\n\nFactuur 8837\nLeverdatum en factuurdatum 11-03-2026\n\nRietgors Wegvervoer B.V.\nKluitweg 9, 5300 ZZ Zaltbommel\n\nAdBlue in bulk      2.000 liter      € 0,420 per liter      € 840,00\nBezorging                                                    € 35,00\n\nBedrag zonder btw   € 875,00\nBtw 21%             € 183,75\nBedrag met btw      € 1.058,75\n\nBetalen binnen 21 dagen op NL00TEST0000000716"
+  },
+  {
+   "id": "k-029",
+   "kind": "invoice",
+   "received": "2026-03-13",
+   "status": "paid",
+   "text": "Tachopunt Rivierengebied\n\nREKENING nr. 806\nd.d. 12 maart 2026\naan: Rietgors Wegvervoer B.V. te Zaltbommel\n\nIJking tachograaf, 2-jaarlijks, wagen 00-TST-04      142,50\nUitlezen en rapport                                 18,00\n                                                 --------\n                                                   160,50\nbtw 21%                                             33,71\n                                                 --------\nsamen                                              194,21\n\ngaarne binnen 30 dagen: NL00TEST0000000714"
+  },
+  {
+   "id": "k-030",
+   "kind": "invoice",
+   "received": "2026-03-13",
+   "status": "paid",
+   "text": "Tachopunt Rivierengebied\n\nREKENING nr. 807\nd.d. 12 maart 2026\naan: Rietgors Wegvervoer B.V. te Zaltbommel\n\nIJking tachograaf, 2-jaarlijks, wagen 00-TST-09      142,50\nUitlezen en rapport                                 18,00\n                                                 --------\n                                                   160,50\nbtw 21%                                             33,71\n                                                 --------\nsamen                                              194,21\n\ngaarne binnen 30 dagen: NL00TEST0000000714"
+  },
+  {
+   "id": "k-031",
+   "kind": "invoice",
+   "received": "2026-03-16",
+   "status": "paid",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nINVOICE RBT/26/4639\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\nInvoiced:   15/03/2026\nService:    15/03/2026 to 15/04/2026\n\nVehicle unit subscription, live map and driver hours\n20 vehicles at EUR 11.40 per month\n\nSubtotal EUR 228.00\nVAT reverse charged EUR 0.00\nTotal EUR 228.00\n\nDirect debit within 7 days."
+  },
+  {
+   "id": "k-032",
+   "kind": "invoice",
+   "received": "2026-03-20",
+   "status": "paid",
+   "text": "BANDENLOODS PROFIELSTEE\ntruck - trailer - bestel\nBedrijvenweg 55, 5300 ZZ Zaltbommel\n\nNota 26143    19-03-2026    kenteken 00-TST-11\nRietgors Wegvervoer B.V.\n\n4 st  315/70 R22,5 aandrijfas        à  389,00 =  1.556,00\n4 st  Montage en balanceren          à   28,00 =    112,00\n4 st  Afvoer oude band               à    9,50 =     38,00\n\nsubtotaal 1.706,00 / btw 21% 358,26 / totaal 2.064,26 euro\n\nGraag binnen 30 dagen naar NL00TEST0000000702"
+  },
+  {
+   "id": "k-033",
+   "kind": "other",
+   "received": "2026-03-24",
+   "status": "ready",
+   "text": "Huurtrekker Rivierenland\nPROFORMAFACTUUR | 23-03-2026 | bij huurcontract 3318\n\nHuurder Rietgors Wegvervoer B.V.\nTrekker 00-TST-H1, huur van 01-04-2026 t/m 30-06-2026\n\nMaandhuur: 3 x 2.150,00 = 6.450,00\nBtw 21%: 1.354,50\nTotaal: 7.804,50\n\nDit stuk is voor uw administratie bij het aangaan van het contract.\nU ontvangt per maand een factuur, met de gereden kilometers erbij."
+  },
+  {
+   "id": "k-034",
+   "kind": "invoice",
+   "received": "2026-03-29",
+   "status": "paid",
+   "text": "Stalling Waalbrug\nbewaakt parkeren voor vrachtwagens\n\nHUURNOTA april 2026\nnr 1763, 28-03-2026\n\nHuurder: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel\n\n22 parkeerplaatsen, per plaats 62,50      1.375,00\n4 stroompunten koelwagens, à 18,00         72,00\nbtw 21%                                   303,87\nte betalen                              1.750,87\n\nvóór de 1e van de maand op NL00TEST0000000709"
+  },
+  {
+   "id": "k-035",
+   "kind": "invoice",
+   "received": "2026-04-02",
+   "status": "paid",
+   "text": "Laadplan Software\n\nFactuur            LP-5264\nDatum              01-04-2026\nAfnemer            Rietgors Wegvervoer B.V.\n                   Kluitweg 9, 5300 ZZ Zaltbommel\nUw contract        t/m 31-12-2028\n\nRitplanning voor transportbedrijven, pakket Vloot 25\n2e kwartaal 2026: 3 maanden à 145,00\n\n   Netto            435,00\n   Btw 21%           91,35\n   Totaal           526,35\n\nWij incasseren op de 15e."
+  },
+  {
+   "id": "k-036",
+   "kind": "invoice",
+   "received": "2026-04-05",
+   "status": "paid",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nV E R Z A M E L F A C T U U R\n\nAan        : Rietgors Wegvervoer B.V.                 Nummer : 71397\nTankadres  : Kluitweg 9, Zaltbommel                  Datum  : 04-04-2026\n\nLev.datum   Bon      Product                  Liters   Dagprijs/l       Bedrag\n08-03-2026  30381    Diesel B7 bulk           20.050       1,1975    24.009,88\n25-03-2026  30405    Diesel B7 bulk           19.240       1,2060    23.203,44\n\n                                            Totaal exclusief btw     47.213,32\n                                                         Btw 21%      9.914,80\n                                            Totaal inclusief btw     57.128,12\n\nDagprijs volgens onze lijst op de dag van levering, inclusief accijns.\nIncasso 14 dagen na factuurdatum."
+  },
+  {
+   "id": "k-037",
+   "kind": "invoice",
+   "received": "2026-04-05",
+   "status": "paid",
+   "text": "Winterglad Terreinbeheer\n\nfactuurnr     2636\ndatum         4 apr. 2026\nklant         Rietgors Wegvervoer B.V.\n\ngladheidsbestrijding maart 2026, terrein Kluitweg 9\nseizoen november t/m maart\n\nbeschikbaarheid per maand        1 x 120,00      120,00\nstrooibeurt                      1 x  95,00      95,00\n\nnetto 215,00 | 21% btw 45,15 | totaal 260,15\nbinnen 30 dagen op NL00TEST0000000718"
+  },
+  {
+   "id": "k-038",
+   "kind": "invoice",
+   "received": "2026-04-08",
+   "status": "paid",
+   "text": "Arbodienst De Middenberm\nverzuimbegeleiding en keuringen\n\nDeclaratie 2620418\nDeclaratiedatum: 07-04-2026\nWerkgever: Rietgors Wegvervoer B.V., aansluitnr. 2207\n\nBasispakket verzuim 2e kwartaal 2026\nAantal werknemers: 29\nTarief per werknemer per kwartaal: € 29,40\nBedrag: € 852,60\nBtw 21%: € 179,05\nTotaal: € 1.031,65\n\nBetaling binnen 30 dagen, NL00TEST0000000715. U ontvangt elk kwartaal een declaratie."
+  },
+  {
+   "id": "k-039",
+   "kind": "invoice",
+   "received": "2026-04-08",
+   "status": "paid",
+   "text": "Disselboom Verzekeringen\nPostbus 71, 4000 ZZ Tiel\n\nProlongatienota             Vlootpolis VL-60412\nNota 91256                  07-04-2026\nRietgors Wegvervoer B.V.\n\nDekking      WA en casco vrachtauto's\nTermijn      01-04-2026 t/m 30-06-2026\n\n20 voertuigen x € 338,50               € 6.770,00\nAssurantiebelasting 21%                € 1.421,70\nTotaal                                 € 8.191,70\n\nTe voldoen binnen 30 dagen op NL00TEST0000000708"
+  },
+  {
+   "id": "k-040",
+   "kind": "invoice",
+   "received": "2026-04-10",
+   "status": "paid",
+   "text": "Tolboog Europa  *  tol voor vrachtverkeer\n\nTOLFACTUUR MAART 2026\nFactuur TE-202603-0733 / 09-04-2026 / contractnr 55-0733\nRietgors Wegvervoer B.V.\n\nOmschrijving                              Netto      Btw        Bruto\nTol België                             2.410,92     0,00     2.410,92\nMaut Duitsland                         3.602,15     0,00     3.602,15\nServicekosten kastje, 22 x 1,95           42,90     9,01        51,91\nTotaal                                 6.055,97     9,01     6.064,98\n\nKilometers en ritten staan in de bijlage. Afschrijving binnen 10 dagen."
+  },
+  {
+   "id": "k-041",
+   "kind": "invoice",
+   "received": "2026-04-15",
+   "status": "paid",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nINVOICE RBT/26/4905\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\nInvoiced:   15/04/2026\nService:    15/04/2026 to 15/05/2026\n\nVehicle unit subscription, live map and driver hours\n20 vehicles at EUR 11.40 per month\n\nSubtotal EUR 228.00\nVAT reverse charged EUR 0.00\nTotal EUR 228.00\n\nDirect debit within 7 days."
+  },
+  {
+   "id": "k-042",
+   "kind": "invoice",
+   "received": "2026-04-22",
+   "status": "paid",
+   "text": "Sjorhout & Spanband Handel\nladingzekering, stuwhout, dekkleden\n\nFACTUUR B10467\ndatum 21/4/2026          klantcode RIET\nRietgors Wegvervoer B.V., Kluitweg 9, 5300 ZZ Zaltbommel\n\nSpanband 9 m, 5 ton, met ratel          40 x   14,80      592,00\nHoekbeschermer kunststof               100 x    1,15      115,00\nAf: creditnota BC-207                   -1 x   74,00      -74,00\n\ngoederen                                                 633,00\nbtw 21%                                                  132,93\ntotaal                                                   765,93\n\n30 dagen netto, NL00TEST0000000713"
+  },
+  {
+   "id": "k-043",
+   "kind": "invoice",
+   "received": "2026-04-28",
+   "status": "paid",
+   "text": "Stalling Waalbrug\nbewaakt parkeren voor vrachtwagens\n\nHUURNOTA mei 2026\nnr 1784, 27-04-2026\n\nHuurder: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel\n\n22 parkeerplaatsen, per plaats 64,50      1.419,00\n4 stroompunten koelwagens, à 18,00         72,00\nbtw 21%                                   313,11\nte betalen                              1.804,11\n\nvóór de 1e van de maand op NL00TEST0000000709"
+  },
+  {
+   "id": "k-044",
+   "kind": "invoice",
+   "received": "2026-05-01",
+   "status": "paid",
+   "text": "Huurtrekker Rivierenland\nFactuur nummer 0426-77 | 30-04-2026 | huurcontract 3318\n\nHuurder Rietgors Wegvervoer B.V.\nTrekker 00-TST-H1, huur van 01-04-2026 t/m 30-06-2026\n\nMaandhuur april: 2.150,00\nGereden km: 8.120 x 0,06 = 487,20\n\nBelast met 21% btw: 2.637,20\nBtw: 553,81\nTe voldoen: 3.191,01\n\nBetaling binnen 14 dagen, NL00TEST0000000719"
+  },
+  {
+   "id": "k-045",
+   "kind": "invoice",
+   "received": "2026-05-02",
+   "status": "paid",
+   "text": "Ritregisseur\nplan je ritten online\n\nHallo Rietgors Wegvervoer B.V.,\n\nHier is je rekening voor mei.\n\nRekeningnummer   RR-20931\nDatum            1 mei 2026\nAbonnement       ritten plannen en verdelen, tot 25 vrachtwagens\n\nPer maand        € 119,00\nBtw (21%)        € 24,99\nTotaal           € 143,99\n\nWe schrijven het bedrag deze week af. Maandelijks opzegbaar."
+  },
+  {
+   "id": "k-046",
+   "kind": "invoice",
+   "received": "2026-05-04",
+   "status": "paid",
+   "text": "Schuimhal Truckwash\nHavenstraat 200, Zaltbommel\n\nFactuur 477                       3 mei 2026\nRietgors Wegvervoer B.V.\nWasbeurten op rekening, maart - april 2026\n\nBon    Datum   Kenteken    Wasbeurt                  Bedrag\n5312   05-03   00-TST-01   Trekker met oplegger       58,00\n5353   18-03   00-TST-16   Trekker met oplegger       58,00\n5392   09-04   00-TST-12   Trekker solo               34,00\n5429   28-04   00-TST-10   Trekker met oplegger       58,00\n\nExcl. btw 208,00    Btw 21% 43,68    Totaal 251,68\nBetalen binnen 14 dagen: NL00TEST0000000710"
+  },
+  {
+   "id": "k-047",
+   "kind": "invoice",
+   "received": "2026-05-05",
+   "status": "paid",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nV E R Z A M E L F A C T U U R\n\nAan        : Rietgors Wegvervoer B.V.                 Nummer : 71516\nTankadres  : Kluitweg 9, Zaltbommel                  Datum  : 04-05-2026\n\nLev.datum   Bon      Product                  Liters   Dagprijs/l       Bedrag\n09-04-2026  30438    Diesel B7 bulk           18.830       1,2145    22.869,04\n22-04-2026  30462    Diesel B7 bulk           19.410       1,2310    23.893,71\n\n                                            Totaal exclusief btw     46.762,75\n                                                         Btw 21%      9.820,18\n                                            Totaal inclusief btw     56.582,93\n\nDagprijs volgens onze lijst op de dag van levering, inclusief accijns.\nIncasso 14 dagen na factuurdatum."
+  },
+  {
+   "id": "k-048",
+   "kind": "invoice",
+   "received": "2026-05-10",
+   "status": "paid",
+   "text": "Tolboog Europa  *  tol voor vrachtverkeer\n\nTOLFACTUUR APRIL 2026\nFactuur TE-202604-0733 / 09-05-2026 / contractnr 55-0733\nRietgors Wegvervoer B.V.\n\nOmschrijving                              Netto      Btw        Bruto\nTol België                             2.333,07     0,00     2.333,07\nMaut Duitsland                         3.544,60     0,00     3.544,60\nServicekosten kastje, 22 x 1,95           42,90     9,01        51,91\nTotaal                                 5.920,57     9,01     5.929,58\n\nKilometers en ritten staan in de bijlage. Afschrijving binnen 10 dagen."
+  },
+  {
+   "id": "k-049",
+   "kind": "invoice",
+   "received": "2026-05-12",
+   "status": "paid",
+   "text": "Chauffeursdesk Betuwe                      Factuur CB-3401\nuitzendbureau voor transport                   11-05-2026\n\nInlener: Rietgors Wegvervoer B.V.\nWeken 18 - 19, 2026\n\nUursoort                          Uren    Tarief      Bedrag\nChauffeur CE, normale uren          56     38,90    2.178,40\n                                        Subtotaal   2.178,40\n                                        BTW 21%       457,46\n                                        Totaal      2.635,86\n\nVoldoen binnen 14 dagen. G-rekening niet van toepassing. NL00TEST0000000711"
+  },
+  {
+   "id": "k-050",
+   "kind": "invoice",
+   "received": "2026-05-14",
+   "status": "paid",
+   "text": "Blauwtank AdBlue Service --- levering met eigen pomp\n\nFactuur 8873\nLeverdatum en factuurdatum 13-05-2026\n\nRietgors Wegvervoer B.V.\nKluitweg 9, 5300 ZZ Zaltbommel\n\nAdBlue in bulk      2.000 liter      € 0,420 per liter      € 840,00\nBezorging                                                    € 35,00\n\nBedrag zonder btw   € 875,00\nBtw 21%             € 183,75\nBedrag met btw      € 1.058,75\n\nBetalen binnen 21 dagen op NL00TEST0000000716"
+  },
+  {
+   "id": "k-051",
+   "kind": "invoice",
+   "received": "2026-05-16",
+   "status": "paid",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nINVOICE RBT/26/5171\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\nInvoiced:   15/05/2026\nService:    15/05/2026 to 15/06/2026\n\nVehicle unit subscription, live map and driver hours\n20 vehicles at EUR 11.40 per month\n\nSubtotal EUR 228.00\nVAT reverse charged EUR 0.00\nTotal EUR 228.00\n\nDirect debit within 7 days."
+  },
+  {
+   "id": "k-052",
+   "kind": "invoice",
+   "received": "2026-05-21",
+   "status": "paid",
+   "text": "Truckgarage De Krukas                       werkplaats en onderdelen\n\nWerkplaatsnota W12193\n20-05-2026\nKlant       Rietgors Wegvervoer B.V.\nVoertuig    00-TST-13, 388.120 km\n\nArbeid\n  Werkplaats, uur                             3,5     89,00     311,50\nOnderdelen\n  Remklauw vooras, revisie                      1    465,00     465,00\n  Statiegeld oude remklauw                      1    180,00     180,00\n\n  Netto                                                         956,50\n  Btw 21%                                                       200,87\n  Totaal te betalen                                           1.157,37\n\nOude remklauw is op 20-05 door ons ingenomen. U ontvangt voor het statiegeld nog\neen creditnota van 217,80 inclusief btw.\nBetaling 14 dagen na notadatum, NL00TEST0000000703."
+  },
+  {
+   "id": "k-053",
+   "kind": "invoice",
+   "received": "2026-05-22",
+   "status": "paid",
+   "text": "BANDENLOODS PROFIELSTEE\ntruck - trailer - bestel\nBedrijvenweg 55, 5300 ZZ Zaltbommel\n\nNota 26226    21-05-2026    kenteken 00-TST-07\nRietgors Wegvervoer B.V.\n\n4 st  315/70 R22,5 aandrijfas        à  389,00 =  1.556,00\n4 st  Montage en balanceren          à   28,00 =    112,00\n4 st  Afvoer oude band               à    9,50 =     38,00\n\nsubtotaal 1.706,00 / btw 21% 358,26 / totaal 2.064,26 euro\n\nGraag binnen 30 dagen naar NL00TEST0000000702"
+  },
+  {
+   "id": "k-054",
+   "kind": "invoice",
+   "received": "2026-05-29",
+   "status": "paid",
+   "text": "Stalling Waalbrug\nbewaakt parkeren voor vrachtwagens\n\nHUURNOTA juni 2026\nnr 1805, 28-05-2026\n\nHuurder: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel\n\n22 parkeerplaatsen, per plaats 64,50      1.419,00\n4 stroompunten koelwagens, à 18,00         72,00\nbtw 21%                                   313,11\nte betalen                              1.804,11\n\nvóór de 1e van de maand op NL00TEST0000000709"
+  },
+  {
+   "id": "k-055",
+   "kind": "invoice",
+   "received": "2026-05-31",
+   "status": "paid",
+   "text": "Koppelrit Charters\nook voor uw drukke dagen\n\nVrachtnota 2026-047\n29-05-2026\nt.n.v. Rietgors Wegvervoer B.V.\n\nRit 26-0467, geladen 12-05\n   Tiel - Maastricht, volle wagen        495,00\nRit 26-0502, geladen 26-05\n   Zaltbommel - Groningen, volle wagen        585,00\n\nVracht totaal   1.080,00\n21% btw         226,80\nNota totaal     1.306,80\n\n30 dagen na notadatum, NL00TEST0000000712, vrachtbrieven bijgevoegd"
+  },
+  {
+   "id": "k-056",
+   "kind": "invoice",
+   "received": "2026-06-01",
+   "status": "paid",
+   "text": "Huurtrekker Rivierenland\nFactuur nummer 0526-77 | 31-05-2026 | huurcontract 3318\n\nHuurder Rietgors Wegvervoer B.V.\nTrekker 00-TST-H1, huur van 01-04-2026 t/m 30-06-2026\n\nMaandhuur mei: 2.150,00\nGereden km: 9.240 x 0,06 = 554,40\n\nBelast met 21% btw: 2.704,40\nBtw: 567,92\nTe voldoen: 3.272,32\n\nBetaling binnen 14 dagen, NL00TEST0000000719"
+  },
+  {
+   "id": "k-057",
+   "kind": "invoice",
+   "received": "2026-06-01",
+   "status": "paid",
+   "text": "Ritregisseur\nplan je ritten online\n\nHallo Rietgors Wegvervoer B.V.,\n\nHier is je rekening voor juni.\n\nRekeningnummer   RR-21338\nDatum            1 juni 2026\nAbonnement       ritten plannen en verdelen, tot 25 vrachtwagens\n\nPer maand        € 119,00\nBtw (21%)        € 24,99\nTotaal           € 143,99\n\nWe schrijven het bedrag deze week af. Maandelijks opzegbaar."
+  },
+  {
+   "id": "k-058",
+   "kind": "other",
+   "received": "2026-06-02",
+   "status": "ready",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nORDER CONFIRMATION SO-1882\n1 June 2026\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\n\nThank you for your order:\n2 additional vehicle units, hardware free of charge\nSubscription EUR 22.80 per month for both, 24 months\n\nContract value of this order     EUR 547.20\nVAT reverse charged              EUR 0.00\n\nThe new units will be added to your monthly invoice from 15 June 2026."
+  },
+  {
+   "id": "k-059",
+   "kind": "invoice",
+   "received": "2026-06-05",
+   "status": "paid",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nV E R Z A M E L F A C T U U R\n\nAan        : Rietgors Wegvervoer B.V.                 Nummer : 71635\nTankadres  : Kluitweg 9, Zaltbommel                  Datum  : 04-06-2026\n\nLev.datum   Bon      Product                  Liters   Dagprijs/l       Bedrag\n10-05-2026  30495    Diesel B7 bulk           18.270       1,2225    22.335,08\n23-05-2026  30519    Diesel B7 bulk           18.640       1,2090    22.535,76\n\n                                            Totaal exclusief btw     44.870,84\n                                                         Btw 21%      9.422,88\n                                            Totaal inclusief btw     54.293,72\n\nDagprijs volgens onze lijst op de dag van levering, inclusief accijns.\nIncasso 14 dagen na factuurdatum."
+  },
+  {
+   "id": "k-060",
+   "kind": "invoice",
+   "received": "2026-06-10",
+   "status": "paid",
+   "text": "Tolboog Europa  *  tol voor vrachtverkeer\n\nTOLFACTUUR MEI 2026\nFactuur TE-202605-0733 / 09-06-2026 / contractnr 55-0733\nRietgors Wegvervoer B.V.\n\nOmschrijving                              Netto      Btw        Bruto\nTol België                             2.287,51     0,00     2.287,51\nMaut Duitsland                         3.489,94     0,00     3.489,94\nServicekosten kastje, 22 x 1,95           42,90     9,01        51,91\nTotaal                                 5.820,35     9,01     5.829,36\n\nKilometers en ritten staan in de bijlage. Afschrijving binnen 10 dagen."
+  },
+  {
+   "id": "k-061",
+   "kind": "invoice",
+   "received": "2026-06-15",
+   "status": "paid",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nINVOICE RBT/26/5437\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\nInvoiced:   15/06/2026\nService:    15/06/2026 to 15/07/2026\n\nVehicle unit subscription, live map and driver hours\n22 vehicles at EUR 11.40 per month\n\nSubtotal EUR 250.80\nVAT reverse charged EUR 0.00\nTotal EUR 250.80\n\nDirect debit within 7 days."
+  },
+  {
+   "id": "k-062",
+   "kind": "invoice",
+   "received": "2026-06-26",
+   "status": "paid",
+   "text": "Tachopunt Rivierengebied\n\nREKENING nr. 861\nd.d. 25 juni 2026\naan: Rietgors Wegvervoer B.V. te Zaltbommel\n\nIJking tachograaf, 2-jaarlijks, wagen 00-TST-16      142,50\nUitlezen en rapport                                 18,00\n                                                 --------\n                                                   160,50\nbtw 21%                                             33,71\n                                                 --------\nsamen                                              194,21\n\ngaarne binnen 30 dagen: NL00TEST0000000714"
+  },
+  {
+   "id": "k-063",
+   "kind": "invoice",
+   "received": "2026-06-28",
+   "status": "paid",
+   "text": "Stalling Waalbrug\nbewaakt parkeren voor vrachtwagens\n\nHUURNOTA juli 2026\nnr 1826, 27-06-2026\n\nHuurder: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel\n\n22 parkeerplaatsen, per plaats 64,50      1.419,00\n4 stroompunten koelwagens, à 18,00         72,00\nbtw 21%                                   313,11\nte betalen                              1.804,11\n\nvóór de 1e van de maand op NL00TEST0000000709"
+  },
+  {
+   "id": "k-064",
+   "kind": "invoice",
+   "received": "2026-07-01",
+   "status": "paid",
+   "text": "Huurtrekker Rivierenland\nFactuur nummer 0626-77 | 30-06-2026 | huurcontract 3318\n\nHuurder Rietgors Wegvervoer B.V.\nTrekker 00-TST-H1, huur van 01-04-2026 t/m 30-06-2026\n\nMaandhuur juni: 2.150,00\nGereden km: 7.860 x 0,06 = 471,60\n\nBelast met 21% btw: 2.621,60\nBtw: 550,54\nTe voldoen: 3.172,14\n\nTrekker op 30-06-2026 ingeleverd, contract gesloten.\n\nBetaling binnen 14 dagen, NL00TEST0000000719"
+  },
+  {
+   "id": "k-065",
+   "kind": "invoice",
+   "received": "2026-07-02",
+   "status": "paid",
+   "text": "Koppelrit Charters\nook voor uw drukke dagen\n\nVrachtnota 2026-061\n30-06-2026\nt.n.v. Rietgors Wegvervoer B.V.\n\nRit 26-0611, geladen 23-06\n   Venlo - Den Helder, volle wagen        640,00\n\nVracht totaal   640,00\n21% btw         134,40\nNota totaal     774,40\n\n30 dagen na notadatum, NL00TEST0000000712, vrachtbrieven bijgevoegd"
+  },
+  {
+   "id": "k-066",
+   "kind": "invoice",
+   "received": "2026-07-02",
+   "status": "paid",
+   "text": "Laadplan Software\n\nFactuur            LP-5328\nDatum              01-07-2026\nAfnemer            Rietgors Wegvervoer B.V.\n                   Kluitweg 9, 5300 ZZ Zaltbommel\nUw contract        t/m 31-12-2028\n\nRitplanning voor transportbedrijven, pakket Vloot 25\n3e kwartaal 2026: 3 maanden à 145,00\n\n   Netto            435,00\n   Btw 21%           91,35\n   Totaal           526,35\n\nWij incasseren op de 15e."
+  },
+  {
+   "id": "k-067",
+   "kind": "invoice",
+   "received": "2026-07-02",
+   "status": "paid",
+   "text": "Ritregisseur\nplan je ritten online\n\nHallo Rietgors Wegvervoer B.V.,\n\nHier is je rekening voor juli.\n\nRekeningnummer   RR-21745\nDatum            1 juli 2026\nAbonnement       ritten plannen en verdelen, tot 25 vrachtwagens\n\nPer maand        € 119,00\nBtw (21%)        € 24,99\nTotaal           € 143,99\n\nWe schrijven het bedrag deze week af. Maandelijks opzegbaar."
+  },
+  {
+   "id": "k-068",
+   "kind": "invoice",
+   "received": "2026-07-04",
+   "status": "paid",
+   "text": "Schuimhal Truckwash\nHavenstraat 200, Zaltbommel\n\nFactuur 494                       3 juli 2026\nRietgors Wegvervoer B.V.\nWasbeurten op rekening, mei - juni 2026\n\nBon    Datum   Kenteken    Wasbeurt                  Bedrag\n5429   28-04   00-TST-10   Trekker met oplegger       58,00\n5471   12-05   00-TST-21   Bakwagen                   41,00\n5513   26-05   00-TST-06   Trekker met oplegger       58,00\n5554   11-06   00-TST-14   Trekker met oplegger       58,00\n5595   11-06   00-TST-18   Trekker met oplegger       58,00\n\nExcl. btw 273,00    Btw 21% 57,33    Totaal 330,33\nBetalen binnen 14 dagen: NL00TEST0000000710"
+  },
+  {
+   "id": "k-069",
+   "kind": "invoice",
+   "received": "2026-07-05",
+   "status": "paid",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nV E R Z A M E L F A C T U U R\n\nAan        : Rietgors Wegvervoer B.V.                 Nummer : 71754\nTankadres  : Kluitweg 9, Zaltbommel                  Datum  : 04-07-2026\n\nLev.datum   Bon      Product                  Liters   Dagprijs/l       Bedrag\n08-06-2026  30552    Diesel B7 bulk           19.960       1,1985    23.922,06\n24-06-2026  30576    Diesel B7 bulk           20.110       1,2040    24.212,44\n\n                                            Totaal exclusief btw     48.134,50\n                                                         Btw 21%     10.108,25\n                                            Totaal inclusief btw     58.242,75\n\nDagprijs volgens onze lijst op de dag van levering, inclusief accijns.\nIncasso 14 dagen na factuurdatum."
+  },
+  {
+   "id": "k-070",
+   "kind": "invoice",
+   "received": "2026-07-07",
+   "status": "paid",
+   "text": "Disselboom Verzekeringen\nPostbus 71, 4000 ZZ Tiel\n\nProlongatienota             Vlootpolis VL-60412\nNota 92301                  06-07-2026\nRietgors Wegvervoer B.V.\n\nDekking      WA en casco vrachtauto's\nTermijn      01-07-2026 t/m 30-09-2026\n\n22 voertuigen x € 338,50               € 7.447,00\nAssurantiebelasting 21%                € 1.563,87\nTotaal                                 € 9.010,87\n\nTe voldoen binnen 30 dagen op NL00TEST0000000708"
+  },
+  {
+   "id": "k-071",
+   "kind": "invoice",
+   "received": "2026-07-08",
+   "status": "paid",
+   "text": "Arbodienst De Middenberm\nverzuimbegeleiding en keuringen\n\nDeclaratie 2630418\nDeclaratiedatum: 07-07-2026\nWerkgever: Rietgors Wegvervoer B.V., aansluitnr. 2207\n\nBasispakket verzuim 3e kwartaal 2026\nAantal werknemers: 31\nTarief per werknemer per kwartaal: € 29,40\nBedrag: € 911,40\nBtw 21%: € 191,39\nTotaal: € 1.102,79\n\nBetaling binnen 30 dagen, NL00TEST0000000715. U ontvangt elk kwartaal een declaratie."
+  },
+  {
+   "id": "k-072",
+   "kind": "other",
+   "received": "2026-07-10",
+   "status": "ready",
+   "text": "Disselboom Verzekeringen\nPostbus 71, 4000 ZZ Tiel\n\nPOLISOVERZICHT                                    9 juli 2026\nVerzekeringnemer   Rietgors Wegvervoer B.V.\nPolis              VL-60412, vlootpolis vrachtauto's\nAantal voertuigen  22 (was 20)\n\nPremie per voertuig per jaar            € 1.354,00\nJaarpremie                             € 29.788,00\nAssurantiebelasting 21%                 € 6.255,48\nTotaal per jaar                        € 36.043,48\n\nU betaalt de premie per kwartaal. Controleer of de gegevens kloppen."
+  },
+  {
+   "id": "k-073",
+   "kind": "invoice",
+   "received": "2026-07-10",
+   "status": "paid",
+   "text": "Tolboog Europa  *  tol voor vrachtverkeer\n\nTOLFACTUUR JUNI 2026\nFactuur TE-202606-0733 / 09-07-2026 / contractnr 55-0733\nRietgors Wegvervoer B.V.\n\nOmschrijving                              Netto      Btw        Bruto\nTol België                             2.502,66     0,00     2.502,66\nMaut Duitsland                         3.711,20     0,00     3.711,20\nServicekosten kastje, 22 x 1,95           42,90     9,01        51,91\nTotaal                                 6.256,76     9,01     6.265,77\n\nKilometers en ritten staan in de bijlage. Afschrijving binnen 10 dagen."
+  },
+  {
+   "id": "k-074",
+   "kind": "other",
+   "received": "2026-07-15",
+   "status": "ready",
+   "text": "Blauwtank AdBlue Service --- levering met eigen pomp\n\nAfleverbon 5179\nGeleverd op 15-07-2026, 09.20 uur\n\nRietgors Wegvervoer B.V.\nKluitweg 9, 5300 ZZ Zaltbommel\n\nAdBlue in bulk      2.000 liter      € 0,455 per liter      € 910,00\nBezorging                                                    € 35,00\n\nBedrag zonder btw   € 945,00\nBtw 21%             € 198,45\nBedrag met btw      € 1.143,45\n\nVoor ontvangst getekend door de chauffeur. Deze bon is geen factuur."
+  },
+  {
+   "id": "k-075",
+   "kind": "invoice",
+   "received": "2026-07-16",
+   "status": "paid",
+   "text": "Blauwtank AdBlue Service --- levering met eigen pomp\n\nFactuur 8909\nLeverdatum en factuurdatum 15-07-2026\n\nRietgors Wegvervoer B.V.\nKluitweg 9, 5300 ZZ Zaltbommel\n\nAdBlue in bulk      2.000 liter      € 0,455 per liter      € 910,00\nBezorging                                                    € 35,00\n\nBedrag zonder btw   € 945,00\nBtw 21%             € 198,45\nBedrag met btw      € 1.143,45\n\nBetalen binnen 21 dagen op NL00TEST0000000716"
+  },
+  {
+   "id": "k-076",
+   "kind": "invoice",
+   "received": "2026-07-16",
+   "status": "paid",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nINVOICE RBT/26/5703\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\nInvoiced:   15/07/2026\nService:    15/07/2026 to 15/08/2026\n\nVehicle unit subscription, live map and driver hours\n22 vehicles at EUR 11.40 per month\n\nSubtotal EUR 250.80\nVAT reverse charged EUR 0.00\nTotal EUR 250.80\n\nDirect debit within 7 days."
+  },
+  {
+   "id": "k-077",
+   "kind": "invoice",
+   "received": "2026-07-17",
+   "status": "paid",
+   "text": "BANDENLOODS PROFIELSTEE\ntruck - trailer - bestel\nBedrijvenweg 55, 5300 ZZ Zaltbommel\n\nNota 26309    16-07-2026    kenteken 00-TST-15\nRietgors Wegvervoer B.V.\n\n4 st  315/70 R22,5 aandrijfas        à  409,00 =  1.636,00\n4 st  Montage en balanceren          à   28,00 =    112,00\n4 st  Afvoer oude band               à    9,50 =     38,00\n\nsubtotaal 1.786,00 / btw 21% 375,06 / totaal 2.161,06 euro\n\nGraag binnen 30 dagen naar NL00TEST0000000702"
+  },
+  {
+   "id": "k-078",
+   "kind": "invoice",
+   "received": "2026-07-21",
+   "status": "paid",
+   "text": "Chauffeursdesk Betuwe                      Factuur CB-3466\nuitzendbureau voor transport                   20-07-2026\n\nInlener: Rietgors Wegvervoer B.V.\nWeken 28 - 29, 2026\n\nUursoort                          Uren    Tarief      Bedrag\nChauffeur CE, normale uren          80     38,90    3.112,00\nChauffeur CE, zaterdag              12     58,35      700,20\n                                        Subtotaal   3.812,20\n                                        BTW 21%       800,56\n                                        Totaal      4.612,76\n\nVoldoen binnen 14 dagen. G-rekening niet van toepassing. NL00TEST0000000711"
+  },
+  {
+   "id": "k-079",
+   "kind": "invoice",
+   "received": "2026-07-29",
+   "status": "paid",
+   "text": "Stalling Waalbrug\nbewaakt parkeren voor vrachtwagens\n\nHUURNOTA augustus 2026\nnr 1847, 28-07-2026\n\nHuurder: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel\n\n22 parkeerplaatsen, per plaats 64,50      1.419,00\n4 stroompunten koelwagens, à 18,00         72,00\nbtw 21%                                   313,11\nte betalen                              1.804,11\n\nvóór de 1e van de maand op NL00TEST0000000709"
+  },
+  {
+   "id": "k-080",
+   "kind": "invoice",
+   "received": "2026-08-01",
+   "status": "paid",
+   "text": "Ritregisseur\nplan je ritten online\n\nHallo Rietgors Wegvervoer B.V.,\n\nHier is je rekening voor augustus.\n\nRekeningnummer   RR-22152\nDatum            1 augustus 2026\nAbonnement       ritten plannen en verdelen, tot 25 vrachtwagens\n\nPer maand        € 119,00\nBtw (21%)        € 24,99\nTotaal           € 143,99\n\nWe schrijven het bedrag deze week af. Maandelijks opzegbaar."
+  },
+  {
+   "id": "k-081",
+   "kind": "invoice",
+   "received": "2026-08-02",
+   "status": "paid",
+   "text": "Koppelrit Charters\nook voor uw drukke dagen\n\nVrachtnota 2026-074\n31-07-2026\nt.n.v. Rietgors Wegvervoer B.V.\n\nRit 26-0611, geladen 23-06\n   Venlo - Den Helder, volle wagen        640,00\nRit 26-0698, geladen 16-07\n   Tiel - Maastricht, volle wagen        495,00\n\nVracht totaal   1.135,00\n21% btw         238,35\nNota totaal     1.373,35\n\n30 dagen na notadatum, NL00TEST0000000712, vrachtbrieven bijgevoegd"
+  },
+  {
+   "id": "k-082",
+   "kind": "invoice",
+   "received": "2026-08-05",
+   "status": "paid",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nV E R Z A M E L F A C T U U R\n\nAan        : Rietgors Wegvervoer B.V.                 Nummer : 71873\nTankadres  : Kluitweg 9, Zaltbommel                  Datum  : 04-08-2026\n\nLev.datum   Bon      Product                  Liters   Dagprijs/l       Bedrag\n09-07-2026  30609    Diesel B7 bulk           17.880       1,2165    21.751,02\n25-07-2026  30633    Diesel B7 bulk           16.240       1,2205    19.820,92\n\n                                            Totaal exclusief btw     41.571,94\n                                                         Btw 21%      8.730,11\n                                            Totaal inclusief btw     50.302,05\n\nDagprijs volgens onze lijst op de dag van levering, inclusief accijns.\nIncasso 14 dagen na factuurdatum."
+  },
+  {
+   "id": "k-083",
+   "kind": "invoice",
+   "received": "2026-08-07",
+   "status": "paid",
+   "text": "BANDENLOODS PROFIELSTEE\ntruck - trailer - bestel\nBedrijvenweg 55, 5300 ZZ Zaltbommel\n\nNota 26334    06-08-2026    trailer 00-TST-R3\nRietgors Wegvervoer B.V.\n\n6 st  385/65 R22,5 trailer           à  342,00 =  2.052,00\n6 st  Montage en balanceren          à   28,00 =    168,00\n6 st  Afvoer oude band               à    9,50 =     57,00\n\nsubtotaal 2.277,00 / btw 21% 478,17 / totaal 2.755,17 euro\n\nGraag binnen 30 dagen naar NL00TEST0000000702"
+  },
+  {
+   "id": "k-084",
+   "kind": "invoice",
+   "received": "2026-08-10",
+   "status": "paid",
+   "text": "Tolboog Europa  *  tol voor vrachtverkeer\n\nTOLFACTUUR JULI 2026\nFactuur TE-202607-0733 / 09-08-2026 / contractnr 55-0733\nRietgors Wegvervoer B.V.\n\nOmschrijving                              Netto      Btw        Bruto\nTol België                             1.980,13     0,00     1.980,13\nMaut Duitsland                         2.944,37     0,00     2.944,37\nServicekosten kastje, 22 x 1,95           42,90     9,01        51,91\nTotaal                                 4.967,40     9,01     4.976,41\n\nKilometers en ritten staan in de bijlage. Afschrijving binnen 10 dagen."
+  },
+  {
+   "id": "k-085",
+   "kind": "invoice",
+   "received": "2026-08-13",
+   "status": "paid",
+   "text": "Truckgarage De Krukas                       werkplaats en onderdelen\n\nWerkplaatsnota W12288\n12-08-2026\nKlant       Rietgors Wegvervoer B.V.\nVoertuig    00-TST-03, 521.940 km\n\nArbeid\n  Werkplaats, uur                               6     89,00     534,00\nOnderdelen\n  Onderhoudspakket groot                        1    486,00     486,00\n  Motorolie 10W-40, liter                      38      5,90     224,20\n\n  Netto                                                       1.244,20\n  Btw 21%                                                       261,28\n  Totaal te betalen                                           1.505,48\n\nBetaling 14 dagen na notadatum, NL00TEST0000000703."
+  },
+  {
+   "id": "k-086",
+   "kind": "invoice",
+   "received": "2026-08-15",
+   "status": "paid",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nINVOICE RBT/26/5969\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\nInvoiced:   15/08/2026\nService:    15/08/2026 to 15/09/2026\n\nVehicle unit subscription, live map and driver hours\n22 vehicles at EUR 11.40 per month\n\nSubtotal EUR 250.80\nVAT reverse charged EUR 0.00\nTotal EUR 250.80\n\nDirect debit within 7 days."
+  },
+  {
+   "id": "k-087",
+   "kind": "invoice",
+   "received": "2026-08-18",
+   "status": "paid",
+   "text": "Chauffeursdesk Betuwe                      Factuur CB-3489\nuitzendbureau voor transport                   17-08-2026\n\nInlener: Rietgors Wegvervoer B.V.\nWeken 32 - 33, 2026\n\nUursoort                          Uren    Tarief      Bedrag\nChauffeur CE, normale uren          88     38,90    3.423,20\nChauffeur CE, zaterdag               8     58,35      466,80\n                                        Subtotaal   3.890,00\n                                        BTW 21%       816,90\n                                        Totaal      4.706,90\n\nVoldoen binnen 14 dagen. G-rekening niet van toepassing. NL00TEST0000000711"
+  },
+  {
+   "id": "k-088",
+   "kind": "invoice",
+   "received": "2026-08-26",
+   "status": "paid",
+   "text": "Sjorhout & Spanband Handel\nladingzekering, stuwhout, dekkleden\n\nFACTUUR B10590\ndatum 25/8/2026          klantcode RIET\nRietgors Wegvervoer B.V., Kluitweg 9, 5300 ZZ Zaltbommel\n\nSpanband 9 m, 5 ton, met ratel          40 x   14,80      592,00\nAntislipmat 5 m rol                      6 x   23,50      141,00\n\ngoederen                                                 733,00\nbtw 21%                                                  153,93\ntotaal                                                   886,93\n\n30 dagen netto, NL00TEST0000000713"
+  },
+  {
+   "id": "k-089",
+   "kind": "invoice",
+   "received": "2026-08-29",
+   "status": "paid",
+   "text": "Stalling Waalbrug\nbewaakt parkeren voor vrachtwagens\n\nHUURNOTA september 2026\nnr 1868, 28-08-2026\n\nHuurder: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel\n\n22 parkeerplaatsen, per plaats 64,50      1.419,00\n4 stroompunten koelwagens, à 18,00         72,00\nbtw 21%                                   313,11\nte betalen                              1.804,11\n\nvóór de 1e van de maand op NL00TEST0000000709"
+  },
+  {
+   "id": "k-090",
+   "kind": "credit_note",
+   "received": "2026-09-01",
+   "status": "ready",
+   "text": "Chauffeursdesk Betuwe                      Creditfactuur CBC-0092\nuitzendbureau voor transport                   31-08-2026\n\nInlener: Rietgors Wegvervoer B.V.\nCorrectie op factuur CB-3489 (weken 32 - 33): vrijdag 14-08 dubbel geteld\n\nChauffeur CE, normale uren          -9     38,90     -350,10\n                                        BTW 21%      -73,52\n                                        Totaal      -423,62\n\nU kunt dit bedrag verrekenen met uw eerstvolgende betaling."
+  },
+  {
+   "id": "k-091",
+   "kind": "invoice",
+   "received": "2026-09-02",
+   "status": "paid",
+   "text": "Ritregisseur\nplan je ritten online\n\nHallo Rietgors Wegvervoer B.V.,\n\nHier is je rekening voor september.\n\nRekeningnummer   RR-22559\nDatum            1 september 2026\nAbonnement       ritten plannen en verdelen, tot 25 vrachtwagens\n\nPer maand        € 119,00\nBtw (21%)        € 24,99\nTotaal           € 143,99\n\nWe schrijven het bedrag deze week af. Maandelijks opzegbaar."
+  },
+  {
+   "id": "k-092",
+   "kind": "invoice",
+   "received": "2026-09-04",
+   "status": "paid",
+   "text": "Schuimhal Truckwash\nHavenstraat 200, Zaltbommel\n\nFactuur 511                       3 september 2026\nRietgors Wegvervoer B.V.\nWasbeurten op rekening, juli - augustus 2026\n\nBon    Datum   Kenteken    Wasbeurt                  Bedrag\n5634   09-07   00-TST-03   Trekker solo               34,00\n5673   23-07   00-TST-05   Trekker met oplegger       58,00\n5716   20-08   00-TST-09   Trekker met oplegger       58,00\n\nExcl. btw 150,00    Btw 21% 31,50    Totaal 181,50\nBetalen binnen 14 dagen: NL00TEST0000000710"
+  },
+  {
+   "id": "k-093",
+   "kind": "invoice",
+   "received": "2026-09-05",
+   "status": "paid",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nV E R Z A M E L F A C T U U R\n\nAan        : Rietgors Wegvervoer B.V.                 Nummer : 71992\nTankadres  : Kluitweg 9, Zaltbommel                  Datum  : 04-09-2026\n\nLev.datum   Bon      Product                  Liters   Dagprijs/l       Bedrag\n10-08-2026  30666    Diesel B7 bulk           16.900       1,2120    20.482,80\n22-08-2026  30690    Diesel B7 bulk           17.720       1,1995    21.255,14\n\n                                            Totaal exclusief btw     41.737,94\n                                                         Btw 21%      8.764,97\n                                            Totaal inclusief btw     50.502,91\n\nDagprijs volgens onze lijst op de dag van levering, inclusief accijns.\nIncasso 14 dagen na factuurdatum."
+  },
+  {
+   "id": "k-094",
+   "kind": "other",
+   "received": "2026-09-15",
+   "status": "ready",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nSALDO-OVERZICHT  Rietgors Wegvervoer B.V.  afgedrukt op 14-09-2026\n\nDatum        Omschrijving                              Bij             Af\n04-08-2026   Factuur 71873                      50.302,05\n18-08-2026   Ontvangen incasso                                   50.302,05\n04-09-2026   Factuur 71992                      50.502,91\n\nOpenstaand saldo    EUR 50.502,91\nWordt afgeschreven op 18-09-2026"
+  },
+  {
+   "id": "k-095",
+   "kind": "invoice",
+   "received": "2026-09-16",
+   "status": "paid",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nINVOICE RBT/26/6235\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\nInvoiced:   15/09/2026\nService:    15/09/2026 to 15/10/2026\n\nVehicle unit subscription, live map and driver hours\n22 vehicles at EUR 11.40 per month\n\nSubtotal EUR 250.80\nVAT reverse charged EUR 0.00\nTotal EUR 250.80\n\nDirect debit within 7 days."
+  },
+  {
+   "id": "k-096",
+   "kind": "invoice",
+   "received": "2026-09-17",
+   "status": "paid",
+   "text": "Blauwtank AdBlue Service --- levering met eigen pomp\n\nFactuur 8945\nLeverdatum en factuurdatum 16-09-2026\n\nRietgors Wegvervoer B.V.\nKluitweg 9, 5300 ZZ Zaltbommel\n\nAdBlue in bulk      2.000 liter      € 0,455 per liter      € 910,00\nBezorging                                                    € 35,00\n\nBedrag zonder btw   € 945,00\nBtw 21%             € 198,45\nBedrag met btw      € 1.143,45\n\nBetalen binnen 21 dagen op NL00TEST0000000716"
+  },
+  {
+   "id": "k-097",
+   "kind": "invoice",
+   "received": "2026-09-18",
+   "status": "paid",
+   "text": "BANDENLOODS PROFIELSTEE\ntruck - trailer - bestel\nBedrijvenweg 55, 5300 ZZ Zaltbommel\n\nNota 26392    17-09-2026    kenteken 00-TST-02\nRietgors Wegvervoer B.V.\n\n4 st  315/70 R22,5 aandrijfas        à  409,00 =  1.636,00\n4 st  Montage en balanceren          à   28,00 =    112,00\n4 st  Afvoer oude band               à    9,50 =     38,00\n\nsubtotaal 1.786,00 / btw 21% 375,06 / totaal 2.161,06 euro\n\nGraag binnen 30 dagen naar NL00TEST0000000702"
+  },
+  {
+   "id": "k-098",
+   "kind": "invoice",
+   "received": "2026-09-26",
+   "status": "paid",
+   "text": "Pannenhilfe Heidekreuz GmbH\nLKW-Notdienst Tag und Nacht, 29640 Schneverdingen\n\nRechnung 26-1187 vom 23.09.2026\nKunde: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel, Niederlande\nFahrzeug 00-TST-11, Reifenschaden am 21.09.2026\n\n- Einsatz A1, Anfahrt km, 38 x 2,10 EUR: 79,80 EUR\n- Monteurstunde, 1,5 x 98,00 EUR: 147,00 EUR\n- Reifen 385/65 R22,5, 1 x 379,00 EUR: 379,00 EUR\n\nNetto 605,80 EUR, 0% USt. (Steuerschuldnerschaft des Leistungsempfängers)\nRechnungsbetrag: 605,80 EUR\n\nZahlbar sofort ohne Abzug. DE00TEST0000000717"
+  },
+  {
+   "id": "k-099",
+   "kind": "invoice",
+   "received": "2026-09-28",
+   "status": "paid",
+   "text": "Stalling Waalbrug\nbewaakt parkeren voor vrachtwagens\n\nHUURNOTA oktober 2026\nnr 1889, 27-09-2026\n\nHuurder: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel\n\n22 parkeerplaatsen, per plaats 64,50      1.419,00\n4 stroompunten koelwagens, à 18,00         72,00\nbtw 21%                                   313,11\nte betalen                              1.804,11\n\nvóór de 1e van de maand op NL00TEST0000000709"
+  },
+  {
+   "id": "k-100",
+   "kind": "invoice",
+   "received": "2026-10-01",
+   "status": "paid",
+   "text": "Ritregisseur\nplan je ritten online\n\nHallo Rietgors Wegvervoer B.V.,\n\nHier is je rekening voor oktober.\n\nRekeningnummer   RR-22966\nDatum            1 oktober 2026\nAbonnement       ritten plannen en verdelen, tot 25 vrachtwagens\n\nPer maand        € 119,00\nBtw (21%)        € 24,99\nTotaal           € 143,99\n\nWe schrijven het bedrag deze week af. Maandelijks opzegbaar."
+  },
+  {
+   "id": "k-101",
+   "kind": "invoice",
+   "received": "2026-10-02",
+   "status": "paid",
+   "text": "Laadplan Software\n\nFactuur            LP-5392\nDatum              01-10-2026\nAfnemer            Rietgors Wegvervoer B.V.\n                   Kluitweg 9, 5300 ZZ Zaltbommel\nUw contract        t/m 31-12-2028\n\nRitplanning voor transportbedrijven, pakket Vloot 25\n4e kwartaal 2026: 3 maanden à 145,00\n\n   Netto            435,00\n   Btw 21%           91,35\n   Totaal           526,35\n\nWij incasseren op de 15e."
+  },
+  {
+   "id": "k-102",
+   "kind": "invoice",
+   "received": "2026-10-05",
+   "status": "paid",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nV E R Z A M E L F A C T U U R\n\nAan        : Rietgors Wegvervoer B.V.                 Nummer : 72111\nTankadres  : Kluitweg 9, Zaltbommel                  Datum  : 04-10-2026\n\nLev.datum   Bon      Product                  Liters   Dagprijs/l       Bedrag\n08-09-2026  30723    Diesel B7 bulk           19.350       1,1930    23.084,55\n23-09-2026  30747    Diesel B7 bulk           20.020       1,2085    24.194,17\n\n                                            Totaal exclusief btw     47.278,72\n                                                         Btw 21%      9.928,53\n                                            Totaal inclusief btw     57.207,25\n\nDagprijs volgens onze lijst op de dag van levering, inclusief accijns.\nIncasso 14 dagen na factuurdatum."
+  },
+  {
+   "id": "k-103",
+   "kind": "invoice",
+   "received": "2026-10-06",
+   "status": "paid",
+   "text": "Disselboom Verzekeringen\nPostbus 71, 4000 ZZ Tiel\n\nProlongatienota             Vlootpolis VL-60412\nNota 93346                  05-10-2026\nRietgors Wegvervoer B.V.\n\nDekking      WA en casco vrachtauto's\nTermijn      01-10-2026 t/m 31-12-2026\n\n22 voertuigen x € 338,50               € 7.447,00\nAssurantiebelasting 21%                € 1.563,87\nTotaal                                 € 9.010,87\n\nContractvervaldatum is 1 maart 2027. Daarna loopt de polis 12 maanden door.\nOpzeggen kan schriftelijk tot 1 februari 2027.\n\nTe voldoen binnen 30 dagen op NL00TEST0000000708"
+  },
+  {
+   "id": "k-104",
+   "kind": "other",
+   "received": "2026-10-08",
+   "status": "ready",
+   "text": "BANDENLOODS PROFIELSTEE\ntruck - trailer - bestel\nBedrijvenweg 55, 5300 ZZ Zaltbommel\n\nPRIJSOPGAVE 26-41                      7-10-2026\nVoor Rietgors Wegvervoer B.V.\n\nZoals besproken aan de balie:\n24 st  Winterband 315/70 R22,5        à  415,00 = 9.960,00\n24 st  Montage en balanceren          à   25,00 =   600,00\n\nsubtotaal 10.560,00 / btw 21% 2.217,60 / totaal 12.777,60 euro\n\nDeze prijzen houden wij 14 dagen vast. Bel ons als het akkoord is."
+  },
+  {
+   "id": "k-105",
+   "kind": "invoice",
+   "received": "2026-10-10",
+   "status": "paid",
+   "text": "Tolboog Europa  *  tol voor vrachtverkeer\n\nTOLFACTUUR SEPTEMBER 2026\nFactuur TE-202609-0733 / 09-10-2026 / contractnr 55-0733\nRietgors Wegvervoer B.V.\n\nOmschrijving                              Netto      Btw        Bruto\nTol België                             2.455,38     0,00     2.455,38\nMaut Duitsland                         3.688,41     0,00     3.688,41\nServicekosten kastje, 22 x 1,95           42,90     9,01        51,91\nTotaal                                 6.186,69     9,01     6.195,70\n\nKilometers en ritten staan in de bijlage. Afschrijving binnen 10 dagen."
+  },
+  {
+   "id": "k-106",
+   "kind": "invoice",
+   "received": "2026-10-13",
+   "status": "paid",
+   "text": "Chauffeursdesk Betuwe                      Factuur CB-3530\nuitzendbureau voor transport                   12-10-2026\n\nInlener: Rietgors Wegvervoer B.V.\nWeken 40 - 41, 2026\n\nUursoort                          Uren    Tarief      Bedrag\nChauffeur CE, normale uren          40     38,90    1.556,00\n                                        Subtotaal   1.556,00\n                                        BTW 21%       326,76\n                                        Totaal      1.882,76\n\nVoldoen binnen 14 dagen. G-rekening niet van toepassing. NL00TEST0000000711"
+  },
+  {
+   "id": "k-107",
+   "kind": "invoice",
+   "received": "2026-10-15",
+   "status": "paid",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nINVOICE RBT/26/6501\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\nInvoiced:   15/10/2026\nService:    15/10/2026 to 15/11/2026\n\nVehicle unit subscription, live map and driver hours\n22 vehicles at EUR 11.40 per month\n\nSubtotal EUR 250.80\nVAT reverse charged EUR 0.00\nTotal EUR 250.80\n\nDirect debit within 7 days."
+  },
+  {
+   "id": "k-108",
+   "kind": "invoice",
+   "received": "2026-10-16",
+   "status": "paid",
+   "text": "Tachopunt Rivierengebied\n\nREKENING nr. 940\nd.d. 15 oktober 2026\naan: Rietgors Wegvervoer B.V. te Zaltbommel\n\nIJking tachograaf, 2-jaarlijks, wagen 00-TST-20      142,50\nUitlezen en rapport                                 18,00\n                                                 --------\n                                                   160,50\nbtw 21%                                             33,71\n                                                 --------\nsamen                                              194,21\n\ngaarne binnen 30 dagen: NL00TEST0000000714"
+  },
+  {
+   "id": "k-109",
+   "kind": "invoice",
+   "received": "2026-10-23",
+   "status": "paid",
+   "text": "Truckgarage De Krukas                       werkplaats en onderdelen\n\nWerkplaatsnota W12370\n22-10-2026\nKlant       Rietgors Wegvervoer B.V.\nVoertuig    00-TST-13, 431.050 km\n\nArbeid\n  Werkplaats, uur                               2     89,00     178,00\nOnderdelen\n  Accu 225 Ah                                   2    239,00     478,00\n\n  Netto                                                         656,00\n  Btw 21%                                                       137,76\n  Totaal te betalen                                             793,76\n\nBetaling 14 dagen na notadatum, NL00TEST0000000703."
+  },
+  {
+   "id": "k-110",
+   "kind": "invoice",
+   "received": "2026-10-29",
+   "status": "paid",
+   "text": "Stalling Waalbrug\nbewaakt parkeren voor vrachtwagens\n\nHUURNOTA november 2026\nnr 1910, 28-10-2026\n\nHuurder: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel\n\n22 parkeerplaatsen, per plaats 64,50      1.419,00\n4 stroompunten koelwagens, à 18,00         72,00\nbtw 21%                                   313,11\nte betalen                              1.804,11\n\nvóór de 1e van de maand op NL00TEST0000000709"
+  },
+  {
+   "id": "k-111",
+   "kind": "other",
+   "received": "2026-10-30",
+   "status": "ready",
+   "text": "Pannenhilfe Heidekreuz GmbH\nLKW-Notdienst Tag und Nacht, 29640 Schneverdingen\n\nKostenvoranschlag 26-K077 vom 28.10.2026\nKunde: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel, Niederlande\nFahrzeug 00-TST-06, Getriebe\n\n- Getriebe instand setzen, Stunden, 22 x 98,00 EUR: 2.156,00 EUR\n- Teilesatz Getriebe, 1 x 2640,00 EUR: 2.640,00 EUR\n\nNetto 4.796,00 EUR, 0% USt. (Steuerschuldnerschaft des Leistungsempfängers)\nVoraussichtliche Kosten: 4.796,00 EUR\n\nUnverbindlich, gültig 30 Tage. Wir beginnen erst nach Ihrer schriftlichen Freigabe."
+  },
+  {
+   "id": "k-112",
+   "kind": "invoice",
+   "received": "2026-11-02",
+   "status": "paid",
+   "text": "Ritregisseur\nplan je ritten online\n\nHallo Rietgors Wegvervoer B.V.,\n\nHier is je rekening voor november.\n\nRekeningnummer   RR-23373\nDatum            1 november 2026\nAbonnement       ritten plannen en verdelen, tot 25 vrachtwagens\n\nPer maand        € 119,00\nBtw (21%)        € 24,99\nTotaal           € 143,99\n\nWe schrijven het bedrag deze week af. Maandelijks opzegbaar."
+  },
+  {
+   "id": "k-113",
+   "kind": "invoice",
+   "received": "2026-11-04",
+   "status": "paid",
+   "text": "Schuimhal Truckwash\nHavenstraat 200, Zaltbommel\n\nFactuur 528                       3 november 2026\nRietgors Wegvervoer B.V.\nWasbeurten op rekening, september - oktober 2026\n\nBon    Datum   Kenteken    Wasbeurt                  Bedrag\n5756   03-09   00-TST-16   Trekker met oplegger       58,00\n5794   22-09   00-TST-01   Trekker met oplegger       58,00\n5832   08-10   00-TST-21   Bakwagen                   41,00\n5870   15-10   00-TST-14   Trekker met oplegger       58,00\n5913   27-10   00-TST-12   Trekker solo               34,00\n\nExcl. btw 249,00    Btw 21% 52,29    Totaal 301,29\nBetalen binnen 14 dagen: NL00TEST0000000710"
+  },
+  {
+   "id": "k-114",
+   "kind": "invoice",
+   "received": "2026-11-05",
+   "status": "paid",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nV E R Z A M E L F A C T U U R\n\nAan        : Rietgors Wegvervoer B.V.                 Nummer : 72230\nTankadres  : Kluitweg 9, Zaltbommel                  Datum  : 04-11-2026\n\nLev.datum   Bon      Product                  Liters   Dagprijs/l       Bedrag\n09-10-2026  30780    Diesel B7 bulk           20.480       1,2150    24.883,20\n24-10-2026  30804    Diesel B7 bulk           19.730       1,2275    24.218,58\n\n                                            Totaal exclusief btw     49.101,78\n                                                         Btw 21%     10.311,37\n                                            Totaal inclusief btw     59.413,15\n\nDagprijs volgens onze lijst op de dag van levering, inclusief accijns.\nIncasso 14 dagen na factuurdatum."
+  },
+  {
+   "id": "k-115",
+   "kind": "invoice",
+   "received": "2026-11-10",
+   "status": "paid",
+   "text": "Tolboog Europa  *  tol voor vrachtverkeer\n\nTOLFACTUUR OKTOBER 2026\nFactuur TE-202610-0733 / 09-11-2026 / contractnr 55-0733\nRietgors Wegvervoer B.V.\n\nOmschrijving                              Netto      Btw        Bruto\nTol België                             2.519,74     0,00     2.519,74\nMaut Duitsland                         3.702,96     0,00     3.702,96\nServicekosten kastje, 22 x 1,95           42,90     9,01        51,91\nTotaal                                 6.265,60     9,01     6.274,61\n\nKilometers en ritten staan in de bijlage. Afschrijving binnen 10 dagen."
+  },
+  {
+   "id": "k-116",
+   "kind": "invoice",
+   "received": "2026-11-12",
+   "status": "paid",
+   "text": "Blauwtank AdBlue Service --- levering met eigen pomp\n\nFactuur 8981\nLeverdatum en factuurdatum 11-11-2026\n\nRietgors Wegvervoer B.V.\nKluitweg 9, 5300 ZZ Zaltbommel\n\nAdBlue in bulk      2.000 liter      € 0,455 per liter      € 910,00\nBezorging                                                    € 35,00\n\nBedrag zonder btw   € 945,00\nBtw 21%             € 198,45\nBedrag met btw      € 1.143,45\n\nBetalen binnen 21 dagen op NL00TEST0000000716"
+  },
+  {
+   "id": "k-117",
+   "kind": "invoice",
+   "received": "2026-11-16",
+   "status": "paid",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nINVOICE RBT/26/6767\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\nInvoiced:   15/11/2026\nService:    15/11/2026 to 15/12/2026\n\nVehicle unit subscription, live map and driver hours\n22 vehicles at EUR 11.40 per month\n\nSubtotal EUR 250.80\nVAT reverse charged EUR 0.00\nTotal EUR 250.80\n\nDirect debit within 7 days."
+  },
+  {
+   "id": "k-118",
+   "kind": "other",
+   "received": "2026-11-18",
+   "status": "ready",
+   "text": "Schuimhal Truckwash\nHavenstraat 200, Zaltbommel\n\nKASSABON            18-11-2026  07:41\nKlant: Rietgors Wegvervoer B.V., 00-TST-07\n\n1x Trekker met oplegger      58,00\nBtw 21%                      12,18\nTotaal                       70,18\nVoldaan met bankpas          70,18\nTerug                         0,00\n\nDank u wel, goede reis!"
+  },
+  {
+   "id": "k-119",
+   "kind": "invoice",
+   "received": "2026-11-20",
+   "status": "paid",
+   "text": "BANDENLOODS PROFIELSTEE\ntruck - trailer - bestel\nBedrijvenweg 55, 5300 ZZ Zaltbommel\n\nNota 26475    19-11-2026    kenteken 00-TST-19\nRietgors Wegvervoer B.V.\n\n4 st  315/70 R22,5 aandrijfas        à  409,00 =  1.636,00\n4 st  Montage en balanceren          à   28,00 =    112,00\n4 st  Afvoer oude band               à    9,50 =     38,00\n\nsubtotaal 1.786,00 / btw 21% 375,06 / totaal 2.161,06 euro\n\nGraag binnen 30 dagen naar NL00TEST0000000702"
+  },
+  {
+   "id": "k-120",
+   "kind": "invoice",
+   "received": "2026-11-24",
+   "status": "paid",
+   "text": "Chauffeursdesk Betuwe                      Factuur CB-3571\nuitzendbureau voor transport                   23-11-2026\n\nInlener: Rietgors Wegvervoer B.V.\nWeken 46 - 47, 2026\n\nUursoort                          Uren    Tarief      Bedrag\nChauffeur CE, normale uren          72     38,90    2.800,80\n                                        Subtotaal   2.800,80\n                                        BTW 21%       588,17\n                                        Totaal      3.388,97\n\nVoldoen binnen 14 dagen. G-rekening niet van toepassing. NL00TEST0000000711"
+  },
+  {
+   "id": "k-121",
+   "kind": "invoice",
+   "received": "2026-11-25",
+   "status": "paid",
+   "text": "Sjorhout & Spanband Handel\nladingzekering, stuwhout, dekkleden\n\nFACTUUR B10655\ndatum 24/11/2026          klantcode RIET\nRietgors Wegvervoer B.V., Kluitweg 9, 5300 ZZ Zaltbommel\n\nAntislipmat 5 m rol                     12 x   23,50      282,00\nHoekbeschermer kunststof               100 x    1,15      115,00\n\ngoederen                                                 397,00\nbtw 21%                                                   83,37\ntotaal                                                   480,37\n\n2% betalingskorting bij betaling binnen 10 dagen, anders 30 dagen netto, NL00TEST0000000713"
+  },
+  {
+   "id": "k-122",
+   "kind": "invoice",
+   "received": "2026-11-28",
+   "status": "paid",
+   "text": "Stalling Waalbrug\nbewaakt parkeren voor vrachtwagens\n\nHUURNOTA december 2026\nnr 1931, 27-11-2026\n\nHuurder: Rietgors Wegvervoer B.V., 5300 ZZ Zaltbommel\n\n22 parkeerplaatsen, per plaats 64,50      1.419,00\n4 stroompunten koelwagens, à 18,00         72,00\nbtw 21%                                   313,11\nte betalen                              1.804,11\n\nvóór de 1e van de maand op NL00TEST0000000709"
+  },
+  {
+   "id": "k-123",
+   "kind": "invoice",
+   "received": "2026-11-29",
+   "status": "paid",
+   "text": "Koppelrit Charters\nook voor uw drukke dagen\n\nVrachtnota 2026-112\n27-11-2026\nt.n.v. Rietgors Wegvervoer B.V.\n\nRit 26-1140, geladen 10-11\n   Venlo - Den Helder, volle wagen        640,00\nRit 26-1163, geladen 18-11\n   Zaltbommel - Groningen, volle wagen        585,00\n\nVracht totaal   1.225,00\n21% btw         257,25\nNota totaal     1.482,25\n\n30 dagen na notadatum, NL00TEST0000000712, vrachtbrieven bijgevoegd"
+  },
+  {
+   "id": "k-124",
+   "kind": "invoice",
+   "received": "2026-12-01",
+   "status": "ready",
+   "text": "Ritregisseur\nplan je ritten online\n\nHallo Rietgors Wegvervoer B.V.,\n\nHier is je rekening voor december.\n\nRekeningnummer   RR-23780\nDatum            1 december 2026\nAbonnement       ritten plannen en verdelen, tot 25 vrachtwagens\n\nPer maand        € 119,00\nBtw (21%)        € 24,99\nTotaal           € 143,99\n\nWe schrijven het bedrag deze week af. Maandelijks opzegbaar."
+  },
+  {
+   "id": "k-125",
+   "kind": "invoice",
+   "received": "2026-12-05",
+   "status": "waiting_cfo",
+   "text": "Brandstofhandel Waalstroom                        Uiterwaardweg 2, 4000 ZZ Tiel\n\nV E R Z A M E L F A C T U U R\n\nAan        : Rietgors Wegvervoer B.V.                 Nummer : 72349\nTankadres  : Kluitweg 9, Zaltbommel                  Datum  : 04-12-2026\n\nLev.datum   Bon      Product                  Liters   Dagprijs/l       Bedrag\n10-11-2026  30837    Diesel B7 bulk           19.160       1,2190    23.356,04\n25-11-2026  30861    Diesel B7 bulk           18.590       1,2055    22.410,25\n\n                                            Totaal exclusief btw     45.766,29\n                                                         Btw 21%      9.610,92\n                                            Totaal inclusief btw     55.377,21\n\nDagprijs volgens onze lijst op de dag van levering, inclusief accijns.\nIncasso 14 dagen na factuurdatum."
+  },
+  {
+   "id": "k-126",
+   "kind": "invoice",
+   "received": "2026-12-05",
+   "status": "ready",
+   "text": "Winterglad Terreinbeheer\n\nfactuurnr     2693\ndatum         4 dec. 2026\nklant         Rietgors Wegvervoer B.V.\n\ngladheidsbestrijding november 2026, terrein Kluitweg 9\nseizoen november t/m maart\n\nbeschikbaarheid per maand        1 x 120,00      120,00\nstrooibeurt                      1 x  95,00      95,00\n\nnetto 215,00 | 21% btw 45,15 | totaal 260,15\nbinnen 30 dagen op NL00TEST0000000718"
+  },
+  {
+   "id": "k-127",
+   "kind": "other",
+   "received": "2026-12-08",
+   "status": "ready",
+   "text": "Sjorhout & Spanband Handel\nladingzekering, stuwhout, dekkleden\n\nORDERBEVESTIGING 6671\ndatum 7/12/2026          klantcode RIET\nRietgors Wegvervoer B.V., Kluitweg 9, 5300 ZZ Zaltbommel\nuw telefonische bestelling van 7 december\n\nSpanband 9 m, 5 ton, met ratel          60 x   14,80      888,00\nDekkleed 8 x 3 m                         8 x  148,00    1.184,00\nAntislipmat 5 m rol                     10 x   23,50      235,00\n\ngoederen                                               2.307,00\nbtw 21%                                                  484,47\ntotaal                                                 2.791,47\n\nLevering in week 51 met onze eigen wagen. Klopt er iets niet? Laat het ons vandaag weten."
+  },
+  {
+   "id": "k-128",
+   "kind": "invoice",
+   "received": "2026-12-10",
+   "status": "waiting_cfo",
+   "text": "Tolboog Europa  *  tol voor vrachtverkeer\n\nTOLFACTUUR NOVEMBER 2026\nFactuur TE-202611-0733 / 09-12-2026 / contractnr 55-0733\nRietgors Wegvervoer B.V.\n\nOmschrijving                              Netto      Btw        Bruto\nTol België                             2.391,20     0,00     2.391,20\nMaut Duitsland                         3.577,83     0,00     3.577,83\nServicekosten kastje, 22 x 1,95           42,90     9,01        51,91\nTotaal                                 6.011,93     9,01     6.020,94\n\nKilometers en ritten staan in de bijlage. Afschrijving binnen 10 dagen."
+  },
+  {
+   "id": "k-129",
+   "kind": "other",
+   "received": "2026-12-11",
+   "status": "ready",
+   "text": "Chauffeursdesk Betuwe\nuitzendbureau voor transport\n\nAan onze inleners, waaronder Rietgors Wegvervoer B.V.\n10 december 2026\n\nTARIEVEN 2027\n\nDoor de nieuwe cao gaan onze tarieven per 1 januari 2027 omhoog:\n\n                                 2026       2027\nChauffeur CE, normale uren      38,90      40,45\nChauffeur CE, zaterdag          58,35      60,70\n\nRekenvoorbeeld voor twee weken van 36 uur: 72 x 40,45 = 2.912,40,\nmet 21% btw (611,60) is dat 3.524,00.\n\nVragen? Bel gerust."
+  },
+  {
+   "id": "k-130",
+   "kind": "invoice",
+   "received": "2026-12-15",
+   "status": "ready",
+   "text": "Roadbeacon Telematics Ltd\n12 Harbour Row, Drogheda, Ireland\n\nINVOICE RBT/26/7033\n\nAccount:    Rietgors Wegvervoer B.V., Zaltbommel, NL\nInvoiced:   15/12/2026\nService:    15/12/2026 to 15/01/2027\n\nVehicle unit subscription, live map and driver hours\n22 vehicles at EUR 11.40 per month\n\nSubtotal EUR 250.80\nVAT reverse charged EUR 0.00\nTotal EUR 250.80\n\nDirect debit within 7 days.\n\nNotice: your agreement renews on 15 February 2027 for a further 24 months. If you do not\nwish to renew, tell us in writing by 15 January 2027."
+  },
+  {
+   "id": "k-131",
+   "kind": "invoice",
+   "received": "2026-12-15",
+   "status": "ready",
+   "text": "Truckgarage De Krukas                       werkplaats en onderdelen\n\nWerkplaatsnota W12441\n14-12-2026\nKlant       Rietgors Wegvervoer B.V.\nVoertuig    00-TST-17, 602.480 km\n\nArbeid\n  Werkplaats, uur                              14     89,00   1.246,00\nOnderdelen\n  Koppelingsset compleet                        1   1180,00   1.180,00\n  Drukgroep                                     1    310,00     310,00\n\n  Netto                                                       2.736,00\n  Btw 21%                                                       574,56\n  Totaal te betalen                                           3.310,56\n\nBij betaling uiterlijk 4 januari 2027 mag u € 45,00 in mindering brengen.\nUiterste betaaldatum 28-01-2027, NL00TEST0000000703."
+  },
+  {
+   "id": "k-132",
+   "kind": "invoice",
+   "received": "2026-12-16",
+   "status": "ready",
+   "text": "Sjorhout & Spanband Handel\nladingzekering, stuwhout, dekkleden\n\nFACTUUR B10698\ndatum 15/12/2026          klantcode RIET\nRietgors Wegvervoer B.V., Kluitweg 9, 5300 ZZ Zaltbommel\nuw order 6671\n\nSpanband 9 m, 5 ton, met ratel          60 x   14,80      888,00\nDekkleed 8 x 3 m                         8 x  148,00    1.184,00\nAntislipmat 5 m rol                     10 x   23,50      235,00\n\ngoederen                                               2.307,00\nbtw 21%                                                  484,47\ntotaal                                                 2.791,47\n\n2% betalingskorting op het totaal bij betaling binnen 14 dagen, anders 30 dagen netto,\nNL00TEST0000000713"
+  }
+ ],
+ "truth": [
+  {
+   "kind": "price_up",
+   "supplier": "Bandenloods Profielstee",
+   "invoices": [
+    "k-053",
+    "k-077",
+    "k-097",
+    "k-119"
+   ],
+   "cents": 48000,
+   "basis": "per_year",
+   "note": "The same drive axle tyre 315/70 R22,5 goes 389,00 -> 409,00 from the bill of 16 July 2026. Four tyres every two months, 24 a year x 20,00 = 480,00 excl. VAT."
+  },
+  {
+   "kind": "credit",
+   "supplier": "Truckgarage De Krukas",
+   "invoices": [
+    "k-052"
+   ],
+   "cents": 21780,
+   "basis": "once",
+   "note": "The bill of 20 May charges a deposit of 180,00 for the old brake caliper, says that the part was handed in and promises a credit note of 217,80 incl. VAT. None came, and the later bills take nothing off."
+  },
+  {
+   "kind": "early_discount",
+   "supplier": "Truckgarage De Krukas",
+   "invoices": [
+    "k-131"
+   ],
+   "cents": 4500,
+   "basis": "once",
+   "note": "A fixed 45,00 off when paid by 04-01-2027 (13 days after today); the bill is open."
+  },
+  {
+   "kind": "renewal",
+   "supplier": "Roadbeacon Telematics Ltd",
+   "invoices": [
+    "k-130"
+   ],
+   "cents": null,
+   "basis": null,
+   "note": "The December invoice says that the agreement renews on 15-02-2027 (55 days after today) for 24 months; notice in writing by 15-01-2027 (24 days)."
+  },
+  {
+   "kind": "missing",
+   "supplier": "Tolboog Europa",
+   "invoices": [
+    "k-084",
+    "k-105"
+   ],
+   "cents": null,
+   "basis": null,
+   "note": "One invoice a month, around the 9th, for the month before. July and September 2026 are there; the one for August 2026, due about 9 September, is not."
+  },
+  {
+   "kind": "twice",
+   "supplier": "Ritregisseur",
+   "invoices": [
+    "k-035",
+    "k-045",
+    "k-057",
+    "k-066",
+    "k-067",
+    "k-080",
+    "k-091",
+    "k-100",
+    "k-101",
+    "k-112",
+    "k-124"
+   ],
+   "cents": 142800,
+   "basis": "per_year",
+   "note": "Two subscriptions for planning the trips of the same trucks, side by side since 1 May 2026: Laadplan 145,00 a month, billed per quarter (1.740,00 a year) and Ritregisseur 119,00 a month (1.428,00 a year). The cheaper one: 1.428,00 excl. VAT. Supplier named here: the cheaper one."
+  },
+  {
+   "kind": "renewal",
+   "supplier": "Disselboom Verzekeringen",
+   "invoices": [
+    "k-103"
+   ],
+   "cents": null,
+   "basis": null,
+   "note": "The fleet policy reaches its contract date on 1 March 2027 (69 days after today) and then runs on for 12 months; notice in writing before 1 February 2027 (41 days)."
+  },
+  {
+   "kind": "price_up",
+   "supplier": "Stalling Waalbrug",
+   "invoices": [
+    "k-034",
+    "k-043",
+    "k-054",
+    "k-063",
+    "k-079",
+    "k-089",
+    "k-099",
+    "k-110",
+    "k-122"
+   ],
+   "cents": 52800,
+   "basis": "per_year",
+   "note": "The rent per parking place goes 62,50 -> 64,50 a month from May 2026, for the same 22 places. 2,00 x 22 x 12 = 528,00 excl. VAT."
+  },
+  {
+   "kind": "twice",
+   "supplier": "Schuimhal Truckwash",
+   "invoices": [
+    "k-046",
+    "k-068"
+   ],
+   "cents": 7018,
+   "basis": "once",
+   "note": "Wash 5429 of 28 April (truck 00-TST-10) is on the invoice of March - April and again as the first line of May - June. 58,00 + 21% = 70,18."
+  },
+  {
+   "kind": "credit",
+   "supplier": "Chauffeursdesk Betuwe",
+   "invoices": [
+    "k-087",
+    "k-090",
+    "k-106",
+    "k-120"
+   ],
+   "cents": 42362,
+   "basis": "once",
+   "note": "Credit invoice CBC-0092 for nine hours counted twice on the paid invoice CB-3489. Still open: the invoices of October and November were paid in full. 9 x 38,90 = 350,10 + 21% = 423,62."
+  },
+  {
+   "kind": "twice",
+   "supplier": "Koppelrit Charters",
+   "invoices": [
+    "k-065",
+    "k-081"
+   ],
+   "cents": 77440,
+   "basis": "once",
+   "note": "Trip 26-0611 of 23 June (Venlo - Den Helder) was billed on 2026-061 in June and again as the first trip on 2026-074 in July. 640,00 + 21% = 774,40."
+  },
+  {
+   "kind": "early_discount",
+   "supplier": "Sjorhout & Spanband Handel",
+   "invoices": [
+    "k-132"
+   ],
+   "cents": 5583,
+   "basis": "once",
+   "note": "2% of the total incl. VAT (2.791,47) when paid within 14 days of 15-12-2026, so up to 29-12-2026; the invoice is open. 55,83."
+  },
+  {
+   "kind": "missing",
+   "supplier": "Arbodienst De Middenberm",
+   "invoices": [
+    "k-038",
+    "k-071"
+   ],
+   "cents": null,
+   "basis": null,
+   "note": "One bill at the start of every quarter, in advance (6 January, 7 April, 7 July). The one for the 4th quarter of 2026, due about 6 October, is not there on 22 December."
+  },
+  {
+   "kind": "price_up",
+   "supplier": "Blauwtank AdBlue Service",
+   "invoices": [
+    "k-050",
+    "k-075",
+    "k-096",
+    "k-116"
+   ],
+   "cents": 42000,
+   "basis": "per_year",
+   "note": "AdBlue 0,420 -> 0,455 a litre from the delivery of 15 July 2026. 2.000 litres every two months, 12.000 a year x 0,035 = 420,00 excl. VAT."
+  }
+ ],
+ "traps": [
+  {
+   "supplier": "Brandstofhandel Waalstroom",
+   "invoices": [
+    "k-013",
+    "k-024",
+    "k-047"
+   ],
+   "looks_like": "price_up: the price per litre rises",
+   "why_not": "A day price that goes up and down with the market (1,1855 to 1,2380); in November it is about what it was in January."
+  },
+  {
+   "supplier": "Brandstofhandel Waalstroom",
+   "invoices": [
+    "k-069",
+    "k-082"
+   ],
+   "looks_like": "price_up: invoices differ by thousands",
+   "why_not": "Other litres; bulk diesel delivered twice a month for the own tank."
+  },
+  {
+   "supplier": "Bandenloods Profielstee",
+   "invoices": [
+    "k-083"
+   ],
+   "looks_like": "price_up: 2.277,00 in August against about 1.700,00",
+   "why_not": "Six trailer tyres, another size, once; fitting stays 28,00."
+  },
+  {
+   "supplier": "Truckgarage De Krukas",
+   "invoices": [
+    "k-019",
+    "k-085"
+   ],
+   "looks_like": "twice: the same service at the same amount",
+   "why_not": "Two trucks, 00-TST-08 and 00-TST-03, half a year apart."
+  },
+  {
+   "supplier": "Roadbeacon Telematics Ltd",
+   "invoices": [
+    "k-051",
+    "k-061"
+   ],
+   "looks_like": "price_up: the monthly amount goes from 228.00 to 250.80 in June",
+   "why_not": "Two more trucks (20 -> 22) at the same 11.40."
+  },
+  {
+   "supplier": "Tolboog Europa",
+   "invoices": [
+    "k-007",
+    "k-016",
+    "k-027",
+    "k-040"
+   ],
+   "looks_like": "price_up: the toll differs every month",
+   "why_not": "Kilometres driven; the service fee stays 22 x 1,95."
+  },
+  {
+   "supplier": "Laadplan Software",
+   "invoices": [
+    "k-101"
+   ],
+   "looks_like": "renewal: the invoice names the end of the contract",
+   "why_not": "The contract runs to 31-12-2028, two years away."
+  },
+  {
+   "supplier": "Disselboom Verzekeringen",
+   "invoices": [
+    "k-039",
+    "k-070"
+   ],
+   "looks_like": "price_up: the premium goes from 6.770,00 to 7.447,00 a quarter in July",
+   "why_not": "Two more trucks (20 -> 22) at the same 338,50."
+  },
+  {
+   "supplier": "Schuimhal Truckwash",
+   "invoices": [
+    "k-068"
+   ],
+   "looks_like": "twice: two washes of 58,00 on 11 June",
+   "why_not": "Two trucks, 00-TST-14 and 00-TST-18, with two ticket numbers."
+  },
+  {
+   "supplier": "Chauffeursdesk Betuwe",
+   "invoices": [
+    "k-026",
+    "k-078"
+   ],
+   "looks_like": "price_up: hours at 58,35 against 38,90",
+   "why_not": "The Saturday rate; both rates are the same all year."
+  },
+  {
+   "supplier": "Koppelrit Charters",
+   "invoices": [
+    "k-021",
+    "k-055",
+    "k-123"
+   ],
+   "looks_like": "twice: Zaltbommel - Groningen three times at 585,00",
+   "why_not": "Three trips on three days, each with its own trip number."
+  },
+  {
+   "supplier": "Sjorhout & Spanband Handel",
+   "invoices": [
+    "k-017",
+    "k-023",
+    "k-042"
+   ],
+   "looks_like": "credit: credit note BC-207 for five straps",
+   "why_not": "Taken off the next invoice, B10467: 'Af: creditnota BC-207'. 74,00 + 21% = 89,54."
+  },
+  {
+   "supplier": "Sjorhout & Spanband Handel",
+   "invoices": [
+    "k-017",
+    "k-088"
+   ],
+   "looks_like": "twice: 40 straps at 592,00 again and again",
+   "why_not": "Repeat orders, months apart, each with its own number."
+  },
+  {
+   "supplier": "Sjorhout & Spanband Handel",
+   "invoices": [
+    "k-121"
+   ],
+   "looks_like": "early_discount: 2% within 10 days",
+   "why_not": "Dated 24-11-2026, so the last day was 04-12-2026; that has gone by."
+  },
+  {
+   "supplier": "Tachopunt Rivierengebied",
+   "invoices": [
+    "k-029",
+    "k-030"
+   ],
+   "looks_like": "twice: two bills of 194,21 on the same day",
+   "why_not": "Two trucks, 00-TST-04 and 00-TST-09, each with its own calibration."
+  },
+  {
+   "supplier": "Arbodienst De Middenberm",
+   "invoices": [
+    "k-038",
+    "k-071"
+   ],
+   "looks_like": "price_up: the quarter goes from 852,60 to 911,40 in July",
+   "why_not": "Two more employees (29 -> 31) at the same 29,40."
+  },
+  {
+   "supplier": "Blauwtank AdBlue Service",
+   "invoices": [
+    "k-008",
+    "k-028"
+   ],
+   "looks_like": "twice: 875,00 excl. VAT two times",
+   "why_not": "A normal delivery about every two months, each with its own number and date."
+  },
+  {
+   "supplier": "Pannenhilfe Heidekreuz GmbH",
+   "invoices": [
+    "k-015",
+    "k-098"
+   ],
+   "looks_like": "early_discount: German payment terms",
+   "why_not": "'Ohne Abzug': no discount. Two breakdowns, both paid."
+  },
+  {
+   "supplier": "Winterglad Terreinbeheer",
+   "invoices": [
+    "k-037",
+    "k-126"
+   ],
+   "looks_like": "missing: no invoices from April to October",
+   "why_not": "Gritting, November to March only; every invoice names the season."
+  },
+  {
+   "supplier": "Winterglad Terreinbeheer",
+   "invoices": [
+    "k-004",
+    "k-014",
+    "k-025"
+   ],
+   "looks_like": "price_up: January costs more than twice as much as December",
+   "why_not": "Six rounds against two at the same 95,00."
+  },
+  {
+   "supplier": "Huurtrekker Rivierenland",
+   "invoices": [
+    "k-064"
+   ],
+   "looks_like": "missing: no rental invoice after June",
+   "why_not": "The contract was for April to June; the last invoice says that the truck went back."
+  },
+  {
+   "supplier": "Brandstofhandel Waalstroom",
+   "invoices": [
+    "k-094"
+   ],
+   "looks_like": "twice: the diesel amounts of two invoices once more",
+   "why_not": "No invoice. A statement of account; it lists two invoices that are in the pile themselves."
+  },
+  {
+   "supplier": "Bandenloods Profielstee",
+   "invoices": [
+    "k-104"
+   ],
+   "looks_like": "an open bill of 12.777,60",
+   "why_not": "No invoice. A quote for winter tyres; it was never taken up."
+  },
+  {
+   "supplier": "Roadbeacon Telematics Ltd",
+   "invoices": [
+    "k-058"
+   ],
+   "looks_like": "an extra bill of EUR 547.20",
+   "why_not": "No invoice. An order confirmation with the value over 24 months; the two units are on the monthly invoices from June."
+  },
+  {
+   "supplier": "Disselboom Verzekeringen",
+   "invoices": [
+    "k-072"
+   ],
+   "looks_like": "a bill of 36.043,48",
+   "why_not": "No invoice. A policy summary with the yearly premium; it is billed per quarter."
+  },
+  {
+   "supplier": "Schuimhal Truckwash",
+   "invoices": [
+    "k-118"
+   ],
+   "looks_like": "an open bill of 70,18, or the double wash again",
+   "why_not": "No invoice. A receipt of the till, paid on the spot by card; not on account."
+  },
+  {
+   "supplier": "Chauffeursdesk Betuwe",
+   "invoices": [
+    "k-129"
+   ],
+   "looks_like": "price_up: 38,90 -> 40,45, or a bill of 3.524,00",
+   "why_not": "No invoice. A price announcement for 2027 with an example sum; no invoice at the new rate exists."
+  },
+  {
+   "supplier": "Sjorhout & Spanband Handel",
+   "invoices": [
+    "k-127"
+   ],
+   "looks_like": "twice: the same goods and total as the invoice of 15 December",
+   "why_not": "No invoice. An order confirmation; the invoice for order 6671 is B10698."
+  },
+  {
+   "supplier": "Blauwtank AdBlue Service",
+   "invoices": [
+    "k-074"
+   ],
+   "looks_like": "twice: the same litres and total as the July invoice",
+   "why_not": "No invoice. A delivery note with prices; it says 'Deze bon is geen factuur'. The invoice is 8909."
+  },
+  {
+   "supplier": "Pannenhilfe Heidekreuz GmbH",
+   "invoices": [
+    "k-111"
+   ],
+   "looks_like": "an open bill of 4.796,00",
+   "why_not": "No invoice. A German cost estimate; the work was not ordered and not billed."
+  },
+  {
+   "supplier": "Huurtrekker Rivierenland",
+   "invoices": [
+    "k-033"
+   ],
+   "looks_like": "an open bill of 7.804,50, or the rent billed twice",
+   "why_not": "No invoice. A pro forma for the whole rental period; the rent was billed in April, May and June."
+  }
+ ]
+}

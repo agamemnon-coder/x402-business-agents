@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:2f2605da-aae8-58a2-bedf-035183b59ffb",
+  "serialNumber": "urn:uuid:e821e4f5-a4fc-5ce7-97ea-bc9db0441396",
   "version": 1,
   "metadata": {
     "component": {
@@ -325,6 +325,12 @@
           },
           {
             "location": "src/finance/exceptions.ts"
+          },
+          {
+            "location": "src/finder/facts.ts"
+          },
+          {
+            "location": "src/finder/ledger.ts"
           },
           {
             "location": "src/fraudintel/transport.ts"
@@ -4159,6 +4165,12 @@
             "location": "src/ops/backupDrill.ts"
           },
           {
+            "location": "src/ops/deletionDrill.ts"
+          },
+          {
+            "location": "src/ops/keyDrill.ts"
+          },
+          {
             "location": "src/ops/runnerLock.ts"
           },
           {
@@ -4618,6 +4630,9 @@
           },
           {
             "location": "src/gameday/lostPasskey.ts"
+          },
+          {
+            "location": "src/ops/keyDrill.ts"
           },
           {
             "location": "src/recovery/drill.ts"

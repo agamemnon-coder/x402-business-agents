@@ -39,7 +39,7 @@ import { assertionSha256, verifyStoredSignature } from "../passkey/storedSignatu
 import { BATCH_KIND } from "./batchLines.js";
 import { CALLBACK_KEY } from "./fraudDefenseRule.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
-import { prints, printedWith, withoutPrinted, type Printed } from "./printedContacts.js";
+import { onlyPrinted, prints, printedWith, withoutPrinted, type Printed } from "./printedContacts.js";
 import { sameSigner, signerOf, type Signer } from "./samePeople.js";
 
 export { CALLBACK_KEY };
@@ -465,6 +465,7 @@ export interface ContactPerson {
 /** What an erasure leaves of a contact person, said with each export and erasure. */
 export const CONTACT_STAYS = [
   "The invoices that carry the number or address (found_in): they are bookkeeping, kept as long as the books are kept; the number in them is not erased. The document itself is encrypted with the company's own key; the text read from it (the invoice's reading) is not.",
+  "The e-mails that brought invoices: kept as received with the books, encrypted with the company's own key. This look does not open them, so one of them may still name the person as its sender.",
   "The audit row of each contact's addition (callback.contact_added) keeps a plain SHA-256 of the number's last nine digits or of the address: part of the hash chain, and a number that short can be guessed back from its hash.",
   "A verified payee change (payee.change_verified) keeps the sentence the person said on the call, also in the terms an owner signed.",
 ] as const;
@@ -481,7 +482,10 @@ function documentsCarrying(db: DB, rows: Pick<ContactRow, "kind" | "value_norm">
     if (found_in.length >= FOUND_MAX) return { found_in, found_stopped: true, not_opened };
     let text: string;
     try { text = textOfSource(db, id); } catch { not_opened.push(id); continue; }
-    if (live.some((r) => textCarries(text, r))) found_in.push(id);
+    // What the page and its mail print (24 Dec 2026): textOfSource leaves it out, since a call-back judges it by its own
+    // time of arrival. A person who asks where their address stands is told of it all the same.
+    const page = rowsOf(db, "SELECT d.meta_json FROM ap_documents d JOIN ap_invoices i ON i.doc_sha256 = d.sha256 WHERE i.id = ?", id).map((r) => onlyPrinted(r.meta_json ?? null));
+    if (live.some((r) => textCarries(text, r) || page.some((p) => (r.kind === "email" ? p.addresses.split(" ").includes(r.value_norm) : p.digits.includes(r.value_norm))))) found_in.push(id);
   }
   return { found_in, found_stopped: false, not_opened };
 }

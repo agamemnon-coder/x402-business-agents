@@ -23,6 +23,8 @@ export interface PaymentLog {
   /** By the log, a person turned it down: not a reset, and not negotiated terms that took its place. */ byPerson(id: string): boolean;
   /** What a person let go on it, as far as it stands: a hold that came back ends it. */ letGoes(id: string): LogRow[];
   /** What a practice copy (src/lib/practiceCopy.ts) was made of; null for an invoice of its own. */ copyOf(id: string): string | null;
+  /** When a person turned it down, last; null when no such move is on record. */ turnedDownAt(id: string): string | null;
+  /** When Purser learned that the company's own bank paid this file, or that it did not (or sent it back); null when the log does not say. */ bankTold(proposal: string | null | undefined, paid: boolean): string | null;
   /** Who decided on a payment: Purser's code within the limit, or a person's signature; null when the log does not say. */ decided(proposal: string | null | undefined): "alone" | "signed" | null;
 }
 
@@ -30,6 +32,8 @@ export interface PaymentLog {
 export const LET_GO = ["ap.hold_cleared", "ap.duplicate_cleared", "ap.clone_released", "ap.words_released"] as const;
 /** The events these answers are read from. */
 export const PAYMENT_EVENTS = ["proposal.within_limit", "proposal.approved", "payment.rationale", "ap.status", "ap.superseded", "ap.withdrawn", ...LET_GO, "ap.hold_clearance_ended", "ap.practice_copy"] as const;
+/** What the bank's statement, or an owner who asked the bank, said of a file (src/payouts/statementRecon.ts, ownBank.ts): it was paid, or it was not or came back. */
+export const BANK_EVENTS = ["bank_statement.booked", "bank_statement.returned", "bank_statement.check_cleared"] as const;
 const opt = <T extends z.ZodTypeAny>(t: T) => t.nullish().catch(null);
 const Moved = z.object({ from: opt(z.string().max(40)), to: opt(z.string().max(40)), proposal_id: opt(z.string().regex(/^[A-Za-z0-9_.:-]{1,80}$/)) });
 const Rationale = z.object({ outcome: opt(z.string().max(20)), approval: opt(z.object({ method: z.string().max(40) })) });
@@ -48,6 +52,8 @@ export async function readLog(db: TenantDb, events: readonly string[]): Promise<
   }
 }
 
+const Told = z.object({ proposal_id: z.string().regex(/^[A-Za-z0-9_.:-]{1,80}$/), answer: opt(z.enum(["paid", "not_paid"])) });
+
 export function paymentLogOf(rows: readonly LogRow[]): PaymentLog {
   const rowsOf = new Map<string, LogRow[]>();
   for (const a of rows) if (a.subject) { const k = `${a.event} ${a.subject}`, l = rowsOf.get(k); if (l) l.push(a); else rowsOf.set(k, [a]); }
@@ -64,7 +70,23 @@ export function paymentLogOf(rows: readonly LogRow[]): PaymentLog {
     const lost = each("payment.rationale", i.body?.proposal_id).filter((a) => why(a)?.outcome === "failed").at(-1);
     return lost ? { kind: "failed", at: lost.ts } : null;
   };
+  // By payment, in the log's order. The rows of a statement are filed under the bank's reference, so the payment is in the payload.
+  const told = new Map<string, { ts: string; paid: boolean }[]>();
+  for (const a of rows) {
+    const t = (BANK_EVENTS as readonly string[]).includes(a.event) ? Told.safeParse(json(a.payload_json)).data : undefined;
+    if (!t || (a.event === "bank_statement.check_cleared" && !t.answer)) continue;
+    told.set(t.proposal_id, [...(told.get(t.proposal_id) ?? []), { ts: a.ts, paid: a.event === "bank_statement.booked" || t.answer === "paid" }]);
+  }
   return {
+    turnedDownAt: (id) => moves(id).filter(({ m }) => m?.to === "rejected").at(-1)?.a.ts ?? null,
+    // The first time it was said since it was last said otherwise: saying it again later is no second payment.
+    bankTold: (p, paid) => {
+      const said = (p && told.get(p)) || [];
+      let n = said.length - 1;
+      while (n >= 0 && said[n]!.paid !== paid) n--;
+      while (n > 0 && said[n - 1]!.paid === paid) n--;
+      return said[n]?.ts ?? null;
+    },
     each, last, moves, bouncedOf,
     failedNow: (i) => {
       if (i.status === "paid" || !bouncedOf(i)) return false;

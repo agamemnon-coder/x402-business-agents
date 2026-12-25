@@ -23,8 +23,12 @@ export interface PageRun {
   answer?: (method: string, path: string, body?: string) => PageAnswer | Promise<PageAnswer> | undefined;
   /** What setTimeout was given, for a test to run; without it nothing timed runs. */
   timers?: (() => unknown)[];
+  /** How long each of those was to wait, in the same order. */
+  delays?: number[];
   /** navigator.credentials: a test counts what asks for a passkey. */
   credentials?: object;
+  /** The page's clock, for a test that moves it; without it the real one. */
+  clock?: DateConstructor;
 }
 
 /** What `expose` (an expression in the script's own scope) gives, once the script has run. */
@@ -41,7 +45,7 @@ export function runPage<F>(html: string, expose: string, o: PageRun): F {
     document: doc, sessionStorage: store, localStorage: store, location: { pathname: "/", origin: o.origin, href: `${o.origin}/`, hash: "", search: "" }, history: { state: null, replaceState: none, pushState: none },
     navigator: { language: "en", userAgent: "", credentials: o.credentials ?? {} }, PublicKeyCredential: function PublicKeyCredential() { /* there */ }, Node: FakeElement, HTMLElement: FakeElement, Element: FakeElement, Text: FakeText,
     crypto: globalThis.crypto, performance, AbortController, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, btoa, atob, console, scrollTo: none, innerHeight: 800,
-    setTimeout: (f: () => unknown) => { o.timers?.push(f); return 0; }, clearTimeout: none, setInterval: none, clearInterval: none, requestAnimationFrame: none, addEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none }),
+    setTimeout: (f: () => unknown, ms = 0) => { o.timers?.push(f); o.delays?.push(ms); return 0; }, clearTimeout: none, setInterval: none, clearInterval: none, requestAnimationFrame: none, addEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none }),
     FileReader: class { result = ""; onload = none; readAsDataURL(f: Blob) { void f.arrayBuffer().then((b) => { this.result = `data:;base64,${Buffer.from(b).toString("base64")}`; this.onload(); }); } },
     MutationObserver: class { observe = none; disconnect = none; }, IntersectionObserver: class { observe = none; disconnect = none; },
     fetch: (path: string, init?: { method?: string; body?: string }) => {
@@ -49,6 +53,7 @@ export function runPage<F>(html: string, expose: string, o: PageRun): F {
       return a ? Promise.resolve(a).then((r) => ({ ok: r.status < 400, status: r.status, headers: new Headers(), json: () => Promise.resolve(JSON.parse(JSON.stringify(r.json))), text: () => Promise.resolve(JSON.stringify(r.json)) })) : new Promise(() => undefined);
     },
   };
+  if (o.clock) g.Date = o.clock;
   g.window = g; g.self = g;
   const tag = '<script type="module" nonce="n">', from = html.lastIndexOf(tag) + tag.length;
   const page = createContext(g);

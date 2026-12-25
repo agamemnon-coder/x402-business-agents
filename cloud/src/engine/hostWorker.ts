@@ -300,6 +300,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     seed: async () => host.seed(),
     upload: async (doc) => host.upload(doc),
     invoices: async () => host.invoices(),
+    finder: async (paid, refused) => host.finder(paid, refused),
     invoice: async (id) => host.invoice(id),
     // 16 Nov: the agent's own payment within the limit, once paid on the simulated bank, also asked of the Airwallex
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.

@@ -84,6 +84,10 @@ describe("what a person is about to sign", () => {
   it("no whole number on file is said so", () => {
     expect(heard(S.sayTerms(TERMS, "en", { file: [{ state: "none" }] }))).toContain("The account ends in 3 0 0 0. The full number is not on file.");
   });
+  it("a batch of one payment says one payment", () => {
+    const one = { kind: "payment_batch", count: "1", totals: { EUR: "10.00" }, lines: [{ terms: { ...TERMS, amount: "10.00" } }] };
+    expect(heard(S.sayTerms(one, "en"))).toMatch(/^You sign 1 payment\./); expect(heard(S.sayTerms(one, "nl"))).toMatch(/^Je tekent 1 betaling\./);
+  });
   it("a batch: each payment with its own account on file", () => {
     const s = heard(S.sayTerms({ kind: "payment_batch", count: "2", totals: { EUR: "30.00" }, lines: [{ terms: { ...TERMS, amount: "10.00" } }, { terms: { ...TERMS, amount: "20.00" } }] }, "en", { file: [{ state: "match", account: "DE89370400440532013000" }, { state: "differs" }] }));
     expect(s).toMatch(/Payment 1\..*ends in 3 0 0 0\. On file for this supplier: D E 8 9.*Payment 2\..*ends in 3 0 0 0\. Careful/);

@@ -17,7 +17,7 @@ export async function breachSite() {
   await madeUpBooks(c, alder.id, { suppliers: 14, invoices: 60, people: 5, from: new Date(Date.now() - 80 * 86_400_000).toISOString() });
   // Whom to call: on file for alder (made up), for birch nobody. The table is the pilot records' own (migration 0085).
   await c.env.sql.run(LEAK_CONTACTS, []);
-  await c.env.sql.run("INSERT INTO pilot_leak_contacts (tenant_id, name, email, phone, recorded_by, recorded_at) VALUES (?, 'Made-up contact', 'contact@example.com', '+31 20 000 0000', 'test', ?)", [alder.id, new Date().toISOString()]);
+  await c.env.sql.run("INSERT OR REPLACE INTO pilot_leak_contacts (tenant_id, name, email, phone, recorded_by, recorded_at) VALUES (?, 'Made-up contact', 'contact@example.com', '+31 20 000 0000', 'test', ?)", [alder.id, new Date().toISOString()]);
   const admin = await breachAdmin(c);
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
