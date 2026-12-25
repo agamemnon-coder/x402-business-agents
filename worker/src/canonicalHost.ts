@@ -6,6 +6,9 @@
 // - every state-changing step of the pilot form (the request, the funnel counter, the bot check's challenge, the
 //   sign-in and its OAuth start and callback) answers 421 Misdirected Request, so the zone's rate limit and WAF cannot
 //   be stepped around. The OAuth clients are registered for purseragent.com only, so this breaks no sign-in.
+// And on purseragent.com itself (24 Dec 2026): Cloudflare answers https on more ports than 443, so a full copy of the site
+// stood at https://purseragent.com:8443, and a search engine had one of its pages. A public page asked for on another port
+// answers 301 to the same page on the normal address.
 // Everything else is served as before: the machine endpoints (/v1/*, /api/* reads, /hooks/*, /.well-known/*, /health,
 // /status.json, /status/uptime.json) that the deploy's smoke check and the monitors read, the CFO's dashboard, the
 // approval and enrolment pages (their passkeys are bound to the host they were made on) and /try/sign's test worlds.
@@ -32,11 +35,15 @@ export function isPilotZonePath(path: string): boolean {
   return PILOT_VISITOR_PATHS.has(path) || isSigninPath(path);
 }
 
-/** On a workers.dev host: 421 for a pilot form step, 301 for a public page; null for anything else and on every other host. */
+/** The site's own name on another port than https's (a URL never says its scheme's own port). */
+const onOtherPort = (url: URL): boolean => url.port !== "" && url.hostname.toLowerCase().replace(/\.$/, "") === new URL(SITE_URL).hostname;
+
+/** On a workers.dev host: 421 for a pilot form step, 301 for a public page; on the site's own name with another port: 301 for a public page; null for anything else. */
 export function canonicalHostResponse(req: Request): Response | null {
   const url = new URL(req.url);
-  if (!isWorkersDevHost(url.hostname)) return null;
-  if (isPilotZonePath(url.pathname)) {
+  const workersDev = isWorkersDevHost(url.hostname);
+  if (!workersDev && !onOtherPort(url)) return null;
+  if (workersDev && isPilotZonePath(url.pathname)) {
     return new Response(JSON.stringify({ error: `use ${SITE_URL}` }), {
       status: 421,
       headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="api.json"' },

@@ -79,7 +79,7 @@ describe("the menu: three pages and no Watch", () => {
   });
 
   it("the product tour and Pricing are gone (13 Nov, evening, owner): their old addresses land on Home", () => {
-    // 21 Nov (Max): /pricing lands on /business, the 30-Day Founding Partner Pilot (no anchor since 22 Nov).
+    // 21 Nov (Max): /pricing lands on /business, the 30-day pilot (no anchor since 22 Nov).
     for (const [path, to] of [["/tour", "/home"], ["/pricing", "/business"]]) {
       const r = pageResponse(new Request(`https://kit11.max-31b.workers.dev${path}`), ON);
       expect({ path, status: r?.status, to: r?.headers.get("location") }).toEqual({ path, status: 302, to });
@@ -209,7 +209,7 @@ describe("no served page links to a path the site does not serve", () => {
   /** Where a bundle's pages are served. */
   const PATHS: Record<string, string> = {
     dashboard: "/?recorded", home: "/home", watch: "/watch", replay: "/replay", try: "/try", proof: "/proof", verify: "/verify", adminKey: "/tools/admin-key", trace: "/trace", runs: "/runs", month: "/month", film: "/film", lab: "/lab",
-    connections: "/connections", faq: "/faq", faqNl: "/nl/faq", metal: "/alta", metalReport: "/metal/report", visa: "/visa", airwallex: "/airwallex", awxCalls: "/airwallex/calls", partnersAirwallex: "/partners/airwallex", claude: "/claude", books: "/books", security: "/security", docs: "/docs", privacy: "/privacy", business: "/business", onePager: "/one-pager", pilotScope: "/pilot-scope", press: "/press", bankCheck: "/bank-check", fraudTest: "/fraud-test", nlPress: "/nl/pers", trust: "/trust", nl: "/nl", status: "/status", trySign: "/try/sign", tryVerify: "/try/verify", tour: "/tour",
+    connections: "/connections", faq: "/faq", faqNl: "/nl/faq", metal: "/alta", metalReport: "/metal/report", visa: "/visa", airwallex: "/airwallex", awxCalls: "/airwallex/calls", partnersAirwallex: "/partners/airwallex", claude: "/claude", books: "/books", security: "/security", docs: "/docs", privacy: "/privacy", business: "/business", about: "/about", aboutNl: "/nl/over-ons", onePager: "/one-pager", pilotScope: "/pilot-scope", press: "/press", bankCheck: "/bank-check", fraudTest: "/fraud-test", nlPress: "/nl/pers", trust: "/trust", nl: "/nl", status: "/status", trySign: "/try/sign", tryVerify: "/try/verify", tour: "/tour",
     enrol: "/enrol", policy: "/policy", approve: "/approve/P-0001", inbox: "/inbox", notFound: "/no/such/page",
   };
   /** The status a GET ends in, following redirects as a browser does; 404 for no page. */

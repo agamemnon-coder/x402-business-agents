@@ -7,10 +7,12 @@ import { cappedText } from "../../src/lib/cappedBody.js";
 import type { MergedWork } from "../../src/growth/content.js";
 import type { Deadline } from "../../src/company/api.js";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
+import { answerKeyOf } from "../../src/lib/answerPaths.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
 import { isFramed, readClientData } from "../../src/lib/clientData.js";
 import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
-import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, sitemapXml } from "../../src/lib/siteIndex.js";
+import { OG_FILE } from "../../src/ui/meta.js";
+import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, onlyTracking, sitemapXml } from "../../src/lib/siteIndex.js";
 import { fillLegal, legalRouteFor, parseLegalEntity, type LegalEntity, type LegalTermsStamp } from "../../src/lib/legalEntity.js";
 import { AI_CATALOG_PATH, AI_CATALOG_TYPE } from "../../src/lib/aiCatalog.js";
 import { AGENT_LINKS, API_CATALOG_JSON, API_CATALOG_PATH, API_CATALOG_SELF_LINK, API_CATALOG_TYPE, AUTH_MD, AUTH_MD_PATH, AUTH_MD_TYPE } from "../../src/lib/agentReadiness.js";
@@ -114,6 +116,9 @@ export interface Pages {
   fraudTest?: string;
   /** /nl/pers, the press page in Dutch (src/redesign/press.ts); absent in older bundles. */
   nlPress?: string;
+  /** /about and /nl/over-ons, who makes Purser and why (src/redesign/about.ts); absent in older bundles. */
+  about?: string;
+  aboutNl?: string;
   /** /trust, a buyer's privacy and security questions (src/redesign/trust.ts); absent in older bundles. */
   trust?: string;
   /**
@@ -133,7 +138,7 @@ export interface Pages {
    * bundle): answered at <path>.md, and at the page's own address to an Accept header that prefers text/markdown.
    */
   markdown?: Record<string, string>;
-  /** The answer pages (src/redesign/answers.ts, 21 Dec 2026): "index" is /answers, each other key the slug at /answers/<slug>; absent in older bundles. */
+  /** The answer pages (src/redesign/answers.ts, 21 Dec 2026): "index" is /answers, "nl" its Dutch overview /nl/antwoorden, each other key the slug at /answers/<slug>; absent in older bundles. */
   answers?: Record<string, { page: string; csp: string }>;
   /** /status, under "More" too (src/redesign/status.ts): its one script reads this Worker's own /health; absent in a bundle built before it. */
   status?: string;
@@ -193,7 +198,7 @@ export interface Pages {
   font: string;
   /** The sponsors' logos (base64), served as /assets/<name>. */
   images: Record<string, { type: string; data: string }>;
-  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; faq?: string; faqNl?: string; pilotScope?: string; press?: string; bankCheck?: string; fraudTest?: string; nlPress?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
+  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; faq?: string; faqNl?: string; pilotScope?: string; press?: string; about?: string; aboutNl?: string; bankCheck?: string; fraudTest?: string; nlPress?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
 }
 
 const MAX_STATE_BYTES = 1_500_000;
@@ -306,6 +311,9 @@ const error = (status: number, message: string, extra: Record<string, unknown> =
 /** The icons a browser or a home screen asks for at the root (src/ui/brand/mark.ts). */
 const ROOT_ICONS = ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/icon.png"];
 
+/** The logo and the link-preview picture that the pages' structured data name: search engines may show these two (24 Dec 2026). */
+const INDEXABLE_IMAGES: ReadonlySet<string> = new Set(["/icon.png", `/assets/${OG_FILE}`]);
+
 /**
  * The pages; anything else is not ours. Ids in paths are checked, so nothing odd reaches the page script. A public page
  * (src/lib/siteIndex.ts, the owner's choice of 20 Nov) is answered without the common noindex and names its canonical
@@ -356,7 +364,7 @@ export function markdownResponse(req: Request, pages: Pages): Response | null {
   const url = new URL(req.url), path = url.pathname;
   let key: string | null = null;
   if (path.endsWith(".md")) key = path.slice(0, -3);
-  else if (!url.search && isIndexable(path) && prefersMarkdown(req.headers.get("accept"))) key = new URL(canonicalUrl(path)).pathname;
+  else if (onlyTracking(url.search) && isIndexable(path) && prefersMarkdown(req.headers.get("accept"))) key = new URL(canonicalUrl(path)).pathname;
   if (!key || !Object.hasOwn(pages.markdown, key)) return null;
   return new Response(pages.markdown[key]!, { headers: { ...PAGE_HEADERS, "content-type": "text/markdown; charset=utf-8", "content-security-policy": MARKDOWN_CSP, vary: "Accept", link: `<${canonicalUrl(key)}>; rel="canonical"` } });
 }
@@ -388,9 +396,9 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === API_CATALOG_PATH) return new Response(API_CATALOG_JSON, { headers: { ...COMMON_HEADERS, "content-type": API_CATALOG_TYPE, ...ANY_ORIGIN, link: API_CATALOG_SELF_LINK } });
   if (path === AUTH_MD_PATH) return new Response(AUTH_MD, { headers: { ...COMMON_HEADERS, "content-type": AUTH_MD_TYPE, ...ANY_ORIGIN } });
   // "/" is Home itself, so a reader without script (a link preview, a fetch) sees it too. With a query (?recorded,
-  // ?autonomy, ?signin, ?dashboard…) it is the CFO dashboard's page. The CFO's viewer link keeps its key after the "#",
+  // ?autonomy, ?signin, ?dashboard…) other than a link's tracking tags (utm_source, fbclid…) it is the CFO dashboard's page. The CFO's viewer link keeps its key after the "#",
   // which never reaches a server: Home's script hands a device with a key to ?dashboard (src/redesign/home.ts).
-  if (path === "/") return !new URL(req.url).search && pages.home && pages.csp.home ? page(pages.home, pages.csp.home) : page(pages.dashboard, pages.csp.dashboard);
+  if (path === "/") return onlyTracking(url.search) && pages.home && pages.csp.home ? page(pages.home, pages.csp.home) : page(pages.dashboard, pages.csp.dashboard);
   if (path === "/home" && pages.home && pages.csp.home) return page(pages.home, pages.csp.home);
   if (path === "/watch" && pages.watch && pages.csp.watch) return page(pages.watch, pages.csp.watch);
   if (path === "/replay" && pages.replay && pages.csp.replay) return page(pages.replay, pages.csp.replay);
@@ -444,6 +452,8 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/bank-check" && pages.bankCheck && pages.csp.bankCheck) return page(pages.bankCheck, pages.csp.bankCheck);
   if (path === "/nl/pers" && pages.nlPress && pages.csp.nlPress) return page(pages.nlPress, pages.csp.nlPress);
   if (path === "/fraud-test" && pages.fraudTest && pages.csp.fraudTest) return page(pages.fraudTest, pages.csp.fraudTest);
+  if (path === "/about" && pages.about && pages.csp.about) return page(pages.about, pages.csp.about);
+  if (path === "/nl/over-ons" && pages.aboutNl && pages.csp.aboutNl) return page(pages.aboutNl, pages.csp.aboutNl);
   if (path === "/trust" && pages.trust && pages.csp.trust) return page(pages.trust, pages.csp.trust);
   // The legal pages (src/redesign/legal.ts, src/lib/legalEntity.ts LEGAL_ROUTES): the agreements only with a legal
   // entity; without one, not ours (404).
@@ -454,7 +464,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   // IndexNow's key file (src/lib/indexNow.ts): the key, public by design, at the host's root; only its exact shape.
   if (pages.indexNowKey && /^[0-9a-f]{32}$/.test(pages.indexNowKey) && path === `/${pages.indexNowKey}.txt`) return new Response(pages.indexNowKey, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
   // The answer pages (src/redesign/answers.ts): only the slugs the build carries.
-  const answer = path === "/answers" ? "index" : /^\/answers\/([a-z0-9-]{1,80})$/.exec(path)?.[1];
+  const answer = answerKeyOf(path);
   if (answer && pages.answers && Object.hasOwn(pages.answers, answer)) return page(pages.answers[answer]!.page, pages.answers[answer]!.csp);
   if (path === "/status" && pages.status && pages.csp.status) return page(pages.status, pages.csp.status);
   if (path === "/t0" && pages.t0 && pages.csp.t0) return page(pages.t0, pages.csp.t0);
@@ -508,22 +518,25 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   const imageName = ROOT_ICONS.includes(path) ? path.slice(1) : path.startsWith("/assets/") ? path.slice("/assets/".length) : "";
   if (imageName && Object.hasOwn(pages.images, imageName)) {
     const img = pages.images[imageName]!;
-    return new Response(Uint8Array.from(atob(img.data), (c) => c.charCodeAt(0)), {
+    const r = new Response(Uint8Array.from(atob(img.data), (c) => c.charCodeAt(0)), {
       headers: { ...COMMON_HEADERS, "content-type": img.type, "cache-control": cacheFor(path) },
     });
+    if (INDEXABLE_IMAGES.has(path)) r.headers.delete("x-robots-tag");
+    return r;
   }
   if (path === "/assets/approve.css") return new Response(pages.css, { headers: { ...COMMON_HEADERS, "content-type": "text/css; charset=utf-8" } });
   // /mcp and /connect are Purser Cloud's (the MCP server and the connect settings), not this site's: someone who tries
   // them here is sent to the docs' "Connect your AI" card, which names the server's address (review, 13 Nov).
   if (CONNECT_PATHS.has(path)) return new Response(null, { status: 302, headers: { ...COMMON_HEADERS, location: CONNECT_DOCS } });
   // A link pasted with the sentence's full stop or comma on it ("…/judge." in a form, jury review, 7 Nov, #18) goes to
-  // the same path without it, its query kept. Only a trailing "." or ","; the page itself is then answered as usual.
+  // the same path without it, its query kept. A trailing slash too (24 Dec 2026: /home/ was a 404), answered 301 so a
+  // search engine keeps one address. The page itself is then answered as usual.
   // Never off the site (code review, 13 Nov): "//evil.com." trimmed is "//evil.com", which a browser reads as another
   // host; the new address must be this site's own path.
-  const trimmed = path.replace(/[.,]+$/, "");
+  const trimmed = path.replace(/[.,/]+$/, "") || "/";
   if (trimmed !== path && trimmed.startsWith("/") && !/^[/\\]{2}/.test(trimmed)) {
     const here = new URL(req.url), to = new URL(trimmed + here.search, here);
-    if (to.origin === here.origin && to.pathname === trimmed) return new Response(null, { status: 302, headers: { ...COMMON_HEADERS, location: trimmed + here.search } });
+    if (to.origin === here.origin && to.pathname === trimmed) return new Response(null, { status: path.endsWith("/") ? 301 : 302, headers: { ...COMMON_HEADERS, location: trimmed + here.search } });
   }
   return null;
 }

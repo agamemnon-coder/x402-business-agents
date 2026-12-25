@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 21 December 2026 | 21 June 2027 | No | At `/responsible-disclosure`, always |
+| The maintainer | 1.1 | 24 December 2026 | 21 June 2027 | No | At `/responsible-disclosure`, always |
 
 > [!IMPORTANT]
 > **Not legal advice; not reviewed by counsel.** The public, short form of
@@ -46,7 +46,7 @@ protections are meant to hold as if they were.
 - Purser Cloud's test deployment (`purser-try.max-31b.workers.dev`), including `/try`, `/mcp` and the console.
 - The code in the public repository and the packages published from it.
 
-Out of scope: the systems of our partners and providers (Airwallex, Alta, Anthropic, Cloudflare, GitHub and the others
+Out of scope: the systems of the providers we use (Airwallex, Alta, Anthropic, Cloudflare, GitHub and the others
 on our [subprocessors](https://purseragent.com/subprocessors) page): report to them. Also out of scope: findings that
 need someone else's device, account or passkey.
 
@@ -79,7 +79,7 @@ When you investigate, you:
 
 ## 6. What this cannot promise
 
-We cannot bind others. Our promise does not cover our partners' or providers' systems, and the Public Prosecution
+We cannot bind others. Our promise does not cover our providers' systems, and the Public Prosecution
 Service (Openbaar Ministerie) decides independently whether to prosecute; following this policy and its rules is what
 it looks at.
 

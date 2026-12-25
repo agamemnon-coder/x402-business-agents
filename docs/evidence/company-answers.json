@@ -4,6 +4,24 @@
  "pages": [
   {
    "id": 10001,
+   "doc": "docs/growth/answers/supplier-new-bank-account.md",
+   "title": "A supplier has a new bank account: what do you do?",
+   "url": "https://purseragent.com/answers/supplier-new-bank-account",
+   "text": "Do not pay yet, and do not reply to the message. Call the supplier on a number you already had. Change the account only after a person there has confirmed it.",
+   "lang": "en",
+   "whole": true
+  },
+  {
+   "id": 10002,
+   "doc": "docs/growth/answers/leverancier-nieuw-rekeningnummer.md",
+   "title": "Een leverancier heeft een nieuw rekeningnummer: wat doe je?",
+   "url": "https://purseragent.com/answers/leverancier-nieuw-rekeningnummer",
+   "text": "Betaal nog niet en antwoord niet op het bericht. Bel de leverancier op een nummer dat je al had. Wijzig het rekeningnummer pas als iemand daar het heeft bevestigd.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10003,
    "doc": "docs/growth/answers/ai-agents-pay-supplier-invoices-safely.md",
    "title": "How can AI agents pay supplier invoices safely?",
    "url": "https://purseragent.com/answers/ai-agents-pay-supplier-invoices-safely",
@@ -12,7 +30,7 @@
    "whole": true
   },
   {
-   "id": 10002,
+   "id": 10004,
    "doc": "docs/growth/answers/what-is-agentic-accounts-payable.md",
    "title": "What is agentic accounts payable?",
    "url": "https://purseragent.com/answers/what-is-agentic-accounts-payable",
@@ -21,7 +39,7 @@
    "whole": true
   },
   {
-   "id": 10003,
+   "id": 10005,
    "doc": "docs/growth/answers/cfo-passkey-signature-ai-payment.md",
    "title": "How does a CFO approve an AI payment with a passkey?",
    "url": "https://purseragent.com/answers/cfo-passkey-signature-ai-payment",
@@ -30,7 +48,7 @@
    "whole": true
   },
   {
-   "id": 10004,
+   "id": 10006,
    "doc": "docs/growth/answers/ai-agent-spending-limits.md",
    "title": "How do spending limits for AI agents work?",
    "url": "https://purseragent.com/answers/ai-agent-spending-limits",
@@ -39,7 +57,7 @@
    "whole": true
   },
   {
-   "id": 10005,
+   "id": 10007,
    "doc": "docs/growth/answers/x402-vs-card-payments-for-agents.md",
    "title": "x402 vs card payments for AI agents: which should an agent use?",
    "url": "https://purseragent.com/answers/x402-vs-card-payments-for-agents",
@@ -48,7 +66,7 @@
    "whole": true
   },
   {
-   "id": 10006,
+   "id": 10008,
    "doc": "docs/growth/answers/ai-agent-facturen-veilig-betalen.md",
    "title": "Hoe laat je een AI-agent veilig facturen betalen?",
    "url": "https://purseragent.com/answers/ai-agent-facturen-veilig-betalen",
@@ -57,7 +75,7 @@
    "whole": true
   },
   {
-   "id": 10007,
+   "id": 10009,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Wie",
    "url": "https://purseragent.com/privacy",
@@ -66,7 +84,7 @@
    "whole": true
   },
   {
-   "id": 10008,
+   "id": 10010,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Pilotaanvraag",
    "url": "https://purseragent.com/privacy",
@@ -75,7 +93,7 @@
    "whole": true
   },
   {
-   "id": 10009,
+   "id": 10011,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Hebben wij je bedrijf geschreven",
    "url": "https://purseragent.com/privacy",
@@ -84,7 +102,7 @@
    "whole": true
   },
   {
-   "id": 10010,
+   "id": 10012,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: De proef (/pilot)",
    "url": "https://purseragent.com/privacy",
@@ -93,7 +111,7 @@
    "whole": true
   },
   {
-   "id": 10011,
+   "id": 10013,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
    "url": "https://purseragent.com/privacy",
@@ -102,7 +120,7 @@
    "whole": true
   },
   {
-   "id": 10012,
+   "id": 10014,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Inloggen met GitHub, Google of Microsoft is optioneel",
    "url": "https://purseragent.com/privacy",
@@ -111,7 +129,7 @@
    "whole": true
   },
   {
-   "id": 10013,
+   "id": 10015,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
    "url": "https://purseragent.com/privacy",
@@ -120,7 +138,7 @@
    "whole": true
   },
   {
-   "id": 10014,
+   "id": 10016,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Serverlogs",
    "url": "https://purseragent.com/privacy",
@@ -129,7 +147,7 @@
    "whole": true
   },
   {
-   "id": 10015,
+   "id": 10017,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; voor die doorgifte noemen de voorwaarden van Anthropic de modelcontractbepalingen van de EU, en onze eigen beoordeling daarvan is nog een concept. Zet er geen echte persoonsgegevens in.",
    "url": "https://purseragent.com/privacy",
@@ -138,7 +156,7 @@
    "whole": true
   },
   {
-   "id": 10016,
+   "id": 10018,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Je rechten",
    "url": "https://purseragent.com/privacy",
@@ -147,7 +165,7 @@
    "whole": true
   },
   {
-   "id": 10017,
+   "id": 10019,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Klacht",
    "url": "https://purseragent.com/privacy",
@@ -156,7 +174,7 @@
    "whole": true
   },
   {
-   "id": 10018,
+   "id": 10020,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#the-pilot-sandbox",
@@ -164,7 +182,7 @@
    "lang": "en"
   },
   {
-   "id": 10019,
+   "id": 10021,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: What a pilot company is",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#what-a-pilot-company-is",
@@ -172,7 +190,7 @@
    "lang": "en"
   },
   {
-   "id": 10020,
+   "id": 10022,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: Invoices to try it with",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#invoices-to-try-it-with",
@@ -180,7 +198,7 @@
    "lang": "en"
   },
   {
-   "id": 10021,
+   "id": 10023,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: The first steps",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#the-first-steps",
@@ -188,7 +206,7 @@
    "lang": "en"
   },
   {
-   "id": 10022,
+   "id": 10024,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: Bring your own AI",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#bring-your-own-ai",
@@ -196,7 +214,7 @@
    "lang": "en"
   },
   {
-   "id": 10023,
+   "id": 10025,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: The pilot programme: 100 invoices over 30 days",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#the-pilot-programme-100-invoices-over-30-days",
@@ -204,7 +222,7 @@
    "lang": "en"
   },
   {
-   "id": 10024,
+   "id": 10026,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: When it ends",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#when-it-ends",
@@ -212,7 +230,7 @@
    "lang": "en"
   },
   {
-   "id": 10025,
+   "id": 10027,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Purser pilot: your one-page guide (X-591-074)",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#purser-pilot-your-one-page-guide-x-591-074",

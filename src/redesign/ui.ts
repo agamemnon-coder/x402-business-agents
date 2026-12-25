@@ -270,8 +270,9 @@ export const CONTACT_PATH = "/business#pilot";
 const FOOT_LINKS: readonly (readonly [string, string])[] = [["/security#not-finished", "What isn't finished"], ["/proof", "Proof"], ["/for-agents", "For AI agents"], ["/privacy", "Privacy"], ["/legal", "Legal"], ["/status", "Status"], [CONTACT_PATH, "Contact"]];
 /** The slot the Worker fills with "Running commit <sha>" (src/ui/buildStamp.ts); empty on a local copy. */
 export const FOOTER_COMMIT = COMMIT_SLOT;
-export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [string, string][] = [], builtOn = builtOnDefault?.() ?? "", says = "Purser. Sandbox and test money only.", lang: FooterLang = "en"): string {
+export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [string, string][] = [], builtOn = builtOnDefault?.() ?? "", says: string | undefined = undefined, lang: FooterLang = "en"): string {
   const nl = lang === "nl";
+  says ??= nl ? "Purser. Alleen een testomgeving en testgeld." : "Purser. Sandbox and test money only.";
   return `<footer class="foot"><div class="wrap"><div class="frow"><span>${esc(says)}</span>${legalRegion("footer")}${FOOT_LINKS.map(([href, label]) => `<a class="flink" href="${href}">${(nl && href !== CONTACT_PATH && FOOTER_NL[href]) || label}</a>`).join("")}</div>
 <details class="real" id="all-pages"><summary>${nl ? "Alle pagina's" : "All pages"}</summary>${footerNavHtml(lang)}</details>
 <details class="real" id="real"><summary>${nl ? "Wat is echt?" : "What's real?"}</summary><div class="pop"><ul>

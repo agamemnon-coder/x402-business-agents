@@ -19,7 +19,6 @@ import { statusFile } from "../src/redesign/agentFiles.js";
 import { faqs } from "../src/redesign/business.js";
 import { CLOUD_PREVIEW_LINE } from "../src/redesign/docs.js";
 import { agentCard, QA } from "../src/redesign/forAgents.js";
-import { HOME_FAQ } from "../src/redesign/home.js";
 import { NL_FAQ } from "../src/redesign/nl.js";
 import { DUTCH_SUMMARY, HELD_LINE, TRIAL_DAYS, TRIAL_INVOICES, TRIAL_PRIVACY_LINES, privacyPage, residency } from "../src/redesign/privacy.js";
 import { NEW_SECURITY_DAY, securityPage } from "../src/redesign/security.js";
@@ -192,11 +191,11 @@ describe("post-quantum, as far as it is true (findings 36, 37, 39)", () => {
     }
     expect(saying(/Post-quantum signatures beside|required by default for (new companies|Purser Cloud companies)|key beside every passkey|An ML-DSA leg beside the passkey, hybrid/)).toEqual([]);
   });
-  it("the Dutch answer is the English one", () => {
-    const nl = NL_FAQ.find(([q]) => /post-quantum/.test(q))![1], en = HOME_FAQ.find(([q]) => /post-quantum/.test(q))![1];
-    expect(en).toMatch(/^In part\./);
+  it("the Dutch answer says what the English pages say", () => {
+    const nl = NL_FAQ.find(([q]) => /post-quantum/.test(q))![1], en = TRUST_ANSWERS.find((x) => x.id === "security")!.a;
+    expect(en).toMatch(/requires both from a company's first such key on/); expect(nl).toMatch(/eist beide vanaf de eerste sleutel van dat type/);
     expect(nl).toMatch(/^Deels\./);
-    for (const s of [en, nl]) { expect(s).toContain(pqFacts().leg); expect(s).toContain("Ed25519"); }
+    for (const s of [en, nl]) expect(s).toContain(pqFacts().leg);
     expect(nl).toContain("nog een klassieke");
   });
   it("TLS is claimed for the hosts that were measured, by name", () => {

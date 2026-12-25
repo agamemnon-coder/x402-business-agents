@@ -136,7 +136,7 @@ describe("the partner pages", () => {
   // your invoices; every other page, the partners' too, is in the footer and in the phone's menu, the same list everywhere.
   it("are reached from Proof, the footer and the phone's menu; the header has three pages, Log in and the trial; served by the relay", () => {
     expect(tabLinks().map((l) => l.key)).toEqual(["business", "security", "docs"]);
-    expect(moreLinks().map((l) => l.key)).toEqual(["proof", "cloud", "agents", "books", "privacy", "airwallex", "metal", "visa"]);
+    expect(moreLinks().map((l) => l.key)).toEqual(["proof", "agents", "books", "privacy", "airwallex", "metal", "visa"]);
     expect(MORE_LINKS.filter((l) => l.group === "partner").map((l) => l.label)).toEqual(["Airwallex", "Alta", "Visa"]); // 13 Dec 2026: Claude out of the menu (the owner)
     const full = navHtml(null);
     const row = [...full.slice(0, full.indexOf("<details")).matchAll(/<a href="([^"]+)" data-nav="([a-z]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[2], m[3]]);

@@ -16,6 +16,7 @@
 //   - /legal: the index of all of these, with the imprint once the entity is set (never an address: the owner's choice).
 // Plain words; no cookie; no script beyond the site's flow; test money only, no customers, said where it matters.
 
+import { absoluteLinks } from "../ui/absoluteLinks.js";
 import { createHash } from "node:crypto";
 import { personalDataRecipients } from "../compliance/templates.js";
 import { chapterV, REGISTER_FILE, type ChapterV, type Register } from "../compliance/thirdParties.js";
@@ -89,13 +90,13 @@ dl.lg-imprint dd { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 /** The lines under "What's real?" on every legal page. */
 const REAL = [`Test money only: Purser runs in sandboxes and on a testnet. ${HELD_LINE}`, "Built from the compliance records in the repository; not legal advice, and not reviewed by a lawyer."];
 
-function legalPage(o: { path: string; title: string; description: string; h1: string; lead: string; body: string; source: string; actions?: { href: string; label: string; primary?: boolean; icon?: string }[]; real?: string[]; lang?: "en" | "nl" }): string {
+function legalPage(o: { path: string; lang?: "en" | "nl"; title: string; description: string; h1: string; lead: string; body: string; source: string; actions?: { href: string; label: string; primary?: boolean; icon?: string }[]; real?: string[] }): string {
   const hero = heroHtml({ pill: labelPill(o.lang === "nl" ? "Alleen testgeld" : "Test money only"), h1: o.h1, lead: o.lead, ...(o.actions ? { actions: o.actions } : {}) });
   const body = `<main class="sp sk lg"><div class="wrap">
   ${hero}
   ${o.body}
 </div></main>`;
-  return page({ title: o.title, description: o.description, path: o.path, tab: null, css: LEGAL_CSS, body, source: o.source, real: o.real ?? REAL });
+  return page({ title: o.title, description: o.description, path: o.path, lang: o.lang ?? "en", tab: null, css: LEGAL_CSS, body, source: o.source, real: o.real ?? REAL });
 }
 
 const sec = (id: string, kicker: string, title: string, sub: string, inner: string) => `<section class="sk-sec" id="${esc(id)}" aria-labelledby="${esc(id)}-h">${headHtml(title, sub, `${id}-h`)}${inner}</section>`;
@@ -146,7 +147,7 @@ ${sec("contracts", "Contracts", "What is signed, and what is not", "", `<ul clas
   return legalPage({
     path: SUBPROCESSORS_PATH, title: "Subprocessors", h1: "Subprocessors",
     lead: `Every outside service that receives personal data through Purser: what it receives, where, and on what basis it would leave the EU. From the third-party register, as of ${dateWords(register.as_of)}.`,
-    description: `Purser's subprocessors: the ${rows.length} services that receive personal data, what each receives, where it is processed and the GDPR Chapter V position. From the third-party register.`,
+    description: `Purser's subprocessors: the ${rows.length} services that receive personal data, what each one receives, and where it is processed.`,
     body, source: `Source: ${REGISTER_FILE} and src/compliance/gdpr.ts (the record of processing), rendered by src/redesign/legal.ts.`,
   });
 }
@@ -182,7 +183,7 @@ ${sec("sources", "Sources", "Where this is held", "", `<ul class="lg-open sk-car
   return legalPage({
     path: RETENTION_PATH, title: "Data retention", h1: "Data retention",
     lead: "What Purser keeps, for how long, and how it is deleted. Personal data goes at once on erasure; the books follow the company's choice.",
-    description: `Purser's data retention: what Purser Cloud keeps, for how long and how it is deleted; the ${LEAVE_GRACE_DAYS}-day grace period after a company leaves; backups; the runner's default periods.`,
+    description: `What Purser Cloud keeps, for how long, and how it is deleted; the ${LEAVE_GRACE_DAYS} days after a company leaves; and the backups.`,
     body, source: `Source: ${CLOUD_RETENTION_DOC}, ${RUNNER_RETENTION_DOC} and src/compliance/retention.ts, rendered by src/redesign/legal.ts.`,
     actions: [{ href: "#cloud", label: "How long", primary: true, icon: "clock" }, { href: "#leaving", label: "Leaving", icon: "log-out" }],
   });
@@ -240,7 +241,7 @@ ${sec("contact", "Contact", "Report a problem", "", `<ul class="lg-open sk-card"
   return legalPage({
     path: INCIDENTS_PATH, title: "Incidents and data breaches", h1: "Incidents and data breaches",
     lead: "How Purser handles a security incident or a personal data breach: who is told, how fast, and what is recorded. GDPR Arts. 33 and 34, and DORA for a financial entity.",
-    description: "How Purser handles a security incident or personal data breach: detection, telling each affected company within 48 hours, the 72-hour notification to the Autoriteit Persoonsgegevens (GDPR Art. 33), telling people at high risk (Art. 34), DORA, and the breach register.",
+    description: "What Purser does after a security incident or data breach: who is told, within how many hours, and the breach register.",
     body, source: `Source: ${INCIDENT_DOC}, ${BREACH_REGISTER_DOC} and ${DORA_DOC}, rendered by src/redesign/legal.ts.`,
     actions: [{ href: "#steps", label: "In short", primary: true, icon: "shield-check" }, { href: "#register", label: "The register", icon: "file-text" }],
   });
@@ -291,13 +292,13 @@ export const LEGAL_DOCS: readonly LegalDoc[] = [
     description: "Purser's service level statement: best effort during the pilot, no SLA or service credits, the objectives the owner watches, status, maintenance, incidents and support." },
   { key: "acceptableUse", doc: `${T}acceptable-use.md`, from: "1. Where it applies", title: "Acceptable use policy",
     lead: "What you may and may not do with Purser: test money only, nothing unlawful, no attacks, and automated access within robots.txt.",
-    description: "Purser's acceptable use policy: test money only, no fraud, sanctions evasion or unlawful processing, no attacks or circumvention of security, and crawlers and AI agents within robots.txt." },
+    description: "What you may and may not do with Purser: test money only, no fraud, no attacks, and automated access within robots.txt." },
   { key: "disclosure", doc: `${T}responsible-disclosure.md`, from: "1. We want to hear from you", title: "Responsible disclosure",
     lead: "How to report a vulnerability in Purser, the rules, and what we promise: an answer within 3 working days and no legal action when you follow the rules.",
-    description: "Purser's responsible disclosure policy (coordinated vulnerability disclosure, after the Dutch NCSC's guideline): how to report, scope, the rules, our promises and the safe harbour." },
+    description: "How to report a vulnerability in Purser, after the Dutch NCSC's guideline: the scope, the rules, and what we promise you." },
   { key: "cookies", doc: `${T}cookie-statement.md`, from: "1. In short", title: "Cookie statement",
     lead: "No tracking cookies and no cookie banner: the few cookies Purser sets are strictly necessary, each named here with its lifetime.",
-    description: "Purser's cookie statement: no tracking, analytics or advertising cookies; the strictly necessary first-party cookies with their lifetimes; cookieless visitor counting; browser storage." },
+    description: "No tracking, analytics or advertising cookies. The few cookies Purser needs, each with its lifetime, and how visitors are counted without them." },
   { key: "subprocessorChanges", doc: `${T}subprocessor-changes.md`, from: "How changes are announced", title: "Subprocessor changes",
     lead: "Each subprocessor Purser adds or replaces, announced here and by e-mail before it applies, so a customer can object.",
     description: "Purser's subprocessor change log: how a new or replaced subprocessor is announced 30 days ahead, the right to object, and every change announced so far." },
@@ -399,18 +400,15 @@ export function legalDocPage(key: string, md = repoText(docOf(key).doc)): string
   const counsel = r.lang === "nl" ? YES_NO_NL[ctl.counsel] ?? ctl.counsel : ctl.counsel;
   const stamp = (ACCEPTED_KEYS as readonly string[]).includes(key) && r.gated ? legalTermsStamp() : null;
   const meta = `<p class="lg-meta"><span>${esc(w.version)} <b>${esc(ctl.version)}</b></span><span>${esc(w.dated)} <b>${esc(written)}</b></span><span>${esc(w.counsel)} <b>${esc(counsel)}</b></span>${open ? `<span>${esc(w.open)} <b>${open}</b></span>` : ""}${r.pair ? `<span><a class="pf" href="${esc(r.pair)}" hreflang="${r.lang === "en" ? "nl" : "en"}" lang="${r.lang === "en" ? "nl" : "en"}">${esc(w.other)}</a></span>` : ""}</p>${stamp ? `\n<p class="lg-meta lg-hash"><span>${esc(w.set)} <code>${esc(stamp.sha256)}</code></span></p>` : ""}`;
-  const html2 = legalPage({
+  // Served at any depth (/nl/...): the page's own links and assets made absolute.
+  const out = absoluteLinks(legalPage({
     path: r.path, lang: r.lang, title: d.title, h1: d.title, lead: d.lead, description: d.description,
     body: `${meta}\n<article class="card lg-doc"${r.lang === "nl" ? ' lang="nl"' : ""}>${html}</article>`,
-    source: `Source: ${d.doc} (version ${ctl.version}), rendered by src/redesign/legal.ts with the settings of src/lib/legalSettings.ts.`,
+    source: r.lang === "nl" ? `Bron: ${d.doc} (versie ${ctl.version}), getoond door src/redesign/legal.ts met de instellingen van src/lib/legalSettings.ts.` : `Source: ${d.doc} (version ${ctl.version}), rendered by src/redesign/legal.ts with the settings of src/lib/legalSettings.ts.`,
     real: [w.real[0], `${w.version} ${ctl.version}, ${written}. ${w.counsel}: ${counsel.toLowerCase()}.`, w.real[1]],
-  });
-  // Served at any depth (/nl/...): the page's own relative links and assets made absolute, as /agents/<id>'s are; a Dutch
-  // page says so in its root element.
+  }));
   // A binding page's footer also has room for the VAT id, once the entity has one.
-  const foot = r.gated ? html2.replace(legalRegion("footer"), () => legalRegion("footer") + legalRegion(r.lang === "nl" ? "vatnl" : "vat")) : html2;
-  const abs = foot.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
-  return r.lang === "nl" ? abs.replace('<html lang="en"', '<html lang="nl"') : abs;
+  return r.gated ? out.replace(legalRegion("footer"), () => legalRegion("footer") + legalRegion(r.lang === "nl" ? "vatnl" : "vat")) : out;
 }
 
 export const termsPage = (md?: string) => legalDocPage("terms", md);
@@ -444,7 +442,7 @@ ${sec("drafts", "Agreements", "What a pilot signs", "", drafts)}`;
   return legalPage({
     path: LEGAL_PATH, title: "Legal", h1: "Legal",
     lead: "Privacy, subprocessors, data retention, incidents and data breaches, acceptable use, responsible disclosure and cookies. Each page is built from Purser's compliance records.",
-    description: "Purser's legal and compliance pages: privacy, subprocessors and their changes, data retention, incidents and data breaches (GDPR Arts. 33 and 34), acceptable use, responsible disclosure, cookies, trust and security.",
+    description: "Purser's legal pages in one place: privacy, subprocessors, data retention, incidents, acceptable use, responsible disclosure and cookies.",
     body, source: "Source: src/redesign/legal.ts, linking the pages built from docs/compliance and docs/privacy.",
   });
 }

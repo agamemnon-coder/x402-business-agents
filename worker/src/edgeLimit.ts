@@ -21,7 +21,7 @@
 // RELAY_TOKEN. An IPv6 address counts by its /64 (core.ts rateKey), so rotating the low bits does not get round it. The
 // "pilot" instance's own ten-minute window (pilotDesk.ts hits) receives the same key in place of the address.
 
-import { isIndexable } from "../../src/lib/siteIndex.js";
+import { isIndexable, onlyTracking } from "../../src/lib/siteIndex.js";
 import { prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH } from "../../src/business/pilotRequest.js";
 import { COMMON_HEADERS, rateKey } from "./core.js";
@@ -62,7 +62,7 @@ export function bucketOf(req: Request): EdgeBucket | null {
   if (isX402Path(path)) return "x402";
   if (path === "/api/try") return "try";
   if (path === "/hooks/airwallex") return "webhook";
-  if ((req.method === "GET" || req.method === "HEAD") && (path.endsWith(".md") || (!url.search && isIndexable(path) && prefersMarkdown(req.headers.get("accept"))))) return "markdown";
+  if ((req.method === "GET" || req.method === "HEAD") && (path.endsWith(".md") || (onlyTracking(url.search) && isIndexable(path) && prefersMarkdown(req.headers.get("accept"))))) return "markdown";
   return null;
 }
 

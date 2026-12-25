@@ -15,6 +15,7 @@ import { INSPECTOR_DAILY_CEILING, INSPECTOR_TTL_SECONDS, METAL_INSPECTOR_PATH, R
 import { EXPLORER, MAIN_RUN_CHECK, REPO_BLOB, metalStory, refusalNote, separateRuns, type MetalStory } from "./metalStory.js";
 import type { RunRecord } from "./run.js";
 import { esc, icon } from "./ui.js";
+import { SITE_URL } from "../ui/siteUrl.js";
 
 /** The read-only check of 12 November: its read, the two refusals decoded, and two mandates' terms from their events. */
 export const METAL_INSPECTOR_RECORD = "docs/runs/2026-11-12-metal-inspector.json";
@@ -23,7 +24,7 @@ export const METAL_INSPECTOR_LOG = "docs/runs/2026-11-12-metal-inspector.md";
 export const METAL_HOLD_RECORD = "docs/runs/2026-11-10-metal-extra.md";
 export const MAIN_RUN_TRACE = "docs/demo/main-run-trace.json";
 /** Where the inspector answers on the hosted site. */
-export const INSPECTOR_URL = `https://kit11.max-31b.workers.dev${METAL_INSPECTOR_PATH}`;
+export const INSPECTOR_URL = `${SITE_URL}${METAL_INSPECTOR_PATH}`;
 /** The words that tell the hold is not finished: wherever the hold is mentioned while its record says so, these come with it. */
 export const HOLD_NOT_FINISHED = "Holds: not finished; one hold placed on testnet on 10 Nov, its capture not sent";
 

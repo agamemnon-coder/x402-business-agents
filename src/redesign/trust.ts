@@ -81,7 +81,7 @@ ${trustAiHtml()}
 </div></main>`;
   return page({
     title: "Trust", path: TRUST_PATH, tab: null, css: CSS, body, 
-    description: "Purser for a buyer's privacy and security team: where data lives (the EU), what the AI may and may not do, what you sign (DPA, pilot agreement), the EU AI Act, and what is not done yet.",
+    description: "Answers for a buyer's privacy and security team: where data lives, what the AI may do, what you sign, the EU AI Act, and what is not done yet.",
     source: "Source: src/redesign/trust.ts, from docs/compliance (transfers, third parties, DPA, AI Act) and the /privacy and /security pages.",
     real: ["Real: what the code and the compliance records hold today. Test money only; no customers yet; not reviewed by a lawyer."],
   });
