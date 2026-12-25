@@ -344,7 +344,8 @@ export interface CloudEnv {
 /** audit: what the request found out about its caller, for its security event (./securityAudit.ts); a route may add to it. */
 interface Ctx { env: CloudEnv; req: Request; url: URL; now: Date; params: string[]; caller: Caller | null; db: TenantDb | null; audit: Audit; /** A confirmed change's proposing key (./pendingChanges.ts): a key it makes stays that key's child. */ proposedBy?: string }
 type Need = "public" | "platform" | Scope;
-interface Route { method: "GET" | "POST" | "DELETE"; path: string; summary: string; need: Need; run: (c: Ctx) => Promise<Response> }
+/** `was`: the scope the released API names here, still in the published file beside `need`: whoever the route lets in with it holds `need` too. */
+interface Route { method: "GET" | "POST" | "DELETE"; path: string; summary: string; need: Need; was?: Scope; run: (c: Ctx) => Promise<Response> }
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
@@ -2164,11 +2165,11 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, "security.device_attest_key_made", { key_id: k.id, device: b.device, name: b.name.slice(0, 80), expires_at: k.expires_at }, true);
     return json(201, { id: k.id, api_key: k.key, scopes: ["read"], purpose, device: b.device, expires_at: k.expires_at, note: "shown once" });
   } },
-  { method: "GET", path: "/v1/security/guard", summary: "Sentinel Guard for this company (docs/security/sentinel-guard.md): its open incidents, the actions it took (hold a payment, pause an agent, freeze a payee, require a step-up, alert the owners, open an incident; each with the detector finding behind it and whether it still stands), the proposals waiting for an owner (an emergency stop is only ever proposed: an owner pulls it with the passkey), its daily canary and drift alarm, and whether its log chains. A signed-in owner or the CFO; read only.", need: "read", run: async (c) => {
+  { method: "GET", path: "/v1/security/guard", summary: "Sentinel Guard for this company (docs/security/sentinel-guard.md): its open incidents, the actions it took (hold a payment, pause an agent, freeze a payee, require a step-up, alert the owners, open an incident; each with the detector finding behind it and whether it still stands), the proposals waiting for an owner (an emergency stop is only ever proposed: an owner pulls it with the passkey), its daily canary and drift alarm, and whether its log chains. A signed-in owner or the CFO; read only.", need: "read", was: "admin", run: async (c) => {
     guardReader(c);
     return json(200, await guardView(c.env.sql, c.caller!.tenantId, c.now, { triage: c.env.guard?.triage ?? false, modelSetting: c.env.guard?.model }));
   } },
-  { method: "POST", path: "/v1/security/guard/{id}/undo", summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. The CFO may, the same way, only what a possible takeover stopped while the owner who should look lost their access. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands, or when it is not this person's to let go.", need: "read", run: async (c) => {
+  { method: "POST", path: "/v1/security/guard/{id}/undo", summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. The CFO may, the same way, only what a possible takeover stopped while the owner who should look lost their access. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands, or when it is not this person's to let go.", need: "read", was: "admin", run: async (c) => {
     guardReader(c);
     // The router let this through only with a fresh passkey assertion of this signed-in person (./stepUp.ts ASSERTION_ROUTES).
     // Its verified_at is when the step-up token was issued (signed in it), not now: the engine judges its freshness again.
@@ -3117,7 +3118,7 @@ export function openApi(origin: string, o: { readOnly?: boolean; publicOnly?: bo
       ...(reqBody ? { requestBody: { required: !OPTIONAL_BODY.has(op), content: { "application/json": { schema: jsonSchemaOf(reqBody) } } } } : {}),
       // A session-only route (./stepUp.ts SESSION_ONLY_ROUTES, SESSION_WRITE_ROUTES): a signed-in person's passkey session;
       // a key is refused. Who may call it is the role's scopes (x-purser-needs), never "an owner" by default.
-      security: r.need === "public" ? [] : r.need === "platform" ? [{ platformAdmin: [] }] : sessionOnly(`${r.method} ${r.path}`) ? [{ session: [r.need] }] : [{ bearer: [r.need] }],
+      security: r.need === "public" ? [] : r.need === "platform" ? [{ platformAdmin: [] }] : [...(r.was ? [r.was] : []), r.need].map((x) => (sessionOnly(`${r.method} ${r.path}`) ? { session: [x] } : { bearer: [x] })),
       "x-purser-needs": r.need,
       ...(sessionOnly(`${r.method} ${r.path}`) ? { "x-purser-session-only": true } : {}),
       ...(isInternal(r.path, r.need) ? { "x-internal": true } : {}),

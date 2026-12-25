@@ -7,7 +7,3 @@ error at openapi/purser.yaml, in API POST /v1/engine/proposals/{id}/release the 
 error at openapi/purser.yaml, in API POST /v1/headless/auditor-links the endpoint scheme security `bearer: [read]` was removed from the API
 error at openapi/purser.yaml, in API POST /v1/headless/channels the endpoint scheme security `bearer: [admin]` was removed from the API
 error at openapi/purser.yaml, in API POST /v1/headless/email-senders the endpoint scheme security `bearer: [admin]` was removed from the API
-
-25 December 2026. Sentinel Guard's list and its undo ask the read scope, not admin: the CFO has no admin scope and must be able to lift what a possible takeover stopped while the owner who should look has lost access. Who may undo is still checked in the route: a signed-in owner or, for those, the CFO, with a fresh passkey assertion, never a key. A key that holds admin without read must be made again to read the list.
-error at openapi/purser.yaml, in API GET /v1/security/guard the security scope `read` was added to the endpoint's security scheme `bearer`
-error at openapi/purser.yaml, in API POST /v1/security/guard/{id}/undo the security scope `read` was added to the endpoint's security scheme `session`

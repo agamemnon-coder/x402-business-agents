@@ -3680,6 +3680,8 @@ paths:
       summary: "Sentinel Guard for this company (docs/security/sentinel-guard.md): its open incidents, the actions it took (hold a payment, pause an agent, freeze a payee, require a step-up, alert the owners, open an incident; each with the detector finding behind it and whether it still stands), the proposals waiting for an owner (an emergency stop is only ever proposed: an owner pulls it with the passkey), its daily canary and drift alarm, and whether its log chains. A signed-in owner or the CFO; read only."
       security:
         - bearer:
+            - admin
+        - bearer:
             - read
       x-purser-needs: read
       responses:
@@ -3708,6 +3710,8 @@ paths:
           schema:
             type: string
       security:
+        - session:
+            - admin
         - session:
             - read
       x-purser-needs: read

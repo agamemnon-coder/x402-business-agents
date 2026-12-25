@@ -686,7 +686,13 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     expect(step.run).toContain("grep -E '^v[0-9]+\\.[0-9]+\\.[0-9]+$' | sort -V | tail -1");
     expect(step.run).toContain('openapi/purser.yaml --err-ignore openapi/accepted-breaking.txt --fail-on ERR');
     // What it passes over: only a check made stricter, one line each. A longer list is a new major version.
-    expect(read("openapi/accepted-breaking.txt").split("\n").filter((l) => /in API/.test(l))).toEqual([expect.stringContaining("POST /v1/engine/proposals/{id}/release the endpoint scheme security `bearer: [approve]` was removed")]);
+    expect(read("openapi/accepted-breaking.txt").split("\n").filter((l) => /in API/.test(l))).toEqual([
+      expect.stringContaining("POST /v1/engine/proposals/{id}/release the endpoint scheme security `bearer: [approve]` was removed"),
+      // 25 Dec 2026: three acts that a key was always refused, now with a fresh passkey assertion of the signed-in person.
+      expect.stringContaining("POST /v1/headless/auditor-links the endpoint scheme security `bearer: [read]` was removed"),
+      expect.stringContaining("POST /v1/headless/channels the endpoint scheme security `bearer: [admin]` was removed"),
+      expect.stringContaining("POST /v1/headless/email-senders the endpoint scheme security `bearer: [admin]` was removed"),
+    ]);
     expect(step.run).toContain('if [ "$now" -gt "$was" ]; then');
   });
 
