@@ -94,7 +94,7 @@ describe("the five lines", () => {
     const paid = structuredClone(dossier);
     paid.payment.status = "EXECUTED";
     paid.approvals = [{ decision: "APPROVED", approver: "Clara CFO", method: "passkey", at: "2026-12-05T10:12:00.000Z", approved_sha256: paid.terms.sha256, note: null, policy_version: 2, passkeys: [{ credential_id: "c1", label: "Clara's iPhone", outcome: "verified", verified_at: "2026-12-05T10:12:00.000Z", counter: 3, receipt: null }], cosigners: [] }];
-    paid.signature = { verifies: true, detail: "ok" };
+    paid.signature = { verifies: true, detail: "ok", by: "passkey", signed_in: null };
     paid.rail.transfers = [{ transfer_id: "T-1", request_id: "r", status: "PAID", amount: paid.payment.amount, currency: "EUR", method: "LOCAL", fee_actual: null, failure_reason: null, updated_at: "2026-12-05T10:13:00.000Z" }];
     const lines = load("en", async () => null).dossierLines(paid, tr("en"), ma, day);
     expect(lines[3]![1]).toBe("Clara CFO signed with Clara's iPhone, 5 Dec 2026, 10:12. The signature checks out today.");
@@ -105,7 +105,7 @@ describe("the five lines", () => {
     const l2 = load("en", async () => null).dossierLines(alone, tr("en"), ma, day);
     expect([l2[2]![1], l2[3]![1]]).toEqual(["Within the limit to pay alone (EUR 500.00).", "Nobody: within the limit, Purser's code approved it alone."]);
     // A signature that no longer checks out is said, not hidden.
-    paid.signature = { verifies: false, detail: "changed" };
+    paid.signature = { verifies: false, detail: "changed", by: null, signed_in: null };
     expect(load("en", async () => null).dossierLines(paid, tr("en"), ma, day)[3]![1]).toMatch(/does not check out today\.$/);
   });
 

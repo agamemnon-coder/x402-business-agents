@@ -38,11 +38,11 @@ describe("who reads it", () => {
   let c: TestCloud, A: TestTenant, B: TestTenant;
   beforeEach(async () => { c = testCloud(); A = await c.tenant("may-a"); B = await c.tenant("may-b"); });
   afterEach(() => c.close());
-  const review = async () => (await c.req("GET", "/v1/access-review", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).json;
+  const review = async () => (await c.req("GET", "/v1/access-review", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).json as { people: { id: string }[]; may: { people: Record<string, string[]>; no_approver?: unknown }; fingerprint?: string } & Record<string, unknown>;
 
   it("an owner sees each person's rights; the fingerprint stands for who has access, not for the words", async () => {
     const before = await review();
-    const owner = before.people[0].id as string;
+    const owner = before.people[0]!.id;
     expect(before.may.people[owner]).toContain("approve_no_cfo");
     const cfo = await addPerson(c, "may-a", A.session, "cfo", "Cleo");
     const after = await review();
@@ -53,7 +53,7 @@ describe("who reads it", () => {
     expect((await c.req("POST", "/v1/me/ai-told", { key: A.session, body: { version: after.ai_told_version } })).status).toBe(200);
     const read = await review();
     expect(read.fingerprint).toBe(after.fingerprint);
-    expect(read.ai_told[owner].version).toBe(after.ai_told_version);
+    expect((read.ai_told as Record<string, { version: string }>)[owner]!.version).toBe(after.ai_told_version);
   });
 
   it("with payments on, a person without an approval key that works is not said to approve", async () => {
@@ -67,7 +67,7 @@ describe("who reads it", () => {
 
   it("before a role is changed, an owner reads what it would allow; a CFO, a key and another company do not", async () => {
     const cfo = await addPerson(c, "may-a", A.session, "cfo", "Cleo");
-    const roles = (await c.req("GET", `/v1/users/${cfo.id}/role-rights`, { key: A.session })).json.roles;
+    const roles = (await c.req("GET", `/v1/users/${cfo.id}/role-rights`, { key: A.session })).json.roles as Record<string, string[]>;
     // The only CFO made owner: then nobody else is CFO, so as an owner they approve.
     expect(roles.owner).toContain("approve_no_cfo");
     expect(roles.cfo).toContain("approve");

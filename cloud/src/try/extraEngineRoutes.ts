@@ -8,6 +8,7 @@
 // Each behind its own switch (books_effect, scenarios), off when missing: 404 as if the route were not there.
 import { isClosingKey } from "../../../src/ledger/reports.js";
 import { booksEffect, T0_ROW, type EntryLine } from "../../../src/try/books.js";
+import { BadRequest } from "../read.js";
 import { inboxRefusal } from "../engine/inboxRefusal.js";
 import type { EngineKit, EngineRoute } from "../engine/routes.js";
 import type { TryEngineCtx } from "./engineRoutes.js";

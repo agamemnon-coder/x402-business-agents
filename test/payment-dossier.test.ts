@@ -482,7 +482,7 @@ describe("an approval that does not stand is never VALID, though the company's k
   });
 
   it("the dossier's own words that it does not stand, another method, or no words at all", () => {
-    const says = resigned({ ...copy(dossier), signature: { verifies: false, detail: "its key was revoked" } });
+    const says = resigned({ ...copy(dossier), signature: { verifies: false, detail: "its key was revoked", by: null, signed_in: null } });
     expect(faults(says)).toEqual(["approval stands"]);
     expect(detailOf(says, "approval stands")).toMatch(/its key was revoked/);
     const typed = copy(dossier);

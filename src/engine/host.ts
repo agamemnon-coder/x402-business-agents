@@ -126,7 +126,7 @@ import { parseShadowCsv } from "../shadow/csv.js";
 import { shadowPolicyOf } from "../shadow/policy.js";
 import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
-import { beginExecution, cancelApproved, onlyTightens, signedExpiry } from "../policy/approvals.js";
+import { beginExecution, cancelApproved, closeAsStale, onlyTightens, signedExpiry } from "../policy/approvals.js";
 import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
 import { frozenPayee, frozenPayees, guardHoldRefusal, guardKeys, isGuardKey, payeeKey, setPayeeFreeze } from "../policy/guardHold.js";
 import { payeeNamesOf } from "../policy/payeeNames.js";

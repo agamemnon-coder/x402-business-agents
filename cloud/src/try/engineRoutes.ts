@@ -15,6 +15,7 @@ import { z } from "zod";
 import { AuthError, bump, ownAccountGate } from "../auth.js";
 import { randomToken } from "../crypto.js";
 import type { Sql } from "../store.js";
+import { BadRequest } from "../read.js";
 import { inboxRefusal } from "../engine/inboxRefusal.js";
 import type { EngineApi } from "../engine/api.js";
 import type { EngineCtx, EngineKit, EngineRoute } from "../engine/routes.js";

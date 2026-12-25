@@ -188,12 +188,12 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
 
 /** Null when `line` is in a batch the CFO signed (verifying signatures) whose signed terms list it with its exact hash. */
 function batchRefusal(db: DB, line: Proposal, live: boolean, then: boolean): string | null {
-  const b = signedBatchOf(db, line, live);
+  const b = signedBatchOf(db, line, live, then);
   return "batch" in b ? null : b.why;
 }
 
 /** That batch, or why there is none. */
-function signedBatchOf(db: DB, line: Proposal, live: boolean): { batch: string } | { why: string } {
+function signedBatchOf(db: DB, line: Proposal, live: boolean, then = false): { batch: string } | { why: string } {
   const batches = db.prepare("SELECT batch_id FROM batch_lines WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY batch_id DESC").all(line.proposal_id, line.terms_sha256) as { batch_id: string }[];
   if (batches.length === 0) return { why: "not in a batch" };
   let last = `${line.proposal_id}: no batch it is in was signed`;
@@ -344,16 +344,16 @@ function hasBegun(db: DB, proposalId: string): boolean {
 export interface ApprovalBasis { by: "passkey" | "batch" | "limit" | "code" | "typed"; in: string | null }
 export function approvalBasis(db: DB, proposalId: string): ApprovalBasis | null {
   const p = proposalOf(db, proposalId), a = approvalOf(db, proposalId);
-  if (!p || !a || approvalSignatureRefusal(db, proposalId) !== null) return null;
+  if (!p || !a || approvalSignatureRefusal(db, proposalId, { asApproved: true }) !== null) return null;
   if (a.method === POLICY_METHOD) {
-    const c = policyApprovalCheck(db, proposalId, { signature: false });
+    const c = policyApprovalCheck(db, proposalId, { signature: false, then: hasBegun(db, proposalId) });
     if (!c.ok) return null;
     return c.limit.source.kind === "signed" ? { by: "limit", in: c.limit.source.proposal_id } : { by: "code", in: null };
   }
   if (a.method !== "passkey") return { by: "typed", in: null };
   const own = db.prepare("SELECT 1 FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ? AND outcome = 'APPROVED' LIMIT 1").get(proposalId, p.terms_sha256);
   if (own) return { by: "passkey", in: null };
-  const b = signedBatchOf(db, p, !hasBegun(db, proposalId));
+  const begun = hasBegun(db, proposalId), b = signedBatchOf(db, p, !begun, begun);
   return "batch" in b ? { by: "batch", in: b.batch } : null;
 }
 

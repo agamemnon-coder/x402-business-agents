@@ -22,7 +22,7 @@ describe("what the AI gets wrong", () => {
   it("each person reads it once, for themselves; the date is in the CSV of the access review", async () => {
     const clerk = await addPerson(c, "told-a", A.session, "clerk", "Kim Clerk");
     expect(await due(A.session)).toBe(AI_TOLD.version);
-    expect((await read(clerk.session)).json.told.version).toBe(AI_TOLD.version);
+    expect(((await read(clerk.session)).json.told as { version: string }).version).toBe(AI_TOLD.version);
     expect((await read(clerk.session)).status).toBe(200);
     expect(await due(clerk.session)).toBeNull();
     // Not the owner's, not the other company's.
