@@ -145,7 +145,7 @@ export const HOME_CSS = `
 /* Between the two widths the seal stands against the right side of the window, so its right half stays inside when it parts. */
 @media (min-width: 1181px) and (max-width: 1439px) { .hero .demo { justify-self: end; margin-right: calc(24px - max(40px, (100vw - 1240px) / 2)); } }
 .home h2 { font-size: 68px; line-height: .96; max-width: 13em; }
-.home .lead { max-width: 33em; margin-top: 24px; } .home :is(.lead, .qs-who, .qs p), .end p { text-wrap: pretty; }
+.home .lead { max-width: 33em; margin-top: 24px; }
 .part { padding: 128px 0 0; }
 .att { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; align-items: center; }
 .att p { font-size: 20px; line-height: 1.45; margin: 24px 0 0; max-width: 24em; } .att .att-by { font-size: 17px; }

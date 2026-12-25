@@ -175,15 +175,14 @@ export const CONNECTS_CSS = `
 /* The sheets hang on the thread: one wave from one edge of the window to the other, printed across all four. */
 .cx-band { position: relative; margin-top: 64px; } .cx-band .th { position: absolute; top: 96px; height: 120px; }
 .cx-s { list-style: none; margin-top: 0; margin-bottom: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
-.cx-s li { display: flex; flex-direction: column; min-height: 440px; box-sizing: border-box; padding: 26px 24px 24px; background: #fff; border: 1px solid var(--line); border-radius: 12px; color: #0b1c2c; text-wrap: pretty; box-shadow: 0 22px 36px -22px rgb(9 40 52 / .28); }
-/* Paper is pale by night too, as on the desk. */ :root[data-theme="dark"] .cx-s li { background: #dfe9ed; box-shadow: none; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cx-s li { background: #dfe9ed; box-shadow: none; } }
+.cx-s li { display: flex; flex-direction: column; min-height: 440px; box-sizing: border-box; padding: 26px 24px 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .cx-s li:nth-child(1) { transform: rotate(-1.6deg); } .cx-s li:nth-child(2) { transform: translateY(20px) rotate(1.1deg); } .cx-s li:nth-child(3) { transform: translateY(-6px) rotate(-.8deg); } .cx-s li:nth-child(4) { transform: translateY(14px) rotate(1.7deg); }
 .cx-s h3 { font-size: 21px; } .cx-s p { margin: 10px 0 0; line-height: 1.4; } .cx-s .cx-n { margin-top: 152px; } .cx-n b { display: block; font-size: 27px; font-weight: 720 !important; letter-spacing: -.035em; line-height: 1.2; } .cx-s .cx-how { margin-top: auto; padding-top: 14px; font-size: 16px; }
 @media (max-width: 1080px) { .cx-s { grid-template-columns: 1fr 1fr; } .cx-s li { min-height: 0; } .cx-s li:nth-child(n + 3) .cx-n { margin-top: 26px; } }
 /* On a phone the sheets lie under each other; the thread crosses the first one, and the names stand on one line. */
 @media (max-width: 820px) { #connects { display: flex; flex-direction: column; } .cx-top { display: contents; } .cx-top h2 { padding: 0 var(--gut); } .cx-top .btn { order: 3; align-self: flex-start; margin: 26px var(--gut) 0; }
   .cx-band { margin-top: 34px; } .cx-band .th { top: 58px; height: 84px; width: 190vw; margin-left: -95vw; } .cx-s { grid-template-columns: minmax(0, 1fr); gap: 10px; width: auto; margin-left: 0; margin-right: 0; } .cx-s li { padding: 20px 20px 18px; } .cx-s li:nth-child(n) { transform: rotate(-.7deg); } .cx-s li:nth-child(2n) { transform: rotate(.7deg); }
-  .cx-s h3 { font-size: 18px; } .cx-s .cx-n { margin-top: 100px; } .cx-s li:nth-child(n + 2) .cx-n { margin-top: 8px; } .cx-n b { display: inline-block; font-size: 23px; margin-right: 16px; } .cx-s p { margin-top: 8px; } .cx-s .cx-how { padding-top: 6px; } }
+  .cx-s h3 { font-size: 18px; } .cx-s .cx-n { margin-top: 100px; } .cx-s li:nth-child(n + 2) .cx-n { margin-top: 8px; } .cx-n b { display: inline-block; font-size: 23px; margin-right: 16px; } .cx-s p { margin-top: 8px; } .cx-s .cx-how { padding-top: 2px; } }
 `;
 
 /** What a run showed, in one line, from its record. */
