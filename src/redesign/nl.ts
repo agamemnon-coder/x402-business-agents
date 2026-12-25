@@ -5,17 +5,13 @@
 // form's own constants. Test money only, no customers yet: said here as everywhere. One script: the network ground
 // behind the header (./netGround.ts), as /press and /trust; the rest of the page only links.
 import { esc, icon, page } from "./ui.js";
-import { KIT_CSS, headHtml } from "./siteKit.js";
-import { PAPER_CSS, PAPER_PAGE_CSS, centHtml, monthHtml, paperGoHtml, paperHtml } from "./homePaper.js";
-import { paperTag } from "../ui/paper.js";
+import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { AWARDS, AWARDS_RECORD, PRESS_PATH } from "./awards.js";
 import { PILOT_REPLY_WORKING_DAYS } from "../business/pilotRequest.js";
 import { NL_PATH } from "../lib/seo.js";
 
 /** The page's one <h1>, in Dutch. */
 export const NL_H1 = "AI-agents betalen je facturen. Boven de limiet teken jij.";
-/** Under the headline: what waits for a signature, and that it is test money. */
-export const NL_LEAD = "AI-agents kunnen fouten maken. Daarom wordt er boven je limiet niets betaald tot jij met Face ID tekent voor precies dat bedrag. Voorlopig alleen testgeld.";
 /** What Purser is, in a few Dutch sentences (Home's FAQ "What is Purser?", CLAUDE.md "What Purser is"). */
 export const NL_WHAT = "Purser is agentic banking voor de uitgaande betalingen van een bedrijf. AI-agents lezen leveranciersfacturen en stellen betalingen voor. De code van Purser controleert elk voorstel. Boven de limiet van de agent tekent de CFO met een passkey (Face ID) voor precies die betaling: dit bedrag, naar deze rekening, voor deze factuur.";
 /** "Purser", the brand, is not the ship's officer (src/lib/seo.ts BRAND_DISAMBIGUATION), in Dutch. */
@@ -44,7 +40,6 @@ const CSS = `${KIT_CSS}
 main.sk.pr-nl { padding-bottom: 72px; }
 .nl-sec { margin-top: 56px; }
 /* A long Dutch word breaks on a narrow phone; it does not widen the page. */
-/* The tilted paper of ./homePaper.ts reaches past the edge of a phone, as on Home (.home). */ main.pr-nl { overflow-x: clip; }
 .nl-sec h2 { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .pr-nl > .wrap > .nl-sec:first-child { margin-top: 8px; }
 .nl-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
@@ -68,12 +63,8 @@ const DATE = (iso: string) => new Intl.DateTimeFormat("nl-NL", { day: "numeric",
 
 export function nlPage(): string {
   const a = AWARDS;
-  // Home's first screen and its two sections, in Dutch (24 Dec 2026, ./homePaper.ts).
-  const hero = `<section class="hero"><div class="wrap"><div class="hero-t"><h1>${esc(NL_H1)}</h1><p class="l">${esc(NL_LEAD)}</p>
-<div class="acts"><a class="btn primary" href="/business#pilot">Vraag een pilot aan</a>${paperGoHtml("nl")}</div></div>
-${paperHtml("nl")}</div></section>
-${monthHtml("nl", "/security")}
-${centHtml("nl")}`;
+  const hero = heroHtml({ h1: NL_H1, lead: `${NL_WHAT} Alleen testgeld.`,
+    actions: [{ href: "/try/full", label: "Probeer het met testgeld", primary: true, icon: "play" }, { href: "/business#pilot", label: "Vraag een pilot aan", icon: "rocket" }] });
   const links: [string, string, string][] = [
     ["play", "/try/full", "Probeer Purser zelf: een testbedrijf, testgeld, geen account nodig (Engels)"],
     ["play", "/watch", "Bekijk de demovideo (Engels)"],
@@ -83,7 +74,7 @@ ${centHtml("nl")}`;
     ["agent", "/for-agents", "Voor AI-assistenten en inkoopagents (Engels)"],
     ["globe", "/home", "Purser in English"],
   ];
-  const body = `<main class="sk pr-nl">${hero}<div class="wrap">
+  const body = `<main class="sk pr-nl"><div class="wrap">${hero}
 <section class="nl-sec" aria-labelledby="nl-what">${headHtml("AI-agents voor je crediteurenadministratie", "", "nl-what")}
 <div class="sk-card nl-card"><p class="nl-p">${esc("Purser is voor bedrijven die hun crediteurenadministratie willen laten doen door AI-agents, zonder de controle over het geld kwijt te raken. De agents lezen facturen en stellen betalingen voor; binnen de limieten die de CFO instelt gaat een betaling door zonder handtekening, daarboven pas als de CFO heeft getekend.")}</p>
 <p class="nl-p">${esc(NL_DISAMBIGUATION)}</p></div></section>
@@ -103,7 +94,7 @@ ${centHtml("nl")}`;
 </div></main>`;
   const faqLd = { "@context": "https://schema.org", "@type": "FAQPage", inLanguage: "nl", mainEntity: NL_FAQ.map(([q, ans]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: ans } })) };
   return page({
-    title: "Purser in het Nederlands", path: NL_PATH, lang: "nl", footerSays: "Purser. Alleen sandbox en testgeld.", tab: null, css: `${CSS}${PAPER_PAGE_CSS}${PAPER_CSS}`, js: "", stage: false, scripts: paperTag(), body, 
+    title: "Purser in het Nederlands", path: NL_PATH, lang: "nl", footerSays: "Purser. Alleen sandbox en testgeld.", tab: null, css: CSS, body, 
     description: "Purser AI: AI-agents betalen leveranciersfacturen binnen de limieten van de CFO; daarboven tekent de CFO met Face ID voor precies die betaling. Agentic banking, alleen testgeld.",
     jsonLd: [{ "@context": "https://schema.org", "@type": "WebPage" }, faqLd],
     source: `Source: src/redesign/nl.ts, the awards from ${AWARDS_RECORD} (Airwallex's announcement).`,

@@ -292,7 +292,7 @@ export const PLATE_SHADERS = { cutVs: CUT_VS, cutFs: CUT_FS, clearFs: CLEAR_FS, 
 /** The seal's wave as the graphics card reckons it, so that a test can hold it to PurserSeal.radius. */
 export const PLATE_WAVE_GLSL = CUT_VS.slice(CUT_VS.indexOf("/*wave*/") + 8, CUT_VS.indexOf("/*end*/")).trim();
 
-export const PEN_JS = String.raw`/* THE PEN. A fountain pen in true proportions (150 mm; 1 unit = 1 mm from the point back), drawn after the seal in the
+const PEN_JS = String.raw`/* THE PEN. A fountain pen in true proportions (150 mm; 1 unit = 1 mm from the point back), drawn after the seal in the
    seal's own WebGL2 context and lit by its lamp, on two small quads: first its shadow, then the pen. Nothing in draw() or
    motion() makes an object: both run in every frame. */
 const Pen = (() => {
@@ -517,7 +517,7 @@ const JOIN_JS = String.raw`  // ---- On the page: it takes its place among the p
   if (typeof PurserMotion === "object" && typeof ResizeObserver === "function") PurserMotion.join(main);`;
 
 /** Purser's mark, as the pen carries it on its nib. */
-export const PEN_QUILL = ["M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z", "M16 8 2 22", "M17.5 15H9M20.2 10.5h-6.7"] as const;
+const PEN_QUILL = ["M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z", "M16 8 2 22", "M17.5 15H9M20.2 10.5h-6.7"] as const;
 export const PLATE_JS = String.raw`"use strict";
 const PurserPlate = (() => {
   const TAU = Math.PI * 2, SHADERS = ${JSON.stringify(PLATE_SHADERS)}, QUILL = ["${PEN_QUILL.join('", "')}"]; // Purser's mark, on the middle and on the nib
