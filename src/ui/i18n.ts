@@ -192,6 +192,11 @@ const EN = {
   "finding.peppol_payee_not_seller": "the e-invoice asks to pay someone other than the seller; a person checks why",
   "finding.peppol_rule": "this e-invoice breaks a rule of its format; a person checks it with the supplier",
   "finding.peppol_several_accounts": "the e-invoice names more than one account to pay; a person picks the one on file",
+  "finding.einvoice_long_line": "the e-invoice holds a very long line; a person reads all of it first, also for a new account number",
+  "finding.ksef_not_a_transfer": "this Polish e-invoice says it is not paid by bank transfer; it may be paid already, so a person checks",
+  "finding.peppol_direct_debit": "the e-invoice says the supplier collects this itself; a person checks before anything is paid",
+  "finding.peppol_not_a_bill": "this e-invoice is an offer, a pro forma or a data sheet, not a bill; ask the supplier for the invoice",
+  "finding.peppol_not_a_transfer": "the e-invoice says it is not paid by bank transfer; it may be paid already, so a person checks",
   "finding.sandbox_real_iban": "this is a real bank account: read and checked, never paid in the pilot",
 
   // --- why an action is closed (src/ap/detail.ts actionsFor codes) --------------------------------------------------
@@ -3234,6 +3239,11 @@ const NL: { readonly [K in Key]: string } = {
   "finding.peppol_payee_not_seller": "de e-factuur vraagt om een ander dan de verkoper te betalen; een mens controleert waarom",
   "finding.peppol_rule": "deze e-factuur klopt niet met de regels van zijn formaat; een mens controleert hem bij de leverancier",
   "finding.peppol_several_accounts": "de e-factuur noemt meer dan een rekening; een mens kiest de rekening die al bekend is",
+  "finding.einvoice_long_line": "in de e-factuur staat een heel lange regel; een mens leest hem eerst helemaal, ook op een nieuw rekeningnummer",
+  "finding.ksef_not_a_transfer": "volgens deze Poolse e-factuur betaal je niet met een overschrijving; hij kan al betaald zijn, dus een mens kijkt dat na",
+  "finding.peppol_direct_debit": "volgens de e-factuur schrijft de leverancier dit zelf af; een mens kijkt dat na voordat er iets betaald wordt",
+  "finding.peppol_not_a_bill": "deze e-factuur is een offerte, een pro forma of een gegevensblad, geen rekening; vraag de leverancier om de factuur",
+  "finding.peppol_not_a_transfer": "volgens de e-factuur betaal je niet met een overschrijving; hij kan al betaald zijn, dus een mens kijkt dat na",
   "finding.sandbox_real_iban": "dit is een echte bankrekening: gelezen en gecontroleerd, in de pilot nooit betaald",
 
   "action.currency_not_paid": "Purser betaalt geen {currency}; een mens betaalt het met de hand",
