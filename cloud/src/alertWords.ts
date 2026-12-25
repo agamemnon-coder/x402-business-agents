@@ -18,5 +18,6 @@ export function noLinks(s: string): string {
 // ntfy, WhatsApp or an inbox in them.
 // What a reader does not see goes first: control and direction characters, zero-width ones and the two Unicode line ends
 // could split an address so that noLinks does not know it, or turn the words around it. A line end is a space.
+// The markup goes before the links are looked for as well: a mark inside an address would hide it, and be gone afterwards.
 const UNSEEN = /\p{Cf}|\u034F|\u115F|\u1160|\u17B4|\u17B5|\u3164|\uFFA0|\p{Variation_Selector}|(?![\t\n\r])\p{Cc}/gu;
-export const plain = (s: string, n = 80) => clip(dlpText("alert", noLinks(s.replace(/[\u0085\u2028\u2029]/g, " ").replace(UNSEEN, "")).replace(/[\r\n\t]+/g, " ").replace(/[<>*_~`|[\]]/g, "").trim()), n);
+export const plain = (s: string, n = 80) => clip(dlpText("alert", noLinks(s.replace(/[\r\n\t\u0085\u2028\u2029]+/g, " ").replace(UNSEEN, "").replace(/[<>*_~`|[\]]/g, "")).trim()), n);
