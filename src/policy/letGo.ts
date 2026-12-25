@@ -7,6 +7,8 @@
 
 import type { DB } from "../db/open.js";
 import { CLONE_HELD, cloneHoldRefusal } from "./cloneHold.js";
+import { negotiatedOriginal, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
+import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import { directDebitRefusal } from "./debitHold.js";
 import { conflictForBill } from "../agents/euroBill.js";
 import { familyConflict, invoicesOf, thrownFileLike } from "../ap/billFamily.js";
@@ -17,6 +19,29 @@ import { CONFLICT_EVENTS } from "../payouts/rowConflict.js";
 export const CLONE_LOOKUP_ONLY = "clone.lookup_only";
 
 const has = (db: DB, table: string): boolean => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+
+/**
+ * Why this bill is not paid again, or null (24 Dec 2026): an owner recorded that the bank had nothing of an earlier file
+ * of it, and gave the bill back (src/payouts/ownBank.ts givesBack), and the bank's statement shows that file after all.
+ * A line an owner answered "did not pay" does not count, unless one said "it paid" about it: "paid" once said stands.
+ */
+function earlierFileRefusal(db: DB, proposalId: string): string | null {
+  if (!has(db, "bank_statement_entries")) return null;
+  const shown = db.prepare(`SELECT DISTINCT t.invoice_no AS no, b.proposal_id AS old FROM transfers t JOIN bank_files b ON b.request_id = t.request_id JOIN bank_statement_entries e ON e.request_id = t.request_id AND e.credit_debit = 'DBIT'
+    WHERE t.status = 'CANCELLED' AND t.failure_type = ?
+      AND (NOT EXISTS (SELECT 1 FROM bank_statement_clears c WHERE c.entry_key = e.entry_key AND c.answer = 'not_paid')
+        OR EXISTS (SELECT 1 FROM bank_statement_clears c WHERE c.entry_key = e.entry_key AND c.answer = 'paid'))`).all(FILE_GIVEN_BACK) as { no: string; old: string }[];
+  if (!shown.length) return null;
+  const p = db.prepare("SELECT json_extract(terms_json, '$.invoice_no') AS no, json_extract(terms_json, '$.vendor') AS vendor FROM proposals WHERE proposal_id = ?").get(proposalId) as { no: string | null; vendor: string | null } | undefined;
+  if (!p?.no) return null;
+  const party = (no: string): LedgerParty => {
+    const i = db.prepare("SELECT vendor, iban_sha256 FROM invoices WHERE invoice_no = ?").get(no) as { vendor: string; iban_sha256: string } | undefined;
+    return i ? { vendor: i.vendor, accountSha256: i.iban_sha256 } : {};
+  };
+  const mine = { no: p.no, party: { ...party(p.no), ...(p.vendor ? { vendor: p.vendor } : {}) }, original: negotiatedOriginal(db, p.no) };
+  const r = shown.find((x) => sameBill({ no: x.no, party: party(x.no), original: negotiatedOriginal(db, x.no) }, mine));
+  return r ? `your bank's statement shows an earlier file of this bill (${r.old}), which an owner had recorded as unknown to the bank: nothing is sent, so it is not paid twice` : null;
+}
 
 /**
  * Why nothing may be sent for this proposal because of the invoice it pays, or null: held as a possible copy, rejected,
@@ -31,6 +56,8 @@ export function invoiceRefusal(db: DB, proposalId: string, opts: { replacement?:
   if (debit) return debit;
   const elsewhere = conflictElsewhere(db, proposalId);
   if (elsewhere) return `the bank held a payment of this bill under ${elsewhere} that is not on record, so nothing more is paid for it; a person checks it at the bank`;
+  const earlier = earlierFileRefusal(db, proposalId);
+  if (earlier) return earlier;
   if (!has(db, "ap_invoices")) return null;
   // Fail closed: invoices that are there but cannot be read refuse, as an unreadable hold does.
   try {

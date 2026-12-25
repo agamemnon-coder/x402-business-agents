@@ -79,10 +79,10 @@ to type.
   call-back for this account says that number cannot be reached (`CONTACT_UNREACHABLE`); refused after a denial; and
   refused where the place named is the invoice or its e-mail, in English, Dutch, German or French. A number the bill
   itself prints is refused at first and the page says so; the owner then says again that they found it elsewhere, and
-  that it is on the bill is shown on the call to make and kept in the audit row and the owners' notice. For a supplier
-  already on file one thing more is asked, since a changed account is the usual fraud: the "yes" on such a number is
-  recorded by someone else than the owner who put it on file, where the company has someone else with an approval passkey
-  (`finderRefusal`; by account and by name). It is refused when recorded and again at the execution guard. Audited
+  that it is on the bill is shown on the call to make and kept in the audit row and the owners' notice. One thing
+  more is asked of every number, also one from before the change (24 Dec 2026): the "yes" is recorded by someone else than
+  the owner who put it on file, where the company has someone else with an approval passkey (`finderRefusal`; by account
+  and by name; whose word it was comes from the audit row of its adding, so it holds for older numbers too). It is refused when recorded and again at the execution guard. Audited
   (`callback.restarted`) and told to every owner. In a firm of one person the owner does both, so the call-back itself
   does not stop them. Four eyes does: while it is on, as a company in Purser Cloud starts, adding a supplier or changing
   its account takes the signatures of two different people, so one person alone can do neither
@@ -561,6 +561,10 @@ Round 7, 21 December ([changeVerification.ts](../../src/policy/changeVerificatio
   change's proposal, and its execution when recorded after the CFO signed it: nothing is added at Airwallex and the old
   account stays the supplier's. Whatever `payee.callback_verify` says, as the denial already held the payments. A new
   supplier's proposal and execution (`executePayeeAdd`, a rail change included) are refused the same way.
+- **Under another supplier's name too** (24 December 2026). An account one supplier denied (`DENIED_BY_SUPPLIER`) is not
+  put on file for another: the add or change is refused with who denied it and in which call-back (`deniedByAnother`), and
+  an invoice that asks to be paid to it is held for a person (finding `account_denied`). `DETAILS_DIFFER` stays with its
+  own supplier: it can be a typing slip.
 
 **Tests, refusals first** ([payee-change-verification.test.ts](../../test/payee-change-verification.test.ts)): the
 invoice's phone in two spellings and its address in another case refused, nothing recorded, audited; a denial before

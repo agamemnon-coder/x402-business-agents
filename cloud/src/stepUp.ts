@@ -63,7 +63,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "DELETE /v1/users/{id}/identities/{provider}", "POST /v1/users/{id}/erase", "POST /v1/users/{id}/profile",
   // A person's lifecycle (./people.ts, 12 Dec 2026): deactivating, reactivating, a role, and the access review.
   "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "GET /v1/access-review", "POST /v1/records/digest-mail",
-  "POST /v1/export/staged", "POST /v1/close", "POST /v1/offboarding",
+  "GET /v1/export", "POST /v1/export/staged", "GET /v1/export/staged/{id}", "POST /v1/close", "POST /v1/offboarding",
   "POST /v1/airwallex/account", "POST /v1/airwallex/onboarding-link", "POST /v1/company",
   // Which pages the company's menu shows (./consolePages.ts): a company setting like its name and language.
   "POST /v1/company/pages",
@@ -144,6 +144,8 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   // A supplier contact in the master data (X-PLAN-062): what a call-back of a changed bank account is made on; an owner's,
   // with a fresh assertion (a stolen session must not plant the number a fraudster answers).
   "POST /v1/engine/supplier-contacts", "POST /v1/engine/callbacks/accounts/{id}/phone", "POST /v1/engine/supplier-contacts/{id}/erase",
+  // The owners approve without a CFO sooner (./cfoGone.ts): a second owner's, with a fresh assertion.
+  "POST /v1/security/cfo-gone/confirm",
   // The pilot sandbox's reset (../sandboxRoutes.ts): an owner's, with a fresh assertion.
   "POST /v1/sandbox/reset",
   // Ask Purser's own kill switch for the company (./ask/routes.ts, X-PLAN-113): an owner's, with a fresh assertion.
@@ -154,6 +156,9 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   // A person's lifecycle (./people.ts, 12 Dec 2026): an owner's, with a fresh passkey assertion (a stolen session must
   // not lock the owners out, nor read who has access).
   "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "GET /v1/access-review", "POST /v1/records/digest-mail",
+  // Everything the company has, in one answer or in parts, and the fresh links to those parts (24 Dec 2026): a stolen session
+  // must not take the books with it. A scheduled backup's admin key still may; every owner is told either way (./app.ts).
+  "GET /v1/export", "POST /v1/export/staged", "GET /v1/export/staged/{id}",
   // The company's supplier list (./valueRoutes.ts, 12 Dec): a signed-in person's (owner or AP clerk), with a fresh
   // assertion (a stolen session must not plant the account an invoice is then said to match); a key is refused.
   "POST /v1/suppliers/import"]);
@@ -162,7 +167,7 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
  * rejection, a copy's release, the payee's bank asked again) are here and on no five-minute step-up list: each takes the
  * person's passkey over that one action's one-time confirmation instead (./holdActions.ts), checked in the route.
  */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/a2a/counterparties", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/engine/callbacks/accounts/{id}/phone", "POST /v1/engine/own-account", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "POST /v1/users/{id}/profile", "GET /v1/access-review.csv", "POST /v1/suppliers/import", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank", "POST /v1/engine/hold-actions/challenge", "POST /v1/engine/proposals/{id}/own-bank-check", "POST /v1/engine/proposals/{id}/file-thrown-away", "POST /v1/engine/proposals/{id}/release", "POST /v1/engine/supplier-contacts/{id}/erase", "GET /v1/access-review", "POST /v1/engine/invoices/{id}/hold-cleared", "POST /v1/engine/invoices/{id}/release-debit", "POST /v1/engine/invoices/{id}/correction-set-aside"]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/security/cfo-gone/confirm", "POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/a2a/counterparties", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/engine/callbacks/accounts/{id}/phone", "POST /v1/engine/own-account", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "POST /v1/users/{id}/profile", "GET /v1/access-review.csv", "POST /v1/suppliers/import", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank", "POST /v1/engine/hold-actions/challenge", "POST /v1/engine/proposals/{id}/own-bank-check", "POST /v1/engine/proposals/{id}/file-thrown-away", "POST /v1/engine/proposals/{id}/release", "POST /v1/engine/supplier-contacts/{id}/erase", "GET /v1/access-review", "POST /v1/engine/invoices/{id}/hold-cleared", "POST /v1/engine/invoices/{id}/release-debit", "POST /v1/engine/invoices/{id}/correction-set-aside"]);
 /**
  * Writes a signed-in person's session makes, with no fresh passkey check (12 Dec): what the company did with an invoice
  * in its own process, its payments file, whether a finding of the Finder is right, and what was read wrong on an invoice (22 Dec: a correction only ever holds it, src/ap/correct.ts). They record a statement of a person and never move money, approve,

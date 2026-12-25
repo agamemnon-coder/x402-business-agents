@@ -21,6 +21,7 @@ export const SECURITY_TOP_WORDS = {
     p_one: "Add a second key", p_one_p: "If you lose your phone, you can't sign payments. A second phone or a security key fixes that.", p_one_b: "Add a key",
     p_list: "The sanctions list is out of date", p_list_p: "Payments above the limit wait until the platform's owner updates it.", p_list_b: "See suppliers",
     p_pause: "An alarm paused every payment", p_pause_p: "It ends by itself at {until}. An owner can lift it sooner with a passkey, under What stands out.", p_pause_b: "Look at it",
+    p_read: "Purser cannot read your suppliers' accounts at Airwallex", p_read_p: "Since {since} none of the {n} suppliers' accounts Purser tried could be read, so nothing is sent. Most likely something changed or broke at Airwallex. Check there that nobody changed your suppliers' accounts.", p_read_b: "See the invoices",
     p_guard: "The guard waits for you", p_guard_p: "{n} proposals wait for your yes or no.", p_guard_p1: "One proposal waits for your yes or no.", p_guard_b: "Look at it", p_case_b: "Look at it",
     p_tell: "Nobody outside Purser hears about a payment", p_tell_p: "Add Slack, Teams, ntfy or an e-mail address, so you notice a payment you did not sign.", p_tell_b: "Add a channel",
     p_find: "Something to look at", p_find_p: "{name}, in the last 24 hours.", p_find_b: "See it",
@@ -50,6 +51,7 @@ export const SECURITY_TOP_WORDS = {
     p_one: "Voeg een tweede sleutel toe", p_one_p: "Raak je je telefoon kwijt, dan kun je niet tekenen. Een tweede telefoon of een beveiligingssleutel lost dat op.", p_one_b: "Sleutel toevoegen",
     p_list: "De sanctielijst is verouderd", p_list_p: "Betalingen boven de limiet wachten tot de eigenaar van het platform hem bijwerkt.", p_list_b: "Bekijk leveranciers",
     p_pause: "Een alarm heeft elke betaling gepauzeerd", p_pause_p: "De pauze eindigt vanzelf om {until}. Een eigenaar kan hem eerder opheffen met een passkey, onder Wat opvalt.", p_pause_b: "Bekijk het",
+    p_read: "Purser kan de rekeningen van je leveranciers bij Airwallex niet lezen", p_read_p: "Sinds {since} was geen van de {n} rekeningen die Purser probeerde te lezen, dus er wordt niets verstuurd. Waarschijnlijk is er iets veranderd of stuk bij Airwallex. Kijk daar of niemand de rekeningen van je leveranciers heeft gewijzigd.", p_read_b: "Bekijk de facturen",
     p_guard: "De bewaker wacht op jou", p_guard_p: "{n} voorstellen wachten op je ja of nee.", p_guard_p1: "Eén voorstel wacht op je ja of nee.", p_guard_b: "Bekijk het", p_case_b: "Bekijk het",
     p_tell: "Buiten Purser hoort niemand van een betaling", p_tell_p: "Voeg Slack, Teams, ntfy of een e-mailadres toe, dan merk je een betaling die je niet tekende.", p_tell_b: "Kanaal toevoegen",
     p_find: "Iets om naar te kijken", p_find_p: "{name}, in de laatste 24 uur.", p_find_b: "Bekijk",
@@ -88,6 +90,8 @@ function securityTopOf(m,o){
   if(stopped)open.push({k:'p_stop',act:'stop'});
   // The engine paused every payment after a critical alarm (src/policy/alarmPause.ts): never "everything is on" meanwhile.
   if(E&&E.alarm_pause)open.push({k:'p_pause',p:st1('p_pause_p',{until:stamp(E.alarm_pause.until)}),at:'sc-guard'});
+  // No supplier's account can be read (src/policy/payeeAtBank.ts): one sentence here, not one alarm per bill.
+  if(E&&E.payees_unreadable)open.push({k:'p_read',p:st1('p_read_p',{since:stamp(E.payees_unreadable.since),n:E.payees_unreadable.payees}),href:'#/invoices'});
   if(E&&may&&!E.my_passkey)open.push({k:'p_none',href:'#/settings?at=people'});
   else if(E&&may&&((E.continuity&&E.continuity.warnings)||[]).some((w)=>w.code==='one_key'&&m.user&&w.person===m.user.id))open.push({k:'p_one',href:'#/settings?at=security'});
   if(L&&!L.ok)open.push({k:'p_list',href:'#/suppliers'});

@@ -49,7 +49,8 @@ key, which stops working once the first passkey is made. `test/pilot-look-around
 **Does owner imply approve? No** (separation of duties): in a company that has a CFO, the owner does not approve. A
 company "has a CFO" when a CFO who is not erased has a passkey to sign in with; a CFO an owner deactivated still counts
 (12 Dec 2026, `cloud/src/auth.ts` `companyHasCfo`: deactivating the CFO never hands an owner the approval; the owners
-approve again only once the CFO is erased). A company without one keeps working as
+approve again only once the CFO is erased, and since 24 Dec 2026 only 72 hours after that, or once a second owner
+confirms it; a CFO added in those hours waits as long: `cloud/src/cfoGone.ts`). A company without one keeps working as
 before: there the owner also holds `approve`, and the console says so on the payment card ("You approve as owner: this
 company has no CFO"). Adding a CFO who signs in takes `approve` from the owners at their next request.
 
@@ -86,7 +87,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Fetch the SEPA bank file a payment was executed as (it holds both full IBANs; v1.7.0) | `GET /v1/engine/proposals/{id}/bank-file` | no | yes | yes | no | no | no | never |
 | Read the company's own bank account, last four digits only (22 Dec) | `GET /v1/engine/own-account` | yes | yes | yes | yes | yes | yes | read |
 | Set the company's own bank account that a bank file is paid from (the passkey over exactly its name, IBAN and BIC; a published test IBAN only; 22 Dec) | `POST /v1/engine/own-account` | yes | yes | no | no | no | no | none (session only) |
-| Record that a flagged bank statement line was checked with the bank (the passkey over the bank's answer and exactly those lines; frees no second payment; 22 Dec) | `POST /v1/engine/proposals/{id}/own-bank-check` | yes | yes | no | no | no | no | none (session only) |
+| Record that a flagged bank statement line was checked with the bank (the passkey over the bank's answer and exactly those lines; frees no second payment, but gives back the bill of a file that may never go out again; 22 and 24 Dec) | `POST /v1/engine/proposals/{id}/own-bank-check` | yes | yes | no | no | no | no | none (session only) |
 | Record that a payment file was never uploaded and is thrown away (the passkey over exactly that file; pays nothing, the next payment needs a new signature; 24 Dec) | `POST /v1/engine/proposals/{id}/file-thrown-away` | yes | yes | no | no | no | no | none (session only) |
 | "I checked it, carry on" on a held invoice (the passkey over its content and exactly the reasons shown; it only ends the hold, the payment is signed as always; 22 Dec) | `POST /v1/engine/invoices/{id}/hold-cleared` | yes | yes | no | no | no | no | none (session only) |
 | Pay a bill after all that its supplier says it collects by direct debit (the passkey over the reason and the latest notice shown; it only ends that hold, the payment is signed as always; 22 Dec) | `POST /v1/engine/invoices/{id}/release-debit` | yes | yes | no | no | no | no | none (session only) |

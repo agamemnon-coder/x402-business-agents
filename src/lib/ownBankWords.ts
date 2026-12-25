@@ -2,7 +2,9 @@
 // ownBankState): the engine, the cloud's pages and the tools say the same. A file that was made is never called paid;
 // the bank's own statement line is the only thing that says it was booked, and then it is the bank that says so.
 
-export type OwnBankStateName = "filed" | "pending" | "booked" | "returned" | "check" | "confirmed" | "unpaid" | "thrown_away";
+export type OwnBankStateName = "filed" | "pending" | "booked" | "returned" | "check" | "confirmed" | "unpaid" | "thrown_away" | "given_back";
+/** What a payout row says (failure_type), and the reason its bill waits for a person (a finding's code), whose file an owner gave back: the bank has nothing of it (src/payouts/ownBank.ts givesBack). */
+export const FILE_GIVEN_BACK = "bank_file_given_back";
 
 /** What the bank said of a flagged line, as an owner records it with their passkey: it paid the bill, or it did not. */
 export const BANK_ANSWERS = ["paid", "not_paid"] as const;
@@ -22,11 +24,13 @@ export const OWN_BANK_WORDS: Record<"en" | "nl", Record<OwnBankStateName | "book
     filed: "File ready, not paid yet", pending: "Your bank has it, not booked yet", booked: "Your bank booked it", booked_on: "Your bank booked it on {day}",
     returned: "Your bank sent the money back", returned_on: "Your bank sent the money back on {day}", check: "Check this line on your bank statement",
     confirmed: "Your bank paid it, an owner recorded", unpaid: "Your bank did not pay it, an owner recorded", thrown_away: "File thrown away, not paid",
+    given_back: "Your bank has nothing of this file, an owner recorded",
   },
   nl: {
     filed: "Bestand klaar, nog niet betaald", pending: "Je bank heeft hem, nog niet geboekt", booked: "Je bank heeft hem geboekt", booked_on: "Je bank boekte hem op {day}",
     returned: "Je bank stuurde het geld terug", returned_on: "Je bank stuurde het geld terug op {day}", check: "Controleer deze regel op je bankafschrift",
     confirmed: "Je bank heeft hem betaald, legde een eigenaar vast", unpaid: "Je bank heeft hem niet betaald, legde een eigenaar vast", thrown_away: "Bestand weggegooid, niet betaald",
+    given_back: "Je bank heeft niets van dit bestand, legde een eigenaar vast",
   },
 };
 

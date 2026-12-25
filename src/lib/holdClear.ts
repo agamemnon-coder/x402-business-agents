@@ -57,7 +57,11 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   // 24 Dec 2026: a paper filed as an invoice on its heading alone (src/ap/billWords.ts): "is this a bill?" is a person's to answer.
   "maybe_a_bill",
   // The payee at Airwallex was not the account on file, or was not readable (src/policy/payeeAtBank.ts): it is read again before any send.
-  "payee_at_bank",
+  "payee_at_bank", "payees_unreadable",
+  // The own-bank file of its payment was given back (src/payouts/ownBank.ts givesBack): a person looks, and it is signed anew.
+  "bank_file_given_back",
+  // Another supplier said on the phone that the account is not its own: a person who called this one may carry on, once it is on file.
+  "account_denied",
   "peppol_direct_debit", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
 ]);
 /** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */

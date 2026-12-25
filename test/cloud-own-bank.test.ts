@@ -15,7 +15,8 @@ import { APPROVE_TERMS_JS } from "../cloud/src/approveView.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import type { DB } from "../src/db/open.js";
 import { bankFileIds } from "../src/payouts/bankFile.js";
-import { planFromOwnBank, setOwnAccount as setOwnAccountInLedger } from "../src/payouts/ownBank.js";
+import { recheck } from "../src/ap/inbox.js";
+import { fileReadRefusal, planFromOwnBank, setOwnAccount as setOwnAccountInLedger } from "../src/payouts/ownBank.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { bankDay, fill, STRANGER_IBAN } from "./support/bankFileLedger.js";
 import { addPerson, boundProof, ORIGIN, RP, setOwnAccount, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -371,6 +372,56 @@ describe("a bill paid from the company's own bank", () => {
     expect((await invoice(i.id)).own_bank).toMatchObject({ state: "check" });
     expect((await says(q.id, "not_paid")).json.own_bank).toMatchObject({ state: "confirmed" });
     expect(await fileOf(q.id)).toEqual([409, expect.stringMatching(/recorded that your bank paid this/)]);
+  });
+
+  it("a file whose supplier's account was replaced: not handed out; an owner's passkey over \"the bank has nothing of it\" gives the bill back for a new signature", async () => {
+    const { inv: i, p: q } = await signedFile();
+    await fresh();
+    const ask = () => c.req("POST", "/v1/engine/hold-actions/challenge", { key: A.session, body: { action: "clear_check", target: q.id, other: "not_paid", text: REASON } });
+    expect((await ask()).status).toBe(409); // still good: nothing to give back
+    const bic = (db().prepare("SELECT b.bic AS b, b.beneficiary_id AS id FROM beneficiaries b JOIN proposals p ON json_extract(p.terms_json, '$.creditor.beneficiary_id') = b.beneficiary_id WHERE p.proposal_id = ?").get(q.id) as { b: string; id: string });
+    db().prepare("UPDATE beneficiaries SET bic = 'PBNKDEFFXXX' WHERE beneficiary_id = ?").run(bic.id);
+    expect((await fileOf(q.id))).toEqual([409, expect.stringMatching(/no longer the one on file: the file is not handed out again/)]);
+    expect((await invoice(i.id)).own_bank).toMatchObject({ state: "filed", stopped: true });
+    expect((await ask()).json).toMatchObject({ says: { en: expect.stringMatching(/bank has nothing of the file/) as string }, lines: [] });
+    expect((await says(q.id, "paid").catch(() => ({ status: 409 }))).status).not.toBe(200);
+    expect((await record(q.id, { answer: "not_paid", reason: REASON })).status).toBe(400); // no passkey
+    expect(await says(q.id, "not_paid")).toMatchObject({ status: 200, json: { own_bank: { state: "given_back" } } });
+    db().prepare("UPDATE beneficiaries SET bic = ? WHERE beneficiary_id = ?").run(bic.b, bic.id);
+    expect((await fileOf(q.id))[0]).toBe(409);
+    await c.env.engine!(A.id).sync();
+    const held = await invoice(i.id) as Invoice & { findings: { code: string; level: string }[] };
+    expect(held).toMatchObject({ status: "needs_review", proposal: null });
+    expect(held.findings).toContainEqual(expect.objectContaining({ code: "bank_file_given_back", level: "review" }));
+    // It waits for a person: no payment, also after a second look by code; then their passkey, and a new signature over a new file.
+    expect((await pay(i.id, { from: "own_bank" })).status).toBe(409);
+    await recheck(db(), { now: () => new Date() }, [i.id]);
+    expect(await invoice(i.id)).toMatchObject({ status: "needs_review" });
+    const note = "I looked at the bill and called the bank";
+    expect((await c.req("POST", `/v1/engine/invoices/${i.id}/hold-cleared`, { key: A.session, body: { note } })).status).toBe(400);
+    const cleared = await c.req("POST", `/v1/engine/invoices/${i.id}/hold-cleared`, { key: A.session, body: { note, ...(await boundProof(c, A.session, A.ownerPasskey, { action: "clear_hold", target: i.id, text: note })) } });
+    expect(cleared.status, JSON.stringify(cleared.json)).toBe(200);
+    expect(await invoice(i.id)).toMatchObject({ status: "ready" });
+    const again = await pay(i.id, { from: "own_bank" });
+    expect(again.status, JSON.stringify(again.json)).toBe(200);
+    const n = again.json.proposal as Proposal;
+    expect((await fileOf(n.id))[0]).toBe(404); // nothing before the signature
+    expect((await sign(n)).status).toBe(200);
+    expect((await fileOf(n.id))[0]).toBe(200);
+    expect(db().prepare("SELECT COUNT(DISTINCT request_id) AS n FROM bank_files WHERE proposal_id IN (?, ?)").get(q.id, n.id)).toEqual({ n: 2 });
+    // A ledger restored from before the give-back holds the old file as good: the register outside it knows the later one.
+    const own = db().prepare("SELECT request_id FROM bank_files WHERE proposal_id = ?").get(q.id) as { request_id: string };
+    const later = db().prepare("SELECT request_id FROM bank_files WHERE proposal_id = ?").get(n.id) as { request_id: string };
+    db().prepare("UPDATE transfers SET status = 'CANCELLED' WHERE request_id = ?").run(later.request_id);
+    db().prepare("UPDATE transfers SET status = 'FILED', failure_type = NULL WHERE request_id = ?").run(own.request_id);
+    const filedAs = (pid: string) => db().prepare("UPDATE ap_invoices SET proposal_id = ? WHERE id = ?").run(pid, i.id);
+    filedAs(q.id);
+    expect(fileReadRefusal(db(), q.id, new Date())).toBeNull();
+    expect(await fileOf(q.id)).toEqual([409, expect.stringMatching(/another payment of this bill was already made/)]);
+    db().prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = 'bank_file_given_back' WHERE request_id = ?").run(own.request_id);
+    db().prepare("UPDATE transfers SET status = 'FILED' WHERE request_id = ?").run(later.request_id);
+    filedAs(n.id);
+    expect((await fileOf(n.id))[0]).toBe(200);
   });
 
   it("a line without the supplier's account, answered with \"the bank paid it\": never \"not paid yet\", and the file stays closed", async () => {

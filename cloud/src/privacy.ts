@@ -8,6 +8,7 @@
 // once. The inventory of what is held and the rules per category: docs/privacy/data-inventory.md, docs/privacy/retention.md.
 
 import { exportCardRows } from "./cardOwnership.js";
+import { cfoGoneStmt } from "./cfoGone.js";
 import { closingKeysMarker } from "./closing.js";
 import type { EngineApi } from "./engine/api.js";
 import { dlpExportRow } from "../../src/lib/dlp.js";
@@ -139,7 +140,8 @@ async function namedElsewhere(db: TenantDb, userId: string, user: { display_name
 const OWN_FEEDBACK = "tenant_id = ? AND (by_actor = ? OR by_actor IN (SELECT id FROM api_keys WHERE tenant_id = ? AND created_by_user = ? AND purpose IS NULL))";
 const ownFeedback = (tenantId: string, userId: string): SqlValue[] => [tenantId, userId, tenantId, userId];
 
-export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number; changes_refused: string[]; key_names_to_check: string[]; changes_to_check: string[] }> {
+/** `byUser`: the person behind `by` (a key's maker), for the wait an erased last CFO starts (./cfoGone.ts). */
+export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date, byUser: string | null = null): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number; changes_refused: string[]; key_names_to_check: string[]; changes_to_check: string[] }> {
   const db = new TenantDb(sql, tenantId);
   const user = await db.one<{ role: string; erased_at: string | null; email: string | null; display_name: string }>("users", { id: userId });
   if (!user) throw new PrivacyRefused(`no person ${userId}`);
@@ -173,6 +175,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
   try {
     await db.apply([
       db.erasureGuard({ id: `e_${iso}_${userId}`, subject: userId, done_at: iso, done_by: by, detail }),
+      // The last CFO gone: when, while their passkeys still count (./cfoGone.ts).
+      cfoGoneStmt(tenantId, { person: userId, by, byUser, at: iso }),
       db.update("users", { id: userId }, { display_name: "[erased]", email: null, erased_at: iso, session_gen: gen + 1 }),
       db.delete("credentials", { user_id: userId }),
       { sql: "DELETE FROM sessions WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },

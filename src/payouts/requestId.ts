@@ -145,8 +145,8 @@ export const closedUnsent = (db: DB, b: PayoutBill): ClosedRow[] => closedRows(d
 /** How many of them: the attempt the next payout is. */
 export const closedAttempts = (db: DB, b: PayoutBill): number => closedRows(db, b).length;
 
-/** Whether an owner threw a file of this bill away (./thrownAway.ts): a person signs its next payment. */
-export const fileThrownFor = (db: DB, b: PayoutBill): boolean => closedRows(db, b).some((r) => r.failure_type === "file_thrown_away");
+/** Whether an owner threw a file of this bill away (./thrownAway.ts) or gave it back (./ownBank.ts givesBack): a person signs its next payment. */
+export const fileThrownFor = (db: DB, b: PayoutBill): boolean => closedRows(db, b).some((r) => r.failure_type === "file_thrown_away" || r.failure_type === "bank_file_given_back");
 
 /** The one read a look-up of a closed payout needs. */
 export type ClosedLookup = { findTransferByRequestIdStrict(id: string): Promise<Transfer | undefined> };

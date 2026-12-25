@@ -75,8 +75,8 @@ export function familyConflict(db: DB, ids: readonly string[], except?: string, 
   return null;
 }
 
-/** Whether a file was ever thrown away in this ledger; without one nothing below reads the inbox. */
-export const anyThrown = (db: DB): boolean => !!db.prepare("SELECT 1 FROM transfers WHERE status = 'CANCELLED' AND failure_type = 'file_thrown_away' LIMIT 1").get();
+/** Whether a file was ever thrown away, or given back because it may never go out again (src/payouts/ownBank.ts givesBack), in this ledger; without one nothing below reads the inbox. */
+export const anyThrown = (db: DB): boolean => !!db.prepare("SELECT 1 FROM transfers WHERE status = 'CANCELLED' AND failure_type IN ('file_thrown_away', 'bank_file_given_back') LIMIT 1").get();
 
 /** Whether a file of this bill, whatever it is called now, was thrown away as never uploaded: a person pays it after that. */
 export const familyFileThrown = (db: DB, id: string, links?: CopyLinks): boolean => anyThrown(db) && namesOf(db, copiesOf(db, [id], links)).some((n) => fileThrownFor(db, n));
@@ -90,7 +90,7 @@ export function thrownFileLike(db: DB, inv: { currency: string; total: string; i
   if (!inv.iban?.trim() || !anyThrown(db)) return null;
   const like = db.prepare(`SELECT p.proposal_id, (SELECT MIN(a.seq) FROM audit_log a WHERE a.event = 'bank_statement.after_thrown_away' AND json_extract(a.payload_json, '$.request_id') = t.request_id) AS named
     FROM transfers t JOIN bank_files b ON b.request_id = t.request_id JOIN proposals p ON p.proposal_id = b.proposal_id
-    WHERE t.status = 'CANCELLED' AND t.failure_type = 'file_thrown_away' AND t.currency = ? AND t.amount = ? AND json_extract(p.terms_json, '$.creditor.iban_sha256') = ? ORDER BY named DESC, t.rowid DESC LIMIT 1`)
+    WHERE t.status = 'CANCELLED' AND t.failure_type IN ('file_thrown_away', 'bank_file_given_back') AND t.currency = ? AND t.amount = ? AND json_extract(p.terms_json, '$.creditor.iban_sha256') = ? ORDER BY named DESC, t.rowid DESC LIMIT 1`)
     .get(inv.currency, fromCents(toCents(inv.total)), ibanSha(plainIban(inv.iban))) as { proposal_id: string; named: number | null } | undefined;
   return like ?? null;
 }

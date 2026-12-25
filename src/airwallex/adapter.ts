@@ -7,6 +7,7 @@ import { bankNameFromBic } from "./bankNames.js";
 import { randomUUID } from "node:crypto";
 import { Airwallex, fromEnv } from "./client.js";
 import type { AirwallexRail, AnyQuote, Balance, Beneficiary, Conversion, Currency, Deposit, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayeeRead, PayoutRail, ApplicationFee, Quote, SandboxSim, Transfer, MarketRate } from "./port.js";
+import { OtherPayee } from "./port.js";
 import { fromCents } from "../lib/money.js";
 
 /** Major units (number or numeric string) -> integer cents. Refuses negatives and anything finer than a cent. */
@@ -110,6 +111,21 @@ export function payoutBeneficiaryBody(b: NewPayoutBeneficiary): Record<string, u
     // (NL EUR LOCAL, 10 November; DE EUR SWIFT, 29 October). Kit 11's payees were created live with both.
     transfer_methods: [b.method],
     payment_methods: [b.method],
+  };
+}
+
+export interface RawPayee { id?: string; transfer_methods?: string[]; payment_methods?: string[]; beneficiary?: { bank_details?: Record<string, string | undefined> } }
+
+/** One payee of a GET /beneficiaries/{id} answer, in our terms; throws unless it is that payee with its bank details. */
+export function payeeOf(beneficiaryId: string, r: RawPayee | null | undefined): PayeeRead {
+  const k = r?.beneficiary?.bank_details;
+  // Another payee's id says something about this one payee, not about Airwallex as a whole (src/policy/payeeAtBank.ts).
+  if (r?.id && r.id !== beneficiaryId) throw new OtherPayee();
+  if (r?.id !== beneficiaryId || !k) throw new Error("Airwallex's beneficiary came without its id or bank details");
+  return {
+    id: r.id, country: k.bank_country_code ?? null, currency: k.account_currency ?? "", iban: k.iban ?? null, accountNumber: k.account_number ?? null,
+    routingType: k.account_routing_type1 ?? null, routingValue: k.account_routing_value1 ?? null, bic: k.swift_code ?? null,
+    methods: r.transfer_methods ?? r.payment_methods ?? [],
   };
 }
 
@@ -261,15 +277,7 @@ export class AirwallexRest implements AirwallexRail, SandboxSim, PayoutRail {
 
   /** GET /beneficiaries/{id}: throws unless the answer is that payee with its bank details. */
   async readPayee(beneficiaryId: string): Promise<PayeeRead> {
-    type B = { id?: string; transfer_methods?: string[]; payment_methods?: string[]; beneficiary?: { bank_details?: Record<string, string | undefined> } };
-    const r = await this.api.call<B>("GET", `/beneficiaries/${encodeURIComponent(beneficiaryId)}`);
-    const k = r?.beneficiary?.bank_details;
-    if (r?.id !== beneficiaryId || !k) throw new Error("Airwallex's beneficiary came without its id or bank details");
-    return {
-      id: r.id, country: k.bank_country_code ?? null, currency: k.account_currency ?? "", iban: k.iban ?? null, accountNumber: k.account_number ?? null,
-      routingType: k.account_routing_type1 ?? null, routingValue: k.account_routing_value1 ?? null, bic: k.swift_code ?? null,
-      methods: r.transfer_methods ?? r.payment_methods ?? [],
-    };
+    return payeeOf(beneficiaryId, await this.api.call<RawPayee>("GET", `/beneficiaries/${encodeURIComponent(beneficiaryId)}`));
   }
 
   async createTransfer(t: NewTransfer): Promise<Transfer> {

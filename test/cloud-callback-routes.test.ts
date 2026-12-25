@@ -577,10 +577,10 @@ describe("a phone number a person found themselves, for a supplier with none fro
 
   it("a changed supplier whose own number is on the new bill too: asked twice, told to every owner, and confirmed by someone else than who put it there", async () => {
     await later(1);
-    const db = ledgers.get(A.id)!, VENDOR = "Wissel Groep B.V.", IBAN = "NL20 INGB 0001 2345 67";
+    const db = ledgers.get(A.id)!, VENDOR = "Wissel Groep B.V.", IBAN = "NL69 INGB 0123 4567 89";
     const up = await c.req("POST", "/v1/engine/documents", { key: s1, body: { filename: "w.pdf", base64: Buffer.from(await pdfOf(`${invoice(VENDOR, "WG-0099", IBAN, "INGBNL2A")}\nOur bank account changed. Call +31 20 555 0144.`)).toString("base64") } });
     const bill = (up.json.invoice as { id: string }).id;
-    db.prepare("INSERT INTO payee_cooling (cooling_id, vendor, beneficiary_id, account_sha256, account_last4, reason, source_proposal_id, started_at, hours, small_eur, micro_required, micro_status) VALUES ('C-0900', ?, 'ben_wissel', ?, '4567', 'account_change', 'P-0900', ?, 0, '0.00', 0, 'NONE')").run(VENDOR, ibanSha(IBAN), new Date(c.clock.now.getTime() + 1).toISOString());
+    db.prepare("INSERT INTO payee_cooling (cooling_id, vendor, beneficiary_id, account_sha256, account_last4, reason, source_proposal_id, started_at, hours, small_eur, micro_required, micro_status) VALUES ('C-0900', ?, 'ben_wissel', ?, '6789', 'account_change', 'P-0900', ?, 0, '0.00', 0, 'NONE')").run(VENDOR, ibanSha(IBAN), new Date(c.clock.now.getTime() + 1).toISOString());
     await later(1);
     const theirs = { value: "+31 20 555 0144", where: "an earlier paid invoice" };
     expect(await found(s1, "C-0900", theirs)).toMatchObject({ status: 409, json: { code: "printed_on_bill", printed_on: bill } });

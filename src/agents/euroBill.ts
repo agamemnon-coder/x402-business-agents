@@ -198,7 +198,8 @@ export function negotiationProblem(inv: Pick<Invoice, "invoice_no" | "amount" | 
  * rule as the one_live_transfer_per_invoice index); a proposal counts while it can still be approved or is running,
  * and once it was executed (the payment went out; review, 2 November: the Treasury agent's plan and the CFO's own
  * `npm run licence` both pass through this guard). A payment from the company's own bank counts like the others (22 Dec:
- * two open bank file proposals of one bill were only refused at the second one's execution).
+ * two open bank file proposals of one bill were only refused at the second one's execution), but for a file an owner gave
+ * back, which the bank has nothing of (src/payouts/ownBank.ts givesBack).
  */
 export function invoiceAlreadyHandled(db: DB, invoiceNo: string, now = new Date(), label?: string, who: LedgerParty = {}): string | null {
   // `label`: the number to name the invoice by in the answer (the agent's facts pass a vouched one, never a row's own).
@@ -218,9 +219,10 @@ export function invoiceAlreadyHandled(db: DB, invoiceNo: string, now = new Date(
   // A file an owner threw away (src/payouts/thrownAway.ts) stands for nothing.
   const p = (db.prepare(`SELECT proposal_id, status, json_extract(terms_json, '$.invoice_no') AS invoice_no, json_extract(terms_json, '$.vendor') AS vendor,
     json_extract(terms_json, '$.negotiation.original_invoice_no') AS original, kind FROM proposals WHERE kind IN ('invoice_payment', 'supplier_payment', 'bank_file_payment')
-    AND (status IN ('APPROVED', 'EXECUTING', 'EXECUTED') OR (status = 'PENDING_APPROVAL' AND expires_at > ?))
+    AND (status IN ('APPROVED', 'EXECUTING', 'EXECUTED') OR (status = 'PENDING_APPROVAL' AND expires_at > @now)) AND NOT EXISTS (SELECT 1 FROM bank_files b JOIN transfers x ON x.request_id = b.request_id
+      WHERE b.proposal_id = proposals.proposal_id AND x.status = 'CANCELLED' AND x.failure_type = @given)
     AND NOT EXISTS (SELECT 1 FROM transfers t WHERE t.request_id = json_extract(terms_json, '$.transfer_request_id') AND t.status = 'CANCELLED' AND t.failure_type = 'file_thrown_away') ORDER BY created_at DESC`)
-    .all(now.toISOString()) as { proposal_id: string; invoice_no: string | null; vendor: string | null; original: string | null; status: string; kind: string }[])
+    .all({ now: now.toISOString(), given: FILE_GIVEN_BACK }) as { proposal_id: string; invoice_no: string | null; vendor: string | null; original: string | null; status: string; kind: string }[])
     .find((r) => same(r.invoice_no ?? "", r.vendor, typeof r.original === "string" ? r.original : null));
   if (!p) return null;
   const n = label ?? p.invoice_no;
@@ -235,6 +237,7 @@ export function invoiceAlreadyHandled(db: DB, invoiceNo: string, now = new Date(
 
 // The duplicate check's invoice key lives in src/lib/invoiceKey.ts (the hub gate needs it without this module's imports).
 import { invoiceKey, negotiatedOriginal, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
+import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 export { invoiceKey };
 
 /**

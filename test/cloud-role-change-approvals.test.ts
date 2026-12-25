@@ -151,7 +151,7 @@ describe("the company's last CFO keeps the role (money-path review, 12 Dec 2026)
       const r = await asOwner("POST", `/v1/users/${cfo.id}/role`, { role });
       expect(r.status, role).toBe(409);
       expect(r.json).toMatchObject({ code: "last_cfo" });
-      expect(r.json.error).toMatch(/erase them, or add another CFO who signs in first/);
+      expect(r.json.error).toMatch(/erase them \(an owner then approves 72 hours later\), or add another CFO who signs in first/);
     }
     // Refused before the engine was asked: the CFO's role, session and approval stand; the owner approves nothing.
     expect((await c.req("GET", "/v1/me", { key: cfo.session })).json).toMatchObject({ role: "cfo", approves: "cfo" });

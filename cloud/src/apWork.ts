@@ -32,7 +32,7 @@ export interface ExceptionItem {
 }
 
 /** Finding codes that concern the account an invoice asks to be paid to. */
-const BANK_CODES = new Set(["possible_fraud", "new_supplier", "bank_details_changed", "bank_change_language", "bic_unclear", "bank_details_invalid", "iban_invalid", "no_bank_details", "account_currency"]);
+const BANK_CODES = new Set(["possible_fraud", "new_supplier", "bank_details_changed", "bank_change_language", "bic_unclear", "bank_details_invalid", "iban_invalid", "no_bank_details", "account_currency", "account_denied"]);
 
 export const isHeld = (inv: Pick<InvoiceView, "status">): boolean => (HELD_STATUSES as readonly string[]).includes(inv.status);
 

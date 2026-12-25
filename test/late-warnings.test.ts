@@ -6,7 +6,10 @@
 //   - a batch resumed before its submit (src/executors/airwallexBatch.ts; test/canary-batch.test.ts);
 //   - the resend after a lost answer and after a fee refusal (src/executors/invoicePayment.ts).
 // Breaks if one of them hands out a file or sends money after such a warning. Test money only, no network.
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { proposeInvoicePayment, seedTreasury, type InvoicePaymentTerms } from "../src/agents/euroBill.js";
 import { ibanSha, parseInvoiceFallback } from "../src/agents/invoice.js";
@@ -18,7 +21,11 @@ import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { replaceFailedPayout } from "../src/executors/replaceFailed.js";
-import { fileReadRefusal } from "../src/payouts/ownBank.js";
+import { clearOwnBankCheck, fileReadRefusal, openFlags, ownBankState } from "../src/payouts/ownBank.js";
+import { executeBankFile, proposeBankFilePayment } from "../src/payouts/bankFile.js";
+import { planRequestId } from "../src/payouts/requestId.js";
+import { importBankStatement, type ImportBy } from "../src/payouts/statementRecon.js";
+import { invoiceRefusal } from "../src/policy/letGo.js";
 import { decide } from "../src/policy/approvals.js";
 import { tripCanary } from "../src/policy/canary.js";
 import { ensureCallbackTables } from "../src/policy/callbackVerify.js";
@@ -28,7 +35,11 @@ import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { ensureVopTables } from "../src/policy/vop.js";
 import { setSetting } from "../src/world/settings.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
-import { bankFileCompany, filedBankPayout, SUPPLIER_IBAN } from "./support/bankFileLedger.js";
+import { bankFileCompany, fill, filedBankPayout, SUPPLIER_IBAN } from "./support/bankFileLedger.js";
+import { approveSigned, testPasskey } from "./support/signedApproval.js";
+
+const DEBIT = readFileSync(new URL("./fixtures/camt053/statement-debit.xml", import.meta.url), "utf8");
+const CLI: ImportBy = { kind: "cli", id: null };
 
 /** A made-up list that names `name`, built at `builtAt`. */
 const listNaming = (name: string, builtAt: Date): SanctionsDataset => ({
@@ -95,6 +106,114 @@ describe("the file of a filed payment is not handed out again after a late warni
     const why = fileReadRefusal(db, id, LATER);
     expect(why).toMatch(says);
     expect(why).toMatch(/the file is not handed out$/);
+  });
+});
+
+describe("a file whose signing key was revoked or whose supplier's account was replaced (24 Dec 2026)", () => {
+  const NOW = new Date("2026-12-02T10:00:00Z"), LATER = new Date("2026-12-02T12:00:00Z");
+  const setup = async () => {
+    const db = openDb(":memory:"), phone = await bankFileCompany(db, NOW);
+    return { db, phone, ...await filedBankPayout(db, phone, NOW) };
+  };
+  const revoke = (db: DB) => { db.prepare("UPDATE passkeys SET status = 'REVOKED'").run(); };
+  const replace = (db: DB) => { db.prepare("UPDATE beneficiaries SET iban_sha256 = ?, iban_last4 = '9999' WHERE beneficiary_id = 'ben-bf-1'").run("f".repeat(64)); };
+  const nothingOfIt = (db: DB, id: string) => clearOwnBankCheck(db, { proposal_id: id, flags: [], answer: "not_paid", reason: "I called the bank", by: "u_owner" }, LATER);
+  const CASES = [
+    ["the key that signed it was revoked", revoke, /revoked|not active|stopped/i],
+    ["the supplier's account was replaced", replace, /no longer the one on file/],
+    ["the supplier's bank was replaced", (db: DB) => { db.prepare("UPDATE beneficiaries SET bic = 'PBNKDEFFXXX'").run(); }, /no longer the one on file/],
+    ["the payee was replaced", (db: DB) => { db.prepare("UPDATE beneficiaries SET status = 'REPLACED'").run(); }, /no longer the one on file/],
+  ] as const;
+
+  it.each(CASES)("refused: %s; an owner's record that the bank has nothing of it gives the bill back, once, and never the file", async (_n, stop, says) => {
+    const { db, requestId, proposalId, e2e } = await setup();
+    expect(nothingOfIt(db, proposalId).ok).toBe(false); // a file that is still good is not given back
+    stop(db);
+    expect(fileReadRefusal(db, proposalId, LATER)).toMatch(says);
+    expect((await executeBankFile(db, proposalId, LATER)).again).toBe(true); // the runner's command asks the same refusal next
+    expect(ownBankState(db, proposalId)).toMatchObject({ state: "filed", stopped: true });
+    expect(clearOwnBankCheck(db, { proposal_id: proposalId, flags: [], answer: "paid", reason: "I called the bank", by: "u_owner" }, LATER).ok).toBe(false);
+    expect(nothingOfIt(db, proposalId)).toMatchObject({ ok: true, state: { state: "given_back" } });
+    expect(nothingOfIt(db, proposalId).ok).toBe(false);
+    expect(db.prepare("SELECT status FROM transfers WHERE request_id = ?").get(requestId)).toEqual({ status: "CANCELLED" });
+    expect(fileReadRefusal(db, proposalId, LATER)).toMatch(/given back/);
+    const next = planRequestId(db, { invoice_no: "BTX-2026-12", vendor: "Bergtex Textil GmbH" });
+    expect(next).toMatchObject({ ok: true, attempt: "2" });
+    // The bank had it after all: its line is found, and nothing more is sent for this bill.
+    expect(invoiceRefusal(db, proposalId)).toBeNull();
+    expect(importBankStatement(db, fill(DEBIT, { E2E: e2e }), CLI, LATER)).toMatchObject({ ok: true, import: { lines: [{ outcome: "booked", request_id: requestId }] } });
+    expect(invoiceRefusal(db, proposalId)).toMatch(/earlier file of this bill/);
+    expect(ownBankState(db, proposalId)).toMatchObject({ state: "booked" });
+  });
+
+  it("a bill given back is paid with a new signature, as a new file; the old one turning up at the bank stops the new one", async () => {
+    const { db, requestId, proposalId, e2e } = await setup();
+    revoke(db);
+    expect(nothingOfIt(db, proposalId).ok).toBe(true);
+    const out = proposeBankFilePayment(db, { invoiceNo: "BTX-2026-12", payeeCheck: { result: "match", checked_at: "2026-12-02T11:30:00Z", provider_ref: "vop-test-0002" } }, LATER);
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    const id = out.proposal.proposal_id;
+    await expect(executeBankFile(db, id, LATER)).rejects.toThrow();
+    approveSigned(db, id, LATER);
+    const file = await executeBankFile(db, id, LATER);
+    expect(file.request_id).not.toBe(requestId);
+    expect(fileReadRefusal(db, id, LATER)).toBeNull();
+    expect(importBankStatement(db, fill(DEBIT, { E2E: e2e }), CLI, LATER).ok).toBe(true);
+    expect(fileReadRefusal(db, id, LATER)).toMatch(/earlier file of this bill/);
+  });
+
+  it("the bank first denied it, then it says it paid after all: the last word stands, and nothing is sent or handed out for the bill", async () => {
+    const { db, proposalId, e2e } = await setup();
+    expect(importBankStatement(db, fill(DEBIT, { E2E: e2e, AMOUNT: "1.00" }), CLI, LATER).ok).toBe(true);
+    const flags = openFlags(db, proposalId, "not_paid").map((l) => l.key), said = (answer: "paid" | "not_paid") => clearOwnBankCheck(db, { proposal_id: proposalId, flags, answer, reason: "I called the bank", by: "u_owner" }, LATER);
+    expect(flags).toHaveLength(1);
+    expect(said("not_paid").ok).toBe(true);
+    revoke(db);
+    expect(nothingOfIt(db, proposalId)).toMatchObject({ ok: true, state: { state: expect.any(String) as string } });
+    // The honest case first: "did not pay" stands, so the bill is planned, signed and filed anew.
+    expect(invoiceRefusal(db, proposalId)).toBeNull();
+    const plan = () => proposeBankFilePayment(db, { invoiceNo: "BTX-2026-12", payeeCheck: { result: "match", checked_at: "2026-12-02T11:30:00Z", provider_ref: "vop-test-0002" } }, LATER);
+    const out = plan();
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    const id = out.proposal.proposal_id;
+    approveSigned(db, id, LATER);
+    expect(said("paid").ok).toBe(true);
+    expect(invoiceRefusal(db, id)).toMatch(new RegExp(`shows an earlier file of this bill \\(${proposalId}\\)`));
+    await expect(executeBankFile(db, id, LATER)).rejects.toThrow(/earlier file of this bill/);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM bank_files").get()).toEqual({ n: 1 });
+  });
+
+  it("a file the bank's statement shows is never given back", async () => {
+    const { db, proposalId, e2e } = await setup();
+    revoke(db);
+    expect(importBankStatement(db, fill(DEBIT, { E2E: e2e }), CLI, LATER).ok).toBe(true);
+    expect(nothingOfIt(db, proposalId).ok).toBe(false);
+  });
+
+  it("the runner's command hands nothing out", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bank-file-")), path = join(dir, "ledger.db");
+    try {
+      const db = openDb(path), phone = await bankFileCompany(db, NOW), { proposalId } = await filedBankPayout(db, phone, NOW);
+      const run = () => spawnSync(process.execPath, ["--import", "tsx", "src/cli/bankFile.ts", proposalId], { env: { ...process.env, KIT11_DB: path }, encoding: "utf8" });
+      const first = run(), again = run();
+      expect(first.stdout).toContain("<EndToEndId>");
+      expect(again.stdout).toBe(first.stdout);
+      revoke(db);
+      db.close();
+      const after = run();
+      expect(after.status).toBe(1);
+      expect(after.stdout).toBe("");
+      expect(after.stderr).toMatch(/refused: .*not handed out again/);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 120_000);
+
+  it("the same key and account give the same bytes a second time, also after another key was revoked", async () => {
+    const { db, proposalId } = await setup();
+    const one = await executeBankFile(db, proposalId, LATER);
+    testPasskey(db, "olga", NOW);
+    db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE label = 'olga'").run();
+    expect(fileReadRefusal(db, proposalId, LATER)).toBeNull();
+    expect(await executeBankFile(db, proposalId, LATER)).toMatchObject({ xml: one.xml, xml_sha256: one.xml_sha256 });
   });
 });
 

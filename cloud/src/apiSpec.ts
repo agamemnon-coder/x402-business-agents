@@ -384,6 +384,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/records/digests/{month}": "getMonthlyDigest",
   "POST /v1/records/digest-mail": "setDigestMail",
   "POST /v1/users/{id}/deactivate": "deactivateUser",
+  "POST /v1/security/cfo-gone/confirm": "confirmCfoGone",
   "POST /v1/users/{id}/reactivate": "reactivateUser",
   "POST /v1/users/{id}/role": "setUserRole",
   "GET /v1/documents/{sha256}": "getDocument",

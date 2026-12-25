@@ -105,10 +105,11 @@ import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.j
 import { proofBundle } from "./proofBundle.js";
 import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, begunWithoutFile, type BankFileTerms } from "../payouts/bankFile.js";
 import { ownBankWords, type BankAnswer, type FlaggedLine } from "../lib/ownBankWords.js";
-import { laterPaymentRefusal, outsideOf } from "../payouts/outside.js";
+import { laterPaymentRefusal, NOT_NOTED, outsideOf } from "../payouts/outside.js";
+import { payeesUnreadable } from "../policy/payeeAtBank.js";
 import { unmatchedLines, unmatchedWarning, type UnmatchedLine } from "../payouts/unmatchedLines.js";
 import { fileToThrow, throwAwayFile } from "../payouts/thrownAway.js";
-import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileReadRefusal, fileWarning, openFlags, ownAccountView, ownBankState, reopens, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
+import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileMaybeBooked, fileReadRefusal, fileWarning, givesBack, openFlags, ownAccountView, ownBankState, reopens, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
 import { paymentDossier, type PaymentDossier } from "../dossier/dossier.js";
@@ -852,6 +853,8 @@ export class EngineHost {
     emergency_stop: StopState;
     /** The alarm pause, while one stands (src/policy/alarmPause.ts): nothing is paid until `until`, or an owner's passkey lifts it. */
     alarm_pause?: AlarmPause;
+    /** No supplier's account could be read at Airwallex since then, for so many payees (src/policy/payeeAtBank.ts): nothing goes to them. */
+    payees_unreadable?: { since: string; payees: number };
     /** A pilot that has not seen a payment go out yet: the practice invoice its first signature can pay at once (src/policy/practiceNow.ts practiceFirst). */
     practice_first?: string;
     /** The practice limit, while an owner has it on (src/policy/practiceAlone.ts): only what Purser made itself is paid alone under it. */
@@ -896,6 +899,8 @@ export class EngineHost {
       ...((s) => (s ? { person_stop: { ...s, ...stopReach(db) } } : {}))(standingPersonStop(db)),
       // The alarm pause a critical alarm armed (src/policy/alarmPause.ts), only while it stands: nothing is paid until it ends.
       ...((p) => (p ? { alarm_pause: p } : {}))(activeAlarmPause(db, now)),
+      // No supplier's account can be read at Airwallex (src/policy/payeeAtBank.ts), only while that lasts: told once, here.
+      ...((p) => (p ? { payees_unreadable: p } : {}))(payeesUnreadable(db)),
       ...this.practiceStart(now),
       audit_checkpoints: checkpointHealth(db, now),
       cancel_window: { minutes: cooldownMinutes(db), waiting: waitingInWindow(db, now).map((w) => ({ proposal_id: w.proposal_id, not_before: w.not_before })), held: this.holds() },
@@ -3983,16 +3988,16 @@ export class EngineHost {
       // Asked last: a stop or a block set while the pilot's window was read holds too.
       return over ? over.replace("no payment was filed or sent", "the file is not handed out") : fileReadRefusal(db, proposalId, this.now());
     };
-    const why = await no();
+    const outside = outsideOf(this.deps.rails?.rail), why = await no() ?? await laterPaymentRefusal(outside, f.request_id);
     if (why) return { refused: why };
     // A ledger that came back with another company key: its files may be another company's (src/payouts/outside.ts).
-    const outside = outsideOf(this.deps.rails?.rail), other = await outside?.otherLedger?.();
+    const other = await outside?.otherLedger?.();
     if (other) return { refused: other };
     try { await outside?.made({ requestId: f.request_id, termsSha256: f.terms_sha256, at: this.now() }); } catch {
-      return { refused: "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes" };
+      return { refused: NOT_NOTED };
     }
-    // A later payment of this bill that this ledger does not know of: it was restored, and this file may be paid already.
-    const later = await laterPaymentRefusal(outsideOf(this.deps.rails?.rail), f.request_id);
+    // Asked again after the wait: a later payment of this bill that this ledger does not know of (it was restored).
+    const later = await laterPaymentRefusal(outside, f.request_id);
     if (later) return { refused: later };
     // Read again after the wait: a stop or a block set meanwhile holds.
     const late = await no();
@@ -4075,8 +4080,9 @@ export class EngineHost {
   }
 
   /** The flagged statement lines that keep a payment on "check", for the confirmation that clears exactly those (src/payouts/ownBank.ts). */
-  ownBankFlags(proposalId: string, answer: BankAnswer): { lines: FlaggedLine[]; reopens: boolean } {
-    return { lines: openFlags(this.deps.db, proposalId, answer), reopens: reopens(this.deps.db, proposalId) };
+  ownBankFlags(proposalId: string, answer: BankAnswer): { lines: FlaggedLine[]; reopens: boolean; gives_back?: true; maybe?: true } {
+    const lines = openFlags(this.deps.db, proposalId, answer);
+    return { lines, reopens: reopens(this.deps.db, proposalId), ...(!lines.length && answer === "not_paid" && givesBack(this.deps.db, proposalId) ? { gives_back: true as const, ...(fileMaybeBooked(this.deps.db, proposalId) ? { maybe: true as const } : {}) } : {}) };
   }
 
   /** The file for the own bank an owner may say was never uploaded, for the confirmation over exactly it (src/payouts/thrownAway.ts). */
@@ -4093,7 +4099,7 @@ export class EngineHost {
     });
   }
 
-  /** An owner records what the bank said of those lines: it paid, or it did not. Who may ask is the route's: a signed-in owner's passkey over exactly that answer and them. It frees no second payment. */
+  /** An owner records what the bank said of those lines: it paid, or it did not. Who may ask is the route's: a signed-in owner's passkey over exactly that answer and them. It frees no second payment, but for a file that may never go out again (givesBack). */
   clearOwnBankCheck(a: { proposal_id: string; flags: string[]; answer: BankAnswer; reason: string; by: string }): Promise<{ ok: true; state: OwnBankState } | { ok: false; reason: string }> {
     return this.act(async () => clearOwnBankCheck(this.deps.db, a, this.now()));
   }

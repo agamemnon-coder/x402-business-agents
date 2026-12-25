@@ -32,7 +32,7 @@ import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
 import { correctionBy, correctionHold, correctionViews, CORRECTION_UNREADABLE, endCorrection, notApproved, notProposed, setAsideNow, setAsideOnlyWords, setAsideWords, type SetAside } from "../a2aCorrections.js";
 import type { ProposalView } from "../../../src/engine/host.js";
 import type { GateProposal } from "../guard.js";
-import { askBankWords, clearCheckWords, clearHoldWords, ownAccountWords, rejectionWords, releaseDebitWords, releaseWords, throwFileWords } from "../../../src/lib/holdWords.js";
+import { askBankWords, clearCheckWords, clearHoldWords, giveBackWords, ownAccountWords, rejectionWords, releaseDebitWords, releaseWords, throwFileWords } from "../../../src/lib/holdWords.js";
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
@@ -361,7 +361,8 @@ function stopPerson(c: EngineCtx): string {
   const who = c.caller!;
   if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person stops all payments or starts them again; a key, an agent or a model cannot");
   if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to stop all payments");
-  if (who.role !== "owner" && !hasScope(who.scopes, "approve")) throw new AuthError(403, "only an owner or whoever may sign payments stops them");
+  // A CFO whose approval still waits (../cfoGone.ts) stops them too: it only holds money back.
+  if (who.role !== "owner" && who.role !== "cfo" && !hasScope(who.scopes, "approve")) throw new AuthError(403, "only an owner or whoever may sign payments stops them");
   return who.user;
 }
 
@@ -664,7 +665,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (wrong) return err(409, wrong);
       // The lines a person clears are the ones the engine holds now, never a list the page sends.
       const flagged = answer ? await e.ownBankFlags(b.target, answer) : null, lines = flagged?.lines ?? null;
-      if (lines && !lines.length) return err(409, "no line of a bank statement asks for a check on this payment");
+      if (lines && !lines.length && !flagged!.gives_back) return err(409, "no line of a bank statement asks for a check on this payment");
       const frees = b.action === "reject" ? await e.rejectionFrees(b.target) : null;
       // Its supplier's own correction (../a2aCorrections.ts): rejecting it lets the old invoice be paid again, so that one is bound too.
       const old = b.action === "reject" && c.db ? (await correctionBy(c.db, e, b.target))?.old_invoice_id ?? null : null;
@@ -678,6 +679,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const says = old ? setAsideWords(b.target, old, frees!) : aside ? setAsideOnlyWords(b.target, aside.now) : frees ? rejectionWords(b.target, frees) : b.action === "release_copy" ? releaseWords(b.target, b.other!) : b.action === "release_debit" ? releaseDebitWords(b.target)
         : own ? ownAccountWords(own[0]!.trim(), boundText("ask_bank", own[1]!).slice(-4), boundText("ask_bank", own[2]!))
         : thrown?.ok ? throwFileWords(b.target, thrown.downloads)
+        : flagged?.gives_back ? giveBackWords(b.target, flagged.maybe)
         : lines ? clearCheckWords(b.target, answer!, lines, flagged!.reopens)
         : hold ? clearHoldWords(b.target, hold.reasons.length)
         : askBankWords((await e.payees()).items.find((p) => p.beneficiary_id === b.target)?.name ?? null, boundText("ask_bank", b.text).slice(-4));
@@ -908,15 +910,15 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       return "refused" in bankFile ? err(409, bankFile.refused) : json(200, { bank_file: bankFile });
     }) },
     // One mistaken bank statement must not leave a bill on "check" for ever (src/payouts/ownBank.ts clearOwnBankCheck).
-    { method: "POST", path: "/v1/engine/proposals/{id}/own-bank-check", summary: "Record what the bank said of the flagged bank statement lines of a payment from the company's own bank: it paid the bill, or it did not (a signed-in owner, with their passkey over exactly that answer, those lines and this reason: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_check; never a key, an agent or a model): { answer (paid or not_paid), reason }. Answers { own_bank }, what the payment then says. The lines stay as recorded; the payment stays filed, so no second file and no other payment of the bill becomes possible. After paid the file is never handed out again; after not_paid the same file may be, with a warning that the bank may still hold it, unless another line still shows the payment. A not_paid that was wrong is put right with paid; both stay on record, and paid is never taken back. 409 when nothing asks for a check, or another line came in since. Audited; every owner is told.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/proposals/{id}/own-bank-check", summary: "Record what the bank said of the flagged bank statement lines of a payment from the company's own bank: it paid the bill, or it did not (a signed-in owner, with their passkey over exactly that answer, those lines and this reason: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_check; never a key, an agent or a model): { answer (paid or not_paid), reason }. Answers { own_bank }, what the payment then says. The lines stay as recorded; the payment stays filed, so no second file and no other payment of the bill becomes possible, but for one case: a file that may never be handed out again (the key that signed it was revoked, or the supplier's account was replaced) and no statement line shows. Then not_paid says the bank has nothing of it, and the bill is given back for a new proposal and a new signature. After paid the file is never handed out again; after not_paid the same file may be, with a warning that the bank may still hold it, unless another line still shows the payment. A not_paid that was wrong is put right with paid; both stay on record, and paid is never taken back. 409 when nothing asks for a check, or another line came in since. Audited; every owner is told.", need: "admin", run: on(async (c, e) => {
       const person = holdOwner(c, "clears a bank statement line"), id = c.params[0]!;
       if (!(await e.proposal(id))) return err(404, "no proposal");
-      const b = await kit.body(c, CheckCleared, 16_000), flags = (await e.ownBankFlags(id, b.answer)).lines.map((l) => l.key);
-      if (!flags.length) return err(409, "no line of a bank statement asks for a check on this payment");
+      const b = await kit.body(c, CheckCleared, 16_000), held = await e.ownBankFlags(id, b.answer), flags = held.lines.map((l) => l.key);
+      if (!flags.length && !held.gives_back) return err(409, "no line of a bank statement asks for a check on this payment");
       await proveHoldAction(c, person, { action: "clear_check", target: id, other: clearCheckOther(b.answer, flags), text: b.reason }, b);
       const out = await e.clearOwnBankCheck({ proposal_id: id, flags, answer: b.answer, reason: b.reason, by: person });
       if (!out.ok) return err(409, out.reason);
-      await kit.tellOwners?.(c, "own_bank.check_cleared", { person, proposal: id, bank_said: b.answer });
+      await kit.tellOwners?.(c, "own_bank.check_cleared", { person, proposal: id, bank_said: b.answer, ...(held.gives_back ? { given_back: "yes" } : {}) });
       return json(200, { own_bank: out.state });
     }) },
     // A file nobody uploaded must not keep its bill waiting for ever (src/payouts/thrownAway.ts).

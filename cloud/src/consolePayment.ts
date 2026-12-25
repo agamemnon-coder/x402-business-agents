@@ -81,7 +81,7 @@ const ppAgain=(a)=>{const s=a&&a.state;if(s==='expired')return 'too_late';if(s==
 function wayOf(p,eng){if(!p||p.status!=='APPROVED')return null;const h=holdFor(eng,p.batch||p.id),w=windowFor(eng,p.batch||p.id); // a batch's line waits with its batch
   return h&&h.state==='held'?'held':!h&&p.blocked?'blocked':goesNever(eng,w&&w.not_before)?'stopped':null}
 /** Payable, and a check always sends it to a person whatever the limit (codeRequires in src/ap/checkerCore.ts; test/console-welcome.test.ts holds the two together). Pure. */
-const ASK_CODES=['corrected','possible_split','text_not_read','unusual_amount','text_under_picture','unusual_for_supplier','text_not_checked','cleared_by_person','instructions_in_document','checker_word_ended'];
+const ASK_CODES=['corrected','possible_split','text_not_read','unusual_amount','text_under_picture','unusual_for_supplier','text_not_checked','cleared_by_person','payees_unreadable','instructions_in_document','checker_word_ended'];
 const checkAsks=(x)=>(x.findings||[]).some((f)=>f&&ASK_CODES.includes(f.code));
 /** Why a ready invoice is not paid yet: who has to act, and by which rule. x: the engine's view of it; pl: the practice limit in force, which that view never holds (src/ap/pay.ts payAlone). Pure. */
 function askWhy(x,pl){if(checkAsks(x))return {alone:false,why:pmw('n_check',{why:heldWhy(x)})};

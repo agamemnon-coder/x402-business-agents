@@ -53,7 +53,7 @@ export const isAccountId = (s: string): boolean => ACCOUNT_ID.test(s);
 /** `change`: the change it is called for (in `db`), so the person is told when that change's own bill prints the number too, and who may then confirm it. */
 export const contactView = (c: ContactRow, change?: ChangeToVerify, db?: DB): ContactView => {
   const on = change && c.vendor === change.vendor ? printedOn(c, change) : null;
-  const other = on && change && db && finderWithOthers(db, { vendor: c.vendor, account_sha256: change.accountSha256, contact_id: c.contact_id }) !== null;
+  const other = change && db && c.vendor === change.vendor && finderWithOthers(db, { vendor: c.vendor, account_sha256: change.accountSha256, contact_id: c.contact_id }) !== null;
   return { contact_id: c.contact_id, vendor: c.vendor, kind: c.kind, value: c.value, source: c.source, source_ref: c.source_ref, added_at: c.added_at, status: c.status, ...(on ? { printed_on: on } : {}), ...(other ? { other_person: true as const } : {}) };
 };
 const view = (c: ContactRow | undefined, change?: ChangeToVerify, db?: DB): ContactView | null => c ? contactView(c, change, db) : null;
