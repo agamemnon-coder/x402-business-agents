@@ -9,6 +9,7 @@
 //   refused. A refusal is drawn broken only when there is another fingerprint to show; without one it stays faint, so a
 //   refused payment never looks signed. The words beside it always say the state.
 
+import { scriptJson } from "../../src/lib/scriptJson.js";
 import { KEY_STEP_JS } from "./keyStep.js";
 
 export const PAYMENT_WORDS = {
@@ -62,11 +63,10 @@ export const PAYMENT_WORDS = {
   },
 } as const;
 
-const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const PAYMENT_JS = KEY_STEP_JS + String.raw`
 // --- A payment's page (cloud/src/consolePayment.ts) -------------------------------------------------------------------
-const PP_W=` + json(PAYMENT_WORDS) + String.raw`;
+const PP_W=` + scriptJson(PAYMENT_WORDS) + String.raw`;
 const pmw=(k,v)=>{let s=PP_W[NL?'nl':'en'][k]??PP_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 /** Where a payment ran, from its own record (awxView's bank for this invoice): 'airwallex', 'simulated', or null when the
  *  record names none; then no bank is named. Never from whether Airwallex is on now. */

@@ -9,6 +9,7 @@
 // - Who signs may download the file; it is labelled a test file, and the page says not to upload it to a real bank.
 // - The company's own account goes in once, a test IBAN only, and comes back as its last four digits.
 
+import { scriptJson } from "../../src/lib/scriptJson.js";
 import { OWN_BANK_WORDS, UNMATCHED_WORDS } from "../../src/lib/ownBankWords.js";
 
 export const OWN_BANK_PAGE_WORDS = {
@@ -68,11 +69,10 @@ export const OWN_BANK_PAGE_WORDS = {
   },
 } as const;
 
-const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const OWN_BANK_JS = String.raw`
 // --- Paying from the company's own bank (cloud/src/consoleOwnBank.ts) ----------------------------------------------------
-const OB_W=` + json(OWN_BANK_PAGE_WORDS) + String.raw`,OB_S=` + json(OWN_BANK_WORDS) + String.raw`,OB_U=` + json(UNMATCHED_WORDS) + String.raw`;
+const OB_W=` + scriptJson(OWN_BANK_PAGE_WORDS) + String.raw`,OB_S=` + scriptJson(OWN_BANK_WORDS) + String.raw`,OB_U=` + scriptJson(UNMATCHED_WORDS) + String.raw`;
 const obw=(k,v)=>{let s=OB_W[NL?'nl':'en'][k]??OB_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const OB_KIND='bank_file_payment';
 /** Where a file stands, in the engine's one sentence for it (src/lib/ownBankWords.ts). Never "paid". Pure. */

@@ -75,7 +75,7 @@ describe("what the gate stores", () => {
   });
 
   it("a version whose text is not committed is refused, never recorded without a hash", () => {
-    for (const v of ["1.0", "0.9", "00.2"]) expect(() => acceptedTexts(v, "en"), v).toThrow(expect.objectContaining({ status: 400, code: "agreement_version", message: expect.stringMatching(/0\.2.*nothing was recorded/) }));
+    for (const v of ["1.0", "0.5", "00.2"]) expect(() => acceptedTexts(v, "en"), v).toThrow(expect.objectContaining({ status: 400, code: "agreement_version", message: expect.stringMatching(/0\.2.*nothing was recorded/) }));
   });
 
   it("each language gives its own texts", () => {

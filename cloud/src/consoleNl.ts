@@ -353,7 +353,7 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The refusals of a company's first week (24 Dec 2026): an upload, a correction, the people, the server itself. Above
   // the general patterns, because the first match wins; test/cloud-console-nl.test.ts holds each to its source file.
   // An Office file, an archive or a program (../../src/lib/closedFormats.ts closedWords).
-  ...Object.values(CLOSED_FORMATS).map((w): readonly [string, string] => [`^(.+) is ${w.en.replace(/[()]/g, "\\$&")}\\. Purser does not open files like that; ask the supplier for a PDF; nothing was filed$`, `$1 is ${w.nl}. Purser opent zulke bestanden niet; vraag de leverancier om een pdf. Er is niets ingelezen`]),
+  ...Object.values(CLOSED_FORMATS).map((w): readonly [string, string] => [`^(.+) is ${w.en.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}\\. Purser does not open files like that; ask the supplier for a PDF; nothing was filed$`, `$1 is ${w.nl}. Purser opent zulke bestanden niet; vraag de leverancier om een pdf. Er is niets ingelezen`]),
   ["^(.+) is not a PDF: only PDF invoices, photos of invoices \\(JPEG or PNG\\), Peppol UBL invoices \\(XML\\), or e-mails \\(\\.eml\\) with one attached, are taken in; nothing was filed$", "$1 is geen pdf. Purser neemt pdf's, foto's (JPEG of PNG), Peppol-facturen (XML) en e-mails (.eml) met een bijlage aan. Er is niets ingediend"],
   ["^the passkey's signature is not over this list \\((.+)\\)$", "De handtekening van je passkey hoort niet bij deze lijst. Open de lijst opnieuw en teken dan"],
   ["^the document is larger than (\\d+) MB$", "Het bestand is groter dan $1 MB. Er is niets ingediend"],

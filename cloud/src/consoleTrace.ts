@@ -4,6 +4,7 @@
 // src/money/register.ts), which names the invoice, the approval, the bank's own id and the bookings of each payment. A
 // link the register does not hold says so; nothing is guessed.
 
+import { scriptJson } from "../../src/lib/scriptJson.js";
 import { THREAD_CSS, THREAD_JS } from "../../src/ui/threadLook.js";
 
 export const TRACE_WORDS = {
@@ -37,7 +38,7 @@ export const TRACE_WORDS = {
 
 export const TRACE_JS = THREAD_JS + String.raw`
 ${/* --- A payment followed from its invoice to the books (./consoleTrace.ts) ---------------------------------------------- */""}
-const TC_W=` + JSON.stringify(TRACE_WORDS).replace(/</g, "\\u003c") + String.raw`;
+const TC_W=` + scriptJson(TRACE_WORDS) + String.raw`;
 const tcw=(k,v)=>{let s=TC_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 ${/** The register's row for this invoice's own payment: the one of the request it stands on now (cur, else the invoice's own
  *  proposal), by that proposal's id and not by the invoice the register names, which for a bill that came in twice is the

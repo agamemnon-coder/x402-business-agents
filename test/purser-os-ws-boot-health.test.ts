@@ -94,7 +94,7 @@ describe("fewer set-uid programs: stripped at build, kept where the desktop need
     // selfAudit.ts names them as data (the list it reports against), never runs them.
     const texts = [...files("rootfs"), ...files("src"), ...files("bin"), "Containerfile"].filter((f) => f !== "src/selfAudit.ts").map((f) => [f, R(f)] as const);
     for (const path of STRIPPED_SUID) {
-      const p = path.replace(/[.]/g, "\\."), b = path.split("/").pop()!.replace(/[.]/g, "\\.");
+      const p = path.replace(/[\\.]/g, "\\$&"), b = path.split("/").pop()!.replace(/[\\.]/g, "\\$&");
       // In code, a spawn of it; in a script, a unit or PAM, a line that starts with it (or exec, run0, sudo before it).
       const code = new RegExp(`(spawnSync|spawn|execFile|execFileSync|run)\\(\\s*"(${p}|${b})"`);
       const shell = new RegExp(`^\\s*(Exec\\w*=-?|exec\\s+|run0\\s+|sudo\\s+)?(${p}|${b})(\\s|$)|pam_timestamp|consolehelper`, "m");

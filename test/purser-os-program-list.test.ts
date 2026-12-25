@@ -22,7 +22,7 @@ const start = (path: string, listed = false, extra: string[] = []): string => {
     if (m[2] !== "any" && m[2] !== "execute") continue;
     const values = m[5] ? (sets[m[5]] ?? [m[5]]) : [];
     const hit = m[3] === "all" || (m[4] === "trust" && listed) || (m[4] === "dir" && values.some((v) => path.startsWith(v)))
-      || (m[4] === "path" && values.some((v) => new RegExp(`^${v.replace(/^glob:/, "").replace(/\./g, "\\.").replace(/\*/g, "[^/]*")}$`).test(path)));
+      || (m[4] === "path" && values.some((v) => new RegExp(`^${v.replace(/^glob:/, "").replace(/[\\.]/g, "\\$&").replace(/\*/g, "[^/]*")}$`).test(path)));
     if (hit) return m[1]!;
   }
   return "none";

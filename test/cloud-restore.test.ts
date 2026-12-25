@@ -102,7 +102,7 @@ describe("the page's own check of a copy says what a restore would say", () => {
     const whole = await check(clone(data));
     expect([whole.ok, whole.n! > d.audit_rows.length + d.ledger_entries.length]).toEqual([true, true]);
     const wrong: [string, (x: typeof d) => void][] = [
-      ["log", (x) => { x.audit_rows[1]!.payload_json = x.audit_rows[1]!.payload_json.replace("{", "{\"added\":1,"); }],
+      ["log", (x) => { x.audit_rows[1]!.payload_json = x.audit_rows[1]!.payload_json.replace(/^\{/, "{\"added\":1,"); }],
       ["log", (x) => { x.audit_rows.splice(1, 1); }],
       ["log", (x) => { x.audit_rows[0]!.row_hash = "0".repeat(64); }],
       ["led", (x) => { x.ledger_entries[0]!.entry_json = x.ledger_entries[0]!.entry_json.replace("Software", "Something else"); }],

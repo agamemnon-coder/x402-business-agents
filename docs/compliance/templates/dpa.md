@@ -32,7 +32,7 @@
 > filled in; until then that address answers 404. The Dutch text is [verwerkersovereenkomst.md](verwerkersovereenkomst.md)
 > (`/nl/verwerkersovereenkomst`); `{{placeholders}}` are the shared settings in [README.md](README.md#settings), and
 > *notes marked Counsel: open* are for the lawyer and are left out of the page. Version 1.3 (25 December 2026) says
-> in annex III that Claude also sorts security findings. Version 1.2 (25 December 2026) says
+> that Claude also sorts the security findings of Purser Cloud, and what of them it is given. Version 1.2 (25 December 2026) says
 > that the platform admin key is on name and stops after at most 90 days, and adds the record of data breaches. Version 1.1 (21 December 2026) fills
 > the notice periods, the audit terms and the parties' contacts that 1.0 left blank.
 

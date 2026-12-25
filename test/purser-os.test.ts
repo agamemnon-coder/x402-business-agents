@@ -498,7 +498,8 @@ describe("purser-update: one at a time, and nothing left in memory", () => {
     const tool = (p: string, body: string) => { writeFileSync(p, `#!/bin/bash\n${body}\n`); chmodSync(p, 0o755); };
     writeFileSync(join(src, "a.efi"), "uki"); writeFileSync(join(src, "SHA256SUMS"), `${"0".repeat(64)}  a.efi\n`); writeFileSync(join(src, "SHA256SUMS.slh-dsa.sig"), "s");
     writeFileSync(join(d, "os-release"), "IMAGE_VERSION=45.1\n");
-    tool(join(bin, "id"), "echo 0"); tool(join(bin, "mount"), "exit 0"); tool(join(bin, "umount"), `echo "umount $*" >> ${d}/calls`);
+    tool(join(bin, "id"), "echo 0"); tool(join(bin, "mount"), "exit 0"); // What an unmount does to a filesystem in memory: its files are gone, the read-only ones too.
+    tool(join(bin, "umount"), `echo "umount $*" >> ${d}/calls; chmod -R u+w ${run}/purser-update/staging 2>/dev/null; rm -rf ${run}/purser-update/staging`);
     tool(join(bin, "systemd-sysupdate"), `echo "installed $(cat ${run}/purser-update/staging/a.efi)" >> ${d}/calls`);
     // While the first one's release is being verified, a second one starts, with other files.
     tool(join(d, "verify"), `[ -z "$SECOND" ] || { echo second >> ${d}/calls; exit 1; }\nif [ -f ${d}/refuse ]; then exit 1; fi\nmkdir -p ${d}/evil; cp ${src}/SHA256SUMS* ${d}/evil/; echo evil > ${d}/evil/a.efi\nSECOND=1 bash ${d}/purser-update ${d}/evil 2>> ${d}/calls; echo "exit $?" >> ${d}/calls\necho 45.2`);

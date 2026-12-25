@@ -731,6 +731,8 @@ and `test/pap-vectors.test.ts` fails while the two disagree.
 | `purser.engine-image-manifest/v1` | the measured engine's image manifest | same |
 | `purser.key-rotation/v1` | a key rotation | same |
 | `purser.key-rotation.head/v1` | a key-rotation log head | same |
+| `purser.head-log/v1` | the head log's own checkpoint, beside its Ed25519 signature | same |
+| `purser.agents-night/v1` | the nightly agent run's record | same |
 | `purser.agent-request/v2` | an agent's request envelope | `src/crypto/agentIdentitySuite.ts` |
 | `purser.agent-offer/v2` | an agent's offer envelope | same |
 | `purser.agent-key-rotation/v1` | an agent key rotation | same |

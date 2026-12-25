@@ -3,6 +3,7 @@
 // a rule made less strict stays as it was until it is signed, a changed copy is not whole. Then pictures at 1440 and
 // 390 px, light and dark, English and Dutch: nothing wider than the screen, no error on the page.
 // npx tsx test/browser/security-settings.check.ts [screenshot dir] [axe.min.js]
+import { scriptJson } from "../../src/lib/scriptJson.js";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,7 +31,7 @@ const open = async (lang: "en" | "nl", scheme: "light" | "dark", width: number) 
   const ctx = await b.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, reducedMotion: "reduce", timezoneId: "UTC", serviceWorkers: "block" });
   const p = await ctx.newPage(), errors: string[] = [];
   p.on("pageerror", (e) => errors.push(e.message));
-  await ctx.addInitScript({ content: `window.__name=(f)=>f;(()=>{const R=Date,at=${c.clock.now.getTime()};window.Date=class extends R{constructor(...a){if(a.length)super(...a);else super(at)}static now(){return at}};try{localStorage.setItem('purser.cloud.language','${lang}')}catch(e){}if(window.top===window&&!sessionStorage.getItem('purser.cloud.session'))sessionStorage.setItem('purser.cloud.session',${JSON.stringify(JSON.stringify(session))})})()` });
+  await ctx.addInitScript({ content: `window.__name=(f)=>f;(()=>{const R=Date,at=${c.clock.now.getTime()};window.Date=class extends R{constructor(...a){if(a.length)super(...a);else super(at)}static now(){return at}};try{localStorage.setItem('purser.cloud.language','${lang}')}catch(e){}if(window.top===window&&!sessionStorage.getItem('purser.cloud.session'))sessionStorage.setItem('purser.cloud.session',${scriptJson(JSON.stringify(session))})})()` });
   await p.goto(`${w.origin}/#/security-settings`);
   await p.waitForSelector("#ss-three", { timeout: 30_000 });
   return { ctx, p, errors };

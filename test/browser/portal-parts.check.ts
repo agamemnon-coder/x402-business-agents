@@ -8,6 +8,7 @@
 //   4. a list of 1,000 invoices: all rows come in, the first at once; the search, the Tab key and the headings reach them.
 //   5. bills ticked and not drawn yet are in the count and in the payment that is prepared.
 //   npx tsx test/browser/portal-parts.check.ts [en|nl] [list]   ("list": the fourth alone)
+import { scriptJson } from "../../src/lib/scriptJson.js";
 import { createRequire } from "node:module";
 import type { Page } from "playwright";
 import { consolePage } from "../../cloud/src/console.js";
@@ -33,7 +34,7 @@ async function open(s: PortalSession | null, at: string, watch = true): Promise<
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: "block", reducedMotion: "reduce" }), page = await ctx.newPage();
   if (watch) { page.on("pageerror", (e) => errors.push(`${at}: ${e.message}`)); page.on("console", (m) => { if (m.type() === "error") errors.push(`${at}: ${m.text()}`); }); }
   await ctx.addInitScript({ content: `window.__name=(f)=>f;(()=>{const real=Date,off=${w.cloud.clock.now.getTime()}-real.now();window.Date=class extends real{constructor(...a){if(a.length)super(...a);else super(real.now()+off)}static now(){return real.now()+off}};
-try{localStorage.setItem('purser.cloud.language','${lang}')}catch(e){}${s ? `if(window.top===window&&!sessionStorage.getItem('purser.cloud.session'))sessionStorage.setItem('purser.cloud.session',${JSON.stringify(JSON.stringify(s))});` : ""}})()` });
+try{localStorage.setItem('purser.cloud.language','${lang}')}catch(e){}${s ? `if(window.top===window&&!sessionStorage.getItem('purser.cloud.session'))sessionStorage.setItem('purser.cloud.session',${scriptJson(JSON.stringify(s))});` : ""}})()` });
   await page.goto(`${w.origin}/#/${at}`);
   return page;
 }

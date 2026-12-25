@@ -9,7 +9,7 @@
    Purser Cloud's PALETTE, byte for byte (test/purser-os-ws-paper.test.ts). */
 @font-face { font-family: "Mona Sans"; src: url(/mona-sans.woff2) format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; }
 :root:root:root {
-  --bg: #eef3f4; --surface: #ffffff; --sunken: #e2eaec; --border: #c5d1d6; --text: #0b1c2c; --muted: #46596a;
+  --bg: #eef3f4; --surface: #ffffff; --sunken: #e2eaec; --border: #c5d1d6; --edge: #6f8390; --text: #0b1c2c; --muted: #46596a;
   --accent: #00706a; --on-accent: #ffffff; --ok: #00706a; --warn: #c42f08; --track: #b9c8cd; --wash: #dcecea;
   --ser1: #007f78; --ser2: #46596a;
   --face: "Mona Sans", "Mona Sans ExtraLight", "Inter", system-ui, sans-serif;
@@ -30,7 +30,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:root:root {
-    --bg: #07121d; --surface: #0b1826; --sunken: #132536; --border: #24394d; --text: #eef4f6; --muted: #a5b8c5;
+    --bg: #07121d; --surface: #0b1826; --sunken: #132536; --border: #24394d; --edge: #7189a0; --text: #eef4f6; --muted: #a5b8c5;
     --accent: #3fd0bf; --on-accent: #07121d; --ok: #3fd0bf; --warn: #ff7a52; --track: #3a536b; --wash: #10302f;
     --ser1: #3fd0bf; --ser2: #a5b8c5;
     --elev-3: 0 24px 60px rgba(0, 0, 0, .5);

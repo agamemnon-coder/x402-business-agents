@@ -31,6 +31,7 @@
 // What the heading counts, each group under its own name and with every one of it on the page or its number on the link:
 // to sign first, then held, then ready to send.
 
+import { scriptJson } from "../../src/lib/scriptJson.js";
 export const TODAY_WORDS = {
   en: {
     try_h: "Start with this one", try_p: "A practice invoice, {amt}. Sign it with Face ID and see it paid.", try_b: "Open it",
@@ -110,16 +111,15 @@ export const STOPPED_BY: Record<string, string> = {
   terms_changed: "b_terms", unsigned: "b_terms", ledger_tampered: "b_terms", notary_unsigned: "b_terms", notary_tampered: "b_terms",
 };
 
-const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const TODAY_JS = String.raw`
 // --- What needs me now (cloud/src/consoleToday.ts) --------------------------------------------------------------------
-const TD_W=` + json(TODAY_WORDS) + String.raw`;
+const TD_W=` + scriptJson(TODAY_WORDS) + String.raw`;
 function td(k,v){const W=TD_W[NL?'nl':'en'];let s=W[k]??TD_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
-const TD_WHY=` + json(WHY) + String.raw`,TD_NEXT=` + json(NEXT) + String.raw`,TD_STOP=` + json(STOPPED_BY) + String.raw`;
+const TD_WHY=` + scriptJson(WHY) + String.raw`,TD_NEXT=` + scriptJson(NEXT) + String.raw`,TD_STOP=` + scriptJson(STOPPED_BY) + String.raw`;
 const stoppedWhy=(check)=>td(TD_STOP[check]||'b_other');
 // Why an invoice is held: its most serious finding in one line (heldReason above, the same rule).
-const TD_FIRST=` + json(HELD_FIRST) + String.raw`,TD_LAST=` + json(HELD_LAST) + String.raw`;
+const TD_FIRST=` + scriptJson(HELD_FIRST) + String.raw`,TD_LAST=` + scriptJson(HELD_LAST) + String.raw`;
 function heldOf(i){const every=(i.findings||[]).filter(Boolean),hard=every.filter((f)=>f.level!=='warn'&&f.level!=='info'),all=hard.length?hard:every;
   const codes=new Set(all.flatMap((f)=>[f.code,...(f.signals||[]).map((s)=>s.code)])),of=(every.find((f)=>f.code==='duplicate'&&f.of)||{}).of||'';
   if(isCn(i))codes.add('credit_note');if(every.some((f)=>f.code==='reminder'))codes.add('reminder');
