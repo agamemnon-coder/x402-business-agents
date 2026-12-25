@@ -26,7 +26,7 @@ import { type CardsAnswer, type CardsPort, type SafeCard, type SafeTx } from "..
 import { isOwnCard } from "../../src/airwallex/ownRecords.js";
 import { classifyAgentCards, type AgentCardSet, type CardAgentId, type CardLite } from "../../src/airwallex/agentCardSet.js";
 import { AuthError, type Caller } from "./auth.js";
-import { dropAdoptions, madeHere, OWNED } from "./cardOwnership.js";
+import { dropAdoptions, madeHere, OWNED, storedAnswer } from "./cardOwnership.js";
 import { agentsOf } from "./consoleData.js";
 import { isDemoTenant } from "./guest/guest.js";
 import { randomToken, sha256Hex } from "./crypto.js";
@@ -398,7 +398,7 @@ export async function signCardAction(o: { sql: Sql; caller: Caller; gateway?: Ca
   const r = await o.sql.first<ActionRow>("SELECT id, sha256, kind, agent, action_json, challenge, by_user, created_at, expires_at, status, result_json FROM card_actions WHERE tenant_id = ? AND id = ?", [c.tenantId, o.id]);
   if (!r) throw new CardRefused(404, "no such card action");
   // Idempotency by the signed hash: an action that ran answers what it did; nothing is sent again.
-  if (r.status === "done" || r.status === "failed") return { ...(JSON.parse(r.result_json ?? "{}") as object), repeated: true };
+  if (r.status === "done" || r.status === "failed") return { ...(await storedAnswer(o.sql, c.tenantId, r)), repeated: true };
   if (r.status === "running") throw new CardRefused(409, "this action is running");
   if (r.by_user !== c.principal) throw new CardRefused(403, "the person who asked signs the action");
   if (r.expires_at <= o.now.toISOString()) throw new CardRefused(410, "this action expired unsigned; ask again");
@@ -432,8 +432,8 @@ export async function signCardAction(o: { sql: Sql; caller: Caller; gateway?: Ca
     [today, iso, c.tenantId, r.id, today, c.tenantId, WRITES_PER_DAY, today, WRITES_PER_DAY_ALL, ...(r.kind === "issue" ? [c.tenantId, CARDS_PER_COMPANY, c.tenantId, r.agent, c.tenantId, r.agent, open!.seen] : [])],
   );
   if (claim.changes !== 1) {
-    const again = await o.sql.first<ActionRow>("SELECT status, result_json FROM card_actions WHERE tenant_id = ? AND id = ?", [c.tenantId, r.id]);
-    if (again && (again.status === "done" || again.status === "failed")) return { ...(JSON.parse(again.result_json ?? "{}") as object), repeated: true };
+    const again = await o.sql.first<ActionRow>("SELECT status, action_json, result_json FROM card_actions WHERE tenant_id = ? AND id = ?", [c.tenantId, r.id]);
+    if (again && (again.status === "done" || again.status === "failed")) return { ...(await storedAnswer(o.sql, c.tenantId, again)), repeated: true };
     if (again?.status === "running") throw new CardRefused(409, "this action is running");
     if (open && (await openIssue(o.sql, c.tenantId, r.agent, o.now)).seen !== open.seen) throw new CardRefused(409, ISSUE_RUNS);
     throw new CardRefused(429, r.kind === "issue" ? `a cap is reached: at most ${CARDS_PER_COMPANY} cards a company, one an agent, ${WRITES_PER_DAY} card writes a day` : `the daily cap of card writes is reached (${WRITES_PER_DAY} a company, ${WRITES_PER_DAY_ALL} in all)`);

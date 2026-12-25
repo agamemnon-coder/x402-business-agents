@@ -54,6 +54,27 @@ beforeEach(async () => {
 });
 afterEach(() => c.close());
 
+describe("the sign route's repeat of an action that ran", () => {
+  const LEAKS = () => [cardOfA, STRAY, A_LAST4, STRAY.slice(-4), cardOfA.slice(-4), "3123", "10456"];
+  const signAgain = async (t: TestTenant, sha: string) => (await c.req("POST", `/v1/cards/actions/ca_${sha.slice(0, 16)}/sign`, { key: t.session, body: { credential_id: "x", assertion: { authenticatorData: "AA", clientDataJSON: "AA", signature: "AA" } } })).json as Row;
+  it("says nothing of another company's card, for an old freeze and an old tidy", async () => {
+    await adopt();
+    const freeze = await oldAction("freeze", { card: { last4: A_LAST4, card_id_last4: cardOfA.slice(-4), status: "INACTIVE", per_tx_cents: 3123, monthly_cents: 10456 } });
+    const tidy = await oldAction("tidy", { frozen: [cardOfA, STRAY].map((id) => ({ card_id_last4: id.slice(-4), status: "INACTIVE", reason: null })) });
+    for (const sha of [freeze, tidy]) {
+      const said = await signAgain(B, sha);
+      expect(said).toMatchObject({ status: "done", repeated: true, card: "[withheld]", withheld: expect.stringContaining("not one your company issued") });
+      for (const leak of LEAKS()) expect(JSON.stringify(said), leak).not.toContain(leak);
+    }
+  });
+  it("a company's own action still answers whole", async () => {
+    const mine = (await c.env.sql.first<{ sha256: string }>("SELECT sha256 FROM card_actions WHERE tenant_id = ? AND kind = 'issue'", [A.id]))!;
+    const said = await signAgain(A, mine.sha256);
+    expect(said).toMatchObject({ status: "done", repeated: true, card: { card_id_last4: cardOfA.slice(-4) } });
+    expect(said).not.toHaveProperty("withheld");
+  });
+});
+
 describe.each([["GET /v1/export", direct], ["the staged export", staged]] as const)("%s", (_name, take) => {
   it("gives company B nothing of company A's card, also with an old adoption and old actions in B's records", async () => {
     const own = await issue(B);

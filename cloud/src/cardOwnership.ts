@@ -49,6 +49,13 @@ function exportedAction(r: Row, own: ReadonlySet<string>): Row {
   };
 }
 
+/** What an action that ran answered, for the sign route's repeat: the same rule as the export, so nothing the export withholds is said there. */
+export async function storedAnswer(sql: Sql, tenantId: string, r: { action_json: string; result_json: string | null }): Promise<Row> {
+  const own = new Set((await sql.all<{ card_id: string }>(`SELECT card_id FROM agent_cards WHERE tenant_id = ? AND ${OWNED}`, [tenantId])).map((x) => x.card_id));
+  const said = exportedAction({ action_json: r.action_json, result_json: r.result_json }, own);
+  return { ...(parsed(said.result_json) ?? {}), ...(said.withheld ? { withheld: said.withheld } : {}) };
+}
+
 /** The company's agent_cards or card_actions rows for its export: never another company's card. */
 export async function exportCardRows(sql: Sql, tenantId: string, table: "agent_cards" | "card_actions"): Promise<Row[]> {
   const cards = await sql.all<Row>(`SELECT * FROM agent_cards WHERE tenant_id = ? AND ${OWNED} ORDER BY rowid`, [tenantId]);
