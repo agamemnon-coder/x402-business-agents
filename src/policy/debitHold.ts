@@ -117,8 +117,7 @@ export const heldThrough = (inv: Bill, held: readonly Held[]): Held | null => he
 const pays = (paid: PaidInvoices, h: Held): boolean => (h.linked !== null && paid.ids.has(h.linked)) || paid.names(h.invoice_no, h.vendor);
 
 /** The held bills a proposal pays, whatever became of the copy that carries the notice. */
-function heldOf(db: DB, proposalId: string): Held[] {
-  const held = heldBills(db);
+function heldOf(db: DB, proposalId: string, held: readonly Held[] = heldBills(db)): Held[] {
   if (!held.length) return [];
   const paid = paidInvoices(db, proposalId);
   return held.filter((h) => pays(paid, h));
@@ -135,20 +134,20 @@ export function everCollected(db: DB, proposalId: string): boolean {
   return all.some((h) => pays(paid, h));
 }
 
-/** The payments not begun yet that this held bill holds, those of its other copies, of bank files and of batches included. */
-export function paymentsHeldBy(db: DB, invoiceId: string): string[] {
-  const h = heldBills(db).find((x) => x.id === invoiceId);
+/** The payments not begun yet that this held bill holds, those of its other copies, of bank files and of batches included. `held`: the held bills, where they were read for a whole list. */
+export function paymentsHeldBy(db: DB, invoiceId: string, held: readonly Held[] = heldBills(db)): string[] {
+  const h = held.find((x) => x.id === invoiceId);
   if (!h) return [];
   const open = db.prepare("SELECT proposal_id FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED', 'FAILED') ORDER BY proposal_id").all() as { proposal_id: string }[];
   return open.map((p) => p.proposal_id).filter((id) => pays(paidInvoices(db, id), h));
 }
 
 /** Whether a held bill that is not paid itself (blocked as a copy, or marked as not to be paid) still holds another payment. */
-export function holdsAnother(db: DB, invoiceId: string): boolean {
-  const h = heldBills(db).find((x) => x.id === invoiceId);
+export function holdsAnother(db: DB, invoiceId: string, held: readonly Held[] = heldBills(db)): boolean {
+  const h = held.find((x) => x.id === invoiceId);
   if (!h) return false;
   const others = db.prepare("SELECT id, invoice_no, vendor FROM ap_invoices WHERE status NOT IN ('rejected', 'paid')").all() as Bill[];
-  return others.some((o) => sameBill(o, h)) || paymentsHeldBy(db, invoiceId).length > 0;
+  return others.some((o) => sameBill(o, h)) || paymentsHeldBy(db, invoiceId, held).length > 0;
 }
 
 /** Why this proposal may not run (or be approved by code) while a bill it pays is collected by its supplier, or null. */
@@ -160,7 +159,7 @@ export function directDebitRefusal(db: DB, proposalId: string): string | null {
   return h ? `${DIRECT_DEBIT_SAYS} Invoice ${h.id} says so. Nothing is paid, signed or not, until a person releases it with a reason` : null;
 }
 
-/** What the CFO's approval screen shows for this proposal (empty when nothing). */
-export function directDebitWarnings(db: DB, proposalId: string): string[] {
-  try { const h = heldOf(db, proposalId); return h.length ? [`${DIRECT_DEBIT_SAYS} (${h.map((x) => x.id).join(", ")})`] : []; } catch { return [`${DIRECT_DEBIT_SAYS} (the record cannot be read)`]; }
+/** What the CFO's approval screen shows for this proposal (empty when nothing). `held`: the held bills, where they were read for a whole list. */
+export function directDebitWarnings(db: DB, proposalId: string, held?: readonly Held[]): string[] {
+  try { const h = heldOf(db, proposalId, held); return h.length ? [`${DIRECT_DEBIT_SAYS} (${h.map((x) => x.id).join(", ")})`] : []; } catch { return [`${DIRECT_DEBIT_SAYS} (the record cannot be read)`]; }
 }

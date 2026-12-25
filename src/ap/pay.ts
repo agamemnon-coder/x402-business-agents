@@ -573,7 +573,20 @@ const REJECTABLE = new Set(["blocked", "needs_review", "needs_vendor", "ready"])
  */
 /** The invoices whose clone finding names this one (another supplier's invoice with the same number and total). */
 export function namingInvoices(db: DB, id: string): string[] {
-  return apInvoices(db, {}).filter((x) => x.id !== id && x.status !== "rejected" && x.findings.some((f) => f.other_supplier && f.of === id)).map((x) => x.id);
+  return namingIndex(apInvoices(db)).get(id) ?? [];
+}
+
+/** The same for every invoice of one reading of the inbox at once: for a whole list, never kept after it. */
+export function namingIndex(all: readonly ApInvoiceRow[]): Map<string, string[]> {
+  const index = new Map<string, string[]>();
+  for (const x of all) {
+    if (x.status === "rejected") continue;
+    for (const of of new Set(x.findings.flatMap((f) => (f.other_supplier && f.of !== undefined && f.of !== x.id ? [f.of] : [])))) {
+      const named = index.get(of);
+      if (named) named.push(x.id); else index.set(of, [x.id]);
+    }
+  }
+  return index;
 }
 
 export async function rejectApInvoice(db: DB, id: string, reason: string, deps: Pick<InboxDeps, "sink">, now = new Date(), by?: { person: string; stepUp: () => void }): Promise<ApInvoiceRow> {

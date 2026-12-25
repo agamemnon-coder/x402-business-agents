@@ -12,7 +12,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Json } from "@metalntwx/metal-pay/mandates";
-import { collectsMeta, collectsOf, debitHeld, holdsAnother, keepCollects, latestNotice, noteCollects, paymentsHeldBy } from "../policy/debitHold.js";
+import { collectsMeta, collectsOf, debitHeld, holdsAnother, keepCollects, latestNotice, noteCollects, paymentsHeldBy, type Held } from "../policy/debitHold.js";
 import { notePrinted, printedIn, printedMeta, type PrintedIn } from "../policy/printedContacts.js";
 import { attachedDebit, debitDetail, DIRECT_DEBIT, directDebitClaim, type Collects } from "../policy/directDebit.js";
 import { openCloneHolds, placeCloneHold, releaseCloneHolds, type CloneHold } from "../policy/cloneHold.js";
@@ -542,8 +542,8 @@ function holdFiledClones(db: DB, id: string, findings: readonly Finding[], now: 
  * An invoice's findings, with the one that its supplier collects it where only its notice says so: one that came while a
  * payment was under way was kept with the document and never became a finding, so a person had nothing to release.
  */
-export function withDebit(db: DB, inv: ApInvoiceRow): Finding[] {
-  if (inv.findings.some((f) => f.code === DIRECT_DEBIT && f.level === "review") || !debitHeld(db, inv.id)) return inv.findings;
+export function withDebit(db: DB, inv: ApInvoiceRow, held?: readonly Held[]): Finding[] {
+  if (inv.findings.some((f) => f.code === DIRECT_DEBIT && f.level === "review") || !(held ? held.some((h) => h.id === inv.id) : debitHeld(db, inv.id))) return inv.findings;
   const kept = collectsOf(db, inv.doc_sha256);
   return kept ? [...inv.findings.filter((f) => f.code !== DIRECT_DEBIT), { code: DIRECT_DEBIT, level: "review", detail: `${debitDetail(kept)}; a person reads it before anything is paid` }] : inv.findings;
 }
@@ -908,15 +908,15 @@ export function releaseDirectDebit(db: DB, deps: Pick<InboxDeps, "now" | "sink">
  * quote them, and the latest notice they came with ("N-0": the bill's own). Null when that does not hold it, when a
  * reason stands that is not a person's to end, and once money of it went out. A copy that is not paid itself (blocked as
  * a duplicate, or marked as not to be paid) is asked about for as long as its notice holds another payment of the bill:
- * the owner's release there is the only way out of that hold.
+ * the owner's release there is the only way out of that hold. `held`: the held bills, where they were read for a whole list.
  */
-export function debitAsked(db: DB, inv: ApInvoiceRow): { notice: string; says: string } | null {
+export function debitAsked(db: DB, inv: ApInvoiceRow, held?: readonly Held[]): { notice: string; says: string } | null {
   if (!nothingSent(db, inv)) return null;
-  const f = withDebit(db, inv).find((x) => x.code === DIRECT_DEBIT), notice = `N-${latestNotice(db, inv.id)}`;
+  const f = withDebit(db, inv, held).find((x) => x.code === DIRECT_DEBIT), notice = `N-${latestNotice(db, inv.id)}`;
   if (inv.status === "needs_review" || inv.status === "waiting_cfo") return f?.level === "review" ? { notice, says: f.detail } : null;
   if (inv.status !== "blocked" && inv.status !== "rejected") return null;
   const kept = collectsOf(db, inv.doc_sha256);
-  if ((!f && !kept) || !holdsAnother(db, inv.id)) return null;
+  if ((!f && !kept) || !holdsAnother(db, inv.id, held)) return null;
   // Marked as not to be paid, it is not checked again: a mail that came since stands in its document's record.
   return { notice, says: kept ? debitDetail(kept) : f!.detail };
 }
