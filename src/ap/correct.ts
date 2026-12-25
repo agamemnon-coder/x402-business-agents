@@ -294,7 +294,7 @@ export function correctedFinding(c: Correction): Finding {
 }
 
 /** What the first reading was held for that no correction of it ends. */
-const STAYS = new Set(["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "payee_blocked", "rejected_renumbered", "credited_by_note", "account_denied_before"]);
+const STAYS = new Set(["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "payee_blocked", "rejected_renumbered", "credited_by_note", "account_denied", "account_denied_before"]);
 /** The signals of a suspected fraud that are about the account and its holder, not only about how the supplier is written. */
 const ACCOUNT_SIGNALS = new Set(["bank_details_changed", "account_name_mismatch"]);
 const aboutAccount = (f: Finding) => (f.code === "possible_fraud" && !!f.signals?.some((s) => ACCOUNT_SIGNALS.has(s.code))) || (f.code === "bank_details_changed" && f.level === "review");

@@ -146,8 +146,8 @@ jobs:
             --allowedTools "Read,Grep,Glob"
             --disallowedTools Bash,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"false_positives_dropped":{"type":"integer"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["critical","high","medium","low"]},"area":{"type":"string","enum":["money-path","tenant-isolation","approvals","webhooks","untrusted-text","secrets","other"]},"title":{"type":"string"},"file":{"type":"string"},"line":{"type":"integer"},"trigger":{"type":"string"},"impact":{"type":"string"},"fix":{"type":"string"}},"required":["severity","area","title","file","line","impact","fix"]}}},"required":["summary","false_positives_dropped","findings"]}'
-      # 24 Dec 2026: a refused review is red, not green with a warning (every review since at least 23 Dec was refused, and
-      # showed as passed). Not a required check, so it blocks no merge; it says that no AI looked at this change.
+      # 24 Dec 2026: a review that was refused is red, not green with a warning. Not a required check, so it blocks no
+      # merge; it says that no AI looked at this change.
       - name: Not reviewed, so not green (refused by the service, or broken)
         id: refused
         if: env.HAS_KEY == 'true' && steps.claude.outcome == 'failure'

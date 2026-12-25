@@ -106,7 +106,7 @@ jobs:
             --allowedTools Read,Grep,Glob
             --disallowedTools Bash,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["critical","high","medium","low"]},"area":{"type":"string","enum":["money-path","tenant-isolation","approvals","webhooks","untrusted-text","secrets","other"]},"title":{"type":"string"},"file":{"type":"string"},"line":{"type":"integer"},"trigger":{"type":"string"},"impact":{"type":"string"},"fix":{"type":"string"}},"required":["severity","area","title","file","line","impact","fix"]}}},"required":["summary","findings"]}'
-      # 14 and 21 Dec 2026: the service refused, and the run said only that it had no structured output.
+      # Says why there is no answer, instead of only that there is none.
       - name: No audit, and why (refused by the service, or broken)
         if: failure() && steps.claude.outcome == 'failure'
         env:
