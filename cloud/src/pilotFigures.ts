@@ -25,7 +25,7 @@ import type { TenantDb } from "./tenant.js";
 
 /** The finding codes of a case Purser stopped: fraud signals and duplicates (src/ap/checkerCore.ts, src/ap/inbox.ts).
  * Not sandbox_real_iban: that an invoice names a real account is the pilot's own rule, and nothing is wrong with it. */
-export const STOP_CODES = ["duplicate", "possible_duplicate", "possible_fraud", "bank_details_changed", "bank_change_language", "bic_unclear", "sender_unverified", "hidden_text", "sum_mismatch", "totals_mismatch", "instructions_in_document", "payee_blocked"] as const;
+export const STOP_CODES = ["duplicate", "possible_duplicate", "possible_fraud", "bank_details_changed", "bank_change_language", "account_denied", "account_denied_before", "bic_unclear", "sender_unverified", "hidden_text", "sum_mismatch", "totals_mismatch", "instructions_in_document", "payee_blocked"] as const;
 /** Statuses an invoice waits in for a person, because Purser's checks held it (src/ap/checkerCore.ts ApStatus). */
 export const HELD_STATUSES: ReadonlySet<string> = new Set(["blocked", "needs_review", "needs_vendor"]);
 /** Finding levels that hold an invoice: block stops payment, review needs a person, wait is a new supplier. */

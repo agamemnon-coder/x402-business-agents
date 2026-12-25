@@ -5,8 +5,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
-import type { Invoice } from "../cloud/src/pilotFigures.js";
-import { claudeUse, MIN_FINISHED, savedHeadline, savingsOf, SIGN_MINUTES, TimeTold, toldOf } from "../cloud/src/savings.js";
+import { checkFigures, type Invoice } from "../cloud/src/pilotFigures.js";
+import { claudeUse, MIN_FINISHED, ownFound, savedHeadline, savingsOf, SIGN_MINUTES, TimeTold, toldOf } from "../cloud/src/savings.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -51,6 +51,15 @@ describe("the figures", () => {
       expect(says(MIN_FINISHED - 1)).toContain(w.t_none); expect(says(MIN_FINISHED - 1)).not.toContain(w.t_big);
       expect(says(MIN_FINISHED)).toContain(w.t_big); expect(w.t_none).toMatch(lang === "en" ? /five/ : /vijf/);
     }
+  });
+  it("a bill with an account another supplier denied is stopped as possible fraud, never 'supplier not known yet'; without the denial it is", () => {
+    const bill = (...codes: string[]) => ({ ...inv("1", "needs_vendor"), findings: [{ code: "new_supplier", level: "wait" }, ...codes.map((code) => ({ code, level: "review" })), { code: "sandbox_real_iban", level: "block" }] });
+    for (const code of ["account_denied", "account_denied_before"]) {
+      expect(ownFound([bill(code)]), code).toMatchObject({ total: 1, stopped: 1, unknown: 0, stopped_cents: { EUR: 10_000 } });
+      expect(checkFigures([bill(code)]).yours, code).toMatchObject({ stopped: 1, new_supplier: 0, by_code: { [code]: 1 } });
+      expect(ownFound([{ ...bill(code), status: "paid" }]), code).toMatchObject({ paid: 1, stopped: 0 });
+    }
+    expect(ownFound([bill()])).toMatchObject({ total: 1, stopped: 0, unknown: 1, stopped_cents: {} });
   });
   it("the headline rounds down", () => {
     expect(savedHeadline(59.9, "en")).toEqual({ figure: "59", unit: "minutes" }); expect(savedHeadline(60, "en")).toEqual({ figure: "1", unit: "hour" });
