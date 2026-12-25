@@ -311,11 +311,11 @@ export class TenantDb {
     return { result: "reserved", left_today_cents: Math.max(0, d.limit_cents - d.cents), left_month_cents: Math.max(0, mo.limit_cents - mo.cents) };
   }
 
-  /** A CFO-approved spend over its passport: its nonce reserved once (live passport), the totals not raised. */
+  /** A CFO-approved spend over its passport: its nonce reserved once (live passport, its ask still approved when this commits), the totals not raised. */
   async reserveAgentNonce(r: { passport_sha256: string; nonce: string; amount_cents: number; at: string; request_sha256?: string; payee?: string; currency?: string }): Promise<"reserved" | "replayed" | "revoked"> {
     const t = this.tenantId;
     try {
-      await this.sql.run("INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at, request_sha256, payee, currency, approved_by) VALUES (?, ?, ?, ?, (SELECT ? WHERE EXISTS (SELECT 1 FROM agent_passports WHERE tenant_id = ? AND sha256 = ? AND revoked_at IS NULL)), ?, ?, ?, 'cfo_passkey')", [t, r.passport_sha256, r.nonce, r.amount_cents, r.at, t, r.passport_sha256, r.request_sha256 ?? null, r.payee ?? null, r.currency ?? null]);
+      await this.sql.run("INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at, request_sha256, payee, currency, approved_by) VALUES (?, ?, ?, ?, (SELECT ? WHERE EXISTS (SELECT 1 FROM agent_passports WHERE tenant_id = ? AND sha256 = ? AND revoked_at IS NULL) AND EXISTS (SELECT 1 FROM agent_spend_asks WHERE tenant_id = ? AND request_sha256 = ? AND status = 'approved')), ?, ?, ?, 'cfo_passkey')", [t, r.passport_sha256, r.nonce, r.amount_cents, r.at, t, r.passport_sha256, t, r.request_sha256 ?? null, r.request_sha256 ?? null, r.payee ?? null, r.currency ?? null]);
       return "reserved";
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
@@ -340,8 +340,8 @@ export class TenantDb {
     const t = this.tenantId, root = r.links[0]!.passport_sha256, subs = r.links.slice(1).map((l) => l.passport_sha256), leaf = subs[subs.length - 1]!;
     const live = `EXISTS (SELECT 1 FROM agent_passports WHERE tenant_id = ? AND sha256 = ? AND revoked_at IS NULL) AND (SELECT COUNT(*) FROM agent_delegations WHERE tenant_id = ? AND root_sha256 = ? AND revoked_at IS NULL AND sha256 IN (${subs.map(() => "?").join(", ")})) = ?`;
     const stmts: Stmt[] = [{
-      sql: `INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at, request_sha256, payee, currency, approved_by) VALUES (?, ?, ?, ?, (SELECT ? WHERE ${live}), ?, ?, ?, ?)`,
-      params: [t, leaf, r.nonce, r.amount_cents, r.at, t, root, t, root, ...subs, new Set(subs).size, r.request_sha256 ?? null, r.payee ?? null, r.currency ?? null, r.totals ? "passport" : "cfo_passkey"],
+      sql: `INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at, request_sha256, payee, currency, approved_by) VALUES (?, ?, ?, ?, (SELECT ? WHERE ${live}${r.totals ? "" : " AND EXISTS (SELECT 1 FROM agent_spend_asks WHERE tenant_id = ? AND request_sha256 = ? AND status = 'approved')"}), ?, ?, ?, ?)`,
+      params: [t, leaf, r.nonce, r.amount_cents, r.at, t, root, t, root, ...subs, new Set(subs).size, ...(r.totals ? [] : [t, r.request_sha256 ?? null]), r.request_sha256 ?? null, r.payee ?? null, r.currency ?? null, r.totals ? "passport" : "cfo_passkey"],
     }];
     if (r.totals) for (const l of r.links) {
       stmts.push({ sql: "INSERT INTO agent_spend_days (tenant_id, passport_sha256, day, cents, limit_cents) VALUES (?, ?, ?, ?, ?) ON CONFLICT (tenant_id, passport_sha256, day) DO UPDATE SET cents = agent_spend_days.cents + excluded.cents, limit_cents = excluded.limit_cents", params: [t, l.passport_sha256, r.day, r.amount_cents, l.per_day_cents] });
@@ -610,3 +610,16 @@ export class TenantDb {
 
 /** The tables and their columns, read-only (a copy: the allowlist col() checks is never handed out; test/cloud-list-caps.test.ts). */
 export const tableColumns = (): Record<string, string[]> => Object.fromEntries(Object.entries(COLUMNS).map(([t, cols]) => [t, [...cols]]));
+
+/**
+ * What a person made with their passkey and that must not outlive it (24 Dec 2026): when they leave, change role, are
+ * erased or recovered, or lose any passkey. The agent asks they signed and that let no spend through yet go back to the
+ * CFO (./agentPassRoutes.ts approveAsk; written here, so a later reactivation or a second passkey does not bring the
+ * signature back; the ask does not say which passkey signed), and their auditor's links end.
+ */
+export const signedByEnded = (db: TenantDb, userId: string, iso: string): Stmt[] => [{
+  sql: `UPDATE agent_spend_asks SET status = 'waiting', first_by = NULL, first_at = NULL, decided_at = NULL, decided_by = NULL
+    WHERE tenant_id = ? AND status IN ('first_approved', 'approved') AND (first_by = ? OR decided_by = ?)
+    AND NOT EXISTS (SELECT 1 FROM agent_spend_nonces n WHERE n.tenant_id = agent_spend_asks.tenant_id AND n.request_sha256 = agent_spend_asks.request_sha256)`,
+  params: [db.tenantId, userId, userId],
+}, db.update("headless_auditor_links", { created_by: userId, revoked_at: null }, { revoked_at: iso })];

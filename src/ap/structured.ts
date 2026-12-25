@@ -9,19 +9,29 @@
 
 import { receiveKsef } from "./ksef.js";
 import { PeppolRefused, receivePeppol, type PeppolResult } from "./peppol.js";
+import { cleanText, type ApReading } from "./reading.js";
 
 export type StructuredFormat = "peppol-ubl" | "ksef-fa2";
 export type StructuredResult = PeppolResult & { format: StructuredFormat };
 
+/**
+ * The supplier's own words in the reading, cleaned as a PDF's are (./read.ts tidy). An XML field may hold line breaks: a
+ * name with them stood as lines of their own in the facts the CFO signs by and in the owners' e-mail (24 Dec 2026).
+ */
+const line = (s: string, max: number) => cleanText(s.replace(/\s+/g, " "), max);
+const cleaned = (r: ApReading): ApReading => ({ ...r, vendor: line(r.vendor, 120), invoice_no: line(r.invoice_no, 60), reference: line(r.reference, 200), vat_id: line(r.vat_id, 60).replace(/ /g, "").toUpperCase(), currency: line(r.currency, 20), bic: line(r.bic, 40), account_number: line(r.account_number, 60) });
+/** What is said of it quotes the invoice too, and a person signs over those words when they carry on with a held one. */
+const clean = (r: PeppolResult): PeppolResult => ({ ...r, reading: cleaned(r.reading), findings: r.findings.map((f) => ({ ...f, detail: line(f.detail, 1_000) })) });
+
 /** Reads a structured invoice by its root: UBL to the Peppol reader, FA(2) to the KSeF reader; throws PeppolRefused otherwise. `filed`: see receivePeppol. */
 export function receiveStructured(bytes: Uint8Array | string, opts: { filed?: boolean } = {}): StructuredResult {
   try {
-    return { ...receivePeppol(bytes, opts), format: "peppol-ubl" };
+    return { ...clean(receivePeppol(bytes, opts)), format: "peppol-ubl" };
   } catch (e) {
     if (!(e instanceof PeppolRefused) || e.code !== "not_ubl") throw e;
   }
   try {
-    return { ...receiveKsef(bytes), format: "ksef-fa2" };
+    return { ...clean(receiveKsef(bytes)), format: "ksef-fa2" };
   } catch (e) {
     if (e instanceof PeppolRefused && e.code === "not_ksef") throw new PeppolRefused(`neither a UBL invoice nor a KSeF FA(2) invoice: ${e.message.slice(0, 160)}`, "not_structured");
     throw e;

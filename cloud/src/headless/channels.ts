@@ -123,6 +123,13 @@ export async function linkedCompany(sql: Sql, channel: "slack" | "teams", extern
   return r?.tenant_id ?? null;
 }
 
+/**
+ * Whether this signed message is new: each is taken once. Counted under the message's own time, never the clock's, so the
+ * second one always meets the first; a fixed window of the clock let a repeat through at its edge (24 Dec 2026). The row
+ * outlives the minutes a signature is good for (cloud/src/privacy.ts keeps a day of them).
+ */
+const firstTime = (sql: Sql, id: string, sentMs: number): Promise<boolean> => withinRate(sql, `chat:once:${createHash("sha256").update(id).digest("hex")}`, new Date(sentMs), { windowSec: 1, max: 1 });
+
 /** Chat messages a minute per workspace or team (a proposal is harmless, but a flood is not taken). */
 export const CHAT_PER_MINUTE = 30;
 
@@ -134,6 +141,7 @@ export async function slackCommand(env: TalkEnv & { slackSecret?: string }, head
   const tenantId = await linkedCompany(env.sql, "slack", p.data.team_id);
   if (!tenantId) return { response_type: "ephemeral", text: "This Slack workspace is not linked to a Purser company. An owner links it in Purser Cloud (Settings, Headless)." };
   if (!(await withinRate(env.sql, `chat:slack:${p.data.team_id}`, now, { windowSec: 60, max: CHAT_PER_MINUTE }))) throw new HeadlessRefused(429, "rate_limited", "too many messages from this workspace; wait a minute");
+  if (!(await firstTime(env.sql, `slack:${headers.get("x-slack-signature")}`, Number(headers.get("x-slack-request-timestamp")) * 1000))) throw new HeadlessRefused(409, "replayed", "this Slack command was taken already");
   const { intent } = await intentFor(p.data.text, env.talkModel);
   const out = await answerIntent(env, { tenantId, intent, source: "slack", by: `slack:${p.data.team_id}:${p.data.user_id}`, now });
   return { response_type: "ephemeral", text: out.text };
@@ -152,7 +160,7 @@ export async function teamsMessage(env: TalkEnv & { teamsTokens?: Record<string,
   // Replay (the money-path review, invariant 5): the message's own time within the window, and each message id once.
   const at = Date.parse(p.data.timestamp);
   if (!Number.isFinite(at) || Math.abs(now.getTime() - at) > TEAMS_WINDOW_SEC * 1000) throw new HeadlessRefused(401, "stale", "this Teams message is too old (or from the future); it is not taken");
-  if (!(await withinRate(env.sql, `teams:msg:${t.id}:${createHash("sha256").update(p.data.id).digest("hex").slice(0, 32)}`, now, { windowSec: TEAMS_WINDOW_SEC * 2, max: 1 }))) throw new HeadlessRefused(409, "replayed", "this Teams message was taken already");
+  if (!(await firstTime(env.sql, `teams:${t.id}:${p.data.id}`, at))) throw new HeadlessRefused(409, "replayed", "this Teams message was taken already");
   if (!(await withinRate(env.sql, `chat:teams:${t.id}`, now, { windowSec: 60, max: CHAT_PER_MINUTE }))) throw new HeadlessRefused(429, "rate_limited", "too many messages from this team; wait a minute");
   const { intent } = await intentFor(teamsText(p.data.text), env.talkModel);
   const out = await answerIntent(env, { tenantId: t.id, intent, source: "teams", by: `teams:${createHash("sha256").update(p.data.from.id).digest("hex").slice(0, 16)}`, now });

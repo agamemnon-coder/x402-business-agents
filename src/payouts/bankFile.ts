@@ -227,6 +227,19 @@ export function bankFileOf(db: DB, proposalId: string): BankFile | null {
 }
 
 /**
+ * Whether a file on record still says what was signed: its bytes have the hash it was filed with, and its amount, its two
+ * accounts and its end-to-end id are those of the signed terms. Asked each time the file is handed out (./ownBank.ts).
+ */
+export function bankFileAsSigned(f: BankFile, t: BankFileTerms, termsSha256: string): boolean {
+  if (f.terms_sha256 !== termsSha256 || f.request_id !== t.transfer_request_id || sha256Hex(f.xml) !== f.xml_sha256) return false;
+  const all = (name: string) => [...f.xml.matchAll(new RegExp(`<${name}(?: [^>]*)?>([^<]*)</${name}>`, "g"))].map((m) => m[1]!);
+  const [from, to, ...more] = all("IBAN");
+  const one = (name: string, value: string) => { const v = all(name); return v.length === 1 && v[0] === value; };
+  return from === t.debtor.iban && to !== undefined && more.length === 0 && ibanSha(to) === t.creditor.iban_sha256
+    && one("InstdAmt", fromCents(toCents(t.amount))) && f.xml.includes('<InstdAmt Ccy="EUR">') && one("EndToEndId", bankFileIds(termsSha256, t.transfer_request_id).endToEndId);
+}
+
+/**
  * Why nothing may be filed now, or null: the holds the invoice payment's executor checks before money moves
  * (src/executors/invoicePayment.ts holdReason; 2 Dec, the bank file rail skipped four of them): a payee the CFO blocked,
  * the emergency stop, the treasury agent stopped by its velocity limit or paused by the CFO, its identity revoked or

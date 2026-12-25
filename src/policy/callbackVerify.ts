@@ -284,6 +284,14 @@ function onTheBill(c: ContactRow, change: ChangeToVerify): { id: string; how: On
  */
 export const printedOn = (c: ContactRow, change: ChangeToVerify): string | null => onTheBill(c, change)?.id ?? null;
 
+/**
+ * The bill with this account that came before the contact was put on file (24 Dec 2026), or null. For a new supplier the
+ * change is its filing, after the bill, so a number added in between still counts: whoever calls is told. Not for a
+ * number a person found for this very account: its own step asks where it was found.
+ */
+export const addedAfter = (c: ContactRow, change: ChangeToVerify): string | null =>
+  change.found?.contacts.includes(c.contact_id) ? null : (change.printed ?? []).find((p) => Date.parse(c.added_at) >= Date.parse(p.at))?.id ?? null;
+
 /** Words for a mail, and for a bill, in the languages Purser reads; and for one of an earlier time. */
 const A_MAIL = /\b(?:e-?mails?|mails?|mailtje|courriels?|mel)\b/;
 const A_BILL = /\b(?:invoices?|bills?|factu(?:ur|ren)|facturen|notas?|rekening(?:en)?|rechnung(?:en)?|factures?)\b/;

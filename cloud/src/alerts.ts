@@ -462,6 +462,12 @@ export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMess
   return out;
 }
 
+/** The guard's words with no link, line by line (its text has lines; ./guard.ts writes them, but a name in them may be anyone's). */
+export function guardWords(a: { subject: string; text: string }): { subject: string; text: string } {
+  const line = (s: string) => noLinks(flattened(s, /(?!)/g));
+  return { subject: line(a.subject).slice(0, 300), text: a.text.split("\n").map(line).join("\n").slice(0, 3000) };
+}
+
 /**
  * Sentinel Guard's alert (cloud/src/guard.ts): a plain message (no button, no action, no link) to each of the company's
  * live alert targets, delivered like a confirmation: idempotent per key and target, capped per hour, each delivery a
@@ -469,7 +475,7 @@ export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMess
  */
 export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; finding: string; subject: string; text: string; /** E-mail addresses, in lower case, that get nothing: people who left the company. */ not?: ReadonlySet<string>; /** Capped in a bucket of its own: a flood of others never silences it. */ critical?: boolean }): Promise<Delivery[]> {
   const db = new TenantDb(env.sql, env.tenantId);
-  const message = { subject: noLinks(a.subject).slice(0, 300), text: noLinks(a.text).slice(0, 3000) };
+  const message = guardWords(a);
   const targets = (await liveTargetsOf(env.sql, env.tenantId, env.now)).filter((t) => !(t.channel === "email" && t.target !== null && a.not?.has(t.target.trim().toLowerCase())));
   const ev = { key: `guard.alert|${a.key}`, invoice_id: a.finding.slice(0, 120), event: "guard.alert" };
   const out: Delivery[] = [];

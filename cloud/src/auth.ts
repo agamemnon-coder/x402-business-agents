@@ -10,7 +10,7 @@ import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } f
 import { edgeKey } from "./netKey.js";
 import type { Sql } from "./store.js";
 import { endAllSessions, endSession, recordSession, touchSession } from "./sessions.js";
-import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
+import { signedByEnded, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 import { isDeactivated, noteSignIn } from "./people.js";
 
 /**
@@ -265,16 +265,20 @@ export async function firstApiKey(db: TenantDb, a: { name: string; scopes: Scope
   return { id, key: `pck_${id}_${secret}`, expires_at };
 }
 
-/** The keys a key made, and the keys those made, down the chain (for a revoke). */
-export async function descendantKeys(db: TenantDb, id: string): Promise<string[]> {
-  const out: string[] = [];
-  let level = [id];
-  for (let depth = 0; depth < 32 && level.length; depth++) {
-    const next = (await db.select<{ id: string }>("api_keys", { parent_key: { in: level } })).map((r) => r.id).filter((x) => !out.includes(x) && x !== id);
-    out.push(...next);
-    level = next;
+/**
+ * The keys these keys made, and the keys those made, down the chain (for a revoke). The company's keys are read once and
+ * walked here: a query per key, or a list of ids in one, would let whoever makes enough keys keep them from being ended.
+ */
+export async function descendantKeys(db: TenantDb, of: string | readonly string[], all?: readonly { id: string; parent_key: string | null }[]): Promise<string[]> {
+  const ids = typeof of === "string" ? [of] : of, made = new Map<string, string[]>();
+  for (const k of all ?? await db.select<{ id: string; parent_key: string | null }>("api_keys", {})) {
+    if (!k.parent_key) continue;
+    const m = made.get(k.parent_key);
+    if (m) m.push(k.id); else made.set(k.parent_key, [k.id]);
   }
-  return out;
+  const out = new Set<string>(), roots = new Set(ids), next = [...ids];
+  for (let id = next.pop(); id !== undefined; id = next.pop()) for (const x of made.get(id) ?? []) if (!out.has(x) && !roots.has(x)) { out.add(x); next.push(x); }
+  return [...out];
 }
 
 /** The key id a token names, when it has the shape of a Purser API key (to count failures per key). */
@@ -866,7 +870,7 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
         db.update("api_keys", { created_by_user: e.user_id, revoked_at: null }, { revoked_at: iso }),
         db.update("api_keys", { created_by: e.user_id, revoked_at: null }, { revoked_at: iso }),
         db.update("enrolments", { created_by_user: e.user_id, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
-        db.update("headless_auditor_links", { created_by: e.user_id, revoked_at: null }, { revoked_at: iso }),
+        ...signedByEnded(db, e.user_id, iso),
         db.delete("identity_links", { user_id: e.user_id }),
         // A link or an invite acceptance they had open at a provider cannot finish afterwards.
         { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [a.tenantId, e.user_id] },

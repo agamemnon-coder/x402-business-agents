@@ -17,7 +17,7 @@ import { csvQuoted } from "../../src/lib/csv.js";
 import type { Sql } from "./store.js";
 import { randomToken } from "./crypto.js";
 import { ensureSessionsTable } from "./sessions.js";
-import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
+import { signedByEnded, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
 /** The roles a person may hold (./auth.ts ROLES; repeated as a type to keep this module free of ./auth.ts). */
 type Role = "owner" | "cfo" | "accountant" | "viewer" | "clerk";
@@ -51,11 +51,7 @@ function accessRow(tenantId: string, userId: string, set: { deactivated_at: stri
   };
 }
 
-/** The agents' asks this person signed first and nobody signed second wait for their first signature again (./agentPassRoutes.ts). */
-export const unsignAsks = (db: TenantDb, userId: string): Stmt =>
-  db.update("agent_spend_asks", { first_by: userId, status: "first_approved" }, { status: "waiting", first_by: null, first_at: null });
-
-/** Everything a person's access holds besides their passkeys: their sessions, the keys behind them and open invites. */
+/** Everything a person's access holds besides their passkeys: their sessions, the keys behind them, open invites, auditor's links and signed asks. */
 function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
   return [
     // Incremented in SQL at commit (as a passkey's removal does): a session signed in between a read and this write ends too.
@@ -65,9 +61,8 @@ function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
     db.update("api_keys", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
     db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
     db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
-    // The auditor's links they made (24 Dec 2026): each still opened the approvals record after its maker had left.
-    db.update("headless_auditor_links", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
-    unsignAsks(db, userId),
+    // Their auditor's links and what they signed for an agent end with them (./tenant.ts).
+    ...signedByEnded(db, userId, iso),
   ];
 }
 

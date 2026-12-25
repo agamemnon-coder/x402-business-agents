@@ -7,17 +7,18 @@
 // called by the engine host (src/engine/host.ts) inside its action queue. Nothing here approves or pays anything.
 
 import { createHash } from "node:crypto";
+import { ibanSha } from "../agents/invoice.js";
 import type { DB } from "../db/open.js";
 import { ensurePayeeCoolingTables, type CoolingRow } from "../policy/payeeCooling.js";
 import {
-  CALLBACK_OUTCOMES, callbackOn, changeOfPayeeChange, changeToVerify, ensureCallbackTables, finderWithOthers, outcomesFor, phoneFor, printedOn, recordedDenial, standingConfirmation, unreachableFor,
+  addedAfter, CALLBACK_OUTCOMES, callbackOn, changeOfPayeeChange, changeToVerify, ensureCallbackTables, finderWithOthers, outcomesFor, phoneFor, printedOn, recordedDenial, standingConfirmation, unreachableFor,
   type CallbackOutcome, type CallbackTask, type ChangeToVerify, type ContactRow,
 } from "../policy/callbackVerify.js";
 import { apInvoices, type ApInvoiceRow } from "../ap/store.js";
 import { type AccountDenied, accountDenied, BILL_CALL_OUTCOMES, billCallNotes, billContacts, billRefusal, ensureBillCallTable, type BillCallNote, type BillCallOutcome } from "../policy/billCall.js";
 
 /** A contact as the person sees it: the value is the company's own master data, shown to the person who calls. */
-export interface ContactView { contact_id: string; vendor: string; kind: "phone" | "email"; value: string; source: string; source_ref: string | null; added_at: string; status: string; /** The bill of this account that prints this contact too, when it was put on file after that bill came: a thief's bill prints the thief's number. */ printed_on?: string; /** Then, for a supplier already on file: the yes is someone else's than that of the person who put it there (there is someone else). */ other_person?: true }
+export interface ContactView { contact_id: string; vendor: string; kind: "phone" | "email"; value: string; source: string; source_ref: string | null; added_at: string; status: string; /** The bill of this account that prints this contact too, when it was put on file after that bill came: a thief's bill prints the thief's number. */ printed_on?: string; /** Then, for a supplier already on file: the yes is someone else's than that of the person who put it there (there is someone else). */ other_person?: true; /** The bill of this account that came before this contact was put on file. */ added_after?: string }
 /** An open or closed call-back task with what the person needs: whom to call, on which contact, for which account. */
 export interface CallbackTaskView {
   task_id: string; vendor: string; account: string; account_last4: string; change_ref: string; requested_at: string; opened_at: string;
@@ -53,8 +54,9 @@ export const isAccountId = (s: string): boolean => ACCOUNT_ID.test(s);
 /** `change`: the change it is called for (in `db`), so the person is told when that change's own bill prints the number too, and who may then confirm it. */
 export const contactView = (c: ContactRow, change?: ChangeToVerify, db?: DB): ContactView => {
   const on = change && c.vendor === change.vendor ? printedOn(c, change) : null;
+  const after = change && c.vendor === change.vendor ? addedAfter(c, change) : null;
   const other = change && db && c.vendor === change.vendor && finderWithOthers(db, { vendor: c.vendor, account_sha256: change.accountSha256, contact_id: c.contact_id }) !== null;
-  return { contact_id: c.contact_id, vendor: c.vendor, kind: c.kind, value: c.value, source: c.source, source_ref: c.source_ref, added_at: c.added_at, status: c.status, ...(on ? { printed_on: on } : {}), ...(other ? { other_person: true as const } : {}) };
+  return { contact_id: c.contact_id, vendor: c.vendor, kind: c.kind, value: c.value, source: c.source, source_ref: c.source_ref, added_at: c.added_at, status: c.status, ...(on ? { printed_on: on } : {}), ...(after ? { added_after: after } : {}), ...(other ? { other_person: true as const } : {}) };
 };
 const view = (c: ContactRow | undefined, change?: ChangeToVerify, db?: DB): ContactView | null => c ? contactView(c, change, db) : null;
 
@@ -87,6 +89,20 @@ export function accountById(db: DB, id: string): CoolingRow | null {
   if (!isAccountId(id)) return null;
   ensurePayeeCoolingTables(db);
   return (db.prepare("SELECT * FROM payee_cooling WHERE cooling_id = ?").get(id) as CoolingRow | undefined) ?? null;
+}
+
+/**
+ * The phone number on file a call-back about this bill can have been made to, by its contact's id: one the master data
+ * held before the bill came and not taken from it (../policy/callbackVerify.ts phoneFor). Null: there is none, so nobody rang a number "on file".
+ */
+export function phoneOnFileFor(db: DB, invoiceId: string): string | null {
+  ensureCallbackTables(db);
+  const i = db.prepare("SELECT vendor, received_at, reading_json FROM ap_invoices WHERE id = ?").get(invoiceId) as { vendor: string; received_at: string; reading_json: string | null } | undefined;
+  if (!i) return null;
+  const iban = (() => { try { const v = (JSON.parse(i.reading_json ?? "{}") as { iban?: unknown } | null)?.iban; return typeof v === "string" ? v.replace(/\s/g, "") : ""; } catch { return ""; } })();
+  const { found: _later, ...change } = changeToVerify(db, { vendor: i.vendor, accountSha256: iban ? ibanSha(iban) : "", accountLast4: iban.slice(-4), changeRef: invoiceId, requestedAt: i.received_at, source: invoiceId });
+  // A number a person found later serves the signed call-back of its own account; it was not "on file" when this bill came.
+  return phoneFor(db, { ...change, requestedAt: i.received_at })?.contact_id ?? null;
 }
 
 const contactsOf = (db: DB): ContactRow[] => db.prepare("SELECT * FROM supplier_contacts ORDER BY vendor, added_at, contact_id").all() as ContactRow[];

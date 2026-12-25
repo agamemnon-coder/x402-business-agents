@@ -1688,7 +1688,7 @@ async function archiveView(){const onPage=running();
 const CB_WORK=['ap','approve','admin'];
 const cbWhen=(iso)=>iso?stamp(iso):'';
 const cbTel=(c)=>{if(c.kind!=='phone')return el('span','mono',c.value);const a=el('a','mono',c.value);a.href='tel:'+String(c.value).replace(/[^+0-9]/g,'');return a};
-const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)})),c.printed_on?note(t('cs.cb.printed_on',{id:c.printed_on}),'warn'):null,c.other_person?note(t('cs.cb.other_person'),'warn'):null]):null;
+const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)})),c.printed_on?note(t('cs.cb.printed_on',{id:c.printed_on}),'warn'):c.added_after?note(t('cs.cb.added_after',{id:c.added_after}),'warn'):null,c.other_person?note(t('cs.cb.other_person'),'warn'):null]):null;
 async function callbacksView(_q,flash){const onPage=running();
   title(t('cs.cb.title'));
   const eng=await engineStatus();
@@ -2326,7 +2326,13 @@ async function settingsView(q){
     const list=el('ul','plain');
     for(const k of r.items){const rm=btn(t('cs.remove'),'danger','x');
       rm.onclick=async()=>{if(!confirm(t('cs.remove_passkey_q',{name:p.display_name})))return;rm.disabled=true;
-        try{await api('/v1/users/'+encodeURIComponent(p.id)+'/passkeys/'+encodeURIComponent(k.credential_id),{method:'DELETE'});await passkeys(p)}catch(e){if(!(e instanceof Expired)){rm.disabled=false;keysOf.append(note(e.message,'bad'))}}};
+        // The person's API keys end with it, unless the owner says of one that it is really theirs: asked by name, no is the safe answer.
+        try{const mine=[];for(let cur='';;){const l=await api('/v1/keys?limit=200'+(cur?'&cursor='+encodeURIComponent(cur):''));mine.push(...l.items.filter((x)=>(x.created_by_user===p.id||x.created_by===p.id)&&!x.revoked_at&&x.expires_at>new Date().toISOString()));cur=l.next_cursor;if(!cur)break}
+          // Whoever had the passkey may have made hundreds: past ten it is one question, all of them or none.
+          const many=mine.length>10;if(many&&!confirm(t('cs.many_keys_q',{n:mine.length,name:p.display_name}))){rm.disabled=false;return}
+          const keep=new Set((many?[]:mine).filter((x)=>confirm(t('cs.keep_key_q',{key:data('key',x.name),when:stamp(x.created_at),name:p.display_name}))).map((x)=>x.id));
+          for(let n=-1;n!==keep.size;){n=keep.size;for(const x of mine)if(x.parent_key&&mine.some((y)=>y.id===x.parent_key)&&!keep.has(x.parent_key))keep.delete(x.id)}
+          await api('/v1/users/'+encodeURIComponent(p.id)+'/passkeys/'+encodeURIComponent(k.credential_id)+(keep.size?'?keep_keys='+[...keep].map(encodeURIComponent).join(','):''),{method:'DELETE'});await drawKeys();await passkeys(p)}catch(e){if(!(e instanceof Expired)){rm.disabled=false;keysOf.append(note(e.message,'bad'))}}};
       list.append(el('li','',[el('span','mono',k.credential_id.slice(0,10)+'…'),' '+t('cs.enrolled',{when:stamp(k.created_at)})+' ',rm]))}
     // The Google, Microsoft, GitHub and Apple accounts that sign in as this person: one that is not theirs goes here.
     const accts=el('ul','plain');

@@ -20,8 +20,7 @@ import { DROPPED_COUNTERS } from "./securityLog.js";
 import { ensureSessionsTable } from "./sessions.js";
 import { FILE_KEY_TABLES, shredFileKeys } from "./sealedFiles.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
-import { unsignAsks } from "./people.js";
-import { TENANT_TABLES, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
+import { signedByEnded, TENANT_TABLES, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
 /**
  * The privacy notice a person accepts when they enrol their passkey (ASVS V8.3.3: clear language, and opt-in consent
@@ -202,8 +201,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       // Their unused invites, and the ones they started for others, go too (red team round 5).
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
       db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
-      db.update("headless_auditor_links", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
-      unsignAsks(db, userId),
+      // Their auditor's links and what they signed for an agent end with them (./tenant.ts).
+      ...signedByEnded(db, userId, iso),
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still
       // being built is never kept (its parts leave the store right after, purgeEndedExportParts).
       db.update("exports", { status: "ready" }, { status: "expired", expires_at: iso }),
@@ -559,7 +558,7 @@ export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof
 }
 
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */
-export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "time_told", "finder_answers", "sandbox_generated", "tenant_pq_policy", "security_checkpoints",
+export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "time_told", "finder_answers", "sandbox_generated", "tenant_pq_policy", "security_checkpoints", "engine_feeds", "engine_feed_alarms", "engine_feed_heads", "books_set_aside", "books_repairs",
   // 21 Dec 2026: the pilot in 5 minutes (./try/pilotFive.ts): its trial row, test copies, events and shared reports.
   "pilot_five", "pilot_five_standins", "pilot_five_events", "pilot_five_reports",
   // 22 Dec 2026: the keys of the company's files (./sealedFiles.ts), which the purge deletes before the files themselves.

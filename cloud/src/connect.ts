@@ -332,7 +332,7 @@ export async function receivePartnerEvent(sql: Sql, env: ConnectEnv, headers: He
   if (!same) throw new ConnectRefused(401, "bad or missing webhook signature");
   let e: { name?: unknown; data?: { account_ids?: unknown } };
   try { e = JSON.parse(text) as typeof e; } catch { return { ended: 0 }; }
-  if (e.name !== "partner_connection.disconnected" || !Array.isArray(e.data?.account_ids)) return { ended: 0 };
+  if (e?.name !== "partner_connection.disconnected" || !Array.isArray(e.data?.account_ids)) return { ended: 0 };
   let ended = 0;
   for (const id of e.data.account_ids.slice(0, 100)) {
     if (typeof id !== "string" || !ACCOUNT_ID.test(id)) continue;

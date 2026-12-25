@@ -45,7 +45,9 @@ kept, and the view says so. The token is
 `<company>.<link>.<HMAC>`; an altered, ended, revoked or another company's token is 404. Revoked at once by an owner or
 the CFO, whoever made it; `GET /v1/headless/auditor-links` lists them all. Since 24 December 2026 making one asks for the
 passkey, every owner is told, and the link ends when its maker is deactivated, erased or given another role: the link also looks at its maker each time it
-is opened, so one made before that date ends too.
+is opened, so one made before that date ends too. Making one takes a fresh passkey check and is told to every owner, as an auditor key is; `GET
+/v1/headless/auditor-links` lists the live ones (never their address). A link ends when the person who made it leaves the
+company or changes role: an auditor still at work then needs a new one.
 
 ## The CFO's phone
 

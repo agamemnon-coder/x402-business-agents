@@ -25,7 +25,8 @@ import { FILE_GIVEN_BACK, type BankAnswer, type FlaggedLine, type OwnBankStateNa
 import { fromCents } from "../lib/money.js";
 import { maybeThisFile } from "./unmatchedLines.js";
 import { sha256Hex } from "../lib/terms.js";
-import type { ProposalRow } from "../policy/approvals.js";
+import { signedTerms, type ProposalRow } from "../policy/approvals.js";
+import { signerStopped } from "../policy/signedApproval.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { callbackRefusal } from "../policy/callbackVerify.js";
 import { canaryHoldWords } from "../policy/canary.js";
@@ -35,7 +36,7 @@ import { invoiceRefusal } from "../policy/letGo.js";
 import { counterpartyAllowed, halt } from "../policy/rules.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { payeeCheckOnRecord, vopRefusal } from "../policy/vop.js";
-import { bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, type BankFileDocument, type BankFileTerms } from "./bankFile.js";
+import { bankFileAsSigned, bankFileDebtor, bankFileHoldReason, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, type BankFileDocument, type BankFileTerms } from "./bankFile.js";
 import { outsideOf, ownBankRefusal } from "./outside.js";
 import { payoutBeneficiary } from "./plan.js";
 import { planRequestId } from "./requestId.js";
@@ -323,10 +324,19 @@ export function fileWarning(db: DB, proposalId: string): string | null {
  * line that the bank did not pay is the same file handed out again.
  */
 export function fileReadRefusal(db: DB, proposalId: string, now = new Date()): string | null {
-  const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
+  // The file is what was signed, to the byte: the terms still have the signed hash and the file still says them.
+  const signed = signedTerms<BankFileTerms>(db, proposalId), file = bankFileOf(db, proposalId);
+  if (!signed.ok || !file || !bankFileAsSigned(file, signed.terms, signed.sha256)) return "this file is no longer what was signed: it is not handed out. Do not pay from it, and tell Purser";
+  const t = signed.terms;
   if (thrownAway(db, proposalId)) return "an owner recorded that this file was not uploaded and is thrown away: it is not handed out again";
   if (halt(db, now)) return "the emergency stop is on: the file is not handed out until it is lifted";
   if (!counterpartyAllowed(db, t.creditor.name)) return `${t.creditor.name} is blocked by the CFO policy: the file is not handed out`;
+  // 24 Dec 2026: what the executor asks before it makes the file is asked again, since only now can the money leave.
+  if (signerStopped(db, proposalId)) return "the passkey that signed this payment was stopped since: the file is not handed out, so a lost phone's signature pays nothing. Check the bill with your supplier; if it is right, pay it at your bank yourself";
+  const payee = db.prepare("SELECT status, iban_sha256, bic FROM beneficiaries WHERE beneficiary_id = ?").get(t.creditor.beneficiary_id) as { status: string; iban_sha256: string; bic: string } | undefined;
+  if (!payee || payee.status !== "ACTIVE" || payee.iban_sha256 !== t.creditor.iban_sha256 || payee.bic !== t.creditor.bic) return `the account signed for ${t.creditor.name} is no longer the one on file: the file is not handed out`;
+  const held = bankFileHoldReason(db, t, now);
+  if (held) return `${held.replace(/; nothing is filed.*$/, "")}: the file is not handed out`;
   const guarded = guardHoldRefusal(db, proposalId, t);
   if (guarded) return `${guarded}: the file is not handed out until then`;
   const since = invoiceRefusal(db, proposalId, { replacement: true }) ?? callbackRefusal(db, t) ?? vopRefusal(db, t) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, proposalId, t, now);

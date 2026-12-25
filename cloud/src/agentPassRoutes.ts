@@ -335,6 +335,37 @@ export async function kya(c: AgentPassCtx, slug: string, sha: string) {
 
 /** The company's asks the CFO decides on: a spend over its passport, one per request. */
 interface AskRow { id: string; passport_sha256: string; request_sha256: string; request_json: string; payee: string; amount_cents: number; currency: string; reason: string; status: "waiting" | "first_approved" | "approved" | "rejected"; asked_at: string; first_by: string | null; first_at: string | null; decided_at: string | null; decided_by: string | null }
+/**
+ * Whether a signature kept on an ask still counts (24 Dec 2026): its signer is in the company, not erased or deactivated,
+ * holds one of `roles`, and has a passkey from before they signed (a passkey removed takes back what it signed; one
+ * enrolled afterwards did not sign this). The engine voids a leaver's approvals the same way.
+ */
+async function stillApproves(db: TenantDb, userId: string | null, signedAt: string | null, roles: readonly string[]): Promise<boolean> {
+  if (!userId || !signedAt) return false;
+  const u = await db.one<{ role: string; erased_at: string | null }>("users", { id: userId });
+  if (!u || u.erased_at || !roles.includes(u.role)) return false;
+  if ((await db.one<{ deactivated_at: string | null }>("people_access", { user_id: userId }))?.deactivated_at) return false;
+  return (await db.count("credentials", { user_id: userId, created_at: { op: "<=", v: signedAt } })) > 0;
+}
+/** An ask back to the start, waiting for the CFO, unless it moved on meanwhile. */
+const reopened = (db: TenantDb, ask: AskRow) => db.update("agent_spend_asks", { id: ask.id, status: ask.status, first_by: ask.first_by, decided_by: ask.decided_by }, { status: "waiting", first_by: null, first_at: null, decided_at: null, decided_by: null });
+/**
+ * Whether this request may go on its ask's approval: approved, and every person who signed it may still approve it. One
+ * who may not any more (left, another role, passkey removed) takes the approval back: the ask waits for the CFO again.
+ * A spend already reserved keeps its ask as it was decided (the counter refuses the replay).
+ */
+async function approvalStands(db: TenantDb, reqSha: string): Promise<boolean> {
+  const ask = await db.one<AskRow>("agent_spend_asks", { request_sha256: reqSha });
+  if (ask?.status !== "approved") return false;
+  if ((await db.count("agent_spend_nonces", { request_sha256: reqSha })) > 0) return true;
+  // The CFO signed first; under the hands-on demo's CFO-alone rule there may be no first signature, and the CFO decided.
+  // Two people, whatever the row says; only a hands-on test company's CFO alone may be both.
+  const two = ask.first_by !== ask.decided_by || TRY_TENANT_ID.test(db.tenantId);
+  const cfo = !two ? false : ask.first_by ? await stillApproves(db, ask.first_by, ask.first_at, ["cfo"]) : true;
+  if (cfo && (await stillApproves(db, ask.decided_by, ask.decided_at, ask.first_by ? ["cfo", "owner"] : ["cfo"]))) return true;
+  await db.apply([reopened(db, ask)]);
+  return false;
+}
 /** Who calls a public route, for its limits: the IPv4 address, or an IPv6 address's /64 (as cloud/src/app.ts edgeKey). */
 const callerOf = (c: AgentPassCtx): string => {
   const ip = c.req?.headers.get("cf-connecting-ip") ?? "unknown";
@@ -401,7 +432,7 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
   if (!allPlain(b.charge.payee, b.charge.checkout_session_id, ...(words.success ? [words.data.payee, words.data.memo, words.data.category, words.data.checkout_session_id] : []))) return { ok: false, code: "hidden_characters", reason: HIDDEN_WORDS };
   const trust: Trust = { companyKeys: companyVerifyKeys(t.id, "agentPassport"), cfoKeys: await cfoTrust(c.env.sql, t.id, c.env.origin, c.env.rpId) };
   const { checkSpend } = await lib();
-  const approved = async (reqSha: string, passSha: string) => (await db.one<AskRow>("agent_spend_asks", { request_sha256: reqSha }))?.status === "approved" && passSha === row.sha256;
+  const approved = async (reqSha: string, passSha: string) => passSha === row.sha256 && await approvalStands(db, reqSha);
   const extra = (r: { request_sha256?: string; payee?: string; currency?: string }) => ({ ...(r.request_sha256 ? { request_sha256: r.request_sha256 } : {}), ...(r.payee ? { payee: r.payee } : {}), ...(r.currency ? { currency: r.currency } : {}) });
   let answer: Awaited<ReturnType<typeof checkSpend>> | Awaited<ReturnType<typeof checkChainSpend>>;
   if (b.chain) {
@@ -482,6 +513,11 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   if (!ask) throw new AgentPassRefused(404, "not_found", "no such ask");
   if (ask.status !== "waiting" && ask.status !== "first_approved") throw new AgentPassRefused(409, "decided", `this ask was ${ask.status} already`);
   if (ask.status === "waiting" && who.role !== "cfo") throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask first");
+  // The first signature counts only while its signer may still approve: else the ask starts again with the CFO.
+  if (ask.status === "first_approved" && !(await stillApproves(db, ask.first_by, ask.first_at, ["cfo"]))) {
+    await db.apply([db.callerGuard(who, c.now.toISOString()), reopened(db, ask)]);
+    throw new AgentPassRefused(409, "first_lapsed", "the person who approved first may no longer approve (they left, changed role or lost their passkey): the CFO approves this ask first again");
+  }
   // Under the CFO-alone rule, the CFO who approved first may complete the ask with a new signature: one person, recorded as one.
   if (ask.status === "first_approved" && !(alone && ask.first_by === who.user)) {
     const names = await db.select<{ id: string; display_name: string }>("users", { id: { in: [ask.first_by ?? "", who.user] } }, { limit: 2 });
@@ -506,7 +542,9 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   const at = c.now.toISOString();
   const next = ask.status === "waiting" && needsTwo
     ? db.update("agent_spend_asks", { id, status: "waiting" }, { status: "first_approved", first_by: who.user, first_at: at })
-    : db.update("agent_spend_asks", { id, status: ask.status }, { status: "approved", decided_at: at, decided_by: who.user });
+    // The signer it was checked against, by name: an ask that went back to the CFO meanwhile may be signed first by someone
+    // else, this same person included, and is another ask than the one read above.
+    : db.update("agent_spend_asks", { id, status: ask.status, first_by: ask.first_by, first_at: ask.first_at }, { status: "approved", decided_at: at, decided_by: who.user });
   try {
     await db.apply([
       next,
@@ -521,7 +559,7 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   }
   const after = await db.one<AskRow>("agent_spend_asks", { id });
   const want = ask.status === "waiting" && needsTwo ? "first_approved" : "approved";
-  if (after?.status !== want) throw new AgentPassRefused(409, "decided", "this ask was decided by someone else meanwhile");
+  if (after?.status !== want || (want === "approved" ? after.decided_by : after.first_by) !== who.user) throw new AgentPassRefused(409, "decided", "this ask was decided by someone else meanwhile");
   return { ask_id: id, status: want, request_sha256: ask.request_sha256, ...(want === "first_approved" ? { needs: "a second person (an owner or another CFO) approves it too: the company's four-eyes limit" } : {}), ...(alone ? { rule: "cfo_alone", approved_by: [who.user] } : {}) };
 }
 

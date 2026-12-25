@@ -10,7 +10,7 @@ import { passportChallenge, signSpend, type PassportBody } from "../src/agentpas
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { delegationChallenge } from "../cloud/src/headless/delegation.js";
-import { addPerson, stepUpHeaders, cloudAssertion, ORIGIN, signIn, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, stepUpHeaders, cloudAssertion, ORIGIN, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 import { portalWhole } from "./support/portalWhole.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(9));

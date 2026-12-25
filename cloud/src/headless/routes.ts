@@ -133,7 +133,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       return teamsMessage({ sql: c.env.sql, origin: c.env.origin, ...(c.env.engine ? { engine: c.env.engine } : {}), ...(c.env.headless?.teamsTokens ? { teamsTokens: c.env.headless.teamsTokens } : {}) }, (c.params[0] ?? "").toLowerCase(), c.req.headers, text, c.now);
     }) },
     { method: "GET", path: "/v1/headless/channels", summary: "The company's linked Slack workspaces and Teams teams (their ids, who linked them, when).", need: "admin", run: go(async (c) => ({ links: await c.db!.select("headless_channel_links", { removed_at: null }, { limit: 50 }) })) },
-    { method: "POST", path: "/v1/headless/channels", summary: "A signed-in owner links a Slack workspace (its team id) or a Teams team to the company: { channel: slack | teams, external_id }. 409 when that workspace is linked to a company already.", need: "admin", run: go(async (c) => {
+    { method: "POST", path: "/v1/headless/channels", summary: "A signed-in owner, with a fresh passkey check, links a Slack workspace (its team id) or a Teams team to the company: { channel: slack | teams, external_id }. 409 when that workspace is linked to a company already.", need: "admin", run: go(async (c) => {
       const who = sessionOwner(c, "linking a chat workspace");
       const b = await kit.body(c, LinkBody, 1_000);
       if (await linkedCompany(c.env.sql, b.channel, b.external_id)) throw new HeadlessRefused(409, "linked", "that workspace is linked to a company already");
@@ -147,7 +147,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       return { id: c.params[0], removed: true };
     }) },
     { method: "GET", path: "/v1/headless/email-senders", summary: "The company's ask-mail allow-list (senders kept as SHA-256 of the lower-cased address, with a masked form) and the address: <slug>+asks@<MAIL_DOMAIN>.", need: "admin", run: go(async (c) => ({ address_pattern: "<slug>+asks@<MAIL_DOMAIN>", senders: await c.db!.select("headless_email_senders", { removed_at: null }, { limit: 200 }) })) },
-    { method: "POST", path: "/v1/headless/email-senders", summary: "A signed-in owner adds a sender to the ask-mail allow-list: { email }. Mail from it that passed SPF/DKIM/DMARC becomes a payment ask once the engine reads its PDF; mail from anyone else is a quarantined note.", need: "admin", run: go(async (c) => {
+    { method: "POST", path: "/v1/headless/email-senders", summary: "A signed-in owner, with a fresh passkey check, adds a sender to the ask-mail allow-list: { email }. Mail from it that passed SPF/DKIM/DMARC becomes a payment ask once the engine reads its PDF; mail from anyone else is a quarantined note.", need: "admin", run: go(async (c) => {
       const who = sessionOwner(c, "changing the ask-mail allow-list");
       const b = await kit.body(c, SenderBody, 1_000);
       const sha = createHash("sha256").update(b.email).digest("hex");

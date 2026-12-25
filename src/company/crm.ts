@@ -9,6 +9,7 @@ import type { Group, Words } from "./api.js";
 import { csvQuoted } from "../lib/csv.js";
 import { contactRefusals, type Contact } from "../growth/rules.js";
 import { PILOT_REPLY_WORKING_DAYS } from "../business/pilotRequest.js";
+import { noFormula } from "../lib/csv.js";
 import { DAY_MS } from "./when.js";
 import { STEPS, type Agreement, type FirmAnswers, type Help, type PilotCounts } from "./pilots.js";
 

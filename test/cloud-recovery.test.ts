@@ -74,6 +74,10 @@ describe("owner recovery", () => {
       // Whoever held the lost passkey linked an account of their own, and had one more link open at a provider.
       await c.env.sql.run("INSERT INTO identity_links (tenant_id, provider, issuer, subject, user_id, email, linked_at) VALUES (?, 'google', 'https://accounts.google.com', 'thief', ?, 'x@example.com', 'x'), (?, 'github', 'https://github.com', '7', 'u_other', NULL, 'x')", [t.id, t.owner, t.id]);
       await c.env.sql.run("INSERT INTO oidc_states (state_sha256, purpose, tenant_id, user_id, provider, nonce, browser_sha256, expires_at) VALUES ('s', 'link', ?, ?, 'github', 'n', 'b', 99999999999999)", [t.id, t.owner]);
+      // And made an auditor's link, which reads the company without signing in.
+      const link = await c.req("POST", "/v1/headless/auditor-links", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { days: 30, label: "x" } });
+      const readable = async () => (await c.req("GET", new URL(link.json.url as string).pathname)).status;
+      expect(await readable()).toBe(200);
       const r = await issue(c, t.id, t.owner);
       expect(r.status).toBe(201);
       const rk = r.json.recovery_key as string;
@@ -89,6 +93,7 @@ describe("owner recovery", () => {
       c.clock.now = new Date(c.clock.now.getTime() + 60_000);
       const fresh = await redeem(c, "acme", e.json as { enrolment_id: string; token: string });
       expect(fresh.status).toBe(201);
+      expect(await readable()).toBe(404);
       // The owner's linked accounts went with the old passkeys, and the answer and the event say so; nobody else's did.
       expect(fresh.json.accounts_unlinked).toEqual(["google"]);
       expect(await c.env.sql.all("SELECT user_id FROM identity_links WHERE tenant_id = ?", [t.id])).toEqual([{ user_id: "u_other" }]);

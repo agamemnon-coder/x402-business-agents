@@ -199,6 +199,7 @@ export async function receiveAccountEvent(sql: Sql, p: AwxPlatformEnv, headers: 
   }
   let e: Record<string, unknown>;
   try { e = JSON.parse(text) as Record<string, unknown>; } catch { return { applied: false }; }
+  if (!e || typeof e !== "object") return { applied: false }; // "null" is JSON too: no event, not an error
   // The event's name only says it is an account event; what it claims is compared with the account object, never used.
   const claimed = typeof e.name === "string" ? statusFromWebhook(e.name) : null;
   if (!claimed) return { applied: false };

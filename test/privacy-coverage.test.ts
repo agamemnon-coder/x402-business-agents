@@ -41,6 +41,7 @@ const EXPORTED = new Set<string>([...TENANT_TABLES, ...EXPORT_EXTRA_TABLES, "dev
 
 /** Restricted tables with a company's id that are not in its export, and why. */
 const NOT_EXPORTED: Record<string, string> = {
+  books_set_aside: "rows a sync key wrote that the company's engine never did, taken out of its books by the platform: not its records, kept for looking into what happened, deleted with the company",
   pilot_five: "a 7-day trial's own row: its company, limit and end are on the trial's page; the account's hash only keeps one trial per person; erased with the trial",
   pilot_five_reports: "the report the visitor made and holds the link to, shown on that page; erased with the trial",
   challenges: "single-use passkey challenges, spent in minutes and deleted a day after they expire: no record of the company",

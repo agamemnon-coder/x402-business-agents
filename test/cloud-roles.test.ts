@@ -10,7 +10,7 @@ import { sessionOnly } from "../cloud/src/stepUp.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN, NL } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { addPerson, ORIGIN, RP, testCloud } from "./support/cloud.js";
+import { addPerson, ORIGIN, RP, stepUpHeaders, testCloud } from "./support/cloud.js";
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
 afterAll(() => { vi.useRealTimers(); });
@@ -154,6 +154,9 @@ describe("the roles through the routes", () => {
       expect(me.json).toMatchObject({ role: "clerk", approves: null });
       expect((me.json.scopes as string[]).sort()).toEqual(["ap", "books", "read"]);
 
+      // The supplier's number, put on file by the owner before the bill comes: a call-back is recorded as made to it.
+      expect((await c.req("POST", "/v1/engine/supplier-contacts", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { vendor: "Zeeland Verpakkingen B.V.", kind: "phone", value: "+31 113 555 010", source: "contract", source_ref: "Raamovereenkomst 2025" } })).status).toBe(201);
+      c.clock.now = new Date(c.clock.now.getTime() + 1000);
       // Allowed: upload invoices, read, see the queue, work a held invoice.
       const upload = async (text: string, name: string) => c.req("POST", "/v1/engine/documents", { key: clerk.session, body: { filename: name, mime: "application/pdf", base64: Buffer.from(await pdfOf(text)).toString("base64") } });
       const ready = await upload(EN, "bergtex.pdf");
