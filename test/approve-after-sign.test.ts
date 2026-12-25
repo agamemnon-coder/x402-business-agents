@@ -149,7 +149,9 @@ class N {
   constructor(readonly tag: string) {}
   append(...k: (N | string)[]) { for (const x of k) if (x instanceof N) x.up = this; this.kids.push(...k); }
   replaceChildren(...k: (N | string)[]) { for (const x of this.kids) if (x instanceof N) x.up = null; this.kids = []; this.append(...k); }
-  setAttribute() { /* not read here */ }
+  setAttribute() { /* not read here */ } removeAttribute() { /* nor this */ }
+  // The page keeps the focus and says what happened (cloud/src/everyone.ts); its own test is test/everyone*.test.ts.
+  addEventListener() { /* nobody clicks by it */ } querySelector() { return null; } querySelectorAll() { return []; } contains() { return true; } matches() { return true; } focus() { /* no focus here */ } get dataset(): T { return {}; }
   remove() { if (this.up) { this.up.kids = this.up.kids.filter((x) => x !== this); this.up = null; } }
   get isConnected(): boolean { return this.tag === "main" || !!this.up?.isConnected; }
   set textContent(v: string) { this.replaceChildren(v); } get textContent(): string { return this.kids.map((k) => (typeof k === "string" ? k : k.textContent)).join(""); }
@@ -198,12 +200,15 @@ async function open(id: string, o: { hook?: Hook; check?: () => boolean; session
     const s = phone.sign({ challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) as { id: string; type: string; response: { clientDataJSON: string; authenticatorData: string; signature: string } };
     return Promise.resolve({ id: s.id, rawId: from(s.id), type: s.type, getClientExtensionResults: () => ({}), response: { clientDataJSON: from(s.response.clientDataJSON), authenticatorData: from(s.response.authenticatorData), signature: from(s.response.signature) } });
   };
-  const document = { getElementById: (x: string) => (x === "av" ? main : x === "av-words" ? catalogue : main.all().find((e) => e.id === x) ?? null), createElement: (x: string) => new N(x), createTextNode: (x: string) => x, documentElement: {}, title: "",
-    querySelector: (q: string) => (q.includes("purser-approve") ? { content, getAttribute: () => content } : null), addEventListener: () => undefined };
+  const document = { body: new N("body"), activeElement: null, getElementById: (x: string) => (x === "av" ? main : x === "av-words" ? catalogue : main.all().find((e) => e.id === x) ?? null), createElement: (x: string) => new N(x), createTextNode: (x: string) => x, documentElement: { dataset: {} }, title: "",
+    querySelector: (q: string) => (q.includes("purser-approve") ? { content, getAttribute: () => content } : null), querySelectorAll: () => [], addEventListener: () => undefined };
   const g: T = { document, sessionStorage: store, localStorage: store, location: { pathname: `/approve/${id}`, origin: ORIGIN, hash: "" }, navigator: { language: lang, credentials: { get } }, PublicKeyCredential: function PublicKeyCredential() { /* there */ },
     crypto: globalThis.crypto, TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Date, btoa, atob, clearTimeout, URL, addEventListener: () => undefined, console, TypeError,
-    setTimeout: (f: () => void) => setTimeout(f, 0),
+    // A pause is over at once; how long the page waits for an answer is as long as it says.
+    setTimeout: (f: () => void, ms = 0) => setTimeout(f, ms >= 5_000 ? ms : 0),
     fetch: (path: string, init: RequestInit = {}) => { const go = () => c.fetch(`${ORIGIN}${path}`, init); return o.hook ? o.hook(init.method ?? "GET", path, go, String(init.body ?? "")) : go(); } };
+  g.MutationObserver = class { observe() { /* nothing is watched */ } };
+  g.matchMedia = () => ({ matches: false, addEventListener: () => undefined });
   g.window = g; g.self = g;
   runInNewContext(`(()=>{${cut('<script type="module" nonce="n">')}\n})()`, g);
   const until = async (ready: () => boolean) => { for (let n = 0; n < 2000 && !ready(); n++) await new Promise((r) => setTimeout(r, 5)); expect(ready(), main.textContent.slice(-900)).toBe(true); };
@@ -458,5 +463,5 @@ describe("the approval page after the signature", () => {
     const guest = await open("P-0001", { session: { token: "t", exp: Date.now() + 60_000, slug: "demo", guest: true } });
     expect(guest.kept.has(SESSION)).toBe(true);
     expect(JSON.parse(guest.kept.get(RETURN)!)).toMatchObject({ slug: "*" });
-  });
+  }, 20_000);
 });

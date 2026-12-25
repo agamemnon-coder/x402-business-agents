@@ -117,7 +117,7 @@ async function passportsView(q){const onPage=running();
           el('dt','',agpw('r_sig')),el('dd','',[el('span','agp-sig',['Ed25519 ',el('code','idc',String(r.signature.ed25519).slice(0,12)+'…'),' · '+agpw('bytes',{n:sigBytes(r.signature.ed25519)})]),el('span','agp-sig',['ML-DSA-65 ',el('code','idc',String(r.signature.ml_dsa_65).slice(0,12)+'…'),' · '+agpw('bytes',{n:sigBytes(r.signature.ml_dsa_65)})])])]),
         el('p','fine '+(ok?'':'bad'),[ic(ok?'shield-check':'octagon-x'),' '+agpw(ok?'r_trusted':'r_untrusted')]),el('p','fine',agpw('r_note'))]))}
     catch(e){if(e instanceof Expired)throw e;cell.replaceChildren(note(e.message||String(e),'bad'))}}
-  const stChip=(s)=>el('span','pill '+(s==='approved'?'ok':s==='rejected'||s==='revoked'?'bad':'warn'),agpw('st_'+s));
+  const stChip=(s)=>el('span','pill '+(s==='approved'?'ok':s==='rejected'?'bad':'warn'),agpw('st_'+s));
   function drawA2a(){
     if(!sel){a2aBox.replaceChildren(el('h2','',agpw('a2a_h')),stateBox('info','arrow-left-right',agpw('none_a2a'),'',[]));return}
     const a=ACT[sel.passport_id];

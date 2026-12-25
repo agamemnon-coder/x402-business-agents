@@ -100,7 +100,7 @@ const companyParam = (u: URL): string => {
 
 export const DraftBody = z.object({
   agent_id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),
-  agent_name: z.string().min(1).max(120).refine(readsAsWritten, "the agent's name holds characters no one sees, or no letter or digit"),
+  agent_name: z.string().min(1).max(120),
   agent_key: KEY,
   currency: z.string().regex(/^[A-Z]{3}$/),
   per_payment_cents: CENTS, per_day_cents: CENTS, per_month_cents: CENTS,
@@ -212,7 +212,7 @@ const HIDDEN_WORDS = "A name, payee or memo holds hidden characters. Send plain 
  * Whether these words of an agent show a person exactly what they hold (24 Dec 2026): checked at the four doors where
  * something new comes in (draft, issue, delegations, spend check), never where an old signed passport is read.
  */
-const allPlain = (...words: unknown[]): boolean => words.every((w) => typeof w !== "string" || plainLine(w));
+const allPlain = (...words: unknown[]): boolean => words.every((w) => typeof w !== "string" || w === "" || (plainLine(w) && readsAsWritten(w)));
 function requirePlain(...words: unknown[]): void {
   if (!allPlain(...words)) throw new AgentPassRefused(400, "hidden_characters", HIDDEN_WORDS);
 }
@@ -551,6 +551,8 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   if (!readsAsWritten(ask.payee)) throw new AgentPassRefused(409, "payee_unseen", "the payee is written with characters no one sees, so it may read as another name; reject this ask");
   // Read once who asks and the ask are known: another company's or a missing ask is 404 whatever the body.
   const b = await readBody();
+  // Asked again: a body may take its time, and the first signer may have left meanwhile.
+  if (ask.status === "first_approved") await firstSignerStands(db, who, ask, c.now);
   const cred = await db.one<CredRow>("credentials", { credential_id: b.credential_id });
   if (!cred || cred.user_id !== who.user) throw new AgentPassRefused(403, "not_your_passkey", "that passkey is not one of yours");
   await cfoMaySign(c, who, cred);

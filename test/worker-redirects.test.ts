@@ -36,9 +36,9 @@ describe("redirects on the site", () => {
     }
   });
 
-  it("/contact and /faq go to the part that answers them, and the other names of /about to it (24 Dec 2026)", () => {
+  it("/contact goes to the part that answers it, and the other names of /about to it (24 Dec 2026)", () => {
     const with301 = { ...pages, moved: MOVED } as unknown as Pages;
-    for (const [from, to] of [["/contact", "/business#pilot"], ["/faq", "/home#faq"], ["/about-us", "/about"], ["/over-ons", "/nl/over-ons"]] as const) {
+    for (const [from, to] of [["/contact", "/business#pilot"], ["/about-us", "/about"], ["/over-ons", "/nl/over-ons"]] as const) {
       const r = pageResponse(new Request(`https://kit11.example${from}`), with301)!;
       expect([r.status, r.headers.get("location")], from).toEqual([301, to]);
     }

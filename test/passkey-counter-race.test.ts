@@ -22,7 +22,7 @@ import { challengeFor } from "../src/passkey/storedSignature.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { AwxCardsDesk } from "../worker/src/awxCards.js";
 import { fakeSandbox } from "./support/awxCardsFake.js";
-import { addPerson, boundProof, cloudAssertion, ORIGIN, RP, stepUpHeaders, testCloud, usedMeanwhile, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, aDayOn, boundProof, cloudAssertion, ORIGIN, RP, stepUpHeaders, testCloud, usedMeanwhile, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(7));
 const agentKey = { scheme: agent.scheme, key_id: agent.key_id, ed25519: agent.ed25519, ml_dsa_65: agent.ml_dsa_65 };
@@ -32,7 +32,7 @@ const ledgers = new Map<string, DB>();
 const start = async (engine = false) => {
   c = testCloud(engine ? { engine: true, onLedger: (id, l) => { ledgers.set(id, l); } } : {});
   t = await c.tenant("northwind");
-  if (!engine) cfo = await addPerson(c, "northwind", t.session, "cfo", "Casey CFO");
+  if (!engine) { cfo = await addPerson(c, "northwind", t.session, "cfo", "Casey CFO"); await aDayOn(c, "northwind", t, cfo); }
 };
 beforeEach(() => { useCloudPqSecret("counter-race-test-secret-not-a-real-one-0123456789abc"); });
 afterEach(() => { useCloudPqSecret(null); c.close(); });

@@ -11,7 +11,7 @@ import { exportTenant } from "../cloud/src/privacy.js";
 import type { Sql } from "../cloud/src/store.js";
 import { AwxCardsDesk } from "../worker/src/awxCards.js";
 import { fakeSandbox } from "./support/awxCardsFake.js";
-import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { ORIGIN, RP, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 type Row = Record<string, unknown>;
@@ -40,7 +40,7 @@ const staged = async (t: TestTenant) => {
   for (const p of x.parts) (out[p.table] ??= []).push(...JSON.parse(new TextDecoder().decode((await c.env.blobs.get(`exports/${t.id}/${x.id}/${p.table}-${p.n}.json`))!)) as Row[]);
   return out;
 };
-const direct = async (t: TestTenant) => { const r = await c.req("GET", "/v1/export", { key: t.session }); expect(r.status).toBe(200); return r.json as unknown as Record<string, Row[]>; };
+const direct = async (t: TestTenant) => { const r = await c.req("GET", "/v1/export", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey) }); expect(r.status).toBe(200); return r.json as unknown as Record<string, Row[]>; };
 /** The same database as a new isolate sees it: nothing is remembered as set up. */
 const newIsolate = (): Sql => ({ all: (q, p) => c.env.sql.all(q, p), first: (q, p) => c.env.sql.first(q, p), run: (q, p) => c.env.sql.run(q, p), batch: (s) => c.env.sql.batch(s), exec: (s) => c.env.sql.exec(s) }) as Sql;
 

@@ -286,12 +286,12 @@ let told=false;
 async function start(){
   if(!PID)return drawWhy(t('av.not_found'),'bad');
   // Why there is only a sign-in is said, as above: the page is no live region.
-  const signIn=(over)=>{draw([...toSignIn(over),back()]);sayOnce(afw(over?'ended':'login'))};
-  if(!SESSION)return signIn(!!KEPT&&!KEPT.guest);
+  const goSignIn=(over)=>{draw([...toSignIn(over),back()]);sayOnce(afw(over?'ended':'login'))};
+  if(!SESSION)return goSignIn(!!KEPT&&!KEPT.guest);
   draw([el('p','muted',t('av.loading'))]);
   let p,v,eng,me;
   try{[p,v,eng,me]=await Promise.all([readAgain(),api(proposalPath+'/terms'),api('/v1/engine'),api('/v1/me')])}
-  catch(e){return e instanceof Expired?signIn(true):drawWhy(e.message,'bad')}
+  catch(e){return e instanceof Expired?goSignIn(true):drawWhy(e.message,'bad')}
   const check=await avCheck(v,p);
   if(!check.ok)return drawWhy(t('av.mismatch',{why:t('av.why.'+check.why)}),'bad');
   const m=avModel(check.terms,LANG);

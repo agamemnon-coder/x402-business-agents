@@ -268,5 +268,8 @@ const between = (page: string, start: string, end: string, html: string): string
 };
 
 /** /status with the checks filled in: the first card's line, and the checks' own card. */
-export const withChecks = (page: string, s: StatusSummary | null): string =>
-  between(between(page, CLOUD_START, CLOUD_END, cloudLineHtml(s)), CHECKS_START, CHECKS_END, checksHtml(s));
+export const withChecks = (page: string, read: StatusSummary | null): string => {
+  // An answer without its rows (an older relay's) is not read, never an error on the page.
+  const s = read?.endpoints ? read : null;
+  return between(between(page, CLOUD_START, CLOUD_END, cloudLineHtml(s)), CHECKS_START, CHECKS_END, checksHtml(s));
+};

@@ -91,7 +91,8 @@ describe("what the head says is what the page says", () => {
     for (const p of paths) for (const m of html[p]!.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
       for (const node of [JSON.parse(m[1]!)].flat() as { "@type": string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] }[]) {
         if (node["@type"] !== "FAQPage") continue;
-        const t = seen(html[p]!);
+        // The fold's own word stands between an answer's first sentence and the rest.
+        const t = seen(html[p]!).replace(/ (More|Meer) /g, " ");
         for (const q of node.mainEntity!) { n++; expect({ p, q: q.name, on: t.includes(q.name.replace(/\s+/g, " ")), a: t.replace(/ ([.,;:)])/g, "$1").includes(q.acceptedAnswer.text.replace(/\s+/g, " ")) }).toEqual({ p, q: q.name, on: true, a: true }); }
       }
     }

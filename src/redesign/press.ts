@@ -71,7 +71,7 @@ Purser also publishes what goes wrong. In its own test with ${num(S.cases, "en")
 Purser runs on test money and has no customers yet. Companies can try it in a free 30-day pilot.`,
     not: [
       ["Not a bank", "Purser has no licence and keeps no money of others."],
-      ["Not in use with real money", "Everything runs on test money. There are no customers yet."],
+      ["Not in use with real money", "Everything runs on test money. There are no customers yet. No company has done a pilot yet. You can ask for the first one."],
       ["Not checked from outside", "Nobody outside Purser has audited it. The tests are its own."],
       ["Not a team", "One person built it. AI drafts much of the code."],
       ["Not a product of Airwallex, Alta or Visa", "An award is not an approval."],
@@ -91,7 +91,7 @@ Purser runs on test money and has no customers yet. Companies can try it in a fr
       ["database", REPO, "The code, open on GitHub"],
       ["feather", `${REPO}/tree/main/docs/assets/brand`, "Logo and brand files"],
     ],
-    w: { use: "Text you can use", words50: "50 words", words150: "150 words", copy: "Copy", copied: "Copied", tested: `${S.wrong} got through`, testedLine: `Purser was tested on ${num(S.cases, "en")} made-up invoices. ${S.wrong} were paid when a person should have looked first. Without rules it was ${num(S.wrong_no_rules, "en")}. None of the ${S.wrong} went to an account that was not on file.`, testedLink: "The fraud test, with every mistake", not: "What Purser is not", hard: "Six hard questions", pictures: "Pictures", picturesLine: "All four say “test money”. The first three are from November 2026; the look has changed since. The fourth is /bank-check, December 2026.", said: "In the announcement", links: "Links and files", announcement: "The announcement", other: "Nederlands", title: "Press", description: `Purser won ${A.awards.join(", ")} at the ${A.event} (${prize("en")}). Texts to copy, what Purser is not, hard questions, pictures and the press contact.` },
+    w: { use: "Text you can use", words50: "50 words", words150: "150 words", copy: "Copy", copied: "Copied", tested: `${S.wrong} got through`, testedLine: `Purser was tested on ${num(S.cases, "en")} made-up invoices. ${S.wrong} were paid when a person should have looked first. Without rules it was ${num(S.wrong_no_rules, "en")}. None of the ${S.wrong} went to an account that was not on file.`, testedLink: "The fraud test, with every mistake", not: "What Purser is not", hard: "Six hard questions", pictures: "Pictures", picturesLine: "All four say “test money”. The first three are from November 2026; the look has changed since. The fourth is /bank-check, December 2026.", said: "In the announcement", links: "Links and files", announcement: "The announcement", other: "Nederlands", title: "Press", description: `Purser won ${A.awards.join(", ")} at the ${A.event} (${prize("en")}). Texts, hard questions, pictures and the press contact.` },
   },
   nl: {
     h1: `Purser won ${A.awards.length} prijzen op de ${A.event}.`,
@@ -131,7 +131,7 @@ Purser draait op testgeld en heeft nog geen klanten. Bedrijven kunnen het 30 dag
       ["database", REPO, "De code, openbaar op GitHub"],
       ["feather", `${REPO}/tree/main/docs/assets/brand`, "Logo en beeldmerk"],
     ],
-    w: { use: "Tekst om te gebruiken", words50: "50 woorden", words150: "150 woorden", copy: "Kopieer", copied: "Gekopieerd", tested: `${S.wrong} kwamen erdoor`, testedLine: `Purser is getest met ${num(S.cases, "nl")} verzonnen facturen. ${S.wrong} werden betaald terwijl er eerst een mens naar had moeten kijken. Zonder regels waren het er ${num(S.wrong_no_rules, "nl")}. Geen van de ${S.wrong} ging naar een rekening die nog niet bekend was.`, testedLink: "De fraudetest, met elke fout (Engels)", not: "Wat Purser niet is", hard: "Zes lastige vragen", pictures: "Beeld", picturesLine: "Op alle vier staat ‘test money’. De eerste drie zijn van november 2026; de vormgeving is sindsdien veranderd. De vierde is van december 2026 en toont /bank-check.", said: "Uit de bekendmaking", links: "Links en bestanden", announcement: "De bekendmaking", other: "English", title: "Pers", description: `Purser won ${A.awards.join(", ")} op de ${A.event}. Teksten om over te nemen, wat Purser niet is, lastige vragen, beeld en het persadres.` },
+    w: { use: "Tekst om te gebruiken", words50: "50 woorden", words150: "150 woorden", copy: "Kopieer", copied: "Gekopieerd", tested: `${S.wrong} kwamen erdoor`, testedLine: `Purser is getest met ${num(S.cases, "nl")} verzonnen facturen. ${S.wrong} werden betaald terwijl er eerst een mens naar had moeten kijken. Zonder regels waren het er ${num(S.wrong_no_rules, "nl")}. Geen van de ${S.wrong} ging naar een rekening die nog niet bekend was.`, testedLink: "De fraudetest, met elke fout (Engels)", not: "Wat Purser niet is", hard: "Zes lastige vragen", pictures: "Beeld", picturesLine: "Op alle vier staat ‘test money’. De eerste drie zijn van november 2026; de vormgeving is sindsdien veranderd. De vierde is van december 2026 en toont /bank-check.", said: "Uit de bekendmaking", links: "Links en bestanden", announcement: "De bekendmaking", other: "English", title: "Pers", description: `Purser won ${A.awards.join(", ")} op de ${A.event}. Teksten, lastige vragen, beeld en het persadres.` },
   },
 };
 

@@ -116,7 +116,7 @@ export const HOME_COPY = {
 
 /** The questions a visitor still has at the end, each answered in two sentences; closed until asked (23 Dec 2026, the owner). */
 export const HOME_QUESTIONS: readonly { q: string; a: string; link?: readonly [string, string] }[] = [
-  { q: "What is Purser?", a: "Software for companies. AI agents read your supplier invoices and prepare the payments. Up to your limit they pay; above it, you sign the exact amount with Face ID. Test money only, for now." },
+  { q: "What is Purser?", a: "Software for companies. AI agents read your supplier invoices and prepare the payments. Up to your limit they pay; above it, you sign the exact amount with Face ID. Test money only." },
   { q: "Is this real money?", a: "No. Everything runs on test money for now, and no customer pays real suppliers with Purser yet." },
   { q: "Can the AI pay without me?", a: "Only up to the limit you set. Above it, nothing is paid until you sign the exact amount with Face ID." },
   { q: "What if the amount changes after I sign?", a: "Then nothing is paid. Your signature fits one amount, one account and one date, and nothing else." },

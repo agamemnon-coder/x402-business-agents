@@ -152,7 +152,8 @@ describe("the site after v4", () => {
     // 22 Dec 2026, later: Home 865 (861 as built): the sentences on what is test money and what a signature is were made exact.
     // 23 Dec 2026 (the owner: "add a FAQ", "works with every ai"): Home 880 (875 as built): the names it works with and the seven
     // questions, their answers folded; the visitor's own run of the demo and its states went to the full demo.
-    Object.assign(budget, { home: 880, business: 890, onePager: 600 });
+    // 25 Dec 2026: Home 885 (883 as built): one question more, "What is Purser?", its answer folded.
+    Object.assign(budget, { home: 885, business: 890, onePager: 600 });
     for (const [name, html] of Object.entries(PUBLIC)) expect({ name, over: visibleWords(html) > budget[name]! ? visibleWords(html) : 0 }).toEqual({ name, over: 0 });
   });
 

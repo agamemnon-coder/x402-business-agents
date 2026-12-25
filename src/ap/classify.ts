@@ -85,7 +85,8 @@ export function classifyFallback(text: string): DocKind {
   const named = kinds.find((k) => s[k] === "title");
   if (named) return named;
   // It calls itself an invoice, and only mentions the other: an invoice, which the inbox then holds for a person.
-  if (INVOICE_NAME.test(text)) return "invoice";
+  // A number's label alone ("Factuurnr 26-0214") says no more than that it may be a bill: src/ap/billWords.ts, held for a person.
+  if (INVOICE_NAME.test(text) && (INVOICE.test(text) || kinds.some((k) => s[k]))) return "invoice";
   return kinds.find((k) => s[k]) ?? (INVOICE.test(text) ? "invoice" : "other");
 }
 

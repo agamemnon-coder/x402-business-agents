@@ -56,11 +56,11 @@ describe("the screen the CFO signs on", () => {
     expect(H.avFlags(`Bergtex${ch} GmbH`)).toContain("hidden");
     expect(H.avVisible(`Bergtex${ch} GmbH`)).toBe(`Bergtex⟨U+${hex}⟩ GmbH`);
   });
-  it("leaves a Japanese name's own variant of a character alone, but not a second selector after it", () => {
-    expect(H.avFlags("葛\u{E0100}城")).toEqual([]);
-    expect(H.avVisible("葛\u{E0100}城")).toBe("葛\u{E0100}城");
+  it("shows a Japanese name's own variant of a character and warns of it, without refusing it; a second selector after it is refused", () => {
+    expect(H.avFlags("葛\u{E0100}城")).toEqual(["form"]);
+    expect(H.avVisible("葛\u{E0100}城")).toBe("葛⟨U+E0100⟩城");
     expect(H.avFlags("葛\u{E0100}\u{E0101}城")).toContain("hidden");
-    expect(H.avVisible("葛\u{E0100}\u{E0101}城")).toBe("葛\u{E0100}⟨U+E0101⟩城");
+    expect(H.avVisible("葛\u{E0100}\u{E0101}城")).toBe("葛⟨U+E0100⟩⟨U+E0101⟩城");
   });
 });
 

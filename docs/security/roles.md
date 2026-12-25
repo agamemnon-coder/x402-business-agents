@@ -125,7 +125,6 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Type in a test invoice (a sandbox company only; 10 Dec) | `POST /v1/sandbox/invoices` | yes | yes | no | no | no | yes | admin |
 | Make a practice copy of one's own invoice, blocked for its real bank account (a sandbox company only, a signed-in person, never a key; 22 Dec) | `POST /v1/sandbox/copies` | yes | yes | no | no | no | yes | admin |
 | Say what invoices cost the company today, for the hours saved (a sandbox company only, a signed-in person, never a key; 23 Dec) | `POST /v1/sandbox/time` | yes | yes | no | no | no | yes | admin |
-| Ask to go on or to talk at the end of a pilot, and answer its three questions (a pilot company only, a signed-in person, never a key; 24 Dec) | `POST /v1/pilot/next` `POST /v1/pilot/answers` | yes | no | yes | no | no | no | never |
 | Switch the practice limit on or off (a sandbox company only; whoever approves its payments, so an owner only with no CFO; a fresh passkey check always, never a key; 23 Dec) | `POST /v1/sandbox/practice-limit` | no | yes | yes | no | no | no | never |
 | Pay all approved (one batch proposal) | `POST /v1/engine/batch` | yes | yes | no | no | no | no | admin |
 | Run a failed approved payment again | `POST /v1/engine/proposals/{id}/retry` | yes | yes | no | no | no | no | admin |
@@ -178,6 +177,9 @@ it off, and a policy, limit, payee, role or key change needs one always (cloud/s
 "API key" column names the scope a route needs; on `POST /v1/keys`, `POST /v1/users`, `POST /v1/users/{id}/enrolment`
 and `POST /v1/users/{id}/erase` a key's call is only a proposal (above). When an owner sets an IP allowlist for the
 company's keys, a key's call from any other address is refused before any route runs (`403 ip_not_allowed`).
+
+Asking to go on or to talk at the end of a pilot, and answering its three questions (`POST /v1/pilot/next`, `POST /v1/pilot/answers`;
+24 December 2026), take a signed-in owner or CFO of a pilot company: another role is refused by the route itself, and so is every key.
 
 ## The approval key's life
 

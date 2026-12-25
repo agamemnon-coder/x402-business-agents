@@ -3,12 +3,12 @@
 // in which words, what it tells the owners, and the storage it gives back when a document is not kept. The routes
 // behind the cloud's real gates and the real engine run in test/cloud-engine.test.ts; these are the answers that one
 // does not reach (a refusal of each kind, a cloud without an engine, the archive's file types).
+import { FILE_REFUSED } from "../src/lib/fileRefusal.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { NL_PATTERNS } from "../cloud/src/consoleNl.js";
 import { ingestDocument } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb } from "../src/db/open.js";
@@ -150,13 +150,9 @@ describe("POST /v1/engine/documents", () => {
       expect((e as Error).message).not.toMatch(/npm|internal error/);
       return (e as Error).message;
     };
-    const dutch = (en: string) => { for (const [re, nl] of NL_PATTERNS) if (new RegExp(re).test(en)) return en.replace(new RegExp(re), nl); return en; };
     const locked = await said("/Encrypt 9 0 R"), inside = await said("/Names << /EmbeddedFiles 3 0 R >>"), script = await said("/AA << /S /JavaScript >>");
-    expect(locked).toMatch(/^factuur\.pdf was refused by the malware scan: an encrypted PDF, .*send an unencrypted copy.*nothing was filed$/);
-    expect(inside).toMatch(/an e-invoice such as Factur-X\): send the PDF without the attachment, or the XML on its own .*nothing was filed$/);
-    expect(dutch(locked)).toMatch(/^factuur\.pdf is geweigerd door de virusscan: de pdf is beveiligd\. Stuur een kopie zonder beveiliging\. Er is niets ingediend/);
-    expect(dutch(inside)).toMatch(/^factuur\.pdf is geweigerd: er zit een bestand in de pdf \(een e-factuur zoals Factur-X\)\. Stuur de pdf zonder bijlage, of alleen de XML\. Er is niets ingediend/);
-    expect(dutch(script)).toMatch(/^factuur\.pdf is geweigerd door de virusscan: er zit iets in .* Er is niets ingediend/);
+    // Plain words for a person, never the scan's own (src/lib/fileRefusal.ts).
+    expect([locked, inside, script]).toEqual([FILE_REFUSED.locked.en, FILE_REFUSED.inside.en, FILE_REFUSED.active.en]);
     expect(db.prepare("SELECT COUNT(*) AS n FROM ap_documents").get()).toEqual({ n: 0 });
   });
 

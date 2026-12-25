@@ -7,7 +7,7 @@ import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { approvalChallengeOf, passportChallenge, passportSha256, signDelegation, signSpend, subPassportSha256, verifyKya, type PassportBody, type SpendRequest, type SubPassport } from "../src/agentpass/passport.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { plainLine } from "../cloud/src/sandboxSubmit.js";
-import { addPerson, cloudAssertion, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, aDayOn, cloudAssertion, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const main = compositeSigner(new Uint8Array(32).fill(21)), sub = compositeSigner(new Uint8Array(32).fill(22));
 const pub = (s: typeof main) => ({ scheme: s.scheme, key_id: s.key_id, ed25519: s.ed25519, ml_dsa_65: s.ml_dsa_65 });
@@ -21,6 +21,7 @@ beforeEach(async () => {
   c = testCloud();
   t = await c.tenant("northwind");
   cfo = await addPerson(c, "northwind", t.session, "cfo", "Casey CFO");
+  await aDayOn(c, "northwind", t, cfo);
 });
 afterEach(() => { useCloudPqSecret(null); c.close(); });
 

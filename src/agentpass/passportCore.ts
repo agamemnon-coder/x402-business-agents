@@ -30,7 +30,6 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { canonicalJson } from "../lib/canonicalJson.js";
-import { readsAsWritten } from "../lib/unseen.js";
 import { COMPOSITE_SCHEME, compositeKeyId, verifyComposite, type CompositeKey, type CompositeSignature, type CompositeSigner } from "../crypto/compositeSig.js";
 import { cryptoRefusal } from "../config/cryptoAgility.js";
 
@@ -45,8 +44,6 @@ export const CUR = z.string().regex(/^[A-Z]{3}$/);
 const B64U = z.string().regex(/^[A-Za-z0-9_-]+$/).max(4000);
 export const KEY = z.object({ scheme: z.literal(COMPOSITE_SCHEME), key_id: z.string().regex(/^[0-9a-f]{16}$/), ed25519: B64U, ml_dsa_65: B64U }).strict();
 export const SIG = z.object({ ed25519: B64U, ml_dsa_65: z.string().regex(/^[A-Za-z0-9_-]*$/).max(5000) }).strict();
-/** Who an agent may ask to pay: a name that reads as it is written (src/lib/unseen.ts), since a person approves it by reading it. */
-export const PAYEE = z.string().min(1).max(200).refine(readsAsWritten, "the payee holds characters no one sees or an unusual space, or no letter or digit");
 export const LABEL = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,40}$/);
 /** An agent's id, as a passport names it. */
 export const AGENT_ID = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
@@ -198,7 +195,7 @@ export const SpendRequest = z.object({
   schema: z.literal("purser.agent-spend/v1"),
   passport_sha256: HEX64,
   nonce: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
-  payee: PAYEE,
+  payee: z.string().min(1).max(200),
   amount_cents: CENTS,
   currency: CUR,
   category: LABEL.optional(),

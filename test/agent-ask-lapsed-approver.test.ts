@@ -9,7 +9,7 @@ import { challengeFor } from "../src/passkey/storedSignature.js";
 import { approveAsk } from "../cloud/src/agentPassRoutes.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
-import { addPerson, cloudAssertion, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, aDayOn, cloudAssertion, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(7));
 let c: TestCloud, t: TestTenant, issuer: TestPerson, second: TestPerson;
@@ -20,6 +20,8 @@ beforeEach(async () => {
   t = await c.tenant("northwind");
   issuer = await addPerson(c, "northwind", t.session, "cfo", "Casey CFO");
   second = await addPerson(c, "northwind", t.session, "cfo", "Robin Deputy");
+  // Who signs first has been here for a day (cloud/src/deciders.ts askedBefore).
+  await aDayOn(c, "northwind", t, issuer, second);
 });
 afterEach(() => { useCloudPqSecret(null); c.close(); });
 
@@ -84,6 +86,7 @@ describe("an agent's ask whose approver may no longer approve", () => {
 
   it("one person with two accounts cannot erase the first to pass as the second person", async () => {
     const twin = await addPerson(c, "northwind", t.session, "owner", "Robin Deputy");
+    await aDayOn(c, "northwind", t, issuer, second, twin);
     const { check, approve } = await anAsk();
     await approve(second);
     expect((await approve(twin)).json).toMatchObject({ code: "same_person" });

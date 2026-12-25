@@ -108,7 +108,7 @@ export function nlPage(): string {
 </div></main>`;
   const faqLd = { "@context": "https://schema.org", "@type": "FAQPage", inLanguage: "nl", mainEntity: NL_FAQ.map(([q, ans]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: ans } })) };
   return page({
-    title: "Purser in het Nederlands", path: NL_PATH, lang: "nl", footerSays: "Purser. Alleen sandbox en testgeld.", tab: null, css: CSS, body, 
+    title: "Purser in het Nederlands", path: NL_PATH, lang: "nl", tab: null, css: CSS, body, 
     description: "AI-agents betalen leveranciersfacturen binnen de limieten van de CFO; daarboven tekent de CFO met Face ID voor precies die betaling. Alleen testgeld.",
     jsonLd: [{ "@context": "https://schema.org", "@type": "WebPage" }, faqLd],
     source: `Bron: src/redesign/nl.ts; de prijzen uit ${AWARDS_RECORD} (de bekendmaking van Airwallex).`,

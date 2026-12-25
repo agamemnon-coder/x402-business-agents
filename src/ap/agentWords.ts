@@ -56,6 +56,8 @@ export const FINDING_LINES: Record<string, Words> = {
   receipt: p("this is a receipt, not a bill to pay", "dit is een bonnetje en geen rekening om te betalen"),
   receipt_words: p("the document speaks of a receipt", "in het document staat iets over een bonnetje"),
   not_an_invoice: w("this document is not a bill", "dit document is geen rekening"),
+  maybe_a_bill: w("only its heading says that this is a bill", "alleen de kop zegt dat dit een rekening is"),
+  account_denied: w("another supplier said that this account is not its own", "een andere leverancier zei dat deze rekening niet van hem is"),
   corrected: w("a person changed what was read, so another person looks", "iemand heeft veranderd wat er gelezen was, dus iemand kijkt mee"),
   ai_unavailable: w("the AI could not be reached, so a person checks what was read", "de AI was niet bereikbaar, dus iemand controleert wat er gelezen is"),
   ai_reading_refused: w("the AI's reading was not used, so a person checks what was read", "wat de AI las is niet gebruikt, dus iemand controleert wat er gelezen is"),

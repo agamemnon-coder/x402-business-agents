@@ -229,9 +229,10 @@ describe("the Markdown twin: its own keys only, a bounded Accept parse, Vary for
   });
 
   it("says Vary: Accept wherever the same address answers HTML or Markdown, so a cache never mixes them", async () => {
-    for (const key of Object.keys(pages.markdown as object)) {
+    // Each page from an address of its own: the Markdown twin has a limit per address (worker/src/edgeLimit.ts).
+    for (const [i, key] of Object.keys(pages.markdown as object).entries()) {
       for (const accept of ["text/html", "text/markdown"]) {
-        const r = await get(`${SITE}${key}`, { headers: { accept } });
+        const r = await get(`${SITE}${key}`, { headers: { accept, "cf-connecting-ip": `203.0.113.${i + 1}` } });
         expect([key, accept, r.headers.get("vary")]).toEqual([key, accept, "Accept"]);
       }
     }

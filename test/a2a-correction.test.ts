@@ -148,6 +148,8 @@ describe("every door for the old invoice", () => {
       "try/engineRoutes.ts paySigned", "try/presentMode.ts propose",
       // A message queue's own retry(), no payment.
       "edge/inbox.ts retry", "worker.ts retry",
+      // A second person's confirmation of a rule change (kind "rule"): it runs a policy change, never a payment.
+      "looseningWait.ts retry",
     ];
     expect(doors).toEqual([...asked, ...exempt].sort());
   });
