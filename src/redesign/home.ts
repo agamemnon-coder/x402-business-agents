@@ -172,7 +172,11 @@ export function attacksHtml(r: RedTeamRun = redTeamRun()): string {
 export const builtHtml = (rows = builtOnRows()): string => `<section class="part" id="built" aria-labelledby="h-built"><div class="wrap"><h2 id="h-built">${esc(HOME_COPY.built.head)}</h2><p class="lead">${esc(AWARD_WORDS)}.</p>
 <ul class="rail">${rows.map((x) => `<li${x.scene ? "" : ' class="plain"'}>${x.scene ? railSceneHtml(x.scene) : ""}<a href="${x.href}" data-rec="${esc(x.rec)}"><b>${t0Name(esc(x.name))}</b><span>${t0Name(esc(x.proof))}</span>${x.award ? ` <em>${esc(x.award)}</em>` : ""}</a></li>`).join("")}</ul></div></section>`;
 
+/** Home's small grey text, a step nearer to the ink than the site's own (25 Dec 2026, so that it reads easily); the leads keep the site's grey. */
+const SMALL = { light: "#33475a", dark: "#bccbd6", night: "#c0ced9" } as const;
 export const HOME_CSS = `
+.home, .home .win { --muted: ${SMALL.light}; } :root[data-theme="dark"] :is(.home, .home .win) { --muted: ${SMALL.dark}; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.home, .home .win) { --muted: ${SMALL.dark}; } }
+.home :is(.hero-t .l, .part .lead, .globe .lead) { color: var(--faint); } .home .night :is(.wrong, .att-by, #h-att-name, ol) { color: ${SMALL.night}; }
 .hero { position: relative; overflow-x: clip; }
 /* The seal's drawing paints a little past its square (src/ui/plate.ts): whatever stands under it stands in front. */
 .hero ~ section { position: relative; z-index: 2; }
