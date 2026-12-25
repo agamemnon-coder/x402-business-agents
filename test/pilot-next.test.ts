@@ -7,7 +7,8 @@ import { ADMIN_ROUTE_SCOPES } from "../cloud/src/adminKeys.js";
 import { STARTER_WRITES } from "../cloud/src/auth.js";
 import { CLOSING_JS, CLOSING_WORDS } from "../cloud/src/consoleClosing.js";
 import { CLOSE_DAYS, phaseOf, runPilotEnds } from "../cloud/src/pilotEnd.js";
-import { Answers, ASKS_A_DAY, closingOf, followUp, NextAsk, pilotEnds, saveAsk, todoOf, type Closing } from "../cloud/src/pilotNext.js";
+import { Answers, ASKS_A_DAY, closingOf, followUp, NextAsk, pilotEnds, pilotNextRoutes, saveAsk, todoOf, type Closing } from "../cloud/src/pilotNext.js";
+import { NL_EXACT, NL_JS, NL_PATTERNS } from "../cloud/src/consoleNl.js";
 import { MIN_FINISHED, savings } from "../cloud/src/savings.js";
 import { pilotWindow } from "../cloud/src/pilotWindow.js";
 import { eraseUser, OFFBOARD_GRACE_DAYS, offboardEndedPilot } from "../cloud/src/privacy.js";
@@ -61,6 +62,8 @@ describe("who may ask", () => {
     const all = await Promise.all(Array.from({ length: ASKS_A_DAY + 3 }, () => ask(TALK)));
     expect(all.filter((r) => r.status === 201)).toHaveLength(ASKS_A_DAY);
     expect(all.filter((r) => r.status === 429).map((r) => r.json.code)).toEqual(["pilot_asked", "pilot_asked", "pilot_asked"]);
+    const nx = new Function("L", "NL", `${NL_JS}; return nx;`)({ x: NL_EXACT, p: NL_PATTERNS }, true) as (s: string) => string;
+    expect(nx(String(all.find((r) => r.status === 429)!.json.error))).toBe(`je bedrijf vroeg vandaag al ${ASKS_A_DAY} keer iets; elke vraag wordt gelezen`);
     expect((await ask(TALK, q.session)).status).toBe(201);
     c.clock.now = new Date(t0 + DAY + 1000);
     await saveAsk(c.env.sql, p.id, p.owner, NextAsk.parse(TALK), c.clock.now);
@@ -161,6 +164,13 @@ describe("the days, as the job really does them", () => {
     expect((await closingOf(c.env.sql, p.id, c.clock.now))!.dates).toMatchObject({ phase: "over", closes_on: null, deletes_on: null });
     const x = (await pilotEnds(c.env.sql, c.clock.now)).find((e) => e.tenant_id === p.id)!;
     expect(x.todo).toBe("reach_owner"); expect(x.draft.text).not.toMatch(/closes your account|sluit/);
+  });
+});
+
+describe("the API's own words for the closing page", () => {
+  it("say that the finished invoices counted are the company's own, never the practice ones", () => {
+    const said = pilotNextRoutes({} as never).find((r) => r.path === "/v1/pilot/closing")!.summary;
+    expect(said).toContain("counted (its own finished invoices)"); expect(said).not.toContain("finished practice invoices");
   });
 });
 
