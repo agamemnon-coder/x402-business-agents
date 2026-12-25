@@ -106,7 +106,7 @@ const en = {
   headline: (all: number, alone: number, held: number, nothing: number, /** Whether it is sure that none was decided without a person. */ none: boolean): string[] =>
     all === 0 ? ["No invoices came in."] : [`${grouped(all, "en")} ${en.inv(all)} came in.`,
       nothing * 4 >= all ? `Purser held ${grouped(held, "en")}, and ${grouped(nothing, "en")} ${nothing === 1 ? "was" : "were"} fine.` : alone > 0 ? `Purser paid ${grouped(alone, "en")} without you.` : none ? "None was paid without you." : "What became of them is below."],
-  stand: { signed: "signed, on its way", alone: "within your limit, on its way", running: "on its way", no_channel: "signed; let it go once more", guard: "decided, then held for a check", blocked: "decided, refused before sending", unfinished: "sending did not finish", bank_check: "look at your bank statement" } as Stands,
+  stand: { signed: "signed, on its way", alone: "within your limit, on its way", running: "on its way", no_channel: "signed; let it go once more", guard: "decided, then held for a check", blocked: "decided, refused before sending", unfinished: "sending did not finish", refused_there: "not paid: refused at Airwallex", bank_check: "look at your bank statement" } as Stands,
   back: { failed: "failed after it was sent", returned: "came back after it was paid" },
   credits: (k: number, sums: string) => `${cap(en.n(k))} credit ${k === 1 ? "note" : "notes"}${sums ? `, ${sums},` : ""} came in too: in none of these counts and sums.`,
   days: "Days are Amsterdam’s. The portal and its exports count in UTC, so a payment made around midnight can stand a day apart there.",
@@ -194,7 +194,7 @@ const nl: Words = {
   headline: (all, alone, held, nothing, none) =>
     all === 0 ? ["Er kwamen geen facturen binnen."] : [`${grouped(all, "nl")} ${nl.inv(all)} ${all === 1 ? "kwam" : "kwamen"} binnen.`,
       nothing * 4 >= all ? `Purser hield er ${grouped(held, "nl")} tegen, ${grouped(nothing, "nl")} ${nothing === 1 ? "bleek" : "bleken"} goed.` : alone > 0 ? `Purser betaalde er ${grouped(alone, "nl")} zonder jou.` : none ? "Geen ervan is zonder jou betaald." : "Wat ermee gebeurde staat hieronder."],
-  stand: { signed: "getekend, onderweg", alone: "binnen je grens, onderweg", running: "onderweg", no_channel: "getekend; laat hem nog eens gaan", guard: "besloten, daarna vastgehouden", blocked: "besloten, geweigerd voor verzending", unfinished: "verzenden niet afgerond", bank_check: "kijk op je bankafschrift" },
+  stand: { signed: "getekend, onderweg", alone: "binnen je grens, onderweg", running: "onderweg", no_channel: "getekend; laat hem nog eens gaan", guard: "besloten, daarna vastgehouden", blocked: "besloten, geweigerd voor verzending", unfinished: "verzenden niet afgerond", refused_there: "niet betaald: geweigerd bij Airwallex", bank_check: "kijk op je bankafschrift" },
   back: { failed: "mislukte nadat hij was verstuurd", returned: "kwam terug nadat hij was betaald" },
   credits: (k, sums) => `Er ${k === 1 ? "kwam" : "kwamen"} ook ${nl.n(k)} ${k === 1 ? "creditnota" : "creditnota’s"} binnen${sums ? `, ${sums}` : ""}: in geen van deze aantallen en sommen.`,
   days: "De dagen zijn die van Amsterdam. Het portaal en de exports tellen in UTC, dus een betaling rond middernacht kan daar een dag anders staan.",
