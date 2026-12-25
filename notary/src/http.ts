@@ -202,16 +202,23 @@ export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trus
     const path = (req.url ?? "/").split("?")[0] ?? "/";
     const method = req.method ?? "GET";
     if (method === "POST" && !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send({ status: 415, body: { ok: false, code: "json_only" } });
+    // Whatever a request makes the code throw, this request is answered and the process goes on: a throw left unhandled in
+    // a promise ends Node, and a notary that is down holds up every payment that needs it.
+    const answered = (fn: () => Promise<Answer> | Answer, status: number, code: string) => Promise.resolve().then(fn).catch((e: unknown): Answer => {
+      // The kind of error only: its message can quote the body.
+      o.log({ ts: d.now().toISOString(), level: "error", route: path, status, client, outcome: code, error: e instanceof Error ? e.name : "unknown" });
+      return { status, body: { ok: false, code, reason: "this request could not be answered; the notary goes on" } };
+    });
     const peer = o.relay ? PEER_PATH.exec(path) : null;
     if (peer && o.relay) {
       const relay = o.relay;
       return readBody(req).then(async (body) => {
         if (!allowRelay(client)) return send({ status: 429, body: { ok: false, code: "rate_limited", reason: "too many requests; try again in a minute" } });
-        const a = await relay(peer[1]!, method, peer[2]!, method === "POST" ? body : null, client);
+        const a = await answered(() => relay(peer[1]!, method, peer[2]!, method === "POST" ? body : null, client), 502, "relay_error");
         o.log({ ts: d.now().toISOString(), level: a.status >= 500 ? "warn" : "info", route: "relay", peer: peer[1], path: peer[2], status: a.status, client });
         send(a);
       }, tooLarge).catch(failed);
     }
-    readBody(req).then((body) => send(handle(method, path, method === "POST" ? body : null, client)), tooLarge).catch(failed);
+    readBody(req).then(async (body) => send(await answered(() => handle(method, path, method === "POST" ? body : null, client), 500, "notary_error")), tooLarge).catch(failed);
   });
 }

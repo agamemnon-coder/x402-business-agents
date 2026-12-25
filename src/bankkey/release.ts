@@ -16,6 +16,9 @@
 //   4. with k shares: the credential is rebuilt (checked against the set's commitment), the shares wiped, the release
 //      recorded for the execution guard (src/bankkey/vault.ts bankKeyRefusal); fewer: all wiped, and the payment WAITS
 //      (BankKeyWaiting). Nothing here falls back to a key the host holds.
+//   The same payment may ask again, on this approval or a new one: a notary releases for it again once its last share no
+//   longer opens, MAX_RELEASES times at most (its own rule). So a notary is not asked before that, nor while the others
+//   cannot make up k with it, and nobody is asked once the payout began on a released key (bankKeyUsedRefusal).
 //
 // The rebuilt credential is a HeldBankKey: used once, for one Airwallex login (POST /authentication/login, the only
 // call that takes the key; Airwallex answers a bearer token valid 30 minutes), then wiped. The payout runs on that
@@ -40,7 +43,7 @@ import { secureRandomBytes } from "../crypto/random.js";
 import type { AirwallexAccessToken } from "../airwallex/client.js";
 import { SANDBOX_BASE } from "../airwallex/client.js";
 import { apiVersionHeader } from "../airwallex/apiVersion.js";
-import { BANK_KEY_KINDS, BANK_KEY_REFUSED, bankKeyManifest, ensureBankKeyTables } from "./vault.js";
+import { BANK_KEY_KINDS, BANK_KEY_REFUSED, bankKeyManifest, bankKeyUsedRefusal, ensureBankKeyTables } from "./vault.js";
 
 import {
   b64u, BANK_KEY_RELEASE_V2, BANK_KEY_RELEASE_V3, canonicalJson, combineShareBytes, decodeAirwallexCredential, EXECUTOR_CONTEXT, executorKeyMessage, executorKeyMessageV3, oneUseKem, openBound, RELEASE_CONTEXT,
@@ -67,6 +70,18 @@ async function executorMlDsa(seed: Uint8Array): Promise<{ publicKey: Uint8Array;
   const { ml_dsa65 } = await import("@noble/post-quantum/ml-dsa.js");
   const k = ml_dsa65.keygen(seed);
   return { publicKey: k.publicKey, sign: (m) => ml_dsa65.sign(m, k.secretKey, { context: new TextEncoder().encode(EXECUTOR_CONTEXT) }), wipe: () => k.secretKey.fill(0) };
+}
+
+/** A minute for the notary's clock beside this one; the most a notary releases for one payment (notary/src/bankKey.ts). */
+const CLOCK_MS = 60_000;
+const MAX_RELEASES = 5;
+
+/** What each notary released under this request id so far, from the company's release log: how often, and until when the last opens. */
+function releasedBefore(db: DB, requestId: string): Map<string, { times: number; last: number }> {
+  const out = new Map<string, { times: number; last: number }>();
+  const rows = db.prepare("SELECT json_extract(leaf_json, '$.key_id') AS key_id, json_extract(leaf_json, '$.not_after') AS at FROM bank_key_release_log WHERE json_extract(leaf_json, '$.request_id') = ?").all(requestId) as { key_id: string; at: string }[];
+  for (const r of rows) { const b = out.get(r.key_id) ?? { times: 0, last: 0 }; out.set(r.key_id, { times: b.times + 1, last: Math.max(b.last, Date.parse(r.at)) }); }
+  return out;
 }
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -144,6 +159,8 @@ export async function releaseBankKey(db: DB, proposalId: string, o: { executor: 
   const terms = JSON.parse(p.terms_json) as Terms & { transfer_request_id?: unknown };
   if (!BANK_KEY_KINDS.has(String(terms.kind))) throw new BankKeyWaiting(`a ${String(terms.kind)} is not released a bank key; pay it as single payments`);
   if (typeof terms.transfer_request_id !== "string") throw new Error(`${proposalId}: the terms name no request id`);
+  const over = bankKeyUsedRefusal(db, proposalId, terms.transfer_request_id);
+  if (over) throw new BankKeyWaiting(over);
   const ex = m.executors.find((e) => e.name === o.executor.name);
   const mine = Buffer.from(createPublicKey(o.executor.identity).export({ format: "jwk" }).x ?? "", "base64url").toString("base64url");
   if (!ex || ex.ed25519 !== mine) throw new BankKeyWaiting(`this host (${o.executor.name}) is not an executor the bank-key manifest pins: no notary releases to it`);
@@ -164,6 +181,21 @@ export async function releaseBankKey(db: DB, proposalId: string, o: { executor: 
   const hybridRequired = pqRequired(db);
   let cosignatures: unknown[] = [];
   try { cosignatures = (db.prepare("SELECT cosignature_json FROM notary_cosignatures WHERE proposal_id = ? AND terms_sha256 = ? AND request_id = ?").all(proposalId, sha, rid) as { cosignature_json: string }[]).map((r) => JSON.parse(r.cosignature_json) as unknown); } catch { /* none */ }
+
+  // Who can release now. A notary that did for this payment waits first; one that never did goes first, so that an
+  // earlier one is not used up while the others are still off.
+  const before = releasedBefore(db, rid);
+  const waits = m.notaries.flatMap((n) => {
+    const b = before.get(n.key_id);
+    if (!b) return [];
+    if (b.times >= MAX_RELEASES) return [{ n, why: `${n.name} released ${MAX_RELEASES} times for this payment already: a person settles it` }];
+    return b.last + CLOCK_MS > now().getTime() ? [{ n, why: `${n.name} released already and can release again for this payment after ${new Date(b.last + CLOCK_MS).toISOString()}` }] : [];
+  });
+  const askable = m.notaries.filter((n) => s.urls[n.name] && !waits.some((x) => x.n === n)).sort((a, b) => (before.get(a.key_id)?.last ?? 0) - (before.get(b.key_id)?.last ?? 0));
+  if (waits.length && askable.length < Number(m.k)) {
+    pq?.wipe();
+    throw new BankKeyWaiting(`${m.k} notaries must release their share for this payment, and ${askable.length === 0 ? "none" : `only ${askable.map((n) => n.name).join(" and ")}`} can now (${waits.map((x) => x.why).join("; ")}); nobody was asked and nothing was sent`);
+  }
 
   const kem = oneUseKem();
   const nonceBytes = secureRandomBytes(32);
@@ -191,8 +223,12 @@ export async function releaseBankKey(db: DB, proposalId: string, o: { executor: 
   const released: string[] = [];
   const said: string[] = [];
   try {
-    for (const n of m.notaries) {
+    const order = before.size ? [...askable, ...m.notaries.filter((n) => !askable.includes(n))] : m.notaries;
+    for (const [i, n] of order.entries()) {
       if (shares.length >= Number(m.k)) break;
+      const waiting = waits.find((x) => x.n === n);
+      if (waiting) { said.push(waiting.why); continue; }
+      if (before.has(n.key_id) && shares.length + (askable.length - i) < Number(m.k)) { said.push(`${n.name}: not asked again, as too few others can release now`); continue; }
       const url = s.urls[n.name];
       const pinned = s.doc.quorum.notaries.find((x) => x.key_id === n.key_id && x.name === n.name);
       if (!pinned) { said.push(`${n.name}: not pinned in the notary policy in force`); continue; }

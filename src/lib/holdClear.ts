@@ -29,7 +29,10 @@ export interface HoldWays {
 
 /** The Checker agent's own hold (src/ap/checkerAgent.ts): code's checks never find it again by themselves. */
 export const CHECKER_HOLD = "checker_hold";
-/** The reasons a person can answer by looking. Anything not named here is not. */
+/**
+ * The reasons a person can answer by looking. Anything not named here is not: ksef_part_paid is left out on purpose, as
+ * clearing it would pay the whole of an invoice that is partly paid.
+ */
 export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   "ambiguous_total", "totals_mismatch", "hidden_text", "read_from_scan", "sender_unverified", "instructions_in_document", "pressure_language",
   "bank_change_language", "paid_claim", "possible_duplicate", "rejected_before", CHECKER_HOLD, "ai_unavailable", "ai_reading_refused",

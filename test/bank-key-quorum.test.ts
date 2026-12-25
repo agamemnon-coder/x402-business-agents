@@ -12,7 +12,7 @@ import { generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:cry
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execute, type BankKeyDeps } from "../src/executors/index.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { proposePolicyChange } from "../src/executors/policyChange.js";
@@ -35,6 +35,11 @@ import * as nk from "../notary/src/bankKey.js";
 import { approveWith, COMPANY, notaryWorld, pinOf, URLS, type NotaryName } from "./support/notaryWorld.js";
 import { linkIdentityFromSeed, linkTransport, pinOf as linkPin, type LinkPin } from "../src/notary/link.js";
 import { linkKemFromSeed } from "../notary/src/link.js";
+import { parseInvoiceFallback } from "../src/agents/invoice.js";
+import { proposeInvoicePayment } from "../src/agents/euroBill.js";
+import { expireDue } from "../src/policy/approvals.js";
+import { LICENCE_COMMAND, withOrigin } from "../src/provenance/origin.js";
+import { fixtureText } from "../src/tokenize/standIn.js";
 import { FakeAirwallexAuth, TEST_API_KEY, TEST_CLIENT_ID } from "./fakes/airwallexAuth.js";
 import { ml_kem768_x25519 } from "@noble/post-quantum/hybrid.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
@@ -86,8 +91,8 @@ async function world(o: { tiers?: [string, string]; aloneDayMax?: string; instal
 type World = Awaited<ReturnType<typeof world>>;
 
 /** A release request to one notary, made by hand: the test holds the executor's identity and the one-use key. */
-function releaseBody(w: World, o: { terms?: string; sha?: string; nonce?: string; identity?: World["executor"]["identity"]; pqSecret?: Uint8Array | null; cosignatures?: unknown[] } = {}) {
-  const kem = wire.oneUseKem();
+function releaseBody(w: World, o: { terms?: string; sha?: string; nonce?: string; identity?: World["executor"]["identity"]; pqSecret?: Uint8Array | null; cosignatures?: unknown[]; badKey?: true } = {}) {
+  const kem = o.badKey ? { ...wire.oneUseKem(), publicKey: new Uint8Array(1216).fill(255), kid: wire.kemKid(new Uint8Array(1216).fill(255)) } : wire.oneUseKem();
   const terms = o.terms ?? canonicalTerms(w.terms as unknown as Terms);
   const sha = o.sha ?? wire.sha256Hex(terms);
   const nonce = o.nonce ?? wire.b64u(globalThis.crypto.getRandomValues(new Uint8Array(32)));
@@ -105,7 +110,7 @@ function releaseBody(w: World, o: { terms?: string; sha?: string; nonce?: string
   };
   return { body, kem, sha, nonce, rid, sentAt, msg };
 }
-const ask = async (w: World, name: NotaryName, body: unknown) => JSON.parse((await w.transport()(`${URLS[name]}/v1/bank-key/release`, JSON.stringify(body))).text) as { ok: boolean; code?: string; release?: nk.Release };
+const ask = async (w: World, name: NotaryName, body: unknown) => JSON.parse((await w.transport()(`${URLS[name]}/v1/bank-key/release`, JSON.stringify(body))).text) as { ok: boolean; code?: string; reason?: string; release?: nk.Release };
 /** The CFO's co-signature from N1, as askNotaries stores it before any release is asked. */
 const cosigned = async (w: World) => { const { askNotaries } = await import("../src/notary/client.js"); await askNotaries(w.db, w.proposalId); };
 
@@ -151,6 +156,9 @@ describe("refusals: the deployment alone cannot pay", () => {
     // A release request in the old format (no wire version, no hybrid flag: the CFO's legs could not be checked) is refused.
     const { v: _v, hybrid_required: _h, ...v1 } = releaseBody(w).body as Record<string, unknown>;
     expect(await ask(w, "N1", v1)).toMatchObject({ ok: false });
+    // A one-use key of the right length that is no key, signed by the pinned executor: 400, nothing thrown, nothing recorded.
+    expect(await ask(w, "N1", releaseBody(w, { badKey: true }).body)).toMatchObject({ ok: false, code: "bad_request" });
+    expect(w.bk.N1.store.head().size).toBe(0);
     // And through Purser's client: a host whose identity the manifest does not pin waits.
     await expect(w.run(undefined, { executor: { name: "runner", identity: other } })).rejects.toThrow("not an executor the bank-key manifest pins");
     expect(w.rail.transfers).toEqual([]);
@@ -438,10 +446,174 @@ describe("refusals: wait, never fall back; zeroise; no plaintext", () => {
     await w.run().catch(() => undefined);
     expect(w.rail.transfers).toHaveLength(1);
     expect(w.rail.transfers[0]!.requestId).toBe(w.terms.transfer_request_id);
-    // A second run is a new execution: it needs a new release, which the notaries refuse (one per payout): no resend.
+    // A second run is a new execution: it needs a new release, which nobody is asked for once a key was used: no resend.
     await w.run().catch(() => undefined);
     expect(w.rail.transfers).toHaveLength(1);
   }, 60_000);
+});
+
+describe("the same payment asks again (outside reading of 24 Dec 2026: one notary off at the wrong moment, and it could never be paid)", () => {
+  /** Only the date moves; the notaries, the ledger and the stand-in bank all read it. */
+  const later = (minutes: number) => vi.setSystemTime(Date.now() + minutes * 60_000);
+  const releases = (w: World, n: NotaryName) => w.calls.filter((c) => c.notary === n && c.path === "/v1/bank-key/release").length;
+  const failedLogin: Partial<BankKeyDeps> = { login: airwallexLogin({ fetchImpl: (async () => new Response("{}", { status: 503 })) as typeof fetch }) };
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("N2 was off when N1 released: too soon asks nobody and says when; after the wait the same approval pays, once, under the same request id", async () => {
+    const w = await world();
+    await expect(w.run(new Set(["N2"]))).rejects.toThrow("only N1 did");
+    const asked = releases(w, "N1");
+    later(1);
+    await expect(w.run()).rejects.toThrow(/N1.* can release again for this payment after \d{4}-/);
+    // Nothing was burnt meanwhile: neither notary released.
+    expect([releases(w, "N1"), releases(w, "N2")]).toEqual([asked, 0]);
+    expect(w.rail.transfers).toEqual([]);
+    later(3);
+    await w.run();
+    expect(status(w.db, w.proposalId)).toBe("EXECUTED");
+    expect(w.rail.transfers.map((t) => t.requestId)).toEqual([w.terms.transfer_request_id]);
+    expect([w.bk.N1.store.head().size, w.bk.N2.store.head().size]).toEqual([2, 1]);
+  }, 120_000);
+
+  it("while N2 stays off, N1 is not asked again: the wait does not use up its releases", async () => {
+    const w = await world();
+    for (let i = 0; i < 4; i++) { await expect(w.run(new Set(["N2"]))).rejects.toThrow(BankKeyWaiting); later(4); }
+    expect(w.bk.N1.store.head().size).toBe(1);
+    await w.run();
+    expect(w.rail.transfers).toHaveLength(1);
+  }, 120_000);
+
+  it("the bank's login failed after the shares came: nothing was sent, and after the wait the same approval pays once", async () => {
+    const w = await world();
+    await expect(w.run(undefined, failedLogin)).rejects.toThrow("refused the released key's login (HTTP 503)");
+    expect(status(w.db, w.proposalId)).toBe("APPROVED");
+    await expect(w.run()).rejects.toThrow(BankKeyWaiting); // at once: no
+    expect(w.rail.transfers).toEqual([]);
+    later(4);
+    await w.run();
+    expect(w.rail.transfers).toHaveLength(1);
+    expect(events(w.db, "bank_key.release_used")).toHaveLength(1);
+  }, 120_000);
+
+  it("once a release was used for the payout, no notary is asked again however long it waits: the payout is looked up, never sent twice", async () => {
+    const w = await world();
+    w.rail.loseNextTransferAnswer = true;
+    await w.run().catch(() => undefined);
+    expect(w.rail.transfers).toHaveLength(1);
+    // The worst case: the ledger says it failed, so a run is let in.
+    w.db.prepare("UPDATE proposals SET status = 'FAILED' WHERE proposal_id = ?").run(w.proposalId);
+    const asked = releases(w, "N1") + releases(w, "N2");
+    later(6);
+    await expect(w.run()).rejects.toThrow("a released key was used for this payout already");
+    expect(releases(w, "N1") + releases(w, "N2")).toBe(asked);
+    expect(w.rail.transfers).toHaveLength(1);
+    // The execution guard says it itself, even with a second release on record.
+    w.db.prepare("INSERT INTO bank_key_releases (nonce_sha256, proposal_id, terms_sha256, request_id, manifest_sha256, notaries, released_at, status) VALUES (?, ?, ?, ?, ?, 'N1,N2', ?, 'RELEASED')")
+      .run("a".repeat(64), w.proposalId, termsHash(w.terms as unknown as Terms), w.terms.transfer_request_id, w.sealed.manifest_sha256, new Date().toISOString());
+    expect(bankKeyRefusal(w.db, w.proposalId, termsHash(w.terms as unknown as Terms))).toContain("a released key was used for this payout already");
+  }, 120_000);
+
+  it("a ledger put back to before the payout forgets that a key was used: it may be released one, and still the bank makes no second transfer", async () => {
+    const w = await world();
+    await w.run();
+    expect(w.rail.transfers).toHaveLength(1);
+    w.db.exec("DELETE FROM transfers; DELETE FROM bank_key_releases; DELETE FROM bank_key_release_log; DELETE FROM payout_reservations; DELETE FROM money_steps");
+    w.db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(w.proposalId);
+    later(4);
+    await w.run().catch(() => undefined);
+    expect(w.bk.N1.store.head().size).toBe(2); // the notaries did release again: the request id is what holds
+    expect(w.rail.transfers).toHaveLength(1);
+  }, 120_000);
+
+  it("a run that stopped before the payout row was written sent nothing: it may ask again, and pays once", async () => {
+    const w = await world();
+    // The bank stops answering once the run has begun on the released key.
+    const dead = new Proxy(w.rail, { get: (t, k, r) => { const v = Reflect.get(t, k, r) as unknown; return typeof v !== "function" ? v : async (...a: unknown[]) => { if (events(w.db, "bank_key.release_used").length) throw new Error("the bank does not answer"); return (v as (...a: unknown[]) => unknown).apply(t, a); }; } });
+    await expect(w.run(undefined, { railsFor: () => ({ rail: dead, sim: dead }) as never })).rejects.toThrow("the bank does not answer");
+    expect(events(w.db, "bank_key.release_used")).toHaveLength(1);
+    expect(w.db.prepare("SELECT COUNT(*) AS n FROM transfers WHERE request_id = ?").get(w.terms.transfer_request_id)).toEqual({ n: 0 });
+    later(4);
+    await w.run();
+    expect(w.rail.transfers.map((t) => t.requestId)).toEqual([w.terms.transfer_request_id]);
+  }, 120_000);
+
+  it("the approval ran out meanwhile: the same bill, signed again, keeps its request id, is released a key, and pays once", async () => {
+    const w = await world();
+    await expect(w.run(undefined, failedLogin)).rejects.toThrow("HTTP 503");
+    later(25);
+    await expect(w.run()).rejects.toThrow();
+    expect(w.rail.transfers).toEqual([]);
+    expect(expireDue(w.db)).toContain(w.proposalId);
+    const text = fixtureText();
+    const out = await withOrigin(LICENCE_COMMAND, () => proposeInvoicePayment(w.db, w.rail, parseInvoiceFallback(text), text));
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    const id = out.proposal.proposal_id;
+    // A new approval, and the notaries hold it to its own signature: before the CFO signs, nothing is released.
+    const [n1, n2] = [w.bk.N1.store.head().size, w.bk.N2.store.head().size];
+    await expect(execute(w.db, id, undefined, hub, undefined, w.deps())).rejects.toThrow();
+    expect([w.bk.N1.store.head().size, w.bk.N2.store.head().size]).toEqual([n1, n2]);
+    await approveWith(w.db, w.cfo, id);
+    await execute(w.db, id, undefined, hub, undefined, w.deps());
+    expect(w.rail.transfers.map((t) => t.requestId)).toEqual([w.terms.transfer_request_id]);
+  }, 120_000);
+
+  it("the notary itself: again only once its last share no longer opens, five times at most, and never a used nonce", async () => {
+    const w = await world();
+    await cosigned(w);
+    const first = releaseBody(w);
+    const r = (await ask(w, "N1", first.body)).release!;
+    later(1);
+    expect(Date.parse(r.not_after)).toBeGreaterThan(Date.now());
+    expect(await ask(w, "N1", releaseBody(w).body)).toMatchObject({ ok: false, code: "already_released", reason: expect.stringContaining("again after") as unknown as string });
+    later(2);
+    // The old nonce gets nothing, however old it is.
+    expect(await ask(w, "N1", releaseBody(w, { nonce: first.nonce }).body)).toMatchObject({ ok: false, code: "replay" });
+    expect(await ask(w, "N1", releaseBody(w).body)).toMatchObject({ ok: true });
+    later(-2);
+    expect(await ask(w, "N1", releaseBody(w).body)).toMatchObject({ ok: false, code: "already_released" }); // a clock put back is no wait
+    later(2);
+    for (let i = 3; i <= 5; i++) { later(3); expect(await ask(w, "N1", releaseBody(w).body), String(i)).toMatchObject({ ok: true }); }
+    later(3);
+    expect(await ask(w, "N1", releaseBody(w).body)).toMatchObject({ ok: false, code: "already_released", reason: expect.stringContaining("5 times") as unknown as string });
+    // It counts from its own file, so a restart forgets nothing.
+    const again = new nk.BankKeyStore(w.notaries.N1.dir);
+    expect(again.releasesFor(COMPANY, { request_id: first.rid, terms_sha256: first.sha, nonce_sha256: "0".repeat(64) })).toHaveLength(5);
+  }, 120_000);
+
+  it("another payment never rides on it: this request id with another payment, or on record without saying which, these terms under another id, another executor: refused after any wait", async () => {
+    const w = await world();
+    await cosigned(w);
+    const b = releaseBody(w);
+    const { type: _t, m: _m, ...vault } = w.bk.N1.store.vault(COMPANY)!;
+    const past = new Date(Date.now() - 600 * 60_000).toISOString();
+    const base = { company: COMPANY, manifest_sha256: w.sealed.manifest_sha256, terms_sha256: b.sha, request_id: b.rid, nonce_sha256: "1".repeat(64), executor: "runner", executor_kid: "2".repeat(64), below_tier_cents: "0", released_at: past, not_after: past, release_sha256: "3".repeat(64) };
+    const refused = { ok: false, code: "already_released", reason: expect.stringContaining("another") as unknown as string };
+    const cases = [{ terms_sha256: "4".repeat(64), payment_sha256: "5".repeat(64) }, { terms_sha256: "4".repeat(64) }, { request_id: `${b.rid}-2` }, { executor: "other" }];
+    for (const [i, other] of cases.entries()) {
+      const store = new nk.BankKeyStore(mkdtempSync(join(tmpdir(), "bk-other-")));
+      store.addVault(vault);
+      store.recordRelease({ ...base, ...other });
+      expect(nk.releaseShare(w.notaries.N1.deps, { kem: w.bk.N1.kem, store }, releaseBody(w).body), String(i)).toMatchObject(refused);
+      expect(store.head().size).toBe(1);
+    }
+    // The control: the same record for exactly this payment lets it ask again.
+    const store = new nk.BankKeyStore(mkdtempSync(join(tmpdir(), "bk-same-")));
+    store.addVault(vault);
+    store.recordRelease(base);
+    expect(nk.releaseShare(w.notaries.N1.deps, { kem: w.bk.N1.kem, store }, releaseBody(w).body)).toMatchObject({ ok: true });
+  }, 120_000);
+
+  it("below the first tier the day's cap counts a payment once, not once per try, and still holds", async () => {
+    const w = await world({ tiers: ["500.00", "1000.00"], aloneDayMax: "300.00" });
+    await expect(w.run(undefined, failedLogin)).rejects.toThrow("HTTP 503");
+    const cents = w.bk.N1.store.releasedBelowTier(COMPANY, new Date());
+    later(4);
+    await w.run();
+    expect(w.rail.transfers).toHaveLength(1);
+    expect(w.bk.N1.store.head().size).toBe(2);
+    expect(w.bk.N1.store.releasedBelowTier(COMPANY, new Date())).toBe(cents);
+  }, 120_000);
 });
 
 describe("a restart never resumes a payout on the host's own key", () => {
