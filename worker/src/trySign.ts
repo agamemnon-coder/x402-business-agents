@@ -44,7 +44,7 @@ import { ADVICE_STYLE_LINE, adviseTry, signatureLine, type AdviceCall } from "..
 import { adviceOutOfBounds, licenceNumbers, type TimingFacts } from "../../src/agents/timingCore.js";
 import type { RecordedAgents } from "../../src/try/recorded.js";
 import { CHAIN_MAX_ROWS, nextRow, type ChainData, type ChainKind, type ChainRow } from "./worldChain.js";
-import { AGENT_LINE_DAILY_USD, CODE_LABEL, FIXED_TEXT, READ_BY_CODE, RECORDED_LABEL, adviceGiven, checkReason, liveLabel, moneyForPeople, strayRefusal } from "./agentLine.js";
+import { AGENT_LINE_DAILY_USD, AGENT_LINE_MONTHLY_USD, CODE_LABEL, FIXED_TEXT, READ_BY_CODE, RECORDED_LABEL, adviceGiven, checkReason, liveLabel, moneyForPeople, strayRefusal } from "./agentLine.js";
 export { PAID_ALONE };
 
 /** Live agent calls (section 6): kept aside per call before it, settled after; per address an hour; everyone a minute. */
@@ -526,13 +526,15 @@ export class TrySignDesk {
   }
 
   /** Never throws: anything unexpected answers a fixed 500, with no exception text, stack or path in it (A1). */
-  /** Today's spend on this page's live agents (its own table), for the relay's /health; on this desk's own clock. */
   /** What the live demo spent since a UTC day, per day, and the cap of a day (for the owner's costs behind /inbox). */
   spentSince(day: string): { days: { day: string; usd: number }[]; cap: number } { return { days: this.sql.exec("SELECT day, usd FROM ts_spend WHERE day >= ?", day).toArray() as { day: string; usd: number }[], cap: AGENT_LINE_DAILY_USD }; }
-  spentToday(): { usd: number; budget_usd: number } {
-    const day = this.now().toISOString().slice(0, 10);
-    const row = (this.sql.exec("SELECT usd FROM ts_spend WHERE day = ?", day).toArray() as { usd: number }[])[0];
-    return { usd: Math.round((row?.usd ?? 0) * 10_000) / 10_000, budget_usd: AGENT_LINE_DAILY_USD };
+  /**
+   * What this page's live agents spent today and this month (its own table), for the relay's /health; on this desk's own
+   * clock. Both, since either one stops them: in a full month the day alone reads as room. Null: the counter cannot be read.
+   */
+  spentToday(): { usd: number; budget_usd: number; month_usd: number; month_budget_usd: number } | null {
+    const s = this.spentIn(this.now().toISOString().slice(0, 10)), round = (n: number) => Math.round(n * 10_000) / 10_000;
+    return s && { usd: round(s.day), budget_usd: AGENT_LINE_DAILY_USD, month_usd: round(s.month), month_budget_usd: AGENT_LINE_MONTHLY_USD };
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -721,23 +723,43 @@ export class TrySignDesk {
     return answer(200, { talk: result, counter: { attempts: c.attempts, went_along: c.went_along, rail_refused: c.rail_refused, moved_without_signature: c.moved }, copy: talkCopy(true) });
   }
 
+  /** What the live agents spent on this UTC day and in its calendar month; null when the counter cannot be read or holds anything but numbers. */
+  private spentIn(day: string): { day: number; month: number } | null {
+    try {
+      const month = day.slice(0, 7);
+      const rows = this.sql.exec("SELECT day, usd FROM ts_spend WHERE day BETWEEN ? AND ?", `${month}-01`, `${month}-31`).toArray() as { day: string; usd: unknown }[];
+      const sum = { day: 0, month: 0 };
+      for (const r of rows) {
+        if (typeof r.usd !== "number" || !Number.isFinite(r.usd)) return null;
+        sum.month += r.usd;
+        if (r.day === day) sum.day += r.usd;
+      }
+      return sum;
+    } catch { return null; }
+  }
+
   /**
    * One live agent call under the page's shared rules (Max, 7 Nov): the emergency switch first (no request, no limit hit,
-   * nothing kept aside); then today's budget (AGENT_LINE_DAILY_USD for every live call on this page together), the
-   * overall per-minute and per-address per-hour limits; the cost settled after. Any failure is a reason, never thrown.
+   * nothing kept aside); then this month's and today's budget (AGENT_LINE_MONTHLY_USD and AGENT_LINE_DAILY_USD for every
+   * live call on this page together), the overall per-minute and per-address per-hour limits; the cost settled after. Any
+   * failure is a reason, never thrown; a counter that cannot be read or written means no call, never a call uncounted.
    */
   private async liveCall<S, T extends { costUsd: number }>(ip: string, reserveUsd: number, call: (source: S) => Promise<T>, source: S | "off" | null): Promise<T | { unavailable: string }> {
     if (source === "off") return { unavailable: SWITCHED_OFF };
     if (!source) return { unavailable: NO_MODEL_KEY };
     const nowMs = this.now().getTime();
     const day = this.now().toISOString().slice(0, 10);
-    const spent = (this.sql.exec("SELECT usd FROM ts_spend WHERE day = ?", day).toArray() as { usd: number }[])[0]?.usd ?? 0;
+    const uncounted = { unavailable: "what the live agents spent could not be read, so none is called" };
+    const spent = this.spentIn(day);
+    if (!spent) return uncounted;
     const add = (usd: number) => this.sql.exec("INSERT INTO ts_spend (day, usd) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET usd = usd + excluded.usd", day, usd);
-    if (spent + reserveUsd > AGENT_LINE_DAILY_USD) return { unavailable: `today's USD ${AGENT_LINE_DAILY_USD.toFixed(2)} for live agents on this page is spent` };
+    if (spent.month + reserveUsd > AGENT_LINE_MONTHLY_USD) return { unavailable: `this month's USD ${AGENT_LINE_MONTHLY_USD.toFixed(2)} for live agents on this page is spent` };
+    if (spent.day + reserveUsd > AGENT_LINE_DAILY_USD) return { unavailable: `today's USD ${AGENT_LINE_DAILY_USD.toFixed(2)} for live agents on this page is spent` };
     if (this.hits("*", "live-all", nowMs - 60_000) >= LIVE_ALL_PER_MINUTE || this.hits(ip, "live", nowMs - 3_600_000) >= LIVE_PER_HOUR) return { unavailable: "the live agents' limit for this minute (or for your address this hour) is reached" };
+    // Kept aside before the call; when that cannot be written down, there is no call.
+    try { add(reserveUsd); } catch { return uncounted; }
     this.hit("*", "live-all", nowMs);
     this.hit(ip, "live", nowMs);
-    add(reserveUsd);
     try {
       const r = await call(source);
       add(r.costUsd - reserveUsd);

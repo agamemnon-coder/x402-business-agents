@@ -675,7 +675,8 @@ async function stepUp(){
 }
 function saveFile(blob,name){const url=URL.createObjectURL(blob);const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 async function download(path,name){const r=await api(path,{raw:true});saveFile(await r.blob(),name)}
-const go=(h)=>{if(location.hash===h)route();else location.hash=h};
+// A page of the console; or the approval page a session ended on (./sessionWarn.ts returnAfterSignIn), on this origin only.
+const go=(h)=>{if(APPROVE_PATH.test(h))location.assign(h);else if(location.hash===h)route();else location.hash=h};
 
 function shell(){
   document.body.className=S?'signed-in':'signed-out';
