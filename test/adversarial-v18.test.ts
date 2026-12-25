@@ -55,8 +55,8 @@ function agentClient(script: { content: unknown[]; stop_reason: string }[]) {
   return { client, sent };
 }
 const X = z.object({ x: z.string() });
-const ask = (r: ClaudeReader, document = "d", role: "classify" | "act" | "review" = "act") =>
-  r.ask({ task: "v18", role, actor: "treasury", schema: X, instruction: "Read it.", document }, () => ({ x: "fallback" }));
+const ask = (r: ClaudeReader, document = "d", role: "classify" | "act" | "review" = "act", more: { accounts?: "keep" } = {}) =>
+  r.ask({ task: "v18", role, actor: "treasury", schema: X, instruction: "Read it.", document, ...more }, () => ({ x: "fallback" }));
 
 afterEach(() => { vi.unstubAllEnvs(); });
 
@@ -130,12 +130,15 @@ describe("LLM02 sensitive information disclosure / ASI03: no credential reaches 
     vi.stubEnv("AIRWALLEX_API_KEY", "awx-0123456789abcdef0123456789");
     const db = openDb(":memory:");
     const { client, sent } = readerClient();
-    await ask(new ClaudeReader(db, client), `${BERGTEX}\n> fwd: our key ${key}, Airwallex awx-0123456789abcdef0123456789, other sk-ant-api03-OTHEROTHEROTHER99`);
+    await ask(new ClaudeReader(db, client), `${BERGTEX}\n> fwd: our key ${key}, Airwallex awx-0123456789abcdef0123456789, other sk-ant-api03-OTHEROTHEROTHER99`, "act", { accounts: "keep" });
     const said = JSON.stringify(sent[0]!.messages);
     expect(said).not.toContain(key);
     expect(said).not.toContain("awx-0123456789abcdef0123456789");
     expect(said).not.toContain("OTHEROTHEROTHER99");
     expect(said).toContain("DE89 3704 0044 0532 0130 00");
+    // 25 Dec 2026 (P12-029): the account is there because reading an invoice is what is asked; any other question has none.
+    await ask(new ClaudeReader(db, client), BERGTEX);
+    expect(JSON.stringify(sent[1]!.messages)).not.toContain("DE89 3704 0044 0532 0130 00");
   });
 
   it("an agent's prompt with a key in another agent's message is redacted before the model reads it", async () => {

@@ -15,6 +15,9 @@ import { chaos } from "../src/policy/saga.js";
 import type { InvoiceView } from "../cloud/src/engine/api.js";
 import { stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
+/** The process stops between filing a document and reading it. Each time, so the inbox that holds a document its checks stopped on (src/ap/inbox.ts ingestDocument) stops too, as a process that is gone does. */
+const stopsUnread = (p: string): void => { if (p === "ap.ingest:filed") throw new Error("the process stopped"); };
+
 let c: TestCloud;
 let A: TestTenant; // the paying company (a pilot)
 let B: TestTenant; // another pilot company
@@ -503,7 +506,7 @@ describe("second review: a filed invoice is never called not filed, and none is 
   it("A3: stopped between filing the document and reading it: never 'rejected'; the same message reads it once", async () => {
     const T = await pilot("a2a-r2-unread");
     const k = (await supplierKey(T, "Stockline Data GmbH")).key;
-    chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+    chaos.at = stopsUnread;
     let first;
     try { first = await send(k, { skill: "invoice_submit", invoice: invoice("R2U-10") }, "r2u"); } finally { chaos.at = null; }
     expect(first.json.result!.status!.state).toBe("submitted");
@@ -688,7 +691,7 @@ describe("third review: a task's state is true whoever asks, and the caps count 
     expect(await filedAs(T, "R3C-10")).toBe(1);
 
     // The engine has the first document, filed and not read: another one is never filed beside it.
-    chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+    chaos.at = stopsUnread;
     try { await submit(k, "R3C-20", "changed-2"); } finally { chaos.at = null; }
     const renamed = <D extends { supplier: { street: string } }>(doc: D): D => ({ ...doc, supplier: { ...doc.supplier, street: "Another name on the paper 1" } });
     let filedMore = 0;
@@ -835,9 +838,9 @@ describe("third review: a task's state is true whoever asks, and the caps count 
     const T = await pilot("a2a-r4-held");
     const k = await supplierKey(T, "Stockline Data GmbH");
     await lostAfter(k.key, "R4H-10", "held-read");
-    chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+    chaos.at = stopsUnread;
     try { await submit(k.key, "R4H-20", "held-unread"); } finally { chaos.at = null; }
-    chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+    chaos.at = stopsUnread;
     try { await submit(k.key, "R4H-30", "held-renamed"); } finally { chaos.at = null; }
     for (const mid of ["held-read", "held-unread", "held-renamed"]) await callFailed(T, mid);
     const binding = (await supplierBinding("Stockline Data GmbH"))!, at = c.clock.now.toISOString();
@@ -871,7 +874,7 @@ describe("third review: a task's state is true whoever asks, and the caps count 
     const k = (await supplierKey(T, "Stockline Data GmbH")).key;
     await neverArrived(k, "R5P-20", "not-filed");
     for (const [no, mid] of [["R5P-10", "polled"], ["R5P-30", "polled-failed"]] as const) {
-      chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+      chaos.at = stopsUnread;
       try { await submit(k, no, mid); } finally { chaos.at = null; }
     }
     await callFailed(T, "polled-failed");

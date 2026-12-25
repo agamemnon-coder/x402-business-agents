@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# P05-021: on every boot, ask the firmware to wipe RAM at the next start (purser-ram-wipe). As early as it can: before
+# anyone signs in. A firmware that does not offer it (exit 3) is said in the journal and does not fail the boot.
+[Unit]
+Description=Purser OS: RAM is wiped at the next start
+DefaultDependencies=no
+ConditionPathExists=/sys/firmware/efi/efivars
+After=sys-firmware-efi-efivars.mount
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-ram-wipe set
+SuccessExitStatus=3
+PrivateNetwork=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=sysinit.target

@@ -2,7 +2,7 @@
 // how much a part is over; docs/portal-parts.md says what to do then. Measured 24 December 2026, with a tenth to spare.
 export const PORTAL_BUDGET = {
   /** The page at /: its head, its first lines and the list of its files. */
-  document: 24_400, // 25 Dec 2026, was 23,650: Agent passports and Call-backs load late too, their files are in that list; the first script lost 11,000 bytes. Before, was 23,500: Records loads late now, so its file is in that list; the first script lost 5,800 bytes
+  document: 24_900, // 25 Dec 2026, was 24,400: purchase orders, the stopped files and the server's sentences in Dutch are three more files in that list; the first script lost 8,000 bytes. Before, was 23,650: Agent passports and Call-backs load late too, their files are in that list; the first script lost 11,000 bytes. Before, was 23,500: Records loads late now, so its file is in that list; the first script lost 5,800 bytes
   /** The shell's script, the larger of the two languages: the frame, the sign-in, every signing and the stop. */
   shell: 212_000,
   /** The shell's stylesheet. */
@@ -10,7 +10,10 @@ export const PORTAL_BUDGET = {
   /** The files one screen loads when it is opened, together (the larger language). A new screen has `screen`. */
   screen: 12_000,
   screens: {
-    overviewView: 48_000, agentsView: 32_500, settingsView: 29_000, booksView: 23_000, connectionsView: 21_500,
+    agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
+    // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
+    // now, and a person whose passkey goes sees which of their keys still work.
+    overviewView: 48_300, settingsView: 30_300,
     pilotView: 21_000, invoicesView: 15_000,
     // 25 December 2026: the agreements with Purser's own providers and whom to call when a company's data may have leaked.
     platformView: 21_600,
@@ -20,13 +23,17 @@ export const PORTAL_BUDGET = {
     invoiceView: 57_500, suppliersView: 17_000, payeeView: 16_000,
     // The security events and the list of what was done about them; since 25 December the data-breach desk's line.
     securityView: 21_900,
-    // 25 December 2026: the record of data breaches with its 72-hour clock, and who gets the company's data.
-    recordsView: 15_400,
+    // 25 December 2026: the record of data breaches with its 72-hour clock, and who gets the company's data; since the same
+    // day the access review says who may do what and has each person's own buttons, so a finding is acted on where it is read.
+    // Who can see the company's data, the monthly summary and one's own data are on the same page (was 15,400).
+    recordsView: 16_900,
     // The film of the opening (its own file: it is not in the first script).
     openingView: 20_000,
   } as Readonly<Record<string, number>>,
   /** Requests for the portal's own files on a first visit, up to the first screen standing: the page, the look, the shell, its files. */
   requests: 7,
+  /** The same on a Dutch page: the server's sentences in Dutch are a file beside the shell since 25 December 2026, 9,000 bytes out of the first script. */
+  requestsInDutch: 8,
   /** Files any one screen may need, so that opening it is one round trip and few answers. */
   filesPerScreen: 4,
 } as const;

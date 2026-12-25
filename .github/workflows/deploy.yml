@@ -36,6 +36,12 @@
 name: deploy
 on:
   workflow_dispatch:
+    inputs:
+      # P10-021 (scripts/deploy.ts checkFirstAsked): off, the deploy is as it always was.
+      check_first:
+        description: "Check the new version at 0% before anybody gets it"
+        type: boolean
+        default: false
 permissions: {}
 concurrency:
   group: deploy
@@ -293,6 +299,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GITHUB_TOKEN: ${{ github.token }}
           WRANGLER_SEND_METRICS: "false"
+          PURSER_DEPLOY_CHECK_FIRST: ${{ inputs.check_first }}
         run: npm run deploy -- --only purser-try --prebuilt "$RUNNER_TEMP/bundle" --manifests "$RUNNER_TEMP/code-manifests"
 
   # kit11 binds purser-try's service, so it deploys second (worker/wrangler.jsonc: deploy purser-try first).
@@ -384,6 +391,7 @@ jobs:
           KIT11_RELAY_TOKEN: ${{ secrets.KIT11_RELAY_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           WRANGLER_SEND_METRICS: "false"
+          PURSER_DEPLOY_CHECK_FIRST: ${{ inputs.check_first }}
         run: npm run deploy -- --only kit11 --prebuilt "$RUNNER_TEMP/bundle" --manifests "$RUNNER_TEMP/code-manifests"
 
   # purser-cloud (16 Dec 2026, the owner: "put app.purseragent.com in the deploy button"): the product's Purser Cloud on
@@ -471,4 +479,5 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GITHUB_TOKEN: ${{ github.token }}
           WRANGLER_SEND_METRICS: "false"
+          PURSER_DEPLOY_CHECK_FIRST: ${{ inputs.check_first }}
         run: npm run deploy -- --only purser-cloud --prebuilt "$RUNNER_TEMP/bundle" --manifests "$RUNNER_TEMP/code-manifests"

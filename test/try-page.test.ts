@@ -279,7 +279,7 @@ describe("the copy", () => {
     // 14 Nov (owner): holds and refusals say why first ("work 3" to "work 6", "pay 8" the refusal's proof unfolded).
     // 12 Nov (one-tap pay): screen 4 comes after paid; its paid-once and failed states are pinned at their own counts.
     // Jury review, 13 Nov: the start screen's four states carry the line on what the visit is (START.what).
-    expect(Object.keys(COPY.OVER_BUDGET)).toEqual(["start 0", "start 1", "start 2", "start 3", "approve 18", "approve 19", "approve 20", "agents 0", "agents 1", "agents 2", "agents 3", "agents 4", "agents 5", "agents 6", "agents 7", "agents 8", "agents 9", "pay 7", "pay 8", "invoice 4", "invoice 5", "books 0", "books 1", "work 4", "work 5", "work 6", "books 3", "books 4", "books 5", "company 0", "company 1", "company 2", "company 3", "approve 2", "approve 4", "approve 9", "approve 10", "approve 11", "approve 12", "approve 13", "approve 14", "approve 15", "approve 5", "invoice 6", "approve 6", "approve 7", "approve 8", "approve 16", "company 4", "approve 3", "invoice 2", "invoice 3", "work 15", "pay 1", "pay 2", "pay 3", "pay 4", "pay 5", "pay 6", "pay 9", "work 2", "work 3", "work 10", "work 11", "work 12", "invoice 7", "pay 10", "pay 11", "company 5", "work 7", "work 16", "books 7", "work 17", "work 18", "work 19", "work 20", "work 21"]);
+    expect(Object.keys(COPY.OVER_BUDGET)).toEqual(["start 0", "start 1", "start 2", "start 3", "approve 18", "approve 19", "approve 20", "agents 0", "agents 1", "agents 2", "agents 3", "agents 4", "agents 5", "agents 6", "agents 7", "agents 8", "agents 9", "pay 7", "pay 8", "invoice 4", "invoice 5", "books 0", "books 1", "work 4", "work 5", "work 6", "books 3", "books 4", "books 5", "books 6", "company 0", "company 1", "company 2", "company 3", "approve 2", "approve 4", "approve 9", "approve 10", "approve 11", "approve 12", "approve 13", "approve 14", "approve 15", "approve 5", "invoice 6", "approve 6", "approve 7", "approve 8", "approve 16", "company 4", "approve 3", "invoice 2", "invoice 3", "work 15", "pay 1", "pay 2", "pay 3", "pay 4", "pay 5", "pay 6", "pay 9", "work 2", "work 3", "work 10", "work 11", "work 12", "invoice 7", "pay 10", "pay 11", "company 5", "work 7", "work 16", "books 7", "work 17", "work 18", "work 19", "work 20", "work 21"]);
     // Round 2 (14 Nov, jury): "Ready to pay" lists the checks that passed and who signs; Approve shows the hash's start.
   });
 
@@ -304,7 +304,7 @@ describe("the copy", () => {
     expect(COPY.PAY.raw).toBe("Raw answer");
     expect([COPY.PAY.seeResult, COPY.PAY.another]).toEqual(["See your result", "Try another change"]);
     expect(COPY.APPROVE.paidOnce).toBe("These are the terms you signed. They were paid once.");
-    expect(COPY.PAY.retry).toBe("Try the payment again");
+    expect(COPY.APPROVE.retry).toBe("Try the payment again");
     expect(`${COPY.PAY.vAmountCent} ${COPY.PAY.vCover}`).toBe("You changed the amount by one cent. Your signature does not cover that.");
     // The page never says the server proved Face ID: the method is only ever the device's word in the button.
     for (const g of [COPY.APPROVE, COPY.PAY, COPY.BOOKS]) for (const v of Object.values(g)) expect(v).not.toMatch(/Face ID|verified by|\bproved\b|proven/i);
@@ -327,7 +327,8 @@ describe("the copy", () => {
     expect(COPY.BOOKS.paid).toBe("Paid · test money");
     expect(COPY.BOOKS.booked).toBe("Booked in your accounts");
     expect(COPY.BOOKS.filed).toBe("Filed in the archive");
-    expect(COPY.BOOKS.retry).toBe("Try the payment again");
+    // It opens for a paid invoice only, so it has no way to pay again; a step after the payment that failed leaves "Paid."
+    expect(COPY.BOOKS.headingPaid).toBe("Paid."); expect(COPY.BOOKS).not.toHaveProperty("retry");
     // Purser Cloud's guest dashboard, said to be a sample company, never the visitor's own (try-fixes, 13 Nov).
     expect(COPY.BOOKS.next).toBe("See a sample company in Purser Cloud");
     expect(COPY.BOOKS.another).toBe("File another invoice");
@@ -373,7 +374,9 @@ describe("screens 5 and 6 in the page's script", () => {
   });
 
   it("tries the payment again only on the visitor's button, through the engine's retry route built on the proposal's id", () => {
-    expect([...script.matchAll(/'\/retry'/g)]).toHaveLength(2);
+    expect([...script.matchAll(/'\/retry'/g)]).toHaveLength(1);
+    const books = script.slice(script.indexOf("screen('books'"), script.indexOf("screen('company'")), pay = script.slice(script.indexOf("screen('pay'"), script.indexOf("screen('books'"));
+    expect(books.length).toBeGreaterThan(1000); expect(books).not.toMatch(/retry/i); expect(pay).not.toContain("retryCall"); // paid already: these two only ask
     expect(script).toMatch(/api\('POST','\/v1\/engine\/proposals\/'\+encodeURIComponent\(pid\)\+'\/retry'\)/);
   });
 
@@ -695,7 +698,7 @@ describe("two demos: the chooser, agent to agent, the pilot's invitation", () =>
     expect(script).toContain(AGENTS_JS.trim().slice(0, 200));
     expect(script).toContain(ENTRY_JS.trim().slice(0, 200));
     // 21 Dec 2026: two rows, each with its Start; agent to agent first at #agents (linked from /for-agents), and the finish's last step too.
-    expect(script).toContain("const order=location.hash==='#agents'?['agents','cfo']:['cfo','agents'];");
+    expect(script).toContain("const order=AGENTS_FIRST?['agents','cfo']:['cfo','agents'];");
     // 14 Dec 2026: the ways on (Purser Cloud, a pilot, the books) at the top, then the run's summary.
     expect(script).toContain("box.append(top,sum,agentsNext(),");
     expect(script).toContain("go.addEventListener('click',()=>show('agents'))");

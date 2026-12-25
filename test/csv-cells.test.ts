@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { booksCsv, type Posting } from "../src/accounting/books.js";
 import { journalCsv, type JournalLine } from "../src/accounting/gl.js";
 import { CSV_QUOTED_JS, csvCell, csvQuoted } from "../src/lib/csv.js";
-import { accessReviewCsv } from "../cloud/src/people.js";
+import { accessReviewCsv } from "../cloud/src/accessWays.js";
 import { billsCsv, journalsCsv } from "../cloud/src/connections.js";
 import type { TenantDb } from "../cloud/src/tenant.js";
 
@@ -52,7 +52,7 @@ describe("one cell guard for every CSV export", () => {
       xero: await billsCsv(db, "xero", null, null), quickbooks: await billsCsv(db, "quickbooks", null, null), exact: await billsCsv(db, "exact", null, null),
       journals_xero: await journalsCsv(db, "xero", null, null), journals_exact: await journalsCsv(db, "exact", null, null),
       gl: journalCsv([line], [{ name: "x", value: () => evil }]), books: booksCsv([posting]),
-      access: accessReviewCsv([{ id: "u", person: evil, role: "viewer", created: "2026-11-02", last_sign_in: null, passkeys: 1, status: "active", linked_accounts: [] } as unknown as Parameters<typeof accessReviewCsv>[0][number]]),
+      access: accessReviewCsv({ keys: [], agents: [], links: [], outlets: [], receivers: [], people: [{ id: "u", person: evil, role: "viewer", created: "2026-11-02", last_sign_in: null, passkeys: 1, status: "active", linked_accounts: [], credentials: [], linked: [] }] }, null, "x"),
     };
     for (const [name, file] of Object.entries(files)) {
       const csv = typeof file === "string" ? file : file.text;

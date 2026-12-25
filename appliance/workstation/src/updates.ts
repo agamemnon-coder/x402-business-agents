@@ -15,7 +15,12 @@
 //     (a Purser Meet window open, or any program holding the camera);
 //   - roll back goes through purser-gated only (the PIN on the secure screen and a touch of the key), bound to the
 //     digest of the rollback deployment the page showed; this module never starts the rollback unit itself;
-//   - after the first boot of a new image, purser doctor runs; a red result offers the rollback (through the gate).
+//   - after the first boot of a new image, purser doctor runs; a red result offers the rollback (through the gate);
+//   - an image the boot health check rolled back on this laptop (rolled_back in boot-health.json) is not staged again,
+//     here as in the timer's purser-update-may, and the page says so. A newer image is staged as always, and the owner
+//     can still start that very image: it is the previous image, so Roll back (PIN and key) starts it. bootc's check
+//     answers "No changes in" while that image is the newest: the previous image then names it (wentBackFrom).
+// And after an update, what is new in it, once (whatsNew): the booted image's own release notes, until "Got it".
 //
 // bootc status --json needs root: the root units (check, stage, rollback) leave a snapshot at
 // /var/lib/purser/bootc-status.json (purser-bootc-status), which the desk reads when it cannot ask bootc itself.
@@ -34,6 +39,11 @@ export const KEY_PATHS = [OWNER_KEY, "/etc/pki/containers/purser-ws.pub"] as con
 export const POLICY = "/etc/containers/policy.json";
 export const SNAPSHOT = "/var/lib/purser/bootc-status.json";
 export const NOTES = "usr/share/purser/workstation/release-notes.json";
+/** What purser-update-check last found (its own JSON); the digest is null when bootc named none. */
+export const CHECK_FILE = "/var/lib/purser/update-check.json";
+const UpdateCheck = z.object({ at: z.string().max(40), available: z.string().max(80).nullable(), digest: z.string().regex(/^sha256:[0-9a-f]{64}$/).nullish(), /** bootc said that an update is there, also when it named no version. */ newer: z.boolean().optional() });
+/** What a page says for an update whose version bootc did not name. */
+export const NEWER = "a newer version";
 export const BATTERY_MIN = 50;
 const MAX_STATUS = 256 * 1024;
 
@@ -157,6 +167,17 @@ export function compareVersions(a: string | null | undefined, b: string | null |
   return 0;
 }
 
+/**
+ * The highest security version this machine's TPM remembers (purser-svn held; P07-008): purser-boot-health raises it once
+ * an image proved healthy, and nothing on the disk can lower it. Null when the TPM did not answer or remembers none: the
+ * booted image's own version is then the only floor.
+ */
+export function tpmFloorOf(run: (cmd: string, args: string[]) => { status: number | null; stdout: string }): number | null {
+  const r = run("/usr/libexec/purser/purser-svn", ["held"]);
+  const m = r.status === 0 ? /^([1-9]|[1-5]\d|6[0-4])\n?$/.exec(r.stdout) : null;
+  return m ? Number(m[1]) : null;
+}
+
 export interface Assessment { level: "ok" | "warn" | "refuse"; why: string[] }
 /** The staged image against the booted one: a lower security version is refused; a lower version or date warns. */
 export function assessStaged(booted: { version: string | null; built: string | null; svn: number | null }, staged: { version: string | null; built: string | null; svn: number | null }, tpmFloor: number | null = null): Assessment {
@@ -176,9 +197,8 @@ export function assessStaged(booted: { version: string | null; built: string | n
  * After staging: an image assessStaged refuses is taken away before any restart can start it, and bootc is asked again
  * whether it is gone. Not ok (the unit fails, and the journal says why): bootc's answer cannot be read, or the image is
  * still there. Nothing staged, or an image at or above the floor: nothing is touched.
- * The floor is the booted image's own security version. No program passes tpmFloor yet: the workstation image does not
- * ship purser-svn, so nothing on it counts a version in the TPM, and a machine rolled back to an older image takes that
- * older image's version as its floor.
+ * The floor is the higher of the booted image's own security version and the one the TPM remembers (tpmFloorOf): a
+ * machine rolled back to an older image still refuses what is below the newest one that was healthy here.
  */
 export function dropBelowFloor(d: { status: () => string | null; readText: (path: string) => string | null; drop: () => void; tpmFloor?: number | null }): { ok: boolean; dropped: boolean; why: string } {
   const svnOf = (e: BootEntry | null | undefined) => { const root = deploymentRoot(e); return root ? securityVersion(d.readText(`${root}/usr/lib/os-release`)) : null; };
@@ -264,10 +284,59 @@ export interface UpdateDeps {
   doctor: () => Promise<DoctorLike>;
   /** The digest last seen booted and healthy (the desk's state file). */
   record: { read: () => string | null; write: (digest: string) => void };
+  /** The digest whose release notes the owner has seen ("Got it"). Left out: What's new shows nothing. */
+  notesSeen?: { read: () => string | null; write: (digest: string) => void };
+  /** The images the boot health check rolled back here (bootHealth.ts), and the image the last update check named. */
+  rolledBack?: () => { digest: string; at: string }[];
+  available?: () => { at?: string; version: string | null; digest: string | null; newer?: boolean } | null;
   tpmFloor?: () => number | null;
   batteryMin?: number;
 }
-export interface ImageCard { version: string | null; digest: string; ref: string; built: string | null; svn: number | null; trust: Trust; pinned: boolean }
+export interface ImageCard { version: string | null; digest: string; ref: string; built: string | null; svn: number | null; trust: Trust; pinned: boolean;
+  /** When the boot health check rolled this image back on this laptop, or null. */
+  rolledBackAt: string | null }
+/** What the booted image brought, for the card shown once after an update. */
+export interface WhatsNew { version: string | null; title: string; notes: string[] }
+/** What the status bar, the lock screen and the companion say about updates (the desk's state file). `due` only for what
+ *  waits for the owner: an image staged for the next restart, or one that can be staged. A check that never ran, is
+ *  older than a week, or a machine whose deployments were not read is "not_checked", never "current". */
+export interface UpdateState { state: "staged" | "waiting" | "rolled_back" | "current" | "not_checked"; due: boolean; version: string | null }
+export const CHECK_OLD_MS = 7 * 86_400_000;
+/** The previous image: where a rollback leaves the one that failed. */
+export interface PreviousImage { version: string | null; image?: string | null }
+export interface DeployedNow { booted: { version: string; image?: string | null } | null; staged: { version: string } | null; rollback?: PreviousImage | null }
+/** The previous image, when this laptop went back from it and it is newer than the one that runs. bootc's check answers
+ *  "No changes in" for it, because the laptop still holds it: then it is the newest there is. */
+export function wentBackFrom(dep: Pick<DeployedNow, "booted" | "rollback">, rolledBack: { digest: string }[]): { version: string } | null {
+  const p = dep.rollback, image = p?.image;
+  return p?.version && image && rolledBack.some((r) => r.digest === image) && compareVersions(p.version, dep.booted?.version) === 1 ? { version: p.version } : null;
+}
+const isAt = (at: string, nowMs: number) => { const t = Date.parse(at); return Number.isFinite(t) && t - nowMs <= 60_000 && nowMs - t <= CHECK_OLD_MS; };
+export function updateState(check: unknown, dep: DeployedNow, rolledBack: { digest: string }[], nowMs: number): UpdateState {
+  if (dep.staged) return { state: "staged", due: true, version: dep.staged.version };
+  const c = UpdateCheck.safeParse(check);
+  if (!c.success || !isAt(c.data.at, nowMs) || !dep.booted) return { state: "not_checked", due: false, version: null };
+  const { available: a, digest, newer } = c.data;
+  // What the check named may run by now (staged and restarted since): by its digest when both are known, else its version.
+  const runs = digest && dep.booted.image ? digest === dep.booted.image : a === dep.booted.version;
+  if (!(a || digest || newer) || runs) { const back = wentBackFrom(dep, rolledBack); return back ? { state: "rolled_back", due: false, version: back.version } : { state: "current", due: false, version: null }; }
+  return digest && rolledBack.some((r) => r.digest === digest) ? { state: "rolled_back", due: false, version: a } : { state: "waiting", due: true, version: a };
+}
+/** The same answer from the security panel's raw reads (posture.ts, laptopSafe.ts). */
+export interface UpdatesRead { booted: DeployedNow["booted"]; staged: DeployedNow["staged"]; lastCheck: string; available: string | null; digest?: string | null; newer?: boolean; previous?: PreviousImage | null; rolledBack?: { digest: string }[] }
+export const updatesNow = (u: UpdatesRead, nowMs: number): UpdateState => updateState({ at: u.lastCheck, available: u.available, digest: u.digest, newer: u.newer }, { booted: u.booted, staged: u.staged, rollback: u.previous ?? null }, u.rolledBack ?? [], nowMs);
+
+/** The image digest of one of rpm-ostree's deployments: its own field, else bootc's snapshot by the same ostree commit
+ *  (rpm-ostree answers without root, bootc does not); null when neither names it. */
+export function deploymentImage(d: { checksum: string; "container-image-reference-digest"?: unknown }, snapshot: string | null): string | null {
+  const own = Digest.safeParse(d["container-image-reference-digest"]);
+  if (own.success) return own.data;
+  const p = parseBootc(snapshot);
+  if (!p.ok) return null;
+  const { booted, staged, rollback } = p.host.status;
+  return [booted, staged, rollback].find((e) => e?.ostree?.checksum === d.checksum)?.image?.imageDigest ?? null;
+}
+
 export interface UpdatesView {
   booted: ImageCard; staged: ImageCard | null; rollback: ImageCard | null;
   notes: { ok: true; notes: ReleaseNotes } | { ok: false; reason: string } | null;
@@ -282,8 +351,24 @@ export function createUpdates(d: UpdateDeps) {
   const card = (e: BootEntry | null | undefined, pol: PolicyVerdict): ImageCard | null => {
     const img = e?.image; if (!e || !img) return null;
     const root = deploymentRoot(e);
-    return { version: img.version ?? osReleaseField(root ? d.readText(`${root}/usr/lib/os-release`) : null, "IMAGE_VERSION"), digest: img.imageDigest, ref: img.image.image, built: img.timestamp ?? null, svn: securityVersion(root ? d.readText(`${root}/usr/lib/os-release`) : null), trust: imageTrust(img, pol, d.readText), pinned: e.pinned };
+    return { version: img.version ?? osReleaseField(root ? d.readText(`${root}/usr/lib/os-release`) : null, "IMAGE_VERSION"), digest: img.imageDigest, ref: img.image.image, built: img.timestamp ?? null, svn: securityVersion(root ? d.readText(`${root}/usr/lib/os-release`) : null), trust: imageTrust(img, pol, d.readText), pinned: e.pinned, rolledBackAt: rolledBackAt(img.imageDigest) };
   };
+  const rolledBackAt = (digest: string | null | undefined) => (digest ? d.rolledBack?.().filter((r) => r.digest === digest).at(-1)?.at ?? null : null);
+  /** The newest image is one this laptop went back from: not staged again by itself or from the page. Either the check
+   *  names it, or a check of the last seven days names nothing newer and it is the previous image (wentBackFrom). */
+  const notAgain = (booted: ImageCard, previous: ImageCard | null): Verdict | null => {
+    const a = d.available?.() ?? null, no = (version: string | null, at: string): Verdict => ({ ok: false, why: `${version ?? "the newest image"} failed its health check here on ${at.slice(0, 10)} and was rolled back: it is not staged again. The next version will be` });
+    const at = rolledBackAt(a?.digest);
+    if (a && at) return no(a.version, at);
+    const nothing = !!a?.at && isAt(a.at, Date.now()) && (!(a.version || a.digest || a.newer) || a.digest === booted.digest);
+    return nothing && previous?.rolledBackAt && compareVersions(previous.version, booted.version) === 1 ? no(previous.version, previous.rolledBackAt) : null;
+  };
+
+  /** What the timer's purser-update-may holds back until the next restart, the same here: a queued rollback goes first,
+   *  and a rolled-back image the owner staged himself stays. */
+  const untilRestart = (queued: boolean, staged: ImageCard | null): { code: "rollback_queued" | "owner_staged"; why: string } | null =>
+    queued ? { code: "rollback_queued", why: "this laptop goes back to the previous version at the next restart; nothing is staged before that, and updates go on after it" }
+      : staged?.rolledBackAt ? { code: "owner_staged", why: `you staged ${staged.version ?? "this version"} yourself after it was rolled back here on ${staged.rolledBackAt.slice(0, 10)}: it stays for the next restart, and updates go on after it` } : null;
 
   function view(): Result<UpdatesView> {
     const p = parseBootc(d.status());
@@ -305,11 +390,12 @@ export function createUpdates(d: UpdateDeps) {
     const rb: Verdict = !rollback ? { ok: false, why: "there is no previous image" }
       : !rollback.trust.verified ? { ok: false, why: `the previous image is refused: ${rollback.trust.why}` }
         : st.rollbackQueued ? { ok: false, why: "a rollback is already queued for the next restart" }
-          : { ok: true, why: "with your PIN and key, on the secure screen" };
+          : { ok: true, why: rollback.rolledBackAt ? `careful: this is the version that failed its health check on ${rollback.rolledBackAt.slice(0, 10)}; with your PIN and key, on the secure screen` : "with your PIN and key, on the secure screen" };
+    const held = untilRestart(st.rollbackQueued === true, staged);
     return { ok: true, message: "", data: {
       booted, staged, rollback, assessment, power, call, rollbackQueued: st.rollbackQueued === true,
       notes: staged && stagedRoot ? parseNotes(d.readText(`${stagedRoot}/${NOTES}`)) : staged ? { ok: false, reason: "the staged image's files could not be located" } : null,
-      can: { stage: both(power, call), restart, rollback: rb },
+      can: { stage: held ? { ok: false, why: held.why } : notAgain(booted, rollback) ?? both(power, call), restart, rollback: rb },
     } };
   }
 
@@ -322,7 +408,7 @@ export function createUpdates(d: UpdateDeps) {
     /** Download and stage: on AC power or a charged battery, never during a call. */
     stage(): Result {
       const v = view(); if (!v.ok) return v;
-      if (!v.data.can.stage.ok) return { ok: false, code: "not_now", reason: v.data.can.stage.why };
+      if (!v.data.can.stage.ok) return { ok: false, code: untilRestart(v.data.rollbackQueued, v.data.staged)?.code ?? (notAgain(v.data.booted, v.data.rollback) ? "rolled_back" : "not_now"), reason: v.data.can.stage.why };
       return d.start("purser-update-stage.service") ? { ok: true, data: null, message: "Staging the newest signed image; it applies at the next restart" } : { ok: false, code: "failed", reason: "staging did not start" };
     },
     /** Restart into the staged image: only a verified one, never a lower security version, never on low battery or in a call. */
@@ -339,6 +425,27 @@ export function createUpdates(d: UpdateDeps) {
       if (expect !== undefined && expect !== to) return { ok: false, code: "changed", reason: "the previous image changed since the page was shown: read it again" };
       const g = await d.gate({ kind: "update.rollback", to }).catch((): GateAnswer => ({ ok: false, code: "gate", reason: "the gate did not answer" }));
       return g.ok ? { ok: true, data: null, message: "The previous image starts at the next restart" } : { ok: false, code: g.code, reason: g.reason };
+    },
+    /** What is new in the image that runs now, once after an update, until the owner says "Got it". Nothing on a first
+     *  install, nothing after going back to an older image (the top bar said that), nothing when the notes cannot be read. */
+    whatsNew(): Result<WhatsNew | null> {
+      const none = { ok: true as const, message: "", data: null };
+      if (!d.notesSeen) return none;
+      const v = view(); if (!v.ok) return v;
+      const now = v.data.booted, seen = d.notesSeen.read(), last = seen ?? d.record.read();
+      // Kept apart at once: a clean doctor run on the Updates page moves the last-good record on, not this one.
+      if (seen === null && last !== null) d.notesSeen.write(last);
+      if (last === now.digest) return none;
+      const back = last !== null && (rolledBackAt(last) !== null || (v.data.rollback?.digest === last && (compareVersions(now.version, v.data.rollback.version) ?? 0) < 0));
+      if (last === null || back) { d.notesSeen.write(now.digest); return none; }
+      const n = parseNotes(d.readText(`/${NOTES}`));
+      return n.ok ? { ok: true, message: "", data: { version: now.version, title: n.notes.title, notes: n.notes.notes } } : none;
+    },
+    /** "Got it": this image's notes are not shown again. */
+    whatsNewSeen(): Result {
+      const v = view(); if (!v.ok) return v;
+      d.notesSeen?.write(v.data.booted.digest);
+      return { ok: true, message: "", data: null };
     },
     /** After the first boot of a new image: purser doctor. Red offers the rollback; green records this image as good. */
     async afterBoot(): Promise<Result<{ updated: boolean; healthy: boolean; bad: string[]; offerRollback: boolean }>> {
@@ -364,11 +471,19 @@ export interface LiveUpdateOptions {
   /** Programs holding /dev/video* open (meet.ts cameraUsers). */
   camera: () => string[];
   doctor: () => Promise<DoctorLike>;
+  /** rolled_back of the boot health check's record (bootHealth.ts readState). */
+  rolledBack: () => { digest: string; at: string }[];
   run: (cmd: string, args: string[]) => { status: number | null; stdout: string };
 }
 export function liveUpdates(o: LiveUpdateOptions) {
   const readText = (p: string) => { try { return readFileSync(p, "utf8").slice(0, 1 << 20); } catch { return null; } };
-  const recordFile = join(o.home, ".local/state/purser/updates-last-good");
+  const digestFile = (name: string) => {
+    const file = join(o.home, ".local/state/purser", name);
+    return {
+      read: () => { const t = readText(file)?.trim() ?? null; return t && /^sha256:[0-9a-f]{64}$/.test(t) ? t : null; },
+      write: (digest: string) => { try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, `${digest}\n`, { mode: 0o600 }); } catch { /* best effort: asked again next time */ } },
+    };
+  };
   return createUpdates({
     status: () => { const r = o.run("bootc", ["status", "--json"]); return r.status === 0 ? r.stdout : readText(SNAPSHOT); },
     readText,
@@ -378,9 +493,9 @@ export function liveUpdates(o: LiveUpdateOptions) {
     reboot: () => o.run("systemctl", ["reboot"]).status === 0,
     gate: o.gate,
     doctor: o.doctor,
-    record: {
-      read: () => { const t = readText(recordFile)?.trim() ?? null; return t && /^sha256:[0-9a-f]{64}$/.test(t) ? t : null; },
-      write: (digest) => { try { mkdirSync(dirname(recordFile), { recursive: true }); writeFileSync(recordFile, `${digest}\n`, { mode: 0o600 }); } catch { /* best effort: the check runs again */ } },
-    },
+    record: digestFile("updates-last-good"),
+    notesSeen: digestFile("notes-seen"),
+    rolledBack: o.rolledBack,
+    available: () => { try { const c = UpdateCheck.safeParse(JSON.parse(readText(CHECK_FILE) ?? "null")); return c.success ? { at: c.data.at, version: c.data.available, digest: c.data.digest ?? null, newer: c.data.newer } : null; } catch { return null; } },
   });
 }

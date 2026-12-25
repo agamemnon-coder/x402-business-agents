@@ -112,6 +112,8 @@ if [ "$dev" = 1 ]; then
 fi
 [ -f "$release_pub" ] || die "appliance/pins/appliance-release-key.pub is missing: make the release key first (appliance/KEYS.md, part 2)"
 (cd "$REPO_DIR" && node scripts/appliance-pq-sign.ts spki --key "$release_pub") >"$INPUTS_DIR/appliance-release-key.pem"
+# The same key in its own format, for the programs that check without OpenSSL (the timestamp and targets, the Updates centre).
+cp "$release_pub" "$INPUTS_DIR/appliance-release-key.pub"
 # The second post-quantum release key (HSS/LMS), once the owner pinned one: purser-update-verify then requires its
 # signature too (purser-hss-verify). A DEV build pins none.
 rm -f "$INPUTS_DIR/appliance-hss-key.pub"
@@ -161,6 +163,8 @@ fi
 #    Settings, Updates allows candidates; purser-update-verify checks it).
 case "${PURSER_CHANNEL:-stable}" in stable | candidate) ;; *) die "PURSER_CHANNEL must be stable or candidate" ;; esac
 "$APPLIANCE_DIR/scripts/sbom.sh" "$out" "$base"
+# The OS's keys and algorithms at this commit (npm run os:cbom; test/os-cbom.test.ts holds it to the files that set them).
+cp "$REPO_DIR/docs/security/os-cbom.json" "$out/$base.cbom.json"
 jq -n \
     --arg schema "purser.appliance-image/v1" \
     --arg version "$version" \
@@ -171,10 +175,11 @@ jq -n \
     --arg profiles "$profile_list" \
     --arg placeholders "$placeholders" \
     --arg channel "${PURSER_CHANNEL:-stable}" \
+    --arg svn "$(tr -d ' \n' <"$APPLIANCE_DIR/security-version")" \
     --arg sde "${SOURCE_DATE_EPOCH:-1796342400}" \
     --rawfile roothash "$out/$base.roothash" \
     --rawfile pcrs "$out/$base.pcrs" \
-    '{schema: $schema, version: $version, channel: $channel, source_commit: $commit, builder: $mkosi,
+    '{schema: $schema, version: $version, channel: $channel, security_version: ($svn | tonumber), source_commit: $commit, builder: $mkosi,
       fedora: {ga: {compose: $ga, repomd_sha256: $ga_repomd}, updates: {compose: $up, repomd_sha256: $up_repomd}},
       profiles: ($profiles | split(",") | map(select(. != ""))), placeholders: ($placeholders == "1"),
       source_date_epoch: ($sde | tonumber), usr_roothash: ($roothash | rtrimstr("\n")),

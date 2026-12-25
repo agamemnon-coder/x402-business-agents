@@ -407,29 +407,48 @@ the new key; whoever binds first in the use window (with the passkey's classical
 it. Binding the recovery to the new leg's SPKI hash at the request, so the two people confirm that very key, and
 requiring the confirmers' own post-quantum legs where they have them, would remove both; neither is in the code yet.
 
-**What it is not:** a model of the protocol. The recovery's rules are tied to the code by the vectors above; the
-enrolment, rotation and revocation rules are not yet (`passkeyFinish`, `cloud/src/engine/routes.ts`,
-`src/engine/host.ts`), beyond what the approval vectors' `hybrid` and `keylog` groups bind.
+**What it is not:** a model of the protocol. The recovery's rules are tied to the code by the vectors above; how
+a key is enrolled, stopped and approves in the engine by those of the next section and the approval vectors' `hybrid`
+and `keylog` groups; the binding of a post-quantum leg by those of [the two hybrids](#the-two-hybrids-a-sealed-files-key-and-a-post-quantum-leg-bound-to-a-passkey-25-december-2026); its rotation only by the code's own tests.
 
-## The key's whole life: theft, cooling-off, emergency recovery (12 December 2026)
+## The key's whole life: theft, cooling-off, emergency recovery (12 December 2026; people and vectors 25 December)
 
-[formal/PurserKeyLifecycle.tla](../../formal/PurserKeyLifecycle.tla) is the key lifecycle as its own state machine
-(P19-015): none, cooling, active, revoked; a thief who steals a live key (the device itself, both legs); the owner told
-of every new key; the cooling-off before a new key approves; revocation; and the emergency recovery by platform admins
-(a quorum of 2 of 3, the attacker controls one), which revokes every key and adds one fresh key that cools off too.
-Assumption `OwnerWatching`: an owner who still holds an active key revokes a key it did not make within its cooling-off.
+[formal/PurserKeyLifecycle.tla](../../formal/PurserKeyLifecycle.tla) is the approval keys' life as its own state machine
+(P19-015): none, cooling, active, revoked. A thief takes a device: both legs of its key, and the owner has it no more. The
+thief can sign with it and vouch for a new key in the name of the person it robbed. Every owner is told of a new key;
+while it cools off another person stops it, or its own person does with another key; a key past its cooling-off is
+stopped only by its own person, who keeps another one. The emergency recovery (2 of 3 platform admins, the attacker
+controls one) revokes every key of one person and lets one new key in, which cools off too.
 
-Properties: `NoRevokedApproval` (a stolen key stops at its revocation), `NoAttackerKeyApproves` (a thief never mints a
-key of its own that approves, by endorsing one or by recovery), `RevokedStaysRevoked`.
+Properties: `NoRevokedApproval` (a stolen key stops at its revocation), `NoThiefKeyApproves` (a thief never mints a key
+of its own that approves, by vouching for one or by a recovery), `RecoveryEndsTheft` (after a person's recovery, what was
+stolen from them approves nothing), `RevokedStaysRevoked`, `NobodyLocksThemselvesOut` (removing a key leaves its person
+one that approves).
 
 | Run | Result |
 | --- | --- |
-| `PurserKeyLifecycle.cfg` (3 key slots, 3 admins, quorum 2, every rule on) | holds: 381 distinct states (2,536 generated), depth 9 |
-| `KeyLifeBug_no_cooling` (a new key approves at once) | caught: `NoAttackerKeyApproves` violated, trace of 5 states |
-| `KeyLifeBug_no_revoke_check` (an approval from a revoked key) | caught: `NoRevokedApproval` violated, trace of 4 states |
-| `KeyLifeBug_unrevoke` (a revoked key made active again) | caught: `RevokedStaysRevoked` violated, trace of 4 states |
-| `KeyLifeBug_one_admin` (a recovery by one admin) | caught: `NoAttackerKeyApproves` violated, trace of 5 states |
-| `KeyLifeExp_owner_not_watching` (the owner does not act on the notice) | caught: `NoAttackerKeyApproves` violated, trace of 6 states |
+| `PurserKeyLifecycle.cfg` (4 key slots, 2 people, 3 admins, one device stolen, every rule on) | holds: 16,225 distinct states (97,849 generated), depth 10 |
+| `KeyLifeBug_no_cooling` (a new key approves at once) | caught: `NoThiefKeyApproves` violated |
+| `KeyLifeBug_no_revoke_check` (an approval from a revoked key) | caught: `NoRevokedApproval` violated |
+| `KeyLifeBug_unrevoke` (a revoked key made active again) | caught: `RevokedStaysRevoked` violated |
+| `KeyLifeBug_one_admin` (a recovery by one admin, of a person alone) | caught: `NoThiefKeyApproves` violated |
+| `KeyLifeBug_recovery_keeps_old` (a recovery leaves the earlier keys) | caught: `RecoveryEndsTheft` violated |
+| `KeyLifeBug_remove_last` (a person removes their last key) | caught: `NobodyLocksThemselvesOut` violated |
+| `KeyLifeExp_owner_not_watching` (assumption dropped: nobody acts on the notice) | caught: `NoThiefKeyApproves` violated |
+| `KeyLifeExp_sole_owner` (assumption dropped: a second person holds a key) | caught: `NoThiefKeyApproves` violated |
+
+**Tied to the code.** The rules are operators of their own ([formal/KeyLifeGuard.tla](../../formal/KeyLifeGuard.tla)). TLC
+prints what they decide on all 43 cases ([formal/vectors/key-life.json](../../formal/vectors/key-life.json)): 16 ways a key
+gets in, 24 ways to stop one, 3 states of a key that signs. [test/formal-key-life-conformance.test.ts](../../test/formal-key-life-conformance.test.ts)
+replays each against the engine (`passkeyFinish`, `revokeKey`, `approve`). All 43 agree.
+
+**What the dropped assumptions say.** `KeyLifeExp_sole_owner`: where one person holds the only key and loses that device,
+nobody in the company can stop the key the thief makes; the emergency recovery must come within the 72 hours. A second
+person with a key, or a second key in the safe, closes that. In every case a stolen key itself approves until it is
+revoked: that is the stop button's and the notaries' part, not this model's.
+
+**What it is not:** who may confirm a new key by role (`cloud/src/keyVouch.ts`) and the steps of the recovery itself
+(`cloud/src/recovery.ts`) are not in it; the quorum of admins is an assumption checked by that code's own tests.
 
 ## Three more adversaries: a malicious agent, a compromised browser, a ledger rollback (12 December 2026)
 
@@ -451,9 +470,9 @@ the request id comes from the company key and the bill, so the resend is the sam
 | `AdvBug_fresh_rid` (a new request id per send) | caught: `NeverPaidTwice` violated |
 | `AdvExp_no_trusted_display` (no display the browser does not control) | caught: `SignedOnlyIntended` violated |
 
-Measured with TLC v1.7.4 on 2 workers on 12 December; `scripts/formal.sh` runs all twelve. Both are models of the
-rules, not of the code: no conformance vectors tie them to it yet. `test/formal-models.test.ts` holds every committed
-configuration to `scripts/formal.sh`, and runs these two models when Java and the pinned tla2tools.jar are present.
+Measured with TLC v1.7.4 on 2 workers on 12 December; `scripts/formal.sh` runs them. It is a model of
+the rules, not of the code: no conformance vectors tie it to it yet. `test/formal-models.test.ts` holds every committed
+configuration to `scripts/formal.sh`, and runs the small models when Java and the pinned tla2tools.jar are present.
 
 ## The budgets: several payments at once (25 December 2026)
 
@@ -477,6 +496,161 @@ What it does not prove: that the code is this model (test/holds-concurrency.test
 check the code itself), and nothing about more than five payments. A card's limit sits on the card at Airwallex, whose
 issuer refuses a purchase over it. Purser has no single limit over all rails together, so none is modelled.
 
+## A co-signer stolen, revoked, or contradicting another (25 December 2026)
+
+Two kinds of co-signer stand outside Purser Cloud: the notaries, who co-sign a payment above the CFO's limit, and the
+witnesses, who cosign the heads of Purser's logs. Two models (P19-005) ask what happens when the key of one is stolen,
+when the owner revokes it, and when two of them say different things. What is counted is one set of operators,
+[formal/WitnessGuard.tla](../../formal/WitnessGuard.tla), which both models run.
+
+[formal/PurserNotaryQuorum.tla](../../formal/PurserNotaryQuorum.tla), the notaries. One bill, one request id, two
+versions of its terms that the CFO may each sign; three notaries, two needed; a thief with one notary's key; the owner's
+lost-laptop report; and a ledger brought back to a point before that report. `NoRevokedNotaryCounts`: from the report
+on, no payment leans on that key, also not after the ledger was brought back. `HonestNotaryBehindPayment`: every payment
+has a notary whose key was not stolen that co-signed exactly its terms. `HonestNeverContradicts`: an honest notary signs
+one version per request id. `OnlyTermsTheCfoSigned`.
+
+[formal/PurserHeadWitnesses.tla](../../formal/PurserHeadWitnesses.tla), the log's witnesses. Whoever runs the log is the
+adversary: it makes two heads for the same number and shows each witness the one it likes. A stolen witness key writes
+any time into its cosignature. `TheftVouchesForNothingNew`: once revoked, it vouches for nothing that first existed at
+the theft or later. `HonestPastStands`: what it honestly vouched for before still stands. `NoTwoHeadsVouched`: two
+different heads for one number never both have a quorum. `ContradictionIsConflict`: a verifier that holds receipts for
+both calls it a conflict and accepts neither.
+
+| Configuration | TLC |
+|---|---|
+| `NotaryQuorum.cfg` (2 of 3, one key stolen, every rule on) | holds: 17,010 distinct states (197,181 generated), depth 13 |
+| `NotaryBug_count_revoked` (a revoked key still counts) | caught: `NoRevokedNotaryCounts` violated |
+| `NotaryBug_restore_forgets` (a restored ledger acts without the kept reports) | caught: `NoRevokedNotaryCounts` violated |
+| `NotaryBug_any_terms` (a co-signature over other terms counts) | caught: `HonestNotaryBehindPayment` violated |
+| `NotaryBug_signs_twice` (a notary co-signs two versions under one request id) | caught: `HonestNeverContradicts` violated |
+| `NotaryExp_two_stolen` (assumption dropped: as many keys stolen as the tier needs) | caught: `HonestNotaryBehindPayment` violated |
+| `HeadWitnesses.cfg` (2 witnesses, both needed, one stolen, every rule on, 3 points in time) | holds: 167,221 distinct states (562,742 generated), depth 11 |
+| `HeadBug_own_clock` (a revoked key's own time is believed alone) | caught: `TheftVouchesForNothingNew` violated |
+| `HeadBug_revoked_counts` (a revocation changes nothing) | caught: `TheftVouchesForNothingNew` violated |
+| `HeadBug_witness_forgets` (a witness cosigns two heads for one number) | caught: `NoTwoHeadsVouched` violated |
+| `HeadBug_revoke_drops_past` (a revocation undoes honest cosignatures) | caught: `HonestPastStands` violated |
+| `HeadBug_twin_ignored` (a receipt for the other head is not looked at) | caught: `ContradictionIsConflict` violated |
+| `HeadExp_revoked_too_late` (assumption dropped: the revocation is dated after the theft) | caught: `TheftVouchesForNothingNew` violated |
+| `HeadExp_quorum_one` (assumption dropped: one witness of two is enough) | caught: `NoTwoHeadsVouched` violated |
+| `HeadExp_quorum_two_of_three` (assumption dropped: two of three, one stolen) | caught: `NoTwoHeadsVouched` violated |
+
+**Tied to the code.** TLC prints what the operators decide on 424 inputs ([formal/WitnessVectors.tla](../../formal/WitnessVectors.tla),
+[formal/vectors/witness-guard.json](../../formal/vectors/witness-guard.json)), and
+[test/formal-witness-conformance.test.ts](../../test/formal-witness-conformance.test.ts) replays each against the real
+`notaryRefusalDetail` (168: genuine co-signatures over these or other terms; keys revoked, on a lost laptop, or on one
+not attested), `verifyBatch` (224: a witness revoked before, at or after each time) and `verifyTreeHead` (32: receipts
+for this head, the other one, or both). All 424 agree.
+
+**What the model changed.** The code lacked the rule `NotaryBug_restore_forgets` removes: the engine was told of a
+lost laptop once. It now records every report kept for the company again each time it opens, before it acts, and does
+not open when they cannot be read (`cloud/src/keylog/revocations.ts`, `test/cloud-device-revocations-kept.test.ts`).
+
+**What the dropped assumptions say.** The quorum of log witnesses is the owner's to choose. With a quorum of one, or two
+of three with one stolen, two heads for one number can each find their witnesses: that is then seen only where the two
+receipts meet, not prevented. The quorum prevents it when it is more than half of the witnesses and the stolen keys
+counted together: two of two with one stolen, three of three with two. And a
+revocation dated after the theft lets the thief vouch for what was made in between: date it from the last moment the
+key was surely the owner's.
+
+**What it is not.** The state machines are models of the protocol; the vectors tie what is counted to the code, not the
+order of the steps. The bank making one transfer per request id is assumed here (the payment model has it). A notary the
+owner drops by a new version of the notary policy is not in this model.
+
+## One policy, enforced twice and asked four ways (25 December 2026)
+
+May this payment go out without the CFO's signature? Four parts of Purser answer that: the engine that decides it, the
+OPA policy a company may load beside it ([policy-opa.md](../policy-opa.md)), the API that tells it to a caller, and the
+bank gateway, which holds the bank key and checks each call again with its own code (`worker/src/awxProof.ts`). The rule is
+one set of operators ([formal/PolicyGuard.tla](../../formal/PolicyGuard.tla), P19-016).
+
+[formal/PurserPolicyLayers.tla](../../formal/PurserPolicyLayers.tla) models the two that enforce it. The engine approves
+alone within the CFO's limit; the gateway holds every call against the terms it is shown, and lets one without a
+signature through only under its own ceiling for one payment and for one company's day. Two bounds: an honest engine whose
+company set a limit above that ceiling, and an engine that was taken over and sends anything it likes.
+
+Properties: `SignedIsWhatTheCfoSigned` (what leaves as signed is this payee, this amount, this bill),
+`UnsignedStaysUnderTheCeiling` (whoever sends), `OneApprovalPerBill`, and with an honest engine
+`UnsignedIsWithinTheLimit` and `NothingApprovedIsStuck` (nothing the engine approved alone is then refused at the gateway).
+
+| Run | Result |
+| --- | --- |
+| `PolicyLayers.cfg` (an honest engine, 3 bills, the limit above the ceiling) | holds: 3,131 distinct states (13,096 generated), depth 7 |
+| `PolicyLayersTaken.cfg` (an engine taken over, 2 bills) | holds: 1,219 distinct states (354,775 generated), depth 6 |
+| `PolicyBug_engine_no_ceiling` (the engine approves by the company's limit only) | caught: `NothingApprovedIsStuck` violated |
+| `PolicyBug_gateway_trusts` (the gateway takes the engine's word) | caught: `UnsignedStaysUnderTheCeiling` violated |
+| `PolicyBug_not_the_terms` (the gateway does not hold the call against the signed terms) | caught: `SignedIsWhatTheCfoSigned` violated |
+| `PolicyBug_request_reused` (a request id is taken for a second approval) | caught: `OneApprovalPerBill` violated |
+| `PolicyExp_engine_taken` (assumption dropped: the engine is honest) | caught: `UnsignedIsWithinTheLimit` violated |
+
+**Tied to the code.** TLC prints the answer for 104 payments ([formal/vectors/policy.json](../../formal/vectors/policy.json)):
+no limit, and limits below, at and above the ceiling; amounts at each edge and a cent beside it; two currencies; a day
+partly used. [test/formal-policy-conformance.test.ts](../../test/formal-policy-conformance.test.ts) asks
+`approveWithinLimit` on a ledger (all 104), `opa eval` on `policy/purser.rego` (all 104, for the CFO's rule; where the opa
+binary is installed, as in CI), `POST /v1/engine/invoices/{id}/pay` on a company of its own (the 36 that are a first euro
+bill of some size) and the gateway's `proofRefusal` (all 104, without a signature and with the CFO's).
+
+**What the model changed.** The engine had no knowledge of the gateway's ceiling: with a limit above it, a payment would be
+approved alone and then refused at the bank, waiting for nobody. The ceiling is now one constant both read
+(`src/policy/withinLimit.ts`), and above it the engine leaves the payment for the CFO (`gatewayAloneRefusal`,
+`src/policy/aloneCap.ts`).
+
+**What it is not.** When an engine is taken over, the gateway caps what leaves without a signature; it does not know the
+company's own, lower limit (`PolicyExp_engine_taken`). The CFO's key is taken as known to the gateway here; in the code it
+is the first one a company shows. The engine's other holds (four eyes, anomalies, sanctions, the payee's cooling-off) are
+not asked of the gateway. A replacement of a failed payout, batches and conversions are only in the gateway's own tests.
+Airwallex's own controls on its side, and Alta's, are not modelled.
+
+## The two hybrids: a sealed file's key, and a post-quantum leg bound to a passkey (25 December 2026)
+
+Purser joins a classical and a post-quantum algorithm in two places (P03-034). Both have a model here; the rules are
+operators of [formal/HybridGuard.tla](../../formal/HybridGuard.tla).
+
+**The combiner.** A file sealed to its owner ([pq-encryption.md](../security/pq-encryption.md)) has a key derived from
+ML-KEM-768 and X25519 (X-Wing), and in a two-family suite from a second KEM as well.
+[formal/PurserHybridSeal.tla](../../formal/PurserHybridSeal.tla) is symbolic: the adversary breaks one leg after another and
+then knows that leg's secret, writes X25519 ciphertexts in other bytes for the same secret, and has the owner's program open
+any envelope but the sealed one and tell what key came out. `SecretWhileOneLegStands`: the key is known only when every
+leg has fallen. `KeyBindsTheEnvelope`: two different envelopes never give the same key. `OpenWhenAllFall`: with every leg
+broken it is known, so the first property is not empty.
+
+**The enrolment.** [formal/PurserLegBinding.tla](../../formal/PurserLegBinding.tla): from some day on the adversary signs as
+any passkey (ES256), and has ML-DSA keys of its own. The passkey and the new leg both sign the binding; after the
+company's first leg a passkey's leg is replaced only on its own signature, a passkey without one gets it only on another
+active leg's, and with none left only after a recovery that cooled off. `NoThiefLeg`: the adversary's key is never bound
+beside anyone's passkey; `NoThiefApproval`: so it approves nothing.
+
+| Run | Result |
+| --- | --- |
+| `HybridSeal.cfg` (X-Wing; both legs may fall) | holds: 24 distinct states (57 generated), depth 4 |
+| `HybridSealTwoFamilies.cfg` (X-Wing and a second family; all three may fall) | holds: 144 distinct states (515 generated), depth 5 |
+| `SealBug_first_leg_only` (the key from ML-KEM alone) | caught: `SecretWhileOneLegStands` violated |
+| `SealBug_or_combiner` (either leg opens the file) | caught: `SecretWhileOneLegStands` violated |
+| `SealBug_x_not_bound` (X25519's ciphertext left out of the hash) | caught: `KeyBindsTheEnvelope` violated |
+| `SealBug_second_not_bound` (the second family's ciphertext left out) | caught: `SecretWhileOneLegStands` violated |
+| `SealExp_mlkem_twin` (assumption dropped: ML-KEM never gives one secret for two ciphertexts) | caught: `KeyBindsTheEnvelope` violated |
+| `LegBinding.cfg` (3 passkeys, nobody inside, every rule on) | holds: 129 distinct states (1,316 generated), depth 8 |
+| `BindBug_passkey_alone` (a leg binds on the passkey alone) | caught: `NoThiefApproval` violated |
+| `BindBug_any_vouch` (any leg replaces any other) | caught: `NoThiefLeg` violated |
+| `BindBug_open_when_gone` (with every leg gone the next binds as the first) | caught: `NoThiefLeg` violated |
+| `BindExp_first_leg_late` (assumption dropped: the first leg is bound before the quantum computer) | caught: `NoThiefLeg` violated |
+| `BindExp_owners_not_watching` (assumption dropped: the owners watch the recoveries) | caught: `NoThiefLeg` violated |
+| `BindExp_insider` (assumption dropped: nobody inside holds a leg for the adversary) | caught: `NoThiefLeg` violated |
+
+**Tied to the code.** TLC prints what the operators decide on 83 inputs ([formal/vectors/hybrid.json](../../formal/vectors/hybrid.json)),
+and [test/formal-hybrid-conformance.test.ts](../../test/formal-hybrid-conformance.test.ts) replays them. 12 on the key: it is
+recomputed with Node's own hashes from the legs' secrets, some unknown, and is the real key only when all are known. 12 on a
+changed envelope, for X-Wing and for X-Wing with FrodoKEM: among them X25519's ciphertext with the bit that RFC 7748 ignores
+turned over, the same shared secret in other bytes, which does not open. 59 on a binding, against `finishPqLeg`. All 83 agree.
+
+**What it is not: a proof of the cryptography.** The model says what follows when a hash gives one output per input and a
+leg that stands gives nothing away. That ML-KEM, X25519 and SHA-3 are so, and with what margin, is the X-Wing draft's
+argument, not checked here. `SealExp_mlkem_twin` shows what X-Wing leans on: it leaves ML-KEM's ciphertext out of its hash
+because ML-KEM binds it itself; the two-family combiner puts everything in and leans on nothing. And
+`BindExp_first_leg_late` says why the first post-quantum leg is bound now: a passkey's signature is all that vouches for it.
+The signature of the terms with both legs, and that no one drops one, are in the approval model above and in
+`formal/tamarin/pap1.spthy`.
+
 ## Run it
 
 ```sh
@@ -484,7 +658,7 @@ npm run formal                      # the payment model's bound and planted bugs
                                     # liveness and conformance vectors
 npm run formal -- --bugs            # the planted bugs and the approval mutations only
 npm run formal -- --approval-bounds # the approval model's safety bounds (long: see the Result table above)
-npm run formal -- --write-vectors   # write formal/vectors/approval-guard.json after changing the guard or the vectors
+npm run formal -- --write-vectors   # write formal/vectors/*.json after changing a guard or its vectors
 FORMAL_LOGS=/tmp/f npm run formal && npm run formal:record -- /tmp/f   # write the record from TLC's logs
 ```
 

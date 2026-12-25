@@ -113,7 +113,7 @@ function sameStep(name){
 // The steps passed, as the visit reaches them; the clock stops when the finish is first shown.
 function runMark(name,arg){
   if(name==='approve')S.passed=runKit.mark(S.passed,'check');
-  if(name==='books'&&!settledErr(arg))S.passed=runKit.mark(S.passed,'pay');
+  if(name==='books')S.passed=runKit.mark(S.passed,'pay');
   if(name==='company'&&S.t0&&!S.t1){S.t1=Date.now();runTick()}
 }
 // The finish's score: the time, the steps passed, the one-cent change (refused, or a way to try it), and Share.

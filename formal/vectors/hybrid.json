@@ -1,0 +1,1089 @@
+{
+ "what": "Conformance vectors: what a sealed file's key needs, which changed envelope opens, and when a post-quantum leg binds to a passkey (formal/HybridGuard.tla, the operators formal/PurserHybridSeal.tla and formal/PurserLegBinding.tla run) evaluated by TLC on formal/HybridVectors.tla. Replayed against src/crypto/pqenc and src/passkey/pqLeg.ts by test/formal-hybrid-conformance.test.ts. Written by npm run formal; never by hand.",
+ "tlc": "TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)",
+ "guard_sha256": "91e590caceba18242bceb011bf72bfcd0d4211fbe0d3921252723b42dd777f0e",
+ "groups": {
+  "bind": {
+   "vectors": 59,
+   "pass": 11
+  },
+  "derive": {
+   "vectors": 12,
+   "pass": 2
+  },
+  "open": {
+   "vectors": 12,
+   "pass": 2
+  }
+ },
+ "vectors": [
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": false,
+    "own": false,
+    "passkey": false,
+    "recovery": false,
+    "required": false,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": false,
+    "own": false,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": false,
+    "own": false,
+    "passkey": true,
+    "recovery": false,
+    "required": false,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": false,
+    "own": false,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": false,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": false,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": false,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "own"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": false,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": false,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": false,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "own"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": false,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": false,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": false,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "other"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": false,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": false,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": false,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "other"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "other"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "own"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "other"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": false,
+    "others": true,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "own"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": false,
+    "passkey": false,
+    "recovery": false,
+    "required": false,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": false,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": false,
+    "passkey": true,
+    "recovery": false,
+    "required": false,
+    "vouch": "none"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": false,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": false,
+    "passkey": true,
+    "recovery": true,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "own"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "own"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": true,
+    "passkey": true,
+    "recovery": true,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": true,
+    "passkey": true,
+    "recovery": true,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": false,
+    "own": true,
+    "passkey": true,
+    "recovery": true,
+    "required": true,
+    "vouch": "own"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": false,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": false,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": false,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "other"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": false,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": false,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": false,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "other"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": false,
+    "passkey": true,
+    "recovery": true,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": false,
+    "passkey": true,
+    "recovery": true,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": false,
+    "passkey": true,
+    "recovery": true,
+    "required": true,
+    "vouch": "other"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "other"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": true,
+    "passkey": false,
+    "recovery": false,
+    "required": true,
+    "vouch": "own"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "other"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": true,
+    "passkey": true,
+    "recovery": false,
+    "required": true,
+    "vouch": "own"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": true,
+    "passkey": true,
+    "recovery": true,
+    "required": true,
+    "vouch": "forged"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": true,
+    "passkey": true,
+    "recovery": true,
+    "required": true,
+    "vouch": "none"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": true,
+    "passkey": true,
+    "recovery": true,
+    "required": true,
+    "vouch": "other"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "bind",
+   "view": {
+    "leg": true,
+    "others": true,
+    "own": true,
+    "passkey": true,
+    "recovery": true,
+    "required": true,
+    "vouch": "own"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "derive",
+   "view": {
+    "known": [
+     "m",
+     "s",
+     "x"
+    ],
+    "suite": "two"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "derive",
+   "view": {
+    "known": [
+     "m",
+     "s"
+    ],
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "derive",
+   "view": {
+    "known": [
+     "m",
+     "x"
+    ],
+    "suite": "one"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "derive",
+   "view": {
+    "known": [
+     "m",
+     "x"
+    ],
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "derive",
+   "view": {
+    "known": [
+     "m"
+    ],
+    "suite": "one"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "derive",
+   "view": {
+    "known": [
+     "m"
+    ],
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "derive",
+   "view": {
+    "known": [
+     "s",
+     "x"
+    ],
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "derive",
+   "view": {
+    "known": [
+     "s"
+    ],
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "derive",
+   "view": {
+    "known": [
+     "x"
+    ],
+    "suite": "one"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "derive",
+   "view": {
+    "known": [
+     "x"
+    ],
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "derive",
+   "view": {
+    "known": [],
+    "suite": "one"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "derive",
+   "view": {
+    "known": [],
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "open",
+   "view": {
+    "change": "ct_m",
+    "suite": "one"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "open",
+   "view": {
+    "change": "ct_m",
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "open",
+   "view": {
+    "change": "ct_s",
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "open",
+   "view": {
+    "change": "ct_x",
+    "suite": "one"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "open",
+   "view": {
+    "change": "ct_x",
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "open",
+   "view": {
+    "change": "ct_x_twin",
+    "suite": "one"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "open",
+   "view": {
+    "change": "ct_x_twin",
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "open",
+   "view": {
+    "change": "none",
+    "suite": "one"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "open",
+   "view": {
+    "change": "none",
+    "suite": "two"
+   },
+   "pass": true,
+   "refusal": "none"
+  },
+  {
+   "group": "open",
+   "view": {
+    "change": "tenant",
+    "suite": "one"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "open",
+   "view": {
+    "change": "tenant",
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  },
+  {
+   "group": "open",
+   "view": {
+    "change": "to_one",
+    "suite": "two"
+   },
+   "pass": false,
+   "refusal": "refused"
+  }
+ ]
+}

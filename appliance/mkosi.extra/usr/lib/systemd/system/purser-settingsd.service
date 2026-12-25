@@ -36,6 +36,9 @@ PrivateTmp=yes
 DevicePolicy=closed
 DeviceAllow=char-hidraw rw
 DeviceAllow=/dev/tpmrm0 rw
+# The secure screen (P06-026): the PIN is typed on this console, never in the kiosk's page. tty0: chvt, to show it.
+DeviceAllow=/dev/tty0 rw
+DeviceAllow=/dev/tty8 rw
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectClock=yes

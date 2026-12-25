@@ -75,7 +75,7 @@ async function main(): Promise<void> {
   });
   const hold = (s: number) => page.waitForTimeout(s * 1000);
   try {
-    await page.goto(`${ORIGIN}/try/full`, { waitUntil: "networkidle" });
+    await page.goto(`${ORIGIN}/try/full?present=1`, { waitUntil: "networkidle" });
     await page.addStyleTag({ content: "html{scrollbar-width:none}::-webkit-scrollbar{display:none}*{caret-color:transparent!important}" }).catch(() => undefined);
     await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 });
     await hold(0.5);

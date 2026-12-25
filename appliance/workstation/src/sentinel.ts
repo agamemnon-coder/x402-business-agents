@@ -5,6 +5,7 @@
 // instructions). "Run a pass now" is the hub's existing task guard.pass; nothing here acts.
 import { z } from "zod";
 import { AUTO, KINDS, type Kind } from "../../shell/src/guard.js";
+import { guardFresh } from "./guardAge.js";
 import { type LockdownState, lockdownTile } from "./lockdown.js";
 
 /** Each detector: what it watches, where the signal comes from, what it may do. Every guard KIND has one (a test holds
@@ -20,9 +21,11 @@ export const DETECTORS: Readonly<Record<Kind, { watches: string; source: string;
   "honeyfile-read": { watches: "any read of a decoy credential", source: "auditd, key purser-honey", may: "alert, lock the screen, propose dropping the link", tamper: true },
   "recovery-record": { watches: "a TPM-counted recovery without its line in the record", source: "purser-recovery-record check", may: "alert, lock, propose dropping the link", tamper: true },
   "security-version": { watches: "an image older than the TPM's security version", source: "purser-svn check", may: "alert, lock, propose dropping the link", tamper: true },
-  "config-drift": { watches: "a managed file that differs from what Settings writes", source: "purser-settingsd --drift", may: "alert", tamper: true },
+  "config-drift": { watches: "a protection's own file, or an override of its unit, that is not as the image made it", source: "purser-integrity drift (/etc against the image's /usr/etc)", may: "alert", tamper: true },
   "radio-unblocked": { watches: "a radio that came on without the gate's grant", source: "rfkill --json, the gate's radio grant", may: "alert and turn every radio off", tamper: false },
   "lockdown-breach": { watches: "Lockdown Mode undone outside the gate: a radio beyond the kept Wi-Fi, a USB device let in", source: "the gate's lockdown.json, rfkill, USBGuard", may: "alert; turn the radios off or lock; propose rejecting USB", tamper: true },
+  "protection-off": { watches: "a protection that should run and does not, two passes in a row", source: "systemctl, the kernel's SELinux state", may: "alert and pause every agent", tamper: true },
+  "program-refused": { watches: "a program kept from starting out of Downloads, a temporary folder or a stick", source: "fapolicyd's journal", may: "alert: it did not run", tamper: false },
 };
 
 const Sev = z.enum(["critical", "high", "medium", "low"]);
@@ -68,8 +71,7 @@ export function parseRedteam(files: readonly { name: string; text: string }[]): 
 
 export interface TimelineEntry { at: string; type: "finding" | "action" | "proposal" | "lockdown"; kind: string; severity: string; text: string; tamper: boolean }
 
-/** The console's whole view. A guard state older than STALE_MS says so: nothing is shown as current without a pass. */
-export const STALE_MS = 5 * 60_000;
+/** The console's whole view. A guard state older than GUARD_FRESH (./guardAge.ts) says so: nothing is shown as current without a pass. */
 export function sentinelView(o: { guard: unknown; lockdown: LockdownState; redteam: RedteamRun[]; now: number; sample?: boolean }) {
   const g = GuardFile.safeParse(o.guard);
   const st = g.success ? g.data : null;
@@ -98,7 +100,7 @@ export function sentinelView(o: { guard: unknown; lockdown: LockdownState; redte
   const latest = o.redteam[0] ?? null;
   return {
     sample: !!o.sample,
-    guard: { answered: !!st, last: Number.isFinite(last) ? new Date(last).toISOString() : null, stale: !Number.isFinite(last) || o.now - last > STALE_MS, findings: findings.length, critical: findings.filter((f) => f.severity === "critical").length, proposals, actionsDone: actions.filter((a) => a.status === "done").length, actionsFailed: actions.filter((a) => a.status === "failed").length },
+    guard: { answered: !!st, last: Number.isFinite(last) ? new Date(last).toISOString() : null, stale: !st || !guardFresh(st.at, o.now), findings: findings.length, critical: findings.filter((f) => f.severity === "critical").length, proposals, actionsDone: actions.filter((a) => a.status === "done").length, actionsFailed: actions.filter((a) => a.status === "failed").length },
     auto: [...AUTO],
     timeline, hours,
     tamper: timeline.filter((e) => e.tamper),

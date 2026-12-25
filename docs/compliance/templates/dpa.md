@@ -6,7 +6,7 @@
 
 **A template agreement between a company that uses Purser Cloud (the controller) and Purser Cloud's operator (the processor), with each item GDPR Art. 28(3) lists and the subprocessors from the register.**
 
-[![Version 1.2](https://img.shields.io/badge/version-1.2-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 28](https://img.shields.io/badge/GDPR-Art._28-007f78?style=flat-square&labelColor=0b1c2c)](../controls.md#gdpr-regulation-eu-2016679)&nbsp;[![Signed: with nobody](https://img.shields.io/badge/signed-with_nobody-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.3](https://img.shields.io/badge/version-1.3-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 28](https://img.shields.io/badge/GDPR-Art._28-007f78?style=flat-square&labelColor=0b1c2c)](../controls.md#gdpr-regulation-eu-2016679)&nbsp;[![Signed: with nobody](https://img.shields.io/badge/signed-with_nobody-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [Checklist](#the-art-283-checklist) · [Parties](#1-parties) · [Instructions](#3-instructions) · [Security](#5-security) · [Subprocessors](#6-subprocessors) · [Return and deletion](#9-deletion-or-return-at-the-end) · [Annexes](#annex-i-the-processing)
 
@@ -16,7 +16,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 1.2 | 25 December 2026 | 26 May 2027, and when a table, a provider or a route of Purser Cloud changes | No | With nobody |
+| The maintainer | 1.3 | 25 December 2026 | 26 May 2027, and when a table, a provider or a route of Purser Cloud changes | No | With nobody |
 
 > [!IMPORTANT]
 > **Test money / sandbox. Template, not legal advice; not reviewed by counsel.** Purser
@@ -31,7 +31,8 @@
 > ([worker/README.md](../../../worker/README.md#who-runs-purser-the-imprint-terms-and-dpa)), with the processor's details
 > filled in; until then that address answers 404. The Dutch text is [verwerkersovereenkomst.md](verwerkersovereenkomst.md)
 > (`/nl/verwerkersovereenkomst`); `{{placeholders}}` are the shared settings in [README.md](README.md#settings), and
-> *notes marked Counsel: open* are for the lawyer and are left out of the page. Version 1.2 (25 December 2026) says
+> *notes marked Counsel: open* are for the lawyer and are left out of the page. Version 1.3 (25 December 2026) says
+> in annex III that Claude also sorts security findings. Version 1.2 (25 December 2026) says
 > that the platform admin key is on name and stops after at most 90 days, and adds the record of data breaches. Version 1.1 (21 December 2026) fills
 > the notice periods, the audit terms and the parties' contacts that 1.0 left blank.
 
@@ -224,7 +225,7 @@ Generated from the [third-party register](../third-parties.json) and the [record
 | **Airwallex** | Business accounts, payouts and FX, virtual cards for the agents, webhooks, and Airi (agentic checkout) | Suppliers' names and bank details (beneficiaries), amounts, payouts, conversions, the agents' cardholders (placeholder personal details in the sandbox) (Restricted) | R3, R4, R5, R9 | Purser Cloud and the runner | Sandbox today (docs/privacy/data-inventory.md); the production region is not documented in this repository | none: a sandbox account on Airwallex's standard terms |
 | **Visa, through Airwallex Airi** | Visa Intelligent Commerce: one agent purchase with one tokenised credential, through Airwallex's Airi | The purchase (merchant, amount, description); Purser never sees a card number (Restricted) | R4 | the runner | Through Airwallex's sandbox (no Visa host is called by Purser's code) | none: through Airwallex's sandbox |
 | **Alta (formerly Metal)** | Testnet chain, *USDZ, the x402 facilitator, and the contracts that hold agent mandates, clearing and receive policy | Agents' addresses and amounts, written to a public testnet for good (Restricted) | R4 | the runner | Public testnet: written for good (docs/privacy/data-inventory.md) | none: a public testnet |
-| **Anthropic (Claude API)** | Claude models: reading invoices and documents, the agents' reasoning, reviews, Ask Purser | Invoice text and documents to read, the agents' prompts, a person's question to Ask Purser (Restricted) | R3, R5 | Purser Cloud and the runner | United States (docs/privacy/data-inventory.md) | none: a developer API key on Anthropic's standard terms |
+| **Anthropic (Claude API)** | Claude models: reading invoices and documents, the agents' reasoning, reviews, Ask Purser, sorting security findings | Invoice text and documents to read, the agents' prompts, a person's question to Ask Purser, the security findings Sentinel Guard has it sort (the supplier, payment, agent or passkey they are about, never invoice text) (Restricted) | R3, R5 | Purser Cloud and the runner | United States (docs/privacy/data-inventory.md) | none: a developer API key on Anthropic's standard terms |
 | **Cloudflare** | Workers, Workers AI, D1, R2, Durable Objects, Queues, Email Routing and Email Sending, Workers Logs, Turnstile: the approval relay and Purser Cloud | Everything Purser Cloud stores and every request it serves (the books, documents, people, security logs) (Restricted); Sealed tokens and key hashes Purser Cloud keeps (never a secret in the clear) (Secret); Only when ANTHROPIC_GATEWAY_URL is set: the Claude API requests and answers pass through AI Gateway on their way to and from Anthropic (what the Anthropic row lists); the gateway's logging is off, so no prompt or answer is stored at Cloudflare (Restricted) | R1, R2, R3, R4, R5, R7, R9, R20, R21 | Purser Cloud and the runner | Purser Cloud's D1 database, created in the EU jurisdiction, holds the data and, while no R2 bucket is bound, the documents too (cloud/wrangler.jsonc; a bucket, once made, is to be created with --jurisdiction eu); a new company's Durable Object is in the EU jurisdiction too; Workers Logs not pinned (docs/privacy/data-inventory.md) | none negotiated: the maintainer's account on Cloudflare's standard terms |
 | **GitHub** | The source repository, pull requests, Actions CI, releases with Sigstore provenance, security alerts | The owner's own read-only token, only to read that account's own 2FA status (npm run owner-account-check: src/ops/ownerAccounts.ts); never printed (Secret) | R1 | neither (outside the product) | not documented in this repository | none: the maintainer's account on GitHub's standard terms |
 | **T:0** | Accounting: each payment booked as an entry | Journal entries: invoices, suppliers and payments (Restricted) | R3 | the runner | The provider's (docs/privacy/data-inventory.md) | none: a test account |

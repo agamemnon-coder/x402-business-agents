@@ -10,7 +10,7 @@ export const RECORDS_TABS = ["access", "monthly", "data", "incidents"] as const;
 
 export const RECORDS_JS = String.raw`
 const REC_TABS=${JSON.stringify(RECORDS_TABS)};
-// Each page, by its tab: a tab is in the row only once its page is here.
+${/* Each page, by its tab: a tab is in the row only once its page is here. */""}
 const REC_PAGES={};
 const recTabName=(k)=>k==='incidents'?gvw('tab'):t('cs.rec.tab.'+k);
 function recTabs(on,m){
@@ -21,23 +21,23 @@ async function recordsView(q,tab){const onPage=running();
   title(t('cs.nav.records'));
   const body=el('div','rec-body');
   if(!onPage())return;view().replaceChildren(head(t('cs.nav.records'),t('cs.rec.lede')),recTabs(tab,m),body);
-  // On a phone the row is wider than the screen: the open tab is moved into it.
+  ${/* On a phone the row is wider than the screen: the open tab is moved into it. */""}
   const nav=view().querySelector('.rec-tabs'),cur=nav&&nav.querySelector('[aria-current]');if(cur&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=cur.offsetLeft+cur.offsetWidth-nav.clientWidth+nav.offsetLeft;
   await REC_PAGES[tab](body,q);
 }
-// One row: what it is, a line under it, and what stands, in words.
-// The name and what stands on the first line (an amount stays on its right, on a phone too); the details under them.
+${/* One row: what it is, a line under it, and what stands, in words. */""}
+${/* The name and what stands on the first line (an amount stays on its right, on a phone too); the details under them. */""}
 const recRow=(name,sub,said)=>el('li','rec-row',[el('b','rec-name',name),said!==null&&said!==undefined?el('span','rec-said',said):null,sub?el('span','rec-sub',sub):null]);
 const recList=(h,items,empty)=>el('section','rec-sec',[el('h2','rec-h',h),items.length?el('ul','plain rec-rows',items):el('p','sub',empty)]);
-// Reading matter: its name on a line, the rest behind it.
+${/* Reading matter: its name on a line, the rest behind it. */""}
 const recFold=(h,kids,cls)=>el('details','rec-fold door'+(cls?' '+cls:''),[el('summary','',[el('h2','rec-h',h),ic('chevron-down')]),...kids.filter(Boolean)]);
-// A page on paper hides nothing: every door opens before it prints.
+${/* A page on paper hides nothing: every door opens before it prints. */""}
 addEventListener('beforeprint',()=>{for(const d of document.querySelectorAll('#view details.door'))d.open=true});
 const recDay=(iso)=>iso?day(iso):'';
-// An owner's sign-off: the passkey step alone, so the pages around it may load late (./parts/split.ts keeps this one in the shell).
+${/* An owner's sign-off: the passkey step alone, so the pages around it may load late (./parts/split.ts keeps this one in the shell). */""}
 async function signAccess(fingerprint){
-  // The passkey signs this list: SHA-256("purser/access-review/v1" ‖ SHA-256(the statement the server issued)),
-  // the statement naming the company, this owner, the fingerprint shown, the time and a nonce; derived here.
+  ${/* The passkey signs this list: SHA-256("purser/access-review/v1" ‖ SHA-256(the statement the server issued)), */""}
+  ${/* the statement naming the company, this owner, the fingerprint shown, the time and a nonce; derived here. */""}
   const ch=await api('/v1/access-review/challenge',{method:'POST',body:{fingerprint}});
   const enc=new TextEncoder(),h=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(ch.statement))),tag=enc.encode('purser/access-review/v1'),u=new Uint8Array(tag.length+h.length);u.set(tag,0);u.set(h,tag.length);
   if(ch.statement.split('\n')[3]!==fingerprint)throw new Error(t('cs.rec.acc.changed'));
@@ -48,7 +48,7 @@ async function signAccess(fingerprint){
 REC_PAGES.access=async function(body){
   const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
   if(!owner){body.replaceChildren(still('people',t('cs.rec.acc.owners_only')));return}
-  // Who has access is shown after a fresh passkey check, as the CSV is.
+  ${/* Who has access is shown after a fresh passkey check, as the CSV is. */""}
   if(!(S.up&&S.up.exp>Date.now())){const go=btn(t('cs.rec.acc.show'),'primary','scan-face');go.id='rec-show';const o=el('div','');o.setAttribute('role','status');
     go.onclick=async()=>{go.disabled=true;try{await stepUp();await REC_PAGES.access(body)}catch(e){if(!(e instanceof Expired))o.replaceChildren(note(e.message,'bad'))}finally{go.disabled=false}};
     body.replaceChildren(still('people',t('cs.rec.acc.why_check'),null,[go]),o);return}
@@ -59,8 +59,27 @@ REC_PAGES.access=async function(body){
   const keys=r.keys.map((k)=>recRow(k.name,[k.purpose?tk('cs.rec.acc.purpose.'+k.purpose,String(k.purpose)):null,t('cs.rec.acc.can',{s:String(k.scopes).split(/[ ,]+/).filter(Boolean).join(', ')}),k.created_by?t('cs.rec.acc.by',{who:k.created_by}):null,k.expires_at?t('cs.rec.acc.until',{at:recDay(k.expires_at)}):null].filter(Boolean).join(' · '),k.last_used_at?t('cs.rec.acc.used',{at:recDay(k.last_used_at)}):t('cs.rec.acc.unused')));
   const agents=r.agents.map((a)=>recRow(a.name,[t(a.kind==='connector'?'cs.rec.acc.connector':a.kind==='supplier_agent'?'cs.rec.acc.supplier_agent':'cs.rec.acc.passport'),t('cs.rec.acc.can',{s:a.can}),t('cs.rec.acc.since',{at:recDay(a.since)}),a.until?t('cs.rec.acc.until',{at:recDay(a.until)}):null].filter(Boolean).join(' · '),a.last_used_at?t('cs.rec.acc.used',{at:recDay(a.last_used_at)}):a.kind==='connector'?t('cs.rec.acc.unused'):''));
   const out=el('div','');out.setAttribute('role','status');
+  ${/* Links that work without a sign-in, and where the data goes: what each may do, in the page's own language. */""}
+  const links=(r.links||[]).map((x)=>{
+    const li=recRow(x.name,[t('cs.rec.acc.l.'+x.kind,{amount:x.up_to||''}),x.by?t('cs.rec.acc.by',{who:x.by}):null,t('cs.rec.acc.since',{at:recDay(x.since)})].filter(Boolean).join(' · '),x.until?t('cs.rec.acc.until',{at:recDay(x.until)}):t('cs.rec.acc.no_end'));
+    if(x.kind==='auditor_link'){const stop=el('button','linkish',t('cs.rec.acc.stop'));stop.type='button';
+      stop.onclick=async()=>{if(!confirm(t('cs.rec.acc.stop_q',{name:x.name})))return;stop.disabled=true;try{await api('/v1/headless/auditor-links/'+encodeURIComponent(x.id)+'/revoke',{method:'POST',body:{}});await REC_PAGES.access(body)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{stop.disabled=false}};
+      li.querySelector('.rec-sub').append(' · ',stop)}
+    return li});
+  const outlets=(r.outlets||[]).map((x)=>recRow(tk('cs.rec.acc.n.'+x.kind,x.name),[t('cs.rec.acc.o.'+x.kind),x.by?t('cs.rec.acc.by',{who:x.by}):null,t('cs.rec.acc.since',{at:recDay(x.since)})].filter(Boolean).join(' · '),x.to));
+  ${/* The services Purser itself uses that get company data, all from its register: those every company meets, and the mail */""}
+  ${/* service, in the page's own words (a new one in the register's); the ones to switch on under one line. */""}
+  const said=['anthropic','cloudflare','resend'],rank=(x)=>said.includes(x.id)?said.indexOf(x.id):said.length;
+  ${/* The company's own say over Claude: turned off, or a switch it has; without one the page names none. */""}
+  const gets=(x)=>recRow(x.name,x.company==='off'?t('cs.rec.acc.claude_off'):tk('cs.rec.acc.r.'+x.id,x.gets)+(x.company==='can_turn_off'?' '+t('cs.rec.acc.claude_can'):''),null);
+  const main=(r.receivers||[]).filter((x)=>x.always||said.includes(x.id)).sort((a,b)=>rank(a)-rank(b)),more=(r.receivers||[]).filter((x)=>!main.includes(x));
+  const where=el('a','',t('cs.rec.acc.recv_where'));where.href='#/records/data';
+  const goes=el('section','rec-sec',[el('h2','rec-h',t('cs.rec.acc.receivers')),el('p','sub',[t('cs.rec.acc.recv_sub',{at:recDay(r.register_as_of)})+' ',where]),main.length?el('ul','plain rec-rows',main.map(gets)):null,
+    more.length?el('details','rec-month',[el('summary','',[el('b','',t('cs.rec.da.more',{n:String(more.length)})),el('span','rec-sub',t('cs.rec.acc.recv_more'))]),el('ul','plain rec-rows',more.map(gets))]):null]);
+  ${/* Signed before links and outlets were on the list: say once why the list is longer than the one signed. */""}
+  const longer=!!last&&last.links===null;
   let sign=null;
-  // Signed, and the list as it was and not due: a quiet "Sign off again". Changed or due: the big button.
+  ${/* Signed, and the list as it was and not due: a quiet "Sign off again". Changed or due: the big button. */""}
   const fresh=!!last&&last.fingerprint===r.fingerprint&&!due;
   if(owner){sign=fresh?el('button','linkish',t('cs.rec.acc.again')):btn(t('cs.rec.acc.sign'),'primary','scan-face');if(fresh)sign.type='button';sign.id='rec-sign';
     sign.onclick=async()=>{sign.disabled=true;out.replaceChildren();
@@ -69,24 +88,25 @@ REC_PAGES.access=async function(body){
         out.replaceChildren(note(t('cs.rec.acc.signed',{due:recDay(s.due_at)}),'ok'));await REC_PAGES.access(body)}
       catch(e){if(e instanceof Expired)return;out.replaceChildren(note(e.status===409?t('cs.rec.acc.changed'):e.message,e.status===409?'':'bad'))}finally{sign.disabled=false}}}
   const change=el('a','',t('cs.rec.acc.change'));change.href='#/settings?at=people';
-  body.replaceChildren(el('section','rec-sec rec-sum',[state,el('div','row2',[sign,change].filter(Boolean)),out]),...[myOne(r)].filter(Boolean),
+  body.replaceChildren(el('section','rec-sec rec-sum',[state,longer?el('p','rec-longer',t('cs.rec.acc.longer')):null,el('div','row2',[sign,change].filter(Boolean)),out]),...[myOne(r)].filter(Boolean),
     recList(t('cs.rec.acc.people'),people,t('cs.rec.acc.none')),recList(t('cs.rec.acc.keys'),keys,t('cs.rec.acc.no_keys')),recList(t('cs.rec.acc.agents'),agents,t('cs.rec.acc.no_agents')),
+    recList(t('cs.rec.acc.links'),links,t('cs.rec.acc.no_links')),goes,recList(t('cs.rec.acc.outlets'),outlets,t('cs.rec.acc.no_outlets')),
     recFold(inLang(['For your auditor','Voor je accountant']),[el('p','',[t('cs.rec.acc.fp')+' ',el('code','',r.fingerprint)])]));
 };
-// Monthly: this month so far, read now; then each month kept, its SHA-256 beside it. The e-mail switch tells every owner.
-// who(id): the person's name; an id is never shown.
+${/* Monthly: this month so far, read now; then each month kept, its SHA-256 beside it. The e-mail switch tells every owner. */""}
+${/* who(id): the person's name; an id is never shown. */""}
 function recDigest(d,who){
   const mon=(cur,v)=>{try{return ma(cur,v)}catch(e){return cur+' '+v}};
   const paidRow=(p)=>recRow(p.payee,[p.invoice,p.how==='code'?t('cs.rec.mo.by_code'):p.signed_by?t('cs.rec.mo.signed',{who:p.signed_by}):p.how?'':t('cs.rec.mo.by_none'),(d.unread||[]).includes(p.invoice)?t('cs.rec.mo.unread'):''].filter(Boolean).join(' · '),mon(p.currency,p.amount));
   const heldRow=(h)=>recRow(h.payee,[h.invoice,h.why==='held'?null:h.why,h.bank_day?t('cs.rec.mo.bank_day',{day:recDay(h.bank_day)}):''].filter(Boolean).join(' · '),mon(h.currency,h.amount));
-  // A report kept before 24 Dec 2026 has no failed, checked or practice lists.
+  ${/* A report kept before 24 Dec 2026 has no failed, checked or practice lists. */""}
   const paid=d.paid.map(paidRow),held=d.held.map(heldRow),failed=(d.failed||[]).map(heldRow),pr=d.practice?[...d.practice.paid.map(paidRow),...d.practice.held.map(heldRow),...d.practice.failed.map(heldRow)]:[];
   const chg=(x)=>recRow(x.subject?x.what+': '+x.subject:x.what,[x.value?t('cs.rec.mo.to',{v:x.value}):null,x.by===null?t('cs.rec.mo.by_none'):x.by?t('cs.rec.mo.by',{who:x.by}):null].filter(Boolean).join(' · '),recDay(x.at));
   const reads=d.reads===null?null:d.reads.map((r)=>recRow(pfExport(r.route),r.by&&who(r.by)?t('cs.rec.mo.by',{who:who(r.by)}):'',recDay(r.at)));
   const cut=d.capped&&(d.capped.invoices||d.capped.audit||d.capped.exports);
   const total=Object.entries(d.paid_total||{}).map(([c,v])=>mon(c,v)).join(', ');
   return [el('p','rec-state',t('cs.rec.mo.sum',{paid:String(d.paid.length),total:total||'—',held:String(d.held.length),limits:String(d.limits.length),suppliers:String(d.suppliers.length),reads:d.reads===null?t('cs.rec.mo.unknown'):String(d.reads.length)})),cut?el('p','fine',t('cs.rec.mo.capped')):null,
-    // What did not happen is in the sentence above ("0 held"); only what did has a list.
+    ${/* What did not happen is in the sentence above ("0 held"); only what did has a list. */""}
     paid.length?recList(t('cs.rec.mo.paid'),paid,''):null,held.length?recList(t('cs.rec.mo.held'),held,''):null,d.released?el('p','sub',t('cs.rec.mo.released',{n:String(d.released)})):null,d.turned_down?el('p','sub',t('cs.rec.mo.down',{n:String(d.turned_down)})):null,d.still?el('p','sub',t('cs.rec.mo.still',{n:String(d.still)})):null,failed.length?recList(t('cs.rec.mo.failed'),failed,''):null,(d.bank||[]).length?recList(t('cs.rec.mo.bank'),d.bank.map(heldRow),''):null,d.sent?el('p','sub',t('cs.rec.mo.sent',{n:String(d.sent)})):null,d.way?el('p','sub',t('cs.rec.mo.way',{n:String(d.way)})):null,d.checked?el('p','sub',t('cs.rec.mo.checked',{n:String(d.checked)})):null,
     ...[['practice',pr],['limits',d.limits.map(chg)],['suppliers',d.suppliers.map(chg)]].map(([k,l])=>l.length?recList(t('cs.rec.mo.'+k),l,''):null),reads===null?el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.reads')),el('p','sub',t('cs.rec.mo.reads_unknown'))]):reads.length?recList(t('cs.rec.mo.reads'),reads,''):null].filter(Boolean);
 }
@@ -96,7 +116,7 @@ REC_PAGES.monthly=async function(body){
   const who=(id)=>((us&&us.items||[]).find((p)=>p.id===id)||{}).display_name||(/^platform:/.test(id)?'Purser':/^u_/.test(id)?'':pfw('x_key'));
   const out=el('div','');out.setAttribute('role','status');
   let sw=null;
-  // No mail on this cloud: the page says so and offers no switch.
+  ${/* No mail on this cloud: the page says so and offers no switch. */""}
   if(owner&&r.mail_ready){sw=btn(t(r.mail_on?'cs.rec.mo.mail_off':'cs.rec.mo.mail_on'),'','mail');sw.id='rec-mail';
     sw.onclick=async()=>{sw.disabled=true;out.replaceChildren();try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();await api('/v1/records/digest-mail',{method:'POST',body:{on:!r.mail_on}});await REC_PAGES.monthly(body)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{sw.disabled=false}}}
   const kept=r.items.map((x)=>{const f=el('details','rec-month',[el('summary','',[el('b','',recMonth(x.month)),el('span','rec-sub',t('cs.rec.mo.made',{at:recDay(x.made_at),sha:String(x.sha256).slice(0,12)+'…'}))])]);
@@ -107,8 +127,8 @@ REC_PAGES.monthly=async function(body){
 };
 REC_PAGES.incidents=async function(body){return gvIncidents(body)};
 const recMonth=(ym)=>{const d=new Date(ym+'-01T00:00:00Z');return isNaN(d)?ym:d.toLocaleDateString(NL?'nl-NL':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'})};
-// Your data: one's own export for everyone; the company's export and erasures where an owner already does them; who
-// processes it, how long it stays and what an erasure keeps, from the code's own sources.
+${/* Your data: one's own export for everyone; the company's export and erasures where an owner already does them; who */""}
+${/* processes it, how long it stays and what an erasure keeps, from the code's own sources. */""}
 REC_PAGES.data=async function(body){
   const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
   const r=await api('/v1/records/data'+(NL?'?lang=nl':''));
@@ -118,8 +138,8 @@ REC_PAGES.data=async function(body){
   const go=(href,words)=>{const a=el('a','',words);a.href=href;return a};
   const top=el('section','rec-sec rec-sum',[el('p','rec-state',t('cs.rec.da.own')),el('div','row2',[own,...(owner?[go('#/settings?at=data',t('cs.rec.da.company')),go('#/settings?at=people',t('cs.rec.da.erase'))]:[])]),out,
     owner?el('p','fine',r.legal_hold?t('cs.rec.da.hold',{since:recDay(r.legal_hold.since),reason:String(r.legal_hold.reason||'')}):t('cs.rec.da.no_hold')):null]);
-  // A supplier's contact person (an owner): their own data out, or erased; refused, with the reason, while a signed
-  // call-back names them.
+  ${/* A supplier's contact person (an owner): their own data out, or erased; refused, with the reason, while a signed */""}
+  ${/* call-back names them. */""}
   let people=null;
   if(owner){const q=await api('/v1/engine/callbacks',{bg:true}).catch((e)=>{if(e instanceof Expired)throw e;return null});
     const cs=(q&&q.contacts||[]).filter((x)=>x.value!=='[erased]');
@@ -134,7 +154,7 @@ REC_PAGES.data=async function(body){
     recFold(t('cs.rec.da.long'),[el('ul','plain rec-rows',r.retention.map((k)=>recRow(k.kind,k.then,k.how_long)))]),
     recFold(t('cs.rec.da.keeps'),[el('ul','plain rec-rows',r.erasure_keeps.map((k)=>recRow(k.what,k.why,k.how_long)))]));
 };
-// Models (on the Agents page, where people already look): each agent's model now, since when, and the ones before.
+${/* Models (on the Agents page, where people already look): each agent's model now, since when, and the ones before. */""}
 function modelsCard(){
   const card=el('section','card panel rec-models');card.hidden=true;
   api('/v1/agents/models'+(NL?'?lang=nl':''),{bg:true}).then((r)=>{if(!r||!(r.agents||[]).length&&!(r.coming||[]).length)return;

@@ -1,0 +1,9 @@
+# Every ten minutes; the service itself starts only when the owner chose where the events go (its ConditionPathExists=).
+[Unit]
+Description=Purser guard: send the kept events, when the owner chose it
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+RandomizedDelaySec=1min
+[Install]
+WantedBy=timers.target

@@ -24,13 +24,17 @@ import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/s
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../policy/aloneLimit.js";
 import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDefaults.js";
 import { actionsFor } from "../ap/detail.js";
-import { bookable, SEEDED_PAID_REASON } from "../ap/books.js";
-import { bookedLines, bookingChanges, changeBooking, type BookedLine, type BookingLineInput, type BookingView } from "../ap/changeBooking.js";
+import { bookable, SEEDED_PAID_REASON, vatIdCountry } from "../ap/books.js";
+import { bookedLines, bookingChanges, changeBooking, firstLines, type BookedLine, type BookingLineInput, type BookingView } from "../ap/changeBooking.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
+import { decideQuarantined, mayRelease, purgeQuarantine, quarantinedFiles, released, toRelease, type Carry } from "../ap/fileQuarantine.js";
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { refusalOf, type FileRefusal } from "../lib/fileRefusal.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
-import { checkHeldAgain, clearPossibleDuplicate, clearReasons, correctReading, debitAsked, holdClearRefusal, ingestDocument, nothingSent, releaseCloneMatch, releaseDirectDebit, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { checkHeldAgain, clearPossibleDuplicate, clearReasons, correctReading, debitAsked, holdClearRefusal, ingestDocument, nothingSent, recheckUnsent, releaseCloneMatch, releaseDirectDebit, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
 import { correctionOf, correctionState, correctionView, type CorrectFirst } from "../ap/correct.js";
 import type { CorrectionFields } from "../lib/correctionFields.js";
+import { billsWithDiscount, discountNow, discountOf, type PrintedDiscount } from "../ap/printedDiscount.js";
 import { checkWaits, findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { directDebitRefusal, directDebitWarnings, heldBills, heldThrough, latestNotice, type Held } from "../policy/debitHold.js";
 import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
@@ -46,7 +50,9 @@ import { earlyPayer, namingIndex, namingInvoices, payApInvoice, rejectApInvoice,
 import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
 import { finderRun, type FinderResult } from "../finder/ledger.js";
+import { addPurchaseOrder, closePurchaseOrder, importPurchaseOrdersCsv, orderVendor, ordersMayBeOf, PO_IMPORT_MAX_ROWS, PoRefused, purchaseOrders, recordReceipt, type PurchaseOrderView } from "../ap/purchaseOrders.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
+import { NOT_IN_FULL } from "../ap/textBounds.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { addressOf } from "../lib/mailAuth.js";
 import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
@@ -68,7 +74,7 @@ import { finishSecurityKey, securityKeyById, startSecurityKey } from "../passkey
 import { logEnrolment, logRevocation } from "../keylog/hooks.js";
 import { revokeLegRow, revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
 import { cancelLegRecovery, confirmLegRecovery, requestLegRecovery } from "../passkey/pqLegRecovery.js";
-import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
+import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqAsked, pqLargeOffer, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { markDemoLedger } from "../passkey/pqLegGuard.js";
 import { splitWarning } from "../policy/fourEyes.js";
 import { ensureSecondKeyTables, factorsByPerson, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
@@ -173,6 +179,8 @@ export interface EngineDeps {
   rails: Rails;
   /** Called after an action that used the rails (the seed, a filed payment, an executed one): the host of a stand-in bank saves it here. */
   afterMoney?: () => void;
+  /** Puts what the ledger holds now on disk (a Durable Object writes behind): asked before a document is opened once more. */
+  keep?: () => Promise<void>;
   /** The passkey's relying party: the deployment's host name and origin. */
   rp: { rpId: string; origin: string };
   company: { name: string; lang: "en" | "nl" };
@@ -294,6 +302,12 @@ export interface ResumeReport {
 }
 
 /** What an upload, a sample or a composed invoice answers. */
+/** A file the malware scan refused, as a page shows it: `reason` names the sentence (src/lib/fileRefusal.ts FILE_REFUSED). EXPIRED: its time ended before anybody decided. */
+export interface StoppedFile {
+  id: string; filename: string; from: string; reason: FileRefusal; bytes: number; received_at: string;
+  status: "HELD" | "KEPT" | "DELETED" | "RELEASED" | "EXPIRED"; deleted_on: string; may_let_in: boolean;
+  decided_by: string | null; decided_at: string | null; note: string | null; invoice_id: string | null;
+}
 export interface UploadResult {
   kind: string; sha256: string; invoice: InvoiceView | null;
   /** How many invoices the upload filed (an e-mail's attachments each); absent on an older engine: one at most. */
@@ -320,6 +334,8 @@ export interface ProposalView {
   signed_note?: SignedNote;
   /** Every payee name in these terms, as written there and on file, a batch's lines included; empty when they pay nobody. */
   payees: string[];
+  /** While it waits: a payment above this many euros also takes the post-quantum key's signature (src/policy/pqLarge.ts), asked (`required`) once the company has such a key, offered until then. */
+  pq_large?: { above: string; required: boolean };
   /** Sentinel Guard froze a payee of these terms, by its name or its account (src/policy/guardHold.ts): it is not signed or paid until an owner undoes that. */
   payee_frozen?: true;
   /** What the phone's approval page shows of the terms, in the company's language. */
@@ -428,6 +444,16 @@ export interface InvoiceSide {
   payee: { beneficiary_id: string; iban_last4: string } | null;
 }
 
+export interface OrdersView { orders: PurchaseOrderView[]; total: number }
+/** What a person records about a purchase order (EngineHost.recordOrder): amounts as text, checked in src/ap/purchaseOrders.ts. */
+export type OrderRecord = { person: string } & (
+  | { do: "add"; po_no: string; vendor: string; currency: string; amount: string }
+  | { do: "receive"; po_no: string; amount: string }
+  | { do: "close"; po_no: string }
+  | { do: "import"; csv: string });
+/** How many purchase orders one company's engine keeps. */
+const PO_MAX = 20_000;
+
 export interface InvoiceView {
   id: string; status: string; status_words: string; payable: boolean; vendor: string; invoice_no: string; currency: string; total: string; due_date: string; read_by: string;
   /** The invoice's own date and, once paid, when (14 Nov: /try's held answer shows when the earlier copy was paid). */
@@ -476,6 +502,12 @@ export interface InvoiceView {
    * the invoice stays blocked and nothing is proposed, signed or paid.
    */
   would?: { route: "pay_alone" | "ask_cfo" | "hold" | "wait" | "block"; code: string | null; reason: string | null; copy?: "amount" | "currency" | null };
+  /**
+   * The discount the supplier itself prints for paying early (24 Dec 2026; src/ap/printedDiscount.ts), only while it can
+   * be taken and never on a held bill. To show: Purser changes no amount for it (`purser_pays_all`: this one Purser pays,
+   * in full); `check_first`: the supplier is new.
+   */
+  printed_discount?: PrintedDiscount & { check_first: boolean; purser_pays_all: boolean };
   /**
    * 22 Dec 2026: on an invoice the checks hold, what a person can do (src/lib/holdClear.ts): whether "I checked it, carry
    * on" is theirs to say (clear), the reasons it would be about and their hash, or why not (refusal) and what ends the hold
@@ -654,7 +686,7 @@ const LOOSENS_NL = (w: string): string => (w.startsWith("This loosens ") ? `Dit 
 const hashIs = (terms: unknown, sha: unknown): boolean => { try { return termsHash(terms as Terms) === sha; } catch { return false; } };
 /** What a check found on an invoice, in the reader's language where the catalogue has it (the invoice's own page says the same). */
 const findingWords = (f: Finding, lang: "en" | "nl"): string => {
-  const w = findingLine(f, lang);
+  const w = lang === "nl" && f.code === "no_text" && f.detail.includes(NOT_IN_FULL) ? t("nl", "finding.not_in_full") : findingLine(f, lang);
   // The document's own line, which the Dutch words do not carry (src/ui/i18n.ts offerSays).
   const line = lang === "nl" && f.code === "offer_not_invoice" ? /: (".*")\. Check whether/.exec(f.detail)?.[1] : undefined;
   return `${w.charAt(0).toUpperCase()}${w.slice(1)}${line ? `. ${t("nl", "finding.offer_line")}: ${line}` : ""}`;
@@ -877,6 +909,8 @@ export class EngineHost {
     payees_unreadable?: { since: string; payees: number };
     /** A pilot that has not seen a payment go out yet: the practice invoice its first signature can pay at once (src/policy/practiceNow.ts practiceFirst). */
     practice_first?: string;
+    /** The discounts suppliers print for paying early that can still be taken (src/ap/printedDiscount.ts): shown only. */
+    discounts?: { id: string; vendor: string; currency: string; until: string; keep: string }[];
     /** The practice limit, while an owner has it on (src/policy/practiceAlone.ts): only what Purser made itself is paid alone under it. */
     practice_limit?: { currency: string; amount: string };
     /** A person's stop of all payments, while one stands (src/policy/personStop.ts), and what it does not reach. */
@@ -922,6 +956,7 @@ export class EngineHost {
       // No supplier's account can be read at Airwallex (src/policy/payeeAtBank.ts), only while that lasts: told once, here.
       ...((p) => (p ? { payees_unreadable: p } : {}))(payeesUnreadable(db)),
       ...this.practiceStart(now),
+      ...this.discountsNow(),
       audit_checkpoints: checkpointHealth(db, now),
       cancel_window: { minutes: cooldownMinutes(db), waiting: waitingInWindow(db, now).map((w) => ({ proposal_id: w.proposal_id, not_before: w.not_before })), held: this.holds() },
     };
@@ -934,7 +969,7 @@ export class EngineHost {
    * One action that may ask Claude: its ceiling reserved first. Refused, the parser reads and a claude.capped row says
    * why. Reserved, `run` gets a reader spending from the action's budget, and afterwards the reservation is settled to
    * what the action's calls cost: the rows' costs, or what the budget counted (a call that failed after it was sent is
-   * counted at its worst case), never more than the reservation. Without Claude access, the host's own reader reads.
+   * counted at its worst case), also when that is more than was reserved. Without Claude access, the host's own reader reads.
    */
   // `beside`: other documents are read at the same time, so the ledger's new rows are not this action's alone; its own
   // budget is, and counts every call it sent (a reading at its cost, an agent's turn at its worst case).
@@ -958,7 +993,7 @@ export class EngineHost {
       const about = this.aboutOf(task.slice(task.lastIndexOf(":") + 1));
       return await run(claude.reader(db, budget, about), { on: agentsOn, client: claude.agents?.(budget, about) ?? null });
     } finally {
-      await settle(Math.min(micros, Math.max(beside ? 0 : claudeCost(db, from), micros - budget.left())));
+      await settle(Math.max(beside ? 0 : claudeCost(db, from), micros - budget.left()));
     }
   }
 
@@ -991,7 +1026,7 @@ export class EngineHost {
           cost = slot.value?.out.run.costMicros ?? 0;
         } finally {
           slot.done = true;
-          await settle(Math.min(micros, Math.max(cost, micros - budget.left())));
+          await settle(Math.max(cost, micros - budget.left()));
         }
       } catch {
         slot.value = null;
@@ -1084,12 +1119,12 @@ export class EngineHost {
   // `source`: where a document filed before came from (filedDoc): an e-mail's PDF is no .eml.
   // `readKey`: the reservation it was first filed under, when that is not its own hash (an e-mail's: its PDFs share the
   // .eml's, kept with each as read_key), so a second reading is the same read of the allowance, not another one.
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; task?: string; readKey?: string; group?: Beside } = {}): Promise<UploadResult> {
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; task?: string; readKey?: string; group?: Beside; carry?: Carry } = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
     this.roomFor(sha256(bytes));
-    const { practice, task = practice ? "engine.practice" : "engine.upload", readKey, group, ...inbox } = opts;
+    const { practice, task = practice ? "engine.practice" : "engine.upload", readKey, group, carry, ...inbox } = opts;
     // Its number is held while it is read, so two read beside each other never start on the same one.
     const ids: string[] = [];
     const newId = (): string => { const id = nextApId(db, this.heldIds); this.heldIds.add(id); ids.push(id); return id; };
@@ -1097,7 +1132,7 @@ export class EngineHost {
     const eml = /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822";
     const out = await this.withClaude(`${task}:${key}`, (reader, agents) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), meta: { ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -1253,6 +1288,7 @@ export class EngineHost {
       ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "" } } : {}),
       ...((d) => (d ? { account_denied: d } : {}))(accountDenied(this.deps.db, inv)),
       ...this.fixOf(inv),
+      ...((d) => (d ? { printed_discount: d } : {}))(this.discountOn(inv)),
     };
   }
 
@@ -1307,6 +1343,31 @@ export class EngineHost {
     if (cfo) return { route: "ask_cfo", code: cfo.code, reason: cfo.detail };
     const lim = this.aloneLimitOf(inv);
     return lim && lim.within ? { route: "pay_alone", code: null, reason: null } : { route: "ask_cfo", code: null, reason: null };
+  }
+
+  /**
+   * The discount the supplier prints for paying early, as one line to show (src/ap/printedDiscount.ts): only while its
+   * last day has not passed, and only on a bill nothing holds. A bill blocked only because its bank account is real (a
+   * sandbox) counts as what Purser would do with it live; a new supplier's says "check who they are first". Nothing reads
+   * it but the page: no amount, plan or hold changes, and Purser itself pays the full total.
+   */
+  private discountOn(inv: ApInvoiceRow): InvoiceView["printed_discount"] | null {
+    const live = inv.status === "ready" || inv.status === "waiting_cfo", would = inv.status === "blocked" && inv.findings.some((f) => f.code === "sandbox_real_iban") ? this.wouldOf(inv) : null;
+    const first = (inv.status === "needs_vendor" || would?.route === "wait") && inv.findings.filter((f) => f.level === "wait").every((f) => f.code === "new_supplier");
+    if (!live && !first && would?.route !== "pay_alone" && would?.route !== "ask_cfo") return null;
+    const offer = discountOf(this.deps.db, inv.doc_sha256);
+    if (!offer || this.sameInvoice(inv) || this.debitOf(inv)) return null;
+    // Signed, or filed for the company's own bank: what is paid is settled.
+    if (inv.proposal_id && (ownBankState(this.deps.db, inv.proposal_id) || this.proposal(inv.proposal_id)?.status !== "PENDING_APPROVAL")) return null;
+    const d = discountNow(offer, inv, this.now().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" }));
+    return d ? { ...d, check_first: first, purser_pays_all: live } : null;
+  }
+
+  /** Those on bills that can be paid, the nearest last day first: the line on Home. A new supplier's stands there as held, so its discount is said on the invoice only: a deadline beside a held bill is the hurry a thief wants. */
+  private discountsNow(): { discounts?: { id: string; vendor: string; currency: string; until: string; keep: string }[] } {
+    const all = billsWithDiscount(this.deps.db).map((id) => apInvoice(this.deps.db, id)).filter((x): x is ApInvoiceRow => !!x)
+      .flatMap((inv) => { const d = this.discountOn(inv); return d && !d.check_first ? [{ id: inv.id, vendor: inv.vendor, currency: inv.currency, until: d.until, keep: d.keep }] : []; });
+    return all.length ? { discounts: all.sort((a, b) => (a.until < b.until ? -1 : 1)).slice(0, 20) } : {};
   }
 
   /** The practice copy made of this invoice, or the invoice this copy was made of (ap.practice_copy); null for any other. */
@@ -1474,6 +1535,7 @@ export class EngineHost {
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => this.passkeyBeside(p, r.credential_id)) : [];
     return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, ...(p.status === "PENDING_APPROVAL" ? { expires_at: p.expires_at } : {}), challenge: challengeFor(p.terms_sha256), ...(reads.some((r) => readIsAi(r)) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(debit.length ? { supplier_collects: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       payees: payeeNamesOf(this.deps.db, shownTerms), ...(p.kind !== "policy_change" && frozenPayee(this.deps.db, shownTerms) ? { payee_frozen: true as const } : {}),
+      ...((above) => (above ? { pq_large: { above, required: pqAsked(this.deps.db, p, this.now()) !== null } } : {}))(p.status === "PENDING_APPROVAL" ? pqLargeOffer(this.deps.db, p, this.now()) : null),
       ...(p.status === "PENDING_APPROVAL" && practiceNowIfSigned(this.deps.db, p.proposal_id, this.now()) ? { practice_now: true as const } : {}),
       ...(p.status === "APPROVED" ? this.stoodStill(p.proposal_id) : {}), ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
   }
@@ -1622,7 +1684,7 @@ export class EngineHost {
 
   /** The company's Security settings area (src/policy/securitySettings.ts): existing policy keys, as they stand. */
   securitySettings(): Promise<SecurityArea> {
-    return this.act(async () => securityArea(this.deps.db));
+    return this.act(async () => securityArea(this.deps.db, this.now()));
   }
 
   /**
@@ -2358,27 +2420,60 @@ export class EngineHost {
   }
 
   /**
-   * The dual-authorised re-enrolment of a lost laptop's TPM (src/notary/deviceFeed.ts, P07-020): an owner asks, a
-   * second, different person (the Cloud route checks who may) confirms within a day, and only then is the policy pinned.
+   * The dual-authorised re-enrolment of a lost laptop's TPM (src/notary/deviceFeed.ts, P07-020): an owner asks, the
+   * laptop answers a credential only its own TPM opens, a second, different person (the Cloud route checks who may)
+   * confirms, or the one who asked after a wait that begins when every owner was told; only then is the policy pinned.
    * Each step is in the audit log.
    */
-  notaryReenrolRequest(a: { key_id: string; policy: unknown; by: { person: string; name: string } }): Promise<{ ok: true; reenrolment_id: string; device: string; lost_device: string; expires_at: string } | { ok: false; reason: string }> {
+  notaryReenrolRequest(a: { key_id: string; policy: unknown; ek_public: string; ak_public: string; by: { person: string; name: string } }): Promise<{ ok: true; reenrolment_id: string; device: string; lost_device: string; expires_at: string; credential: string } | { ok: false; reason: string }> {
     return this.act(async () => {
       const { requestReenrolment } = await import("../notary/deviceFeed.js");
       try {
-        const out = requestReenrolment(this.deps.db, { key_id: a.key_id, policy: a.policy }, a.by, this.now());
+        const out = requestReenrolment(this.deps.db, { key_id: a.key_id, policy: a.policy, ek_public: a.ek_public, ak_public: a.ak_public }, a.by, this.now());
         audit(this.deps.db, "human", "notary.device_reenrol_requested", out.device, { reenrolment_id: out.reenrolment_id, lost_device: out.lost_device, by: a.by.person }, this.now());
         return { ok: true as const, ...out };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
   }
 
-  notaryReenrolConfirm(a: { reenrolment_id: string; by: { person: string; name: string }; owners: string[] }): Promise<{ ok: true; device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string } | { ok: false; reason: string }> {
+  /** The re-enrolments that wait now. */
+  notaryReenrolments(): Promise<import("../notary/deviceFeed.js").ReenrolmentView[]> {
+    return this.act(async () => (await import("../notary/deviceFeed.js")).waitingReenrolments(this.deps.db, this.now()));
+  }
+
+  /** Every owner was told of a request: the wait of one person alone begins. */
+  notaryReenrolTold(id: string): Promise<{ ok: true; alone_from: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { reenrolmentTold } = await import("../notary/deviceFeed.js");
+      try {
+        const out = reenrolmentTold(this.deps.db, id, this.now());
+        audit(this.deps.db, "system", "notary.device_reenrol_owners_told", id, { alone_from: out.alone_from }, this.now());
+        return { ok: true as const, ...out };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /** The laptop's answer to the credential of a request: right only from the lost laptop's own TPM. */
+  notaryReenrolProve(a: { reenrolment_id: string; answer: string; by: { person: string; name: string } }): Promise<{ ok: true; device: string; lost_device: string; proved_at: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { proveReenrolment } = await import("../notary/deviceFeed.js");
+      try {
+        const out = proveReenrolment(this.deps.db, a.reenrolment_id, a.answer, this.now());
+        audit(this.deps.db, "human", "notary.device_reenrol_tpm_proved", out.device, { reenrolment_id: a.reenrolment_id, lost_device: out.lost_device, by: a.by.person }, this.now());
+        return { ok: true as const, ...out };
+      } catch (e) {
+        audit(this.deps.db, "human", "notary.device_reenrol_tpm_refused", a.reenrolment_id.slice(0, 40), { by: a.by.person }, this.now());
+        return { ok: false as const, reason: message(e) };
+      }
+    });
+  }
+
+  notaryReenrolConfirm(a: { reenrolment_id: string; by: { person: string; name: string }; owners: string[] }): Promise<{ ok: true; device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string; alone: boolean } | { ok: false; reason: string }> {
     return this.act(async () => {
       const { confirmReenrolment } = await import("../notary/deviceFeed.js");
       try {
         const out = confirmReenrolment(this.deps.db, a.reenrolment_id, a.by, this.now(), { owners: a.owners });
-        audit(this.deps.db, "human", "notary.device_reenrolled", out.device, { reenrolment_id: a.reenrolment_id, lost_device: out.lost_device, key_id: out.key_id, policy_id: out.policy_id, requested_by: out.requested_by, confirmed_by: out.confirmed_by }, this.now());
+        audit(this.deps.db, "human", "notary.device_reenrolled", out.device, { reenrolment_id: a.reenrolment_id, lost_device: out.lost_device, key_id: out.key_id, policy_id: out.policy_id, requested_by: out.requested_by, confirmed_by: out.confirmed_by, alone: out.alone }, this.now());
         return { ok: true as const, ...out };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
@@ -2403,19 +2498,38 @@ export class EngineHost {
     });
   }
 
-  notaryAttestNonce(device: string): Promise<{ ok: true; nonce: string; expires_at: string } | { ok: false; reason: string }> {
+  /** What the engine judged last for a laptop, whole, for a check by someone else (scripts/verify-laptop-evidence.py); null when it kept none. */
+  notaryEvidence(device: string): Promise<import("../notary/deviceFeed.js").KeptEvidence | null> {
+    return this.act(async () => (await import("../notary/deviceFeed.js")).keptEvidence(this.deps.db, device));
+  }
+
+  /** An owner takes a release, a firmware value or a boot application back (src/notary/deviceFeed.ts withdrawMeasurement). Only takes trust away. */
+  notaryWithdraw(a: { value: string; reason: string; by: string }): Promise<{ ok: true; value: string; stopped: string[] } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { withdrawMeasurement } = await import("../notary/deviceFeed.js");
+      try {
+        const out = withdrawMeasurement(this.deps.db, { value: a.value, reason: a.reason }, a.by, this.now());
+        audit(this.deps.db, "human", "notary.measurement_withdrawn", out.value, { by: a.by, reason: a.reason, stopped: out.stopped }, this.now());
+        return { ok: true as const, ...out };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  notaryAttestNonce(device: string): Promise<({ ok: true } & import("../notary/deviceFeed.js").NonceAnswer) | { ok: false; reason: string }> {
     return this.act(async () => {
       const { attestationNonce } = await import("../notary/deviceFeed.js");
       try { return { ok: true as const, ...attestationNonce(this.deps.db, device, this.now()) }; } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
   }
 
-  notaryAttest(a: { device: string; nonce: string; evidence: unknown }): Promise<{ ok: true; device: string; at: string; max_age_seconds: number } | { ok: false; reason: string }> {
+  notaryAttest(a: { device: string; nonce: string; evidence: unknown }): Promise<{ ok: true; device: string; at: string; max_age_seconds: number; recoveries: import("../notary/deviceFeed.js").DeviceRecovery[] } | { ok: false; reason: string }> {
     return this.act(async () => {
       const { BOOT_CHANGE_CODES, feedAttestation } = await import("../notary/deviceFeed.js");
       try {
         const v = feedAttestation(this.deps.db, a.device, { nonce: a.nonce, evidence: a.evidence }, this.now());
         audit(this.deps.db, "system", v.ok ? "notary.device_attested" : "notary.device_attestation_failed", v.device, v.ok ? { at: v.at, max_age_seconds: v.max_age_seconds } : { reason: v.reason, code: v.code }, this.now());
+        // P07-009: a factory reset, a rollback or a re-enrolment by the rescue USB, told by the laptop's own TPM: each once, for good.
+        if (v.ok) for (const r of v.recoveries) audit(this.deps.db, "system", "notary.device_recovered", v.device, { ...r }, this.now());
         // P20-013: a boot that is not the one the policy allows (changed or rolled back) is raised on its own.
         if (!v.ok && BOOT_CHANGE_CODES.has(v.code)) audit(this.deps.db, "system", "notary.device_boot_changed", v.device, { code: v.code }, this.now());
         return v.ok ? v : { ok: false as const, reason: v.reason };
@@ -2669,7 +2783,7 @@ export class EngineHost {
       const now = this.now();
       // The terms the request names must be the proposal's own. The signature binds the stored terms either way, so no
       // money is at risk; but an approval sent with other terms is not the one the person saw, and is refused as such.
-      const held = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { terms_sha256: string } | undefined;
+      const held = db.prepare("SELECT terms_sha256, kind, terms_json FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { terms_sha256: string; kind: string; terms_json: string } | undefined;
       if (held && held.terms_sha256 !== a.terms_sha256) return { status: "refused", message: REFUSED_TERMS_NOT_ON_SCREEN, settled: null };
       // An invoice it pays is held as a possible copy: the execution guard would refuse it whoever signed (cloneHoldRefusal),
       // so no signature is taken or stored either, whichever page asks. An owner decides on the two invoices first.
@@ -2698,7 +2812,8 @@ export class EngineHost {
       // security key has no leg of its own and approves nothing alone: the passkey it completes brings the leg, and the
       // execution guard asks for that leg (pqLegRefusal).
       const second = keyId && !passkeyById(db, keyId) ? securityKeyById(db, keyId) : null;
-      const leg = second ? { ok: true as const, leg: null, counter: 0 } : await checkPqLeg(db, { keyId, termsSha256: held?.terms_sha256 ?? a.terms_sha256, pq: a.pq });
+      const leg = second ? { ok: true as const, leg: null, counter: 0 } : await checkPqLeg(db, { keyId, termsSha256: held?.terms_sha256 ?? a.terms_sha256, pq: a.pq, now,
+        proposal: held ? { kind: held.kind, terms_json: held.terms_json } : null });
       if (!leg.ok) {
         audit(db, "system", "pq_leg.refused", a.proposal_id, { credential: keyId ? keyId.slice(0, 8) : null, reason: leg.reason.slice(0, 240) }, now);
         return { status: "refused", message: `${leg.reason}. Nothing was paid.`, settled: null };
@@ -3122,6 +3237,7 @@ export class EngineHost {
     await step("following the payments", () => syncPayments(db, { now: () => this.now(), rail: rails.rail }));
     await step("finishing what the bank ended", () => closeDone(db, this.now()));
     await step("booking", () => syncLedger(db, this.now()));
+    await step("the stopped files past their time", () => purgeQuarantine(db, NO_FOLDER, this.now()));
     if (vault) await step("the archive", async () => { vaultAdded.push(...(await syncVault(db, vault, { company: company.name, lang: company.lang, now: this.now(), bank: "stand-in" })).added.map((x) => x.path)); });
     if (feed) await step("the read model", async () => { await feed(db, this.now()); fed = true; });
     const one = (sql: string, ...args: unknown[]) => (db.prepare(sql).get(...args) as { v: string | number | null } | undefined)?.v ?? null;
@@ -3287,6 +3403,42 @@ export class EngineHost {
     });
   }
 
+  /** The company's purchase orders with what arrived and what was invoiced against each (P13-011, src/ap/purchaseOrders.ts). */
+  purchaseOrders(): OrdersView {
+    return purchaseOrders(this.deps.db);
+  }
+
+  /**
+   * What a signed-in person records about a purchase order: the order, what arrived, that it is closed, or a list from the
+   * company's own system. It pays, approves and files nothing. The supplier's bills that are not on their way to payment
+   * are checked again right after: one that asks more than was received waits for a person, and one that waited for its
+   * goods is free again when nothing else holds it. It is then paid as any other: signed above the company's limit.
+   */
+  recordOrder(a: OrderRecord): Promise<{ ok: true; checked_again: { id: string; status: string }[]; added?: number; received?: number } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps, now = this.now(), by = a.person.trim().slice(0, 80);
+      if (!by) return { ok: false as const, reason: "only a signed-in person records a purchase order" };
+      let counts: { added?: number; received?: number } = {}, vendors: string[];
+      try {
+        const known = new Set((db.prepare("SELECT po_no FROM purchase_orders").all() as { po_no: string }[]).map((r) => r.po_no));
+        if (known.size + (a.do === "add" ? 1 : a.do === "import" ? PO_IMPORT_MAX_ROWS : 0) > PO_MAX && (a.do === "add" || a.do === "import")) throw new PoRefused(`Purser keeps at most ${PO_MAX} purchase orders for a company`);
+        if (a.do === "add") addPurchaseOrder(db, { po_no: a.po_no, vendor: a.vendor, currency: a.currency, amount: a.amount, by }, now);
+        else if (a.do === "receive") recordReceipt(db, { po_no: a.po_no, amount: a.amount, by }, now);
+        else if (a.do === "close") closePurchaseOrder(db, { po_no: a.po_no, by }, now);
+        else counts = importPurchaseOrdersCsv(db, a.csv, { by, source: "portal" }, now);
+        vendors = a.do === "import" ? (db.prepare("SELECT po_no, vendor FROM purchase_orders").all() as { po_no: string; vendor: string }[]).filter((r) => !known.has(r.po_no)).map((r) => r.vendor)
+          : [orderVendor(db, a.po_no) ?? ""];
+      } catch (e) {
+        if (e instanceof PoRefused) return { ok: false as const, reason: e.message };
+        throw e;
+      }
+      const theirs = ordersMayBeOf(vendors.filter(Boolean)), before = new Map<string, string>();
+      for (const i of apInvoices(db)) if (["needs_vendor", "needs_review", "blocked", "ready"].includes(i.status) && theirs(i.vendor)) before.set(i.id, i.status);
+      const after = before.size ? await recheckUnsent(db, { now: () => this.now(), reader: parserOnly, agents: false }, [...before.keys()]) : [];
+      return { ok: true as const, checked_again: after.filter((i) => before.get(i.id) !== i.status).map((i) => ({ id: i.id, status: i.status })), ...counts };
+    });
+  }
+
   /**
    * A person asks for a document Purser could not read to be read again (22 Dec 2026), where a model may read it: through
    * the inbox as a new document, under its own number, with every check. `read`: whether anything was read this time.
@@ -3310,6 +3462,46 @@ export class EngineHost {
       } catch (e) {
         return { ok: false as const, reason: message(e) };
       }
+    });
+  }
+
+  /** The files the malware scan refused (25 Dec 2026, src/ap/fileQuarantine.ts), newest first, those past their time purged first. */
+  stoppedFiles(): StoppedFile[] {
+    const { db } = this.deps, now = this.now();
+    // Not while one is on its way in: its bytes are a document's from the moment it is filed, and not before.
+    if (!this.lettingIn) purgeQuarantine(db, NO_FOLDER, now);
+    // Every one still held, and of what is over the newest.
+    return quarantinedFiles(db).filter((q, i) => i < 200 || (q.status === "HELD" && !q.purged_at)).map((q) => ({
+      id: q.id, filename: q.filename, from: q.sender ?? q.source, reason: refusalOf(q.finding), bytes: q.bytes, received_at: q.received_at,
+      status: q.status === "HELD" && q.purged_at ? "EXPIRED" as const : q.status, deleted_on: q.purge_after, may_let_in: mayRelease(q),
+      decided_by: q.decided_by, decided_at: q.decided_at, note: q.note, invoice_id: q.invoice_id,
+    }));
+  }
+
+  /** A signed-in person deletes a refused file now. `person`: set by the route from the session. */
+  deleteStoppedFile(a: { person: string; id: string; note?: string }): Promise<{ ok: true } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      try { decideQuarantined(this.deps.db, NO_FOLDER, a.id, { decision: "delete", by: a.person.slice(0, 80), note: a.note ?? "deleted from the page" }, this.now()); return { ok: true as const }; } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+  private lettingIn = false;
+
+  /**
+   * A signed-in person lets a file in that could not be checked in full. It goes through the inbox as any upload (read,
+   * checked, capped) and its invoice is always held (finding released_file); nothing here pays, approves or ends a hold.
+   */
+  letFileIn(a: { person: string; id: string; note: string }): Promise<{ ok: true; invoice: InvoiceView | null; new: boolean } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      this.lettingIn = true;
+      try {
+        const { db } = this.deps, r = toRelease(db, NO_FOLDER, a.id, { by: a.person.slice(0, 80), note: a.note, actor: "human" }, this.now());
+        const out = await this.ingest({ bytes: r.bytes, filename: r.file.filename, source: r.file.source as IncomingDocument["source"], ...(r.carry.mime ? { mime: r.carry.mime } : {}) }, { letIn: { by: r.by, note: r.note }, carry: r.carry, resumeUnread: true });
+        released(db, a.id, { by: r.by, note: r.note, invoiceId: out.invoice?.id ?? null }, this.now());
+        return { ok: true as const, invoice: out.invoice, new: out.kind !== "duplicate_document" };
+      } catch (e) {
+        if (e instanceof DocUnopenable) throw e;
+        return { ok: false as const, reason: message(e) };
+      } finally { this.lettingIn = false; }
     });
   }
 
@@ -3555,10 +3747,10 @@ export class EngineHost {
   }
 
   /** A person who does the books changes a bill's account, cost centre and VAT code (src/ap/changeBooking.ts); then the books follow. */
-  changeBooking(a: { person: string; invoice_id: string; reason: string; lines: BookingLineInput[] }): Promise<{ ok: true; posts_in: string; lines: BookedLine[] } | { ok: false; reason: string }> {
+  changeBooking(a: { person: string; invoice_id: string; reason: string; lines: BookingLineInput[]; from_bill?: boolean }): Promise<{ ok: true; posts_in: string; lines: BookedLine[] } | { ok: false; reason: string }> {
     return this.act(async () => {
       try {
-        const out = changeBooking(this.deps.db, a.invoice_id, { by: a.person, actor: "human", reason: a.reason, lines: a.lines }, this.now());
+        const out = changeBooking(this.deps.db, a.invoice_id, { by: a.person, actor: "human", reason: a.reason, lines: a.lines, from_bill: a.from_bill === true }, this.now());
         await this.settle(null);
         return { ok: true as const, ...out };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
@@ -3569,7 +3761,7 @@ export class EngineHost {
   booking(a: { invoice_id: string }): BookingView | null {
     const { db } = this.deps, inv = apInvoice(db, a.invoice_id);
     if (!inv) return null;
-    return { invoice_id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, in_books: inv.doc_kind !== "credit_note" && bookable(inv), issued: (inv.issue_date || inv.received_at).slice(0, 7), posts_in: postingDay(db, (inv.issue_date || inv.received_at).slice(0, 10)).slice(0, 7), closed_through: closedThrough(db), lines: bookedLines(inv), changes: bookingChanges(db, inv.id) };
+    return { invoice_id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, in_books: inv.doc_kind !== "credit_note" && bookable(inv), issued: (inv.issue_date || inv.received_at).slice(0, 7), posts_in: postingDay(db, (inv.issue_date || inv.received_at).slice(0, 10)).slice(0, 7), closed_through: closedThrough(db), lines: bookedLines(inv), first: inv.coding?.changed ? firstLines(db, inv) : null, vat_country: vatIdCountry(inv.reading?.vat_id), changes: bookingChanges(db, inv.id) };
   }
 
   /** The invoices a rejection of this one would set free (holds and clone findings that name it), sorted. */
@@ -3936,7 +4128,7 @@ export class EngineHost {
           signature = v.ok ? { verified: true, reason: "Your signature is over exactly these terms." } : { verified: false, reason: plainRefusal(v.reason) };
           // 4 Dec: with a post-quantum leg bound, its ML-DSA signature over the sent terms too (src/passkey/pqLeg.ts).
           if (signature.verified) {
-            const q = await checkPqLeg(db, { keyId: pk.credential_id, termsSha256: sentSha, pq, again: true });
+            const q = await checkPqLeg(db, { keyId: pk.credential_id, termsSha256: sentSha, pq, again: true, now, proposal: { kind: String((stored.terms as { kind?: unknown }).kind), terms_json: JSON.stringify(stored.terms) } });
             if (!q.ok) signature = { verified: false, reason: `${q.reason}. Nothing was paid.` };
             else if (q.leg) signature = { verified: true, reason: "Your passkey's and your post-quantum key's signatures are both over exactly these terms." };
           }

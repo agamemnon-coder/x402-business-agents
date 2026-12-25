@@ -255,14 +255,15 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: Matche
   /**
    * Another entry, recorded earlier or in this statement, that booked the same payment (by its EndToEndId, or found by its
    * terms hash) in the same direction: for debits, bookings only (a debit reversing a return is not the payout booked
-   * again), and none an owner recorded as not paid by the bank; for credits, any money back.
+   * again), and none an owner recorded as not paid by the bank, except one that booked part (./ownBank.ts partPaidCents); for credits, any money back.
    */
   const bookedBefore = (e2e: string, proposalId: string, cd: "CRDT" | "DBIT", key: string): boolean =>
     lines.some(({ line: l }) => (l.end_to_end_id === e2e || l.proposal_id === proposalId) && l.credit_debit === cd && l.entry_status === "BOOK" && l.entry_key !== key && (cd === "CRDT" || l.reversal === 0) && l.outcome !== "conflicting_restatement")
     || !!db.prepare(`SELECT 1 AS x FROM bank_statement_entries e WHERE (end_to_end_id = ? OR proposal_id = ?) AND credit_debit = ? AND entry_status = 'BOOK' AND entry_key <> ?
         AND outcome <> 'conflicting_restatement' AND (credit_debit = 'CRDT' OR (reversal = 0
           AND (NOT EXISTS (SELECT 1 FROM bank_statement_clears c WHERE c.entry_key = e.entry_key AND c.answer = 'not_paid')
-            OR EXISTS (SELECT 1 FROM bank_statement_clears c WHERE c.entry_key = e.entry_key AND c.answer = 'paid')))) LIMIT 1`).get(e2e, proposalId, cd, key);
+            OR EXISTS (SELECT 1 FROM bank_statement_clears c WHERE c.entry_key = e.entry_key AND c.answer = 'paid')
+            OR (outcome = 'amount_mismatch' AND amount_cents < expected_amount_cents)))) LIMIT 1`).get(e2e, proposalId, cd, key);
 
   doc.statements.forEach((s, si) => {
     for (const n of s.entries) {
@@ -337,7 +338,7 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: Matche
             line.detail = `booked in ${currency}; the terms signed ${p.terms.currency}`;
           } else if (amount !== expected) {
             line.outcome = "amount_mismatch";
-            line.detail = `${eur(amount, currency)} on the statement; the terms signed ${eur(expected, p.terms.currency)} (${amount > expected ? "+" : "-"}${fromCents(Math.abs(amount - expected))})`;
+            line.detail = `${eur(amount, currency)} on the statement; the terms signed ${eur(expected, p.terms.currency)} (${amount > expected ? "+" : "-"}${fromCents(Math.abs(amount - expected))})${amount < expected && n.status === "BOOK" ? (isReturn ? ": only part came back" : `: booked in part. Purser pays neither the rest nor the whole again by itself`) : ""}`;
           } else if (s.accountIban !== p.terms.debtor.iban) {
             line.outcome = "iban_mismatch";
             line.detail = `the payout was signed to be paid from the account ending ${p.terms.debtor.iban.slice(-4)}; the statement is of the account ending ${s.accountIban.slice(-4)}`;

@@ -20,6 +20,8 @@ import { sqliteSql } from "../../cloud/src/node.js";
  * top of /try, the honesty in the line under the cards).
  */
 export const OFFLINE_TRY_NOTE = "Offline copy · code, not Claude, reads the invoice · simulated bank · test money · nothing leaves this computer";
+/** The same in Dutch, for the page at ?lang=nl. */
+export const OFFLINE_TRY_NOTE_NL = "Offline kopie · code leest de factuur, niet Claude · nagebootste bank · testgeld · er verlaat niets deze computer";
 
 
 /**
@@ -34,6 +36,10 @@ export const OFFLINE_WORDS: readonly (readonly [hosted: string, offline: string]
   // 13 Dec 2026 (the owner: no sandbox line under the hosted demo): the offline copy adds its own fine line after the
   // start's line (cloud/src/try/entry.ts draws START.fine only when there is one).
   ['"text":"Every step of a payment, in a test company of your own: read, checked, signed, paid and booked. Test money only."', `"text":"Every step of a payment, in a test company on this computer: read, checked, signed, paid and booked. Test money only.","fine":${JSON.stringify(OFFLINE_TRY_NOTE)}`],
+  // 24 Dec 2026: the full demo's own path (cloud/src/try/oneSlip.ts). Who read the invoice needs no word here: that page
+  // says it from the engine's answer. Its first screen says what this copy is, in both languages.
+  ['"startFine":"No account needed."', `"startFine":${JSON.stringify(`No account needed. ${OFFLINE_TRY_NOTE}`)}`],
+  ['"startFine":"Je hebt geen account nodig."', `"startFine":${JSON.stringify(`Je hebt geen account nodig. ${OFFLINE_TRY_NOTE_NL}`)}`],
   ["Test money only · Airwallex sandbox", "Test money only · simulated bank (offline)"],
   ["Claude reads the PDF; code checks what it read.", "In this offline copy code reads the PDF (no Claude call) and checks what it read."],
   ["'Claude reads the PDF'", "'code reads the PDF (offline: no Claude)'"],

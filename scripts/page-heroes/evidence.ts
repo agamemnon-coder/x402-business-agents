@@ -64,7 +64,7 @@ export const FACTS = {
     cases: 36,
     bySurface: { try: 24, relay: 7, tap: 5 },
     gotThrough: 5,
-    surfaces: 5,
+    surfaces: 8,
     capUsd: 55,
     weeklyUsd: 10,
     weekly: "Sat 03:41 UTC",

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# File contexts of Purser OS Workstation's confined services (purserws.te). /usr/lib/tmpfiles.d/purser-selinux.conf puts
+# them on a machine installed before this module (an image update relabels /usr and /etc, never /var).
+/var/lib/(private/)?purser-uptime(/.*)?		gen_context(system_u:object_r:purserws_uptime_var_t,s0)
+/var/lib/(private/)?purser-guard-send(/.*)?	gen_context(system_u:object_r:purserws_send_var_t,s0)
+/var/lib/purser-llm(/.*)?			gen_context(system_u:object_r:purserws_llm_var_t,s0)
+/run/(private/)?purser-uptime(/.*)?		gen_context(system_u:object_r:purserws_uptime_run_t,s0)
+/run/(private/)?purser-uptime-egress(/.*)?	gen_context(system_u:object_r:purserws_egress_run_t,s0)
+/run/(private/)?purser-turnstone-egress(/.*)?	gen_context(system_u:object_r:purserws_egress_run_t,s0)

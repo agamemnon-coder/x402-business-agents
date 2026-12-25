@@ -312,6 +312,8 @@ export function policyLoosens(c: { key: string; from: string; to: string }): boo
   if (c.key.startsWith("approval.second_key_")) return c.from === "on" && c.to !== "on";
   // Browser-confirmed approvals (src/policy/browserConfirmed.ts): off, or a higher amount, loosens.
   if (c.key === "approval.browser_confirmed_eur") return from !== null && (to === null || to > from);
+  // The post-quantum signature on large payments (src/policy/pqLarge.ts): off, or a higher amount, loosens.
+  if (c.key === "approval.pq_large_eur") return from !== null && (to === null || to > from);
   // A second person for an unusual amount (src/policy/usualAmount.ts): off, or a higher multiple, loosens.
   if (c.key === "approval.two_people_multiple") return /^\d+$/.test(c.from) && (!/^\d+$/.test(c.to) || Number(c.to) > Number(c.from));
   // 30 Nov (src/policy/loosens.ts): the first-payment and new-payee amounts off or higher, opting out of the confirmation

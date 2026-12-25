@@ -28,6 +28,9 @@ Totaal te betalen € ${total}
 IBAN: DE89 3704 0044 0532 0130 00
 BIC: COBADEFFXXX`;
 
+/** The same bill from a supplier with another VAT id, or with none on it. */
+const from = (id: string | null, text: string) => text.replace(/BTW-nummer: .*\n/, id === null ? "" : `BTW-nummer: ${id}\n`);
+
 let c: TestCloud, t: TestTenant;
 beforeEach(async () => { c = testCloud({ engine: true }); t = await c.tenant("acme"); });
 afterEach(() => c.close());
@@ -46,7 +49,7 @@ const csvOf = async (path: string): Promise<{ rows: string[][]; left: string | n
   expect(r.status, JSON.stringify(r.json)).toBe(200);
   return { rows: (await r.res.text()).trimEnd().split("\r\n").map((x) => x.split(",")), left: r.res.headers.get("x-purser-left-out"), needs: r.res.headers.get("x-purser-needs-code") };
 };
-interface View { own: Record<string, { codes: { code: string; name: string }[]; map: Record<string, string> }>; needs: { invoice_id: string; needs: string[]; codes: string[] }[]; needs_total: number; ready: number }
+interface View { own: Record<string, { codes: { code: string; name: string }[]; map: Record<string, string> }>; needs: { invoice_id: string; needs: string[]; codes: string[] }[]; needs_total: number; ready: number; booked: string[] }
 const view = async (key: string): Promise<View> => { await synced(); return (await c.req("GET", "/v1/books/codes", { key })).json as unknown as View; };
 const OWN = { kind: "account", codes: [{ code: "4500", name: "Software" }, { code: "4600", name: "Catering" }], map: [{ ours: "6100", theirs: "4500" }, { ours: "6200", theirs: "4600" }] };
 const VAT = { kind: "vat", codes: [{ code: "VH", name: "Inkoop hoog" }, { code: "VHN", name: "Hoog niet aftrekbaar" }], map: [{ ours: "P21", theirs: "VH" }, { ours: "P21N", theirs: "VHN" }] };
@@ -104,6 +107,70 @@ describe("who does the books, and what that right never reaches", () => {
   });
 });
 
+describe("VAT that may be another country's", () => {
+  it("is never booked as Dutch VAT without a person saying so; as VAT of another country it leaves the list and is abroad in the file", async () => {
+    const id = await upload(t.session, from("FR40303265045", bill("FR-1", "100,00", "20,00", "120,00", "20%")), "a.pdf");
+    const send = (l: object) => c.req("POST", `/v1/engine/invoices/${id}/booking`, { key: t.session, body: { reason: "x", lines: [{ line_no: 1, account: "6200", cost_centre: "CC300", ...l }] } });
+    expect(await view(t.key)).toMatchObject({ needs_total: 1, ready: 0 });
+    for (const vat_code of ["P9+P21", "P21+P0"]) {
+      const r = await send({ vat_code, dutch_vat: true });
+      expect([r.status, r.json.error]).toEqual([409, "this supplier's VAT id is from FR: its VAT is not split into Dutch rates"]);
+    }
+    const ok = await send({ vat_code: "PF" });
+    expect([ok.status, ok.json.vat_country], JSON.stringify(ok.json)).toEqual([200, "FR"]);
+    expect(await view(t.key)).toMatchObject({ needs_total: 0, ready: 1 });
+    const l = await csvOf("/v1/export/csv/lines/bills");
+    expect(l.rows[1]!.slice(9, 14)).toEqual(["PF", "", "100.00", "20.00", "abroad"]);
+    expect((await csvOf("/v1/export/csv/xero/bills")).rows[1]!.slice(8, 10)).toEqual(["PF", "20.00"]);
+    const quarter = (await c.req("GET", "/v1/reports/vat?quarter=2026Q4", { key: t.key })).json;
+    expect(quarter).toMatchObject({ input_5b_cents: 0, foreign_vat: { vat_cents: 2000 } });
+  });
+
+  it("a Dutch bill with a part without VAT comes off the list too", async () => {
+    const id = await upload(t.session, bill("HO-1", "110,00", "9,00", "119,00"), "a.pdf");
+    expect((await csvOf("/v1/export/csv/lines/bills")).left).toBe("1");
+    const r = await c.req("POST", `/v1/engine/invoices/${id}/booking`, { key: t.session, body: { reason: "Tourist tax", lines: [{ line_no: 1, account: "6200", cost_centre: "CC300", vat_code: "P9+P0" }] } });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const l = await csvOf("/v1/export/csv/lines/bills");
+    expect([l.left, ...l.rows.slice(1).map((x) => x.slice(9, 14).join("|"))]).toEqual(["0", "P9|9|100.00|9.00|yes", "P0||10.00|0.00|"]);
+    // And a wrong choice is undone from the bill's own line.
+    const again = await c.req("POST", `/v1/engine/invoices/${id}/booking`, { key: t.session, body: { reason: "It was 21%", from_bill: true, lines: [{ line_no: 1, account: "6200", cost_centre: "CC300", vat_code: "P21+P0" }] } });
+    expect(again.json, JSON.stringify(again.json)).toMatchObject({ lines: [{ vat_code: "P21", net_cents: 4286, vat_cents: 900 }, { vat_code: "P0", net_cents: 6714 }], first: [{ line_no: 1, vat_code: null, net_cents: 11_000 }] });
+  });
+});
+
+describe("an account that is no longer on the list", () => {
+  it("stays on the bill when only its VAT changes; no other bill may take it, and an empty account is said as such", async () => {
+    const [id, other] = [await upload(t.session, bill("BT-1", "100,00", "21,00", "121,00", "21%"), "a.pdf"), await upload(t.session, bill("BT-2", "200,00", "42,00", "242,00", "21%"), "b.pdf")];
+    const send = (inv: string, l: object) => c.req("POST", `/v1/engine/invoices/${inv}/booking`, { key: t.session, body: { reason: "x", lines: [{ line_no: 1, cost_centre: "CC300", vat_code: "P21N", ...l }] } });
+    expect((await save(t.session, { ...OWN, map: [] })).status).toBe(200);
+    expect((await send(id, { own_account: "4600", vat_code: "P21" })).status).toBe(200);
+    expect((await save(t.session, { ...OWN, codes: [{ code: "4500", name: "Software" }], map: [] })).status).toBe(200);
+    // What the page sent from an empty list: refused, and it says what is missing.
+    const empty = await send(id, { account: "", own_account: null });
+    expect([empty.status, empty.json.error]).toEqual([400, "choose an account for line 1; nothing was changed"]);
+    expect((await send(other, { own_account: "4600" })).status).toBe(400);
+    const r = await send(id, { own_account: "4600" });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json).toMatchObject({ lines: [{ own_account: "4600", vat_code: "P21N" }] });
+    // The page of the codes knows which codes a booked line still has, so it never drops one of those by itself.
+    expect((await view(t.key)).booked).toEqual(["4600"]);
+  });
+
+  it("the card on a bill asks for the codes alone: no ledger and no invoice is read for it", async () => {
+    await upload(t.session, bill("BT-1", "100,00", "21,00", "121,00", "21%"), "a.pdf");
+    await synced();
+    const read = vi.spyOn(c.env.sql, "all");
+    const r = (await c.req("GET", "/v1/books/codes?only=codes", { key: t.key })).json;
+    const asked = read.mock.calls.map((x) => String(x[0])).join("\n");
+    read.mockRestore();
+    expect(Object.keys(r).sort()).toEqual(["ours", "own", "updated_at"]);
+    expect((r.ours as { account: { code: string }[] }).account.map((x) => x.code)).toContain("6200");
+    expect(asked).toContain("book_codes");
+    expect(asked).not.toMatch(/ledger_entries|FROM invoices/);
+  });
+});
+
 describe("the company's own codes", () => {
   it("come from a CSV of its package: added, renamed, never taken away, and a link stays; a wrong row refuses the file", async () => {
     const imp = (csv: string, kind = "account") => c.req("POST", "/v1/books/codes/import", { key: t.session, body: { kind, csv } });
@@ -137,7 +204,10 @@ describe("a refusal on a Dutch page", () => {
     const imp = (csv: string) => ["POST", "/v1/books/codes/import", t.session, { kind: "account", csv }] as const;
     const codes = (o: object) => ["POST", "/v1/books/codes", t.session, { ...OWN, ...o }] as const;
     const viewer = await addPerson(c, "acme", t.session, "viewer");
+    const more = { be: await upload(t.session, from("BE0403019261", bill("BE-1", "300,00", "63,00", "363,00", "21%")), "b.pdf"), none: await upload(t.session, from(null, bill("NO-1", "100,00", "13,80", "113,80")), "c.pdf"), novat: await upload(t.session, bill("NV-1", "50,00", "0,00", "50,00"), "d.pdf") };
+    const on = (inv: string, vat_code: string) => ["POST", `/v1/engine/invoices/${inv}/booking`, t.session, { reason: "x", lines: [{ ...line, vat_code }] }] as const;
     const asks = [
+      on(more.be, "P21"), on(more.be, "P9+P21"), on(more.be, "PF_DE19"), on(more.none, "P9+P21"), on(more.novat, "PF"), book({ vat_code: "P21+P0" }), book({ account: "" }),
       book({ vat_code: "P9" }), book({ vat_code: "P0" }), book({ vat_code: "P9+P21" }), book({ vat_code: "S21" }), book({ account: "1200" }), book({ account: undefined, own_account: "4500" }), book({ line_no: 7 }), book({ account: "6200" }), book({}, viewer.session),
       imp("bedrag,datum\n1,2\n"), imp("code,name\n"), imp("code,name\n=1+1,x\n"), imp("code,name\n,x\n"), imp("code,name\n1,a\n1,b\n"), imp("code,name,purser\n4500,x,9999\n"),
       codes({ codes: [{ code: "+4500", name: "x" }], map: [] }), codes({ codes: [{ code: "1", name: "x" }, { code: "1", name: "y" }], map: [] }), codes({ map: [{ ours: "6100", theirs: "4999" }] }), codes({ map: [{ ours: "6100", theirs: "4500" }, { ours: "6100", theirs: "4600" }] }),
@@ -148,6 +218,8 @@ describe("a refusal on a Dutch page", () => {
       expect(nx(said), said).not.toBe(said);
       expect(nx(said), said).not.toMatch(/\b(the|this|not|nothing|account|cost|code of|your|bill)\b/);
     }
+    // Only a bill the Coder booked on several lines gets this one (test/change-booking.test.ts).
+    expect(nx("line 2 would go back to Dutch VAT: name it too, and say that this bill charges Dutch VAT")).toMatch(/^regel 2 zou teruggaan naar Nederlandse btw: /);
   });
 });
 

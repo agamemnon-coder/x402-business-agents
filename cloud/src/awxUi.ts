@@ -8,15 +8,15 @@
 import { AIRWALLEX_LOGO_DATA_URL } from "./awxLogo.gen.js";
 
 export const AWX_UI_JS = String.raw`
-// --- Airwallex (live, sandbox) ------------------------------------------------------------------------------------
-// The official wordmark, unaltered, as "Built on Airwallex" (cloud/src/awxLogo.gen.ts).
+${/* --- Airwallex (live, sandbox) ------------------------------------------------------------------------------------
+   The official wordmark, unaltered, as "Built on Airwallex" (cloud/src/awxLogo.gen.ts). */""}
 const AWL_LOGO=__AWL_LOGO__;
 function awlLogo(cls){const i=el('img','awlogo'+(cls?' '+cls:''));i.src=AWL_LOGO;i.alt='Airwallex';i.decoding='async';return i}
 const awlPill=()=>el('span','awpill',[el('i',''),t('cs.awl.pill')]);
 const awlSkel=()=>{const s=el('div','awskel',[el('i',''),el('i',''),el('i','')]);s.setAttribute('aria-hidden','true');return s};
 const AWL_VIEWS=['balances','rates','reconcile','financial','transfers','beneficiaries','accounts','issuing','calls'];
 const awlTime=(iso)=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleTimeString(L.lang==='nl'?'nl-NL':'en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'UTC'})+' UTC'};
-// An id in full, in a code face, with a copy button: what a judge can check at Airwallex.
+${/* An id in full, in a code face, with a copy button: what a judge can check at Airwallex. */""}
 function awlId(id){if(!id)return el('span','sub','—');const c=el('code','awid',String(id));const b=btn(t('cs.claude.copy'),'mini awcopy','copy');b.setAttribute('aria-label',t('cs.claude.copy')+' '+id);
   b.onclick=async()=>{try{await navigator.clipboard.writeText(String(id));b.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){const r=document.createRange();r.selectNodeContents(c);const s=getSelection();s.removeAllRanges();s.addRange(r)}};
   return el('span','awidw',[c,b])}
@@ -24,7 +24,7 @@ const awlAmt=(c,v)=>v===null||v===undefined||v===''?'—':(c?cur(c)+gap(c):'')+(
 const awlDay=(iso)=>iso?dday(String(iso).replace(/([+-]\d\d)(\d\d)$/,'$1:$2')):'—';
 function awlTable(heads,rows){const tb=el('tbody','',rows);return el('div','awscroll',[el('table','table awt',[el('thead','',[el('tr','',heads.map((h)=>el('th',h[1]||'',h[0])))]),tb])])}
 const awlTd=(v,cls)=>el('td',cls||'',v instanceof Node?v:v===null||v===undefined||v===''?'—':String(v));
-// One card: its title, what it reads, then the live answer or the plain reason it has none.
+${/* One card: its title, what it reads, then the live answer or the plain reason it has none. */""}
 function awlCard(key,icon,titleKey,subText){
   const body=el('div','awbody',awlSkel());const stamp=el('span','awstamp');
   const card=el('section','card panel awcard aw-'+key,[el('div','th',[el('h2','',[ic(icon),' '+t(titleKey)]),stamp]),subText?el('p','sub',subText):null,body]);
@@ -33,11 +33,11 @@ function awlUnavailable(slot,a,retry){slot.stamp.replaceChildren(el('span','awba
   const again=btn(t('cs.awl.retry'),'','arrow-right');again.onclick=retry;
   again.classList.add('sm');slot.body.replaceChildren(el('div','awdown sm',[el('p','sub',a&&a.reason?String(a.reason):t('cs.awl.no_answer')),again]))}
 function awlLive(slot,a){slot.stamp.replaceChildren(el('span','awlive',[el('i',''),t('cs.awl.live',{time:awlTime(a.read_at)})]))}
-// Rows of other companies' test payments at the shared account: only how many, never what (worker/src/awxRead.ts).
+${/* Rows of other companies' test payments at the shared account: only how many, never what (worker/src/awxRead.ts). */""}
 const awlHid=(key,n)=>n>0?el('p','sub',t(key,{n})):null;
 const awlNone=(key,n)=>awlHid(key,n)||el('p','sub',t('cs.awl.empty'));
 const AWL_RENDER={
-  // No amount: the account is shared, and a change in its balance would show another company's test payment.
+  ${/* No amount: the account is shared, and a change in its balance would show another company's test payment. */""}
   balances(d){return el('div','',[el('p','awcalm',t('cs.awl.bal_withheld')),(d.currencies||[]).length?el('p','sub',t('cs.awl.bal_currencies',{n:d.currencies.length})):null])},
   rates(d){return el('div','awtiles',(d.rates||[]).map((r)=>{const how=r.says?t('cs.awl.rate_pair',{pair:r.base+'/'+r.quote}):t('cs.awl.rate_nopair');const x=el('div','awtile big',[el('span','awtl',t('cs.awl.rate_buy',{buy:r.buy_currency,sell:r.sell_currency})),
     el('b','num',r.says||String(r.rate)),el('span','sub',how)]);x.title=how;return x}))},
@@ -57,7 +57,7 @@ const AWL_RENDER={
   transfers(d){const r=d.transfers||[];if(!r.length)return awlNone('cs.awl.not_shown',d.not_shown);
     const hash=(x)=>{if(!x.approval_sha256)return el('span','sub',t('cs.awl.no_hash'));const w=el('div','awhash',[awlId(x.approval_sha256)]);
       if(x.recorded)w.append(el('span','obadge '+(x.recorded.matches?'ok':'bad'),[ic(x.recorded.matches?'circle-check':'ban'),t(x.recorded.matches?'cs.awl.hash_match':'cs.awl.hash_differs',{inv:x.recorded.invoice})]));return w};
-    // The headline: each recorded payout read back live by id, Airwallex's hash next to the one the CFO signed.
+    ${/* The headline: each recorded payout read back live by id, Airwallex's hash next to the one the CFO signed. */""}
     const rb=(d.readback||[]).map((x)=>el('div','awrb '+(x.matches?'ok':'bad'),[el('div','awrbh',[el('span','obadge '+(x.matches?'ok':'bad'),[ic(x.matches?'circle-check':'ban'),t(x.matches?'cs.awl.rb_match':'cs.awl.rb_differs')]),el('b','',x.invoice),el('span','sub',[x.status||'',' · ',awlAmt(x.currency,x.amount)])]),
       dl([[t('cs.awl.col.id'),awlId(x.id)],[t('cs.awl.rb_awx'),awlId(x.airwallex_sha256)],[t('cs.awl.rb_signed'),awlId(x.signed_sha256)]])]));
     return el('div','',[rb.length?el('div','awrbs',[el('h3','tsec',t('cs.awl.rb_title')),...rb]):null,el('p','sub',t('cs.awl.with_hash',{n:d.with_approval_hash,all:r.length})),awlTable([[t('cs.awl.col.id')],[t('cs.awl.col.status')],[t('cs.awl.col.amount'),'r'],[t('cs.awl.col.beneficiary')],[t('cs.awl.col.approval')],[t('cs.awl.col.date')]],
@@ -90,7 +90,7 @@ async function awlLoad(key,slot){
   if(!a||a.source!=='airwallex-sandbox'){awlUnavailable(slot,a,()=>awlLoad(key,slot));return a}
   awlLive(slot,a);try{slot.body.replaceChildren(AWL_RENDER[key](a.data||{}))}catch(e){awlUnavailable(slot,{reason:t('cs.awl.no_answer')},()=>awlLoad(key,slot))}
   return a}
-// The live events feed: what Airwallex sent the site's webhook, signature verified, newest first (worker/src/awxEvents.ts).
+${/* The live events feed: what Airwallex sent the site's webhook, signature verified, newest first (worker/src/awxEvents.ts). */""}
 const awlWhen=(iso)=>iso?awlDay(iso)+' '+awlTime(iso):'—';
 async function awlEvents(slot){
   slot.body.replaceChildren(awlSkel());slot.stamp.replaceChildren();
@@ -101,19 +101,19 @@ async function awlEvents(slot){
   if(!ev.length){slot.body.replaceChildren(a.receiving?awlHid('cs.awl.ev_not_shown',a.not_shown)||el('p','sub',t('cs.awl.ev_none')):el('p','sub',t('cs.awl.ev_off')));return}
   slot.body.replaceChildren(el('div','',[awlTable([[t('cs.awl.col.event')],[t('cs.awl.col.object')],[t('cs.awl.col.received')],[t('cs.awl.ev_verified')]],
     ev.map((x)=>el('tr','',[awlTd(el('span','awev',[el('b','',x.topic),el('code','',x.type)])),awlTd(awlId(x.object_id||x.event_id)),awlTd(awlWhen(x.received_at),'num'),awlTd(el('span','obadge ok',[ic('circle-check'),t('cs.awl.ev_verified')]))]))),awlHid('cs.awl.ev_not_shown',a.not_shown)]))}
-// The Overview's live card (14 Nov): the Airwallex sandbox's rates, read now, apart from the demo month (no balance: the
-// account is shared, so a change in it would show another company's test payment).
-// Live measurement, 15 Nov: the card could sit as a skeleton for about 4 s. It says it is reading, with a spinner; when the
-// live read takes over 2 s it shows this tab's last live read (kept in sessionStorage under AWL_OV_KEY, console.ts, and
-// removed at sign-out: ASVS V8.2.2, V8.2.3; marked with its time) until the live answer lands. Never a figure the sandbox
-// did not give: the cache is a past live read, said as such.
+${/* The Overview's live card (14 Nov): the Airwallex sandbox's rates, read now, apart from the demo month (no balance: the
+   account is shared, so a change in it would show another company's test payment).
+   Live measurement, 15 Nov: the card could sit as a skeleton for about 4 s. It says it is reading, with a spinner; when the
+   live read takes over 2 s it shows this tab's last live read (kept in sessionStorage under AWL_OV_KEY, console.ts, and
+   removed at sign-out: ASVS V8.2.2, V8.2.3; marked with its time) until the live answer lands. Never a figure the sandbox
+   did not give: the cache is a past live read, said as such. */""}
 const awlReading=()=>{const p=el('p','awreading',[el('i','awspin'),t('cs.awl.reading')]);p.setAttribute('role','status');return p};
 function awlOverview(){
   const body=el('div','awov-b',awlReading()),stamp=el('span','awstamp');
   const go=el('a','awov-go',[t('cs.awl.ov_open'),' ',ic('arrow-right')]);go.href='#/airwallex';
-  // Unavailable, the card says so in one line: its explanation of the live figures goes (12 Dec 2026: far less text).
+  ${/* Unavailable, the card says so in one line: its explanation of the live figures goes (12 Dec 2026: far less text). */""}
   const pill=awlPill();const down=()=>{pill.classList.add('down');pill.replaceChildren(el('i',''),t('cs.awl.pill_down'));card.classList.add('down')};
-  // 2 Dec: titled as what it is, the live sandbox, so it is never read as the demo company's cash beside it.
+  ${/* 2 Dec: titled as what it is, the live sandbox, so it is never read as the demo company's cash beside it. */""}
   const card=el('section','card awov rise',[el('div','awov-h',[awlLogo('sm'),pill,stamp]),el('h2','awov-t',t('cs.awl.ov_title')),el('p','sub awov-s',t(ME&&ME.demo?'cs.awl.ov_sub':'cs.awl.ov_sub_co')),body,go]);
   const draw=(r,cached)=>{
     stamp.replaceChildren(cached?el('span','awcached',[ic('clock'),t('cs.awl.cached',{time:awlTime(r.read_at)})]):el('span','awlive',[el('i',''),t('cs.awl.live',{time:awlTime(r.read_at)})]));
@@ -129,11 +129,11 @@ function awlOverview(){
     draw(r,false);
   }catch(e){done=true;if(!(e instanceof Expired)){stamp.replaceChildren();down();body.replaceChildren(el('p','sub',t('cs.awl.unavailable')))}}})();
   return card}
-// 21 Nov (the owner: "a bit messy, a lot of text and mostly the same as Overview; it should be clear or gone"): the tab is
-// the Airwallex connection's own page under "Connected", focused on what Airwallex does here. Money and FX on top, the
-// payouts with the CFO's hash read back, the agents' cards and the webhooks; the reconciliation's verdict; the ledger,
-// payees, receiving accounts and API calls folded under "More from Airwallex". One short line says what is read; each
-// card's endpoint sits in its heading's tooltip. When the sandbox answers nothing at all, one panel says so, not ten.
+${/* 21 Nov (the owner: "a bit messy, a lot of text and mostly the same as Overview; it should be clear or gone"): the tab is
+   the Airwallex connection's own page under "Connected", focused on what Airwallex does here. Money and FX on top, the
+   payouts with the CFO's hash read back, the agents' cards and the webhooks; the reconciliation's verdict; the ledger,
+   payees, receiving accounts and API calls folded under "More from Airwallex". One short line says what is read; each
+   card's endpoint sits in its heading's tooltip. When the sandbox answers nothing at all, one panel says so, not ten. */""}
 async function airwallexView(){const onPage=running();
   title(t('cs.nav.awx'));
   const m=await me();shell();
@@ -146,15 +146,15 @@ async function airwallexView(){const onPage=running();
   const main=el('div','awmain',[el('div','awgrid aw2 wide1',[slots.balances.card,slots.rates.card]),slots.transfers.card,el('div','awgrid aw2',[slots.issuing.card,evSlot.card]),slots.reconcile.card,more]);
   const down=el('div','awdownall');down.hidden=true;
   if(!onPage())return;view().replaceChildren(top,down,main);
-  // The cards rise in one after another; with reduced motion the CSS shows them at once.
+  ${/* The cards rise in one after another; with reduced motion the CSS shows them at once. */""}
   [...AWL_VIEWS.map((k)=>slots[k].card),evSlot.card].forEach((c,n)=>{c.classList.add('rise');c.style.transitionDelay=(n*40)+'ms'});
   requestAnimationFrame(()=>{for(const k of AWL_VIEWS)slots[k].card.classList.add('in');evSlot.card.classList.add('in')});
-  // The header's pill says what the first read found: live, or unavailable (never "live" before an answer).
+  ${/* The header's pill says what the first read found: live, or unavailable (never "live" before an answer). */""}
   const first=awlLoad('balances',slots.balances).then((a)=>{const live=a&&a.source==='airwallex-sandbox';pill.className='awpill'+(live?'':' down');pill.replaceChildren(el('i',''),t(live?'cs.awl.pill':'cs.awl.pill_down'));return a},(e)=>{if(e instanceof Expired)throw e});
   await Promise.all([first,...AWL_VIEWS.filter((k)=>k!=='calls'&&k!=='balances').map((k)=>awlLoad(k,slots[k]).catch((e)=>{if(e instanceof Expired)throw e})),awlEvents(evSlot).catch((e)=>{if(e instanceof Expired)throw e})]);
-  // The calls panel last, so it counts this visit's reads.
+  ${/* The calls panel last, so it counts this visit's reads. */""}
   const c=await awlLoad('calls',slots.calls).catch((e)=>{if(e instanceof Expired)throw e;return null});
-  // Nothing answered at all (a cloud without the gateway): one panel with the reason, not ten cards saying the same.
+  ${/* Nothing answered at all (a cloud without the gateway): one panel with the reason, not ten cards saying the same. */""}
   const all=[...AWL_VIEWS.map((k)=>slots[k]),evSlot];
   if(all.every((x)=>x.stamp.querySelector('.awbad'))){const again=btn(t('cs.awl.retry'),'','arrow-right');again.onclick=()=>airwallexView();
     const why=(c&&c.reason)||(slots.balances.body.querySelector('.awdown p')||{}).textContent||t('cs.awl.no_answer');

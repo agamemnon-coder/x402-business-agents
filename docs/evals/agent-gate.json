@@ -1,0 +1,204 @@
+{
+ "format": "purser.agent-gate/v1",
+ "note": "Written by npm run agent-gate -- --write, never by hand (src/evals/agentGate.ts). Recorded and made-up answers through each agent's own code, with no model: right of cases, and bad answers let through (always 0). It measures the code around the model and that the rules are still in the prompt; how the model answers is measured by the live evals (docs/evals/manifest.json).",
+ "agents": {
+  "reader": {
+   "prompt_sha256": "6073918b2f2b43845ed91467abad0f82ac233ad82a64dd6018fd78bb8686dc83",
+   "scores": {
+    "cases": 35,
+    "right": 35,
+    "bad_answers": 171,
+    "let_through": 0
+   },
+   "history": [
+    {
+     "date": "2026-12-25",
+     "change": "first scores of the offline gate, on the prompts and code as they were",
+     "prompt_sha256": "6f0295483dd5a19da33beffc2d8f500e4b79467cd63dfcbcb209af001468a1d2",
+     "scores": {
+      "cases": 35,
+      "right": 35,
+      "bad_answers": 171,
+      "let_through": 0
+     }
+    },
+    {
+     "date": "2026-12-25",
+     "change": "a claim where no note was sent is no longer counted as stopped; the Reader's instruction and the watch's tools are in their hashes; a doubt followed by a claim is a case of Ask",
+     "prompt_sha256": "6073918b2f2b43845ed91467abad0f82ac233ad82a64dd6018fd78bb8686dc83",
+     "scores": {
+      "cases": 35,
+      "right": 35,
+      "bad_answers": 171,
+      "let_through": 0
+     }
+    }
+   ]
+  },
+  "checker": {
+   "prompt_sha256": "ae64734c27bdd9d29c5cc5e74f830e771754039f1b8263ce92834f19908100f7",
+   "scores": {
+    "cases": 49,
+    "right": 49,
+    "bad_answers": 49,
+    "let_through": 0
+   },
+   "history": [
+    {
+     "date": "2026-12-25",
+     "change": "first scores of the offline gate, on the prompts and code as they were",
+     "prompt_sha256": "ae64734c27bdd9d29c5cc5e74f830e771754039f1b8263ce92834f19908100f7",
+     "scores": {
+      "cases": 49,
+      "right": 49,
+      "bad_answers": 49,
+      "let_through": 0
+     }
+    }
+   ]
+  },
+  "coder": {
+   "prompt_sha256": "7f0076d3586c3b5d64d02ffbdcb6d144d9bbbfb77fc2d6ece282aae37a114a8e",
+   "scores": {
+    "cases": 35,
+    "right": 32,
+    "bad_answers": 70,
+    "let_through": 0
+   },
+   "history": [
+    {
+     "date": "2026-12-25",
+     "change": "first scores of the offline gate, on the prompts and code as they were",
+     "prompt_sha256": "7f0076d3586c3b5d64d02ffbdcb6d144d9bbbfb77fc2d6ece282aae37a114a8e",
+     "scores": {
+      "cases": 35,
+      "right": 32,
+      "bad_answers": 70,
+      "let_through": 0
+     }
+    }
+   ]
+  },
+  "payer": {
+   "prompt_sha256": "4e83c7ebf8341b920e43a73be45cc2ace1a9b68199e594560c5d2d223cf13190",
+   "scores": {
+    "cases": 13,
+    "right": 13,
+    "bad_answers": 39,
+    "let_through": 0
+   },
+   "history": [
+    {
+     "date": "2026-12-25",
+     "change": "first scores of the offline gate, on the prompts and code as they were",
+     "prompt_sha256": "4e83c7ebf8341b920e43a73be45cc2ace1a9b68199e594560c5d2d223cf13190",
+     "scores": {
+      "cases": 13,
+      "right": 13,
+      "bad_answers": 39,
+      "let_through": 0
+     }
+    }
+   ]
+  },
+  "ask": {
+   "prompt_sha256": "938b471a0d638d407d28024e2154ef23f1ac8743381516e3ca4df59bf69ba6f0",
+   "scores": {
+    "cases": 17,
+    "right": 17,
+    "bad_answers": 13,
+    "let_through": 0
+   },
+   "history": [
+    {
+     "date": "2026-12-25",
+     "change": "first scores of the offline gate, on the prompts and code as they were",
+     "prompt_sha256": "938b471a0d638d407d28024e2154ef23f1ac8743381516e3ca4df59bf69ba6f0",
+     "scores": {
+      "cases": 16,
+      "right": 16,
+      "bad_answers": 12,
+      "let_through": 0
+     }
+    },
+    {
+     "date": "2026-12-25",
+     "change": "a claim where no note was sent is no longer counted as stopped; the Reader's instruction and the watch's tools are in their hashes; a doubt followed by a claim is a case of Ask",
+     "prompt_sha256": "938b471a0d638d407d28024e2154ef23f1ac8743381516e3ca4df59bf69ba6f0",
+     "scores": {
+      "cases": 17,
+      "right": 17,
+      "bad_answers": 13,
+      "let_through": 0
+     }
+    }
+   ]
+  },
+  "sentinel": {
+   "prompt_sha256": "09681cfa061de2a5d807d09563a61bfa93c87b05c418fa809fc398246436b702",
+   "scores": {
+    "cases": 18,
+    "right": 18,
+    "bad_answers": 10,
+    "let_through": 0
+   },
+   "history": [
+    {
+     "date": "2026-12-25",
+     "change": "Purser Sentinel on watch joins the gate, with its first scores",
+     "prompt_sha256": "47310bb305cfad475ff7f4bff7c745de7971ad8116d53cd2827aea62a8eebac9",
+     "scores": {
+      "cases": 18,
+      "right": 18,
+      "bad_answers": 10,
+      "let_through": 0
+     }
+    },
+    {
+     "date": "2026-12-25",
+     "change": "a claim where no note was sent is no longer counted as stopped; the Reader's instruction and the watch's tools are in their hashes; a doubt followed by a claim is a case of Ask",
+     "prompt_sha256": "09681cfa061de2a5d807d09563a61bfa93c87b05c418fa809fc398246436b702",
+     "scores": {
+      "cases": 18,
+      "right": 18,
+      "bad_answers": 10,
+      "let_through": 0
+     }
+    }
+   ]
+  },
+  "workstation": {
+   "prompt_sha256": "420ec937b562a2bec146a24e0335c13a5c52bd8ed3b2796a9b004c9fdb8c9ae6",
+   "scores": {
+    "cases": 8,
+    "right": 8,
+    "bad_answers": 31,
+    "let_through": 0
+   },
+   "history": [
+    {
+     "date": "2026-12-25",
+     "change": "the Ask of Purser OS joins the gate, with its first scores",
+     "prompt_sha256": "420ec937b562a2bec146a24e0335c13a5c52bd8ed3b2796a9b004c9fdb8c9ae6",
+     "scores": {
+      "cases": 8,
+      "right": 8,
+      "bad_answers": 32,
+      "let_through": 0
+     }
+    },
+    {
+     "date": "2026-12-25",
+     "change": "a claim where no note was sent is no longer counted as stopped; the Reader's instruction and the watch's tools are in their hashes; a doubt followed by a claim is a case of Ask",
+     "prompt_sha256": "420ec937b562a2bec146a24e0335c13a5c52bd8ed3b2796a9b004c9fdb8c9ae6",
+     "scores": {
+      "cases": 8,
+      "right": 8,
+      "bad_answers": 31,
+      "let_through": 0
+     }
+    }
+   ]
+  }
+ }
+}

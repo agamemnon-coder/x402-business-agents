@@ -25,6 +25,13 @@ drills whose defence is weakened on purpose and must then read "not contained":
 
 Runbooks with no drill yet (10 December, P20-025): [supplier-fraud.md](runbooks/supplier-fraud.md), [hardware-theft.md](runbooks/hardware-theft.md), [account-takeover.md](runbooks/account-takeover.md).
 
+**The network itself (P09-029, 25 December).** `test/partition.test.ts` puts a wire between the real runner, the real relay
+logic, the real Purser Cloud and the bank gateway's client, and lets it lose a request or an answer, deliver twice, deliver
+long after the sender gave up, break half way or never answer. In seeded runs the approved payment runs once, both sides
+agree when the wire is whole again, and what comes late takes nothing back. The bank side of the same faults is
+[chaos-money.md](../evidence/chaos-money.md). These are stand-ins in one process: a cut between real data centres has not
+been drilled.
+
 ## What a scenario affects (X-591-067)
 
 `npm run gameday -- impact [<scenario>]` prints what a game day or runbook scenario takes, everything it reaches, the

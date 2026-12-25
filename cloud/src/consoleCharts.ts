@@ -10,15 +10,15 @@
 // amt, toCents, dday, kfmt, cur, cents, segbar, spendBars, cashChart, dcard, RM.
 
 export const CHARTS_JS = String.raw`
-// --- Charts (21 Nov) --------------------------------------------------------------------------------------------------
+${/* --- Charts (21 Nov) -------------------------------------------------------------------------------------------------- */""}
 let chartSeq=0;
-// --- Reading a chart by pointer, keyboard and touch (owner, 21 Nov: "if I go over something with my cursor I want it to
-// show me the numbers… no dead zones, everything should be a thing and connected"). One quiet tooltip per chart with the
-// exact figures; the whole plot answers (a line snaps to its nearest day, a column is its full height, a ring is every
-// angle round it). Keyboard: the chart is one tab stop; arrows step, Home and End jump, Enter opens the related list,
-// Escape closes; a screen reader hears each figure. Touch: a tap shows the figures, a second tap on the same opens.
-// o: {root, n, at(clientX,clientY)->index, anchor(i)->{x,y} (client px), mark(i) (-1: none), tip(i)->{h,rows:[{k,l,v}]},
-//     href(i)->hash|null, legend: [element per index]}
+${/* --- Reading a chart by pointer, keyboard and touch (owner, 21 Nov: "if I go over something with my cursor I want it to */""}
+${/* show me the numbers… no dead zones, everything should be a thing and connected"). One quiet tooltip per chart with the */""}
+${/* exact figures; the whole plot answers (a line snaps to its nearest day, a column is its full height, a ring is every */""}
+${/* angle round it). Keyboard: the chart is one tab stop; arrows step, Home and End jump, Enter opens the related list, */""}
+${/* Escape closes; a screen reader hears each figure. Touch: a tap shows the figures, a second tap on the same opens. */""}
+${/* o: {root, n, at(clientX,clientY)->index, anchor(i)->{x,y} (client px), mark(i) (-1: none), tip(i)->{h,rows:[{k,l,v}]}, */""}
+${/*     href(i)->hash|null, legend: [element per index]} */""}
 const CH_OPEN=new Set();
 document.addEventListener('pointerdown',(e)=>{for(const c of CH_OPEN)if(!c.root.contains(e.target)&&!(c.legend||[]).some((x)=>x&&x.contains(e.target)))c.set(-1)},{passive:true});
 function chartTipBox(wrap){let tip=wrap.querySelector(':scope > .chtip');if(!tip){tip=el('div','chtip');tip.setAttribute('aria-hidden','true');wrap.append(tip)}
@@ -35,9 +35,9 @@ function chartPoint(o){
     tip.replaceChildren(...[el('b','cth',d.h),...d.rows.map((r)=>el('span','ctr',[el('i','sw'+(r.k?' '+r.k:'')),el('span','ctl',r.l),el('b','num',r.v)])),h?el('span','cgo',kb?cw('key_open'):touch?cw('tap_open'):cw('click_open')):null].filter(Boolean));
     tip.classList.add('on');
     const p=o.anchor(i),wr=wrap.getBoundingClientRect(),W=wrap.clientWidth,tw=tip.offsetWidth,th=tip.offsetHeight;
-    // Above the point when it fits, else beside it (never over the part it describes), else below; always inside the card.
+    ${/* Above the point when it fits, else beside it (never over the part it describes), else below; always inside the card. */""}
     const x=p.x-wr.left,y=p.y-wr.top,Hc=wrap.clientHeight,mid=Math.max(2,Math.min(x-tw/2,W-tw-2));let left=mid,top=y-th-12;
-    // A ring prefers its side (above, the box would cover the ring it describes).
+    ${/* A ring prefers its side (above, the box would cover the ring it describes). */""}
     const sideTop=Math.max(2,Math.min(y-th/2,Hc-th-2)),sideL=x+16+tw<=W?x+16:x-16-tw>=0?x-16-tw:null;
     if(o.side&&sideL!==null){left=sideL;top=sideTop}
     else if(top<0){top=sideTop;if(sideL!==null)left=sideL;else{left=mid;top=Math.min(y+16,Hc-th-2)}}
@@ -55,47 +55,47 @@ function chartPoint(o){
     if(k==='ArrowRight'||k==='ArrowDown')i=Math.min(o.n-1,i+1);else if(k==='ArrowLeft'||k==='ArrowUp')i=Math.max(0,i-1);else if(k==='Home')i=0;else if(k==='End')i=o.n-1;
     else if(k==='Enter'||k===' '){if(cur>=0&&o.href&&o.href(cur)){e.preventDefault();open(cur)}return}else if(k==='Escape'){set(-1);return}else return;
     e.preventDefault();set(i,true)});
-  // The legend answers too: pointing at an entry lights its part; a click opens its list.
+  ${/* The legend answers too: pointing at an entry lights its part; a click opens its list. */""}
   (o.legend||[]).forEach((x,k)=>{if(!x)return;x.classList.add('chleg');
     x.addEventListener('pointerenter',(e)=>{if(e.pointerType==='mouse')set(k)});x.addEventListener('pointerleave',(e)=>{if(e.pointerType==='mouse'&&document.activeElement!==root)set(-1)});
     x.addEventListener('click',()=>{if(cur!==k&&touch){set(k);return}open(k)})});
   return root}
-// The page coordinates of an SVG's own point (its viewBox is W wide and H high), wherever CSS has scaled it.
+${/* The page coordinates of an SVG's own point (its viewBox is W wide and H high), wherever CSS has scaled it. */""}
 const svgAt=(g,W,H,x,y)=>{const r=g.getBoundingClientRect();return {x:r.left+x*r.width/W,y:r.top+y*r.height/H}};
 const svgX=(g,W,cx)=>{const r=g.getBoundingClientRect();return (cx-r.left)*W/(r.width||1)};
-// A ring's part under the pointer: any angle round its centre (no dead zone in the hole or the corners).
+${/* A ring's part under the pointer: any angle round its centre (no dead zone in the hole or the corners). */""}
 function ringPick(g,fr,cx,cy){const r=g.getBoundingClientRect();const dx=cx-(r.left+r.width/2),dy=cy-(r.top+r.height/2);let a=Math.atan2(dx,-dy)/(2*Math.PI);if(a<0)a+=1;a*=100;
   let s=0;for(let i=0;i<fr.length;i++){s+=fr[i];if(a<=s)return i}return fr.length-1}
-// The box goes beside the ring, at the height of the part it describes, so it never covers the ring.
+${/* The box goes beside the ring, at the height of the part it describes, so it never covers the ring. */""}
 function ringAnchor(g,fr,i){let s=0;for(let k=0;k<i;k++)s+=fr[k];const a=(s+fr[i]/2)/100*2*Math.PI;const p=svgAt(g,120,120,60+46*Math.sin(a),60-46*Math.cos(a));return {x:g.getBoundingClientRect().right-6,y:p.y}}
 function ringMark(g,i){g.querySelectorAll('.seg').forEach((s,k)=>{s.classList.toggle('hot',k===i);s.classList.toggle('dim',i>=0&&k!==i)})}
-// Columns: the one under the pointer lit, the others dimmed.
+${/* Columns: the one under the pointer lit, the others dimmed. */""}
 function colMark(g,i){g.querySelectorAll('.col').forEach((s,k)=>{s.classList.toggle('hot',k===i);s.classList.toggle('dim',i>=0&&k!==i)})}
-// A week's movements in Transactions (Monday to Sunday), a day's, or a rail's.
+${/* A week's movements in Transactions (Monday to Sunday), a day's, or a rail's. */""}
 const plusDays=(day,n)=>{const d=new Date(String(day).slice(0,10)+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 const txWeek=(w)=>'#/transactions?from='+w+'&to='+plusDays(w,6);
 const txDay=(d)=>'#/transactions?from='+String(d).slice(0,10)+'&to='+String(d).slice(0,10);
 const TX_RAILS=['airwallex_transfer','airwallex_fx','airwallex_card','airwallex_airi','airwallex_receipt','metal','metal_clearing','bank_file'];
-// A chart's name and its numbers in words, for a screen reader: <title> and <desc>, the svg labelled by both.
+${/* A chart's name and its numbers in words, for a screen reader: <title> and <desc>, the svg labelled by both. */""}
 function chartA11y(g,title,desc){const k='ch'+(++chartSeq);g.removeAttribute('aria-label');g.setAttribute('role','img');g.setAttribute('aria-labelledby',k+'t '+k+'d');
   g.prepend(sv('title',{id:k+'t'},[document.createTextNode(title)]),sv('desc',{id:k+'d'},[document.createTextNode(desc)]));return g}
-// The same numbers as a table, folded under the chart.
+${/* The same numbers as a table, folded under the chart. */""}
 function chartTable(cols,rows){
   const tb=el('table','table ctab',[el('thead','',[el('tr','',cols.map((c,i)=>el('th',i?'r':'',c)))]),el('tbody','',rows.map((r)=>el('tr','',r.map((c,i)=>el('td',i?'r num':'',c)))))]);
   return el('details','ctable',[el('summary','',t('cs.ch.table')),el('div','scroll',tb)])}
 const chartEmpty=(text)=>el('div','chempty',[ic('circle-dot'),el('span','',text)]);
-// The words for a rail as the register names it (airwallex_card, metal, ...): the catalogue's, else the name tidied.
-// A pilot company pays test money, through the made-up bank inside Purser or an Airwallex sandbox: this figure holds both, so it names neither.
-// A company whose engine pays on Purser's own test bank reads "Bank transfer": its footer says nothing goes to Airwallex.
+${/* The words for a rail as the register names it (airwallex_card, metal, ...): the catalogue's, else the name tidied. */""}
+${/* A pilot company pays test money, through the made-up bank inside Purser or an Airwallex sandbox: this figure holds both, so it names neither. */""}
+${/* A company whose engine pays on Purser's own test bank reads "Bank transfer": its footer says nothing goes to Airwallex. */""}
 const ownBank=(r)=>r==='airwallex_transfer'&&typeof ENG_ON!=='undefined'&&ENG_ON;
 const railWords=(r)=>r==='airwallex_transfer'&&ME&&ME.sandbox&&ME.sandbox.on?t('cs.rail.test_transfer'):r==='airwallex_transfer'&&typeof ENG_ON!=='undefined'&&ENG_ON?t('cs.rail.engine_transfer'):tk('cs.rail.'+String(r||'other').toLowerCase().replace(/[^a-z0-9]+/g,'_'),String(r||'other').replace(/[_-]+/g,' ').replace(/^./,(c)=>c.toUpperCase()));
-// A row of Payments: its rail in the same words.
+${/* A row of Payments: its rail in the same words. */""}
 const railSaid=(r)=>ownBank(r.rail)?t('cs.rail.engine_transfer'):tk('rail.'+r.rail,r.rail_label||r.rail);
-// The Monday of a day's week (UTC), as the dashboard counts weeks.
+${/* The Monday of a day's week (UTC), as the dashboard counts weeks. */""}
 const mondayOf=(day)=>{const d=new Date(String(day).slice(0,10)+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10)};
-// Money in and out per week, from the dashboard's days (moved rows, the main currency; fees count as out).
+${/* Money in and out per week, from the dashboard's days (moved rows, the main currency; fees count as out). */""}
 function weekFlows(D){const m=new Map();for(const p of D.cash||[]){const w=mondayOf(p.day);const x=m.get(w)||{week:w,i:0,o:0};x.i+=toCents(p.in);x.o+=toCents(p.out);m.set(w,x)}return [...m.values()].sort((a,b)=>a.week.localeCompare(b.week))}
-// Money in and out per week: two columns a week, in (green) and out (the accent), a gridline at the top value.
+${/* Money in and out per week: two columns a week, in (green) and out (the accent), a gridline at the top value. */""}
 function flowChart(D,W){
   const ws=weekFlows(D);if(!ws.length)return chartEmpty(t('cs.ch.none'));
   const H=Math.max(180,Math.min(240,Math.round(W*0.42))),l=44,r=8,tp=14,b=26;
@@ -105,7 +105,7 @@ function flowChart(D,W){
   for(const v of [0,max/2,max]){const y=Y(v);g.append(sv('line',{x1:l,x2:W-r,y1:y,y2:y,class:v===0?'zero':'grid'}),sv('text',{x:l-8,y:y+4,class:'ax','text-anchor':'end'},[document.createTextNode(v===0?'0':kfmt(v))]))}
   const every=Math.max(1,Math.ceil(ws.length/Math.max(1,Math.floor((W-l-r)/64))));
   ws.forEach((w,k)=>{const x=l+step*k+step/2;
-    // The whole column answers the pointer, from the top of the plot to its axis.
+    ${/* The whole column answers the pointer, from the top of the plot to its axis. */""}
     const col=sv('g',{class:'col'},[sv('rect',{x:l+step*k,y:tp,width:step,height:H-tp-b,class:'hit'})]);
     if(w.i)col.append(sv('rect',{x:x-bw-1,y:Y(w.i),width:bw,height:Y(0)-Y(w.i),rx:2.5,class:'b fin'}));
     if(w.o)col.append(sv('rect',{x:x+1,y:Y(w.o),width:bw,height:Y(0)-Y(w.o),rx:2.5,class:'b fout'}));
@@ -113,7 +113,7 @@ function flowChart(D,W){
     g.append(col)});
   const pick=(cx)=>Math.max(0,Math.min(ws.length-1,Math.floor((svgX(g,W,cx)-l)/step)));
   const lg=el('ul','klegend',[el('li','',[el('i','fin'),t('cs.dash.in')+' · '+amt(D,ws.reduce((n,w)=>n+w.i,0))]),el('li','',[el('i','fout'),t('cs.dash.out')+' · '+amt(D,ws.reduce((n,w)=>n+w.o,0))])]);
-  // A legend entry lights its series across every week.
+  ${/* A legend entry lights its series across every week. */""}
   lg.querySelectorAll('li').forEach((li,k)=>{li.classList.add('chleg');li.addEventListener('pointerenter',()=>g.classList.add(k?'only-out':'only-in'));li.addEventListener('pointerleave',()=>g.classList.remove('only-in','only-out'))});
   chartPoint({root:g,n:ws.length,start:ws.length-1,at:(cx)=>pick(cx),anchor:(i)=>{const w=ws[i];return svgAt(g,W,H,l+step*i+step/2,Y(Math.max(w.i,w.o)))},mark:(i)=>colMark(g,i),
     tip:(i)=>{const w=ws[i];return {h:t('cs.ch.week_of',{day:dday(w.week)}),rows:[{k:'fin',l:t('cs.dash.in'),v:amt(D,w.i)},{k:'fout',l:t('cs.dash.out'),v:amt(D,w.o)},{l:t('cs.dash.net'),v:amt(D,w.i-w.o)}]}},
@@ -122,8 +122,8 @@ function flowChart(D,W){
   chartA11y(g,t('cs.ch.flows_title'),t('cs.ch.flows_desc',{n:ws.length,in:amt(D,tin),out:amt(D,tout)}));
   return el('div','',[el('div','cv',[g]),lg,
     chartTable([t('cs.ch.week'),t('cs.dash.in'),t('cs.dash.out')],ws.map((w)=>[dday(w.week),amt(D,w.i),amt(D,w.o)]))])}
-// A ring of parts (up to five named, the rest as "Other"), the total in its middle, a legend with each amount and share.
-// Every part answers the pointer (any angle round the ring), the keyboard and its legend entry; href(part) opens its list.
+${/* A ring of parts (up to five named, the rest as "Other"), the total in its middle, a legend with each amount and share. */""}
+${/* Every part answers the pointer (any angle round the ring), the keyboard and its legend entry; href(part) opens its list. */""}
 function donut(D,parts,title,centre,href){
   parts=parts.filter((p)=>p.v>0).sort((a,b)=>b.v-a.v);if(!parts.length)return chartEmpty(t('cs.ch.none'));
   if(parts.length>5){const rest=parts.slice(4).reduce((n,p)=>n+p.v,0);parts=parts.slice(0,4).concat([{l:t('cs.ch.other'),v:rest,n:parts.slice(4).reduce((n,p)=>n+(p.n||0),0)}])}
@@ -139,17 +139,17 @@ function donut(D,parts,title,centre,href){
     tip:(i)=>{const p=parts[i];return {h:p.l,rows:[{k:'c'+i,l:t('cs.ch.amount'),v:amt(D,p.v)},{l:t('cs.ch.share'),v:pc(p.v)},p.n?{l:t('cs.ch.payments'),v:String(p.n)}:null].filter(Boolean)}},
     href:href?(i)=>href(parts[i]):null});
   return el('div','',[el('div','ringwrap',[g,el('div','',[lg])]),chartTable([title,t('cs.ch.amount'),t('cs.ch.share')],parts.map((p)=>[p.l,amt(D,p.v),pc(p.v)]))])}
-// Spend by rail: what moved out, by the rail it moved on.
+${/* Spend by rail: what moved out, by the rail it moved on. */""}
 function railsChart(D){return donut(D,(D.rails||[]).map((r)=>({l:railWords(r.rail),v:toCents(r.amount),n:r.count,rail:r.rail})),t('cs.ch.rails_title'),t('cs.ch.out_word'),(p)=>TX_RAILS.includes(p.rail)?'#/transactions?rail='+p.rail:null)}
-// Spend by agent (and the supplier invoices the CFO approved), the dashboard's own bars, with their table.
+${/* Spend by agent (and the supplier invoices the CFO approved), the dashboard's own bars, with their table. */""}
 function agentSpend(D){if(!(D.spend||[]).length)return chartEmpty(t('cs.ch.none'));
   return el('div','',[spendBars(D),chartTable([t('cs.ch.who'),t('cs.ch.amount'),t('cs.ch.payments')],D.spend.map((s)=>[tk('cs.dash.spend.'+s.key,s.label),amt(D,toCents(s.amount)),String(s.count)]))])}
-// The cash line with its table: where cash stood at the end of each week.
+${/* The cash line with its table: where cash stood at the end of each week. */""}
 function cashWithTable(D,W){const g=cashChart(D,W);const last=D.cash[D.cash.length-1];
   chartA11y(g,t('cs.dash.cash_title'),t('cs.ch.cash_desc',{from:dday(D.cash[0].day),to:dday(last.day),end:amt(D,toCents(last.net))}));
   const ends=new Map();for(const p of D.cash)ends.set(mondayOf(p.day),p);
   return el('div','',[el('div','cv',[g]),chartTable([t('cs.ch.week'),t('cs.dash.in'),t('cs.dash.out'),t('cs.ch.cash_end')],weekFlows(D).map((w)=>[dday(w.week),amt(D,w.i),amt(D,w.o),amt(D,toCents(ends.get(w.week).net))]))])}
-// When the open invoices fall due, in their main currency (other currencies said, not mixed in).
+${/* When the open invoices fall due, in their main currency (other currencies said, not mixed in). */""}
 function dueChart(items){
   const opn=items.filter(i=>!['paid','rejected'].includes(i.status));const per={};for(const i of opn)per[i.currency]=(per[i.currency]||0)+inC(i);
   const main=Object.entries(per).sort((a,b)=>b[1]-a[1])[0];if(!main)return el('p','lede',t('cs.due.none'));
@@ -157,7 +157,7 @@ function dueChart(items){
   const b=[0,0,0,0];for(const i of opn){if(i.currency!==main[0])continue;const n=i.due_date?days(i.due_date):99999;b[n<=0?0:n<=7?1:n<=30?2:3]+=inC(i)}
   const lab=['cs.due.late','cs.due.d7','cs.due.d30','cs.due.later'];
   return el('div','',[segbar(b.map((v,k)=>({l:t(lab[k]),v:Math.max(0,v),t:mc(main[0],v)})),t('cs.due.title'),()=>'#/invoices?f=open'),Object.keys(per).length>1?el('p','fine',t('cs.due.other_cur')):null])}
-// Books (21 Nov): the money at a glance above the balance sheet. One empty card when nothing has moved yet.
+${/* Books (21 Nov): the money at a glance above the balance sheet. One empty card when nothing has moved yet. */""}
 function booksCharts(D,items){
   const full=view().clientWidth||960,wide=innerWidth>=980;
   if(!D||!D.cash||!D.cash.length)return el('p','sub chnone',t('cs.ch.books_none'));

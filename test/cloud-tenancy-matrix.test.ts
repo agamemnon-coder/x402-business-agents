@@ -84,6 +84,8 @@ function bValue(path: string, param: string): string | null {
       ["/v1/engine/supplier-contacts/", "K-bravo-0001"],
       // A call about a held bill (24 Dec 2026) names the bill: B's engine invoice.
       ["/v1/engine/bill-calls/", b.engineInvoice!],
+      // A file the scan stopped (25 Dec 2026): an id of its form (another company's real one: test/stopped-files.test.ts).
+      ["/v1/engine/stopped-files/", "Q-bravoBRAVObravoBRAVObr"],
       // A data breach in B's own record (24 Dec 2026): an id of its form (another company's real one: test/cloud-incidents.test.ts).
       ["/v1/incidents/", "inc_bravo0001"],
       // Governance, 24 Dec 2026: B's own setting that waits a day, and B's file with all proof of a month, in the making.

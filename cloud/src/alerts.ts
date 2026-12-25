@@ -14,6 +14,7 @@
 // whole value is kept only to send to (it is never returned by the API), and kept sealed (30 Nov; ./sealedFields.ts):
 // D1 holds it encrypted, bound to the company and the target's id.
 
+import { dlpJson, dlpText } from "../../src/lib/dlp.js";
 import { z } from "zod";
 import { dropActivation, pendingActivations, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { flattened, noLinks, plain } from "./alertWords.js";
@@ -180,7 +181,8 @@ export async function liveTargetsOf(sql: Sql, tenantId: string, now: Date): Prom
   return (await targetsOf(sql, tenantId, now)).filter((t) => t.active_from === null);
 }
 
-const maskStored = (t: StoredTarget) => (t.target === null ? "***" : maskTarget(t.channel, t.target));
+/** A target as Settings and the access review show it: masked, *** when it does not open here. */
+export const maskStored = (t: StoredTarget) => (t.target === null ? "***" : maskTarget(t.channel, t.target));
 
 export async function addTarget(sql: Sql, tenantId: string, t: z.infer<typeof NewTarget>, by: string, now: Date, delayHours: number = TARGET_ACTIVATION_HOURS): Promise<{ id: string; channel: TargetChannel; target: string; active_from: string | null }> {
   const db = new TenantDb(sql, tenantId);
@@ -291,7 +293,7 @@ export function twilioWhatsApp(cfg: NonNullable<AlertProviders["twilio"]>, out: 
 
 /** One WhatsApp message through Twilio's Messages API; its body is Purser's own words (an alert, or a confirmation). */
 async function twilioSend(cfg: NonNullable<AlertProviders["twilio"]>, out: Outbound, target: string, body: string): Promise<SendResult> {
-  const form = new URLSearchParams({ From: cfg.whatsappFrom.startsWith("whatsapp:") ? cfg.whatsappFrom : `whatsapp:${cfg.whatsappFrom}`, To: `whatsapp:${target}`, Body: body });
+  const form = new URLSearchParams({ From: cfg.whatsappFrom.startsWith("whatsapp:") ? cfg.whatsappFrom : `whatsapp:${cfg.whatsappFrom}`, To: `whatsapp:${target}`, Body: dlpText("message", body) });
   const r = await statusOf(out(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(cfg.accountSid)}/Messages.json`, {
     method: "POST", redirect: "manual", ...timeout(),
     headers: { authorization: `Basic ${btoa(`${cfg.accountSid}:${cfg.authToken}`)}`, "content-type": "application/x-www-form-urlencoded" },
@@ -317,7 +319,7 @@ export function resendEmail(cfg: { apiKey: string; from: string }, out: Outbound
       const r = await statusOf(out("https://api.resend.com/emails", {
         method: "POST", redirect: "manual", ...timeout(),
         headers: { authorization: `Bearer ${cfg.apiKey}`, "content-type": "application/json", "idempotency-key": m.idempotencyKey },
-        body: JSON.stringify({ from: cfg.from, to: [m.to], subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}) }),
+        body: JSON.stringify({ from: cfg.from, to: [m.to], ...dlpJson("message", { subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}) }) }),
       }));
       const id = (r.body as { id?: unknown } | null)?.id;
       const ok = r.status >= 200 && r.status < 300;
@@ -340,7 +342,7 @@ export function chatNotifier(to: "slack" | "teams", out: Outbound): Notifier {
     async send(url, alert) {
       // A target stored before the allow rule, or written past it, is never called (./egress.ts; ASVS V12.6.1).
       if (!egressAllowed(url)) return { ok: false, status: 0, retryable: false };
-      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "application/json" }, body: JSON.stringify(chatMessage(alertEvent(alert), to)) }));
+      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "application/json" }, body: JSON.stringify(dlpJson("message", chatMessage(alertEvent(alert), to))) }));
       const ok = r.status >= 200 && r.status < 300;
       return { ok, status: r.status, retryable: !ok && retryableStatus(r.status) };
     },
@@ -356,8 +358,8 @@ export function ntfyNotifier(out: Outbound): Notifier {
     channel: "ntfy",
     async send(url, alert) {
       if (!egressAllowed(url)) return { ok: false, status: 0, retryable: false };
-      const headers = { "content-type": "text/plain; charset=utf-8", title: alertSubject(alert).replace(/[^\x20-\x7e]/g, "?").slice(0, 200), priority: "high", tags: "moneybag", click: alert.link };
-      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers, body: alertText(alert) }));
+      const headers = { "content-type": "text/plain; charset=utf-8", title: dlpText("message", alertSubject(alert)).replace(/[^\x20-\x7e]/g, "?").slice(0, 200), priority: "high", tags: "moneybag", click: alert.link };
+      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers, body: dlpText("message", alertText(alert)) }));
       const ok = r.status >= 200 && r.status < 300;
       return { ok, status: r.status, retryable: !ok && retryableStatus(r.status) };
     },
@@ -535,7 +537,7 @@ function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out"
   if (channel === "ntfy") {
     return async (url) => {
       if (!egressAllowed(url)) return { ok: false, status: 0, retryable: false };
-      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "text/plain; charset=utf-8", title: m.subject.replace(/[^\x20-\x7e]/g, "?").slice(0, 200) }, body: m.text }));
+      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "text/plain; charset=utf-8", title: dlpText("message", m.subject).replace(/[^\x20-\x7e]/g, "?").slice(0, 200) }, body: dlpText("message", m.text) }));
       const ok = r.status >= 200 && r.status < 300;
       return { ok, status: r.status, retryable: !ok && retryableStatus(r.status) };
     };
@@ -546,7 +548,7 @@ function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out"
     const body = channel === "slack" ? { text: `${m.subject}\n${m.text}` }
       : { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", content: { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.5",
         body: [{ type: "TextBlock", text: m.subject, weight: "Bolder", wrap: true }, ...m.text.split("\n").map((l) => ({ type: "TextBlock", text: l, wrap: true }))] } }] };
-    const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+    const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "application/json" }, body: JSON.stringify(dlpJson("message", body)) }));
     const ok = r.status >= 200 && r.status < 300;
     return { ok, status: r.status, retryable: !ok && retryableStatus(r.status) };
   };

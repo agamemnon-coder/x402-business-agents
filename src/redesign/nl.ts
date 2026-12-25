@@ -72,14 +72,14 @@ const DATE = (iso: string) => new Intl.DateTimeFormat("nl-NL", { day: "numeric",
 export function nlPage(): string {
   const a = AWARDS;
   const hero = heroHtml({ h1: NL_H1, lead: NL_LEAD,
-    actions: [{ href: "/try/full", label: "Probeer het met testgeld", primary: true, icon: "play" }, { href: "/business#pilot", label: "Vraag een pilot aan", icon: "rocket" }] });
+    actions: [{ href: "/try/full?lang=nl", label: "Probeer het met testgeld", primary: true, icon: "play" }, { href: "/business#pilot", label: "Vraag een pilot aan", icon: "rocket" }] });
   const links: [string, string, string][] = [
     ["file-text", "/answers/leverancier-nieuw-rekeningnummer", "Een leverancier heeft een nieuw rekeningnummer: wat doe je?"],
     ["file-text", "/answers/dubbele-factuur-voorkomen", "Dubbele factuur: hoe voorkom je dat je twee keer betaalt?"],
     ["file-text", "/answers/mag-ai-agent-facturen-betalen", "Mag een AI-agent facturen betalen voor mijn bedrijf?"],
     ["file-text", ANSWERS_NL_PATH, "Alle antwoorden, elk met de bron"],
     ["globe", "/nl/over-ons", "Over ons: wie Purser maakt, en waarom"],
-    ["play", "/try/full", "Probeer Purser zelf: een testbedrijf, testgeld, geen account nodig (Engels)"],
+    ["play", "/try/full?lang=nl", "Probeer Purser zelf: een testbedrijf, testgeld, geen account nodig"],
     ["play", "/watch", "Bekijk de demovideo (Engels)"],
     ["file-check", "/proof", "Het bewijs: elk cijfer met het bestand waar het uit komt (Engels)"],
     ["lock", "/privacy", "Privacy: gebouwd in Nederland, met de AVG als uitgangspunt (Engels)"],

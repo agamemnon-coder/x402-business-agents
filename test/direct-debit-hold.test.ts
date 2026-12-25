@@ -23,6 +23,7 @@ import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { beginExecution, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
 import { deliverToInbox } from "../src/workplace/inbox.js";
+import { chaos } from "../src/policy/saga.js";
 import { setSetting } from "../src/world/settings.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
@@ -65,6 +66,45 @@ const status = (id: string) => (db.prepare("SELECT status FROM proposals WHERE p
 const owner = { by: "the owner", note: "the supplier stopped the collection; called them on the number on file", actor: "human" };
 const release = (id: string) => releaseDirectDebit(db, deps, id, { ...owner, notice: latestNotice(db, id) });
 const NOTICE = "Hello,\n\nThis invoice will be collected from your bank account by direct debit on 16 November.\n\nKind regards";
+
+describe("two readings of the same bill side by side, one of them with the notice", () => {
+  afterEach(() => { chaos.at = null; });
+  const seq = (event: string) => (db.prepare("SELECT MAX(seq) AS n FROM audit_log WHERE event = ?").get(event) as { n: number | null }).n ?? 0;
+
+  it("both new: the one that is filed second does not lose its notice", async () => {
+    const pdf = await pdfOf(EN);
+    const [first, second] = await Promise.all([ingestDocument(db, deps, { bytes: pdf, filename: "bergtex.pdf", source: "upload" }), mail(pdf, NOTICE)]);
+    expect([first.kind, second.kind].sort()).toEqual(["duplicate_document", "invoice"]);
+    const id = (db.prepare("SELECT id FROM ap_invoices").get() as { id: string }).id;
+    expect(apInvoice(db, id)!.status).toBe("needs_review");
+    expect(debit(id)).toMatchObject({ level: "review" });
+  });
+
+  it("the second one reads a bill whose first reading had not finished, and that one stores it meanwhile", async () => {
+    const pdf = await pdfOf(EN);
+    let go: () => void = () => {}, at: () => void = () => {};
+    const waits = new Promise<void>((r) => { go = r; }), filed = new Promise<void>((r) => { at = r; });
+    chaos.at = (p) => { if (p !== "ap.ingest:filed") return; chaos.at = null; at(); return waits; };
+    const first = ingestDocument(db, deps, { bytes: pdf, filename: "bergtex.pdf", source: "upload" });
+    await filed;
+    const second = mail(pdf, NOTICE);
+    // The second is past the question whether there is an invoice, and is reading the PDF.
+    while (!seq("ap.read_resumed")) await new Promise((r) => setImmediate(r));
+    go();
+    const [a, b] = await Promise.all([first, second]);
+    expect([a.kind, b.kind]).toEqual(["invoice", "duplicate_document"]);
+    expect(seq("ap.received"), "stored before the notice was known").toBeLessThan(seq("ap.direct_debit_notice"));
+    const id = (db.prepare("SELECT id FROM ap_invoices").get() as { id: string }).id;
+    expect(apInvoice(db, id)!.status).toBe("needs_review");
+    expect(debit(id)).toMatchObject({ level: "review" });
+  });
+
+  it("with an ordinary mail beside it, the bill is ready as always", async () => {
+    const pdf = await pdfOf(EN);
+    await Promise.all([ingestDocument(db, deps, { bytes: pdf, filename: "bergtex.pdf", source: "upload" }), mail(pdf, "Hello,\n\nPlease find our invoice attached.")]);
+    expect(db.prepare("SELECT status FROM ap_invoices").all()).toEqual([{ status: "ready" }]);
+  });
+});
 
 describe("a bill the supplier collects itself is held for a person", () => {
   it("by the words on the bill: held, not rejected, and it says what to do", async () => {

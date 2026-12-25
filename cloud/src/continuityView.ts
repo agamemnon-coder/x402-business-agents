@@ -19,11 +19,11 @@
 // passkey only through the actions it is handed (the console's wiring below them, CONT_ACTS and continuityCard).
 
 export const CONTINUITY_VIEW_JS = String.raw`
-// --- Settings, If a passkey or a person is lost (approver continuity) --------------------------------------------------
-// Who sees it: a person signed in with their passkey, in a company whose engine answers (not the demo company).
+${/* --- Settings, If a passkey or a person is lost (approver continuity) -------------------------------------------------- */""}
+${/* Who sees it: a person signed in with their passkey, in a company whose engine answers (not the demo company). */""}
 function continuityShown(m,eng){return !!(m&&m.kind==='session'&&m.signed_in_with==='passkey'&&!m.demo&&eng&&eng.continuity)}
-// The card's contents, or null. recs: GET /v1/recovery's items (empty for whoever may not see them). a: addKey() ->
-// {how,cooling_until}; revoke(id); cancelRecovery(id); quiet(e): an error the page already handled; reload(). f: stamp(iso).
+${/* The card's contents, or null. recs: GET /v1/recovery's items (empty for whoever may not see them). a: addKey() -> */""}
+${/* {how,cooling_until}; revoke(id); cancelRecovery(id); quiet(e): an error the page already handled; reload(). f: stamp(iso). */""}
 function continuityViewOf(m,eng,recs,t,el,btn,a,f){
   if(!continuityShown(m,eng))return null;
   const c=eng.continuity,me=m.user&&m.user.id,scopes=[].concat(m.scopes||[]);
@@ -34,16 +34,16 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
   const know=[el('p','',t('cs.cont.lede'))];
   const kids=[el('h2','',t('cs.cont.title')),
     ...(c.ready?[el('p','note-ok',t('cs.cont.ready'))]:(c.warnings||[]).map((w)=>el('p','note-warn',words(w))))];
-  // The signed-in approver's own keys.
+  ${/* The signed-in approver's own keys. */""}
   const mayApprove=scopes.includes('approve');
   const mine=eng.my_passkeys||[];
   const ready=mine.filter((k)=>!k.cooling_until);
-  // Also for someone with a security key and no approval key (a lost phone): a lost security key is theirs to remove.
+  ${/* Also for someone with a security key and no approval key (a lost phone): a lost security key is theirs to remove. */""}
   const second=eng.my_security_keys||[];
   if(mayApprove||second.length){
     const msg=status();
     const list=el('ul','',mine.map((k)=>{
-      // Hybrid post-quantum approval: each key says whether a post-quantum leg is bound to it (src/passkey/pqLeg.ts).
+      ${/* Hybrid post-quantum approval: each key says whether a post-quantum leg is bound to it (src/passkey/pqLeg.ts). */""}
       const hybrid=k.kind==='hybrid';
       const li=el('li','',[el('span','',k.label+' · '+(k.cooling_until?t('cs.cont.cooling',{when:f.stamp(k.cooling_until)}):t('cs.cont.active'))+' · '+(k.kind_words||t(hybrid?'cs.pq.hybrid':'cs.pq.classical')))]);
       if(a.pqEnrol&&a.pqRemove){const pq=btn(t(hybrid?'cs.pq.remove':'cs.pq.add'),'',hybrid?'x':'key-round');pq.id='cont-pq-'+k.credential_id;
@@ -55,19 +55,19 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
     add.onclick=async()=>{add.disabled=true;say(msg,t('cs.cont.adding'));
       try{const r=await a.addKey();say(msg,r&&r.cooling_until?t('cs.cont.added_cooling',{when:f.stamp(r.cooling_until)}):t('cs.cont.added'),'ok');a.reload()}
       catch(e){fail(msg,e)}finally{add.disabled=false}};
-    // Their security keys (the second key of high-risk payments): a lost one is removed here, at once.
+    ${/* Their security keys (the second key of high-risk payments): a lost one is removed here, at once. */""}
     for(const k of second){const rm=btn(t('cs.cont.remove'),'','x');rm.id='cont-remove-'+k.credential_id;
       rm.onclick=async()=>{rm.disabled=true;try{await a.revoke(k.credential_id);say(msg,t('cs.cont.removed'),'ok');a.reload()}catch(e){rm.disabled=false;fail(msg,e)}};
       list.append(el('li','',[el('span','',k.label+' · '+t('cs.cont.second')),' ',rm]))}
     kids.push(el('h2','sub-h',t('cs.cont.mine_h')),...(mayApprove&&!mine.length?[el('p','sub',t('cs.cont.none'))]:[]),...(mine.length||second.length?[list]:[]),...(mayApprove?[el('div','row2',[add])]:[]),msg);
     if(mayApprove)know.push(el('p','',t('cs.cont.add_lede')));
-    // The company's "require hybrid approvals" (src/passkey/pqLegGuard.ts hybridPolicyOf): in force from its first
-    // post-quantum leg and never lifted, so it is shown, not switched.
+    ${/* The company's "require hybrid approvals" (src/passkey/pqLegGuard.ts hybridPolicyOf): in force from its first */""}
+    ${/* post-quantum leg and never lifted, so it is shown, not switched. */""}
     const rh=eng.require_hybrid;
     if(mayApprove&&rh){const words=rh.enforced?t('cs.pq.policy_enforced'):rh.on?t('cs.pq.policy_waiting'):t('cs.pq.policy_off');
       know.push(el('h3','',t('cs.pq.policy_h')),el('p','',words))}
   }
-  // Other people's keys in their cooling-off: the veto, for an owner or an approver past their own cooling-off.
+  ${/* Other people's keys in their cooling-off: the veto, for an owner or an approver past their own cooling-off. */""}
   const mayVeto=m.role==='owner'||(mayApprove&&ready.length>0);
   const others=(eng.passkeys||[]).filter((k)=>k.cooling_until&&k.person!==me);
   if(mayVeto&&others.length){
@@ -77,7 +77,7 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
       stop.onclick=async()=>{stop.disabled=true;try{await a.revoke(k.credential_id);say(msg,t('cs.cont.stopped',{name:k.label}),'ok');a.reload()}catch(e){stop.disabled=false;fail(msg,e)}};
       return el('li','',[el('span','',t('cs.cont.cooling_of',{name:k.label,when:f.stamp(k.cooling_until)})),' ',stop])})),msg);
   }
-  // Recoveries in progress, which an owner or an approver can still stop.
+  ${/* Recoveries in progress, which an owner or an approver can still stop. */""}
   if(mayVeto&&recs&&recs.length){
     const msg=status();
     kids.push(el('h2','sub-h',t('cs.cont.rec_h')),el('ul','',recs.map((r)=>{
@@ -89,8 +89,8 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
   kids.push(el('details','set-fold',[el('summary','',el('b','',t('cs.cont.how'))),...know]));
   return kids;
 }
-// The console's wiring: the actions on this page's own api() (which asks for Face ID when the API wants a fresh passkey
-// check) and approval ceremony, and the card for Settings.
+${/* The console's wiring: the actions on this page's own api() (which asks for Face ID when the API wants a fresh passkey */""}
+${/* check) and approval ceremony, and the card for Settings. */""}
 const CONT_ACTS={
   addKey:()=>approvalPasskey(true),
   pqEnrol:()=>pqEnrol(),
@@ -105,7 +105,7 @@ async function continuityCard(){
   const mayVeto=m.role==='owner'||[].concat(m.scopes||[]).includes('approve');
   const recs=mayVeto?await api('/v1/recovery').then((r)=>r.items||[],(e)=>{if(e instanceof Expired)throw e;return []}):[];
   const card=el('div','card panel continuity');card.id='continuity';card.replaceChildren(...continuityViewOf(m,eng,recs,t,el,btn,CONT_ACTS,{stamp}));return card}
-// Which of the signed-in person's keys the browser may offer for an approval: every one past its cooling-off (a person
-// may hold more than one: the phone, a security key from the safe), else all of theirs, else the one the card knows.
+${/* Which of the signed-in person's keys the browser may offer for an approval: every one past its cooling-off (a person */""}
+${/* may hold more than one: the phone, a security key from the safe), else all of theirs, else the one the card knows. */""}
 function myAllow(eng,mine){const ks=(eng&&eng.my_passkeys)||[];const ok=ks.filter((k)=>!k.cooling_until);const use=ok.length?ok:ks.length?ks:mine?[mine]:[];return use.map((k)=>({type:'public-key',id:fromB64u(k.credential_id)}))}
 `;

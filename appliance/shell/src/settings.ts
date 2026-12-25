@@ -29,6 +29,8 @@ export const MODEL_ID = /^[a-z0-9][a-z0-9.:_-]{2,80}$/;
 /** The SIEM endpoint: otlp://host:port (OTLP/HTTP, TLS) or syslog-tls://host:port (RFC 5425). */
 export const SIEM_ENDPOINT = /^(otlp|syslog-tls):\/\/((?=.{1,253}:)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+):([0-9]{2,5})$/;
 export const IDLE_MINUTES = [1, 2, 5, 10, 15, 30] as const;
+/** When a ready security update may restart this computer by itself: three hours from this one (the machine's clock: UTC). */
+export const RESTART_HOURS = [0, 2, 4, 12, 20, 22] as const;
 export const JOURNAL_DAYS = [90, 180, 400, 730] as const;
 const oneOf = <T extends readonly number[]>(xs: T) => z.number().int().refine((n) => (xs as readonly number[]).includes(n), { message: `one of ${xs.join(", ")}` });
 
@@ -39,7 +41,9 @@ export const Settings = z.object({
   radios: z.object({ wifi: z.boolean(), microphone: z.boolean() }).strict(),
   network: z.object({ cloud_host: z.union([host, z.literal("")]) }).strict(),
   time: z.object({ min_sources: z.number().int().min(1).max(3) }).strict(),
-  updates: z.object({ channel: z.enum(["stable", "candidate"]), auto_check: z.boolean(), release_host: z.union([host, z.literal("")]) }).strict(),
+  updates: z.object({ channel: z.enum(["stable", "candidate"]), auto_check: z.boolean(), release_host: z.union([host, z.literal("")]),
+    // P07-015. Defaults here too: a settings file from before them still reads.
+    auto_security: z.boolean().default(false), restart_hour: oneOf(RESTART_HOURS).default(2) }).strict(),
   privacy: z.object({ journal_days: oneOf(JOURNAL_DAYS) }).strict(),
   // Purser OS v2: everything new is off by default, and switching it on loosens (the operator's PIN and key).
   features: z.object({ defense: z.boolean(), assistant: z.boolean(), browser: z.boolean() }).strict().default({ defense: false, assistant: false, browser: false }),
@@ -58,7 +62,7 @@ export function defaults(cloudHost = ""): Settings {
     radios: { wifi: true, microphone: false },
     network: { cloud_host: HOSTNAME.test(cloudHost) ? cloudHost : "" },
     time: { min_sources: 2 },
-    updates: { channel: "stable", auto_check: true, release_host: "" },
+    updates: { channel: "stable", auto_check: true, release_host: "", auto_security: false, restart_hour: 2 },
     privacy: { journal_days: 400 },
     features: { defense: false, assistant: false, browser: false },
     claude: { model: "" },
@@ -134,6 +138,11 @@ export const DEFS: readonly Def<unknown>[] = [
     direction: (a, b) => bool(a, b, true), effect: "now", writes: [PATHS.update] }),
   def<string>({ key: "updates.release_host", schema: z.union([host, z.literal("")]), get: (s) => s.updates.release_host, set: (s, v) => ({ ...s, updates: { ...s.updates, release_host: v } }),
     direction: (a, b) => a === b ? "same" : b === "" ? "tighten" : "loosen", effect: "now", writes: [PATHS.update] }),
+  // Asked once: on needs the operator's PIN and key (the hardware key itself, provisional.ts), off is one click.
+  offOn("updates.auto_security", (s) => s.updates.auto_security, (s, v) => ({ ...s, updates: { ...s.updates, auto_security: v } }), [PATHS.update]),
+  // Other hours are not what the operator allowed: PIN and key again.
+  def<number>({ key: "updates.restart_hour", schema: oneOf(RESTART_HOURS), get: (s) => s.updates.restart_hour, set: (s, v) => ({ ...s, updates: { ...s.updates, restart_hour: v } }),
+    direction: (a, b) => (a === b ? "same" : "loosen"), effect: "now", writes: [PATHS.update] }),
   def<number>({ key: "privacy.journal_days", schema: oneOf(JOURNAL_DAYS), get: (s) => s.privacy.journal_days, set: (s, v) => ({ ...s, privacy: { journal_days: v } }),
     direction: (a, b) => cmp(a, b, false), effect: "now", writes: [PATHS.journald] }),
   offOn("features.defense", (s) => s.features.defense, (s, v) => ({ ...s, features: { ...s.features, defense: v } }), [PATHS.claude]),
@@ -187,7 +196,7 @@ export function render(s: Settings): RenderedFile[] {
     { path: PATHS.wifi, mode: 0o644, content: s.radios.wifi ? "unblock\n" : "block\n" },
     { path: PATHS.egress, mode: 0o644, content: `# Purser OS Settings: Network. The kiosk's one allowed HTTPS host (purser-egress), port 443 only.\nCLOUD_HOST=${s.network.cloud_host}\n` },
     { path: PATHS.chrony, mode: 0o644, content: `# Purser OS Settings: Time. How many authenticated (NTS) sources must agree.\nminsources ${s.time.min_sources}\n` },
-    { path: PATHS.update, mode: 0o644, content: `# Purser OS Settings: Updates. Installing always needs the operator (run0 purser-update).\nCHANNEL=${s.updates.channel}\nAUTO_CHECK=${s.updates.auto_check ? "yes" : "no"}\nRELEASE_HOST=${s.updates.release_host}\n` },
+    { path: PATHS.update, mode: 0o644, content: `# Purser OS Settings: Updates. Installing needs the operator, but for security updates when AUTO_SECURITY=yes (allowed once with PIN and key).\nCHANNEL=${s.updates.channel}\nAUTO_CHECK=${s.updates.auto_check ? "yes" : "no"}\nRELEASE_HOST=${s.updates.release_host}\nAUTO_SECURITY=${s.updates.auto_security ? "yes" : "no"}\nRESTART_HOUR=${s.updates.restart_hour}\n` },
     { path: PATHS.journald, mode: 0o644, content: `# Purser OS Settings: Privacy. How long the journal (and its audit records) is kept.\n[Journal]\nMaxRetentionSec=${s.privacy.journal_days}day\n` },
     { path: PATHS.claude, mode: 0o644, content: `# Purser OS Settings: Claude. The owner's own systems only; off by default. The API key is sealed to the TPM, never here.\nDEFENSE=${s.features.defense ? "yes" : "no"}\nASSISTANT=${s.features.assistant ? "yes" : "no"}\nMODEL=${s.claude.model}\n` },
     { path: PATHS.browser, mode: 0o644, content: `# Purser OS Settings: the secure browser (separate user, own sandbox, blocklist, no keys). Off by default.\nENABLED=${s.features.browser ? "yes" : "no"}\n` },
@@ -209,6 +218,7 @@ export function commands(key: string, s: Settings): string[][] {
     case "time.min_sources": return [["systemctl", "restart", "chronyd.service"]];
     case "updates.channel": return [];
     case "updates.auto_check": return [["systemctl", s.updates.auto_check ? "enable" : "disable", "--now", "purser-update-check.timer"]];
+    case "updates.auto_security": return [["systemctl", s.updates.auto_security ? "enable" : "disable", "--now", "purser-update-auto.timer"]];
     case "updates.release_host": return [["systemctl", "restart", "purser-egress-sets.service"]];
     case "privacy.journal_days": return [["systemctl", "restart", "systemd-journald.service"]];
     case "features.browser": return s.features.browser ? [] : [["systemctl", "stop", "purser-browser.service"]];

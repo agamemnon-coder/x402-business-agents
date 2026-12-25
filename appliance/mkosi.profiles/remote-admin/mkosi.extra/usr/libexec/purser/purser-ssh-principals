@@ -1,0 +1,16 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-ssh-principals <user> <certificate type> <certificate>: sshd's AuthorizedPrincipalsCommand (remote-admin
+# profile). sshd has already checked who signed the certificate and that it is valid now; what it does not check is how
+# long it was made to last. This prints the one principal, "operator", only for a certificate made for eight hours or
+# less. Anything else, or anything that does not read, prints nothing: no login (the console stays).
+set -euo pipefail
+export LC_ALL=C TZ=UTC PATH=/usr/bin
+max=$((8 * 3600 + 600)) # eight hours, and the ten minutes a certificate may begin early for a slow clock
+[ $# = 3 ] && [ "$1" = operator ] && [ "$2" = sk-ssh-ed25519-cert-v01@openssh.com ] || exit 1
+[[ $3 =~ ^[A-Za-z0-9+/=]{100,4000}$ ]] || exit 1
+valid=$(printf '%s %s\n' "$2" "$3" | ssh-keygen -L -f /dev/stdin | sed -nE 's/^ +Valid: from ([0-9T:-]{19}) to ([0-9T:-]{19})$/\1 \2/p')
+[ -n "$valid" ] || exit 1 # "forever", or no end
+from=$(date -d "${valid% *}" +%s); to=$(date -d "${valid#* }" +%s)
+[ "$to" -gt "$from" ] && [ $((to - from)) -le "$max" ] || exit 1
+echo operator

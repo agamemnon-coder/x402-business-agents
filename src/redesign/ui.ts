@@ -93,7 +93,7 @@ export const HEADER_CSS = `/* Header: the brand, three pages, Log in, Try the de
 a.skip { position: absolute; left: 12px; top: 14px; z-index: 50; display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 640; font-size: 16px; text-decoration: none; }
 a.skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 header.top { position: relative; z-index: 40; background: none; border: 0; }
-header.top .wrap { display: flex; align-items: center; gap: 30px; height: 88px; }
+header.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 30px; min-height: 88px; }
 .brand { display: inline-flex; align-items: center; gap: 11px; min-height: 44px; margin-right: auto; font-weight: 740; font-stretch: 112%; font-size: 21px; letter-spacing: -.03em; text-decoration: none; }
 .brand .mk { width: 34px; height: 34px; border-radius: 10px; background: var(--mk-bg, var(--text)); color: var(--mk-ink, var(--bg)); display: grid; place-items: center; }
 .brand .nm { color: var(--mk-wm, var(--text)); }
@@ -102,7 +102,7 @@ nav.tabs > a { display: inline-flex; align-items: center; min-height: 44px; font
 nav.tabs > a:hover, nav.tabs > a.on { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 6px; }
 a.hdr-pilot { display: inline-flex; align-items: center; flex: none; height: 46px; padding: 0 20px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 640; font-size: 16px; text-decoration: none; white-space: nowrap; }
 ${MENU_CSS}
-@media (max-width: 860px) { header.top .wrap { height: 72px; gap: 10px; } nav.tabs, a.hdr-pilot { display: none; } }`;
+@media (max-width: 860px) { header.top .wrap { min-height: 72px; gap: 10px; } nav.tabs, a.hdr-pilot { display: none; } }`;
 
 export const CSS = `${TOKENS}
 @media (min-width: 821px) { :root { --gut: 40px; } }

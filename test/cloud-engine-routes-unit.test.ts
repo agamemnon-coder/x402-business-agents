@@ -27,7 +27,7 @@ type Json = Record<string, unknown>;
 const TENANT = "t_routesunit1", TRY = "t_try_routes01";
 
 /** What the routes told the owners and the stage's wall. */
-interface Heard { told: [string, Json][]; approved: Json[] }
+interface Heard { told: [string, Json][]; approved: Json[]; /** Approval keys counted as used (cloud/src/keyUse.ts). */ used?: Json[] }
 
 function kit(heard: Heard, o: { approvedFails?: boolean } = {}) {
   return {
@@ -38,6 +38,7 @@ function kit(heard: Heard, o: { approvedFails?: boolean } = {}) {
     legalHold: async () => null,
     approved: async (_c: EngineCtx, answer: { status: string }) => { heard.approved.push(answer as Json); if (o.approvedFails) throw new Error("the wall is down"); },
     tellOwners: async (_c: EngineCtx, kind: string, detail: Record<string, string | null>) => { heard.told.push([kind, detail]); },
+    approvalKeyUsed: async (_c: EngineCtx, u: { keyId: string; person: string; proposal: string }) => { (heard.used ??= []).push(u); },
   };
 }
 
@@ -208,10 +209,14 @@ describe("paying and the proposals", () => {
     const cooling = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal, approve: async (a: Json) => { asked.push(a); return { status: "refused", code: "cooling_off", message: "this key is still cooling off" }; } } as unknown as Partial<EngineApi> });
     expect(cooling).toMatchObject({ status: 403, json: { code: "cooling_off", status: "refused", cooling_until: null, error: "this key is still cooling off" } });
     expect(cooling.heard.told).toEqual([["approval.refused_cooling_off", { person: "u_cfo", proposal: "P-1", cooling_until: null }]]);
+    expect(cooling.heard.used).toBeUndefined(); // refused: not a use of the key
     expect(asked[0]).not.toHaveProperty("hold");
     const ok = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal, approve: async () => ({ status: "approved", message: "paid" }) } as unknown as Partial<EngineApi> });
     expect(ok).toMatchObject({ status: 200, json: { status: "approved" } });
     expect(ok.heard.approved).toEqual([]);
+    expect(ok.heard.used).toEqual([{ keyId: "c", person: "u_cfo", proposal: "P-1" }]);
+    const wrong = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal, approve: async () => ({ status: "refused", message: "the signature does not match" }) } as unknown as Partial<EngineApi> });
+    expect(wrong.heard.used).toBeUndefined();
     // A signed rule: the owners' notice says whether it is less strict, as the engine reads it; not said counts as less strict.
     for (const [loosens, less_strict] of [[false, "no"], [true, "yes"], [undefined, "yes"]] as const) {
       const rule = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal: async () => ({ id: "P-1", kind: "policy_change", ...(loosens === undefined ? {} : { loosens }) }), status: async () => ({ emergency_stop: { on: false } }), approve: async () => ({ status: "approved", message: "changed" }) } as unknown as Partial<EngineApi> });
@@ -220,6 +225,7 @@ describe("paying and the proposals", () => {
     const tryAsked: Json[] = [];
     const held = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], caller: session(TRY), body, approvedFails: true, engine: { proposal, approve: async (a: Json) => { tryAsked.push(a); return { status: "approved", message: "held for Pay" }; } } as unknown as Partial<EngineApi> });
     expect(held.status).toBe(200);
+    expect(held.heard.used).toBeUndefined();
     expect(tryAsked[0]).toMatchObject({ hold: true, proposal_id: "P-1" });
     expect(held.heard.approved).toEqual([{ status: "approved", message: "held for Pay" }]);
   });

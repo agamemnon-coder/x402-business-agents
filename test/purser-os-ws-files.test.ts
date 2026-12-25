@@ -110,7 +110,7 @@ function kit(doc: FakeDocument, actions: Set<string>, call: (id: string, body: u
     add(el, kids);
     return el;
   };
-  const ui = (kind: string, label: unknown, fn: (ev: unknown) => void, extra?: Record<string, unknown>) => { const b = h("button", { type: "button", "data-ui": kind, ...(extra ?? {}) }); b.addEventListener("click", (e) => fn({ currentTarget: b, ...e })); add(b, label); return b; };
+  const ui = (kind: string, label: unknown, fn: (ev: unknown) => void, extra?: Record<string, unknown>) => { const b = h("button", { type: "button", "data-ui": kind, ...(extra ?? {}) }); b.addEventListener("click", (e) => fn({ ...e, currentTarget: b })); add(b, label); return b; };
   const act = (id: string, run: (b: FakeElement) => void, o: { label?: string } = {}) => { if (!actions.has(id)) return null; const b = h("button", { type: "button", "data-action": id }); b.addEventListener("click", () => run(b)); add(b, o.label ?? id); return b; };
   return { h, ui, act, call, peek: call, toast: (m: string) => { toasts.push(m); }, upload: () => undefined, icon: () => h("i") };
 }

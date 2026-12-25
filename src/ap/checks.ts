@@ -25,9 +25,10 @@ import { orderExpected } from "./purchaseOrders.js";
 import { aloneLimit, checkWindows } from "../world/settings.js";
 import { suppliersOnFile } from "./bank.js";
 import { corrections } from "./correct.js";
-import { accountOfReading, codeFindings, payableAccount, statusOf, type ApStatus, type ExpectedAmount, type Finding, type HistoryInvoice, type InvoiceCase } from "./checkerCore.js";
+import { accountOfReading, amountAgainstExpected, codeFindings, payableAccount, statusOf, type ApStatus, type ExpectedAmount, type Finding, type HistoryInvoice, type InvoiceCase } from "./checkerCore.js";
 import { fraudFacts } from "./fraudFacts.js";
 import { handledInLedger } from "./ledgerKey.js";
+import { mailFindings, mailWarnedSince, mailWarningOf } from "./mailWords.js";
 import type { ApReading } from "./reading.js";
 
 export { statusOf } from "./checkerCore.js";
@@ -45,6 +46,8 @@ export interface CheckContext {
   noText?: string;
   /** The text is a model's transcription of a scan. With selfId, known from the ledger too. */
   scan?: true;
+  /** Its fields were read and not all of its words (src/ap/textBounds.ts). */
+  notInFull?: true;
   /** The values a person's correction replaced are being checked (src/ap/correct.ts): judged as when they came in. */
   asFirstRead?: boolean;
   /** An e-invoice's notes beside its items (./peppol.ts itemNotes). */
@@ -143,9 +146,12 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const pending = r.vendor ? db.prepare("SELECT add_id, status FROM payee_adds WHERE vendor = ? AND status <> 'APPLIED' ORDER BY created_at DESC").get(r.vendor) as { add_id: string; status: string } | undefined : undefined;
   const denied = accountSha256 ? deniedByAnother(db, r.vendor, accountSha256) : null;
   const collects = ctx.docSha ? collectsOf(db, ctx.docSha) : null;
+  const mail = ctx.docSha ? mailWarningOf(db, ctx.docSha) : null;
+  const mailSays = mail ? mailFindings(mail, accountSha256) : [];
 
   return {
-    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.itemNotes?.length ? { itemNotes: ctx.itemNotes } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256, ...(collects ? { collects } : {}),
+    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.itemNotes?.length ? { itemNotes: ctx.itemNotes } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), ...(ctx.notInFull ? { notInFull: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256, ...(collects ? { collects } : {}),
+      ...(mailSays.length ? { mail: { says: mailSays, sinceRelease: !!ctx.selfId && mailWarnedSince(db, ctx.selfId, ctx.docSha) } } : {}),
       // A corrected one counts from its correction, not from its first arrival.
       ...(ctx.arrivesNow && self ? { firstReceivedAt: mine?.identityAt ?? self.received_at } : {}), ...(ctx.copyOf?.length ? { copyOf: ctx.copyOf } : {}),
       ...(mine?.identityAt ? { comparedAt: mine.identityAt } : {}), ...(mine?.unread ? { typedDate: r.issue_date } : {}),
@@ -202,4 +208,15 @@ export function releasedWords(db: DB, id: string): { by: string; note: string; a
 export function evaluate(db: DB, r: ApReading, text: string, ctx: CheckContext): { status: ApStatus; findings: Finding[] } {
   const findings = codeFindings(invoiceCase(db, r, text, ctx));
   return { status: statusOf(findings), findings };
+}
+
+/**
+ * The invoice against its purchase order and what was received (P13-011), as a finding a person sees: more than was
+ * received, or an order that is not clear, holds it; another currency is said and the CFO decides. Null when it asks no
+ * more than was received, and for a supplier with no open order. The amount a contract says is the agents' to check.
+ */
+export function orderFinding(c: InvoiceCase): Finding | null {
+  if (c.expected?.source !== "purchase_order") return null;
+  const v = amountAgainstExpected(c);
+  return v ? { code: "amount_not_expected", level: v.kind === "above" ? "review" : "warn", detail: v.why } : null;
 }

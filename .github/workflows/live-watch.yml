@@ -1,0 +1,111 @@
+# The live service held to the repository, daily (P10-005, P10-020; docs/runbook.md, "Is what runs what we shipped?").
+# - served: the files, pages and scripts the three sites serve, against the signed code manifest (npm run
+#   code-transparency -- check-live). Public addresses only: no secret.
+# - account: what Cloudflare runs against the wrangler configs and the zone's settings, and the running code against the
+#   signed manifest (npm run cloud:drift). It asks Cloudflare with a read-only token from the environment live-watch, and
+#   does so only when the owner has put one there; the deploy's token is never here, since it can write.
+# The served job also reads the register of security findings for a day that has passed (npm run findings).
+# Both only read. A difference is a red run, and GitHub's failure notice reaches the owner. This log is public, so the
+# account job says how many differences there are and of what kind (--brief), not which.
+# Every step blocks outbound traffic to anything but the hosts listed (Harden-Runner egress-policy: block).
+name: live-watch
+on:
+  schedule:
+    - cron: "52 4 * * *" # daily, 04:52 UTC
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  served:
+    name: what the sites serve
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # check out the repository, nothing more
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (checkout, the Node download), npm, and the three sites.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            purser-try.max-31b.workers.dev:443
+            kit11.max-31b.workers.dev:443
+            app.purseragent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Every served file, page and script against the signed manifest
+        run: npm run code-transparency -- check-live
+      # P20-037: a finding past its day to be fixed, or to be looked at again (docs/security/findings.md).
+      - name: No security finding past its day
+        if: ${{ !cancelled() }}
+        run: npm run findings
+
+  account:
+    name: what Cloudflare runs
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: live-watch
+      deployment: false
+    permissions:
+      contents: read # check out the repository
+      deployments: read # the last deployment on record of each target
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # As the job above, and Cloudflare's API.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            api.cloudflare.com:443
+            purser-try.max-31b.workers.dev:443
+            kit11.max-31b.workers.dev:443
+            app.purseragent.com:443
+      - name: Is there a read token to ask Cloudflare with?
+        id: asked
+        env:
+          CLOUDFLARE_READ_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
+        run: |
+          if [ -n "$CLOUDFLARE_READ_TOKEN" ]; then echo "go=yes" >> "$GITHUB_OUTPUT"; else echo "go=no" >> "$GITHUB_OUTPUT"; echo "::notice title=live-watch::Cloudflare was not asked in this run (docs/runbook.md)"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.asked.outputs.go == 'yes'
+        with:
+          fetch-depth: 0 # each Worker is held to its config at the commit it runs, which must be on main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.asked.outputs.go == 'yes'
+        with:
+          node-version-file: .nvmrc
+      - if: steps.asked.outputs.go == 'yes'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: The settings against the configs, and the running code against the signed manifest
+        if: steps.asked.outputs.go == 'yes'
+        env:
+          CLOUDFLARE_READ_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run cloud:drift -- --brief

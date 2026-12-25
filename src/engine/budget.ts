@@ -12,6 +12,7 @@ import { PRICES } from "../claude/pricing.js";
 import { ANTHROPIC_DIRECT } from "../lib/anthropicBase.js";
 import { aiFetch, aiRefused, aiStopped, type AiChainEnv, type AiFetchOptions, type AiStop } from "../lib/aiChain.js";
 import type { DB } from "../db/open.js";
+import { promptSize } from "../lib/promptSize.js";
 
 /** What an action may still spend on Claude, in micro-USD. */
 export interface Budget {
@@ -60,7 +61,7 @@ export interface ClaudeAccess {
 
 /**
  * The most one call can cost, in micro-USD, rounded up: every token of max_tokens at the output price, and the prompt
- * (estimated as one token per 3 characters, more than real text takes) at the dearest input price the model has (the
+ * (one token per 3 characters, counted by ../lib/promptSize.ts, more than real text takes) at the dearest input price the model has (the
  * cache-write price, on the long-prompt tier where there is one). A model without a known price cannot be bounded:
  * Infinity, so the call is never made under a budget.
  */
@@ -113,7 +114,7 @@ export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGE
     // (accepted at effort high or below). Other models keep their adaptive thinking.
     const req = { ...params, max_tokens: Math.min(params.max_tokens, maxTokens), output_config: { ...(params.output_config ?? {}), effort },
       ...(params.model.startsWith("claude-haiku") ? { thinking: { type: "disabled" } } : {}) };
-    const chars = JSON.stringify([req.system ?? null, req.tools ?? null, req.messages]).length;
+    const chars = promptSize(JSON.stringify([req.system ?? null, req.tools ?? null, req.messages]));
     const models = req.fallbacks ? [req.model, ...Object.keys(PRICES)] : [req.model];
     const worst = Math.max(...models.map((m) => worstCaseMicros(m, req.max_tokens, chars)));
     if (!(worst <= budget.left())) throw new ActionBudgetSpent(`action_budget: the next call could cost up to ${worst} micro-USD and the action has ${Math.max(0, budget.left())} left`);

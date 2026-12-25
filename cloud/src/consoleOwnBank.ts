@@ -137,8 +137,8 @@ function obFile(o,p){
         try{const r=(await engineCall('/v1/engine/bank-statements',{method:'POST',xml:await x.text()})).statement;
           const x1=await fresh(),now=x1&&x1.own_bank,maybe=!!x1&&(x1.unmatched_lines||[]).length>0;if(now)draw(now);if(o.strays)o.strays.fill(x1&&x1.unmatched_lines);
           said.replaceChildren(note(obw(r.again?'s_again':(r.lines||[]).some((l)=>l.proposal_id===p.id)?'s_read':maybe?'s_maybe':'s_none'),r.again?'info':'ok'));
-          // The console's list reads the cloud's copy: the engine feeds it, then the page's head follows.
-          await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}
+          // The console's list reads the cloud's copy: an owner's page has the engine feed it, a CFO's import did; then the page's head follows.
+          if((ME&&ME.scopes||[]).includes('admin'))await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}
         catch(e){if(!(e instanceof Expired)){const c=/^([a-z0-9_]+): /.exec(e.message||'');said.replaceChildren(note(obw(c&&OB_W.en['e_'+c[1]]?'e_'+c[1]:'e_other'),'bad'),...(c&&!OB_W.en['e_'+c[1]]?[el('p','fine',e.message.slice(c[0].length))]:[]))}}
         finally{if(b.isConnected){b.disabled=false;b.replaceChildren(...kept)}}};
       kids.push(el('div','acts',[b,f]))}

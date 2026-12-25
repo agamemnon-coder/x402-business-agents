@@ -180,7 +180,7 @@ exercised live.
 | The Airwallex API key | `.env` | Make a new scoped key in Airwallex ([airwallex.md](airwallex.md#the-scoped-key)), put it in `.env`, `npm run health`, delete the old key in Airwallex | Not yet exercised |
 | The Airwallex webhook signing secret | Keys dir, the Worker's secrets | `npm run cards -- webhook --replace` (new subscription first, secret to relay and runner, then the old one deleted) | Exercised live (30 October) |
 | The compliance key (send policy) | Keys dir; in production a signer of its own | Cancel every unused decision (`cancel`, signed by the old key), then deploy a new contract with the new key and move the funds by policy | Cancel exercised live; rotation not yet exercised |
-| The audit checkpoint key (20 November) | Keys dir, named by `PURSER_CHECKPOINT_KEY_FILE`; never the ledger | `npm run verify-audit -- rotate --new-key <file>` ("The audit log does not match its checkpoint", below) | Tested (`test/audit-checkpoints.test.ts`); exercised in the checkpoint drill ([20 Nov](runs/2026-11-20-checkpoint-drill.md)), rotation not drilled; not on a standing runner |
+| The audit checkpoint key (20 November) | Keys dir, named by `PURSER_CHECKPOINT_KEY_FILE`; never the ledger | `npm run verify-audit -- rotate --new-key <file> --new-pq-key <file>` ("The audit log does not match its checkpoint", below) | Tested (`test/audit-checkpoints.test.ts`); exercised in the checkpoint drill ([20 Nov](runs/2026-11-20-checkpoint-drill.md)), rotation not drilled; not on a standing runner |
 | The Metal RPC credential | `.env` | Make a new one in the Metal console, put it in `.env`, restart | Not yet exercised |
 
 Never put a key in chat, a log, an issue or git. The secret scan runs before every commit, and gitleaks runs in CI on
@@ -199,10 +199,11 @@ no deployment has it set yet.
 
 **Switching it on** (operator, runner stopped):
 
-1. `npm run verify-audit -- keygen --out <keys dir>/audit-checkpoint.pem` makes an Ed25519 key, mode 0600. It refuses
-   a path inside this repository. Keep it with the runner's other keys, never in the ledger or in git. Write down the
-   printed public key and key id where an auditor can read them (they pin it with `--trust`).
-2. Set `PURSER_CHECKPOINT_KEY_FILE` to that file. Optional: `PURSER_CHECKPOINT_FILE` (default
+1. `npm run verify-audit -- keygen --out <keys dir>/audit-checkpoint.pem` makes two keys apart, mode 0600: an
+   Ed25519 key in that file and an ML-DSA seed in `audit-checkpoint.pem.ml-dsa` (or where `--pq-out` says). It refuses
+   a path inside this repository. Keep them with the runner's other keys, never in the ledger or in git. Write down the
+   printed public keys and key ids where an auditor can read them (they pin it with `--trust`).
+2. Set `PURSER_CHECKPOINT_KEY_FILE` and `PURSER_CHECKPOINT_PQ_KEY_FILE` to those files. Optional: `PURSER_CHECKPOINT_FILE` (default
    `<ledger>.checkpoints.jsonl`; put it on another disk, or copy it off the host regularly),
    `PURSER_CHECKPOINT_EVERY_MS` (default 300000), `PURSER_CHECKPOINT_TRUST` (more pinned public keys, comma-separated).
 3. On a ledger that already has rows: `npm run verify` (the chain must verify), then `npm run verify-audit -- init`.
@@ -226,7 +227,8 @@ no deployment has it set yet.
      (`npm run verify-log` shows the chain; the dashboard's audit view the rows), compare them with Airwallex and the
      chain. Only if each one is a payment that really happened: `npm run verify-audit -- checkpoint --accept-tail`
      signs them, and the alarm clears.
-   - `key_rotated`: this runner still has the old key after a rotation; start it with the new one.
+   - `key_rotated`: this runner still has the old key after a rotation, or not its ML-DSA key; start it with the files
+     of the current one.
 4. A ledger restored from a backup older than the latest checkpoint is refused (`truncated`): keep the old checkpoint
    file as evidence, move it aside, and start a new one with `npm run verify-audit -- init` once the restored ledger
    has been checked.
@@ -234,9 +236,10 @@ no deployment has it set yet.
 **Rotating the checkpoint key** (planned, or when the key may have leaked), runner stopped:
 
 1. `npm run verify-audit -- keygen --out <keys dir>/audit-checkpoint-2.pem`.
-2. `npm run verify-audit -- rotate --new-key <keys dir>/audit-checkpoint-2.pem`: a checkpoint signed with the old key
+2. `npm run verify-audit -- rotate --new-key <keys dir>/audit-checkpoint-2.pem --new-pq-key
+   <keys dir>/audit-checkpoint-2.pem.ml-dsa`: a checkpoint signed with the old key
    that introduces the new one, then one signed with the new one. It is refused if the ledger does not match.
-3. Set `PURSER_CHECKPOINT_KEY_FILE` to the new file, start the runner, destroy the old key. A checkpoint the old key
+3. Set `PURSER_CHECKPOINT_KEY_FILE` and `PURSER_CHECKPOINT_PQ_KEY_FILE` to the new files, start the runner, destroy the old key. A checkpoint the old key
    signs after this is refused (`rotated_out_key`). Auditors who pinned the old key follow the rotation; give them the
    new public key too.
 
@@ -605,9 +608,9 @@ existing company: its engine would then be a new, empty object.
 - **The sealing key** (`OAUTH_TOKEN_KEY`: partner OAuth tokens, webhook signing secrets, alert targets and chat hooks
   at rest; rotation since 30 November, `cloud/src/sealed.ts`). Never only replace it: a value it sealed would no longer
   open (each such value is then a `sealed.unopenable` security event of its company and an `error` line
-  `sealed_value_unopenable`, and is not used), and since 22 December no company's files. Without a copy of the old value it
-  cannot be rotated: leave it as it is
-  ([key-management.md](security/key-management.md#the-sealing-key-set-and-left-alone)).
+  `sealed_value_unopenable`, and is not used), and since 22 December no company's files. Without a copy of the old value,
+  the steps below cannot be done: set the new key beside it as `OAUTH_TOKEN_KEY_NEXT` instead, and the Worker moves everything
+  ([key-management.md](security/key-management.md#changing-the-sealing-key-without-its-old-value)).
   1. Make a new key: `openssl rand -base64 32`.
   2. Set the old value as `OAUTH_TOKEN_KEY_PREVIOUS` and the new one as `OAUTH_TOKEN_KEY`, one after the other:
      `npx wrangler secret put OAUTH_TOKEN_KEY_PREVIOUS -c <config>` (paste the old key), then
@@ -834,6 +837,15 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
      person stopped. Go forward: repair it on `main` and deploy again (`test/deploy-safe.test.ts`).
    - A D1 migration is never rolled back by any of this (`docs/ops/migrations.md`).
 
+   **Checked before anybody gets it** (`--check-first`, or the box "check_first" of the deploy workflow; P10-021). For every
+   target. The migrations go in, the bundle goes up as a new version, and that version is put beside the live one at 0%:
+   everybody keeps getting the live one while the script asks the new one for its health (the
+   `Cloudflare-Workers-Version-Overrides` header). Right: it serves alone, then the config's crons, addresses and queue
+   readers are set. Wrong: the live version is put back alone; nobody ever got the new one, so there is nothing to roll
+   back, and purser-try and purser-cloud can use it although they only go forward. kit11 keeps the relay token it has: to
+   change that, deploy without this. The checks of step 3 follow as always. Not yet run against the live account
+   (`test/deploy-canary.test.ts`): use it on purser-try first.
+
    **Gradually** (`--canary <1-50>`): refused for every target now. kit11's secret deploys a version at once, and the other
    two would serve the version from before file encryption beside the new one. What it does once that no longer holds: the bundle goes up as a new version that serves nothing
    (`wrangler versions upload`), then serves that percentage beside the live version (`wrangler versions deploy
@@ -843,7 +855,22 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
    With `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (read only) set, each Worker's live script modules are then
    read back and held to the bundle built and attested, by SHA-384 (P10-020, `src/ops/cloudDrift.ts`
    `deployedScriptDrift`, `test/cloud-drift.test.ts`); a module changed, added or missing fails the deploy. Without
-   them the run says it was not compared. `npm run cloud:drift` checks bindings, variables, flags and crons (P10-005).
+   them the run says it was not compared.
+
+   **Is what runs what we shipped?** (P10-005, P10-020; [`live-watch.yml`](../.github/workflows/live-watch.yml), daily.)
+   Two looks, both read only; a difference is a red run.
+   - `npm run code-transparency -- check-live`: every file, page and script the sites serve, against the signed manifest.
+     It needs no token.
+   - `npm run cloud:drift`: what Cloudflare runs, against the repository. Each Worker's bindings and where they point,
+     variables, crons, logs, addresses and queue readers against its config at the commit it runs; the zone's TLS, DNSSEC
+     and Worker routes against `src/ops/cloudSettings.ts`; and the running code against the signed manifest: one version
+     alone at 100%, its modules by SHA-384, its commit on `main` and not older than the last deployment on record. It
+     needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_READ_TOKEN`, a token that can only read (the permissions are in
+     `src/ops/cloudDrift.ts`; the deploy's token is not used, since it can write). In GitHub both are secrets of the
+     environment `live-watch` (allow `main` only); without them that job asks nothing and says so. No value is printed; the
+     public log says how many differences and of what kind, and the same command on your own computer says which.
+   - A difference you made on purpose goes into the config, or into `src/ops/cloudSettings.ts`, in a pull request. One
+     nobody made: treat it as a break-in (`docs/compliance/incident-response.md`), and change the Cloudflare tokens first.
 
    **What a rollback does not bring back (P17-034; the drill: `test/rollback-drill.test.ts`).** A rollback puts older
    code on the same data; a restore (D1 Time Travel, a backup, an older ledger file) puts older data under the same

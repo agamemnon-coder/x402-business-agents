@@ -23,18 +23,18 @@ at the end. The pictures below are rendered by `appliance/branding/render.ts`; t
 ## The boot
 
 One picture from power-on to the home screen: the Lenovo logo (firmware), systemd-boot with no menu (`timeout 0`), the
-Purser splash in the initrd, the disk PIN, the splash again while the system starts, the login on tty1 in the same
-navy, then the kiosk with the shell.
+Purser splash in the initrd, the disk PIN, the splash again while the system starts, the login on tty1 on the
+same ink, then the kiosk with the shell.
 
 | Piece | Where | What |
 |---|---|---|
-| Plymouth theme `purser` (the default) | `mkosi.extra/usr/share/plymouth/themes/purser/`, `plymouthd.defaults` | Script plugin: the Purser Security mark on deep navy (a backdrop lit from the mark, a faint dot grid), two glows that breathe out of step (6 s and 4.4 s), and one light with a fading trail round a fine orbit dial (2.8 s a lap, eased); the mark fades in at start and glides up when a prompt opens; prompts are glass panels, the states glass pills (green, amber, red, blue). Light by design: the images are drawn once (`render.ts --assets`, at twice 1920 × 1200) and scaled to the screen at start; nothing is drawn or scaled per frame, and a frame moves or fades about 11 small sprites (up to about 25 during the first 1.4 s or a glide) |
-| The disk PIN prompt | the theme's `SetDisplayPasswordFunction` | A glass panel, Dutch above, English below. The panel is chosen from systemd-cryptsetup's own words (`src/cryptsetup/cryptsetup.c`): "Please enter TPM2 PIN:" → **Enter the disk PIN**; "TPM2 or security token PIN" → the FIDO2 variant; a second PIN prompt in one boot → **Wrong PIN: try again** (each try counts in the TPM's lockout); "recovery key" → **The TPM did not open the disk: recovery key needed** (the boot chain changed). Anything else is shown as plain text, cut to 96 characters: prompts and messages are data |
+| Plymouth theme `purser` (the default) | `mkosi.extra/usr/share/plymouth/themes/purser/`, `plymouthd.defaults` | Script plugin, the workstation's look by night (24 Dec 2026): Purser's mark on flat ink (`#07121d`), one hairline round it and a short teal arc running along it (2.8 s a lap, eased); the mark fades in at start and glides up when a prompt opens; prompts are flat panels with 12 px corners, the states one line of words with an icon; red only for a refusal. Words in Mona Sans (in the pictures); what the script writes itself in Inter, the initrd's one font. Light by design: the images are drawn once (`render.ts --assets`, at twice 1920 × 1200) and scaled to the screen at start; nothing is drawn or scaled per frame, and a frame moves or fades about 16 small sprites (up to about 25 during the first 1.4 s or a glide) |
+| The disk PIN prompt | the theme's `SetDisplayPasswordFunction` | A panel, Dutch above, English below. The panel is chosen from systemd-cryptsetup's own words (`src/cryptsetup/cryptsetup.c`): "Please enter TPM2 PIN:" → **Enter the disk PIN**; "TPM2 or security token PIN" → the FIDO2 variant; a second PIN prompt in one boot → **Wrong PIN: try again** (each try counts in the TPM's lockout); "recovery key" → **The TPM did not open the disk: recovery key needed** (the boot chain changed). Anything else is shown as plain text, cut to 96 characters: prompts and messages are data |
 | The TPM states | the theme | After an answer: **The TPM is checking the PIN**; when the root file system is mounted: **Disk unlocked by the TPM** |
 | Integrity and update states | `purser-boot-splash` (+ `.service`, after `purser-boot-check`, before the login) | Reads, never decides: **Boot chain verified** or **Platform check failed: not blessed** (from `purser-boot-check`), **New version on trial** (systemd-boot's `LoaderBootCountPath`), **Fell back to the previous version** (a newer UKI on the ESP with no tries left). It only sends `plymouth display-message --text=purser:<state>` |
 | Plymouth in the initrd | `mkosi.conf` `InitrdProfiles=plymouth`; `mkosi.initrd.conf/` | mkosi's own `plymouth` initrd profile (mkosi v27.1) puts plymouth in the default initrd; `mkosi.initrd.conf/` (the documented "extra configuration for the default initrd") adds the script and label plugins, Inter, and the theme from the image's own tree (`ExtraTrees=`), so there is one copy |
 | Quiet, clean output | `KernelCommandLine=` | `quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 rd.systemd.show_status=auto systemd.show_status=auto plymouth.ignore-serial-consoles vt.global_cursor_default=0`. Errors still reach the console (log level 3 and worse), failed units are still shown, `rd.shell=0 rd.emergency=reboot systemd.debug_shell=0` are unchanged: nothing is weakened for looks |
-| The console's colours | `vt.default_red/grn/blu=` | The 16 VT colours in the Purser palette (black is the splash's navy, blue `#6ea8ff`, green `#34d399`), so tty1's login continues the splash |
+| The console's colours | `vt.default_red/grn/blu=` | The 16 VT colours in the Purser palette (black is the splash's ink, blue `#6ea8ff`, green `#34d399`), so tty1's login continues the splash |
 | The login | `greetd/config.toml` | tuigreet in the Purser palette with a bilingual greeting; the approver's session is cage + Chromium `--app=http://127.0.0.1:8450/` |
 
 **How the PIN reaches Plymouth (the supported way).** systemd-cryptsetup asks for the TPM2 PIN through systemd's
@@ -186,10 +186,28 @@ build attestation**, a Sigstore bundle verified offline (`sigstore.ts`: the chai
 repository's release workflow as the signer, GitHub Actions as the issuer, the DSSE signature, the in-toto subject
 being SHA256SUMS, Rekor's signed entry timestamp under the pinned Rekor key; `appliance/pins/sigstore.json`); and
 **the rollback floor and the channel**. A missing file is a failed check. The changelog is the release's notes, shown
-as text. Install needs the operator's PIN and key; `purser-update-install@` downloads every file SHA256SUMS lists,
+as text. Install needs the operator's PIN and key (or the permission below, for security updates); `purser-update-install@` downloads every file SHA256SUMS lists,
 checks each, and `purser-update` verifies everything again and writes the A/B slot (fallback unchanged). **Releases
-must carry `SHA256SUMS.hss.sig` and the attestation**: `release.yml` makes the attestation today; the HSS signature
-and the appliance's HSS public key (`/usr/lib/purser/appliance-release-key.hss.pub`) are the owner's to add.
+must carry `SHA256SUMS.hss.sig` and the attestation**: the HSS signature (`sign-release.sh --hss`) and the appliance's
+HSS public key (`appliance/pins/appliance-hss-key.pub`, in the image as `/usr/lib/purser/appliance-hss-key.pub`) are the
+owner's to add; without them no release is called verified here, so none is installed from this screen.
+
+### Security updates by themselves (off until the owner allows it once)
+
+Settings, Updates, **Install security updates by itself**: turning it on needs the operator's PIN and the security key
+itself (a phone's stand-in code is refused); turning it off is one click. `purser-update-auto.timer` then runs one pass
+every 10 minutes (`appliance/hardening/src/autoUpdate.ts`):
+
+| Step | Only when |
+|---|---|
+| Install into the slot that is not running | every check above verified the release within the last 48 hours; the stable channel; its signed `security_version` is **above** the running image's (a feature release is never installed by itself); mains power. `purser-update-install@` and `purser-update` verify everything again |
+| Restart into it | every session has been locked for half an hour, mains power, and within three hours from the hour the owner chose (changing it asks for the PIN and key again). Otherwise it starts the next time the computer is turned on |
+| Keep it | `purser-boot-check` and `purser-health-check` pass while it is on trial; after three failed tries systemd-boot returns to the previous version |
+| Stop | a version that fell back, or could not be installed three times, is not tried again; the Updates screen says so |
+
+The disk's PIN is asked after every restart, so this machine's notary is down until somebody types it: that is why the
+hours are the owner's. It needs the releases from GitHub (Settings, Integrations). Tests:
+`test/purser-os-auto-update.test.ts`; not yet run on the laptop.
 
 ### Integrations: the Repository screen, the fetch proxy, the SIEM
 
@@ -274,7 +292,7 @@ factor instead (`appliance/shell/src/provisional.ts`), and everything else fails
 |---|---|---|
 | Loosening a setting, an outward action | the operator's PIN **and** a fresh TOTP code from the iPhone's authenticator; a code is used once (a later time step only), wrong PINs and codes share the lockout | the PIN and a touch of the key, as before; a code is worth nothing |
 | What needs the key itself (factory reset, firmware install, a duress PIN) | **refused**, whatever is typed | PIN + key |
-| Enrolling the first key | `run0 purser-settingsd --enrol-key` on tty2 only, tied to tty2's own input: tty2 must be the active VT with a local tty session in front (tty1, the kiosk, and remote or graphical sessions are refused); a one-time word shown only on tty2 must be typed back where the command was started, and the PIN (echo off) and the code are read from `/dev/tty2` itself, so an SSH caller gets nowhere even while the owner is logged in on tty2 | — |
+| Enrolling the first key | `run0 /usr/libexec/purser/purser-settingsd --enrol-key` on tty2 only, tied to tty2's own input: tty2 must be the active VT with a local tty session in front (tty1, the kiosk, and remote or graphical sessions are refused); a one-time word shown only on tty2 must be typed back where the command was started, and the PIN (echo off) and the code are read from `/dev/tty2` itself, so an SSH caller gets nowhere even while the owner is logged in on tty2 | — |
 | The TOTP fallback | its secret sealed with `systemd-creds` to the TPM and host key | **switched off for good**: the sealed secret is deleted, and the event is a line in the hash-chained settings audit (`/var/lib/purser/settings/audit.jsonl`) |
 | Approving a payment | always the CFO's passkey (CLAUDE.md invariant 1): this factor guards the machine's settings, never an approval | the same |
 
@@ -333,8 +351,17 @@ are kept). A loosening is checked in this order, each step refusing on its own: 
 PIN (5 wrong ones lock for 15 minutes, each further lockout twice as long); then the key: `fido2-assert -G -t up=true`
 over the challenge **SHA-256("purser-os/settings/v1" || SHA-256(canonical change))**, verified with `fido2-assert -V -p`
 against the enrolled key, so a touch given for one change cannot be used for another. A wrong PIN never asks the key.
-Nothing is written until both hold. The PIN is typed into the shell's dialog and travels on loopback to settingsd,
-which hands it to scrypt and forgets it; it is never logged or stored in clear.
+Nothing is written until both hold.
+
+**The PIN never passes through the web shell** (P06-026). The page shows what will change and one button. settingsd then
+switches the display to a text console of its own (tty8), shows the change again in its own words, reads the PIN there
+without showing it, waits for the key's touch and switches back. The kiosk cannot draw on that console and gets no key
+pressed on it. settingsd refuses any request that carries a PIN, and the shell's server refuses it before that. When the
+display does not switch, or nobody types for a minute, nothing changes and the display goes back; the next prompt then
+waits half a minute, so a page cannot keep pulling the screen away. If the console ever fails on a machine, the operator
+sets it from tty2: `run0 /usr/libexec/purser/purser-settingsd --set radios.wifi true` (the same PIN, key, lockout and log). scrypt gets the
+PIN and it is forgotten; it is never logged or stored in clear (`appliance/shell/src/secureScreen.ts`,
+test/purser-os-secure-screen.test.ts, once on a real pseudo terminal; not yet on the ThinkPad).
 
 **Fail closed.** The strict defaults are in `/usr` (verity): the microphone ban, the key-removal lock, the USBGuard
 policy, logind's 5 minutes. A setting only ever writes an override in `/etc` or `/run`. `purser-settings-apply.service`
@@ -421,16 +448,19 @@ anyone but root can read (`Daemon::checkFilePermissions`, "Permissions for … s
 `/etc/usbguard/rules.conf` to a 0644 file in `/usr`; it had no `usbguard-daemon.conf` in `/etc` at all. Now both are
 in `/usr`, made 0600 by `mkosi.postinst.chroot`, and linked from `/etc`.
 
-## Confinement: systemd's sandbox, not SELinux
+## Confinement: systemd's sandbox first, SELinux second
 
-The shell's services are confined with systemd's sandbox, not with an SELinux or AppArmor policy. Fedora's kernel has
-SELinux, but this image carries no SELinux policy (`selinux-policy-targeted` is not in its packages), so SELinux is not
-active on it. Making it enforcing means labelling the erofs `/usr` at build time (mkosi `SELinuxRelabel=`), the policy
-package in the image, and a policy module for the shell compiled with `checkmodule`/`semodule_package`, none of which
-can be built or tested here; a policy that has never run would be a claim, not a control. The sandbox is checked here:
+On the appliance the shell's services are confined with systemd's sandbox, and that is what is checked here:
 `systemd-analyze security --offline` scores the shell 0.4, the egress proxy 1.3, the update check 2.2 (the test holds
 the shell and the proxy to 2.0 or less), settingsd 3.7 (root, writing root's configuration, but no network, no other
-devices, writes only to its listed files). SELinux enforcing for the whole image is a separate piece of work.
+devices, writes only to its listed files). The image carries Fedora's targeted policy, enforcing, and Purser's own
+module (`appliance/hardening/selinux/purser.te`, compiled in the image build). The module compiles and links against
+Fedora 45's policy. It has not run on a booted appliance, and its services do not enter their domains yet: they forbid
+new privileges, and the module does not give the one permission that needs. So on the appliance it adds nothing to
+count on today.
+
+On the Workstation nine services that face the network, a downloaded file or a plugged-in device do name their domain
+(purser-os-workstation.md, "SELinux domains of our own").
 
 ## Threats, end to end
 
@@ -440,8 +470,8 @@ model is [appliance.md](appliance.md); this is the part the boot, the shell and 
 
 | Threat | What stops it | Checked by | Residual risk |
 |---|---|---|---|
-| **Evil maid** (physical access while it is off) | Secure Boot with the owner's own keys; signed UKIs whose command line cannot be edited (`editor no`, and systemd-stub ignores a passed command line for a UKI with one); a disk key sealed to the signed PCR 11 policy (+ PCR 7 dedicated) **and** a PIN; verity `/usr`; Supervisor password, Boot Order Lock, Bottom Cover Tamper Detection (firmware) | "the kiosk and the side doors are locked" (loader.conf); `purser-boot-check`; self-test `secure_boot`, `pcr11_policy`, `boot_integrity` | A firmware or flash implant below Secure Boot; a hardware keylogger; **an old UKI the owner once signed still unseals** (signed policies do not expire; the version floor narrows it, and the security version in the TPM's counter `0x1500101` (`purser-svn`, P07-008) keeps an older release on trial from being blessed whatever the disk says; a `pcr` key rotation closes it, appliance.md "Known limits"); in dual-boot mode Microsoft's CA stays, so a Windows-signed loader could show a fake PIN prompt (it still cannot unseal) |
-| **A stolen laptop** | Off: LUKS2 (TPM2 + PIN; the TPM counts wrong PINs); no hibernation, zram only. Lid closed: the kiosk session ends before sleep (`purser-lock-sleep.service`), it wakes to the login; Settings can make the lid **power off** (stricter) | "closing the lid or suspending ends the kiosk session first"; the `lock.lid` setting's test | **Suspended, the disk key is in RAM**: a thief with cold-boot or memory-attack skills and a powered machine. The default is suspend for usability; power off is one click away and stricter |
+| **Evil maid** (physical access while it is off) | Secure Boot with the owner's own keys; signed UKIs whose command line cannot be edited (`editor no`, and systemd-stub ignores a passed command line for a UKI with one); a disk key sealed to the signed PCR 11 policy (+ PCR 7 dedicated) **and** a PIN; verity `/usr`; Supervisor password, Boot Order Lock, Bottom Cover Tamper Detection (firmware) | "the kiosk and the side doors are locked" (loader.conf); `purser-boot-check`; self-test `secure_boot`, `pcr11_policy`, `boot_integrity` | A firmware or flash implant below Secure Boot; a hardware keylogger; **an old UKI the owner once signed is still good to the TPM** (signed policies do not expire). Every image therefore asks the TPM in its own initrd, before the disk key is unsealed: below the highest security version this machine ever blessed (NV bits index `0x1500102`, `purser-svn gate`, P07-008) it turns off with the disk shut. That needs the security version raised in the release that fixes the hole, and a `pcr` key rotation closes it without that (appliance.md "Known limits"); in dual-boot mode Microsoft's CA stays, so a Windows-signed loader could show a fake PIN prompt (it still cannot unseal) |
+| **A stolen laptop** | Off: LUKS2 (TPM2 + PIN; the TPM counts wrong PINs); no hibernation, zram only. Lid closed: **power off by default** (P05-021, `logind.conf.d/50-purser.conf`), so the disk key leaves RAM; Settings can make it suspend (a loosening: the operator's PIN and key), and then the kiosk session ends before sleep (`purser-lock-sleep.service`) and it wakes to the login | "closing the lid or suspending ends the kiosk session first"; the `lock.lid` setting's test | **Only when the owner chose suspend: the disk key is in RAM** while suspended (a thief with cold-boot or memory-attack skills and a powered machine) |
 | **A malicious USB device** | USBGuard: new devices blocked, `AuthorizedDefault=none`; cameras, wireless, network adapters and keyboard-plus-storage or keyboard-plus-radio devices rejected even on internal ports; enrolment only by exact id and serial with the PIN and key; the install stick only "once"; Thunderbolt PCIe never authorised (no `bolt`) | "USBGuard: the default policy"; self-test `usbguard`, `thunderbolt` | A device that clones an enrolled device's vendor, product and serial (USBGuard cannot see more); before USBGuard starts (the initrd) USB devices are authorised by the kernel's default, so a keyboard works for the PIN: a malicious one could type there (it gains nothing without the PIN) |
 | **A hostile network** (home router, café Wi-Fi) | Nothing comes in (input policy drop; only replies and link-local neighbour discovery); out only DHCP and the tunnel outside `wg0`; the network's DNS, NTP and routes are not used for anything else; per-service allowlists; DNS over TLS with DNSSEC; NTS; random MAC per network | one test per firewall rule; `nft -c`; "no SSH server…; DNS…; MAC addresses random" | **Denial of service**: a network that blocks the tunnel leaves the kiosk with no Purser Cloud, no time sync and no DNS (fail closed, shown as such). A captive portal cannot be passed (nothing but the tunnel leaves) |
 | **A compromised update server** | Updates are checked against the SLH-DSA-SHA2-192s key inside the image (and the classical Secure Boot and verity signatures at boot); a version floor refuses rollback; the channel refuses candidates unless allowed; the update check only fetches signed metadata; installing is the operator's | `purser-update-verify` tests (signature, another key, a changed file, DEV, older, below the floor, `--metadata`, the channel; the HSS signature missing, changed or another key's) | It can **withhold** updates (a freeze): releases carry no expiry, so a stale "no update" looks the same as "none exists". Once the image pins an HSS key, the HSS/LMS signature is required on the device too (`purser-hss-verify`, the repository's own verifier, bundled: Fedora 45's OpenSSL has no LMS); the update check notes it when it fetched only the SLH-DSA signature, and the install requires it |
@@ -452,12 +482,12 @@ model is [appliance.md](appliance.md); this is the part the boot, the shell and 
 | **Cold boot and DMA** (Thunderbolt) | IOMMU forced (`intel_iommu=on iommu=force iommu.strict=1`), `efi=disable_early_pci_dma`, Kernel DMA Protection and Thunderbolt "User Authorization" in the firmware, no Thunderbolt authorisation daemon; `init_on_free=1`; lockdown=confidentiality | self-test `thunderbolt` (security level and IOMMU DMA protection from sysfs); "the sysctl and kernel command line sets" | Cold boot of a **powered** machine (on or suspended): power off is the answer |
 | **Screen recording and clipboard leaks** | `ScreenCaptureAllowed: false`, no screen-capture portal in the image, only Chromium in the Wayland session; `DefaultClipboardSetting: 2` (no page may read the clipboard), no shared clipboard, an ephemeral profile; camera and microphone off | Chromium policy tests | A camera or a person looking at the screen; copy and paste by keyboard still works inside the kiosk |
 
-**Other residual risks, said plainly.** The PIN for Settings is typed into the shell (on loopback to settingsd), not into a
-trusted dialog of its own; a kiosk compromise could read it as it is typed, but would still need the operator's key in
-hand and touched. Chromium's idle lock depends on cage reporting idleness (`ext-idle-notify`): unverified until the
+**Other residual risks, said plainly.** The PIN for Settings is typed on a console of its own, but a kiosk that was taken
+over can still draw a page that asks for it. Purser never asks for a PIN in the window, and that page would still need the
+operator's key in hand and touched. Chromium's idle lock depends on cage reporting idleness (`ext-idle-notify`): unverified until the
 ThinkPad; the key-removal lock and the lid lock do not depend on it. The egress address set is refreshed every 5
-minutes, so a CDN address change can refuse a connection until the next refresh (fail closed). SELinux is not active
-in this image.
+minutes, so a CDN address change can refuse a connection until the next refresh (fail closed). SELinux adds
+nothing to count on yet for the shell's own services ("Confinement" above).
 
 ## Checked here, and not
 

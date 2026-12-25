@@ -36,7 +36,7 @@ export const DEFENSE_FINDINGS = "/var/lib/purser-sandbox/defense/findings.jsonl"
 
 export type Severity = "critical" | "high" | "medium" | "low";
 const RANK: Record<Severity, number> = { critical: 3, high: 2, medium: 1, low: 0 };
-export const KINDS = ["usb-burst", "pin-burst", "journal-integrity", "selftest-regression", "firewall-spike", "link-drop", "defense-finding", "honeyfile-read", "recovery-record", "security-version", "config-drift", "radio-unblocked", "lockdown-breach"] as const;
+export const KINDS = ["usb-burst", "pin-burst", "journal-integrity", "selftest-regression", "firewall-spike", "link-drop", "defense-finding", "honeyfile-read", "recovery-record", "security-version", "config-drift", "radio-unblocked", "lockdown-breach", "program-refused", "protection-off"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export interface Signals {
@@ -59,12 +59,18 @@ export interface Signals {
   svn_ok?: boolean | null;
   /** P06-031: the managed files that differ from what settingsd writes for settings.json; null when unknown. */
   drift?: string[] | null;
+  /** P20-008: the protections that should run and do not (the workstation, src/drift.ts); null when unknown. */
+  off?: string[] | null;
   /** X-591-134: the radio types that are on now (rfkill: neither soft- nor hard-blocked); null when unknown. */
   radios?: string[] | null;
   /** When the gate last turned a radio on (ms since the epoch), from RADIO_GRANT; null when never or unknown. */
   radio_grant_at?: number | null;
+  /** The radio that grant was for ("all": every one); left out when the grant does not say. */
+  radio_grant_for?: string;
   /** Lockdown Mode: on, and whether the Wi-Fi in use was kept; null when off or unknown. */
   lockdown?: { on: boolean; wifi: boolean } | null;
+  /** P06-024: starts the program list refused in the last ten minutes ("<when> <path>", from fapolicyd's journal lines). */
+  programs?: string[];
   /** USB devices USBGuard allowed in the last ten minutes (an allow while Lockdown Mode rejects every new device). */
   usb_allowed?: number;
 }
@@ -95,6 +101,15 @@ export interface State {
     journal_clean?: string[] | null;
     /** The whole journal's last verdict, for when the per-file lines cannot be read. */
     journal_ok?: boolean | null;
+    /** The refused starts already told: ten minutes of journal are read each minute, and one refusal is one finding. */
+    programs?: string[];
+    /** The drift already told: a file that stays changed is one finding, not one a minute. */
+    drift?: string[] | null;
+    /** False when the last pass could not compare: what was told is then not an answer about now. */
+    drift_known?: boolean;
+    /** The protections off at the last pass (one off twice in a row is a finding: a restart takes a moment), and told. */
+    off?: string[] | null;
+    off_told?: string[];
   };
 }
 export const emptyState = (): State => ({ at: "", findings: [], actions: [], proposals: [], last: { selftest: null, link: "", fw_baseline: 0, defense_seen: [], radios: null, journal_clean: null, journal_ok: null } });
@@ -132,12 +147,18 @@ export function detect(s: Signals, last: State["last"]): Finding[] {
   if (s.recovery_ok === false) f("recovery-record", "critical", "a recovery the TPM counted has no line in the record on the ESP: the record was edited");
   if (s.svn_ok === false) f("security-version", "critical", "this image is below the security version the TPM holds: an older release is running");
   // P06-031: a managed file changed by anyone but settingsd. An alert: the owner looks, and Settings writes it again.
-  if (s.drift && s.drift.length) f("config-drift", "high", `${s.drift.length} managed file(s) differ from what Settings writes: ${s.drift.slice(0, 5).join(", ")}`);
+  const drifted = (s.drift ?? []).filter((x) => !(last.drift ?? []).includes(x));
+  if (drifted.length) f("config-drift", "high", `${s.drift!.length} managed file(s) changed outside Settings: ${drifted.slice(0, 5).join(", ")}`);
+  // P20-008: a protection that stopped and stayed off for two passes. An alert here; the workstation pauses its agents.
+  const off = (s.off ?? []).filter((x) => (last.off ?? []).includes(x) && !(last.off_told ?? []).includes(x));
+  if (off.length) f("protection-off", "critical", `not running: ${off.join(", ")}`);
   // X-591-134: a radio that came on since the last pass, with no grant from the gate just before: not the owner's. The
   // first pass (nothing remembered) and an unknown reading are not findings.
   if (s.radios && last.radios) {
-    const came = s.radios.filter((t) => !last.radios!.includes(t)), granted = s.radio_grant_at != null && Date.parse(s.at) - s.radio_grant_at <= GRANT_WINDOW_MS && Date.parse(s.at) >= s.radio_grant_at;
-    if (came.length && !granted) f("radio-unblocked", "high", `${came.join(", ")} turned on without the owner's PIN and key`);
+    // The grant counts for the radio it names: Wi-Fi turned on by the owner does not let Bluetooth in with it.
+    const granted = s.radio_grant_at != null && Date.parse(s.at) - s.radio_grant_at <= GRANT_WINDOW_MS && Date.parse(s.at) >= s.radio_grant_at, of = s.radio_grant_for ?? "all";
+    const came = s.radios.filter((t) => !last.radios!.includes(t) && !(granted && (of === "all" || of === t)));
+    if (came.length) f("radio-unblocked", "high", `${came.join(", ")} turned on without the owner's PIN and key`);
   }
   // Lockdown Mode holds while it is on: no radio but the Wi-Fi it kept, no USB device let in. Either one breaking is
   // someone undoing it outside the gate; the guard turns the radios off and locks the screen.
@@ -146,6 +167,10 @@ export function detect(s: Signals, last: State["last"]): Finding[] {
     if (extra.length) f("lockdown-breach", "high", `Lockdown Mode is on, yet ${extra.join(", ")} is on`, "radio");
     if ((s.usb_allowed ?? 0) > 0) f("lockdown-breach", "critical", `Lockdown Mode is on, yet USBGuard let ${s.usb_allowed} device(s) in`, "usb");
   }
+  // P06-024: a program was kept from starting out of Downloads, a temporary folder or a stick. It did not run, so this
+  // only tells: the owner either knows it (purser-programs allow) or has something to look at.
+  const refused = (s.programs ?? []).filter((x) => !(last.programs ?? []).includes(x));
+  if (refused.length) f("program-refused", refused.length >= 10 ? "high" : "medium", `${refused.length} start(s) of a program that is not on the list refused: ${[...new Set(refused.map((x) => x.slice(x.indexOf(" ") + 1)))].slice(0, 3).join(", ")}`);
   return out;
 }
 
@@ -197,6 +222,25 @@ export function execute(env: GuardEnv, action: string): { ok: boolean; detail: s
 
 const lines = (s: string) => s.split("\n").filter(Boolean);
 const Rfkill = z.object({ rfkilldevices: z.array(z.object({ type: z.string().regex(/^[a-z0-9]{1,20}$/), soft: z.string().max(20), hard: z.string().max(20) }).passthrough()).max(64) });
+/** The radios' part of the signals: what is on, when the gate last turned one on, and Lockdown Mode. */
+export function collectRadios(env: GuardEnv): Pick<Signals, "radios" | "radio_grant_at" | "radio_grant_for" | "lockdown"> {
+  // X-591-134: the radios that are on (rfkill --json); unknown when rfkill is missing or says something else.
+  let radios: string[] | null = null;
+  const rf = env.run(["rfkill", "--json"]);
+  if (rf.status === 0) { const p = Rfkill.safeParse((() => { try { return JSON.parse(rf.stdout) as unknown; } catch { return null; } })()); if (p.success) radios = [...new Set(p.data.rfkilldevices.filter((d) => d.soft === "unblocked" && d.hard === "unblocked").map((d) => d.type))].sort(); }
+  let grantAt: number | null = null, grantFor: string | undefined;
+  try { const g = z.object({ at: z.number().int().positive(), radio: z.string().max(20).optional() }).safeParse(JSON.parse(readFileSync(join(env.root, RADIO_GRANT), "utf8"))); if (g.success) { grantAt = g.data.at; grantFor = g.data.radio; } } catch { /* never granted */ }
+  let lockdown: Signals["lockdown"] = null;
+  let lockText: string | null = null;
+  try { lockText = readFileSync(join(env.root, LOCKDOWN_STATE), "utf8"); } catch { /* never turned on */ }
+  if (lockText !== null) {
+    const l = z.object({ on: z.boolean(), wifi: z.string().nullable() }).passthrough().safeParse((() => { try { return JSON.parse(lockText) as unknown; } catch { return null; } })());
+    // A state file that is there but unreadable counts as on (it only tightens), keeping no Wi-Fi.
+    lockdown = l.success ? (l.data.on ? { on: true, wifi: l.data.wifi !== null } : null) : { on: true, wifi: false };
+  }
+  return { radios, radio_grant_at: grantAt, ...(grantFor === undefined ? {} : { radio_grant_for: grantFor }), lockdown };
+}
+
 /** This minute's local signals, from the journal, purser-status, the notary's link and the Defense console's findings. */
 export function collect(env: GuardEnv): Signals {
   const at = new Date(env.now()).toISOString();
@@ -208,6 +252,12 @@ export function collect(env: GuardEnv): Signals {
   const pin = settingsEvents.filter((m) => m.includes('"reason":"pin_wrong"')).length;
   let pinLocked = false;
   try { pinLocked = (JSON.parse(readFileSync(join(env.root, "/var/lib/purser/settings/lockout.json"), "utf8")) as { locked_until?: number }).locked_until! > env.now(); } catch { /* none */ }
+  // fapolicyd's own words for a refusal ("rule=3 dec=deny_syslog perm=execute … : path=/tmp/x"). The path is whatever a
+  // file was named: only plain characters of it are kept, and it is never run or opened.
+  const programs = j(["-u", "fapolicyd.service"]).flatMap((e) => {
+    const m = /\bdec=deny\w* perm=execute\b.* : path=(.+)/.exec(String(e.MESSAGE ?? ""));
+    return m ? [`${String(e.__REALTIME_TIMESTAMP ?? "").replace(/[^0-9]/g, "").slice(0, 20)} ${m[1]!.replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`] : [];
+  }).slice(-200);
   const verify = env.run(["journalctl", "--verify"]);
   const journalFiles = parseJournalVerify(`${verify.stdout}\n${verify.stderr ?? ""}`);
   const fw = j(["-k"]).filter((e) => /purser-nft-(in|out|fwd)-drop/.test(String(e.MESSAGE ?? ""))).length;
@@ -229,21 +279,7 @@ export function collect(env: GuardEnv): Signals {
   const tri = (cmd: string[]): boolean | null => { const st = env.run(cmd).status; return st === 0 ? true : st === 1 ? false : null; };
   const recoveryOk = tri(["/usr/libexec/purser/purser-recovery-record", "check"]);
   const svnOk = tri(["/usr/libexec/purser/purser-svn", "check"]);
-  // X-591-134: the radios that are on (rfkill --json); unknown when rfkill is missing or says something else.
-  let radios: string[] | null = null;
-  const rf = env.run(["rfkill", "--json"]);
-  if (rf.status === 0) { const p = Rfkill.safeParse((() => { try { return JSON.parse(rf.stdout) as unknown; } catch { return null; } })()); if (p.success) radios = [...new Set(p.data.rfkilldevices.filter((d) => d.soft === "unblocked" && d.hard === "unblocked").map((d) => d.type))].sort(); }
-  let grantAt: number | null = null;
-  try { const g = z.object({ at: z.number().int().positive() }).safeParse(JSON.parse(readFileSync(join(env.root, RADIO_GRANT), "utf8"))); if (g.success) grantAt = g.data.at; } catch { /* never granted */ }
-  let lockdown: Signals["lockdown"] = null;
-  let lockText: string | null = null;
-  try { lockText = readFileSync(join(env.root, LOCKDOWN_STATE), "utf8"); } catch { /* never turned on */ }
-  if (lockText !== null) {
-    const l = z.object({ on: z.boolean(), wifi: z.string().nullable() }).passthrough().safeParse((() => { try { return JSON.parse(lockText) as unknown; } catch { return null; } })());
-    // A state file that is there but unreadable counts as on (it only tightens), keeping no Wi-Fi.
-    lockdown = l.success ? (l.data.on ? { on: true, wifi: l.data.wifi !== null } : null) : { on: true, wifi: false };
-  }
-  return { at, usb_blocked: usb, usb_allowed: usbAllowed, lockdown, pin_failures: pin, pin_locked: pinLocked, journal_ok: verify.status === null ? null : verify.status === 0, journal_files: journalFiles, selftest, fw_drops: fw, link, defense, honey_reads: honeyReads, recovery_ok: recoveryOk, svn_ok: svnOk, drift, radios, radio_grant_at: grantAt };
+  return { at, usb_blocked: usb, usb_allowed: usbAllowed, programs, pin_failures: pin, pin_locked: pinLocked, journal_ok: verify.status === null ? null : verify.status === 0, journal_files: journalFiles, selftest, fw_drops: fw, link, defense, honey_reads: honeyReads, recovery_ok: recoveryOk, svn_ok: svnOk, drift, ...collectRadios(env) };
 }
 
 export function loadState(root: string): State {
@@ -281,9 +317,36 @@ export function guardPass(env: GuardEnv, signals = collect(env)): State {
     // journald rotated away is dropped, and a new file joins once it verifies clean.
     journal_clean: signals.journal_files ? Object.keys(signals.journal_files).filter((p) => signals.journal_files![p]).sort().slice(0, 2000) : st.last.journal_clean ?? null,
     journal_ok: signals.journal_ok ?? st.last.journal_ok ?? null,
+    programs: (signals.programs ?? st.last.programs ?? []).slice(-200),
+    // An unknown answer (null) keeps what was told; a file or a protection that is right again may be told again later.
+    drift: signals.drift ?? st.last.drift ?? null,
+    drift_known: !!signals.drift,
+    off: signals.off ?? (signals.off === null ? st.last.off ?? null : null),
+    off_told: signals.off ? [...(st.last.off_told ?? []).filter((x) => signals.off!.includes(x)), ...signals.off.filter((x) => (st.last.off ?? []).includes(x) && !(st.last.off_told ?? []).includes(x))] : st.last.off_told ?? [],
   };
   saveState(env.root, st);
   return st;
+}
+
+/** The radios alone, at once (purser-radio-watch.service, started by udev when a radio comes on): the same detectors and
+ *  the same action as the minute's pass. It leaves the guard's own time (st.at) alone, so it never makes a guard that
+ *  stopped look alive. */
+export function radioPass(env: GuardEnv): Finding[] {
+  const st = loadState(env.root), at = new Date(env.now()).toISOString(), r = collectRadios(env);
+  const quiet: Signals = { at, usb_blocked: 0, pin_failures: 0, pin_locked: false, journal_ok: null, selftest: null, fw_drops: 0, link: st.last.link, defense: [], ...r };
+  const findings = detect(quiet, st.last);
+  if (!findings.length) return []; // the owner's own, or nothing to compare with yet: the minute's pass remembers it
+  const { auto } = plan(findings);
+  for (const p of auto) {
+    const x = execute(env, p.action);
+    env.log({ event: "guard.action", action: p.action, finding: p.finding, reason: p.reason, ok: x.ok });
+    st.actions.push({ ...p, at, status: x.ok ? "done" : "failed" });
+  }
+  st.findings = [...st.findings, ...findings].slice(-60);
+  st.actions = st.actions.slice(-60);
+  if (auto.some((p) => p.action === "block_radios")) st.last.radios = [];
+  saveState(env.root, st);
+  return findings;
 }
 
 /** A person confirmed a proposal (settingsd checked the PIN and the key first): run it, and drop it from the list. */

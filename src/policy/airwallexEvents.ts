@@ -13,7 +13,8 @@ import { audit } from "../audit/log.js";
 import { routeDeposit } from "../receivables/ar.js";
 import { acceptanceOn, bookCardPayment, intentFromEvent } from "../airwallex/acceptance.js";
 import { fromCents, toCents } from "../lib/money.js";
-import { CARD_EVENTS } from "../airwallex/webhooks.js";
+import { CARD_EVENTS, DISPUTE_EVENTS } from "../airwallex/webhooks.js";
+import { askCardDispute } from "./cardMoney.js";
 import { policyAllowsCard, recentWindow, wantCardStatus } from "./cards.js";
 import { RECHECK_EVENT, recheckDue } from "../payouts/follow.js";
 import { ADOPT_REQUESTED, adoptableRow, adoptionRefused } from "../payouts/adoptable.js";
@@ -22,7 +23,7 @@ export type EventObject = "card_transaction" | "card" | "transfer" | "conversion
 
 /** Every event Purser subscribes to: card transactions, cards, payouts, conversions and deposits. */
 export const ALL_EVENTS = [
-  ...CARD_EVENTS,
+  ...CARD_EVENTS, ...DISPUTE_EVENTS,
   "issuing.card.active", "issuing.card.inactive", "issuing.card.closed", "issuing.card.blocked", "issuing.card.lost", "issuing.card.stolen",
   // Airwallex's own approval workflow (docs/airwallex-approvals.md).
   "payout.transfer.in_approval", "payout.transfer.approval_rejected", "payout.transfer.approval_recalled", "payout.transfer.approval_blocked",
@@ -96,6 +97,12 @@ export function checkEvent(db: DB, name: string, o: Record<string, unknown>, now
       return { object, object_id: id, status, amount_cents: null, currency: null, agrees: false, outcome: `${card.agent}'s card is live at Airwallex while the policy has it frozen; the next sync freezes it again` };
     }
     return { object, object_id: id, status, amount_cents: null, currency: null, agrees: true, outcome: `${card.agent}'s card is ${status} at Airwallex, which matches the policy (${want})` };
+  }
+  // Kept as "other": the event only asks; the dispute itself is in card_disputes once it is read.
+  if (name.startsWith("issuing.transaction_dispute.")) {
+    const id = str(o.id);
+    if (id) askCardDispute(db, id, name, now);
+    return { object, object_id: id, status: null, amount_cents: null, currency: null, agrees: null, outcome: id ? "a dispute with a merchant about a card charge changed; it is read at Airwallex, and books nothing" : "a dispute without an id; recorded" };
   }
   if (object === "transfer") {
     const id = str(o.id) ?? str(o.transfer_id);

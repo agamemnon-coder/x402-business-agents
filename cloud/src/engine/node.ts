@@ -29,17 +29,20 @@ import { logEvent } from "../log.js";
 import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
 import type { HeldAtOpen, OtherLedger } from "./heldAtOpen.js";
 import { filedRegister } from "./filedPayouts.js";
+import { proofForGateway } from "./proofForGateway.js";
 import { closedWords, refuseWhenClosed } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
 import { askedBefore, otherDeciders } from "../deciders.js";
 import { withLiveFx, type FxQuoteNote, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { halted } from "../../../src/policy/rules.js";
+import { useGatewayAloneCap } from "../../../src/policy/aloneCap.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
 import { frozenForRows, reapplyKeptFreezes } from "./freezesKept.js";
 import { reapplyKeptStops, stopMirroring, type StopsKnown } from "./stopsKept.js";
+import { endMirroring, reapplyKeptEnds, type EndedKnown } from "./approvalsKept.js";
 import type { OwnerNoticeEnv } from "../ownerNotice.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
@@ -100,11 +103,12 @@ function memoryDocs(): DocStore {
   return {
     put: (sha, bytes) => { if (!kept.has(`mem:${sha}`)) kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; },
     get: (path) => { const b = kept.get(path); if (!b) throw new Error(`no document at ${path}`); return b; },
+    drop: (path) => { kept.delete(path); },
   };
 }
 
 /** trial: a trial company (../try/pilotFiveCompany.ts): no Airwallex sandbox transfer of its payments (the simulated bank alone). */
-interface Engine { db: DB; host: EngineHost; books: ReadModel; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string>; held: HeldAtOpen | null; stops: StopsKnown; otherLedger: OtherLedger; trial: boolean }
+interface Engine { db: DB; host: EngineHost; books: ReadModel; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string>; held: HeldAtOpen | null; stops: StopsKnown; ended: EndedKnown; otherLedger: OtherLedger; trial: boolean }
 
 /** The company's engine, made on first use: its name and language are read once, and the treasury's test money is seeded. */
 async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
@@ -135,7 +139,9 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const accepted = acceptedOnly(otherLedger);
   const register = filedRegister(env.sql, tenantId, { db, accepted });
   if (!await otherLedger()) await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
-  const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: companyStop(db, async () => await closedWords(env.sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
+  const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, proof: proofForGateway(db, tenantId), ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: companyStop(db, async () => await closedWords(env.sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
+  // Above what the gateway lets through without a signature the CFO signs, whatever the limit to pay alone.
+  useGatewayAloneCap(db, () => awx.routed.current === "airwallex");
   // A sandbox company (../pilot.ts): test IBANs only, as in the Durable Object (./hostWorker.ts).
   const pilotFive = await pilotFiveEngineOptions(env.sql, tenantId, TRIAL_DEFAULTS);
   const sandbox = (await companyMode(env.sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
@@ -161,10 +167,11 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   // P07-023, as the Durable Object does: with the key log on or off; a D1 that cannot be read fails the start.
   const keptRevocations = await reapplyKeptRevocations({ db, sql: env.sql, tenantId, host, otherLedger, ...(env.keyLog?.notice ? { notice: env.keyLog.notice } : {}) });
   const keptStops = await reapplyKeptStops({ db, sql: env.sql, tenantId, otherLedger, ...(env.now ? { now: env.now } : {}) });
+  const keptEnds = await reapplyKeptEnds({ db, sql: env.sql, tenantId, otherLedger, ...(env.now ? { now: env.now } : {}) });
   await reapplyKeptFreezes({ db, sql: env.sql, tenantId, otherLedger, ...(env.now ? { now: env.now } : {}) });
   await host.seed();
   env.onLedger?.(tenantId, db);
-  return { db, host, books, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, held: keptRevocations.held, stops: keptStops.known, otherLedger, trial: "maxDocuments" in pilotFive };
+  return { db, host, books, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, held: keptRevocations.held, stops: keptStops.known, ended: keptEnds.known, otherLedger, trial: "maxDocuments" in pilotFive };
 }
 
 /** A visitor's test company (t_try_...) holds at most this many documents, whatever route brings them. */
@@ -253,8 +260,13 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       notaryRevoke: async (revocations, lost) => (await host()).notaryRevoke(revocations, lost),
       notaryDevice: async (a) => (await host()).notaryDevice(a),
       notaryReenrolRequest: async (a) => (await host()).notaryReenrolRequest(a),
+      notaryReenrolments: async () => (await host()).notaryReenrolments(),
+      notaryReenrolTold: async (id) => (await host()).notaryReenrolTold(id),
+      notaryReenrolProve: async (a) => (await host()).notaryReenrolProve(a),
       notaryReenrolConfirm: async (a) => (await host()).notaryReenrolConfirm(a),
       notaryReenrolCancel: async (a) => (await host()).notaryReenrolCancel(a),
+      notaryEvidence: async (device) => (await host()).notaryEvidence(device),
+      notaryWithdraw: async (a) => (await host()).notaryWithdraw(a),
       notaryAttestNonce: async (device) => (await host()).notaryAttestNonce(device),
       notaryDeviceView: async () => (await host()).notaryDeviceView(),
       notaryAttest: async (a) => (await host()).notaryAttest(a),
@@ -275,8 +287,13 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       booking: async (a) => (await host()).booking(a),
       rejectionFrees: async (id) => (await host()).rejectionFrees(id),
       releaseCopyMatch: async (a) => (await host()).releaseCopyMatch(a),
+      purchaseOrders: async () => (await host()).purchaseOrders(),
+      recordOrder: async (a) => { const h = await host(), r = await h.recordOrder(a); if (r.ok) await h.sync(); return r; },
       correctInvoice: async (a) => { const h = await host(), r = await h.correctInvoice(a); if (r.ok) await h.sync(); return r; },
       readInvoiceAgain: async (a) => { const h = await host(), r = await h.readInvoiceAgain(a); if (r.ok && r.read) await h.sync(); return r; },
+      stoppedFiles: async () => (await host()).stoppedFiles(),
+      deleteStoppedFile: async (a) => (await host()).deleteStoppedFile(a),
+      letFileIn: async (a) => { const h = await host(), r = await h.letFileIn(a); if (r.ok) await h.sync(); return r; },
       askPayeeBank: async (a) => (await host()).askPayeeBank(a),
       payees: async () => (await host()).payees(),
       payeeOnFile: async (id) => (await host()).payeeOnFile(id),
@@ -371,7 +388,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       },
     };
     // After each action, any revocation it made is mirrored to D1 before it answers (../keylog/revocations.ts).
-    const mirrored = revocationMirroring(stopMirroring(api, { sql: env.sql, tenantId, at: () => ready.get(tenantId) ?? null, ...(env.now ? { now: env.now } : {}) }), { db: () => ready.get(tenantId)?.db ?? null, sql: env.sql, tenantId, known: () => ready.get(tenantId)?.revocations ?? null, held: () => ready.get(tenantId)?.held ?? null });
+    const mirrored = revocationMirroring(stopMirroring(endMirroring(api, { sql: env.sql, tenantId, at: () => ready.get(tenantId) ?? null, ...(env.now ? { now: env.now } : {}) }), { sql: env.sql, tenantId, at: () => ready.get(tenantId) ?? null, ...(env.now ? { now: env.now } : {}) }), { db: () => ready.get(tenantId)?.db ?? null, sql: env.sql, tenantId, known: () => ready.get(tenantId)?.revocations ?? null, held: () => ready.get(tenantId)?.held ?? null });
     if (!env.keyLog) return mirrored;
     // After each action, the company's key log flushed (../keylog/setup.ts), as the Durable Object does.
     return keyLogging(mirrored, { on: true, flush: async () => {

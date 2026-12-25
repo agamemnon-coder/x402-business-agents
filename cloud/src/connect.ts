@@ -16,7 +16,7 @@ import { xeroTenantOf } from "./books/xero.js";
 import { authorizeUrl, BOOKS_PROVIDERS, exchangeCode, newPkce, OAUTH_PROVIDERS, OAuthRefused, randomState, refreshTokens, revokeToken, type OAuthClient, type OAuthProviderName, type TokenSet } from "../../src/lib/oauth.js";
 import { sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
-import { aadOf, SealError, sealKeyring, type SealKeyring } from "./sealed.js";
+import { aadOf, plannedKeyring, SealError, type SealKeyring } from "./sealed.js";
 import { openPlatform, sealUnderDek } from "./tenantDek.js";
 import { CustomerKeyUnavailable, openForTenant, sealForTenant } from "./tenantKeys.js";
 import type { Sql } from "./store.js";
@@ -26,6 +26,9 @@ export interface ConnectEnv {
   tokenKey: string;
   /** During a rotation, the key before it (OAUTH_TOKEN_KEY_PREVIOUS): it only opens (./sealed.ts). */
   tokenKeyPrevious?: string;
+  /** The next key of a planned change and its id (OAUTH_TOKEN_KEY_NEXT, OAUTH_TOKEN_KEY_NEXT_ID; ./sealed.ts plannedKeyring). */
+  tokenKeyNext?: string;
+  tokenKeyNextId?: string;
   /** Purser's OAuth application per provider (client id, secret, redirect URI), as the owner registered it. */
   clients: Partial<Record<OAuthProviderName, OAuthClient>>;
   /** How the cloud reaches the providers' token endpoints (the Worker's fetch; a fake in tests). */
@@ -74,7 +77,7 @@ function clientOf(env: ConnectEnv, provider: OAuthProviderName): OAuthClient {
 }
 
 /** The tokens' keyring: the current key, and the previous one during a rotation (./sealed.ts); the KEK of the data keys. */
-const ringOf = (env: ConnectEnv): Promise<SealKeyring> => sealKeyring(env.tokenKey, env.tokenKeyPrevious ?? null);
+const ringOf = (env: ConnectEnv): Promise<SealKeyring> => plannedKeyring({ current: env.tokenKey, previous: env.tokenKeyPrevious ?? null, next: env.tokenKeyNext ?? null, nextId: env.tokenKeyNextId ?? null }).then((k) => k.ring);
 /**
  * Sealed under the company's own key when it has one (./tenantKeys.ts, v3), else under the company's data key for
  * OAuth tokens, wrapped by the current key (./tenantDek.ts, v4). The company's key refusing (revoked, access removed),

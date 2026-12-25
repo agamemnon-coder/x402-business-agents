@@ -37,6 +37,7 @@ import { casesOf, factsOf, timeOf, type GuardCase } from "./guardFacts.js";
 import { ENGINE_FROZEN, liftWaitMail, liftWords, ownerMessage, type Lang } from "./guardWords.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
+import { companyClaudeOff } from "./pilotReads.js";
 import { missedEvents, recordFinding } from "./securityLog.js";
 import { NOTICE_WORDS, tellEveryOwner } from "./ownerNotice.js";
 import type { Sql } from "./store.js";
@@ -400,13 +401,16 @@ export function askTriage(model: AskModel): TriageAsk {
   };
 }
 
-/** Triage only when a company's findings changed since its last triage, and at most GUARD_TRIAGE_PER_HOUR an hour. */
+/**
+ * Triage only when a company's findings changed since its last triage, and at most GUARD_TRIAGE_PER_HOUR an hour; never
+ * for a company that turned Claude off, or whose choice cannot be read: its findings stay with code's own detectors.
+ */
 function mayTriage(sql: Sql, now: Date) {
   return async (tenant: string, findings: readonly GuardFinding[]): Promise<boolean> => {
     const hash = await sha256Hex(findings.map((f) => `${f.id}|${f.severity}|${f.count}`).sort().join("\n"));
     const last = await sql.first<{ findings_hash: string }>("SELECT findings_hash FROM guard_runs WHERE tenant_id = ? AND triaged = 1 ORDER BY at DESC LIMIT 1", [tenant]);
     const hour = await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM guard_runs WHERE tenant_id = ? AND triaged = 1 AND at >= ?", [tenant, new Date(now.getTime() - 3_600_000).toISOString()]);
-    const go = last?.findings_hash !== hash && (hour?.n ?? 0) < GUARD_TRIAGE_PER_HOUR;
+    const go = last?.findings_hash !== hash && (hour?.n ?? 0) < GUARD_TRIAGE_PER_HOUR && !(await companyClaudeOff(sql, tenant));
     await sql.run("INSERT OR REPLACE INTO guard_runs (tenant_id, at, findings_hash, triaged) VALUES (?, ?, ?, ?)", [tenant, now.toISOString(), hash, go ? 1 : 0]);
     return go;
   };
@@ -563,7 +567,7 @@ export async function guardView(sql: Sql, tenantId: string, now: Date, o: { tria
   const lastCanary = history.at(-1) ?? null;
   return {
     cases: await casesOf(sql, tenantId, since),
-    model: guardModel(o.modelSetting, now).model, triage: o.triage ? "on" : "off",
+    model: guardModel(o.modelSetting, now).model, triage: o.triage && !(await companyClaudeOff(sql, tenantId)) ? "on" : "off",
     incidents: await sql.all("SELECT id, at, finding, kind, severity, title, explanation, source FROM guard_incidents WHERE tenant_id = ? AND at >= ? ORDER BY at DESC LIMIT 50", [tenantId, since]),
     actions: await sql.all("SELECT id, at, action, target, finding, why, origin, status, undone_by, undone_at FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active') ORDER BY at DESC LIMIT 100", [tenantId, since]),
     proposals: await sql.all("SELECT id, at, kind, finding, why, status FROM guard_proposals WHERE tenant_id = ? AND status = 'waiting' ORDER BY at DESC", [tenantId]),

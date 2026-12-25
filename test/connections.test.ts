@@ -4,7 +4,7 @@
 // invoices and journals export as CSV in Xero's, QuickBooks Online's and Exact Online's import columns (format exports,
 // RFC 4180, no formula injection); the read API has its own OpenAPI; and the catalogue labels every connection honestly.
 import { createHmac } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -131,6 +131,7 @@ describe("accounting exports (CSV format exports)", () => {
       xero: ["*ContactName", "*InvoiceNumber", "*InvoiceDate", "*DueDate", "Description", "*Quantity", "*UnitAmount", "*AccountCode", "*TaxType", "TaxAmount", "Currency"],
       quickbooks: ["Bill No", "Supplier", "Bill Date", "Due Date", "Account", "Line Description", "Line Amount", "Line Tax Code", "Line Tax Amount", "Currency"],
     };
+    const guide = readFileSync("docs/connections.md", "utf8");
     for (const f of ["xero", "quickbooks", "exact", "lines"]) {
       const r = await c.req("GET", `/v1/export/csv/${f}/bills`, { key: tenant.key });
       expect(r.status).toBe(200);
@@ -138,6 +139,8 @@ describe("accounting exports (CSV format exports)", () => {
       expect(r.res.headers.get("content-disposition")).toBe(`attachment; filename="purser-bills-${f}.csv"`);
       const rows = parse(await r.res.text());
       if (want[f]) expect(rows[0]).toEqual(want[f]);
+      // The guide names the columns as the file has them (Exact's 31 by their count).
+      if (f !== "exact") expect(guide, f).toContain(`\`${rows[0]!.join(", ")}\``);
       expect(rows.length).toBe(n + 1);
       expect(r.res.headers.get("x-purser-left-out")).toBe(String(bare.size));
       for (const row of rows) expect(row.length).toBe(rows[0]!.length);

@@ -120,13 +120,26 @@ disabled by preset; sshd is left to the remote-admin profile.
 
 ## 6. TUF-style freshness
 
-Each release gets `timestamp.json`: version (only rises), expiry (at most 31 days), the release, SHA256SUMS's hash and
+Each release gets three signed files, in the shape of The Update Framework's roles:
+
+| File | Signed by | Says |
+|---|---|---|
+| `timestamp.json` | the release key and the timestamp key | which release is current, until when (at most 31 days); the hash and length of SHA256SUMS and of `snapshot.json` |
+| `snapshot.json` | the timestamp key | which `targets.json` is current, by version, hash and length |
+| `targets.json` | the release key, under its own context `purser.appliance-targets/v1` | every file of the release with its hash and length, the version, the channel and the security version |
+
+The device walks them in that order (`checkRepository` in `appliance/hardening/src/tuf.ts`). A part of another release,
+though validly signed once, is not the one named above it and is refused (mix-and-match); each role's version only
+rises on a device; files must be exactly SHA256SUMS's, each of the signed length; a security version below the running
+image's is refused before a byte is written. Tests: `test/purser-os-tuf-roles.test.ts`.
+
+The timestamp: version (only rises), expiry (at most 31 days), the release, SHA256SUMS's hash and
 length; signed twice: SLH-DSA-SHA2-192s by the existing release key under its own context
 `purser.appliance-timestamp/v1`, and Ed25519 + ML-DSA-65 by the timestamp key (the scheme of Purser OS's signed bundles).
 `purser-update-verify` step 6 refuses a missing, expired, too-long, rolled-back (lower version, or same version with
 other content), wrongly signed or mismatching timestamp; the update check fetches it and the Updates centre shows the
 freshness. **Owner steps:** `purser-hardening timestamp-keygen` once on the offline machine, commit the public file as
-`appliance/pins/appliance-timestamp-keys.json`; per release and at least every 31 days, `timestamp-sign` offline.
+`appliance/pins/appliance-timestamp-keys.json`; per release and at least every 31 days, `timestamp-sign` offline (it writes all three files).
 
 ## 7. Remote attestation
 
@@ -162,6 +175,51 @@ no nonce (a lost laptop: 409) gets no quote; a failing verdict fails the unit wi
 laptop's N2 co-signatures do not count, so pin a laptop only once the feed is configured. Tested with curl and the
 TPM faked: test/purser-os-attest-triggers.test.ts.
 
+**The BIOS settings in the quote** (`src/attest/biosEvidence.ts`, 24 Dec 2026). The PCRs do not say that the supervisor
+password was taken off or the boot order was opened. The engine's nonce answer says `bios: true`; the laptop then reads
+its settings (think-lmi, read only: `appliance/hardening/src/biosSettings.ts`), and `purser-attest quote <nonce> --bios`
+has the TPM sign over SHA-256("purser/attest-bios/v1\n" || nonce || SHA-256(the settings' exact text)) in place of the
+bare nonce. Settings that were changed, left out or taken from another quote fail the quote. What it proves: this is what
+the signed system in that quote read from its BIOS. A BIOS that lies to its own system is not found this way. A policy may
+say `bios: { required, must_be_on }`; without it the settings are only recorded in the verdict, and an older image that
+sends none still passes. N1's link (`quote-stdin`) carries no settings yet. **The way back:** settings that cannot be read
+never stop a quote (it is made without them). A policy is pinned once and one laptop is one device, so a policy refuses
+only what the owner can put right on the laptop: a setting that is off is turned on in the BIOS (F1 at start; keep the
+disk's recovery key at hand) and the next quote passes; a setting this model does not offer is recorded, never refused.
+`required` refuses a laptop that sends no settings at all: pin it only after a verdict showed them once, and if a later
+image loses them, roll that image back. A laptop that fails keeps working and the CFO keeps approving with Face ID; only
+its notary key stops counting. Tested: test/attest-bios.test.ts (a software key signs
+the quotes; the real TPM and the real setting names are the ThinkPad's to confirm).
+
+**What started, proved (P05-009, 25 Dec 2026).** The PCRs say that a boot was an allowed one; the firmware's boot event
+log says what was measured to get there. The engine's nonce answer now says what it takes for this laptop: `pcrs` (the
+PCRs its pinned policy names, so a policy may name PCR 4 too), `boot_log`, `release` and `recovery`; `purser-attest-feed`
+hands that to `purser-attest quote`, which sends the log (`binary_bios_measurements`) along. The log needs no trust of its
+own: `src/attest/eventLog.ts` replays it, and every PCR the policy names must come out exactly as the TPM quoted it over
+this nonce. Then each boot application in it must be one the policy lists (`boot_log.applications`: the shim, the UKIs),
+and an event type the policy refuses (an option ROM's driver) stops it. Refused, and tested as such: a log of another boot,
+one event left out, no log where the policy requires it, a replayed quote, an old nonce, another TPM.
+
+**Checked by someone else (P05-009, P05-033).** The engine keeps the last evidence it judged for each laptop, whole. An
+owner reads it (`GET /v1/engine/notary/devices/{device}/evidence`) and gives it to whoever should not have to take
+Purser's word, with `scripts/verify-laptop-evidence.py`: Python's standard library only, no network, no code shared with
+the engine, written from the TPM and TCG specifications. It checks the key, the signature, the nonce with what is bound
+into it, the PCRs, the release, the boot log and the IMA list again, and says so when the engine recorded another verdict
+or when the policy in the file is not the one you kept (`--policy`). test/laptop-measured-boot.test.ts gives both the same
+good and bad evidence. It cannot see whether the nonce was fresh or whether the key lives in a real TPM; nobody outside
+Purser runs it as a service yet.
+
+**New releases, and one taken back (P05-033).** A policy may pin the key the releases' PCR 11 is signed with (`pcr11_key`,
+the SHA-256 of its DER; the disk is sealed under the same signature). The laptop then sends that signature for the boot it
+quotes (`/run/systemd/tpm2-pcr-signature.json`), the engine works the digest out from the quoted PCR 11 itself, and a new
+release needs no new pin (`src/attest/releaseKey.ts`). An owner takes a release, a firmware value or a boot application
+back with `POST /v1/engine/notary/measurements/withdrawn` (a fresh passkey; every owner is told): a laptop whose last
+passing quote had it stops counting at once, and none that measures it attests again, whatever its policy or the release
+key says. It is never undone; the laptop is updated.
+
+All of this is the engine's check, the one the payment guard reads. N1's own check over its link still asks for PCRs 0, 2, 7
+and 11 and no log, and does not hear of a withdrawal: a policy pinned on N1 names no PCR 4 and requires no log.
+
 **The device-attest key** (`cloud/src/auth.ts DEVICE_ATTEST_PREFIX`) is bound to one device: read scope, at most 90
 days, and it calls that device's `.../nonce` and `.../attest` and nothing else (every other route and every other device
 answer 403). The two routes take **only** that key: an admin key, a session or another device's key is refused, so a
@@ -195,6 +253,23 @@ committed: the runner answers `no_model` until the owner installs one and pins i
 - **Closing the lid powers off** by default. The disk key leaves RAM, so a laptop taken shut offers no cold-boot or
   DMA window (`logind.conf.d/50-purser.conf`). Settings, Screen lock can make the lid suspend instead; that is a
   loosening and needs the operator's PIN and key.
+- **What is in RAM, state by state** (the review, 25 Dec 2026). The disk's key is in RAM whenever the machine runs; the
+  question is what someone who takes it can do with that.
+
+  | State | The disk key | What stands in the way | What is left |
+  |---|---|---|---|
+  | On and signed in | in RAM | the screen locks when the key is pulled or after idling; the IOMMU is strict, so a device on a port reads no memory | a person at an open screen |
+  | On and locked | in RAM | as above, and it reboots after 18 hours locked | the hours until then |
+  | Lid closed | gone | it powers off (the default) | the seconds until RAM fades |
+  | Suspended (only if chosen in Settings) | in RAM | the login on waking; the IOMMU | the whole time it sleeps: the reason it is not the default |
+  | Hibernated | never | off three ways: `sleep.conf.d/50-purser.conf`, kernel lockdown, no swap on disk | nothing |
+  | Reset while on, then started from a stick | in RAM until wiped | the firmware is asked to wipe RAM at the next start (`purser-ram-wipe.service`, on every boot), and Secure Boot starts only what its keys signed | a firmware that ignores the request; the first seconds of a boot, before it is asked |
+  | Off | gone | the TPM and the PIN open the disk, and only for this boot chain | the PIN itself |
+
+  Freed memory is cleared at once (`init_on_free=1`), so what a closed program held is not lying about. Not stopped by any
+  of this: memory chips cooled, taken off the board and read. **Not tested on the ThinkPad yet**: that its firmware honours
+  the wipe (`purser-ram-wipe check` says whether it offers it), and a cold-boot attempt itself. Tests:
+  test/purser-os-power-states.test.ts.
 - **The TPM's dictionary-attack lockout** is set once on the device by `purser-tpm-lockout.service`. After 32 wrong
   PINs guessed against the TPM (the disk unlock, the boot TOTP, the duress check) the TPM locks. One try comes back
   every 10 minutes, and the lockout hierarchy waits 24 hours after a failed use. To recover, wait for the counter to
@@ -209,8 +284,12 @@ nonce), the nonce one-time, issued by Purser Cloud). N1, N3 and Purser Cloud eac
 (`acceptLostReport`) and log the revocations: N2's notary key and the vault's approval keys. `countedWithRevocations`
 then drops a revoked key's co-signature from the quorum, and `mayCoSign` refuses the laptop. If the laptop boots online
 and receives the report over its N2 link, `purser-lost-check` verifies it with the owner's pinned passkeys and runs
-`purser-lost-wipe` (TPM2_Clear and the sealed-key files). **Follow-ups:** the Cloud/phone page and N3's key-log
-endpoint that call it.
+`purser-lost-wipe` (TPM2_Clear and the sealed-key files). **Follow-up:** N3's key-log endpoint that calls it.
+
+**The page (25 Dec 2026).** Purser Cloud, Laptops (`#/laptops`, from Settings, Security; it fits a phone): an owner picks
+the laptop, reads what happens, and signs once with their passkey. The page writes the report, hashes it itself and stops
+when the server's hash is another one (`cloud/src/consoleLaptops.ts`; test/cloud-laptops-page.test.ts runs the page
+against the cloud). A lost laptop that someone asked to let back in stands on the same page, for the owners and the CFO.
 
 **The device itself is revoked by every report.** The company's engine records the reported device (not only the notary
 keys a report names; `src/notary/guard.ts recordNotaryRevocations`, `notary_device_revocations`): a report that names
@@ -224,20 +303,27 @@ for a laptop reported lost, under its own name (the same or a new N2 key) and un
 lost laptop's TPM attestation key (its AK Name): `src/notary/deviceFeed.ts registerNotaryDevice`. Those two are refused
 for good. A new policy also names the TPM itself (`ek_name`, the EK's Name from the enrolment, `enrolChallenge`'s
 `ekName`); one without it is not pinned. TPM2_Clear (`purser-lost-wipe`) gives the laptop a new AK but keeps its EK, so a
-lost laptop that comes back is recognised: its TPM with a new AK, under a new device name, is re-enrolled only by **two
-different people**: an owner asks (`POST /v1/engine/notary/devices/reenrolments`), and another person, an owner or the
-CFO, confirms within a day (`POST /v1/engine/notary/devices/reenrolments/{id}/confirm`), each signed in with their own
-passkey after a fresh assertion; another account under the same display name is the same person; any owner can cancel
-one that waits. Every pinning rule is checked again when it is confirmed, in one transaction with the pin. Since the
-money-path review (12 Dec): one TPM is one device (an EK already pinned to another laptop that is not lost is
-refused), one re-enrolment of a lost laptop waits at a time, and the person who asked must still be an owner when the
-second person confirms (the Cloud hands the engine the company's current owners). Every owner
-is told of each step, and each is in the engine's audit log. Tested: test/notary-attestation-feed.test.ts ("one owner
-re-enrolling a lost laptop", "only when a second, different person confirms", the routes). The EK Name in a policy is
-what the owner posts from the laptop's enrolment; the engine does not yet run the enrolment's credential activation
-itself, which needs the ThinkPad TPM maker's EK root pinned from a real laptop's chain (hardware), so the EK binding
-holds an honest enrolment to the TPM it was made on, not a dishonest owner. The Cloud/phone page for the report is
-still open.
+lost laptop that comes back is recognised. Its TPM with a new AK, under a new device name, is let back in only when all of
+these hold (`src/notary/deviceFeed.ts`; since 25 December 2026):
+
+1. **It is the same TPM.** An owner asks (`POST /v1/engine/notary/devices/reenrolments`) with the new policy and the TPM's
+   EK and AK themselves (`purser-attest enrol` prints both). Their Names must be the ones the policy pins. The engine makes
+   a credential (TPM2_MakeCredential) and answers it; on the laptop `purser-attest activate <file>` prints 64 hex
+   characters, and an owner sends those (`POST .../reenrolments/{id}/proof`). Only the TPM that holds that EK opens it, and
+   only for that AK, so a copied EK, or an AK of another TPM, stops here. The engine keeps the secret's hash only.
+2. **Two people, or one and a wait.** Another person, an owner or the CFO, confirms (`POST .../reenrolments/{id}/confirm`),
+   signed in with their own passkey after a fresh assertion. Another account under the same display name is the same
+   person, and an account or a passkey that decides here for less than a day is no second person (`cloud/src/deciders.ts`,
+   the rule of every loosening), so an owner cannot make one up on the spot. Or the owner who asked confirms alone, **72
+   hours** after every owner and the CFO were told of it; when that notice could not be written there is no way alone.
+
+A request lives five days. Any owner can cancel one that waits. Every pinning rule is checked again when it is confirmed,
+in one transaction with the pin. One TPM is one device (an EK already pinned to another laptop that is not lost is
+refused), one re-enrolment of a lost laptop waits at a time, and the person who asked must still be an owner when it is
+confirmed (the Cloud hands the engine the company's current owners). Every owner is told of each step, and each is in the
+engine's audit log. Tested: test/notary-attestation-feed.test.ts ("another TPM", "one person alone", "a second person who
+is new", the routes). What this does not cover: the first enrolment of a laptop still takes the EK Name the owner posts;
+holding that one to a real TPM's maker needs the ThinkPad TPM maker's EK root pinned from a real laptop's chain (hardware).
 
 **The EK names the chip (P05-033, 12 Dec 2026).** Clearing a TPM gives it a new AK but keeps its EK (the endorsement
 seed survives `TPM2_Clear`), so a policy now also pins the EK's Name (`ek_name`, from `enrolChallenge`). With it pinned,
@@ -248,7 +334,8 @@ the owner present. A new laptop is pinned only with its EK: the engine refuses a
 `enrolledPolicy` writes it (and the AK's name) from `enrolChallenge`'s own parse of what the laptop sent; a policy pinned
 before may be sent again unchanged. Tested: test/attest-tpm2.test.ts, test/notary-attestation-feed.test.ts ("its EK is
 the same", "pinned without its EK").
-The verifier is still Purser's own engine; an independent verifier needs a partner to run one.
+The verifier that decides is still Purser's own engine; anyone can check its last verdict again with another program
+(section 7, "Checked by someone else").
 
 **Device-bound passkeys only.** In Purser Cloud (`POST /v1/security/devices/lost/challenge`, then
 `POST /v1/security/devices/lost`; cloud/src/deviceLost.ts) the report is signed by the signed-in owner's own passkey, and
@@ -271,7 +358,8 @@ report in Purser Cloud's key log" (the refusal, its code and its instructions, u
 
 `appliance/hardening/rescue/`: Fedora 45, ESP + signed UKI + verity-signed `/usr`, no network drivers, `purser-rescue`
 with `check`, `rollback` (marks the newest UKI bad, `+0`, so systemd-boot starts the previous slot; the version floor is
-not lowered), `export-logs` and `re-enrol` (a new TPM2+PIN slot under the signed PCR 11 policy after a hardware change).
+not lowered; refused when that slot's security version is below the one the TPM holds, since it would turn itself off),
+`export-logs` and `re-enrol` (a new TPM2+PIN slot under the signed PCR 11 policy after a hardware change).
 It holds no key: the recovery key is typed when needed. **Write and verify:** `sudo build-rescue.sh --keys <dir>`;
 offline `purser-hardening rescue-sign`; before `dd`, `purser-hardening rescue-verify --sums SHA256SUMS --sig
 SHA256SUMS.rescue.sig --key appliance/pins/appliance-release-key.pub`. Its context `purser.appliance-rescue/v1` means a
@@ -283,6 +371,21 @@ NV counter `0x1500100` (a TPM counter only goes up) and adds a line with that co
 every boot `purser-recovery-check.service` compares the two: fewer lines than counts means a line was taken away, and
 says so in the journal. The rescue USB's `rollback` and `re-enrol` count and record themselves the same way
 (`rescue-rollback`, `rescue-re-enrol`), counted first; a TPM that does not count stops them before they change anything.
+
+**And leaves the machine (P07-009, 25 Dec 2026).** With every quote the laptop sends its engine the count and the lines,
+and the TPM signs over them: the quote's nonce becomes SHA-256("purser/attest-recovery/v1\n" || the nonce so far ||
+SHA-256(the record's exact text)), as with the BIOS settings (`src/attest/recoveryEvidence.ts`). A record that was changed,
+left out on the way or taken from another quote fails the quote. The engine keeps each exception once, tells every owner
+("A laptop was reset or repaired outside its normal checks"), writes it in its audit log and shows it with the laptop on
+the Laptops page; counts without a line are shown as that, in one sentence and one message. While the TPM does not answer,
+no line is taken over (anyone with the disk can write one); the next quote with a count tells them. A TPM's new counter
+starts at the highest value any counter on it held, so on a machine that used one before Purser the first reset can also
+show counts without a line. A count that goes down fails the attestation, because a TPM
+counter cannot. A record with a missing line does not stop the laptop by itself (no one could ever put that right on the
+machine); the owners see it and can lock the laptop out. A laptop with an older image sends no record and still attests:
+the view says so (`recovery.told: false`), it is not shown as "none". The record goes from the signed system in that quote;
+a system that lies about its own TPM counter is not found this way. Tested: test/laptop-measured-boot.test.ts, with
+swtpm installed against a live software TPM; the real TPM is the ThinkPad's to confirm.
 
 ## 12. Platform passkeys
 

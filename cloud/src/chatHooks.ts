@@ -23,6 +23,7 @@
 // Not allowed: <tenant>.webhook.office.com (Office 365 connector webhooks), which Microsoft retired in May 2026
 // (learn.microsoft.com, "Create Incoming Webhooks"): such a URL would accept nothing.
 
+import { dlpJson } from "../../src/lib/dlp.js";
 import { z } from "zod";
 import { dropActivation, pendingUntil, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { withinRate } from "./auth.js";
@@ -148,7 +149,7 @@ async function post(out: Outbound, url: string, body: unknown, retryDelayMs: num
   if (!egressAllowed(url)) return 0;
   let status = 0;
   for (let attempt = 1; attempt <= HOOK_ATTEMPTS; attempt++) {
-    try { status = (await out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "application/json", "user-agent": "PurserCloud-Chat/1" }, body: JSON.stringify(body) })).status; } catch { status = 0; }
+    try { status = (await out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "application/json", "user-agent": "PurserCloud-Chat/1" }, body: JSON.stringify(dlpJson("message", body)) })).status; } catch { status = 0; }
     if (status >= 200 && status < 300) break;
     // A 4xx other than 429 will not pass by itself (a deleted webhook, a malformed card): no second attempt.
     if (status >= 400 && status < 500 && status !== 429) break;

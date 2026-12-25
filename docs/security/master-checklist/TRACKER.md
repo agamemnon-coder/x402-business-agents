@@ -15,17 +15,17 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 570 |
-| partial | 402 |
-| open_code | 41 |
+| done | 599 |
+| partial | 377 |
+| open_code | 37 |
 | open_owner | 69 |
 | open_partner | 9 |
 | not_applicable | 33 |
 | duplicate | 23 |
 | **total** | **1147** |
 
-Who does the open and partial ones: code (a pull request here) 183, of which P1 9,
-P2 107, P3 67; the owner 258, of which P1
+Who does the open and partial ones: code (a pull request here) 152, of which P1 8,
+P2 77, P3 67; the owner 260, of which P1
 88; outside parties 15;
 later (not before a pilot) 65.
 
@@ -33,15 +33,14 @@ later (not before a pilot) 65.
 
 | Id | Item | Status | Effort | Gap |
 |---|---|---|---|---|
-| P02-024 | Rotation, expiry, revocation, compromise recovery and crypto migration | partial | M | The page lists what it does not do yet; rotation is not wired for every key and none has run in production. |
-| P04-017 | Secret vault, dynamic credentials and short-lived access tokens | partial | L | Secrets live in Worker secrets and env vars; RELAY_TOKEN and the sync key are long-lived; no vault or dynamic credentials. |
+| P02-024 | Rotation, expiry, revocation, compromise recovery and crypto migration | partial | M | Not by itself: a notary's pinned keys (people sign that), the runner's own checkpointer and a kept bring-your-own data key. No rotation has run in production. |
+| P04-017 | Secret vault, dynamic credentials and short-lived access tokens | partial | L | No vault and no dynamic partner credentials: secrets live in Worker secrets and environment variables. The relay token alone is no longer enough once the runner has a key of its own. |
 | P04-018 | Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups | partial | M | Repo, history, bundles, the release archive and the published run logs and records are scanned; the 8 GB workstation image is not (too large for the scanner) and no scan reads Cloudflare's log store. |
-| P07-008 | Security-version monotonicity and anti-rollback state outside mutable disk | partial | M | The security version is kept in a TPM NV counter and checked before a boot is blessed; an old UKI that was blessed before carries the old check and still unseals (no TPM2_PolicyNV in the seal policy); not run on hardware yet. |
-| P07-020 | Lost/stolen device lockdown and re-enrollment with dual authorization | partial | M | Dual authorisation, the Cloud/phone page and EK binding (a new AK on the same TPM) are open. |
-| P07-023 | Rollback of application data without rollback of payment idempotency/revocation state | partial | M | Request ids from key and bill make a replay safe at the bank; revocation state after a restore and an old-plan backup are open risks. A Cloud restore brings back passkeys, so one removed after the backup signs in again; not restoring them would leave the company without a CFO who can sign in, and its owner approving alone (auth.ts companyHasCfo), so it needs a design first. |
-| P10-007 | No shared privileged long-lived platform tokens in tenant runners | partial | L | In this build the tenant's runner holds Purser's platform key; needs a Purser-held service that signs bindings. |
-| P10-008 | Dedicated payment execution service and restricted rail credentials | partial | L | Execution guard and role-scoped keys exist but run inside the runner; no isolated execution service in Cloud holding the rail credentials. |
-| P13-030 | Provider credentials isolated in restricted execution service; no arbitrary agent access | partial | L | Role-scoped keys held by the runner, not in an isolated service; platform key sits in the tenant runner (go-live: Open). |
+| P07-008 | Security-version monotonicity and anti-rollback state outside mutable disk | partial | M | Not run on the laptop's TPM or in a real boot. The workstation has no gate before its disk opens, so an older image still on it can be started by hand. Root on the running system can remove the TPM index. The number is raised by hand in each security release. |
+| P07-023 | Rollback of application data without rollback of payment idempotency/revocation state | partial | M | The restore command, a company import and a runner's start end again what was ended after the copy: access, revoked keys and signed payments that were taken back. Undoing a restore also ends the access given since. Not yet rehearsed on a real account, and a runner machine lost with its keys folder starts from its copy alone. |
+| P10-007 | No shared privileged long-lived platform tokens in tenant runners | partial | L | In Purser Cloud no engine holds the platform's key (worker/src/awxGateway.ts). A company that runs its own runner as a platform account still holds the platform's key there; needs a Purser-held service that signs bindings. |
+| P10-008 | Dedicated payment execution service and restricted rail credentials | partial | L | In Purser Cloud the engine holds no bank key: the gateway does, and checks each payout's signed terms and signature itself. Still open: a call without a proof is refused only once AWX_GATEWAY_PROOF is on, the gateway shares a Worker with the website, and a company's own runner holds its own keys. |
+| P13-030 | Provider credentials isolated in restricted execution service; no arbitrary agent access | partial | L | In Purser Cloud the engine holds no bank key: the gateway does, and checks each payout's signed terms and signature itself. Still open: a call without a proof is refused only once AWX_GATEWAY_PROOF is on, the gateway shares a Worker with the website, and a company's own runner holds its own keys. |
 
 ## P1 for the owner
 

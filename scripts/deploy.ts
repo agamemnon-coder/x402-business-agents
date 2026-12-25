@@ -36,6 +36,7 @@
 //
 // npm run deploy -- --check-only: only step 3, against the commit checked out (to check what is live), and the live
 // code against the manifest the site serves.
+// npm run deploy -- --check-first: the new version is checked at 0% before it serves anybody (checkFirstAsked, P10-021).
 // npm run deploy -- --only <purser-try|kit11|purser-cloud>: that target alone (.github/workflows/deploy.yml runs one per environment).
 // npm run deploy -- --build-only <dir>: only build the bundles into <dir>/<target>/, twice, and compare (no credentials,
 //   nothing deployed); writes <dir>/build-report.json and exits 1 when the two builds differ.
@@ -332,6 +333,48 @@ export const versionOverride = (t: Target, versionId: string): Record<string, st
 /** Promote only when the new version itself and the mix both passed; anything else puts the old version back. */
 export function canaryDecision(o: { newVersion: readonly string[]; mixed: readonly string[] }): "promote" | "abort" {
   return o.newVersion.length === 0 && o.mixed.length === 0 ? "promote" : "abort";
+}
+
+/**
+ * --check-first (P10-021, 25 Dec 2026): the new version is checked where it will run before anybody gets it. The bundle is
+ * uploaded as a version, put beside the live one at 0% (Cloudflare's own way to test a version before it takes traffic),
+ * asked for its health through the version override header, and only when it reports the commit is it served alone at
+ * 100%. If not, the live version is put back alone: it answered every request all the while, so nothing is rolled back,
+ * and it holds for the targets that only go forward too. Then the config's crons, addresses and queues, which a version
+ * does not carry. An override that Cloudflare ignores answers with the old version, whose commit is another: a fail, never a
+ * pass. kit11 keeps the relay token it has: putting that secret deploys a version at once; a new token goes with a
+ * deploy without this flag. A new Durable Object class cannot go this way (wrangler refuses the upload). In the workflow
+ * it is the box "check_first" (PURSER_DEPLOY_CHECK_FIRST). Not yet run against the live account.
+ */
+export const checkFirstAsked = (argv: readonly string[], env: Record<string, string | undefined> = process.env): boolean => argv.includes("--check-first") || env.PURSER_DEPLOY_CHECK_FIRST === "true";
+
+/** The config's triggers (crons, custom domains, queue readers), which `wrangler versions deploy` leaves as they were. */
+export const triggersStep = (t: Target, node = process.execPath): Step => ({
+  cmd: node, args: [WRANGLER, "triggers", "deploy", "-c", t.config],
+  stopped: `${t.name} serves the new version, but its crons, addresses and queue readers may still be the old ones: run wrangler triggers deploy -c ${t.config}`,
+});
+
+export interface CheckFirstDeps { run(steps: Step[]): void; read(step: Step): string; check(t: Target, sha: string, headers: Record<string, string>): Promise<string[]> }
+
+/** Runs a deploy the way checkFirstAsked describes; `ok` false: the version from before serves, as it did the whole time. */
+export async function checkFirst(t: Target, o: { dir: string; stamp: string[]; sha: string; served?: string }, d: CheckFirstDeps): Promise<{ ok: boolean; lines: string[] }> {
+  const live = currentVersionId(d.read({ cmd: process.execPath, args: [WRANGLER, "deployments", "status", "--json", "-c", t.config] }));
+  if (!live) return { ok: false, lines: [`${t.name} is not served by exactly one version at 100%: finish or undo that first (wrangler versions deploy <version>@100% -c ${t.config}). Nothing was uploaded`] };
+  const steps = canaryUploadSteps(t, o.dir, o.stamp, process.execPath, o.served);
+  d.run(steps.slice(0, -1));
+  const next = uploadedVersionId(d.read(steps.at(-1)!));
+  if (!next) return { ok: false, lines: [`wrangler named no version id for ${t.name}: nothing new was served`] };
+  let problems: string[];
+  try {
+    d.run([splitStep(t, next, live, 0, o.sha)]);
+    problems = await d.check(t, o.sha, versionOverride(t, next));
+  } catch (e) { problems = [`${t.name}: the check stopped: ${(e as Error).message}`]; }
+  if (problems.length) {
+    d.run([canaryAbortStep(t, live, o.sha)]);
+    return { ok: false, lines: [...problems, `${t.name}: ${short(o.sha)} was never served to anybody; ${live} serves alone, as it did all along`] };
+  }
+  d.run([splitStep(t, next, live, 100, o.sha), triggersStep(t)]);
+  return { ok: true, lines: [`${t.name}: ${next} was checked at 0% and now serves alone`] };
 }
 
 /** What is missing from a bundle folder for these targets; empty when each has its script (and its assets). */
@@ -686,6 +729,7 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     canary = canaryPercent(argv);
     const no = canary === null ? [] : chosen.map(canaryRefusal).filter((x): x is string => !!x);
     if (no.length) throw new Error(no.join("; "));
+    if (canary !== null && checkFirstAsked(argv)) throw new Error("--canary and --check-first do not go together");
   } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
   const sha = git(["rev-parse", "HEAD"]).stdout.trim();
   const root = process.cwd();
@@ -773,7 +817,16 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     const { relayToken } = await import("../src/relay/config.js");
     const stamp = stampArgs(sha, new Date());
     await stopIfOlder();
-    if (canary !== null) {
+    if (checkFirstAsked(argv)) {
+      try {
+        for (const t of chosen) {
+          if (!t.forwardOnly && !argv.includes("--no-rollback")) before.set(t.name, { version: servingVersion(t), sha: (await healthNow(t).catch(() => null))?.sha ?? null });
+          const r = await checkFirst(t, { dir, stamp, sha, ...(mode === "enforced" ? { served: stageServed(t, dir, records.find((x) => x.signed.manifest.target === t.name)!) } : {}) }, { run: runSteps, read: runCaptured, check: checkLive });
+          for (const l of r.lines) (r.ok ? console.log : console.error)(`check first: ${l}`);
+          if (!r.ok) process.exit(1);
+        }
+      } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
+    } else if (canary !== null) {
       // As the plain deploy below: a step that throws (staging the served files, wrangler) refuses, said, exit 2.
       let ok = true;
       try {

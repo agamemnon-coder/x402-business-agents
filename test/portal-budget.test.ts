@@ -25,7 +25,7 @@ describe("the portal's budget", () => {
   });
   it("the number of requests", () => {
     expect(over([...p.views].map(([view, ids]) => [view, ids.length, PORTAL_BUDGET.filesPerScreen] as const), "files")).toEqual([]);
-    expect(over([["a first visit that opens on Home", 3 + p.views.get("overviewView")!.length, PORTAL_BUDGET.requests]], "requests")).toEqual([]);
+    expect(over([["a first visit that opens on Home", 3 + p.views.get("overviewView")!.length, PORTAL_BUDGET.requests], ["the same in Dutch, with the server's sentences", 4 + p.views.get("overviewView")!.length, PORTAL_BUDGET.requestsInDutch]], "requests")).toEqual([]);
   });
   it("says what is over and by how much", () => {
     expect(over([["the shell's script", 212_500, 212_000], ["cashView", 9, 12_000]])).toEqual(["the shell's script: 212500 bytes (gzip), 500 over its budget of 212000"]);

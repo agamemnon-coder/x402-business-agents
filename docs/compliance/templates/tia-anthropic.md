@@ -37,7 +37,7 @@
 | Categories of data subjects and of personal data | People at a supplier who are named on an invoice, and suppliers who are natural persons: name, address, bank account, amounts. A visitor who asks Ask Purser something: the question and any file attached |
 | Format and volume | One request per document or per agent step, never a bulk copy of the books. A pilot company has a cap on invoices ([guide](../../pilot/guide.md)); no real volume is recorded, because no real company has used it |
 | How long the recipient keeps it | Its [help page](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) says 30 days for what goes in and comes out, except content its safety systems flag (up to 2 years) or what the law requires. It trains no model on it without permission. Which of its retention rules holds for Purser's own account is not confirmed |
-| Is the transfer necessary, and is the data minimised first? | Reading is the task, so the supplier's document goes as it was sent, bank account included. Everything else is cut first: accounts to their last four, card numbers, e-mail addresses, phone numbers and secrets ([`src/lib/modelMinimise.ts`](../../../src/lib/modelMinimise.ts)). A company can read its invoices without Claude |
+| Is the transfer necessary, and is the data minimised first? | Yes. The words of an invoice go with the bank account in them, because reading it is the task, and without its e-mail addresses (the domain stays), phone numbers written with a country code (+31 …; one without it stays), card numbers, citizen and passport numbers and dates of birth that stand beside their name, and secrets. A scan has no words to cut, so its pages go as pictures, without a photo's metadata (where, when, whose phone). Every other question also loses its accounts, down to the last four ([`src/lib/modelMinimise.ts`](../../../src/lib/modelMinimise.ts)). A company can read its invoices without Claude |
 
 ### Step 2: identify the transfer tool
 
@@ -63,7 +63,7 @@
 |---|---|---|
 | Encryption in transit (TLS) | Yes | Purser calls the API over HTTPS; the addendum names TLS 1.2 or higher, and AES-256 where data is stored |
 | Encryption that keeps the recipient out | No, and it cannot be: Claude has to read the text | - |
-| Minimisation before sending | Yes, except in the document that is being read | [`src/lib/modelMinimise.ts`](../../../src/lib/modelMinimise.ts), `test/model-minimise.test.ts` |
+| Minimisation before sending | Yes; an invoice's text keeps its bank account, a scan's pages go as pictures | [`src/lib/modelMinimise.ts`](../../../src/lib/modelMinimise.ts), `test/model-minimise.test.ts` |
 | Pseudonymisation (names replaced before sending) | No | A supplier's name is what is being checked |
 | Contractual: challenge requests and notify | Partly. The addendum itself says nothing of its own about it; clauses 14 and 15 of the SCCs do. Its report says that it challenges requests that are too broad and tells the customer unless the law forbids it | The addendum; the [report](https://assets.claude.com/5d453bc3285b8e0c101b7193b5765419920cee24.pdf) |
 | Organisational: a switch that stops the transfer | Yes: the owner or CFO turns Claude off for the company, and Purser's own parser reads every invoice | `POST /v1/pilot/program/claude` ([data inventory](../../privacy/data-inventory.md#subprocessors-the-code-calls)) |

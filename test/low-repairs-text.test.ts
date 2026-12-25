@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { APPROVE_TERMS_JS } from "../cloud/src/approveView.js";
-import { accessReviewCsv } from "../cloud/src/people.js";
+import { accessReviewCsv } from "../cloud/src/accessWays.js";
 import { asSourceText, URL_RE } from "../cloud/src/ask/core.js";
 import { plainLine } from "../cloud/src/sandboxSubmit.js";
 import { booksCsv } from "../src/accounting/books.js";
@@ -29,7 +29,7 @@ const LIVE = /^\s*[=+\-@]/;
 describe("a CSV cell opened where the separator is not a comma", () => {
   it.each(["Acme;=1+1;Trading GmbH", 'Acme;"=1+1;x', "Acme\t=1+1", "Acme, Ltd\n=1+1", "Acme; @SUM(A1)", "=1+1"])("%j runs no formula, whatever the sheet splits on", (name) => {
     const posting = { entry: "J-1", date: "2026-11-01", account: "1", account_name: name, debit_cents: 0, credit_cents: 0, currency: "EUR", cost_centre: "", ref: "", description: name, proof: "" } as never;
-    for (const line of [csvCell(name), `x,${csvCell(name)}`, booksCsv([posting]), accessReviewCsv([{ id: "u_1", person: name, role: "viewer", created: "", last_sign_in: null, passkeys: 1, linked_accounts: [], status: "active" }])])
+    for (const line of [csvCell(name), `x,${csvCell(name)}`, booksCsv([posting]), accessReviewCsv({ keys: [], agents: [], links: [], outlets: [], receivers: [], people: [{ id: "u_1", person: name, role: "viewer", created: "", last_sign_in: null, passkeys: 1, linked_accounts: [], status: "active", credentials: [], linked: [] }] }, null, "x")])
       for (const sep of [",", ";", "\t"]) expect(cells(line, sep).filter((x) => LIVE.test(x)), JSON.stringify([line, sep])).toEqual([]);
   });
   it("leaves an ordinary name, a number and an amount as they are", () => {

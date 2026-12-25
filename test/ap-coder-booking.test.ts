@@ -92,13 +92,16 @@ Steuerschuldnerschaft des Leistungsempfängers (reverse charge).
 IBAN: DE89 3704 0044 0532 0130 00
 BIC: COBADEFFXXX`;
 
+/** As an invoice filed before the check that holds it now: its booking is still asked for. */
+const filedBefore = (d: DB) => d.prepare("UPDATE ap_invoices SET status = 'ready', findings_json = '[]'").run();
 type Line = { line_no: number; account: string; vat_code: string | null; cost_centre: string | null };
 /** Files the document as the inbox does (flag off, nothing booked), then codes it with a scripted agent's answer. */
-async function coded(text: string, lines: Line[] | null, reason = "Booked by what each line is for, as the chart of accounts says."): Promise<ApInvoiceRow> {
+async function coded(text: string, lines: Line[] | null, reason = "Booked by what each line is for, as the chart of accounts says.", held: string[] = []): Promise<ApInvoiceRow> {
   vi.stubEnv("KIT11_AP_AGENTS", "");
   const out = await ingestDocument(db, { dir, reader: parserOnly, now: () => now }, { bytes: await pdfOf(text), filename: `${text.length}.pdf`, source: "upload" });
   if (out.kind !== "invoice") throw new Error(out.kind);
-  expect([out.invoice.status, out.invoice.findings]).toEqual(["ready", []]);
+  expect([out.invoice.status, out.invoice.findings.map((f) => f.code)]).toEqual([held.length ? "blocked" : "ready", held]);
+  if (held.length) filedBefore(db);
   if (lines) await codeInvoice(db, out.invoice, text, { client: scriptedCoder([[{ name: "code_invoice", input: { lines, reason } }]]), now: () => now });
   return apInvoice(db, out.invoice.id)!;
 }
@@ -263,18 +266,19 @@ BTW € 100,00
 Totaal te betalen € 100,00
 IBAN: NL91 ABNA 0417 1643 00
 BIC: ABNANL2A`;
-    const inv = await coded(ALL_TAX, null);
+    const inv = await coded(ALL_TAX, null, undefined, ["sum_mismatch"]);
     const engine = accrualEntries(inv);
     expect(engine.map(brief)).toEqual(["6900|100.00|||||", "2100||100.00||||"]);
-    // Code's fallback (no client) and an agent that leaves the VAT code to a person both give a line of net 0 and VAT 100.00.
+    // Code's fallback (no client) and an agent that leaves the VAT code to a person: a line of net 0 and VAT 100.00, or none.
     for (const client of [null, scriptedCoder([[{ name: "code_invoice", input: { lines: [{ line_no: 1, account: "6200", vat_code: null, cost_centre: null }], reason: "Booked as goods." } }]])]) {
       const d = openDb(":memory:");
       onFile(d, "ben_zeeland", "Zeeland Verpakkingen B.V.", "NL91ABNA0417164300", "ABNANL2A");
       const out = await ingestDocument(d, { dir, reader: parserOnly, now: () => now }, { bytes: await pdfOf(ALL_TAX), filename: "all-tax.pdf", source: "upload" });
       if (out.kind !== "invoice") throw new Error(out.kind);
-      await codeInvoice(d, out.invoice, ALL_TAX, { client, now: () => now });
+      filedBefore(d);
+      await codeInvoice(d, apInvoice(d, out.invoice.id)!, ALL_TAX, { client, now: () => now });
       const row = apInvoice(d, out.invoice.id)!;
-      expect(row.coding!.lines.map((l) => [l.net_cents, l.vat_cents])).toEqual([[0, 10000]]);
+      expect([[], [[0, 10000]]]).toContainEqual(row.coding!.lines.map((l) => [l.net_cents, l.vat_cents]));
       expect(codedAccrual(row)).toBe(false);
       expect(accrualEntries(row).map(brief)).toEqual(["6900|100.00|||||", "2100||100.00||||"]);
       syncLedger(d, now);

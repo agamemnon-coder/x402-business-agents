@@ -4,6 +4,8 @@
 const MAP: readonly [readonly string[], readonly string[]][] = [
   [["loginctl", "terminate-user", "approver"], ["loginctl", "lock-sessions"]],
   [["networkctl", "down", "wg0"], ["systemctl", "stop", "purser-vault-broker.service"]],
+  // The appliance's settingsd is not here: the drift of this machine is purser-integrity's (src/drift.ts).
+  [["/usr/libexec/purser/purser-settingsd", "--drift"], ["/usr/bin/node", "/usr/lib/purser/workstation/purser-integrity.mjs", "drift"]],
 ];
 export function TIGHTEN(cmd: readonly string[]): string[] {
   const hit = MAP.find(([from]) => from.length === cmd.length && from.every((x, i) => x === cmd[i]));

@@ -678,6 +678,36 @@ fixed with tests that failed before the change.
   verify. Proof: `test/device-bound-keys.test.ts`, `test/passkey-small-repairs.test.ts`,
   `test/device-bound-switched-on.test.ts`.
 
+### Tests that attack the budget, the storage and the network (25 December)
+
+Written to make the service fail, against the real code and stand-ins only; no live call was made. What they found is
+fixed, each with a test that failed before.
+
+- **Finding 1 (medium): text that costs a model more than its length says.** Every ceiling on Claude counted one token
+  for three characters. An invoice written in emoji or a rare script takes up to ten times that, so it was sent on a
+  tenth of its cost; and what an action cost above its reservation was cut off, so no cap ever saw it. Now a character
+  outside ASCII counts as all its bytes (`src/lib/promptSize.ts`), and an action is settled at what it cost, also when that
+  is more than was reserved (`cloud/src/engine/spend.ts`). Proof: `test/denial-of-wallet.test.ts`.
+- **Finding 2 (medium): no ceiling on the files of all companies together.** Each company had a quota, and its mail one
+  for a day; together they could fill the database that also holds the sign-ins, the approvals and the books. Now they
+  share a ceiling, the demo's companies a small part of it, and the operator hears it in time
+  (`cloud/src/storageQuota.ts`, [cloud.md](cloud.md#limits-on-what-comes-in)). Proof: `test/denial-of-wallet.test.ts`.
+- **Finding 3 (medium): a broken download lost an invoice.** When the connection broke while the runner fetched a
+  company's e-mail from Purser Cloud, the message was marked refused, as if it held no invoice. Now it is read whole and
+  held to its hash first, and stays in the queue otherwise (`src/cloudsync/client.ts`). Proof: `test/partition.test.ts`.
+- **Finding 4 (low): a late sync took the relay back in time.** A signed sync that was held up on the way, and arrived
+  after a newer one, put an older list of payments and keys back until the runner's next sync. The phone refuses a list
+  older than one it saw, and the runner decides, so nothing could be paid with it. Now the relay keeps the newer one
+  (`worker/src/core.ts`). Proof: `test/partition.test.ts`.
+- **Finding 5 (low): two connections could wait for good.** The runner's requests to Purser Cloud, and Purser Cloud's to
+  the bank's gateway, had no time limit. Now they have; a payment without an answer in time is looked up by its request
+  id, as every lost answer is (`src/airwallex/gateway.ts`). Proof: `test/partition.test.ts`.
+- **Finding 6 (medium): the check of the live settings missed the ones that matter most.** It compared the names of a
+  Worker's bindings and not where they point, and left out Purser Cloud's own Worker. Now it holds all three Workers, their
+  databases, gateways, queues, logs and addresses, and the running code, to the repository
+  ([runbook.md](runbook.md), "Is what runs what we shipped?"). Proof: `test/cloud-drift.test.ts`,
+  `test/code-transparency.test.ts`.
+
 ## Security headers and rate limits (checked 2 November)
 
 Read from the code that serves each answer and asserted in `test/security-headers.test.ts`.

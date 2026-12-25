@@ -41,7 +41,7 @@ hardware memory attacks. **Shut it down** when it is out of your sight.
 | Mechanism | Stops | Does not stop |
 |---|---|---|
 | Secure Boot with **the owner's own keys** (PK, KEK, db made offline); systemd-boot and every UKI signed | A changed boot loader, kernel, initrd or command line runs no code (the firmware refuses it) | A firmware implant below Secure Boot (a reflashed SPI chip); a hardware keylogger in the keyboard cable path |
-| Signed PCR 11 policy + PIN | A boot chain that is not a UKI the owner signed cannot unseal the disk key even if it ran | A **genuine but older** UKI the owner once signed: signed policies do not expire (see "Known limits") |
+| Signed PCR 11 policy + PIN | A boot chain that is not a UKI the owner signed cannot unseal the disk key even if it ran | A **genuine but older** UKI the owner once signed: signed policies do not expire (see "Known limits"; the gate in the initrd stops one below the TPM's security version) |
 | `/usr` under dm-verity with a signed root hash; the image policy refuses an unsigned `/usr` | Changing any byte of the OS on disk | Changes to `/etc` and `/var` on the encrypted partition by someone who already has root on the running system |
 | Bottom cover tamper detection, Supervisor password | Opening the machine to attach something unnoticed | An attacker who also has the Supervisor password |
 
@@ -65,8 +65,17 @@ is systemd's prompt, on the Purser image, after the Lenovo logo.
 
 **Why no sshd by default.** The appliance is used at its own keyboard; every remote way in is attack surface that
 default-deny then has to defend. The `remote-admin` profile adds OpenSSH 10.5 listening on the tunnel address only, for
-the operator only, with a FIDO2 key only (touch required), and only post-quantum hybrid key exchange
+the operator only, with a FIDO2 key only (touch and its PIN), and only post-quantum hybrid key exchange
 (`mlkem768x25519-sha256`, `sntrup761x25519-sha512`). Build it in only when remote administration is worth that surface.
+
+**The certificate that ends by itself** (P06-029). The machine keeps no list of keys that may log in. The owner's CA, a
+second FIDO2 key, signs a certificate over the operator's key for one working session, an hour unless you ask for more:
+`appliance/scripts/ssh-certificate.sh purser-ssh-ca ~/.ssh/id_ed25519_sk.pub 2`. sshd checks the signature against
+`/etc/purser/ssh-user-ca.pub`, which you put there once at the console, and `purser-ssh-principals` refuses any
+certificate made for more than eight hours or without an end. A lost laptop or key is out by itself the same day. Without
+the CA file nobody logs in remotely; the console always works. Checked with OpenSSH 10.6 from Fedora 45: the file is
+read, and with software keys in place of the FIDO2 ones a one-hour certificate got in while a two-day one, an endless one,
+an ended one, another CA's and another name's did not.
 
 ### Supply chain (the image, the build, the keys, the firmware)
 
@@ -128,11 +137,18 @@ It works, and it is weaker than a dedicated machine. Use it as a transition; **t
 ## Known limits (said plainly)
 
 - **Signed PCR policies do not expire.** Any UKI the owner ever signed with the current `pcr` key unseals the disk.
-  An attacker who kept an old, vulnerable signed image could boot it. The version floor narrows this: `purser-update`
-  refuses to install anything below the highest version the machine ever blessed, and `purser-health-check` refuses to
-  bless an older slot booted by hand. It does not close it: an old image from before the floor existed does not check
-  it, and the TPM still unseals for it. Remedy: after a release that fixes something serious, rotate the `pcr` key and
-  re-bind the disk (KEYS.md, part 7), or revoke the old UKIs' hashes in dbx.
+  An attacker who kept an old, vulnerable signed image could boot it. What stands against it: `purser-update` refuses
+  to install anything below the highest version the machine ever blessed, `purser-health-check` refuses to bless an
+  older slot booted by hand, and the **security version** is held outside the disk. Blessing a release sets its number
+  in the TPM (NV index `0x1500102`, type "bits": the TPM only adds bits, and wiping the disk does not reach it). Every
+  image, inside its signed initrd, asks the TPM before the disk key is unsealed (`purser-svn gate`): an image below it
+  says so and turns the machine off, also when it was once blessed. `purser-update-verify` asks the same before it
+  writes anything.
+  **Raise `appliance/security-version` in every release that fixes a security hole** (1 to 64); without that the old
+  image stays good. What it does not stop: root on the running system can remove the TPM's index, and an image with a
+  hole in the kernel or initrd itself, before the gate runs. For those: rotate the `pcr` key and re-bind the disk
+  (KEYS.md, part 7), or revoke the old UKIs' hashes in dbx. Checked against a software TPM
+  (`test/purser-os-svn.test.ts`), not yet on the laptop's own.
 - **Firmware TPM or discrete TPM.** `purser-firstboot` shows which one the machine has. A firmware TPM lives in Intel's
   CSME (its bugs are its bugs); a discrete TPM's bus can be sniffed with physical access (systemd uses encrypted TPM
   sessions against that). Either way the PIN is what stands between a thief and the key.

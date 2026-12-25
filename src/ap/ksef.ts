@@ -23,6 +23,7 @@
 // invoices from KSeF itself (that needs the company's KSeF token or certificate and the KSeF API: planned, not built).
 
 import { inLines } from "./eInvoiceText.js";
+import { pastBounds } from "./textBounds.js";
 import type { Finding } from "./checkerCore.js";
 import { ibanValid, type ApReading } from "./reading.js";
 import { PeppolRefused, type PeppolInvoice, type PeppolLine, type PeppolPayment, type PeppolResult, type PeppolViolation } from "./peppol.js";
@@ -249,8 +250,8 @@ export function receiveKsef(bytes: Uint8Array | string): PeppolResult {
   if (other) findings.push({ code: "ksef_not_a_transfer", level: "review", detail: `the invoice is paid by ${other}, not by transfer (FormaPlatnosci ${form || "other"}): it may be paid already. A person checks the ledger and the bank, and asks the supplier` });
   const accounts = new Set(payments.filter((p) => p.account).map((p) => p.account));
   if (accounts.size > 1) findings.push({ code: "ksef_several_accounts", level: "review", detail: `the invoice names ${accounts.size} accounts to pay: a person chooses the one on file` });
-  const read = inLines(renderText(invoice));
-  return { invoice, violations: v, reading: readingOf(invoice), text: read.text, findings: [...findings, ...read.findings] };
+  const drawn = renderText(invoice), past = pastBounds(drawn), read = inLines(drawn);
+  return { invoice, violations: v, reading: readingOf(invoice), text: read.text, ...(past ? { past } : {}), brief: renderText({ ...invoice, lines: [] }), findings: [...findings, ...read.findings] };
 }
 
 /** The fields Purser's checks take, from their FA(2) places. */

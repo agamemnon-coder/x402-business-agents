@@ -7,6 +7,8 @@ After=purser-turnstone-nft.service
 [Service]
 # Only to the owner's own service: 127.0.0.1:8481 must be held by a Purser desktop user (never a squatter's listener).
 ExecStartPre=+/usr/bin/node /usr/lib/purser/workstation/purser-turnstone.mjs relay-check
+# P06-016: its own SELinux domain (selinux/purserws.te); the dash: without the module it starts as before.
+SELinuxContext=-system_u:system_r:purserws_relay_t:s0
 ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=5min 127.0.0.1:8481
 DynamicUser=yes
 User=purser-turnstone-relay

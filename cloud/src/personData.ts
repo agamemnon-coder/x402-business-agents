@@ -64,6 +64,7 @@ export const PERSON_ROWS: readonly Rows[] = [
   { table: "digest_settings", person: "changed_by", at: "changed_at", show: ["mail_on"], what: "The monthly e-mail, set by you" },
   { table: "company_claude", person: "set_by", at: "set_at", show: ["claude"], what: "Reading by Claude, set by you" },
   { table: "security_settings", person: "updated_by", at: "updated_at", show: [], what: "The security setting you changed" },
+  { table: "security_choices", person: "updated_by", at: "updated_at", show: [], what: "Session time or e-mail days, set by you" },
   { table: "ask_settings", person: "updated_by", at: "updated_at", show: [], what: "Ask Purser, set by you" },
   { table: "key_ip_allowlist", person: "updated_by", at: "updated_at", show: [], what: "The network list you set" },
   { table: "passkey_aaguid_policy", person: "updated_by", at: "updated_at", show: [], what: "The passkey rule you set" },
@@ -216,7 +217,7 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
     ...rest, security_events: base.security_events.map((e) => ({ ...e, detail: hide(untold(e.detail)) })),
     devices, alert_addresses, invites, keys_made, stand_ins, messages, pilot_requests, about_you, about_you_total: about_all + erased.length, done, rows_capped_at: ROWS_MAX,
     received_by: (await whoGets(sql, tenantId, o.deployment)).filter((p) => p.group !== "off").map((p) => p.name),
-    how_long: (await retentionHere(sql, o.nl)).map((k) => ({ what: k.kind, how_long: k.how_long, then: k.then })),
+    how_long: (await retentionHere(sql, tenantId, o.nl)).map((k) => ({ what: k.kind, how_long: k.how_long, then: k.then })),
     own_words: OWN_WORDS[lang], rights: PERSON_RIGHTS[lang], not_here,
   };
 }

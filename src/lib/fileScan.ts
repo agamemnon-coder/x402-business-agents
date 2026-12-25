@@ -12,14 +12,18 @@
 //     inflated and scanned too;
 //   - a PDF that cannot be scanned: encrypted (/Encrypt), an object stream under a filter other than Flate, a stream
 //     that does not inflate, or more inflated bytes than MAX_INFLATED (a decompression bomb). Fail closed;
-//   - a file that is two things at once: an image or XML carrying a PDF, an HTML script or an executable's header.
+//   - a file that is two things at once: an image or XML carrying a PDF, an HTML script or an executable's header; a PDF or
+//     an image with a zip archive behind it (25 Dec 2026, P11-026: a program that reads a zip from its end opens that one).
 // An invoice is not expected to carry any of these. With PURSER_AV_URL set, the runner also asks a signature scanner
 // (ClamAV behind a REST front, for example) and refuses on its verdict or its silence (src/ap/avScanner.ts).
+
+import { closedFormat, zipNames } from "./closedFormats.js";
 
 export type ScanVerdict = { ok: true } | { ok: false; finding: string };
 
 /** The EICAR test file's 68 characters (eicar.org): split here so this source file is not itself detected. */
 const EICAR = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$" + "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
+const VIRUS_TEST = "the EICAR anti-malware test signature";
 /** At most this many bytes inflated from one PDF's streams (an invoice is far smaller). */
 export const MAX_INFLATED = 64 * 1024 * 1024;
 
@@ -71,11 +75,16 @@ function activeIn(text: string): string | null {
 /** A PDF's own scan: active content in its body or in any inflated stream; fail closed on what cannot be read. */
 async function scanPdf(bytes: Uint8Array): Promise<ScanVerdict> {
   const text = latin1(bytes);
+  if (zipNames(bytes)) return { ok: false, finding: "a PDF that is also an archive with other files in it" };
   const top = activeIn(text);
   let attached = top !== null && ATTACHED.includes(top);
   if (top && !attached) return { ok: false, finding: `a PDF with active content (/${top})` };
   if (pdfNames(text).has("Encrypt")) return { ok: false, finding: "an encrypted PDF, which cannot be scanned (send an unencrypted copy)" };
   const budget = { left: MAX_INFLATED };
+  // What could not be checked is only named once every other part was looked at (25 Dec 2026): an owner may let such a file
+  // in (../ap/fileQuarantine.ts), so a broken part put first must not hide the script, virus or program behind it.
+  let unsure: string | null = null, program = false;
+  const runs = (b: Uint8Array): boolean => ["program", "macros"].includes(closedFormat(b) ?? "");
   for (let i = text.indexOf("stream"); i >= 0; i = text.indexOf("stream", i + 6)) {
     if (text.startsWith("endstream", i - 3)) continue;
     let start = i + 6;
@@ -90,29 +99,35 @@ async function scanPdf(bytes: Uint8Array): Promise<ScanVerdict> {
     for (; k > 0 && j - k < 65_536; k--) {
       if (text[k] === ">" && text[k - 1] === ">") { depth++; k--; } else if (text[k] === "<" && text[k - 1] === "<") { depth--; k--; if (depth === 0) { from = k; break; } }
     }
-    if (from < 0) return { ok: false, finding: "a PDF stream whose dictionary cannot be read, which cannot be scanned" };
+    if (from < 0) { unsure ??= "a PDF stream whose dictionary cannot be read, which cannot be scanned"; continue; }
     const dictText = text.slice(from, j + 1);
     const names = pdfNames(dictText);
     const end = text.indexOf("endstream", start);
-    if (end < 0) return { ok: false, finding: "a PDF stream without its end, which cannot be scanned" };
+    if (end < 0) { unsure ??= "a PDF stream without its end, which cannot be scanned"; break; }
     i = end;
-    if (!names.has("Filter")) continue;
+    if (!names.has("Filter")) { program ||= runs(bytes.subarray(start, end)); continue; }
     const flate = names.has("FlateDecode") || names.has("Fl");
     const otherFilter = ["LZWDecode", "ASCII85Decode", "ASCIIHexDecode", "RunLengthDecode", "LZW", "A85", "AHx", "RL"].some((f) => names.has(f));
-    if (names.has("ObjStm") && (!flate || otherFilter)) return { ok: false, finding: "a PDF object stream under a filter other than Flate, which cannot be scanned" };
+    if (names.has("ObjStm") && (!flate || otherFilter)) { unsure ??= "a PDF object stream under a filter other than Flate, which cannot be scanned"; continue; }
     if (!flate || otherFilter) continue; // an image or a font in its own format: no PDF objects inside
     // The stream's own /Length when it is given directly; else up to the end-of-line before endstream (\n, or \r\n
     // when the data does not inflate without its \r: a compressed byte may itself be \r).
-    const direct = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dictText)?.[1];
+    const direct = /\/Length\s+(\d+)(?!\d|\s+\d+\s+R)/.exec(dictText)?.[1];
     const tries = direct && start + Number(direct) <= end ? [start + Number(direct)] : [end - (text[end - 1] === "\n" ? 1 : 0), end - (text.startsWith("\r\n", end - 2) ? 2 : 0)];
     let out: Uint8Array | null = null;
     for (const stop of [...new Set(tries)]) if ((out = await inflate(bytes.subarray(start, stop), budget))) break;
-    if (!out) return { ok: false, finding: budget.left < 0 ? `a PDF that inflates to more than ${MAX_INFLATED / 1024 / 1024} MB, which is not scanned` : "a PDF stream that does not inflate, which cannot be scanned" };
-    const inner = activeIn(latin1(out));
+    if (!out && budget.left < 0) { unsure ??= `a PDF that inflates to more than ${MAX_INFLATED / 1024 / 1024} MB, which is not scanned`; break; }
+    if (!out) { unsure ??= "a PDF stream that does not inflate, which cannot be scanned"; continue; }
+    const said = latin1(out), inner = activeIn(said);
+    if (said.includes(EICAR)) return { ok: false, finding: VIRUS_TEST };
+    program ||= runs(out);
     // An attachment is only named once every stream was looked at: a script in a later one is said before it.
     if (inner && ATTACHED.includes(inner)) attached = true;
     else if (inner) return { ok: false, finding: `a PDF with active content in a compressed stream (/${inner})` };
   }
+  // Only beside an attachment: a picture's own bytes may begin like a program's by chance.
+  if (attached && program) return { ok: false, finding: "a PDF with active content (a program attached inside it)" };
+  if (unsure) return { ok: false, finding: unsure };
   return attached ? { ok: false, finding: ATTACHMENT } : { ok: true };
 }
 
@@ -124,12 +139,13 @@ const startsWith = (b: Uint8Array, sig: number[], at = 0) => sig.every((v, i) =>
  */
 export async function scanUntrusted(bytes: Uint8Array, kind: "pdf" | "image" | "xml" | "email" | "other"): Promise<ScanVerdict> {
   const text = latin1(bytes);
-  if (text.includes(EICAR)) return { ok: false, finding: "the EICAR anti-malware test signature" };
+  if (text.includes(EICAR)) return { ok: false, finding: VIRUS_TEST };
   if (kind === "pdf") return scanPdf(bytes);
   if (kind === "image" || kind === "xml") {
     if (text.includes("%PDF-")) return { ok: false, finding: `${kind === "image" ? "an image" : "XML"} that also carries a PDF` };
     if (/<script[\s>]/i.test(text)) return { ok: false, finding: `${kind === "image" ? "an image" : "XML"} that carries an HTML script` };
     if (kind === "image" && (startsWith(bytes, [0x4d, 0x5a]) || text.includes("\x7fELF"))) return { ok: false, finding: "an image that carries an executable" };
+    if (kind === "image" && zipNames(bytes)) return { ok: false, finding: "an image that also carries an archive" };
     if (kind === "xml" && /<!ENTITY/i.test(text)) return { ok: false, finding: "XML with an entity declaration" };
   }
   return { ok: true };

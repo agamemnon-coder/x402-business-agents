@@ -1,7 +1,8 @@
 // What one person loosens waits a day, or for a second person (24 Dec 2026; docs/security/roles.md). Where the company
 // has another owner or CFO with a passkey, these changes do not start when one owner asks for them:
 //   "Ask again before sensitive changes" off; the list of networks API keys may call from cleared or widened; the list
-//   of passkey models cleared or widened; the runner's post-quantum proof no longer asked for; the evidence bucket removed.
+//   of passkey models cleared or widened; the runner's post-quantum proof no longer asked for; the evidence bucket removed;
+//   a session that may sit idle longer; e-mail that brought no invoice deleted sooner (25 Dec 2026, ./securityChoices.ts).
 // They wait 24 hours, or until another owner or CFO confirms them with their own passkey, over exactly this change
 // (src/lib/challengeDomain.ts secondPersonChallengeOf). The old setting holds meanwhile, every owner and CFO is told, and
 // any of them can stop it. Only who already decided here a day before the change was asked for, with that same passkey,
@@ -32,14 +33,15 @@ import { logEvent } from "./log.js";
 import { noticeEvent, tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import { passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
 import { changeMac, WAIT_PREFIX, type ChangeRow } from "./pendingChanges.js";
+import { IDLE_CHOICES, mailDaysOf, securityChoices, setSecurityChoice } from "./securityChoices.js";
 import { setStepUp, stepUpOn } from "./stepUp.js";
 import type { Sql } from "./store.js";
 import { setSyncPqRequired, syncPqRequired } from "./syncChannel.js";
 import { TenantDb } from "./tenant.js";
 
-export const WAIT_SETTINGS = ["step_up", "ip_allowlist", "passkey_aaguids", "sync_pq", "evidence_sink"] as const;
+export const WAIT_SETTINGS = ["step_up", "ip_allowlist", "passkey_aaguids", "sync_pq", "evidence_sink", "session_idle", "mail_days"] as const;
 export type WaitSetting = (typeof WAIT_SETTINGS)[number];
-/** A switch, a list, or where the evidence goes ("" for nowhere). */
+/** A switch, a list, where the evidence goes ("" for nowhere), or a number of minutes or days written out ("" for a session: as the role says). */
 export type WaitValue = boolean | string[] | string;
 
 export class WaitRefused extends Error {
@@ -61,7 +63,10 @@ const eventId = () => `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
 const same = (a: WaitValue, b: WaitValue): boolean => JSON.stringify(Array.isArray(a) ? [...a].sort() : a) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b);
 
 /** Whether going from one value to the other asks for less. A list that is empty asks for nothing; an entry it did not have lets more in. */
-export function loosensSetting(from: WaitValue, to: WaitValue): boolean {
+export function loosensSetting(from: WaitValue, to: WaitValue, setting?: WaitSetting): boolean {
+  // More minutes before a session ends by itself, or fewer days before an e-mail is deleted.
+  if (setting === "session_idle") return (Number(to) || Infinity) > (Number(from) || Infinity);
+  if (setting === "mail_days") return Number(to) < Number(from);
   if (Array.isArray(from) && Array.isArray(to)) return from.length > 0 && (to.length === 0 || to.some((x) => !from.includes(x)));
   return from !== false && from !== "" && !same(from, to);
 }
@@ -71,6 +76,8 @@ export async function settingNow(sql: Sql, tenantId: string, s: WaitSetting): Pr
   if (s === "sync_pq") return syncPqRequired(sql, tenantId);
   if (s === "ip_allowlist") return (await keyAllowlist(sql, tenantId)).cidrs;
   if (s === "passkey_aaguids") return (await passkeyAaguids(sql, tenantId)).aaguids;
+  if (s === "session_idle") { const m = (await securityChoices(sql, tenantId)).idle_minutes; return m ? String(m) : ""; }
+  if (s === "mail_days") return String((await securityChoices(sql, tenantId)).mail_days);
   const r = await new TenantDb(sql, tenantId).one<{ endpoint: string; bucket: string; prefix: string }>("evidence_sinks", { id: "main" });
   return r ? sinkPlace(r) : "";
 }
@@ -81,6 +88,8 @@ async function writeSetting(sql: Sql, tenantId: string, s: WaitSetting, to: Wait
   if (s === "sync_pq") { await setSyncPqRequired(sql, tenantId, to === true, by, now, eventId()); return "security.sync_pq_optional"; }
   if (s === "ip_allowlist") { await setKeyAllowlist(sql, tenantId, to as string[], by, now); return (to as string[]).length ? "security.ip_allowlist_set" : "security.ip_allowlist_cleared"; }
   if (s === "passkey_aaguids") { await setPasskeyAaguids(sql, tenantId, to as string[], by, now); return (to as string[]).length ? "security.passkey_aaguids_set" : "security.passkey_aaguids_cleared"; }
+  if (s === "session_idle") { await setSecurityChoice(sql, tenantId, { idle_minutes: IDLE_CHOICES.find((x) => String(x) === to) ?? 0 }, by, now); return "security.session_longer"; }
+  if (s === "mail_days") { await setSecurityChoice(sql, tenantId, { mail_days: mailDaysOf(Number(to)) }, by, now); return "security.mail_days_fewer"; }
   await removeSink(sql, tenantId);
   return "evidence_sink.removed";
 }
@@ -103,7 +112,7 @@ export async function waitOrNow(env: WaitEnv, a: { tenantId: string; setting: Wa
   const db = new TenantDb(env.sql, a.tenantId), iso = a.now.toISOString();
   const from = await settingNow(env.sql, a.tenantId, a.setting);
   const mine = (await open(db)).filter((r) => settingOf(r) === a.setting);
-  const waits = loosensSetting(from, a.to) && (await otherDeciders(env.sql, a.tenantId, a.by, a.now)).length > 0;
+  const waits = loosensSetting(from, a.to, a.setting) && (await otherDeciders(env.sql, a.tenantId, a.by, a.now)).length > 0;
   const already = waits ? mine.find((r) => r.expires_at > iso && same(valuesOf(r).to, a.to) && same(valuesOf(r).from, from)) : undefined;
   if (already) return { id: already.id, starts_at: startOf(already) };
   const closed = mine.map((r) => db.update("pending_changes", { id: r.id, status: "pending" }, { status: "rejected", decided_by: a.by, decided_at: iso }));

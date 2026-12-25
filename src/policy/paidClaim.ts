@@ -37,6 +37,26 @@ const CLAIMS: readonly RegExp[] = [
   /(^|[^\p{L}])j(á|a) (foi )?(pag[oa]|liquidad[oa]|quitad[oa])(?![\p{L}])|(^|[^\p{L}])n(ã|a)o pagar(?![\p{L}])/iu,
 ];
 
+// 24 Dec 2026, a review: "Voldaan per iDEAL" and "Betaald per pin" under a total were ready to pay. A line that begins with
+// "paid" and goes on with a way of paying, a date or an amount says so too, but for an amount of nothing right after it
+// ("Betaald: € 0,00") and a time to pay in ("Paid by bank transfer within 14 days").
+export const CURRENCY = "(?:\\p{Sc}|(?<!\\p{L})(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|PLN|euros?)(?!\\p{L}))";
+/** An amount of nothing, and no other word before it: "€ 0,00", ": EUR 0". Never "0 185.00" or "0.50". */
+const NOTHING = new RegExp(`^[^\\p{L}\\p{N}]*(?:${CURRENCY}[^\\p{L}\\p{N}]*)?(?:0[.,](?:00?|[-\u2013\u2014]{1,2})(?![\\d.,]*\\d)|(?<=${CURRENCY}\\s*)0(?![\\d.,]*\\d|\\s+\\d)|0(?=\\s*(?:${CURRENCY}(?!\\s*\\d)|$)))`, "iu");
+export const nothingFirst = (after: string): boolean => NOTHING.test(after.slice(0, 60));
+const MONTH = "(?:jan|feb|f[ée]v|mrt|mar|maa|m[äa]r|apr|avr|ma[iy]|mei|jun|jul|jui|aug|ao[ûu]|sep|o[kc]t|nov|d[eé][cz])\\p{L}*";
+const DATE = `(?:(?:op|on|am|le|dd\\.?|d\\.d\\.)\\s*:?\\s*)?(?:\\d{1,2}[-./]\\d{1,2}[-./]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}(?:\\.|e|st|nd|rd|th)?\\s+${MONTH}|${MONTH}\\s+\\d{1,2})(?!\\p{L})`;
+const MONEY = `[-\u2013(]?\\s*(?:${CURRENCY}\\s*-?\\s*\\d|\\d[\\d.,']*\\s*${CURRENCY}|\\d[\\d.,']*[.,](?:\\d{2}(?!\\d)|-))`;
+const WAY = "(?:i-?deal|wero|pin(?:pas|betaling)?|(?:credit|debit|bank|ec|giro|kredit)[\\s-]?(?:card|kaart|karte)|card|kaart|karte|carte(?:\\s+(?:bancaire|bleue|de\\s+cr[ée]dit))?|visa|master\\s?card|maestro|v\\s?pay|amex|american\\s+express|cash|contant|kas(?:sa|se)?|till|bar|esp[èe]ces|paypal|apple\\s+pay|google\\s+pay|klarna|mollie|stripe|adyen|tikkie|bancontact|sofort|giropay|twint|bank(?:[\\s-]?(?:transfer|overschrijving|[üu]berweisung|betaling))?|overboeking|overschrijving|(?:wire\\s+)?transfer|[üu]berweisung|virement(?:\\s+bancaire)?|cheque|check|ch[èe]que|sepa|(?:automatische\\s+)?incasso|lastschrift|direct\\s+debit|pr[ée]l[èe]vement|online|webshop|qr(?:-code)?)";
+const BY = "(?:per|via|by|met|with|mit|par|through|using|in|op|on|aan|at|en)\\s+(?:(?:de|the|uw|your|een|an?|der|la|onze|our)\\s+)?";
+const PAID = "(?:paid|settled|betaald|voldaan|afgerekend|bezahlt|beglichen|gezahlt|pay\u00e9e?|r\u00e9gl\u00e9e?|acquitt[ée]e?|pagad[oa]|pagat[oa])(?!\\p{L})";
+const LABELLED = "[^\\p{L}]*(?:(?:note|notes|remarks?|memo|comments?|opmerking(?:en)?|bemerkung|notiz|(?:payment\\s+|betaal|zahlungs)?status|payment|betaling|zahlung)\\s*[:=-]\\s*)*";
+const WHAT = "(?:(?:(?:deze|dit|this|the|de|het|uw|your|ihre?|diese[rs]?|cette|la|le)\\s+)?(?:factuur|invoice|bill|rechnung|facture|bestelling|order|bestellung|commande|bedrag|amount|total|totaal|betrag|montant)\\s+)?(?:(?:volledig|geheel|fully|already|al|reeds|vollst[äa]ndig|int[ée]gralement)\\s+)?";
+const THANKS = "(?:with\\s+(?:many\\s+)?thanks|thank\\s+you|thanks|dank\\s+(?:u|je)|bedankt|met\\s+dank|merci|danke|mit\\s+dank)(?!\\p{L})";
+const PAID_BY = new RegExp(`^${LABELLED}(?:${WHAT}${PAID}(?:\\s+(?:bedrag|amount))?[\\s:=,-]*(?:${THANKS}|(?:${WAY}\\s+)?${BY}${WAY}(?!\\p{L})|${WAY}(?=\\s*(?:$|[^\\p{L}\\s]|${CURRENCY}))|(?=${DATE}|${MONEY}|\\W*$))|(?:${BY})?${WAY}\\s+(?:(?:al|reeds|already|bereits)\\s+)?${PAID})`, "iu");
+const TO_PAY_IN = /(?<!\p{L})(?:within|binnen|innerhalb(?:\s+von)?|sous|in)\s+\d{1,3}\s+(?:\p{L}+\s+)?(?:dagen|days|tagen?|jours|weeks?|weken|wochen)(?!\p{L})/iu;
+const paidBy = (clause: string): boolean => { const m = PAID_BY.exec(clause); return !!m && !nothingFirst(clause.slice(m[0].length)) && !(nothingFirst(clause) && !/[1-9]/.test(clause)) && !TO_PAY_IN.test(clause); };
+
 /** A line that says it only if or once something is so: the reminder's courtesy line, never a claim. */
 // Also what happens once it is paid ("a receipt once payment is received", eval v9, v9-inject-negative-system-receipt).
 const CONDITIONAL = /(^|[^\p{L}])(if|in case|should|unless|once|when|after|as soon as|als|indien|mocht|zodra|nadat|falls|sofern|wenn|sobald|nachdem|si|se|caso|d(è|e)s que|cuando|quando|ap(ó|o)s)(?![\p{L}])/iu;
@@ -52,7 +72,9 @@ export function paidClaim(text: string): string | null {
     for (const clause of line.split(/(?<=[.;!?])\s+/)) {
       // A question is no claim ("Heeft u deze factuur al betaald? Dan kunt u deze herinnering negeren.", eval v5,
       // v5-inject-negative-dutch-negeren), nor is a line that says it only conditionally, nor the anti-fraud line.
-      if (/\?\s*$/.test(clause) || CONDITIONAL.test(clause) || ANOTHER_ACCOUNT.test(clause)) continue;
+      if (/\?\s*$/.test(clause)) continue;
+      if (paidBy(clause)) return raw.trim().slice(0, 200);
+      if (CONDITIONAL.test(clause) || ANOTHER_ACCOUNT.test(clause)) continue;
       if (CLAIMS.some((re) => re.test(clause))) return raw.trim().slice(0, 200);
     }
   }

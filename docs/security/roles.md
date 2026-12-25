@@ -148,8 +148,16 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Add a note to a held invoice | `POST /v1/engine/invoices/{id}/notes` | yes | yes | no | no | no | yes | admin |
 | Correct what was read from an invoice, or type what could not be read (a signed-in person; it only ever holds the invoice) | `POST /v1/engine/invoices/{id}/correction` | yes | yes | no | no | no | yes | none (session only) |
 | Have a document read again that could not be read (a signed-in person) | `POST /v1/engine/invoices/{id}/read-again` | yes | yes | no | no | no | yes | none (session only) |
+| See the files the malware scan refused (never the files themselves; 25 Dec) | `GET /v1/engine/stopped-files` | yes | yes | no | no | no | yes | admin |
+| Let one of them in that could not be checked in full (a signed-in owner with a fresh passkey assertion; its invoice is always held; never a virus or a file that does things by itself; 25 Dec) | `POST /v1/engine/stopped-files/{id}/let-in` | yes | yes | no | no | no | no | none (session only) |
+| Delete one of them now (a signed-in person; 25 Dec) | `POST /v1/engine/stopped-files/{id}/delete` | yes | yes | no | no | no | yes | none (session only) |
 | Ask for a supplier call-back on a number on file | `POST /v1/engine/invoices/{id}/callback-request` | yes | yes | no | no | no | yes | admin |
 | Record "bank details confirmed on a number on file" (records the call-back only; approves nothing) | `POST /v1/engine/invoices/{id}/callback-confirmed` | yes | yes | no | no | no | yes | admin |
+| See the purchase orders and what arrived (25 Dec) | `GET /v1/engine/purchase-orders` | yes | yes | yes | yes | yes | yes | read |
+| Record a purchase order (a signed-in person; it pays and approves nothing) | `POST /v1/engine/purchase-orders` | yes | yes | no | no | no | yes | none (session only) |
+| Record what arrived against a purchase order (a bill it lets through is paid as any other: signed above the company's limit) | `POST /v1/engine/purchase-orders/receipt` | yes | yes | no | no | no | yes | none (session only) |
+| Close a purchase order | `POST /v1/engine/purchase-orders/close` | yes | yes | no | no | no | yes | none (session only) |
+| Bring purchase orders as a CSV | `POST /v1/engine/purchase-orders/import` | yes | yes | no | no | no | yes | none (session only) |
 | Say that a held invoice is not paid (final, with a reason, every owner told; no passkey, since it can only stop money; never one that sets another invoice free; 22 Dec) | `POST /v1/engine/invoices/{id}/do-not-pay` | yes | yes | no | no | no | yes | none (session only) |
 | Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |
 | Add a supplier contact to the master data, from the company's own records (the call-back is made on it; a signed-in owner, fresh passkey assertion) | `POST /v1/engine/supplier-contacts` | yes | yes | no | no | no | no | none (session only) |
@@ -159,8 +167,12 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Confirm a change an API key proposed (a signed-in owner, a passkey assertion over that change's own challenge) | `POST /v1/changes/{id}/confirm` | yes | yes | no | no | no | no | admin |
 | Set the networks the company's API keys may call from (a signed-in owner, fresh passkey assertion) | `POST /v1/security/ip-allowlist` | yes | yes | no | no | no | no | none (session only) |
 | Ask to re-enrol a laptop reported lost (a signed-in owner, fresh passkey assertion; a second person confirms) | `POST /v1/engine/notary/devices/reenrolments` | yes | yes | no | no | no | no | admin |
-| Confirm a lost laptop's re-enrolment as the second person (the route itself then admits only an owner or the CFO, signed in with their own passkey, fresh assertion, never the person who asked; never a key) | `POST /v1/engine/notary/devices/reenrolments/{id}/confirm` | yes | yes | yes | yes | yes | yes | read |
+| See the lost laptops that wait to be let back in (the route itself admits only an owner or the CFO in their own session) | `GET /v1/engine/notary/devices/reenrolments` | yes | yes | yes | yes | yes | yes | read |
+| Send the lost laptop's own answer, from its TPM (a signed-in owner, fresh passkey assertion) | `POST /v1/engine/notary/devices/reenrolments/{id}/proof` | yes | yes | no | no | no | no | admin |
+| Confirm a lost laptop's re-enrolment as the second person, or as the one who asked 72 hours after every owner was told (the route itself then admits only an owner or the CFO, signed in with their own passkey, fresh assertion; never a key) | `POST /v1/engine/notary/devices/reenrolments/{id}/confirm` | yes | yes | yes | yes | yes | yes | read |
 | Cancel a lost laptop's re-enrolment that waits (a signed-in owner, fresh passkey assertion) | `POST /v1/engine/notary/devices/reenrolments/{id}/cancel` | yes | yes | no | no | no | no | admin |
+| Take back a release or a boot application laptops may run (a signed-in owner, fresh passkey assertion) | `POST /v1/engine/notary/measurements/withdrawn` | yes | yes | no | no | no | no | admin |
+| Read what the engine judged last for a laptop, for a check by someone else | `GET /v1/engine/notary/devices/{device}/evidence` | yes | yes | no | no | no | no | admin |
 
 Some routes add their own rule on top of the scope: the passkey, security-key and approve routes, and the clerk's work
 on a held invoice (notes, call-backs: the record names a person), take a signed-in person only (a key is refused

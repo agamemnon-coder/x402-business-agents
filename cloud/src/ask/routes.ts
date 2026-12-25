@@ -38,11 +38,13 @@ import { companyClaudeOff } from "../pilotReads.js";
 import type { AiStop } from "../../../src/lib/aiChain.js";
 import { GUEST_USER, isDemoTenant } from "../guest/guest.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
-import { ASK_COPY, citedIn, docsAnswer, HISTORY_TURN_MAX, OFF_WORDS, plainChunk, promptMessages, publicWords, QUESTION_MAX, retrieve, screenQuestion, sentenceGate, sourcesBlock, SYSTEM, COMPANY_SYSTEM, TOP_K, maskAccounts, screenHistory, tidy, type OffReason, type Turn } from "./core.js";
+import { ASK_COPY, citedIn, docsAnswer, HISTORY_TURN_MAX, OFF_WORDS, plainChunk, promptMessages, publicWords, QUESTION_MAX, retrieve, screenQuestion, sentenceGate, sourcesBlock, SYSTEM, COMPANY_SYSTEM, TOP_K, maskAccounts, screenHistory, tidy, uncited, type OffReason, type Turn } from "./core.js";
+import { promptSize } from "../../../src/lib/promptSize.js";
 import { ASK_FILE_TOKENS_MAX, askCompanyLive, askDayOpen, askQuota, askRate, askSwitches, askTally, questionWorstMicros, reserveAnswer, roundWorstMicros, setAskCompanyLive, type AskReservation } from "./limits.js";
 import { ASK_MAX_ROUNDS, ASK_MAX_ROUNDS_FILE, ASK_MAX_TOKENS, type ApiMessage, type AskModel, type Block, type ToolDef } from "./model.js";
 import { cardOf, demoDetail } from "./cards.js";
 import { ASK_CONTEXT_KINDS, CONTEXT_ID, contextLine, ownContextLine, parseContext, type AskContext } from "./context.js";
+import { checkAnswer } from "./check.js";
 import { ownAnswer } from "./own.js";
 import { langOf, OWN_COPY, plainAnswer, type AskLang } from "./plain.js";
 import { ASK_TOOLS, COMPANY_TOOLS, localRead, resultForPeople, runAskTool, TOOLS_PER_QUESTION, TOOLS_PER_ROUND, type ToolCtx } from "./tools.js";
@@ -75,6 +77,7 @@ const CompanyBody = z.object({
   context: z.object({ kind: z.enum(ASK_CONTEXT_KINDS), id: z.string().regex(CONTEXT_ID).optional() }).strict().optional(),
 }).strict();
 const SettingsBody = z.object({ live: z.boolean() }).strict();
+const CheckBody = z.object({ text: z.string().min(1).max(20_000) }).strict();
 
 /** caller: the authenticated caller the router set (a signed-in company's routes); its tenant is the only one they read. */
 export interface AskCtx { env: { sql: Sql; sessionSecret?: string; blobs?: Blobs; origin?: string; askModel?: AskModel | undefined; askSecrets?: readonly string[]; waitUntil?: (p: Promise<unknown>) => void }; req: Request; now: Date; caller?: { tenantId: string; principal: string; user: string | null; kind?: string; role?: string; via?: string } | null }
@@ -145,7 +148,7 @@ async function ownByCode(c: AskCtx, who: AskAuditWho, o: { question: string; las
 
 const docsText = (why: OffReason, chunks: readonly AskChunk[], lead = "") => `${lead ? `${lead} ` : ""}${ASK_COPY.docsOnly(OFF_WORDS[why])}\n${docsAnswer(chunks)}`;
 /** Characters of a prompt as tokens, generously (3 characters a token). */
-const tokensOf = (s: string) => Math.ceil(s.length / 3);
+const tokensOf = (s: string) => Math.ceil(promptSize(s) / 3);
 
 /** What a live answer needs: the question and its passages, the model, its reservation, and the rules and tools it runs with. */
 interface LiveOpts {
@@ -187,7 +190,7 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
     const seen = new Set(chunks.map((x) => x.id));
     line({ type: "meta", mode: "live", ai_generated: true, sources, live: true });
     const ctxLine = o.contextLine !== undefined ? o.contextLine : context ? contextLine(context) : null;
-    const gate = sentenceGate({ sources: `${sourcesBlock(chunks)}${fileOk?.text ? `\n${fileOk.text}` : ""}`, question: `${o.question}\n${lastUser}${ctxLine ? `\n${ctxLine}` : ""}`, secrets: c.env.askSecrets ?? [] }, { lenientFigures: fileOk !== null && fileOk.kind !== "text" });
+    const gate = sentenceGate({ sources: `${sourcesBlock(chunks)}${fileOk?.text ? `\n${fileOk.text}` : ""}`, question: `${o.question}\n${lastUser}${ctxLine ? `\n${ctxLine}` : ""}`, secrets: c.env.askSecrets ?? [] }, { lenientFigures: fileOk !== null && fileOk.kind !== "text", ...(fileOk ? {} : { cited: chunks.map((x) => `${x.title}\n${x.text}`) }) });
     const messages: ApiMessage[] = promptMessages(history, o.question, chunks, fileOk?.block ?? null, ctxLine) as ApiMessage[];
     const rounds = fileOk ? ASK_MAX_ROUNDS_FILE : ASK_MAX_ROUNDS;
     let said = "", spent = 0, calls = 0, steps = 0, outOfBudget = false, sessionEnded = false;
@@ -246,7 +249,8 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
             if (x.chunk) seen.add(x.chunk.id);
             line({ type: "source", source: src });
           }
-          if (!r.isError) gate.learn(r.text);
+          // Each new source with its own words, so a citation is checked against the one it names (a passage), or the read it came from (a record).
+          if (!r.isError) gate.learn(r.text, r.sources.map((x) => (x.chunk ? `${x.chunk.title}\n${x.chunk.text}` : r.text)));
           line({ type: "step", id, tool: u.name, args: maskAccounts(argWords(u.input)), label: r.step.label, detail: r.step.detail, state: "done", ok: r.step.ok });
           // The rows it read, as a card the page draws (./cards.ts): the demo company's records, as returned.
           if (!toolCtx.tenant && !r.isError && r.data) { const card = await cardOf(u.name, r.data, demoDetail(toolCtx, runAskTool)).catch(() => null); if (card) line({ type: "card", card }); }
@@ -281,6 +285,13 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
     }
     if (gate.dropped) await askTally(sql, "trimmed", c.now, gate.dropped);
     await askTally(sql, "live", c.now);
+    // X-PLAN-110: an answer that names no source for anything it says is not shown: Ask says it does not know. A visitor's
+    // own file is cited as "your file", not by a number.
+    if (!fileOk && !outOfBudget && uncited(said, sources.length)) {
+      await askTally(sql, "trimmed", c.now);
+      said = "";
+      line({ type: "reset", text: "" });
+    }
     // A model wrote the answer unless nothing it said was kept and code put its own words in (ai_generated false).
     const modelWrote = !!said.trim();
     if (!said.trim()) { const t = outOfBudget ? ASK_COPY.budgetSpent : o.words.unknown; line({ type: "delta", text: t }); said = t; }
@@ -459,6 +470,14 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
         stillSignedIn: async () => { await callerOf(sql, c.env.sessionSecret ?? "", c.req.headers.get("authorization"), c.now); return true; },
         onTool: (name, ok) => auditAskTool(who, name, ok),
         onDone: (mode, steps, answerSha256, fallbackModel) => auditAskAnswer(who, { mode, tools: steps, provenance: fallbackModel ? { ...provenance, model: fallbackModel } : provenance, ...(answerSha256 ? { answerSha256 } : {}) }) }), true);
+    },
+  }, {
+    method: "POST" as const, path: "/v1/ask/company/check", need: "read" as const,
+    summary: "Whether these words are an answer Ask Purser gave this company: { text } (exactly the words shown, at most 20,000 characters). Answers { on_record, answer_sha256 } and, when they are, { record, at, model, prompt_sha256, signed: { checkpoint, at } or null with unsigned_why } from the company's own security events, whose daily checkpoints are signed with Ed25519 and ML-DSA-65. The words are not kept, and who asked is not said. It says the answer was given, never that it is right.",
+    run: async (c: C): Promise<Response> => {
+      const caller = c.caller!;
+      if (caller.user === GUEST_USER || isDemoTenant(caller.tenantId)) return kit.json(403, { error: ASK_COPY.companyGuest, code: "guest", message: ASK_COPY.companyGuest });
+      return kit.json(200, await checkAnswer(c.env.sql, caller.tenantId, (await kit.body(c, CheckBody, 100_000)).text));
     },
   }, {
     method: "GET" as const, path: "/v1/ask/settings", need: "read" as const,

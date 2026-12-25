@@ -37,7 +37,7 @@ export async function driveHomeDemo(browser: Browser, base: string, ok: Ok, shot
     const [seal, band, lead] = await page.evaluate(() => ["#d-seal", "#how", ".hero-t > .l"].map((q) => Number(getComputedStyle(document.querySelector(q)!).zIndex) || 0)); // on a computer the words stand in .hero-t's own layer
     ok(band! > seal! && (width > 1180 || lead! > seal!), `${tag}: the drawing never lies over the words or the band under it`);
     ok(v.errors.length === 0, `${tag}: no console or page error${v.errors.length ? `: ${v.errors.join(" | ")}` : ""}`);
-    await page.click("#d-go"); await page.waitForURL("**/try/full"); ok(await page.getByRole("button", { name: /^Start/ }).first().isVisible(), `${tag}: the button opens the full demo`);
+    await page.click("#d-go"); await page.waitForURL("**/try/full"); ok(await page.getByRole("button", { name: "Pay this invoice" }).first().isVisible(), `${tag}: the button opens the full demo`);
     await v.ctx.close();
   }));
 

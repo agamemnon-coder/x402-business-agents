@@ -113,6 +113,8 @@ describe("two companies", () => {
       "POST /v1/engine/invoices/{id}/notes", "POST /v1/engine/invoices/{id}/callback-request", "POST /v1/engine/invoices/{id}/callback-confirmed",
       // 22 Dec 2026: a person corrects what was read, or has it read again (test/correct-reading-routes.test.ts tries it across companies).
       "POST /v1/engine/invoices/{id}/correction", "POST /v1/engine/invoices/{id}/read-again",
+      // 25 Dec 2026: a file the malware scan refused, by its id in the caller's own engine (test/stopped-files.test.ts).
+      "POST /v1/engine/stopped-files/{id}/let-in", "POST /v1/engine/stopped-files/{id}/delete",
       // Round 7: ending a possible invoice clone's hold, and asking the payee's bank again; A's signed-in owner is tried
       // below with a correctly bound passkey confirmation of A's own, against B's invoice and payee.
       "POST /v1/engine/invoices/{id}/rejection",
@@ -140,7 +142,7 @@ describe("two companies", () => {
       "GET /v1/engine/proposals/{id}/bank-file", "POST /v1/engine/proposals/{id}/own-bank-check", "POST /v1/engine/proposals/{id}/file-thrown-away", "GET /v1/engine/proposals/{id}/dossier",
       // 12 Dec (P07-020): confirming or cancelling a lost laptop's TPM re-enrolment; the engine is the caller's own
       // company's, so another company's re-enrolment is not in it (test/cloud-tenancy-matrix.test.ts).
-      "POST /v1/engine/notary/devices/reenrolments/{id}/confirm", "POST /v1/engine/notary/devices/reenrolments/{id}/cancel",
+      "POST /v1/engine/notary/devices/reenrolments/{id}/proof", "POST /v1/engine/notary/devices/reenrolments/{id}/confirm", "POST /v1/engine/notary/devices/reenrolments/{id}/cancel",
       // 4 Dec (verify-fixes): confirming or cancelling the recovery of a lost post-quantum key, an owner's after a fresh
       // passkey assertion. The engine is the caller's own company's, so another company's recovery is not in it.
       "POST /v1/engine/passkey/pq/recovery/{id}/confirm", "POST /v1/engine/passkey/pq/recovery/{id}/cancel",
@@ -197,9 +199,9 @@ describe("two companies", () => {
       const release = r.path === "/v1/engine/proposals/{id}/release";
       // Putting right what was misread takes the field a person typed (22 Dec 2026): a body that fits, so the lookup itself refuses.
       // Reading it again takes an empty body.
-      const correction = r.path === "/v1/engine/invoices/{id}/correction", again = r.path === "/v1/engine/invoices/{id}/read-again";
-      const up = recovery || reenrol || contactErase || release || phone ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
-      const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : correction ? { invoice_no: "ANOTHER-1" } : r.path.endsWith("/booking") ? { reason: "the wrong account", lines: [{ line_no: 1, account: "6200", cost_centre: "OPS", vat_code: "P21" }] } : again ? {} : phone ? { value: "+31 20 555 0133", where: "the company register" } : r.path.endsWith("/withdraw") ? { note_id: "BC-0001", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : billCall ? { contact_id: "K-0001", outcome: "THEIRS", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
+      const correction = r.path === "/v1/engine/invoices/{id}/correction", again = r.path === "/v1/engine/invoices/{id}/read-again", stopped = r.path.startsWith("/v1/engine/stopped-files/");
+      const up = recovery || reenrol || contactErase || release || phone || stopped ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
+      const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : correction ? { invoice_no: "ANOTHER-1" } : r.path.endsWith("/booking") ? { reason: "the wrong account", lines: [{ line_no: 1, account: "6200", cost_centre: "OPS", vat_code: "P21" }] } : again ? {} : stopped ? (r.path.endsWith("/let-in") ? { note: "the supplier was called" } : {}) : phone ? { value: "+31 20 555 0133", where: "the company register" } : r.path.endsWith("/withdraw") ? { note_id: "BC-0001", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : billCall ? { contact_id: "K-0001", outcome: "THEIRS", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
       // The pay route is a test company's only: A (a product company) is turned away before any proposal is looked up.
       // A recovery that is not in A's engine is refused by the engine as unknown (409), as one that does not exist.
       if (reenrol) expect([404, 409], `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toContain(signedIn.status);

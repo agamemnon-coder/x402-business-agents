@@ -1,0 +1,251 @@
+/* Purser OS in the look of the site and Purser Cloud (22 Dec 2026, the owner's design): paper and ink by day, the night
+   by night, teal for what is on, signed or safe, red only for what was refused, Mona Sans (a system font in the image,
+   /usr/share/fonts/mona-sans, then Inter, then any sans: a missing font never hides a word). White cards of radius 12
+   with one line, no pills, no glass, no gradient, no neon; depth only where it means something.
+
+   The last stylesheet of every app page. purser-desk serves the apps' older stylesheets through flatten()
+   (cloud/src/consoleLook.ts, the console's own): each literal colour becomes the token for what it does there, the
+   type goes on the scale, and gradients, glows and shadows go. The tokens below then set what those mean. The values are
+   Purser Cloud's PALETTE, byte for byte (test/purser-os-ws-paper.test.ts). */
+@font-face { font-family: "Mona Sans"; src: url(/mona-sans.woff2) format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; }
+:root:root:root {
+  --bg: #eef3f4; --surface: #ffffff; --sunken: #e2eaec; --border: #c5d1d6; --text: #0b1c2c; --muted: #46596a;
+  --accent: #00706a; --on-accent: #ffffff; --ok: #00706a; --warn: #c42f08; --track: #b9c8cd; --wash: #dcecea;
+  --ser1: #007f78; --ser2: #46596a;
+  --face: "Mona Sans", "Mona Sans ExtraLight", "Inter", system-ui, sans-serif;
+  /* The names the apps' own styles ask for, each one of the above. "warn" in the old look was attention, not a refusal:
+     it reads as ink now, and only --bad (refused) is red. */
+  --bg2: var(--bg); --tile: var(--surface); --card: var(--surface); --card2: var(--surface); --ink: var(--text); --faint: var(--muted);
+  --line: var(--border); --line2: var(--border); --info: var(--accent); --bad: var(--warn); --off: var(--muted); --violet: var(--accent);
+  --c-focus: var(--accent); --attention: var(--text); --grad: none; --net: var(--accent);
+  --c-surface: var(--surface); --c-surface-hi: var(--surface); --c-edge: var(--border); --c-edge-hi: var(--border); --c-brand: var(--accent); --c-brand-2: var(--accent);
+  --r-xs: 6px; --r-sm: 10px; --r-md: 12px; --r-lg: 12px; --r-xl: 12px; --r-pill: 12px;
+  --elev-1: none; --elev-2: none; --elev-3: 0 24px 60px rgba(11, 28, 44, .16);
+  --grain-opacity: 0; --ground-opacity: 0;
+  /* desk.css's "enterprise layer" and the per-app tints ask for these. */
+  --e-bg: var(--bg); --e-panel: var(--surface); --e-panel-2: var(--sunken); --e-line: var(--border); --e-line-2: var(--border);
+  --e-text: var(--text); --e-muted: var(--muted); --e-faint: var(--muted); --e-accent: var(--accent); --e-accent-2: var(--accent);
+  --e-ok: var(--ok); --e-warn: var(--text); --e-bad: var(--warn); --e-radius: 12px; --app-a: var(--accent); --app-b: var(--accent);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:root:root {
+    --bg: #07121d; --surface: #0b1826; --sunken: #132536; --border: #24394d; --text: #eef4f6; --muted: #a5b8c5;
+    --accent: #3fd0bf; --on-accent: #07121d; --ok: #3fd0bf; --warn: #ff7a52; --track: #3a536b; --wash: #10302f;
+    --ser1: #3fd0bf; --ser2: #a5b8c5;
+    --elev-3: 0 24px 60px rgba(0, 0, 0, .5);
+    color-scheme: dark;
+  }
+}
+
+/* The app icons' four families by day and by night: branding/icons.ts FAMILY_DAY and FAMILY, so the tile on a page is the
+   tile in the app grid (test/purser-os-icons.test.ts holds them together). */
+.logo { filter: none !important; }
+.logo .ic-b1 { stop-color: var(--ic-b1); } .logo .ic-b2 { stop-color: var(--ic-b2); } .logo .ic-g1 { stop-color: var(--ic-g1); } .logo .ic-g2 { stop-color: var(--ic-g2); }
+.logo .ic-e1, .logo .ic-e2, .logo .ic-e3 { stop-color: var(--ic-e); }
+.logo .ic-e1 { stop-opacity: .8; } .logo .ic-e2 { stop-opacity: .45; } .logo .ic-e3 { stop-opacity: .6; }
+.fam-red { --ic-b1: #dcecea; --ic-b2: #c5d1d6; --ic-e: #00706a; --ic-g1: #0b1c2c; --ic-g2: #00706a; }
+.fam-navy { --ic-b1: #e2eaec; --ic-b2: #c5d1d6; --ic-e: #6f8390; --ic-g1: #0b1c2c; --ic-g2: #1d3448; }
+.fam-black { --ic-b1: #ffffff; --ic-b2: #e2eaec; --ic-e: #6f8390; --ic-g1: #0b1c2c; --ic-g2: #1d3448; }
+.fam-white { --ic-b1: #ffffff; --ic-b2: #eef3f4; --ic-e: #00706a; --ic-g1: #0b1c2c; --ic-g2: #00706a; }
+@media (prefers-color-scheme: dark) {
+  .logo .ic-e1 { stop-opacity: .7; } .logo .ic-e2 { stop-opacity: .3; } .logo .ic-e3 { stop-opacity: .4; }
+  .fam-red { --ic-b1: #10302f; --ic-b2: #07121d; --ic-e: #3fd0bf; --ic-g1: #eef4f6; --ic-g2: #3fd0bf; }
+  .fam-navy { --ic-b1: #132536; --ic-b2: #0b1826; --ic-e: #a5b8c5; --ic-g1: #eef4f6; --ic-g2: #a5b8c5; }
+  .fam-black { --ic-b1: #0b1826; --ic-b2: #07121d; --ic-e: #a5b8c5; --ic-g1: #ffffff; --ic-g2: #a5b8c5; }
+  .fam-white { --ic-b1: #ffffff; --ic-b2: #e2eaec; --ic-e: #00706a; --ic-g1: #0b1c2c; --ic-g2: #00706a; }
+}
+
+/* Ground and type. */
+html, body { background: var(--bg); color: var(--text); }
+body { font: 460 15px/1.5 var(--face); font-feature-settings: normal; letter-spacing: 0; background: var(--bg) !important; color: var(--text) !important; }
+body::before, body::after { display: none !important; }
+h1, .main h1 { font: 720 38px/1.08 var(--face) !important; font-stretch: 110%; letter-spacing: -.03em !important; margin: 0 !important; background: none !important; color: var(--text) !important; -webkit-text-fill-color: currentcolor !important; padding: 0 !important; }
+h2 { font: 680 18px/1.35 var(--face); letter-spacing: -.01em; }
+h3 { font: 640 16px/1.4 var(--face); }
+b, strong, th { font-weight: 640; }
+.lede, p.lede { font-size: 17px; line-height: 1.45; color: var(--muted); max-width: 64ch; }
+code, kbd, .mono { font-family: var(--mono); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+* { scrollbar-width: thin; scrollbar-color: var(--track) transparent; }
+
+/* The frame: a quiet line on top, a grouped menu on the left. The network ground behind every page is gone: the globe
+   stays only where it means something (the Security Center's home), and a hidden canvas draws nothing. */
+#desk-ground, .desk-ground, #desk-grain, .desk-grain { display: none !important; }
+.top { background: var(--bg); border-bottom: 1px solid var(--border); }
+.brand-name { font-weight: 700; letter-spacing: -.02em; }
+.brand-sub { text-transform: none; letter-spacing: 0; color: var(--muted); }
+.palette-btn { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; color: var(--muted); }
+.palette-btn kbd, .kbd { background: var(--sunken); border: 1px solid var(--border); color: var(--text); border-radius: 6px; }
+.sample { color: var(--text); border: 1px solid var(--text); border-radius: 6px; letter-spacing: 0; text-transform: none; font-weight: 640; }
+.role { border-radius: 6px; background: var(--surface); border: 1px solid var(--border); }
+.rail { background: var(--bg); border-right: 1px solid var(--border); }
+.rail .sec { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--muted); }
+.rail button { color: var(--text); font-weight: 460; font-size: 15px; border-radius: 10px; }
+.rail button:hover { background: var(--sunken); }
+.rail button[aria-current="page"] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); color: var(--text); font-weight: 640; }
+
+/* Cards, rows, buttons: white cards with one line; buttons ink or an outline. */
+.card, .nt-card, .sc-card, .ck-tile, .dialog, .palette, .sc-sheet, .launcher { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: none; backdrop-filter: none; }
+.overlay { background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: none; }
+/* The opening screen stands on its own ground (never over the page behind it), its clock in ink, and the line that says
+   whether this laptop is safe in its own colour: green only for a yes. */
+.overlay.home-on { background: var(--bg); }
+.hq-clock { color: var(--text); }
+.cc-post { text-align: right; } .cc-post.ok { color: var(--ok); } .cc-post.warn { color: var(--text); } .cc-post.bad { color: var(--bad); }
+.palette, .sc-sheet, .dialog { box-shadow: var(--elev-3); }
+button.btn, .btn { border-radius: 10px !important; background: var(--surface) !important; color: var(--text) !important; border: 1px solid var(--border) !important; opacity: 1 !important; font: 560 15px/1.2 var(--face) !important; padding: 10px 16px !important; box-shadow: none !important; }
+button.btn:hover, .btn:hover { background: var(--sunken) !important; }
+.btn.primary, button.primary { background: var(--text) !important; color: var(--bg) !important; border-color: var(--text) !important; }
+.btn.primary:hover, button.primary:hover { background: color-mix(in srgb, var(--text) 86%, var(--bg)) !important; }
+.btn[disabled], button[disabled] { opacity: .5 !important; }
+summary { color: var(--text); }
+.pill, .tag, .ck-state { border-radius: 6px; text-transform: none; letter-spacing: 0; }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--warn); } .dot.warn { background: var(--muted); } .dot.off { background: var(--track); }
+.ok-t { color: var(--ok); } .bad-t { color: var(--warn); } .warn-t { color: var(--text); font-weight: 640; }
+.toast { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--elev-3); }
+.toast.bad { border-color: var(--warn); } .toast.ok { border-color: var(--ok); }
+table th { text-transform: none; letter-spacing: 0; color: var(--muted); font-weight: 640; }
+.grad { background: none; -webkit-text-fill-color: currentcolor; color: var(--text); }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* The Cockpit's first screen (cockpit.js answers()): three answers side by side, the first the widest, one main action.
+   Depth in one place only: the signature card stands a little forward, lit from above; everything else is flat. */
+.ck3-head { margin: 4px 0 22px; } .ck3-head .lede { margin: 8px 0 0; max-width: 90ch; }
+.ck3 { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 16px; align-items: stretch; }
+.ck3-card { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 22px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; min-height: 360px; overflow: hidden; }
+.ck3-sign.has { box-shadow: 0 1px 0 color-mix(in srgb, var(--surface) 60%, #fff) inset, 0 18px 40px color-mix(in srgb, var(--text) 10%, transparent); }
+.ck3-q { font: 640 15px/1.3 var(--face); color: var(--muted); }
+.ck3-big { display: flex; align-items: baseline; gap: 10px; } .ck3-big b { font: 720 64px/1 var(--face); font-stretch: 110%; letter-spacing: -.04em; } .ck3-big span { font-size: 17px; color: var(--muted); }
+.ck3-word { font: 720 40px/1.05 var(--face); font-stretch: 110%; letter-spacing: -.03em; }
+.ck3-safe[data-verdict="yes"] .ck3-word { color: var(--ok); }
+.ck3-safe[data-verdict="no"] .ck3-word { color: var(--warn); }
+.ck3-safe .ck3-word { font-size: 28px; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+.ck3-lines li { padding: 8px 0; font-size: 15px; } .ck3-lines .ck3-amt { font-size: 14px; line-height: 22px; }
+.ck3-lines [data-state="on"] .ck3-amt { color: var(--ok); } .ck3-lines [data-state="off"] .ck3-amt { color: var(--warn); } .ck3-lines [data-state="unread"] .ck3-amt { color: var(--muted); }
+.ds-hhmm { width: 7ch; font-variant-numeric: tabular-nums; }
+.ck3-line { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.45; max-width: 52ch; }
+.ck3-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.ck3-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.ck3-who { font-weight: 560; overflow-wrap: anywhere; } .ck3-amt { font-weight: 680; white-space: nowrap; text-align: right; } .ck3-due { grid-column: 1 / -1; color: var(--muted); font-size: 14px; }
+.ck3-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ck3-log li { display: grid; grid-template-columns: 48px 1fr; gap: 10px; font-size: 15px; line-height: 1.4; } .ck3-log time { color: var(--muted); font-family: var(--face) !important; font-variant-numeric: tabular-nums; }
+.ck3-card > .btn { margin-top: auto; align-self: flex-start; }
+.ck3-sign > .btn.primary { font-size: 16px; padding: 12px 18px; border-radius: 10px; }
+/* The seal of the first payment's exact terms, unsigned: plain rings in the card's corner, the one ornament here. */
+.ck3-seal { position: absolute; right: -44px; top: -74px; width: 184px; height: 184px; opacity: .9; pointer-events: none; }
+.ck3-more { margin-top: 22px; } .ck3-more > summary { cursor: pointer; font: 640 15px var(--face); color: var(--text); padding: 12px 0; }
+.ck3-more[open] > summary { margin-bottom: 12px; }
+.ck-tile { border-left: 1px solid var(--border); animation: none; }
+.ck-tile.ok, .ck-tile.warn, .ck-tile.off { border-left-color: var(--border); } .ck-tile.bad { border-left: 3px solid var(--warn); }
+.ck-state.live { color: var(--ok); } .ck-state.sample { color: var(--muted); } .ck-state.refused { color: var(--warn); }
+@media (max-width: 1100px) { .ck3 { grid-template-columns: 1fr; } .ck3-card { min-height: 0; } }
+
+/* The window's frame: the app's name and nothing else at the top left (no logo tile), and the status line at the foot in
+   words, sentence case, in the page's own face; a dot never speaks alone. */
+.app-logo, html.single .app-logo { display: none !important; }
+html.single .brand-mark { display: none; }
+html.single .brand-name { font: 700 15px/1.2 var(--face) !important; color: var(--text) !important; }
+html.single .brand-sub { color: var(--muted) !important; font-size: 13px !important; }
+.sbar { background: var(--bg) !important; border-top: 1px solid var(--border) !important; font: 460 13px/1 var(--face) !important; letter-spacing: 0 !important; color: var(--muted) !important; text-transform: none !important; }
+.sb-mark { color: var(--text) !important; letter-spacing: 0 !important; font-weight: 700; }
+.sb-cell { border-left: 0 !important; padding: 0 12px !important; } .sb-cell b { text-transform: none !important; font-weight: 560 !important; color: var(--text) !important; }
+.sb-dot { box-shadow: none !important; } .sb-dot.ok { background: var(--ok) !important; } .sb-dot.warn, .sb-dot.info { background: var(--muted) !important; } .sb-dot.bad { background: var(--warn) !important; }
+.sb-clock { color: var(--muted) !important; }
+.top .dot.info, .role .dot { background: var(--ok); }
+
+/* Labels in the old look were small capitals in the mono face; in this one they are words in the page's face. Mono stays
+   for hashes, ids and commands only. */
+.eyebrow, .tag, .tile .k, .tabs button, .rail .sec, .pl-kicker, .pl-h, .launcher-sec h3, .home-date, .hm-strip, .hm-date, .hm-posture, .hm-k, .hm-next-quiet,
+.pw-side h3, .hq-strip, .hq-date, .cc-post, .cc-sub, .hq-hint, .lx-sec h3, .pu-stat span, .pu-sample, .st-grp-h, .lk-vk, .lk-tk, .lk-tgo, .ob-th, .ob-table th,
+.card:has(> .row .dot) > .row:first-child > .faint:first-child, .pu-card-h > span:first-child, .ck-k {
+  font-family: var(--face) !important; letter-spacing: 0 !important; text-transform: none !important; font-size: 13px !important; font-weight: 600 !important;
+}
+.tabs button { font-size: 15px !important; font-weight: 560 !important; }
+
+/* The day's money in one quiet row under the three answers, where the screen has room (a 1920 x 1200 panel has it);
+   on a small screen the same row sits in the fold. Words and figures only: no card, no colour. */
+.ck3-day { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; padding: 18px 24px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.ck3-dcell { display: grid; gap: 4px; } .ck3-dcell b { font: 700 28px/1.1 var(--face); font-stretch: 105%; letter-spacing: -.02em; } .ck3-dline { color: var(--muted); font-size: 14px; }
+.ck3-day-narrow { display: none; }
+@media (max-width: 1100px), (max-height: 900px) { .ck3-day-wide { display: none; } .ck3-day-narrow { display: grid; } }
+.ck3-sample { display: inline-block; margin-right: 8px; padding: 1px 8px; border: 1px solid var(--text); border-radius: 6px; color: var(--text); font-weight: 680; }
+.ck3-unread { color: var(--text); font-weight: 560; }
+.ck3-amt:empty { display: none; }
+
+/* "Is this laptop safe?", What's new, the battery and the start in words (ui/safe.js). Teal is on, ink is to look at,
+   red only for a protection that is off. */
+.sf { display: grid; gap: 28px; } .sf[aria-busy="true"] { opacity: .7; }
+.sf-top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 32px; padding: 28px 30px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.sf-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.sf-copy > .btn { margin-top: auto; }
+.sf-title { margin: 0; font: 720 38px/1.1 var(--face) !important; font-stretch: 108%; letter-spacing: -.03em; text-wrap: balance; }
+.sf-top[data-verdict="yes"] .sf-title { color: var(--ok); } .sf-top[data-verdict="no"] .sf-title { color: var(--warn); }
+.sf-line { margin: 0; color: var(--muted); font-size: 16px; max-width: 52ch; }
+.sf-todo { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-left: 32px; border-left: 1px solid var(--border); }
+.sf-k { font: 640 14px/1.3 var(--face); color: var(--muted); }
+.sf-do { margin: 0 0 6px; font-size: 18px; line-height: 1.45; max-width: 46ch; }
+.sf-sec > h2 { margin: 0 0 10px; }
+.sf-list { list-style: none; margin: 0; padding: 0 22px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.sf-row { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 0 14px; align-items: start; padding: 14px 0; border-top: 1px solid var(--border); }
+.sf-list > .sf-row:first-child { border-top: 0; }
+.sf-row b { display: block; font-weight: 640; } .sf-says { display: block; color: var(--muted); font-size: 14px; line-height: 1.45; } .sf-next { display: block; margin-top: 4px; font-size: 14.5px; max-width: 80ch; }
+.sf-mark { width: 10px; height: 10px; margin-top: 7px; border-radius: 50%; border: 2px solid var(--muted); }
+.sf-row[data-state="on"] .sf-mark { background: var(--ok); border-color: var(--ok); } .sf-row[data-state="off"] .sf-mark { background: var(--warn); border-color: var(--warn); } .sf-row[data-state="look"] .sf-mark { border-color: var(--text); background: var(--text); }
+.sf-word { font-weight: 640; font-size: 14px; line-height: 24px; white-space: nowrap; } .sf-row[data-state="on"] .sf-word { color: var(--ok); } .sf-row[data-state="off"] .sf-word { color: var(--warn); } .sf-row[data-state="unread"] .sf-word { color: var(--muted); }
+.sf-on { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; } .sf-on > .sf-row:nth-child(2) { border-top: 0; }
+.sf-news { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: end; margin-bottom: 24px; padding: 22px 26px; background: var(--wash); border: 1px solid var(--accent); border-radius: 12px; }
+.sf-news h2 { margin: 4px 0 8px; font: 700 22px/1.2 var(--face) !important; letter-spacing: -.01em; } .sf-news ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; max-width: 86ch; }
+.sf-words { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.sf-w { display: flex; flex-direction: column; gap: 8px; padding: 20px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; } .sf-w p { margin: 0; }
+.sf-big { font: 700 28px/1.15 var(--face); letter-spacing: -.02em; } .sf-w[data-level="unread"] .sf-big { color: var(--muted); }
+.sf-bar { position: relative; height: 8px; margin: 6px 0 4px; border-radius: 4px; background: var(--sunken); } .sf-bar s { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--accent); } .sf-bar[data-met="no"] s { background: var(--text); } .sf-bar u { position: absolute; top: -5px; width: 2px; height: 18px; background: var(--text); text-decoration: none; }
+@media (max-width: 1100px) { .sf-top, .sf-words, .sf-on, .sf-news { grid-template-columns: 1fr; } .sf-todo { padding: 20px 0 0; border-left: 0; border-top: 1px solid var(--border); } .sf-on > .sf-row:nth-child(2) { border-top: 1px solid var(--border); } }
+/* Devices: the parts of the start side by side (sunken, a hairline between), one teal for every measured bar; tabs with the page's own corners. */
+.dv-phases { height: 56px; gap: 1px; background: var(--border); border-radius: 12px; } .dv-ph { background: var(--sunken); color: var(--text); } .dv-ph span { font: 460 13px/1.3 var(--face); letter-spacing: 0; text-transform: none; opacity: 1; color: var(--muted); } .dv-ph b { font: 640 14px/1.3 var(--face); }
+.dv-bl s { background: var(--accent); } .dv-bl i { background: var(--sunken); } .dv-spark { background: var(--sunken); }
+.dv-tabs button { border-radius: 12px; } .dv-u > s { border-radius: 6px; letter-spacing: 0; text-transform: none; font-size: 13px; }
+.nt-tiles:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* A switch that is on says so in the accent; the cards of a page that lists them one under the other keep 16 px between them. */
+.st-switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); } .st-switch[aria-checked="true"] .st-knob { background: var(--on-accent); }
+.sc-stack { display: grid; gap: 16px; } .sc-stack > * { margin: 0; }
+/* Something to look at is said in ink; red stays for what is refused or off. */
+.lk-verdict.warn, .lk-wait.warn { --tone: var(--text); } .lk-reason.attention { border-color: var(--border); }
+
+/* Settings, Connections: what each may do beside what it never does; a stale one has its line in ink, with the word. */
+.cx-list { display: flex; flex-direction: column; gap: 16px; }
+.cx { display: flex; flex-direction: column; gap: 10px; padding: 22px 24px !important; }
+.cx-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .cx-top h2 { margin: 0 !important; font: 680 20px/1.3 var(--face) !important; }
+.cx p { margin: 0; max-width: 68ch; font-size: 15px; line-height: 1.5; } .cx .cx-line { color: var(--text); } .cx .cx-when, .cx .cx-held { color: var(--muted); }
+.cx-rights { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 32px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 14px 0; }
+.cx-rights h3 { margin: 0 0 4px; } .cx-rights ul { margin: 0; padding: 0 0 0 18px; } .cx-rights li { font-size: 15px; line-height: 1.45; margin: 3px 0; }
+input.st-field { height: 40px; padding: 0 12px !important; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: 460 15px/1.4 var(--face); }
+.st-stack input.st-field { flex: 1 1 260px; }
+.cx-seal { gap: 10px; } .cx-seal input { flex: 1 1 260px; }
+.cx-stale { border-color: var(--text) !important; } .cx-stale .cx-line { font-weight: 600; }
+
+/* Agents hub: what the money agents decided, newest first; an old list is ringed in ink and says so. */
+.dc { display: flex; flex-direction: column; gap: 10px; padding: 22px 24px !important; }
+.dc-top { gap: 12px; } .dc-top h2 { margin: 0 !important; font: 680 20px/1.3 var(--face) !important; }
+.dc-line { margin: 0; color: var(--muted); font-size: 15px; } .dc[data-decisions="old"] { border-color: var(--text) !important; } .dc[data-decisions="old"] .dc-line { color: var(--text); font-weight: 600; }
+.dc-list { list-style: none; margin: 0; padding: 0; } .dc-list li { display: grid; grid-template-columns: 118px 92px 1fr auto; gap: 14px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--border); font-size: 15px; line-height: 1.45; }
+.dc-list time, .dc-list em { color: var(--muted); font-style: normal; } .dc[data-decisions="old"] .dc-list li { color: var(--muted); }
+@media (max-width: 760px) { .dc-list li { grid-template-columns: 1fr; gap: 2px; } }
+.hub svg .ag-node { fill: var(--surface); } .hub svg text { fill: var(--text); }
+
+/* Approvals: one payment, large, with every field Face ID signs under it. */
+.card.appr { padding: 24px 26px !important; gap: 18px 28px; align-items: start; }
+.appr .amount { font: 720 34px/1.15 var(--face); letter-spacing: -.03em; margin: 12px 0 2px; } .xt-payee { font-size: 19px; font-weight: 640; } .xt-id { color: var(--muted); font-size: 15px; } .appr .tag { font-size: 14px; }
+.xt, .xt-steps { grid-column: 1 / -1; } .xt { border-top: 1px solid var(--border); padding-top: 16px; } .xt:empty { display: none; } .xt h3 { margin: 0 0 6px; }
+.xt-rows { margin: 0; } .xt-rows > div { display: grid; grid-template-columns: minmax(150px, 240px) 1fr; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 15px; line-height: 1.45; } .xt-rows dt { color: var(--muted); } .xt-rows dd { margin: 0; color: var(--text); font-weight: 560; overflow-wrap: anywhere; }
+.xt details { margin: 10px 0 0; } .xt summary { cursor: pointer; font-size: 15px; font-weight: 600; padding: 6px 0; }
+.xt-say { margin: 12px 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); } .xt-hash { color: var(--text); font-size: 14px; overflow-wrap: anywhere; } .xt-no { color: var(--warn); font-weight: 600; }
+.xt-steps { margin: 0; padding: 14px 20px 14px 38px; background: var(--sunken); border-radius: 12px; font-size: 15px; line-height: 1.6; }
+@media (max-width: 760px) { .card.appr { grid-template-columns: 1fr; } .xt-rows > div { grid-template-columns: 1fr; gap: 0; } }
+
+/* Is it safe?: this laptop's last attestation, as Purser Cloud judged it. */
+.sf-proof { margin-top: 20px; padding: 22px 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); } .sf-proof:empty { display: none; }
+.sf-proof h2 { display: flex; align-items: center; gap: 12px; margin: 4px 0 6px !important; font: 680 22px/1.3 var(--face) !important; } .sf-proof p { margin: 0 0 10px; max-width: 68ch; font-size: 16px; line-height: 1.5; }
+.sf-proof dl { display: flex; flex-wrap: wrap; gap: 10px 40px; margin: 12px 0 0; padding-top: 14px; border-top: 1px solid var(--border); } .sf-proof dt { color: var(--muted); font-size: 15px; } .sf-proof dd { margin: 2px 0 0; font-size: 16px; font-weight: 600; }
+.sf-proof[data-proof="failed"], .sf-proof[data-proof="lost"] { border-color: var(--warn); }

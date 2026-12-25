@@ -18,12 +18,12 @@ import { apInvoice, type ApStatus, type Finding } from "./store.js";
 
 /** The checks, in the order the page lists them, and the finding codes that mean each one did not pass. */
 export const CHECKS: readonly { key: string; title: string; codes: readonly string[] }[] = [
-  { key: "document", title: "A supplier invoice, readable", codes: ["not_an_invoice", "maybe_a_bill", "receipt", "credit_note", "reminder", "reminder_words", "credit_words", "receipt_words", "no_text", "read_from_scan"] },
-  { key: "fields", title: "Every field read, and the amounts add up", codes: ["missing_fields", "sum_mismatch", "totals_mismatch", "ambiguous_total", "reference_wrong", "corrected"] },
+  { key: "document", title: "A supplier invoice, readable", codes: ["not_an_invoice", "maybe_a_bill", "receipt", "credit_note", "reminder", "reminder_words", "credit_words", "receipt_words", "no_text", "not_read_in_full", "read_from_scan"] },
+  { key: "fields", title: "Every field read, and the amounts add up", codes: ["missing_fields", "sum_mismatch", "totals_mismatch", "ambiguous_total", "vat_unclear", "reference_wrong", "corrected"] },
   { key: "duplicate", title: "Not paid or filed before", codes: ["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "paid_claim", "ksef_part_paid", "direct_debit"] },
   { key: "supplier", title: "A supplier on file", codes: ["new_supplier", "unknown_vendor", "lookalike_vendor", "mixed_scripts", "payee_blocked"] },
   { key: "bank", title: "Bank details valid and as on file", codes: ["no_bank_details", "iban_invalid", "bank_details_invalid", "bank_details_changed", "account_name_mismatch", "account_currency", "bic_unclear"] },
-  { key: "fraud", title: "No signs of invoice fraud", codes: ["possible_fraud", "pressure_language", "bank_change_language", "sender_unverified", "hidden_text"] },
+  { key: "fraud", title: "No signs of invoice fraud", codes: ["possible_fraud", "pressure_language", "bank_change_language", "sender_unverified", "hidden_text", "released_file"] },
   { key: "amount", title: "Not far above this supplier's earlier invoices, if there are any", codes: ["unusual_amount"] },
   { key: "route", title: "A currency and country Purser pays", codes: ["currency_not_paid", "country_not_paid", "payment_not_planned"] },
   { key: "due", title: "Not past its due date", codes: ["overdue"] },

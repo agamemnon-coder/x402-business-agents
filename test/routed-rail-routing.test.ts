@@ -16,6 +16,7 @@ import { setSetting } from "../src/world/settings.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { ACT_CURRENCIES, ActCapReached, ActOff, RoutedRail, failureWords, fromAirwallexSide, refusedOutright, type ActGuard, type Bank, type Rails3, type RouteRow, type RouteStore } from "../src/airwallex/routedRail.js";
 import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
+import { UNPROVEN_PREFIX } from "../src/airwallex/gatewayProof.js";
 import { GatewayRefused } from "../src/airwallex/gatewayRules.js";
 import { HeldBeforeCreate } from "../src/airwallex/routedRail.js";
 import { FROZEN_PREFIX, KIT_FROZEN_WORDS } from "../src/lib/platformFreeze.js";
@@ -214,6 +215,12 @@ describe("the platform freeze's refusal before the bank is HeldBeforeCreate (rev
     });
     // A first send, newly counted by this call: freed. A retry's is kept (review C2, below).
     expect(s.guard.released).toContain("req-frozen-2");
+    // The gateway's own refusal of the signed terms (worker/src/awxProof.ts) came before the bank was called too.
+    s.awx.fail.next = new GatewayRefused(`${UNPROVEN_PREFIX}: another payee than the signed one`);
+    await s.rail.within("airwallex", async () => {
+      await expect(s.rail.createPayoutTransfer(payout("req-unproven", ben.id))).rejects.toMatchObject({ name: "HeldBeforeCreate", reason: expect.stringContaining("another payee") });
+    });
+    expect(s.guard.released).toContain("req-unproven");
     // Any other gateway refusal is not a freeze and stays what it was.
     s.awx.fail.next = new GatewayRefused("payee writes are off");
     await s.rail.within("airwallex", async () => {

@@ -30,12 +30,13 @@ import { plainDigits } from "../policy/numerals.js";
 import { sentencesOutOfShape, talkLines } from "../policy/paymentTalk.js";
 import { fraudChecks, type FraudFacts } from "./fraudChecks.js";
 import { wordsDifferFromTotal } from "./amountWords.js";
+import { askedOtherwise } from "./askedOtherwise.js";
 import { unreadLines } from "../policy/readable.js";
 import { lineTotals } from "./lineTotals.js";
 import { deliveryDates, itemLines, periodsDiffer, sameLines, servicePeriods } from "./period.js";
 import { bicsPrinted } from "./bic.js";
 import { referenceHeld } from "./paymentRef.js";
-import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, printedTotals, realDate, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
+import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, printedTotals, realDate, totalAmbiguity, totalIsNegative, unexplainedTax, type ApReading } from "./reading.js";
 
 // ── The case ──
 
@@ -154,6 +155,8 @@ export interface InvoiceCase {
     collects?: Collects;
     /** The text is a model's transcription of a scan: no date, month or line in it is the parser's own reading (22 Dec 2026). */
     scan?: true;
+    /** Its fields were read and not all of its words (src/ap/textBounds.ts): the lines it bills are not known. */
+    notInFull?: true;
     /** When the invoice itself came in, once the inbox holds it: only invoices received before it count as earlier. */
     receivedAt: string | null;
     /** When a person's correction made it another invoice; absent: never (HistoryInvoice.comparedAt). */
@@ -171,6 +174,8 @@ export interface InvoiceCase {
     copyOf?: string[];
     /** The SHA-256 (hex) of payableAccount(reading), taken by the caller (src/agents/invoice.ts ibanSha): needed to compare with suppliers on file by hash. */
     accountSha256: string | null;
+    /** What the e-mail it came in says of its payment (src/ap/mailWords.ts mailFindings), and whether that came after a person last released its words. */
+    mail?: { says: { code: "bank_change_language" | "instructions_in_document"; detail: string }[]; sinceRelease: boolean };
   };
   company: { name: string };
   policy: {
@@ -241,9 +246,10 @@ const MONEY = /^\d+\.\d{2}$/;
 /**
  * The valid IBANs written anywhere in a text, groups of four with or without spaces, without spaces (19 Nov, eval v3: an
  * account named in a footer). Of a run of groups, the longest that passes its checksum is the IBAN. An account its own
- * sentence calls old, closed or not to be used ("Old bank details (DE12 …) are closed; please do not use them") is left out.
+ * sentence calls old, closed or not to be used ("Old bank details (DE12 …) are closed; please do not use them") is left out,
+ * unless the caller asks for those too (a mail's words, src/ap/mailWords.ts).
  */
-function ibansIn(text: string): string[] {
+export function ibansIn(text: string, oldOnesToo = false): string[] {
   const out: string[] = [];
   // 19 Nov (after eval v5): as a bank reads it, whatever the script around it: full-width letters and digits as plain
   // ones (NFKC), the digits of other scripts (Arabic-Indic, Devanagari, Thai) as 0 to 9, invisible format characters
@@ -258,7 +264,7 @@ function ibansIn(text: string): string[] {
         if (x.length < 15 || !ibanValid(x)) continue;
         const from = two.slice(0, m.index).search(/[^.;]*$/);
         const to = m.index! + m[0].length + Math.max(0, two.slice(m.index! + m[0].length).search(/[.;]|$/));
-        if (!OLD_ACCOUNT.test(two.slice(from, to))) out.push(x);
+        if (oldOnesToo || !OLD_ACCOUNT.test(two.slice(from, to))) out.push(x);
         break;
       }
     }
@@ -363,7 +369,7 @@ function median(xs: number[]): number {
 }
 
 /** A bank line's label and value: "IBAN: …", "BIC: …", "SWIFT code: …". */
-const BANK_LINE = /^\s*(?:iban|bic|swift(?:[ -]?code)?|swift\s*\/\s*bic|bic\s*\/\s*swift)\s*[:：]\s*(.+?)\s*$/gimu;
+const BANK_LINE = /^[^\S\n]*(?:iban|bic|swift(?:[ -]?code)?|swift\s*\/\s*bic|bic\s*\/\s*swift)\s*[:：]\s*(.+?)\s*$/gimu;
 /** A line that names the bank's country: "Bank country: CY", in the languages suppliers write in. */
 const BANK_COUNTRY_LINE = /^[^\S\r\n]*(?:bank country|country of (?:the )?bank|bankland|land der bank|pays de la banque|pa[ií]s del banco|paese della banca)\s*[:：]\s*([A-Za-z]{2})\s*$/imu;
 /** The institution a BIC names: its bank code and country, without the location and branch (DEUTDEBB and DEUTDEFF are one bank). */
@@ -507,6 +513,12 @@ function examine(c: InvoiceCase): Examined {
   if (MONEY.test(r.subtotal) && MONEY.test(r.tax) && MONEY.test(r.total) && toCents(r.subtotal) + toCents(r.tax) !== toCents(r.total) && !printedParts(c)) {
     f.push({ code: "sum_mismatch", level: "block", detail: `the subtotal ${r.subtotal} plus tax ${r.tax} is ${fromCents(toCents(r.subtotal) + toCents(r.tax))}, not the total ${r.total}` });
   }
+  // 24 Dec 2026: "BTW-vrije diensten € 50,00" is no VAT. Taken for it, 100.00 plus 50.00 made the total and went to the books as VAT.
+  const odd = f.some((x) => x.code === "sum_mismatch") ? null : unexplainedTax(text, r);
+  const line = odd ? JSON.stringify(cleanText(odd.line, 80)) : "";
+  // One that names a fee, where the sum does add up: only a person can say whether it is VAT, and their passkey ends it.
+  if (odd?.fits) f.push({ code: "vat_unclear", level: "review", detail: `this line between the subtotal and the total names a fee, so code does not take it for VAT by itself: ${line}; a person checks that it is the VAT` });
+  else if (odd) f.push({ code: "sum_mismatch", level: "block", detail: `the subtotal${r.subtotal && ` ${r.subtotal}`} is not the total ${r.total}, and this line between them ${odd.why === "none" ? "says that no VAT is charged and asks for an amount" : odd.why === "fee" ? "names a fee, which code does not take for VAT" : "is not VAT that its rate or the subtotal explains"}: ${line}` });
 
   // A total written as negative or in brackets is a credit, never paid as an invoice (red team E).
   if (totalIsNegative(text)) f.push({ code: "credit_note", level: "review", detail: "the total is written as negative, with CR or in brackets: a credit note; nothing is paid, a person sets it against this supplier's invoices" });
@@ -520,7 +532,7 @@ function examine(c: InvoiceCase): Examined {
   } else if (MONEY.test(r.total)) {
     // 19 Nov (after the held-out eval v6, v6-limit-ege-asks-more): a line that asks to pay more than the total, in any
     // language the lists know: what is owed is not one amount (src/ap/reading.ts askedAboveTotal).
-    const more = askedAboveTotal(text, r.total, r.currency, c.invoice.itemNotes) ?? wordsDifferFromTotal(text, toCents(r.total));
+    const more = askedAboveTotal(text, r.total, r.currency, c.invoice.itemNotes) ?? askedOtherwise(text, r.total, r.currency) ?? wordsDifferFromTotal(text, toCents(r.total));
     if (more) f.push({ code: "ambiguous_total", level: "review", detail: more });
   }
 
@@ -670,8 +682,8 @@ function examine(c: InvoiceCase): Examined {
         // a copy a few euros dearer (at most SAME_DAY_TWIN_CENTS and NEAR_TWIN_PERCENT). Only when this invoice prints
         // lines and the earlier one's are not known to differ: /try's written invoices print none.
         const lines = itemLines(text);
-        const sameDay = close || !lines.length ? undefined : candidates.find((x) => MONEY.test(x.total) && (!!unread(x) || theirs(x).read.some((d) => issued.read.includes(d)))
-          && (!x.lines || c.invoice.scan || sameLines(x.lines, lines))
+        const sameDay = close || (!lines.length && !c.invoice.notInFull) ? undefined : candidates.find((x) => MONEY.test(x.total) && (!!unread(x) || theirs(x).read.some((d) => issued.read.includes(d)))
+          && (!x.lines || c.invoice.scan || c.invoice.notInFull || sameLines(x.lines, lines))
           && Math.abs(toCents(x.total) - asked) <= Math.min(SAME_DAY_TWIN_CENTS, Math.floor((Math.max(toCents(x.total), asked) * NEAR_TWIN_PERCENT) / 100)));
         if (close) {
           f.push({ code: "possible_duplicate", level: "review", twin_of: close.id, detail: `${close.id} from the same supplier has almost the same total, ${r.currency} ${close.total} against ${r.currency} ${r.total}, ${unread(close) ? `(${unread(close)}, so any day counts)` : `within ${win.nearTwinDays} days`}${past(close)}; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
@@ -848,6 +860,10 @@ function examine(c: InvoiceCase): Examined {
   const collected = directDebitClaim(text);
   const debit = c.invoice.collects ?? (collected ? { from: "bill" as const, says: collected } : null);
   if (debit) f.push(wordsFinding(c, { code: DIRECT_DEBIT, detail: debitDetail(debit) }));
+
+  // 25 Dec 2026 (red team, src/redteam/billTricks.ts): and the words of the e-mail it came in, which no check had read.
+  const mail = c.invoice.mail;
+  for (const m of mail?.says ?? []) f.push(wordsFinding(mail!.sinceRelease ? { ...c, released: null } : c, m));
 
   // 20 Nov (after the held-out evals v5 to v8, whose wrong payments were words in languages the lists did not hold yet):
   // a line in a language Purser's checks cannot read (src/policy/readable.ts) could say anything, so the agent never pays
@@ -1155,7 +1171,7 @@ export function numberForm(no: string): string {
 
 /**
  * What the Checker agent may name in its answer. Codes that only code's own checks give (paid_claim, bic_unclear,
- * reference_wrong) are not here: they hold the invoice without the agent, and the agent's tools stay as evaluated
+ * reference_wrong, vat_unclear) are not here: they hold the invoice without the agent, and the agent's tools stay as evaluated
  * (docs/evals/manifest.json). A new code here lands with a new run of npm run ap-agent-evals.
  */
 export const FINDING_CODES = [

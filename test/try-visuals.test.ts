@@ -1,11 +1,20 @@
 // The visual layer of /try (cloud/src/try/visuals.ts): its own style and module script under the page's nonce, small,
 // GET-only, text-only, honest about the bank, and off under reduced motion.
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { VIS, VIS_CSS, visScript } from "../cloud/src/try/visuals.js";
 import { tryPage } from "../cloud/src/tryPage.js";
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 const js = visScript(json);
+
+describe("the strip on the books", () => {
+  it("ticks 'Booked' only where no step after the payment failed", () => {
+    const flowOf = runInNewContext(`${/function flowOf\(name,box\)\{[\s\S]*?\n\}/.exec(js)![0]};flowOf`) as (n: string, b: object) => number[];
+    const box = (partly: boolean) => ({ querySelector: (q: string) => (q === ".paidstamp" || (partly && q === ".paidstamp.partly") ? {} : null) });
+    expect([...flowOf("books", box(false))]).toEqual([6, -1, -1]); expect([...flowOf("books", box(true))]).toEqual([5, -1, -1]);
+  });
+});
 
 describe("the /try visual layer", () => {
   it("is on the page: its style in the page's one style tag, its code a block at the end of the page's one script", () => {

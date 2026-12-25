@@ -59,11 +59,14 @@ async function approvals(engine: EngineApi | null): Promise<PqRow> {
     const on = pq === "on";
     // Switched on is not yet in force: a company's approvals need the second leg from its first post-quantum key.
     const enforced = on && st.require_hybrid?.enforced === true;
+    // The large payments' own rule (src/policy/pqLarge.ts), in force where the requirement on every approval is off.
+    const large = !on ? st.require_hybrid?.large_above ?? null : null;
     return {
-      id: "approvals", state: !keys ? "off" : enforced ? "hybrid" : "classical", count: keys, from: `the engine's approval keys and its policy (${PQ_REQUIRED_KEY})`,
+      id: "approvals", state: !keys ? "off" : enforced ? "hybrid" : large ? "partial" : "classical", count: keys, from: `the engine's approval keys and its policy (${PQ_REQUIRED_KEY})`,
       now: !keys ? `No approval passkey is enrolled yet; the post-quantum leg is ${on ? "required" : "off"} in Security settings (${PQ_REQUIRED_KEY}).`
         : on && !enforced ? `Approvals are signed with the passkey's ES256 alone for now: the post-quantum leg is on, in force from the company's first post-quantum key; none is bound yet. ${keys} approval key${keys === 1 ? "" : "s"}.`
         : on ? `Every approval above the limit needs the CFO's passkey (ES256) and a post-quantum ML-DSA-87 leg over the same terms_sha256; ${keys} approval key${keys === 1 ? "" : "s"}.`
+          : large ? `Payments above EUR ${large} need the CFO's passkey (ES256) and a post-quantum ML-DSA-87 leg over the same terms_sha256; the others the passkey's ES256 alone (${PQ_REQUIRED_KEY} is off in Security settings); ${keys} approval key${keys === 1 ? "" : "s"}.`
           : `Approvals are signed with the passkey's ES256 alone: the post-quantum leg is off in Security settings (${PQ_REQUIRED_KEY}); ${keys} approval key${keys === 1 ? "" : "s"}.`,
     };
   } catch {

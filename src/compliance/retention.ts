@@ -48,6 +48,8 @@ export const RETENTION: readonly RetentionRule[] = [
   { table: "ap_invoices", at: "received_at", level: "Restricted", kind: "Supplier invoices as read", keep: BOOKS, basis: BOOKS_BASIS, action: "keep" },
   { table: "ap_documents", at: "received_at", level: "Restricted", kind: "The invoice documents as received", keep: BOOKS, basis: BOOKS_BASIS, action: "keep" },
   { table: "card_transactions", at: "recorded_at", level: "Restricted", kind: "The agents' card transactions", keep: BOOKS, basis: BOOKS_BASIS, action: "keep" },
+  { table: "card_money_events", at: "recorded_at", level: "Restricted", kind: "What became of each card charge: settled, released, refunded, charged back", keep: BOOKS, basis: BOOKS_BASIS, action: "keep" },
+  { table: "card_disputes", at: "updated_at", level: "Restricted", kind: "Disputes with a merchant about a card charge", keep: BOOKS, basis: EVIDENCE_BASIS, action: "keep" },
   { table: "airwallex_events", at: "received_at", level: "Restricted", kind: "Airwallex webhooks, after their signature verified", keep: BOOKS, basis: EVIDENCE_BASIS, action: "keep" },
   { table: "payee_changes", at: "created_at", level: "Restricted", kind: "Changes of a supplier's bank details and their checks", keep: BOOKS, basis: BOOKS_BASIS, action: "keep" },
   { table: "agent_messages", at: "created_at", level: "Restricted", kind: "Messages between the agents (may quote invoice data)", keep: { days: 365 }, basis: "proposed default: not bookkeeping; a year to investigate an incident", action: "delete" },

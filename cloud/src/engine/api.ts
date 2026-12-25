@@ -12,7 +12,7 @@ import type { FinderResult } from "../../../src/finder/ledger.js";
 import type { ProposeVia } from "../../../src/engine/requestedBy.js";
 export type { ProposeVia } from "../../../src/engine/requestedBy.js";
 import type { PayeeOnFile } from "../../../src/engine/payeeOnFile.js";
-import type { InvoiceView, NegotiatedFacts, PayeeView, PaySignedResult, ProposalView, Settled, TermsView, UploadResult, VaultFile } from "../../../src/engine/host.js";
+import type { InvoiceView, NegotiatedFacts, OrderRecord, OrdersView, PayeeView, PaySignedResult, ProposalView, Settled, StoppedFile, TermsView, UploadResult, VaultFile } from "../../../src/engine/host.js";
 import type { ComposeInput, ComposeRefusal, SupplierOnFile } from "../../../src/engine/tryWorld.js";
 import type { SandboxInvoice } from "../../../src/sandbox/generator.js";
 import type { BankFileView, NameCheckView, PasskeyFinished } from "../../../src/engine/host.js";
@@ -41,7 +41,7 @@ export type { AwxView, BankFileView, NameCheckView, PasskeyFinished };
 import type { FxQuoteNote } from "./liveFx.js";
 import type { PayoutNote, SimulateReason } from "./livePayout.js";
 
-export type { ComposeInput, ComposeRefusal, EngineEvent, InvoiceView, PaySignedResult, ProposalView, Settled, SupplierOnFile, TermsView, UploadResult, VaultFile };
+export type { ComposeInput, ComposeRefusal, EngineEvent, InvoiceView, PaySignedResult, ProposalView, Settled, StoppedFile, SupplierOnFile, TermsView, UploadResult, VaultFile };
 
 /** Where the engine stands: always test money (the stand-in bank), the approval passkey, the bank's balances, both chains. */
 export interface EngineStatus {
@@ -50,7 +50,7 @@ export interface EngineStatus {
   /** Every active approval key: whose (the cloud's id for the person), how it was authorised, until when it cools off (src/engine/host.ts). */
   passkeys?: { credential_id: string; label: string; person: string | null; how: "first" | "endorsed" | "cosigned" | "recovery" | "restart"; cooling_until: string | null; /** When it was added. */ enrolled_at?: string }[];
   /** Whether an approval also needs a post-quantum key: switched on, and in force once one is bound (src/engine/host.ts). */
-  require_hybrid?: { on: boolean; enforced: boolean };
+  require_hybrid?: { on: boolean; enforced: boolean; large_above?: string | null };
   /** The active security keys (the second key of high-risk payments) and whose each is (null: nobody on record). */
   security_keys?: { credential_id: string; label: string; person: string | null }[];
   balances: Record<string, string>;
@@ -64,6 +64,8 @@ export interface EngineStatus {
   /** A pilot that has not seen a payment go out yet: the practice invoice its first signature can pay at once (src/engine/host.ts). */
   practice_first?: string;
   practice_limit?: { currency: string; amount: string };
+  /** The discounts suppliers print for paying early that can still be taken (src/ap/printedDiscount.ts): shown only, never acted on. */
+  discounts?: { id: string; vendor: string; currency: string; until: string; keep: string }[];
   /** A person's stop of all payments (src/policy/personStop.ts), only while it stands: who, since when, and what it does not reach. */
   person_stop?: { id: string; at: string; by: string; by_id: string | null; sent: number; files: number; waiting: number };
   /**
@@ -211,14 +213,22 @@ export interface EngineApi {
    * the payment guard counts that key's co-signatures only while the latest verdict passed (src/notary/guard.ts).
    */
   notaryDevice(a: { key_id: string; policy: unknown }): Promise<{ ok: true; device: string; key_id: string; policy_id: string } | { ok: false; reason: string }>;
-  /** A lost laptop's TPM re-enrolled by two different people (src/notary/deviceFeed.ts requestReenrolment, P07-020). */
-  notaryReenrolRequest(a: { key_id: string; policy: unknown; by: { person: string; name: string } }): Promise<{ ok: true; reenrolment_id: string; device: string; lost_device: string; expires_at: string } | { ok: false; reason: string }>;
-  notaryReenrolConfirm(a: { reenrolment_id: string; by: { person: string; name: string }; owners: string[] }): Promise<{ ok: true; device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string } | { ok: false; reason: string }>;
+  /** A lost laptop's TPM re-enrolled by two different people, or by one after a wait (src/notary/deviceFeed.ts requestReenrolment, P07-020). */
+  notaryReenrolRequest(a: { key_id: string; policy: unknown; ek_public: string; ak_public: string; by: { person: string; name: string } }): Promise<{ ok: true; reenrolment_id: string; device: string; lost_device: string; expires_at: string; credential: string } | { ok: false; reason: string }>;
+  notaryReenrolments(): Promise<import("../../../src/notary/deviceFeed.js").ReenrolmentView[]>;
+  /** Every owner was told: the wait of the one who asked, alone, begins. */
+  notaryReenrolTold(id: string): Promise<{ ok: true; alone_from: string } | { ok: false; reason: string }>;
+  notaryReenrolProve(a: { reenrolment_id: string; answer: string; by: { person: string; name: string } }): Promise<{ ok: true; device: string; lost_device: string; proved_at: string } | { ok: false; reason: string }>;
+  notaryReenrolConfirm(a: { reenrolment_id: string; by: { person: string; name: string }; owners: string[] }): Promise<{ ok: true; device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string; alone: boolean } | { ok: false; reason: string }>;
   notaryReenrolCancel(a: { reenrolment_id: string; by: { person: string; name: string } }): Promise<{ ok: true; cancelled: string } | { ok: false; reason: string }>;
-  notaryAttestNonce(device: string): Promise<{ ok: true; nonce: string; expires_at: string } | { ok: false; reason: string }>;
+  /** What the engine judged last for a laptop, whole (scripts/verify-laptop-evidence.py reads it); null when it kept none. */
+  notaryEvidence(device: string): Promise<import("../../../src/notary/deviceFeed.js").KeptEvidence | null>;
+  /** A release, a firmware value or a boot application no laptop may run any more. */
+  notaryWithdraw(a: { value: string; reason: string; by: string }): Promise<{ ok: true; value: string; stopped: string[] } | { ok: false; reason: string }>;
+  notaryAttestNonce(device: string): Promise<({ ok: true } & import("../../../src/notary/deviceFeed.js").NonceAnswer) | { ok: false; reason: string }>;
   /** X-591-053: the remote attestation view, every pinned laptop with the engine's own last verdict (read only). */
   notaryDeviceView(): Promise<import("../../../src/notary/deviceFeed.js").DeviceAttestationView[]>;
-  notaryAttest(a: { device: string; nonce: string; evidence: unknown }): Promise<{ ok: true; device: string; at: string; max_age_seconds: number } | { ok: false; reason: string }>;
+  notaryAttest(a: { device: string; nonce: string; evidence: unknown }): Promise<{ ok: true; device: string; at: string; max_age_seconds: number; recoveries: import("../../../src/notary/deviceFeed.js").DeviceRecovery[] } | { ok: false; reason: string }>;
   /**
    * An approval key stops (2 Dec, docs/security/approver-continuity.md): `veto`, a key in its cooling-off stopped by
    * another person; `own`, its own person drops it while keeping a trusted key. What it signed that has not run goes back.
@@ -258,15 +268,23 @@ export interface EngineApi {
   /** A signed-in owner's rejection of an invoice, which may end a possible clone's hold (src/engine/host.ts rejectInvoice). */
   rejectInvoice(a: { person: string; invoice_id: string; reason: string; frees: string[] }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
   /** A person who does the books changes a bill's account, cost centre and VAT code, never an amount (src/ap/changeBooking.ts). */
-  changeBooking(a: { person: string; invoice_id: string; reason: string; lines: BookingLineInput[] }): Promise<{ ok: true; posts_in: string; lines: BookedLine[] } | { ok: false; reason: string }>;
+  changeBooking(a: { person: string; invoice_id: string; reason: string; lines: BookingLineInput[]; from_bill?: boolean }): Promise<{ ok: true; posts_in: string; lines: BookedLine[] } | { ok: false; reason: string }>;
   /** How a bill is booked now, and every booking before it (src/engine/host.ts booking). */
   booking(a: { invoice_id: string }): Promise<BookingView | null>;
   /** The invoices a rejection of this one would set free, sorted (src/engine/host.ts rejectionFrees). */
   rejectionFrees(invoiceId: string): Promise<string[]>;
   /** A signed-in owner releases two suppliers' invoices held as possible copies (src/engine/host.ts releaseCopyMatch). */
   releaseCopyMatch(a: { person: string; invoice_id: string; other_id: string; note: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
+  /** The company's purchase orders, and what a signed-in person records about one (P13-011; src/engine/host.ts recordOrder). */
+  purchaseOrders(): Promise<OrdersView>;
+  recordOrder(a: OrderRecord): Promise<{ ok: true; checked_again: { id: string; status: string }[]; added?: number; received?: number } | { ok: false; reason: string }>;
   /** A signed-in person corrects what was read from an invoice, or types what could not be read (src/engine/host.ts correctInvoice). */
   correctInvoice(a: { person: string; user?: string; invoice_id: string; fields: CorrectionFields }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
+  /** The files the malware scan refused, newest first (src/engine/host.ts stoppedFiles). */
+  stoppedFiles(): Promise<StoppedFile[]>;
+  deleteStoppedFile(a: { person: string; id: string; note?: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** A signed-in person lets one in that could not be checked in full: filed, and always held (src/engine/host.ts letFileIn). */
+  letFileIn(a: { person: string; id: string; note: string }): Promise<{ ok: true; invoice: InvoiceView | null; new: boolean } | { ok: false; reason: string }>;
   /** A signed-in person asks for a document nobody could read to be read again (src/engine/host.ts readInvoiceAgain). */
   readInvoiceAgain(a: { person: string; user?: string; invoice_id: string; own_closed?: boolean }): Promise<{ ok: true; read: boolean; invoice: InvoiceView } | { ok: false; reason: string; own_closed?: true }>;
   /** A signed-in owner asks the payee's bank again after a no match (src/engine/host.ts askPayeeBank). */
@@ -438,4 +456,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["proofOutline", "proofRows", "personSearch", "mailsWithDocument", "policyWaits", "policyWaitConfirm", "policyWaitStop", "status", "seed", "upload", "invoices", "finder", "invoice", "propose", "proposal", "payeeOnFile", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "guardFreeze", "guardFrozen", "alarmPause", "sync", "booksPlan", "booksRepair", "events", "vaultFiles", "vaultFile", "forgetPasskey", "admitPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "changeBooking", "booking", "rejectionFrees", "releaseCopyMatch", "correctInvoice", "readInvoiceAgain", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "fileToThrow", "throwAwayFile", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "phoneOnFile", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "knownMailSender", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "practiceLimit", "doNotPay", "clearInvoiceHold", "callbackPhoneFound", "releaseDebit", "billCalls", "billCall", "billCallWithdrawStatement", "billCallWithdraw", "billCallStatement", "billCallRecord"] as const);
+export const ENGINE_METHODS = everyMethod(["purchaseOrders", "recordOrder", "proofOutline", "proofRows", "personSearch", "mailsWithDocument", "policyWaits", "policyWaitConfirm", "policyWaitStop", "status", "seed", "upload", "invoices", "finder", "invoice", "propose", "proposal", "payeeOnFile", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "guardFreeze", "guardFrozen", "alarmPause", "sync", "booksPlan", "booksRepair", "events", "vaultFiles", "vaultFile", "forgetPasskey", "admitPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolments", "notaryReenrolTold", "notaryReenrolProve", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryEvidence", "notaryWithdraw", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "changeBooking", "booking", "rejectionFrees", "releaseCopyMatch", "correctInvoice", "readInvoiceAgain", "stoppedFiles", "deleteStoppedFile", "letFileIn", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "fileToThrow", "throwAwayFile", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "phoneOnFile", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "knownMailSender", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "practiceLimit", "doNotPay", "clearInvoiceHold", "callbackPhoneFound", "releaseDebit", "billCalls", "billCall", "billCallWithdrawStatement", "billCallWithdraw", "billCallStatement", "billCallRecord"] as const);

@@ -29,6 +29,7 @@ import { v2, V2_ACTIONS, V2_READS } from "./v2.js";
 import { hardening, HARDENING_ACTIONS, HARDENING_READS } from "../../hardening/src/service.js";
 import { otpauthUri } from "../../hardening/src/totp.js";
 import { auditLine, BT_WINDOW_S, btMayOpen, checkTotp, CONSOLE_DEVICE, type ConsoleState, keyOnly, localConsole, readConsoleState, peelTotp, PROVISIONAL_BANNER, PROVISIONAL_FILES, TOTP_CRED_NAME, type SecondFactor } from "./provisional.js";
+import { deviceDisplay, giveBack, type SecureScreen, secureScreen } from "./secureScreen.js";
 
 export const SOCKET = "/run/purser/settingsd.sock";
 export const FILES = {
@@ -69,6 +70,9 @@ export interface Env {
   /** The provisional TOTP secret, unsealed (null when none). Default: systemd-creds decrypt of its credential. */
   totpSecret?: () => Uint8Array | null;
   touch: Touch;
+  /** P06-026: where the PIN is typed. Set on the device: a request that carries a PIN or a code is then refused (it went
+   *  through the web shell), and a loosening is asked here. Not set: the caller gives the PIN (the tests, the console). */
+  secure?: SecureScreen;
   now: () => number;
   log: (event: Record<string, unknown>) => void;
   hostname: () => string;
@@ -81,6 +85,7 @@ export const deviceEnv = (): Env => ({
   now: () => Date.now(),
   log: (e) => process.stdout.write(`PURSER_SETTINGS_EVENT=${JSON.stringify(e)}\n`),
   hostname: () => readText("/etc/hostname")?.trim() || "purser-security",
+  secure: secureScreen(deviceDisplay()),
 });
 
 const fail = (code: string, message: string, extra: Record<string, unknown> = {}): Reply => ({ ok: false, code, message, ...extra });
@@ -149,11 +154,23 @@ export function settingsd(env: Env) {
   };
   /** The request's TOTP code (handle() takes it off the request before parsing it strictly), for authorize only. */
   let requestTotp: string | undefined;
+  /** The person asked for the secure screen (the page's "Go to the secure screen"), and that screen while it is open. */
+  let onScreen = false, screen: ((line?: string) => void) | undefined;
+  /** The PIN (and the code) from the secure screen; a reply when it is not asked yet, or nobody answered. */
+  function fromScreen(subject: Record<string, unknown>, role: "operator" | "auditor", code: boolean): { pin: string } | Reply {
+    if (!onScreen) return fail("pin_required", "This change loosens security: confirm it on the secure screen.", { secure_screen: true, ...(code ? { second_factor: "totp" } : {}) });
+    const a = env.secure!({ subject, who: role, code });
+    if (!a.ok) { env.log({ event: "settings.refused", reason: "secure_screen", subject }); return fail("not_confirmed", a.reason, { why: a.why }); }
+    screen = a.close;
+    if (code) requestTotp = a.code;
+    return { pin: a.pin };
+  }
   /** PIN, then the provisional code, for the operator while no key is enrolled. Same lockout as the PIN. */
   function authorizeProvisional(subject: Record<string, unknown>, pin: string | undefined): Reply | null {
     if (keyOnly(subject)) { env.log({ event: "settings.refused", reason: "needs_security_key", subject }); return fail("needs_security_key", "This needs a security key, which is not enrolled yet (provisional): it stays refused until one is."); }
     const l = lockout();
     if (l.locked_until > env.now()) return fail("locked", "Too many wrong PINs or codes: locked for now.", { until: new Date(l.locked_until).toISOString() });
+    if (env.secure) { const s = fromScreen(subject, "operator", true); if ("ok" in s) return s; pin = s.pin; }
     if (!pin) return fail("pin_required", "This change loosens security: the operator's PIN and the code from the phone's authenticator are needed (no security key yet).", { second_factor: "totp" });
     if (!requestTotp) { env.log({ event: "settings.refused", reason: "totp_required", subject }); return fail("totp_required", "While no security key is enrolled, the code from your phone's authenticator is needed too.", { second_factor: "totp" }); }
     const bad = (reason: string) => {
@@ -179,11 +196,12 @@ export function settingsd(env: Env) {
   /** PIN, then the key's touch over `subject`, with this role's own credential. Both, or nothing. */
   function authorize(subject: Record<string, unknown>, pin: string | undefined, role: "operator" | "auditor" = "operator"): Reply | null {
     if (role === "operator" && secondFactor() === "provisional") return authorizeProvisional(subject, pin);
-    if (!enrolledAs(role)) return fail("not_enrolled", role === "operator" ? "No operator PIN and security key are enrolled (purser-firstboot, step 3): loosening is refused." : "No auditor PIN and key are enrolled (run0 purser-settingsd --enrol-role auditor).");
+    if (!enrolledAs(role)) return fail("not_enrolled", role === "operator" ? "No operator PIN and security key are enrolled (purser-firstboot, step 3): loosening is refused." : "No auditor PIN and key are enrolled (run0 /usr/libexec/purser/purser-settingsd --enrol-role auditor).");
     const files = ROLE_FILES[role];
     if (role !== "operator") subject = { ...subject, role }; // the operator's challenges are unchanged from v1
     const l = lockout();
     if (l.locked_until > env.now()) return fail("locked", "Too many wrong PINs: locked for now.", { until: new Date(l.locked_until).toISOString() });
+    if (env.secure) { const s = fromScreen(subject, role, false); if ("ok" in s) return s; pin = s.pin; }
     if (!pin) return fail("pin_required", "This change loosens security: the operator's PIN and security key are needed.");
     if (!verifyPin(readText(p(files.pin)) ?? "", pin)) {
       const next = afterFailure(l, env.now());
@@ -287,7 +305,7 @@ export function settingsd(env: Env) {
         const previous = ukis.find((u) => u.version !== current) ?? null;
         const conf = readText(p("/etc/purser/update.conf")) ?? "";
         const check = z.object({ checked_at: z.string(), source: z.string(), available: z.string(), verified: z.boolean(), detail: z.string() }).strict().safeParse(json("/var/lib/purser/update-check/check.json"));
-        return { ok: true, current, previous, slots: ukis, last_verified_boot: lv ? { version: lv[1], at: lv[2] } : null, last_update: ukis.map((u) => u.installed).sort().pop() ?? "", floor: (readText(p("/var/lib/purser/update/version-floor")) ?? "").trim(), channel: /^CHANNEL=(.*)$/m.exec(conf)?.[1] ?? "stable", check: check.success ? check.data : null, freshness: json("/var/lib/purser/update-check/freshness.json"), rebuild: json("/var/lib/purser/update-check/rebuild.json"), github: json("/var/lib/purser/fetch/updates.json"), github_on: load().integrations.updates_github };
+        return { ok: true, current, previous, slots: ukis, last_verified_boot: lv ? { version: lv[1], at: lv[2] } : null, last_update: ukis.map((u) => u.installed).sort().pop() ?? "", floor: (readText(p("/var/lib/purser/update/version-floor")) ?? "").trim(), channel: /^CHANNEL=(.*)$/m.exec(conf)?.[1] ?? "stable", check: check.success ? check.data : null, freshness: json("/var/lib/purser/update-check/freshness.json"), rebuild: json("/var/lib/purser/update-check/rebuild.json"), github: json("/var/lib/purser/fetch/updates.json"), github_on: load().integrations.updates_github, auto: { on: load().updates.auto_security, restart_hour: load().updates.restart_hour, state: json("/var/lib/purser/update/auto.json") } };
       }
       case "keys": {
         const hostVersion = sh(["/usr/libexec/purser/pq-key-host", "--version"]);
@@ -368,8 +386,14 @@ export function settingsd(env: Env) {
   function handle(raw: unknown): Reply {
     const peeled = peelTotp(raw);
     if (peeled.bad) return fail("bad_request", "A code is six digits.");
+    let rest = peeled.rest;
+    if (env.secure) {
+      const o = z.record(z.string(), z.unknown()).safeParse(rest);
+      if (peeled.totp !== undefined || (o.success && "pin" in o.data)) { env.log({ event: "settings.refused", reason: "pin_not_here" }); return fail("pin_not_here", "The PIN is typed on the secure screen only, never in this window."); }
+      if (o.success && "on_screen" in o.data) { const { on_screen, ...others } = o.data; if (on_screen !== true) return fail("bad_request", "on_screen is true or not there."); onScreen = true; rest = others; }
+    }
     requestTotp = peeled.totp;
-    try { return handleParsed(peeled.rest); } finally { requestTotp = undefined; }
+    try { return handleParsed(rest); } finally { requestTotp = undefined; onScreen = false; const c = screen; screen = undefined; c?.(); }
   }
   function handleParsed(raw: unknown): Reply {
     const r = Request.safeParse(raw);
@@ -540,9 +564,22 @@ export function consoleEnrolment(o: { tty?: string; sysRoot?: string; run: (cmd:
   }
 }
 
+/** One setting from root's own terminal (--set): asked for the PIN only when it loosens. */
+export function setFromTerminal(d: Pick<ReturnType<typeof settingsd>, "handle">, key: string | undefined, value: string | undefined, ask: (code: boolean) => { pin: string; totp?: string }): Reply {
+  if (!key || value === undefined) return fail("bad_request", "usage: run0 /usr/libexec/purser/purser-settingsd --set <setting> <value as JSON>");
+  let v: unknown;
+  try { v = JSON.parse(value) as unknown; } catch { v = value; }
+  const r = d.handle({ op: "change", key, value: v });
+  return !r.ok && r.code === "pin_required" ? d.handle({ op: "change", key, value: v, ...ask(r.second_factor === "totp") }) : r;
+}
+
 export function main(argv = process.argv.slice(2)): void {
-  const d = settingsd(deviceEnv());
+  // The daemon asks on the secure screen; root's own commands below ask on the terminal they were started from.
+  const d = settingsd(argv.length ? { ...deviceEnv(), secure: undefined } : deviceEnv());
   if (argv[0] === "--apply") { d.applyAll(); return; }
+  // The way when the secure screen does not open: the operator on tty2, run0 /usr/libexec/purser/purser-settingsd --set <setting> <value>.
+  // The same check of the same PIN (read from this terminal, not shown), key and lockout, and the same log line.
+  if (argv[0] === "--set") { const r = setFromTerminal(d, argv[1], argv[2], (code) => ({ pin: readLineSync("Operator's settings PIN (not shown): ", true), ...(code ? { totp: readLineSync("The 6-digit code from your phone: ", false) } : {}) })); process.stdout.write(`${r.ok ? "Changed." : `Not changed: ${r.message}`}\n`); process.exitCode = r.ok ? 0 : 1; return; }
   // First boot only (purser-firstboot, as root): the operator's settings PIN, read from stdin (the script asked for
   // it twice without echo), and the operator's FIDO2 key. Neither is reachable over the socket.
   if (argv[0] === "--set-pin") {
@@ -594,6 +631,7 @@ export function main(argv = process.argv.slice(2)): void {
     writeFileSync(FILES.key, `${JSON.stringify(enrolKey())}\n`, { mode: 0o644 });
     return;
   }
+  if (!argv.length) giveBack(deviceDisplay());
   const server = serve(d);
   if (process.env.LISTEN_FDS === "1") server.listen({ fd: 3 });
   else server.listen(SOCKET);

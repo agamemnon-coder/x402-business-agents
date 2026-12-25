@@ -1,0 +1,28 @@
+/* "Your key" (your-key.js): one calm sheet in the colours of the paper theme, light and dark, by itself so it reads the same
+   on any theme of the desktop. Text is 17px, never under 15; rem, so it follows the text size; rows wrap at 200 percent. */
+.yk { --k-sheet: #ffffff; --k-tint: #e2eaec; --k-line: #c5d1d6; --k-edge: #6f8390; --k-ink: #0b1c2c; --k-ink2: #1d3448; --k-teal: #00706a; --k-red: #c42f08; --k-amber: #855200;
+  color-scheme: light; display: flex; flex-direction: column; gap: 36px; padding: 32px; border-radius: 12px; background: var(--k-sheet); color: var(--k-ink); font: 400 1.0625rem/1.5 Inter, system-ui, sans-serif; box-shadow: 0 1px 2px rgba(11, 28, 44, .08), 0 12px 32px rgba(11, 28, 44, .1); }
+@media (prefers-color-scheme: dark) { .yk { --k-sheet: #0b1826; --k-tint: #0e1d2b; --k-line: #24394d; --k-edge: #7189a0; --k-ink: #eef4f6; --k-ink2: #c9d6de; --k-teal: #3fd0bf; --k-red: #ff7a52; --k-amber: #f0b037; color-scheme: dark; box-shadow: 0 0 0 1px var(--k-line); } }
+@media (prefers-contrast: more) { .yk { --k-line: var(--k-ink); --k-edge: var(--k-ink); --k-ink2: var(--k-ink); box-shadow: 0 0 0 2px var(--k-ink); } }
+.yk h2 { margin: 0; font-size: 1.5rem !important; line-height: 1.25; font-weight: 640 !important; letter-spacing: -.01em; color: var(--k-ink); }
+.yk h3 { margin: 0; font-size: 1.0625rem; line-height: 1.4; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--k-ink); overflow-wrap: anywhere; }
+.yk p { margin: 0; color: var(--k-ink2); font-size: 1.0625rem; max-width: 60ch; }
+.yk-next { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-bottom: 32px; border-bottom: 1px solid var(--k-line); }
+.yk .yk-turn { color: var(--k-teal); font-weight: 600; }
+.yk-next .btn { margin-top: 10px; }
+.yk-part { display: flex; flex-direction: column; gap: 8px; }
+.yk-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.yk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 16px 0; border-top: 1px solid var(--k-line); }
+.yk-t { flex: 1 1 18rem; min-width: 0; }
+.yk-state { font-size: 1rem; font-weight: 600; color: var(--k-ink2); }
+.yk-state.yk-wait, .yk .yk-sig.yk-unknown { color: var(--k-amber); }
+.yk .yk-sig.yk-changed { color: var(--k-red); font-weight: 600; }
+.yk .yk-sig.yk-yours { color: var(--k-ink); font-weight: 600; }
+.yk-ol { margin: 4px 0 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 8px; color: var(--k-ink2); }
+.yk .yk-never { padding-top: 24px; border-top: 1px solid var(--k-line); color: var(--k-ink); font-weight: 600; }
+.yk .btn, .yk .btn.primary { min-height: 44px; padding: 9px 18px !important; border-radius: 10px; font: 600 1rem/1.3 Inter, system-ui, sans-serif !important; white-space: normal; background: transparent !important; color: var(--k-ink) !important; border: 1.5px solid var(--k-edge) !important; box-shadow: none !important; }
+.yk .btn:hover { background: var(--k-tint) !important; }
+.yk .btn.primary { background: var(--k-ink) !important; color: var(--k-sheet) !important; border-color: var(--k-ink) !important; }
+.yk .btn:focus-visible { outline: 3px solid var(--k-teal) !important; outline-offset: 3px; }
+@media (max-width: 640px) { .yk { padding: 22px 18px; } }
+@media (forced-colors: active) { .yk { border: 1px solid; } }

@@ -62,8 +62,9 @@ async function partView(name,args){const live=running();
   if(live())return PART_VIEW[name](...args)}
 `;
 
-/** The shell's last lines: a menu link pointed at, focused or touched asks ahead for its screen's files. */
+/** The shell's last lines: a Dutch page asks for the server's sentences in Dutch (../consoleNl.ts nlReady); a menu link pointed at, focused or touched asks ahead for its screen's files. */
 export const LOADER_START_JS = String.raw`
+if(NL)partHint('dutch');
 {const near=(e)=>{const a=e.target&&e.target.closest&&e.target.closest('a[href^="#/"]');if(a)partFor(a.getAttribute('href')).forEach(partHint)};
   for(const k of ['pointerover','focusin','touchstart'])document.addEventListener(k,near,{passive:true})}
 `;

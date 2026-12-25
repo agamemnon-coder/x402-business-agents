@@ -4,11 +4,12 @@ Written after Purser OS v2 (branch `purser-os-v2`, 4 December 2026), critically.
 risk that is real for this appliance (the CFO's approvals, notary N2's co-signature, a ThinkPad that travels), against
 what it costs. What v2 does is in [purser-os.md](purser-os.md); its residual risks are in "Threats, end to end" there.
 Test money only. Status after the hardening branch (`purser-os-hardening`, [purser-os-hardening.md](purser-os-hardening.md)):
-#2 is partly done (auto reboot after 18 h locked clears keys from RAM; power-off on lid close is still a setting, not the
-default), **#3 is built** (TPM quote verifier, AK bound to the EK, the policy N1 checks; the N1 handshake wiring is a
+#2 is partly done (auto reboot after 18 h locked clears keys from RAM; the lid powers off by default since; no cold-boot test
+on the laptop yet), **#3 is built** (TPM quote verifier, AK bound to the EK, the policy N1 checks; the N1 handshake wiring is a
 follow-up), **#4's expiring "latest" metadata is built** (TUF-style timestamp; the HSS ceremony and the appliance release
 workflow remain), **#7 has its script and CI job** (no comparison has run yet), **#8 is partly done** (the fwupd HSI
-firmware panel and offline cabinet installs; not yet in the attestation), #9 is still open (a systemd-only userns policy
+firmware panel and offline cabinet installs; the BIOS settings can go into the attestation quote since 24 December 2026,
+purser-os-hardening.md section 7), #9 is still open (a systemd-only userns policy
 stands in), and #10 is met the other way round: untrusted files now open in a Firecracker DisposableVM. The rest below
 is not built. After the upgrade of 5 December 2026 (branch `claude/purser-os-upgrade`): #5 has a stopgap until the
 key arrives (a provisional PIN + phone TOTP factor that fails closed, purser-os.md); on the Workstation, kernel
@@ -33,3 +34,25 @@ Smaller items, not ranked: an online Rekor inclusion proof when the network allo
 timestamp offline); refreshing the pinned Sigstore trust root by signed update before the Fulcio CA's 2031 expiry; a
 status source for N3 in the fleet view; the link reporting its round-trip time (the widget shows "not reported" until
 it does); the Defense console's escape validation (`validation/escape-probe.md`) run in defense mode on the ThinkPad.
+
+## The true state on 22 December 2026, checked against the code
+
+Each item read in the code and its tests, not in the text above. "Built" means a test of the refusal exists.
+
+| # | State | What is in the code | What is left, and why it was not built now |
+|---|---|---|---|
+| 1 | Half built | On the Workstation the terms, their SHA-256 in groups and the owner's three words are drawn by `purser-vault-prompt` on VT 9, its own session that the desktop cannot draw on or read, and the PIN is typed there, never in a desktop window (purser-os-workstation.md, "The trusted path") | On the appliance the PQ key host's window still shares the kiosk's compositor. The rest is compositor work or the Purser Key's own display (hardware/purser-key): not buildable without the hardware |
+| 2 | **Built** | The appliance powers off when the lid closes, by default (`mkosi.extra/usr/lib/systemd/logind.conf.d/50-purser.conf`, P05-021); Settings, Screen lock can make it suspend (a loosening: PIN and key) | Nothing on the appliance. On the Workstation the lid suspends (a daily desktop); its keys-in-RAM window is said in purser-os-workstation.md, "Limits, said plainly" |
+| 3 | **Built** | `src/attest/tpm2.ts` (quote, AK bound to the EK), `src/attest/linkAttestation.ts`, the hub's nonce and the notary's quote on every dial-out (`notary/src/dialout*.ts`, `NOTARY_ATTEST_SOCKET`); a device-attest key for Purser Cloud, read scope, bound to one device (test/cloud-device-attest-key.test.ts) | The quote against the real ThinkPad's TPM |
+| 4 | Half built | The timestamp, snapshot and targets files, each signed and checked in that order (`appliance/hardening/src/tuf.ts`, 25 December) | The HSS key ceremony needs the owner's key; the appliance release workflow is a `.github/workflows/` change, which an agent does not make |
+| 5 | **Built** | On the Workstation the operator's PIN is typed only on VT 9 (above). On the appliance it is typed on settingsd's own console, tty8 (`appliance/shell/src/secureScreen.ts`, 25 December): the web shell has no field for it, its server and settingsd refuse a request that carries one | Seeing the display switch on the ThinkPad with cage in front. The key's own PIN (`uv=true`) stays unused: its retry counter blocks the key |
+| 6 | Open, decided against for now | A device-attest key exists (read scope, one device, at most 90 days), and is refused every route but its own nonce and quote, the posture included | A second key type that reads the security posture is a new credential on the device for a convenience (the Guard screen's Cloud column); it stops no attack. Left until the Guard screen needs it more than the device needs one secret fewer. (25 December: the workstation's desk has a reading key of its own, `DEVICE_READ_PREFIX`; it is refused the posture too) |
+| 7 | Half built | The rebuild script and its CI job (`appliance/hardening/src/rebuild.ts`, `appliance/hardening/scripts/rebuild-check.sh`) | A comparison needs two image builds; none is run from an agent session |
+| 8 | **Built, minus the attestation of settings** | The fwupd HSI panel and offline cabinet installs (`appliance/hardening/src/firmware.ts`); the firmware PCRs 0, 2 and 7 in the attestation policy (`src/attest/deviceAttestation.ts`). **New (22 December):** the ThinkPad's own BIOS security settings read through the kernel's think-lmi driver, never written: the supervisor password, the boot order lock, BIOS rollback prevention and the bottom-cover tamper switch (`appliance/hardening/src/biosSettings.ts`). On the Workstation `purser-boot-health` reads them as root at each boot; Status shows "BIOS settings" (red with no supervisor password: anyone at the keyboard can turn Secure Boot off or boot from a stick) and `purser health` names each one open. A setting this BIOS does not offer is grey, never green. Tests: test/purser-os-ws-boot-health.test.ts | The setting names on the X1 Carbon Gen 12's BIOS (matched loosely; only the laptop can confirm), and the settings inside the attestation quote |
+| 9 | Half built | The Workstation's module (`appliance/workstation/selinux/`, 25 December): a domain for the two HTTPS proxies, the uptime monitor, the local model, its download, the key reader, the two relays and the sender of the guard's events; every other service has its reason in `domains.json`. The image build compiles it against the base's own policy and stops when a service has neither, or when a domain is unconfined or permissive. Checked here with Fedora 45's own policy and tools: it links, and what these programs open and connect to, traced here, is allowed | A boot on the laptop: no kernel with SELinux ran it yet. The gate, the broker and root's own tools stay in systemd's sandbox only, each with its reason. The appliance's module is not entered yet (purser-os.md, "Confinement") |
+| 10 | **Met the other way** | Untrusted files open in a Firecracker DisposableVM; general browsing is off the appliance | Nothing |
+
+Also built on 22 December for the Workstation (purser-os-workstation.md, "More hardening (the upgrade of 21 December
+2026)"): 30 rarely used kernel modules made unloadable (the protocols, filesystems and drivers with known local root
+holes), 17 set-uid bits stripped at build, and the health check after each boot that reads the kernel's hardening back
+and rolls back only a regression, once, to a known-good image, for the next restart.

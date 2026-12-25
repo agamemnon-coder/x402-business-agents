@@ -299,7 +299,8 @@ function lexicon() {
 /** The script of a word: of its first letter. */
 const wordScript = (w: string) => { for (const ch of w) { const s = scriptOf(ch); if (s) return s === "Other" ? otherScript(ch) : s; } return null; };
 const isShared = (s: string | null): s is Shared => !!s && (SHARED as readonly string[]).includes(s);
-const URLISH = /\b(?:https?:\/\/|www\.)\S+|\S+@\S+\.\S+/giu;
+// 24 Dec 2026: an address is looked for once in a word, from its start and its first @ (test/hostile-long-lines.test.ts).
+const URLISH = /\b(?:https?:\/\/|www\.)\S+|(?<!\S)\S[^\s@]*@\S+\.\S+/giu;
 /**
  * A line that ends a sentence: its last word, of two letters or more and not all capitals (an abbreviation, "S.p.A."),
  * followed by a full stop, a question or an exclamation mark, in any script.
@@ -308,13 +309,18 @@ const SENTENCE_END = /(?:^|[^\p{L}\p{M}])(?=[\p{L}\p{M}]*[^\P{L}\p{Lu}])[\p{L}\p
 /** A label before a line's first colon ("Kontoinhaber:", "Note:"), up to three words: the sentence is what follows it. */
 const LABEL = /^[^:：\n]{1,30}[:：]\s*/u;
 
+/** The names as a line is read, made once for a whole document: made again for every line, a long supplier list times a long invoice took seconds. */
+const NAMES = new WeakMap<readonly string[], string[]>();
+export function namesAsRead(names: readonly string[]): string[] {
+  let out = NAMES.get(names);
+  if (!out) NAMES.set(names, (out = names.map((n) => withoutTypography(n).normalize("NFKC").trim()).filter((n) => n.length >= 2)));
+  return out;
+}
+
 /** Why a line is not read, or null when it is (or has too few words to say). */
 export function unreadWhy(line: string, names: readonly string[] = []): string | null {
   let t = withoutTypography(line).normalize("NFKC");
-  for (const n of names) {
-    const name = withoutTypography(n).normalize("NFKC").trim();
-    if (name.length >= 2) t = t.split(name).join(" ");
-  }
+  for (const name of namesAsRead(names)) t = t.split(name).join(" ");
   t = t.replace(URLISH, " ");
   const raw = t.toLowerCase();
   // Letters by script.
@@ -331,7 +337,9 @@ export function unreadWhy(line: string, names: readonly string[] = []): string |
   const byScript = new Map<Shared, string[]>();
   for (const w of words) {
     const s = wordScript(w);
-    if (isShared(s)) byScript.set(s, [...(byScript.get(s) ?? []), w]);
+    if (!isShared(s)) continue;
+    const ws = byScript.get(s);
+    if (ws) ws.push(w); else byScript.set(s, [w]);
   }
   const { read, unread } = lexicon();
   for (const [s, ws] of byScript) {

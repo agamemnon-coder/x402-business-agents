@@ -16,6 +16,8 @@ import { pruneSpentStates } from "./spentStates.js";
 import { pruneIdempotency } from "./idempotency.js";
 import { fieldKeyring, resealAll } from "./sealedFields.js";
 import { asSealedFiles, cloudBlobs } from "./sealedFiles.js";
+import { pruneKeyUses } from "./keyUse.js";
+import { noteSealingChanges } from "./sealingChange.js";
 import { useSealingKeys } from "./sealingEnv.js";
 import { useCloudPqSecret } from "./pqSigning.js";
 import { loadCompositePq } from "../../src/crypto/compositeSig.js";
@@ -73,6 +75,7 @@ import { instrumentFetch } from "../../src/lib/tlsFailures.js";
 instrumentFetch((event, f) => logEvent("warn", event, f));
 
 import { shipSecurityLog } from "./logShip.js";
+import { platformStorageOf } from "./storageQuota.js";
 
 export interface Bindings {
   DB: D1Like;
@@ -134,6 +137,8 @@ export interface Bindings {
   AUTOPILOT?: string;
   /** Cloudflare Queues: inbound e-mail filed into the company's engine (cloud/src/edge/inbox.ts). Unbound: mail waits for the runner. */
   INBOX_QUEUE?: MailQueue;
+  /** The most MB of files for every company together (./storageQuota.ts); unset: 5 GiB. Lower where the database's own limit is. */
+  STORAGE_PLATFORM_MB?: string;
   /** "off": no daily counters, and GET /v1/stats answers 404 (cloud/src/edge/stats.ts). Unset: on. */
   STATS?: string;
   /** "on": the hands-on demo's routes (/v1/try, cloud/src/try/); at run time its switches decide, and a missing one is off. */
@@ -196,6 +201,9 @@ export interface Bindings {
   OAUTH_TOKEN_KEY?: string;
   /** During a rotation of OAUTH_TOKEN_KEY only: the key before it, which opens what it sealed and seals nothing (./sealed.ts). */
   OAUTH_TOKEN_KEY_PREVIOUS?: string;
+  /** A planned change without the old value at hand: the next key beside the current one, and its public id from the owner's own copy (./sealingChange.ts). */
+  OAUTH_TOKEN_KEY_NEXT?: string;
+  OAUTH_TOKEN_KEY_NEXT_ID?: string;
   /**
    * The post-quantum layer of each company's data keys (12 Dec 2026; ./tenantDek.ts): an X-Wing (X25519 + ML-KEM-768)
    * key, 32 random bytes in base64. Set: every data key is wrapped hybrid (new ones at once, the rest on use and by the
@@ -203,6 +211,9 @@ export interface Bindings {
    */
   PURSER_DEK_PQ_KEY?: string;
   PURSER_DEK_PQ_KEY_PREVIOUS?: string;
+  /** Its planned change, the same way. */
+  PURSER_DEK_PQ_KEY_NEXT?: string;
+  PURSER_DEK_PQ_KEY_NEXT_ID?: string;
   /**
    * "1": no data key wrapped classically only (w1) is read or written for any company (./tenantDek.ts): the no-downgrade
    * anchor outside the database. The owner sets it once the daily job logs tenant_deks_hybrid_wrapped with
@@ -311,7 +322,7 @@ export function connectOf(b: Bindings): ConnectEnv | undefined {
   const xero = client("xero", b.XERO_OAUTH_CLIENT_ID, b.XERO_OAUTH_CLIENT_SECRET);
   const quickbooks = client("quickbooks", b.QUICKBOOKS_OAUTH_CLIENT_ID, b.QUICKBOOKS_OAUTH_CLIENT_SECRET);
   const exact = client("exact", b.EXACT_OAUTH_CLIENT_ID, b.EXACT_OAUTH_CLIENT_SECRET);
-  return { tokenKey: b.OAUTH_TOKEN_KEY, ...(b.OAUTH_TOKEN_KEY_PREVIOUS ? { tokenKeyPrevious: b.OAUTH_TOKEN_KEY_PREVIOUS } : {}), fetch: (i, init) => fetch(i, init), clients: { ...(airwallex ? { airwallex } : {}), ...(moneybird ? { moneybird } : {}), ...(xero ? { xero } : {}), ...(quickbooks ? { quickbooks } : {}), ...(exact ? { exact } : {}) },
+  return { tokenKey: b.OAUTH_TOKEN_KEY, ...(b.OAUTH_TOKEN_KEY_PREVIOUS ? { tokenKeyPrevious: b.OAUTH_TOKEN_KEY_PREVIOUS } : {}), ...(b.OAUTH_TOKEN_KEY_NEXT && b.OAUTH_TOKEN_KEY_NEXT_ID ? { tokenKeyNext: b.OAUTH_TOKEN_KEY_NEXT, tokenKeyNextId: b.OAUTH_TOKEN_KEY_NEXT_ID } : {}), fetch: (i, init) => fetch(i, init), clients: { ...(airwallex ? { airwallex } : {}), ...(moneybird ? { moneybird } : {}), ...(xero ? { xero } : {}), ...(quickbooks ? { quickbooks } : {}), ...(exact ? { exact } : {}) },
     ...(b.AIRWALLEX_PARTNER_WEBHOOK_SECRET ? { airwallexWebhookSecret: b.AIRWALLEX_PARTNER_WEBHOOK_SECRET } : {}) };
 }
 
@@ -373,7 +384,7 @@ function envOf(b: Bindings): CloudEnv {
   const connect = connectOf(b);
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
-  return { ...(walletPass ? { walletPass } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.HONEYTOKEN_IDS ? { honeytokenIds: b.HONEYTOKEN_IDS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), // Every deployed cloud, the try-it one too (25 Dec 2026): an admin key alone does nothing (ASVS V2.5.4, V4.3.1, V2.2.4).
+  return { ...(walletPass ? { walletPass } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.STORAGE_PLATFORM_MB ? { platformStorage: platformStorageOf(b.STORAGE_PLATFORM_MB) } : {}), ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.HONEYTOKEN_IDS ? { honeytokenIds: b.HONEYTOKEN_IDS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), // Every deployed cloud, the try-it one too (25 Dec 2026): an admin key alone does nothing (ASVS V2.5.4, V4.3.1, V2.2.4).
     adminPasskeys: "required" as const, ...(b.DEPLOYMENT === "production" ? { noSamples: true } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.PLANTED_HONEYTOKENS ? { plantedTokens: b.PLANTED_HONEYTOKENS } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
     ...(assets || b.SITE ? { asset: async (path: string) => {
@@ -425,7 +436,7 @@ export default {
     const env = envOf(b);
     await cloudPqLibs(b);
     await ensureSchema(env.sql);
-    const got = await receiveEmail(env.sql, env.blobs, msg, { domain: b.MAIL_DOMAIN ?? "", now: new Date() });
+    const got = await receiveEmail(env.sql, env.blobs, msg, { domain: b.MAIL_DOMAIN ?? "", now: new Date(), tell: env, ...(env.platformStorage ? { storage: { platform: env.platformStorage } } : {}) });
     // Where the cloud runs the engine, the stored e-mail goes on the queue to be filed there (cloud/src/edge/inbox.ts).
     // A send that fails is logged; the daily job puts e-mail still waiting after an hour on the queue again.
     // During the platform freeze (./platformFreeze.ts) the mail is kept but not filed into the engine: the daily job puts
@@ -547,8 +558,10 @@ export default {
     // 10 Dec (P04-003): the key is the KEK of each company's data keys (./tenantDek.ts): after a rotation the data keys
     // are wrapped again (rewrapped), values under the single key before are sealed under the company's data key, a data
     // key past its age is rotated, and a retired one no value names any more is deleted.
+    const moved = { OAUTH_TOKEN_KEY: 0, PURSER_DEK_PQ_KEY: 0 };
     await edge("fields_reseal_failed", async () => {
       const r = await resealAll(env.sql, new Date());
+      moved.OAUTH_TOKEN_KEY = r.rewrapped;
       logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: Object.values(r.fields).reduce((a, b) => a + b, 0), tokens: r.tokens, unopenable: r.unopenable, left: r.left, rewrapped: r.rewrapped, rotated: r.rotated, destroyed: r.destroyed, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
     });
     // 12 Dec 2026: every company's data key wrapped hybrid (X-Wing inside the KEK's wrap; ./tenantDek.ts), and each
@@ -557,10 +570,13 @@ export default {
       const ring = await fieldKeyring();
       if (!ring) return;
       const r = await hybridWrapDeks(env.sql, ring, new Date());
+      moved.PURSER_DEK_PQ_KEY = r.wrapped;
       logEvent(r.unopenable ? "error" : "info", "tenant_deks_hybrid_wrapped", r);
       // A company just marked had its data keys rotated: its values move under the new ones now (./sealedFields.ts).
       if (r.rotated) await resealAll(env.sql, new Date());
     });
+    // 25 Dec 2026: how far a planned change of the sealing keys is, and from which day the old one may go (./sealingChange.ts).
+    await edge("sealing_change_failed", async () => { await noteSealingChanges(env.sql, new Date(), moved); });
     // 22 Dec 2026: files stored before they were encrypted, a small batch a day, and every file's key under the key that is
     // current now (./sealedFiles.ts). The engines encrypt their own as they are opened (./engine/fileKey.ts).
     await edge("files_seal_failed", async () => {
@@ -588,6 +604,7 @@ export default {
     // a day no admin request came: a rollback to a version from before the removal does not bring it back.
     await edge("admin_keys_observe_failed", async () => { await observeAdminKeys(env.sql, { adminKeys: b.ADMIN_KEYS, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "" }, new Date(), true); });
     // The security log keeps a year (./securityLog.ts); its trigger refuses to delete anything younger.
+    await edge("key_uses_prune_failed", () => pruneKeyUses(env.sql, new Date()));
     await edge("security_log_prune_failed", () => pruneSecurityLog(env.sql, new Date()));
     // Keys 14 and 3 days from expiry: their company's owners are told, once each (./keyExpiry.ts; ASVS V2.3.3).
     // Session rows a day past their expiry (./sessions.ts).

@@ -147,6 +147,13 @@ export const KNOWN_SUID = new Set([
   "/usr/sbin/grub2-set-bootflag", "/usr/sbin/pam_timestamp_check", "/usr/sbin/unix_chkpwd", "/usr/sbin/userhelper", "/usr/sbin/mount.nfs", "/usr/sbin/usernetctl",
   "/usr/libexec/dbus-1/dbus-daemon-launch-helper", "/usr/lib/polkit-1/polkit-agent-helper-1", "/usr/libexec/polkit-1/polkit-agent-helper-1", "/usr/libexec/openssh/ssh-keysign", "/usr/libexec/Xorg.wrap", "/usr/libexec/utempter/utempter", "/usr/libexec/spice-gtk-x86_64/spice-client-glib-usb-acl-helper", "/usr/libexec/qemu-bridge-helper", "/usr/libexec/cockpit-session",
 ]);
+/** Fedora's set-uid programs the image build strips (rootfs/usr/lib/purser/workstation/suid-strip.list, ROADMAP.md 795):
+ *  one found set-uid or set-gid again is unexpected, whatever Fedora ships. */
+export const STRIPPED_SUID: ReadonlySet<string> = new Set([
+  "/usr/bin/chage", "/usr/bin/chfn", "/usr/bin/chsh", "/usr/bin/gpasswd", "/usr/bin/newgrp", "/usr/bin/at", "/usr/bin/crontab", "/usr/bin/write", "/usr/bin/vmware-user-suid-wrapper",
+  "/usr/sbin/pam_timestamp_check", "/usr/sbin/userhelper", "/usr/sbin/usernetctl", "/usr/sbin/mount.nfs",
+  "/usr/libexec/Xorg.wrap", "/usr/libexec/openssh/ssh-keysign", "/usr/libexec/qemu-bridge-helper", "/usr/libexec/spice-gtk-x86_64/spice-client-glib-usb-acl-helper",
+]);
 export function parseSuid(text: string): Parsed<Suid[]> {
   const out: Suid[] = [];
   const ls = lines(text);
@@ -158,7 +165,7 @@ export function parseSuid(text: string): Parsed<Suid[]> {
     if (!(mode & 0o6000)) return refuse(`find: ${m[4]!.slice(0, 60)} is neither set-uid nor set-gid`);
     if (/\/\.\.?(\/|$)/.test(m[4]!) || [...m[4]!].some((c) => c.charCodeAt(0) < 32)) return refuse("find: a path that is not plain");
     const path = m[4]!.replace(/^\/(bin|sbin|lib|lib64)\//, "/usr/$1/");
-    out.push({ mode: m[1]!, user: m[2]!, group: m[3]!, path: m[4]!, setuid: !!(mode & 0o4000), setgid: !!(mode & 0o2000), expected: KNOWN_SUID.has(path) });
+    out.push({ mode: m[1]!, user: m[2]!, group: m[3]!, path: m[4]!, setuid: !!(mode & 0o4000), setgid: !!(mode & 0o2000), expected: KNOWN_SUID.has(path) && !STRIPPED_SUID.has(path) });
   }
   return { ok: true, data: out };
 }

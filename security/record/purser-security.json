@@ -762,6 +762,7 @@
         ".github/workflows/guard-drill.yml",
         ".github/workflows/heldout-weekly.yml",
         ".github/workflows/knip.yml",
+        ".github/workflows/live-watch.yml",
         ".github/workflows/mcp-publish.yml",
         ".github/workflows/nightly-evidence.yml",
         ".github/workflows/observatory.yml",
@@ -782,16 +783,17 @@
         ".github/workflows/threat-model.yml",
         ".github/workflows/uptime-probe.yml",
         ".github/workflows/windows.yml",
+        ".github/workflows/workstation-base-copy.yml",
         ".github/workflows/workstation-image.yml"
       ],
       "facts": {
-        "workflows": 43,
-        "actions": 279,
-        "pinned_by_sha": 278,
-        "with_version_comment": 278,
-        "harden_runner_steps": 80,
-        "jobs": 81,
-        "jobs_blocking_egress": 41,
+        "workflows": 45,
+        "actions": 291,
+        "pinned_by_sha": 290,
+        "with_version_comment": 290,
+        "harden_runner_steps": 84,
+        "jobs": 85,
+        "jobs_blocking_egress": 45,
         "jobs_auditing_egress": 39
       },
       "note": null,
@@ -888,8 +890,8 @@
         "docs/security/binary-blobs.json"
       ],
       "facts": {
-        "configs_pinned": 57,
-        "configs_matching": 57,
+        "configs_pinned": 59,
+        "configs_matching": 59,
         "binaries": 16,
         "binaries_matching": 16
       },
@@ -1484,7 +1486,7 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 76 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 79 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
       ],
@@ -1532,7 +1534,7 @@
       "subject": "RSA",
       "title": "Classical-only asset RSA; target ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
       "evidence": [
-        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 17 file(s)",
+        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 19 file(s)",
         "RSA is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -1708,7 +1710,7 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "39 of 80 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "39 of 84 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
         "auditing: accessibility.yml axe; badges.yml check; change-ticket.yml change-ticket; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test-d1; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"

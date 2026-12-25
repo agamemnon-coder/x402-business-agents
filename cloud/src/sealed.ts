@@ -16,7 +16,9 @@
 //                                  secret only wraps (the KEK; subkey info "purpose:dek-wrap"). Made and opened in
 //                                  ./tenantDek.ts; unsealWith refuses it. v2 and v1 values still open here, and the
 //                                  daily job seals them again under the company's data key.
-// Rotation: the new secret becomes OAUTH_TOKEN_KEY and the old one OAUTH_TOKEN_KEY_PREVIOUS, which only opens. The daily
+// Rotation without the old value at hand (25 Dec 2026): a Worker secret cannot be read back, so the next key is set beside
+// the current one as OAUTH_TOKEN_KEY_NEXT, with its public id as OAUTH_TOKEN_KEY_NEXT_ID (plannedKeyring; ./sealingChange.ts).
+// Rotation with it: the new secret becomes OAUTH_TOKEN_KEY and the old one OAUTH_TOKEN_KEY_PREVIOUS, which only opens. The daily
 // job (./sealedFields.ts resealAll) seals every value under the current key again; once it reports none left under the
 // previous key, OAUTH_TOKEN_KEY_PREVIOUS is deleted (docs/security/key-management.md, docs/runbook.md).
 
@@ -57,7 +59,11 @@ export async function sealKey(b64: string): Promise<CryptoKey> {
  */
 export interface KeyEntry { id: string; v1: CryptoKey; sub: Record<SingleKeyPurpose, CryptoKey>; wrap: CryptoKey }
 /** The current secret, which seals and opens, and the previous one during a rotation, which only opens. */
-export interface SealKeyring { readonly current: KeyEntry; readonly previous: KeyEntry | null }
+export interface SealKeyring {
+  readonly current: KeyEntry; readonly previous: KeyEntry | null;
+  /** A planned change runs: `current` is OAUTH_TOKEN_KEY_NEXT and `previous` is OAUTH_TOKEN_KEY, still set (plannedKeyring). */
+  readonly planned?: true;
+}
 
 async function entryOf(b64: string): Promise<KeyEntry> {
   const raw = rawKey(b64);
@@ -73,6 +79,37 @@ export async function sealKeyring(current: string, previous?: string | null): Pr
   const prev = previous && previous.trim() ? await entryOf(previous) : null;
   return { current: cur, previous: prev && prev.id !== cur.id ? prev : null };
 }
+
+/** The keys of this cloud as its Worker secrets give them, during a planned change too. */
+export interface KeyTexts { current: string; previous?: string | null; next?: string | null; nextId?: string | null }
+
+/** Why a next key is set and not used yet, for the operator; what is sealed now stays as it is. */
+export const NEXT_REFUSED = {
+  unread: "the next key is not 32 bytes of base64",
+  id: "the id beside the next key is missing or is not that key's: the id made from your own copy must match the key that was set (npm run sealing-key -- id <file>)",
+  previous: "an earlier rotation still has its previous key set: finish that one first",
+} as const;
+
+/**
+ * The keyring when the owner may have set a next key beside the current one. The next key seals, and the current one
+ * still opens, only when all is right: the next key reads, it is the key whose id the owner made from their own copy (so
+ * nothing is ever moved under a key that was pasted wrong and that nobody holds), and no other rotation is open. Else the
+ * keyring is the one without it, and `refused` says why. A next key equal to the current one changes nothing: the end of a
+ * change, before the setting is taken away.
+ */
+export async function plannedKeyring(k: KeyTexts): Promise<{ ring: SealKeyring; refused: string | null }> {
+  const ring = await sealKeyring(k.current, k.previous);
+  if (!k.next?.trim()) return { ring, refused: null };
+  let next: KeyEntry;
+  try { next = await entryOf(k.next); } catch { return { ring, refused: NEXT_REFUSED.unread }; }
+  if (next.id === ring.current.id) return { ring, refused: null };
+  if (next.id !== k.nextId?.trim()) return { ring, refused: NEXT_REFUSED.id };
+  if (ring.previous) return { ring, refused: NEXT_REFUSED.previous };
+  return { ring: { current: next, previous: ring.current, planned: true }, refused: null };
+}
+
+/** The public id of a sealing key, as OAUTH_TOKEN_KEY_NEXT_ID and tenant_deks.kek_id name it; it tells nothing of the key. */
+export const sealingKeyId = async (b64: string): Promise<string> => (await entryOf(b64)).id;
 
 /** What a sealed value is bound to: one company, one provider, one field. */
 export const aadOf = (tenantId: string, provider: string, field: string) => `purser-oauth|${tenantId}|${provider}|${field}`;

@@ -52,14 +52,17 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Backup of the root keys (the runner's checkpoint key, the Worker master secrets) | Shamir's Secret Sharing over GF(2^8), k of n (2 of 3 by default), offline | Information-theoretically secure: not threatened by a quantum computer ([below](#harvest-now-decrypt-later)) |
 | Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256); ML-DSA (RFC 9964) asked for first and verified | **Classical** until platforms ship post-quantum passkeys; Purser's verification is ready ([below](#passkeys-not-post-quantum-yet)) |
 | Hybrid post-quantum approval (the default: a post-quantum leg for a passkey with PRF) | The passkey's ES256 **and** an ML-DSA-87 leg (FIPS 204, category 5) over the same challenge, the leg a software key wrapped under the passkey's PRF output | **Post-quantum hybrid** for every key whose passkey gives a PRF output, since 4 Dec 2026; one without stays "classical (no post-quantum leg)", labelled; a new company requires hybrid approvals ([below](#hybrid-post-quantum-approval-passkey--ml-dsa-87-today)) |
+| Large payments (`approval.pq_large_eur`, EUR 10,000.00 by default for a company) | The passkey's ES256 **and** the ML-DSA leg over the same terms, also where the company switched the requirement on every approval off; a bill cut into parts counts as one | Since 25 Dec 2026, in force from the company's first post-quantum key; one without is offered it and approves with its passkey as before (`src/policy/pqLarge.ts`, `test/pq-large-payments.test.ts`) |
 | A hardware security key as the post-quantum leg | An ML-DSA credential (COSE -48/-49/-50) with packed attestation, checked against the FIDO Metadata Service | Since 4 Dec 2026, **ready for when keys ship**: no physical key tested ([below](#hardware-security-keys-a-post-quantum-leg-kind)) |
 | Key rotation (approver legs, notary keys, checkpoint keys, BYOK data keys) | The old key, the new key and (where the policy says) the CFO's passkey sign; logged; ML-DSA-44 and Ed25519 witnesses cosign; never a step down | Engine and log since 4 Dec 2026; wired for the CFO's leg, hooks for the rest ([key-rotation.md](key-rotation.md)) |
 | Requests to the approval notaries and their answers | X-Wing HPKE end to end, signed inside with Ed25519 + ML-DSA-65 | Since 4 Dec 2026, whatever TLS or WireGuard negotiated ([below](#the-link-to-the-approval-notaries)) |
 | What a Web Push carries | ECDH P-256 (RFC 8291), fixed by the browser standard | Since 4 Dec 2026 only that something waits and an opaque reference; the terms are fetched over our hybrid TLS ([below](#web-push)) |
 | The ICC exchange (Visa Intelligent Commerce Connect) | The service's RSA-OAEP JWE, inside TLS 1.3 offering X25519MLKEM768 alone | RSA fixed by the partner's format; the channel around it **hybrid post-quantum** since 4 Dec 2026, refused otherwise ([below](#the-icc-exchange-rsa-oaep-inside-hybrid-tls)) |
+| Purser's head log (the heads of every ledger, cosigned by outside witnesses) | Ed25519 (the C2SP note's own) **and** ML-DSA-87 on the same note, by a key made apart | Since 25 Dec 2026 where the second key is set; heads from before verify as they did, and once a head has both a later one with one is refused (`src/witness/tlog.ts`, `test/witness-head-log-pq.test.ts`) |
 | Transparency statements in Rekor | ECDSA P-256 (Rekor's format) + Ed25519 + ML-DSA-87 by the owner's hybrid key | Hybrid code done 4 Dec 2026; waiting on the owner's key ([below](#transparency-the-hybrid-key)) |
 | Web Push, partners' tokens, the testnet chain | ECDH P-256, RSA, secp256k1 | Classical; fixed by the standards and partners ([CBOM](cbom.cdx.json)) |
 
+What still rests on a classical signature alone, and who has to move first: [classical-only.md](classical-only.md).
 Every cryptographic asset the code uses, where, and its quantum status: the
 [Cryptography Bill of Materials](cbom.cdx.json) (CycloneDX 1.7, `npm run cbom`; `test/cbom.test.ts` greps the code
 so it cannot go stale). It moved from 1.6 to 1.7 on 4 December 2026: 1.7 was released on 21 October 2025 and is ECMA-424
@@ -88,7 +91,12 @@ the signatures were Ed25519 alone, which Shor's algorithm breaks. From 30 Novemb
 - **No downgrade.** Once a chain of checkpoints has a hybrid checkpoint or a hybrid intent, every checkpoint and every
   intent after it must be hybrid under the chain's ML-DSA-65 key (`downgrade` otherwise), and a hybrid line with another
   ML-DSA-65 key is `unknown_key`. Rotation hands both keys on (`rotate_to.pq_public_key`).
-- **No new secret.** The ML-DSA-65 key pair is derived from the Ed25519 key's 32-byte seed: HKDF-SHA-256 (salt
+- **Two secrets on the runner, since 25 December 2026.** `npm run verify-audit -- keygen` makes the ML-DSA key from 32
+  random bytes of its own, in a file of its own (`PURSER_CHECKPOINT_PQ_KEY_FILE`, `src/audit/pqSeed.ts`): whoever gets
+  one of the two files cannot make the other key. A chain begun with the derived key below keeps it, and still
+  verifies; it moves at a rotation (`rotate --new-key --new-pq-key`), and never back. Tested in
+  `test/audit-checkpoint-own-pq-key.test.ts`.
+- **One secret, in Purser Cloud and for a runner key made before.** The ML-DSA-65 key pair is derived from the Ed25519 key's 32-byte seed: HKDF-SHA-256 (salt
   `purser.hybrid-signature/v1`, info `purser/checkpoint/ml-dsa-65/v1`) gives a 32-byte seed for ML-DSA-65 key
   generation (`src/audit/pq.ts`). On the runner the seed is the PKCS#8 file's (`PURSER_CHECKPOINT_KEY_FILE`); in Purser
   Cloud it is the one each company's key is already derived from the Worker secret. Someone who solves the discrete
@@ -687,7 +695,7 @@ Refusals, each tested in `test/pq-channel-auth.test.ts` (real TLS on 127.0.0.1, 
 Every SSH configuration Purser commits for its own machines offers only hybrid post-quantum key exchange:
 `mlkem768x25519-sha256` (ML-KEM-768 + X25519) and `sntrup761x25519-sha512` (Streamlined NTRU Prime + X25519). Nothing
 classical is offered, so a peer without either cannot connect. Authentication is by key only: the owner's FIDO2 key,
-with touch and PIN.
+with touch and PIN; on the appliance with a certificate of at most eight hours over it ([appliance.md](appliance.md)).
 
 | Machine | File | OpenSSH needed |
 |---|---|---|

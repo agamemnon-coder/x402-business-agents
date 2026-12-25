@@ -64,12 +64,12 @@
     {
       "id": "anthropic",
       "name": "Anthropic (Claude API)",
-      "service": "Claude models: reading invoices and documents, the agents' reasoning, reviews, Ask Purser",
-      "functions": ["Reads invoices into typed data (checked by code)", "The agents propose; they never approve or hold a key", "Ask Purser answers from the docs, read-only"],
+      "service": "Claude models: reading invoices and documents, the agents' reasoning, reviews, Ask Purser, sorting security findings",
+      "functions": ["Reads invoices into typed data (checked by code)", "The agents propose; they never approve or hold a key", "Ask Purser answers from the docs, read-only", "Sorts and explains Sentinel Guard's security findings; code alone acts on them"],
       "criticality": "important",
       "hosts": ["api.anthropic.com"],
       "data_shared": [
-        { "level": "Restricted", "what": "Invoice text and documents to read, the agents' prompts, a person's question to Ask Purser" }
+        { "level": "Restricted", "what": "Invoice text and documents to read, the agents' prompts, a person's question to Ask Purser, the security findings Sentinel Guard has it sort (the supplier, payment, agent or passkey they are about, never invoice text)" }
       ],
       "location": "United States (docs/privacy/data-inventory.md)",
       "contract": "none: a developer API key on Anthropic's standard terms",
@@ -98,7 +98,7 @@
       "open_questions": [
         { "topic": "data retention and zero data retention (ZDR)", "status": "to confirm by owner", "question": "For the organization and API key Purser uses, how long does Anthropic retain the inputs and outputs of Messages API requests (invoice text, the agents' prompts, structured outputs), is zero data retention (ZDR) in force for that organization, and does it cover every feature Purser uses (structured outputs and PDF documents on the Messages API)?", "why": "Invoices carry supplier names, bank details and amounts (Restricted); the DPIA, the record of processing and the transfer assessment need the retention period. The repository records no agreement on it: a developer API key on Anthropic's standard terms." }
       ],
-      "code": ["src/claude/", "cloud/src/ask/model.ts", "src/lib/anthropicBase.ts"]
+      "code": ["src/claude/", "cloud/src/ask/model.ts", "src/guard/triage.ts", "src/lib/anthropicBase.ts"]
     },
     {
       "id": "aws-bedrock",
@@ -109,7 +109,7 @@
       "hosts": [],
       "configured_hosts": "bedrock-runtime.<AI_BEDROCK_REGION>.amazonaws.com, only when AI_BEDROCK_REGION, AI_BEDROCK_MODELS and the secret AWS_BEARER_TOKEN_BEDROCK are all set",
       "data_shared": [
-        { "level": "Restricted", "what": "Only when configured and Anthropic's API failed: what that Claude call carries (invoice text to read, an agent's prompt, a person's question to Ask Purser)" }
+        { "level": "Restricted", "what": "Only when configured and Anthropic's API failed: what that Claude call carries (invoice text to read, an agent's prompt, a person's question to Ask Purser, security findings to sort)" }
       ],
       "location": "The AWS region the owner sets (AI_BEDROCK_REGION); configured on no deployment as of 21 Dec 2026",
       "contract": "none: off unless the owner configures it, on AWS's standard terms",

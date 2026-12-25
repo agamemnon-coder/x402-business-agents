@@ -1,8 +1,8 @@
 // The portal in parts, in Chromium (cloud/src/parts/, docs/portal-parts.md), on this machine, test data only:
 //   1. every late file kept away, one screen at a time: a plain sentence and "Try again", nothing on it to sign or pay with,
 //      and the screen itself once the file is there; the shell or its rules kept away: the same sentence;
-//   2. with every late file kept away, the sign-in and a screen that asks for the passkey stand whole (that no function of a
-//      signing is in a late file at all: test/portal-parts.test.ts);
+//   2. with every late file kept away, the sign-in stands whole and what signs, stops and makes a passkey is there (that no
+//      function of a signing is in a late file at all: test/portal-parts.test.ts);
 //   3. each screen opened alone: no rule still waiting in a late file matches anything on it, no word shows as its key, and
 //      no element has a class of the list of unused ones (cloud/src/parts/unusedCss.ts);
 //   4. a list of 1,000 invoices: all rows come in, the first at once; the search, the Tab key and the headings reach them.
@@ -23,7 +23,7 @@ let failed = 0;
 const ok = (cond: unknown, what: string, more = "") => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}${more ? `: ${more}` : ""}`); } };
 const SAID = { en: "This page did not load", nl: "Deze pagina is niet geladen" }[lang];
 const GUEST = ["overview", "invoices", "transactions", "suppliers", "cash", "receivables", "books", "agents", "passports", "tokenisation", "airwallex", "security", "register", "pq", "records", "connections", "settings", "more", "claude", "whats-new", "shadow", "archive"];
-const OWNER = ["overview", "invoices", "suppliers", "books", "agents", "security", "security-settings", "register", "pq", "records", "connections", "pilot", "sandbox", "onboarding", "callbacks", "exit", "settings", "company", "welcome", "incident"];
+const OWNER = ["overview", "invoices", "suppliers", "books", "agents", "security", "security-settings", "laptops", "register", "pq", "records", "connections", "pilot", "sandbox", "onboarding", "callbacks", "exit", "settings", "company", "welcome", "incident"];
 
 const w = await portalWorld({ invoices: 1_000 });
 const p = await portalOf((n) => consolePage(n, { origin: w.origin, rpId: "localhost", mailDomain: "", engine: true }));
@@ -126,8 +126,11 @@ for (const f of p.late.values()) { away.add(f.en.path); away.add(f.nl.path); }
   const out = await open(null, "sign-in"); await out.waitForSelector("#view button", { timeout: 10_000 });
   ok(await out.locator("#view button.primary, #view .btn.primary").count() > 0, "with every late file away: the sign-in stands");
   await out.context().close();
-  const page = await open(w.owner, "passports"); await stands(page);
-  ok(await page.locator("#view h1, #view h2").count() > 0, "with every late file away: a screen that holds a passkey ceremony opens whole");
+  // No screen that signs is late and none is whole without its files (test/portal-parts.test.ts): what signs, stops and
+  // makes a passkey is in the shell itself, on a page that needs no file.
+  const page = await open(w.owner, "more"); await stands(page);
+  const there = await page.evaluate("[typeof payCard,typeof approvalPasskey,typeof stopCard,typeof stepUp,typeof enrolPasskey]") as string[];
+  ok(there.every((x) => x === "function"), "with every late file away: signing, the stop and the passkey steps are there", there.join());
   await page.context().close();
 }
 away.clear();

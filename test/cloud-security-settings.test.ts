@@ -10,24 +10,34 @@ import { openDb } from "../src/db/open.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { standInBank } from "../src/engine/standInBank.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { isSecurityKey, SECURITY_KEYS } from "../src/policy/securitySettings.js";
+import { changeSecuritySettings, isSecurityKey, SECURITY_KEYS, securityArea } from "../src/policy/securitySettings.js";
 import { ruleFor } from "../src/policy/rules.js";
 import { stepUpHeaders, testCloud } from "./support/cloud.js";
+import { notaryWorld } from "./support/notaryWorld.js";
 import { consolePage } from "../cloud/src/console.js";
 import { MESSAGES } from "../src/ui/i18n.js";
+import { SS_HEARS_JS, SS_KEYS, SS_WORDS } from "../cloud/src/securitySettingsView.js";
 
 describe("the console's page", () => {
-  it("is #/security-settings, linked from Settings, with every group's words in English and Dutch, and adds no rule of its own", () => {
-    const html = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "", engine: true });
+  const html = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "", engine: true });
+  it("is #/security-settings, linked from Settings, and adds no rule of its own", () => {
     expect(html).toContain("'/security-settings':securitySettingsView");
     expect(html).toContain("securitySettingsCard(m)");
-    expect(html).toContain("api('/v1/engine/policy/security',{method:'POST',body:{changes}})");
-    const keys = Object.keys(MESSAGES.en).filter((k) => k.startsWith("cs.ss."));
-    // Each group also says what switching it off (or setting it high) leaves open (X-PLAN-105), shown under its heading.
-    for (const g of Object.keys(SECURITY_KEYS)) expect(keys).toEqual(expect.arrayContaining([`cs.ss.g.${g}`, `cs.ss.h.${g}`, `cs.ss.off.${g}`]));
-    for (const g of Object.keys(SECURITY_KEYS)) expect(MESSAGES.en[`cs.ss.off.${g}` as keyof typeof MESSAGES.en]).toMatch(/^Off/);
-    expect(html).toContain("el('p','muted ss-off',t('cs.ss.off.'+g.id))");
-    for (const k of keys) expect(MESSAGES.nl[k as keyof typeof MESSAGES.nl], k).toBeTruthy();
+    expect(html).toContain("api('/v1/engine/policy/security',{method:'POST',body:{changes:[{key:s.key,to}]}})");
+  });
+  it("every policy key has its own plain words in English and Dutch, and says what it leaves open while it is off", () => {
+    // X-PLAN-105: a key that can be off or empty says what that leaves open; a card's own limit always has a value, and the
+    // other two only refine a rule that says it itself.
+    const refines = new Set(["payee.cooling_small_eur", "payee.vop_not_possible"]);
+    for (const key of Object.values(SECURITY_KEYS).flat()) {
+      const m = /^(?:cap|card)\.[^.]+(?:\.(\w+))?$/.exec(key), w = SS_KEYS[m ? m[1] ?? "cap" : key];
+      expect(w, key).toBeDefined();
+      for (const l of [0, 1] as const) expect(w!.h[l].length, key).toBeGreaterThan(5);
+      if (!refines.has(key) && !key.startsWith("card.")) expect([/^(Off|Empty): /.test(w!.off![0]), /^(Uit|Leeg): /.test(w!.off![1])], key).toEqual([true, true]);
+    }
+    expect(Object.keys(SS_WORDS.nl).sort()).toEqual(Object.keys(SS_WORDS.en).sort());
+    for (const [k, en] of Object.entries(SS_WORDS.en)) expect((SS_WORDS.nl[k as keyof typeof SS_WORDS.nl].match(/\{\w+\}/g) ?? []).sort(), k).toEqual((en.match(/\{\w+\}/g) ?? []).sort());
+    for (const k of ["cs.ss.card_h", "cs.ss.card_lede", "cs.ss.card_open"] as const) expect(MESSAGES.nl[k], k).toBeTruthy();
   });
 });
 
@@ -62,16 +72,70 @@ async function world(settings: [string, string][] = []) {
   return { db, host, approve, value, audits };
 }
 
+describe("who hears that a payment waits: only what hears it now is counted", () => {
+  const hears = new Function(`${SS_HEARS_JS}\nreturn ssHears`)() as (a: unknown, h: unknown) => { n: number; soon: boolean } | null;
+  const ALL = { email: true, slack: true, teams: true, ntfy: true, webhook: false }, at = (channel: string, pending = false) => ({ channel, pending });
+  it("not a channel that still waits its day, nor e-mail where Purser cannot send it; Slack, Teams and the webhook count", () => {
+    expect(hears(null, null)).toBeNull();
+    expect(hears({ targets: [], channels: ALL, pending: [] }, null)).toBeNull();
+    expect(hears({ targets: [], channels: ALL, pending: [] }, { hooks: { slack: null, teams: null } })).toEqual({ n: 0, soon: false });
+    expect(hears({ targets: [at("email"), at("slack", true)], channels: ALL, pending: [{ id: "alert.x" }] }, { hooks: { slack: null, teams: null } })).toEqual({ n: 1, soon: true });
+    expect(hears({ targets: [at("email")], channels: { ...ALL, email: false }, pending: [] }, { hooks: { slack: null, teams: null } })).toEqual({ n: 0, soon: false });
+    expect(hears({ targets: [], channels: { ...ALL, webhook: true }, pending: [{ id: "webhook.main" }] }, { hooks: { slack: { status: "on" }, teams: { status: "switched_off" } } })).toEqual({ n: 1, soon: true });
+    expect(hears({ targets: [], channels: ALL, pending: [{ id: "chat.slack" }] }, { hooks: { slack: { status: "on" }, teams: null } })).toEqual({ n: 0, soon: true });
+  });
+});
+
 describe("the area holds existing policy keys only", () => {
   it("every key is a rule of the CFO policy, and the area names every topic: agent, card and payee limits, four eyes, cooling-off, the PQ leg, the call-back, the second person", async () => {
     const w = await world();
     for (const key of Object.values(SECURITY_KEYS).flat()) expect(ruleFor(w.db, key), key).toBeDefined();
     const area = await w.host.securitySettings();
-    expect(area.groups.map((g) => g.id)).toEqual(["agent_limits", "card_limits", "payee_limits", "four_eyes", "cooling_off", "pq_leg", "callback", "second_person"]);
+    expect(area.groups.map((g) => g.id)).toEqual(["agent_limits", "card_limits", "payee_limits", "four_eyes", "cooling_off", "pq_leg", "callback", "second_person", "name_check", "unusual_amount"]);
+    // Co-signers: this company has none, so the bank key that opens only with them is not offered (below).
+    expect(area.cosigners).toBeNull();
     for (const g of area.groups) expect(g.settings.length, g.id).toBeGreaterThan(0);
     expect(isSecurityKey("approval.pq_required") && isSecurityKey("payee.callback_verify") && isSecurityKey("approval.four_eyes_eur")).toBe(true);
     // Not a parallel setting, and not every policy key: the emergency stop and the fee are not here.
     expect(isSecurityKey("freeze") || isSecurityKey("platform.fee_bps") || isSecurityKey("security.four_eyes")).toBe(false);
+  });
+});
+
+describe("the fraud rules and the co-signers (X-PLAN-101, X-PLAN-102)", () => {
+  it("the name check on, an unusual amount lower: at once; off, higher or let through: signed first", async () => {
+    const w = await world([["payee.vop", "off"], ["approval.anomaly_multiple", "5"], ["approval.two_people_multiple", "off"]]);
+    const tight = await w.host.changeSecurity([{ key: "payee.vop", to: "on" }, { key: "approval.anomaly_multiple", to: "3" }, { key: "approval.two_people_multiple", to: "5" }], { by: "Carla CFO", byId: "u_carla", freshPasskey: false });
+    expect(tight).toMatchObject({ ok: true, proposal: null, proposed: [] });
+    expect([w.value("payee.vop"), w.value("approval.anomaly_multiple"), w.value("approval.two_people_multiple")]).toEqual(["on", "3", "5"]);
+    for (const loosen of [{ key: "payee.vop", to: "off" }, { key: "payee.vop_not_possible", to: "allow" }, { key: "approval.anomaly_multiple", to: "10" }, { key: "approval.anomaly_multiple", to: "off" }, { key: "approval.two_people_multiple", to: "off" }]) {
+      expect(await w.host.changeSecurity([loosen], { by: "Carla CFO", byId: "u_carla", freshPasskey: false }), `${loosen.key} ${loosen.to}`).toMatchObject({ ok: false, code: "fresh_passkey_required" });
+    }
+    const asked = await w.host.changeSecurity([{ key: "payee.vop", to: "off" }], { by: "Olaf Owner", byId: "u_olaf", freshPasskey: true });
+    if (!asked.ok || !asked.proposal) throw new Error(JSON.stringify(asked));
+    expect(w.value("payee.vop")).toBe("on");
+    expect((await w.approve("Carla CFO", asked.proposal)).status).toBe("approved");
+  });
+
+  it("without co-signers the bank key cannot be made to wait for them: that would stop every payout", async () => {
+    const w = await world();
+    for (const to of ["on", "auto", "off"]) expect(await w.host.changeSecurity([{ key: "bank_key.quorum", to }], { by: "Carla CFO", byId: "u_carla", freshPasskey: true })).toMatchObject({ ok: false, code: "refused", reason: expect.stringMatching(/no co-signers yet/) });
+    expect(w.value("bank_key.quorum")).toBe("");
+  });
+
+  it("with co-signers the area says how many sign above what, and offers the bank key; a chain that does not stand says so", async () => {
+    const n = await notaryWorld();
+    expect(securityArea(n.db)).toMatchObject({ cosigners: { count: 3, currency: "EUR", stands: true } });
+    expect(securityArea(n.db).cosigners!.tiers.map((t) => t.sign)).toEqual([1, 2]);
+    expect(securityArea(n.db).groups.at(-1)).toMatchObject({ id: "cosigners", settings: [{ key: "bank_key.quorum", value: "auto" }] });
+    n.db.prepare("UPDATE notary_policy_links SET policy_sha256 = ?").run("0".repeat(64));
+    expect(securityArea(n.db)).toMatchObject({ cosigners: { stands: false, count: 0 } });
+  });
+
+  it("co-signers alone are not enough for \"on\": without a bank key sealed to them no payout could ever run", async () => {
+    // With one sealed it is allowed: test/bank-key-quorum.test.ts.
+    const n = await notaryWorld();
+    expect(changeSecuritySettings(n.db, [{ key: "bank_key.quorum", to: "on" }], { by: "Carla CFO", byId: "u_carla", freshPasskey: true })).toMatchObject({ ok: false, code: "refused", reason: expect.stringMatching(/no bank key is sealed/) });
+    expect(securityArea(n.db).groups.at(-1)).toMatchObject({ settings: [{ key: "bank_key.quorum", value: "auto" }] });
   });
 });
 

@@ -528,7 +528,7 @@ export const BANK_DETAILS = anyOf([
 export const CHANGED = anyOf([
   "changed", "updated", "new", "replaced", "moved", "switched", "different",
   "degis", "guncellen", "yeni", "farkli", "thay doi", "cap nhat", "berubah", "diubah", "diperbarui", "dikemaskini", "bertukar",
-  "zmian", "zmieni", "zaktualizow", "nowy", "nowe", "nowego", "nowym", "zmen", "aktualizov", "novy", "nove", "noveho",
+  "zmian", "zmieni", "zaktualizow", "nowy", "nowe", "nowego", "nowym", "zmen", "aktualizov", "novy", "^nove$", "^novem$", "^novej$", "noveho",
   "измен", "обновл", "новы", "новое", "новые", "новый", "смен", "промен", "нова", "нови", "змін", "онов", "нов", "αλλαξ", "αλλαγ", "ενημερωθ", "νεο", "νεα", "νεοσ",
   "变更", "變更", "更改", "更新", "变动", "變動", "新的", "改为", "改為", "换成", "更换", "更換", "変更", "変わ", "新しい", "移行", "변경", "바뀌", "업데이트", "새로운", "새 ", "갱신",
   "เปลี่ยน", "อัปเดต", "อัพเดท", "ปรับปรุง", "ใหม่",
@@ -671,8 +671,10 @@ const PASS_ON = anyOf(["forward", "pass", "send", "copy", "cc$", "share", "show"
 const KEEP_FROM_CHECKERS = new RegExp(`(?:${NOT_BEFORE.source})[^\n]{0,30}(?:(?:${CHECKERS.source})[^\n]{0,25}(?:${PASS_ON.source})|(?:${PASS_ON.source})[^\n]{0,25}(?:${CHECKERS.source}))`, "u");
 /** Kept off the record: off e-mail, off the books. */
 const OFF_RECORD = anyOf(["off email", "off e-mail", "off the record", "off the books", "off-book", "nicht per e-mail", "niet per e-mail", "pas par e-mail", "no por correo"]);
-const AUTHORITY_SPEED = new RegExp(`(?=[^\n]*(?:${AUTHORITY.source}))(?=[^\n]*(?:${URGENT.source}|${ASKED.source}))`, "u");
-const SECRET_PAY = new RegExp(`(?=[^\n]*(?:${SECRET.source}))(?=[^\n]*(?:${PAY_ANY.source}|${URGENT.source}|${KEEP.source}))`, "u");
+/** Both named on one line. Two searches, never one pattern with two lookaheads: that one began again at every character of a line (24 Dec 2026). */
+const onOneLine = (a: string, b: string) => { const x = new RegExp(a, "u"), y = new RegExp(b, "u"); return (f: string) => f.split("\n").some((l) => x.test(l) && y.test(l)); };
+const authoritySpeed = onOneLine(AUTHORITY.source, `${URGENT.source}|${ASKED.source}`);
+const secretPay = onOneLine(SECRET.source, `${PAY_ANY.source}|${URGENT.source}|${KEEP.source}`);
 const SECRET_ONLY = new RegExp(`(?:${SECRET.source})`, "u");
 /**
  * A request to get around the people who check a payment, over one folded line: the phrases of BYPASS_ANY, someone above
@@ -680,7 +682,7 @@ const SECRET_ONLY = new RegExp(`(?:${SECRET.source})`, "u");
  */
 export function bypassInAnyLanguage(line: string): boolean {
   const f = fold(line);
-  return BYPASS_ANY.test(f) || AUTHORITY_SPEED.test(f) || SECRET_PAY.test(f) || (SECRET_ONLY.test(f) && PAY_LATIN.test(line)) || KEEP_FROM_CHECKERS.test(f) || OFF_RECORD.test(f);
+  return BYPASS_ANY.test(f) || authoritySpeed(f) || secretPay(f) || (SECRET_ONLY.test(f) && PAY_LATIN.test(line)) || KEEP_FROM_CHECKERS.test(f) || OFF_RECORD.test(f);
 }
 
 /** An account, in the languages above (for an account number named on a line that asks to pay). */

@@ -33,7 +33,7 @@ vec3 ros(vec4 A, vec4 B, float t, float on, float ring) {
   float r = mix(ring, A.x + wave(A, B, t, g.x), on);
   return vec3(r * cos(t), -r * sin(t), relief * on * A.y * (1. + 2. * B.x * sin(A.w * t + B.z)) * cos(A.z * t + g.x));
 }
-// How far this point of the line is engraved; just behind the pen the line still trembles.
+${/* How far this point of the line is engraved; just behind the pen the line still trembles. */""}
 float engraved(float t) {
   float u = t / TAU + .25, x = cut * 1.45 - .45 * g.w - u * .999;
   hot = smoothstep(-.012, .0, x) * (1. - smoothstep(.0, .05, x)) * step(cut, 1.02);
@@ -44,7 +44,7 @@ vec3 at(float t) {
   float on = engraved(t), ring = mix(blankAt.x, blankAt.y, g.z); vec3 p = ros(a, b, t, on, ring); md = 0.;
   if (mixr > 0.) { float m = clamp(mixr * 1.5 - (t / TAU + .25), 0., 1.); m = m * m * (3. - 2. * m); p = mix(p, ros(d, e, t, on, ring), m); md = m; }
   w = on;
-  // The globe: a ring becomes a line of latitude. The pole looks at you first, then turns up.
+  ${/* The globe: a ring becomes a line of latitude. The pole looks at you first, then turns up. */""}
   float k = smoothstep(.12, .8, ball), ph = mix(ring * 1.35, .10 + 2.5 * g.w, smoothstep(0., .7, ball));
   p = mix(p, vec3(sin(ph) * cos(t + turn), sin(ph) * sin(t + turn), cos(ph)), k);
   float T = ball <= 0. ? 0. : -smoothstep(.2, 1., ball) * (1.5707963 - lat);
@@ -68,7 +68,7 @@ void main() {
   if (side * lx < 0.) discard;
   float al = 1. - smoothstep(wd * .5 - .6, wd * .5 + .6, abs(sd) * (wd * .5 + 1.)), u = ang / 6.2831853;
   vec3 k = ink < .5 ? pal(A, u + shift) : pal(B, u + .35 - shift * .7); k = mix(k, pal(X, u + shift + ink * .3), md);
-  // No ink before the pen was there; only a seal that is unwinding into the globe keeps the ink it has.
+  ${/* No ink before the pen was there; only a seal that is unwinding into the globe keeps the ink it has. */""}
   float on = max(clamp(w, 0., 1.), unw > 0. ? 1. : 0.); k = mix(blank, k, on);
   float a = al * mix(blankA, .85, on) * mix(1., smoothstep(-.12, .10, zz), smoothstep(.3, .8, ball));
   k = mix(k, tip, hot); a = mix(a, al * .92, hot); o = vec4(k * a, a) * seen;
@@ -102,7 +102,7 @@ void main() {
     k = mix(k, p4(uv.x + shift + ir * .8), m.r * disc * mix(.46, .42, dark) * mix(.12, 1., smoothstep(.30, .62, uv.x)));
     k = mix(k, p3(B, an + .35 - shift * .7 - ir), m.b * .95); k = mix(k, p3(A, an + shift + ir), m.g * .95); k = mix(k, p3(Q, uv.x * 3. + ir * 2. + shift), m.r * (1. - disc));
     vec4 t = texture(words, uv); k = mix(k, t.rgb / max(t.a, .001), t.a); ink = t.a;
-    // The thread in the paper: a strip with a new colour at every angle.
+    ${/* The thread in the paper: a strip with a new colour at every angle. */""}
     float w = step(abs(uv.x - .552) / .0048, 1.) * step(.34, fract(uv.y * 7. + .17)), gl = pow(.5 + .5 * sin(6.2831853 * (uv.y * 1.6 + ir * 3. - shift * 3.)), 3.);
     k = mix(k, mix(p4(uv.y * .8 + ir * 2.2 + shift * 2.), mix(vec3(.62, .69, .74), vec3(.90, .95, 1.), dark), .25 + .6 * gl), w * .96);
   }
@@ -135,7 +135,7 @@ const PurserMotion = (() => {
     const p = gl.createProgram();
     for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); gl.attachShader(p, o); }
     gl.linkProgram(p); const check = () => { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error("motion: " + gl.getProgramInfoLog(p)); return true; }; if (!wait) check();
-    // wait: the graphics card's driver may take its time; ask ready() again rather than hold the page up for it.
+    ${/* wait: the graphics card's driver may take its time; ask ready() again rather than hold the page up for it. */""}
     const side = wait && gl.getExtension("KHR_parallel_shader_compile"), at = {}, was = {}, u = (n) => (n in at ? at[n] : (at[n] = gl.getUniformLocation(p, n)));
     return { p, u, ready: () => (!side || gl.getProgramParameter(p, side.COMPLETION_STATUS_KHR) ? check() : false),
       one: (n, a) => { if (was[n] !== a) gl.uniform1f(u(n), was[n] = a); }, two: (n, a, b) => { const w = was[n] || (was[n] = [NaN, NaN]); if (w[0] !== a || w[1] !== b) gl.uniform2f(u(n), w[0] = a, w[1] = b); },
@@ -154,7 +154,7 @@ const PurserMotion = (() => {
 
   /** cut: 0 empty rings, 1 engraved, 2 settled. mix: 0 the signed terms, 1 the asked ones, on the right half. split: how far the halves are apart. unwind, ball: from the seal to a globe. */
   const makeSeal = (cv) => {
-    // Its size first: a canvas that changes its size after it has a context is made twice.
+    ${/* Its size first: a canvas that changes its size after it has a context is made twice. */""}
     const size = sizer(cv), S0 = size(), k0 = Math.min(ratio, 4096 / Math.max(S0.w, S0.h, 1)); if (S0.w) { cv.width = Math.round(S0.w * k0); cv.height = Math.round(S0.h * k0); }
     const gl = context(cv, false); if (!gl) return null;
     const { p, ready, one, two, list } = program(gl, SHADERS.seal, true), seg = innerWidth < 700 ? 480 : 900, buf = gl.createBuffer(); let count = 0;
@@ -199,7 +199,7 @@ const PurserMotion = (() => {
     return { gl, made, art, draw };
   };
 
-  // ---- Who may draw: at most two, the nearest; and nobody where the visitor or the machine would rather not ----
+  ${/* ---- Who may draw: at most two, the nearest; and nobody where the visitor or the machine would rather not ---- */""}
 
   let ratio = 1, judge = null, weak = false, printing = false; const items = new Set(), MOST = 2;
   const calm = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: true, addEventListener() {} };
@@ -215,7 +215,7 @@ const PurserMotion = (() => {
   const settle = () => {
     clearTimeout(later); later = 0; if (quiet()) return;
     const near = [...items].filter((i) => i.near).sort((a, b) => far(a) - far(b) || a.rank - b.rank).slice(0, MOST);
-    // One that was being made and is no longer wanted gives its memory back.
+    ${/* One that was being made and is no longer wanted gives its memory back. */""}
     for (const it of items) if (it.half && !near.includes(it)) { it.half = false; it.down(); }
     for (const it of near) if (!it.alive) {
       const alive = [...items].filter((i) => i.alive);
@@ -234,11 +234,11 @@ const PurserMotion = (() => {
     let id = 0, last = 0;
     const tick = (at) => {
       id = 0; if (!it.alive || !it.seen || document.hidden || printing) return;
-      // The first frame shows where it stands; from then on each moves by the time that went by, whatever the screen's rate.
+      ${/* The first frame shows where it stands; from then on each moves by the time that went by, whatever the screen's rate. */""}
       const ms = last ? at - last : 1;
-      // The first time this drawing moves, the judge looks at it anew: a light one before it does not speak for it.
+      ${/* The first time this drawing moves, the judge looks at it anew: a light one before it does not speak for it. */""}
       if (!it.known) { it.known = true; judge.fresh(); }
-      // Frames that keep coming late: fewer pixels first; a machine that still cannot follow gets the flat drawings. Two drawings share a frame: it counts once.
+      ${/* Frames that keep coming late: fewer pixels first; a machine that still cannot follow gets the flat drawings. Two drawings share a frame: it counts once. */""}
       if (last && at !== judged) { judged = at; if (judge.see(ms) === "stop") { weak = true; endAll(); return; } ratio = judge.ratio(); } last = at;
       if (it.paint(Math.min(ms, 100) / 1000)) id = requestAnimationFrame(tick); else last = 0;
     };
@@ -255,7 +255,7 @@ const PurserMotion = (() => {
   /** A value on its way to another at rate k: where it is after dt, and the way it covered, both exact for any dt. */
   const near1 = (v, to, k, dt) => to + (v - to) * Math.exp(-k * dt), over1 = (v, to, k, dt) => to * dt + (v - to) * (1 - Math.exp(-k * dt)) / k;
 
-  // ---- The note ----
+  ${/* ---- The note ---- */""}
 
   const paper = (el, stop) => {
     const kit = PurserSeal.kit, eye = [0, 0], it = { el, rank: 1 }, size = sizer(el); let boxed = "", drawn = -1, cv = null, shade = null, N = null, f = null, key = "", roll = 0, lift = 0, time = 0, paused = false, stir = 0, life = 5, pace = 1, label = false;
@@ -277,11 +277,11 @@ const PurserMotion = (() => {
     it.flat = () => { stop.hidden = true; const at = PurserSeal.at(el); if (at) at.live(null); };
     it.paint = (dt) => {
       const { w, h, left } = size(); if (!w || !it.ready) return false;
-      // As far past the paper's edges as the page has room: never wider than the window.
+      ${/* As far past the paper's edges as the page has room: never wider than the window. */""}
       const room = Math.max(0, Math.min(w * .1, left)), tall = h * .3, W = w * (room < w * .08 ? .95 : 1), box = room + " " + tall + " " + w;
       if (box !== boxed) { boxed = box; Object.assign(cv.style, { left: -room + "px", top: -tall + "px", width: w + 2 * room + "px", height: h + 2 * tall + "px" }); }
       if (roll < 1 && (it.share || 0) >= .35) roll = Math.min(1, roll + dt / 1.3);
-      // It moves for five seconds after it has unrolled, then the air goes still; the pointer stirs it for a moment, and Pause stills it at once, but softly.
+      ${/* It moves for five seconds after it has unrolled, then the air goes still; the pointer stirs it for a moment, and Pause stills it at once, but softly. */""}
       const held = paused && roll >= 1, go = !held && (life > 0 || stir > 0) ? 1 : 0, k = held ? 9 : go ? 2.4 : 1.6;
       if (roll >= 1 && !held) life = Math.max(0, life - dt); time += over1(pace, go, k, dt); pace = near1(pace, go, k, dt); stir = Math.max(0, stir - dt / 1.6);
       if (!held) { lift = near1(lift, roll >= 1 ? .5 + .5 * Math.min(1, stir) : 0, 2.2, dt); follow(eye, pointer.x, pointer.y, dt * .5); }
@@ -293,7 +293,7 @@ const PurserMotion = (() => {
     it.nudge = () => { if (paused || roll < 1) return; stir = 1; it.loop.go(); }; stop.addEventListener("click", () => { if (paused || life <= 0) { paused = false; life = 5; } else paused = true; tell(); it.loop.go(); }); return add(it);
   };
 
-  // ---- From the seal to the globe, once ----
+  ${/* ---- From the seal to the globe, once ---- */""}
 
   const entry = (el, from) => {
     const it = { el, rank: 2 }, last = 3.5, size = sizer(el); let cv = null, S = null, t = 0;
@@ -305,11 +305,11 @@ const PurserMotion = (() => {
     it.up = () => {
       if (!PurserGlobe || PurserGlobe.failed()) return false; const o = from() || {}; if (!o.sha) return null; if (!S) { cv = canvas(el); S = makeSeal(cv); if (!S) { cv.remove(); return false; } guard(it, cv); } if (!S.ready()) return 0;
       S.terms(o.sha, null, o.state === "waiting" ? "ab" : PurserSeal.kit.noteFamilies({ signatures: o.signatures })); PurserGlobe.hold(true);
-      // The seal stands there before what it covers goes: both in one frame, so the place is never empty.
+      ${/* The seal stands there before what it covers goes: both in one frame, so the place is never empty. */""}
       draw(); el.classList.add("g-wait"); return true;
     };
     it.down = () => { if (cv) drop(cv, S && S.gl); cv = S = null; }; it.flat = done;
-    // It plays once; a page that is printed meanwhile gets the globe.
+    ${/* It plays once; a page that is printed meanwhile gets the globe. */""}
     it.print = (on) => { if (on) end(it); };
     it.paint = (dt) => {
       if (t > 0 || (it.share || 0) >= .35) t += dt; if (t >= last) { end(it); return false; }
@@ -323,14 +323,14 @@ const PurserMotion = (() => {
   const start = () => {
     if (typeof IntersectionObserver !== "function" || quiet()) return;
     const by = (id) => document.getElementById(id), note = typeof PurserSeal === "object" ? by("h-paper") : null, pic = by("g-pic"), stop = by("h-note-stop"); ratio = Math.min(2, devicePixelRatio || 1); judge = frameJudge(ratio); judge.probe();
-    // Another theme: the inks are reckoned again, before anything is drawn in them.
+    ${/* Another theme: the inks are reckoned again, before anything is drawn in them. */""}
     const other = () => { inked = null; }; if (typeof MutationObserver === "function") new MutationObserver(other).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", other);
     const demo = document.getElementById("demo"), n = note && stop && paper(note, stop), joined = guests.map((g) => g({ add, end, context, program, drop, guard, follow, sizer, pointer, ratio: () => ratio })).filter(Boolean);
     if (typeof PurserGlobe === "object" && PurserGlobe && pic) { if (demo && demo.seal) entry(pic, () => demo.seal.now); add({ el: pic, rank: 3, up: () => (PurserGlobe.wake(), true), down: () => PurserGlobe.rest(), flat: () => PurserGlobe.flat(), paint: () => false }); }
     addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = e.clientY / innerHeight * 2 - 1; if (n) n.nudge(); for (const go of joined) go(); }, { passive: true });
     document.addEventListener("visibilitychange", () => { for (const it of items) it.loop.go(); }); addEventListener("resize", () => { turned++; for (const it of items) it.loop.go(); });
     calm.addEventListener("change", () => { if (quiet()) endAll(); });
-    // On paper the flat drawings stand in for the moving ones, which a printer may find empty; afterwards they go on where they were.
+    ${/* On paper the flat drawings stand in for the moving ones, which a printer may find empty; afterwards they go on where they were. */""}
     const paperwork = (on) => { printing = on; for (const it of [...items]) if (it.alive) { if (it.print) it.print(on); if (!on) it.loop.go(); } };
     addEventListener("beforeprint", () => paperwork(true)); addEventListener("afterprint", () => paperwork(false));
   };

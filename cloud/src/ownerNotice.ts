@@ -38,11 +38,15 @@ const NOTICE_NEXT: Record<string, string> = {
   "incident.clock_moved": "Someone wrote down another time at which your company knew of it, so the hours to tell the authority end at another time. Sign in to Purser Cloud, open Records, Incidents, and read it there.",
   "security.loosening_waits": "If this is not right, sign in to Purser Cloud and stop it: Settings, Security, or Home. The stricter setting holds until it starts.",
   "policy.waits": "If this is not right, sign in to Purser Cloud and stop it: Settings, Security, or Home. The stricter rule holds until it starts.",
+  "notary.device_reenrol_requested": "If this is not right, sign in to Purser Cloud and stop it: Settings, Security, Laptops. After three days the person who asked can let it in alone.",
+  "notary.device_recovered": "Did nobody in your company reset or repair this laptop? Then sign in to Purser Cloud and lock it out: Settings, Security, Laptops.",
+  "mail.no_room": "Ask your suppliers to send again later, or upload the invoice yourself. E-mails that hold no invoice take room too: mark them as no invoice, and Purser deletes them 30 days later. If it goes on, tell Purser.",
   "payments.stopped": "Was this not you? Sign in to Purser Cloud, open Settings, Your sessions, and sign out every other session. Whoever stopped them can only stop payments: starting again needs an approval passkey.",
 };
 
 NOTICE_NEXT["key.ended_with_passkey"] = "Whatever used a stopped key, such as the import from your own computer or a connected assistant, does nothing until it gets a new one: sign in to Purser Cloud, open Settings, API keys, and make it there. Revoke a key that goes on if you do not know it.";
 const BOOKS_NEXT = "No payment is made or signed by this: what you sign on the approval page comes from the engine itself. Until it is put right, do not go by the invoices, payments and books on the other pages. Look in Settings, API keys, and revoke a sync key you do not know. Purser sees this alarm too and can put the books back.";
+NOTICE_NEXT["approval_key.unusual_use"] = "Ask the person this key belongs to whether they signed. If they did not, stop all payments on the Home page of Purser Cloud and remove the key in Settings. A payment that is approved already may still be cancelled before it is paid.";
 NOTICE_NEXT["books.feed_refused"] = BOOKS_NEXT;
 NOTICE_NEXT["books.feed_changed"] = BOOKS_NEXT;
 NOTICE_NEXT["books.repaired"] = "Nothing was paid, signed or approved by it, and the rows taken out are kept. Look in Settings, API keys, and revoke a sync key you do not know.";
@@ -82,6 +86,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "approval_key.removed": "An approval key was removed",
   "approval_key.revoke_pending": "An approval key from before a recovery is not revoked yet",
   "approval_key.refused": "A new approval key was refused",
+  "approval_key.unusual_use": "An approval key was used in an unusual way",
   "approval_key.vetoed": "An approval key in its cooling-off was stopped by another person",
   "approval.voided": "Approvals signed by a key that stopped went back for a new signature",
   "approval.refused_cooling_off": "An approval by a key in its cooling-off was refused",
@@ -102,6 +107,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "person.deactivated": "A person was deactivated: their sessions and keys stopped",
   "person.reactivated": "A deactivated person was reactivated",
   "mail.nobody_looked": "E-mails to your invoice address wait for someone to look at them",
+  "mail.no_room": "E-mails to your invoice address go back: no room for them",
   "service.announced": "A change in who handles your company's data",
   "person.data_copied": "An owner took a copy of a person's data",
   "person.role_changed": "A person's role was changed: their sessions and keys stopped",
@@ -133,6 +139,10 @@ export const NOTICE_WORDS: Record<string, string> = {
   "chat_hook.removed": "A Slack or Teams webhook was removed",
   "security.step_up_on": "Ask again before sensitive changes was switched on",
   "security.step_up_off": "Ask again before sensitive changes was switched off",
+  "security.session_shorter": "Unused sign-ins end sooner",
+  "security.session_longer": "Unused sign-ins end later",
+  "security.mail_days_more": "E-mail without an invoice goes later",
+  "security.mail_days_fewer": "E-mail without an invoice goes sooner",
   "books.feed_refused": "Your company's books in Purser Cloud stand still: what its engine writes is refused",
   "books.feed_changed": "Rows in your company's books are not what Purser's engine wrote",
   "books.repaired": "Purser put your company's books back to what its engine wrote",
@@ -146,6 +156,13 @@ export const NOTICE_WORDS: Record<string, string> = {
   "security.loosening_confirmed": "A second person confirmed a change that makes a rule less strict: it started",
   "security.loosening_stopped": "A change that makes something less strict was stopped before it started",
   "security.loosening_dropped": "A change that waited no longer held and was not made",
+  "notary.device_registered": "A Purser OS laptop was added to your company",
+  "notary.device_reenrol_requested": "Someone asked to let a lost laptop back in: it waits for a second person, or three days",
+  "notary.device_reenrolled": "A laptop that was lost is let back in",
+  "notary.device_reenrol_cancelled": "Letting a lost laptop back in was stopped",
+  "notary.device_recovered": "A laptop was reset or repaired outside its normal checks",
+  "notary.measurement_withdrawn": "A version that laptops may run was taken back",
+  "security.device_lost": "A laptop was reported lost and is locked out",
   "policy.waits": "The signed change makes a payment rule less strict: it waits a day, or for a second person",
   "pilot.agreement_recorded": "Purser recorded your signed pilot agreement",
   "pilot.agreement_withdrawn": "Purser withdrew the record of your pilot agreement: no new invoices of your own come in",
@@ -179,7 +196,7 @@ const factLine = (k: string, v: string): string => {
 };
 
 /** Notices that wait for a second person: told to everyone who can stop or confirm, the CFO too, not to the owners alone. */
-const DECIDERS_TOLD = /^(security\.loosening_|policy\.waits$)/;
+const DECIDERS_TOLD = /^(security\.loosening_|policy\.waits$|notary\.device_reenrol_requested$)/;
 interface Told { id: string; email: string | null }
 /** Who hears a notice: every owner not erased; `deciders`: every owner and CFO not erased or deactivated. */
 async function whoIsTold(sql: Sql, tenantId: string, deciders: boolean): Promise<Told[]> {

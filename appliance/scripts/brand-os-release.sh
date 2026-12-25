@@ -13,7 +13,7 @@ f="${1:?usage: brand-os-release.sh <os-release file> [<security-version file>]}"
 svn=""
 if [ -n "${2:-}" ]; then
     svn="$(tr -d '[:space:]' <"$2")"
-    [[ "$svn" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "brand-os-release: $2 is not a security version (a whole number 1-9999)" >&2; exit 1; }
+    [[ "$svn" =~ ^([1-9]|[1-5][0-9]|6[0-4])$ ]] || { echo "brand-os-release: $2 is not a security version (a whole number 1-64: the TPM holds 64)" >&2; exit 1; }
 fi
 get() { sed -n "s/^$1=//p" "$f" | tr -d '"' | tail -1; }
 base_name="$(get NAME)" base_version="$(get VERSION_ID)" image_version="$(get IMAGE_VERSION)"

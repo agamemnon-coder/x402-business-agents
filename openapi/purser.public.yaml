@@ -672,7 +672,7 @@ paths:
       operationId: getSecuritySettings
       tags:
         - Access
-      summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; on by default since 5 Dec 2026, for new and existing companies; a key, person, payee, policy or limit change asks always); and files, how the company's invoice files are kept: state (encrypted: all of them, under the company's own key; partly; none; unopenable; key_missing: the key is away, so they do not open and new ones are refused; off), how many wait to be encrypted (null: not counted yet) and how many did not open. Encryption at rest: Purser opens them to do its work."
+      summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; on by default since 5 Dec 2026, for new and existing companies; a key, person, payee, policy or limit change asks always); idle_minutes, after how many minutes a session nobody uses ends (0: as the role says, 15 or 30; it never lasts longer than that); mail_days, how many days an e-mail stays that brought no invoice (30, 14 or 7); and files, how the company's invoice files are kept: state (encrypted: all of them, under the company's own key; partly; none; unopenable; key_missing: the key is away, so they do not open and new ones are refused; off), how many wait to be encrypted (null: not counted yet) and how many did not open. Encryption at rest: Purser opens them to do its work."
       security:
         - bearer:
             - admin
@@ -694,7 +694,7 @@ paths:
       operationId: setSecuritySettings
       tags:
         - Access
-      summary: "Switch \"Ask again before sensitive changes\" on or off: { step_up: boolean }. A signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), whatever the setting; never a key. Recorded in the security events and told to every owner."
+      summary: "Change one of the company's security settings: { step_up: boolean } (\"Ask again before sensitive changes\"), { idle_minutes: 0 | 15 | 10 | 5 } (after how long a session nobody uses ends; 0 leaves it to the role, and it never lasts longer than the role allows) or { mail_days: 30 | 14 | 7 } (how long an e-mail stays that brought no invoice). Stricter starts at once, shorter sessions for everyone signed in now too; less strict (step-up off, longer sessions, e-mail gone sooner) answers 202 with waiting, a day or until a second person confirms it, where someone else decides too. A signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), whatever the setting; never a key. Recorded in the security events and told to every owner."
       security:
         - session:
             - admin
@@ -3672,6 +3672,54 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/security/device-read-keys":
+    post:
+      operationId: createDeviceReadKey
+      tags:
+        - Access
+      summary: "Make a reading key for one Purser OS laptop: { device, name, expires_in_days? (at most 90) }. The laptop's desk reads the money agents' decisions, the payments that wait and the books with it: the reading tools at POST /mcp, GET /v1/engine/proposals/{id}/terms, GET /v1/security/device-attestation and GET /v1/pilot/progress, and nothing else, for this company only. It never approves, pays, proposes or changes anything. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; refused (409) for a device a lost-laptop report named; every owner is told. A lost-laptop report for the device revokes it. Returned once; revoked with DELETE /v1/keys/{id}."
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/device-attestation":
+    get:
+      operationId: getDeviceAttestation
+      tags:
+        - Access
+      summary: "The last attestation of the laptop that asks (X-591-053), for its own desk: { device, as_of, pinned, latest: { ok, at, max_age_seconds, reason } or null, counts_now, reported_lost }, the engine's own verdict on its TPM quote, never the laptop's word; pinned false when no policy of it is registered. That laptop's own reading key only (POST /v1/security/device-read-keys); an owner reads every laptop at GET /v1/engine/notary/devices."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/security/guard":
     get:
       operationId: getSecurityGuard
@@ -3717,6 +3765,29 @@ paths:
       x-purser-needs: read
       x-purser-session-only: true
       x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/key-use":
+    get:
+      operationId: getSecurityKeyUse
+      tags:
+        - Access
+      summary: "How often the company's approval keys signed, and how often its data keys were opened with this cloud's sealing key, per key and day in the last 90 days: { items: [{ kind (approval, sealing), key_id (the public credential id, or the sealing key's public id), day, uses, last_at, unusual (asleep, burst or null) }] }. Counts only: no person, amount or key. A signed-in owner only."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
       responses:
         "200":
           description: OK
@@ -4301,7 +4372,7 @@ paths:
       operationId: getAccessReviewCsv
       tags:
         - Company
-      summary: "The access review as CSV (a signed-in owner, with a fresh passkey assertion): one line per person with their role, when they were added, their last sign-in, their passkeys, their linked accounts and their status (active, invited, deactivated, erased)."
+      summary: "The access review as CSV (a signed-in owner, with a fresh passkey assertion), the same list as GET /v1/access-review: one line per person, live API key, outside agent, link that works without a sign-in and place the company's data goes to (what it set, masked, never a secret, and the services of Purser's register that get company data), and a last line with the last sign-off and whether it was over this very list."
       security:
         - session:
             - admin
@@ -4326,7 +4397,7 @@ paths:
       operationId: getAccessReview
       tags:
         - Company
-      summary: "The access review (a signed-in owner, with a fresh passkey assertion, as the CSV): everyone who can reach the company now (people with their role, status, passkey ids, linked sign-in accounts and last sign-in; every live API key with its purpose and last use; outside agents: AI connector tokens, supplier agents' keys and agent passports with their end), the SHA-256 fingerprint of who has access and how, the last sign-off and when the next is due (90 days after it)."
+      summary: "The access review (a signed-in owner, with a fresh passkey assertion, as the CSV): everyone who can reach the company now (people with their role, status, passkey ids, linked sign-in accounts and last sign-in; every live API key with its purpose and last use; outside agents: AI connector tokens, supplier agents' keys and agent passports with their end; the links that work without a sign-in: open invites, auditors' links, linked chats, ask-mail senders, and the CFO's signed mandates for agents), where someone here sends its data (outlets: webhook, Slack, Teams, alert addresses, phones, the evidence bucket, connected accounts; masked, never a secret), and the services of Purser's register that get company data (receivers: what each gets and where, whether it has to be switched on, and for Claude whether the company turned it off or can), the SHA-256 fingerprint of who has access and how, the last sign-off and when the next is due (90 days after it)."
       security:
         - session:
             - admin
@@ -5285,6 +5356,207 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/purchase-orders":
+    get:
+      operationId: listPurchaseOrders
+      tags:
+        - Engine (payments)
+      summary: "The company's purchase orders: { orders: [{ po_no, vendor, currency, ordered, received, invoiced, status (OPEN or CLOSED), invoices, by, at }], total }, open ones first, the newest 500."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: addPurchaseOrder
+      tags:
+        - Engine (payments)
+      summary: "Record a purchase order: { po_no, vendor, currency, amount }. From then on an invoice of that supplier must name one of its open orders. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                po_no:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+                vendor:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+                currency:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+                amount:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+              required:
+                - po_no
+                - vendor
+                - currency
+                - amount
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/purchase-orders/receipt":
+    post:
+      operationId: recordGoodsReceipt
+      tags:
+        - Engine (payments)
+      summary: "Record what arrived against an open order: { po_no, amount }, never more than was ordered. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                po_no:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+                amount:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+              required:
+                - po_no
+                - amount
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/purchase-orders/close":
+    post:
+      operationId: closePurchaseOrder
+      tags:
+        - Engine (payments)
+      summary: "Close an order: { po_no }. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                po_no:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+              required:
+                - po_no
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/purchase-orders/import":
+    post:
+      operationId: importPurchaseOrders
+      tags:
+        - Engine (payments)
+      summary: "Bring orders as a CSV: { csv } (at most 200 KB; columns po_no, vendor, currency, amount and received), whole or not at all. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                csv:
+                  type: string
+                  minLength: 1
+                  maxLength: 200000
+              required:
+                - csv
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/invoices/{id}/correction":
     post:
       operationId: correctInvoice
@@ -5368,6 +5640,112 @@ paths:
       tags:
         - Engine (payments)
       summary: "Read a document again that Purser could not read, where a model may read it (a session only; the ap scope). Answers { read, invoice }: read is false when it still could not be read, and then nothing changed. 409 when it was read or typed already, or when no model is available."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/stopped-files":
+    get:
+      operationId: listStoppedFiles
+      tags:
+        - Engine (payments)
+      summary: "The files the malware scan refused, newest first (the ap scope: an owner or the AP clerk), kept apart and never read: { items: [{ id, filename, from, reason (inside, locked, active, unchecked, virus, hidden or away), bytes, received_at, status (HELD, DELETED, RELEASED, KEPT, EXPIRED), deleted_on, may_let_in, decided_by, decided_at, note, invoice_id }] }. A file's bytes are never answered."
+      security:
+        - bearer:
+            - ap
+      x-purser-needs: ap
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/stopped-files/{id}/let-in":
+    post:
+      operationId: letStoppedFileIn
+      tags:
+        - Engine (payments)
+      summary: "Let one refused file in (a signed-in owner with a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { note } of 10 to 300 characters, why. Only a file that could not be checked in full (may_let_in); never a virus, one that does things by itself or one that is two files at once. It is read and checked as any upload, and its invoice is always held for a person. Answers { invoice }; 409 with the reason when it is not let in."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  minLength: 10
+                  maxLength: 300
+              required:
+                - note
+              additionalProperties: false
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/stopped-files/{id}/delete":
+    post:
+      operationId: deleteStoppedFile
+      tags:
+        - Engine (payments)
+      summary: "Delete a refused file now (a session only; the ap scope), instead of when its time ends: {}. Its row stays: what was refused, when, and who deleted it. 409 when it was decided already."
       parameters:
         - name: id
           in: path
@@ -7309,7 +7687,58 @@ paths:
       operationId: requestNotaryDeviceReenrolment
       tags:
         - Engine (payments)
-      summary: "Ask to re-enrol a laptop reported lost (src/notary/deviceFeed.ts requestReenrolment, P07-020; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { key_id, policy }, the laptop's new purser.device-attestation-policy/v1 after its TPM was cleared: a new device name, a new AK, the same TPM (its EK Name, ek_name). Nothing is pinned yet: a second, different person (another account and another name), an owner or the CFO, confirms within a day (POST .../reenrolments/{id}/confirm). The lost laptop's own name and its old AK are refused for good. Every owner is told. Answers { reenrolment_id, device, lost_device, expires_at }; 403 for a caller who is not an owner, 409 with the reason."
+      summary: "Ask to re-enrol a laptop reported lost (src/notary/deviceFeed.ts requestReenrolment, P07-020; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { key_id, policy, ek_public, ak_public }, the laptop's new purser.device-attestation-policy/v1 after its TPM was cleared (a new device name, a new AK, the same TPM: its EK Name, ek_name) and the TPM's EK and AK themselves (purser-attest enrol). Nothing is pinned yet: the laptop first answers the credential (purser-attest activate; POST .../reenrolments/{id}/proof), then a second, different person, an owner or the CFO, confirms (POST .../reenrolments/{id}/confirm), or the one who asked alone from alone_from, 72 hours after every owner was told. The lost laptop's own name and its old AK are refused for good. Answers { reenrolment_id, device, lost_device, expires_at, credential, alone_from (null when the owners could not be told: then only a second person) }; 403 for a caller who is not an owner, 409 with the reason."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    get:
+      operationId: listNotaryDeviceReenrolments
+      tags:
+        - Engine (payments)
+      summary: "The lost laptops someone asked to let back in and that wait now (P07-020): { reenrolments: [{ id, device, lost_device, requested_by, requested_name, requested_at, expires_at, proved (the laptop answered with the lost laptop's own TPM), alone_from (from when the one who asked may confirm alone, or null), mine, can_confirm, why_not }] }. A signed-in owner or CFO, with their passkey; 403 for everyone else."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/notary/devices/reenrolments/{id}/proof":
+    post:
+      operationId: proveNotaryDeviceReenrolment
+      tags:
+        - Engine (payments)
+      summary: "The laptop's answer to the credential of its re-enrolment (P07-020; a signed-in owner after a fresh passkey assertion): { answer }, the 64 hex characters purser-attest activate printed on that laptop. Only the lost laptop's own TPM opens the credential, and only for the new AK, so a copied EK or another laptop's AK stops here. Nobody can confirm before it. Answers { device, lost_device, proved_at }; 404 for a malformed id, 409 with the reason."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
       security:
         - bearer:
             - admin
@@ -7332,7 +7761,7 @@ paths:
       operationId: confirmNotaryDeviceReenrolment
       tags:
         - Engine (payments)
-      summary: "Confirm a lost laptop's re-enrolment (P07-020): the second person, an owner or the CFO, signed in with their own passkey after a fresh assertion (x-purser-step-up), never the person who asked (another account under the same name is the same person). Every rule of pinning is checked again, then the policy and its notary key are pinned, once. Every owner is told. Answers { device, key_id, policy_id, lost_device }; 403 for a caller who may not, 404 for a malformed id, 409 with the reason (unknown, expired, confirmed or cancelled; the same person)."
+      summary: "Confirm a lost laptop's re-enrolment (P07-020): a second person, an owner or the CFO, signed in with their own passkey after a fresh assertion (x-purser-step-up), never the person who asked (another account under the same name is the same person) nor an account or passkey that decides here for less than a day; or the person who asked, alone, from alone_from. The laptop has answered the credential first. Every rule of pinning is checked again, then the policy and its notary key are pinned, once. Every owner is told. Answers { device, key_id, policy_id, lost_device }; 403 for a caller who may not, 404 for a malformed id, 409 with the reason (unknown, expired, confirmed or cancelled; the same person too early; not proved)."
       parameters:
         - name: id
           in: path
@@ -7385,12 +7814,64 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/notary/devices/{device}/evidence":
+    get:
+      operationId: getNotaryDeviceEvidence
+      tags:
+        - Engine (payments)
+      summary: "What the engine judged last for a laptop, whole (P05-009): { schema: purser.laptop-evidence/v1, device, at, nonce, policy, withdrawn, verdict, evidence }, for someone who should not have to take Purser's word: scripts/verify-laptop-evidence.py checks the same bytes with code of its own and no network. An owner (signed in or by an admin key) only; 404 when the laptop never attested or its evidence was too large to keep."
+      parameters:
+        - name: device
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/notary/measurements/withdrawn":
+    post:
+      operationId: withdrawNotaryMeasurement
+      tags:
+        - Engine (payments)
+      summary: "Take back what a laptop may run (P05-033; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { value, reason }, value the SHA-256 of a release (its PCR 11 policy digest), of a firmware PCR or of a boot application. From then on no laptop that measured it attests, whatever its pinned policy or the release key says, and one whose last passing quote had it stops counting at once. Never undone: the laptop is updated. Every owner is told. Answers { value, stopped: [device] }."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/notary/devices/{device}/nonce":
     post:
       operationId: notaryDeviceAttestationNonce
       tags:
         - Engine (payments)
-      summary: "A one-time nonce for a registered laptop's next TPM quote (src/notary/deviceFeed.ts): 32 bytes, base64url, valid five minutes, at most eight open. The laptop's purser-attest quotes over it and hands the evidence to POST .../attest. Only that laptop's own device-attest key (POST /v1/security/device-attest-keys) calls it: an admin key, a session or another device's key is refused (403). Answers { nonce, expires_at }; 409 for a device with no policy pinned or one reported lost (any lost-laptop report, whatever keys it names)."
+      summary: "A one-time nonce for a registered laptop's next TPM quote (src/notary/deviceFeed.ts): 32 bytes, base64url, valid five minutes, at most eight open. The laptop's purser-attest quotes over it and hands the evidence to POST .../attest. Only that laptop's own device-attest key (POST /v1/security/device-attest-keys) calls it: an admin key, a session or another device's key is refused (403). Answers { nonce, expires_at, bios, recovery, boot_log, release, pcrs }: what this engine takes with the quote (the BIOS settings and the recovery record inside it, the boot event log, the release key's signature over PCR 11) and the PCRs the pinned policy names; 409 for a device with no policy pinned or one reported lost (any lost-laptop report, whatever keys it names)."
       parameters:
         - name: device
           in: path
@@ -7814,7 +8295,7 @@ paths:
       operationId: getSecuritySettingsArea
       tags:
         - Engine (payments)
-      summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back and the second person for a loosening, each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur }."
+      summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back, the second person for a loosening, the name check at the payee's bank and an unusual amount, and (only for a company that has co-signers) the bank key that opens only with them, each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur, cosigners: { count, currency, tiers: [{ above, sign }], stands } | null }."
       security:
         - bearer:
             - read
@@ -8772,6 +9253,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/ask/company/check":
+    post:
+      operationId: checkAskAnswer
+      tags:
+        - Company
+      summary: "Whether these words are an answer Ask Purser gave this company: { text } (exactly the words shown, at most 20,000 characters). Answers { on_record, answer_sha256 } and, when they are, { record, at, model, prompt_sha256, signed: { checkpoint, at } or null with unsigned_why } from the company's own security events, whose daily checkpoints are signed with Ed25519 and ML-DSA-65. The words are not kept, and who asked is not said. It says the answer was given, never that it is right."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/ask/settings":
     get:
       operationId: getAskSettings
@@ -9668,7 +10172,7 @@ paths:
       operationId: getBookCodes
       tags:
         - Company
-      summary: "The company's own codes: its ledger accounts, cost centres and VAT codes (own), which of Purser's each stands for (own.*.map: Purser's code to the company's), Purser's codes to choose from (ours), and the bills left out of the export files because a line needs a code (needs, at most 100; needs_total): vat, no VAT code on the line; your_vat or your_account, a code of Purser's (codes) none of the company's stands for. ready: the bills that are complete. Reads only."
+      summary: "The company's own codes: its ledger accounts, cost centres and VAT codes (own), which of Purser's each stands for (own.*.map: Purser's code to the company's), Purser's codes to choose from (ours), and the bills left out of the export files because a line needs a code (needs, at most 100; needs_total): vat, no VAT code on the line; your_vat or your_account, a code of Purser's (codes) none of the company's stands for. ready: the bills that are complete. booked: the accounts of the company's that a booked bill stands on. With ?only=codes, own and ours alone, without reading the books. Reads only."
       security:
         - bearer:
             - read
@@ -9808,7 +10312,7 @@ paths:
       operationId: getInvoiceBooking
       tags:
         - Engine (payments)
-      summary: "How one bill is booked now, line by line (account, own_account, cost centre, VAT code, net and VAT in integer cents), the month a change would land in (posts_in: the bill's own month, or the first open one after closed_through), and every change of its booking with the booking before it, who, when and why. Reads only."
+      summary: "How one bill is booked now, line by line (account, own_account, cost centre, VAT code, net and VAT in integer cents), the month a change would land in (posts_in: the bill's own month, or the first open one after closed_through), the country of the supplier's VAT id (vat_country; null when none was read), Purser's own booking once a person changed it (first), and every change of its booking with the booking before it, who, when and why. Reads only."
       parameters:
         - name: id
           in: path
@@ -9836,7 +10340,7 @@ paths:
       operationId: changeInvoiceBooking
       tags:
         - Engine (payments)
-      summary: "Change how a bill is booked (a signed-in person who does the books: an owner, the accountant or the AP clerk; a key, an agent or a model is refused, 403): { reason, lines: [{ line_no, own_account or account, cost_centre, vat_code }] }. vat_code is one of Purser's, or P9+P21 (P9N+P21N: may not be claimed back) to split a line that holds both rates. It takes no amount, payee or status, and approves and pays nothing; the old entry is taken back and the new one posted, never in a closed month; the old booking stays readable and the change is in the audit log. 409 with the reason when it is refused."
+      summary: "Change how a bill is booked (a signed-in person who does the books: an owner, the accountant or the AP clerk; a key, an agent or a model is refused, 403): { reason, lines: [{ line_no, own_account or account, cost_centre, vat_code, dutch_vat? }], from_bill? }. vat_code is one of Purser's, or two of them to split a line: P9+P21 for both rates, P21+P0 or P9+P0 for one rate and a part without VAT (P9N+P21N, P21N+P0, P9N+P0: may not be claimed back). VAT of another country is PF. When the supplier's VAT id is not Dutch, or none was read, a Dutch code needs dutch_vat: true, the person's word that the bill charges Dutch VAT; a line of a supplier with a VAT id from abroad is never split. from_bill: true starts from Purser's own booking again, and asks for dutch_vat the same way when the booking that stands is not Dutch. It takes no amount, payee or status, and approves and pays nothing; the old entry is taken back and the new one posted, never in a closed month; the old booking stays readable and the change is in the audit log. 409 with the reason when it is refused."
       parameters:
         - name: id
           in: path
@@ -9854,6 +10358,8 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 200
+                from_bill:
+                  type: boolean
                 lines:
                   minItems: 1
                   maxItems: 100
@@ -9881,6 +10387,8 @@ paths:
                           - type: string
                             maxLength: 12
                           - type: "null"
+                      dutch_vat:
+                        type: boolean
                     required:
                       - line_no
                       - cost_centre

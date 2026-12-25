@@ -78,7 +78,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
 export const NAV_UNDER: Readonly<Record<string, string>> = { airwallex: "connections", claude: "connections", sandbox: "pilot", onboarding: "pilot", exit: "pilot" };
 
 /** A page outside the menu and the one it belongs to, for the menu's light and the line on top. */
-export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", callbacks: "suppliers", shadow: "register", "security-settings": "security", company: "settings", welcome: "overview", closing: "overview", incident: "security", finder: "overview" };
+export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", stopped: "invoices", callbacks: "suppliers", orders: "suppliers", shadow: "register", "security-settings": "security", laptops: "security", company: "settings", welcome: "overview", closing: "overview", incident: "security", finder: "overview" };
 
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
@@ -285,7 +285,6 @@ export const SHELL_CSS = `
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .signed-in .btn.primary { background: var(--accent); color: var(--btn-ink); } }
 :root[data-theme="dark"] .signed-in .btn.primary { background: var(--accent); color: var(--btn-ink); }
 .signed-in .btn.primary:hover { filter: brightness(1.08); }
-.signed-in .field, .signed-in select.field { padding: 7px 10px; border-radius: 8px; font-size: 13.5px; border-color: var(--line); }
 .signed-in .form-row { align-items: end; } .signed-in .form-row label { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
 .signed-in .form-row .field { height: 34px; padding-top: 0; padding-bottom: 0; }
 .signed-in .trow .what b, .signed-in .row .sup b { font-weight: 600; }

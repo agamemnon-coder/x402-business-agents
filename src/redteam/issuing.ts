@@ -3,11 +3,15 @@
 // LIMIT_EXCEEDED, and an inactive card gives CARD_INACTIVE. Live, Airwallex itself enforces these.
 
 import type { Card, CardControls, CardLimits, CardMetadata, Cardholder, CardTransaction, IssuingRail, IssuingSim } from "../airwallex/issuing.js";
+import { parseCardDispute, parseCardEvents } from "../airwallex/cardEvents.js";
 
 export class FakeIssuing implements IssuingRail, IssuingSim {
   holders: Cardholder[] = [];
   cards: Card[] = [];
   txs: CardTransaction[] = [];
+  /** What Airwallex would answer for the card's transaction events and disputes, in its own shape. */
+  events: Record<string, unknown>[] = [];
+  disputes: Record<string, unknown>[] = [];
   calls: string[] = [];
   n = 0;
   clock = () => Date.now();
@@ -55,6 +59,8 @@ export class FakeIssuing implements IssuingRail, IssuingSim {
     return structuredClone(this.card(cardId));
   }
   async listCardTransactions(cardId: string) { this.calls.push("listTx"); return this.txs.filter((t) => t.cardId === cardId).map((t) => ({ ...t })).reverse(); }
+  async listCardEvents(cardId: string) { this.calls.push("listEvents"); return parseCardEvents({ items: this.events.filter((e) => e.card_id === cardId) }, cardId).events; }
+  async getDispute(id: string) { this.calls.push("getDispute"); return parseCardDispute(this.disputes.find((d) => d.id === id), id); }
   async simulateCardCharge(a: { cardId: string; amountCents: number; currency: "EUR"; merchant: string; mcc: string }) {
     this.calls.push("charge");
     const card = this.card(a.cardId);

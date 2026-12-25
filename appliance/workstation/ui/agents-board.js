@@ -91,5 +91,28 @@
     load();
     var seen = false, timer = window.setInterval(function () { if (root.isConnected) seen = true; else if (seen) return window.clearInterval(timer); load(); }, 10000);
   }
-  window.PurserAgentsBoard = { mount: mount };
+  // What the money agents decided (X-591-119), from Purser Cloud's own record through this laptop's read-only key
+  // (src/cloudRead.ts), read again every minute. An old list says so in words and is drawn faded; it is never the newest.
+  // Every word comes from Cloud's answer and is data: text nodes only.
+  var BY = { agent: "an agent", cfo: "the CFO", code: "Purser's checks", rail: "the bank" };
+  function clock(iso) { var d = new Date(iso); return isFinite(d) ? d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; }
+  function decisions(box, k) {
+    var h = k.h, all = false, last = null, root = h("section", { cls: "card dc", "data-decisions": "loading", "aria-label": "What the money agents decided", "aria-live": "polite" });
+    box.appendChild(root);
+    function paint(r) {
+      last = r; root.textContent = "";
+      var d = r && r.ok && r.data ? r.data : { items: [], read_at: null, stale: true, line: "Not read: " + ((r && r.message) || "Purser's service did not answer") + "." }, state = d.read_at === null ? "none" : d.stale ? "old" : "live";
+      root.setAttribute("data-decisions", state);
+      root.appendChild(h("div", { cls: "row dc-top" }, h("h2", { text: "What the money agents decided" }), h("span", { cls: "pill" }, h("span", { cls: "dot " + (state === "live" ? "ok" : state === "old" ? "bad" : "off") }), state === "live" ? (d.sample ? "Sample" : "Live") : state === "old" ? "Old" : "Not read")));
+      root.appendChild(h("p", { cls: "dc-line", text: d.line + (d.read_at ? " Read " + clock(d.read_at) + "." : "") }));
+      if (d.items.length) root.appendChild(h("ol", { cls: "dc-list" }, d.items.slice(0, all ? 100 : 6).map(function (x) {
+        return h("li", null, h("time", { datetime: x.at, text: clock(x.at) }), h("b", { text: x.who }), h("span", { text: x.text }), h("em", { text: "by " + (BY[x.by] || "someone") }));
+      })));
+      if (d.items.length > 6) root.appendChild(k.ui("pick", all ? "Show fewer" : "Show all " + d.items.length, function () { all = !all; paint(last); }));
+    }
+    function load() { k.peek("agents.decisions", {}, paint); }
+    load();
+    var seen = false, timer = window.setInterval(function () { if (root.isConnected) seen = true; else if (seen) return window.clearInterval(timer); load(); }, 60000);
+  }
+  window.PurserAgentsBoard = { mount: mount, decisions: decisions };
 })();

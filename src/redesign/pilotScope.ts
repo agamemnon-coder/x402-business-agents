@@ -153,7 +153,7 @@ ul.ps-sc li{display: flex;align-items: center;gap: 12px;padding: 14px 16px;borde
 .ps fieldset{border: 1px solid var(--border);border-radius: 14px;padding: 16px;margin: 0;display: grid;gap: 8px;min-width: 0;}
 .ps legend{padding: 0 6px;color: var(--faint);font-size: 14px;}
 .ps label{display: grid;gap: 6px;font-size: 14px;color: var(--muted);min-width: 0;}
-.ps input[type=text],.ps input[type=number],.ps input[type=date],.ps select,.ps textarea{width: 100%;box-sizing: border-box;min-width: 0;background: var(--sunken);border: 1px solid var(--border);border-radius: 10px;color: var(--text);padding: 10px 12px;font: inherit;font-size: 14px;}
+.ps input[type=text],.ps input[type=number],.ps input[type=date],.ps select,.ps textarea{width: 100%;box-sizing: border-box;min-width: 0;background: var(--sunken);border: 1px solid var(--muted);border-radius: 10px;color: var(--text);padding: 10px 12px;font: inherit;font-size: 14px;}
 .ps input:focus,.ps select:focus,.ps textarea:focus{border-color: color-mix(in srgb,var(--accent,var(--muted)) 60%,transparent);}
 .ps input:focus-visible,.ps select:focus-visible,.ps textarea:focus-visible{outline: 3px solid var(--accent);outline-offset: 2px;}
 .ps .ps-c{display: grid;grid-template-columns: 18px 1fr;gap: 12px;align-items: center;padding: 10px 12px;border: 1px solid var(--border);border-radius: 10px;color: var(--text);font-size: 14px;cursor: pointer;transition: border-color var(--dur) var(--ease),background var(--dur) var(--ease);}

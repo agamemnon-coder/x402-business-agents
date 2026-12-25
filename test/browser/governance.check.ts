@@ -48,6 +48,15 @@ ok(lw.status === 202 && !!lw.json.waiting, `the second owner's change waits (${J
 await c.req("POST", "/v1/me/ai-told", { key: bea.session, body: { version: AI_TOLD.version } });
 await c.req("POST", "/v1/keys", { key: t.session, headers: h, body: { name: "Accounting export", scopes: ["read"] } });
 await c.req("POST", "/v1/claude/connectors", { key: t.session, headers: h, body: { name: "Claude (finance team)", propose: false } });
+// The other ways in and the ways out: an open invite, an auditor's link, a linked chat, a webhook and an alert address.
+const ivy = await c.req("POST", "/v1/users", { key: t.session, headers: h, body: { role: "clerk", display_name: "Ivo Smit" } });
+await c.req("POST", `/v1/users/${ivy.json.id}/enrolment`, { key: t.session, headers: h });
+await c.req("POST", "/v1/headless/auditor-links", { key: t.session, headers: h, body: { days: 14, label: "Year-end audit" } });
+await c.env.sql.run("INSERT INTO headless_channel_links (tenant_id, id, channel, external_id, linked_by, linked_at) VALUES (?, 'cl_1', 'slack', 'T01NORTHWIND', ?, ?)", [t.id, t.owner, c.clock.now.toISOString()]);
+const hook = await c.req("POST", "/v1/webhook", { key: t.session, headers: h, body: { url: "https://hooks.example.com/purser" } });
+ok(hook.status < 300, `a webhook is set (${hook.status} ${hook.json.error ?? ""})`);
+const mail = await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: h, body: { channel: "email", target: "finance@example.com" } });
+ok(mail.status < 300, `an alert address is set (${mail.status} ${mail.json.error ?? ""})`);
 const fp = (await c.req("GET", "/v1/access-review", { key: t.session, headers: h })).json.fingerprint as string;
 ok((await c.req("POST", "/v1/engine/supplier-contacts", { key: t.session, headers: h, body: { vendor: "Bergtex Textil GmbH", kind: "email", value: "anna.weber@bergtex.test", source: "contract", source_ref: "Framework agreement 2026" } })).status === 201, "a supplier's contact person is on file");
 const rc = await c.req("POST", "/v1/access-review/challenge", { key: t.session, body: { fingerprint: fp } });
@@ -86,7 +95,8 @@ const server = createServer(async (req, res) => {
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
 
 /** The pages: where, what to wait for, what must be there, and the part to picture at 1440. */
-const PAGES: { name: string; hash: string; wait: string; /** Whose page (the owner's), and in which language (English). */ who?: { id: string; session: string; passkey: typeof t.ownerPasskey }; lang?: "nl"; /** Once, before its first picture. */ before?: () => Promise<void>; check: (p: Page) => Promise<[boolean, string][]> }[] = [
+let stopNow = 0;
+const PAGES: { name: string; hash: string; wait: string; /** Whose page (the owner's), and in which language (English). */ who?: { id: string; session: string; passkey: typeof t.ownerPasskey }; lang?: "nl"; /** Once, before its first picture. */ before?: () => Promise<unknown>; check: (p: Page) => Promise<[boolean, string][]> }[] = [
   { name: "why", hash: "#/invoices/AP-0001", wait: ".inv-rest", check: async (p) => {
     await p.click("details.inv-rest > summary"); await p.waitForSelector(".why-dossier:not([hidden]) dl");
     const keys = await p.$$eval(".why-dossier dt", (xs) => xs.map((x) => x.textContent));
@@ -94,12 +104,29 @@ const PAGES: { name: string; hash: string; wait: string; /** Whose page (the own
       [(await p.locator(".why-dossier button").allTextContents()).join("|").includes("The full file (PDF)"), "the full file behind one button"]];
   } },
   { name: "access", hash: "#/records", wait: ".rec-rows li.rec-row", check: async (p) => {
-    const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
-    return [[heads.join("|") === "People|API keys|Outside agents|For your auditor", `people, keys, outside agents (${heads.join(", ")})`],
+    const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent)), goes = await p.locator(".rec-sec").nth(5).locator(":scope > ul .rec-name").allTextContents();
+    return [[heads.join("|") === "People|API keys|Outside agents|Links and invites|Where your data goes|Where you send it yourself", `every way in and every way out (${heads.join(", ")})`],
+      [(await p.locator("button", { hasText: "Stop this link" }).count()) === 1 && /Year-end audit/.test((await p.locator(".rec-sec").nth(4).textContent()) ?? ""), "the auditor's link, with its stop"],
+      [/hooks\.example\.com/.test((await p.locator(".rec-sec").nth(6).textContent()) ?? "") && /f\*\*\*@example\.com/.test((await p.locator(".rec-sec").nth(6).textContent()) ?? "") && !(await p.locator("#view").textContent())!.includes("finance@"), "where the company sends its data, the address masked"],
+      [["Anthropic (Claude API)", "Cloudflare", "Resend"].every((n, k) => goes[k] === n), `where the data goes: Claude, Cloudflare and mail first (${goes.join(", ")})`],
+      [(await p.locator(".rec-longer").count()) === 0, "nothing said about a longer list: this one was signed"],
       [/^Signed off on /.test((await p.locator(".rec-state").textContent()) ?? ""), "the last sign-off said"],
       [(await p.locator("#rec-sign.linkish").textContent()) === "Sign off again", "signed and unchanged: a quiet Sign off again"],
       [await sameLine(p), "the state stays on the first line, at the right"],
       [(await p.locator("#view .pill").count()) === 0, "no pills"]];
+  } },
+  { name: "access-longer", hash: "#/records", wait: ".rec-longer", before: () => c.env.sql.run("UPDATE security_events SET detail_json = json_remove(json_set(detail_json, '$.fingerprint', 'before'), '$.links', '$.outlets') WHERE tenant_id = ? AND kind = 'access_review.signed'", [t.id]), check: async (p) => {
+    const sign = await p.locator("#rec-sign").textContent();
+    const last = stopNow++ === 3;
+    let asked = "";
+    if (last) {
+      p.once("dialog", (d) => { asked = d.message(); void d.accept(); });
+      await p.locator("button", { hasText: "Stop this link" }).click(); await p.waitForFunction(() => !/Year-end audit/.test(document.getElementById("view")!.textContent ?? ""), undefined, { timeout: 8000 }).catch(() => {});
+    }
+    return [[/links, invites and where your data goes are on it now/.test((await p.locator(".rec-longer").textContent()) ?? ""), "an owner who signed the shorter list reads why it is longer"],
+      [sign === "Sign off with Face ID", "and is asked to sign this one"],
+      [stopNow < 4 || !/Year-end audit/.test((await p.locator("#view").textContent()) ?? ""), "the stopped link leaves the list"],
+      ...(last ? [[/^Stop the link Year-end audit\?/.test(asked), `it asks first ("${asked}")`] as [boolean, string]] : [])];
   } },
   { name: "monthly", hash: "#/records/monthly", wait: ".rec-month", check: async (p) => {
     const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
@@ -243,7 +270,7 @@ for (const pg of PAGES.filter((x) => !only.length || only.includes(x.name))) for
   }
   ok(!errors.length, `${tag}: no console errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
   if (shots) {
-    const part = pg.name === "why" ? page.locator(".why-dossier") : pg.name === "models" ? page.locator(".rec-models") : pg.name.startsWith("waiting") ? page.locator("#waiting") : pg.name.startsWith("search") ? page.locator(".gv-ps").locator("xpath=..") : pg.name === "role" ? page.locator(".card", { has: page.locator(".may-to") }).last() : pg.name === "people" ? page.locator(".card", { has: page.locator('button[aria-label^="Their data:"]') }).last() : null;
+    const part = pg.name === "why" ? page.locator(".why-dossier") : pg.name === "models" ? page.locator(".rec-models") : pg.name === "access" ? page.locator(".rec-sec").nth(5) : pg.name.startsWith("waiting") ? page.locator("#waiting") : pg.name.startsWith("search") ? page.locator(".gv-ps").locator("xpath=..") : pg.name === "role" ? page.locator(".card", { has: page.locator(".may-to") }).last() : pg.name === "people" ? page.locator(".card", { has: page.locator('button[aria-label^="Their data:"]') }).last() : null;
     if (part && width === 1440 && await part.count()) { await part.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); }
     await page.screenshot({ path: join(shots, `${tag}.png`), fullPage: !part && pg.name !== "home" });
     if (part && await part.count()) await part.screenshot({ path: join(shots, `${tag}-card.png`) });

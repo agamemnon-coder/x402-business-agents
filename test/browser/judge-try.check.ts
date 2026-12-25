@@ -16,6 +16,7 @@ import type { Page } from "playwright";
 import { startJudge } from "../../src/cli/judge.js";
 import { OFFLINE_TRY_NOTE } from "../../src/cli/judgeTry.js";
 import { FINISH_LINKS } from "../../cloud/src/tryCopy.js";
+import { SLIP_COPY } from "../../cloud/src/try/oneSlipCopy.js";
 import { gotoLoaded, launchBrowser } from "./support/browser.js";
 import { driveHomeDemo } from "./support/homeDemo.js";
 
@@ -51,12 +52,37 @@ try {
     await b.click();
   };
 
-  await gotoLoaded(page, `${base}/try/full`);
-  if (!live) {
-    // 13 Dec 2026: no banner at the top; the start's fine line under the two choices says what this copy is.
+  // The repo's own verifier, as the page tells the judge to run it (node + tsx, no npx: Windows too).
+  const verify = (file: string) => {
+    const tsx = fileURLToPath(import.meta.resolve("tsx/cli")), verifier = fileURLToPath(new URL("../../src/cli/verifyBundle.ts", import.meta.url));
+    let out: string;
+    try { out = execFileSync(process.execPath, [tsx, verifier, file], { encoding: "utf8" }); } catch (e) { out = String((e as { stdout?: string }).stdout ?? e); }
+    console.log(out.trim().split("\n").map((l) => `      ${l}`).join("\n"));
+    return /\bVALID\b/.test(out) && !/INVALID/.test(out);
+  };
+
+  // 24 Dec 2026: what /try/full is now (cloud/src/try/oneSlip.ts): one invoice read, signed, refused with one cent more,
+  // paid; its proof file is verified by the repo's own verifier. Every state of it: test/browser/one-slip.check.ts.
+  {
+    await gotoLoaded(page, `${base}/try/full`);
     ok(await page.locator(".judge-offline").count() === 0, "no offline banner at the top of the page");
-    ok(await page.locator(".screen.start .fine", { hasText: OFFLINE_TRY_NOTE }).isVisible(), "the start's fine line says code reads, the simulated bank pays");
+    if (!live) ok(await page.locator(".slip .sl-fine", { hasText: OFFLINE_TRY_NOTE }).isVisible(), "the new start's fine line says code reads, the simulated bank pays");
+    const K = SLIP_COPY.en, at = (s: string) => page.locator(`.slip[data-at="${s}"]`).waitFor({ timeout: 90_000 });
+    await click(K.startGo); await at("sign");
+    await click(K.make); await click(/^Sign €1,850\.00 with /); await at("cent"); await click(K.centGo); await at("refused");
+    ok(new RegExp("You signed €1,850\\.00\\. Someone asked for €1,850\\.01\\.").test(await text(page)), "the slip: one cent more is refused");
+    await click(K.pay); await at("paid");
+    if (!live) ok(!/Claude/.test(await page.locator(".slip").innerText()), "the slip, offline: no reading by Claude is claimed");
+    await page.locator(".sl-moref > summary").click(); await page.locator(".sl-moref summary", { hasText: K.proof }).click();
+    const [d] = await Promise.all([page.waitForEvent("download"), page.locator(".sl-proof .sl-a", { hasText: K.proofFile }).click()]);
+    const file = join(shots, "slip-purser-proof.json"); await d.saveAs(file);
+    ok(verify(file), "npm run verify-bundle on the slip's proof: VALID");
+    await page.screenshot({ path: join(shots, "0-slip-paid.png"), fullPage: true });
+    await page.evaluate(() => sessionStorage.clear());
   }
+
+  // The product frame, which recording mode still serves: the same flow on its own screens.
+  await gotoLoaded(page, `${base}/try/full?present=1`);
   await click(/Start: Pay an invoice/);
   // 21 Nov 2026 (owner): a new visitor starts on Bergtex Textil GmbH, BTX-2026-21, EUR 1,850.00, picked; the EUR 120.00
   // invoice the agent pays alone is right under it as its own example.
@@ -116,8 +142,8 @@ try {
   await page.waitForFunction(() => (document.querySelector("#p-amt") as HTMLInputElement | null)?.value === "1850.01", null, { timeout: 20_000 });
   await page.waitForTimeout(800);
   // 19 Nov 2026 (live review): "0 extra calls · blocked locally by SHA-256" only once the change was tried, not before.
-  // 21 Dec 2026: the rail is a closed drawer under the step; opened here to be read.
-  if (!(await page.locator(".pv-rail.open").count())) await page.locator(".pv-rail-h").click();
+  // 24 Dec 2026: in recording mode the rail stands beside the step at this width; only as a drawer is it opened to be read.
+  if (!(await page.locator(".pv-rail.open, .pv-rail.side").count())) await page.locator(".pv-rail-h").click();
   ok(!/extra calls/.test(await page.locator(".pv-rail").innerText()), "the tamper step, before trying: no \"extra calls\" line yet");
   await click("Try to pay with my earlier approval");
   await page.waitForSelector(".why .head", { timeout: 30_000 });
@@ -174,14 +200,7 @@ try {
   const file = join(shots, download.suggestedFilename() || "purser-proof.json");
   await download.saveAs(file);
   ok(download.suggestedFilename() === "purser-proof.json", `the proof downloads as ${download.suggestedFilename()}`);
-  // The repo's own verifier, as the page tells the judge to run it (node + tsx, no npx: Windows too).
-  const tsx = fileURLToPath(import.meta.resolve("tsx/cli"));
-  const verifier = fileURLToPath(new URL("../../src/cli/verifyBundle.ts", import.meta.url));
-  let out = "";
-  try { out = execFileSync(process.execPath, [tsx, verifier, file], { encoding: "utf8" }); } catch (e) { out = String((e as { stdout?: string }).stdout ?? e); }
-  console.log(out.trim().split("\n").map((l) => `      ${l}`).join("\n"));
-  // Signed by the engine with keys this walk does not pin (24 Dec): UNPINNED; a file without that signature: VALID.
-  ok(/^(VALID|UNPINNED): /m.test(out), "npm run verify-bundle on the downloaded proof: nothing fails (VALID, or UNPINNED when it is signed)");
+  ok(verify(file), "npm run verify-bundle on the downloaded proof: VALID");
   // 17 Nov: the sample inside the limit that code's cash check holds ("Inside the limit — but cash says wait"), in a
   // second tab (a test company of its own): the financial context on screen, code's decision, and no payout made.
   {
@@ -190,7 +209,7 @@ try {
     p2.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
     p2.on("request", (r) => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && (live ? u.hostname !== home : u.hostname !== "localhost" && u.hostname !== "127.0.0.1")) outside.push(r.url()); });
     const press = async (name: string | RegExp) => { const b = p2.getByRole("button", { name }).first(); await b.waitFor({ timeout: 60_000 }); await b.click(); };
-    await gotoLoaded(p2, `${base}/try/full`);
+    await gotoLoaded(p2, `${base}/try/full?present=1`);
     await press(/Start: Pay an invoice/);
     await press(/Inside the limit — but cash says wait/);
     ok(/480\.00/.test(await p2.locator(".samples button[aria-pressed=true]").first().innerText()), "cash sample: the EUR 480.00 invoice is picked");

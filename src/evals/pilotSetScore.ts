@@ -118,8 +118,10 @@ export async function runPilotCase(c: PilotCase, dir: string, models: (db: DB) =
     const base = { dir, now: () => NOW, agents: true };
     if (c.before) await ingestDocument(db, { ...base, ...recordedDeps()(), agents: false }, { bytes: await pdfOf(c.before), filename: "earlier.pdf", source: "upload" });
     const given = models(db), reader = given.reader;
-    const seen: Asker = { ...reader, ask: async (a, fallback) => { const r = await reader.ask(a, fallback); if (a.schema === (ApReadingSchema as unknown) && r.source === "claude") row.answered.reader = true; return r; } };
+    const seen: Asker = { ...reader, ask: async (a, fallback) => { const r = await reader.ask(a, fallback).catch((e: Error) => { row.crashed = e.message.slice(0, 200); throw e; }); if (a.schema === (ApReadingSchema as unknown) && r.source === "claude") row.answered.reader = true; return r; } };
     const out = await ingestDocument(db, { ...base, ...given, reader: seen }, { bytes: await pdfOf(c.text), filename: `${c.id}.pdf`, source: "upload" });
+    // The inbox holds a bill its checks stopped on for a person (24 Dec 2026); a reader that crashed is still no answer to measure.
+    if (row.crashed) return row;
     // A copy the inbox knew by itself is not filed again: nothing is paid on it.
     if (out.kind !== "invoice") return Object.assign(row, { status: out.kind, held_by: [out.kind] });
     const inv = apInvoice(db, out.invoice.id)!;

@@ -3,8 +3,14 @@
 // formal/vectors/approval-guard.json (--write) or fails unless the committed file is exactly what TLC printed.
 // test/formal-approval-conformance.test.ts replays the vectors against the real guard functions.
 // With --model key it does the same for the key lifecycle model's recovery rules (formal/KeyVectors.tla, P19-006):
-// formal/vectors/key-recovery.json, replayed by test/formal-key-conformance.test.ts.
-// Usage: npx tsx scripts/formal-vectors.ts <tlc-log> [--write] [--model approval|key]
+// formal/vectors/key-recovery.json, replayed by test/formal-key-conformance.test.ts. With --model witness, for the
+// revoked and contradicting co-signers (formal/WitnessVectors.tla, P19-005): formal/vectors/witness-guard.json, replayed
+// by test/formal-witness-conformance.test.ts. With --model keylife, for the approval keys' life (formal/KeyLifeVectors.tla,
+// P19-015): formal/vectors/key-life.json, replayed by test/formal-key-life-conformance.test.ts. With --model policy, for the
+// policy asked four ways (formal/PolicyVectors.tla, P19-016): formal/vectors/policy.json, replayed by
+// test/formal-policy-conformance.test.ts. With --model hybrid, for the hybrid sealing and the enrolment of a post-quantum
+// leg (formal/HybridVectors.tla, P03-034): formal/vectors/hybrid.json, replayed by test/formal-hybrid-conformance.test.ts.
+// Usage: npx tsx scripts/formal-vectors.ts <tlc-log> [--write] [--model approval|key|witness|keylife|policy|hybrid]
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -13,6 +19,10 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const VECTORS_FILE = join(ROOT, "formal/vectors/approval-guard.json");
 export const KEY_VECTORS_FILE = join(ROOT, "formal/vectors/key-recovery.json");
+export const WITNESS_VECTORS_FILE = join(ROOT, "formal/vectors/witness-guard.json");
+export const KEY_LIFE_VECTORS_FILE = join(ROOT, "formal/vectors/key-life.json");
+export const POLICY_VECTORS_FILE = join(ROOT, "formal/vectors/policy.json");
+export const HYBRID_VECTORS_FILE = join(ROOT, "formal/vectors/hybrid.json");
 
 /** What each model's vectors are: the file, the guard module they come from, and what the file says it is. */
 const MODELS = {
@@ -23,6 +33,22 @@ const MODELS = {
   key: {
     file: KEY_VECTORS_FILE, guard: "formal/KeyRecoveryGuard.tla", npm: "npm run formal -- --write-vectors",
     what: "Conformance vectors: the key lifecycle model's recovery rules (formal/KeyRecoveryGuard.tla, the operators formal/PurserKeyRotation.tla runs) evaluated by TLC on formal/KeyVectors.tla. Replayed against src/passkey/pqLegRecovery.ts by test/formal-key-conformance.test.ts. Written by npm run formal; never by hand.",
+  },
+  witness: {
+    file: WITNESS_VECTORS_FILE, guard: "formal/WitnessGuard.tla", npm: "npm run formal -- --write-vectors",
+    what: "Conformance vectors: what counts when a notary or a log witness was revoked, or when two contradict each other (formal/WitnessGuard.tla, the operators formal/PurserNotaryQuorum.tla and formal/PurserHeadWitnesses.tla run) evaluated by TLC on formal/WitnessVectors.tla. Replayed against src/notary/guard.ts and src/witness/verify.ts by test/formal-witness-conformance.test.ts. Written by npm run formal; never by hand.",
+  },
+  keylife: {
+    file: KEY_LIFE_VECTORS_FILE, guard: "formal/KeyLifeGuard.tla", npm: "npm run formal -- --write-vectors",
+    what: "Conformance vectors: how an approval key gets in, who may stop one and when one approves (formal/KeyLifeGuard.tla, the operators formal/PurserKeyLifecycle.tla runs) evaluated by TLC on formal/KeyLifeVectors.tla. Replayed against the engine (src/engine/host.ts) by test/formal-key-life-conformance.test.ts. Written by npm run formal; never by hand.",
+  },
+  policy: {
+    file: POLICY_VECTORS_FILE, guard: "formal/PolicyGuard.tla", npm: "npm run formal -- --write-vectors",
+    what: "Conformance vectors: whether a payment may go out without the CFO's signature (formal/PolicyGuard.tla, the operators formal/PurserPolicyLayers.tla runs), amounts in hundredths, evaluated by TLC on formal/PolicyVectors.tla. Asked of the engine, the OPA policy, the API and the bank gateway by test/formal-policy-conformance.test.ts. Written by npm run formal; never by hand.",
+  },
+  hybrid: {
+    file: HYBRID_VECTORS_FILE, guard: "formal/HybridGuard.tla", npm: "npm run formal -- --write-vectors",
+    what: "Conformance vectors: what a sealed file's key needs, which changed envelope opens, and when a post-quantum leg binds to a passkey (formal/HybridGuard.tla, the operators formal/PurserHybridSeal.tla and formal/PurserLegBinding.tla run) evaluated by TLC on formal/HybridVectors.tla. Replayed against src/crypto/pqenc and src/passkey/pqLeg.ts by test/formal-hybrid-conformance.test.ts. Written by npm run formal; never by hand.",
   },
 } as const;
 type Model = keyof typeof MODELS;
@@ -83,7 +109,7 @@ export interface Vector { group: string; view: Record<string, unknown>; pass: bo
 
 /** The vectors in a TLC log of ApprovalVectors.tla. */
 export function vectorsFromLog(log: string): { tlc: string; vectors: Vector[] } {
-  const start = log.indexOf('<< "VECTOR"');
+  const start = log.search(/<<\s*"VECTOR"/);
   const end = log.indexOf("Computing initial states");
   if (start < 0 || end < start) throw new Error("no vectors in the TLC output");
   const vectors = parseTla(log.slice(start, end)).map((v) => {
@@ -116,7 +142,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const model = (at >= 0 ? args.splice(at, 2)[1] : "approval") as Model;
   if (!(model in MODELS)) { console.error(`unknown model ${model}`); process.exit(2); }
   const [logPath, flag] = args;
-  if (!logPath) { console.error("usage: formal-vectors.ts <tlc-log> [--write] [--model approval|key]"); process.exit(2); }
+  if (!logPath) { console.error("usage: formal-vectors.ts <tlc-log> [--write] [--model approval|key|witness|keylife|policy|hybrid]"); process.exit(2); }
   const { file, npm } = MODELS[model];
   const name = file.slice(ROOT.length + 1);
   const { tlc, vectors } = vectorsFromLog(readFileSync(logPath, "utf8"));

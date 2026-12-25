@@ -69,6 +69,14 @@ esac
     return { run, read };
   }
 
+  it("sends what the engine asks for with its nonce, and only that: an answer that says no, or says something odd, adds nothing", () => {
+    const asked = (reply: object) => { const l = laptop({ nonceReply: JSON.stringify({ nonce: NONCE, expires_at: "2026-12-12T10:05:00Z", ...reply }) }); expect(l.run().status).toBe(0); return l.read("attest").trim().replace(`quote ${"07".repeat(32)}`, "").trim(); };
+    expect(asked({ bios: true, recovery: true, boot_log: true, release: true, pcrs: "0,2,4,7,11" })).toBe("--bios --recovery --boot-log --release --pcrs 0,2,4,7,11");
+    expect(asked({ bios: true })).toBe("--bios");
+    expect(asked({ bios: true, recovery: true, boot_log: false, release: false, pcrs: "0,2,7,11" })).toBe("--bios --recovery --pcrs 0,2,7,11");
+    expect(asked({ bios: "true", recovery: 1, pcrs: "0,2;reboot" })).toBe("");
+  });
+
   it("fetches the engine's nonce, quotes over exactly it (hex) and posts the evidence with it; the key only in a header file", () => {
     const l = laptop();
     const r = l.run();

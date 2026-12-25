@@ -20,7 +20,8 @@ import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
 import { supplierPaymentEur } from "./fourEyes.js";
 import { policyValue } from "./rules.js";
-import { pqRequired } from "../passkey/pqLegGuard.js";
+import { hasCountingLeg, pqLargeAbove, pqRequired } from "../passkey/pqLegGuard.js";
+import { PQ_LARGE_KEY, PQ_REQUIRED_KEY } from "./pqPolicyRule.js";
 
 export const BROWSER_CONFIRMED_KEY = "approval.browser_confirmed_eur";
 
@@ -88,8 +89,16 @@ export const BROWSER_CONFIRMED_WITH_PQ_LEG = "browser_confirmed_with_pq_leg";
 
 /** Why approval.browser_confirmed_eur may not be set to `to` in this company, or null. */
 export function browserConfirmedRefusal(db: DB, to: string): string | null {
-  if (to.trim() === "" || !pqRequired(db)) return null;
+  if (to.trim() === "" || (!pqRequired(db) && pqLargeAbove(db) === null)) return null;
   return `${BROWSER_CONFIRMED_WITH_PQ_LEG}: this company approves with a post-quantum leg, which signs only through the passkey's own ceremony (with its PRF), never through the browser's payment dialog; requiring the browser's confirmation above ${to} EUR would leave nothing able to approve those payments, so it is refused`;
+}
+
+/** Why these changes may not switch a post-quantum requirement on while the browser's confirmation is (or would be) required, or null. */
+export function pqRuleWithBrowserConfirmedRefusal(db: DB, changes: readonly { key: string; to: string }[]): string | null {
+  const v = (changes.find((c) => c.key === BROWSER_CONFIRMED_KEY)?.to ?? policyValue(db, BROWSER_CONFIRMED_KEY)).trim();
+  const on = changes.find((c) => (c.key === PQ_REQUIRED_KEY && c.to === "on") || (c.key === PQ_LARGE_KEY && c.to.trim() !== ""));
+  if (v === "" || !on || !hasCountingLeg(db)) return null;
+  return `${BROWSER_CONFIRMED_WITH_PQ_LEG}: this company requires the browser's own payment confirmation above ${v} EUR (${BROWSER_CONFIRMED_KEY}), which cannot carry a post-quantum leg's signature; with ${on.key} on as well nothing could approve those payments, so turn that setting off first`;
 }
 
 /** Why a first post-quantum leg may not be bound while the browser's confirmation is required, or null. */

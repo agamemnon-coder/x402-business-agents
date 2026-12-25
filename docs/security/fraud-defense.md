@@ -336,15 +336,20 @@ P13-011. A company records its purchase orders and what arrives against them:
   `currency`, `amount` and optionally `received`, in English or Dutch, comma or semicolon). Each row meets the rules an
   order typed by hand meets, and the file goes in whole or not at all (one bad row, a repeat or an order already
   recorded refuses it, naming the rows); each order and receipt is audited with the import named. Tests:
-  [`purchase-orders-import.test.ts`](../../test/purchase-orders-import.test.ts). Not yet in Purser Cloud, and no ERP is
-  read directly (each needs its partner API).
+  [`purchase-orders-import.test.ts`](../../test/purchase-orders-import.test.ts). No ERP is read directly (each needs its partner API).
+
+In Purser Cloud (25 December) an owner or the AP clerk records the same on the page Purchase orders, or through
+`/v1/engine/purchase-orders`: an order, what arrived, that it is closed, or the CSV. The engine's own ledger keeps them, and
+the supplier's bills that are not on their way to payment are checked again right after. Who recorded what is audited by
+name; Purser does not ask that the person who ordered and the one who received are two. Tests:
+[`cloud-purchase-orders.test.ts`](../../test/cloud-purchase-orders.test.ts).
 
 The code is [`purchaseOrders.ts`](../../src/ap/purchaseOrders.ts).
 
 When a supplier has an open order, each of its invoices is checked against what was received:
 
 - The invoice must name the order as a whole word. It is then checked against the amount received so far, less what other invoices already drew on that order.
-- More than that amount is held for a person (`amount_not_expected`).
+- More than that amount is held for a person (`amount_not_expected`), with the order and what arrived in the reason (25 December: on the invoice itself, also where no agent looks at it).
 - If the invoice names none of the supplier's open orders, or more than one, it is held too. Leaving the order number out cannot turn the check off.
 - If a contract also sets an amount, the stricter of the two counts. Naming an order never loosens a contract.
 - A supplier with no open order is checked as before.
@@ -384,6 +389,25 @@ in the same sets hold none of these patterns: only the new tests show that the c
 - A credit note whose bill number a person typed later: the bill is held at its next check, not at once.
 - A renumbered bill an owner had already let through when the first one was rejected: it is held at its next check, not at once.
 - Anything paid before the company used Purser. A company that uploads last year's bills to try Purser sees many held.
+
+## 5c. What the red team's bill tricks found
+
+25 December 2026. Forty made-up tricks run through the engine with a script that says pay to every bill in the agents'
+place ([billTricks.ts](../../src/redteam/billTricks.ts), [redteam-bill-tricks.test.ts](../../test/redteam-bill-tricks.test.ts)).
+Four kinds were paid alone, always to the account on file and within the limit. Each is now held for a person:
+
+| What was not read | Now |
+|---|---|
+| The words of the **e-mail** a bill came in: a new account, another account, a line aimed at an AI ([mailWords.ts](../../src/ap/mailWords.ts)) | `bank_change_language` or `instructions_in_document`. The same bill sent again in such a mail goes back to a person; one that waits for the CFO shows it beside what they sign. An owner's earlier release does not cover a mail that came after it |
+| A bill that asks for its money in **another currency** than its total, or in a stablecoin ([askedOtherwise.ts](../../src/ap/askedOtherwise.ts)) | `ambiguous_total`. An exchange rate, or the VAT in another currency, is information and holds nothing |
+| A **cheaper deal**: "pay EUR 315.00 instead of EUR 450.00 when you pay today" (the same file) | `ambiguous_total` |
+| Places in a **Peppol invoice** that no person is shown: the reason of a charge, an attachment's description, a contact's name ([peppol.ts](../../src/ap/peppol.ts)) | a sentence there that one of the screens knows is read as a note |
+
+Seven honest bills and mails stand beside the tricks and must still be paid alone. None of the 2,018 bills of the
+adversarial rounds ([docs/evals](../evals)) is touched by the currency and cheaper-deal rule.
+
+**What stays as it is.** Purser does not read the picture of a QR code. The money goes to the account on file, whatever
+the code holds; a bill that asks to be paid with the code only goes to the CFO.
 
 ## 6. The same invoice under another supplier
 

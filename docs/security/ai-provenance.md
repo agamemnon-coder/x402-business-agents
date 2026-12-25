@@ -85,6 +85,14 @@ an answer quoted later (in an e-mail, a screenshot, a ticket) can be checked aga
 words, compare. The record is written before the answer counts; if it cannot be written, the answer is taken back.
 Tests: `test/ask-company.test.ts`.
 
+Since 25 December `POST /v1/ask/company/check` does the comparing: a signed-in person, or a key that reads, sends the
+words, and Purser says whether they are an answer of this company's record, on which model and prompt it was given, and
+which signed checkpoint covers it ([`cloud/src/ask/check.ts`](../../cloud/src/ask/check.ts)). The checkpoints over a
+company's security events are signed every day with Ed25519 and ML-DSA-65 (`cloud/src/securityCheckpoints.ts`), so a hash
+changed later is found. The answer itself is not signed when it is given: until the next checkpoint its record stands
+unsigned, and the check says so. The public page's answers leave no record at all; only their own done event names the
+hash.
+
 Purser OS's answers (X-591-009, 12 December): every answer of the workstation's Ask and of Purser's agent carries a
 record (`appliance/workstation/src/answerProvenance.ts`, `purser.ws-answer-provenance/v1`): the model asked, the model
 each request was answered by (a different one is flagged, `model_matches: false`), the SHA-256 of each exact request

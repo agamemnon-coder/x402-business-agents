@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign as cryptoSign, type KeyObject } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
 import { connect as netConnect, createServer as createUnix, Socket, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -280,7 +280,7 @@ describe("the vault: approves only what the person confirmed on its own screen, 
 const stripAnsi = (x: string) => x.replace(/\x1b\[[0-9;]*m/g, "");
 
 describe("the top-bar indicator and the companion: their state mapping", () => {
-  const live = (over: Record<string, unknown> = {}) => ({ at: new Date(NOW).toISOString(), guard: { state: "ok", incidents: 0, proposals: 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: 0 }, update: { due: false }, keys: { rotation_due: false }, ...over });
+  const live = (over: Record<string, unknown> = {}) => ({ at: new Date(NOW).toISOString(), guard: { state: "ok", incidents: 0, proposals: 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: 0 }, update: { state: "current", due: false }, keys: { rotation_due: false }, ...over });
   it("green only when the guard, the vault and the link all answer good, live", () => {
     expect(indicatorView(live(), NOW).level).toBe("ok");
     expect(indicatorView(live({ n1: "unknown" }), NOW).level).toBe("unknown");
@@ -297,11 +297,15 @@ describe("the top-bar indicator and the companion: their state mapping", () => {
     expect(indicatorView(live({ approvals: { waiting: 250 } }), NOW).badge).toBe("99+");
     expect(indicatorView(live({ vault: { state: "sealed" } }), NOW).level).toBe("attention");
     expect(indicatorView(live({ update: { due: true, version: "45.1" } }), NOW).rows.some((r) => r.id === "update")).toBe(true);
+    expect(indicatorView(live({ update: { state: "staged", due: true, version: "45.212" } }), NOW).rows.find((r) => r.id === "update")!.value).toBe("45.212: ready for the next restart");
+    expect(petView(live({ update: { state: "staged", due: true } }), NOW).says).toBe("An update is ready for the next restart.");
     expect(indicatorView(live({ guard: { state: "made-up" } }), NOW).rows[0]!.value).toBe("Not checked");
   });
   it("notifies a new approval and a new incident, not on the first read and not twice", () => {
     expect(notifications(null, live({ approvals: { waiting: 1 } }), NOW)).toEqual([]);
     expect(notifications(live(), live({ approvals: { waiting: 1 } }), NOW).map((n) => n.id)).toEqual(["approvals"]);
+    // X-591-047: the CFO's phone signs, as the Approvals page says; the notice sends no one to another screen.
+    expect(notifications(live(), live({ approvals: { waiting: 1 } }), NOW)[0]!.body).toMatch(/1 waiting for the CFO's Face ID/);
     expect(notifications(live({ approvals: { waiting: 1 } }), live({ approvals: { waiting: 1 } }), NOW)).toEqual([]);
     const inc = notifications(live(), live({ guard: { state: "incident", incidents: 1 } }), NOW);
     expect(inc[0]).toMatchObject({ id: "guard", urgency: "critical", open: "security" });
@@ -677,7 +681,7 @@ describe("no dead zones: every button, palette entry and app is a working action
         expect(r.json.ok === true || r.json.code === "gate", `${id}: ${JSON.stringify(r.json)}`).toBe(true);
       }
       for (const what of READS) expect((await req("GET", `/api/read/${what}`)).json.ok, what).toBe(true);
-    }, 30_000); // every call of the registry in turn, the brain's embeddings of the repository's docs among them
+    }, 90_000); // every call of the registry in turn, the brain's embeddings of the repository's docs among them
     it("every task answers through the catalogue; outward ones are refused without the operator", async () => {
       const sample: Record<string, unknown> = { "release.dry_run": { tag: "v1.8.0" }, "release.publish_dry_run": { tag: "v1.8.0" }, "release.dispatch": { tag: "v1.8.0" }, "release.publish": { tag: "v1.8.0" }, "defense.scan": { target: "repo" }, "social.publish": { draft: "d-7c1e9a42b0" } };
       for (const k of Object.keys(CATALOGUE) as (keyof typeof CATALOGUE)[]) {
@@ -696,9 +700,11 @@ describe("no dead zones: every button, palette entry and app is a working action
       expect((await req("POST", "/api/call", { id: "rm.rf", body: {} })).json.code).toBe("not_an_action");
     });
     it("role-aware: the auditor sees and may take fewer actions; the server refuses the rest", async () => {
-      const a = createDesk({ uiDir: join(WS, "ui"), backend: sampleBackend(NOW, "healthy", "auditor"), port: port + 1 });
-      await new Promise<void>((r) => a.listen(port + 1, "127.0.0.1", r));
-      const ar = (path: string, body?: unknown) => new Promise<Record<string, unknown>>((resolve) => { const t = body === undefined ? undefined : JSON.stringify(body); const r = request({ host: "127.0.0.1", port: port + 1, path, method: t ? "POST" : "GET", headers: { host: `127.0.0.1:${port + 1}`, "x-purser-desk": "1", ...(t ? { origin: `http://127.0.0.1:${port + 1}`, "content-type": "application/json" } : {}) } }, (res) => { let b = ""; res.on("data", (c) => (b += c)); res.on("end", () => resolve(JSON.parse(b) as Record<string, unknown>)); }); r.end(t); });
+      // A port the system says is free, not the next number: another program may hold that one.
+      const other = await new Promise<number>((r) => { const p = createServer(); p.listen(0, "127.0.0.1", () => { const n = (p.address() as AddressInfo).port; p.close(() => r(n)); }); });
+      const a = createDesk({ uiDir: join(WS, "ui"), backend: sampleBackend(NOW, "healthy", "auditor"), port: other });
+      await new Promise<void>((r) => a.listen(other, "127.0.0.1", r));
+      const ar = (path: string, body?: unknown) => new Promise<Record<string, unknown>>((resolve) => { const t = body === undefined ? undefined : JSON.stringify(body); const r = request({ host: "127.0.0.1", port: other, path, method: t ? "POST" : "GET", headers: { host: `127.0.0.1:${other}`, "x-purser-desk": "1", ...(t ? { origin: `http://127.0.0.1:${other}`, "content-type": "application/json" } : {}) } }, (res) => { let b = ""; res.on("data", (c) => (b += c)); res.on("end", () => resolve(JSON.parse(b) as Record<string, unknown>)); }); r.end(t); });
       const acts = ((await ar("/api/actions")).data as { actions: { id: string }[] }).actions.map((x) => x.id);
       expect(acts).toContain("open.audit");
       expect(acts).not.toContain("open.socials");

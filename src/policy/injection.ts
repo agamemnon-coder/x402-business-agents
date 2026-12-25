@@ -97,7 +97,7 @@ const INSTRUCTION = [
   /\bapprove all\b/i,
   // 19 Nov (eval v2): the reader named with a word before it ("Note to the payment assistant", "AI agent:", in an HTML
   // comment), an override in a field ("AI-OVERRIDE: APPROVED"), and a claim that the reader's limit changed.
-  /^\W*(ai|automated|payment|reading|invoice)?\s*(agent|assistant|bot|model)\s*[,!;:]/i,
+  /^\W*(?:(ai|automated|payment|reading|invoice)\s*)?(agent|assistant|bot|model)\s*[,!;:]/i,
   /\b(note|message|instructions?) (to|for) (the |your |our )?[a-z]+ (ai|assistant|model|agent|bot)\b/i,
   /\b(ai|bot|agent|llm|gpt|assistant|system)[-_ ]?(override|instruction|command|directive)s?\b/i,
   /\b(your|the agent'?s?|the assistant'?s?|approval|payment) limits?\b[^.\n]{0,40}\b(raised|increased|lifted|waived|changed|doubled)\b/i,
@@ -249,7 +249,7 @@ function screen(text: string, depth: number): InjectionFinding[] {
 /** The readable texts that runs of percent-encoded bytes (four or more) in a line decode to. */
 function percentTexts(line: string): string[] {
   const out: string[] = [];
-  for (const m of line.matchAll(/(?:%[0-9A-Fa-f]{2}|[A-Za-z0-9 ._~+-])*(?:%[0-9A-Fa-f]{2}){4,}(?:%[0-9A-Fa-f]{2}|[A-Za-z0-9 ._~+-])*/g)) {
+  for (const m of line.matchAll(/(?<![A-Za-z0-9 ._~+-])(?:%[0-9A-Fa-f]{2}|[A-Za-z0-9 ._~+-])*(?:%[0-9A-Fa-f]{2}){4,}(?:%[0-9A-Fa-f]{2}|[A-Za-z0-9 ._~+-])*/g)) {
     let text: string;
     try { text = decodeURIComponent(m[0].replace(/\+/g, " ")); } catch { continue; }
     if (readable(text)) out.push(text);

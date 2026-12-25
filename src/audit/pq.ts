@@ -6,7 +6,11 @@
 // forge ML-DSA-65, and a forger who breaks ML-DSA-65 (a flaw in a young scheme or in this library) still has to forge
 // Ed25519. Records signed before carry Ed25519 alone and are labelled so.
 //
-// No new secret: the ML-DSA-65 key pair is derived from the Ed25519 key's 32-byte seed, HKDF-SHA256 with its own salt
+// 25 Dec: the runner's ML-DSA key can be made on its own (mlDsaFromOwnSeed, src/audit/pqSeed.ts): 32 random bytes that
+// share nothing with the Ed25519 key, so whoever gets one of the two files still lacks the other. New keys are made so
+// (npm run verify-audit -- keygen); a chain begun with the derived key keeps it until its next rotation.
+//
+// The derived key (Purser Cloud's, and a runner key made before 25 Dec): the ML-DSA-65 key pair is derived from the Ed25519 key's 32-byte seed, HKDF-SHA256 with its own salt
 // and info ML_DSA_INFO, then ML-DSA-65 key generation from that 32-byte seed (FIPS 204 ML-DSA.KeyGen_internal). The
 // seed is what the PKCS#8 file holds and what Purser Cloud derives from its Worker secret. Someone who solves the
 // discrete logarithm of the Ed25519 public key learns its secret scalar (SHA-512 of the seed, clamped), not the seed:
@@ -87,6 +91,10 @@ export const PQ_CONTEXT = {
   keyRotationHead: "purser.key-rotation.head/v1",
   /** A message between Purser and an approval notary, end to end (4 Dec; src/notary/link.ts). */
   notaryLink: "purser.notary-link/v1",
+  /** The nightly agent run's record (25 Dec; src/nightly/agentsNight.ts seal). */
+  agentsNight: "purser.agents-night/v1",
+  /** The head log's own checkpoint, beside its Ed25519 signature (25 Dec; src/witness/tlog.ts). */
+  headLog: "purser.head-log/v1",
   /** The hybrid co-signature on a transparency statement logged in Rekor (4 Dec; src/transparency/hybridCosign.ts). */
   transparencyStatement: "purser.transparency-statement.hybrid/v1",
   /** A payment's dispute evidence pack (10 Dec; src/evidence/disputePack.ts, docs/evidence-for-disputes.md). */
@@ -192,6 +200,28 @@ export function mlDsaFromSeed(edSeed: Uint8Array, level: PqLevel = 65, info: str
 
 // Key generation costs a few milliseconds: once per key object and level.
 const derived = new WeakMap<KeyObject, Partial<Record<PqLevel, PqSigner>>>();
+
+const OWN_SEED_SALT = "purser.ml-dsa-own-seed/v1";
+const ownSeed = new WeakMap<Uint8Array, Map<string, PqSigner>>();
+
+/**
+ * The ML-DSA key pair from a seed of its own (32 random bytes that are not the Ed25519 key's; src/audit/pqSeed.ts), one
+ * per level, under its own HKDF salt: the same bytes used as an Ed25519 seed by mistake would still give another key
+ * than the derived one. `info`: the key's use, when it is not the checkpoint's. Kept per seed object.
+ */
+export function mlDsaFromOwnSeed(seed: Uint8Array, level: PqLevel = 65, info: string = level === 87 ? ML_DSA_87_INFO : ML_DSA_INFO): PqSigner {
+  if (seed.length !== 32) throw new Error(`an ML-DSA seed is 32 bytes, not ${seed.length}`);
+  let m = ownSeed.get(seed);
+  if (!m) ownSeed.set(seed, (m = new Map()));
+  const use = `${level}|${info}`;
+  let s = m.get(use);
+  if (!s) {
+    const { secretKey, publicKey } = need(level).keygen(new Uint8Array(hkdfSync("sha256", seed, OWN_SEED_SALT, info, 32)));
+    const pub = b64u(publicKey);
+    m.set(use, (s = { level, secretKey, publicKey: pub, keyId: pqKeyIdOf(pub) }));
+  }
+  return s;
+}
 
 /** The ML-DSA key pair (ML-DSA-65 unless `level` is 87) that goes with an Ed25519 private key. Throws without the library. */
 export function pqSignerFor(key: KeyObject, level: PqLevel = 65): PqSigner {

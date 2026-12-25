@@ -1,0 +1,25 @@
+# The health check after each boot (src/bootHealth.ts, ROADMAP.md 756, 794, 943): the audit, USBGuard, the firewall,
+# the gate's and the vault's sockets running; the kernel's sysctls, arguments, blocked modules and IOMMU as the image
+# sets them. Writes /var/lib/purser/boot-health.json for the Status app. A never-healthy image whose previous one is
+# known good, with no lower security version, is rolled back by `bootc rollback` for the next restart; nothing
+# restarts here. Root: bootc needs it. No network, no home, no new privileges.
+[Unit]
+Description=Purser OS Workstation: health check after boot
+After=multi-user.target auditd.service usbguard.service firewalld.service
+ConditionPathExists=/run/ostree-booted
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-boot-health.mjs
+# bootc's status as it is now (after a restart, or a rollback just queued), for the Updates page and the status bar.
+ExecStopPost=-/usr/libexec/purser/purser-bootc-status
+TimeoutStartSec=10min
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+SystemCallArchitectures=native

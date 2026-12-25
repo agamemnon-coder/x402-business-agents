@@ -25,14 +25,20 @@ const en = { L: { lang: "en", m: MESSAGES.en, data: {} }, Intl, Date, setTimeout
 describe("which keys sign, in the engine's own state", () => {
   const { payKeysOf, payState } = runInNewContext(
     `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${TRACE_JS};({payKeysOf,payState})`,
-    en) as { payKeysOf(e: object | null): { k: string; n?: number; m?: number; off?: boolean } | null; payState(i: object, p: object | null, twin?: boolean): string };
+    en) as { payKeysOf(e: object | null, big?: object): { k: string; n?: number; m?: number; off?: boolean } | null; payState(i: object, p: object | null, twin?: boolean): string };
   const key = (kind: string, cooling_until: string | null = null) => ({ kind, cooling_until });
-  const keys = (e: object | null) => { const r = payKeysOf(e); return r && { ...r }; };
+  const keys = (e: object | null, big?: object) => { const r = payKeysOf(e, big); return r && { ...r }; };
   it("says nothing before there is an approval key, and never that the post-quantum key is on when it is not", () => {
     expect(keys(null)).toBeNull();
     expect(keys({ my_passkeys: [] })).toBeNull();
     expect(keys({ my_passkeys: [key("p256")] })).toEqual({ k: "one", off: true });
     expect(keys({ my_passkeys: [key("p256")], require_hybrid: { enforced: true } })).toEqual({ k: "need", off: true });
+  });
+  it("a large payment offers the second key to who has none, and says so when the company asks for it", () => {
+    const one = { my_passkeys: [key("p256")] };
+    expect(keys(one, { above: "10000.00", required: false })).toEqual({ k: "large", off: true, above: "10000.00" });
+    expect(keys(one, { above: "10000.00", required: true })).toEqual({ k: "need_large", off: true, above: "10000.00" });
+    expect(keys({ my_passkeys: [key("hybrid")] }, { above: "10000.00", required: true })).toEqual({ k: "both" });
   });
   it("one of two devices with the key is not both, and a key still cooling off does not count beside one that signs", () => {
     expect(keys({ my_passkeys: [key("hybrid"), key("p256")] })).toEqual({ k: "some", n: 1, m: 2 });

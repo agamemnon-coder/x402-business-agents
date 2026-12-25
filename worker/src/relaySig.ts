@@ -44,3 +44,54 @@ export async function checkRelaySignature(token: string, header: string | null, 
   if (seen(nonce)) return { ok: false, why: "this request was already received (replay)" };
   return { ok: true, nonce, ts };
 }
+
+// The runner's own key (X-PLAN-003, P04-017): once the relay has pinned it, a sync needs the token's MAC above AND this
+// Ed25519 signature over the same message, so the long-lived token alone no longer syncs. The first key is introduced by
+// a sync signed under the token, each later one by a sync the key before it signed (./core.ts sync, src/relay/runnerKey.ts).
+// The private half stays with the runner; the relay keeps the public half only.
+
+export const RUNNER_SIG_HEADER = "x-purser-runner-sig";
+/** A runner's public key as it travels: raw Ed25519, 32 bytes, base64url. */
+export const RUNNER_KEY = /^[A-Za-z0-9_-]{43}$/;
+/** What introduces a first key: the token, not a key. */
+export const BY_TOKEN = "token";
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+/** A key's id: SHA-256 of the raw public key, its first 16 bytes in hex. */
+export const runnerKeyId = async (key: string): Promise<string> => hex(await crypto.subtle.digest("SHA-256", unb64u(key))).slice(0, 32);
+/** What a new key signs to show its holder has it, naming what introduces it: the id of the key before, or the token. */
+export const runnerKeyProofText = (from: string, key: string): string => `purser/runner-key/v1\n${from}\n${key}`;
+
+/** The text the runner's key signs for a request that carries `relaySig` (its time and nonce are the same ones). */
+async function runnerText(relaySig: string, method: string, path: string, body: string): Promise<string | null> {
+  const m = /^v1;ts=(\d{13});nonce=([0-9a-f]{32});/.exec(relaySig);
+  return m ? `purser/runner-sync/v1\n${message(method, path, Number(m[1]), m[2]!, await bodyHash(body))}` : null;
+}
+
+/** The runner key's header for a request already signed with signRelayRequest. `sign` answers the raw signature. */
+export async function signRunnerRequest(key: { pub: string; sign: (text: string) => Uint8Array }, relaySig: string, method: string, path: string, body: string): Promise<string> {
+  const text = await runnerText(relaySig, method, path, body);
+  if (text === null) throw new Error("the request has no relay signature to go with");
+  return `v1;kid=${await runnerKeyId(key.pub)};sig=${b64u(key.sign(text))}`;
+}
+
+async function verifies(key: string, sig: string, text: string): Promise<boolean> {
+  if (!RUNNER_KEY.test(key) || !/^[A-Za-z0-9_-]{86}$/.test(sig)) return false;
+  try {
+    const k = await crypto.subtle.importKey("raw", unb64u(key), { name: "Ed25519" }, false, ["verify"]);
+    return await crypto.subtle.verify({ name: "Ed25519" }, k, unb64u(sig), enc.encode(text));
+  } catch { return false; }
+}
+
+/** Whether a request (its relay signature already checked) is signed by exactly this pinned key. */
+export async function checkRunnerSignature(pinned: string, header: string | null, relaySig: string, method: string, path: string, body: string): Promise<{ ok: true } | { ok: false; why: string }> {
+  const m = /^v1;kid=([0-9a-f]{32});sig=([A-Za-z0-9_-]{86})$/.exec(header ?? "");
+  if (!m) return { ok: false, why: "this relay takes syncs signed by the runner's own key only, and this one is not" };
+  if (m[1] !== await runnerKeyId(pinned)) return { ok: false, why: "signed by another key than the runner key this relay holds" };
+  const text = await runnerText(relaySig, method, path, body);
+  return text !== null && await verifies(pinned, m[2]!, text) ? { ok: true } : { ok: false, why: "the runner key's signature does not match" };
+}
+
+/** Whether the holder of `key` proved it holds it, for this introduction. */
+export const checkRunnerKeyProof = (from: string, key: string, proof: string): Promise<boolean> => verifies(key, proof, runnerKeyProofText(from, key));

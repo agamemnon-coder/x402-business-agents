@@ -68,9 +68,23 @@ stateDiagram-v2
   is made inside the same immediate transaction, so two requests with one id at once get at most one approval, and it is parsed with zod; a bad signature, a body that does not parse, an unknown card, a decision
   that throws or one reached after 1.5 seconds (even a synchronous one) is DECLINED, and each answer is audited
   (`card.remote_auth`). Tested with the
-  Issuing stand-in (`test/card-remote-auth.test.ts`). Not wired to a live endpoint: remote authorisation is a feature
-  Airwallex enables per account, and the relay passes webhooks on after answering them, so the synchronous route waits
-  on that.
+  Issuing stand-in (`test/card-remote-auth.test.ts`). **Wired on 25 December**, in the protocol Airwallex documents (payload version 2): the question comes in at the relay
+  (`/hooks/airwallex/card-authorization`, `worker/src/cardAsk.ts`), which hands it to the runner's request held open there
+  (`src/relay/cardAsks.ts`) and declines by itself after 2 seconds, inside Airwallex's 2.5. Airwallex signs a nonce and not
+  the body, so a nonce is good for one question; a second event of one charge and anything but a purchase is declined; an
+  approval that comes too late uses no window. `npm run cards -- remote-auth on` sets "no answer is a decline" at Airwallex,
+  whose own default is the opposite, reads it back and switches off again when it is anything else
+  (`src/airwallex/remoteAuthConfig.ts`, `test/card-asks.test.ts`). The setting is for the whole account: while it is on, a
+  task card (Ask Purser) and a card Purser did not issue are declined too. **Not used live yet**: Airwallex's account manager
+  switches the feature on for an account first.
+- **What a charge really cost (25 December, P13-034).** An authorisation is a promise. What the merchant took is read from
+  Airwallex's own transaction events (`src/airwallex/cardEvents.ts`, `src/policy/cardMoney.ts`); a webhook only asks for
+  that read. A charge taken in part is booked for that part, and the rest stays counted against the card's limit until it is
+  taken or released. A refund and a chargeback are entries of their own, never a charge and never a charge undone. A
+  dispute with the merchant is shown and books nothing, won or lost: only the money coming back does. More taken than
+  was authorised, more back than was taken, or an event Purser has no meaning for goes to a person. A charge released,
+  refunded or charged back keeps the purchase window it used, so nothing is bought again by itself. Tested with the
+  stand-in in the shapes Airwallex documents (`test/card-money.test.ts`), not yet against the live sandbox.
 - **The card is the guardrail.** The agent does not check its own limit before buying, on purpose: even an agent that
   ignores its policy cannot spend past the card. `npm run cards -- buy packwise-pro` (45.00 EUR on a 30.00 card)
   is declined by Airwallex with `LIMIT_EXCEEDED`. The decline is in the audit log and shown red on the dashboard.

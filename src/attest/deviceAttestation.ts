@@ -24,8 +24,11 @@
 // Everything from the laptop is data: parsed with zod, then checked; a field the policy does not name is refused.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { BIOS_TEXT_MAX, BiosPolicy, biosQuoteNonce, biosRefusal, parseBiosEvidence, type BiosReport } from "./biosEvidence.js";
 import { EventLogError, verifyBootLog, type FirmwareItem } from "./eventLog.js";
-import { checkEkCertificate, makeCredential, parsePublic, policyPcrDigest, replayIma, TPM_ALG, Tpm2Error, verifyQuote, type TpmPublic } from "./tpm2.js";
+import { parseRecoveryEvidence, RECOVERY_TEXT_MAX, recoveryQuoteNonce, type RecoveryEvidence } from "./recoveryEvidence.js";
+import { releaseDigest, ReleaseProof, releaseSigned } from "./releaseKey.js";
+import { checkEkCertificate, makeCredential, parsePublic, replayIma, TPM_ALG, Tpm2Error, verifyQuote, type TpmPublic } from "./tpm2.js";
 
 const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
 const b64 = z.string().regex(/^[A-Za-z0-9+/]+={0,2}$/).max(16384);
@@ -41,6 +44,8 @@ export const DevicePolicy = z.object({
   pcrs: z.record(z.string().regex(/^(0|1|2|3|4|5|6|7)$/), z.array(hex64).min(1).max(8)),
   /** PCR 11: the TPM2_PolicyPCR digests systemd-measure signed for the blessed releases' "ready" phase. */
   pcr11_policies: z.array(hex64).min(1).max(64),
+  /** The release's PCR key (SHA-256 of its DER): a PCR 11 it signed is taken too, so a new release needs no new pin (./releaseKey.ts). */
+  pcr11_key: hex64.optional(),
   ima: z.object({ required: z.boolean(), allow: z.record(z.string().max(4096), z.array(hex64).max(8)) }).strict().optional(),
   /**
    * P05-009, Measured Boot: the firmware's TCG event log must replay to the quoted firmware PCRs (4 and 7 at least,
@@ -49,6 +54,8 @@ export const DevicePolicy = z.object({
    * an option ROM) are refused. src/attest/eventLog.ts.
    */
   boot_log: z.object({ required: z.boolean(), applications: z.array(hex64).min(1).max(64), refused_types: z.array(z.number().int().min(0).max(0xffffffff)).max(16).optional() }).strict().optional(),
+  /** The BIOS settings bound into the quote (biosEvidence.ts): required or not, and which must be on. */
+  bios: BiosPolicy.optional(),
   max_age_seconds: z.number().int().min(60).max(86400),
 }).strict();
 export type DevicePolicy = z.infer<typeof DevicePolicy>;
@@ -61,36 +68,54 @@ export const Evidence = z.object({
   ima: z.string().max(4 * 1024 * 1024).optional(),
   /** The TCG event log (binary_bios_measurements), base64. */
   boot_log: z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/).max(2 * 1024 * 1024).optional(),
+  /** The BIOS settings' exact JSON text; with it the quote is over biosQuoteNonce(nonce, bios), not over the nonce. */
+  bios: z.string().max(BIOS_TEXT_MAX).optional(),
+  /** The recovery record's exact JSON text, bound the same way after the settings (./recoveryEvidence.ts). */
+  recovery: z.string().max(RECOVERY_TEXT_MAX).optional(),
+  /** The release key's signature over this boot's PCR 11 (./releaseKey.ts); it proves itself. */
+  pcr11_signature: ReleaseProof.optional(),
 }).strict();
 export type Evidence = z.infer<typeof Evidence>;
 
-export type AttestCode = "bad_evidence" | "unknown_ak" | "quote" | "pcr_missing" | "pcr_not_allowed" | "pcr11_not_blessed" | "ima_mismatch" | "ima_not_allowed" | "ima_missing" | "boot_log_missing" | "boot_log_mismatch" | "boot_log_not_allowed";
+export type AttestCode = "bad_evidence" | "unknown_ak" | "quote" | "pcr_missing" | "pcr_not_allowed" | "pcr11_not_blessed" | "ima_mismatch" | "ima_not_allowed" | "ima_missing" | "boot_log_missing" | "boot_log_mismatch" | "boot_log_not_allowed" | "bios_missing" | "bios_not_allowed" | "withdrawn" | "recovery_went_back";
 export type Attestation =
-  | { ok: true; device: string; at: string; reset_count: number; restart_count: number; pcrs: Record<string, string>; ima_files: number; boot_applications?: string[]; firmware?: FirmwareItem[] }
+  | { ok: true; device: string; at: string; reset_count: number; restart_count: number; pcrs: Record<string, string>; ima_files: number; boot_applications?: string[]; firmware?: FirmwareItem[]; bios?: BiosReport | null; recovery?: RecoveryEvidence; /** What this boot is known by: its release (the PCR 11 policy digest), its PCR values and its boot applications; what an owner can withdraw. */ measured: string[] }
   | { ok: false; code: AttestCode; reason: string };
 
 const refuse = (code: AttestCode, reason: string): Attestation => ({ ok: false, code, reason });
 
-/** One attestation, checked against the pinned policy for this nonce. */
-export function attestDevice(raw: unknown, policy: DevicePolicy, nonce: Uint8Array, now: Date): Attestation {
+/** The PCRs a laptop under this policy quotes: no more and no fewer. */
+export const quotedPcrs = (policy: DevicePolicy): number[] => [...new Set([...Object.keys(policy.pcrs).map(Number), 11, ...(policy.ima ? [10] : [])])].sort((a, b) => a - b);
+
+/** One attestation, checked against the pinned policy for this nonce; `withdrawn`: the measurements an owner took back, refused whatever the policy says. */
+export function attestDevice(raw: unknown, policy: DevicePolicy, nonce: Uint8Array, now: Date, o: { withdrawn?: ReadonlySet<string> } = {}): Attestation {
   const e = Evidence.safeParse(raw);
   if (!e.success) return refuse("bad_evidence", "the evidence is not what a Purser OS laptop sends");
   let ak: TpmPublic;
   try { ak = parsePublic(Buffer.from(e.data.ak_public, "base64")); } catch (x) { return refuse("bad_evidence", `the AK: ${(x as Error).message}`); }
   if (ak.name.toString("hex") !== policy.ak_name) return refuse("unknown_ak", "the quote is by an AK this policy did not enrol");
-  const want = [...new Set([...Object.keys(policy.pcrs).map(Number), 11, ...(policy.ima ? [10] : [])])].sort((a, b) => a - b);
+  const want = quotedPcrs(policy);
   const values = new Map<number, Buffer>();
   for (const [k, v] of Object.entries(e.data.pcrs)) values.set(Number(k), Buffer.from(v, "hex"));
+  const bios = e.data.bios === undefined ? null : parseBiosEvidence(e.data.bios);
+  if (e.data.bios !== undefined && !bios) return refuse("bad_evidence", "the BIOS settings are not what a Purser OS laptop sends");
+  const recovery = e.data.recovery === undefined ? null : parseRecoveryEvidence(e.data.recovery);
+  if (e.data.recovery !== undefined && !recovery) return refuse("bad_evidence", "the recovery record is not what a Purser OS laptop sends");
+  // The nonce the TPM signed: the engine's, with the settings and then the record bound into it when they were sent.
+  let bound: Uint8Array = nonce;
+  if (e.data.bios !== undefined) bound = biosQuoteNonce(bound, e.data.bios);
+  if (e.data.recovery !== undefined) bound = recoveryQuoteNonce(bound, e.data.recovery);
   let quoted: Map<number, Buffer>;
   try {
-    const q = verifyQuote({ attest: Buffer.from(e.data.attest, "base64"), signature: Buffer.from(e.data.signature, "base64"), ak, nonce, pcrValues: new Map([[TPM_ALG.SHA256, values]]) });
+    const q = verifyQuote({ attest: Buffer.from(e.data.attest, "base64"), signature: Buffer.from(e.data.signature, "base64"), ak, nonce: bound, pcrValues: new Map([[TPM_ALG.SHA256, values]]) });
     if (q.attest.selection.length !== 1 || q.attest.selection[0]!.hash !== TPM_ALG.SHA256) return refuse("quote", "the quote is not over the SHA-256 bank alone");
     quoted = q.pcrs.get(TPM_ALG.SHA256)!;
     for (const p of want) if (!quoted.has(p)) return refuse("pcr_missing", `PCR ${p} is not in the quote`);
     for (const p of quoted.keys()) if (!want.includes(p)) return refuse("pcr_missing", `PCR ${p} is quoted but not in the policy`);
     for (const [p, allowed] of Object.entries(policy.pcrs)) if (!allowed.includes(quoted.get(Number(p))!.toString("hex"))) return refuse("pcr_not_allowed", `PCR ${p} is not an allowed value: firmware, its settings or Secure Boot changed`);
-    const pol = policyPcrDigest([11], new Map([[11, quoted.get(11)!]])).toString("hex");
-    if (!policy.pcr11_policies.includes(pol)) return refuse("pcr11_not_blessed", "PCR 11 is not that of a release the owner signed (its policy digest is not in a blessed .pcrs)");
+    const pol = releaseDigest(quoted.get(11)!);
+    const signed = policy.pcr11_key !== undefined && e.data.pcr11_signature !== undefined && releaseSigned(pol, e.data.pcr11_signature, policy.pcr11_key);
+    if (!policy.pcr11_policies.includes(pol) && !signed) return refuse("pcr11_not_blessed", "PCR 11 is not that of a release the owner signed (its policy digest is not in a blessed .pcrs)");
     let imaFiles = 0;
     if (policy.ima) {
       if (e.data.ima === undefined) { if (policy.ima.required) return refuse("ima_missing", "the IMA list is required"); }
@@ -119,7 +144,13 @@ export function attestDevice(raw: unknown, policy: DevicePolicy, nonce: Uint8Arr
         }
       }
     }
-    return { ok: true, device: policy.device, at: now.toISOString(), reset_count: q.attest.resetCount, restart_count: q.attest.restartCount, pcrs: Object.fromEntries([...quoted].map(([k, v]) => [String(k), v.toString("hex")])), ima_files: imaFiles, ...(bootApplications ? { boot_applications: bootApplications } : {}), ...(firmware ? { firmware } : {}) };
+    const measured = [...new Set([pol, ...[...quoted.values()].map((v) => v.toString("hex")), ...(bootApplications ?? [])])];
+    const gone = measured.find((m) => o.withdrawn?.has(m));
+    if (gone) return refuse("withdrawn", `it runs ${gone === pol ? "a release" : "something"} an owner withdrew (${gone.slice(0, 16)}): update it`);
+    // Last, so a changed boot is named as that and not as a setting.
+    const no = policy.bios ? biosRefusal(bios, policy.bios) : null;
+    if (no) return refuse(no.code, no.reason);
+    return { ok: true, ...(bios ? { bios: bios.report } : {}), device: policy.device, at: now.toISOString(), reset_count: q.attest.resetCount, restart_count: q.attest.restartCount, pcrs: Object.fromEntries([...quoted].map(([k, v]) => [String(k), v.toString("hex")])), ima_files: imaFiles, ...(bootApplications ? { boot_applications: bootApplications } : {}), ...(firmware ? { firmware } : {}), ...(recovery ? { recovery } : {}), measured };
   } catch (x) {
     if (x instanceof Tpm2Error) return refuse("quote", `${x.code}: ${x.message}`);
     return refuse("bad_evidence", "the evidence could not be read");

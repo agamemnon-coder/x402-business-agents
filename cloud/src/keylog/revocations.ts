@@ -11,6 +11,10 @@
 //   when the engine     reapplyKeptRevocations: the kept list read from D1 (a read that fails fails the open: no engine
 //   opens               acts without it), each still-active key revoked again, every owner told; then the mirror
 //                       catches up with what the engine holds.
+//                       So are the notary keys and laptops an owner reported lost (../deviceLost.ts, P19-005): the
+//                       ledger may be from before the report, or the report may not have reached it, and the notary guard
+//                       reads the ledger's own copy (formal/PurserNotaryQuorum.tla, NotaryBug_restore_forgets). In the audit
+//                       log, report by report; the owners were told at the report itself, not again here.
 //   its company key     the revocations it held at its first refused open (../engine/heldAtOpen.ts) may be another
 //   not accepted        company's: not written, and its owners not told of keys switched off, until the key is accepted.
 //                       One a person makes in it is written, at the next open too when D1 refused it.
@@ -18,6 +22,8 @@
 
 import type { DB } from "../../../src/db/open.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
+import { deviceLostRefusal, recordNotaryRevocations } from "../../../src/notary/guard.js";
+import type { Revocation } from "../../../src/notary/lostReport.js";
 import { logEvent } from "../log.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { recordSecurityEvent } from "../securityLog.js";
@@ -48,6 +54,11 @@ export async function revocationsKeptOutside(sql: Sql, tenantId: string): Promis
   return (await sql.all<{ credential_id: string }>("SELECT credential_id FROM approval_key_revocations WHERE tenant_id = ? ORDER BY revoked_at, credential_id", [tenantId])).map((r) => r.credential_id);
 }
 
+/** The lost-laptop reports kept in D1 for this company; its table comes with the first report (../deviceLost.ts). Throws when D1 cannot be read. */
+const reportedLost = (sql: Sql, tenantId: string): Promise<Omit<Revocation, "company">[]> =>
+  sql.all<Omit<Revocation, "company">>("SELECT key_id, kind, device, revoked_at, report_sha256 FROM device_revocations WHERE tenant_id = ?", [tenantId])
+    .catch((e: unknown) => { if (/no such table|does not exist/i.test(String((e as Error)?.message))) return []; throw e; });
+
 /** Writes to D1 every revocation the engine holds that neither `known` nor `held` does; adds them to `known`. Throws when D1 refuses. */
 export async function mirrorRevocations(a: { db: DB; sql: Sql; tenantId: string; known: Set<string>; held: HeldAtOpen | null; now: Date }): Promise<string[]> {
   const unknown = revokedInEngine(a.db).filter((r) => !a.known.has(r.credential_id)), may = await writable(a.held, unknown.map((r) => r.credential_id));
@@ -61,7 +72,7 @@ export async function mirrorRevocations(a: { db: DB; sql: Sql; tenantId: string;
   return fresh.map((r) => r.credential_id);
 }
 
-type Reapplier = { reapplyRevocations(ids: readonly string[], why: string): Promise<{ revoked: string[]; voided: string[] }>; stoppedAtOpen?: { keys: string[]; voided: string[] }; stoppedAtOpenTold?(): void };
+type Reapplier = { reapplyRevocations(ids: readonly string[], why: string): Promise<{ revoked: string[]; voided: string[] }>; stoppedAtOpen?: { keys: string[]; voided: string[] }; stoppedAtOpenTold?(): void; notaryRevoke?(r: Omit<Revocation, "company">[]): Promise<unknown> };
 
 /**
  * When the engine opens: the kept revocations applied again (a D1 read that fails rejects, and the open with it), every
@@ -72,6 +83,12 @@ export async function reapplyKeptRevocations(a: { db?: DB; sql: Sql; tenantId: s
   const now = a.now ?? (() => new Date());
   const ids = await revocationsKeptOutside(a.sql, a.tenantId);
   const known = new Set(ids);
+  const lost = await reportedLost(a.sql, a.tenantId), db = a.db;
+  // A laptop, or a key, this ledger did not hold as lost: recorded, and written to its audit log once, report by report.
+  if (db) for (const sha of new Set(lost.map((r) => r.report_sha256))) {
+    const of = lost.filter((r) => r.report_sha256 === sha);
+    if (of.some((r) => !deviceLostRefusal(db, r.device)) || recordNotaryRevocations(db, of)) await a.host.notaryRevoke!(of);
+  }
   const r = ids.length ? await a.host.reapplyRevocations(ids, "revoked before the company's engine was restored from an earlier copy") : { revoked: [], voided: [] };
   const held = a.db ? await heldAtOpen({ db: a.db, tenantId: a.tenantId, what: "keys", otherLedger: a.otherLedger, ids: revokedInEngine(a.db).map((k) => k.credential_id).filter((id) => !known.has(id)) }) : null;
   // A key an open switched off, also a later one, is the ledger's own: no person of this company revoked it.

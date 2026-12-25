@@ -17,17 +17,24 @@
 // No verdict is ever taken on anyone's word: the engine checks the quote itself, so a caller can only hand in what the
 // laptop's TPM signed over the engine's own nonce.
 
+import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { DB } from "../db/open.js";
-import { attestDevice, DevicePolicy, policyId } from "../attest/deviceAttestation.js";
-import { secureRandomB64u } from "../crypto/random.js";
+import { attestDevice, DevicePolicy, policyId, quotedPcrs, type Attestation } from "../attest/deviceAttestation.js";
+import { countsWithoutLine, type RecoveryEvidence, type RecoveryEvent } from "../attest/recoveryEvidence.js";
+import { checkAkAttributes, makeCredential, parsePublic } from "../attest/tpm2.js";
+import { secureRandomB64u, secureRandomBytes } from "../crypto/random.js";
+import { secureTimes } from "../time/secureClock.js";
 import { deviceLostRefusal, recordDeviceAttestation, registerDeviceKey } from "./guard.js";
 
 export const ATTEST_NONCE_TTL_MS = 5 * 60_000;
 const MAX_OPEN = 8;
 const TABLES = `
 CREATE TABLE IF NOT EXISTS notary_device_policies (device TEXT PRIMARY KEY, policy_json TEXT NOT NULL, policy_id TEXT NOT NULL, registered_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS notary_attest_nonces (nonce TEXT PRIMARY KEY, device TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT);`;
+CREATE TABLE IF NOT EXISTS notary_attest_nonces (nonce TEXT PRIMARY KEY, device TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT);
+CREATE TABLE IF NOT EXISTS notary_attest_evidence (device TEXT PRIMARY KEY, nonce TEXT NOT NULL, at TEXT NOT NULL, ok INTEGER NOT NULL, reason TEXT, evidence_json TEXT, measured_json TEXT NOT NULL, recovery_json TEXT);
+CREATE TABLE IF NOT EXISTS notary_device_recoveries (device TEXT NOT NULL, count INTEGER NOT NULL, reason TEXT NOT NULL, at TEXT, version TEXT, seen_at TEXT NOT NULL, PRIMARY KEY (device, count));
+CREATE TABLE IF NOT EXISTS notary_withdrawn_measurements (value TEXT PRIMARY KEY, reason TEXT NOT NULL, by_person TEXT NOT NULL, at TEXT NOT NULL);`;
 
 export const RegisterDevice = z.strictObject({ key_id: z.string().regex(/^[0-9a-f]{16,64}$/), policy: DevicePolicy });
 type RegisterDevice = z.infer<typeof RegisterDevice>;
@@ -53,7 +60,7 @@ function lostTpms(db: DB): { device: string; ak_name: string; ek_name: string | 
 
 /**
  * Every rule of pinning a policy, checked in the caller's transaction; `reenrolment` is a dual-authorised re-enrolment
- * (two different people), the only thing that lets a lost laptop's TPM (its EK) be pinned again, with a new AK.
+ * (two different people, or one after the wait), the only thing that lets a lost laptop's TPM (its EK) be pinned again, with a new AK.
  * Answers the lost laptop whose TPM this is, or null.
  */
 function checkPin(db: DB, r: RegisterDevice, o: { reenrolment: boolean }): { lostDevice: string | null; had: { policy_id: string } | undefined } {
@@ -71,7 +78,7 @@ function checkPin(db: DB, r: RegisterDevice, o: { reenrolment: boolean }): { los
     if (t.ak_name === r.policy.ak_name) throw new Error(`this TPM attestation key is ${t.device}'s, which was reported lost: a lost laptop is not enrolled again under another name (clear its TPM first, then enrol it as a new device)`);
     if (t.ek_name !== null && t.ek_name === r.policy.ek_name) lostDevice = t.device;
   }
-  if (lostDevice && !o.reenrolment) throw new Error(`this TPM (its EK) is ${lostDevice}'s, which was reported lost: re-enrolling it takes two people (POST /v1/engine/notary/devices/reenrolments, then a second person confirms), never one owner alone`);
+  if (lostDevice && !o.reenrolment) throw new Error(`this TPM (its EK) is ${lostDevice}'s, which was reported lost: re-enrolling it takes two people (POST /v1/engine/notary/devices/reenrolments, then a second person confirms), never one owner alone at once`);
   let elsewhere: { device: string } | undefined;
   try { elsewhere = db.prepare("SELECT device FROM notary_device_keys WHERE key_id = ?").get(r.key_id) as { device: string } | undefined; } catch { elsewhere = undefined; }
   if (elsewhere && elsewhere.device !== r.policy.device) throw new Error(`notary key ${r.key_id.slice(0, 16)} is already pinned to ${elsewhere.device}`);
@@ -98,7 +105,8 @@ function pin(db: DB, r: RegisterDevice, now: Date, o: { reenrolment: boolean }):
  * Step 1: pin a laptop's device policy and the notary key on it. Refused: another policy for the device, or the key
  * elsewhere; a new policy that names no EK; and a laptop reported lost (P07-020): under its own name, under another
  * name with the same TPM attestation key (AK Name), or with the same TPM (EK Name) and a new AK. The last one is the
- * only one that can be enrolled again, and only by two people (requestReenrolment, then confirmReenrolment).
+ * only one that can be enrolled again, and only by two people, or by one after a wait every owner was told of
+ * (requestReenrolment, proveReenrolment, then confirmReenrolment).
  */
 export function registerNotaryDevice(db: DB, input: unknown, now: Date): { device: string; key_id: string; policy_id: string } {
   const r = RegisterDevice.parse(input);
@@ -109,26 +117,59 @@ export function registerNotaryDevice(db: DB, input: unknown, now: Date): { devic
 //
 // A laptop reported lost that comes back (found, or repaired) is enrolled again only after its TPM was cleared
 // (purser-lost-wipe, or the owner's TPM2_Clear: a new AK) and under a new device name. Its EK stays the same, so the
-// engine recognises it, and pinning it takes two different people: an owner asks (requestReenrolment), and another
-// person, an owner or the CFO, each signed in with their own passkey (the Cloud route checks that), confirms within a
-// day (confirmReenrolment). Another account under the same display name counts as the same person. Any owner may
-// cancel one that is waiting. The lost laptop's own name and its old AK are refused for good, with or without two people.
+// engine recognises it. Letting it back in takes, all of them:
+//
+//   1. the same TPM      the request carries the EK and the new AK themselves; their Names must be the ones the policy
+//                        pins, the EK the lost laptop's. The engine makes a credential only that TPM can open, and only
+//                        for that AK (TPM2_MakeCredential), and nobody confirms before the laptop's answer
+//                        (purser-attest activate) came back right: a copied EK or an AK of another TPM stops here.
+//   2. two people        an owner asks, and another person, an owner or the CFO, each signed in with their own passkey
+//                        (the Cloud route checks that, and that neither account is new), confirms;
+//      or a wait         the owner who asked confirms alone, but only REENROL_ALONE_MS after every owner was told of it
+//                        (reenrolmentTold; not told, no way alone). Any owner may cancel one that is waiting.
+//
+// Another account under the same display name counts as the same person. The lost laptop's own name and its old AK are
+// refused for good, with or without two people.
 
-export const REENROL_TTL_MS = 24 * 3_600_000;
+/** How long one person alone waits, counted from when every owner was told (as an owner recovery does: 72 hours). */
+export const REENROL_ALONE_MS = 72 * 3_600_000;
+/** How long a request may be confirmed: the wait, and two days to act on it. */
+export const REENROL_TTL_MS = REENROL_ALONE_MS + 48 * 3_600_000;
 const MAX_OPEN_REENROL = 4;
-const REENROL_TABLE = "CREATE TABLE IF NOT EXISTS notary_reenrolments (id TEXT PRIMARY KEY, device TEXT NOT NULL, key_id TEXT NOT NULL, policy_json TEXT NOT NULL, lost_device TEXT NOT NULL, requested_by TEXT NOT NULL, requested_name TEXT NOT NULL, requested_at TEXT NOT NULL, expires_at TEXT NOT NULL, confirmed_by TEXT, confirmed_at TEXT, cancelled_by TEXT, cancelled_at TEXT)";
+const REENROL_TABLE = "CREATE TABLE IF NOT EXISTS notary_reenrolments (id TEXT PRIMARY KEY, device TEXT NOT NULL, key_id TEXT NOT NULL, policy_json TEXT NOT NULL, lost_device TEXT NOT NULL, requested_by TEXT NOT NULL, requested_name TEXT NOT NULL, requested_at TEXT NOT NULL, expires_at TEXT NOT NULL, confirmed_by TEXT, confirmed_at TEXT, cancelled_by TEXT, cancelled_at TEXT, answer_sha256 TEXT, proved_at TEXT, alone_from TEXT)";
+/** The table, with the three columns a ledger from before them lacks (a row without them is never confirmed: it has no proof). */
+function reenrolTable(db: DB): void {
+  db.exec(REENROL_TABLE);
+  const has = new Set((db.prepare("PRAGMA table_info(notary_reenrolments)").all() as { name: string }[]).map((c) => c.name));
+  for (const c of ["answer_sha256", "proved_at", "alone_from"]) if (!has.has(c)) db.exec(`ALTER TABLE notary_reenrolments ADD COLUMN ${c} TEXT`);
+}
 export const ReenrolmentId = z.string().regex(/^r[A-Za-z0-9_-]{22}$/);
+const TpmPublicB64 = z.string().regex(/^[A-Za-z0-9+/]+={0,2}$/).max(2048);
+/** What a request carries besides the pin: the TPM's EK and its new AK (`purser-attest enrol` prints both, base64). */
+export const ReenrolDevice = RegisterDevice.extend({ ek_public: TpmPublicB64, ak_public: TpmPublicB64 }).strict();
 /** Who acts: the Cloud's person id and their display name (two accounts under one name are one person). */
 export const ReenrolPerson = z.strictObject({ person: z.string().min(1).max(128), name: z.string().min(1).max(200) });
 export type ReenrolPerson = z.infer<typeof ReenrolPerson>;
 const samePerson = (a: { person: string; name: string }, b: { person: string; name: string }) => a.person === b.person || a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
+const secretHash = (secret: Uint8Array) => createHash("sha256").update("purser/reenrol-secret/v1\n").update(secret).digest("hex");
 
-/** An owner asks to re-enrol a lost laptop's TPM with a new AK under a new name; nothing is pinned yet. */
-export function requestReenrolment(db: DB, input: unknown, by: ReenrolPerson, now: Date): { reenrolment_id: string; device: string; lost_device: string; expires_at: string } {
-  const r = RegisterDevice.parse(input);
+/**
+ * An owner asks to re-enrol a lost laptop's TPM with a new AK under a new name; nothing is pinned yet. Answers the
+ * credential for the laptop's TPM (purser-attest activate): its answer goes to proveReenrolment. The engine keeps only
+ * the secret's hash.
+ */
+export function requestReenrolment(db: DB, input: unknown, by: ReenrolPerson, now: Date): { reenrolment_id: string; device: string; lost_device: string; expires_at: string; credential: string } {
+  const { ek_public, ak_public, ...pinned } = ReenrolDevice.parse(input);
+  const r = RegisterDevice.parse(pinned);
   const who = ReenrolPerson.parse(by);
+  const ek = parsePublic(Buffer.from(ek_public, "base64")), ak = parsePublic(Buffer.from(ak_public, "base64"));
+  if (ek.name.toString("hex") !== r.policy.ek_name) throw new Error("the EK sent is not the one the policy pins (ek_name): this is another TPM");
+  if (ak.name.toString("hex") !== r.policy.ak_name) throw new Error("the AK sent is not the one the policy pins (ak_name)");
+  checkAkAttributes(ak);
+  const secret = secureRandomBytes(32);
+  const credential = makeCredential(ek, ak.name, Buffer.from(secret)).tpm2toolsFile.toString("base64");
   return db.transaction(() => {
-    db.exec(REENROL_TABLE);
+    reenrolTable(db);
     const { lostDevice, had } = checkPin(db, r, { reenrolment: true });
     if (!lostDevice) throw new Error("this TPM is no lost laptop's: pin it with POST /v1/engine/notary/devices");
     if (had) throw new Error(`${r.policy.device} is pinned already: a re-enrolled laptop takes a new device name`);
@@ -140,38 +181,69 @@ export function requestReenrolment(db: DB, input: unknown, by: ReenrolPerson, no
     if (db.prepare("SELECT 1 FROM notary_reenrolments WHERE lost_device = ? AND confirmed_at IS NULL AND cancelled_at IS NULL AND expires_at > ?").get(lostDevice, iso)) throw new Error(`a re-enrolment of ${lostDevice} is waiting already: confirm or cancel it first`);
     const id = `r${secureRandomB64u(16)}`;
     const expires = new Date(now.getTime() + REENROL_TTL_MS).toISOString();
-    db.prepare("INSERT INTO notary_reenrolments (id, device, key_id, policy_json, lost_device, requested_by, requested_name, requested_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, r.policy.device, r.key_id, JSON.stringify(r.policy), lostDevice, who.person, who.name, iso, expires);
-    return { reenrolment_id: id, device: r.policy.device, lost_device: lostDevice, expires_at: expires };
+    db.prepare("INSERT INTO notary_reenrolments (id, device, key_id, policy_json, lost_device, requested_by, requested_name, requested_at, expires_at, answer_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, r.policy.device, r.key_id, JSON.stringify(r.policy), lostDevice, who.person, who.name, iso, expires, secretHash(secret));
+    return { reenrolment_id: id, device: r.policy.device, lost_device: lostDevice, expires_at: expires, credential };
   })();
 }
 
-type ReenrolRow = { id: string; device: string; key_id: string; policy_json: string; lost_device: string; requested_by: string; requested_name: string; expires_at: string; confirmed_at: string | null; cancelled_at: string | null };
+type ReenrolRow = { id: string; device: string; key_id: string; policy_json: string; lost_device: string; requested_by: string; requested_name: string; requested_at: string; expires_at: string; confirmed_at: string | null; cancelled_at: string | null; answer_sha256: string | null; proved_at: string | null; alone_from: string | null };
 const waiting = (db: DB, id: string, now: Date): ReenrolRow => {
-  db.exec(REENROL_TABLE);
+  reenrolTable(db);
   const row = db.prepare("SELECT * FROM notary_reenrolments WHERE id = ?").get(ReenrolmentId.parse(id)) as ReenrolRow | undefined;
   if (!row || row.confirmed_at || row.cancelled_at || !(row.expires_at > now.toISOString())) throw new Error("no such re-enrolment waiting (unknown, confirmed, cancelled or expired)");
   return row;
 };
 
+/** Every owner was told of the request (the Cloud wrote the notice): from here the wait of one person alone runs, once. */
+export function reenrolmentTold(db: DB, id: string, now: Date): { alone_from: string } {
+  return db.transaction(() => {
+    const row = waiting(db, id, now);
+    if (row.alone_from) return { alone_from: row.alone_from };
+    const from = new Date(now.getTime() + REENROL_ALONE_MS).toISOString();
+    db.prepare("UPDATE notary_reenrolments SET alone_from = ? WHERE id = ? AND alone_from IS NULL").run(from, row.id);
+    return { alone_from: from };
+  })();
+}
+
+/** The laptop's answer to the credential (64 hex): right only from the lost laptop's own TPM, holding the new AK. */
+export function proveReenrolment(db: DB, id: string, secretHex: string, now: Date): { device: string; lost_device: string; proved_at: string } {
+  const answer = Buffer.from(z.string().regex(/^[0-9a-f]{64}$/).parse(secretHex), "hex");
+  return db.transaction(() => {
+    const row = waiting(db, id, now);
+    if (!row.answer_sha256 || !timingSafeEqual(Buffer.from(secretHash(answer), "hex"), Buffer.from(row.answer_sha256, "hex"))) throw new Error("the answer is not that of the lost laptop's TPM: run purser-attest activate on that laptop with the credential of this request");
+    const at = row.proved_at ?? now.toISOString();
+    db.prepare("UPDATE notary_reenrolments SET proved_at = ? WHERE id = ?").run(at, row.id);
+    return { device: row.device, lost_device: row.lost_device, proved_at: at };
+  })();
+}
+
 /**
- * The second person confirms: another account and another name than the one who asked. Every rule of pinning is
- * checked again now (a laptop reported lost since, a key pinned elsewhere since), and the pin and the confirmation are
- * one transaction: confirmed once, or not at all.
+ * Confirmed: by a second person (another account and another name than the one who asked), or by the one who asked once
+ * the wait is over. Every rule of pinning is checked again now (a laptop reported lost since, a key pinned elsewhere
+ * since), and the pin and the confirmation are one transaction: confirmed once, or not at all.
  */
-export function confirmReenrolment(db: DB, id: string, by: ReenrolPerson, now: Date, o: { owners?: readonly string[] } = {}): { device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string } {
+export function confirmReenrolment(db: DB, id: string, by: ReenrolPerson, now: Date, o: { owners?: readonly string[] } = {}): { device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string; alone: boolean } {
   const who = ReenrolPerson.parse(by);
   return db.transaction(() => {
     const row = waiting(db, id, now);
-    if (samePerson(who, { person: row.requested_by, name: row.requested_name })) throw new Error("the person who asked cannot confirm: a lost laptop is re-enrolled by two different people");
+    const alone = samePerson(who, { person: row.requested_by, name: row.requested_name });
+    if (alone) {
+      const rule = "a lost laptop is re-enrolled by two different people";
+      if (who.person !== row.requested_by) throw new Error(`the person who asked cannot confirm under another account: ${rule}`);
+      if (!row.alone_from) throw new Error(`the person who asked cannot confirm: ${rule}, and the owners were not told of this one`);
+      // Never later than a verified time says (src/time/secureClock.ts): a clock set forward shortens no wait.
+      if (secureTimes(db, now).waiting.getTime() < Date.parse(row.alone_from)) throw new Error(`the person who asked cannot confirm yet: ${rule}; alone, you can from ${row.alone_from}`);
+    }
     // The one who asked must still be an owner now (review, 12 Dec): an owner removed since cannot have a re-enrolment
     // confirmed. The Cloud hands in the company's current owners; without that list nothing is confirmed.
     if (!o.owners || !o.owners.includes(row.requested_by)) throw new Error("the person who asked is no longer an owner of this company: ask again");
+    if (!row.proved_at) throw new Error("the laptop has not shown yet that it is the same TPM: run purser-attest activate on it with the credential of this request, and send its answer");
     const r = RegisterDevice.parse({ key_id: row.key_id, policy: JSON.parse(row.policy_json) });
     const took = db.prepare("UPDATE notary_reenrolments SET confirmed_by = ?, confirmed_at = ? WHERE id = ? AND confirmed_at IS NULL AND cancelled_at IS NULL").run(who.person, now.toISOString(), row.id).changes;
     if (took !== 1) throw new Error("no such re-enrolment waiting (unknown, confirmed, cancelled or expired)");
     const out = pin(db, r, now, { reenrolment: true });
-    return { ...out, lost_device: row.lost_device, requested_by: row.requested_by, confirmed_by: who.person };
+    return { ...out, lost_device: row.lost_device, requested_by: row.requested_by, confirmed_by: who.person, alone };
   })();
 }
 
@@ -185,12 +257,28 @@ export function cancelReenrolment(db: DB, id: string, by: ReenrolPerson, now: Da
   })();
 }
 
+export interface ReenrolmentView { id: string; device: string; lost_device: string; requested_by: string; requested_name: string; requested_at: string; expires_at: string; /** The laptop answered with the lost laptop's TPM. */ proved: boolean; /** From when the one who asked may confirm alone; null: never (the owners were not told). */ alone_from: string | null }
+/** The re-enrolments that wait now, the oldest first. */
+export function waitingReenrolments(db: DB, now: Date): ReenrolmentView[] {
+  reenrolTable(db);
+  const rows = db.prepare("SELECT * FROM notary_reenrolments WHERE confirmed_at IS NULL AND cancelled_at IS NULL AND expires_at > ? ORDER BY requested_at, id").all(now.toISOString()) as ReenrolRow[];
+  return rows.map((r) => ({ id: r.id, device: r.device, lost_device: r.lost_device, requested_by: r.requested_by, requested_name: r.requested_name, requested_at: r.requested_at, expires_at: r.expires_at, proved: r.proved_at !== null, alone_from: r.alone_from }));
+}
+
 /** Step 2: a one-time nonce for a registered device's next quote. */
-export function attestationNonce(db: DB, device: string, now: Date): { nonce: string; expires_at: string } {
+export interface NonceAnswer {
+  nonce: string; expires_at: string;
+  /** What this engine takes with the quote. A laptop that does not know a word leaves it out; one that does never sends what was not asked for. */
+  bios: true; recovery: true; boot_log: boolean; release: boolean;
+  /** The PCRs its pinned policy names, as tpm2_quote takes them ("0,2,4,7,11"). */
+  pcrs: string;
+}
+export function attestationNonce(db: DB, device: string, now: Date): NonceAnswer {
   const d = Device.parse(device);
   const lost = deviceLostRefusal(db, d);
   if (lost) throw new Error(lost);
-  if (!policyOf(db, d)) throw new Error(`${d} has no attestation policy registered`);
+  const policy = policyOf(db, d);
+  if (!policy) throw new Error(`${d} has no attestation policy registered`);
   return db.transaction(() => {
     db.prepare("DELETE FROM notary_attest_nonces WHERE expires_at <= ?").run(now.toISOString());
     const open = (db.prepare("SELECT COUNT(*) AS n FROM notary_attest_nonces WHERE device = ? AND used_at IS NULL").get(d) as { n: number }).n;
@@ -198,15 +286,35 @@ export function attestationNonce(db: DB, device: string, now: Date): { nonce: st
     const nonce = secureRandomB64u(32);
     const expires = new Date(now.getTime() + ATTEST_NONCE_TTL_MS).toISOString();
     db.prepare("INSERT INTO notary_attest_nonces (nonce, device, expires_at) VALUES (?, ?, ?)").run(nonce, d, expires);
-    return { nonce, expires_at: expires };
+    return { nonce, expires_at: expires, bios: true as const, recovery: true as const, boot_log: policy.boot_log !== undefined, release: policy.pcr11_key !== undefined, pcrs: quotedPcrs(policy).join(",") };
   })();
 }
 
-/** Step 3: the laptop's quote over the engine's nonce, checked here and recorded for the guard. */
 /** The refusals that mean the measured boot is not the one the policy allows: a changed or rolled-back kernel, firmware or UKI (P20-013). */
 export const BOOT_CHANGE_CODES: ReadonlySet<string> = new Set(["pcr_not_allowed", "pcr11_not_blessed", "ima_mismatch"]);
 
-export function feedAttestation(db: DB, device: string, input: unknown, now: Date): { ok: true; device: string; at: string; max_age_seconds: number } | { ok: false; device: string; reason: string; code: string } {
+/** An exception to the trust checks the laptop's TPM counted; `reason` "no_line": counted, and no line says what it was. */
+export type DeviceRecovery = { count: number; reason: RecoveryEvent["reason"] | "no_line"; at: string | null; version: string | null };
+/** Larger evidence in bytes (a long IMA list) is checked like any other and not kept: a row of the engine's store holds no more. */
+const EVIDENCE_KEPT_MAX = 1_500_000;
+
+const withdrawnSet = (db: DB): Set<string> => new Set((db.prepare("SELECT value FROM notary_withdrawn_measurements").all() as { value: string }[]).map((r) => r.value));
+
+/**
+ * The exceptions this record tells that the engine did not know, written down once each (P07-009). Only as far as the TPM
+ * counted: the lines stand on the ESP, which anyone with the disk can write, so while the TPM does not say its count none
+ * is taken over (a planted "count=900000" would lock the laptop out for good). The next quote with a count tells them.
+ */
+function keepRecoveries(db: DB, device: string, r: RecoveryEvidence, now: Date): DeviceRecovery[] {
+  const { count: counted } = r;
+  if (counted === null) return [];
+  const all: DeviceRecovery[] = [...r.events.filter((e) => e.count <= counted).map((e) => ({ count: e.count, reason: e.reason, at: e.at, version: e.version })), ...countsWithoutLine(r).map((count) => ({ count, reason: "no_line" as const, at: null, version: null }))];
+  const ins = db.prepare("INSERT INTO notary_device_recoveries (device, count, reason, at, version, seen_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(device, count) DO NOTHING");
+  return all.sort((a, b) => a.count - b.count).filter((e) => ins.run(device, e.count, e.reason, e.at, e.version, now.toISOString()).changes === 1);
+}
+
+/** Step 3: the laptop's quote over the engine's nonce, checked here and recorded for the guard. `recoveries`: the exceptions it told of for the first time. */
+export function feedAttestation(db: DB, device: string, input: unknown, now: Date): { ok: true; device: string; at: string; max_age_seconds: number; recoveries: DeviceRecovery[] } | { ok: false; device: string; reason: string; code: string } {
   const d = Device.parse(device);
   const a = AttestInput.parse(input);
   // A laptop reported lost (by any report, whatever keys it named) attests nothing: refused before anything is recorded.
@@ -217,9 +325,56 @@ export function feedAttestation(db: DB, device: string, input: unknown, now: Dat
   // The nonce is spent before anything is checked: one quote per nonce, whatever it says.
   const took = db.prepare("UPDATE notary_attest_nonces SET used_at = ? WHERE nonce = ? AND device = ? AND used_at IS NULL AND expires_at > ?").run(now.toISOString(), a.nonce, d, now.toISOString()).changes;
   if (took !== 1) throw new Error("this attestation answers no open nonce of this device (used, expired or another device's): nothing is recorded");
-  const v = attestDevice(a.evidence, policy, new Uint8Array(Buffer.from(a.nonce, "base64url")), now);
-  recordDeviceAttestation(db, { device: d, ok: v.ok, at: now.toISOString(), max_age_seconds: policy.max_age_seconds, reason: v.ok ? null : `${v.code}: ${v.reason}`.slice(0, 300) });
-  return v.ok ? { ok: true, device: d, at: now.toISOString(), max_age_seconds: policy.max_age_seconds } : { ok: false, device: d, reason: v.reason.slice(0, 300), code: v.code };
+  let v: Attestation = attestDevice(a.evidence, policy, new Uint8Array(Buffer.from(a.nonce, "base64url")), now, { withdrawn: withdrawnSet(db) });
+  // A TPM counter only goes up: a laptop that counts fewer recoveries than it did before is not telling the truth about them.
+  if (v.ok && v.recovery?.count != null) {
+    const known = (db.prepare("SELECT MAX(count) AS n FROM notary_device_recoveries WHERE device = ?").get(d) as { n: number | null }).n ?? 0;
+    if (v.recovery.count < known) v = { ok: false, code: "recovery_went_back", reason: `its TPM counts ${v.recovery.count} recoveries and counted ${known} before: a TPM counter only goes up` };
+  }
+  const text = JSON.stringify(a.evidence);
+  // Together or not at all: a recovery written down without its verdict would never be told to anyone.
+  const recoveries = db.transaction(() => {
+    const told = v.ok && v.recovery ? keepRecoveries(db, d, v.recovery, now) : [];
+    db.prepare("INSERT INTO notary_attest_evidence (device, nonce, at, ok, reason, evidence_json, measured_json, recovery_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(device) DO UPDATE SET nonce = excluded.nonce, at = excluded.at, ok = excluded.ok, reason = excluded.reason, evidence_json = excluded.evidence_json, measured_json = excluded.measured_json, recovery_json = excluded.recovery_json")
+      .run(d, a.nonce, now.toISOString(), v.ok ? 1 : 0, v.ok ? null : v.reason.slice(0, 300), Buffer.byteLength(text) <= EVIDENCE_KEPT_MAX ? text : null, JSON.stringify(v.ok ? v.measured : []), v.ok && v.recovery ? JSON.stringify(v.recovery) : null);
+    recordDeviceAttestation(db, { device: d, ok: v.ok, at: now.toISOString(), max_age_seconds: policy.max_age_seconds, reason: v.ok ? null : `${v.code}: ${v.reason}`.slice(0, 300) });
+    return told;
+  })();
+  return v.ok ? { ok: true, device: d, at: now.toISOString(), max_age_seconds: policy.max_age_seconds, recoveries } : { ok: false, device: d, reason: v.reason.slice(0, 300), code: v.code };
+}
+
+/** A measurement an owner takes back: a release (its PCR 11 policy digest), a firmware value or a boot application. */
+export const WithdrawMeasurement = z.strictObject({ value: z.string().regex(/^[0-9a-f]{64}$/), reason: z.string().trim().min(3).max(300) });
+
+/**
+ * P05-033, revocation of a reference value: from now on no laptop that measured `value` attests, whatever its policy or
+ * the release key says, and one whose last passing quote had it stops counting at once. It only takes trust away and is
+ * never undone here: a release that was withdrawn is updated, not brought back. Answers the laptops it stopped.
+ */
+export function withdrawMeasurement(db: DB, input: unknown, by: string, now: Date): { value: string; stopped: string[] } {
+  const w = WithdrawMeasurement.parse(input);
+  return db.transaction(() => {
+    db.exec(TABLES);
+    db.prepare("INSERT INTO notary_withdrawn_measurements (value, reason, by_person, at) VALUES (?, ?, ?, ?) ON CONFLICT(value) DO NOTHING").run(w.value, w.reason, by, now.toISOString());
+    const stopped: string[] = [];
+    for (const r of db.prepare("SELECT device, measured_json FROM notary_attest_evidence WHERE ok = 1 ORDER BY device").all() as { device: string; measured_json: string }[]) {
+      if (!z.array(z.string()).parse(JSON.parse(r.measured_json)).includes(w.value)) continue;
+      const reason = `withdrawn: it runs something an owner withdrew (${w.value.slice(0, 16)}): update it`;
+      db.prepare("UPDATE notary_attest_evidence SET ok = 0, reason = ? WHERE device = ?").run(reason, r.device);
+      recordDeviceAttestation(db, { device: r.device, ok: false, at: now.toISOString(), max_age_seconds: policyOf(db, r.device)?.max_age_seconds ?? 60, reason });
+      stopped.push(r.device);
+    }
+    return { value: w.value, stopped };
+  })();
+}
+
+/** What the engine judged last for a laptop, whole: for a check by someone else, with another program (scripts/verify-laptop-evidence.py). */
+export interface KeptEvidence { schema: "purser.laptop-evidence/v1"; device: string; at: string; nonce: string; policy: DevicePolicy; withdrawn: string[]; verdict: { ok: boolean; reason: string | null }; evidence: unknown }
+export function keptEvidence(db: DB, device: string): KeptEvidence | null {
+  const d = Device.parse(device), policy = policyOf(db, d);
+  const r = db.prepare("SELECT nonce, at, ok, reason, evidence_json FROM notary_attest_evidence WHERE device = ?").get(d) as { nonce: string; at: string; ok: number; reason: string | null; evidence_json: string | null } | undefined;
+  if (!policy || !r?.evidence_json) return null;
+  return { schema: "purser.laptop-evidence/v1", device: d, at: r.at, nonce: r.nonce, policy, withdrawn: [...withdrawnSet(db)].sort(), verdict: { ok: r.ok === 1, reason: r.reason }, evidence: JSON.parse(r.evidence_json) as unknown };
 }
 
 export interface DeviceAttestationView {
@@ -231,6 +386,8 @@ export interface DeviceAttestationView {
   /** Why it does not count now, in words; null when it does. */
   why_not: string | null;
   reported_lost: boolean;
+  /** The exceptions to its trust checks (P07-009), the newest first. `told`: its last quote passed and carried the record; `count`: what its TPM counted then, null when the TPM did not say. */
+  recovery: { told: boolean; count: number | null; events: DeviceRecovery[] };
 }
 
 /**
@@ -253,6 +410,9 @@ export function deviceAttestationView(db: DB, now: Date): DeviceAttestationView[
       : !latest.ok ? `${r.device}'s last attestation failed (${(latest.reason ?? "").slice(0, 160)})`
       : !(age !== null && age >= 0 && age <= latest.max_age_seconds) ? `${r.device}'s last attestation is ${Math.round(age ?? 0)} s old, over ${latest.max_age_seconds}: it must attest again`
       : null;
-    return { device: r.device, policy_id: r.policy_id, registered_at: r.registered_at, key_ids: keys, latest, counts_now: why === null, why_not: why, reported_lost: lost !== null };
+    const said = db.prepare("SELECT recovery_json FROM notary_attest_evidence WHERE device = ?").get(r.device) as { recovery_json: string | null } | undefined;
+    const last = said?.recovery_json ? JSON.parse(said.recovery_json) as RecoveryEvidence : null;
+    const events = db.prepare("SELECT count, reason, at, version FROM notary_device_recoveries WHERE device = ? ORDER BY count DESC LIMIT 32").all(r.device) as DeviceRecovery[];
+    return { recovery: { told: last !== null, count: last?.count ?? null, events }, device: r.device, policy_id: r.policy_id, registered_at: r.registered_at, key_ids: keys, latest, counts_now: why === null, why_not: why, reported_lost: lost !== null };
   });
 }

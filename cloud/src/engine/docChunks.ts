@@ -29,5 +29,8 @@ export function docChunks(storage: Pick<DoStorage, "sql">, chunkBytes: number = 
       if (!pieces.length) throw new Error(`no document at ${path}`);
       return Buffer.concat(pieces.map((r) => Buffer.from(r.bytes as ArrayBuffer)));
     },
+    drop(path) {
+      if (path.startsWith(PREFIX)) sql.exec("DELETE FROM do_doc_chunks WHERE sha256 = ?", path.slice(PREFIX.length));
+    },
   };
 }

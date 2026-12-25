@@ -22,7 +22,7 @@ import { signManifest } from "../../src/crypto/cloudExportManifest.js";
 import { hmacB64u, hmacValid, randomToken, sha256Hex } from "./crypto.js";
 import { companySigner } from "./pqSigning.js";
 import { EXPORT_EXTRA_TABLES, SECRET_COLUMNS, exportExtraRows } from "./privacy.js";
-import { dlpExportRow } from "../../src/lib/dlp.js";
+import { dlpCount, dlpExportRow, dlpFindings, type DlpFinding } from "../../src/lib/dlp.js";
 import type { Blobs, Sql } from "./store.js";
 import { TENANT_TABLES, TenantDb, WriteConflict } from "./tenant.js";
 
@@ -105,6 +105,8 @@ export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: 
   const partRows = Math.max(1, Math.floor(opts.partRows ?? DEFAULT_PART_ROWS));
   const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
   const parts: Part[] = [];
+  // What leaves as recorded and holds a card number or a credential: named for the owner in the manifest and the event, never the value.
+  const found = new Map<string, DlpFinding>();
   let total = 0;
   const fail = async (): Promise<never> => {
     await removeParts(blobs, tenantId, id);
@@ -118,7 +120,7 @@ export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: 
     // P15-011: no credential of a known form or card number in the free-text columns no hash covers (../../src/lib/dlp.ts
     // EXPORT_DLP_COLUMNS); every chained or book column leaves byte for byte, so the export restores (./restore.ts).
     const raw = (TENANT_TABLES as readonly string[]).includes(table) ? await t.select<Record<string, unknown>>(table as (typeof TENANT_TABLES)[number]) : await exportExtraRows(sql, tenantId, table as (typeof EXPORT_EXTRA_TABLES)[number], opts.incidentWords);
-    const rows = raw.map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; return dlpExportRow(table, copy); });
+    const rows = raw.map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; const row = dlpExportRow(table, copy); dlpCount(found, table, row); return row; });
     for (let n = 0, i = 0; i < rows.length || n === 0; n++, i += partRows) {
       const slice = rows.slice(i, i + partRows);
       const bytes = enc.encode(JSON.stringify(slice));
@@ -130,7 +132,7 @@ export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: 
   }
   const tenant = await sql.first("SELECT id, slug, name, created_at, closed_at, purge_after FROM tenants WHERE id = ?", [tenantId]);
   const docs = await t.select<{ sha256: string; filename: string; mime: string; size: number }>("documents", {}, { order: ["sha256"] });
-  const unsigned = { format: EXPORT_FORMAT, tenant, export_id: id, created_at: iso, parts,
+  const unsigned = { format: EXPORT_FORMAT, tenant, export_id: id, created_at: iso, parts, data_loss_check: dlpFindings(found),
     documents_to_fetch: docs.map((d) => ({ sha256: d.sha256, filename: d.filename, mime: d.mime, size: d.size, path: `/v1/documents/${d.sha256}` })) };
   const signer = companySigner(tenantId, "exportManifest");
   const manifest = signer ? signManifest(unsigned as Record<string, unknown>, signer) : unsigned;
@@ -144,7 +146,7 @@ export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: 
     await removeParts(blobs, tenantId, id);
     throw new ExportRefused(409, "a person's data was erased while the export was being built; nothing was kept, ask for a new export");
   }
-  await t.apply([event(t, iso, "export.staged", by, { export_id: id, parts: parts.length, bytes: total, expires_at, sig_scheme: signer ? signer.scheme : "none", ...(signer ? { key_id: signer.key_id } : {}) })]);
+  await t.apply([event(t, iso, "export.staged", by, { export_id: id, parts: parts.length, bytes: total, expires_at, sig_scheme: signer ? signer.scheme : "none", ...(signer ? { key_id: signer.key_id } : {}), ...(found.size ? { still_holds: dlpFindings(found).map((f) => `${f.table}.${f.column}: ${f.kind} (${f.rows})`).join(", ").slice(0, 500) } : {}) })]);
   return { id, expires_at, parts, bytes: total, sig_scheme: signer ? signer.scheme : "none" };
 }
 

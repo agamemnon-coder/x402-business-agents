@@ -28,7 +28,7 @@ import { AUTHORITY_JS } from "./authorityView.js";
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const WALLET_JS = AUTHORITY_JS + String.raw`
-// --- Agents as cards (23 Nov) -----------------------------------------------------------------------------------------
+${/* --- Agents as cards (23 Nov) ----------------------------------------------------------------------------------------- */""}
 const CARD_PRESETS=` + json(CARD_PRESETS) + String.raw`;
 const PRESET_NAMES=` + json(PRESET_NAMES) + String.raw`;
 const DEFAULT_STYLE=` + json(DEFAULT_STYLE) + String.raw`;
@@ -71,22 +71,22 @@ nl:{
   n_inv:'Factuur',n_agreed:'Akkoord',n_refused:'geweigerd door de rails',n_you:'Inkoop',n_sup:'Leverancier (gesimuleerd)',
   }};
 function dw(k,v){const W=DK_W[NL?'nl':'en'];let s=W[k]!==undefined?W[k]:DK_W.en[k];s=String(s===undefined?k:s);for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
-// The Overview's agent strip keeps a colour per agent (cloud/src/consoleShell.ts agentStrip).
+${/* The Overview's agent strip keeps a colour per agent (cloud/src/consoleShell.ts agentStrip). */""}
 const PASS_HUE={sourcing:0,support:1,treasury:2};
 function passHue(a){const k=String(a.id||a.name||'').toLowerCase();if(k in PASS_HUE)return PASS_HUE[k];let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))>>>0;return 3+h%3}
 const dkImg=(src,alt,cls)=>{const i=el('img',cls||'');i.src=src;i.alt=alt;i.decoding='async';return i};
 const dkLogo=(k)=>BRAND_LOGOS[k]?BRAND_LOGOS[k].uri:null;
 const modelShort=(m)=>String(m).replace(/^claude-([a-z]+)-(\d+)-(\d+).*$/,(_,n,a,b)=>n.charAt(0).toUpperCase()+n.slice(1)+' '+a+'.'+b);
-// A few line icons the console's set lacks, drawn as DOM (never markup from data).
+${/* A few line icons the console's set lacks, drawn as DOM (never markup from data). */""}
 const DK_IC={phone:['M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z','M12 18h.01'],palette:['M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-1.5a1.5 1.5 0 0 0-1 2.6A1.5 1.5 0 0 1 14.4 21 9.7 9.7 0 0 1 12 22z','M7.5 10.5h.01','M10.5 7h.01','M15 7.5h.01'],
   nfc:['M8.5 7.5a6 6 0 0 1 0 9','M12 5a9.5 9.5 0 0 1 0 14','M15.5 2.5a13 13 0 0 1 0 19'],upload:['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4','M17 8l-5-5-5 5','M12 3v12'],feather:` + json(FEATHER_D) + String.raw`};
 function dkIc(name,cls){const NS='http://www.w3.org/2000/svg';const s=document.createElementNS(NS,'svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','2');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');if(cls)s.setAttribute('class',cls);
   for(const d of DK_IC[name]||[]){const p=document.createElementNS(NS,'path');p.setAttribute('d',d);s.append(p)}const w=el('span','ic');w.append(s);return w}
 
-// --- The company's design: the company's own (saved), or this browser's ----------------------------------------------
+${/* --- The company's design: the company's own (saved), or this browser's ---------------------------------------------- */""}
 let DESIGN={v:1,color:null,initials:null,logo:null,styles:{}};let DESIGN_MODE='guest';
 const designKey=()=>'purser.card-design.'+(ME&&ME.tenant?ME.tenant.id:'');
-// This browser's copy is read as untrusted as the server reads a request (cloud/src/agentCardArt.ts cleanDesign).
+${/* This browser's copy is read as untrusted as the server reads a request (cloud/src/agentCardArt.ts cleanDesign). */""}
 function cleanLocal(j){if(!j||typeof j!=='object')return null;const st={};for(const [k,v] of Object.entries(j.styles&&typeof j.styles==='object'?j.styles:{}))if(/^[a-z0-9_]{1,40}$/.test(k)&&CARD_PRESETS.includes(v))st[k]=v;
   return {v:1,color:typeof j.color==='string'&&/^#[0-9a-f]{6}$/i.test(j.color)?j.color:null,initials:typeof j.initials==='string'&&/^[A-Z0-9]{1,3}$/.test(j.initials)?j.initials:null,
     logo:typeof j.logo==='string'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(j.logo)&&j.logo.length<LOGO_MAX*1.4?j.logo:null,styles:st}}
@@ -99,17 +99,17 @@ async function loadDesign(){
   DESIGN=Object.assign({v:1,color:null,initials:null,logo:null,styles:{}},d||{});DESIGN.styles=Object.assign({},DESIGN.styles||{})}
 const styleOf=(id)=>DESIGN.styles[id]||DEFAULT_STYLE[id]||'graphite';
 const companyName=()=>ME&&ME.tenant?String(ME.tenant.name||''):'';
-// The company's mark until it sets its own: its name's first letter, as the console's company chip shows it.
+${/* The company's mark until it sets its own: its name's first letter, as the console's company chip shows it. */""}
 function initialsOf(name){const m=/[A-Za-z0-9]/.exec(name);return (m?m[0]:'P').toUpperCase()}
 
-// --- One card's face -------------------------------------------------------------------------------------------------
-// x: {id,name,status,statusText,last4,currency,spent,cap,demo,frozen,per,month,pays,net,facts,foot}
+${/* --- One card's face -------------------------------------------------------------------------------------------------
+   x: {id,name,status,statusText,last4,currency,spent,cap,demo,frozen,per,month,pays,net,facts,foot} */""}
 function cardFace(x){
   const face=el('span','acard p-'+styleOf(x.id)+(x.frozen?' frozen':''));
   if(DESIGN.color)face.style.setProperty('--brand',DESIGN.color);
-  // 27 Nov (Obsidian, cloud/src/agentCardArt.ts cardSvg: the same art the phone's page draws as markup): a few <use> of
-  // the page's shared shapes (#pc-defs), the agent's relief, the medallion with Purser's pen (or the company's own
-  // initials or logo), the chip, the words; the status, the month and the honesty label under the card (cardMeta).
+  ${/* 27 Nov (Obsidian, cloud/src/agentCardArt.ts cardSvg: the same art the phone's page draws as markup): a few <use> of
+     the page's shared shapes (#pc-defs), the agent's relief, the medallion with Purser's pen (or the company's own
+     initials or logo), the chip, the words; the status, the month and the honesty label under the card (cardMeta). */""}
   const rel=RELIEF[x.id]||'lines';
   const word=(cls,px,py,size,gapPx,fill,text,more)=>pcEl('text',Object.assign({class:cls,x:px,y:py,'font-family':CARD_FONT,'font-weight':600,'font-size':size,'letter-spacing':gapPx,fill},more||{}),text);
   const mark=DESIGN.logo?pcEl('image',{class:'ac-mark',href:DESIGN.logo,x:182,y:88,width:64,height:80,preserveAspectRatio:'xMidYMid meet','clip-path':'url(#pc-mo)'})
@@ -125,13 +125,13 @@ function cardFace(x){
       :pcEl('text',{class:'ac-net txt',x:394,y:234,'text-anchor':'end',transform:'skewX(-10)','transform-origin':'394 234','font-family':'Arial Black,'+CARD_FONT,'font-weight':900,'font-size':17,'letter-spacing':.6,fill:'url(#pc-vs)'},'VISA'),
     pcEl('use',{href:'#pc-sheen'})]),el('span','ac-shine'));
   return face}
-// What the card may do: the words on its back, and what a screen reader hears of it.
+${/* What the card may do: the words on its back, and what a screen reader hears of it. */""}
 function cardFacts(x){
   if(x.facts)return x.facts;
   const m=(c)=>(x.currency?cur(x.currency)+gap(x.currency):'')+cents(c);
   return [x.per?[t('cs.agents.lim_purchase'),m(x.per)]:null,x.month?[t('cs.agents.lim_month'),m(x.month)]:null,x.pays?[t('cs.agents.lim_merchants'),x.pays]:null].filter(Boolean)}
-// The card itself, everywhere one is shown: a button that turns it over (its limits are on the back), with the light where
-// the pointer is. Its limits are its description, so nobody has to turn it to hear them.
+${/* The card itself, everywhere one is shown: a button that turns it over (its limits are on the back), with the light where
+   the pointer is. Its limits are its description, so nobody has to turn it to hear them. */""}
 let CARD_N=0;
 function metalCard(x){
   const facts=cardFacts(x),id='pcard'+(++CARD_N);
@@ -145,13 +145,13 @@ function metalCard(x){
   b.onclick=()=>{card.classList.add('turning');setTimeout(()=>card.classList.remove('turning'),650);b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'))};
   tilt(card);
   return card}
-// Where a card would be, when there is none: an empty place in a card's shape, never a card.
+${/* Where a card would be, when there is none: an empty place in a card's shape, never a card. */""}
 function noCard(words){return el('div','nocard',[dkIc('feather'),el('span','',words)])}
-// An SVG element with its attributes and children (text as text nodes, never markup).
+${/* An SVG element with its attributes and children (text as text nodes, never markup). */""}
 function pcEl(tag,attrs,kids){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs)e.setAttribute(k,String(attrs[k]));for(const c of [].concat(kids??[])){if(c===null||c===undefined||c===false)continue;e.append(typeof c==='string'?document.createTextNode(c):c)}return e}
-// The honesty label of a card (everything simulated is labelled): the demo's simulated card, or the Airwallex sandbox's.
+${/* The honesty label of a card (everything simulated is labelled): the demo's simulated card, or the Airwallex sandbox's. */""}
 const honestOf=(x)=>x.demo?dw('sim_card'):dw('sbx_card');
-// Under the card, in small muted words: its status and honesty label, then what it spent of its month's limit on a thin meter.
+${/* Under the card, in small muted words: its status and honesty label, then what it spent of its month's limit on a thin meter. */""}
 function cardMeta(x,tail){
   const C=x.currency?cur(x.currency)+gap(x.currency):'';
   const st=el('p','dk-st',[el('i','dk-dot '+(x.cardText?(x.cardOn?'active':'paused'):x.status)),el('span','',x.cardText||x.statusText),x.last4?el('span','dk-hon',honestOf(x)):null,tail||null].filter(Boolean));
@@ -159,37 +159,37 @@ function cardMeta(x,tail){
   if(!(x.own!==false&&x.spent!==null&&x.cap>0))return el('div','dk-meta',[st,no]);
   const bar=el('span','ac-bar'+(x.spent>=x.cap?' full':''));const f=el('span','');bar.append(f);f.dataset.w=Math.min(100,x.spent/x.cap*100).toFixed(1);
   return el('div','dk-meta',[st,el('p','dk-mt',[el('span','',[el('b','num',C+cents(x.spent)),' '+dw('of',{cap:C+cents(x.cap)})]),bar]),no])}
-// Meters fill once drawn (at once with reduced motion).
+${/* Meters fill once drawn (at once with reduced motion). */""}
 function fillMeters(root){const go=()=>{for(const f of root.querySelectorAll('.ac-bar > span[data-w]'))f.style.width=f.dataset.w+'%'};if(RM())go();else requestAnimationFrame(()=>requestAnimationFrame(go))}
-// The light falls where the mouse is and the card leans to it; nothing with reduced motion or a touch.
+${/* The light falls where the mouse is and the card leans to it; nothing with reduced motion or a touch. */""}
 function tilt(card){const st=card.style;
   card.addEventListener('pointermove',(e)=>{if(RM()||e.pointerType!=='mouse')return;const r=card.getBoundingClientRect();const px=(e.clientX-r.left)/r.width,py=(e.clientY-r.top)/r.height;
     const back=card.firstChild.getAttribute('aria-pressed')==='true';card.classList.add('lit');
     st.setProperty('--ry',((px-.5)*10).toFixed(2)+'deg');st.setProperty('--rx',((.5-py)*8).toFixed(2)+'deg');st.setProperty('--mx',((back?1-px:px)*100).toFixed(1)+'%');st.setProperty('--my',(py*100).toFixed(1)+'%')});
   card.addEventListener('pointerleave',()=>{card.classList.remove('lit');for(const k of ['--rx','--ry'])st.removeProperty(k)})}
 
-// --- The deck's model: one entry per agent, from the roster and the company's records --------------------------------
+${/* --- The deck's model: one entry per agent, from the roster and the company's records -------------------------------- */""}
 function deckAgents(recs,CV,demo){
   const byId=new Map((recs||[]).map((a)=>[a.id,a]));
   const extra=(recs||[]).filter((a)=>!ROSTER.some((r)=>r.id===a.id)).map((a)=>({id:a.id,name:a.name,team:'payables',role:a.role||'',job:a.job||'',model:(a.models||[])[0]||null,model_note:'',limit:'',switch:null,code:[]}));
   const all=[...ROSTER,...extra].map((r)=>{const rec=byId.get(r.id)||null;const live=CV&&(CV.agents||[]).find((x)=>x.agent===r.id)||null;
     const c=rec&&rec.card,lc=live&&live.card;
-    // An agent the records do not name yet may still hold a live sandbox card (its panel is in the drawer).
+    ${/* An agent the records do not name yet may still hold a live sandbox card (its panel is in the drawer). */""}
     const status=rec?String(rec.status).replace(/[^a-z]/g,''):lc?(lc.status==='ACTIVE'?'active':'paused'):'off';
     const statusText=rec?tk('cs.agents.status.'+rec.status,rec.status):lc?(lc.status==='ACTIVE'?t('cs.cards.active'):t('cs.cards.frozen')):(r.switch?sw('st_switch'):sw('st_code'));
-    // A live sandbox card is its own card: what the records' card spent is not told as if this one spent it.
+    ${/* A live sandbox card is its own card: what the records' card spent is not told as if this one spent it. */""}
     const own=!lc||c&&c.last4===lc.last4,spent=c&&c.per_month&&c.spent_month!==null&&c.spent_month!==undefined?toCents(c.spent_month):null;
     const last=live&&(live.transactions||[])[0]||null;
     return {r,rec,live,face:{id:r.id,name:rec?rec.name:r.name,status,statusText,last4:(lc&&lc.last4)||(c&&c.last4)||null,currency:c?c.currency:lc?'EUR':null,spent,cap:c&&c.per_month?toCents(c.per_month):0,
-      // The model its code sets (the roster, held to the code by a test); the drawer adds what the records show ran.
+      ${/* The model its code sets (the roster, held to the code by a test); the drawer adds what the records show ran. */""}
       model:r.model||(rec&&rec.models&&rec.models[0])||null,ran:rec&&rec.models||[],demo:demo&&!lc,role:r.role||'',
       own,per:lc?lc.per_tx_cents:c&&c.per_purchase?toCents(c.per_purchase):null,month:lc?lc.monthly_cents:c&&c.per_month?toCents(c.per_month):null,pays:c&&c.pays_for||null,declined:last&&!last.approved?last:null,
       cardText:lc?(lc.status==='ACTIVE'?t('cs.cards.active'):lc.status==='INACTIVE'?t('cs.cards.frozen'):lc.status.charAt(0)+lc.status.slice(1).toLowerCase()):null,cardOn:lc?lc.status==='ACTIVE':null,frozen:lc?lc.status!=='ACTIVE':status!=='active'&&!!rec},at:!!(rec||live)}});
-  // Those at work in this company first, each group in the roster's order.
+  ${/* Those at work in this company first, each group in the roster's order. */""}
   return [...all.filter((x)=>x.at),...all.filter((x)=>!x.at)]}
 
-// --- The page's parts --------------------------------------------------------------------------------------------------
-// The Sourcing agent's negotiation: the recorded one's turns when the deployment serves them; its page either way.
+${/* --- The page's parts --------------------------------------------------------------------------------------------------
+   The Sourcing agent's negotiation: the recorded one's turns when the deployment serves them; its page either way. */""}
 function negoBand(){
   const go=el('a','btn primary',[ic('play'),dw('nego')]);go.href='/try/negotiate';
   const steps=el('ol','dk-nsteps');steps.hidden=true;
@@ -204,7 +204,7 @@ function negoBand(){
     requestAnimationFrame(()=>band.classList.add('play'))}).catch((e)=>{if(e instanceof Expired)throw e});
   return band}
 
-// --- The drawer: everything about one agent --------------------------------------------------------------------------
+${/* --- The drawer: everything about one agent -------------------------------------------------------------------------- */""}
 function dialog(cls,labelText,kids){
   const d=el('dialog','dk-dlg '+cls);d.setAttribute('aria-label',labelText);
   const x=btn('', 'dk-x','x');x.setAttribute('aria-label',dw('close'));x.onclick=()=>d.close();
@@ -227,18 +227,18 @@ function openDrawer(x,ctx){
     r.limit&&!(rec&&rec.card)?el('dt','',dw('limit_h')):null,r.limit&&!(rec&&rec.card)?el('dd','',r.limit):null]);
   const R=rec?agentRecord(rec,ctx.demo,x.live,ctx.CV):{main:x.live&&ctx.CV?[liveCardPanel(x.live,ctx.CV)]:[],more:[]};
   const tok=rec&&ctx.P?partnerTokenBlock(ctx.P,rec.id):null;
-  // 13 Dec 2026 (the registry, cloud/src/consoleRegistry.ts): what sat under each card on the page is here: its authority,
-  // its passport with its KYA card and A2A receipts, and for the Sourcing agent the negotiation replay.
+  ${/* 13 Dec 2026 (the registry, cloud/src/consoleRegistry.ts): what sat under each card on the page is here: its authority,
+     its passport with its KYA card and A2A receipts, and for the Sourcing agent the negotiation replay. */""}
   const pass=ctx.passBlock&&ctx.pass?ctx.passBlock(ctx.pass(r.id)):null;
   const nego=r.id==='sourcing'?negoBand():null;
-  // What one looks up now and then waits in rows that open: its passport, its model, what it learns, its token.
+  ${/* What one looks up now and then waits in rows that open: its passport, its model, what it learns, its token. */""}
   const code=codeBlock(r),fold=(h,node)=>node?el('details','dk-fold',[el('summary','',h),el('div','dk-fb',node)]):null;
   const more=el('div','dk-more',[fold(dw('m_model'),facts),pass?fold(agrw('pass_h'),pass):null,...R.more.map(([h,n])=>fold(h,n)),fold(dw('m_auth'),authorityOf(r.id)),fold(dw('m_token'),tok),code?fold(dw('code_h'),code.querySelector('.rs-hb')):null]);
   const d=dialog('dk-drawer',x.face.name,[el('div','dk-top',[el('div','dk-cw',[card,x.face.last4?cardMeta(x.face):null]),el('div','dk-tx',[el('p','dk-role',r.role),el('p','',r.job),acts])]),...R.main.filter(Boolean),nego,more]);
   fillMeters(d);
   return d}
 
-// --- Add to phone: Apple Wallet when the certificate is set, and always the QR to a read-only view --------------------
+${/* --- Add to phone: Apple Wallet when the certificate is set, and always the QR to a read-only view -------------------- */""}
 function phoneBtn(x,ctx){const b=btn(dw('phone'),'','');b.prepend(dkIc('phone'));b.onclick=()=>openPhone(x,ctx);return b}
 function openPhone(x,ctx){
   const out=el('p','sub');out.setAttribute('aria-live','polite');
@@ -260,7 +260,7 @@ function openPhone(x,ctx){
     .catch((e)=>{if(e instanceof Expired)return;qr.replaceChildren(el('p','sub',dw('qr_fail',{why:e.message})))});
   return d}
 
-// --- Card design: colour, mark, a preset per agent ---------------------------------------------------------------------
+${/* --- Card design: colour, mark, a preset per agent --------------------------------------------------------------------- */""}
 let DECK_REDRAW=null;
 function designNote(){return DESIGN_MODE==='company'?null:el('p','fine dk-dn',[ic('info'),' '+dw(DESIGN_MODE==='guest'?'d_guest':'d_reader')])}
 function shrinkLogo(file){return new Promise((res,rej)=>{if(!/^image\/(png|jpeg|webp)$/.test(file.type)){rej(new Error(dw('d_logo_bad')));return}
@@ -270,11 +270,11 @@ function shrinkLogo(file){return new Promise((res,rej)=>{if(!/^image\/(png|jpeg|
 function openDesign(items){
   const msg=el('p','sub');msg.setAttribute('aria-live','polite');
   const changed=()=>{if(DESIGN_MODE!=='company')keepLocal();if(DECK_REDRAW)DECK_REDRAW();preview()};
-  // Colour
+  ${/* Colour */""}
   const col=el('input','dk-col');col.type='color';col.value=DESIGN.color||'#007f78';col.setAttribute('aria-label',dw('d_color'));
   col.oninput=()=>{DESIGN.color=col.value.toLowerCase();changed()};
   const all=btn(dw('d_color_all'),'mini','');all.onclick=()=>{DESIGN.color=col.value.toLowerCase();for(const x of items)DESIGN.styles[x.r.id]='brand';changed();drawStyles()};
-  // Mark: initials or a logo
+  ${/* Mark: initials or a logo */""}
   const ini=el('input','field dk-ini');ini.maxLength=3;ini.value=DESIGN.initials||'';ini.placeholder=initialsOf(companyName());ini.setAttribute('aria-label',dw('d_initials'));ini.autocapitalize='characters';
   ini.oninput=()=>{const v=ini.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);ini.value=v;DESIGN.initials=v||null;changed()};
   const file=el('input','dk-file');file.type='file';file.accept='image/png,image/jpeg,image/webp';file.setAttribute('aria-label',dw('d_upload'));
@@ -282,7 +282,7 @@ function openDesign(items){
   const up=el('label','btn mini dk-up',[dkIc('upload'),dw('d_upload'),file]);
   const rm=btn(dw('d_remove'),'mini','x');rm.onclick=()=>{DESIGN.logo=null;changed();drawMark()};
   const markRow=el('div','dk-mrow');const drawMark=()=>markRow.replaceChildren(...[el('label','dk-lab',[dw('d_initials'),ini]),up,DESIGN.logo?rm:null].filter(Boolean));drawMark();
-  // A preset per agent
+  ${/* A preset per agent */""}
   const styles=el('div','dk-styles');
   const drawStyles=()=>styles.replaceChildren(...items.map((x)=>{const g=el('div','dk-srow',[el('span','dk-sn',x.face.name)]);const opts=el('div','dk-sopts');opts.setAttribute('role','radiogroup');opts.setAttribute('aria-label',x.face.name);
     for(const p of CARD_PRESETS){const b=el('button','dk-sw p-'+p+(styleOf(x.r.id)===p?' on':''));b.type='button';b.setAttribute('role','radio');b.setAttribute('aria-checked',String(styleOf(x.r.id)===p));b.setAttribute('aria-label',PRESET_NAMES[p][NL?'nl':'en']);b.title=PRESET_NAMES[p][NL?'nl':'en'];
@@ -300,8 +300,8 @@ function openDesign(items){
   done.onclick=()=>d.close();
   return d}
 
-// --- The page ------------------------------------------------------------------------------------------------------------
-// A dialog never outlives its page: closed when the page redraws (a card action) or the route changes.
+${/* --- The page ------------------------------------------------------------------------------------------------------------
+   A dialog never outlives its page: closed when the page redraws (a card action) or the route changes. */""}
 const closeDialogs=()=>{for(const d of document.querySelectorAll('dialog.dk-dlg'))d.open?d.close():d.remove()};
 addEventListener('hashchange',closeDialogs);
 async function agentDeck(recs,ctx){

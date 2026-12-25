@@ -50,8 +50,8 @@ async function tryIt() {
   const judge = await startJudge(0), p = await fresh();
   const cdp = await p.context().newCDPSession(p); await cdp.send("WebAuthn.enable"); await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
   const press = async (name: RegExp) => { const b = p.getByRole("button", { name }).first(); await b.waitFor({ timeout: 40_000 }); await b.focus(); await p.keyboard.press("Enter"); };
-  await p.goto(`${judge.url}/try/full`); await press(/Start: Pay an invoice/); await p.waitForTimeout(500); await press(/Give it to the AI agent/); await press(/Send to (the )?CFO/); await press(/Create your approval passkey/);
-  const b = p.getByRole("button", { name: /^Approve & sign EUR/ }).first(); await b.waitFor({ timeout: 40_000 }); await b.evaluate((e) => { e.id ||= "the-button"; });
+  await p.goto(`${judge.url}/try/full`); await press(/^Pay this invoice/); await press(/^Make a test passkey/);
+  const b = p.getByRole("button", { name: /^Sign €1,850\.00/ }).first(); await b.waitFor({ timeout: 40_000 }); await b.evaluate((e) => { e.id ||= "the-button"; }); await p.waitForFunction(`/On file/.test(document.querySelector("#sl-says")?.textContent ?? "")`, null, { timeout: 10_000 });
   const said = (await spoken(p, `#${await b.getAttribute("id")}`))[0] ?? "";
   ok(/1,850 euros/.test(said) && /Bergtex Textil GmbH/.test(said) && /D E 8 9, 3 7 0 4/.test(said) && /test money/.test(said), `/try: payee, whole account, amount and test money are said at the button (${said})`);
   await b.focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(3000);

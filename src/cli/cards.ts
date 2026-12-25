@@ -24,6 +24,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Airwallex, fromEnv } from "../airwallex/client.js";
+import { setCardAsks, cardAskState, REMOTE_AUTH_SECRET_FILE } from "../airwallex/remoteAuthConfig.js";
+import { CARD_ASK_PATH } from "../../worker/src/cardAsk.js";
 import { createWebhook, deleteWebhook, listWebhooks, WEBHOOK_SECRET_FILE } from "../airwallex/webhooks.js";
 import { ALL_EVENTS } from "../policy/airwallexEvents.js";
 import { keyPath } from "../metal/agentCli.js";
@@ -124,6 +126,25 @@ if (cmd === "status") {
   const t = await buyPlan(db, need().sim, args[1]!);
   console.log(`${plan.agent} agent: ${plan.merchant}, ${plan.label}, ${fromCents(t.amountCents)} EUR -> ${t.approved ? "approved by Airwallex" : `DECLINED by Airwallex (${t.failureReason ?? t.status})`}`);
   if (!t.approved && t.failureReason === "LIMIT_EXCEEDED") console.log(`the card's limit held. To allow it, the agent asks the CFO: npm run cards -- raise ${plan.agent} <new limit> --reason "…"`);
+} else if (cmd === "remote-auth") {
+  // P13-026: whether Airwallex asks this company's runner before a card pays. on: with "no answer is a decline", read
+  // back; the shared secret goes to the Worker and the keys dir, never to the screen. Your Airwallex account manager
+  // switches the feature on for the account first.
+  const cfg = fromEnv(), what = args[1] ?? "status";
+  if (!cfg || !["on", "off", "status"].includes(what)) { console.error(cfg ? "usage: npm run cards -- remote-auth on | off | status" : "the Airwallex sandbox keys are not set; nothing was done"); process.exit(2); }
+  const api = new Airwallex(cfg), url = `${(await relayConfig()).url}${CARD_ASK_PATH}`, file = keyPath(REMOTE_AUTH_SECRET_FILE);
+  if (what === "status") console.log((await cardAskState(api, url)).words);
+  else {
+    const r = await setCardAsks(api, { on: what === "on", url, haveSecret: existsSync(file), keep: (secret) => {
+      const worker = resolve(import.meta.dirname, "../../worker");
+      const put = spawnSync(process.execPath, [resolve(worker, "node_modules/wrangler/bin/wrangler.js"), "secret", "put", "AIRWALLEX_REMOTE_AUTH_SECRET"], { cwd: worker, input: secret, env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, stdio: ["pipe", "inherit", "inherit"] });
+      if (put.status !== 0) throw new Error("the Worker secret was not set");
+      writeFileSync(file, secret + "\n", { mode: 0o600 });
+    } });
+    console.log(r.words);
+    if (!r.ok) process.exit(1);
+    if (what === "on") console.log("restart npm run relay so the runner answers. While this is on, Airwallex asks about every card of the account, and Purser approves only an agent's own purchase window: a task card (Ask Purser) and a card Purser did not issue are declined");
+  }
 } else if (cmd === "webhook") {
   const cfg = fromEnv();
   if (!cfg) { console.error("the Airwallex sandbox keys are not set; nothing was done"); process.exit(2); }

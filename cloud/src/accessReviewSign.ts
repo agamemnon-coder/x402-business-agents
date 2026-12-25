@@ -1,6 +1,7 @@
 // The access review with a recorded sign-off (22 Dec 2026, governance). An owner sees everyone who can reach the company
 // (people with their role, passkeys and last sign-in; its API keys with their last use; outside agents: the AI
-// connector tokens and the agent passports) and signs it off with a passkey over that very list: the server issues a
+// connector tokens and the agent passports; since 24 Dec 2026 every link that works without a sign-in, and everywhere
+// the company's data goes, ./accessWays.ts) and signs it off with a passkey over that very list: the server issues a
 // statement (src/lib/challengeDomain.ts ACCESS_REVIEW_TAG; the company, the owner, the list's fingerprint, the time, a
 // one-time nonce), the passkey signs SHA-256(tag ‖ SHA-256(statement)), the server verifies it against the owner's own
 // passkey and keeps the statement and the signature in the row of the company's audit trail (security_events, kind
@@ -16,9 +17,11 @@ import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js
 import { ACCESS_REVIEW_TAG, accessReviewChallengeOf } from "../../src/lib/challengeDomain.js";
 import { logEvent } from "./log.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
+import { liveLinks, outlets, type ReviewLink, type ReviewOutlet } from "./accessWays.js";
 import { accessReview, type AccessRow } from "./people.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
+import { claudeChoice, receivers, type Receiver } from "./yourData.js";
 
 export const REVIEW_EVERY_DAYS = 90;
 const DAY_MS = 86_400_000;
@@ -29,8 +32,9 @@ export interface ReviewKey { id: string; name: string; purpose: string | null; s
 export interface ReviewAgent { kind: "connector" | "passport" | "supplier_agent"; id: string; name: string; can: string; since: string; until: string | null; last_used_at: string | null }
 /** A person's sign-in means: each passkey's id and when it was made, each linked outside account's provider. */
 export interface ReviewPerson extends AccessRow { credentials: { id: string; since: string }[]; linked: { provider: string; account: string; since: string }[] }
-export interface AccessList { people: ReviewPerson[]; keys: ReviewKey[]; agents: ReviewAgent[] }
-export interface SignOff { at: string; by: string; fingerprint: string; people: number; keys: number; agents: number }
+export interface AccessList { people: ReviewPerson[]; keys: ReviewKey[]; agents: ReviewAgent[]; links: ReviewLink[]; outlets: ReviewOutlet[]; receivers: Receiver[] }
+/** links and outlets: null on a sign-off from before 24 Dec 2026, whose list did not hold them. */
+export interface SignOff { at: string; by: string; fingerprint: string; people: number; keys: number; agents: number; links: number | null; outlets: number | null }
 
 const CONNECTOR = new Set(["claude", "claude-propose", "claude-submit"]);
 /** What a connector token may do, in words (./claude.ts: read; read and propose; submit test invoices only). */
@@ -41,7 +45,9 @@ const SUPPLIER_AGENT = /^a2a-supplier:/;
 /**
  * Everyone and everything that can reach the company now: every live key (not revoked, not past its expiry), whatever
  * its purpose (a recovery key, a new company's starter key, an auditor's, a supplier agent's and the company's own),
- * every person with their passkeys and linked sign-in accounts, the AI connectors and the agent passports.
+ * every person with their passkeys and linked sign-in accounts, the AI connectors and the agent passports, the links
+ * that work without a sign-in, everywhere someone here sends the company's data (./accessWays.ts), and the services of
+ * Purser's own register that get it (./yourData.ts).
  */
 export async function accessList(sql: Sql, tenantId: string, now: Date): Promise<AccessList> {
   const t = new TenantDb(sql, tenantId);
@@ -66,18 +72,23 @@ export async function accessList(sql: Sql, tenantId: string, now: Date): Promise
     })
     // A passport past its end date reaches nothing any more.
     .filter((p) => !p.until || p.until > iso);
-  return { people, keys: own, agents: [...connectors, ...suppliers, ...passports] };
+  return { people, keys: own, agents: [...connectors, ...suppliers, ...passports], links: await liveLinks(sql, tenantId, names, now), outlets: await outlets(sql, tenantId, names, now), receivers: receivers(await claudeChoice(sql, tenantId)) };
 }
 
 /**
  * SHA-256 of who has access and how, in a fixed order: each person's role, status, passkey ids and linked accounts;
- * each key's purpose, scopes and expiry; each outside agent and its end. Not when each was last used.
+ * each key's purpose, scopes and expiry; each outside agent and its end; each link and each place data goes to, by its
+ * id and dates (never the address as stored: it is sealed, and a key rotation changes it); each service of the register
+ * that gets company data, with the company's own say over Claude. Not when each was last used.
  */
 export async function fingerprintOf(l: AccessList): Promise<string> {
   const canon = {
     people: l.people.map((p) => [p.id, p.role, p.status, p.credentials.map((c) => c.id), p.linked.map((x) => [x.provider, x.account])]),
     keys: l.keys.map((k) => [k.id, k.purpose, k.scopes, k.expires_at]),
     agents: l.agents.map((a) => [a.kind, a.id, a.can, a.until]),
+    links: l.links.map((x) => [x.kind, x.id, x.mark]),
+    outlets: l.outlets.map((x) => [x.kind, x.id, x.mark]),
+    receivers: l.receivers.map((x) => [x.id, x.always, x.company ?? null]),
   };
   return sha256Hex(JSON.stringify(canon));
 }
@@ -87,7 +98,7 @@ export async function lastSignOff(sql: Sql, tenantId: string): Promise<SignOff |
   const row = (await new TenantDb(sql, tenantId).select<{ at: string; actor: string; detail_json: string }>("security_events", { kind: SIGNED_KIND }, { order: ["at"], desc: true, limit: 1 }))[0];
   if (!row) return null;
   const d = JSON.parse(row.detail_json) as Partial<SignOff>;
-  return { at: row.at, by: row.actor, fingerprint: String(d.fingerprint ?? ""), people: Number(d.people ?? 0), keys: Number(d.keys ?? 0), agents: Number(d.agents ?? 0) };
+  return { at: row.at, by: row.actor, fingerprint: String(d.fingerprint ?? ""), people: Number(d.people ?? 0), keys: Number(d.keys ?? 0), agents: Number(d.agents ?? 0), links: d.links ?? null, outlets: d.outlets ?? null };
 }
 
 /** When the next sign-off is due: 90 days after the last one, or after the company began. */
@@ -120,7 +131,7 @@ export async function reviewChallenge(sql: Sql, a: { tenantId: string; userId: s
   return { challenge_id: id, statement };
 }
 
-const LIST_CHANGED = "the list changed since it was shown (someone was added, removed or given another role, or a key changed): look at it again, then sign";
+const LIST_CHANGED = "the list changed since it was shown (someone was added, removed or given another role, or a key, a link or a place where data goes changed, or Claude was turned on or off): look at it again, then sign";
 const UNKNOWN = "the sign-off challenge is unknown, used or expired: start the sign-off again";
 
 /**
@@ -143,10 +154,10 @@ export async function signOff(env: OwnerNoticeEnv, a: { tenantId: string; userId
   if (!v.ok) throw new ReviewRefused(401, `the passkey's signature is not over this list (${v.why})`, "signature");
   const list = await accessList(env.sql, a.tenantId, a.now);
   if ((await fingerprintOf(list)) !== fingerprint) throw new ReviewRefused(409, LIST_CHANGED, "list_changed");
-  const s: SignOff = { at: iso, by: a.userId, fingerprint: fingerprint!, people: list.people.length, keys: list.keys.length, agents: list.agents.length };
+  const s: SignOff = { at: iso, by: a.userId, fingerprint: fingerprint!, people: list.people.length, keys: list.keys.length, agents: list.agents.length, links: list.links.length, outlets: list.outlets.length };
   // The statement and the signature beside the row: anyone with the owner's public key can check the sign-off later.
   const counted = await t.applySigned(a.credentialId, v.counter, [t.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: SIGNED_KIND, actor: a.userId, detail_json: JSON.stringify({
-      fingerprint: s.fingerprint, people: s.people, keys: s.keys, agents: s.agents, by_name: a.name.slice(0, 80), statement, signed_at: at, credential_id: a.credentialId,
+      fingerprint: s.fingerprint, people: s.people, keys: s.keys, agents: s.agents, links: s.links, outlets: s.outlets, by_name: a.name.slice(0, 80), statement, signed_at: at, credential_id: a.credentialId,
       assertion: { authenticatorData: a.assertion.authenticatorData, clientDataJSON: a.assertion.clientDataJSON, signature: a.assertion.signature },
       next_due: new Date(a.now.getTime() + REVIEW_EVERY_DAYS * DAY_MS).toISOString() }) })]);
   if (!counted) throw new ReviewRefused(401, "the passkey's signature is not over this list (counter)", "signature");

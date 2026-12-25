@@ -83,6 +83,13 @@ function migrate(db: DB): void {
   // Card hours (Purser-enforced, src/policy/cardHours.ts), and the policy version each card transaction was allowed under.
   if (!has("cards", "hours")) db.exec("ALTER TABLE cards ADD COLUMN hours TEXT");
   if (!has("card_transactions", "policy_version")) db.exec("ALTER TABLE card_transactions ADD COLUMN policy_version INTEGER");
+  // 25 Dec 2026: what became of an approved charge (src/policy/cardMoney.ts); null: only the authorisation is known.
+  if (!has("card_transactions", "money_state")) {
+    db.exec("ALTER TABLE card_transactions ADD COLUMN lifecycle_id TEXT");
+    db.exec("ALTER TABLE card_transactions ADD COLUMN settled_cents INTEGER CHECK (settled_cents IS NULL OR settled_cents >= 0)");
+    db.exec("ALTER TABLE card_transactions ADD COLUMN open_cents INTEGER CHECK (open_cents IS NULL OR open_cents >= 0)");
+    db.exec("ALTER TABLE card_transactions ADD COLUMN money_state TEXT CHECK (money_state IS NULL OR money_state IN ('AUTHORISED', 'PART_SETTLED', 'SETTLED', 'RELEASED'))");
+  }
   // Task cards are reserved (PENDING) before Airwallex is asked: widen the status check of an older table.
   const tc = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'task_cards'").get() as { sql: string } | undefined;
   if (tc && !tc.sql.includes("'PENDING'")) {

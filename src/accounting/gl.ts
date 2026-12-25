@@ -8,12 +8,13 @@ import { bookable } from "../ap/books.js";
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import { apInvoices } from "../ap/store.js";
 import type { DB } from "../db/open.js";
+import { bookedSql, cardMoneyBack } from "../policy/cardMoney.js";
 import { csvCell } from "../lib/csv.js";
 import { baseUnitsToCents, fromCents, toCents } from "../lib/money.js";
 
 export interface JournalLine {
   date: string;
-  source: "sale" | "upstream" | "refund" | "card" | "airi" | "transfer" | "fx" | "sweep" | "credit" | "clearing" | "opening" | "receipt" | "platform_fee";
+  source: "sale" | "upstream" | "refund" | "card" | "card_money_back" | "airi" | "transfer" | "fx" | "sweep" | "credit" | "clearing" | "opening" | "receipt" | "platform_fee";
   ref: string;
   description: string;
   counterparty: string;
@@ -76,7 +77,7 @@ export function journal(db: DB): JournalLine[] {
       gl_account: "4100", bank_account: "1210", cents: -r.amount_cents, currency: "USDZ", proof: r.tx_hash ?? "", approval: r.proposal_id ?? "", rule: "refund: reduces revenue",
     });
   }
-  for (const c of db.prepare("SELECT transaction_id, agent, merchant, mcc, amount_cents, currency, occurred_at, purpose FROM card_transactions WHERE approved = 1 ORDER BY occurred_at, transaction_id").all() as
+  for (const c of db.prepare(`SELECT transaction_id, agent, merchant, mcc, ${bookedSql(db)} AS amount_cents, currency, occurred_at, purpose FROM card_transactions WHERE approved = 1 ORDER BY occurred_at, transaction_id`).all() as
     { transaction_id: string; agent: string; merchant: string; mcc: string | null; amount_cents: number; currency: string; occurred_at: string; purpose: string | null }[]) {
     const gl = (c.mcc && MCC_GL[c.mcc]) || "6100";
     add({
@@ -85,6 +86,11 @@ export function journal(db: DB): JournalLine[] {
       rule: c.mcc && MCC_GL[c.mcc] ? `card, merchant category ${c.mcc}` : "card, default",
     });
   }
+  // Money a card payment gave back, each as Airwallex reported it (src/policy/cardMoney.ts): it lowers the cost it was booked on; the charge stays booked.
+  for (const c of cardMoneyBack(db)) add({
+    date: c.occurred_at, source: "card_money_back", ref: c.event_id, description: `Card, ${c.words}: ${c.merchant}`, counterparty: c.merchant, agent: c.agent,
+    gl_account: (c.mcc && MCC_GL[c.mcc]) || "6100", bank_account: "1200", cents: c.cents, currency: c.currency, proof: c.transaction_id, approval: "", rule: `card, ${c.words}`,
+  });
   // An agent's Airi purchase (src/airi/purchase.ts), once it is paid: a card charge through Airi, booked like one (the
   // default expense, 6100) against the Airwallex account of its currency. Released or unfinished purchases moved no money.
   const hasAiri = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'airi_purchases'").get();

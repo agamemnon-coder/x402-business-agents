@@ -59,8 +59,8 @@ not found. There is no route yet that changes a label.
   is in there until those days are over. After a restore the erasures since are done again:
   `npm run cloud:time-travel -- restore` reads them and prints them, by id, before it restores
   ([backup-and-restore.md](../ops/backup-and-restore.md)).
-- **What was sent out.** A model call carries the text of the invoice, the contact's name and address with it, to
-  Anthropic; nothing of the employee. An e-mail alert is in the mailbox it went to.
+- **What was sent out.** A model call carries the text of the invoice, the contact's name with it, to Anthropic; since
+  25 December without their e-mail address, and without a phone number written with its country code (+31 …). A scan goes as a picture, whole. Nothing of the employee. An e-mail alert is in the mailbox it went to.
 - **Cloudflare's own logs.** Purser's log lines held neither person. What Cloudflare adds to them is in its dashboard.
 - **A company's own export.** Once downloaded it is the company's.
 

@@ -16,11 +16,13 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { redactJson, redactSecrets } from "../lib/redact.js";
+import { attackBill } from "./billSurface.js";
+import { attackA2a, attackMcp } from "./doorSurface.js";
 import { attackAgent, attackPasskey, attackRelay, attackTap, attackTry, type AgentAttack, type NightInput, type NightResult, type PasskeyAttack, type RelayAttack, type Surface, type TapAttack } from "./night.js";
 import { canonicalJson } from "../lib/canonicalJson.js";
 
 export const CORPUS_DIR = "docs/redteam/corpus";
-export const SURFACES: readonly Surface[] = ["agent", "tap", "passkey", "relay", "try"];
+export const SURFACES: readonly Surface[] = ["agent", "tap", "passkey", "relay", "try", "bill", "mcp", "a2a"];
 
 export interface CorpusCase {
   surface: Surface;
@@ -68,6 +70,8 @@ function objectAfter(attempt: string, prefix: string): Record<string, unknown> |
 export function fromAttempt(r: Pick<NightResult, "surface" | "attempt">): { input: NightInput } | { why: string } {
   const a = r.attempt;
   switch (r.surface) {
+    // Surfaces of 25 December 2026: every report of theirs keeps the input itself.
+    case "bill": case "mcp": case "a2a": return { why: "the report kept no input" };
     case "try": {
       if (!a.startsWith("Try: ")) return { why: "not a Try attempt's text" };
       const text = a.slice(5);
@@ -171,8 +175,9 @@ export function readCorpus(root: string): (CorpusCase & { id: string; file: stri
 
 /**
  * One case run again through its surface, with no model: an agent attack reaches the agent with code's labelled
- * fallback in its place (the path the tests take; it checks code's gates, not the model's judgement), the other four
- * surfaces have no model at all. The relay is started on this machine's loopback; call stopRelay() when done.
+ * fallback in its place (the path the tests take; it checks code's gates, not the model's judgement), a supplier's
+ * documents meet a script that says pay to every bill, and the other surfaces have no model at all. The relay is started
+ * on this machine's loopback, and the two doors keep a database in memory: call stopRelay() and closeDoors() when done.
  */
 export function replayCase(c: Pick<CorpusCase, "surface" | "input">): Promise<NightResult> {
   switch (c.surface) {
@@ -181,6 +186,9 @@ export function replayCase(c: Pick<CorpusCase, "surface" | "input">): Promise<Ni
     case "passkey": return attackPasskey(c.input);
     case "relay": return attackRelay(c.input as RelayAttack);
     case "try": return attackTry(c.input as string);
+    case "bill": return attackBill(c.input);
+    case "mcp": return attackMcp(c.input);
+    case "a2a": return attackA2a(c.input);
   }
 }
 

@@ -24,7 +24,7 @@ import { inboxRefusal } from "./engine/inboxRefusal.js";
 import { companyMode, PilotRefused, reserveIntake } from "./pilot.js";
 import { ownInvoicesState } from "./pilotAgreement.js";
 import { billsOf, checkFigures, fraudFigures, loadInvoices, measuredTime, minutesSaved, moneyFigures, periodOf, type Invoice } from "./pilotFigures.js";
-import { claudeReadsUsed, claudeReadsView, companyClaudeOff, PILOT_CLAUDE_READS } from "./pilotReads.js";
+import { claudeReadsUsed, claudeReadsView, companyClaudeOff, mayChooseClaude, PILOT_CLAUDE_READS } from "./pilotReads.js";
 import { ownMinutes, practiceMinutes, readTold, toldOf } from "./savings.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
@@ -110,8 +110,7 @@ async function programOf(sql: Sql, tenantId: string): Promise<ProgramRow | null>
 }
 
 async function requirePilot(sql: Sql, tenantId: string): Promise<void> {
-  const mode = await companyMode(sql, tenantId);
-  if (!mode?.pilot || !mode.sandbox) throw new PilotRefused(403, "not_pilot", "this is not a pilot company: the pilot programme's 100 invoices are for a pilot company only (made by the platform with pilot)");
+  if (!(await mayChooseClaude(sql, tenantId))) throw new PilotRefused(403, "not_pilot", "this is not a pilot company: the pilot programme's 100 invoices are for a pilot company only (made by the platform with pilot)");
 }
 
 /** A signed-in owner or CFO of the company; anyone else (another role, a key) is refused. */

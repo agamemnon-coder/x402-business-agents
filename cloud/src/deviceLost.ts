@@ -2,7 +2,7 @@
 // signs a purser/device-lost/v1 report (src/notary/revocation.ts) with their own device-bound passkey, here, and the
 // Cloud records the revocations it names (N2's notary key ids and the vault's approval key ids) for this company only,
 // and hands them to the company's engine, whose notary guard then does not count a revoked key's co-signature
-// (src/notary/guard.ts countedQuorum).
+// (src/notary/guard.ts countedQuorum), and records them again each time it opens, from these rows (./keylog/revocations.ts).
 //
 //   POST /v1/security/devices/lost/challenge   { report }                                           -> { challenge_id, report_sha256, nonce }
 //   POST /v1/security/devices/lost             { challenge_id, report, credential_id, assertion }  -> { revocations, report_sha256 }
@@ -18,7 +18,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { LostNonce, LostReport, lostChallengeOf, lostReportHash, type Revocation } from "../../src/notary/lostReport.js";
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
-import { DEVICE_ATTEST_PREFIX } from "./auth.js";
+import { DEVICE_ATTEST_PREFIX, DEVICE_READ_PREFIX } from "./auth.js";
 import type { Sql } from "./store.js";
 
 export const DEVICE_REVOCATIONS = "CREATE TABLE IF NOT EXISTS device_revocations (tenant_id TEXT NOT NULL, key_id TEXT NOT NULL, kind TEXT NOT NULL, device TEXT NOT NULL, revoked_at TEXT NOT NULL, report_sha256 TEXT NOT NULL, by_user TEXT NOT NULL, PRIMARY KEY (tenant_id, key_id))";
@@ -112,8 +112,8 @@ export async function recordLostReport(sql: Sql, o: { tenantId: string; user: st
   const marker = `${iso} ${randomBytes(16).toString("base64url")}`;
   await sql.batch([
     { sql: "UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", params: [marker, o.challengeId, o.tenantId, iso] },
-    // The laptop's device-attest keys (./auth.ts DEVICE_ATTEST_PREFIX), whatever keys the report names: revoked with it.
-    { sql: "UPDATE api_keys SET revoked_at = ? WHERE tenant_id = ? AND purpose = ? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM challenges WHERE id = ? AND tenant_id = ? AND used_at = ?)", params: [iso, o.tenantId, `${DEVICE_ATTEST_PREFIX}${c.report.device}`, o.challengeId, o.tenantId, marker] },
+    // The laptop's device-attest and reading keys (./auth.ts DEVICE_ATTEST_PREFIX, DEVICE_READ_PREFIX), whatever keys the report names: revoked with it.
+    { sql: "UPDATE api_keys SET revoked_at = ? WHERE tenant_id = ? AND purpose IN (?, ?) AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM challenges WHERE id = ? AND tenant_id = ? AND used_at = ?)", params: [iso, o.tenantId, `${DEVICE_ATTEST_PREFIX}${c.report.device}`, `${DEVICE_READ_PREFIX}${c.report.device}`, o.challengeId, o.tenantId, marker] },
     // The device itself, for every report, whatever keys it names (one naming none still revokes the laptop: N1's
     // revocation file and the device-attest key check read this row). Its key_id is the device's own, "device:<name>".
     { sql: "INSERT INTO device_revocations (tenant_id, key_id, kind, device, revoked_at, report_sha256, by_user) SELECT ?, ?, 'device', ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM challenges WHERE id = ? AND tenant_id = ? AND used_at = ?) ON CONFLICT (tenant_id, key_id) DO NOTHING", params: [o.tenantId, `device:${c.report.device}`, c.report.device, iso, c.sha, o.user, o.challengeId, o.tenantId, marker] },

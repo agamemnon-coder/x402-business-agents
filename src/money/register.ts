@@ -15,6 +15,7 @@
 //   amount_mismatch      the booking's bank lines differ from the amount, or something is booked although nothing moved
 //   not_applicable       nothing moved and nothing is booked
 
+import { bookedSql, cardMoneyBack, cardMoneyWords } from "../policy/cardMoney.js";
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import { apInvoices } from "../ap/store.js";
 import { bankAccountFor } from "../config/gl.js";
@@ -132,17 +133,28 @@ export function transactionRegister(db: DB): Register {
 
   // Airwallex cards: charges, and the declines Airwallex itself made (never counted as money moved).
   if (has(db, "card_transactions")) {
-    for (const c of db.prepare("SELECT transaction_id, card_id, agent, merchant, amount_cents, currency, status, approved, failure_reason, purpose, occurred_at FROM card_transactions ORDER BY occurred_at, transaction_id").all() as
-      { transaction_id: string; card_id: string; agent: string; merchant: string; amount_cents: number; currency: string; status: string; approved: number; failure_reason: string | null; purpose: string | null; occurred_at: string }[]) {
+    for (const c of db.prepare(`SELECT transaction_id, card_id, agent, merchant, amount_cents, ${bookedSql(db)} AS booked_cents, currency, status, approved, failure_reason, purpose, occurred_at FROM card_transactions ORDER BY occurred_at, transaction_id`).all() as
+      { transaction_id: string; card_id: string; agent: string; merchant: string; amount_cents: number; booked_cents: number; currency: string; status: string; approved: number; failure_reason: string | null; purpose: string | null; occurred_at: string }[]) {
       const moved = c.approved === 1;
       drafts.push({
         id: `card:${c.transaction_id}`, at: c.occurred_at, direction: "out", rail: "airwallex_card", description: c.purpose ?? `Card: ${c.merchant}`,
-        counterparty: c.merchant, counterparty_account: null, amount: fromCents(c.amount_cents), currency: c.currency, eur_equivalent: c.currency === "EUR" ? fromCents(c.amount_cents) : null,
-        fee: null, moved, status: c.status, status_words: moved ? "paid" : `declined by Airwallex${c.failure_reason ? `: ${c.failure_reason}` : ""}`, invoice: null,
+        counterparty: c.merchant, counterparty_account: null, amount: fromCents(moved ? c.booked_cents : c.amount_cents), currency: c.currency, eur_equivalent: c.currency === "EUR" ? fromCents(moved ? c.booked_cents : c.amount_cents) : null,
+        fee: null, moved, status: c.status, status_words: cardMoneyWords(db, c.transaction_id) ?? (moved ? "paid" : `declined by Airwallex${c.failure_reason ? `: ${c.failure_reason}` : ""}`), invoice: null,
         approval: { required: false, authority: `the ${c.agent} agent's card limits, set by the CFO's policy`, proposal_id: null, terms_sha256: null, sha: null },
-        proof: c.transaction_id, book: { prefix: `card|${c.card_id}|${c.occurred_at}|${c.amount_cents}|`, expectCents: moved ? -c.amount_cents : 0 },
+        proof: c.transaction_id, book: { prefix: `card|${c.card_id}|${c.occurred_at}|${c.amount_cents}|`, expectCents: moved ? -c.booked_cents : 0 },
       });
     }
+  }
+  // Money a card payment gave back: each its own line (src/policy/cardMoney.ts), never a charge undone.
+  for (const c of cardMoneyBack(db)) {
+    const amount = fromCents(Math.abs(c.cents));
+    drafts.push({
+      id: `card_back:${c.event_id}`, at: c.occurred_at, direction: c.cents > 0 ? "in" : "out", rail: "airwallex_card", description: `Card: ${c.merchant}`,
+      counterparty: c.merchant, counterparty_account: null, amount, currency: c.currency, eur_equivalent: c.currency === "EUR" ? amount : null,
+      fee: null, moved: true, status: c.kind.toUpperCase(), status_words: c.words, invoice: null,
+      approval: { required: false, authority: "money back on a card payment: Airwallex's own record", proposal_id: null, terms_sha256: null, sha: null },
+      proof: c.transaction_id, book: { prefix: `card_money_back|${c.event_id}|`, expectCents: c.cents },
+    });
   }
 
   // Airwallex Airi: an agent's purchase with a single-use card credential.

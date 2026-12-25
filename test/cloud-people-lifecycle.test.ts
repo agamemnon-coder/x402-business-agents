@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addPerson, cloudAssertion, signIn, signInAssertion, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 import { signInChallengeFor } from "../src/passkey/storedSignature.js";
-import { accessReviewCsv } from "../cloud/src/people.js";
+import { accessReviewCsv } from "../cloud/src/accessWays.js";
 
 let c: TestCloud, A: TestTenant;
 const SLUG = "people";
@@ -144,11 +144,11 @@ describe("the access review", () => {
     expect(csv.res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(csv.res.headers.get("content-disposition")).toMatch(/^attachment; filename="purser-access-review-2026-11-08\.csv"$/);
     const lines = (await csv.res.text()).trim().split("\r\n");
-    expect(lines[0]).toBe("person,role,created,last_sign_in,passkeys,status,linked_accounts,told_what_ai_gets_wrong");
-    expect(lines).toContain(`"Owner","owner","${c.clock.now.toISOString()}","${c.clock.now.toISOString()}","1","active","",""`);
-    expect(lines).toContain(`"Ivy Invited","clerk","${c.clock.now.toISOString()}","","0","invited","",""`);
+    expect(lines[0]).toBe("list,name,kind,may,sent_to,since,last_used,until,made_by,passkeys,status,linked_accounts,told_what_ai_gets_wrong");
+    expect(lines).toContain(`"people","Owner","owner","","","${c.clock.now.toISOString()}","${c.clock.now.toISOString()}","","","1","active","",""`);
+    expect(lines).toContain(`"people","Ivy Invited","clerk","","","${c.clock.now.toISOString()}","","","","0","invited","",""`);
     // A name that is a spreadsheet formula is written as text.
-    expect(lines.some((l) => l.startsWith(`"'=HYPERLINK(""x"")","viewer"`))).toBe(true);
+    expect(lines.some((l) => l.startsWith(`"people","'=HYPERLINK(""x"")","viewer"`))).toBe(true);
     expect(await c.env.sql.all("SELECT kind FROM security_log WHERE route = 'GET /v1/access-review.csv'")).toEqual([{ kind: "data.export" }]);
   });
 
@@ -160,11 +160,14 @@ describe("the access review", () => {
   });
 
   it("writes statuses for every kind of person, erased ones without their name", () => {
-    const csv = accessReviewCsv([
-      { id: "u1", person: "[erased]", role: "viewer", created: "2026-01-01T00:00:00.000Z", last_sign_in: null, passkeys: 0, linked_accounts: [], status: "erased" },
-      { id: "u2", person: "Dee", role: "cfo", created: "2026-01-02T00:00:00.000Z", last_sign_in: "2026-02-01T00:00:00.000Z", passkeys: 2, linked_accounts: ["github", "google"], status: "deactivated" },
-    ]);
-    expect(csv).toBe('person,role,created,last_sign_in,passkeys,status,linked_accounts,told_what_ai_gets_wrong\r\n"[erased]","viewer","2026-01-01T00:00:00.000Z","","0","erased","",""\r\n"Dee","cfo","2026-01-02T00:00:00.000Z","2026-02-01T00:00:00.000Z","2","deactivated","github google",""\r\n');
+    const csv = accessReviewCsv({ keys: [], agents: [], links: [], outlets: [], receivers: [], people: [
+      { id: "u1", person: "[erased]", role: "viewer", created: "2026-01-01T00:00:00.000Z", last_sign_in: null, passkeys: 0, linked_accounts: [], status: "erased", credentials: [], linked: [] },
+      { id: "u2", person: "Dee", role: "cfo", created: "2026-01-02T00:00:00.000Z", last_sign_in: "2026-02-01T00:00:00.000Z", passkeys: 2, linked_accounts: ["github", "google"], status: "deactivated", credentials: [], linked: [] },
+    ] }, null, "x");
+    expect(csv.split("\r\n").slice(1)).toEqual([
+      '"people","[erased]","viewer","","","2026-01-01T00:00:00.000Z","","","","0","erased","",""',
+      '"people","Dee","cfo","","","2026-01-02T00:00:00.000Z","2026-02-01T00:00:00.000Z","","","2","deactivated","github google",""',
+      '"last_sign_off","","","","","","","","","","never","",""', ""]);
   });
 });
 

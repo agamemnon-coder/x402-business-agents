@@ -1,0 +1,31 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# P05-021: ask the firmware to wipe RAM at the next start, whatever ends this one (the TCG's "Platform Reset Attack
+# Mitigation": the UEFI variable MemoryOverwriteRequestControl, bit 0). Someone who takes a running laptop can reset it
+# and start their own system from a stick; what was in RAM, the disk's key with it, is then still readable for a while.
+# With the bit set the firmware clears RAM before it starts anything.
+#
+#   purser-ram-wipe set      on every boot (purser-ram-wipe.service): the firmware takes the bit away when it wiped
+#   purser-ram-wipe check    whether it is set now
+#
+# Exit 0: set. 3: this firmware does not offer it (said, never passed off as set). 1: it offers it and it is not set.
+# It does not help against RAM read by other means (chips cooled and read out), nor when the firmware ignores the bit.
+set -euo pipefail
+VAR="${PURSER_EFIVARS:-/sys/firmware/efi/efivars}/MemoryOverwriteRequestControl-e20939be-32d4-41be-a150-897f85d49829"
+
+# An efivarfs file: 4 bytes of attributes, then the value (one byte here).
+is_set() { local v; v="$(od -An -tu1 -v "$VAR" | tr -s ' ' '\n' | sed '/^$/d' | sed -n 5p)"; [ -n "$v" ] && [ $((v & 1)) = 1 ]; }
+
+case "${1:-}" in
+set|check)
+    [ -e "$VAR" ] || { echo "UNKNOWN  this firmware offers no memory wipe at the next start"; exit 3; }
+    if [ "$1" = set ] && ! is_set; then
+        chattr -i "$VAR" 2>/dev/null || true
+        printf '\007\000\000\000\001' > "$VAR" || true
+    fi
+    if is_set; then echo "ok    the firmware wipes RAM at the next start"; exit 0; fi
+    echo "FAIL  the firmware offers a memory wipe at the next start and it is not set"
+    exit 1
+    ;;
+*) echo "usage: purser-ram-wipe set | check" >&2; exit 2 ;;
+esac

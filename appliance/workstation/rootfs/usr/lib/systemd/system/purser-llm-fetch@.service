@@ -8,6 +8,8 @@ Type=oneshot
 User=purser-llm
 Group=purser-llm
 StateDirectory=purser-llm
+# P06-016: its own SELinux domain (selinux/purserws.te); the dash: without the module it starts as before.
+SELinuxContext=-system_u:system_r:purserws_llmfetch_t:s0
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-llm.mjs fetch %i
 TimeoutStartSec=3h
 NoNewPrivileges=yes

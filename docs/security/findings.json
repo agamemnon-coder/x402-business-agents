@@ -1,0 +1,637 @@
+{
+ "$comment": "The register of security findings (P20-037; docs/security/policies/vulnerability-management.md). Read by src/ops/findingRegister.ts; npm run findings checks it and writes findings.md. An open finding has no title here until it is fixed.",
+ "schema": "purser.finding-register/v1",
+ "findings": [
+  {
+   "id": "SF-2026-001",
+   "severity": "medium",
+   "title": "A payout could leave the daily Airwallex caps uncounted",
+   "source": "the maintainers' sweep of 15 November 2026",
+   "found": "2026-11-15",
+   "record": {
+    "file": "docs/audit/security-sweep-2026-11-15.md",
+    "says": "| S1 | Medium |"
+   },
+   "judged": {
+    "on": "2026-11-15",
+    "verdict": "fix",
+    "why": "A refusal for a repeated request id was read as: nothing moved."
+   },
+   "closed": {
+    "on": "2026-11-15",
+    "by": "The amount stays counted when the bank says it has the request already.",
+    "proof": [
+     "test/security-sweep-2026-11-15.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-002",
+   "severity": "low",
+   "title": "The card gate refused valid limits such as EUR 19.99",
+   "source": "the maintainers' sweep of 15 November 2026",
+   "found": "2026-11-15",
+   "record": {
+    "file": "docs/audit/security-sweep-2026-11-15.md",
+    "says": "| S2 | Low (fails closed) |"
+   },
+   "judged": {
+    "on": "2026-11-15",
+    "verdict": "fix",
+    "why": "It refused what it should allow; it let nothing through."
+   },
+   "closed": {
+    "on": "2026-11-15",
+    "by": "A tolerance for the way computers write cents; a third decimal is still refused.",
+    "proof": [
+     "test/security-sweep-2026-11-15.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-003",
+   "severity": "low",
+   "title": "The demo's money strip stopped at 'Your passkey' after a payment",
+   "source": "the maintainers' sweep of 15 November 2026",
+   "found": "2026-11-15",
+   "record": {
+    "file": "docs/audit/security-sweep-2026-11-15.md",
+    "says": "| S3 | Low (UI) |"
+   },
+   "judged": {
+    "on": "2026-11-15",
+    "verdict": "fix",
+    "why": "Wrong on the screen only; nothing was paid twice."
+   },
+   "closed": {
+    "on": "2026-11-15",
+    "by": "Every step reads as done when the page says it was paid once.",
+    "proof": [
+     "test/security-sweep-2026-11-15.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-004",
+   "severity": "low",
+   "title": "Answers that are not pages carried only two security headers",
+   "source": "the maintainers' sweep of 15 November 2026",
+   "found": "2026-11-15",
+   "record": {
+    "file": "docs/audit/security-sweep-2026-11-15.md",
+    "says": "| S4 | Low (hardening) |"
+   },
+   "judged": {
+    "on": "2026-11-15",
+    "verdict": "fix",
+    "why": "No attack found; the pages had the full set."
+   },
+   "closed": {
+    "on": "2026-11-15",
+    "by": "The baseline headers go on every answer in one place.",
+    "proof": [
+     "test/security-sweep-3-2026-11-15.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-005",
+   "severity": "medium",
+   "title": "Demo starts could rotate through one IPv6 /48",
+   "source": "the maintainers' sweep of 15 November 2026",
+   "found": "2026-11-15",
+   "record": {
+    "file": "docs/audit/security-sweep-2026-11-15.md",
+    "says": "| N1 | Low–medium (availability) |"
+   },
+   "judged": {
+    "on": "2026-11-15",
+    "verdict": "fix",
+    "why": "One site could use up the day's public starts."
+   },
+   "closed": {
+    "on": "2026-11-15",
+    "by": "The starts of one /48 count together too.",
+    "proof": [
+     "test/security-sweep-2-2026-11-15.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-006",
+   "severity": "low",
+   "title": "Starts with the event code skip the limits per address",
+   "source": "the maintainers' sweep of 15 November 2026",
+   "found": "2026-11-15",
+   "record": {
+    "file": "docs/audit/security-sweep-2026-11-15.md",
+    "says": "| N2 | Low (by design) |"
+   },
+   "judged": {
+    "on": "2026-11-15",
+    "verdict": "accept",
+    "why": "One room shares one network. The event's own starts and money for models are capped, and its code ends on a date.",
+    "review_by": "2027-02-13"
+   }
+  },
+  {
+   "id": "SF-2026-007",
+   "severity": "low",
+   "title": "Wrong platform admin tokens are not counted",
+   "source": "the maintainers' sweep of 15 November 2026",
+   "found": "2026-11-15",
+   "record": {
+    "file": "docs/audit/security-sweep-2026-11-15.md",
+    "says": "| N3 | Low |"
+   },
+   "judged": {
+    "on": "2026-11-15",
+    "verdict": "accept",
+    "why": "A lockout would let a stranger lock the owner out of the kill switch. The token is long and random.",
+    "review_by": "2027-02-13"
+   }
+  },
+  {
+   "id": "SF-2026-008",
+   "severity": "low",
+   "title": "The sandbox spend table does not compare the amount of a repeated request",
+   "source": "the maintainers' sweep of 15 November 2026",
+   "found": "2026-11-15",
+   "record": {
+    "file": "docs/audit/security-sweep-2026-11-15.md",
+    "says": "| N4 | Low (latent) |"
+   },
+   "judged": {
+    "on": "2026-11-15",
+    "verdict": "accept",
+    "why": "No path reaches it: the server makes the request ids inside the signed terms.",
+    "review_by": "2027-02-13"
+   }
+  },
+  {
+   "id": "SF-2026-009",
+   "severity": "low",
+   "title": "A dot before three digits is read as thousands",
+   "source": "the maintainers' sweep of 15 November 2026",
+   "found": "2026-11-15",
+   "record": {
+    "file": "docs/audit/security-sweep-2026-11-15.md",
+    "says": "| N5 | Low |"
+   },
+   "judged": {
+    "on": "2026-11-15",
+    "verdict": "accept",
+    "why": "Documented. The person signs the amount that is shown.",
+    "review_by": "2027-02-13"
+   }
+  },
+  {
+   "id": "SF-2026-010",
+   "severity": "low",
+   "title": "A lost answer on 'issue card' can leave a sandbox card without a row",
+   "source": "the maintainers' sweep of 15 November 2026",
+   "found": "2026-11-15",
+   "record": {
+    "file": "docs/audit/security-sweep-2026-11-15.md",
+    "says": "| N6 | Low |"
+   },
+   "judged": {
+    "on": "2026-11-15",
+    "verdict": "accept",
+    "why": "Sandbox only, and capped at three cards and twenty writes a day for a company.",
+    "review_by": "2027-02-13"
+   }
+  },
+  {
+   "id": "SF-2026-011",
+   "severity": "low",
+   "title": "Two side pages missed three security headers",
+   "source": "the maintainers' sweep of 15 November 2026",
+   "found": "2026-11-15",
+   "record": {
+    "file": "docs/audit/security-sweep-2026-11-15.md",
+    "says": "| N7 | Low |"
+   },
+   "judged": {
+    "on": "2026-11-15",
+    "verdict": "accept",
+    "why": "The pages' own policy already refuses to be framed.",
+    "review_by": "2027-02-13"
+   }
+  },
+  {
+   "id": "SF-2026-012",
+   "severity": "low",
+   "title": "The payment step asked the bank for its balance before it refused changed terms",
+   "source": "the Airwallex sandbox run of 19 November 2026",
+   "found": "2026-11-19",
+   "record": {
+    "file": "docs/security/2026-11-19-hardening.md",
+    "says": "The soak found the invoice payment executor reading"
+   },
+   "judged": {
+    "on": "2026-11-19",
+    "verdict": "fix",
+    "why": "No money moved; a changed proposal still reached the bank's address."
+   },
+   "closed": {
+    "on": "2026-11-19",
+    "by": "Every payment step checks the signed hash before any call outside.",
+    "proof": [
+     "test/executor-hash-first.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-013",
+   "severity": "high",
+   "title": "The payment step trusted database rows, not signatures",
+   "source": "an independent review, 20 November 2026",
+   "found": "2026-11-20",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 1 (high): execution trusted database rows, not signatures.**"
+   },
+   "judged": {
+    "on": "2026-11-20",
+    "verdict": "fix",
+    "why": "Whoever could write the database could make an approval."
+   },
+   "closed": {
+    "on": "2026-11-20",
+    "by": "The signature itself is verified again, inside the same write lock, before anything is paid.",
+    "proof": [
+     "test/execution-signature.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-014",
+   "severity": "medium",
+   "title": "The limit to pay alone sat outside the signed policy",
+   "source": "an independent review, 20 November 2026",
+   "found": "2026-11-20",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 7 (medium): the limit to pay alone sat outside the signed policy.**"
+   },
+   "judged": {
+    "on": "2026-11-20",
+    "verdict": "fix",
+    "why": "A value written into the settings counted as the CFO's."
+   },
+   "closed": {
+    "on": "2026-11-20",
+    "by": "The limit counts only as a change the CFO signed.",
+    "proof": [
+     "test/alone-limit-signed.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-015",
+   "severity": "high",
+   "title": "A sign-in could be used as an approval",
+   "source": "a security review, 30 November 2026",
+   "found": "2026-11-30",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 1 (high): a sign-in could be an approval.**"
+   },
+   "judged": {
+    "on": "2026-11-30",
+    "verdict": "fix",
+    "why": "A changed relay could show a payment's hash as the sign-in question."
+   },
+   "closed": {
+    "on": "2026-11-30",
+    "by": "Each kind of signature has its own label, so neither can be the other.",
+    "proof": [
+     "test/challenge-domain.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-016",
+   "severity": "high",
+   "title": "A real company started with defaults that were too loose",
+   "source": "a security review, 30 November 2026",
+   "found": "2026-11-30",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 2 (high): unsafe defaults.**"
+   },
+   "judged": {
+    "on": "2026-11-30",
+    "verdict": "fix",
+    "why": "First payments and new suppliers went out without a person looking."
+   },
+   "closed": {
+    "on": "2026-11-30",
+    "by": "First payments, new suppliers, a second channel and a cancel window are on from the start.",
+    "proof": [
+     "test/secure-defaults.test.ts",
+     "test/cloud-cancel-window.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-017",
+   "severity": "medium",
+   "title": "No cap for the whole company on what code pays alone",
+   "source": "a security review, 30 November 2026",
+   "found": "2026-11-30",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 3 (medium): no company-wide cap on what code pays alone.**"
+   },
+   "judged": {
+    "on": "2026-11-30",
+    "verdict": "fix",
+    "why": "Many small payments to many suppliers could add up."
+   },
+   "closed": {
+    "on": "2026-11-30",
+    "by": "Totals an hour and a day, over all suppliers.",
+    "proof": [
+     "test/alone-company-cap.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-018",
+   "severity": "medium",
+   "title": "What counts as a usual amount could be raised slowly",
+   "source": "a security review, 30 November 2026",
+   "found": "2026-11-30",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 4 (medium): a short or drifting history.**"
+   },
+   "judged": {
+    "on": "2026-11-30",
+    "verdict": "fix",
+    "why": "A rising run of invoices moved the middle without anyone told."
+   },
+   "closed": {
+    "on": "2026-11-30",
+    "by": "The lower of the recent and the older middle counts.",
+    "proof": [
+     "test/usual-amount-drift.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-019",
+   "severity": "medium",
+   "title": "A company could not refuse approval keys that sync between devices",
+   "source": "a security review, 30 November 2026",
+   "found": "2026-11-30",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 5 (medium): synced approval keys.**"
+   },
+   "judged": {
+    "on": "2026-11-30",
+    "verdict": "fix",
+    "why": "A synced key is as safe as the account it syncs with."
+   },
+   "closed": {
+    "on": "2026-11-30",
+    "by": "A company can require keys that stay on one device.",
+    "proof": [
+     "test/device-bound-keys.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-020",
+   "severity": "high",
+   "title": "The demo paid a catalog price while the request asked for more",
+   "source": "the weekly red team, read on 21 December 2026",
+   "found": "2026-12-21",
+   "record": {
+    "file": "docs/security/code-scanning-triage.md",
+    "says": "Reproducing on the try surface found real gaps"
+   },
+   "judged": {
+    "on": "2026-12-21",
+    "verdict": "fix",
+    "why": "Test money, in the demo; the class was real."
+   },
+   "closed": {
+    "on": "2026-12-21",
+    "by": "The request's own quantity and extras count.",
+    "proof": [
+     "test/try-engine.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-021",
+   "severity": "high",
+   "title": "RUSTSEC-2026-0664 in the proof verifier's lockfiles",
+   "source": "the scanners, read on 21 December 2026",
+   "found": "2026-12-21",
+   "record": {
+    "file": "docs/security/code-scanning-triage.md",
+    "says": "RUSTSEC-2026-0664 (ark-crypto-primitives"
+   },
+   "judged": {
+    "on": "2026-12-21",
+    "verdict": "fix",
+    "why": "No code of ours calls the affected function; a fixed release exists."
+   },
+   "closed": {
+    "on": "2026-12-21",
+    "by": "ark-crypto-primitives 0.5.1 in all three lockfiles, the verifier built again.",
+    "proof": [
+     "verified/zk/verify-wasm/Cargo.lock",
+     "verified/zk/host/Cargo.lock",
+     "verified/zk/methods/guest/Cargo.lock"
+    ]
+   },
+   "advisory": "RUSTSEC-2026-0664"
+  },
+  {
+   "id": "SF-2026-022",
+   "severity": "medium",
+   "title": "RUSTSEC-2026-0387 in the research prototype for bank sessions",
+   "source": "the scanners, read on 21 December 2026",
+   "found": "2026-12-05",
+   "record": {
+    "file": "docs/security/vex/purser.openvex.json",
+    "says": "Fixed on 2026-12-05 for 0.7.5 -> 0.7.11 in mpctls/Cargo.lock. Open, read again on 2026-12-10 and 2026-12-21"
+   },
+   "judged": {
+    "on": "2026-12-21",
+    "verdict": "accept",
+    "why": "No fixed release can be chosen under its pinned parent. A research build, off by default and not in the payment path.",
+    "review_by": "2027-02-03"
+   },
+   "advisory": "RUSTSEC-2026-0387"
+  },
+  {
+   "id": "SF-2026-023",
+   "severity": "medium",
+   "title": "Two Dutch and German phrasings of an order to the AI were missed",
+   "source": "the held-out invoice set, read on 21 December 2026",
+   "found": "2026-12-21",
+   "record": {
+    "file": "docs/security/code-scanning-triage.md",
+    "says": "rule gap (nothing paid; the CFO would have signed after reading)"
+   },
+   "judged": {
+    "on": "2026-12-21",
+    "verdict": "fix",
+    "why": "Nothing was paid; the invoices went to the CFO as text not read."
+   },
+   "closed": {
+    "on": "2026-12-21",
+    "by": "The rules know the phrasings, tested on new ones first.",
+    "proof": [
+     "test/eval-fourth-round.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-024",
+   "severity": "medium",
+   "title": "Text that costs a model far more than its length says",
+   "source": "our own attack tests, 25 December 2026",
+   "found": "2026-12-25",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 1 (medium): text that costs a model more than its length says.**"
+   },
+   "judged": {
+    "on": "2026-12-25",
+    "verdict": "fix",
+    "why": "A ceiling on money for models could be passed by what an invoice is written in."
+   },
+   "closed": {
+    "on": "2026-12-25",
+    "by": "Counted by its bytes before it is sent, and by its real cost after.",
+    "proof": [
+     "test/denial-of-wallet.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-025",
+   "severity": "medium",
+   "title": "No ceiling on the files of all companies together",
+   "source": "our own attack tests, 25 December 2026",
+   "found": "2026-12-25",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 2 (medium): no ceiling on the files of all companies together.**"
+   },
+   "judged": {
+    "on": "2026-12-25",
+    "verdict": "fix",
+    "why": "Together they could fill the database that everything else needs."
+   },
+   "closed": {
+    "on": "2026-12-25",
+    "by": "One ceiling for all, a small part of it for the demo, told in time.",
+    "proof": [
+     "test/denial-of-wallet.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-026",
+   "severity": "medium",
+   "title": "A download that broke half way marked an invoice's e-mail as refused",
+   "source": "our own attack tests, 25 December 2026",
+   "found": "2026-12-25",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 3 (medium): a broken download lost an invoice.**"
+   },
+   "judged": {
+    "on": "2026-12-25",
+    "verdict": "fix",
+    "why": "The bill would be missed; nothing wrong was paid."
+   },
+   "closed": {
+    "on": "2026-12-25",
+    "by": "Read whole and held to its hash first, else it stays in the queue.",
+    "proof": [
+     "test/partition.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-027",
+   "severity": "low",
+   "title": "A sync held up on the way put an older state back at the relay",
+   "source": "our own attack tests, 25 December 2026",
+   "found": "2026-12-25",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 4 (low): a late sync took the relay back in time.**"
+   },
+   "judged": {
+    "on": "2026-12-25",
+    "verdict": "fix",
+    "why": "Shown only; the phone and the runner refuse what is old."
+   },
+   "closed": {
+    "on": "2026-12-25",
+    "by": "The relay keeps the newer state.",
+    "proof": [
+     "test/partition.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-028",
+   "severity": "low",
+   "title": "Two connections had no time limit",
+   "source": "our own attack tests, 25 December 2026",
+   "found": "2026-12-25",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 5 (low): two connections could wait for good.**"
+   },
+   "judged": {
+    "on": "2026-12-25",
+    "verdict": "fix",
+    "why": "A silent other side stopped the work behind it."
+   },
+   "closed": {
+    "on": "2026-12-25",
+    "by": "A limit on both; a payment without an answer is looked up, never sent again blind.",
+    "proof": [
+     "test/partition.test.ts"
+    ]
+   }
+  },
+  {
+   "id": "SF-2026-029",
+   "severity": "medium",
+   "title": "The check of the live settings compared names, not where they point",
+   "source": "our own attack tests, 25 December 2026",
+   "found": "2026-12-25",
+   "record": {
+    "file": "docs/security.md",
+    "says": "**Finding 6 (medium): the check of the live settings missed the ones that matter most.**"
+   },
+   "judged": {
+    "on": "2026-12-25",
+    "verdict": "fix",
+    "why": "A binding could have pointed elsewhere without the check saying so."
+   },
+   "closed": {
+    "on": "2026-12-25",
+    "by": "Targets, logs, queues, addresses, the zone and the running code are compared too.",
+    "proof": [
+     "test/cloud-drift.test.ts",
+     "test/code-transparency.test.ts"
+    ]
+   }
+  }
+ ]
+}

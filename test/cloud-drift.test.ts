@@ -1,57 +1,92 @@
-// P10-005: the live Workers held to their wrangler configs (src/ops/cloudDrift.ts, npm run cloud:drift). Against a fake
-// Cloudflare API: the repository's own configs read back live are no drift; a binding, a variable, a compatibility
-// flag, a cron trigger or observability changed in the dashboard is named; secrets are compared by name only, and only
-// with an expected list; the token goes in the Authorization header to api.cloudflare.com only and is never in a
-// message. No network.
+// P10-005: what Cloudflare runs held to what the repository says (src/ops/cloudDrift.ts, npm run cloud:drift). Against a fake
+// Cloudflare API: the repository's own configs read back live are no drift; a binding, what it points to, a variable, a
+// flag, a cron trigger, the logs, an address, a queue's reader or a setting of the zone changed in the dashboard is named;
+// no value is ever in a sentence; secrets by name only; the token goes in the Authorization header to api.cloudflare.com
+// only and is never in a message; what cannot be read is never a pass. No network.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { checkCloudDrift, deployedScriptDrift, driftOf, expectationOf, parseJsonc, type WorkerExpectation } from "../src/ops/cloudDrift.js";
+import { parse as parseYaml } from "yaml";
+import { TARGETS } from "../scripts/deploy.js";
+import { watchedWorkers, type RepoGit } from "../scripts/cloud-drift.js";
+import { addressFindings, briefly, cloudFindings, deployedScriptDrift, driftOf, expectationOf, parseJsonc, plain, queueFindings, workerFindings, zoneFindings, type LiveSettings, type WatchedWorker, type WorkerExpectation } from "../src/ops/cloudDrift.js";
+import { ZONE } from "../src/ops/cloudSettings.js";
 
 const TOKEN = "test-only-token-not-a-secret";
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
-const configs = ["cloud/wrangler.try.jsonc", "worker/wrangler.jsonc"].map((f) => parseJsonc(readFileSync(f, "utf8")) as Record<string, unknown>);
+const SHA = "a".repeat(40);
+const configs = ["cloud/wrangler.try.jsonc", "worker/wrangler.jsonc", "cloud/wrangler.jsonc"].map((f) => parseJsonc(readFileSync(f, "utf8")) as Record<string, unknown>);
 
 /** What Cloudflare would answer for a Worker deployed exactly from `e` (plus the deploy's stamp). */
 function liveOf(e: WorkerExpectation) {
-  const bindings = e.bindings.map((b) => { const [type, name] = b.split(":") as [string, string]; return { type, name, ...(type === "plain_text" ? { text: e.vars[name] ?? "stamp" } : {}) }; });
-  return { settings: { bindings, compatibility_date: e.compatibility_date, compatibility_flags: e.compatibility_flags, observability: { enabled: e.observability } }, schedules: e.crons.map((cron) => ({ cron })) };
+  const bindings = e.bindings.map((b) => {
+    const [type, name] = b.split(":") as [string, string], t = e.targets[b] ?? {};
+    const { limit, period, ...rest } = t;
+    return { type, name, ...rest, ...(limit ? { simple: { limit: Number(limit), period: Number(period) } } : {}), ...(type === "plain_text" ? { text: e.vars[name] ?? (name === "GIT_SHA" ? SHA.slice(0, 12) : "stamp") } : {}) };
+  });
+  const at = e.placement.indexOf(":"), mode = e.placement.slice(0, at), region = e.placement.slice(at + 1);
+  const settings: LiveSettings = {
+    bindings, compatibility_date: e.compatibility_date, compatibility_flags: e.compatibility_flags, tail_consumers: [], logpush: false,
+    observability: { enabled: e.observability, logs: { invocation_logs: e.invocationLogs ?? true, destinations: [] } }, placement: e.placement ? { mode, region } : {},
+  };
+  return { settings, schedules: e.crons.map((cron) => ({ cron })), subdomain: { enabled: e.workersDev, previews_enabled: e.previewUrls }, domains: e.domains.must.map((hostname) => ({ hostname, service: e.name })) };
 }
+type Live = ReturnType<typeof liveOf>;
+const zoneLive = () => ({ settings: Object.fromEntries(Object.entries(ZONE.settings).map(([k, v]) => [k, v[0]])) as Record<string, unknown>, dnssec: "active" as unknown, routes: [] as { pattern?: string }[] });
+const queuesLive = (all: WorkerExpectation[]) => all.flatMap((e) => e.queues.flatMap((q) => [{ queue_name: q.queue, consumers: [{ type: "worker", script: e.name, dead_letter_queue: q.dead }] as Record<string, string>[] }, { queue_name: q.dead, consumers: [] }]));
 
-function fakeCloudflare(live: Map<string, ReturnType<typeof liveOf>>, seen: { url: string; auth: string | null }[]) {
+function fakeCloudflare(o: { live: Map<string, Live>; queues?: unknown; zone?: ReturnType<typeof zoneLive>; refuse?: RegExp; paged?: boolean }, seen: { url: string; auth: string | null }[] = []) {
   return async (url: string, init?: RequestInit): Promise<Response> => {
     seen.push({ url, auth: new Headers(init?.headers).get("authorization") });
-    const m = /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/[0-9a-f]{32}\/workers\/scripts\/([^/]+)\/(settings|schedules)$/.exec(url);
-    const w = m ? live.get(decodeURIComponent(m[1]!)) : undefined;
-    if (!m || !w) return new Response(JSON.stringify({ success: false, errors: [{ code: 10007 }] }), { status: 404 });
-    return new Response(JSON.stringify({ success: true, result: m[2] === "settings" ? w.settings : { schedules: w.schedules } }));
+    expect(init?.redirect).toBe("error");
+    expect(init?.method ?? "GET").toBe("GET");
+    const u = new URL(url), ok = (result: unknown) => new Response(JSON.stringify({ success: true, result, ...(o.paged ? { result_info: { total_pages: 2 } } : {}) }));
+    const no = () => new Response(JSON.stringify({ success: false, errors: [{ code: 10007, message: `no ${TOKEN}` }] }), { status: 404 });
+    if (u.origin !== "https://api.cloudflare.com" || o.refuse?.test(url)) return no();
+    const p = u.pathname.replace("/client/v4", "");
+    const script = /^\/accounts\/[0-9a-f]{32}\/workers\/scripts\/([^/]+)\/(settings|schedules|subdomain)$/.exec(p);
+    if (script) { const w = o.live.get(script[1]!); return !w ? no() : ok(script[2] === "settings" ? w.settings : script[2] === "schedules" ? { schedules: w.schedules } : w.subdomain); }
+    if (p === `/accounts/${ACCOUNT}/workers/domains`) return ok(o.live.get(u.searchParams.get("service") ?? "")?.domains ?? []);
+    if (p === `/accounts/${ACCOUNT}/queues`) return ok(o.queues ?? []);
+    const z = o.zone ?? zoneLive();
+    if (p === `/zones/${ZONE.id}/dnssec`) return ok({ status: z.dnssec });
+    if (p === `/zones/${ZONE.id}/workers/routes`) return ok(z.routes);
+    const set = new RegExp(`^/zones/${ZONE.id}/settings/([a-z0-9_]+)$`).exec(p);
+    return set ? ok({ id: set[1], value: z.settings[set[1]!] }) : no();
   };
 }
+const watched = (all: WorkerExpectation[]): WatchedWorker[] => all.map((e) => ({ name: e.name, expect: () => e }));
+const everything = () => { const all = configs.map((c) => expectationOf(c)); return { all, live: new Map(all.map((w) => [w.name, liveOf(w)])), queues: queuesLive(all) }; };
 
-describe("live Worker configuration drift (P10-005)", () => {
-  it("reads both wrangler configs: names, dates, bindings, crons", () => {
-    const [tryW, kit] = configs.map((c) => expectationOf(c));
-    expect(tryW).toMatchObject({ name: "purser-try", compatibility_flags: ["nodejs_compat"], crons: ["17 * * * *"], observability: true, secrets: null });
+describe("live Cloudflare settings held to the repository (P10-005)", () => {
+  it("reads the wrangler configs: names, dates, bindings and what they point to, crons, queues, addresses", () => {
+    const [tryW, kit, cloud] = configs.map((c) => expectationOf(c));
+    expect(tryW).toMatchObject({ name: "purser-try", compatibility_flags: ["nodejs_compat"], crons: ["17 * * * *"], observability: true, invocationLogs: false, secrets: null, workersDev: true, placement: "targeted:aws:eu-central-1" });
     expect(tryW!.bindings).toEqual(expect.arrayContaining(["durable_object_namespace:ENGINE", "assets:ASSETS", "ratelimit:EDGE_LIMIT", "plain_text:GIT_SHA"]));
-    expect(kit).toMatchObject({ name: "kit11", crons: ["*/5 * * * *", "41 * * * *"] });
+    expect(kit).toMatchObject({ name: "kit11", crons: ["*/5 * * * *", "41 * * * *"], domains: { must: ["purseragent.com", "mta-sts.purseragent.com"] } });
+    expect(kit!.bindings).toContain("send_email:PILOT_EMAIL");
+    expect(cloud).toMatchObject({ name: "purser-cloud", workersDev: false, previewUrls: false, domains: { must: ["app.purseragent.com"] }, queues: [{ queue: "purser-cloud-inbox", dead: "purser-cloud-inbox-dlq" }] });
+    expect(cloud!.targets["service:AWX_GATEWAY"]).toEqual({ service: "kit11", entrypoint: "AwxGateway" });
+    expect(cloud!.bindings).toContain("queue:INBOX_QUEUE");
   });
 
-  it("the repository's configs read back live are no drift; the token is sent as a bearer to Cloudflare only", async () => {
-    const workers = configs.map((c) => expectationOf(c));
+  it("the repository read back live is no drift; the token is sent as a bearer to Cloudflare only", async () => {
+    const { all, live, queues } = everything();
     const seen: { url: string; auth: string | null }[] = [];
-    const drift = await checkCloudDrift({ token: TOKEN, account: ACCOUNT, workers, fetch: fakeCloudflare(new Map(workers.map((w) => [w.name, liveOf(w)])), seen) });
-    expect(drift).toEqual([]);
-    expect(seen).toHaveLength(4);
-    for (const s of seen) { expect(s.url.startsWith("https://api.cloudflare.com/client/v4/accounts/")).toBe(true); expect(s.auth).toBe(`Bearer ${TOKEN}`); }
+    const r = await cloudFindings({ token: TOKEN, account: ACCOUNT, workers: watched(all), zone: ZONE, fetch: fakeCloudflare({ live, queues }, seen) });
+    expect(r).toEqual({ findings: [], unread: [] });
+    // Four reads a Worker, the queues once, and the zone.
+    expect(seen).toHaveLength(all.length * 4 + 1 + Object.keys(ZONE.settings).length + 2);
+    for (const s of seen) { expect(s.url.startsWith("https://api.cloudflare.com/client/v4/")).toBe(true); expect(s.auth).toBe(`Bearer ${TOKEN}`); }
   });
 
   it("names each change made outside the repository", () => {
     const e = expectationOf(configs[0]!);
     const live = liveOf(e);
-    const changed = {
+    const changed: LiveSettings = {
       ...live.settings,
       compatibility_flags: ["nodejs_compat", "allow_eval_during_startup"],
-      bindings: [...live.settings.bindings.filter((b) => b.name !== "EDGE_LIMIT").map((b) => (b.name === "ENGINE_MODE" ? { ...b, text: "live_money" } : b)), { type: "service", name: "BACKDOOR" }],
+      bindings: [...live.settings.bindings!.filter((b) => b.name !== "EDGE_LIMIT").map((b) => (b.name === "ENGINE_MODE" ? { ...b, text: "live_money" } : b)), { type: "service", name: "BACKDOOR" }],
       observability: { enabled: false },
     };
     const d = driftOf(e, changed, [{ cron: "* * * * *" }]);
@@ -61,32 +96,158 @@ describe("live Worker configuration drift (P10-005)", () => {
       "purser-try: binding ratelimit:EDGE_LIMIT is in the repository but not live",
       "purser-try: cron triggers are [* * * * *], the config says [17 * * * *]",
       "purser-try: observability is off, the config says on",
+      "purser-try: variable ENGINE_MODE differs from the config",
     ]));
-    if ("ENGINE_MODE" in e.vars) expect(d).toContain("purser-try: variable ENGINE_MODE differs from the config");
     // A variable's value is never printed.
     expect(d.join("\n")).not.toContain("live_money");
   });
 
-  it("secrets by name only, and only with an expected list", () => {
-    const plain = expectationOf(configs[1]!);
-    const live = liveOf(plain);
-    const withSecret = { ...live.settings, bindings: [...live.settings.bindings, { type: "secret_text", name: "RELAY_TOKEN" }, { type: "secret_text", name: "STOLEN_KEY" }] };
-    expect(driftOf(plain, withSecret, live.schedules)).toEqual([]);
-    const listed = expectationOf(configs[1]!, ["RELAY_TOKEN"]);
-    expect(driftOf(listed, withSecret, live.schedules)).toEqual(["kit11: binding secret_text:STOLEN_KEY is live but not in the repository"]);
+  it("a binding that keeps its name and points elsewhere: another database, bank gateway, queue, engine or limit", () => {
+    const e = expectationOf(configs[2]!), live = liveOf(e);
+    const swap = (name: string, to: Record<string, unknown>) => driftOf(e, { ...live.settings, bindings: live.settings.bindings!.map((b) => (b.name === name ? { ...b, ...to } : b)) }, live.schedules);
+    expect(swap("DB", { id: "11111111-2222-3333-4444-555555555555" })).toEqual(["purser-cloud: binding d1:DB points elsewhere than the config says (id)"]);
+    expect(swap("AWX_GATEWAY", { service: "someone-else" })).toEqual(["purser-cloud: binding service:AWX_GATEWAY points elsewhere than the config says (service)"]);
+    // Without its entrypoint the binding reaches the Worker's public handler, not the gateway.
+    expect(swap("AWX_GATEWAY", { entrypoint: undefined })).toEqual(["purser-cloud: binding service:AWX_GATEWAY points elsewhere than the config says (entrypoint)"]);
+    expect(swap("INBOX_QUEUE", { queue_name: "other" })[0]).toContain("queue:INBOX_QUEUE points elsewhere");
+    expect(swap("ENGINE", { script_name: "someone-else" })[0]).toContain("(script_name)");
+    expect(swap("EDGE_LIMIT", { simple: { limit: 6_000_000, period: 60 } })[0]).toContain("(limit)");
+    // Not even where it points is printed; Cloudflare naming the Worker itself as the class's home is no difference.
+    expect(swap("AWX_GATEWAY", { service: "someone-else" }).join()).not.toContain("someone-else");
+    expect(swap("ENGINE", { script_name: "purser-cloud" })).toEqual([]);
+    // A binding that carries nothing of where it points is not taken on trust.
+    expect(swap("DB", { id: undefined })[0]).toContain("d1:DB points elsewhere");
   });
 
-  it("refuses a bad account id, and fails (never passes) when Cloudflare refuses, without the token in the error", async () => {
-    await expect(checkCloudDrift({ token: TOKEN, account: "nope", workers: [] })).rejects.toThrow(/account id/);
-    const e = expectationOf(configs[0]!);
-    const err = await checkCloudDrift({ token: TOKEN, account: ACCOUNT, workers: [e], fetch: fakeCloudflare(new Map(), []) }).catch((x: Error) => x.message);
-    expect(err).toMatch(/answered 404 \(code 10007\)/);
-    expect(err).not.toContain(TOKEN);
-    expect(err).not.toContain(ACCOUNT);
+  it("a reader of the logs, a copy of them outside, and Cloudflare's record of each request", () => {
+    const e = expectationOf(configs[2]!), live = liveOf(e);
+    const d = driftOf(e, { ...live.settings, tail_consumers: [{ service: "listener" }], logpush: true, observability: { enabled: true, logs: { invocation_logs: true, destinations: ["x"] } } }, live.schedules);
+    expect(d).toEqual([
+      "purser-cloud: Cloudflare's record of each request is on, the config says off",
+      "purser-cloud: the logs are sent to 1 place(s) outside the account, the config names none",
+      "purser-cloud: the Workers that read its logs are [listener], the config says []",
+      "purser-cloud: logpush is on, the config says off",
+    ]);
+  });
+
+  it("an address too many, one too few, workers.dev and preview addresses switched on", () => {
+    const e = expectationOf(configs[2]!);
+    expect(addressFindings(e, { enabled: true, previews_enabled: true }, [{ hostname: "pay.purseragent.com", service: "purser-cloud" }, { hostname: "purseragent.com", service: "kit11" }]).map((f) => f.text)).toEqual([
+      "purser-cloud: its workers.dev address is on, the config says off",
+      "purser-cloud: preview addresses are on, the config says off",
+      "purser-cloud: the address pay.purseragent.com is live but not in the repository",
+      "purser-cloud: the address app.purseragent.com is in the repository but not live",
+    ]);
+    // An address held by another Worker is not this one's.
+    expect(addressFindings(e, { enabled: false }, [{ hostname: "app.purseragent.com", service: "copy" }]).map((f) => f.text)).toEqual(["purser-cloud: the address app.purseragent.com is in the repository but not live"]);
+  });
+
+  it("a second reader of the company mail queue, a pull token, and lost mail sent elsewhere", () => {
+    const { all } = everything(), q = queuesLive(all);
+    const read = (consumers: Record<string, string>[]) => queueFindings(all, q.map((x) => (x.queue_name === "purser-cloud-inbox" ? { ...x, consumers } : x))).map((f) => f.text);
+    const own = q[0]!.consumers[0]!;
+    expect(read([own])).toEqual([]);
+    expect(read([own, { type: "worker", script: "thief" }])).toEqual(["purser-cloud-inbox: it is read by thief, which the repository does not say"]);
+    expect(read([own, { type: "http_pull" }])).toEqual(["purser-cloud-inbox: it is read by anyone with a pull token, which the repository does not say"]);
+    expect(read([{ ...own, dead_letter_queue: "elsewhere" }])).toEqual(["purser-cloud-inbox: its failed messages go elsewhere than the config says"]);
+    expect(read([])).toEqual(["purser-cloud-inbox: purser-cloud does not read it, the config says it does"]);
+    expect(queueFindings(all, []).map((f) => f.kind)).toEqual(["queue", "queue"]);
+  });
+
+  it("the zone: weaker TLS, DNSSEC off, a Worker route in front of the approval page", () => {
+    const z = zoneLive();
+    expect(zoneFindings(ZONE, z)).toEqual([]);
+    expect(zoneFindings(ZONE, { settings: { ...z.settings, min_tls_version: "1.0", ssl: "flexible", always_use_https: undefined }, dnssec: "disabled", routes: [{ pattern: "app.purseragent.com/approve*" }] }).map((f) => f.text)).toEqual([
+      "purseragent.com: always_use_https is not set, the repository says on",
+      "purseragent.com: min_tls_version is 1.0, the repository says 1.2 or 1.3",
+      "purseragent.com: ssl is flexible, the repository says strict",
+      "purseragent.com: DNSSEC is disabled, the repository says active",
+      "purseragent.com: the Worker route app.purseragent.com/approve* is live but not in the repository; it goes before the address it covers",
+    ]);
+  });
+
+  it("the zone's settings are the ones docs/security/domain.md names, and its id the one the config names", () => {
+    const md = readFileSync("docs/security/domain.md", "utf8");
+    for (const row of ["| DNSSEC | active |", "| Always Use HTTPS | on |", "| Minimum TLS | 1.2 (TLS 1.3 on) |", "| SSL mode | Full (strict) |", "| Email obfuscation | off |"]) expect(md).toContain(row);
+    expect((configs[2]!.vars as Record<string, string>).MAIL_ZONE_ID).toBe(ZONE.id);
+  });
+
+  it("secrets by name only: every one with an expected list, the key list's names without", () => {
+    const plainE = expectationOf(configs[1]!);
+    const live = liveOf(plainE);
+    const withSecret = { ...live.settings, bindings: [...live.settings.bindings!, { type: "secret_text", name: "RELAY_TOKEN" }, { type: "secret_text", name: "STOLEN_KEY" }] };
+    expect(driftOf(plainE, withSecret, live.schedules)).toEqual([]);
+    const listed = expectationOf(configs[1]!, ["RELAY_TOKEN"]);
+    expect(driftOf(listed, withSecret, live.schedules)).toEqual(["kit11: binding secret_text:STOLEN_KEY is live but not in the repository"]);
+    const f = workerFindings(plainE, withSecret, live.schedules, new Set(["RELAY_TOKEN"]));
+    expect(f.map((x) => x.text)).toEqual(["kit11: 1 secret(s) live that the key list (docs/security/key-management.md) does not name"]);
+  });
+
+  it("holds each Worker to its config at the commit it is stamped with; no commit, or one not on main, is a finding", async () => {
+    const older = JSON.stringify({ ...configs[0], triggers: { crons: ["1 * * * *"] } });
+    const g: RepoGit = { holds: () => true, onMain: (s) => (SHA.startsWith(s) ? SHA : null), show: (_s, f) => (f === "cloud/wrangler.try.jsonc" ? older : readFileSync(f, "utf8")) };
+    const { all, live, queues } = everything();
+    const look = () => cloudFindings({ token: TOKEN, account: ACCOUNT, workers: watchedWorkers(g, null), zone: ZONE, fetch: fakeCloudflare({ live, queues }) });
+    // The live purser-try still has the older cron: no drift although main's config moved on.
+    live.set("purser-try", { ...live.get("purser-try")!, schedules: [{ cron: "1 * * * *" }] });
+    expect(await look()).toEqual({ findings: [], unread: [] });
+    const stamp = (name: string, text: string | null) => { const w = live.get(name)!; live.set(name, { ...w, settings: { ...w.settings, bindings: w.settings.bindings!.flatMap((b) => (b.name !== "GIT_SHA" ? [b] : text === null ? [] : [{ ...b, text }])) } }); };
+    stamp("purser-try", "bbbbbbb"); stamp("kit11", null); stamp("purser-cloud", "--output=x");
+    expect((await look()).findings.map((f) => f.text)).toEqual([
+      "purser-try: the live version names a commit that is not on main",
+      "kit11: the live version names no commit, so it was not put there by the deploy",
+      "purser-cloud: the live version names no commit, so it was not put there by the deploy",
+    ]);
+    expect(all.map((e) => e.name).sort()).toEqual(TARGETS.map((t) => t.name).sort());
+  });
+
+  it("refuses a bad account id, and what Cloudflare does not answer is never a pass, without the token in the error", async () => {
+    await expect(cloudFindings({ token: TOKEN, account: "nope", workers: [] })).rejects.toThrow(/account id/);
+    const { all, live, queues } = everything();
+    const look = (o: { refuse?: RegExp; paged?: boolean }) => cloudFindings({ token: TOKEN, account: ACCOUNT, workers: watched(all), zone: ZONE, fetch: fakeCloudflare({ live, queues, ...o }) });
+    for (const refuse of [/purser-cloud\/settings/, /schedules/, /subdomain/, /workers\/domains/, /queues/, /dnssec/, /workers\/routes/, /min_tls_version/]) {
+      const r = await look({ refuse });
+      expect(r.findings, String(refuse)).toEqual([]);
+      expect(r.unread.length, String(refuse)).toBeGreaterThan(0);
+      expect(r.unread[0]).toMatch(/answered 404 \(code 10007\)/);
+      expect(r.unread.join()).not.toContain(TOKEN);
+      expect(r.unread.join()).not.toContain(ACCOUNT);
+    }
+    // A list of more pages than were read is half a comparison.
+    expect((await look({ paged: true })).unread[0]).toMatch(/more than one page/);
+  });
+
+  it("for a public log: how many and of what kind, no name; and a live name cannot break out of its line", () => {
+    const e = expectationOf(configs[2]!), live = liveOf(e);
+    const f = workerFindings(e, { ...live.settings, bindings: [...live.settings.bindings!, { type: "service", name: "X\n::error::boo<b>" }] }, [{ cron: "9 9 * * *" }]);
+    expect(briefly(f)).toEqual(["purser-cloud: 2 difference(s) (binding, cron)"]);
+    expect(f[0]!.text).toBe("purser-cloud: binding service:X?::error::boo?b? is live but not in the repository");
+    expect(plain("a".repeat(500))).toHaveLength(80);
   });
 
   it("parses JSON with comments and trailing commas, strings with slashes kept", () => {
     expect(parseJsonc('{ // a\n "a": "http://x/*y*/", /* b */ "b": [1, 2,], }')).toEqual({ a: "http://x/*y*/", b: [1, 2] });
+  });
+});
+
+describe("the daily watch (.github/workflows/live-watch.yml)", () => {
+  const wf = parseYaml(readFileSync(".github/workflows/live-watch.yml", "utf8")) as { on: Record<string, unknown>; permissions: unknown; jobs: Record<string, { if?: string; permissions: Record<string, string>; environment?: { name: string }; steps: { if?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> }[] }> };
+  it("runs on a schedule, from main only, and may write nothing", () => {
+    expect(wf.on.schedule).toHaveLength(1);
+    expect(wf.permissions).toEqual({});
+    for (const j of Object.values(wf.jobs)) { expect(j.if).toBe("github.ref == 'refs/heads/main'"); expect(Object.values(j.permissions).every((v) => v === "read")).toBe(true); }
+  });
+  it("the token that can write is not in it; the read token reaches its own two steps, and the public log gets --brief", () => {
+    const text = readFileSync(".github/workflows/live-watch.yml", "utf8");
+    expect(text).not.toContain("CLOUDFLARE_API_TOKEN");
+    expect(readFileSync("scripts/cloud-drift.ts", "utf8")).not.toContain("env.CLOUDFLARE_API_TOKEN");
+    expect(JSON.stringify(wf.jobs.served)).not.toContain("secrets.");
+    const steps = wf.jobs.account!.steps, holding = steps.filter((x) => JSON.stringify(x).includes("secrets."));
+    expect(wf.jobs.account!.environment!.name).toBe("live-watch");
+    expect(holding).toHaveLength(2);
+    expect(holding[1]!.run).toBe("npm run cloud:drift -- --brief");
+    // Without a token nothing is asked: every step after the question waits for its answer.
+    expect(steps.slice(steps.indexOf(holding[0]!) + 1).every((x) => x.if === "steps.asked.outputs.go == 'yes'")).toBe(true);
   });
 });
 
@@ -104,6 +265,12 @@ describe("the live script held to the built bundle (P10-020)", () => {
   it("the refusal: a changed module, an extra one, a missing one", async () => {
     const d = await deployedScriptDrift({ token: TOKEN, account: ACCOUNT, name: "purser-try", entry: "entry.js", bundle, fetch: serve({ "entry.js": "export default { evil: 1 }", "extra.js": "x" }) });
     expect(d).toEqual(["purser-try: module entry.js live is not the built and attested one", "purser-try: module extra.js is live but not in the built bundle", "purser-try: module chunk-a.js of the built bundle is not live"]);
+  });
+  it("Cloudflare naming a module ./name is the same module; a redirect is refused, so the token goes nowhere else", async () => {
+    let init: RequestInit | undefined;
+    const f = async (_u: string, i?: RequestInit) => { init = i; return serve({ "entry.js": "export default {}", "./chunk-a.js": "export const a = 1" })(); };
+    expect(await deployedScriptDrift({ token: TOKEN, account: ACCOUNT, name: "purser-try", entry: "entry.js", bundle, fetch: f })).toEqual([]);
+    expect(init?.redirect).toBe("error");
   });
   it("a single-module answer is the entry; an unreadable one fails", async () => {
     const one = [{ path: "worker/index.js", sha384: h("x") }];

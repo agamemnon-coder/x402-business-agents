@@ -33,6 +33,8 @@ export interface Portal {
   files: Map<string, PortalFile>;
   shell: Record<PortalLang, PortalFile>;
   look: PortalFile;
+  /** The server's sentences in Dutch (../consoleNl.ts NL_PATTERNS): a Dutch page asks for them beside its first answers. */
+  dutch: PortalFile;
   /** Each late file's id with its file in each language (the same one when it holds no words). */
   late: Map<string, Record<PortalLang, PortalFile>>;
   views: Map<string, string[]>;
@@ -169,7 +171,7 @@ async function fileOf(name: string, ext: string, type: string, body: string | Ui
 }
 
 /** Pictures of this size and more, written in the script as a data: address, become files of their own. */
-const PICTURE = /(["'])data:image\/(png|jpeg|webp|svg\+xml)(;base64)?(?:;charset=[\w-]+)?,((?:(?!\1)[^\\\n]){1000,})\1/g;
+const PICTURE = /(["'])data:image\/(png|jpeg|webp|svg\+xml)(;base64)?(?:;charset=[\w-]+)?,((?:(?!\1)[^\\\n]){400,})\1/g;
 const EXT: Record<string, string> = { png: "png", jpeg: "jpg", webp: "webp", "svg+xml": "svg" };
 
 /** The parts of the one page. `html`: consolePage() with NONCE for its nonce. */
@@ -186,7 +188,7 @@ export async function cutPage(html: string): Promise<Portal> {
   const drawn = (text: string) => (text.includes("data:image/") ? text.replace(PICTURE, (m) => pictures.get(m)!) : text);
 
   // Which files name what: the catalogue's own words and the document count with the shell.
-  const LS = split.by.get("LS")!, catalogue = wordsOf(LS)!.both as Record<PortalLang, { m: Record<string, string> }>;
+  const LS = split.by.get("LS")!, catalogue = wordsOf(LS)!.both as Record<PortalLang, { m: Record<string, string>; p?: unknown[] }>;
   const codeOf = (list: readonly Block[]) => list.filter((b) => b !== LS).map((b) => b.text).join("\n");
   const shellSays = saidBy(codeOf(split.shell)), frame = saidBy(head + body), lateSays = split.late.map((f) => ({ id: f.id, ...saidBy(codeOf(f.blocks)) }));
   const says = (s: Said, n: string) => s.tokens.has(n) || begins(s.starts, n, /[-_]/);
@@ -219,7 +221,7 @@ export async function cutPage(html: string): Promise<Portal> {
 
   const cut = new Set(split.views.keys());
   const textOf = (b: Block, lang: PortalLang): string => {
-    if (b === LS) { const c = catalogue[lang]; return `const LS=((x)=>({en:x,nl:x}))(${JSON.stringify({ ...c, m: Object.fromEntries(Object.entries(c.m).filter(([k]) => !gone.has(k))) }).replace(/</g, "\\u003c")});`; }
+    if (b === LS) { const c = { ...catalogue[lang], p: undefined }; return `const LS=((x)=>({en:x,nl:x}))(${JSON.stringify({ ...c, m: Object.fromEntries(Object.entries(c.m).filter(([k]) => !gone.has(k))) }).replace(/</g, "\\u003c")});`; }
     return drawn(inOneLanguage(b, lang, split.blocks));
   };
   const lateViews = split.late.flatMap((f) => f.blocks).filter((b) => b.names.length === 1 && cut.has(b.names[0]!)).map((b) => b.names[0]!);
@@ -237,11 +239,12 @@ export async function cutPage(html: string): Promise<Portal> {
     }));
     late.set(f.id, { en: add(made[0]!), nl: add(made[1]!) });
   }));
+  const dutch = add(await fileOf("dutch", "js", "text/javascript; charset=utf-8", `'use strict';\nnlSentences(${js(catalogue.nl.p ?? [])});\npartIn('dutch',[],{});`));
   const [en, nl, lookFile] = await Promise.all([
     ...LANGS.map((lang) => fileOf(`shell-${lang}`, "js", "text/javascript; charset=utf-8", `'use strict';\n${LOADER_JS}${stubs}\n${split.shell.map((b) => textOf(b, lang)).join("\n")}\n${LOADER_START_JS}`)),
     fileOf("look", "css", "text/css; charset=utf-8", look.shell),
   ]);
-  return { files, shell: { en: add(en!), nl: add(nl!) }, look: add(lookFile!), late: new Map(split.late.map((f) => [f.id, late.get(f.id)!])), views: split.views, split, rules: look.late };
+  return { files, shell: { en: add(en!), nl: add(nl!) }, look: add(lookFile!), dutch, late: new Map(split.late.map((f) => [f.id, late.get(f.id)!])), views: split.views, split, rules: look.late };
 }
 
 /** The first segment of each address that opens a late view, read from route()'s own list. */
@@ -257,8 +260,8 @@ function pagesOf(p: Portal): Record<string, string> {
 // shell itself, only when the stylesheet is in. Without the shell or its rules there is no page: a plain sentence instead.
 const bootJs = (p: Portal, urls: readonly string[]): string => {
   const pick = (f: Record<PortalLang, PortalFile>) => (f.en === f.nl || f.en.path === f.nl.path ? [f.en.path, f.en.sri] : [f.en.path, f.en.sri, f.nl.path, f.nl.sri]);
-  const files = Object.fromEntries([["shell", p.shell] as const, ...p.late].map(([id, f]) => [id, pick(f)]));
-  const paths = [...urls, ...[p.shell, ...p.late.values()].flatMap((f) => [f.en.path, f.nl.path])];
+  const files = Object.fromEntries([["shell", p.shell] as const, ...p.late, ["dutch", { en: p.dutch, nl: p.dutch }] as const].map(([id, f]) => [id, pick(f)]));
+  const paths = [...urls, ...[p.shell, ...p.late.values()].flatMap((f) => [f.en.path, f.nl.path]), p.dutch.path];
   const under = Object.fromEntries(Object.entries({ invoices: "invoiceView", suppliers: "payeeView" }).filter(([, v]) => p.views.has(v)));
   return `${ttDefaultJs([...new Set(paths)])}const PARTS=((nl,f)=>{for(const k in f)if(f[k].length>2)f[k]=f[k].slice(nl?2:0,nl?4:2);return{files:f,views:${js(Object.fromEntries(p.views))},pages:${js(pagesOf(p))},under:${js(under)},wait:${PART_WAIT_MS},gaps:${String(p.look.body).split("@media all{}").length - 1},words:${js(PART_WORDS)}[nl?'nl':'en']}})((()=>{try{return localStorage.getItem('purser.cloud.language')==='nl'}catch(e){return false}})(),${js(files)});
 const PORTAL={no:false,fail(){if(PORTAL.no)return;PORTAL.no=true;const w=PARTS.words,d=document.createElement('div'),h=document.createElement('h1'),p=document.createElement('p'),b=document.createElement('button');h.textContent=w.h;p.textContent=w.p;b.textContent=w.b;b.id='part-again';b.onclick=()=>location.reload();d.setAttribute('role','alert');d.append(h,p,b);d.style.cssText='max-width:32rem;margin:15vh auto;padding:0 1.25rem;font:16px/1.5 system-ui,sans-serif';b.style.cssText='font:inherit;padding:.6rem 1.1rem;min-height:44px';document.body.className='';document.body.replaceChildren(d)}};

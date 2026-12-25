@@ -8,6 +8,7 @@ import { oncePerDb } from "./oncePerDb.js";
 import type { Sql } from "./store.js";
 import { randomToken } from "./crypto.js";
 import { truncatedIp } from "../../src/lib/securityEvents.js";
+import { idleWithin, securityChoicesTable } from "./securityChoices.js";
 
 /** Also cloud/migrations/0011_sessions.sql (test/cloud-sessions.test.ts holds the two equal). */
 export const SESSIONS_SCHEMA = [
@@ -36,17 +37,20 @@ export const SLIDE_STEP_MS = 60_000;
  * A session's use (12 Dec 2026, ./auth.ts SESSION_IDLE_MS): "ended" when it is not live for this person (ended or
  * missing), "idle" when it sat idle past its row's expires_at (its idle end) or reached its absolute end. Live, and `slide`, its idle end moves to `idleMs` from now,
  * never past `absoluteEnd` (the token's own end); written only when it moves by SLIDE_STEP_MS or more, and only while
- * the row is still live (a sign-out at the same moment wins). Answers when it ends if nothing more happens.
+ * the row is still live (a sign-out at the same moment wins). Answers when it ends if nothing more happens. The company
+ * may have made `idleMs` shorter for everyone (./securityChoices.ts), read here with the row itself.
  */
 export async function touchSession(sql: Sql, a: { id: string; tenantId: string; userId: string; now: Date; idleMs: number; absoluteEnd: number; slide: boolean }): Promise<{ endsAt: number } | "ended" | "idle"> {
   await table(sql);
-  const r = await sql.first<{ ended_at: string | null; expires_at: string }>("SELECT ended_at, expires_at FROM sessions WHERE id = ? AND tenant_id = ? AND user_id = ?", [a.id, a.tenantId, a.userId]);
+  await securityChoicesTable(sql);
+  const r = await sql.first<{ ended_at: string | null; expires_at: string; idle: number | null }>("SELECT s.ended_at, s.expires_at, (SELECT c.idle_minutes FROM security_choices c WHERE c.tenant_id = s.tenant_id AND c.id = 'main') AS idle FROM sessions s WHERE s.id = ? AND s.tenant_id = ? AND s.user_id = ?", [a.id, a.tenantId, a.userId]);
   const now = a.now.getTime();
   const idleEnd = r ? Date.parse(r.expires_at) : NaN;
   if (!r || r.ended_at || !Number.isFinite(idleEnd)) return "ended";
   if (idleEnd <= now || a.absoluteEnd <= now) return "idle";
-  const next = Math.min(a.absoluteEnd, now + a.idleMs);
-  if (!a.slide || next - idleEnd < SLIDE_STEP_MS) return { endsAt: Math.min(idleEnd, a.absoluteEnd) };
+  const next = Math.min(a.absoluteEnd, now + idleWithin(a.idleMs, r.idle));
+  // Where the company made it shorter its end also comes forward: a request under way at that moment may have written the longer one.
+  if (!a.slide || (next - idleEnd < SLIDE_STEP_MS && !(r.idle && idleEnd - next >= SLIDE_STEP_MS))) return { endsAt: Math.min(idleEnd, a.absoluteEnd) };
   const iso = a.now.toISOString();
   const moved = await sql.run("UPDATE sessions SET expires_at = ? WHERE id = ? AND tenant_id = ? AND user_id = ? AND ended_at IS NULL AND expires_at > ?", [new Date(next).toISOString(), a.id, a.tenantId, a.userId, iso]);
   return moved.changes === 1 ? { endsAt: next } : "ended";

@@ -212,7 +212,8 @@ describe("a file whose signing key was revoked or whose supplier's account was r
 
   it("the bank first denied it, then it says it paid after all: the last word stands, and nothing is sent or handed out for the bill", async () => {
     const { db, proposalId, e2e } = await setup();
-    expect(importBankStatement(db, fill(DEBIT, { E2E: e2e, AMOUNT: "1.00" }), CLI, LATER).ok).toBe(true);
+    // Not the signed amount, and not a part of it either: a part the bank booked is money gone (the next test).
+    expect(importBankStatement(db, fill(DEBIT, { E2E: e2e, AMOUNT: "1850.01" }), CLI, LATER).ok).toBe(true);
     const flags = openFlags(db, proposalId, "not_paid").map((l) => l.key), said = (answer: "paid" | "not_paid") => clearOwnBankCheck(db, { proposal_id: proposalId, flags, answer, reason: "I called the bank", by: "u_owner" }, LATER);
     expect(flags).toHaveLength(1);
     expect(said("not_paid").ok).toBe(true);
@@ -228,6 +229,19 @@ describe("a file whose signing key was revoked or whose supplier's account was r
     expect(said("paid").ok).toBe(true);
     expect(invoiceRefusal(db, id)).toMatch(new RegExp(`shows an earlier file of this bill \\(${proposalId}\\)`));
     await expect(executeBankFile(db, id, LATER)).rejects.toThrow(/earlier file of this bill/);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM bank_files").get()).toEqual({ n: 1 });
+  });
+
+  it("a part the bank booked is gone whatever a person says of the line: the bill is not given back, so the whole is not paid on top (P13-034)", async () => {
+    const { db, proposalId, e2e } = await setup();
+    expect(importBankStatement(db, fill(DEBIT, { E2E: e2e, AMOUNT: "1.00" }), CLI, LATER).ok).toBe(true);
+    const flags = openFlags(db, proposalId, "not_paid").map((l) => l.key);
+    expect(clearOwnBankCheck(db, { proposal_id: proposalId, flags, answer: "not_paid", reason: "I called the bank", by: "u_owner" }, LATER).ok).toBe(true);
+    revoke(db);
+    expect(nothingOfIt(db, proposalId).ok).toBe(false);
+    // Neither the file again nor a new one for the bill.
+    expect(fileReadRefusal(db, proposalId, LATER)).toMatch(/booked part of this payment|revoked|not active|stopped/);
+    expect(planRequestId(db, { invoice_no: "BTX-2026-12", vendor: "Bergtex Textil GmbH" }).ok).toBe(false);
     expect(db.prepare("SELECT COUNT(*) AS n FROM bank_files").get()).toEqual({ n: 1 });
   });
 

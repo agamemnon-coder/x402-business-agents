@@ -63,6 +63,12 @@ reading, Read it to me and a print of an invoice's checks. Checked in Chromium t
 [everyone.check.ts](/test/browser/everyone.check.ts) and [everyone-site.check.ts](/test/browser/everyone-site.check.ts),
 run by hand (not in CI yet).
 
+**The pages people meet first** (25 December 2026, [wcag-aa.check.ts](/test/browser/wcag-aa.check.ts)): Home, `/try`, the
+demo, the pilot form, the questions page in both languages, and in Purser Cloud Home, Invoices, an invoice, Suppliers,
+Settings and the approval page. By day and by night: axe-core finds nothing; Tab reaches each control in order, with a
+focus that can be seen; fields have an edge of 3 to 1; nothing is cut off or scrolls sideways at 320 px, at 200% zoom or
+with the text alone at 200%. Run with axe-core in [accessibility.yml](/.github/workflows/accessibility.yml).
+
 axe-core runs nightly and on pull requests that change the site ([the runs](/docs/evidence/accessibility-axe.md)). Not
 done yet: no person with a screen reader (VoiceOver, NVDA, TalkBack) has tested the pages. What was measured, the known
 gaps and what a person still has to test: [the accessibility statement](/docs/accessibility-statement.md). An

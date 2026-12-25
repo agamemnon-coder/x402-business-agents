@@ -174,12 +174,12 @@ appliance/scripts/sign-release.sh <stick>/mkosi.output appliance-release.secret 
 # the time-stamp (recover appliance-timestamp.secret from its shares; N only rises, at most 31 days, then sign again)
 npx tsx appliance/hardening/bin/purser-hardening.ts timestamp-sign --sums <stick>/mkosi.output/SHA256SUMS --version <N> \
   --expires-days 31 --slh-secret-file appliance-release.secret --hybrid-keys-file appliance-timestamp.secret \
-  --out <stick>/mkosi.output/timestamp.json
+  --out <stick>/mkosi.output/timestamp.json   # and snapshot.json and targets.json beside it
 shred -u appliance-release.secret appliance-hss.secret appliance-timestamp.secret
 ```
 
-`timestamp.json` is signed again **at least every 31 days** even without a new release (a higher version, the same
-SHA256SUMS): an expired one makes every appliance refuse updates, which is the point (a freeze shows).
+The three files are published with the release. They are signed again **at least every 31 days** even without a new
+release (a higher version, the same SHA256SUMS): an expired one makes every appliance refuse updates, which is the point (a freeze shows).
 
 It refuses a DEV, dirty or placeholder build and a key that is not the committed public key's, and verifies what it
 signed. Copy `SHA256SUMS.slh-dsa.sig` (and `SHA256SUMS.hss.sig`) back beside `SHA256SUMS`. If the HSS step stops

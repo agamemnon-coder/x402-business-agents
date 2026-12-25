@@ -72,10 +72,18 @@ export const COMPANY_OFF = "your company turned Claude's reading off: read by Pu
  * Anthropic on a guess.
  */
 export async function companyClaudeOff(sql: Sql, tenantId: string): Promise<boolean> {
-  try {
-    const r = await sql.first<{ claude: string }>("SELECT claude FROM company_claude WHERE tenant_id = ?", [tenantId]);
-    return r ? r.claude !== "on" : false;
-  } catch { return true; }
+  try { return await companySaidClaudeOff(sql, tenantId); } catch { return true; }
+}
+/** The same as a statement of the company's own choice (its access review, which an owner signs): a failed read throws, and is never told as its choice. */
+export async function companySaidClaudeOff(sql: Sql, tenantId: string): Promise<boolean> {
+  const r = await sql.first<{ claude: string }>("SELECT claude FROM company_claude WHERE tenant_id = ?", [tenantId]);
+  return r ? r.claude !== "on" : false;
+}
+
+/** Whether the company itself can turn Claude off and on: the one rule of the route that does it (./pilotProgram.ts requirePilot). */
+export async function mayChooseClaude(sql: Sql, tenantId: string): Promise<boolean> {
+  const mode = await companyMode(sql, tenantId);
+  return !!mode?.pilot && mode.sandbox;
 }
 
 export async function isPilot(sql: Sql, tenantId: string): Promise<boolean> {

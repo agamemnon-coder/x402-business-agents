@@ -34,13 +34,11 @@
 // npm run payables -- export journal|invoices [--out <file>]
 // Test money only: the Airwallex sandbox. Every payment and every new supplier needs the CFO's Face ID.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { basename } from "node:path";
 import { airwallexFromEnv } from "../airwallex/adapter.js";
-import { PDF_MAX_MS, PURSER_OS_MARKER, usePdfReader } from "../ap/pdfText.js";
-import { DISPVM_READ_MS, purserOsPdfReader } from "../ap/pdfTextPurserOs.js";
-import { processPdfReader } from "../ap/pdfTextProcess.js";
+import { isolatePdfs } from "../ap/pdfReaderChoice.js";
 import { apJournal, invoicesCsv, journalCsv, payablesSink } from "../ap/books.js";
 import { clearPossibleDuplicate, debitAsked, ingestDocument, recheck, releaseCloneMatch, releaseDirectDebit, releaseFlaggedWords, type InboxDeps, type IngestResult } from "../ap/inbox.js";
 import { insights } from "../ap/insights.js";
@@ -58,11 +56,8 @@ import { openDb } from "../db/open.js";
 import { payablesApp } from "../servers/payables.js";
 import { fileIntoLocalVault } from "../vault/build.js";
 
-// Each of these readers stops its own read at its time; pdfText waits a little longer, so that its reason is the one told.
-// Purser OS (P06-022): this process reads invoices, so a PDF is read in the DisposableVM, never parsed here.
-if (existsSync(PURSER_OS_MARKER)) usePdfReader(purserOsPdfReader(), DISPVM_READ_MS + 5_000);
-// P11-026: elsewhere, PURSER_PDF_READER=process reads each PDF in its own locked-down process (src/ap/pdfTextProcess.ts).
-else if (process.env.PURSER_PDF_READER === "process") usePdfReader(processPdfReader(), PDF_MAX_MS + 2_000);
+// P11-026: a PDF is read in a disposable virtual machine (Purser OS) or a locked-down process, never in this one.
+isolatePdfs();
 
 const args = process.argv.slice(2);
 const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };

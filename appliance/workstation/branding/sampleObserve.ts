@@ -12,8 +12,8 @@ import { sampleDoctor } from "./sampleDoctor.js";
 
 const SYS: Record<string, string> = {
   "sys/class/drm/card0/device/vendor": "0x8086\n", "sys/class/drm/card0/gt_cur_freq_mhz": "650\n", "sys/class/drm/card0/gt_max_freq_mhz": "1300\n",
-  "sys/class/power_supply/BAT0/capacity": "82\n", "sys/class/power_supply/BAT0/status": "Discharging\n", "sys/class/power_supply/BAT0/power_now": "7420000\n",
-  "sys/class/power_supply/BAT0/energy_full": "47100000\n", "sys/class/power_supply/BAT0/energy_full_design": "52500000\n",
+  "sys/class/power_supply/BAT0/capacity": "79\n", "sys/class/power_supply/BAT0/status": "Discharging\n", "sys/class/power_supply/BAT0/power_now": "6400000\n",
+  "sys/class/power_supply/BAT0/energy_full": "52100000\n", "sys/class/power_supply/BAT0/energy_full_design": "58000000\n",
 };
 export const SAMPLE_SYSFS: SysFs = { read: (p) => SYS[p] ?? "", list: (p) => (p === "sys/class/drm" ? ["card0", "card0-eDP-1"] : p === "sys/class/power_supply" ? ["AC", "BAT0"] : []) };
 

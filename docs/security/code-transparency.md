@@ -219,6 +219,12 @@ difference:
 - every approval page answers, every script it runs passes the client's own check (`verifyPageAgainstManifest`), and
   each `<script src>` carries the integrity attribute of the bytes listed.
 
+A Worker's own code is never served, so this alone does not see it change. `src/codeTransparency/liveScript.ts` (`npm run
+cloud:drift`, with a read-only Cloudflare token) asks Cloudflare which version answers and what its modules are, and holds
+them to the same manifest: one version alone at 100%, stamped with the manifest's commit, every module's SHA-384 as
+listed, the commit on `main` and not older than the last deployment GitHub has on record. Both run daily
+(`.github/workflows/live-watch.yml`; docs/runbook.md, "Is what runs what we shipped?").
+
 What it proves: what the site serves now, to the machine that checks. A server that answers this check one way and a
 phone another is what the client's check is for.
 

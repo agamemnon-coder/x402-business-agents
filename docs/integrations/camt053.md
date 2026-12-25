@@ -47,7 +47,7 @@ transaction with `RtrInf`, or a `CRDT` entry with `RvslInd` true), is one line p
 | `booked` | all four exact, status `BOOK` |
 | `pending` | all four exact, status `PDNG` or `INFO` (not booked) |
 | `returned` | all four exact, a booked credit with `RtrInf` (its reason code, `AC04`, ..., is kept) or a booked credit reversing the payout's debit (`CRDT`, `RvslInd` true), also after the payout was booked. Nothing is resent: paying again needs a new proposal and the CFO's passkey |
-| `amount_mismatch` | the EndToEndId is a payout's, the amount is not the signed one (one cent off is enough), a partial return included |
+| `amount_mismatch` | the EndToEndId is a payout's, the amount is not the signed one (one cent off is enough), a partial return included. While the bank has booked part of a payment and not sent it back, the file is never handed out again and the bill is not given back, whatever an owner answers (`src/payouts/ownBank.ts partPaidCents`) |
 | `currency_mismatch` | the EndToEndId is a payout's, booked in another currency |
 | `iban_mismatch` | the EndToEndId is a payout's, the creditor's account is not the signed one, or the statement names none |
 | `unknown_end_to_end_id` | no `FILED` bank file payout of this company carries the EndToEndId (or the line has none: `NOTPROVIDED`) |

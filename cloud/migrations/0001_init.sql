@@ -869,3 +869,15 @@ CREATE TABLE IF NOT EXISTS engine_events (tenant_id TEXT NOT NULL, id TEXT NOT N
 -- nobody answered before Purser closed the company: when its data is deleted). pilot_answers: the three questions at the end, once.
 CREATE TABLE IF NOT EXISTS pilot_next (tenant_id TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('go_on', 'talk', 'desk')), want TEXT, reach TEXT NOT NULL CHECK (reach IN ('mail', 'phone')), contact TEXT NOT NULL, suits TEXT NOT NULL DEFAULT '', question TEXT NOT NULL DEFAULT '', by_user TEXT NOT NULL, at TEXT NOT NULL, handled_at TEXT, handled_by TEXT, reminded_at TEXT, PRIMARY KEY (tenant_id, id));
 CREATE TABLE IF NOT EXISTS pilot_answers (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), miss TEXT CHECK (miss IN ('very', 'bit', 'not')), missing TEXT NOT NULL DEFAULT '', quote_ok INTEGER NOT NULL DEFAULT 0 CHECK (quote_ok IN (0, 1)), by_user TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- A signed payment that was taken back (0118_approvals_ended.sql).
+CREATE TABLE IF NOT EXISTS approvals_ended (tenant_id TEXT NOT NULL, terms_sha256 TEXT NOT NULL, ended_at TEXT NOT NULL, PRIMARY KEY (tenant_id, terms_sha256));
+-- A planned change of this cloud's own sealing keys (25 Dec 2026, 0110_sealing_key_changes.sql; cloud/src/sealingChange.ts):
+-- the public ids of the two keys, when it began, how much it moved, and since when nothing here needs the old key.
+CREATE TABLE IF NOT EXISTS sealing_key_changes (setting TEXT NOT NULL CHECK (setting IN ('OAUTH_TOKEN_KEY', 'PURSER_DEK_PQ_KEY')), to_id TEXT NOT NULL, from_id TEXT NOT NULL, began_at TEXT NOT NULL, moved INTEGER NOT NULL DEFAULT 0 CHECK (moved >= 0), free_since TEXT, PRIMARY KEY (setting, to_id, from_id));
+-- How often the keys that matter were used (25 Dec 2026, 0111_key_uses.sql; cloud/src/keyUse.ts): per company, key and hour
+-- a count, for an approval key and for the key that opens the company's data keys. No person, amount or address.
+CREATE TABLE IF NOT EXISTS key_uses (tenant_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('approval', 'sealing')), key_id TEXT NOT NULL, hour TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 1), last_at TEXT NOT NULL, unusual TEXT, PRIMARY KEY (tenant_id, kind, key_id, hour));
+-- Two choices an owner makes for the company on its Security settings page (25 Dec 2026, cloud/src/securityChoices.ts):
+-- how soon a session nobody uses ends (idle_minutes; 0: as the role says, and never longer), and how many days an e-mail
+-- stays that brought no invoice (mail_days). One row per company, id 'main'; every query carries tenant_id.
+CREATE TABLE IF NOT EXISTS security_choices (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), idle_minutes INTEGER NOT NULL DEFAULT 0, mail_days INTEGER NOT NULL DEFAULT 30, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));

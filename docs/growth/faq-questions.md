@@ -10,7 +10,8 @@ in our code, a record or a published text ([`test/fixtures/faq-proof.ts`](../../
    privacy officer, a bank employee), read our site and wrote what they still did not know: 131 questions, each with how
    surely it would stop them (5: they leave). These are not interviews with customers. We have none yet.
 2. **Public pages** where people ask the same things in their own words, read for subjects only. Nothing was copied.
-3. The 131 were merged into the 39 on the page, the ones that stop somebody first.
+3. The 131 were merged into the 39 on the page, the ones that stop somebody first. Later ones were added when a reader still
+   missed them; on 25 December 2026: whether Purser itself can take money from an account.
 4. **Three rounds of six new readers** got only the page and 20 questions a round. What they got wrong, could not find or
    did not believe was rewritten after each round.
 

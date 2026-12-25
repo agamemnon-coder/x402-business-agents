@@ -10,6 +10,8 @@ Wants=network-online.target purser-uptime-egress.socket
 
 [Service]
 Type=simple
+# P06-016: its own SELinux domain (selinux/purserws.te); the dash: without the module it starts as before.
+SELinuxContext=-system_u:system_r:purserws_uptime_t:s0
 ExecStart=/usr/bin/node --jitless /usr/lib/purser/workstation/purser-uptime.mjs
 Restart=on-failure
 RestartSec=30s

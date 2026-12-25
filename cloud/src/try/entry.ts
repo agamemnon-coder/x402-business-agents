@@ -8,7 +8,7 @@ export const ENTRY_JS = String.raw`
 // 0 Start: the choice.
 screen('start',{heading:C.start.heading,band:false,draw(box){
   const T=C.start,CH=C.choose;box.classList.add('start');
-  const order=location.hash==='#agents'?['agents','cfo']:['cfo','agents'];
+  const order=AGENTS_FIRST?['agents','cfo']:['cfo','agents'];
   const said=el('div','start-said');said.setAttribute('role','status');
   const rows=order.map((key,i)=>{const D=CH[key];const b=btn(CH.agents.button,i===0);b.classList.remove('big');b.setAttribute('aria-label',CH.agents.button+': '+D.title);
     b.addEventListener('click',()=>launch(key,b,said));return el('div','row',[el('div','t',[el('b','',D.title),el('span','',D.line)]),b])});

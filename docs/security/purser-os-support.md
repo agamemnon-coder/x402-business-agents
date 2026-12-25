@@ -29,27 +29,38 @@ The design is [purser-os-workstation.md](purser-os-workstation.md); the roadmap
 | Step (Annex I Part II) | For Purser OS Workstation |
 |---|---|
 | Know the components | The SBOM above, per image; the base's pin and package list in [base-pin.json](../../appliance/workstation/base-pin.json) |
-| Find vulnerabilities | Fedora's own security updates reach the image through the base: the weekly re-pin (below) brings each new `fedora-silverblue:45` with its package diff; Purser's own code is scanned as the rest of the repository (OSV-Scanner, CodeQL, Dependabot) |
+| Find vulnerabilities | Fedora's own security updates reach the image through the base: a new copy of `fedora-silverblue:45` and the re-pin (below) bring them, with the package diff; Purser's own code is scanned as the rest of the repository (OSV-Scanner, CodeQL, Dependabot) |
 | Fix without delay | A fix in Fedora reaches users with the next re-pin and publish (ROADMAP #764 asks for a scheduled rebuild); a fix in Purser's layer with the next publish. An urgent fix is published at once and staged on every machine within 6 hours |
 | Tell users | A GitHub security advisory for a vulnerability in Purser's layer; the release notes of each image (`release-notes.json`, shown in Updates before the restart) |
 | Report | Actively exploited vulnerabilities and severe incidents through ENISA's Single Reporting Platform within 24 hours (the runbook: `docs/compliance/cra-vulnerability-reporting.md`) |
 
-## The weekly re-pin
+## Our own copy of the base
 
 quay.io prunes the untagged digests of `fedora-silverblue:45` within days, and Fedora publishes no dated tags, so a
-pinned digest stops existing and the image build breaks ("manifest unknown"; four re-pins by hand in December 2026).
-`appliance/workstation/scripts/repin-base.ts` finds today's digest and checks it (every manifest and the config hashed
-against their digest; one linux/amd64 bootc image of Fedora 45; never an older version than the record, never the same
-version under a new digest; an anonymous token from quay.io only), then rewrites the Containerfile, records the pin in
-`base-pin.json` and writes a pull request body with the package diff (`test/purser-os-repin.test.ts`).
+digest pinned there stops existing and the image build breaks ("manifest unknown"; four re-pins by hand in December
+2026). The build therefore uses a copy in this repository's own registry, `ghcr.io/agamemnon-coder/fedora-silverblue`,
+and never reaches quay.io.
+
+| Step | Who | What is checked |
+|---|---|---|
+| Copy: the workflow [Purser OS base copy](../../.github/workflows/workstation-base-copy.yml) | The owner starts it, by hand, on `main`; it has no schedule | Every manifest and the config hash to their digest; one linux/amd64 bootc image of Fedora 45; never older than the pin, never the same version under a new digest. The image is copied byte for byte (the same digest), read back and signed (Sigstore) by that workflow |
+| Once: make the package `fedora-silverblue` public | The owner, in the package's settings | Until then the build says the copy is not there or not public |
+| Re-pin: `repin-base.ts --write`, then a pull request | Anyone; a person merges | The newest copy, checked the same way; the Containerfile, `base-pin.json` and the package diff |
+| Build ([workstation-image](../../.github/workflows/workstation-image.yml)) | Every pull request on the image | The pinned copy is there, and is signed by the copy workflow on `main`; without either the build stops and says what to do |
+
+What this does not prove: Fedora publishes no signature beside this image (looked for on 25 December 2026), so the
+first step, quay.io to our copy, rests on TLS and the digests. The tests: `test/purser-os-repin.test.ts`.
 
 ```sh
-npx tsx appliance/workstation/scripts/repin-base.ts --check     # 0 current, 3 stale or pruned, 1 refused
+npx tsx appliance/workstation/scripts/repin-base.ts --check     # 0 current, 3 a newer copy, 4 no copy, 1 refused
 npx tsx appliance/workstation/scripts/repin-base.ts --write --body /tmp/body.md
 ```
 
-**The workflow (the owner adds it as `.github/workflows/workstation-repin.yml`):** weekly, read-only on quay.io, a
-branch and a pull request, never a merge. The actions are the SHAs the repository's other workflows pin.
+## The weekly re-pin
+
+**The workflow (the owner adds it as `.github/workflows/workstation-repin.yml`):** weekly, looks for a newer copy and
+opens a pull request with the new pin, never a merge; it makes no copy itself. The actions are the SHAs the
+repository's other workflows pin.
 
 ```yaml
 name: workstation-repin
@@ -80,6 +91,8 @@ jobs:
             nodejs.org:443
             registry.npmjs.org:443
             quay.io:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -87,12 +100,12 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm ci --ignore-scripts
-      - name: Re-pin when quay.io serves a newer base
+      - name: Re-pin when there is a newer copy
         id: repin
         run: |
           set +e; npx tsx appliance/workstation/scripts/repin-base.ts --check; rc=$?; set -e
           if [ "$rc" = 0 ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          [ "$rc" = 3 ] || exit "$rc"   # 1: refused (an older image, bytes that do not hash): a person looks
+          [ "$rc" = 3 ] || exit "$rc"   # 4: no copy (the log has the steps); 1: refused: a person looks
           npx tsx appliance/workstation/scripts/repin-base.ts --write --body "$RUNNER_TEMP/body.md"
           npx vitest run test/purser-os-repin.test.ts test/purser-os-workstation.test.ts
           echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -117,7 +130,7 @@ Two things to know: a pull request opened with the workflow's own `GITHUB_TOKEN`
 `workstation-image` does not build it by itself (close and reopen the pull request, or give the job a GitHub App
 token whose app may open pull requests); and the rule that `@claude` runs do not edit `.github/workflows/` stands, so
 the file is added by the owner. For an exact version comparison of every package, add before `--write` a step that
-pulls the new base and passes `--rpm-list` (6 GB; the build job's disk clean-up and the quay CDN hosts are then needed).
+pulls the new base and passes `--rpm-list` (6 GB; the build job's disk clean-up is then needed).
 
 ## Secure defaults (reviewed 21 December 2026)
 
@@ -128,7 +141,7 @@ with another test are held there too.
 |---|---|---|---|
 | Firewall | Inbound dropped (firewalld zone `purser`, target DROP, DHCPv6 only); outbound per program for Purser's own (nftables) | `etc/firewalld/zones/purser.xml`, `workstation.nft` | that no other zone is active on Wi-Fi |
 | SSH server | Off; the build fails if `sshd.service` is enabled; if turned on, keys and post-quantum key exchange only | Containerfile, `etc/ssh/sshd_config.d/05-purser-pq.conf` | |
-| SELinux | Enforcing, targeted policy; **the build fails** unless `/etc/selinux/config` says enforcing | Containerfile | `getenforce` after boot |
+| SELinux | Enforcing, targeted policy, and domains of our own for nine services; **the build fails** unless `/etc/selinux/config` says enforcing and every Purser service has a domain or a written reason | Containerfile, `workstation/selinux/` | `getenforce` after boot |
 | Kernel | `lockdown=integrity`, signed modules only, strict IOMMU from early boot, memory zeroed, `vsyscall=none`, `debugfs=off` | `usr/lib/bootc/kargs.d/10-purser-hardening.toml` (`test/purser-os-ws-hardening.test.ts`) | every Flatpak works under them |
 | Sysctls and dumps | Kernel pointers hidden, unprivileged BPF off, no core dumps (sysctl to `/bin/false`, and systemd-coredump keeps none) | `usr/lib/sysctl.d/90-purser-workstation.conf`, `usr/lib/systemd/coredump.conf.d/50-purser.conf` | |
 | sudo | Password again after 5 idle minutes and per terminal, each command in its own pty, 3 tries, no length shown, `/var/log/sudo.log`; the build fails unless sudoers parses with it (`visudo -c`), so `sudo bootc upgrade` keeps working | `etc/sudoers.d/50-purser` | |

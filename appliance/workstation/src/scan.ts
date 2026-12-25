@@ -26,7 +26,7 @@ export interface ScanInputs {
   firewall: () => Promise<{ total: number; sources: { key: string; n: number }[] }>;
   /** null: no password vault on this machine yet. */
   passwords: () => Promise<{ logins: number; weak: number; reused: number; common: number; insecure: number } | null>;
-  guard: () => Promise<{ findings: { kind?: string; severity?: string; summary?: string }[] }>;
+  guard: () => Promise<{ findings: { kind?: string; severity?: string; summary?: string }[]; /** Why the guard itself could not be read now (guardAge.ts). */ unread?: string | null }>;
   session: () => Promise<{ lockEnabled: boolean | null; idleSeconds: number | null; autologin: boolean | null; sshd: boolean | null }>;
 }
 type Out = { findings: Finding[]; unknown: { label: string; why: string }[]; summary: string };
@@ -89,7 +89,7 @@ export const CHECKS: { id: string; label: string; area: string; run: (i: ScanInp
   } },
   { id: "guard", label: "Guard findings", area: "System", run: async (i) => {
     const g = await i.guard();
-    return { findings: g.findings.slice(0, 20).map((x, n) => F(`guard.${n}`, (["critical", "high", "medium", "low"] as const).find((s) => s === x.severity) ?? "high", `The guard found: ${String(x.kind ?? "an incident").slice(0, 60)}`, String(x.summary ?? "").slice(0, 200), "Security Center → Guard", "security")), unknown: [], summary: `${g.findings.length} open finding(s)` };
+    return { findings: g.findings.slice(0, 20).map((x, n) => F(`guard.${n}`, (["critical", "high", "medium", "low"] as const).find((s) => s === x.severity) ?? "high", `The guard found: ${String(x.kind ?? "an incident").slice(0, 60)}`, String(x.summary ?? "").slice(0, 200), "Security Center → Guard", "security")), unknown: g.unread ? [{ label: "Guard", why: g.unread }] : [], summary: `${g.findings.length} open finding(s)` };
   } },
   { id: "session", label: "Your session", area: "Accounts", run: async (i) => {
     const s = await i.session(), f: Finding[] = [], unknown: Out["unknown"] = [];

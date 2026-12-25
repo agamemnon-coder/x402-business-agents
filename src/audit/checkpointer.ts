@@ -37,6 +37,11 @@
 // down, and a jump up would need a key no checkpoint introduced). With no hybrid suite on the list the configuration is
 // broken (CheckpointConfigError), fail closed.
 //
+// 25 Dec: the runner's ML-DSA key can be its own secret (PURSER_CHECKPOINT_PQ_KEY_FILE, src/audit/pqSeed.ts), made apart
+// from the Ed25519 key and never derived from it: new keys are (npm run verify-audit -- keygen). A chain keeps the ML-DSA
+// key it has, so one begun with the derived key moves to the own key at a rotation (rotate --new-key --new-pq-key), and
+// a chain that has an own key is never carried on with a derived one: without its file nothing is signed.
+//
 // 30 Nov: a ledger's host can set its checkpoints up itself (useHostedCheckpoints): Purser Cloud's engine, in a Durable
 // Object whose process.env holds the Worker's bindings. Its key, its store, the keys it trusts and its copy of the latest
 // checkpoint (kept outside the ledger) are the host's; this process's environment counts for nothing for that ledger.
@@ -49,7 +54,8 @@ import type { Alert } from "../ops/publicHealth.js";
 import { MONEY_EVENTS } from "../provenance/origin.js";
 import { auditChainRefusal } from "./intact.js";
 import { recordSuiteForNewChains } from "../config/cryptoAgility.js";
-import { ED25519_ONLY, HYBRID_SCHEMES, levelOf, levelOfScheme, pqSignerFor, type HybridScheme, type PqLevel, type PqSigner } from "./pq.js";
+import { ED25519_ONLY, HYBRID_SCHEMES, levelOf, levelOfScheme, mlDsaFromOwnSeed, mlDsaKeyLevel, pqSignerFor, type HybridScheme, type PqLevel, type PqSigner } from "./pq.js";
+import { parsePqSeed } from "./pqSeed.js";
 import { audit, GENESIS, type AuditRowStored } from "./log.js";
 import {
   CHECKPOINT_SCHEMA, EMPTY_CHAIN, INTENT_SCHEMA, checkKnown, checkLedger, checkpointId, intentKey, keyIdOf, normalisePublicKey, parseCheckpoint, pqNotChecked,
@@ -59,6 +65,8 @@ import {
 export const CHECKPOINT_ENV = {
   keyFile: "PURSER_CHECKPOINT_KEY_FILE",
   key: "PURSER_CHECKPOINT_KEY",
+  pqKeyFile: "PURSER_CHECKPOINT_PQ_KEY_FILE",
+  pqKey: "PURSER_CHECKPOINT_PQ_KEY",
   file: "PURSER_CHECKPOINT_FILE",
   trust: "PURSER_CHECKPOINT_TRUST",
   every: "PURSER_CHECKPOINT_EVERY_MS",
@@ -72,8 +80,10 @@ export class CheckpointConfigError extends Error {}
 
 export interface CheckpointSigner {
   key: KeyObject; publicKey: string; keyId: string;
-  /** The ML-DSA key pair derived from the Ed25519 key (ML-DSA-65 or ML-DSA-87): every checkpoint it signs is hybrid. */
+  /** The ML-DSA key pair (ML-DSA-65 or ML-DSA-87): every checkpoint it signs is hybrid. From pqSeed, else derived from the Ed25519 key. */
   pq?: PqSigner;
+  /** The ML-DSA key's own seed (25 Dec), made apart from the Ed25519 key; absent: the ML-DSA key is derived from that. */
+  pqSeed?: Uint8Array;
 }
 
 /** The ML-DSA level a new chain is signed at: the first hybrid suite on the crypto-agility list; none is a broken configuration. */
@@ -84,12 +94,12 @@ export function newChainLevel(): PqLevel {
 }
 
 /**
- * The ML-DSA half of a signer, derived from its Ed25519 key, at `level` (by default a new chain's); a broken
- * configuration when the code is not here.
+ * The ML-DSA half of a signer at `level` (by default a new chain's), from its own seed or else derived from its Ed25519
+ * key; a broken configuration when the code is not here.
  */
 export function withPq(s: Omit<CheckpointSigner, "pq">, level?: PqLevel): CheckpointSigner {
   const at = level ?? newChainLevel();
-  try { return { ...s, pq: pqSignerFor(s.key, at) }; } catch (e) { throw new CheckpointConfigError(`checkpoints are signed hybrid (Ed25519 + ML-DSA-${at}) and ${(e as Error).message}`); }
+  try { return { ...s, pq: s.pqSeed ? mlDsaFromOwnSeed(s.pqSeed, at) : pqSignerFor(s.key, at) }; } catch (e) { throw new CheckpointConfigError(`checkpoints are signed hybrid (Ed25519 + ML-DSA-${at}) and ${(e as Error).message}`); }
 }
 
 /** The suite of a checkpoint file's last hybrid line, or null when it has none (a new chain, as far as ML-DSA goes). */
@@ -101,15 +111,39 @@ export function chainSuite(text: string): HybridScheme | null {
   return levelOfScheme(s) === null ? null : (s as HybridScheme);
 }
 
+/** The keys that sign next, as the chain's last hybrid line names them, or null when it has none (or it cannot be read). */
+function chainKeys(text: string): { ed: string; pq: string } | null {
+  const at = text.lastIndexOf("\"sig_scheme\":\"ed25519+ml-dsa-");
+  if (at < 0) return null;
+  const end = text.indexOf("\n", at);
+  try {
+    const l = JSON.parse(text.slice(text.lastIndexOf("\n", at) + 1, end < 0 ? undefined : end)) as { public_key?: unknown; pq_public_key?: unknown; rotate_to?: { public_key?: unknown; pq_public_key?: unknown } };
+    const ed = l.rotate_to?.public_key ?? l.public_key, pq = l.rotate_to?.pq_public_key ?? l.pq_public_key;
+    return typeof ed === "string" && mlDsaKeyLevel(pq) !== null ? { ed, pq: pq as string } : null;
+  } catch {
+    return null; // a cut or changed line: the walk names it
+  }
+}
+
 /**
  * The signer as it signs this chain: its ML-DSA half at the chain's level (the suite of its last hybrid line: a chain
- * keeps its suite), or a new chain's level when it has no hybrid line. Throws CheckpointConfigError as withPq does.
+ * keeps its suite), or a new chain's level when it has no hybrid line. A chain also keeps its ML-DSA key: one begun with
+ * the key derived from the Ed25519 one is carried on with that key until a rotation, though an own key is set. Throws
+ * CheckpointConfigError as withPq does, and when this Ed25519 key signs the chain but its ML-DSA key is not here (its
+ * file is missing or another's): a line signed with another key would break the chain.
  */
 export function signerForChain(s: CheckpointSigner, storeText: string): CheckpointSigner {
   if (!s.pq) return s;
   const suite = chainSuite(storeText);
   const level = suite ? levelOfScheme(suite)! : newChainLevel();
-  return levelOf(s.pq) === level ? s : withPq(s, level);
+  const own = levelOf(s.pq) === level ? s : withPq(s, level);
+  const chain = chainKeys(storeText);
+  if (!chain || chain.ed !== s.publicKey || chain.pq === own.pq!.publicKey) return own;
+  if (s.pqSeed) {
+    const derived = withPq({ key: s.key, publicKey: s.publicKey, keyId: s.keyId }, level);
+    if (chain.pq === derived.pq!.publicKey) return derived;
+  }
+  throw new CheckpointConfigError(`the checkpoints are signed with Ed25519 key ${s.keyId} and an ML-DSA key that is not here: ${s.pqSeed ? `the one in ${CHECKPOINT_ENV.pqKeyFile} is another` : `set ${CHECKPOINT_ENV.pqKeyFile} to its file`}`);
 }
 
 const env = (name: string): string | undefined => (typeof process !== "undefined" ? process.env[name] : undefined) || undefined;
@@ -145,6 +179,13 @@ export function useHostedCheckpoints(db: DB, h: HostedCheckpoints): void {
 
 let signerCache: { spec: string; signer: CheckpointSigner } | null = null;
 
+/** A key's text from the file `name` names: it must exist, and on a unix nobody else may read it. */
+function keyFileText(name: string, file: string): string {
+  if (!existsSync(file)) throw new CheckpointConfigError(`${name} names ${file}, which does not exist`);
+  if (process.platform !== "win32" && (statSync(file).mode & 0o077) !== 0) throw new CheckpointConfigError(`${name}: ${file} can be read by others; chmod 600 it`);
+  return readFileSync(file, "utf8");
+}
+
 /**
  * The configured checkpoint key, or null when none is (checkpoints off). Throws CheckpointConfigError on a bad one.
  * For a ledger whose host set its checkpoints up (useHostedCheckpoints), the host's.
@@ -158,19 +199,19 @@ export function checkpointSigner(db?: DB): CheckpointSigner | null {
   const file = env(CHECKPOINT_ENV.keyFile);
   const pem = env(CHECKPOINT_ENV.key);
   if (!file && !pem) return null;
-  const spec = `${file ?? ""}\0${pem ?? ""}`;
+  const pqFile = env(CHECKPOINT_ENV.pqKeyFile), pqText = env(CHECKPOINT_ENV.pqKey);
+  const spec = [file, pem, pqFile, pqText].map((x) => x ?? "").join("\0");
   if (signerCache?.spec === spec) return signerCache.signer;
-  let text: string;
-  if (file) {
-    if (!existsSync(file)) throw new CheckpointConfigError(`${CHECKPOINT_ENV.keyFile} names ${file}, which does not exist`);
-    if (process.platform !== "win32" && (statSync(file).mode & 0o077) !== 0) throw new CheckpointConfigError(`${CHECKPOINT_ENV.keyFile}: ${file} can be read by others; chmod 600 it`);
-    text = readFileSync(file, "utf8");
-  } else text = pem!.replace(/\\n/g, "\n");
+  const text = file ? keyFileText(CHECKPOINT_ENV.keyFile, file) : pem!.replace(/\\n/g, "\n");
   let key: KeyObject;
   try { key = createPrivateKey(text); } catch { throw new CheckpointConfigError(`the checkpoint key is not a PEM private key`); }
   if (key.asymmetricKeyType !== "ed25519") throw new CheckpointConfigError(`the checkpoint key is ${key.asymmetricKeyType ?? "unknown"}, not Ed25519`);
   const publicKey = rawPublicKey(key);
-  const signer = withPq({ key, publicKey, keyId: keyIdOf(publicKey) });
+  let pqSeed: Uint8Array | undefined;
+  if (pqFile || pqText) {
+    try { pqSeed = parsePqSeed(pqFile ? keyFileText(CHECKPOINT_ENV.pqKeyFile, pqFile) : pqText!, pqFile ? CHECKPOINT_ENV.pqKeyFile : CHECKPOINT_ENV.pqKey, key); } catch (e) { throw new CheckpointConfigError((e as Error).message); }
+  }
+  const signer = withPq({ key, publicKey, keyId: keyIdOf(publicKey), ...(pqSeed ? { pqSeed } : {}) });
   signerCache = { spec, signer };
   return signer;
 }
@@ -287,6 +328,7 @@ function evaluate(db: DB, store: CheckpointStore, signer: CheckpointSigner): Eva
   const replay = hw ? checkKnown(st.ids, [hw]) : null;
   if (replay) problems.push(replay);
   else if (!hw || st.count > hw.n) highWater.set(store.id, { n: st.count, id: st.prevId });
+  try { signerForChain(signer, text); } catch (e) { problems.push({ code: "key_rotated", detail: (e as Error).message }); }
   if (st.active !== signer.publicKey) problems.push({ code: "key_rotated", detail: `this process signs with key ${signer.keyId}, but the checkpoints' active key is ${st.active ? keyIdOf(st.active) : "none"}: restart it with the current key` });
   // Each checkpoint's head once per ledger handle, then the new ones and the latest every time. With the chain verified
   // (auditChainRefusal), the latest head alone pins every row it covers.
@@ -317,6 +359,8 @@ export interface WriteOptions {
   acceptTail?: boolean;
   /** Key rotation: a checkpoint signed with this process's key that introduces this one, then one signed with it. */
   rotateTo?: KeyObject;
+  /** The new key's own ML-DSA seed (src/audit/pqSeed.ts); without it the ML-DSA half is derived from the new Ed25519 key. */
+  rotateToPqSeed?: Uint8Array;
   /** Only when there are rows the latest checkpoint does not cover yet (the gates; the schedule writes regardless). */
   ifMoved?: boolean;
 }
@@ -358,9 +402,10 @@ export function writeCheckpoint(db: DB, o: WriteOptions = {}): WriteResult {
     if (o.ifMoved && latest && !o.rotateTo && end === latest.entries) return { ok: true, checkpoints: [] };
     const head = end === 0 ? GENESIS : view.rowHash(end)!;
     const ts = (o.now ?? new Date()).toISOString();
-    // The new key's ML-DSA half, derived from it as this one's is and at the chain's level: the chain stays hybrid, at
-    // the same suite, across the rotation.
-    const next = o.rotateTo ? withPq({ key: o.rotateTo, publicKey: rawPublicKey(o.rotateTo), keyId: keyIdOf(rawPublicKey(o.rotateTo)) }, s.pq ? levelOf(s.pq) : undefined) : null;
+    // The new key's ML-DSA half, from its own seed or derived from it, at the chain's level: the chain stays hybrid, at
+    // the same suite, across the rotation. Never from two secrets back to one.
+    if (o.rotateTo && s.pqSeed && !o.rotateToPqSeed) return { ok: false, reason: "this chain's ML-DSA key is a secret of its own; the new one must be too (--new-pq-key)", problems: [] };
+    const next = o.rotateTo ? withPq({ key: o.rotateTo, publicKey: rawPublicKey(o.rotateTo), keyId: keyIdOf(rawPublicKey(o.rotateTo)), ...(o.rotateToPqSeed ? { pqSeed: o.rotateToPqSeed } : {}) }, s.pq ? levelOf(s.pq) : undefined) : null;
     const first = signCheckpoint({
       v: CHECKPOINT_SCHEMA, n: ev.state.count + 1, entries: end, head, ts, key_id: s.keyId, public_key: s.publicKey, prev: ev.state.prevId,
       ...(next ? { rotate_to: { key_id: next.keyId, public_key: next.publicKey, ...(s.pq ? { pq_public_key: next.pq!.publicKey } : {}) } } : {}),

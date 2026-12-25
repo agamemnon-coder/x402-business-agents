@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { browserIcon } from "../appliance/workstation/branding/browserIcon.js";
+import { FAMILY } from "../appliance/workstation/branding/icons.js";
 
 const WS = "appliance/workstation";
 const ROOT = `${WS}/rootfs`;
@@ -65,7 +66,7 @@ describe("Purser Browser is the default for the web", () => {
     for (const t of ["text/html", "x-scheme-handler/http", "x-scheme-handler/https"]) expect(d).toMatch(new RegExp(`^MimeType=.*${t.replace("/", "\\/")};`, "m"));
     expect(d).not.toMatch(/^NoDisplay=/m);
     expect(R("usr/share/icons/hicolor/scalable/apps/os.purser.Browser.svg")).toBe(browserIcon());
-    expect(browserIcon()).toContain('stop-color="#14315f"');
+    expect(browserIcon()).toContain(`stop-color="${FAMILY.navy.bg[0]}"`);
     const v = spawnSync("desktop-file-validate", [join(ROOT, "usr/share/applications/os.purser.Browser.desktop")], { encoding: "utf8" });
     if (!v.error) expect(v.status, v.stdout + v.stderr).toBe(0);
   });

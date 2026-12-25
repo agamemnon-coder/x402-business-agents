@@ -38,6 +38,7 @@ import { linkKemFromSeed } from "../notary/src/link.js";
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { proposeInvoicePayment } from "../src/agents/euroBill.js";
 import { expireDue } from "../src/policy/approvals.js";
+import { changeSecuritySettings } from "../src/policy/securitySettings.js";
 import { LICENCE_COMMAND, withOrigin } from "../src/provenance/origin.js";
 import { fixtureText } from "../src/tokenize/standIn.js";
 import { FakeAirwallexAuth, TEST_API_KEY, TEST_CLIENT_ID } from "./fakes/airwallexAuth.js";
@@ -115,6 +116,14 @@ const ask = async (w: World, name: NotaryName, body: unknown) => JSON.parse((awa
 const cosigned = async (w: World) => { const { askNotaries } = await import("../src/notary/client.js"); await askNotaries(w.db, w.proposalId); };
 
 afterEach(() => { delete process.env.AIRWALLEX_API_KEY; delete process.env.AIRWALLEX_CLIENT_ID; });
+
+describe("the setting in Purser Cloud's Security settings", () => {
+  it("\"on\" is allowed once a bank key is sealed to the co-signers, and at once (it only tightens)", async () => {
+    const w = await world();
+    expect(changeSecuritySettings(w.db, [{ key: "bank_key.quorum", to: "on" }], { by: "Carla CFO", freshPasskey: false })).toMatchObject({ ok: true, proposal: null, applied: [{ key: "bank_key.quorum", to: "on" }] });
+    expect(bankKeyQuorumOn(w.db)).toBe(true);
+  });
+});
 
 describe("refusals: the deployment alone cannot pay", () => {
   it("holding the ledger, its own rails and an API key in its environment, a payout under the quorum is refused before anything is sent", async () => {

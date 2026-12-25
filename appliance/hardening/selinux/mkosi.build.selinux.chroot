@@ -1,0 +1,11 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Compile Purser's SELinux module (a mkosi build script: selinux-policy-devel, checkpolicy and make are BuildPackages, so
+# they exist only here, never in the image, nor in the post-installation step that installs the result). The
+# selinux-policy-devel Makefile expands the reference policy's macros; a module that does not compile stops the build.
+set -euo pipefail
+src="$SRCDIR/purser/appliance/hardening/selinux"
+work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+cp "$src/purser.te" "$src/purser.fc" "$src/purser.if" "$work/"
+make -C "$work" -f /usr/share/selinux/devel/Makefile purser.pp
+install -D -m 0644 "$work/purser.pp" "$DESTDIR/usr/share/selinux/packages/purser.pp"

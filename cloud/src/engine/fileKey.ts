@@ -294,6 +294,14 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
       }
       return b;
     },
+    drop(path) {
+      const sha = path.startsWith("do:") ? path.slice(3) : "";
+      if (!sha) return;
+      db.exec("DELETE FROM do_sealed_docs WHERE sha256 = ?", sha);
+      db.exec("DELETE FROM do_unopenable WHERE sha256 = ?", sha);
+      plain.drop!(path);
+      changed = true;
+    },
   };
 
   // --- The text read from them, and the keys beside the audit chain ----------------------------------------------------------

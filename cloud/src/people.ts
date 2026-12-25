@@ -13,7 +13,6 @@
 // session names its role), and revokes the keys behind them: a key made by an owner keeps an owner's scope.
 // Every query names the company's id (TenantDb, or a bound tenant_id).
 
-import { csvQuoted } from "../../src/lib/csv.js";
 import type { Sql } from "./store.js";
 import { randomToken } from "./crypto.js";
 import { ensureSessionsTable } from "./sessions.js";
@@ -197,12 +196,6 @@ export async function accessReview(sql: Sql, tenantId: string): Promise<AccessRo
     // Someone who accepted with an account reads the books already, with a passkey or not.
     status: r.erased_at ? "erased" : r.deactivated_at ? "deactivated" : Number(r.passkeys) === 0 && !r.linked ? "invited" : "active",
   }));
-}
-
-/** The access review as CSV (person, role, created, last sign-in, passkeys, status, linked accounts, when they were told what the AI gets wrong), one person a line. */
-export function accessReviewCsv(rows: AccessRow[], toldAt: (id: string) => string | null = () => null): string {
-  const head = ["person", "role", "created", "last_sign_in", "passkeys", "status", "linked_accounts", "told_what_ai_gets_wrong"].join(",");
-  return [head, ...rows.map((r) => [r.person, r.role, r.created, r.last_sign_in, r.passkeys, r.status, r.linked_accounts.join(" "), toldAt(r.id)].map(csvQuoted).join(","))].join("\r\n") + "\r\n";
 }
 
 /** The people a GET /v1/users page lists, with their last sign-in, passkeys, linked accounts and whether they are deactivated. */

@@ -25,13 +25,13 @@ export const ROLE_ENV: Readonly<Record<AirwallexRole, string>> = {
 
 /** Airwallex's scope labels, as the web app shows them when a key is created. */
 export type Scope = "Balances" | "Deposits" | "Global Accounts" | "Transfers" | "Beneficiaries" | "Conversion" | "Financial Transactions"
-  | "Bills" | "Vendors" | "Authorizations and Transactions" | "Cards" | "Cardholders" | "Simulations" | "Upload Files";
+  | "Bills" | "Vendors" | "Authorizations and Transactions" | "Transaction Disputes" | "Cards" | "Cardholders" | "Simulations" | "Upload Files";
 
 /** What the owner creates for each role in the Airwallex web app: these scopes, at this access, and nothing else. */
 export const ROLE_SCOPES: Readonly<Record<AirwallexRole, { read: readonly Scope[]; write: readonly Scope[] }>> = {
   read: { read: ["Balances", "Deposits", "Global Accounts", "Transfers", "Beneficiaries", "Conversion", "Financial Transactions", "Bills", "Vendors", "Authorizations and Transactions", "Cards"], write: [] },
   payout: { read: ["Balances"], write: ["Transfers", "Beneficiaries", "Conversion", "Simulations"] },
-  issuing: { read: ["Authorizations and Transactions"], write: ["Cards", "Cardholders"] },
+  issuing: { read: ["Authorizations and Transactions", "Transaction Disputes"], write: ["Cards", "Cardholders"] },
   spend: { read: [], write: ["Bills", "Vendors", "Upload Files"] },
 };
 
@@ -47,6 +47,7 @@ const RESOURCES: readonly [RegExp, Scope][] = [
   [/^\/(spend\/)?bills(\/|$)/, "Bills"],
   [/^\/(spend\/)?vendors(\/|$)/, "Vendors"],
   [/^\/issuing\/(authorizations|transactions|card_transactions|card_transaction_events|card_transaction_lifecycles)(\/|$)/, "Authorizations and Transactions"],
+  [/^\/issuing\/transaction_disputes(\/|$)/, "Transaction Disputes"],
   [/^\/issuing\/cards(\/|$)/, "Cards"],
   [/^\/issuing\/cardholders(\/|$)/, "Cardholders"],
   [/^\/simulation\//, "Simulations"],

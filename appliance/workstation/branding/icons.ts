@@ -1,60 +1,91 @@
 // Purser OS Workstation's icons, as SVG text (no rendering needed): the apps' icons (hicolor scalable), the "Purser"
 // icon theme (every system app, the category tiles, the shell's own icons), the top-bar mark (symbolic) and the
 // companion's frames. One module, used by render.ts --assets and by the screenshots.
-import { FEATHER, GRADIENT, markSvg, PALETTE, SHIELD } from "../../shell/src/brand.js";
+import { FEATHER, markSvg, PALETTE, SHIELD } from "../../shell/src/brand.js";
+import { FAMILY as INK, OLDER } from "../../../src/ui/family.js";
 
-/** Lucide-style glyphs (24 x 24, stroke 1.8), the same the apps' rail uses (ui/desk.js ICON). */
-export const GLYPHS: Record<string, string[]> = {
-  SecurityCenter: [SHIELD, "m9 12 2 2 4-4"],
-  Approvals: ["M9 11l3 3L22 4", "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"],
-  Cloud: ["M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"],
-  Ask: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7", "M12 15.5h.01"],
-  Agents: ["M12 3.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", "M5 16.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", "M19 16.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", "M12 7.5v4", "M12 11.5 6.2 16.8", "M12 11.5l5.8 5.3", "M7 18.5h10"],
-  Releases: ["M6 3v12", "M18 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", "M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", "M18 12a9 9 0 0 1-9 9"],
-  Knowledge: ["M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20", "M9 7h7", "M9 11h5"],
-  Socials: ["M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z", "M2 9h4v12H2z", "M4 2.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"],
-  Settings: ["M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 8 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.6 14H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 8a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 3.6V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"],
-  Welcome: ["M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"],
-  Migrate: ["M4 4h7v7H4z", "M13 4h7v7h-7z", "M4 13h7v7H4z", "M15 17h6", "M18 14l3 3-3 3"],
-  Audit: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M9 15l2 2 4-4"],
-  Status: ["M3 12h4l3-8 4 16 3-8h4"],
+/** Purser's own apps, one table (X-591-044): the class of os.purser.<class>.desktop, its family and its glyph (24 x 24,
+ *  stroke). ui/desk.js draws the same glyphs on its pages (ICON, FAMILY_OF); test/purser-os-icons.test.ts holds the two
+ *  together, and every file in the image to what this makes. */
+export const PURSER_APPS: Readonly<Record<string, { family: "red" | "navy" | "black" | "white"; glyph: readonly string[] }>> = {
+  AI: { family: "navy", glyph: ["M12 3v3", "M12 18v3", "M3 12h3", "M18 12h3", "M7 7h10v10H7z", "M10 10h4v4h-4z"] },
+  Agents: { family: "navy", glyph: ["M12 3.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", "M5 16.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", "M19 16.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", "M12 7.5v4", "M12 11.5 6.2 16.8", "M12 11.5l5.8 5.3"] },
+  Approvals: { family: "navy", glyph: ["M9 11l3 3L22 4", "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"] },
+  Ask: { family: "navy", glyph: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7", "M12 15.5h.01"] },
+  Audit: { family: "red", glyph: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M9 15l2 2 4-4"] },
+  Brain: { family: "navy", glyph: ["M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18", "M12 3v7", "M12 14v7", "M3 12h7", "M14 12h7"] },
+  Browser: { family: "navy", glyph: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M2 12h20", "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"] },
+  Cloud: { family: "navy", glyph: ["M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"] },
+  CloudBrowser: { family: "navy", glyph: ["M8 19a6.5 6.5 0 1 1 5.6-9.8h1.9a4.4 4.4 0 0 1 4 2.6", "M12 16h8v5h-8z", "M13.8 16v-1.4a2.2 2.2 0 0 1 4.4 0V16"] },
+  Cockpit: { family: "navy", glyph: ["M4 13a8 8 0 1 1 16 0", "M12 13l4-4", "M11 13a1 1 0 1 0 2 0a1 1 0 1 0-2 0", "M4 19h16"] },
+  Devices: { family: "red", glyph: ["M7 3h10v8H7z", "M9 11v4", "M15 11v4", "M6 15h12v3a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"] },
+  Docs: { family: "black", glyph: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 13h8", "M8 17h8", "M8 9h2"] },
+  Files: { family: "black", glyph: ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "M12 11v5", "M10 13h4"] },
+  Forge: { family: "black", glyph: ["M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"] },
+  HQ: { family: "navy", glyph: ["M12 3 3 8l9 5 9-5z", "M3 8v8l9 5 9-5V8", "M12 13v8", "M8.5 10.5a1.5 1.5 0 1 0 0-.01", "M15.5 10.5a1.5 1.5 0 1 0 0-.01"] },
+  Journal: { family: "white", glyph: ["M5 4h14v16H5z", "M8 8h8", "M8 12h8", "M8 16h5"] },
+  Knowledge: { family: "navy", glyph: ["M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"] },
+  Meet: { family: "black", glyph: ["M3 7h12v10H3z", "M15 10l6-3v10l-6-3"] },
+  Migrate: { family: "white", glyph: ["M4 4h7v7H4z", "M13 4h7v7h-7z", "M4 13h7v7H4z", "M15 17h6", "M18 14l3 3-3 3"] },
+  Net: { family: "red", glyph: ["M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M5 5l5 5", "M19 5l-5 5", "M5 19l5-5", "M19 19l-5-5", "M4 4h2v2h-2z", "M18 4h2v2h-2z", "M4 18h2v2h-2z", "M18 18h2v2h-2z"] },
+  Observability: { family: "white", glyph: ["M3 5h18", "M3 12h18", "M3 19h18", "M6 3.5v3", "M10 10.5v3", "M15 17.5v3", "M6 5h7", "M10 12h9", "M15 19h4"] },
+  Office: { family: "black", glyph: ["M4 8h16v11H4z", "M9 8V5h6v3", "M4 13h16", "M11 13v2h2v-2"] },
+  Passwords: { family: "red", glyph: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4", "M12 15v2"] },
+  PayDemo: { family: "navy", glyph: ["M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M2 10h20", "M6 15h4", "m14 15 2 2 3-3"] },
+  Pilot: { family: "navy", glyph: ["M4 21V4", "M4 4h13l-2 4 2 4H4", "M9 16l2 2 4-4"] },
+  Print: { family: "black", glyph: ["M6 9V3h12v6", "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2", "M6 14h12v7H6z"] },
+  Pulse: { family: "white", glyph: ["M4 19h16", "M4 15l4-5 4 3 4-7 4 4"] },
+  Releases: { family: "white", glyph: ["M6 3v12", "M18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", "M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", "M18 9a9 9 0 0 1-9 9"] },
+  Scan: { family: "red", glyph: ["M3 7V5a2 2 0 0 1 2-2h2", "M17 3h2a2 2 0 0 1 2 2v2", "M21 17v2a2 2 0 0 1-2 2h-2", "M7 21H5a2 2 0 0 1-2-2v-2", "M7 12h10"] },
+  SecurityCenter: { family: "red", glyph: ["M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z", "m9 12 2 2 4-4"] },
+  Settings: { family: "white", glyph: ["M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 8 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.6 14H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 8a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 3.6V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"] },
+  Sheets: { family: "black", glyph: ["M3 3h18v18H3z", "M3 9h18", "M3 15h18", "M9 3v18", "M15 3v18"] },
+  Slides: { family: "black", glyph: ["M3 4h18v12H3z", "M8 20h8", "M12 16v4", "M7 8h6", "M7 11h10"] },
+  Socials: { family: "white", glyph: ["M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z", "M2 9h4v12H2z", "M4 2.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"] },
+  Stack: { family: "navy", glyph: ["M12 3l9 5-9 5-9-5z", "M3 13l9 5 9-5", "M3 17.5l9 5 9-5"] },
+  Status: { family: "red", glyph: ["M3 12h4l3-8 4 16 3-8h4"] },
+  TaskManager: { family: "white", glyph: ["M3 4h18v12H3z", "M7 20h10", "M12 16v4", "M6 12l3-4 3 3 3-5 3 4"] },
+  Terminal: { family: "white", glyph: ["M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "m7 9 3 3-3 3", "M13 15h4"] },
+  Turnstone: { family: "white", glyph: ["M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z", "m3.3 7 8.7 5 8.7-5", "M12 22V12", "M15.5 13.5h3v3.2h-3z", "M16.2 13.5v-1a.8.8 0 0 1 1.6 0v1"] },
+  VPN: { family: "red", glyph: ["M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z", "M9.5 11.5h5v3.5h-5z", "M10.5 11.5V10a1.5 1.5 0 0 1 3 0v1.5"] },
+  Vps: { family: "white", glyph: ["M3 4h18v6H3z", "M3 14h18v6H3z", "M7 7h.01", "M7 17h.01", "M11 7h6", "M11 17h6"] },
+  Welcome: { family: "white", glyph: ["M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"] },
 };
-const TINT: Record<string, string> = { SecurityCenter: PALETTE.ok, Approvals: PALETTE.warn, Cloud: PALETTE.info, Ask: "#a8c6ff", Agents: PALETTE.violet, Releases: PALETTE.warn, Knowledge: "#a8c6ff", Socials: PALETTE.info, Settings: PALETTE.muted, Welcome: PALETTE.ok, Migrate: PALETTE.info, Audit: PALETTE.ok };
-
-/** A Purser tile: deep navy, the mark's gradient on the rim, a tint glow, the glyph in white. */
-export function tileIcon(g: readonly string[], tint: string, id: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">` +
-    `<defs><linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${GRADIENT[0]}"/><stop offset=".55" stop-color="${GRADIENT[1]}"/><stop offset="1" stop-color="${GRADIENT[2]}"/></linearGradient>` +
-    `<linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16213b"/><stop offset="1" stop-color="#0a1020"/></linearGradient>` +
-    `<radialGradient id="${id}t" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="${tint}" stop-opacity=".35"/><stop offset="1" stop-color="${tint}" stop-opacity="0"/></radialGradient></defs>` +
-    `<rect x="8" y="8" width="112" height="112" rx="30" fill="url(#${id}b)"/><rect x="8" y="8" width="112" height="112" rx="30" fill="url(#${id}t)"/>` +
-    `<rect x="9" y="9" width="110" height="110" rx="29" fill="none" stroke="url(#${id}r)" stroke-width="2" opacity=".8"/>` +
-    `<g transform="translate(34 34) scale(2.5)" fill="none" stroke="#f3f6fc" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${g.map((d) => `<path d="${d}"/>`).join("")}</g></svg>`;
-}
-
-/** A Purser app's icon (os.purser.<cls>). */
-export function appIcon(cls: string): string {
-  return tileIcon(GLYPHS[cls]!, TINT[cls] ?? PALETTE.info, `g${cls}`);
-}
+/** The glyphs alone (GNOME's Settings and the login's scenes draw with them too). */
+export const GLYPHS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(Object.entries(PURSER_APPS).map(([c, a]) => [c, a.glyph]));
 
 /** The four families of Purser OS's tiles (ui/desk.js FAMILY, the same colours): each the tile's two colours, its
  *  hairline, and its glyph's two colours. */
 export const FAMILY = {
-  red: { bg: ["#22102a", "#070614"], edge: "#ff6b70", glyph: ["#ffd3d5", "#ff6b70"] },
-  navy: { bg: ["#14315f", "#050c1c"], edge: "#7cc4ff", glyph: ["#f3f8ff", "#7cc4ff"] },
-  black: { bg: ["#151b2c", "#03050b"], edge: "#c6e2ff", glyph: ["#ffffff", "#c6e2ff"] },
-  white: { bg: ["#0b2a33", "#040d14"], edge: "#2dd4bf", glyph: ["#d9fff8", "#2dd4bf"] },
+  // In the site's look (22 Dec 2026): night tiles with light words, one family on paper, teal for what is on; no neon.
+  // The names stay (they are what each app asks for); "red" is the teal family now: red is kept for what was refused.
+  red: { bg: ["#10302f", "#07121d"], edge: "#3fd0bf", glyph: ["#eef4f6", "#3fd0bf"] },
+  navy: { bg: ["#132536", "#0b1826"], edge: "#a5b8c5", glyph: ["#eef4f6", "#a5b8c5"] },
+  black: { bg: ["#0b1826", "#07121d"], edge: "#a5b8c5", glyph: ["#ffffff", "#a5b8c5"] },
+  white: { bg: ["#ffffff", "#e2eaec"], edge: "#00706a", glyph: ["#0b1c2c", "#00706a"] },
 } as const;
+/** The same four families by day (the "Purser-Day" theme, light tiles with ink words): a night tile on the paper globe
+ *  is a black hole beside a light window. The colours are the site's own (src/ui/family.ts). */
+export const FAMILY_DAY: Readonly<Record<keyof typeof FAMILY, { bg: readonly [string, string]; edge: string; glyph: readonly [string, string] }>> = {
+  red: { bg: [OLDER.portal.light.wash, INK.light.line], edge: INK.light.tealText, glyph: [INK.light.ink, INK.light.tealText] },
+  navy: { bg: [INK.light.tint, INK.light.line], edge: INK.light.edge, glyph: [INK.light.ink, INK.light.ink2] },
+  black: { bg: [INK.light.sheet, INK.light.tint], edge: INK.light.edge, glyph: [INK.light.ink, INK.light.ink2] },
+  white: { bg: [INK.light.sheet, INK.light.ground], edge: INK.light.tealText, glyph: [INK.light.ink, INK.light.tealText] },
+};
+export type Look = "night" | "day";
+/** How strong the tile's hairline is, top, middle and bottom: a night tile on the night globe and a light tile on paper
+ *  both need their edge all round to be seen as a tile. */
+const EDGE: Record<Look, readonly [number, number, number]> = { night: [0.7, 0.3, 0.4], day: [0.8, 0.45, 0.6] };
 /** A tile in the shape and light of the apps' own icons (the squircle, a gloss from the top left, a hairline that fades
  *  down, the glyph in a two-colour gradient), so a system app sits in the grid as one of the family. The glyph's
  *  gradient is in the glyph's own 24 x 24 space (userSpaceOnUse): per path, a straight line has a bounding box of zero
  *  height or width and an objectBoundingBox gradient would paint nothing (a calendar's rings, a terminal's cursor). */
-export function familyTile(g: readonly string[], fam: keyof typeof FAMILY, id: string): string {
-  const f = FAMILY[fam], sq = "M64 8C101 8 120 27 120 64S101 120 64 120S8 101 8 64S27 8 64 8Z";
+export function familyTile(g: readonly string[], fam: keyof typeof FAMILY, id: string, look: Look = "night"): string {
+  const f = (look === "day" ? FAMILY_DAY : FAMILY)[fam], e = EDGE[look], sq = "M64 8C101 8 120 27 120 64S101 120 64 120S8 101 8 64S27 8 64 8Z";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128"><defs>` +
     `<linearGradient id="${id}b" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="${f.bg[0]}"/><stop offset="1" stop-color="${f.bg[1]}"/></linearGradient>` +
     `<radialGradient id="${id}r" cx=".3" cy="0" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>` +
-    `<linearGradient id="${id}e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${f.edge}" stop-opacity=".55"/><stop offset=".45" stop-color="${f.edge}" stop-opacity=".06"/><stop offset="1" stop-color="${f.edge}" stop-opacity=".18"/></linearGradient>` +
+    `<linearGradient id="${id}e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${f.edge}" stop-opacity="${e[0]}"/><stop offset=".45" stop-color="${f.edge}" stop-opacity="${e[1]}"/><stop offset="1" stop-color="${f.edge}" stop-opacity="${e[2]}"/></linearGradient>` +
     `<linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="24" y2="24"><stop offset="0" stop-color="${f.glyph[0]}"/><stop offset="1" stop-color="${f.glyph[1]}"/></linearGradient></defs>` +
     `<path d="${sq}" fill="url(#${id}b)"/><path d="${sq}" fill="url(#${id}r)"/><path d="${sq}" fill="none" stroke="url(#${id}e)" stroke-width="2"/>` +
     `<g transform="translate(34 34) scale(2.5)" fill="none" stroke="url(#${id}g)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${g.map((d) => `<path d="${d}"/>`).join("")}</g></svg>`;
@@ -155,15 +186,30 @@ export const SYSTEM_ICONS: Readonly<Record<string, SystemApp>> = Object.fromEntr
 export const SYSTEM_ALIASES: Readonly<Record<string, string>> = Object.fromEntries(SYSTEM_APPS.flatMap((a) => (a.aliases ?? []).map((x) => [x, a.id])));
 
 const tileId = (name: string) => `p${name.replace(/[^A-Za-z0-9]/g, "")}`;
+/** One of Purser's own apps' icon (os.purser.<cls>): the night one in hicolor, the day one in Purser-Day. */
+export function appIcon(cls: string, look: Look = "night"): string {
+  const a = PURSER_APPS[cls]!;
+  return familyTile(a.glyph, a.family, `p${cls}`, look);
+}
 /** A system app's icon in the Purser theme. */
-export function systemIcon(name: string): string {
+export function systemIcon(name: string, look: Look = "night"): string {
   const a = SYSTEM_ICONS[name]!;
-  return familyTile(a.glyph, a.family, tileId(name));
+  return familyTile(a.glyph, a.family, tileId(name), look);
 }
 /** A category's tile in the Purser theme. */
-export function categoryIcon(cat: string): string {
+export function categoryIcon(cat: string, look: Look = "night"): string {
   const c = CATEGORY_TILES[cat]!;
-  return familyTile(c.glyph, c.family, tileId(`category${cat}`));
+  return familyTile(c.glyph, c.family, tileId(`category${cat}`), look);
+}
+/** Every app icon by day, by icon name: Purser's own apps, the system's and their aliases, and the category tiles. The
+ *  same names as the night set, so an app never keeps a night tile by day (the test compares the two lists). */
+export function dayIcons(): Record<string, string> {
+  return Object.fromEntries([
+    ...Object.keys(PURSER_APPS).map((c) => [`os.purser.${c}`, appIcon(c, "day")]),
+    ...Object.keys(SYSTEM_ICONS).map((n) => [n, systemIcon(n, "day")]),
+    ...Object.entries(SYSTEM_ALIASES).map(([alias, n]) => [alias, systemIcon(n, "day")]),
+    ...Object.keys(CATEGORY_TILES).map((c) => [categoryIconName(c), categoryIcon(c, "day")]),
+  ]);
 }
 
 // The shell's own icons, symbolic (one colour that GNOME Shell and GTK recolour): filled shapes only, because both
@@ -217,6 +263,14 @@ export const THEME_INDEX = [
   "Inherits=Adwaita,hicolor", "Directories=scalable/apps,scalable/places,symbolic/actions,symbolic/apps,symbolic/places", "",
   ...[["scalable/apps", 128, 16, "Applications"], ["scalable/places", 128, 16, "Places"], ["symbolic/actions", 16, 8, "Actions"], ["symbolic/apps", 16, 8, "Applications"], ["symbolic/places", 16, 8, "Places"]]
     .flatMap(([dir, size, min, ctx]) => [`[${dir}]`, `Size=${size}`, `MinSize=${min}`, "MaxSize=512", "Type=Scalable", `Context=${ctx}`, ""]),
+].join("\n");
+
+/** The day set's index: the apps' tiles only; the logo and the shell's own icons come from Purser (Inherits). */
+export const THEME_INDEX_DAY = [
+  "[Icon Theme]", "Name=Purser-Day",
+  "Comment=Purser OS by day: the same app icons as Purser, on light tiles; everything else from Purser",
+  "Inherits=Purser,Adwaita,hicolor", "Directories=scalable/apps", "",
+  "[scalable/apps]", "Size=128", "MinSize=16", "MaxSize=512", "Type=Scalable", "Context=Applications", "",
 ].join("\n");
 
 /** The top bar's mark (symbolic: one colour, GNOME tints it). */

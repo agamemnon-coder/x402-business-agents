@@ -7,10 +7,12 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoBase64URL, parseAuthenticatorData } from "@simplewebauthn/server/helpers";
 import type { DB } from "../db/open.js";
 import { verifyStoredSignature } from "./storedSignature.js";
+import { fromCents } from "../lib/money.js";
 import { keyLogAlarm, keyLogLegNotCfos } from "../keylog/log.js";
 import { audit } from "../audit/log.js";
-import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "../policy/pqPolicyRule.js";
-import { policyChangeRecords } from "../policy/signedPolicyValue.js";
+import { isLarge, largeLimitOf } from "../policy/pqLarge.js";
+import { PQ_LARGE_KEY, PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "../policy/pqPolicyRule.js";
+import { policyChangeRecords, type PolicyChangeRecord } from "../policy/signedPolicyValue.js";
 import type { RuleAtApproval } from "../policy/ruleAtApproval.js";
 import { SYSTEM_DEFAULT_EVENT } from "../policy/companyDefaults.js";
 
@@ -89,7 +91,7 @@ function requirementEvents(db: DB, then: Then | null = null): RequirementEvent[]
       if (pl.requirement === undefined) out.push({ seq: r.seq, ts: r.ts, on: true, signed: false, how: "legacy" });
     }
   } catch { /* no audit log here */ }
-  for (const c of policyChangeRecords(db, PQ_REQUIRED_KEY)) out.push({ seq: c.seq, ts: c.ts, on: c.to === "on", signed: c.signed, how: "policy" });
+  for (const c of policyChangeRecords(db, PQ_REQUIRED_KEY)) out.push({ seq: c.seq, ts: c.ts, on: c.to === "on", signed: c.to === "on" ? c.signed : loosenedInFull(db, c), how: "policy" });
   return out.filter((e) => !then || e.seq < then.seq).sort((a, b) => a.seq - b.seq);
 }
 
@@ -279,7 +281,7 @@ export function legKindOf(aaguid: string | null): PqLegKind | null {
  * signed policy change of approval.pq_required; in force (pqRequired) from the company's first leg that turns it on.
  * Reads, but for the one audit row pqRequired writes when the company's legs turn nothing on (legEverBound).
  */
-export function hybridPolicyOf(db: DB): { on: boolean; enforced: boolean; how: string; since: string | null } {
+export function hybridPolicyOf(db: DB): { on: boolean; enforced: boolean; how: string; since: string | null; large_above: string | null } {
   const enforced = pqRequired(db);
   const on = pqPolicyOn(db);
   const events = requirementEvents(db);
@@ -294,7 +296,7 @@ export function hybridPolicyOf(db: DB): { on: boolean; enforced: boolean; how: s
     : cloud ? (enforced ? "on by Purser Cloud's default for a company; in force since its first post-quantum leg; off only by the CFO's signed policy change" : "on by Purser Cloud's default for a company: in force from its first post-quantum leg")
     : enforced ? (fresh ? "on for a new company; in force since its first post-quantum leg" : "required by the CFO's signed policy; in force since the company's first post-quantum leg")
     : fresh ? "on for a new company: in force from its first post-quantum leg" : "required by the CFO's signed policy: in force from the company's first post-quantum leg";
-  return { on, enforced, since: enforced ? since : null, how };
+  return { on, enforced, since: enforced ? since : null, how, large_above: pqLargeAbove(db) };
 }
 
 /**
@@ -346,24 +348,99 @@ export function uvRefusal(db: DB, authenticatorData: string, aaguid: string | nu
 }
 
 /**
- * The execution guard's post-quantum half: when the company requires the leg, every hardware key whose signature is
- * stored for these terms must have a stored signature of its bound leg over the very same terms that verifies now
+ * Whether a signed change that loosens the post-quantum rules carries every signature it needed: the passkey's, and
+ * where the company already had a post-quantum leg that leg's too. A change with the passkey's alone counts for nothing
+ * then, so whoever can forge that one signature (and write the log) does not switch the other off.
+ */
+function loosenedInFull(db: DB, c: PolicyChangeRecord): boolean {
+  if (!c.signed || c.proposal_id === null) return c.signed;
+  const then: Then = { seq: c.seq, at: new Date(c.ts), value: () => "on" }; // the PIN fallback: as its own changes say
+  if (countingLegs(db, then).counting.length === 0) return true;
+  try {
+    const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(c.proposal_id) as { terms_sha256: string } | undefined;
+    return !!p && legMissing(db, signedAs(db, c.proposal_id, p.terms_sha256), false, then) === null;
+  } catch {
+    return false; // its records cannot be read: nothing is loosened by it
+  }
+}
+
+/** The amount above which a payment needs the leg, in cents, as the policy says (src/policy/pqLarge.ts); null: off. */
+function largeLimit(db: DB, then: Then | null = null): number | null {
+  const before = <T extends { seq: number }>(xs: T[]) => xs.filter((x) => !then || x.seq < then.seq);
+  let defaults: { seq: number; payload_json: string }[] = [], row: string | undefined;
+  try { defaults = before(db.prepare("SELECT seq, payload_json FROM audit_log WHERE event = ? AND subject = ?").all(SYSTEM_DEFAULT_EVENT, PQ_LARGE_KEY) as typeof defaults); } catch { /* no audit log here */ }
+  if (then) row = then.value(PQ_LARGE_KEY);
+  else try { row = (db.prepare("SELECT value FROM settings WHERE key = ?").get(PQ_LARGE_KEY) as { value: string } | undefined)?.value; } catch { /* no settings */ }
+  const changes = before(policyChangeRecords(db, PQ_LARGE_KEY));
+  return largeLimitOf({
+    changes: changes.map((c) => ({ ...c, signed: loosenedInFull(db, c) })), row,
+    defaults: defaults.flatMap((d) => { try { const v = (JSON.parse(d.payload_json) as { value?: unknown }).value; return typeof v === "string" ? [v] : []; } catch { return []; } }),
+  });
+}
+
+/** Whether the company bound a post-quantum leg that counts (countingLegs), whatever its rules ask today. */
+export const hasCountingLeg = (db: DB): boolean => countingLegs(db).counting.length > 0;
+
+/** The amount above which this company's payments need the leg now ("10000.00"), or null: off, or no leg bound yet. */
+export function pqLargeAbove(db: DB): string | null {
+  const limit = largeLimit(db);
+  return limit !== null && countingLegs(db).counting.length > 0 ? fromCents(limit) : null;
+}
+
+/** The amount the policy says, in force or waiting for the company's first leg: what the payment's page offers it above. */
+export function pqLargeOffer(db: DB, p: { kind: string; terms_json: string }, now: Date): string | null {
+  const limit = largeLimit(db);
+  return limit !== null && p.kind !== "policy_change" && isLarge(db, p, limit, now) ? fromCents(limit) : null;
+}
+
+/**
+ * Whether these terms need the post-quantum leg's signature beside the passkey: "all", every approval of this company
+ * does (pqRequired); "large", these do (a payment above approval.pq_large_eur, or a change that would let one pass
+ * without it); null, they do not. Null too while the company has no leg that counts: nobody is locked out. `ran`: the
+ * payment began, so its payee's earlier payments are not weighed once more.
+ */
+export function pqAsked(db: DB, p: { kind: string; terms_json: string } | null, now = new Date(), then: Then | null = null, ran = false): "all" | "large" | null {
+  if (pqRequired(db, then)) return "all";
+  const limit = p ? largeLimit(db, then) : null;
+  if (!p || limit === null || countingLegs(db, then).counting.length === 0) return null;
+  return isLarge(db, p, limit, now, ran || then ? { parts: false } : {}) ? "large" : null;
+}
+
+const proposalRow = (db: DB, id: string) => (db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_json: string } | undefined) ?? null;
+/** pqAsked of a stored proposal (or of the signed batch it is a line of), for what a notary is told. */
+export function pqAskedFor(db: DB, proposalId: string, now: Date): boolean {
+  const sha = (db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_sha256: string } | undefined)?.terms_sha256;
+  return pqAsked(db, proposalRow(db, sha ? signedAs(db, proposalId, sha).proposalId : proposalId), now) !== null;
+}
+
+interface SignedAs { asked: string; proposalId: string; termsSha256: string; signers: string[] }
+/** What the passkeys signed for this proposal: its own terms, or for a line of a signed batch the batch's. */
+function signedAs(db: DB, proposalId: string, termsSha256: string): SignedAs {
+  const signersOf = (id: string, sha: string) => (db.prepare("SELECT DISTINCT credential_id FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ?").all(id, sha) as { credential_id: string }[]).map((r) => r.credential_id);
+  const own = signersOf(proposalId, termsSha256);
+  if (!own.length) {
+    const b = db.prepare("SELECT l.batch_id AS id, p.terms_sha256 AS sha FROM batch_lines l JOIN proposals p ON p.proposal_id = l.batch_id WHERE l.proposal_id = ? AND l.terms_sha256 = ? ORDER BY l.batch_id DESC LIMIT 1").get(proposalId, termsSha256) as { id: string; sha: string } | undefined;
+    if (b) return { asked: proposalId, proposalId: b.id, termsSha256: b.sha, signers: signersOf(b.id, b.sha) };
+  }
+  return { asked: proposalId, proposalId, termsSha256, signers: own };
+}
+
+/**
+ * The execution guard's post-quantum half: when the company requires the leg (or these terms do: pqAsked), every
+ * hardware key whose signature is stored for these terms must have a stored signature of its bound leg over the very same terms that verifies now
  * (synchronously, @noble/post-quantum), by a leg that is still active while nothing has run (`live`). A line of a
  * signed batch is held to its batch's. Null: nothing missing. `then` (a paid payment's dossier, never the guard): whether
  * the leg was required, and whether a PIN unlocked it well enough, as the rules stood at the approval.
  */
 export function pqLegRefusal(db: DB, proposalId: string, termsSha256: string, live: boolean, then: Then | null = null): string | null {
-  if (!pqRequired(db, then)) return null;
-  let signers = (db.prepare("SELECT DISTINCT credential_id FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ?").all(proposalId, termsSha256) as { credential_id: string }[]).map((r) => r.credential_id);
-  let target = { proposalId, termsSha256 };
-  if (!signers.length) {
-    // A line of a signed batch: the batch's own signatures.
-    const b = db.prepare("SELECT l.batch_id AS id, p.terms_sha256 AS sha FROM batch_lines l JOIN proposals p ON p.proposal_id = l.batch_id WHERE l.proposal_id = ? AND l.terms_sha256 = ? ORDER BY l.batch_id DESC LIMIT 1").get(proposalId, termsSha256) as { id: string; sha: string } | undefined;
-    if (b) {
-      target = { proposalId: b.id, termsSha256: b.sha };
-      signers = (db.prepare("SELECT DISTINCT credential_id FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ?").all(b.id, b.sha) as { credential_id: string }[]).map((r) => r.credential_id);
-    }
-  }
+  const s = signedAs(db, proposalId, termsSha256);
+  const asked = pqAsked(db, proposalRow(db, s.proposalId), new Date(), then, !live);
+  return asked === null ? null : legMissing(db, s, live, then, asked === "large" ? "for a payment above its limit for one (approval.pq_large_eur)" : undefined);
+}
+
+/** Why the legs of the passkeys that signed do not all stand behind what they signed, or null when they do. */
+function legMissing(db: DB, s: SignedAs, live: boolean, then: Then | null, rule = "beside every passkey (approval.pq_required)"): string | null {
+  const { asked: proposalId, signers } = s, target = s;
   if (!signers.length) return `${proposalId}: this company requires the post-quantum signature beside the passkey, and no passkey signature is stored for its terms`;
   for (const partner of signers) {
     const rows = db.prepare("SELECT a.assertion_json, l.* FROM pq_leg_assertions a JOIN pq_legs l ON l.credential_id = a.credential_id WHERE a.proposal_id = ? AND a.terms_sha256 = ? AND a.partner_credential_id = ? AND l.partner_credential_id = ?")
@@ -371,7 +448,7 @@ export function pqLegRefusal(db: DB, proposalId: string, termsSha256: string, li
     // An approver with no post-quantum key at all is refused with that reason (X-PLAN-029), never a silent fallback.
     const hasLeg = hasTable(db, "pq_legs") && db.prepare("SELECT 1 FROM pq_legs WHERE partner_credential_id = ? LIMIT 1").get(partner) !== undefined;
     let why = `no post-quantum signature of the key bound to passkey ${partner.slice(0, 8)} is stored for these terms`;
-    if (!hasLeg && !rows.length) why += `: passkey ${partner.slice(0, 8)} has no post-quantum key bound, and this company requires one beside every passkey (approval.pq_required); bind one, or the CFO switches the requirement off with a signed policy change`;
+    if (!hasLeg && !rows.length) why += `: passkey ${partner.slice(0, 8)} has no post-quantum key bound, and this company requires one ${rule}; bind one, or the CFO switches the requirement off with a signed policy change`;
     const ok = rows.some((row) => {
       if (live && row.status !== "ACTIVE") { why = "the post-quantum key that signed was removed since: nothing it signed runs before it is signed again"; return false; }
       let r: AuthenticationResponseJSON;
