@@ -250,7 +250,7 @@ demo company's public token. `PURSER_MCP_URL` points it at another Purser Cloud.
 - **Narrow.** A connector token works at `/mcp` only, and `/mcp` takes nothing else. An admin key, a sync key or a
   session cannot be used as a connector, and a connector token cannot call the rest of the API.
 - **No secret in a URL or log.** Tokens travel in the `Authorization` header. The request log records the route's
-  pattern, never a token or a body. OAuth codes are kept as their hash for five minutes and are good once. A wrong
+  pattern, never a token or a body. OAuth codes are kept as their hash for one minute and are good once. A wrong
   verifier spends a code. The OAuth client's id is signed, not stored.
 - **Rate limits.** Each token has its own per-minute limit, and so does each network for the demo token. Wrong tokens
   are counted per address, but a client's first call without a token is not: that call is how it finds the sign-in.

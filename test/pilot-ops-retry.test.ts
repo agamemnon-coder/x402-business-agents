@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { extendPilotWindow, pilotWindow } from "../cloud/src/pilotWindow.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
+import { AirwallexError } from "../src/airwallex/client.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { listedSession, ORIGIN, RP, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
@@ -160,7 +161,7 @@ describe("a payment whose answer never came", () => {
 
 describe("a payment that failed before it left", () => {
   it("sets its invoice free, so it is paid with a new signature only: the old one is not run again", async () => {
-    fake.createConversion = async () => { throw new Error("the bank refused the conversion"); };
+    fake.createConversion = async () => { throw new AirwallexError(400, "balance_insufficient", { code: "balance_insufficient", message: "the bank refused the conversion" }, "/fx/conversions/create"); };
     const { id } = await signed();
     fake.createConversion = real.createConversion;
     // Closed at once, so its signature is good for nothing any more (joined review of 22 Dec, finding 18).

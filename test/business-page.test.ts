@@ -19,7 +19,7 @@ import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_A
 import { checkPow, makeChallenge, powKey } from "../worker/src/pilotPow.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FORM_FIELDS, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH, PILOT_SIGNIN_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
-import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_RUN, BUSINESS_WEBMCP_JS, GUARANTEES, PAGE_CSS, PILOT_BOOK, RAILS_ROW, TRY_TAG } from "../src/redesign/business.js";
+import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_RUN, BUSINESS_WEBMCP_JS, GUARANTEES, PAGE_CSS, PILOT_BOOK, RAILS_ROW, TRY_TAG } from "../src/redesign/business.js";
 import { repoHref } from "../src/redesign/productPage.js";
 import { PRIVACY_CONTACT, residency } from "../src/redesign/privacy.js";
 import { buildPages } from "../src/relay/assets.js";
@@ -85,7 +85,9 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(head).toContain(`href="${DEMO_PATH}"`);
     expect(m).toMatch(/<div class="bzr" id="pilot" popover role="dialog" aria-labelledby="bzf-h">/);
     // The question of 21 Nov stays in the page's description (search and link previews), not on the page.
-    expect(BUSINESS_PAGE).toContain(`<meta name="description" content="${BUSINESS_QUESTION}`);
+    // 24 Dec 2026: what the page offers, short enough for a search result (it was cut off after the question).
+    const about = /<meta name="description" content="([^"]*)"/.exec(BUSINESS_PAGE)![1]!;
+    expect(about).toMatch(/^A free 30-day pilot for companies: .*Test money only\.$/); expect(about.length).toBeLessThanOrEqual(165);
     // 2 Dec (site audit): the pilot's line says the key is a sandbox company's, test money.
     expect(text(BUSINESS_PAGE)).toContain(PILOT_CARD_LINE);
     expect(PILOT_CARD_LINE).toBe("Free for 30 days, on a sandbox key: test money, no real payments. We reply within 3 working days.");
@@ -312,7 +314,7 @@ describe("what the pages claim", () => {
       expect(html).not.toMatch(/class="bz-(plans|price)\b|data-rec="src\/config\/pricing\.ts"/);
     }
     const cost = faqs().find((f) => f.id === "cost")!;
-    expect(cost.a).toBe("The 30-Day Founding Partner Pilot is free: no credit card, no billing. Pricing after the pilot is agreed with each company.");
+    expect(cost.a).toBe("The 30-day pilot is free: no credit card, no billing. Pricing after the pilot is agreed with each company.");
     expect(cost.a.replace(FOUNDING_NAME, "")).not.toMatch(/€|\d/);
     expect(cost.links).toEqual([["business#pilot", "The pilot"]]);
     expect(text(main(ONE_PAGER_PAGE))).toContain("Pricing after the pilot is agreed with each company; nothing is billed.");
@@ -372,7 +374,8 @@ describe("what the pages claim", () => {
     const t = text(main(ONE_PAGER_PAGE));
     expect(t.indexOf("Alta (formerly Metal)")).toBe(t.search(/\bAlta\b/));
     expect(t).toContain(FOUNDING_TEXT);
-    expect(t).toContain(FOUNDING_NAME);
+    // 24 Dec 2026: "Book a pilot", as on the button; the text under it names the 30 days.
+    expect(t).toContain("Book a pilot"); expect(FOUNDING_TEXT).toContain("30 days");
     expect(t).toContain(POSITION);
     expect(FIRST_TARGET).toMatch(/^Our first target group: EU companies of 20 to 200 employees using Airwallex/);
     expect(t).toContain(FIRST_TARGET_NOTE);

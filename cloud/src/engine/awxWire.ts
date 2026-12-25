@@ -41,7 +41,7 @@ export function companyStop(db: DB, closed: () => Promise<string | null>, now: (
 
 /**
  * `standIn`: local checks only (test/browser/awx-act.check.ts): an in-memory stand-in in Airwallex's place, so the
- * console can be walked on this machine with no network. Never set by the Worker.
+ * console can be walked on this machine with no network, without batches (paid line by line). Never set by the Worker.
  * `stop`: asked immediately before every create that moves money, at either bank (the company's emergency stop,
  * src/policy/emergencyStop.ts railStop, and whether the company is still open: companyStop below); a reason stops it, nothing sent.
  * `filed`: the files made for the company's own bank, kept outside its engine (./filedPayouts.ts); both routes ask it.
@@ -51,7 +51,7 @@ export function wireAirwallex(o: { bank: FakeAirwallex; store: ActStore; guard: 
   const now = o.now ?? (() => new Date());
   const api = gatewayApi(o.port ?? noGateway) as unknown as Airwallex;
   const rest = o.standIn?.rail ?? new AirwallexRest(api);
-  const routed = new RoutedRail(rest, o.bank as unknown as ConstructorParameters<typeof RoutedRail>[1], o.store, o.guard, new AirwallexBatchRest(api),
+  const routed = new RoutedRail(rest, o.bank as unknown as ConstructorParameters<typeof RoutedRail>[1], o.store, o.guard, o.standIn ? undefined : new AirwallexBatchRest(api),
     (what, why) => o.store.note({ at: now().toISOString(), ref: "", what, bank: "simulated", label: `${what} on the simulated bank: ${why}` }), o.stop);
   routed.outside = {
     ...o.filed,

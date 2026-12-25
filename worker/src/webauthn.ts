@@ -11,6 +11,7 @@
 // The library is loaded on the first assertion, not when the Worker starts (test/cloud-engine-bundle.test.ts: nothing
 // heavy on the Worker's start path).
 import { isCanonicalEcdsaDer } from "../../src/crypto/derSignature.js";
+import { isFramed, readClientData } from "../../src/lib/clientData.js";
 
 const library = () => Promise.all([import("@simplewebauthn/server"), import("@simplewebauthn/server/helpers")]);
 
@@ -57,10 +58,11 @@ export function derToRaw(der: Uint8Array): Uint8Array {
 export async function verifyAssertion(a: AssertionB64, key: PublicKeyXY, exp: Expected): Promise<Verdict> {
   try {
     const authData = fromB64u(a.authenticatorData), clientData = fromB64u(a.clientDataJSON), der = fromB64u(a.signature);
-    const c = JSON.parse(new TextDecoder().decode(clientData)) as { type?: string; challenge?: string; origin?: string; crossOrigin?: boolean };
+    const c = readClientData(clientData);
+    if (c === null) return { ok: false, why: "client data" };
     if (c.type !== "webauthn.get") return { ok: false, why: "type" };
     if (c.challenge !== exp.challenge) return { ok: false, why: "challenge" };
-    if (c.origin !== exp.origin || c.crossOrigin === true) return { ok: false, why: "origin" };
+    if (c.origin !== exp.origin || isFramed(c)) return { ok: false, why: "origin" };
     if (authData.length < 37) return { ok: false, why: "authenticator data" };
     const rpHash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(exp.rpId)));
     if (!same(authData.slice(0, 32), rpHash)) return { ok: false, why: "rp id" };

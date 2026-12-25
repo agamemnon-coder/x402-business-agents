@@ -22,11 +22,15 @@
 
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
-import { closedButHeld, replacementRequestId } from "../payouts/requestId.js";
+import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
+import { closedButHeld, laterAttemptHeld, ledgerBehindWords, replacementRequestId } from "../payouts/requestId.js";
+import { billRequestIds, IN_BATCH_WORDS, lineInUnknownBatch } from "../payouts/openBatches.js";
+import type { BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
 import { negotiationOf, type InvoicePaymentTerms } from "../agents/euroBill.js";
 import { audit } from "../audit/log.js";
+import { refuseOtherTransfer } from "../payouts/atBank.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { RETURNED_AFTER_PAID } from "../payouts/feeKept.js";
@@ -53,7 +57,7 @@ import { floorReasonNow, holdReason as invoiceHold, payeeReason, REFUSED_AT_CREA
 import { holdReason as supplierHold } from "./supplierPayment.js";
 
 /** What a replacement needs of Airwallex: read a transfer, find one by request_id, the balances, and create a payout. */
-export type ReplaceRail = Pick<PayoutRail, "getTransfer" | "findTransferByRequestIdStrict" | "balancesAll" | "createPayoutTransfer"> & Pick<AirwallexRail, "createTransfer" | "balances">;
+export type ReplaceRail = Pick<PayoutRail, "getTransfer" | "readPayee" | "findTransferByRequestIdStrict" | "balancesAll" | "createPayoutTransfer"> & Pick<AirwallexRail, "createTransfer" | "balances">;
 
 export type ReplaceOutcome =
   | { outcome: "replaced"; original: string; request_id: string; transfer: Transfer; adopted: boolean }
@@ -138,18 +142,19 @@ const codeOf = (e: unknown) => (e instanceof AirwallexError ? e.code : (e as { c
 /**
  * Replaces the failed payout of an executed supplier or invoice payment once, as the header says. `sim` (sandbox only)
  * moves the replacement to PAID through Airwallex's simulation API, as the executors do. Never throws for a payment
- * reason: the outcome says what happened, and every stop is audited for a person.
+ * reason: the outcome says what happened, and every stop is audited for a person. `batches`: Airwallex's batches, read
+ * for one this ledger does not know that holds the bill already (a host without them has none to read).
  */
-export async function replaceFailedPayout(db: DB, rail: ReplaceRail, sim: SandboxSim | null, proposalId: string, now: () => Date = () => new Date()): Promise<ReplaceOutcome> {
+export async function replaceFailedPayout(db: DB, rail: ReplaceRail, sim: SandboxSim | null, proposalId: string, now: () => Date = () => new Date(), batches: BatchTransferRail | null = null): Promise<ReplaceOutcome> {
   const { approvalOrigin } = await import("./index.js");
   const origin = approvalOrigin(db, proposalId);
-  const run = () => replace(db, rail, sim, proposalId, now);
+  const run = () => replace(db, rail, sim, proposalId, now, batches);
   const out = await (origin ? withOrigin(origin, run) : run());
   recordRationale(db, proposalId, null, now());
   return out;
 }
 
-async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, proposalId: string, now: () => Date): Promise<ReplaceOutcome> {
+async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, proposalId: string, now: () => Date, batches: BatchTransferRail | null): Promise<ReplaceOutcome> {
   const kind = (db.prepare("SELECT kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string } | undefined)?.kind;
   let original = proposalId;
   const stop = (code: StopCode, reason: string): ReplaceOutcome => {
@@ -178,10 +183,11 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
       let found: Transfer | undefined;
       try { found = await rail.findTransferByRequestIdStrict(prior.request_id); } catch { found = undefined; }
       if (!found || !isThis(found, t, prior.request_id)) return stop("replacement_unknown", `the replacement ${prior.request_id} was written but Airwallex does not show it; nothing is sent again under another request_id`);
-      return adopt(db, t, sha, original, found, sim, now);
+      return adopt(db, t, sha, original, found, sim, now, stop);
     }
     let cur: Transfer;
     try { cur = await rail.getTransfer(prior.transfer_id); } catch (e) { return stop("read_failed", `the replacement ${prior.transfer_id} could not be read (${(e as Error).message.slice(0, 120)})`); }
+    if (!isThis(cur, t, prior.request_id)) return changed(db, proposalId, cur, stop);
     note(db, prior.transfer_id, prior.status, cur, now());
     if (DONE.has(cur.status) || NOT_A_FAILURE.has(cur.status)) return stop("replaced_once", `the replacement ${prior.transfer_id} is ${cur.status} too; a payout is replaced once, never twice`);
     return { outcome: "already_replaced", original, request_id: prior.request_id, status: cur.status };
@@ -208,9 +214,15 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   const guard = guardRefusal(db, rail, proposalId, t, now());
   if (guard) return stop("guard", guard);
 
-  // An earlier payment of this bill that the ledger closed as never sent, and the bank lists after all: a person's.
+  // Another payment of this bill at Airwallex: one the ledger closed as never sent, a later attempt than this replacement, or
+  // an item of a batch this ledger does not know (src/payouts/openBatches.ts): a person's.
   let earlier: string | null;
-  try { earlier = await closedButHeld(db, rail, t, now()); } catch (e) { return stop("read_failed", `whether Airwallex holds an earlier payment of this bill could not be read (${(e as Error).message.slice(0, 120)})`); }
+  try {
+    earlier = await closedButHeld(db, rail, t, now());
+    const later = earlier ? null : await laterAttemptHeld(rail, newId);
+    if (later) earlier = ledgerBehindWords(later);
+    if (!earlier && batches && await lineInUnknownBatch(db, batches, billRequestIds(db, t, newId))) earlier = IN_BATCH_WORDS;
+  } catch (e) { return stop("read_failed", `whether Airwallex holds another payment of this bill could not be read (${(e as Error).message.slice(0, 120)})`); }
   if (earlier) return stop("held", earlier);
 
   // The approval itself (signerStopped: a new send needs a key that still stands), the invoice it pays (rejected, or copied by another supplier's since: src/policy/letGo.ts), every hold the executor checks, then the floor on fresh balances, before anything is written.
@@ -241,7 +253,9 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   // stop, a pause, a revocation) stops it. The written row is closed as never sent, and the replacement is spent.
   // And the submit seal (src/policy/submitSeal.ts): the signed terms, their approval and the signed payee, and the guard's
   // hold or freeze set since (the balance reads above take time), right before the send.
-  const heldAtCreate = submitSealRefusal(db, t, sha, { statuses: ["EXECUTED", "FAILED", "EXECUTING"] }) ?? guardHoldRefusal(db, proposalId, t) ?? payeeRefusal(db, t, now()) ?? holdNow();
+  // The payee as Airwallex has it now is read just before them (src/policy/payeeAtBank.ts).
+  const atBank = await payeeAtBankRefusal(db, rail, { proposal_id: proposalId, beneficiary_id: t.beneficiary_id, transfer_request_id: newId });
+  const heldAtCreate = submitSealRefusal(db, t, sha, { statuses: ["EXECUTED", "FAILED", "EXECUTING"] }) ?? guardHoldRefusal(db, proposalId, t) ?? payeeRefusal(db, t, now()) ?? holdNow() ?? atBank;
   if (heldAtCreate) {
     db.transaction(() => {
       db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, failure_reason = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL AND status = 'SUBMITTING'")
@@ -267,14 +281,21 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
     let found: Transfer | undefined;
     try { found = await rail.findTransferByRequestIdStrict(newId); } catch { found = undefined; }
     if (!found || !isThis(found, t, newId)) return stop("replacement_unknown", `the replacement's outcome is not known (${(e as Error).message.slice(0, 120)}); it stays written under ${newId} and is never sent under another`);
-    return adopt(db, t, sha, original, found, sim, now);
+    return adopt(db, t, sha, original, found, sim, now, stop);
   }
-  return finish(db, t, sha, original, made, false, sim, now);
+  return finish(db, t, sha, original, newId, made, false, sim, now, stop);
 }
 
 /** Airwallex's transfer is this payout under this request_id: the amount, currency and payee the CFO approved. */
 function isThis(found: Transfer, t: Terms, requestId: string): boolean {
   return found.requestId === requestId && found.amountCents === toCents(t.amount) && found.currency === t.currency && (found.beneficiaryId == null || found.beneficiaryId === t.beneficiary_id);
+}
+
+type Stop = (code: StopCode, reason: string) => ReplaceOutcome;
+/** The replacement at Airwallex is not the payment that was signed: flagged, never paid on the row, for a person. */
+function changed(db: DB, proposalId: string, tr: Transfer, stop: Stop): ReplaceOutcome {
+  try { refuseOtherTransfer(db, proposalId, tr); } catch (e) { return stop("not_this_payout", (e as Error).message); }
+  return stop("not_this_payout", `Airwallex's transfer ${tr.id} is not the replacement that was signed (request_id, amount, currency or payee differ)`);
 }
 
 /** The ledger row follows Airwallex's status when it changed. */
@@ -284,47 +305,49 @@ function note(db: DB, transferId: string, was: string, fresh: Transfer, at: Date
   audit(db, "awx-executor", "transfer.status", transferId, { status: fresh.status, read: "read at Airwallex before a replacement" }, at);
 }
 
-function adopt(db: DB, t: Terms, sha: string, original: string, found: Transfer, sim: SandboxSim | null, now: () => Date): Promise<ReplaceOutcome> {
-  return finish(db, t, sha, original, found, true, sim, now);
+function adopt(db: DB, t: Terms, sha: string, original: string, found: Transfer, sim: SandboxSim | null, now: () => Date, stop: Stop): Promise<ReplaceOutcome> {
+  return finish(db, t, sha, original, found.requestId, found, true, sim, now, stop);
 }
 
-async function finish(db: DB, t: Terms, sha: string, original: string, tr: Transfer, adopted: boolean, sim: SandboxSim | null, now: () => Date): Promise<ReplaceOutcome> {
+async function finish(db: DB, t: Terms, sha: string, original: string, newId: string, tr: Transfer, adopted: boolean, sim: SandboxSim | null, now: () => Date, stop: Stop): Promise<ReplaceOutcome> {
   const at = now();
   const first = db.prepare("SELECT transfer_id, failure_type FROM transfers WHERE request_id = ?").get(original) as { transfer_id: string; failure_type: string | null };
   db.transaction(() => {
-    db.prepare("UPDATE transfers SET transfer_id = ?, status = ?, updated_at = ? WHERE request_id = ?").run(tr.id, tr.status, at.toISOString(), tr.requestId);
-    audit(db, "awx-executor", adopted ? "transfer.adopted" : "transfer.created", tr.id, { request_id: tr.requestId, replaces: original, amount: `${t.currency} ${t.amount}`, beneficiary_id: t.beneficiary_id, status: tr.status, approval_sha256: sha }, at);
+    db.prepare("UPDATE transfers SET transfer_id = ?, status = ?, updated_at = ? WHERE request_id = ?").run(tr.id, isThis(tr, t, newId) ? tr.status : "PROCESSING", at.toISOString(), newId);
+    audit(db, "awx-executor", adopted ? "transfer.adopted" : "transfer.created", tr.id, { request_id: newId, replaces: original, amount: `${t.currency} ${t.amount}`, beneficiary_id: t.beneficiary_id, status: tr.status, approval_sha256: sha }, at);
     audit(db, "awx-executor", "transfer.replaced", original, {
-      proposal_id: t.proposal_id, first_transfer: first.transfer_id, failure_type: first.failure_type, replacement_request_id: tr.requestId, replacement_transfer: tr.id,
+      proposal_id: t.proposal_id, first_transfer: first.transfer_id, failure_type: first.failure_type, replacement_request_id: newId, replacement_transfer: tr.id,
       same_terms: { amount: `${t.currency} ${t.amount}`, beneficiary_id: t.beneficiary_id, approval_sha256: sha }, once: "a payout is replaced once; if this one fails too, a person decides",
     }, at);
   }).immediate();
+  if (!isThis(tr, t, newId)) return changed(db, t.proposal_id, tr, stop);
   let cur = tr;
   if (sim && !["IN_APPROVAL", "PAID"].includes(cur.status)) {
     // Sandbox only: the settlement Airwallex simulates, as the executors do (src/executors/supplierPayment.ts).
     for (const to of ["SENT", "PAID"] as const) {
       if (cur.status === to) continue;
       cur = await sim.transitionTransfer(tr.id, to);
+      if (!isThis(cur, t, newId)) return changed(db, t.proposal_id, cur, stop);
       db.prepare("UPDATE transfers SET status = ?, updated_at = ? WHERE transfer_id = ?").run(cur.status, now().toISOString(), tr.id);
       audit(db, "awx-executor", "transfer.status", tr.id, { status: cur.status }, now());
     }
     if (cur.fee) db.prepare("UPDATE transfers SET fee_actual = ? WHERE transfer_id = ?").run(`${cur.fee.currency} ${fromCents(cur.fee.cents)}`, tr.id);
   }
-  return { outcome: "replaced", original, request_id: tr.requestId, transfer: cur, adopted };
+  return { outcome: "replaced", original, request_id: newId, transfer: cur, adopted };
 }
 
 /**
  * The follow-up's hook (src/payouts/follow.ts FollowOptions.replaceFailed) for a runner that switched replacements on
  * (KIT11_REPLACE_FAILED_PAYOUT=on): null when it is off, or when the rail cannot also send a Kit 11 euro payout.
  */
-export function replaceFailedHook(db: DB, rail: unknown, env: Record<string, string | undefined> = process.env): ((proposalId: string) => Promise<string>) | null {
+export function replaceFailedHook(db: DB, rail: unknown, env: Record<string, string | undefined> = process.env, batches: BatchTransferRail | null = null): ((proposalId: string) => Promise<string>) | null {
   const r = rail as Partial<ReplaceRail>;
   if (env.KIT11_REPLACE_FAILED_PAYOUT !== "on" || typeof r.createTransfer !== "function" || typeof r.createPayoutTransfer !== "function") return null;
   return async (proposalId) => {
     // Asked once: a payout replaced already, or whose replacement stopped for a person, is not asked again.
     const t = db.prepare("SELECT json_extract(terms_json, '$.transfer_request_id') AS r FROM proposals WHERE proposal_id = ?").get(proposalId) as { r: string | null } | undefined;
     if (t?.r && (db.prepare("SELECT 1 FROM transfers WHERE replaces_request_id = ?").get(t.r) || db.prepare("SELECT 1 FROM audit_log WHERE event = 'transfer.replace_stopped' AND subject = ?").get(t.r))) return "asked before";
-    const out = await replaceFailedPayout(db, rail as ReplaceRail, null, proposalId);
+    const out = await replaceFailedPayout(db, rail as ReplaceRail, null, proposalId, undefined, batches);
     return out.outcome === "replaced" ? `replaced: ${out.transfer.status}` : out.outcome;
   };
 }

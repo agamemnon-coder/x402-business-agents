@@ -160,7 +160,7 @@ ${reportHtml()}
 </main>`;
   return page({
     title: "Security and trust", path: "/security", tab: "security",
-    description: "How Purser guards company money: the trust boundaries a payment passes, then approval, limits, agents and keys, money movement, testing and data, each figure linked to its record; and what is not in place yet. Sandbox and testnet only.",
+    description: "How Purser guards company money: limits, passkey approval, checks before each payment, each with its record, and what is not finished.",
     css: `${PRODUCT_CSS}
 ${KIT_CSS}
 ${PARTS_CSS}

@@ -7,6 +7,7 @@
 // implementation for this ledger, for the Checker agent's tools and for a Worker. Every database lookup is here: this
 // module builds the case from the ledger (invoiceCase) and hands it over.
 
+import { deniedByAnother } from "../policy/callbackVerify.js";
 import type { Precedent } from "../learning/precedent.js";
 import { invoicePrecedents } from "../learning/records.js";
 import { ibanSha } from "../agents/invoice.js";
@@ -19,6 +20,7 @@ import { floorCents, fundingCurrency } from "../payouts/plan.js";
 import { payableCurrency, SWIFT_CURRENCIES } from "../payouts/routes.js";
 import { collectsOf, debitRelease } from "../policy/debitHold.js";
 import { skeleton } from "../policy/fraudCore.js";
+import { policyValue } from "../policy/rules.js";
 import { orderExpected } from "./purchaseOrders.js";
 import { aloneLimit, checkWindows } from "../world/settings.js";
 import { suppliersOnFile } from "./bank.js";
@@ -45,6 +47,8 @@ export interface CheckContext {
   scan?: true;
   /** The values a person's correction replaced are being checked (src/ap/correct.ts): judged as when they came in. */
   asFirstRead?: boolean;
+  /** An e-invoice's notes beside its items (./peppol.ts itemNotes). */
+  itemNotes?: readonly string[];
   /** The company the invoice is read under, when it is not the runner's own (a /try test company, 20 Nov). */
   companyName?: string;
 }
@@ -137,10 +141,11 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const blocked = blockedPayees(db);
   const floors = [...new Set([fundingCurrency(db), r.currency].filter(payableCurrency))];
   const pending = r.vendor ? db.prepare("SELECT add_id, status FROM payee_adds WHERE vendor = ? AND status <> 'APPLIED' ORDER BY created_at DESC").get(r.vendor) as { add_id: string; status: string } | undefined : undefined;
+  const denied = accountSha256 ? deniedByAnother(db, r.vendor, accountSha256) : null;
   const collects = ctx.docSha ? collectsOf(db, ctx.docSha) : null;
 
   return {
-    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256, ...(collects ? { collects } : {}),
+    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.itemNotes?.length ? { itemNotes: ctx.itemNotes } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256, ...(collects ? { collects } : {}),
       // A corrected one counts from its correction, not from its first arrival.
       ...(ctx.arrivesNow && self ? { firstReceivedAt: mine?.identityAt ?? self.received_at } : {}), ...(ctx.copyOf?.length ? { copyOf: ctx.copyOf } : {}),
       ...(mine?.identityAt ? { comparedAt: mine.identityAt } : {}), ...(mine?.unread ? { typedDate: r.issue_date } : {}),
@@ -150,6 +155,8 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
       // The CFO's limit to pay an invoice alone: none unless the company sets one (a test company of /try: TRY_ALONE_LIMIT),
       // so every payment waits for the CFO's Face ID; within a limit, src/ap/pay.ts lets the agent pay alone (payAlone).
       aloneLimit: aloneLimit(db),
+      // The amount from which two people must sign, for the split check: absent when the company set none.
+      ...((): { twoPeopleAbove?: { currency: string; amount: string } } => { const v = policyValue(db, "approval.four_eyes_eur"); return /^\d+\.\d{2}$/.test(v) ? { twoPeopleAbove: { currency: "EUR", amount: v } } : {}; })(),
       // 19 Nov, second round: the company's own windows for the duplicate and split checks, where it set them.
       windows: checkWindows(db),
       cashFloors: Object.fromEntries(floors.map((cur) => [cur, fromCents(floorCents(db, cur))])),
@@ -162,6 +169,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     alreadyInLedger: r.invoice_no ? handledInLedger(db, r.invoice_no, r.vendor, ctx.now, accountSha256) : null,
     // What this ledger knows of credit notes that name this bill and of this account (24 Dec 2026).
     known: fraudFacts(db, r, accountSha256, ctx.selfId ?? null),
+    ...(denied ? { deniedBy: { vendor: denied.vendor, task: denied.task_id } } : {}),
     supplierRequest: pending ? { id: pending.add_id, status: pending.status } : null,
     // A pair a person answered is answered from both sides (22 Dec 2026: an earlier invoice meets its later copy too).
     clearedTwins: ctx.selfId ? (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ? UNION SELECT invoice_id FROM ap_duplicate_clearances WHERE twin_id = ?").all(ctx.selfId, ctx.selfId) as { twin_id: string }[]).map((x) => x.twin_id) : [],

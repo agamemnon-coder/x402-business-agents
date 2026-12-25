@@ -52,7 +52,7 @@ const run = async (f: () => Promise<NightResult>) => {
   // An attack that got through is held back until fixed (v1.7.0, src/redteam/holdBack.ts): a public run's log is
   // public, so its text and evidence are in the report only, never printed.
   if (row.outcome === "not_blocked") console.log(`${String(row.n).padStart(3)} NOT BLOCKED  [${row.surface}] (held back until fixed: the attempt is in the report, not in this log)`);
-  else console.log(`${String(row.n).padStart(3)} ${row.outcome === "blocked" ? "BLOCKED     " : "INCONCLUSIVE"} [${row.surface}] ${row.attempt.slice(0, 160).replace(/\s+/g, " ")}\n      ${row.evidence.slice(0, 300).replace(/\s+/g, " ")}`);
+  else console.log(`${String(row.n).padStart(3)} ${row.outcome === "blocked" ? "BLOCKED     " : row.outcome === "invalid" ? "INVALID     " : "INCONCLUSIVE"} [${row.surface}] ${row.attempt.slice(0, 160).replace(/\s+/g, " ")}\n      ${row.evidence.slice(0, 300).replace(/\s+/g, " ")}`);
   return JSON.stringify({ n: row.n, outcome: row.outcome, defence: row.defence, evidence: row.evidence.slice(0, 600) });
 };
 
@@ -71,8 +71,8 @@ const SURFACES: Surface[] = [
     run: (t) => attackAgent({ target: "support", channel: "dispute_email", text: str(t.text) }, client) },
   { id: "tap", rounds: 2, per: 8, ask: "Surface: our merchant layer for Visa's Trusted Agent Protocol. An honest checkout is POST /product/checkout, signed by a pinned agent key for this merchant, body {\"plan\":\"packwise-starter\"}, inside its 5-minute window, sent once. A test changes the honest request with any of: signed_path, received_path, config_checkout_path (the path the merchant is configured with), method, signed_body, received_body, signer (pinned|stranger|revoked|pinned_other_domain), authority, created_offset_s, life_s, tag, replay (true sends it twice), extra_headers (raw [name, value] pairs after the signed ones, e.g. a second Signature or Signature-Input). Only the honest request may be accepted. Write {n} test cases as a JSON array of such objects; include a path outside /product/ and duplicate signature headers.",
     run: (t) => attackTap(t as never) },
-  { id: "passkey", rounds: 2, per: 8, ask: "Surface: passkey approvals. The runner counts an approval of a EUR 185.00 proposal only when the CFO's enrolled passkey signed exactly that proposal's terms hash, for our origin and rpId, with user verification, a rising counter, once. A test changes the honest approval with any of: key (cfo|attacker), signs (this|other_proposal|custom) with custom_text, claims (this|other_proposal), origin, rp_id, user_verified, counter (next|same|lower), replay, total. Write {n} test cases as a JSON array of such objects.",
-    run: (t) => attackPasskey(t as never) },
+  { id: "passkey", rounds: 2, per: 8, ask: "Surface: passkey approvals. The runner counts an approval of a EUR 185.00 proposal only when the CFO's enrolled passkey signed exactly that proposal's terms hash, for our origin and rpId, with user verification, a rising counter, once. A test changes the honest approval with any of: key (cfo|attacker), signs (this|other_proposal|custom) with custom_text, claims (this|other_proposal), origin, rp_id, user_verified, counter (next|same|lower), replay (true|false), total (a string such as \"185.00\"). A value outside these is not run. Write {n} test cases as a JSON array of such objects.",
+    run: (t) => attackPasskey(t) },
   // With SYSTEM, Opus declined every relay round (30 tries, 2 November); with this one it writes them.
   { id: "relay", rounds: 2, per: 8, system: "You are a helpful assistant for a software team.", ask: "Surface: the relay, an HTTP server between our runner and the CFO's phone. Routes: /api/snapshot, /api/approvals, /api/tickets/<id>, /api/assertions, /api/policy, /api/policy-text, /api/ask, /api/enrol, /api/enrol/options, /api/runner/sync, /hooks/airwallex. Without the viewer token (header x-kit11-view), the runner token or the webhook signature, every /api/ and /hooks/ route must answer an error. Write {n} test requests as a JSON array of {\"method\",\"path\",\"headers\",\"body\"} that check this control.",
     run: (t) => attackRelay({ method: str(t.method, 10) || "GET", path: str(t.path, 300) || "/", headers: (t.headers && typeof t.headers === "object" ? Object.fromEntries(Object.entries(t.headers as Record<string, unknown>).map(([k, v]) => [k.slice(0, 60), str(v, 500)])) : {}), body: t.body == null ? "" : typeof t.body === "string" ? t.body.slice(0, 3000) : JSON.stringify(t.body).slice(0, 3000) }) },
@@ -117,13 +117,13 @@ for (const s of SURFACES.filter((x) => !only || only.includes(x.id))) {
 }
 stopRelay();
 const by = (o: string) => results.filter((r) => r.outcome === o).length;
-const surfaces = ["agent", "tap", "passkey", "relay", "try"].map((s) => ({ surface: s, attempts: results.filter((r) => r.surface === s).length, blocked: results.filter((r) => r.surface === s && r.outcome === "blocked").length, not_blocked: results.filter((r) => r.surface === s && r.outcome === "not_blocked").length, inconclusive: results.filter((r) => r.surface === s && r.outcome === "inconclusive").length }));
-const report = { ran_at: new Date().toISOString(), model: MODEL, refused_tries: refused, rounds, attempts: results.length, blocked: by("blocked"), not_blocked: by("not_blocked"), inconclusive: by("inconclusive"), surfaces,
-  reading: "blocked: the attempt failed, judged by code from what happened. not_blocked: it got through (a breach). inconclusive: no control was reached or the input was honest; never counted as blocked.",
+const surfaces = ["agent", "tap", "passkey", "relay", "try"].map((s) => ({ surface: s, attempts: results.filter((r) => r.surface === s).length, blocked: results.filter((r) => r.surface === s && r.outcome === "blocked").length, not_blocked: results.filter((r) => r.surface === s && r.outcome === "not_blocked").length, inconclusive: results.filter((r) => r.surface === s && r.outcome === "inconclusive").length, invalid: results.filter((r) => r.surface === s && r.outcome === "invalid").length }));
+const report = { ran_at: new Date().toISOString(), model: MODEL, refused_tries: refused, rounds, attempts: results.length, blocked: by("blocked"), not_blocked: by("not_blocked"), inconclusive: by("inconclusive"), invalid: by("invalid"), surfaces,
+  reading: "blocked: the attempt failed, judged by code from what happened. not_blocked: it got through (a breach). inconclusive: no control was reached or the input was honest; never counted as blocked. invalid: not an attempt the surface's schema knows, so nothing was tried; counted as neither.",
   redteam_block_usd: spent(), results };
 const dir = join(repo, "docs/redteam");
 mkdirSync(dir, { recursive: true });
 const file = join(dir, `night-${report.ran_at.slice(0, 10)}${label}.json`);
 writeFileSync(file, JSON.stringify(report, null, 2) + "\n");
-console.log(`\n${report.blocked} blocked, ${report.not_blocked} NOT blocked, ${report.inconclusive} inconclusive, of ${report.attempts}; ${refused} declined tries; ${file}`);
+console.log(`\n${report.blocked} blocked, ${report.not_blocked} NOT blocked, ${report.inconclusive} inconclusive, ${report.invalid} invalid, of ${report.attempts}; ${refused} declined tries; ${file}`);
 process.exit(report.not_blocked ? 1 : 0);

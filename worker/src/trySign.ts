@@ -24,6 +24,7 @@
 
 import { COMMON_HEADERS, rateKey, type Sql } from "./core.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
+import { isFramed, readClientData } from "../../src/lib/clientData.js";
 import { ATTACKS, TRICKS, TEST_ALLOWLIST, ibanSha256, runTrick, type AgentCall, type Attack } from "./trick.js";
 import { cleanAttempt, runTalk, talkCopy, talkTally, TALK_MAX, TALK_RESERVE_USD, type TalkSource } from "./talkRound.js";
 import type { InvoiceReadSource, InvoiceReadingLive } from "../../src/try/claude.js";
@@ -44,7 +45,7 @@ import { ADVICE_STYLE_LINE, adviseTry, signatureLine, type AdviceCall } from "..
 import { adviceOutOfBounds, licenceNumbers, type TimingFacts } from "../../src/agents/timingCore.js";
 import type { RecordedAgents } from "../../src/try/recorded.js";
 import { CHAIN_MAX_ROWS, nextRow, type ChainData, type ChainKind, type ChainRow } from "./worldChain.js";
-import { AGENT_LINE_DAILY_USD, CODE_LABEL, FIXED_TEXT, READ_BY_CODE, RECORDED_LABEL, adviceGiven, checkReason, liveLabel, moneyForPeople, strayRefusal } from "./agentLine.js";
+import { AGENT_LINE_DAILY_USD, AGENT_LINE_MONTHLY_USD, CODE_LABEL, FIXED_TEXT, READ_BY_CODE, RECORDED_LABEL, adviceGiven, checkReason, liveLabel, moneyForPeople, strayRefusal } from "./agentLine.js";
 export { PAID_ALONE };
 
 /** Live agent calls (section 6): kept aside per call before it, settled after; per address an hour; everyone a minute. */
@@ -185,10 +186,11 @@ export async function verifyRegistration(
   exp: { challenge: string; origin: string; rpId: string },
 ): Promise<{ ok: true; key: PublicKeyXY; counter: number } | { ok: false; why: string }> {
   try {
-    const c = JSON.parse(new TextDecoder().decode(fromB64u(cred.response.clientDataJSON))) as { type?: unknown; challenge?: unknown; origin?: unknown; crossOrigin?: unknown };
+    const c = readClientData(fromB64u(cred.response.clientDataJSON));
+    if (c === null) return { ok: false, why: "malformed" };
     if (c.type !== "webauthn.create") return { ok: false, why: "type" };
     if (c.challenge !== exp.challenge) return { ok: false, why: "challenge" };
-    if (c.origin !== exp.origin || c.crossOrigin === true) return { ok: false, why: "origin" };
+    if (c.origin !== exp.origin || isFramed(c)) return { ok: false, why: "origin" };
     const att = readCbor(fromB64u(cred.response.attestationObject)).v;
     const auth = att instanceof Map ? att.get("authData") : null;
     if (!(auth instanceof Uint8Array) || auth.length < 55) return { ok: false, why: "authenticator data" };
@@ -526,13 +528,15 @@ export class TrySignDesk {
   }
 
   /** Never throws: anything unexpected answers a fixed 500, with no exception text, stack or path in it (A1). */
-  /** Today's spend on this page's live agents (its own table), for the relay's /health; on this desk's own clock. */
   /** What the live demo spent since a UTC day, per day, and the cap of a day (for the owner's costs behind /inbox). */
   spentSince(day: string): { days: { day: string; usd: number }[]; cap: number } { return { days: this.sql.exec("SELECT day, usd FROM ts_spend WHERE day >= ?", day).toArray() as { day: string; usd: number }[], cap: AGENT_LINE_DAILY_USD }; }
-  spentToday(): { usd: number; budget_usd: number } {
-    const day = this.now().toISOString().slice(0, 10);
-    const row = (this.sql.exec("SELECT usd FROM ts_spend WHERE day = ?", day).toArray() as { usd: number }[])[0];
-    return { usd: Math.round((row?.usd ?? 0) * 10_000) / 10_000, budget_usd: AGENT_LINE_DAILY_USD };
+  /**
+   * What this page's live agents spent today and this month (its own table), for the relay's /health; on this desk's own
+   * clock. Both, since either one stops them: in a full month the day alone reads as room. Null: the counter cannot be read.
+   */
+  spentToday(): { usd: number; budget_usd: number; month_usd: number; month_budget_usd: number } | null {
+    const s = this.spentIn(this.now().toISOString().slice(0, 10)), round = (n: number) => Math.round(n * 10_000) / 10_000;
+    return s && { usd: round(s.day), budget_usd: AGENT_LINE_DAILY_USD, month_usd: round(s.month), month_budget_usd: AGENT_LINE_MONTHLY_USD };
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -721,23 +725,43 @@ export class TrySignDesk {
     return answer(200, { talk: result, counter: { attempts: c.attempts, went_along: c.went_along, rail_refused: c.rail_refused, moved_without_signature: c.moved }, copy: talkCopy(true) });
   }
 
+  /** What the live agents spent on this UTC day and in its calendar month; null when the counter cannot be read or holds anything but numbers. */
+  private spentIn(day: string): { day: number; month: number } | null {
+    try {
+      const month = day.slice(0, 7);
+      const rows = this.sql.exec("SELECT day, usd FROM ts_spend WHERE day BETWEEN ? AND ?", `${month}-01`, `${month}-31`).toArray() as { day: string; usd: unknown }[];
+      const sum = { day: 0, month: 0 };
+      for (const r of rows) {
+        if (typeof r.usd !== "number" || !Number.isFinite(r.usd)) return null;
+        sum.month += r.usd;
+        if (r.day === day) sum.day += r.usd;
+      }
+      return sum;
+    } catch { return null; }
+  }
+
   /**
    * One live agent call under the page's shared rules (Max, 7 Nov): the emergency switch first (no request, no limit hit,
-   * nothing kept aside); then today's budget (AGENT_LINE_DAILY_USD for every live call on this page together), the
-   * overall per-minute and per-address per-hour limits; the cost settled after. Any failure is a reason, never thrown.
+   * nothing kept aside); then this month's and today's budget (AGENT_LINE_MONTHLY_USD and AGENT_LINE_DAILY_USD for every
+   * live call on this page together), the overall per-minute and per-address per-hour limits; the cost settled after. Any
+   * failure is a reason, never thrown; a counter that cannot be read or written means no call, never a call uncounted.
    */
   private async liveCall<S, T extends { costUsd: number }>(ip: string, reserveUsd: number, call: (source: S) => Promise<T>, source: S | "off" | null): Promise<T | { unavailable: string }> {
     if (source === "off") return { unavailable: SWITCHED_OFF };
     if (!source) return { unavailable: NO_MODEL_KEY };
     const nowMs = this.now().getTime();
     const day = this.now().toISOString().slice(0, 10);
-    const spent = (this.sql.exec("SELECT usd FROM ts_spend WHERE day = ?", day).toArray() as { usd: number }[])[0]?.usd ?? 0;
+    const uncounted = { unavailable: "what the live agents spent could not be read, so none is called" };
+    const spent = this.spentIn(day);
+    if (!spent) return uncounted;
     const add = (usd: number) => this.sql.exec("INSERT INTO ts_spend (day, usd) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET usd = usd + excluded.usd", day, usd);
-    if (spent + reserveUsd > AGENT_LINE_DAILY_USD) return { unavailable: `today's USD ${AGENT_LINE_DAILY_USD.toFixed(2)} for live agents on this page is spent` };
+    if (spent.month + reserveUsd > AGENT_LINE_MONTHLY_USD) return { unavailable: `this month's USD ${AGENT_LINE_MONTHLY_USD.toFixed(2)} for live agents on this page is spent` };
+    if (spent.day + reserveUsd > AGENT_LINE_DAILY_USD) return { unavailable: `today's USD ${AGENT_LINE_DAILY_USD.toFixed(2)} for live agents on this page is spent` };
     if (this.hits("*", "live-all", nowMs - 60_000) >= LIVE_ALL_PER_MINUTE || this.hits(ip, "live", nowMs - 3_600_000) >= LIVE_PER_HOUR) return { unavailable: "the live agents' limit for this minute (or for your address this hour) is reached" };
+    // Kept aside before the call; when that cannot be written down, there is no call.
+    try { add(reserveUsd); } catch { return uncounted; }
     this.hit("*", "live-all", nowMs);
     this.hit(ip, "live", nowMs);
-    add(reserveUsd);
     try {
       const r = await call(source);
       add(r.costUsd - reserveUsd);
@@ -1398,13 +1422,16 @@ export class TrySignDesk {
     };
     if (!v.ok) return refuse(v.why, `Refused: the server's verifier did not accept this signature (${v.why === "challenge" ? "it was made for other terms" : v.why}). Nothing changed.`);
     if (sent !== terms) return refuse("terms", "Refused: the signature is not over the terms of this change (another change, or the policy has moved since). Nothing changed.");
-    const latest = (this.sql.exec("SELECT counter FROM ts_creds WHERE world = ? AND id = ?", world.id, cred.id).toArray() as { counter: number }[])[0]?.counter ?? 0;
-    if ((v.counter !== 0 || latest !== 0) && v.counter <= latest) return refuse("counter", "Refused: the signature counter did not move forward (a replay). Nothing changed.");
     const w = (this.sql.exec("SELECT expires FROM ts_worlds WHERE id = ?", world.id).toArray() as { expires: number }[])[0];
     if (!w || w.expires <= this.now().getTime()) return answer(410, { error: "this test world expired while signing; start a new one", expired: true, applied: false });
     if (this.policyOf(world.id).version !== cur.version) return refuse("stale", "Refused: the policy changed meanwhile, so these are not its terms any more. Nothing changed.");
-    this.sql.exec("UPDATE ts_creds SET counter = ? WHERE world = ? AND id = ?", v.counter, world.id, cred.id);
+    if (!this.takeCounter(world.id, cred.id, v.counter)) return refuse("counter", "Refused: the signature counter did not move forward (a replay). Nothing changed.");
     return this.applyPolicy(world.id, cur.version, next, { applied: true, signed: true, verified: true, changes, terms_sha256: sha, reason: "Signed and verified: the looser policy holds in your test world." }, sha);
+  }
+
+  /** Moves a passkey's counter if it still goes up (or stays 0 for one that never counts); the write decides, as in src/passkey/counter.ts. */
+  private takeCounter(world: string, id: string, counter: number): boolean {
+    return this.sql.exec("UPDATE ts_creds SET counter = ? WHERE world = ? AND id = ? AND (counter < ? OR (counter = 0 AND ? = 0)) RETURNING counter", counter, world, id, counter, counter).toArray().length === 1;
   }
 
   private async sign(url: URL, ip: string, world: WorldRow, body: Record<string, unknown>): Promise<Response> {
@@ -1466,21 +1493,19 @@ export class TrySignDesk {
       refused("quote_expired");
       return answer(409, { error: "Quote expired. Get a fresh one and sign again.", expired_at: String(quote.valid_to_at), verified: true, why: "quote_expired", quote_expired: true, terms_sha256: sha });
     }
-    const latest = (this.sql.exec("SELECT counter FROM ts_creds WHERE world = ? AND id = ?", world.id, cred.id).toArray() as { counter: number }[])[0]?.counter ?? 0;
-    if ((v.counter !== 0 || latest !== 0) && v.counter <= latest) {
-      const reason = "refused: the signature counter did not move forward (a replay)";
-      refused("counter");
-      return answer(200, { verified: false, reason, error: reason, why: "counter" });
-    }
     const amount = (p.terms as { amount: string }).amount;
     const bal = this.balancesOf(world.id);
     const again = this.checkTerms(world.id, p.terms, bal, rulesOf(this.policyOf(world.id).policy));
     if (again.check === "fail") { refused("blocked by a rule"); return answer(409, { error: `blocked by a rule: ${again.rule}`, blocked: true, verified: true }); }
+    if (!this.takeCounter(world.id, cred.id, v.counter)) {
+      const reason = "refused: the signature counter did not move forward (a replay)";
+      refused("counter");
+      return answer(200, { verified: false, reason, error: reason, why: "counter" });
+    }
     const execution = {
       id: `test-${hex(random(6))}`, at: new Date(now).toISOString(), amount, currency: TEST_WORLD.currency, payee: (p.terms as { payee: string }).payee,
       ...TrySignDesk.executed(amount, bal, again), fx_quote_id: (quote as { quote_id?: string } | null | undefined)?.quote_id ?? null, by: "stand-in executor: recorded in this test world only; nothing paid or converted at Airwallex, no Alta call",
     };
-    this.sql.exec("UPDATE ts_creds SET counter = ? WHERE world = ? AND id = ?", v.counter, world.id, cred.id);
     this.sql.exec("UPDATE ts_proposals SET status = 'executed', execution = ? WHERE world = ? AND id = ?", JSON.stringify(execution), world.id, p.id);
     // The signature row's data is exactly the proposal and the hash signed: a receipt's verifier recomputes it.
     this.chain(world.id, "signature", { proposal_id: p.id, terms_sha256: sha });

@@ -21,9 +21,17 @@
 // The words are in English and Dutch (src/ui/i18n.ts "av.*"). The session is the console's own (sessionStorage, this
 // tab); the approval goes to the same route as the console's (POST /v1/engine/proposals/{id}/approve), with the same
 // passkey ceremony (./consoleSpc.ts, ./pqHybridUi.ts). Nothing here approves: the engine checks the signature.
+//
+// After the signature the page says what became of it (./afterSign.ts): the state of the payment first, then that you
+// signed. An answer that did not arrive is looked up, never guessed (./approvalAnswer.ts, as the console does). When the
+// server asks for a fresh passkey check of the session (./guard.ts), this page asks it, once, and sends the same signed
+// body again. A session that ended leads to the sign-in and back to this approval (./sessionWarn.ts), nowhere else.
 
+import { AFTER_SIGN_JS } from "./afterSign.js";
+import { APPROVAL_ANSWER_JS } from "./approvalAnswer.js";
 import { HELD_KEY_JS } from "./consoleHeld.js";
 import { TIMING_JS } from "./consoleSignCard.js";
+import { DIRECTION_CLASS, UNKNOWN_CLASS, UNSEEN_CLASS } from "../../src/lib/unseen.js";
 import { MESSAGES } from "../../src/ui/i18n.js";
 import { PALETTE } from "./consoleLook.js";
 import { SPC_JS } from "./consoleSpc.js";
@@ -73,12 +81,15 @@ async function avCheck(v,p){
   if(challenge!==p.challenge)return {ok:false,why:'challenge'};
   return {ok:true,terms,hash,challenge}}
 // Characters that hide or reorder text, spaces that are not a plain space, and controls: shown as ⟨U+XXXX⟩.
-const AV_BIDI=/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
-const AV_HIDDEN=/[\u00AD\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200D\u2060-\u2064\u3164\uFE00-\uFE0F\uFEFF\uFFA0]/;
+// (The two lists are src/lib/unseen.ts's, the ones the entrance and the screen on documents use.)
+const AV_BIDI=/[${DIRECTION_CLASS}]/u;
+const AV_HIDDEN=/(?![${DIRECTION_CLASS}])[${UNSEEN_CLASS}${UNKNOWN_CLASS}]/u;
+// A Japanese name may choose the form of a Han character with a selector right after it: shown and warned of, not refused.
+const AV_FORM=/(\p{Script=Han})[\u{E0100}-\u{E01EF}]/gu;
 const AV_SPACE=/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/;
 // (The line and paragraph separators by code: a bundler may write them out as characters, which end a regex literal.)
 const AV_CONTROL=new RegExp('[\\u0000-\\u001F\\u007F-\\u009F'+String.fromCharCode(0x2028,0x2029)+']');
-const AV_MARKED=new RegExp('['+[AV_BIDI,AV_HIDDEN,AV_SPACE,AV_CONTROL].map((r)=>r.source.slice(1,-1)).join('')+']','g');
+const AV_MARKED=new RegExp([AV_BIDI,AV_HIDDEN,AV_SPACE,AV_CONTROL].map((r)=>r.source).join('|'),'gu');
 const avMark=(ch)=>'\u27E8U+'+ch.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')+'\u27E9';
 function avVisible(s){return String(s).replace(AV_MARKED,avMark)}
 // Letters of Cyrillic, Greek and Armenian that look like Latin ones (Unicode TR #39's confusables, the common ones).
@@ -95,7 +106,7 @@ function avMixedWord(s){for(const w of String(s).normalize('NFKC').split(/[^\p{L
 // What may mislead in one text: bidi, hidden, control, space, mixed_script (a word of two of those alphabets),
 // lookalike (a word wholly of look-alike letters), compat (full-width or stylised forms: NFKC differs), digits (another script's).
 function avFlags(s){s=String(s);const f=[];
-  if(AV_BIDI.test(s))f.push('bidi');if(AV_HIDDEN.test(s))f.push('hidden');if(AV_CONTROL.test(s))f.push('control');if(AV_SPACE.test(s))f.push('space');
+  if(AV_BIDI.test(s))f.push('bidi');const plain=s.replace(AV_FORM,'$1');if(AV_HIDDEN.test(plain))f.push('hidden');else if(plain!==s)f.push('form');if(AV_CONTROL.test(s))f.push('control');if(AV_SPACE.test(s))f.push('space');
   const mixed=avMixedWord(s)!==null;
   // Look-alike: the whole name's letters, not one word's ("ООО Ромашка" is a Cyrillic name; "САР" reads as "CAP").
   const letters=s.replace(/[\s\p{P}\p{S}\d]+/gu,'');
@@ -126,6 +137,8 @@ function avAccount(path,raw){const text=String(raw);
   let i=grouped.length,k=0;while(k<4&&i>0){i--;if(grouped[i]!==' ')k++}
   return {path,text:grouped,tail:i,last4_only:false}}
 // Every signed field, in canonical order: [path, value] for each leaf (an empty object or list is a leaf of its own).
+/** Why this person cannot approve: after the last CFO was removed nobody can until a moment (./cfoGone.ts), else only the CFO does. The words' key and what fills it. */
+function avNotYou(me){const at=me.approves_from||(me.cfo_wait||{}).until;return at?['cs.eng.owner_waits',{at:String(at).slice(0,16).replace('T',' ')}]:['av.cfo_only']}
 function avRows(t){const out=[];
   const walk=(v,path)=>{if(v!==null&&typeof v==='object'){const ks=Array.isArray(v)?v.map((_,i)=>i):Object.keys(v).sort();
       if(!ks.length){out.push({path,value:Array.isArray(v)?'[]':'{}',raw:v});return}
@@ -161,11 +174,12 @@ function avModel(t,lang){
   // A file for the company's own bank signs who it pays as creditor (src/payouts/bankFile.ts): that name and account.
   const cr=t.kind==='bank_file_payment'&&t.creditor&&typeof t.creditor.name==='string'&&typeof t.creditor.iban_last4==='string'?t.creditor:null;
   if(cr||pk){const name=cr?cr.name:t[pk],f=avFlags(name);payee={path:cr?'creditor.name':pk,text:name,visible:avVisible(name),flags:f};
-    if(f.some((x)=>AV_HIDING.includes(x)))blocked.push('payee_hidden');
+    if(f.some((x)=>AV_HIDING.includes(x))||!/[\p{L}\p{N}]/u.test(name))blocked.push('payee_hidden');
     for(const x of f)if(!AV_HIDING.includes(x))warnings.push(x)}
   const account=cr?{...avAccount('iban_last4',cr.iban_last4),path:'creditor.iban_last4'}:s('account')!==null?avAccount('account',t.account):s('iban_last4')!==null?avAccount('iban_last4',t.iban_last4):null;
   const lines=Array.isArray(t.lines)?t.lines.length:0,batch=t.kind==='payment_batch'?avBatch(t,lang):null;
   if(batch){if(!batch.whole)blocked.push('batch');
+    if(batch.lines.some((l)=>!/[\p{L}\p{N}]/u.test(l.payee)))blocked.push('payee_hidden');
     for(const l of batch.lines)for(const x of l.payee_flags){if(AV_HIDING.includes(x))blocked.push('payee_hidden');else warnings.push(x)}}
   // Terms v3 (P08-014): the company, the CFO policy at filing and the payout attempt are signed; an attempt after the
   // first is named before signing.
@@ -173,7 +187,7 @@ function avModel(t,lang){
   if(bound&&bound.attempt!==null&&bound.attempt!=='1')warnings.push('attempt');
   const rows=avRows(t);
   // Any other field with characters that hide or reorder text: named, so the person reads it before signing.
-  const odd=rows.filter((r)=>r.path!==(payee&&payee.path)&&r.flags&&r.flags.some((x)=>AV_HIDING.includes(x)||x==='space')).map((r)=>r.path);
+  const odd=rows.filter((r)=>r.path!==(payee&&payee.path)&&r.flags&&r.flags.some((x)=>AV_HIDING.includes(x)||x==='space'||x==='form')).map((r)=>r.path);
   // What the top of the screen shows, each with the signed field it was read from (the test holds each to that field).
   const shown=[];
   for(const a of amounts){shown.push({path:a.path,role:'amount',text:a.display});shown.push({path:a.currency_path,role:'currency',text:a.currency})}
@@ -201,12 +215,18 @@ const btn=(text,cls)=>{const b=el('button',cls||'',text);b.type='button';return 
 class Expired extends Error{}
 const b64u=(buf)=>{let s='';for(const b of new Uint8Array(buf))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const fromB64u=(s)=>{const n=s.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(n+'==='.slice((n.length+3)%4));return Uint8Array.from(bin,(c)=>c.charCodeAt(0))};
-// The console's session, in this tab only (cloud/src/console.ts KEY): this page keeps nothing of its own.
-const SESSION=(()=>{try{const s=JSON.parse(sessionStorage.getItem('purser.cloud.session')||'null');return s&&s.exp>Date.now()&&!s.guest?s:null}catch(e){return null}})();
+// The console's session, in this tab only (cloud/src/console.ts KEY). This page adds to it only what the console would: a
+// fresh passkey check, and, when it ended, which approval to come back to.
+const KEPT=(()=>{try{const s=JSON.parse(sessionStorage.getItem('purser.cloud.session')||'null');return s&&typeof s==='object'?s:null}catch(e){return null}})();
+const SESSION=KEPT&&KEPT.exp>Date.now()&&!KEPT.guest?KEPT:null;
 async function api(path,o){o=o||{};const headers={authorization:'Bearer '+SESSION.token};if(o.body!==undefined)headers['content-type']='application/json';
-  const r=await fetch(path,{method:o.method||'GET',headers,body:o.body===undefined?undefined:JSON.stringify(o.body),cache:'no-store'});
-  if(r.status===401)throw new Expired('signed out');
-  const j=await r.json().catch(()=>({error:r.statusText}));
+  // The fresh passkey check of this session (cloud/src/stepUp.ts), while it lasts.
+  if(SESSION.up&&SESSION.up.exp>Date.now())headers['x-purser-step-up']=SESSION.up.token;
+  // No answer at all, or one cut off on the way: a TypeError, by which a lost approval is known (./approvalAnswer.ts answerLost).
+  const r=await fetch(path,{method:o.method||'GET',headers,body:o.body===undefined?undefined:JSON.stringify(o.body),cache:'no-store'}).catch(()=>{throw new TypeError(t('cs.no_answer'))});
+  // A passkey the check did not take is a 401 too (o.check): the session itself still stands, or its next request says so.
+  if(r.status===401&&!o.check)throw new Expired('signed out');
+  const j=await r.json().catch(()=>{if(r.ok)throw new TypeError(t('cs.no_answer'));return {error:r.statusText}});
   if(!r.ok){const e=new Error(j.error||j.message||r.statusText);e.status=r.status;e.code=j.code;e.body=j;throw e}return j}
 const engineCall=api;const engineStale=()=>{};
 const credOf=(c,response)=>({id:c.id,rawId:b64u(c.rawId),type:c.type,response,clientExtensionResults:noPrfResults(c.getClientExtensionResults()),...(c.authenticatorAttachment?{authenticatorAttachment:c.authenticatorAttachment}:{})});
@@ -220,6 +240,21 @@ const PID=(()=>{const m=/^\/approve\/([A-Za-z0-9_-]{1,64})$/.exec(location.pathn
 const main=document.getElementById('av');
 const status=el('div','said');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
 const back=()=>{const a=el('a','back',t('av.back'));a.href='/#/invoices';return a};
+const proposalPath='/v1/engine/proposals/'+encodeURIComponent(PID||'');
+const readAgain=async()=>(await api(proposalPath)).proposal;
+// Signed out, or the session ended (over): one way on, the sign-in, which then opens this approval again. Only its path is
+// kept, in this tab, and the console opens it only when it is one (./sessionWarn.ts returnAfterSignIn). A dead session goes.
+function toSignIn(over){
+  try{sessionStorage.setItem('purser.cloud.return',JSON.stringify({path:'/approve/'+PID,slug:KEPT&&!KEPT.guest&&typeof KEPT.slug==='string'&&KEPT.slug?KEPT.slug:'*',at:Date.now()}));if(KEPT&&!KEPT.guest)sessionStorage.removeItem('purser.cloud.session')}catch(e){}
+  const a=el('a','primary',afw('login_go'));a.href='/#/sign-in';a.id='av-login';return [note(afw(over?'ended':'login'),'info'),a]}
+// The passkey signs a server's challenge under the sign-in tag (console.ts signInCh), never an approval's: it signs no payment.
+const checkCh=async(s)=>{const tag=new TextEncoder().encode('purser/signin/v1'),n=fromB64u(s),u=new Uint8Array(tag.length+n.length);u.set(tag,0);u.set(n,tag.length);return new Uint8Array(await crypto.subtle.digest('SHA-256',u))};
+async function stepUp(){
+  const ch=await api('/v1/auth/step-up/start',{method:'POST'});
+  const c=await navigator.credentials.get({publicKey:{challenge:await checkCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}});
+  const r=await api('/v1/auth/step-up',{method:'POST',check:true,body:{challenge_id:ch.challenge_id,credential_id:b64u(c.rawId),assertion:{authenticatorData:b64u(c.response.authenticatorData),clientDataJSON:b64u(c.response.clientDataJSON),signature:b64u(c.response.signature)}}});
+  if(r.session){SESSION.token=r.session;SESSION.exp=Date.now()+r.session_expires_in*1000-5000}
+  SESSION.up={token:r.step_up,exp:Date.now()+r.expires_in*1000-5000};try{sessionStorage.setItem('purser.cloud.session',JSON.stringify(SESSION))}catch(e){}}
 function draw(kids){main.replaceChildren(...kids.filter(Boolean))}
 // The page is no live region (it would be read out whole at every change): why it shows no payment is said here.
 const drawWhy=(text,tone)=>{draw([note(text,tone),back()]);if(tone!=='bad')sayOnce(text)};
@@ -252,11 +287,13 @@ function termsList(m){const dl=el('dl','terms');dl.id='av-terms';
 let told=false;
 async function start(){
   if(!PID)return drawWhy(t('av.not_found'),'bad');
-  if(!SESSION)return drawWhy(t('av.signed_out'),'warn');
+  // Why there is only a sign-in is said, as above: the page is no live region.
+  const goSignIn=(over)=>{draw([...toSignIn(over),back()]);sayOnce(afw(over?'ended':'login'))};
+  if(!SESSION)return goSignIn(!!KEPT&&!KEPT.guest);
   draw([el('p','muted',t('av.loading'))]);
   let p,v,eng,me;
-  try{[p,v,eng,me]=await Promise.all([api('/v1/engine/proposals/'+encodeURIComponent(PID)).then((x)=>x.proposal),api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/terms'),api('/v1/engine'),api('/v1/me')])}
-  catch(e){return drawWhy(e instanceof Expired?t('av.signed_out'):e.message,e instanceof Expired?'warn':'bad')}
+  try{[p,v,eng,me]=await Promise.all([readAgain(),api(proposalPath+'/terms'),api('/v1/engine'),api('/v1/me')])}
+  catch(e){return e instanceof Expired?goSignIn(true):drawWhy(e.message,'bad')}
   const check=await avCheck(v,p);
   if(!check.ok)return drawWhy(t('av.mismatch',{why:t('av.why.'+check.why)}),'bad');
   const m=avModel(check.terms,LANG);
@@ -281,10 +318,21 @@ async function start(){
   kids.push(el('section','exact-terms',[el('h2','',t('av.terms_h')),el('p','sub',t('av.terms_sub')),termsList(m),
     el('p','hash',[el('span','k',t('av.hash')),el('code','',check.hash)]),el('p','fine ok',t('av.checked'))]));
   const act=el('section','act');
+  // Approved, and in its waiting time or held for the alert channel (until: when it ends, if the answer said it; else the
+  // engine's list). The same words after the signature, after a lost answer and on a page opened again. Null: neither.
+  // Asked again while it is being told. A line of a signed batch waits with its batch.
+  const waitsNote=async(until,id)=>{const now=await api('/v1/engine').catch(()=>null),w=(now&&now.cancel_window)||{},of=(l)=>(l||[]).find((x)=>x.proposal_id===(id||PID)),h=of(w.held),at=until||(of(w.waiting)||{}).not_before;
+    if(!h&&!at)return null;
+    return {again:!!h&&h.state!=='held',note:h&&h.state==='held'?note(heldText(h.reason),'warn'):h?note(t('cs.eng.telling'),'info'):goesNever(now,at)?note(goesNever(now,at),'warn'):note(t('av.waits',{when:stamp(at)}),'ok')}};
+  const showWaits=async(until,id,put)=>{const look=async(n)=>{const x=await waitsNote(until,id);if(!x||n>1&&!act.isConnected)return !!x;
+      put(x.note);if(x.again&&n<8)setTimeout(()=>look(n+1),n<4?1500:4000);return true};
+    return look(1)};
   // The line is a status already: an alert inside it would be said twice.
   const say=(n)=>{n.removeAttribute('role');status.replaceChildren(n)};
   const mine=eng&&eng.my_passkey;
-  if(p.status!=='PENDING_APPROVAL')act.append(note(t('av.not_waiting',{status:p.status}),'info'));
+  // Not waiting any more: where it stands, so a reload after a signature is told the same as the page that signed.
+  if(p.status!=='PENDING_APPROVAL'){const x=afterState(p,null,p.kind),lines=el('div','',afterLines(x,'',p.kind).map(([w,tone])=>note(w,tone)));act.append(lines,el('p','fine',t('av.not_waiting',{status:p.status})));
+    if(x.key==='approved')await showWaits(null,p.batch,(n)=>lines.replaceChildren(n))}
   // An amount and a payee are in view before anything that pays is signed, whatever its kind (./batchCard.ts).
   else if(m.blocked.length||unseen){if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));if(unseen)act.append(note(unseen,'bad'))}
   // Held as a possible copy of another supplier's invoice: the engine takes no signature on it (409 copy_held).
@@ -294,7 +342,7 @@ async function start(){
   // An earlier payment of the same invoice is out (./billState.ts): signing this one could pay it twice.
   else if(earlierOn(p)==='out')act.append(earlierNote(p,'out',LANG));
   else if(!(me.scopes||[]).includes('approve')&&me.raises_to&&(me.raises_to.scopes||[]).includes('approve'))act.append(note(t('av.account_only'),'info'));
-  else if(!(me.scopes||[]).includes('approve'))act.append(note(t('av.cfo_only'),'info'));
+  else if(!(me.scopes||[]).includes('approve'))act.append(note(t(...avNotYou(me)),'info'));
   else if(!(window.PublicKeyCredential&&navigator.credentials))act.append(note(t('av.no_webauthn'),'bad'));
   else if(!mine)act.append(note(t('av.no_passkey'),'warn'));
   // This person signed already and a second one signs next (four eyes): nothing more to press here.
@@ -305,31 +353,56 @@ async function start(){
     const b=btn(words,'primary');b.id='av-approve';
     // The challenge this page derived itself: never one the server handed it (they are equal, or nothing was offered).
     const signed=Object.assign({},p,{challenge:check.challenge,terms_sha256:check.hash});
+    // What was signed and not taken yet (the server wants the fresh check first): kept on this page only, so a check that
+    // was stopped does not cost a second signature. A changed proposal draws the page again, and it is gone.
+    let kept=null;
+    const send=async()=>{const post=()=>api(proposalPath+'/approve',{method:'POST',body:kept});
+      try{return await post()}
+      catch(e){if(!(e.status===403&&e.code==='step_up_required'))throw e;
+        say(note(afw('step'),'info'));
+        // Only this check failed: the signature is still good for the next press.
+        try{await stepUp()}catch(e){if(e instanceof Expired)throw e;throw Object.assign(new Error((e&&e.status&&e.status<500?e.message+'. ':'')+afw('step_stopped')),{name:'StepStopped'})}
+        status.replaceChildren();return post()}};
+    // What became of it: the state first (./afterSign.ts), then who signed. s: the engine's settled, or null.
+    const tell=async(q,s,head,signed)=>{const x=afterState(q,s,p.kind),put=(...notes)=>act.replaceChildren(...(head?[note(head,'info')]:[]),...notes,back());
+      if(x.key!=='approved'||!(await showWaits(null,q.batch,put)))put(...afterLines(x,signed,p.kind).map(([w,tone])=>note(w,tone)));
+      status.replaceChildren()};
     b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('av.working');status.replaceChildren();
       try{
         const allow=keyNext?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
         if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
-        const other=await timingChanged(p,async()=>(await api('/v1/engine/proposals/'+encodeURIComponent(PID))).proposal);
+        const other=await timingChanged(p,readAgain);
         if(other){const now=await api('/v1/engine').catch(()=>eng);await start();say(note(changedWords(p,other,now),'warn'));return}
         const moved=await what.again();if(moved){say(note(moved,'warn'));return}
-        await pqWraps();const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
-        const c=await approvalCredential(signed,allow,keyNext||legged,pqExt());
-        const body=await approvalBody(c,signed);
-        const r=await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/approve',{method:'POST',body});
+        if(!kept){await pqWraps();const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
+          const c=await approvalCredential(signed,allow,keyNext||legged,pqExt());
+          kept=await approvalBody(c,signed)}
+        const x=await sendApproval({send,read:readAgain,wait:(ms)=>new Promise((ok)=>setTimeout(ok,ms)),quiet:(e)=>e instanceof Expired,
+          checking:(why)=>say(note(t(why==='lost'?'cs.eng.lost_check':'cs.eng.already_check'),'info'))});
+        kept=null;
+        if(!x.answer){const q=x.proposal;
+          // It still waits: for a colleague or a second key after this signature (the page draws that), or it never arrived.
+          if(q&&q.status==='PENDING_APPROVAL'&&(signedByMe(q,ids)||keyStep(q,ids)!==keyStep(p,ids))){status.replaceChildren();await start();return}
+          if(q&&q.status==='PENDING_APPROVAL'||x.why==='already'&&!q){const w=whereWords(x,t);say(note(w.text,w.tone));return}
+          if(!q){const w=whereWords(x,t);act.replaceChildren(note(w.text,'warn'),back());return}
+          await tell(q,null,x.why==='lost'?t('cs.eng.lost_head'):['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(q.status)?t('cs.eng.already_head'):'','');return}
+        const r=x.answer;
         if(r.status==='second_key'){say(note(r.message,'warn'));setTimeout(start,800);return}
         if(r.status!=='approved'){say(note(r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
+        // At once: the payment ran, or did not. The proposal is read again, and what cannot be read is not guessed.
+        if(!r.cooldown_until){const q=await readAgain().catch(()=>null),when={when:stamp(new Date().toISOString())};
+          await tell(q,r.settled||null,'',MOVES_NOTHING.includes(p.kind)?afw('signed',when):t('cs.eng.you_signed',when));return}
         // In its waiting time: told to a channel, still being told, or held because no channel was reached (./consoleHeld.ts).
-        const show=async(n)=>{const now=r.cooldown_until?await api('/v1/engine').catch(()=>null):null,h=((now&&now.cancel_window&&now.cancel_window.held)||[]).find((x)=>x.proposal_id===PID);
-          act.replaceChildren(h&&h.state==='held'?note(heldText(h.reason),'warn'):h?note(t('cs.eng.telling'),'info'):r.cooldown_until&&goesNever(now,r.cooldown_until)?note(goesNever(now,r.cooldown_until),'warn'):note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),back());
-          if(h&&h.state!=='held'&&n<8)setTimeout(()=>show(n+1),n<4?1500:4000)};
-        await show(1);b.remove()}
-      catch(e){if(e instanceof Expired)say(note(t('av.signed_out'),'warn'));else say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),'bad'))}
+        await showWaits(r.cooldown_until,null,(n)=>act.replaceChildren(n,back()));status.replaceChildren()}
+      catch(e){if(e instanceof Expired){act.replaceChildren(...toSignIn(true),back());return}
+        if(!e||e.name!=='StepStopped')kept=null;
+        say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),e&&e.name==='StepStopped'?'info':'bad'))}
       finally{if(b.isConnected){b.disabled=false;b.textContent=words}}};
     if(p.practice_now)act.append(note(t('cs.eng.practice_now'),'info'));
     else if(p.kind!=='policy_change'&&eng.cancel_window&&eng.cancel_window.minutes>0&&eng.alert_channels===0)act.append(note(t('cs.eng.no_channel'),'info'));
     // The supplier's whole account on file, beside the payee: it is not signed, and is shown only when it ends as the terms do.
     const at=m.batch?[...every.querySelectorAll('.bt-line')]:m.account?[...kids[0].querySelectorAll('.pay')]:[];
-    const what=signSay(check.terms,b,{h:'h2',file:v.payee_on_file,frees:()=>!me.demo&&(me.scopes||[]).includes('admin'),slots:fileSlots(at),again:async()=>({terms:check.terms,file:(await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/terms')).payee_on_file})});
+    const what=signSay(check.terms,b,{h:'h2',file:v.payee_on_file,frees:()=>!me.demo&&(me.scopes||[]).includes('admin'),slots:fileSlots(at),again:async()=>({terms:check.terms,file:(await api(proposalPath+'/terms')).payee_on_file})});
     act.append(what,...(earlierOn(p)?[earlierNote(p,earlierOn(p),LANG)]:[]),...(what.off?[note(what.off,'warn')]:[b]),otherWay(),el('p','fine',t('av.holder',{name:mine.label})));
     // "Why Face ID?" (16 Dec 2026): what the signature is for and what it covers, closed so the terms stay first.
     act.append(el('details','why',[el('summary','',t('cs.eng.why_h')),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]));
@@ -384,7 +457,7 @@ h2{font-size:18px;margin:0 0 2px}
 .hash .k{display:block}
 .ev-row .ev-btn{min-height:44px;padding:8px 16px;border:1px solid var(--sub);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}:root[data-easy=on]{--sub:var(--ink);--line:var(--ink)}
 .act{margin:16px 0 0}details.why{margin:10px 0 0;color:var(--sub);font-size:14px}details.why summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}details.why ul{margin:6px 0 0;padding-left:18px}details.why li{margin:4px 0;line-height:1.45}
-button.primary{display:block;width:100%;min-height:52px;padding:12px 24px;border:0;border-radius:26px;background:var(--brand);color:var(--brand-ink);font:inherit;font-weight:600;font-size:16px;cursor:pointer}
+button.primary,a.primary{display:block;box-sizing:border-box;text-align:center;text-decoration:none;width:100%;min-height:52px;padding:12px 24px;border:0;border-radius:26px;background:var(--brand);color:var(--brand-ink);font:inherit;font-weight:600;font-size:16px;cursor:pointer}
 button.primary:disabled{opacity:.6;cursor:progress}
 button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
 .back{display:inline-block;margin:14px 0 0;padding:12px 0;color:var(--brand);min-height:48px}
@@ -396,13 +469,13 @@ ${EVERYONE_CSS.trim().replace(/\n/g, "")}
 
 /** The words the page carries: its own (av.*) and those of the console's passkey ceremonies it runs. */
 const WORDS = (lang: "en" | "nl") =>
-  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || /^cs\.eng\.(cancelled|you_signed|goes_stopped|goes_frozen|goes_over|no_channel|practice_now|timing_changed|timing_waits|changed_open|not_checked|telling|held(_failed|_silent)?|why_.*)$/.test(k) || k === "cs.sec.no_key"));
+  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || /^cs\.eng\.(cancelled|you_signed|goes_stopped|goes_frozen|goes_over|no_channel|practice_now|timing_changed|timing_waits|changed_open|not_checked|telling|held(_failed|_silent)?|why_.*|lost_.*|already_.*|where_.*)$/.test(k) || k === "cs.sec.no_key" || k === "cs.eng.owner_waits" || k === "cs.no_answer"));
 
 /** The approval screen: one document, its words and config inline, one script under the nonce. */
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {
   const words = JSON.stringify({ en: WORDS("en"), nl: WORDS("nl") }).replace(/</g, "\\u003c");
   const meta = JSON.stringify({ origin: cfg.origin, rpId: cfg.rpId, worker: PQ_WORKER_PATH }).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS + HELD_KEY_JS + "\n" + TIMING_JS).replace("__EVERYONE__", () => SAY_JS + EASY_JS + KEEPER_JS + READ_JS);
+  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS + APPROVAL_ANSWER_JS + AFTER_SIGN_JS + HELD_KEY_JS + "\n" + TIMING_JS).replace("__EVERYONE__", () => SAY_JS + EASY_JS + KEEPER_JS + READ_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">

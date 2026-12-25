@@ -12,7 +12,7 @@ import { testCloud, type TestCloud } from "./support/cloud.js";
 
 // 30 Nov (the merge): "ap", the AP clerk's work on invoices (upload, notes, call-backs; cloud/src/auth.ts hasScope: an
 // owner's "admin" covers it, and no key may hold it on its own), added by the AP clerk branch.
-const NEEDS = new Set(["public", "platform", "read", "sync", "admin", "propose", "approve", "ap"]);
+const NEEDS = new Set(["public", "platform", "read", "sync", "admin", "propose", "approve", "ap", "books"]);
 
 /** The public routes and why each needs no key or session: it is the sign-in itself, checks its own signature, or holds nothing of a company. */
 const PUBLIC: Record<string, string> = {
@@ -139,18 +139,23 @@ describe("sensitive settings are step-up routes", () => {
       "POST /v1/sandbox/practice-limit"]);
     // 24 Dec: an auditor's link is an owner's or the CFO's to make, so no one scope names both: the route itself refuses
     // everyone else, a key included (test/cloud-people-notices.test.ts, test/headless.test.ts).
-    const OWNER_OR_CFO_STEP_UP = new Set(["POST /v1/headless/auditor-links"]);
+    const OWNER_OR_CFO_STEP_UP = new Set(["POST /v1/headless/auditor-links", "POST /v1/security/guard/{id}/undo"]);
     const needOf = (k: string) => k.startsWith("POST /v1/engine/passkey/") || k.startsWith("POST /v1/engine/security-key/") ? "approve" : AP_STEP_UP.has(k) ? "ap" : "admin";
+    // 24 Dec: what a takeover stopped is an owner's to let go (admin), or the CFO's (approve) while the owner who should
+    // is gone, so no one scope names both: the route itself refuses everyone else, every key too
+    // (test/sentinel-takeover-lift.test.ts "over the route").
     for (const k of STEP_UP_ROUTES) {
       expect(table.has(k), k).toBe(true);
-      expect(needOf(k), k).toBe(table.get(k)!.need);
+      expect(OWNER_OR_CFO_STEP_UP.has(k) ? "read" : needOf(k), k).toBe(table.get(k)!.need);
     }
     for (const k of ALWAYS_STEP_UP_ROUTES) expect(table.get(k)?.need, k).toBe(AP_STEP_UP.has(k) ? "ap" : APPROVER_STEP_UP.has(k) ? "approve" : OWNER_OR_CFO_STEP_UP.has(k) ? "read" : "admin");
     expect(SESSION_ONLY_ROUTES.has("POST /v1/engine/proposals/{id}/release")).toBe(true);
     for (const k of AP_STEP_UP) expect(SESSION_ONLY_ROUTES.has(k) && ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
     // 22 Dec: stopping payments is an owner's (admin) or the approver's (approve), so no one scope names both: the route
     // itself refuses everyone else (test/cloud-person-stop.test.ts "nobody else").
-    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe(k === "POST /v1/engine/payment-stop" ? "read" : "ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
+    // 24 Dec: so is a data breach written down, an owner's or the CFO's (test/cloud-incidents.test.ts "the refusals"),
+    // a waiting change (test/loosening-waits.test.ts), and what a person says they read (test/ai-told.test.ts).
+    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe(k === "POST /v1/engine/payment-stop" || k === "POST /v1/engine/person-search" || k === "POST /v1/me/ai-told" || k.startsWith("POST /v1/waiting/") || k.startsWith("POST /v1/incidents") ? "read" : /^POST \/v1\/books\/|\/booking$/.test(k) ? "books" : "ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
     // Round 7: the routes that end a hold take a bound one-time passkey confirmation in the route instead of a step-up
     // (cloud/src/holdActions.ts; test/cloud-clone-routes.test.ts): session-only, an owner's, never on a step-up list.
     for (const k of SESSION_ONLY_ROUTES) expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || BOUND_ACTION_ROUTES.has(k), k).toBe(true);

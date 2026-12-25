@@ -20,11 +20,13 @@ export interface PasskeyProof {
 
 export interface UndoStore {
   find(tenant: string, id: string): Promise<{ id: string; status: string; action: string; target: string } | null>;
+  /** Why this person may not lift it now, in words for them; null: they may. Asked after the proof, before anything is touched. */
+  mayLift?(tenant: string, id: string, by: string, now: Date): Promise<string | null>;
   /** Marks it undone and lifts its restriction (adapter's own, tenant-scoped); `proof` goes down where the lift checks it again. */
   lift(tenant: string, id: string, by: string, now: Date, proof: PasskeyProof): Promise<void>;
 }
 
-export type UndoResult = { ok: true; id: string } | { ok: false; code: "passkey_required" | "not_found" | "not_active" | "lift_failed"; why: string };
+export type UndoResult = { ok: true; id: string } | { ok: false; code: "passkey_required" | "not_found" | "not_active" | "needs_another" | "lift_failed"; why: string };
 
 export async function undo(store: UndoStore, port: Pick<GuardPort, "log">, a: { tenant: string; id: string; proof: PasskeyProof | null | undefined; now: Date }): Promise<UndoResult> {
   const p = a.proof;
@@ -37,6 +39,13 @@ export async function undo(store: UndoStore, port: Pick<GuardPort, "log">, a: { 
   const r = await store.find(a.tenant, a.id);
   if (!r) return { ok: false, code: "not_found", why: "no such guard action or proposal of this company" };
   if (r.status !== "active" && r.status !== "waiting") return { ok: false, code: "not_active", why: `it is ${r.status}` };
+  let no: string | null;
+  // The rule could not be read: not lifted (fail closed).
+  try { no = (await store.mayLift?.(a.tenant, a.id, p!.person, a.now)) ?? null; } catch (e) { no = `Purser could not check who may lift this: ${e instanceof Error ? e.message.slice(0, 120) : "error"}. Try again.`; }
+  if (no !== null) {
+    await port.log({ tenant: a.tenant, kind: "guard.refused", action: null, target: r.target, finding: null, why: `undo refused for ${p!.person}: ${no}`, from: "person" }, a.now);
+    return { ok: false, code: "needs_another", why: no };
+  }
   try { await store.lift(a.tenant, a.id, p!.person, a.now, p!); } catch (e) {
     // Not lifted (the engine refused or could not be reached): it stays active, and the refusal is logged.
     const why = `not undone: ${e instanceof Error ? e.message.slice(0, 200) : "the lift failed"}`;

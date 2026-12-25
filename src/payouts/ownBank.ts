@@ -21,11 +21,11 @@ import { INVOICE_PROPOSAL_TTL_MS } from "../config/policy.js";
 import { plainIban } from "../config/testIbans.js";
 import { ibanValid } from "../lib/iban.js";
 import { BANK_FILE_BIC, ownAccountProblem, sepaText } from "../lib/sepaAccount.js";
-import type { BankAnswer, FlaggedLine, OwnBankStateName } from "../lib/ownBankWords.js";
+import { FILE_GIVEN_BACK, type BankAnswer, type FlaggedLine, type OwnBankStateName } from "../lib/ownBankWords.js";
 import { fromCents } from "../lib/money.js";
 import { maybeThisFile } from "./unmatchedLines.js";
 import { sha256Hex } from "../lib/terms.js";
-import type { ProposalRow } from "../policy/approvals.js";
+import { signedTerms, type ProposalRow } from "../policy/approvals.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { callbackRefusal } from "../policy/callbackVerify.js";
 import { canaryHoldWords } from "../policy/canary.js";
@@ -33,12 +33,14 @@ import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { invoiceRefusal } from "../policy/letGo.js";
 import { counterpartyAllowed, halt } from "../policy/rules.js";
+import { signerStopped } from "../policy/signedApproval.js";
 import { payeeCheckOnRecord, vopRefusal } from "../policy/vop.js";
-import { bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, type BankFileDocument, type BankFileTerms } from "./bankFile.js";
+import { bankFileAsSigned, bankFileDebtor, bankFileHoldReason, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, type BankFileDocument, type BankFileTerms } from "./bankFile.js";
 import { outsideOf, ownBankRefusal } from "./outside.js";
 import { payoutBeneficiary } from "./plan.js";
 import { planRequestId } from "./requestId.js";
 import { RECON_FLAGS, type ReconOutcome } from "./statementRecon.js";
+import { fileToThrow, thrownAway } from "./thrownAway.js";
 
 /** The audit row of a change of the company's own account. */
 export const OWN_ACCOUNT_EVENT = "bank_file.account_set";
@@ -171,8 +173,12 @@ export interface OwnBankState {
   lines?: FlaggedLine[];
   /** state check: "the bank did not pay it" would hand the same file out again; absent while another line keeps it closed. */
   reopens?: true;
+  /** state filed: the file may never go out again (fileStopped); an owner's "the bank has nothing of it" gives the bill back. */
+  stopped?: true;
   /** state filed: an owner recorded that the bank did not pay it, so the file is open again; the bank may still hold it. */
   reopened?: true;
+  /** state filed: the file an owner may still say was never uploaded (./thrownAway.ts), by its SHA-256. */
+  throw_sha256?: string;
 }
 
 interface LineRow { entry_key: string; outcome: ReconOutcome; amount_cents: number; currency: string; booking_date: string | null; detail: string; recorded_at: string; answer: BankAnswer | null; cleared_at: string | null }
@@ -187,13 +193,14 @@ const asks = (l: LineRow) => l.answer === null && RECON_FLAGS.has(l.outcome);
 export function ownBankState(db: DB, proposalId: string): OwnBankState | null {
   const file = bankFileOf(db, proposalId);
   if (!file) return null;
+  if (thrownAway(db, proposalId)) return { state: "thrown_away", filed_at: file.filed_at, on: null, flag: null, detail: null };
   const all = linesOf(db, proposalId);
   const last = (o: ReconOutcome) => all.filter((l) => l.answer === null && l.outcome === o).at(-1);
   const said = (answer: BankAnswer) => all.filter((l) => l.answer === answer).sort((x, y) => (x.cleared_at! < y.cleared_at! ? -1 : 1)).at(-1);
   const after = (answer: LineRow | undefined, l: LineRow) => !!answer && answer.cleared_at! >= l.recorded_at;
   const say = (state: OwnBankStateName, l?: { booking_date: string | null }): OwnBankState => ({ state, filed_at: file.filed_at, on: l?.booking_date ?? null, flag: null, detail: null });
   const flag = all.filter(asks).at(-1);
-  if (flag) return { ...say("check", flag), flag: flag.outcome, detail: flag.detail, lines: openFlags(db, proposalId, "paid"), ...(reopens(db, proposalId) ? { reopens: true as const } : {}) };
+  if (flag) return { ...say("check", flag), flag: flag.outcome, detail: flag.detail, lines: openFlags(db, proposalId, "paid"), ...(!givenBack(db, proposalId) && reopens(db, proposalId) ? { reopens: true as const } : {}) };
   const returned = last("returned"), booked = last("booked"), pending = last("pending"), paid = said("paid"), denied = paid ? undefined : said("not_paid");
   // Money back stands, unless an owner recorded after it that the bank did pay (a return the bank took back).
   if (returned && !after(paid, returned)) return say("returned", returned);
@@ -202,8 +209,39 @@ export function ownBankState(db: DB, proposalId: string): OwnBankState | null {
   if (paid) return say("confirmed");
   if (pending && !booked && !after(denied, pending)) return say("pending", pending);
   if (booked || pending) return say("unpaid");
-  return all.length ? { ...say("filed"), reopened: true } : say("filed");
+  if (givenBack(db, proposalId)) return say("given_back");
+  // A file that may never go out again has its own way out (givesBack); any other one can be thrown away.
+  const stopped = fileStopped(db, proposalId) !== null, may = stopped ? null : fileToThrow(db, proposalId);
+  return { ...say("filed"), ...(all.length ? { reopened: true as const } : {}), ...(stopped ? { stopped: true as const } : {}), ...(may?.ok ? { throw_sha256: may.xml_sha256 } : {}) };
 }
+
+/** The audit row of a file an owner gave back. */
+export const FILE_GIVEN_BACK_EVENT = "bank_file.given_back";
+const givenBack = (db: DB, proposalId: string): boolean =>
+  !!db.prepare("SELECT 1 FROM bank_files b JOIN transfers t ON t.request_id = b.request_id WHERE b.proposal_id = ? AND t.status = 'CANCELLED' AND t.failure_type = ?").get(proposalId, FILE_GIVEN_BACK);
+
+/**
+ * Why a file that was made may never be handed out again, or null (24 Dec 2026): the key that signed it was revoked, it
+ * was signed before a person released a bill its supplier collects itself (signerStopped asks both), or its supplier's
+ * account on file is no longer the one that was signed. The same questions the file's making asks
+ * (./bankFile.ts executeBankFile). The way out is givesBack.
+ */
+export function fileStopped(db: DB, proposalId: string): string | null {
+  const stopped = signerStopped(db, proposalId);
+  if (stopped) return stopped;
+  const c = (JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms).creditor;
+  const b = db.prepare("SELECT status, iban_sha256, bic FROM beneficiaries WHERE beneficiary_id = ?").get(c.beneficiary_id) as { status: string; iban_sha256: string; bic: string } | undefined;
+  return b && b.status === "ACTIVE" && b.iban_sha256 === c.iban_sha256 && b.bic === c.bic ? null : `the signed account of ${c.name} is no longer the one on file`;
+}
+
+/**
+ * Whether an owner's "my bank has nothing of it" ends such a file and gives its bill back: only a stopped file, and only
+ * while no bank statement line says the bank had it (none at all, or each answered with "did not pay"). The bill then
+ * needs a new proposal and a new signature, under its next request id; the old file is never handed out again.
+ */
+export const givesBack = (db: DB, proposalId: string): boolean =>
+  !!db.prepare("SELECT 1 FROM bank_files b JOIN transfers t ON t.request_id = b.request_id WHERE b.proposal_id = ? AND t.status = 'FILED'").get(proposalId)
+  && linesOf(db, proposalId).every((l) => l.answer === "not_paid") && fileStopped(db, proposalId) !== null;
 
 /** The audit row of a check an owner cleared. */
 export const CHECK_CLEARED_EVENT = "bank_statement.check_cleared";
@@ -214,7 +252,10 @@ export const CHECK_CLEARED_EVENT = "bank_statement.check_cleared";
  * that carry that answer. Never the reverse.
  */
 export function openFlags(db: DB, proposalId: string, answer: BankAnswer): FlaggedLine[] {
-  const all = linesOf(db, proposalId), open = all.filter(asks);
+  // A file that was thrown away takes no answer, and neither does a line that named a file after it was given back: the
+  // bill stays closed for a person (./rowConflict.ts), whatever would be said.
+  if (thrownAway(db, proposalId)) return [];
+  const all = linesOf(db, proposalId).filter((l) => !db.prepare("SELECT 1 FROM audit_log WHERE event = 'bank_statement.after_thrown_away' AND subject = ?").get(l.entry_key)), open = all.filter(asks);
   return (open.length || answer === "not_paid" ? open : all.filter((l) => l.answer === "not_paid"))
     .map((l) => ({ key: l.entry_key, flag: l.outcome, amount: fromCents(l.amount_cents), currency: l.currency, on: l.booking_date }))
     .sort((x, y) => (x.key < y.key ? -1 : 1));
@@ -228,10 +269,17 @@ export const reopens = (db: DB, proposalId: string): boolean => linesOf(db, prop
  * signed-in owner, their passkey over exactly this answer and `flags`). The lines stay as recorded and the payout row
  * stays FILED, so the bill takes no second file and no payment on any route. "paid" closes the file for good, also after
  * an earlier "not_paid", which stays on record beside it; only "not_paid" may hand the same file out again (fileReadRefusal).
+ * With no line to ask about, "not_paid" for a file that may never go out again (givesBack) gives the bill back instead.
  */
 export function clearOwnBankCheck(db: DB, a: { proposal_id: string; flags: readonly string[]; answer: BankAnswer; reason: string; by: string }, now = new Date()): { ok: true; state: OwnBankState } | { ok: false; reason: string } {
   return db.transaction((): { ok: true; state: OwnBankState } | { ok: false; reason: string } => {
     const open = openFlags(db, a.proposal_id, a.answer);
+    if (!open.length && !a.flags.length && a.answer === "not_paid" && givesBack(db, a.proposal_id)) {
+      const why = fileStopped(db, a.proposal_id)!, file = bankFileOf(db, a.proposal_id)!;
+      db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, failure_reason = ?, updated_at = ? WHERE request_id = ? AND status = 'FILED'").run(FILE_GIVEN_BACK, why.slice(0, 300), now.toISOString(), file.request_id);
+      audit(db, "human", FILE_GIVEN_BACK_EVENT, file.request_id, { proposal_id: a.proposal_id, msg_id: file.msg_id, why: why.slice(0, 300), answer: a.answer, reason: a.reason, by: a.by, moves_money: false }, now);
+      return { ok: true, state: ownBankState(db, a.proposal_id)! };
+    }
     if (!open.length) return { ok: false, reason: "no line of a bank statement asks for a check on this payment" };
     if (open.map((f) => f.key).join(",") !== a.flags.join(",")) return { ok: false, reason: "another bank statement line came in since: read it first" };
     const corrects = linesOf(db, a.proposal_id).some((l) => l.answer === "not_paid" && open.some((f) => f.key === l.entry_key));
@@ -250,31 +298,47 @@ export const FILE_AGAIN_WARNING = "your bank may still hold this payment: a seco
 /** Said with a file while the statement shows an unnamed payment that may be this one (./unmatchedLines.ts). */
 export const FILE_MAYBE_WARNING = "your bank's statement shows a payment of this amount without Purser's reference. This may be this payment: ask your bank before you upload this file";
 
-/** What is said with a file that is handed out, or null. */
-export function fileWarning(db: DB, proposalId: string): string | null {
+/** Whether the statement shows an unnamed payment that may be this file's (./unmatchedLines.ts): said, never decided on. */
+export function fileMaybeBooked(db: DB, proposalId: string): boolean {
   const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
   const bill = db.prepare("SELECT issue_date FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(proposalId) as { issue_date: string | null } | undefined;
+  return maybeThisFile(db, { total: t.amount, currency: "EUR", iban_sha256: t.creditor.iban_sha256, issue_date: bill?.issue_date ?? null });
+}
+
+/** What is said with a file that is handed out, or null. */
+export function fileWarning(db: DB, proposalId: string): string | null {
   const says = [
     ownBankState(db, proposalId)?.reopened ? FILE_AGAIN_WARNING : null,
-    maybeThisFile(db, { total: t.amount, currency: "EUR", iban_sha256: t.creditor.iban_sha256, issue_date: bill?.issue_date ?? null }) ? FILE_MAYBE_WARNING : null,
+    fileMaybeBooked(db, proposalId) ? FILE_MAYBE_WARNING : null,
   ].filter((x) => x !== null);
   return says.length ? says.join(". ") : null;
 }
 
 /**
- * Why the file may not be handed out now, or null: the emergency stop, a payee blocked since, a hold or a frozen payee
+ * Why the file may not be handed out now, or null: a file that was thrown away, the emergency stop, a payee blocked since, a hold or a frozen payee
  * of Sentinel Guard (../policy/guardHold.ts), what became known of the bill or the payee after the file was made (the
  * supplier collects it itself, the bill was rejected or copied, the supplier or its bank said the account is not theirs, a
- * canary, the sanctions list: handing it out is when the money can leave, so the executors' questions before a send are
- * asked here again), and any line of a bank
+ * canary, the sanctions list, the key that signed it revoked, the supplier's account replaced: handing it out is when the money can leave, so the executors' questions before a send are
+ * asked here again), the payee's account replaced or the signing key revoked since, and any line of a bank
  * statement on record for this payment, whatever it says (pending, booked, returned, flagged, or answered with "the bank
  * paid it"): the bank has the file then, and a second upload would pay it again. Only when an owner recorded of every
  * line that the bank did not pay is the same file handed out again.
  */
 export function fileReadRefusal(db: DB, proposalId: string, now = new Date()): string | null {
-  const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
+  // The file is what was signed, to the byte: the terms still have the signed hash and the file still says them.
+  const signed = signedTerms<BankFileTerms>(db, proposalId), file = bankFileOf(db, proposalId);
+  if (!signed.ok || !file || !bankFileAsSigned(file, signed.terms, signed.sha256)) return "this file is no longer what was signed: it is not handed out. Do not pay from it, and tell Purser";
+  const t = signed.terms;
+  if (thrownAway(db, proposalId)) return "an owner recorded that this file was not uploaded and is thrown away: it is not handed out again";
   if (halt(db, now)) return "the emergency stop is on: the file is not handed out until it is lifted";
   if (!counterpartyAllowed(db, t.creditor.name)) return `${t.creditor.name} is blocked by the CFO policy: the file is not handed out`;
+  // What the executor asks before it makes the file is asked again, since only now can the money leave: first the two an
+  // owner can end (fileStopped, givesBack), so its words name the way out.
+  if (givenBack(db, proposalId)) return "an owner recorded that your bank has nothing of this file, and the bill was given back: the file is not handed out again";
+  const over = fileStopped(db, proposalId);
+  if (over) return `${over}: the file is not handed out again. Do not upload a copy you already have; if your bank has one, ask your bank to stop it. When your bank says it has nothing of it, an owner records that with their passkey; the bill can then be paid with a new signature`;
+  const held = bankFileHoldReason(db, t, now);
+  if (held) return `${held.replace(/; nothing is filed.*$/, "")}: the file is not handed out`;
   const guarded = guardHoldRefusal(db, proposalId, t);
   if (guarded) return `${guarded}: the file is not handed out until then`;
   const since = invoiceRefusal(db, proposalId, { replacement: true }) ?? callbackRefusal(db, t) ?? vopRefusal(db, t) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, proposalId, t, now);

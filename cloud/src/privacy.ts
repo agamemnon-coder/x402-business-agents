@@ -7,19 +7,22 @@
 // Offboarding (offboardTenant) closes a company after its export and minimises the personal data around the books at
 // once. The inventory of what is held and the rules per category: docs/privacy/data-inventory.md, docs/privacy/retention.md.
 
+import { exportCardRows } from "./cardOwnership.js";
+import { cfoGoneStmt } from "./cfoGone.js";
 import { closingKeysMarker } from "./closing.js";
 import type { EngineApi } from "./engine/api.js";
 import { dlpExportRow } from "../../src/lib/dlp.js";
 import { withoutNames } from "../../src/lib/personalData.js";
 import { logEvent } from "./log.js";
+import { noticeEvent } from "./ownerNotice.js";
 import { ensureRecoveryTable } from "./recovery.js";
+import { openIncidentRows } from "./incidents.js";
 import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
 import { DROPPED_COUNTERS } from "./securityLog.js";
 import { ensureSessionsTable } from "./sessions.js";
 import { FILE_KEY_TABLES, shredFileKeys } from "./sealedFiles.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
-import { unsignAsks } from "./people.js";
-import { TENANT_TABLES, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
+import { signedByEnded, TENANT_TABLES, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
 /**
  * The privacy notice a person accepts when they enrol their passkey (ASVS V8.3.3: clear language, and opt-in consent
@@ -52,8 +55,9 @@ export const SECRET_COLUMNS: Record<string, string> = { api_keys: "secret_sha256
 /**
  * Everything the cloud holds for the company, as rows. The documents themselves are not inlined (a large company's would
  * not fit one response in a Worker's memory): `documents_to_fetch` lists each one's path, /v1/documents/{sha256}.
+ * `incidentWords` false: for a caller who may not read the record of data breaches (./incidents.ts readsRecord), a key.
  */
-export async function exportTenant(sql: Sql, tenantId: string): Promise<Record<string, unknown>> {
+export async function exportTenant(sql: Sql, tenantId: string, o: { incidentWords?: boolean } = {}): Promise<Record<string, unknown>> {
   const db = new TenantDb(sql, tenantId);
   const tenant = await sql.first("SELECT id, slug, name, created_at, closed_at, purge_after FROM tenants WHERE id = ?", [tenantId]);
   const out: Record<string, unknown> = { format: "purser-cloud-export/v2", tenant };
@@ -70,7 +74,7 @@ export async function exportTenant(sql: Sql, tenantId: string): Promise<Record<s
     out.device_revocations = [];
   }
   // The company's records outside TenantDb (21 Dec 2026, privacy round): Guard, autopilot, cards, revoked keys, its KYB.
-  for (const t of EXPORT_EXTRA_TABLES) out[t] = (await exportExtraRows(sql, tenantId, t)).map((r) => dlpExportRow(t, { ...r }));
+  for (const t of EXPORT_EXTRA_TABLES) out[t] = (await exportExtraRows(sql, tenantId, t, o.incidentWords)).map((r) => dlpExportRow(t, { ...r }));
   const docs = await db.select<{ sha256: string; filename: string; mime: string; size: number }>("documents", {}, { order: ["sha256"] });
   out.documents_to_fetch = docs.map((d) => ({ sha256: d.sha256, filename: d.filename, mime: d.mime, size: d.size, path: `/v1/documents/${d.sha256}` }));
   return out;
@@ -135,10 +139,14 @@ async function namedElsewhere(db: TenantDb, userId: string, user: { display_name
 }
 
 /** The feedback that is a person's: sent signed in, or with a key they made (never a supplier's or another key with a purpose). */
-const OWN_FEEDBACK = "tenant_id = ? AND (by_actor = ? OR by_actor IN (SELECT id FROM api_keys WHERE tenant_id = ? AND created_by_user = ? AND purpose IS NULL))";
-const ownFeedback = (tenantId: string, userId: string): SqlValue[] => [tenantId, userId, tenantId, userId];
+const sentBy = (column: "by_actor" | "by_user"): string => `tenant_id = ? AND (${column} = ? OR ${column} IN (SELECT id FROM api_keys WHERE tenant_id = ? AND created_by_user = ? AND purpose IS NULL))`;
+const OWN_FEEDBACK = sentBy("by_actor");
+/** Their requests at the end of a pilot, and a note's copy that waits there (./pilotNext.ts), by the same rule. */
+export const OWN_PILOT_ASKS = sentBy("by_user");
+export const ownFeedback = (tenantId: string, userId: string): SqlValue[] => [tenantId, userId, tenantId, userId];
 
-export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number; changes_refused: string[]; key_names_to_check: string[]; changes_to_check: string[] }> {
+/** `byUser`: the person behind `by` (a key's maker), for the wait an erased last CFO starts (./cfoGone.ts). */
+export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date, byUser: string | null = null): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number; changes_refused: string[]; key_names_to_check: string[]; changes_to_check: string[] }> {
   const db = new TenantDb(sql, tenantId);
   const user = await db.one<{ role: string; erased_at: string | null; email: string | null; display_name: string }>("users", { id: userId });
   if (!user) throw new PrivacyRefused(`no person ${userId}`);
@@ -172,6 +180,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
   try {
     await db.apply([
       db.erasureGuard({ id: `e_${iso}_${userId}`, subject: userId, done_at: iso, done_by: by, detail }),
+      // The last CFO gone: when, while their passkeys still count (./cfoGone.ts).
+      cfoGoneStmt(tenantId, { person: userId, by, byUser, at: iso }),
       db.update("users", { id: userId }, { display_name: "[erased]", email: null, erased_at: iso, session_gen: gen + 1 }),
       db.delete("credentials", { user_id: userId }),
       { sql: "DELETE FROM sessions WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
@@ -180,6 +190,9 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       db.delete("headless_push_subs", { user_id: userId }),
       // The notes they sent Purser about the pilot, in their own words, under their id or a key they made (24 Dec 2026: before, they stayed).
       { sql: `DELETE FROM pilot_feedback WHERE ${OWN_FEEDBACK}`, params: ownFeedback(tenantId, userId) },
+      // How they asked to be reached at the end of a pilot, and their words (24 Dec 2026). The bare row stays: the request
+      // is the company's, and without it the closing day would jump back to one already past (./pilotEnd.ts closeDays).
+      { sql: `UPDATE pilot_next SET contact = '', suits = '', question = '', by_user = '[erased]' WHERE ${OWN_PILOT_ASKS}`, params: ownFeedback(tenantId, userId) },
       // Their linked sign-in identities (Google, Microsoft, Apple) go with their passkeys, and a linking they had begun.
       db.delete("identity_links", { user_id: userId }),
       { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
@@ -196,9 +209,12 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       { sql: `UPDATE erasures SET detail = detail || '; ' || (SELECT COUNT(*) FROM pending_changes WHERE ${REFUSED_HERE}) || ' waiting change(s) refused' WHERE tenant_id = ? AND id = ?`, params: [...refusedHere, tenantId, `e_${iso}_${userId}`] },
       // Their unused invites, and the ones they started for others, go too (red team round 5).
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
-      db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
-      db.update("headless_auditor_links", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
-      unsignAsks(db, userId),
+      ...db.cancelInvitesOf(userId, iso),
+      // Their auditor's links and what they signed for an agent end with them (./tenant.ts).
+      ...signedByEnded(db, userId, iso),
+      // Their name as it was when they asked for something that waits (./looseningWait.ts); it is no owner's any more, so it never starts.
+      // Once decided and forgotten (./pendingChanges.ts) the body is empty: no JSON, and nothing left to take out.
+      { sql: "UPDATE pending_changes SET body = json_remove(body, '$.asked_by_name') WHERE tenant_id = ? AND proposed_by = ? AND route LIKE 'wait:%' AND json_valid(body)", params: [tenantId, userId] },
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still
       // being built is never kept (its parts leave the store right after, purgeEndedExportParts).
       db.update("exports", { status: "ready" }, { status: "expired", expires_at: iso }),
@@ -269,8 +285,10 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
  * their own name (POST /v1/me/name); an owner corrects a person's name or e-mail (POST /v1/users/{id}/profile, a control
  * route: a fresh passkey assertion for this change, always, as for a role change). Never an erased person (their row is a pseudonym now) and never while a legal hold keeps every record
  * as it is. A supplier's bank details are never corrected here: only by the payee-change procedure.
+ * What changed is written down (person.contact_corrected: who, and which fields) with the change or not at all: whoever
+ * just got another name is no second person for a day (./deciders.ts). `event`: that event, for telling the owners.
  */
-export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, change: { display_name?: string; email?: string | null }): Promise<{ id: string; display_name: string; email: string | null; changed: string[] }> {
+export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, change: { display_name?: string; email?: string | null }, by: string, now: Date): Promise<{ id: string; display_name: string; email: string | null; changed: string[]; event: string | null }> {
   const db = new TenantDb(sql, tenantId);
   const user = await db.one<{ display_name: string; email: string | null; erased_at: string | null }>("users", { id: userId });
   if (!user) throw new PrivacyRefused(`no person ${userId}`);
@@ -282,8 +300,9 @@ export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, 
   const changed = Object.keys(set);
   // The label of an API key is never changed with it (review, 24 Dec 2026): a person needs only `read` to change their own
   // name, and one who was first called "Runner" could rename the company's keys.
-  if (changed.length) await db.apply([db.update("users", { id: userId, erased_at: null }, set)]);
-  return { id: userId, display_name: (set.display_name as string | undefined) ?? user.display_name, email: change.email !== undefined ? change.email : user.email, changed };
+  const event = changed.length ? await noticeEvent(sql, tenantId, { kind: "person.contact_corrected", actor: by, detail: { person: userId, fields: changed.join(",") } }, now) : null;
+  if (event) await db.apply([db.update("users", { id: userId, erased_at: null }, set), db.insert("security_events", { ...event })]);
+  return { event: event?.id ?? null, id: userId, display_name: (set.display_name as string | undefined) ?? user.display_name, email: change.email !== undefined ? change.email : user.email, changed };
 }
 
 /** A real calendar day YYYY-MM-DD at the start of the text (2027-02-31 is not one). */
@@ -432,17 +451,20 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
  * A pilot that ended and was not extended (./pilotEnd.ts, 21 Dec 2026): closed as offboarding closes a company, by
  * Purser and without an export of the owner's, which they were told to take twice before. The bookkeeping stays through
  * the same grace period and is then purged. Checked at commit: the company is still open, under no legal hold, is still
- * a pilot, and its window still ended before `endedBefore` (a hold or an extension at the same moment wins).
+ * a pilot, its window still ended before `endedBefore`, and no request of theirs to go on or to talk waits for an answer
+ * (a hold, an extension or a request at the same moment wins). `unanswered`: the upper limit is reached, so it closes all
+ * the same; the request then stays for a person to answer, until the purge.
  */
-export async function offboardEndedPilot(sql: Sql, a: { tenantId: string; endedBefore: string; now: Date; engine?: boolean }): Promise<OffboardResult | null> {
+export async function offboardEndedPilot(sql: Sql, a: { tenantId: string; endedBefore: string; now: Date; unanswered?: boolean; engine?: boolean }): Promise<OffboardResult | null> {
   if (await legalHold(sql, a.tenantId)) return null;
   const iso = a.now.toISOString(), id = a.tenantId;
   const guard = { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'pilot-end' WHERE (SELECT closed_at FROM tenants WHERE id = ?) IS NULL
       AND NOT EXISTS (SELECT 1 FROM legal_holds WHERE tenant_id = ?)
-      AND EXISTS (SELECT 1 FROM company_modes WHERE tenant_id = ? AND id = 'main' AND pilot = 1) AND EXISTS (SELECT 1 FROM pilot_window WHERE tenant_id = ? AND ends_at <= ?)), ?)`,
-  params: [id, `pe_${iso}_${crypto.randomUUID()}`, id, id, id, id, a.endedBefore, iso] };
+      AND EXISTS (SELECT 1 FROM company_modes WHERE tenant_id = ? AND id = 'main' AND pilot = 1) AND EXISTS (SELECT 1 FROM pilot_window WHERE tenant_id = ? AND ends_at <= ?)
+      AND (? = 1 OR NOT EXISTS (SELECT 1 FROM pilot_next WHERE tenant_id = ? AND handled_at IS NULL))), ?)`,
+  params: [id, `pe_${iso}_${crypto.randomUUID()}`, id, id, id, id, a.endedBefore, a.unanswered ? 1 : 0, id, iso] };
   try {
-    return await leave(sql, { tenantId: id, by: "purser", now: a.now, purge_after: graceDay(a.now), archive: null, exportId: null, guard, engine: a.engine });
+    return await leave(sql, { tenantId: id, by: "purser", now: a.now, purge_after: graceDay(a.now), archive: null, exportId: null, guard, engine: a.engine, keepOpenAsks: true });
   } catch (e) {
     if (e instanceof WriteConflict) return null;
     throw e;
@@ -450,7 +472,7 @@ export async function offboardEndedPilot(sql: Sql, a: { tenantId: string; endedB
 }
 
 /** What leaving does, whoever asked (offboardTenant's and offboardEndedPilot's): one transaction, `guard` first. */
-async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; purge_after: string; archive: ArchiveInstruction | null; exportId: string | null; guard: Stmt; engine?: boolean | undefined }): Promise<OffboardResult> {
+async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; purge_after: string; archive: ArchiveInstruction | null; exportId: string | null; guard: Stmt; engine?: boolean | undefined; keepOpenAsks?: boolean }): Promise<OffboardResult> {
   const db = new TenantDb(sql, a.tenantId), iso = a.now.toISOString(), { purge_after, archive } = a;
   await ensureSessionsTable(sql);
   await ensureRecoveryTable(sql);
@@ -478,6 +500,9 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
       db.delete("webhooks", {}),
       db.delete("alert_targets", {}),
       db.delete("chat_hooks", {}),
+      // How somebody asked to be reached at the end of the pilot, and their question (./pilotNext.ts). Closed by Purser at
+      // the upper limit, one nobody answered yet stays for a person, until the purge.
+      a.keepOpenAsks ? { sql: "DELETE FROM pilot_next WHERE tenant_id = ? AND handled_at IS NOT NULL", params: [a.tenantId] } : db.delete("pilot_next", {}),
       db.delete("evidence_sinks", {}),
       // Who could mail it a payment ask (a masked address each).
       db.delete("headless_email_senders", {}),
@@ -493,7 +518,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
  * Sentinel Guard findings, card actions, autopilot digests, approval-key revocations and key-log heads stayed. Every
  * table with a company's id is in one list here or in KEPT_PAST_PURGE (test/privacy-coverage.test.ts reads the schema).
  */
-export const EDGE_TENANT_TABLES = ["agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "engine_key_prints", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "pilot_leak_contacts", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops"] as const;
+export const EDGE_TENANT_TABLES = ["announced_told", "mail_ends", "agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "engine_key_prints", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "pilot_leak_contacts", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops", "incident_entries"] as const;
 
 /** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
 export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
@@ -524,7 +549,7 @@ export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
  * approved actions, the revoked approval keys, the files made for its own bank (ids and times), the business identity check and the signed agreement (each with its signatory's name). Each may not
  * exist yet. Not restored (./restore.ts restores TENANT_TABLES): they are the company's copy, Art. 15 and 20.
  */
-export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "pilot_agreement", "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_leak_contacts"] as const;
+export const EXPORT_EXTRA_TABLES = ["incident_entries", "autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "pilot_agreement", "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_leak_contacts"] as const;
 
 /**
  * Of an extra table, only these columns leave in the export (review, 21 Dec): of the business identity check, what the
@@ -541,16 +566,22 @@ export const EXPORT_EXTRA_COLUMNS: Readonly<Partial<Record<(typeof EXPORT_EXTRA_
 };
 
 /** One extra table's rows for the company's export, or none when the table was never made. */
-export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof EXPORT_EXTRA_TABLES)[number]): Promise<Record<string, unknown>[]> {
+export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof EXPORT_EXTRA_TABLES)[number], incidentWords = true): Promise<Record<string, unknown>[]> {
   const cols = EXPORT_EXTRA_COLUMNS[table]?.join(", ") ?? "*";
-  try { return await sql.all<Record<string, unknown>>(`SELECT ${cols} FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]); } catch (e) {
+  let rows: Record<string, unknown>[];
+  try {
+    // The cards are at one shared account: only those this company issued leave (./cardOwnership.ts).
+    rows = table === "agent_cards" || table === "card_actions" ? await exportCardRows(sql, tenantId, table) : await sql.all<Record<string, unknown>>(`SELECT ${cols} FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]);
+  } catch (e) {
     if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
     return [];
   }
+  // What the company wrote about its own data breaches is sealed at rest and open in its own copy (./incidents.ts).
+  return table === "incident_entries" ? openIncidentRows(sql, tenantId, rows, incidentWords) : rows;
 }
 
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */
-export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "time_told", "finder_answers", "sandbox_generated", "tenant_pq_policy", "security_checkpoints",
+export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "time_told", "pilot_next", "pilot_answers", "finder_answers", "sandbox_generated", "tenant_pq_policy", "security_checkpoints", "engine_feeds", "engine_feed_alarms", "engine_feed_heads", "books_set_aside", "books_repairs",
   // 21 Dec 2026: the pilot in 5 minutes (./try/pilotFive.ts): its trial row, test copies, events and shared reports.
   "pilot_five", "pilot_five_standins", "pilot_five_events", "pilot_five_reports",
   // 22 Dec 2026: the keys of the company's files (./sealedFiles.ts), which the purge deletes before the files themselves.

@@ -63,7 +63,7 @@ const WORDS = {
     real: ["Test money only: no bill has been paid with real money.", "Every answer is held to our code, a record or a published text by a test."],
   },
   nl: {
-    title: "Vragen", description: "Wat een CFO, een boekhouder, een ondernemer, IT, een privacyfunctionaris en een bank vragen voor ze Purser gebruiken, elk met een eerlijk antwoord en een manier om het na te gaan.",
+    title: "Vragen", description: "Wat een CFO, boekhouder, ondernemer, IT'er, privacyfunctionaris en bank vragen voor ze Purser gebruiken, met een eerlijk antwoord en hoe je het nagaat.",
     h1: "Wat mensen vragen voordat ze ons een betaling toevertrouwen.",
     lead: "Purser werkt alleen met testgeld, en niemand betaalt er al echte rekeningen mee. Dit zijn de eerlijke antwoorden, de moeilijkste eerst.",
     find: "Zoek in de vragen", jump: "Of ga naar de vragen van", or: "of", more: "Meer", check: "Ga het zelf na:",

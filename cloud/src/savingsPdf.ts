@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import PDFDocument from "pdfkit";
 import { PDF_CUTS, PDF_LETTERS } from "./pdfLetters.gen.js";
-import { savedHeadline, type SavedRow, type Savings } from "./savings.js";
+import { MIN_FINISHED, savedHeadline, type SavedRow, type Savings } from "./savings.js";
 
 export { savedHeadline };
 
@@ -31,7 +31,7 @@ export const SAVINGS_PDF_WORDS = {
     invoice: "invoice", invoices: "invoices",
     working: "The working", in_minutes: "minutes",
     a: "Your month by hand, {n} {invoices}", b: "This test by hand, {n} {invoices}", c: "Saved in this test",
-    result: "Each month, estimate", in_hours: "In hours", none_finished: "No invoice of the test is finished yet",
+    result: "Each month, estimate", in_hours: "In hours", none_finished: "No invoice of the test is finished yet", few: "A month needs {n} finished invoices.",
     ai: "Claude's part: {n} {reads}, {t} tokens", read: "read", reads: "reads",
     days: "Your month: {n} working days of 8 hours", by_hand: "By hand", left: "Left with Purser",
     col_date: "Date in", col_supplier: "Supplier", col_invoice: "Invoice", col_amount: "Amount", col_how: "How it went", col_min: "Minutes", col_hand: "by hand", col_saved: "saved", col_ref: "Payment",
@@ -54,7 +54,7 @@ export const SAVINGS_PDF_WORDS = {
     invoice: "factuur", invoices: "facturen",
     working: "De berekening", in_minutes: "minuten",
     a: "Je maand met de hand, {n} {invoices}", b: "Deze test met de hand, {n} {invoices}", c: "Bespaard in deze test",
-    result: "Per maand, schatting", in_hours: "In uren", none_finished: "Nog geen factuur uit de test is afgerond",
+    result: "Per maand, schatting", in_hours: "In uren", none_finished: "Nog geen factuur uit de test is afgerond", few: "Voor een maand zijn {n} afgeronde facturen nodig.",
     ai: "Het deel van Claude: {n} {reads}, {t} tokens", read: "leesbeurt", reads: "leesbeurten",
     days: "Je maand: {n} werkdagen van 8 uur", by_hand: "Met de hand", left: "Over met Purser",
     col_date: "Binnen", col_supplier: "Leverancier", col_invoice: "Factuur", col_amount: "Bedrag", col_how: "Hoe het ging", col_min: "Minuten", col_hand: "zelf", col_saved: "bespaard", col_ref: "Betaling",
@@ -461,17 +461,21 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
       sheet.text(f, whole ? R - frac : R, at, { ...FIG, cut, align: "right" });
     };
     sum("A", fill(w.a, { n: n(s.told.invoices_per_month), invoices: invoices(s.told.invoices_per_month) }), before, top + 18);
-    if (month) {
+    // Too few finished for a month (./savings.ts MIN_FINISHED): what the test itself counted, and how many it takes.
+    const few = !month && own && finished > 0;
+    if (month || few) {
       sum("B", fill(w.b, { n: n(finished), invoices: invoices(finished) }), finished * each, top + 32);
       sum("C", w.c, s.saved_minutes, top + 46);
+    }
+    if (month) {
       sheet.rule(R - 52, R, top + 51, .5);
       sheet.text("A × C ÷ B", wx, top + 63, { ...BODY, cut: "strong" });
       sheet.text(w.result, wx + 54, top + 63, { ...BODY, cut: "strong" });
       sheet.text(n(saved), R - frac, top + 63, { ...FIG, cut: "strong", align: "right" });
       sheet.rule(R - 52, R, top + 68, .6); sheet.rule(R - 52, R, top + 70, .6);
       sheet.text(w.in_hours, wx + 54, top + 82, BODY); sheet.text(exact(saved, lang), R, top + 82, { ...BODY, align: "right" });
-    } else { const why = own || !finished ? w.none_finished : w.practice_only; sheet.text(why, wx, top + 32, sized(why, R - wx, BODY, 7)); }
-    if (s.ai) sheet.text(fill(w.ai, { n: n(s.ai.reads), reads: s.ai.reads === 1 ? w.read : w.reads, t: n(s.ai.tokens) }), wx, top + (month ? 98 : 46), sized(fill(w.ai, { n: n(s.ai.reads), reads: w.reads, t: n(s.ai.tokens) }), R - wx, BODY, 7.5));
+    } else { const why = few ? fill(w.few, { n: n(MIN_FINISHED) }) : finished ? w.practice_only : w.none_finished; sheet.text(why, wx, top + (few ? 63 : 32), sized(why, R - wx, BODY, 7)); }
+    if (s.ai) sheet.text(fill(w.ai, { n: n(s.ai.reads), reads: s.ai.reads === 1 ? w.read : w.reads, t: n(s.ai.tokens) }), wx, top + (month ? 98 : few ? 79 : 46), sized(fill(w.ai, { n: n(s.ai.reads), reads: w.reads, t: n(s.ai.tokens) }), R - wx, BODY, 7.5));
 
     days(L, top, 262);
   }

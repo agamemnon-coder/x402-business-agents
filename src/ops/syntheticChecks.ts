@@ -241,9 +241,35 @@ function groupsHtml(s: StatusSummary): string {
   return `<ul class="ck-groups">${CHECK_GROUPS.map((g) => { const r = groupState(s, g.targets); return `<li class="ck-g ${r.state}" data-group="${g.key}"><span class="ck-dot" aria-hidden="true"></span><b>${esc(g.name)}</b><span>${words[r.state]}</span><small>${r.uptime7d === null ? "No checks in 7 days" : `${r.uptime7d.toFixed(2)}% over 7 days, ${r.checks7d} checks`}</small></li>`; }).join("")}</ul>`;
 }
 
-/** /status with the checks' card filled in (the page as built, with the card's static text between the markers). */
-export function withChecks(page: string, s: StatusSummary | null): string {
-  const a = page.indexOf(CHECKS_START), b = page.indexOf(CHECKS_END);
-  if (a < 0 || b < a) return page;
-  return page.slice(0, a + CHECKS_START.length) + checksHtml(s) + page.slice(b);
+// ── the first card's line on the product a company signs in to (24 Dec 2026) ──
+
+/** The line's place in /status's first card. */
+export const CLOUD_START = "<!--status-cloud-->";
+export const CLOUD_END = "<!--/status-cloud-->";
+export const CLOUD_LINE_LABEL = "Purser Cloud and MCP";
+/** Older than this, the last hourly check says nothing about now: the checks themselves have stopped. */
+export const CHECKS_STALE_MS = 3 * 3600_000;
+
+/** Passed only when every address of both groups passed its last check and that check is recent; else what is known. */
+export function cloudLineHtml(s: StatusSummary | null): string {
+  if (!s) return `<dd>Not read</dd>`;
+  const targets = CHECK_GROUPS.filter((g) => g.key !== "site").flatMap((g) => g.targets);
+  const times = s.endpoints.filter((e) => targets.includes(e.key) && e.last).map((e) => e.last!.at).sort();
+  const oldest = times[0], { state } = groupState(s, targets);
+  if (state === "down") return `<dd class="bad">Failed the last hourly check, ${when(times.at(-1)!)}</dd>`;
+  if (state === "unknown" || !oldest) return `<dd>Not checked yet</dd>`;
+  if (Date.parse(s.generated_at) - Date.parse(oldest) > CHECKS_STALE_MS) return `<dd>Not checked since ${when(oldest)}</dd>`;
+  return `<dd class="good">Passed the last hourly check, ${when(oldest)}</dd>`;
 }
+
+const between = (page: string, start: string, end: string, html: string): string => {
+  const a = page.indexOf(start), b = page.indexOf(end);
+  return a < 0 || b < a ? page : page.slice(0, a + start.length) + html + page.slice(b);
+};
+
+/** /status with the checks filled in: the first card's line, and the checks' own card. */
+export const withChecks = (page: string, read: StatusSummary | null): string => {
+  // An answer without its rows (an older relay's) is not read, never an error on the page.
+  const s = read?.endpoints ? read : null;
+  return between(between(page, CLOUD_START, CLOUD_END, cloudLineHtml(s)), CHECKS_START, CHECKS_END, checksHtml(s));
+};

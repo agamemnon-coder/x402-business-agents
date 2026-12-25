@@ -4,10 +4,12 @@
 // counter. It reports p50 and p95 per route, the share of 429 answers ("busy" or "limit"), every 5xx, and the platform
 // admin's figures before and after (the Claude spend must not move past the caps).
 //
-// Run it against a local `wrangler dev` (docs/runs/2026-11-12-try-load.md says how). A run against a deployed Worker
-// needs the owner's word first. The admin token is read from PURSER_ADMIN_TOKEN, never printed.
+// Run it against a local `wrangler dev` (docs/runbook.md, "Platform admin keys", step 6, says how). A run against a deployed Worker
+// needs the owner's word first. The admin comes from the environment (./scriptAdmin.ts: a key of the local Worker in
+// PURSER_ADMIN_TOKEN), never printed; without one the run goes on and leaves the spend out.
 import { pathToFileURL } from "node:url";
 import { BOT_SOLVER_JS } from "../cloud/src/try/botCheck.js";
+import { asksPasskey, NEEDS_PASSKEY, scriptAdmin, type AdminIn } from "./scriptAdmin.js";
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 const solver = new Function(`${BOT_SOLVER_JS}\nreturn solveProof;`)() as (c: string, bits: number) => { nonce: string };
@@ -21,7 +23,7 @@ export interface LoadReport {
 
 const pct = (xs: number[], q: number) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)]! : 0; };
 
-export async function runLoad(o: { base: string; visitors: number; pollMs: number; seconds: number; adminToken: string | null; fetch: Fetch }): Promise<LoadReport> {
+export async function runLoad(o: { base: string; visitors: number; pollMs: number; seconds: number; admin: (() => Promise<AdminIn>) | null; fetch: Fetch }): Promise<LoadReport> {
   const seen: { route: string; status: number; ms: number }[] = [];
   const timed = async (route: string, path: string, init: RequestInit = {}) => {
     const t = Date.now();
@@ -29,8 +31,16 @@ export async function runLoad(o: { base: string; visitors: number; pollMs: numbe
     seen.push({ route, status: r.status, ms: Date.now() - t });
     return r;
   };
-  const json = (body: unknown, token?: string): RequestInit => ({ method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
-  const spend = async () => o.adminToken ? ((await (await o.fetch(`${o.base}/v1/try/admin`, json({ op: "get" }, o.adminToken))).json()) as { today?: unknown; all_time?: unknown }) : null;
+  const json = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  // Refused, it stops before any visitor: a report without the spend would look as if there was none.
+  const spend = async (): Promise<{ today?: unknown; all_time?: unknown } | null> => {
+    if (!o.admin) return null;
+    const who = await o.admin();
+    const r = await o.fetch(`${o.base}/v1/try/admin`, { ...json({ op: "get" }), headers: { ...json({}).headers, ...who.headers, authorization: `Bearer ${who.key}` } });
+    const j = (await r.json()) as Record<string, unknown>;
+    if (!r.ok) throw new Error(asksPasskey({ status: r.status, json: j }) ? NEEDS_PASSKEY : `the admin's figures were refused: ${r.status} ${String(j.error ?? "")}`);
+    return j;
+  };
   const before = await spend();
   const started0 = Date.now();
   let started = 0;
@@ -114,7 +124,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.log(JSON.stringify(r, null, 2));
     process.exit(r.fivexx.length ? 1 : 0);
   }
-  const report = await runLoad({ base: base.replace(/\/$/, ""), visitors: flag("--visitors", 20), pollMs: flag("--poll", 1000), seconds: flag("--seconds", 15), adminToken: process.env.PURSER_ADMIN_TOKEN ?? null, fetch });
+  const report = await runLoad({ base: base.replace(/\/$/, ""), visitors: flag("--visitors", 20), pollMs: flag("--poll", 1000), seconds: flag("--seconds", 15), admin: scriptAdmin(process.env, base, fetch), fetch }).catch((e: unknown) => { console.error((e as Error).message); process.exit(1); });
   console.log(JSON.stringify(report, null, 2));
   process.exit(report.fivexx.length ? 1 : 0);
 }

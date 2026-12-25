@@ -16,7 +16,7 @@ import { checkSentence, screenHistory, screenQuestion } from "../cloud/src/ask/c
 import type { AskModel, AskRequest } from "../cloud/src/ask/model.js";
 import { isDutch, PLAIN_TOPICS, plainAnswer } from "../cloud/src/ask/plain.js";
 import { COOLING_OFF_HOURS, DOCUMENT_MAX_BYTES } from "../cloud/src/engine/routes.js";
-import { CLOSE_DAYS } from "../cloud/src/pilotEnd.js";
+import { CLOSE_DAYS, WAIT_DAYS } from "../cloud/src/pilotEnd.js";
 import { PILOT_DAYS } from "../cloud/src/pilotProgram.js";
 import { OFFBOARD_GRACE_DAYS } from "../cloud/src/privacy.js";
 import { EN, NL } from "./fakes/apInvoices.js";
@@ -230,6 +230,8 @@ describe("what the reviewer found (22 Dec 2026)", () => {
       // Closed after it began, and no record yet says that nothing left (cloud/src/billState.ts): unknown, never a request to sign.
       [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is held/],
       [["proposal.approved", "proposal.cancelled"], "", /signature/i, /handtekening/i, null],
+      [["proposal.approved", "proposal.executing", "proposal.executed", "transfer.refused_at_airwallex"], "refused_there", /not paid: it was rejected at Airwallex/i, /niet betaald: hij is afgewezen bij Airwallex/i, /One payment is held/],
+      [["proposal.approved", "proposal.executing", "proposal.executed", "transfer.refused_at_airwallex", "transfer.refusal_ended_at_airwallex"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
     ];
     for (const [events, stand, en, nl, waits] of cases) {
       await state({ status: "waiting_cfo" }); for (const e of events) await audit(typeof e === "string" ? e : e[0], PID, typeof e === "string" ? {} : e[1]);
@@ -296,7 +298,7 @@ describe("the fixed answers say what the code does", () => {
   const all = (id: string) => { const t = PLAIN_TOPICS.find((x) => x.id === id)!; return [t.en, t.nl]; };
   it("the days, the hours and the size are the code's own", () => {
     for (const t of all("second")) expect(t).toContain(`${COOLING_OFF_HOURS} `);
-    for (const t of all("end")) { expect(t).toContain(`${PILOT_DAYS} da`); expect(t).toContain(`${CLOSE_DAYS} da`); expect(t.match(/\b\d+ (days|dagen)/g)!.at(-1)).toMatch(new RegExp(`^${OFFBOARD_GRACE_DAYS} `)); }
+    for (const t of all("end")) { expect(t).toContain(`${PILOT_DAYS} da`); expect(t).toContain(`${CLOSE_DAYS} da`); expect(t.match(/\b\d+ (days|dagen)/g)!.map((x) => parseInt(x, 10))).toEqual([PILOT_DAYS, CLOSE_DAYS, OFFBOARD_GRACE_DAYS, WAIT_DAYS]); }
     for (const t of all("leave")) expect(t).toContain(`${OFFBOARD_GRACE_DAYS} da`);
     for (const t of all("upload")) expect(t).toContain(`${DOCUMENT_MAX_BYTES / 1024 / 1024} MB`);
   });

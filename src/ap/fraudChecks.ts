@@ -24,7 +24,7 @@ export interface FraudFacts {
 }
 
 /** Of these, what a second look finds from the stored reading and the ledger alone, with the document not open (src/ap/inbox.ts recheckUnread). */
-export const FROM_LEDGER: ReadonlySet<string> = new Set(["credited_by_note", "account_denied_before"]);
+export const FROM_LEDGER: ReadonlySet<string> = new Set(["credited_by_note", "account_denied", "account_denied_before"]);
 export const FRAUD_CODES = ["rejected_renumbered", "offer_not_invoice", "credited_by_note", "account_denied_before", "old_invoice"] as const;
 /** A bill dated more than this many days before it came in is very old. */
 export const OLD_DAYS = 180;
@@ -84,10 +84,10 @@ export function fraudChecks(c: InvoiceCase, found: readonly Finding[], sameParty
   }
 
   // 4. Another supplier said, when called back, that this account is not theirs. Not once it is on file for this supplier:
-  // then a person called this supplier and the CFO signed it.
+  // then a person called this supplier and the CFO signed it. Said once: the checker's own account_denied is the same fact.
   const sha = c.invoice.accountSha256?.toLowerCase();
   const denied = c.known?.denials[0];
-  if (denied && sha && !c.suppliers.some((s) => s.accountSha256?.toLowerCase() === sha && sameName(s.name, r.vendor))) {
+  if (denied && sha && !found.some((x) => x.code === "account_denied") && !c.suppliers.some((s) => s.accountSha256?.toLowerCase() === sha && sameName(s.name, r.vendor))) {
     out.push({ code: "account_denied_before", level: "review", detail: `${cleanText(denied.supplier, 80)} said on a call-back (${denied.task}) that this bank account is not theirs. It is now on a bill from ${supplier}. This is a strong sign of fraud.` });
   }
 

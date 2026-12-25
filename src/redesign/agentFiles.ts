@@ -40,7 +40,7 @@ export function quickstartFile(site = SITE_URL, cloud = PURSER_CLOUD_URL) {
       { step: 1, what: "Read the books (demo company, read only)", how: "Add a remote MCP server", url: PURSER_CLOUD_MCP, token: DEMO_CONNECTOR_TOKEN, ask: "What needs my Face ID?" },
       { step: 2, what: "Ask before paying: would this payment pass?", how: "GET, nothing stored or paid", url: `${site}/for-agents/simulate?amount_eur=1250.00&payee=new` },
       { step: 3, what: "Propose a payment for a company", how: "POST with the company's propose-scoped API key (its owner makes one); answers 201 with the ask, its terms' SHA-256 and the CFO's signing link; executed is always false", url: `${cloud}v1/headless/asks`, body: { kind: "payment", terms: { invoice_id: "AP-0004" } } },
-      { step: 4, what: "Follow it", how: "GET until it is filed, rejected or expired", url: `${cloud}v1/headless/asks/{id}` },
+      { step: 4, what: "Follow it to paid", how: "A person at the company files the ask first; then the CFO signs. GET until payment.paid is true, or the ask is rejected or expired; payment.status_words says where it stands, and paid null means not known now, ask again. Send an Idempotency-Key with step 3: a retry then makes no second ask. Both SDKs do the waiting (waitForAsk, wait_for_ask)", url: `${cloud}v1/headless/asks/{id}` },
       { step: 5, what: "Or just talk", how: "POST a sentence; the grammar is fixed and answers in plain words (English or Dutch)", url: `${cloud}v1/talk`, body: { message: "would €1,250 to a new supplier pass?" }, examples: ["what is waiting", "pay invoice AP-0004", "brief", "stop all agents", "wat staat er klaar"] },
       { step: 6, what: "The CFO decides", how: "The CFO opens the signing link and signs SHA-256 of the exact terms with a passkey; one changed cent is refused before any transfer", url: `${cloud}app` },
     ],
@@ -121,7 +121,7 @@ export function statusFile(site = SITE_URL) {
     ...base("status", site, ["src/ui/more.ts (PURSER_CLOUD_URL, LOGIN_URL)", "src/redesign/status.ts (/status and /status.json)"]),
     live: [
       { what: "This site", url: site },
-      { what: "The live demo at the top of the home page, on Purser Cloud's test-money deployment; it needs a person with a passkey", url: `${site}/home` },
+      { what: "The full demo, on Purser Cloud's test-money deployment; it needs a person with a passkey", url: `${site}/try/full` },
       { what: "The read-only MCP server (demo company)", url: `${site}/.well-known/mcp.json` },
       { what: "Purser Cloud for pilots: test money, no real-money rail, no customer yet", url: LOGIN_URL },
     ],

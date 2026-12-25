@@ -55,8 +55,12 @@ export class FakeAirwallexGateway implements GatewayPort {
         if (this.lose) { this.lose = false; return { ok: false, status: 504, code: null, trace_id: null, ambiguous: true }; }
         return ok(t);
       }
+      case "GET /batch_transfers": return ok({ page_after: null, items: [] }); // no batch is ever made here
       case "GET /transfers": return ok({ has_more: false, items: this.transfers.filter((t) => t.request_id === r.query?.request_id) });
     }
+    const payee = r.method === "GET" ? /^\/beneficiaries\/([^/]+)$/.exec(r.path) : null;
+    const held = payee ? this.beneficiaries.find((x) => x.id === decodeURIComponent(payee[1]!)) : undefined;
+    if (held) return ok(held);
     const one = /^\/transfers\/([^/]+)$/.exec(r.path);
     const t = r.method === "GET" && one ? this.transfers.find((x) => x.id === decodeURIComponent(one[1]!)) : undefined;
     if (t) return ok(t);

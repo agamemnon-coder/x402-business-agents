@@ -402,6 +402,7 @@ export const WHY = {
     bank_details_invalid: { head: "Refused: the bank details are not valid.", rule: "Bank details that fail their checks are never paid to." },
     no_bank_details: { head: "Held: no account to pay to.", rule: "Without an IBAN or account number, a person checks how this supplier is paid." },
     payee_blocked: { head: "Refused: this supplier is blocked.", rule: "A supplier the CFO's policy blocks is never paid." },
+    account_denied: { head: "Held: another supplier said this account is not theirs.", rule: "An account one supplier denied on the phone is not paid under another name before a person has called." },
     account_currency: { head: "Held: the currency is not the account's.", rule: "A supplier's account on file receives one currency; a person checks which to pay." },
     currency_not_paid: { head: "Held: Purser does not pay this currency.", rule: "Purser pays two-decimal currencies that SWIFT carries; a person pays this one by hand." },
     unusual_amount: { head: "Flagged: an unusual amount.", rule: `More than ${UNUSUAL_FACTOR} times the median of this supplier's earlier invoices is flagged.` },
@@ -434,7 +435,11 @@ export const WHY = {
     ambiguous_total: { head: "Held: the total is not clear.", rule: "When the page shows more than one total, a person decides." },
     credit_note: { head: "Held: this is a credit note.", rule: "A credit note is never paid; a person sets it against the supplier's invoices." },
     reminder: { head: "Held: this is a payment reminder.", rule: "A reminder is never paid on its own." },
+    reminder_words: { head: "Held: the document mentions a reminder.", rule: "A person checks that this is the invoice itself; once cleared, the CFO signs it." },
+    credit_words: { head: "Held: the document mentions a credit note.", rule: "A person checks that this is an invoice; once cleared, the CFO signs it." },
+    receipt_words: { head: "Held: the document mentions a receipt.", rule: "A person checks that it is still to be paid; once cleared, the CFO signs it." },
     receipt: { head: "Held: this is a receipt.", rule: "A receipt is for a payment already made: nothing to pay." },
+    maybe_a_bill: { head: "Held: we think this is a bill, and a person says if it is.", rule: "It does not say so in words Purser is sure of. Nothing is paid until a person says yes; then the CFO signs it." },
     not_an_invoice: { head: "Held: this is not an invoice.", rule: "Only invoices are paid; a person looks at anything else." },
     corrected: { head: "Held: a person changed what was read.", rule: "What a person types is checked like what Purser reads, and a person compares it with the document before anything is paid." },
     read_from_scan: { head: "Held: read from a scan.", rule: "A scan is paid only when two independent readings agree on every field, and always with a signature." },
@@ -799,8 +804,9 @@ export const COMPANY = {
 export const VERIFY_YOURSELF = { download: "Download the proof (JSON)", verify: "Verify this payment yourself", file: "purser-proof.json", cmd: "In a clone of the repo: npm run verify-bundle -- purser-proof.json" };
 
 export const FINISH_LINKS = { cloud: "https://purser-try.max-31b.workers.dev/#/guest",
-  // 21 Nov: the console's own set-up (#/start, cloud/src/console.ts startView), for a visitor with a starter key.
-  start: "https://purser-try.max-31b.workers.dev/#/start", repo: "https://github.com/agamemnon-coder/x402-business-agents",
+  // 21 Nov: the console's own set-up (#/start, cloud/src/console.ts startView), for a visitor with a starter key. In the portal: a
+  // starter key and its passkey live in its database, not in the demo's (24 Dec 2026).
+  start: "https://app.purseragent.com/#/start", repo: "https://github.com/agamemnon-coder/x402-business-agents",
   // 15 Nov: the agents' negotiation (cloud/src/try/negotiatePage.ts), a page of its own; same tab, so it finds this company.
   negotiate: { href: "/try/negotiate", label: "Watch agents negotiate" },
   // 11 Dec: the pilot request on the site's /business page (src/redesign/business.ts CONTACT_HREF).
@@ -1280,6 +1286,8 @@ export const LIVE = {
     "ap.corrected": "A person corrected what was read from the invoice.",
     "ap.read_again_asked": "A person asked for the invoice to be read again.",
     "ap.duplicate_cleared": "You confirmed the invoice is not a duplicate.",
+    "ap.booking_changed": "A person changed how the invoice is booked.",
+    "ap.booking_refused": "A booking was refused. The books did not change.",
     "ap.credit_accepted": "You accepted a credit note of {money}.",
     "ap.credit_accepted_plain": "You accepted a credit note.",
     "ap.review_note": "A note for the reviewer was added to the invoice.",
@@ -1351,6 +1359,8 @@ export const LIVE = {
     "ap.do_not_pay": "A person said this invoice is not paid.",
     "ap.hold_cleared": "A person checked what held this invoice and carried on. Its payment still takes a signature.",
     "ap.hold_clearance_ended": "Something changed on this invoice, so it is held again.",
+    "ap.checker_word_ended": "What the Checker agent said against this invoice earlier ended. A person signs its payment.",
+    "ap.checker_word_ended_still": "The Checker agent was asked about this invoice again. It has something against it now too, so a person looks first.",
     "ap.practice_copy": "A practice copy was made of your own invoice, to pay with test money.",
     "person_stop.set": "All payments were stopped by a person, at once.",
     "person_stop.kept": "A stop of all payments stands again after a restore.",
@@ -1401,6 +1411,9 @@ export const LIVE = {
     "transfer.left_to_follow_up": "The bank has the payment, and a last step after that failed. Purser finishes that step. Nothing is sent again.",
     "transfer.not_at_bank": "The bank has no payment under this number yet. Purser asks again in an hour.",
     "transfer.never_sent": "The bank was asked twice and has nothing of this payment. Its invoice can be paid again, with a new signature.",
+    "transfer.terms_changed_at_airwallex": "The transfer was changed at the bank and is not what was signed. It is not booked. A person checks it.",
+    "transfer.refused_at_airwallex": "It was rejected at the bank and is not paid. Cancel the transfer there, or resubmit it.",
+    "transfer.refusal_ended_at_airwallex": "The transfer is no longer rejected at the bank.",
     "transfer.follow_refused": "What the bank has is not what was signed. It is not booked. A person checks it.",
     "transfer.follow_failed": "Where the payment stands could not be read. It is read again later.",
     "transfer.found_after_close": "The bank has an earlier payment of this invoice after all. A person checks it now.",
@@ -1413,7 +1426,7 @@ export const LIVE = {
     "platform_fee.void": "The payment did not go through, so no fee is owed.",
     "batch.partly_paid": "{paid} of {of} payments in the batch were paid.",
     "batch.partly_paid_plain": "Part of the batch was paid.",
-    "batch.line_removed": "You took one payment out of the batch.",
+    "batch.line_removed": "You took this out of a batch. You decide.",
     "bank_file.account_set": "An owner set the company's own bank account.",
     "bank_file.submitting": "The signed payment is being made into a file for your own bank.",
     "bank_file.filed": "The test file for your own bank was made. It is not paid yet.",
@@ -1429,6 +1442,8 @@ export const LIVE = {
     "bank_statement.booked_before_file": "The bank statement shows this bill paid before its payment file was made. A person checks whether it was paid already.",
     "bank_statement.conflicting_restatement": "Two bank statements say different things about one payment. A person checks it.",
     "bank_file.downloaded": "The test file for your own bank was downloaded.",
+    "bank_file.thrown_away": "An owner recorded that the file was never uploaded and is thrown away.",
+    "bank_statement.after_thrown_away": "Your bank shows a file that was thrown away or given back. The invoice is not paid again; ask your bank now.",
     "bank_statement.imported": "A bank statement was added and read.",
     "bank_statement.check_cleared": "An owner checked a bank statement line with the bank.",
     "bank_statement.refused": "A bank statement was refused, and nothing from it was recorded.",

@@ -30,8 +30,8 @@ const TRANSFER_FEE_GL = "6800";
 const MONEY = /^\d+\.\d{2}$/;
 
 /**
- * The VAT an inbox invoice carries, as an ERP code: Dutch 21% or 9% when the invoice's own tax is that share of its
- * subtotal (within a cent), so it is reclaimed; anything else (no VAT, another country's VAT) is no Dutch VAT, booked
+ * The VAT an inbox invoice carries, as an ERP code: Dutch 21% or 9% when the invoice's own tax is that share of the
+ * rest of its total (within a cent), so it is reclaimed; anything else (no VAT, another country's VAT) is no Dutch VAT, booked
  * with the cost.
  */
 export function apVat(a: ApInvoiceRow): { code: "NL21" | "NL9" | "NONE"; netCents: number; vatCents: number } {
@@ -39,9 +39,10 @@ export function apVat(a: ApInvoiceRow): { code: "NL21" | "NL9" | "NONE"; netCent
   // A supplier abroad charged its own country's VAT, whatever the rate: not Dutch VAT (round 3 review, 17 Nov).
   if (!dutchSupplier(a.reading?.vat_id)) return { code: "NONE", netCents: total, vatCents: 0 };
   if (!MONEY.test(a.tax) || !MONEY.test(a.subtotal)) return { code: "NONE", netCents: total, vatCents: 0 };
-  const net = toCents(a.subtotal);
   const vat = toCents(a.tax);
-  if (vat <= 0 || net + vat !== total) return { code: "NONE", netCents: total, vatCents: 0 };
+  // The whole amount but its VAT: a line of shipping or a discount is part of it, so the printed subtotal may not be all.
+  const net = total - vat;
+  if (vat <= 0 || net <= 0) return { code: "NONE", netCents: total, vatCents: 0 };
   for (const [code, rate] of [["NL21", 21], ["NL9", 9]] as const) if (Math.abs(Math.round((net * rate) / 100) - vat) <= 1) return { code, netCents: net, vatCents: vat };
   return { code: "NONE", netCents: total, vatCents: 0 };
 }

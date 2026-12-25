@@ -38,6 +38,8 @@ function migrate(db: DB): void {
   if (!has("stock_moves", "ref")) db.exec("ALTER TABLE stock_moves ADD COLUMN ref TEXT");
   // Books (master list 126): the CFO's Face ID hash and the rail's id next to doc_sha256; nullable, never back-filled.
   for (const c of ["approval_sha256", "rail_ref"]) if (!has("ledger_entries", c)) db.exec(`ALTER TABLE ledger_entries ADD COLUMN ${c} TEXT`);
+  // During-pilot item 1: the company's own ledger account of a line; nullable, never back-filled.
+  if (!has("ledger_lines", "own_account")) db.exec("ALTER TABLE ledger_lines ADD COLUMN own_account TEXT");
   // Period lock review: the last entry at lock time, so a row written later into a closed month is caught by its id.
   if (!has("ledger_locks", "last_entry_id")) db.exec("ALTER TABLE ledger_locks ADD COLUMN last_entry_id INTEGER");
   if (!has("ledger_locks", "last_entry_hash")) db.exec("ALTER TABLE ledger_locks ADD COLUMN last_entry_hash TEXT");

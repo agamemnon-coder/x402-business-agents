@@ -22,7 +22,7 @@ import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { ADMIN_TOKEN, ORIGIN, RP } from "./support/cloud.js";
+import { ORIGIN, RP } from "./support/cloud.js";
 import { aliasOf, cloudWranglerConfig, fromConfig } from "./support/wranglerConfig.js";
 
 interface Workerd { ready: Promise<void>; fetch(url: string, init?: RequestInit): Promise<Response>; dispose(): Promise<void> }
@@ -34,9 +34,8 @@ interface Company { id: string; owner: string; session: string }
 type Answer = { status: number; json: Record<string, unknown> & { error?: string }; res: Response };
 
 const D1 = process.env.CLOUD_DB === "d1";
-/** Test values, not secrets: the session secret of this local Worker and the hash of the tests' admin token. */
+/** Test values, not secrets: the session secret of this local Worker. */
 const SESSION_SECRET = "s".repeat(48);
-const ADMIN_TOKEN_SHA256 = createHash("sha256").update(ADMIN_TOKEN).digest("hex");
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
 // The engine runs in workerd and reads the real date, which a test cannot hold: the sample invoices fall due in November
@@ -71,7 +70,7 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
   let A: Company;
   let B: Company;
   let bytes: Buffer;
-  let proposal: Proposal;
+  let proposal: Proposal, filedFirst: string[] = [];
   const phone = new FakeAuthenticator();
 
   const req = async (method: string, path: string, o: { key?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<Answer> => {
@@ -87,7 +86,7 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
   const people = workerdPeople(req);
   /** A company made by the cloud's own admin route, and its owner's session, signed with this Worker's test secret. */
   const company = async (slug: string): Promise<Company> => {
-    const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" } } });
+    const r = await req("POST", "/v1/admin/tenants", { ...(await people.admin()), body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" } } });
     if (r.status !== 201) throw new Error(`company ${slug}: ${r.status} ${JSON.stringify(r.json)}`);
     const id = (r.json.tenant as { id: string }).id, owner = (r.json.owner as { id: string }).id;
     await people.agreement(id);
@@ -111,7 +110,7 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),
       // ENGINE_JURISDICTION global: local workerd throws "Jurisdiction restrictions are not implemented in workerd" (30 Nov);
       // Cloudflare places the EU objects. The EU path itself is tested in test/cloud-engine-placement*.test.ts.
-      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", SESSION_SECRET, ADMIN_TOKEN_SHA256, ADMIN_KEYS: await people.adminKeys, ...(checkpoints ? { PURSER_CLOUD_CHECKPOINT_KEY: CHECKPOINT_SECRET } : {}) },
+      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", SESSION_SECRET, ADMIN_KEYS: await people.adminKeys, ...(checkpoints ? { PURSER_CLOUD_CHECKPOINT_KEY: CHECKPOINT_SECRET } : {}) },
     }));
     workerd = await wrangler.unstable_startWorker({ config: join(dir, "wrangler.json"), dev: { persist: false, watch: false, remote: false, inspector: false, logLevel: "error", server: { hostname: "127.0.0.1", port: 0 } } });
     await workerd.ready;
@@ -135,7 +134,8 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
     // Before the upload: no list, said on /v1/health (a warning, not a 503).
     expect((await req("GET", "/v1/health")).json.sanctions).toMatchObject({ ok: false, status: "missing" });
     const text = readFileSync("docs/evidence/sanctions/sanctions-list.json", "utf8");
-    const upload = (body: string) => workerd!.fetch(`${ORIGIN}/v1/admin/sanctions`, { method: "POST", headers: { authorization: `Bearer ${ADMIN_TOKEN}`, "content-type": "application/json" }, body });
+    const admin = await people.admin();
+    const upload = (body: string) => workerd!.fetch(`${ORIGIN}/v1/admin/sanctions`, { method: "POST", headers: { ...admin.headers, authorization: `Bearer ${admin.key}`, "content-type": "application/json" }, body });
     const bad = await upload(text.replace("Salim Yasin", "Salim Yasln"));
     expect([bad.status, ((await bad.json()) as { code: string }).code]).toEqual([409, "sanctions_list_mismatch"]);
     expect((await req("GET", "/v1/health")).json.sanctions).toMatchObject({ status: "missing" });
@@ -178,6 +178,10 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
     expect(proposal).toMatchObject({ id: "P-0001", kind: "invoice_payment", status: "PENDING_APPROVAL", terms_sha256: expect.stringMatching(/^[0-9a-f]{64}$/), warnings: [] });
     expect(proposal.challenge).toBe(challengeFor(proposal.terms_sha256));
     expect(proposal.facts).toEqual(expect.arrayContaining([["Amount", "EUR 1,850.00"], ["Payee", "Bergtex Textil GmbH, IBAN …3000"]]));
+    // Since 24 Dec the company hears at once that a signature is asked (cloud/src/engine/events.ts afterProposal), so
+    // filing brings the archive up to date too: the invoice and the suppliers list. No receipt: nothing is paid.
+    filedFirst = ((await req("GET", "/v1/engine/vault", { key: A.session })).json.files as { path: string }[]).map((f) => f.path);
+    expect(filedFirst).toHaveLength(2);
     const twice = await req("POST", "/v1/engine/invoices/AP-0001/pay", { key: A.session });
     expect(twice.status).toBe(409);
     expect(twice.json.error).toMatch(/^AP-0001 is waiting cfo, not ready to pay/);
@@ -220,7 +224,9 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
     expect(r.json).toMatchObject({ status: "approved", message: expect.stringContaining("P-0001 approved") });
     const settled = r.json.settled as Settled;
     expect(settled).toMatchObject({ invoice_status: "paid", transfer_status: "PAID", ledger_entries: 7, fed: true, error: null });
-    expect(settled.vault_added).toHaveLength(3);
+    // Only what the payment adds: its receipt. The next but one test holds the archive to three files.
+    expect(settled.vault_added).toHaveLength(1);
+    expect(filedFirst).not.toContain(settled.vault_added[0]);
 
     // The read model (D1 and R2), through the routes every console screen uses.
     const invoices = (await req("GET", "/v1/invoices", { key: A.session })).json.items as { id: string; status: string }[];
@@ -350,14 +356,16 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
 
     it("turns the engine routes on only with the ENGINE binding and ENGINE_MODE test_money", async () => {
       const { default: worker } = await import("../cloud/src/worker.js");
-      const base = { DB: globalThis.__cloudD1!.next() as D1Like, DOCS: globalThis.__cloudR2 as R2Like, SESSION_SECRET, ADMIN_TOKEN_SHA256, RP_ID: RP, ORIGIN };
-      const ask = async (method: string, path: string, o: { key?: string; body?: unknown } = {}) => {
-        const r = await worker.fetch(new Request(`${ORIGIN}${path}`, { method, headers: { ...(o.key ? { authorization: `Bearer ${o.key}` } : {}), "content-type": "application/json" }, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}) }), base);
+      const base = { DB: globalThis.__cloudD1!.next() as D1Like, DOCS: globalThis.__cloudR2 as R2Like, SESSION_SECRET, ADMIN_KEYS: "", RP_ID: RP, ORIGIN };
+      const ask = async (method: string, path: string, o: { key?: string; body?: unknown; headers?: Record<string, string> } = {}) => {
+        const r = await worker.fetch(new Request(`${ORIGIN}${path}`, { method, headers: { ...o.headers, ...(o.key ? { authorization: `Bearer ${o.key}` } : {}), "content-type": "application/json" }, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}) }), base);
         return { status: r.status, json: (await r.json()) as Record<string, unknown> };
       };
-      const made = await ask("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug: "switch", name: "Switch test company", owner: { display_name: "Owner" } } });
+      const here = workerdPeople(ask);
+      base.ADMIN_KEYS = await here.adminKeys;
+      const made = await ask("POST", "/v1/admin/tenants", { ...(await here.admin()), body: { slug: "switch", name: "Switch test company", owner: { display_name: "Owner" } } });
       expect(made.status).toBe(201);
-      const session = await workerdPeople(ask).owner("switch", (made.json.owner as { id: string }).id, made.json.api_key as string);
+      const session = await here.owner("switch", (made.json.owner as { id: string }).id, made.json.api_key as string);
       const engine = (b: Record<string, unknown>) => worker.fetch(new Request(`${ORIGIN}/v1/engine`, { headers: { authorization: `Bearer ${session}` } }), { ...base, ...b });
       expect((await engine({})).status).toBe(404);
       expect((await engine({ ENGINE })).status).toBe(404);

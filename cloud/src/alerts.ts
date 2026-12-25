@@ -16,7 +16,7 @@
 
 import { z } from "zod";
 import { dropActivation, pendingActivations, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
-import { noLinks, plain } from "./alertWords.js";
+import { flattened, noLinks, plain } from "./alertWords.js";
 import { withinRate } from "./auth.js";
 import { chatMessage, type BusinessEvent } from "./connections.js";
 import { randomToken, sha256Hex } from "./crypto.js";
@@ -462,15 +462,21 @@ export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMess
   return out;
 }
 
+/** The guard's words with no link, line by line (its text has lines; ./guard.ts writes them, but a name in them may be anyone's). */
+export function guardWords(a: { subject: string; text: string }): { subject: string; text: string } {
+  const line = (s: string) => noLinks(flattened(s, /(?!)/g));
+  return { subject: line(a.subject).slice(0, 300), text: a.text.split("\n").map(line).join("\n").slice(0, 3000) };
+}
+
 /**
  * Sentinel Guard's alert (cloud/src/guard.ts): a plain message (no button, no action, no link) to each of the company's
  * live alert targets, delivered like a confirmation: idempotent per key and target, capped per hour, each delivery a
  * security event (alert.delivery, event guard.alert). It tells; undoing anything the guard did is a person's, with the passkey.
  */
-export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; finding: string; subject: string; text: string; /** Capped in a bucket of its own: a flood of others never silences it. */ critical?: boolean }): Promise<Delivery[]> {
+export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; finding: string; subject: string; text: string; /** E-mail addresses, in lower case, that get nothing: people who left the company. */ not?: ReadonlySet<string>; /** Capped in a bucket of its own: a flood of others never silences it. */ critical?: boolean }): Promise<Delivery[]> {
   const db = new TenantDb(env.sql, env.tenantId);
-  const message = { subject: noLinks(a.subject).slice(0, 300), text: noLinks(a.text).slice(0, 3000) };
-  const targets = await liveTargetsOf(env.sql, env.tenantId, env.now);
+  const message = guardWords(a);
+  const targets = (await liveTargetsOf(env.sql, env.tenantId, env.now)).filter((t) => !(t.channel === "email" && t.target !== null && a.not?.has(t.target.trim().toLowerCase())));
   const ev = { key: `guard.alert|${a.key}`, invoice_id: a.finding.slice(0, 120), event: "guard.alert" };
   const out: Delivery[] = [];
   for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message), { bucket: `guard${a.critical ? "-critical" : ""}:${env.tenantId}`, max: ALERTS_PER_HOUR }));
@@ -483,14 +489,15 @@ export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; fin
  * payee is the agent's text, so it passes noLinks and the alert channel's data-loss rule (plain); the one link is
  * Purser's own console page for the ask. It approves nothing: only the CFO's passkey there can.
  */
-export async function dispatchAgentAsk(env: DispatchEnv, a: { ask_id: string; agent: string; payee: string; amount: string; currency: string; why: string; test_money: boolean }): Promise<Delivery[]> {
+export async function dispatchAgentAsk(env: DispatchEnv, a: { ask_id: string; agent: string; payee: string; amount: string; currency: string; why: string; test_money: boolean; memo?: string }): Promise<Delivery[]> {
   const db = new TenantDb(env.sql, env.tenantId);
   const link = `${env.origin}/#/passports?ask=${encodeURIComponent(a.ask_id)}`;
   const subject = `${a.test_money ? "[TEST MONEY] " : ""}An agent asks for your Face ID: ${a.currency} ${a.amount} to ${plain(a.payee)}`;
   const text = [
     `${a.test_money ? "[TEST MONEY] " : ""}Purser: an agent's payment is over its passport and waits for your Face ID.`,
-    `${plain(a.agent, 60)} asks to pay ${a.currency} ${a.amount} to ${plain(a.payee)}.`,
+    `${plain(a.agent, 130)} asks to pay ${a.currency} ${a.amount} to ${plain(a.payee)}.`,
     `Why: ${plain(a.why, 200)}`,
+    ...(a.memo ? [`Written by the agent, not checked by Purser: ${plain(a.memo, 200)}`] : []),
     `Review it in Purser Cloud: ${link}`,
     "This message cannot approve anything. Only your passkey (Face ID), in Purser Cloud, can.",
   ].join("\n");

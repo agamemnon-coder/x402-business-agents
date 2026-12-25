@@ -96,7 +96,7 @@ export const ROLE_CALLS: Readonly<Record<AirwallexRole, readonly string[]>> = {
   // src/finance/sources.ts (reconciliation), src/cli/verify.ts, src/cli/reconcile.ts, the after-payout check.
   read: ["GET /balances/current", "GET /deposits", "GET /transfers", "GET /transfers/{id}", "GET /fx/conversions", "GET /fx/conversions/{id}", "GET /financial_transactions", "GET /beneficiaries", "GET /global_accounts", "GET /issuing/transactions", "GET /issuing/cards/{id}"],
   // src/airwallex/adapter.ts as the payout executors use it, the one batch transfer, the sandbox's simulations.
-  payout: ["GET /balances/current", "GET /fx/rates/current", "POST /fx/quotes/create", "POST /fx/conversions/create", "GET /fx/conversions", "GET /beneficiaries",
+  payout: ["GET /balances/current", "GET /fx/rates/current", "POST /fx/quotes/create", "POST /fx/conversions/create", "GET /fx/conversions", "GET /beneficiaries", "GET /beneficiaries/{id}",
     "POST /beneficiaries/schema", "POST /beneficiaries/validate", "POST /beneficiaries/create", "POST /transfers/create", "GET /transfers", "GET /transfers/{id}",
     "POST /batch_transfers/create", "POST /batch_transfers/{id}/add_items", "POST /batch_transfers/{id}/quote", "POST /batch_transfers/{id}/submit", "POST /batch_transfers/{id}/delete",
     "GET /batch_transfers", "GET /batch_transfers/{id}", "GET /batch_transfers/{id}/items", "POST /simulation/transfers/{id}/transition", "POST /simulation/issuing/create"],

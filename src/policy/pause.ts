@@ -133,7 +133,7 @@ export async function executePauseChange(db: DB, proposalId: string, chain: Paus
       // stop riding along, ends only the one it was signed for (./emergencyStop.ts).
       const lift = alarmLiftRefusal(db, proposalId, t.changes) ?? personStopLiftRefusal(db, proposalId, t.changes) ?? stopLiftRefusal(db, proposalId, t);
       if (lift) throw new Error(lift);
-      checkChanges(db, t.changes);
+      checkChanges(db, t.changes, now);
     }, now);
   } catch (e) {
     // Refused for good, or it would stand EXECUTING at every start with its mandate live and no alarm. The agent it was

@@ -4,7 +4,16 @@
 // that moves no money falls back to the simulated bank, labelled, while money never does; a payee made at Airwallex
 // gets a twin at the simulated bank, and a transfer paid to the twin answers with the payee the CFO signed for; one
 // batch transfer is Airwallex only, every line checked before any is spoken for.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
+import { parseInvoiceFallback } from "../src/agents/invoice.js";
+import { openDb } from "../src/db/open.js";
+import { execute } from "../src/executors/index.js";
+import { decide } from "../src/policy/approvals.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
+import { setSetting } from "../src/world/settings.js";
+import { FakeAirwallex } from "./fakes/airwallex.js";
 import { ACT_CURRENCIES, ActCapReached, ActOff, RoutedRail, failureWords, fromAirwallexSide, refusedOutright, type ActGuard, type Bank, type Rails3, type RouteRow, type RouteStore } from "../src/airwallex/routedRail.js";
 import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import { GatewayRefused } from "../src/airwallex/gatewayRules.js";
@@ -50,6 +59,7 @@ function bank(name: Bank) {
     createBeneficiary: async (b: { iban: string; name: string }) => { calls.push(`createBeneficiary ${b.name}`); maybeFail(); const p = id("ben"); payees.set(b.iban, p); return { ...b, id: p }; },
     findPayoutBeneficiary: async (b: NewPayoutBeneficiary) => { calls.push(`findPayoutBeneficiary ${b.name}`); maybeFail(); const p = payees.get(b.name); return p ? { id: p } : undefined; },
     createPayoutBeneficiary: async (b: NewPayoutBeneficiary) => { calls.push(`createPayoutBeneficiary ${b.name}`); maybeFail(); const p = id("ben"); payees.set(b.name, p); return { id: p }; },
+    readPayee: async (i: string) => { calls.push(`readPayee ${i}`); return { id: i, currency: "EUR", methods: ["SWIFT"] }; },
     createTransfer: async (t: { requestId: string; beneficiaryId: string; amountCents: number; currency: string }) => {
       calls.push(`createTransfer ${t.requestId} to ${t.beneficiaryId}`); maybeFail();
       const tr = { id: id("tr"), requestId: t.requestId, status: "PROCESSING", amountCents: t.amountCents, currency: t.currency, beneficiaryId: t.beneficiaryId } as Transfer;
@@ -329,6 +339,39 @@ describe("payees: a twin at the simulated bank, and the payee the CFO signed for
     expect(s.guard.spent).toEqual([]);
   });
 
+  it.each(["airwallex", "simulated"] as const)("the create's answer names another payee than the one sent (%s): said as it is, never as the signed payee", async (at) => {
+    const s = setup(), made = await s.rail.within("airwallex", () => s.rail.createBeneficiary(sepaPayee));
+    const bank_ = at === "airwallex" ? s.awx : s.sim, other = at === "airwallex" ? "BEN-awx-other" : "ben_999", send = bank_.rail.createTransfer.bind(bank_.rail);
+    bank_.rail.createTransfer = async (t) => ({ ...await send(t), beneficiaryId: other });
+    const tr = await s.rail.within(at, () => s.rail.createTransfer(transfer("req-other", made.id)));
+    expect(tr.beneficiaryId).toBe(other);
+  });
+
+  it("the executor stops right after such a create: nothing is settled, and a person is told", async () => {
+    const db = permitTypedApprovals(openDb(":memory:")), sim = new FakeAirwallex(), rail = new RoutedRail(new FakeAirwallex() as unknown as Rails3, sim as unknown as Rails3, memoryRoutes(), guardOf().g);
+    await seedTreasury(db, rail, rail);
+    setSetting(db, "human", "eur_obligations", "0.00");
+    setSetting(db, "treasury", "eur_floor", "1000.00");
+    const bill = readFileSync(new URL("../fixtures/bergtex-invoice-BTX-2026-11.txt", import.meta.url), "utf8"), out = await proposeInvoicePayment(db, rail, parseInvoiceFallback(bill), bill);
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    const id = out.proposal.proposal_id, send = sim.createTransfer.bind(sim);
+    decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: out.proposal.terms_sha256.slice(0, 8), approver: "test", method: "cli" });
+    sim.createTransfer = async (t) => ({ ...await send(t), beneficiaryId: "ben_999" });
+    await expect(execute(db, id, undefined, undefined, { rail, sim: rail })).rejects.toThrow(/goes to the payee ben_999, not to/);
+    expect(sim.calls.filter((c) => c.startsWith("transition"))).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM transfers WHERE status = 'PAID'").get()).toEqual({ n: 0 });
+  });
+
+  it("the payee is read at the bank its payment goes to, by that bank's id, and answers under the signed one (24 Dec 2026)", async () => {
+    const s = setup();
+    s.routes.set("ben:AWX-1", { bank: "airwallex", twin: "ben_9" });
+    s.routes.set("req:at-awx", { bank: "airwallex", twin: null });
+    s.routes.set("req:at-sim", { bank: "simulated", twin: null });
+    expect((await s.rail.readPayee("AWX-1", "at-awx")).id).toBe("AWX-1");
+    expect((await s.rail.readPayee("AWX-1", "at-sim")).id).toBe("AWX-1");
+    expect([s.awx.calls, s.sim.calls].map((c) => c.filter((x) => x.startsWith("readPayee")))).toEqual([["readPayee AWX-1"], ["readPayee ben_9"]]);
+  });
+
   it("a twin already at the simulated bank for that IBAN is reused, not made again", async () => {
     const s = setup();
     const first = await s.rail.within("airwallex", () => s.rail.createBeneficiary(sepaPayee));
@@ -438,6 +481,7 @@ describe("one batch transfer: Airwallex only, every line checked before any is s
       payingAccount: "acct-connected",
       createBatch: async () => { calls.push("create"); return batch; },
       findBatchByRequestId: async () => { calls.push("find"); return batch; },
+      listBatches: async () => { calls.push("list"); return [batch]; },
       getBatch: async () => { calls.push("get"); return batch; },
       addItems: async (_id, add) => {
         calls.push(`add ${add.length}`);

@@ -41,6 +41,7 @@ const EXPORTED = new Set<string>([...TENANT_TABLES, ...EXPORT_EXTRA_TABLES, "dev
 
 /** Restricted tables with a company's id that are not in its export, and why. */
 const NOT_EXPORTED: Record<string, string> = {
+  books_set_aside: "rows a sync key wrote that the company's engine never did, taken out of its books by the platform: not its records, kept for looking into what happened, deleted with the company",
   pilot_five: "a 7-day trial's own row: its company, limit and end are on the trial's page; the account's hash only keeps one trial per person; erased with the trial",
   pilot_five_reports: "the report the visitor made and holds the link to, shown on that page; erased with the trial",
   challenges: "single-use passkey challenges, spent in minutes and deleted a day after they expire: no record of the company",
@@ -64,6 +65,7 @@ const NOT_ERASED: Record<string, string> = {
   tenants: "a company's name, not a person's: the company's own record, purged with it",
   vendors: "a supplier's name is bookkeeping the company must keep seven years (Article 52 AWR); kept until the purge",
   supplier_list: "a supplier's name and account the company imported: bookkeeping, kept until the purge",
+  book_codes: "the name of a ledger account, a cost centre or a VAT code, never a person's",
   api_keys: "a key's name is the label its maker typed; the key is revoked on the erasure",
 };
 const PERSON_COLUMN = /^(email|display_name|user_agent|ip|phone|signatory_name|name)$/;

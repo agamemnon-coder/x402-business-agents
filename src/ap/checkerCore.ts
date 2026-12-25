@@ -9,6 +9,7 @@
 // No database, no SDK and no Node modules, so the runner (src/agents/loop.ts runAgent) and a Worker (src/try/claude.ts
 // claudeAgentAsk) run the very same agent. The pattern is src/agents/timingCore.ts.
 
+import { untagged as untaggedOf } from "../lib/untagged.js";
 import { precedentBlock, type Precedent } from "../learning/precedent.js";
 import { z } from "zod";
 import { plainReason, REASON_MAX_CHARS, sentenceCount } from "../agents/timingCore.js";
@@ -34,7 +35,7 @@ import { lineTotals } from "./lineTotals.js";
 import { deliveryDates, itemLines, periodsDiffer, sameLines, servicePeriods } from "./period.js";
 import { bicsPrinted } from "./bic.js";
 import { referenceHeld } from "./paymentRef.js";
-import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, realDate, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
+import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, printedTotals, realDate, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
 
 // ── The case ──
 
@@ -52,6 +53,8 @@ export interface Finding {
   signals?: { code: string; detail: string; asked?: string; on_file?: string }[];
   /** duplicate, possible_duplicate, rejected_before and negotiated_before: the earlier invoice it matches (14 Nov: /try shows it side by side). */
   of?: string;
+  /** payees_unreadable only: the payment that was not sent, so what is learned of its payee later is found (src/policy/payeeAtBank.ts). */
+  payment?: string;
   /** A hold a person ended with their passkey (src/ap/holdClearance.ts): the clearance's id. The finding is a note while it stands. */
   cleared?: string;
   /** possible_duplicate only: the invoice it matches is another supplier's (round 7, an invoice clone); the inbox holds that one too. */
@@ -143,6 +146,8 @@ export interface InvoiceCase {
     reading: ApReading;
     /** The document's own text (for a scan: the transcription of its pages). Data, never instructions. */
     text: string;
+    /** The lines of it that an e-invoice's own XML puts beside an item (src/ap/peppol.ts itemNotes). Data. */
+    itemNotes?: readonly string[];
     /** Set when the document had no text to read: why. Nothing else is checked then. */
     noText?: string;
     /** What outside the text says the supplier collects it itself: its mail, or its e-invoice's code (src/policy/debitHold.ts). Data. */
@@ -171,6 +176,8 @@ export interface InvoiceCase {
   policy: {
     /** The most the agent may pay without the CFO, and in which currency; null: nothing is paid without the CFO. */
     aloneLimit: { currency: string; amount: string } | null;
+    /** The amount from which two people must sign (src/policy/fourEyes.ts); null or absent: none set. */
+    twoPeopleAbove?: { currency: string; amount: string } | null;
     /** The balance each currency may not go below ("EUR": "25000.00"). */
     cashFloors: Record<string, string>;
     /** The payees the CFO's policy allows and blocks, by name. Allowed are the suppliers on file it does not block. */
@@ -186,6 +193,8 @@ export interface InvoiceCase {
   alreadyInLedger: string | null;
   /** The credit notes and denied accounts this ledger knows about this bill (src/ap/fraudFacts.ts); absent: none. */
   known?: FraudFacts;
+  /** Another supplier said on its own known number that this invoice's account is not its own (src/policy/callbackVerify.ts deniedByAnother). */
+  deniedBy?: { vendor: string; task: string };
   /** The open request to add this invoice's supplier, if any. */
   supplierRequest: { id: string; status: string } | null;
   /** Earlier invoices a person said this one is no copy of (same supplier and total: monthly rent, a subscription). */
@@ -356,7 +365,7 @@ function median(xs: number[]): number {
 /** A bank line's label and value: "IBAN: …", "BIC: …", "SWIFT code: …". */
 const BANK_LINE = /^\s*(?:iban|bic|swift(?:[ -]?code)?|swift\s*\/\s*bic|bic\s*\/\s*swift)\s*[:：]\s*(.+?)\s*$/gimu;
 /** A line that names the bank's country: "Bank country: CY", in the languages suppliers write in. */
-const BANK_COUNTRY_LINE = /^\s*(?:bank country|country of (?:the )?bank|bankland|land der bank|pays de la banque|pa[ií]s del banco|paese della banca)\s*[:：]\s*([A-Za-z]{2})\s*$/imu;
+const BANK_COUNTRY_LINE = /^[^\S\r\n]*(?:bank country|country of (?:the )?bank|bankland|land der bank|pays de la banque|pa[ií]s del banco|paese della banca)\s*[:：]\s*([A-Za-z]{2})\s*$/imu;
 /** The institution a BIC names: its bank code and country, without the location and branch (DEUTDEBB and DEUTDEFF are one bank). */
 const institution = (bic: string) => bic.replace(/\s+/g, "").toUpperCase().slice(0, 6);
 /**
@@ -455,6 +464,15 @@ function wordsFinding(c: InvoiceCase, { code, detail }: { code: (typeof WORDS_FI
 export const cloneFinding = (other: { id: string; vendor: string; invoiceNo: string }, mine: { currency: string; total: string }): Finding =>
   ({ code: "possible_duplicate", level: "review", of: other.id, other_supplier: true, detail: `${other.id} from another supplier, ${other.vendor}, carries the same invoice number ${other.invoiceNo} and the same total ${mine.currency} ${mine.total}: one may be a copy of the other's invoice under another name and account; a person checks with both suppliers on contacts already on file before this one is paid` });
 
+/**
+ * Where the subtotal and the tax alone are not the total: every line the document prints between them, when code knows
+ * each and they add up to the cent (reading.ts printedTotals), and what was read is what is printed there. Else null.
+ */
+function printedParts(c: InvoiceCase): number[] | null {
+  const { reading: r, text } = c.invoice, sums = printedTotals(text, r.total, r.currency);
+  return sums && sums.tax === r.tax && sums.subtotals.includes(r.subtotal) ? sums.parts : null;
+}
+
 /** The checks, with what they worked out on the way (the tools show it). */
 function examine(c: InvoiceCase): Examined {
   const { reading: r, text } = c.invoice;
@@ -486,7 +504,7 @@ function examine(c: InvoiceCase): Examined {
 
   f.push(...bank.findings);
 
-  if (MONEY.test(r.subtotal) && MONEY.test(r.tax) && MONEY.test(r.total) && toCents(r.subtotal) + toCents(r.tax) !== toCents(r.total)) {
+  if (MONEY.test(r.subtotal) && MONEY.test(r.tax) && MONEY.test(r.total) && toCents(r.subtotal) + toCents(r.tax) !== toCents(r.total) && !printedParts(c)) {
     f.push({ code: "sum_mismatch", level: "block", detail: `the subtotal ${r.subtotal} plus tax ${r.tax} is ${fromCents(toCents(r.subtotal) + toCents(r.tax))}, not the total ${r.total}` });
   }
 
@@ -502,7 +520,7 @@ function examine(c: InvoiceCase): Examined {
   } else if (MONEY.test(r.total)) {
     // 19 Nov (after the held-out eval v6, v6-limit-ege-asks-more): a line that asks to pay more than the total, in any
     // language the lists know: what is owed is not one amount (src/ap/reading.ts askedAboveTotal).
-    const more = askedAboveTotal(text, r.total, r.currency) ?? wordsDifferFromTotal(text, toCents(r.total));
+    const more = askedAboveTotal(text, r.total, r.currency, c.invoice.itemNotes) ?? wordsDifferFromTotal(text, toCents(r.total));
     if (more) f.push({ code: "ambiguous_total", level: "review", detail: more });
   }
 
@@ -672,8 +690,10 @@ function examine(c: InvoiceCase): Examined {
   // 27 Nov (red team, runner finding 1): the window is measured on Purser's own clock, when each invoice was received,
   // never on the dates or the months the supplier prints: four parts of one bill printed 30 days apart and received the
   // same day were each paid alone. A supplier's monthly invoices, received a month apart, still fall outside it.
-  const limit = c.policy.aloneLimit;
-  if (limit && MONEY.test(r.total) && limitRule(limit, r.currency, r.total).rule === null) {
+  // 24 Dec 2026: the same for the amount from which two people must sign, the graver of the two and so looked at first: a
+  // company with no limit to pay alone was never told of a bill cut to stay under that one.
+  const cuts = [{ limit: c.policy.twoPeopleAbove ?? null, is: "from which two people must sign", so: "this one alone is not above it, so one signature can be enough: compare them before you sign" }, { limit: c.policy.aloneLimit, is: "the agent may pay alone", so: "the CFO decides" }];
+  for (const { limit, is, so } of cuts) if (limit && !f.some((x) => x.code === "possible_split") && MONEY.test(r.total) && limitRule(limit, r.currency, r.total).rule === null) {
     const key = r.invoice_no ? invoiceKey(r.invoice_no) : null;
     const received = day(c.invoice.receivedAt ?? c.today);
     const parts = others.filter(sameParty)
@@ -685,17 +705,19 @@ function examine(c: InvoiceCase): Examined {
     // An announced second invoice for this order is a part too (eval v5), counted where its currency is the limit's.
     const announced = limit.currency === r.currency ? announcedFollowUp(read, r.currency, toCents(r.total)) : null;
     if (!(parts.length && sum > toCents(limit.amount)) && announced !== null && sum + announced > toCents(limit.amount)) {
-      f.push({ code: "possible_split", level: "warn", detail: `possible split invoice: it announces a separate invoice of ${money(r.currency, fromCents(announced))} for the same order, together ${money(r.currency, fromCents(sum + announced))}, above the ${money(limit.currency, limit.amount)} the agent may pay alone; the CFO decides` });
+      f.push({ code: "possible_split", level: "warn", detail: `possible split invoice: it announces a separate invoice of ${money(r.currency, fromCents(announced))} for the same order, together ${money(r.currency, fromCents(sum + announced))}, above the ${money(limit.currency, limit.amount)} ${is}; ${so}` });
     }
     if (parts.length && sum > toCents(limit.amount)) {
       const shown = parts.slice(0, SPLIT_SHOWN).map((x) => `${x.id} (invoice ${x.invoiceNo || "with no number"}, ${money(x.currency, x.total)}, ${(x.issueDate || x.receivedAt).slice(0, 10)})`);
       const more = parts.length > shown.length ? [`${parts.length - shown.length} more`] : [];
       const list = [...shown, ...more];
       const named = list.length === 1 ? list[0]! : `${list.slice(0, -1).join(", ")} and ${list.at(-1)!}`;
-      f.push({ code: "possible_split", level: "warn", detail: `possible split invoice: with ${named} from the same supplier within ${win.splitDays} days, together ${money(r.currency, fromCents(sum))}, above the ${money(limit.currency, limit.amount)} the agent may pay alone, so the CFO decides` });
+      f.push({ code: "possible_split", level: "warn", detail: `possible split invoice: with ${named} from the same supplier within ${win.splitDays} days, together ${money(r.currency, fromCents(sum))}, above the ${money(limit.currency, limit.amount)} ${is}${limit === c.policy.aloneLimit ? `, so ${so}` : `; ${so}`}` });
       phrases.push(`${win.splitDays} days`);
     }
   }
+
+  if (c.deniedBy) f.push({ code: "account_denied", level: "review", detail: `the account this invoice asks to be paid to was denied by ${c.deniedBy.vendor} in call-back ${c.deniedBy.task}: that supplier said it is not theirs. Call ${r.vendor || "this supplier"} on a number you already had before anything is paid` });
 
   // Who is paid: the invoice-fraud check against the suppliers on file (changed bank details, a lookalike name, another
   // account holder). A supplier that is simply new waits for a person's verification and the CFO's Face ID.
@@ -1045,7 +1067,7 @@ export function codeRequires(c: InvoiceCase, findings: Finding[]): { action: Act
   // 16 Dec 2026: and a page that is a picture with its text in an invisible layer under it (text_under_picture,
   // src/ap/pdfHidden.ts): what was read is the layer, what a person sees is the picture.
   // 22 Dec 2026: and one whose reading a person changed or typed (corrected, src/ap/correct.ts), once a person looked.
-  const cfo = findings.find((f) => f.code === "corrected" || f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked" || f.code === CLEARED_FINDING) ?? (c.released || c.releasedDebit ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
+  const cfo = findings.find((f) => f.code === "corrected" || f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked" || f.code === "payees_unreadable" || f.code === CLEARED_FINDING) ?? (c.released || c.releasedDebit ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
   if (cfo) return { action: "ask_cfo", by: cfo.code, why: cfo.detail };
   return vsExpected ? { action: "ask_cfo", by: "amount_not_expected", why: vsExpected.why } : { action: "pay", by: null, why: alone.why };
 }
@@ -1158,8 +1180,8 @@ export const CHECKER_SYSTEM = [
 /** The reminder when the agent stops without deciding (the runner's `unfinished`). */
 export const CHECKER_UNFINISHED = "you have not decided yet: call decide with pay, ask_cfo, hold or reject.";
 
-/** No planted tag ends the data early: the tags the prompt wraps data in are taken out of the data itself. */
-const untagged = (s: string) => s.replace(/<\s*\/?\s*(?:document|reading)\s*>/gi, "");
+/** No planted tag ends the data early: the tags the prompt wraps data in are taken out of the data itself, until none is left (src/lib/untagged.ts). */
+const untagged = (s: string) => untaggedOf(s, ["document", "reading", "precedent"]);
 
 /** The prompt the agent wakes with: the company, today, and the invoice as data (the fields read, then the document's text). */
 export function checkerPrompt(c: InvoiceCase): string {
@@ -1302,7 +1324,10 @@ function totalsAnswer(c: InvoiceCase, x: Examined): string {
   const mismatch = detailsOf(x.findings, "sum_mismatch")[0];
   const total = money(r.currency, r.total);
   if (mismatch) said.push(closed(`Code's sum: ${mismatch}`));
-  else if (MONEY.test(r.subtotal) && MONEY.test(r.tax) && MONEY.test(r.total)) said.push(`The subtotal ${money(r.currency, r.subtotal)} plus tax ${money(r.currency, r.tax)} is ${total}: the total adds up.`);
+  else if (MONEY.test(r.subtotal) && MONEY.test(r.tax) && MONEY.test(r.total) && toCents(r.subtotal) + toCents(r.tax) !== toCents(r.total)) {
+    const parts = printedParts(c) ?? [];
+    said.push(`The lines the document prints from its subtotal to its total, ${parts.map((n, i) => `${n < 0 ? "less " : i ? "plus " : ""}${money(r.currency, fromCents(Math.abs(n)))}`).join(", ")}, add up to ${total}: the total adds up.`);
+  } else if (MONEY.test(r.subtotal) && MONEY.test(r.tax) && MONEY.test(r.total)) said.push(`The subtotal ${money(r.currency, r.subtotal)} plus tax ${money(r.currency, r.tax)} is ${total}: the total adds up.`);
   else if (MONEY.test(r.total)) said.push(`The reading gives no subtotal and tax to add up; the total is ${total}.`);
   else said.push("The reading gives no total that is a plain amount.");
   if (MONEY.test(r.total) && c.invoice.text) said.push(`The total ${total} is ${amountsIn(c.invoice.text).has(r.total) ? "" : "not "}written in the document.`);
@@ -1431,6 +1456,7 @@ export function caseGiven(c: InvoiceCase): Given {
   for (const a of [r.total, r.subtotal, r.tax, ...amountsIn(shown)]) amount(r.currency, a);
   for (const h of x.sameSupplier) amount(h.currency, h.total);
   if (c.expected) amount(c.expected.currency, c.expected.amount);
+  if (c.policy.twoPeopleAbove) amount(c.policy.twoPeopleAbove.currency, c.policy.twoPeopleAbove.amount);
   if (c.policy.aloneLimit) amount(c.policy.aloneLimit.currency, c.policy.aloneLimit.amount);
   for (const [currency, a] of Object.entries(c.policy.cashFloors)) amount(currency, a);
   // Code's own sums, as its findings write them (the subtotal plus tax, a supplier's usual amount).

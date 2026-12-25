@@ -186,7 +186,7 @@ describe("each company's data keys, wrapped hybrid (X25519 + ML-KEM-768 inside A
 describe("the staged export's manifest, signed Ed25519 + ML-DSA-65", { timeout: 30_000 }, () => {
   it("is signed by the company's key, and verifies as downloaded against GET /v1/pq/keys", async () => {
     useCloudPqSecret(SIGNING);
-    const s = await c.req("POST", "/v1/export/staged", { key: t2(a) });
+    const s = await c.req("POST", "/v1/export/staged", { key: a.key });
     expect(s.status).toBe(201);
     expect(s.json.sig_scheme).toBe("ed25519+ml-dsa-65");
     const link = s.json.manifest_link as { url: string; header: string; value: string };
@@ -203,7 +203,7 @@ describe("the staged export's manifest, signed Ed25519 + ML-DSA-65", { timeout: 
   });
 
   it("without the signing secret: still made, labelled unsigned, never valid", async () => {
-    const s = await c.req("POST", "/v1/export/staged", { key: t2(a) });
+    const s = await c.req("POST", "/v1/export/staged", { key: a.key });
     expect(s.status).toBe(201);
     expect(s.json.sig_scheme).toBe("none");
     const link = s.json.manifest_link as { url: string; header: string; value: string };
@@ -213,7 +213,6 @@ describe("the staged export's manifest, signed Ed25519 + ML-DSA-65", { timeout: 
   });
 });
 
-const t2 = (t: TestTenant) => t.session;
 interface CpRow { tenant_id: string; n: number; id: string; at: string; events: number; head: string; statement: string; sig_ed25519: string; sig_ml_dsa_65: string; key_id: string }
 
 describe("the webhook's ML-DSA-65 signature beside its HMAC", { timeout: 30_000 }, () => {

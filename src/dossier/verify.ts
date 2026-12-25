@@ -92,7 +92,7 @@ function checkDossier(input: unknown, o: { trusted?: string[] }): DossierResult 
     add(`signature ${n}`, r.ok && same, r.ok && same ? `passkey ${k.credential_id.slice(0, 12)}…${k.label ? ` (${k.label})` : ""} signed these terms: ${r.checks.map((c) => c.check).join(", ")} pass` : !same ? "the signature is over another terms hash" : failed.map((c) => `${c.check}: ${c.detail}`).join("; "));
   }
   const approval = D.approvals.find((a) => a.decision === "APPROVED");
-  if (n === 0) add("signatures", D.approvals.every((a) => a.method !== "passkey"), D.approvals.some((a) => a.method === "passkey") ? "a passkey approval without its signed assertion"
+  if (n === 0) add("signatures", D.approvals.every((a) => a.method !== "passkey"), D.approvals.some((a) => a.method === "passkey") ? `a passkey approval without its signed assertion${D.signature?.by === "batch" ? `: it says the signature is over batch ${String(D.signature.signed_in)}; check that batch's own dossier, and that its signed terms list this payment with this hash` : ""}`
     : `no passkey signature in this dossier (${approval ? (approval.method === "policy" ? "approved by the CFO's policy" : `the approval on record was made by ${approval.method}, which signs nothing`) : D.approvals.length ? "the payment was rejected" : "not approved yet"})`);
   // Whether the approval stands, as Purser judged it when the dossier was made (signature.verifies: the execution
   // guard's check, a payment that has begun by the rules it was approved under). Someone
@@ -120,7 +120,9 @@ function checkDossier(input: unknown, o: { trusted?: string[] }): DossierResult 
     else if (i > 0 && rows[i - 1]!.seq === r.seq - 1 && rows[i - 1]!.row_hash !== r.prev_hash) rowsBad = `row ${r.seq} does not follow row ${r.seq - 1}`;
   }
   add("audit rows", !rowsBad && rows.length > 0, rowsBad ?? (rows.length ? `${rows.length} rows, each hashing to its row_hash` : "no audit rows"));
-  const approvedRow = rows.find((r) => r.event === "proposal.approved" || r.event === "proposal.within_limit");
+  // A batch and its lines name each other: the row that approves these terms, not the first one of the others.
+  const approvals = rows.filter((r) => r.event === "proposal.approved" || r.event === "proposal.within_limit");
+  const approvedRow = approvals.find((r) => r.payload.terms_sha256 === D.terms.sha256) ?? approvals[0];
   if (D.approvals.some((a) => a.decision === "APPROVED")) {
     const ok = !!approvedRow && approvedRow.payload.terms_sha256 === D.terms.sha256;
     add("approval in the log", ok, ok ? `row ${approvedRow!.seq} records the approval of these terms` : "no audit row records the approval of these terms");

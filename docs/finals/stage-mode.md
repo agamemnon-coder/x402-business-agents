@@ -19,26 +19,21 @@ money only, on a simulated bank; nothing real is paid, and the screen says so at
 ## Which switches, and when
 
 Stage mode adds **no switch and changes no cap or ceiling.** It reads the switches of `cloud/src/try/switches.ts`.
-The owner sets them on the day with the admin route on purser-try (the platform admin's token; the site does not pass
-`/v1/try/admin` on):
-
-```sh
-ADMIN="Authorization: Bearer $PURSER_TRY_ADMIN_TOKEN"
-TRY=https://purser-try.max-31b.workers.dev/v1/try/admin
-op() { curl -sS "$TRY" -H "$ADMIN" -H 'content-type: application/json' -d "$1"; echo; }
-```
+The owner sets them on the day on https://purser-try.max-31b.workers.dev/v1/try/ops, with their admin passkey (registered once
+on `/tools/admin-passkey` there; [runbook.md](../runbook.md#platform-admin-keys)): paste a line from the table under **Change
+a switch** and press **Send**.
 
 | When | What | Why |
 | --- | --- | --- |
-| The day before | `op '{"op":"token","pool":"event","until":"2026-11-19T23:00:00Z"}'` | The event token, **shown once**: keep it for the presenter's link. Its hash only is stored. At most 8 live tokens. |
-| The morning of 19 Nov | `op '{"op":"set","key":"starts","value":"on"}'` | Without it nobody can start, and the wall shows 0 ("The event pool is closed"). |
+| The day before | `{"op":"token","pool":"event","until":"2026-11-19T23:00:00Z"}` | The event token, **shown once**: keep it for the presenter's link. Its hash only is stored. At most 8 live tokens. |
+| The morning of 19 Nov | `{"op":"set","key":"starts","value":"on"}` | Without it nobody can start, and the wall shows 0 ("The event pool is closed"). |
 | The morning of 19 Nov | `claude` on and the caps the owner chooses: `cap_all_micros`, `cap_day_micros_event`, `cap_company_micros`, `cap_addr_micros`, `cap_action_micros`, `max_inflight` | So Claude reads the invoices. The owner sets the event pool's budget (`cap_day_micros_event`, ceiling USD 30 a day). Without them Purser's code reads, labelled, and "invoices read by Claude" stays 0. |
 | Optional | `agents` on | The agents' decisions on the phones (inside the same caps). |
 | Leave as is | `starts_per_day_event` (300 when unset, ceiling 2,000) | Starts per day for the event pool; event starts skip the per-address limit, so one venue Wi-Fi does not lock the room out. |
 | Choose | `bot_check` | The proof of work before a start takes a moment on a phone; the owner decides for the room. |
-| After the finals | `op '{"op":"set","key":"tokens","value":"[]"}'` or let the token run out | Closes the event pool; the wall goes back to 0. |
+| After the finals | `{"op":"set","key":"tokens","value":"[]"}` or let the token run out | Closes the event pool; the wall goes back to 0. |
 
-Check with `op '{"op":"get"}'`: `starts` is `on` and `tokens` lists one `event` token with a future `until`.
+Check with `{"op":"get"}`: `starts` is `on` and `tokens` lists one `event` token with a future `until`.
 
 The wall answers zeros (`live: false`) whenever the event pool is off: `starts` off, or no live event token. A public
 visitor's steps are never counted on the wall.
@@ -101,7 +96,7 @@ visitor's steps are never counted on the wall.
 
 - It sets nothing on the server. Its buttons change this screen only: **Recorded run**, **Count from now** (the counts
   start at that moment; kept in this browser), **Full screen**. The switches stay with `POST /v1/try/admin`.
-- No presenter key in a URL: the admin token never goes into a link. The event token travels only in the link's
+- No presenter key in a URL: the admin's sign-in never goes into a link. The event token travels only in the link's
   fragment (`#e=`), which the browser never sends to a server; the page sends it once in a POST body to draw the QR
   code (`POST /v1/try/stage/qr`), which checks its SHA-256 against the stored tokens and keeps nothing.
 - The counts are about 2 seconds old (cached per Worker instance), `since` is read to the minute and at most 24 hours

@@ -24,7 +24,7 @@ describe("staged exports", () => {
       c.env.exportPartRows = 2;
       const t = await c.tenant("acme");
       await seed(c, t.session, 5);
-      const s = await c.req("POST", "/v1/export/staged", { key: t.session });
+      const s = await c.req("POST", "/v1/export/staged", { key: t.key });
       expect(s.status).toBe(201);
       const m = await c.req("GET", relative(s.json.manifest_url as string));
       expect(m.status).toBe(200);
@@ -65,9 +65,9 @@ describe("staged exports", () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const first = await c.req("POST", "/v1/export/staged", { key: t.session });
+      const first = await c.req("POST", "/v1/export/staged", { key: t.key });
       expect(first.status).toBe(201);
-      expect((await c.req("POST", "/v1/export/staged", { key: t.session })).status).toBe(409);
+      expect((await c.req("POST", "/v1/export/staged", { key: t.key })).status).toBe(409);
       c.clock.now = new Date(c.clock.now.getTime() + 24 * 3_600_000 + 60_000);
       const again = await c.req("POST", "/v1/export/staged", { key: t.key });
       expect(again.status).toBe(201);
@@ -83,7 +83,7 @@ describe("staged exports", () => {
     try {
       const a = await c.tenant("acme");
       const b = await c.tenant("beta");
-      const s = await c.req("POST", "/v1/export/staged", { key: a.session });
+      const s = await c.req("POST", "/v1/export/staged", { key: a.key });
       const url = relative(s.json.manifest_url as string);
       // Another part name with this signature, or a changed signature: refused.
       expect((await c.req("GET", url.replace("/manifest?", "/users-0?"))).status).toBe(403);
@@ -108,11 +108,11 @@ describe("staged exports", () => {
       const t = await c.tenant("acme");
       await seed(c, t.session, 3);
       c.env.exportMaxBytes = 200;
-      const s = await c.req("POST", "/v1/export/staged", { key: t.session });
+      const s = await c.req("POST", "/v1/export/staged", { key: t.key });
       expect(s.status).toBe(413);
       expect(await c.env.blobs.list(`exports/${t.id}/`)).toEqual([]);
       c.env.exportMaxBytes = undefined;
-      expect((await c.req("POST", "/v1/export/staged", { key: t.session })).status).toBe(201);
+      expect((await c.req("POST", "/v1/export/staged", { key: t.key })).status).toBe(201);
     } finally { c.close(); }
   });
 

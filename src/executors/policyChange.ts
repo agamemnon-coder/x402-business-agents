@@ -8,16 +8,19 @@ import type { DB } from "../db/open.js";
 import { type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { beginExecution, closeAsStale, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
+import { DEVICE_BOUND_KEY, deviceBoundSwitchRefusal } from "../policy/deviceBound.js";
 import { sodChanges } from "../policy/policySod.js";
+import { sendBackSynced } from "../policy/sendBack.js";
 import { policyValue, ruleFor, validateChange } from "../policy/rules.js";
 import { autonomyOn } from "../config/agents.js";
 import { publish, type AgentName } from "../autonomy/bus.js";
 import { personName } from "../lib/personName.js";
 import { approvalMethod, learnedRefusal, type LearnedTerms } from "../learning/guard.js";
-import { SECURE_TIME_REQUIRED, secureTimeUnavailable } from "../time/secureClock.js";
+import { SECURE_TIME_REQUIRED, secureTimes, secureTimeUnavailable } from "../time/secureClock.js";
 import { BROWSER_CONFIRMED_KEY, browserConfirmedRefusal } from "../policy/browserConfirmed.js";
 import { ALARM_PAUSE_KEY, alarmLiftRefusal, liftAlarmPause } from "../policy/alarmPause.js";
 import { liftTerms, stopKeysLifted, stopLiftRefusal } from "../policy/emergencyStop.js";
+import { newWait, policyWaitRefusal, waitExpiry, waitingChanges, type AskedWait } from "../policy/loosenWait.js";
 import { liftPersonStop, PERSON_STOP_KEY, personStopLiftRefusal } from "../policy/personStop.js";
 
 export type PolicyChange = {
@@ -34,6 +37,7 @@ export interface PolicyChangeTerms extends Terms {
   // lifts_stop (a string, only on a lift of the emergency stop): which stop (src/policy/emergencyStop.ts emergencyStopRef).
   // lifts_agent_stops (only on a lift of an agent's stop or pause): which one, per key (stop.*, pause.*; the same file).
   // learned (a learned suggestion that loosens the policy, src/learning/guard.ts LearnedTerms): its cooling-off and evidence.
+  // wait (src/policy/loosenWait.ts LoosenWait): a loosening by one person starts a day later, or when a second one confirms.
   // proposed_by (a string, only when a person is named): who proposed it, never its approver (src/policy/policySod.ts);
   // proposed_by_id beside it in the Cloud: that signed-in person's user id, whose keys never approve it (src/engine/host.ts).
 }
@@ -58,7 +62,7 @@ function signedInName(name: string): string {
 }
 
 /** Every change must be valid against the current policy, and no key may appear twice. */
-export function checkChanges(db: DB, changes: PolicyChange[]): void {
+export function checkChanges(db: DB, changes: PolicyChange[], now = new Date()): void {
   if (changes.length === 0) throw new Error("no change");
   const keys = new Set<string>();
   for (const c of changes) {
@@ -74,6 +78,9 @@ export function checkChanges(db: DB, changes: PolicyChange[]): void {
     // The browser's payment dialog and a post-quantum leg exclude each other (src/policy/browserConfirmed.ts).
     const both = c.key === BROWSER_CONFIRMED_KEY ? browserConfirmedRefusal(db, c.to) : null;
     if (both) throw new Error(both);
+    // Never on while no key may approve after it: nobody could approve anything after it, nor switch it off.
+    const none = c.key === DEVICE_BOUND_KEY ? deviceBoundSwitchRefusal(db, c.to, now) : null;
+    if (none) throw new Error(none);
   }
 }
 
@@ -84,10 +91,12 @@ export function checkChanges(db: DB, changes: PolicyChange[]): void {
  * proposer only where segregation of duties applies, so the CFO alone still asks for and approves a tightening). Left
  * out, the terms are as before; but a person's change (createdBy "human") that loosens the policy above the threshold
  * is refused without one, since nobody could then tell its proposer from its approver. An agent's proposal is its own.
+ * `wait`: the company has another owner or CFO, so a loosening waits a day or for a second person (src/policy/loosenWait.ts);
+ * who asked, or "nobody". Not where segregation of duties already asks for two people.
  */
-export function proposePolicyChange(db: DB, req: { changes: { key: string; to: string }[]; reason: string; ttlMs?: number; proposedBy?: string; signedInAs?: string; signedInId?: string; learned?: LearnedTerms }, createdBy: Actor, now = new Date()): ProposalRow {
+export function proposePolicyChange(db: DB, req: { changes: { key: string; to: string }[]; reason: string; ttlMs?: number; proposedBy?: string; signedInAs?: string; signedInId?: string; learned?: LearnedTerms; wait?: AskedWait }, createdBy: Actor, now = new Date()): ProposalRow {
   const changes = req.changes.map((c) => ({ key: c.key, label: ruleFor(db, c.key)?.label ?? c.key, from: policyValue(db, c.key), to: c.to }));
-  checkChanges(db, changes);
+  checkChanges(db, changes, now);
   if (req.proposedBy !== undefined && !PERSON.test(req.proposedBy)) throw new Error(`not a person's name: ${JSON.stringify(req.proposedBy)} (lower-case letters, digits and dashes)`);
   const sod = sodChanges(db, JSON.stringify({ changes }), now);
   // The signed-in person is the proposer where segregation of duties needs one, and only there is the name read: below
@@ -101,10 +110,13 @@ export function proposePolicyChange(db: DB, req: { changes: { key: string; to: s
   if (by === undefined && createdBy === "human" && sod.length) {
     throw new Error(`segregation of duties applies (${sod.map((c) => `${c.key}: ${c.why}`).join("; ")}): name who proposes it, who then cannot approve it (--by <person> on the command line; in Purser Cloud, the signed-in person)`);
   }
+  const signMs = req.ttlMs ?? PROPOSAL_TTL_MS;
+  // Segregation of duties makes two people of who asks and who signs, unless who asks may not count as the second one yet.
+  const wait = req.wait !== undefined && (!sod.length || req.wait === "nobody") && waitingChanges(changes).length ? newWait(now, signMs, req.wait === "nobody" ? undefined : req.wait) : null;
   const terms: PolicyChangeTerms = {
     ...termsEnvelopeV3(db), kind: "policy_change", proposal_id: nextProposalId(db),
-    expires_at: new Date(now.getTime() + (req.ttlMs ?? PROPOSAL_TTL_MS)).toISOString().replace(/\.\d{3}Z$/, "Z"),
-    changes, reason: req.reason, ...liftTerms(db, { changes }), ...(req.learned ? { learned: req.learned } : {}), ...(by !== undefined ? { proposed_by: by } : {}), ...(byId !== undefined ? { proposed_by_id: byId } : {}),
+    expires_at: wait ? waitExpiry(wait) : new Date(now.getTime() + signMs).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    changes, reason: req.reason, ...liftTerms(db, { changes }), ...(wait ? { wait } : {}), ...(req.learned ? { learned: req.learned } : {}), ...(by !== undefined ? { proposed_by: by } : {}), ...(byId !== undefined ? { proposed_by_id: byId } : {}),
   };
   return createProposal(db, { terms, createdBy }, now);
 }
@@ -128,7 +140,10 @@ export function executePolicyChange(db: DB, proposalId: string, now = new Date()
     // The alarm pause (src/policy/alarmPause.ts) is lifted early only on the owner's passkey, never a typed hash.
     const lift = alarmLiftRefusal(db, proposalId, t.changes) ?? personStopLiftRefusal(db, proposalId, t.changes) ?? stopLiftRefusal(db, proposalId, t);
     if (lift) throw new Error(lift);
-    checkChanges(db, t.changes);
+    // What one person loosened waits its day, or for a second person (src/policy/loosenWait.ts), on the verified clock.
+    const waits = policyWaitRefusal(db, proposalId, secureTimes(db, now).waiting);
+    if (waits) throw new Error(waits);
+    checkChanges(db, t.changes, now);
   }, now);
   applyPolicyChanges(db, proposalId, terms, now);
 }
@@ -157,6 +172,8 @@ export function applyPolicyChanges(db: DB, proposalId: string, terms: PolicyChan
       if (stopKeysLifted({ changes: [{ key: c.key, to: "" }] }).length) closeOldLifts(db, c.key, proposalId, now);
     }
     finishExecution(db, proposalId, "EXECUTED", { changes: String(terms.changes.length) }, now);
+    // From here the guard refuses what a synced key signed: what has not begun goes back with the switch, to be signed again.
+    if (terms.changes.some((c) => c.key === DEVICE_BOUND_KEY && c.to === "on")) sendBackSynced(db, now);
   }).immediate();
   // D19: with the autonomous agents on, an agent hears that the CFO changed its card's limit (it may now buy).
   if (autonomyOn()) {

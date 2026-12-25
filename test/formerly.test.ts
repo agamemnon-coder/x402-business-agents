@@ -22,6 +22,14 @@ describe("formerlyMetal", () => {
     expect(formerlyMetal("<main><p>No partner here.</p></main>")).toBe("<main><p>No partner here.</p></main>");
   });
 
+  it("on a page in Dutch it writes the Dutch words, and adds nothing when the page says them itself (24 Dec 2026)", () => {
+    const nl = (main: string) => `<!doctype html>\n<html lang="nl">\n<main>${main}</main><footer>Alta</footer>`;
+    expect(formerlyMetal(nl("<p>Alta-testnet (voorheen Metal), daarna Alta.</p>"))).toBe(nl("<p>Alta-testnet (voorheen Metal), daarna Alta.</p>"));
+    const out = formerlyMetal(nl("<p>Betaald via Alta; weer Alta.</p>"));
+    expect(out).toBe(nl("<p>Betaald via Alta (voorheen Metal); weer Alta.</p>"));
+    expect(formerlyMetal(out)).toBe(out);
+  });
+
   it("finds a script's end where it is, also after letters whose small form is longer", () => {
     // Review of 22 Dec 2026, finding 44, next door: "İ" is one character, its small letter two.
     expect(formerlyMetal(`<main><p>${"İ".repeat(20)}</p><script>x()</script><p>Alta</p><p>Alta</p></main>`)).toBe(`<main><p>${"İ".repeat(20)}</p><script>x()</script><p>Alta (formerly Metal)</p><p>Alta</p></main>`);
@@ -49,9 +57,13 @@ describe("the site after the rename", () => {
       const main = /<main[\s\S]*<\/main>/.exec(h)![0].replace(/<span class="(?:logo tname|tile tname[^"]*)">Alta<\/span>/g, "");
       // /try names Alta only on its rail tile, which the first mention skips (a fixed-size label).
       if (k === "try" || !/\bAlta\b/.test(visible(main))) continue;
-      const v = visible(main);
-      expect({ k, n: v.split(ALTA_FIRST).length - 1 }).toEqual({ k, n: 1 });
-      expect({ k, first: v.indexOf(ALTA_FIRST) <= v.search(/\bAlta\b/) }).toEqual({ k, first: true });
+      const v = visible(main), dutch = /<html lang="nl"/.test(h);
+      // A page in Dutch says it in Dutch, also beside a longer name ("Alta-testnet (voorheen Metal)"), and never in English.
+      const said = dutch ? [...v.matchAll(/\bAlta(?:-testnet)? \(voorheen Metal\)/g)] : [...v.matchAll(/Alta \(formerly Metal\)/g)];
+      expect({ k, n: said.length }).toEqual({ k, n: 1 });
+      // (In Dutch the award's own name, "Alta Award", may stand before it: a name, not a mention.)
+      expect({ k, first: said[0]!.index! <= v.search(dutch ? /\bAlta\b(?! Award)/ : /\bAlta\b/) }).toEqual({ k, first: true });
+      if (dutch) expect({ k, english: v.includes(ALTA_FIRST) }).toEqual({ k, english: false });
     }
   });
 

@@ -197,6 +197,7 @@ flowchart LR
 - [mcp-firewall.md](mcp-firewall.md): the approval firewall, a proxy MCP server in front of another finance MCP server (`npm run mcp:firewall`): reads pass, money and payee changes wait for the CFO's passkey over their exact terms and are forwarded once; tested against a fake upstream only.
 - [connections.md](connections.md): the webhooks, the chat formats and the accounting exports in detail, each labelled live or format export.
 - v1.7.0, files only (no live bank, DATEV or KSeF connection): [integrations/bank-file.md](integrations/bank-file.md), a signed payment as one SEPA pain.001.001.09 file through the execution guard, with Verification of Payee in the signed terms (v2); [integrations/datev.md](integrations/datev.md), a month's supplier payments as a DATEV Buchungsstapel; KSeF FA(2) invoices read from their XML without the model, in [integrations/peppol.md](integrations/peppol.md#ksef-fa2-invoices-v170).
+- [bank-check/README.md](bank-check/README.md): what a bank could check itself in that file before it pays (PAY or REFUSE), as a command and a page; an example, no bank runs it.
 
 ### Purser Cloud, payables and the books (built after the kit)
 
@@ -206,6 +207,7 @@ the longer list.
 
 - [cloud.md](cloud.md): Purser Cloud, its API and what the hosted test cloud is.
 - [payables.md](payables.md): the invoice inbox. [ledger.md](ledger.md): Purser's own books. [reconcile-books.md](reconcile-books.md): Purser's books next to the outside books.
+- [book-codes.md](book-codes.md): the company's own ledger accounts and VAT codes, "Change booking", and what each bookkeeping package can import.
 - [shadow/README.md](shadow/README.md): shadow mode, your past paid invoices replayed through Purser's checks and the CFO policy, code only (`npm run shadow`); test money only.
 - [dossier.md](dossier.md): one payment's authorisation dossier for an auditor or a bank dispute, JSON and PDF, checked offline (`npm run dossier`); test money only.
 - [payables.md, who sent it](payables.md#who-sent-an-invoice-e-mail-spf-dkim-dmarc): SPF, DKIM and DMARC on invoice e-mails, recorded on the document; a fail holds the invoice for a person; test money only.

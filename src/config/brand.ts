@@ -11,8 +11,8 @@ import { SITE_URL } from "../ui/siteUrl.js";
  * on /business, by its full address (the README links it; /try/sign and Home use the same form's path, below).
  */
 export const DESIGN_PARTNER_URL = `${SITE_URL}/business#pilot`;
-// 21 Nov (Max): the 30-Day Founding Partner Pilot; its CTA says so everywhere (/business, Home's pilot step, /try/sign, README).
-export const DESIGN_PARTNER_LABEL = "Become a Founding Partner";
+// 21 Nov (Max): the 30-day pilot; its CTA says so everywhere (/business, Home's pilot step, /try/sign, README).
+export const DESIGN_PARTNER_LABEL = "Book a pilot";
 /** /try/sign's (30 Nov): the same form by its path from the site's root (the page is at /try/sign; nothing off-site). */
 export const SIGN_PARTNER_HREF = "/business#pilot";
 /** The design-partner link as HTML (an https: or mailto: URL, or a page of this site), or "" while there is none. */

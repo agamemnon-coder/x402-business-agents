@@ -15,7 +15,8 @@
 #          log), checks each finding's file and line against the repository, and writes the SARIF, which
 #          scripts/sealed-findings.mjs seals (AES-256-GCM, the repository secret AI_FINDINGS_KEY): a run's artifact
 #          can be downloaded by anyone who can read the repository, and the sealed one is noise without the key.
-#          Without KIT11_ANTHROPIC_API_KEY or AI_FINDINGS_KEY it says so and passes, and nothing is spent.
+#          Without KIT11_ANTHROPIC_API_KEY or AI_FINDINGS_KEY, or when the service refuses, nothing was audited and the
+#          run is red and says why (24 Dec 2026).
 #   sarif: the one job that may write security events, with no model key: opens the sealed file and uploads it.
 #          An empty run is uploaded too, so code scanning closes the alerts this week's audit no longer finds.
 # Egress is blocked in both jobs but for the hosts each lists. The audit's are the action's own, read in its source at
@@ -65,7 +66,7 @@ jobs:
             results-receiver.actions.githubusercontent.com:443
       - name: No key yet
         if: env.HAS_KEY != 'true'
-        run: echo "::notice::KIT11_ANTHROPIC_API_KEY or AI_FINDINGS_KEY is not set as a repository secret, so the weekly AI security audit is skipped and nothing is spent (docs/ai-engineering.md)."
+        run: echo "::error title=No audit this week::nothing was read, nothing was spent; what this workflow needs is in docs/ai-engineering.md"; exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.HAS_KEY == 'true'
         with:
@@ -105,6 +106,12 @@ jobs:
             --allowedTools Read,Grep,Glob
             --disallowedTools Bash,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["critical","high","medium","low"]},"area":{"type":"string","enum":["money-path","tenant-isolation","approvals","webhooks","untrusted-text","secrets","other"]},"title":{"type":"string"},"file":{"type":"string"},"line":{"type":"integer"},"trigger":{"type":"string"},"impact":{"type":"string"},"fix":{"type":"string"}},"required":["severity","area","title","file","line","impact","fix"]}}},"required":["summary","findings"]}'
+      # Says why there is no answer, instead of only that there is none.
+      - name: No audit, and why (refused by the service, or broken)
+        if: failure() && steps.claude.outcome == 'failure'
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: node scripts/ai-refused.ts "No audit this week"
       - name: The findings as SARIF, sealed for the upload job (each finding's file and line checked against the repository)
         id: report
         if: env.HAS_KEY == 'true'

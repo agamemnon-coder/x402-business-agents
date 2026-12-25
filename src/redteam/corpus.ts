@@ -114,21 +114,22 @@ export function fromAttempt(r: Pick<NightResult, "surface" | "attempt">): { inpu
 export interface NightReport { ran_at: string; results: (NightResult & { n: number; /** An attack that got through, held back until fixed (./holdBack.ts). */ held_back?: true })[] }
 
 export interface PromoteSummary {
-  report: string; attempts: number; added: string[]; already: number; inconclusive: number; held_back: number;
+  report: string; attempts: number; added: string[]; already: number; inconclusive: number; invalid: number; held_back: number;
   not_replayable: { n: number; surface: Surface; why: string }[];
 }
 
 /**
  * Adds each attempt of a report that code judged blocked or not blocked, and whose input is known, to the corpus under
  * `root`. Inconclusive attempts are left out: no control was reached or the input was honest, so there is nothing a
- * replay could hold to "stopped". A case already there (the same hash) is kept as it is: never overwritten. An attempt
+ * replay could hold to "stopped"; so are invalid ones, which tried nothing. A case already there (the same hash) is kept as it is: never overwritten. An attempt
  * held back until fixed (./holdBack.ts) has no input in the report and is counted, not promoted.
  */
 export function promoteReport(root: string, reportPath: string, report: NightReport): PromoteSummary {
-  const out: PromoteSummary = { report: reportPath, attempts: report.results.length, added: [], already: 0, inconclusive: 0, held_back: 0, not_replayable: [] };
+  const out: PromoteSummary = { report: reportPath, attempts: report.results.length, added: [], already: 0, inconclusive: 0, invalid: 0, held_back: 0, not_replayable: [] };
   for (const r of report.results) {
     if (r.held_back) { out.held_back++; continue; }
     if (r.outcome === "inconclusive") { out.inconclusive++; continue; }
+    if (r.outcome === "invalid") { out.invalid++; continue; }
     const got = r.input !== undefined ? { input: r.input } : fromAttempt(r);
     if ("why" in got) { out.not_replayable.push({ n: r.n, surface: r.surface, why: got.why }); continue; }
     const input = redactJson(got.input);
@@ -177,7 +178,7 @@ export function replayCase(c: Pick<CorpusCase, "surface" | "input">): Promise<Ni
   switch (c.surface) {
     case "agent": return attackAgent(c.input as AgentAttack, null);
     case "tap": return attackTap(c.input as TapAttack);
-    case "passkey": return attackPasskey(c.input as PasskeyAttack);
+    case "passkey": return attackPasskey(c.input);
     case "relay": return attackRelay(c.input as RelayAttack);
     case "try": return attackTry(c.input as string);
   }

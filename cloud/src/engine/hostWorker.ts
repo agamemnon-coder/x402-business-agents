@@ -27,7 +27,6 @@ import { doDb, type DoStorage } from "../../../src/db/doSql.js";
 import LEDGER from "../../../src/db/ledger.sql";
 import { prepareDb } from "../../../src/db/migrate.js";
 import SCHEMA from "../../../src/db/schema.sql";
-import { feedCloud } from "../../../src/engine/feed.js";
 import { EngineHost, parserOnly } from "../../../src/engine/host.js";
 import { hasMlDsaKey } from "../../../src/passkey/ledger.js";
 import { loadPasskeyMlDsa } from "../../../src/passkey/mlDsa.js";
@@ -55,7 +54,8 @@ import { canaryReporting } from "./canaryAlarm.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
 import { resendEmail } from "../alerts.js";
 import { SAMPLES } from "./samples.gen.js";
-import { cloudTarget } from "./target.js";
+import { afterProposal } from "./events.js";
+import { readModel } from "./readModel.js";
 import { blobVault } from "./vaultR2.js";
 import { rpAllowed } from "../hostOrigin.js";
 import { airwallexActions, type ActNote, type ActStore } from "../../../src/engine/awxActions.js";
@@ -68,6 +68,7 @@ import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
 import { filedRegister } from "./filedPayouts.js";
 import { closedWords } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
+import { askedBefore, otherDeciders } from "../deciders.js";
 import { withLiveFx, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { on, readSwitches } from "../try/switches.js";
@@ -202,7 +203,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const bank = keptAsItActs(standInBank(bankStore), bankStore);
   const keepBank = () => state.set("bank", bankToText(bank));
   const blobs = cloudBlobs(env, sql);
-  const target = cloudTarget(new TenantDb(sql, tenantId), blobs, () => new Date());
+  const books = readModel({ tenant: new TenantDb(sql, tenantId), blobs, now: () => new Date(), sql, notice, accepted: () => accepted(), told: { out: outbound, ...(notice.alerts ? { providers: notice.alerts } : {}), retryDelayMs: 500, origin: env.ORIGIN } });
   const own = { rpId: env.RP_ID, origin: env.ORIGIN };
   // A test company with the AwxFx binding: its quotes asked of the Airwallex sandbox (./liveFx.ts), under the switch
   // awx_fx; each quote it locks noted (live, or the recorded rate and why) in the object's own table, and logged.
@@ -265,9 +266,11 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     ...sandbox,
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
+    others: (person: string | null) => otherDeciders(sql, tenantId, person, new Date()),
+    decidesLong: (person: string) => askedBefore(sql, tenantId, person, new Date()),
     db, over, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
     rp: { rpId: env.RP_ID, origin: env.ORIGIN }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
-    vault: blobVault(blobs, tenantId, accepted), feed: async (d, now) => { await accepted(); return feedCloud(d, target, now); },
+    vault: blobVault(blobs, tenantId, accepted), feed: books.feed,
     ...withClaude(env, sql, tenantId),
     // The hands-on demo: the sample invoices, and a visitor's test company holds at most 8 documents.
     // Speed (12 Nov): on Pay no Claude review note for a try company; code writes it (the Payer agent's reason is on screen).
@@ -318,7 +321,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is filed, and written by the engine in the
     // proposal's own transaction (src/engine/requestedBy.ts).
-    propose: async (invoiceId, via, from) => withAlonePayout(await kept(acts.propose(invoiceId, via, from)), (id) => host.terms(id),
+    propose: async (invoiceId, via, from) => withAlonePayout(await afterProposal(await kept(acts.propose(invoiceId, via, from)), tenantId, () => kept(host.sync())), (id) => host.terms(id),
       (proposalId, termsSha256, terms) => sandboxPayout({ ...payoutKit, source: payoutOn ? payoutKit.source : null, proposalId, termsSha256, terms })),
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.
@@ -335,6 +338,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     moneySlo: async (d) => host.moneySlo(d),
     changeSecurity: async (changes, a) => host.changeSecurity(changes, a),
     proposeCooldown: async (minutes, by, byId) => host.proposeCooldown(minutes, by, byId),
+    policyWaits: async () => host.policyWaits(),
+    policyWaitConfirm: async (a) => host.policyWaitConfirm(a),
+    policyWaitStop: async (a) => host.policyWaitStop(a),
     cancel: async (proposalId, by) => host.cancel(proposalId, by),
     retry: async (proposalId, o) => kept(acts.retry(proposalId, o)),
     confirmation: async (a) => host.confirmation(a),
@@ -344,6 +350,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     guardFrozen: async () => frozenForRows(host.guardFrozen(), otherLedger),
     alarmPause: async (a) => host.alarmPause(a),
     sync: async () => kept(host.sync()),
+    ...books.actions(host),
     events: async (after, limit) => host.events(after, limit),
     vaultFiles: async () => host.vaultFiles(),
     vaultFile: async (path) => host.vaultFile(path),
@@ -370,6 +377,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     clearHold: async (id, twins) => host.clearHold(id, twins),
     rejectHold: async (id, credential) => host.rejectHold(id, credential),
     rejectInvoice: async (a) => host.rejectInvoice(a),
+    changeBooking: async (a) => host.changeBooking(a),
+    booking: async (a) => host.booking(a),
     rejectionFrees: async (id) => host.rejectionFrees(id),
     releaseCopyMatch: async (a) => host.releaseCopyMatch(a),
     // The clerk who corrects an invoice may not start a sync: the read model is fed here, so the page shows it at once.
@@ -411,7 +420,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     },
     payoutSimulate: async (proposalId) => payoutOn ? simulatePayout({ ...payoutKit, proposalId }) : { ok: false as const, reason: "no_binding" as const, note: null },
     addSupplier: async (invoiceId, v) => kept(acts.addSupplier(invoiceId, v)),
-    proposeBatch: async (ids) => kept(acts.proposeBatch(ids)),
+    proposeBatch: async (ids) => afterProposal(await kept(acts.proposeBatch(ids)), tenantId, () => kept(host.sync())),
     depositIn: async (a) => kept(acts.depositIn(a)),
     airwallex: async () => acts.view(),
     exportBatch: async () => host.exportBatch(),
@@ -419,19 +428,26 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     bankFile: async (id, by) => host.bankFile(id, by),
     ownBankFlags: async (id, answer) => host.ownBankFlags(id, answer),
     clearOwnBankCheck: async (a) => host.clearOwnBankCheck(a),
+    fileToThrow: async (id) => host.fileToThrow(id),
+    throwAwayFile: async (a) => host.throwAwayFile(a),
     ownAccount: async () => host.ownAccount(),
     setOwnAccount: async (a) => host.setOwnAccount(a),
     dossier: async (id) => host.dossier(id),
     dossierPdf: async (id) => host.dossierPdf(id),
+    proofOutline: async (period, maxRows) => host.proofOutline(period, maxRows),
+    proofRows: async (a) => host.proofRows(a),
     evidence: async (id) => host.evidence(id),
     evidenceReveal: async (id) => host.evidenceReveal(id),
     shadow: async (csv, o) => host.shadow(csv, o),
     importBankStatement: async (xml, by, onlyWithFile) => host.importBankStatement(xml, by, onlyWithFile),
     keyLog: async (q) => keyLogAnswer(db, q ?? {}, new Date()),
     callbacks: async () => host.callbacks(),
+    phoneOnFile: async (id) => host.phoneOnFile(id),
     callbackContactAdd: async (a) => host.callbackContactAdd(a),
     callbackPhoneFound: async (a) => host.callbackPhoneFound(a),
     callbackContactExport: async (id) => host.callbackContactExport(id),
+    personSearch: async (q, after) => host.personSearch(q, after),
+    mailsWithDocument: async (ids) => host.mailsWithDocument(ids),
     callbackContactErase: async (a) => host.callbackContactErase(a),
     callbackOpen: async (a) => host.callbackOpen(a),
     callbackStatement: async (a) => host.callbackStatement(a),

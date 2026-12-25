@@ -3,9 +3,9 @@
  "totals": {
   "network": 240,
   "process": 150,
-  "file-write": 486,
-  "dynamic-code": 15,
-  "time-literal": 55,
+  "file-write": 490,
+  "dynamic-code": 17,
+  "time-literal": 56,
   "opaque-blob": 0,
   "credential": 9
  },
@@ -231,6 +231,9 @@
    "process": 2,
    "file-write": 2
   },
+  "src/cli/bankCheck.ts": {
+   "file-write": 1
+  },
   "src/cli/bankFile.ts": {
    "file-write": 1
   },
@@ -418,6 +421,9 @@
   },
   "src/cli/payables.ts": {
    "file-write": 1
+  },
+  "src/cli/pilotSetEvals.ts": {
+   "file-write": 3
   },
   "src/cli/pqReport.ts": {
    "file-write": 1
@@ -721,8 +727,14 @@
    "file-write": 3,
    "time-literal": 1
   },
+  "src/evals/pilotSetScore.ts": {
+   "time-literal": 1
+  },
   "src/evals/scorecard.ts": {
    "time-literal": 1
+  },
+  "src/evals/series.ts": {
+   "dynamic-code": 1
   },
   "src/evals/variationRunner.ts": {
    "file-write": 2
@@ -908,6 +920,9 @@
   },
   "src/pwa/sw.ts": {
    "network": 2
+  },
+  "src/redesign/aboutPicture.ts": {
+   "dynamic-code": 1
   },
   "src/redesign/awxLive.ts": {
    "network": 1

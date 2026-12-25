@@ -10,7 +10,7 @@ import type { Rail } from "./airwallexSoak.js";
 const ENDPOINT: Record<string, [string, string]> = {
   balances: ["GET", "/balances/current"], createTransfer: ["POST", "/transfers/create"], getTransfer: ["GET", "/transfers/{id}"], findTransferByRequestId: ["GET", "/transfers"],
   findTransferByRequestIdStrict: ["GET", "/transfers"], transitionTransfer: ["POST", "/simulation/transfers/{id}/transition"], currentRate: ["GET", "/fx/rates/current"],
-  createQuote: ["POST", "/fx/quotes/create"], createConversion: ["POST", "/fx/conversions/create"], findConversionByRequestId: ["GET", "/fx/conversions"], findBeneficiaryByIban: ["GET", "/beneficiaries"],
+  createQuote: ["POST", "/fx/quotes/create"], createConversion: ["POST", "/fx/conversions/create"], findConversionByRequestId: ["GET", "/fx/conversions"], findBeneficiaryByIban: ["GET", "/beneficiaries"], readPayee: ["GET", "/beneficiaries/{id}"],
 };
 
 export async function soakStandIn() {

@@ -77,12 +77,12 @@
     },
     {
       "id": "SP-4", "name": "Domain security kit and CT watch",
-      "does": "A checker for DNSSEC, CAA, MTA-STS, TLS-RPT, DMARC, SPF, DKIM, HSTS preload and security.txt, and a Certificate Transparency watch, for the day Purser has a domain.",
+      "does": "A checker for DNSSEC, CAA, MTA-STS, TLS-RPT, DMARC, SPF, DKIM, HSTS preload and security.txt, and a Certificate Transparency watch, in use on purseragent.com.",
       "code": ["src/domainCheck/checks.ts", "src/domainCheck/ct.ts", "src/cli/domainCheck.ts"], "docs": ["docs/security/domain.md"],
       "tests": ["test/security-program-domain.test.ts"], "evidence": [],
       "rows": [
-        { "framework": "iso-27001", "clause": "A.5.14", "requirement": "Information transfer: mail sent in the organisation's name is authenticated.", "status": "gap", "why": "no domain of Purser's own yet; the records and the checker are ready" },
-        { "framework": "nis2", "clause": "Art. 21(2)(j)", "scope": "domain", "requirement": "Secured communications: the domain's mail and web transport.", "status": "gap", "why": "no domain of Purser's own yet (the workers.dev hosts are Cloudflare's)" }
+        { "framework": "iso-27001", "clause": "A.5.14", "requirement": "Information transfer: mail sent in the organisation's name is authenticated.", "status": "partly", "why": "purseragent.com publishes SPF, DKIM and DMARC p=reject since 15 December 2026; SPF still ends in ~all, and no DMARC report has been written up" },
+        { "framework": "nis2", "clause": "Art. 21(2)(j)", "scope": "domain", "requirement": "Secured communications: the domain's mail and web transport.", "status": "partly", "why": "purseragent.com has DNSSEC, CAA, MTA-STS in enforce mode, TLS-RPT and TLS 1.2 or later since December 2026; the TLS scan has not been run on it, and the hands-on demo is still on a workers.dev host" }
       ]
     }
   ]

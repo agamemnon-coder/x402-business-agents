@@ -27,7 +27,7 @@ main.sk .wrap { max-width: 1200px; }
 @media (max-width: 560px) { .sk-acts { width: 100%; } .sk-acts .btn { flex: 1 1 auto; white-space: normal; height: auto; min-height: 54px; min-width: 0; max-width: 100%; } .sk-hero > *, .sk-hero-t > * { max-width: 100%; } .sk-hero, .sk-hero-t { grid-template-columns: minmax(0, 1fr); } .sk-hero-t h1 { overflow-wrap: anywhere; } }
 .sk-sec { display: grid; gap: 24px; padding: clamp(32px, 4vw, 56px) 0 8px; min-width: 0; scroll-margin-top: 24px; }
 .sk-head { display: grid; gap: 8px; max-width: 44em; }
-.sk-head h2 { margin: 0; }
+.sk-head h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .sk-head .sk-sub { margin: 0; color: var(--muted); }
 .sk-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .sk-grid.g2 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }

@@ -78,6 +78,8 @@ const EVENT_WORDS: Record<string, string> = {
   "bank_file.filed": "The test file for the company's own bank was made; not paid yet",
   "bank_statement.booked": "The bank's statement says it was booked",
   "bank_file.downloaded": "The test file for the company's own bank was downloaded",
+  "bank_file.thrown_away": "An owner recorded that the test file was never uploaded and is thrown away",
+  "bank_statement.after_thrown_away": "The bank's statement shows a file that was thrown away or given back; a person checks it",
   "bank_statement.imported": "A bank statement was read",
   "bank_statement.check_cleared": "An owner checked a bank statement line with the bank",
   "fx.converted": "Currency was converted on the simulated bank",

@@ -6,13 +6,13 @@
 
 **Every ASVS 4.0.3 Level 2 requirement checked against Purser's code: pass, fail with the plan, or not applicable.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![ASVS 4.0.3 Level 2: 204 of the 212 requirements that apply pass](https://img.shields.io/badge/ASVS_4.0.3_Level_2-204_pass_of_212_that_apply-007f78?style=flat-square&labelColor=0b1c2c)](#summary)&nbsp;[![8 fail, each with the plan](https://img.shields.io/badge/fail-8_%C2%B7_with_the_plan-46596a?style=flat-square&labelColor=0b1c2c)](#the-failures-and-the-plan)&nbsp;[![Level 3: the self-assessment](https://img.shields.io/badge/Level_3-self--assessment-007f78?style=flat-square&labelColor=0b1c2c)](asvs-l3.md)&nbsp;[![A self-assessment, not a certification and not an audit](https://img.shields.io/badge/assessment-self_%C2%B7_not_a_certification-46596a?style=flat-square&labelColor=0b1c2c)](#owasp-asvs-403-level-2-a-self-assessment-of-purser)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![ASVS 4.0.3 Level 2: 206 of the 212 requirements that apply pass](https://img.shields.io/badge/ASVS_4.0.3_Level_2-206_pass_of_212_that_apply-007f78?style=flat-square&labelColor=0b1c2c)](#summary)&nbsp;[![6 fail, each with the plan](https://img.shields.io/badge/fail-6_%C2%B7_with_the_plan-46596a?style=flat-square&labelColor=0b1c2c)](#the-failures-and-the-plan)&nbsp;[![Level 3: the self-assessment](https://img.shields.io/badge/Level_3-self--assessment-007f78?style=flat-square&labelColor=0b1c2c)](asvs-l3.md)&nbsp;[![A self-assessment, not a certification and not an audit](https://img.shields.io/badge/assessment-self_%C2%B7_not_a_certification-46596a?style=flat-square&labelColor=0b1c2c)](#owasp-asvs-403-level-2-a-self-assessment-of-purser)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [Summary](#summary) · [The failures and the plan](#the-failures-and-the-plan) · [V2 Authentication](#v2-authentication) · [V6 Cryptography](#v6-stored-cryptography) · [Level 3](asvs-l3.md) · [How this was made](#how-this-was-made)
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/asvs-l2-dark.svg"><img src="../assets/pages/asvs-l2-light.svg" alt="OWASP ASVS 4.0.3 Level 2 per chapter, V1 to V14: 204 pass and 8 fail of the 212 that apply, 47 not applicable; a self-assessment (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/asvs-l2-dark.svg"><img src="../assets/pages/asvs-l2-light.svg" alt="OWASP ASVS 4.0.3 Level 2 per chapter, V1 to V14: 206 pass and 6 fail of the 212 that apply, 47 not applicable; a self-assessment (animated)" width="100%"></picture>
 
 **A self-assessment, not a certification and not an audit.** Nobody independent has verified Purser against the ASVS. It is strict: where a requirement is met only in part, or only by the platform without a check recorded here, it is a **Fail**, with a fix plan. Each verdict cites where it can be checked. Purser moves test money only (the Airwallex sandbox, Alta testnet).
 
@@ -20,6 +20,7 @@
 - **Updated the same day**, by Claude again, on branch `asvs-fix` after the first fixes: each row that changed to Pass names where it is enforced and the test that holds it; the code is not deployed by this update.
 - **Updated again on 20 November 2026**, by Claude, on branch `asvs2`: twelve more rows changed to Pass in two rounds, each with the code and the test that fails without it (listed under "Fixed since"); not deployed either.
 - **Re-assessed on 5 December 2026**, by Claude, on branch `claude/asvs-l2-l3` from `main` at v1.8.1: thirteen more rows changed to Pass, each with its code and its refusal test; the nine left are named below with what each needs. Two live reads were made for it: a TLS scan of both public hosts through Qualys SSL Labs (`docs/evidence/tls-scan-2026-12-05.json`) and Cloudflare's data security pages (`docs/evidence/at-rest-platform-2026-12-05.json`). Not deployed by this update. Level 3: [asvs-l3.md](asvs-l3.md).
+- **Updated on 25 December 2026**, by Claude: V2.5.4 and V4.3.1 changed to Pass (the platform admin's own passkey, on every deployed Worker); V2.10.1 says what is signed today. The transport rows (V9.1.2, V9.1.3) wait for a scan of the company's own domain from outside.
 
 Standard: [OWASP Application Security Verification Standard 4.0.3](https://github.com/OWASP/ASVS/tree/v4.0.3/4.0) (October 2021), every requirement marked for Level 2 in its official CSV (`4.0/docs_en/OWASP Application Security Verification Standard 4.0.3-en.csv`): 259 requirements, V1 to V14. Requirement texts are OWASP's (CC BY-SA 3.0) and are not copied here: each row gives the id and a short name in our words; read the full text in the standard.
 
@@ -30,9 +31,9 @@ Scope: the two deployed Cloudflare Workers (the site, `kit11`, in `worker/`, and
 | Chapter | Pass | Fail | N/A | Level 2 requirements |
 |---|---|---|---|---|
 | V1 Architecture, design and threat modelling | 36 | 0 | 2 | 38 |
-| V2 Authentication | 16 | 2 | 35 | 53 |
+| V2 Authentication | 17 | 1 | 35 | 53 |
 | V3 Session management | 17 | 0 | 1 | 18 |
-| V4 Access control | 8 | 1 | 0 | 9 |
+| V4 Access control | 9 | 0 | 0 | 9 |
 | V5 Validation, sanitization and encoding | 27 | 0 | 3 | 30 |
 | V6 Stored cryptography | 11 | 1 | 1 | 13 |
 | V7 Error handling and logging | 12 | 0 | 0 | 12 |
@@ -43,9 +44,9 @@ Scope: the two deployed Cloudflare Workers (the site, `kit11`, in `worker/`, and
 | V12 Files and resources | 15 | 0 | 0 | 15 |
 | V13 API and web service | 9 | 1 | 3 | 13 |
 | V14 Configuration | 22 | 0 | 1 | 23 |
-| **Total** | **204** | **8** | **47** | **259** |
+| **Total** | **206** | **6** | **47** | **259** |
 
-Of the 212 requirements that apply, 204 pass and 8 fail (163 and 49 at the first assessment, 190 and 22 before 5 December; the 41 closed since are listed under "Fixed since"). Three of the eight (V2.5.4, V4.3.1, V6.4.2) were in the scope of the access-hardening pull request (branch `claude/access-hardening`). Most N/A are authentication mechanisms Purser does not have (passwords, one-time passwords, out-of-band codes, lookup secrets), plus GraphQL, SOAP and LDAP.
+Of the 212 requirements that apply, 206 pass and 6 fail (163 and 49 at the first assessment, 190 and 22 before 5 December; the 43 closed since are listed under "Fixed since"). V2.5.4 and V4.3.1 closed on 25 December 2026: an admin key alone does nothing on any deployment. Most N/A are authentication mechanisms Purser does not have (passwords, one-time passwords, out-of-band codes, lookup secrets), plus GraphQL, SOAP and LDAP.
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#10b981, #f43f5e"}}}}%%
@@ -53,18 +54,18 @@ xychart-beta
   title "Level 2 requirements per chapter: pass (emerald), fail (rose, in front)"
   x-axis ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14"]
   y-axis "Requirements" 0 --> 36
-  bar [36, 16, 17, 8, 27, 11, 12, 14, 5, 4, 8, 15, 9, 22]
-  bar [0, 2, 0, 1, 0, 1, 0, 1, 2, 0, 0, 0, 1, 0]
+  bar [36, 17, 17, 9, 27, 11, 12, 14, 5, 4, 8, 15, 9, 22]
+  bar [0, 1, 0, 0, 0, 1, 0, 1, 2, 0, 0, 0, 1, 0]
 ```
 
-<sub>Record: [the summary table above](asvs-l2.md#summary), read by `test/docs-charts.test.ts`: per chapter V1 to V14, its Pass and Fail columns; 204 pass and 8 fail in all.</sub>
+<sub>Record: [the summary table above](asvs-l2.md#summary), read by `test/docs-charts.test.ts`: per chapter V1 to V14, its Pass and Fail columns; 206 pass and 6 fail in all.</sub>
 
 ## The failures and the plan
 
 Grouped by what would fix them. Each group names the requirements it closes.
 
-- **Platform admin and authentication strength** (V2.5.4, V4.3.1, V6.4.2): the access-hardening change (5 December) did its part for a company's own access: step-up on by default, admin-scope keys propose only and an owner's passkey confirms, four eyes by default, and a KMS or HSM option for Purser's anchor and manifest keys. What still fails is the shared legacy admin token and the platform admin's factors as this page records them (V2.5.4, V4.3.1) and the Worker's own session and sealing keys and per-row checkpoint signatures out of its memory (V6.4.2). Owner action whatever the code: set `ADMIN_KEYS`, then delete `ADMIN_TOKEN_SHA256`.
-- **Service secrets** (V2.10.1): sign each sync and relay request with a key bound to the runner (proof of possession), so no bearer secret travels; Airwallex's client id and key stay Airwallex's design.
+- **Keys out of the Worker's memory** (V6.4.2): a KMS or HSM may hold Purser's anchor and manifest keys, and a company may hold its own key-encryption key; the Worker's own session and sealing keys and the per-row checkpoint signatures are still made in its memory.
+- **Service secrets** (V2.10.1): every sync is signed and no bearer secret travels; what is left is a schedule that changes the relay's own secret without the owner. Airwallex's client id and key stay Airwallex's design.
 - **Edge TLS, the owner's domain** (V9.1.2, V9.1.3): a custom domain with Minimum TLS Version 1.2 and only AEAD suites with forward secrecy, then `npm run tls-scan -- --host <domain>`; `workers.dev` accepts TLS 1.0, 1.1 and CBC suites (recorded 5 December) and cannot be set.
 - **XML** (V13.3.1): UBL is validated against its XSD since 5 December; the KSeF FA(2) XSD's choices, local types and facets are next in `scripts/xsd-compile.ts`.
 - **Accepted risk** (V8.3.6): overwriting secrets in memory is not reliably possible in a garbage-collected JavaScript runtime; secrets stay in isolates that are not shared.
@@ -190,7 +191,7 @@ Also done earlier, without closing a requirement on its own: the platform admin 
 | V2.5.1 | Recovery secrets not sent in clear text | Pass | An owner recovery key is returned once over TLS to the platform admin's call, valid a day, for one enrolment of the named owner (`RECOVERY_KEY_DAYS`, `cloud/src/app.ts`); never e-mailed. |
 | V2.5.2 | No password hints or secret questions | Pass | Neither exists: there are no passwords, and recovery is a recovery key, not questions (`cloud/src/auth.ts`). |
 | V2.5.3 | Credential Recovery | N/A | No passwords anywhere: people sign in with a passkey (WebAuthn) or, to read only, with Google, Microsoft, GitHub or Apple; programs with scoped keys (`cloud/src/auth.ts`). |
-| V2.5.4 | No shared or default accounts | **Fail** | Not closed by the access-hardening change (5 December), which bounds a company's own keys (they only propose; an owner's passkey confirms) but not the platform admin. The platform admin can be named people with scoped keys that end within 90 days (`ADMIN_KEYS`, `cloud/src/adminKeys.ts`, `test/cloud-admin-keys.test.ts`), but the shared legacy token (`ADMIN_TOKEN_SHA256`) keeps working while it is set (each use logged as `admin.legacy_token_used`). Owner action, whatever the code: set `ADMIN_KEYS`, delete `ADMIN_TOKEN_SHA256` (`docs/runbook.md`, Platform admin keys). (The demo company's public read-only token is shared on purpose, for made-up data, and refused in a production deployment: V14.2.2.) |
+| V2.5.4 | No shared or default accounts | Pass | Since 25 December 2026 on both deployments (Purser Cloud since 16 December). A platform admin is a named person: `ADMIN_KEYS` holds one entry each, an id, the key's SHA-256, its scopes and its last day, at most 90 days away (`cloud/src/adminKeys.ts`). The shared legacy token (`ADMIN_TOKEN_SHA256`) is refused wherever an admin's passkey is required, which is every deployed Worker (`adminPasskeys: "required"`, `cloud/src/worker.ts`; `cloud/src/adminPasskeys.ts`). `test/cloud-admin-passkeys.test.ts` (the legacy token refused outright), `test/cloud-admin-keys.test.ts`, `test/cloud-worker-entry.test.ts`. (The demo company's public read-only token is shared on purpose, for made-up data, and refused in a production deployment: V14.2.2.) |
 | V2.5.5 | User notified when an authentication factor changes | Pass | A passkey or key change is told to every owner (security event, alert webhook, e-mail), and since 5 December also to the person whose own passkey, approval key or security key it was, when they are not an owner, by e-mail to their address on file, with no link (`cloud/src/ownerNotice.ts` `tellThePerson`, `cloud/src/securityAudit.ts`). `test/cloud-owner-notice.test.ts` (the person told; an erased person and other people not; an owner not mailed twice). With no e-mail provider set, the security event stays in the company's log that every owner reads. |
 | V2.5.6 | Secure recovery mechanism | Pass | Recovery is a one-day key for one enrolment of the named owner, issued by the platform with who checked recorded, ending the owner's other passkeys and sessions (`cloud/src/auth.ts`, `cloud/src/app.ts`); `test/cloud-recovery.test.ts`. |
 | V2.5.7 | Identity proofing when factors are lost | Pass | The recovery records who checked the owner's identity (`checked_by`) as a security event; the new passkey is the owner's own (`test/cloud-recovery.test.ts`). The proofing itself is a person's, outside the code. |
@@ -213,7 +214,7 @@ Also done earlier, without closing a requirement on its own: the platform admin 
 | V2.9.1 | Cryptographic authenticator keys protected | Pass | Passkey private keys stay in the authenticator (the platform's secure element or keychain); the server holds public keys only (`cloud/src/auth.ts`). |
 | V2.9.2 | Challenge nonce at least 64 bits | Pass | 32 random bytes per challenge, single use, 5 minutes (`newChallenge`, `cloud/src/auth.ts`). |
 | V2.9.3 | Approved algorithms | Pass | ES256 (ECDSA P-256, SHA-256) through Web Crypto (`worker/src/webauthn.ts`). |
-| V2.10.1 | Service secrets not static credentials | **Fail** | The runner reaches the relay with a static bearer token (`RELAY_TOKEN`), Airwallex with its client id and API key (Airwallex's own design: they buy a 30-minute token), and Purser Cloud with a sync key of 90 days. The keys now come from the keychain or a secret manager (V1.6.2), and expire, but they are still bearer secrets. Fix: sign each sync and relay request with a key bound to the runner (proof of possession, HTTP message signatures with the runner's key in the keychain), so no static secret travels; mTLS or the IP allowlist (access-hardening) for the sync keys meanwhile. |
+| V2.10.1 | Service secrets not static credentials | **Fail** | No service secret travels any more, and one still does not change by itself. The runner signs every sync request to Purser Cloud with Ed25519 and ML-DSA-65 over the method, path, body, time and a single-use nonce, under a key pinned to its sync key, required for every company made since 4 December (`cloud/src/syncChannel.ts`, `src/crypto/pqChannelAuth.ts`, `test/cloud-sync-pq.test.ts`); it signs every sync to the relay under the relay token, and the relay refuses the bare token from the first signed one on (`worker/src/core.ts` `signedOnly`). The sync key ends after 90 days. Still Fail: `RELAY_TOKEN` stays the same until the owner rotates it (`RELAY_TOKEN_NEXT` lets both hold meanwhile), and Airwallex's client id and API key are Airwallex's own design (they buy a 30-minute token). Fix: the relay's signing key changed on a schedule. |
 | V2.10.2 | Service Authentication | N/A | No service uses a password. |
 | V2.10.3 | Service Authentication | N/A | No service uses a password. |
 | V2.10.4 | Secrets not in source code | Pass | Worker secrets and environment only; gitleaks on every push and the whole history (`.github/workflows/ci.yml`, job `secrets`); `.env` git-ignored. |
@@ -251,7 +252,7 @@ Also done earlier, without closing a requirement on its own: the platform admin 
 | V4.1.5 | Access control fails securely | Pass | Every check throws `AuthError` (fail closed); an exception becomes a 500 with a reference, never a pass (`cloud/src/app.ts`); `test/cloud-route-auth.test.ts`. |
 | V4.2.1 | IDOR protection | Pass | Every query is scoped to the caller's company; another company's object answers 404 (`cloud/src/tenant.ts`); `test/cloud-tenancy.test.ts`, `docs/evidence/redteam-api.md` (cross-company attacks). |
 | V4.2.2 | Anti-CSRF | Pass | Cloud: bearer tokens, no cookie, and a browser write from another origin is refused (`cloud/src/app.ts`); kit11: SameSite=Strict cookie. |
-| V4.3.1 | Administrative interfaces use MFA | **Fail** | Partly met since the access-hardening change (5 December): a company's own administration needs a person's passkey (an admin API key only proposes keys, people, invites and erasures, and an owner's passkey assertion over that change confirms it; settings need a fresh passkey check; `test/cloud-access-hardening.test.ts`). Still Fail: the platform admin routes (`need: "platform"`, `cloud/src/app.ts`) take a bearer key: named and scoped (`ADMIN_KEYS`), still one factor. Fix: the platform admin behind a passkey. |
+| V4.3.1 | Administrative interfaces use MFA | Pass | A platform admin needs two things: a named key, and that admin's own passkey, asserted within five minutes over a challenge this cloud issued (`cloud/src/adminPasskeys.ts`); or a sign-in with the passkey, which ends after eight hours. Required on every deployed Worker (`cloud/src/worker.ts`): Purser Cloud since 16 December, the try-it deployment since 25 December 2026. An admin without a passkey may only register one, once; a stolen key cannot swap it. A company's own administration needs a person's passkey since 5 December (`test/cloud-access-hardening.test.ts`). `test/cloud-admin-passkeys.test.ts`, `test/cloud-worker-entry.test.ts`. |
 | V4.3.2 | No directory browsing or metadata disclosure | Pass | Workers answer only their routes; no file listing; `.git` and source are never served (`worker/src/core.ts` `pageResponse`, `notFoundResponse`). |
 | V4.3.3 | Step-up or segregation of duties for high value | Pass | Above the agent's limit only the CFO's passkey approves; high-risk payments need a second key, some kinds four eyes (`src/policy/approvals.ts`, `docs/cloud.md` A second key for high-risk payments); step-up for settings (`cloud/src/stepUp.ts`). |
 

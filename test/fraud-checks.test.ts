@@ -331,6 +331,18 @@ describe("in the ledger", { timeout: 60_000 }, () => {
     expect(held(e.db, await e.upload(as(SMALL, "BTX-2026-77").replace("100.00", "200.00").replace("119.00", "219.00")))).toEqual(["ready", []]);
   });
 
+  // 24 Dec 2026 (review): the bill's number was read whole and the note's only up to the first blank, so the bill stayed ready.
+  it.each(["2026 0452", "KP 2026/3317"])("a number printed in groups is one number on both papers, whichever comes first: %s", async (no) => {
+    const bill = SMALL.replace("INVOICE BTX-2026-21", `INVOICE\nInvoice number: ${no}`).replaceAll("BTX-2026-21", no);
+    const a = await engine(), note = await a.upload(NOTE(no));
+    expect(apInvoice(a.db, note)).toMatchObject({ doc_kind: "credit_note", credits_no: no });
+    expect(held(a.db, await a.upload(bill))).toEqual(["needs_review", ["credited_by_note"]]);
+    const b = await engine(), id = await b.upload(bill);
+    expect(held(b.db, id)).toEqual(["ready", []]);
+    await b.upload(NOTE(no));
+    expect(held(b.db, id)).toEqual(["needs_review", ["credited_by_note"]]);
+  });
+
   it("the bill first: ready until its credit note comes, then held at once; carrying on pays the full amount with a signature", async () => {
     const e = await engine();
     const id = await e.upload(SMALL), other = await e.upload(as(SMALL, "BTX-2026-77").replace("100.00", "200.00").replace("119.00", "219.00"));
@@ -391,7 +403,7 @@ describe("in the ledger", { timeout: 60_000 }, () => {
     denial(e.db);
     e.files.kept = "broken";
     await recheck(e.db, { now: e.now }, [id]);
-    expect(held(e.db, id)).toEqual(["needs_review", ["account_denied_before"]]);
+    expect(held(e.db, id)).toEqual(["needs_review", ["account_denied"]]);
   });
 
   it("a corrected number, total or supplier does not remove the reason: the owner who clears it still reads it", async () => {
@@ -416,7 +428,7 @@ describe("in the ledger", { timeout: 60_000 }, () => {
     const id = await c.upload(SMALL.replace("Bergtex Textil GmbH", "Faber Stoffe GmbH").replace("DE89 3704 0044 0532 0130 00", "DE02 1203 0000 0000 2020 51").replace("COBADEFFXXX", "BYLADEM1001"));
     // Under the very name that denied it, the check itself says nothing: what was first read does.
     await c.fix(id, { vendor: "Weber Handel GmbH" });
-    expect(apInvoice(c.db, id)!.findings).toContainEqual(expect.objectContaining({ code: "account_denied_before", level: "review", detail: expect.stringMatching(/^as it was first read: /) }));
+    expect(apInvoice(c.db, id)!.findings).toContainEqual(expect.objectContaining({ code: "account_denied", level: "review", detail: expect.stringMatching(/^as it was first read: /) }));
   }, 120_000);
 
   it.each([["another supplier", NOTE("BTX-2026-21", { vendor: "Weber Handel GmbH" })], ["another currency", NOTE("BTX-2026-21", { currency: "USD" })], ["another number", NOTE("BTX-2026-22")], ["no number", NOTE("")]])("a credit note of %s holds nothing", async (_what, note) => {
@@ -437,8 +449,8 @@ describe("in the ledger", { timeout: 60_000 }, () => {
     const e = await engine();
     denial(e.db);
     const id = await e.upload(SMALL.replace("Bergtex Textil GmbH", "Faber Stoffe GmbH").replace("DE89 3704 0044 0532 0130 00", "de02 1203 0000 0000 2020 51").replace("COBADEFFXXX", "BYLADEM1001"));
-    expect(held(e.db, id)).toEqual(["needs_review", ["account_denied_before"]]);
-    expect(apInvoice(e.db, id)!.findings.find((f) => f.code === "account_denied_before")!.detail).toContain("Weber Handel GmbH said on a call-back (CB-0004)");
+    expect(held(e.db, id)).toEqual(["needs_review", ["account_denied"]]);
+    expect(apInvoice(e.db, id)!.findings.find((f) => f.code === "account_denied")!.detail).toContain("denied by Weber Handel GmbH in call-back CB-0004");
     expect((await e.clear(id)).cleared).toBe(true);
     expect(apInvoice(e.db, id)!.status).toBe("needs_vendor");
     expect(await e.host.propose(id)).toMatchObject({ ok: false });

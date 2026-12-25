@@ -6,7 +6,7 @@
 
 **A template agreement between a company that uses Purser Cloud (the controller) and Purser Cloud's operator (the processor), with each item GDPR Art. 28(3) lists and the subprocessors from the register.**
 
-[![Version 1.1](https://img.shields.io/badge/version-1.1-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 28](https://img.shields.io/badge/GDPR-Art._28-007f78?style=flat-square&labelColor=0b1c2c)](../controls.md#gdpr-regulation-eu-2016679)&nbsp;[![Signed: with nobody](https://img.shields.io/badge/signed-with_nobody-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.2](https://img.shields.io/badge/version-1.2-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 28](https://img.shields.io/badge/GDPR-Art._28-007f78?style=flat-square&labelColor=0b1c2c)](../controls.md#gdpr-regulation-eu-2016679)&nbsp;[![Signed: with nobody](https://img.shields.io/badge/signed-with_nobody-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [Checklist](#the-art-283-checklist) · [Parties](#1-parties) · [Instructions](#3-instructions) · [Security](#5-security) · [Subprocessors](#6-subprocessors) · [Return and deletion](#9-deletion-or-return-at-the-end) · [Annexes](#annex-i-the-processing)
 
@@ -16,7 +16,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 1.1 | 21 December 2026 | 26 May 2027, and when a table, a provider or a route of Purser Cloud changes | No | With nobody |
+| The maintainer | 1.2 | 25 December 2026 | 26 May 2027, and when a table, a provider or a route of Purser Cloud changes | No | With nobody |
 
 > [!IMPORTANT]
 > **Test money / sandbox. Template, not legal advice; not reviewed by counsel.** Purser
@@ -31,7 +31,8 @@
 > ([worker/README.md](../../../worker/README.md#who-runs-purser-the-imprint-terms-and-dpa)), with the processor's details
 > filled in; until then that address answers 404. The Dutch text is [verwerkersovereenkomst.md](verwerkersovereenkomst.md)
 > (`/nl/verwerkersovereenkomst`); `{{placeholders}}` are the shared settings in [README.md](README.md#settings), and
-> *notes marked Counsel: open* are for the lawyer and are left out of the page. Version 1.1 (21 December 2026) fills
+> *notes marked Counsel: open* are for the lawyer and are left out of the page. Version 1.2 (25 December 2026) says
+> that the platform admin key is on name and stops after at most 90 days, and adds the record of data breaches. Version 1.1 (21 December 2026) fills
 > the notice periods, the audit terms and the parties' contacts that 1.0 left blank.
 
 ## The Art. 28(3) checklist
@@ -41,7 +42,7 @@
 | 28(3), first sentence | Subject matter, duration, nature and purpose of the processing, the type of personal data, the categories of data subjects, the controller's rights and obligations | [2](#2-subject-matter-and-duration), [Annex I](#annex-i-the-processing) | The record of processing, R1 to R5, R7 and R9 ([gdpr.md](../gdpr.md#record-of-processing-activities-art-30)) |
 | 28(3)(a) | Process only on documented instructions, transfers included, unless the law requires otherwise (and then say so first) | [3](#3-instructions) | The company's settings are its instructions: the CFO policy, the integrations and alerts it switches on |
 | 28(3), last paragraph | Tell the controller at once if an instruction would breach data protection law | [3](#3-instructions) | No route for it: by e-mail to the controller's contact |
-| 28(3)(b) | People authorised to process are bound to confidentiality | [4](#4-confidentiality) | One person, the maintainer, holds the platform admin token ([runbook.md](../../runbook.md#purser-cloud-added-9-november)) |
+| 28(3)(b) | People authorised to process are bound to confidentiality | [4](#4-confidentiality) | One person, the maintainer, holds a named platform admin key that stops after at most 90 days ([runbook.md](../../runbook.md#platform-admin-keys)) |
 | 28(3)(c) | The measures of Art. 32 | [5](#5-security), [Annex II](#annex-ii-technical-and-organisational-measures) | As built and tested; not audited |
 | 28(2), (4) and 28(3)(d) | Subprocessors only with the controller's authorisation, under the same obligations; the processor stays liable | [6](#6-subprocessors), [Annex III](#annex-iii-subprocessors) | The register's providers, on their standard terms; no agreement with any of them is recorded |
 | 28(3)(e) | Help the controller answer data subjects' requests | [7](#7-data-subjects-rights) | `GET /v1/me/data`, `POST /v1/me/name`, the company's export, `POST /v1/users/{id}/erase` |
@@ -79,8 +80,8 @@ as long as clause 9 needs.
 ## 4. Confidentiality
 
 The processor lets only people who need it for the service process the personal data, and only after they are bound to
-confidentiality by contract or by law. Today one person, the owner and maintainer, holds the platform admin token
-(only its SHA-256 is kept as a Worker secret); nobody else has access to the controller's data.
+confidentiality by contract or by law. Today one person, the owner and maintainer, holds a
+named platform admin key that stops after at most 90 days (only its SHA-256 is kept as a Worker secret); nobody else has access to the controller's data.
 
 ## 5. Security
 
@@ -216,7 +217,7 @@ Generated from the [third-party register](../third-parties.json) and the [record
 
 <!-- subprocessors:start: generated by npm run compliance:controls from docs/compliance/third-parties.json and src/compliance/gdpr.ts; do not edit by hand -->
 
-22 providers receive personal data in the record of processing. Called from: the register's code paths. A provider called only by the runner is engaged by the business itself when it runs the runner with its own accounts; it is Purser's subprocessor only where Purser's operator runs that part for the business.
+23 providers receive personal data in the record of processing. Called from: the register's code paths. A provider called only by the runner is engaged by the business itself when it runs the runner with its own accounts; it is Purser's subprocessor only where Purser's operator runs that part for the business.
 
 | Subprocessor | Service | Data it receives (register: Restricted and Secret) | Activities | Called from | Location (register) | Terms today (register) |
 |---|---|---|---|---|---|---|
@@ -224,7 +225,7 @@ Generated from the [third-party register](../third-parties.json) and the [record
 | **Visa, through Airwallex Airi** | Visa Intelligent Commerce: one agent purchase with one tokenised credential, through Airwallex's Airi | The purchase (merchant, amount, description); Purser never sees a card number (Restricted) | R4 | the runner | Through Airwallex's sandbox (no Visa host is called by Purser's code) | none: through Airwallex's sandbox |
 | **Alta (formerly Metal)** | Testnet chain, *USDZ, the x402 facilitator, and the contracts that hold agent mandates, clearing and receive policy | Agents' addresses and amounts, written to a public testnet for good (Restricted) | R4 | the runner | Public testnet: written for good (docs/privacy/data-inventory.md) | none: a public testnet |
 | **Anthropic (Claude API)** | Claude models: reading invoices and documents, the agents' reasoning, reviews, Ask Purser | Invoice text and documents to read, the agents' prompts, a person's question to Ask Purser (Restricted) | R3, R5 | Purser Cloud and the runner | United States (docs/privacy/data-inventory.md) | none: a developer API key on Anthropic's standard terms |
-| **Cloudflare** | Workers, Workers AI, D1, R2, Durable Objects, Queues, Email Routing and Email Sending, Workers Logs, Turnstile: the approval relay and Purser Cloud | Everything Purser Cloud stores and every request it serves (the books, documents, people, security logs) (Restricted); Sealed tokens and key hashes Purser Cloud keeps (never a secret in the clear) (Secret); Only when ANTHROPIC_GATEWAY_URL is set: the Claude API requests and answers pass through AI Gateway on their way to and from Anthropic (what the Anthropic row lists); the gateway's logging is off, so no prompt or answer is stored at Cloudflare (Restricted) | R1, R2, R3, R4, R5, R7, R9 | Purser Cloud and the runner | Purser Cloud's D1 database, created in the EU jurisdiction, holds the data and, while no R2 bucket is bound, the documents too (cloud/wrangler.jsonc; a bucket, once made, is to be created with --jurisdiction eu); a new company's Durable Object is in the EU jurisdiction too; Workers Logs not pinned (docs/privacy/data-inventory.md) | none negotiated: the maintainer's account on Cloudflare's standard terms |
+| **Cloudflare** | Workers, Workers AI, D1, R2, Durable Objects, Queues, Email Routing and Email Sending, Workers Logs, Turnstile: the approval relay and Purser Cloud | Everything Purser Cloud stores and every request it serves (the books, documents, people, security logs) (Restricted); Sealed tokens and key hashes Purser Cloud keeps (never a secret in the clear) (Secret); Only when ANTHROPIC_GATEWAY_URL is set: the Claude API requests and answers pass through AI Gateway on their way to and from Anthropic (what the Anthropic row lists); the gateway's logging is off, so no prompt or answer is stored at Cloudflare (Restricted) | R1, R2, R3, R4, R5, R7, R9, R20, R21 | Purser Cloud and the runner | Purser Cloud's D1 database, created in the EU jurisdiction, holds the data and, while no R2 bucket is bound, the documents too (cloud/wrangler.jsonc; a bucket, once made, is to be created with --jurisdiction eu); a new company's Durable Object is in the EU jurisdiction too; Workers Logs not pinned (docs/privacy/data-inventory.md) | none negotiated: the maintainer's account on Cloudflare's standard terms |
 | **GitHub** | The source repository, pull requests, Actions CI, releases with Sigstore provenance, security alerts | The owner's own read-only token, only to read that account's own 2FA status (npm run owner-account-check: src/ops/ownerAccounts.ts); never printed (Secret) | R1 | neither (outside the product) | not documented in this repository | none: the maintainer's account on GitHub's standard terms |
 | **T:0** | Accounting: each payment booked as an entry | Journal entries: invoices, suppliers and payments (Restricted) | R3 | the runner | The provider's (docs/privacy/data-inventory.md) | none: a test account |
 | **Moneybird** | Accounting package (OAuth connection) | Invoices, suppliers and journal entries pushed to the company's own administration (Restricted) | R3 | Purser Cloud and the runner | The provider's (docs/privacy/data-inventory.md) | none: a test administration |
@@ -232,9 +233,10 @@ Generated from the [third-party register](../third-parties.json) and the [record
 | **Intuit QuickBooks Online** | Accounting package (OAuth connection) | Invoices, suppliers and journal entries (Restricted) | R3 | Purser Cloud and the runner | The provider's (docs/privacy/data-inventory.md) | none: a developer app |
 | **Exact Online** | Accounting package (OAuth connection) | Invoices, suppliers and journal entries (Restricted) | R3 | Purser Cloud and the runner | The provider's (docs/privacy/data-inventory.md) | none: a developer app |
 | **Odoo** | Accounting package, on the company's own Odoo address | Invoices, suppliers and journal entries (Restricted) | R3 | the runner | The provider's (docs/privacy/data-inventory.md) | none |
-| **Microsoft (Entra ID, Graph, Business Central, Teams)** | Sign-in, Outlook and OneDrive as invoice sources, Business Central as a bookkeeping sink, Teams incoming webhooks | A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder; journal entries; an approval alert's message (Restricted) | R1, R3, R7 | Purser Cloud and the runner | The provider's (docs/privacy/data-inventory.md) | none: developer apps |
-| **Google (Sign-In, Gmail, Drive, Sheets)** | Sign-in, Gmail and Drive as invoice sources, Sheets | A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder (Restricted) | R1, R3 | Purser Cloud and the runner | The provider's (docs/privacy/data-inventory.md) | none: developer apps |
-| **Apple (Sign in with Apple)** | Sign-in | A sign-in request; Purser receives the account's subject and e-mail (Restricted) | R1 | Purser Cloud | The provider's (docs/privacy/data-inventory.md) | none: a developer account |
+| **Microsoft (Entra ID, Graph, Business Central, Teams)** | Sign-in, Outlook and OneDrive as invoice sources, Business Central as a bookkeeping sink, Teams incoming webhooks | A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder; journal entries; an approval alert's message (Restricted) | R1, R3, R7, R21 | Purser Cloud and the runner | The provider's (docs/privacy/data-inventory.md) | none: developer apps |
+| **Google (Sign-In, Gmail, Drive, Sheets)** | Sign-in, Gmail and Drive as invoice sources, Sheets | A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder (Restricted) | R1, R3, R21 | Purser Cloud and the runner | The provider's (docs/privacy/data-inventory.md) | none: developer apps |
+| **Apple (Sign in with Apple)** | Sign-in | A sign-in request; Purser receives the account's subject and e-mail (Restricted) | R1, R21 | Purser Cloud | The provider's (docs/privacy/data-inventory.md) | none: a developer account |
+| **Mozilla (push messages to Firefox)** | The push service of the Firefox browser | The browser's own push address, and a message sealed to that browser that says how many payments wait: no amount, no supplier, no link (Restricted) | R21 | Purser Cloud | The provider's (docs/privacy/data-inventory.md) | none: the browser's own push service, used without an account |
 | **Slack** | Incoming webhooks to the company's own channel | An approval alert's message (amount, payee, link) (Restricted) | R7 | Purser Cloud and the runner | The provider's (docs/privacy/data-inventory.md) | none |
 | **ntfy** | A push topic the company chooses (ntfy.sh or its own ntfy server) | An approval alert's message (amount, payee, link) (Restricted) | R7 | Purser Cloud | The provider's, or the company's own server (docs/privacy/data-inventory.md) | none |
 | **Telegram** | The Telegram Bot API, to the owner's own chat | A pilot request's notice (its reference and a link, nothing of the person; notices from before 22 December 2026 named the person), or the owner's test notice (Restricted) | none for the company (Purser's own: R10) | Purser Cloud and the runner | The provider's (docs/privacy/data-inventory.md) | none |

@@ -129,5 +129,5 @@ No money is promised, and none will be until every line below is done. Where Pur
 | Rules for duplicates, AI-generated reports and out-of-scope findings, published | Not in place |
 | The safe harbour reviewed by a lawyer for the owner's jurisdiction | Not done |
 | A platform chosen (a bounty platform or self-run), with its own terms | Not chosen |
-| Its own domain, with signed security.txt, CAA and CT monitoring ([domain.md](domain.md)) | Not in place: no domain yet |
+| Its own domain, with signed security.txt, CAA and CT monitoring ([domain.md](domain.md)) | Partly: the domain, its CAA records and a daily CT watch are in place; the signature on security.txt is still to come |
 | Real money in scope (until then, the incentive and the impact of most findings are low) | Not in place: test money only |

@@ -78,11 +78,11 @@ async function verdict(b: unknown) {
   return { ok: r.ok, failed: r.checks.filter((x) => !x.ok).map((x) => x.check), approval: r.approval, pq: r.checks.find((x) => x.check === "post-quantum signature") };
 }
 /** The file with a second signature made here: by `key` over `challengeOf` for `site`. */
-function resigned(b: ProofBundle, o: { alg?: number; terms?: string; origin?: string; flags?: number } = {}): ProofBundle {
+function resigned(b: ProofBundle, o: { alg?: number; terms?: string; origin?: string; flags?: number; bytes?: (cdj: Buffer) => Buffer } = {}): ProofBundle {
   const x = copy(b), alg = o.alg ?? -50, lib = alg === -48 ? ml_dsa44 : ml_dsa87;
   const { publicKey, secretKey } = lib.keygen(new Uint8Array(randomBytes(32)));
   const challenge = sha(Buffer.concat([Buffer.from("purser/approve/v1"), Buffer.from(o.terms ?? b.terms_sha256, "hex")]));
-  const cdj = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: b64u(challenge), origin: o.origin ?? b.origin, crossOrigin: false }));
+  const cdj = (o.bytes ?? ((c: Buffer) => c))(Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: b64u(challenge), origin: o.origin ?? b.origin, crossOrigin: false, note: "~" })));
   const ad = Buffer.concat([sha(b.rp_id), Buffer.from([o.flags ?? 0x05, 0, 0, 0, 1])]);
   const cose = isoCBOR.encode(new Map<number, number | Uint8Array>([[1, 7], [3, alg], [-1, publicKey]]));
   x.pq_approval = { credential_id: b64u(randomBytes(16)), authenticatorData: b64u(ad), clientDataJSON: b64u(cdj), signature: b64u(lib.sign(Buffer.concat([ad, sha(cdj)]), secretKey)), public_key: { format: "cose", cose: b64u(cose), alg } };
@@ -122,6 +122,8 @@ describe("a payment signed by the passkey and its post-quantum key", () => {
       ["another key", otherKey], ["other terms", resigned(good, { terms: "ab".repeat(32) })], ["another site", resigned(good, { origin: "https://evil.example" })],
       ["user not verified", resigned(good, { flags: 0x01 })], ["ML-DSA-44", resigned(good, { alg: -48 })], ["the passkey itself", itself], ["an unknown field", extra],
       ["not an object", { ...good, pq_approval: "yes" }], ["null", { ...good, pq_approval: null }],
+      ["client data after a byte-order mark", resigned(good, { bytes: (c) => Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), c]) })],
+      ["client data with a byte that is not UTF-8", resigned(good, { bytes: (c) => Buffer.from(c.map((x) => (x === 0x7e ? 0xff : x))) })],
     ];
     for (const [what, b] of cases) expect(await verdict(b), what).toMatchObject({ ok: false, failed: ["post-quantum signature"], approval: { state: "failed" } });
   }, 60_000);

@@ -20,6 +20,8 @@
 // and exactly the reasons shown, src/lib/holdClear.ts, so one more reason or a changed invoice makes it void).
 // And paying a bill yourself that its supplier says it collects (release_debit: bound to the latest notice shown, N-…, so
 // a mail that came since makes it void).
+// And setting a supplier's own correction aside where no invoice of it is left to reject (set_aside, 24 Dec 2026: bound to
+// that correction and to its invoice as it stands, ./a2aCorrections.ts setAsideNow).
 // A session only; the signer is the signed-in person, with their own sign-in passkey. Every query carries the tenant id.
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -29,7 +31,7 @@ import type { Sql } from "./store.js";
 export const HOLD_ACTION_TAG = "purser/hold-action/v1";
 export const HOLD_CHALLENGE_TTL_MS = 5 * 60_000;
 const MAX_OPEN = 8;
-export const HOLD_ACTIONS = ["reject", "release_copy", "ask_bank", "own_account", "clear_check", "clear_hold", "release_debit"] as const;
+export const HOLD_ACTIONS = ["reject", "release_copy", "ask_bank", "own_account", "clear_check", "clear_hold", "release_debit", "set_aside", "throw_file"] as const;
 export type HoldAction = (typeof HOLD_ACTIONS)[number];
 
 const Target = z.string().trim().regex(/^[A-Za-z0-9_.:-]{1,80}$/);
@@ -46,6 +48,9 @@ export interface HoldStatement { action: HoldAction; company: string; target: st
 
 /** What a clear_check is bound to, in `other`: the owner's answer, then every line it is about. */
 export const clearCheckOther = (answer: string, lines: readonly string[]): string => [answer, ...lines].join(",");
+
+/** What a throw_file is bound to, in `other`: the file, and how often it was downloaded when the owner was asked. */
+export const throwFileOther = (xmlSha256: string, downloads: number): string => `${xmlSha256},${downloads}`;
 
 /** The company's own account as one text: the name trimmed, the IBAN and the BIC without spaces, upper case, a line each. */
 export const ownAccountText = (a: { name: string; iban: string; bic: string }): string =>
@@ -94,7 +99,7 @@ export interface HoldSigner { user_id: string; x: string; y: string; counter: nu
  * (used once). Refused: an unknown, used or expired challenge; one issued for another person, statement or company; a
  * signer who is not the signed-in person or is erased; a signature that does not verify.
  */
-export async function takeHoldAction(sql: Sql, o: { tenantId: string; user: string; statement: HoldStatement; challengeId: string; assertion: AssertionB64; signer: HoldSigner | null; bump: (counter: number) => Promise<void>; origin: string; rpId: string; now: Date }): Promise<{ ok: true } | Refusal> {
+export async function takeHoldAction(sql: Sql, o: { tenantId: string; user: string; statement: HoldStatement; challengeId: string; assertion: AssertionB64; signer: HoldSigner | null; bump: (counter: number) => Promise<boolean>; origin: string; rpId: string; now: Date }): Promise<{ ok: true } | Refusal> {
   const iso = o.now.toISOString();
   const used = "the passkey confirmation is unknown, used or expired: confirm again";
   if (!o.challengeId.startsWith("h")) return { ok: false, status: 403, reason: used };
@@ -111,6 +116,6 @@ export async function takeHoldAction(sql: Sql, o: { tenantId: string; user: stri
   await sql.run("UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", [marker, o.challengeId, o.tenantId, iso]);
   const took = await sql.first<{ used_at: string | null }>("SELECT used_at FROM challenges WHERE id = ? AND tenant_id = ?", [o.challengeId, o.tenantId]);
   if (took?.used_at !== marker) return { ok: false, status: 403, reason: used };
-  await o.bump(v.counter);
+  if (!(await o.bump(v.counter))) return { ok: false, status: 403, reason: "the passkey does not verify over this confirmation (counter)" };
   return { ok: true };
 }

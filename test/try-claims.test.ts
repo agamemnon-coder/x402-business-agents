@@ -24,7 +24,7 @@ describe("what Purser Cloud does with money", () => {
 
 describe("the hands-on link", () => {
   // The README's first lines are pinned by their own tests: its line is added when the link goes live (after G5).
-  it("says coming, and names no address, until it is switched live; then links the demo on Home and the long one", () => {
+  it("says coming, and names no address, until it is switched live; then links the full demo", () => {
     for (const f of ["llms.txt"]) {
       const line = readFileSync(f, "utf8").split("\n").find((l) => l.startsWith("2. Try it ("));
       expect(line, f).toBeDefined();
@@ -32,8 +32,9 @@ describe("the hands-on link", () => {
         expect(line, f).toMatch(/coming/);
         expect(line, f).not.toMatch(/purser-try|https?:/);
       } else {
-        expect(line, f).toContain("https://purseragent.com/try/full"); // 22 Dec 2026: the demo is on Home; the long one at /try/full
-        expect(line, f).toContain("https://purseragent.com/home");
+        // 24 Dec 2026: /try/full alone, where a person signs with a passkey. Home's own scene is an example that signs nothing.
+        expect(line, f).toContain("https://purseragent.com/try/full");
+        expect(line, f).not.toContain("https://purseragent.com/home");
         expect(line, f).not.toMatch(/coming/);
       }
     }
@@ -49,11 +50,15 @@ describe("the hands-on docs", () => {
   const sentences = () => section().replace(/\s+/g, " ").split(/(?<=[.:])\s+(?=[A-Z*`-])/);
 
   it("names real money only to say there is none", () => {
-    for (const s of sentences().filter((x) => /real money/i.test(x))) expect(s).toMatch(/\bno real money\b|real money;|What is not there/);
+    const named = sentences().filter((x) => /real money/i.test(x));
+    expect(named.length).toBeGreaterThan(0);
+    for (const s of named) expect(s).toMatch(/\bno real money\b|real money;|What is not there/);
   });
 
   it("names Airwallex and Alta only as not there, or as a leg built only if its gate passes", () => {
-    for (const s of sentences().filter((x) => /Airwallex|Alta/.test(x))) expect(s, s).toMatch(/not there|only if|sandbox key/);
+    const named = sentences().filter((x) => /Airwallex|Alta/.test(x));
+    expect(named.length).toBeGreaterThan(0);
+    for (const s of named) expect(s, s).toMatch(/not there|only if|sandbox key/);
   });
 
   it("never says streamed or three agents", () => {

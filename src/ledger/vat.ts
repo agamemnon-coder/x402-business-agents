@@ -18,6 +18,11 @@ export interface VatCode {
   deductible?: boolean;
   /** VAT charged in another country (by a supplier registered there): outside the Dutch return, counted on its own row. */
   foreign?: string;
+  /**
+   * Dutch VAT that may not be claimed back (food and drink in a restaurant): part of the cost, never in 1510 or 5b. The
+   * net line then holds the cost with its VAT, and `vat_cents` says how much of it is VAT. Only a person sets such a code.
+   */
+  notClaimed?: boolean;
 }
 
 export const VAT_CODES: Record<string, VatCode> = {
@@ -29,6 +34,10 @@ export const VAT_CODES: Record<string, VatCode> = {
   SEXEMPT: { code: "SEXEMPT", label: "Sale exempt from VAT", kind: "sale", rate: 0, rubric: null },
   P21: { code: "P21", label: "Purchase, 21% (reclaimable)", kind: "purchase", rate: 21, rubric: null, deductible: true },
   P9: { code: "P9", label: "Purchase, 9% (reclaimable)", kind: "purchase", rate: 9, rubric: null, deductible: true },
+  // Belastingdienst, "Btw aftrekken bij uitgaven in de horeca" (read 22 Dec 2026, docs/book-codes.md): VAT on food and
+  // drink used in a restaurant, cafe or hotel cannot be deducted.
+  P21N: { code: "P21N", label: "Purchase, 21%, may not be claimed back", kind: "purchase", rate: 21, rubric: null, notClaimed: true },
+  P9N: { code: "P9N", label: "Purchase, 9%, may not be claimed back", kind: "purchase", rate: 9, rubric: null, notClaimed: true },
   PRC_NL: { code: "PRC_NL", label: "Purchase, VAT reverse-charged to us (Netherlands)", kind: "purchase", rate: 21, rubric: "2a", reverse: true, deductible: true },
   PRC_EU: { code: "PRC_EU", label: "Purchase from another EU country (reverse charge)", kind: "purchase", rate: 21, rubric: "4b", reverse: true, deductible: true },
   PRC_NONEU: { code: "PRC_NONEU", label: "Purchase from outside the EU (reverse charge)", kind: "purchase", rate: 21, rubric: "4a", reverse: true, deductible: true },

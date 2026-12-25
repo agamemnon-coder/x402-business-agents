@@ -148,6 +148,12 @@ export function negotiatedOriginal(db: LedgerReader, invoiceNo: string): string 
   return typeof r?.o === "string" && r.o ? r.o : null;
 }
 
+/** Who the payment ledger says an invoice number is from: its invoices row's supplier and account hash, if any. */
+export function partyOf(db: LedgerReader, invoiceNo: string): LedgerParty {
+  const r = db.prepare("SELECT vendor, iban_sha256 FROM invoices WHERE invoice_no = ?").get(invoiceNo) as { vendor: string; iban_sha256: string } | undefined;
+  return r ? { vendor: r.vendor, accountSha256: r.iban_sha256 } : {};
+}
+
 /** One entry of the payment ledger as the duplicate guards compare it: its number, who it is from, and its bill's original number when it is an agreed invoice. */
 export interface LedgerBill { no: string; party: LedgerParty; original: string | null }
 

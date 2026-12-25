@@ -5,14 +5,18 @@
 // with Face ID before an executor pays. Nothing here moves money or approves anything. syncPayments follows each
 // proposal: paid once the ledger's transfer is PAID.
 
+import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { apAgentsOn } from "../config/agents.js";
-import { bookingProblem, type PaidPayout } from "../payouts/atBank.js";
-import { rowConflict } from "../payouts/rowConflict.js";
+import { bookingProblem, changedAtBank, type PaidPayout } from "../payouts/atBank.js";
+import { anyConflict, rowConflict } from "../payouts/rowConflict.js";
+import { thrownAway } from "../payouts/thrownAway.js";
+import { copyLinks, familyConflict, familyFileThrown, thrownFileLike } from "./billFamily.js";
+import { relinkLost } from "./lostLink.js";
 import { followPayouts, liveRequestId, type FollowOptions } from "../payouts/follow.js";
 import type { AirwallexRail, PayoutRail } from "../airwallex/port.js";
 import type { BillsRail } from "../airwallex/bills.js";
-import { conflictForBill, proposeInvoicePayment, type InvoiceOutcome, type NegotiatedPayment } from "../agents/euroBill.js";
+import { proposeInvoicePayment, type InvoiceOutcome, type NegotiatedPayment } from "../agents/euroBill.js";
 import type { DB } from "../db/open.js";
 import { afterCloneRejected, recheck, type InboxDeps, withDebit } from "./inbox.js";
 import { holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
@@ -24,15 +28,18 @@ import { ensureCoded } from "./coderAgent.js";
 import { approveWithinLimit, closeAsStale, expireDue } from "../policy/approvals.js";
 import { vopBeforePaying, vopOn, vopProviderFromEnv, type VopProvider } from "../policy/vop.js";
 import { eurInFlightCents } from "../policy/available.js";
+import { answerConversions, conversionUnanswered } from "../policy/conversions.js";
 import { fromCents } from "../lib/money.js";
 import { cashCheck } from "./cashCheck.js";
+import { CHECKER_ENDED } from "../lib/holdClear.js";
 import { cashRailOf } from "../payouts/sepa.js";
 import { aloneLimit } from "../world/settings.js";
 import { planPracticeAlone, practiceLimitInForce } from "../policy/practiceAlone.js";
 import { halt } from "../policy/rules.js";
+import { billWordsFinding, MAYBE_A_BILL } from "./billWords.js";
 import { invoiceCase } from "./checks.js";
 import { cloneFinding, codeRequires, limitRule } from "./checkerCore.js";
-import { CHECKER_DECISION } from "./checkerAgent.js";
+import { lastChecked } from "./checkerAgent.js";
 import { readDoc } from "./docStore.js";
 import { PAY_LATER, paymentCase, payerGate, runPayer, type EarlyPayer } from "./payerAgent.js";
 import { documentText } from "./docText.js";
@@ -43,7 +50,7 @@ import { cleanText, totalLine, totalLineCurrency } from "./reading.js";
 import { scanTotalLine, scanTranscription, scanView } from "./detail.js";
 import { comparedWithCorrected, correctionOf, correctionView } from "./correct.js";
 import { asHeld } from "./holdClearance.js";
-import { CHECKER_HOLD } from "../lib/holdClear.js";
+import { payeeAtBankFinding } from "../policy/payeeAtBank.js";
 import { apInvoice, apInvoices, setStatus, type ApInvoiceRow, type Finding } from "./store.js";
 import { commitmentsCents, inFlightCents, payoutBeneficiary, proposeSupplierPayment, type SupplierPaymentOutcome } from "../payouts/plan.js";
 import type { PlanGate, PlannedPayment } from "../payouts/planGate.js";
@@ -127,11 +134,17 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
     const why = inv.findings.filter((f) => f.level !== "warn").map((f) => f.detail).join("; ");
     throw new Error(`${id} is ${inv.status.replace(/_/g, " ")}, not ready to pay${why ? `: ${why}` : ""}`);
   }
-  if (conflictForBill(db, ledgerInvoiceNo(inv.reading.invoice_no, inv.reading.vendor), inv.vendor)) {
+  if (familyConflict(db, [inv.id])) {
     throw new Error(`${id}: the bank held a transfer for this bill that is not on record, so it is not paid again; a person checks it at the bank`);
   }
+  // Filed on a bill's heading alone (./billWords.ts): only a person's clearance of exactly that makes it payable, however it became ready.
+  if (billWordsFinding(inv.classified_by) && !inv.findings.some((f) => f.code === MAYBE_A_BILL && f.cleared)) throw new Error(`${id} may be a bill and no person has said it is: nothing of it is paid`);
   const held = openCloneHolds(db, id)[0];
   if (held) throw new Error(`${id} is held as a possible copy of another supplier's invoice ${held.other_invoice_id} (${held.hold_id}): a person rejects one or releases the pair first`);
+  // 24 Dec 2026: nor is a reminder, or an invoice on which anything still stands, whatever its row says.
+  if (inv.doc_kind !== "invoice") throw new Error(`${id} is a ${inv.doc_kind.replace(/_/g, " ")}, not an invoice: it is never paid on its own`);
+  const stands = inv.findings.filter((f) => f.level !== "warn");
+  if (stands.length) throw new Error(`${id} is still held: ${stands.map((f) => f.detail).join("; ")}`);
   if (!payableCurrency(inv.currency)) throw new Error(`${id} is in ${inv.currency}; Purser does not pay that currency (pays EUR only in two-decimal currencies SWIFT carries), so a person pays it`);
   const doc = db.prepare("SELECT path FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string } | undefined;
   if (!doc) throw new Error(`${id}: its document is missing`);
@@ -242,8 +255,12 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // Text in the document that tries to steer its reader is only a warning to code's checks (src/ap/checkerCore.ts), but an
   // invoice that carries it is never paid without a person: the CFO signs it, whatever the agents said.
   if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code", why: "the document carries text that tries to steer its reader, so a person signs it" };
+  // What the Checker said against it ended by its own later answer, not by a person's look: a person signs, with that note.
+  if (inv.findings.some((f) => f.code === CHECKER_ENDED)) return { by: "checker", why: "the Checker agent held or refused this invoice earlier, so a person signs it" };
   // The bank may show this bill paid already, outside Purser (src/payouts/unmatchedLines.ts): a person decides that, never code.
   if (unmatchedLines(db, { ...inv, iban: inv.reading.iban }, { settled: false }).length) return { by: "code", why: "your bank statement shows a payment of this amount to this supplier without Purser's reference, so a person checks it first" };
+  // A file of this bill was thrown away as never uploaded (src/payouts/thrownAway.ts) or given back: only a person pays it after that.
+  if (familyFileThrown(db, inv.id) || thrownFileLike(db, { ...inv, iban: inv.reading.iban })) return { by: "code", why: "a file for your own bank was made for this bill, or for one of the same amount to the same account, and is not used, so a person signs it" };
   // 22 Dec 2026: a document with no text (a person typed it) is a scan too: nothing in it was read by code.
   const c = invoiceCase(db, inv.reading, text, { docSha: inv.doc_sha256, now, selfId: inv.id, ...(text.trim() ? {} : { scan: true as const }) });
   const need = codeRequires(practice ? { ...c, policy: { ...c.policy, aloneLimit: practice } } : c, inv.findings);
@@ -251,12 +268,12 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // The agents know of no limit in a company with the practice one only (it is not theirs to use), so on a practice
   // invoice they say "the CFO approves it": nothing is wrong. A hold, a refusal or a later day is theirs as ever.
   if (payer && practice) {
-    const checked = db.prepare("SELECT json_extract(payload_json, '$.outcome') AS outcome FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(CHECKER_DECISION, inv.id) as { outcome: string | null } | undefined;
+    const checked = lastChecked(db, inv.id);
     if (checked && checked.outcome !== "pay" && checked.outcome !== "ask_cfo") return { by: "checker", why: `the Checker agent's decision, as code enforced it, is ${String(checked.outcome).replace(/_/g, " ")}` };
     const last = payer.last?.() ?? null;
     if (!last || last.next !== "file_for_cfo" || (last.enforced.outcome !== "pay" && last.enforced.outcome !== "ask_cfo")) return { by: "payer", why: "the Payer agent did not propose to pay it today" };
   } else if (payer) {
-    const checked = db.prepare("SELECT json_extract(payload_json, '$.outcome') AS outcome FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(CHECKER_DECISION, inv.id) as { outcome: string | null } | undefined;
+    const checked = lastChecked(db, inv.id);
     if (checked?.outcome !== "pay") return { by: "checker", why: checked?.outcome ? `the Checker agent's decision, as code enforced it, is ${checked.outcome.replace(/_/g, " ")}, not pay` : "no Checker agent decision is on record for this invoice" };
     if (!payer.alone()) {
       const last = payer.last?.() ?? null;
@@ -315,6 +332,8 @@ function cashHoldsFiled(db: DB, proposalId: string, inv: ApInvoiceRow, now: Date
 
 export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id: string, now = new Date(), reader?: Asker, agents: PayAgents = {}): Promise<PayOutcome & { alone?: PaidAlone; declined?: AloneDeclined }> {
   const own = agents.from === "own_bank";
+  // First of all: a check would take the bill's own lost payment for another bill's.
+  await relinkLost(db, now, [id]);
   // An invoice filed before 22 Dec 2026 (its parser's date was not kept) passed the checks as they were: it is checked
   // once more here, before anything is planned on it. What holds it now holds it, and the refusal below says why.
   const older = db.prepare("SELECT 1 FROM ap_invoices WHERE id = ? AND status = 'ready' AND own_issue_date IS NULL").get(id);
@@ -435,8 +454,11 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
   // With Airwallex at hand: each sent supplier payout is read again, and a PAID one's Purser fee taken (red team 6).
   // A payout Airwallex failed for good is replaced once only with the runner's hook (src/executors/replaceFailed.ts).
   if (opts.rail) await followPayouts(db, opts.rail, now, opts.replaceFailed ? { replaceFailed: opts.replaceFailed } : {});
+  // A conversion whose answer was lost, of a payment that can no longer be tried again itself: the bank is asked, read only.
+  if (opts.rail) await answerConversions(db, opts.rail, now);
   // A proposal past its time that nothing has marked yet is expired first, so its invoice is not left waiting forever.
   expireDue(db, now);
+  await relinkLost(db, now);
   const changed: ApInvoiceRow[] = [];
   for (const inv of apInvoices(db, { status: "waiting_cfo" })) {
     const p = inv.proposal_id ? db.prepare("SELECT status, expires_at, json_extract(terms_json, '$.transfer_request_id') AS request_id FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string; expires_at: string; request_id: string | null } | undefined : undefined;
@@ -445,10 +467,19 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
     if (p.request_id) p.request_id = liveRequestId(db, p.request_id);
     // A proposal that failed with its payout still open at Airwallex (a lost answer, not resolved yet) or already paid
     // is not over: the invoice is never offered for payment again while that payout may be live (red team, 8 November).
-    const payout = p.request_id ? db.prepare("SELECT status, transfer_id FROM transfers WHERE request_id = ?").get(p.request_id) as { status: string; transfer_id: string | null } | undefined : undefined;
+    const payout = p.request_id ? db.prepare("SELECT status, transfer_id, failure_type FROM transfers WHERE request_id = ?").get(p.request_id) as { status: string; transfer_id: string | null; failure_type: string | null } | undefined : undefined;
+    // An owner threw the file away: the bill can be filed again, unless the bank's statement names the file after all.
+    if (p.status === "EXECUTED" && thrownAway(db, inv.proposal_id!) && !rowConflict(db, p.request_id!)) p.status = "FILE THROWN AWAY";
     // One the bank had (a transfer id) that ended FAILED or CANCELLED goes to a person below, never back to ready by itself.
     // Nor does a closed row under which the bank held a transfer all the same (transfer.row_conflict).
     if (payout && (payout.transfer_id || rowConflict(db, p.request_id!)) && (payout.status === "FAILED" || payout.status === "CANCELLED")) p.status = "EXECUTED";
+    // What the bank has under it is not what was signed (src/payouts/atBank.ts): nothing is booked, a person looks. The payout
+    // on record stays as it is, so nothing is paid a second time while that transfer lives.
+    if (payout?.transfer_id && payout.status !== "FAILED" && payout.status !== "CANCELLED" && changedAtBank(db, payout.transfer_id)) {
+      changed.push(setStatus(db, inv.id, "needs_review", "awx-executor", { reason: `the bank's transfer under ${inv.proposal_id} is not the payment that was signed: it is not booked as paid and nothing is sent again; a person looks at it at the bank` }, now));
+      clearStaleNote(db, inv.id);
+      continue;
+    }
     if (p.status !== "EXECUTED" && payout && payout.status !== "CANCELLED" && payout.status !== "PAID") continue;
     if (p.status !== "EXECUTED" && payout?.status === "PAID") p.status = "EXECUTED";
     if (p.status === "REJECTED") {
@@ -458,26 +489,27 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       if (opts.sink && accrualPushed(db, next, opts.sink)) await pushOnce(db, opts.sink, "reversal", reversalEntries(next, now.toISOString().slice(0, 10)), next, now);
       await afterCloneRejected(db, { now: () => now, ...(opts.sink ? { sink: opts.sink } : {}) }, inv.id, "the CFO's rejection");
       changed.push(next);
-    } else if (["EXPIRED", "FAILED", "NEEDS_REAPPROVAL", "SUPERSEDED"].includes(p.status)) {
+    } else if (["EXPIRED", "FAILED", "NEEDS_REAPPROVAL", "SUPERSEDED", "FILE THROWN AWAY"].includes(p.status)) {
       // Held as a possible copy of another supplier's invoice (src/policy/cloneHold.ts): back to a person, not to ready.
       const holds = openCloneHolds(db, inv.id), held = holds[0];
       const [was, pid] = [p.status, inv.proposal_id!];
-      // A conversion whose answer was lost still holds its money (src/policy/payoutLock.ts): only this payment's own
-      // re-run looks it up, so it is not closed and the invoice is not offered again before its time is over.
-      if (was === "FAILED" && Date.parse(p.expires_at) > now.getTime() && db.prepare("SELECT 1 FROM payout_reservations r JOIN money_steps m ON m.action_id = r.proposal_id AND m.step = 'conversion' AND m.key = r.key WHERE r.proposal_id = ? AND r.status = 'HELD' AND m.status = 'STARTED'").get(pid)) continue;
+      const moved = payeeAtBankFinding(db, pid);
+      // Its conversion was sent and the bank has not answered (src/policy/conversions.ts), whatever closed it: the invoice
+      // is not offered again before the look-up above, or the payment's own re-run, has the answer.
+      if (conversionUnanswered(db, pid)) continue;
       // Finding 18 (22 Dec): given back, the failed payment is closed with it. Its signature would else stay good for
       // "try again" until it expired, whatever a person decided about the invoice since. Paying it is a new signature.
       const close = () => { if (was === "FAILED") closeAsStale(db, pid, { error: `${inv.id} was given back after this payment failed: paying it is a new proposal and a new signature` }, {}, now); };
       // 22 Dec 2026 (src/ap/correct.ts): the invoice it was compared with was corrected meanwhile, and what a person said of
-      // the pair ended with that: checked again before it can be ready. An agent's own hold stays, as code does not find it again.
+      // the pair ended with that: checked again before it can be ready. What the Checker said of it stands (src/ap/inbox.ts recheck).
       const other = held ? null : comparedWithCorrected(db, inv.id);
       if (other) {
         const back = db.transaction(() => {
           close();
-          return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: asHeld(apInvoice(db, inv.id)?.findings ?? inv.findings), reason: `${pid} ${was.toLowerCase()}; ${other}, the invoice it was compared with, was corrected: checked again` }, now);
+          return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: [...asHeld(apInvoice(db, inv.id)?.findings ?? inv.findings), ...(moved ? [moved] : [])], reason: `${pid} ${was.toLowerCase()}; ${other}, the invoice it was compared with, was corrected: checked again` }, now);
         }).immediate();
         clearStaleNote(db, inv.id);
-        const [next] = back.findings.some((f) => f.code === CHECKER_HOLD && f.level === "review") ? [back] : await recheck(db, { now: () => now, agents: false, ...(opts.sink ? { sink: opts.sink } : {}) }, [inv.id]);
+        const [next] = await recheck(db, { now: () => now, agents: false, ...(opts.sink ? { sink: opts.sink } : {}) }, [inv.id]);
         changed.push(next ?? back);
         continue;
       }
@@ -485,11 +517,14 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
         close();
         // Each match goes with it as a finding (22 Dec, finding 49): a person reads why it is held, and a check that has to
         // wait for its PDF has a finding to be kept on (./notRead.ts keepCheckAgain), so it is never held for good.
-        const mine = apInvoice(db, inv.id)?.findings ?? inv.findings;
+        // Not sent because the payee at Airwallex was another account, or could not be read (src/policy/payeeAtBank.ts): a
+        // person looks, and that finding goes with the bill whatever else holds it.
+        const mine: ApInvoiceRow["findings"] = [...(apInvoice(db, inv.id)?.findings ?? inv.findings).filter((f) => !moved || f.code !== moved.code), ...(moved ? [moved] : [])];
         const matches = holds.filter((h) => !mine.some((f) => f.other_supplier && f.of === h.other_invoice_id)).map((h) => apInvoice(db, h.other_invoice_id)).filter((x): x is ApInvoiceRow => !!x);
         // The same for a bill its supplier collects itself, where the notice came after it was filed (src/policy/debitHold.ts):
         // it goes back with that as its finding, so a person reads why and can release it.
         if (!held && debitHeld(db, inv.id)) return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: withDebit(db, { ...inv, findings: mine }), reason: `${pid} ${was.toLowerCase()}; the supplier collects it itself, so a person decides` }, now);
+        if (!held && moved) return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: mine, reason: `${pid} ${was.toLowerCase()}; ${moved.detail}`.slice(0, 500) }, now);
         return held
           ? setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: [...mine, ...matches.map((x) => cloneFinding({ id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no }, inv))], reason: `${pid} ${was.toLowerCase()}; it is held as a possible copy of ${held.other_invoice_id} (${held.hold_id}) until a person decides` }, now)
           : setStatus(db, inv.id, "ready", "system", { proposal_id: null, reason: `${pid} ${was.toLowerCase()}; it can be filed again` }, now);
@@ -501,8 +536,19 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       if (!paid) {
         // Sent, then failed at Airwallex before it was paid (a follow-up read it: src/payouts/follow.ts). The invoice
         // was waiting for good; it goes to a person, and nothing is sent again under this approval.
+        // An own-bank file an owner gave back (src/payouts/ownBank.ts givesBack): the bank has nothing of it, so the bill
+        // leaves that payment. It waits for a person's own passkey (src/lib/holdClear.ts), then for a new signature.
+        if (payout?.status === "CANCELLED" && payout.failure_type === FILE_GIVEN_BACK) {
+          const why = failedPayoutReason(db, p.request_id!, inv.proposal_id!, "");
+          changed.push(setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: [...asHeld(inv.findings).filter((f) => f.code !== FILE_GIVEN_BACK), { code: FILE_GIVEN_BACK, level: "review", detail: why.slice(0, 500) }], reason: why.slice(0, 500) }, now));
+          clearStaleNote(db, inv.id);
+          continue;
+        }
         if (payout && (payout.status === "FAILED" || payout.status === "CANCELLED")) {
-          changed.push(setStatus(db, inv.id, "needs_review", "awx-executor", { reason: failedPayoutReason(db, p.request_id!, inv.proposal_id!, "failed at Airwallex after it was sent") }, now));
+          // Its replacement was not sent because the payee at Airwallex was another account (src/policy/payeeAtBank.ts): the
+          // bill says so, and a second look by code does not make it ready.
+          const moved = payout.failure_type === "held_by_purser" ? payeeAtBankFinding(db, inv.proposal_id!) : null;
+          changed.push(setStatus(db, inv.id, "needs_review", "awx-executor", { ...(moved ? { findings: [...inv.findings.filter((f) => f.code !== moved.code), moved] } : {}), reason: `${failedPayoutReason(db, p.request_id!, inv.proposal_id!, "failed at Airwallex after it was sent")}${moved ? `; ${moved.detail}` : ""}`.slice(0, 500) }, now));
           clearStaleNote(db, inv.id);
         }
         continue;
@@ -526,8 +572,9 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
     }
   }
   // Ready again after its payout was closed as never sent, and then the bank turned out to have it: to a person, not payable.
-  for (const inv of apInvoices(db, { status: "ready" })) {
-    if (!conflictForBill(db, ledgerInvoiceNo(inv.reading.invoice_no, inv.reading.vendor), inv.vendor)) continue;
+  const links = anyConflict(db) ? copyLinks(db) : null;
+  for (const inv of links ? apInvoices(db, { status: "ready" }) : []) {
+    if (!familyConflict(db, [inv.id], undefined, links!)) continue;
     changed.push(setStatus(db, inv.id, "needs_review", "awx-executor", { reason: "the bank held a transfer for this bill that is not on record: it is not paid again, a person checks it at the bank" }, now));
     clearStaleNote(db, inv.id);
   }
@@ -559,6 +606,8 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
 
 /** Why a payout that was sent did not stay paid: Airwallex's own failure type when it gave one. */
 function failedPayoutReason(db: DB, requestId: string | null, proposalId: string, what: string, failureType: string | null = null): string {
+  const given = requestId ? db.prepare("SELECT failure_reason FROM transfers WHERE request_id = ? AND failure_type = ?").get(requestId, FILE_GIVEN_BACK) as { failure_reason: string | null } | undefined : undefined;
+  if (given) return `the file under ${proposalId} for your own bank was given back: an owner recorded that the bank has nothing of it (${given.failure_reason ?? "it could not be handed out again"}); check this bill, then it can be paid with a new signature`;
   const type = failureType ?? (requestId ? (db.prepare("SELECT failure_type FROM transfers WHERE request_id = ?").get(requestId) as { failure_type: string | null } | undefined)?.failure_type ?? null : null);
   return `the payout under ${proposalId} ${what}${type ? ` (${type})` : ""}; Purser sends nothing again for this invoice: a person checks the supplier's bank details with the supplier and decides what happens next`;
 }
@@ -573,7 +622,20 @@ const REJECTABLE = new Set(["blocked", "needs_review", "needs_vendor", "ready"])
  */
 /** The invoices whose clone finding names this one (another supplier's invoice with the same number and total). */
 export function namingInvoices(db: DB, id: string): string[] {
-  return apInvoices(db, {}).filter((x) => x.id !== id && x.status !== "rejected" && x.findings.some((f) => f.other_supplier && f.of === id)).map((x) => x.id);
+  return namingIndex(apInvoices(db)).get(id) ?? [];
+}
+
+/** The same for every invoice of one reading of the inbox at once: for a whole list, never kept after it. */
+export function namingIndex(all: readonly ApInvoiceRow[]): Map<string, string[]> {
+  const index = new Map<string, string[]>();
+  for (const x of all) {
+    if (x.status === "rejected") continue;
+    for (const of of new Set(x.findings.flatMap((f) => (f.other_supplier && f.of !== undefined && f.of !== x.id ? [f.of] : [])))) {
+      const named = index.get(of);
+      if (named) named.push(x.id); else index.set(of, [x.id]);
+    }
+  }
+  return index;
 }
 
 export async function rejectApInvoice(db: DB, id: string, reason: string, deps: Pick<InboxDeps, "sink">, now = new Date(), by?: { person: string; stepUp: () => void }): Promise<ApInvoiceRow> {

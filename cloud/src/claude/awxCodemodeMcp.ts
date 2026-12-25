@@ -47,7 +47,7 @@ export const AWX_CODEMODE_TOOLS = [
   },
 ] as const;
 
-const INSTRUCTIONS = "Read-only Airwallex SANDBOX (test money). Use search to find an operation, then execute with a plan of GET calls; select only the fields you need. Nothing here can pay, convert, create or change anything: payments go through Purser, and anything over the CFO's limit needs the CFO's Face ID.";
+const INSTRUCTIONS = "Read-only Airwallex SANDBOX (test money). Use search to find an operation, then execute with a plan of GET calls; select only the fields you need. The sandbox account is shared: only rows of Purser's own recorded runs are given, never another company's, and no balance. Nothing here can pay, convert, create or change anything: payments go through Purser, and anything over the CFO's limit needs the CFO's Face ID.";
 
 export interface AwxMcpCtx { port: AwxReadPort | null }
 export interface AwxMcpOut { status: number; body: unknown }

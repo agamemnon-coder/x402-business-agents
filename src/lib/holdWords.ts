@@ -31,6 +31,16 @@ export function releaseWords(id: string, other: string): HoldWords {
   };
 }
 
+/** Throwing away a file for the own bank that was never uploaded: what is signed is that file, by its SHA-256. */
+export function throwFileWords(proposal: string, downloads: number): HoldWords {
+  const en = downloads === 0 ? "It was never downloaded." : `It was downloaded ${downloads === 1 ? "once" : `${downloads} times`}.`;
+  const nl = downloads === 0 ? "Het is nooit gedownload." : `Het is ${downloads === 1 ? "één keer" : `${downloads} keer`} gedownload.`;
+  return {
+    en: `You record that the payment file of ${proposal} was never uploaded to your bank, and never will be. ${en} If it was uploaded, paying the bill again pays it twice. Purser never hands this file out again. The bill can then be paid with a new signature. Purser pays nothing now, and every owner is told. Confirm with your passkey (Face ID); then it is recorded.`,
+    nl: `Je legt vast dat het betaalbestand van ${proposal} nooit bij je bank is geüpload, en dat dit ook niet meer gebeurt. ${nl} Is het wel geüpload, dan betaal je de factuur dubbel als je hem opnieuw betaalt. Purser geeft dit bestand nooit meer. De factuur kan daarna met een nieuwe handtekening betaald worden. Purser betaalt nu niets, en elke eigenaar krijgt bericht. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
+  };
+}
+
 /** Setting the company's own account for bank files, by its last four digits. */
 export function ownAccountWords(name: string, last4: string, bic: string): HoldWords {
   return {
@@ -53,6 +63,17 @@ export function clearCheckWords(proposal: string, answer: BankAnswer, lines: rea
       en: `You record that your bank did not pay ${proposal}, after you asked about ${en}. ${reopens ? "The same file can then be downloaded again. If your bank still holds this payment, a second upload pays it twice." : "Another line on your bank statement still shows this payment, so its file is not handed out again."} The lines stay on record. Confirm with your passkey (Face ID); then it is recorded.`,
       nl: `Je legt vast dat je bank ${proposal} niet heeft betaald, nadat je vroeg naar ${nl}. ${reopens ? "Hetzelfde bestand kan dan opnieuw gedownload worden. Heeft je bank deze betaling nog liggen, dan betaalt een tweede upload hem dubbel." : "Een andere regel op je bankafschrift toont deze betaling nog, dus het bestand wordt niet opnieuw gegeven."} De regels blijven bewaard. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
     };
+}
+
+/** The bank has nothing of a file that may never be handed out again: the bill is given back. */
+export function giveBackWords(proposal: string, maybe = false): HoldWords {
+  // An unnamed line of this amount on the statement (src/payouts/unmatchedLines.ts): said before the passkey, never decided on.
+  const en = maybe ? "Your bank's statement shows a payment of this amount without Purser's reference: it may be this one. " : "";
+  const nl = maybe ? "Je bankafschrift toont een betaling van dit bedrag zonder kenmerk van Purser: dat kan deze zijn. " : "";
+  return {
+    en: `${en}You record that your bank has nothing of the file for ${proposal}, after you asked them. That file is never handed out again, and the bill can be paid with a new signature. If someone still uploads the old file, or your bank has it after all, the bill is paid twice. Every owner is told. Confirm with your passkey (Face ID); then it is recorded.`,
+    nl: `${nl}Je legt vast dat je bank niets heeft van het bestand voor ${proposal}, nadat je het ze vroeg. Dat bestand wordt nooit meer gegeven, en de factuur kan met een nieuwe handtekening betaald worden. Uploadt iemand het oude bestand nog, of heeft je bank het toch, dan wordt de factuur dubbel betaald. Elke eigenaar krijgt bericht. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
+  };
 }
 
 /** "I checked it, carry on": ending the hold on one invoice, for the reasons shown under these words. */

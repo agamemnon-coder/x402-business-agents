@@ -161,7 +161,7 @@ export function residency(cloud = repoText("cloud/wrangler.jsonc"), demo = repoT
     { id: "run", icon: "zap", what: "Demo's code runs", where: "Next to its database (eu-central-1)", zone: "eu", src: "cloud/wrangler.try.jsonc" },
     // 22 Dec 2026: the demo and the trial share a database made with a location hint only (cloud/wrangler.try.jsonc).
     { id: "try", icon: "play", what: "The demo and the trial", where: "Western Europe asked for, not guaranteed", zone: "open", src: "cloud/wrangler.try.jsonc" },
-    { id: "engine", icon: "settings-2", what: "Older engines, and logs", where: "Not pinned to a region yet", zone: "open", src: "cloud/wrangler.jsonc" },
+    { id: "engine", icon: "settings-2", what: "Older engines, and logs", where: "Not pinned yet", zone: "open", src: "cloud/wrangler.jsonc" },
     // 22 Dec 2026: Claude is on for a pilot and preselected in the trial, until the company says no (cloud/src/pilotReads.ts
     // companyClaudeOff); the page had it opt-in. The alerts are opt-in.
     { id: "ai", icon: "sparkles", what: "Claude", where: "United States: reads the invoices of a pilot and the trial, unless switched off; answers Ask Purser", zone: "out", src: INVENTORY_DOC },
@@ -439,7 +439,7 @@ export function privacyPage(): string {
   return productPage({
     key: "privacy", title: "Privacy", h1: "Privacy", label: "Test money only", lead,
     hero: heroHtml({ pill: labelPill("Test money only"), h1: "Privacy", lead, actions: [{ href: "#flow", label: "What goes where", primary: true, icon: "route" }, { href: "#how-long", label: "How long", icon: "clock" }, { href: "#contact", label: "Contact", icon: "mail" }] }),
-    description: "Purser's privacy: built in the Netherlands (EU) for the GDPR. Where data lives, the rights the product implements (access, export, erasure), retention and the services that process it. An engineering inventory, not legal advice.",
+    description: "Where your data lives, who processes it, how long it is kept and how to have it deleted. Built in the Netherlands for the GDPR.",
     css: `${PRIVACY_CSS}\n${KIT_CSS}\n${PRIVACY_KIT_CSS}`,
     body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${collected}\n${controller}\n${dutch}\n${contact}`,
     source: `Source: ${INVENTORY_DOC}, ${RETENTION_DOC}, cloud/wrangler.jsonc, cloud/wrangler.try.jsonc and cloud/src/app.ts.`,

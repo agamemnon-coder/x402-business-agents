@@ -3,8 +3,15 @@
 // in which words, what it tells the owners, and the storage it gives back when a document is not kept. The routes
 // behind the cloud's real gates and the real engine run in test/cloud-engine.test.ts; these are the answers that one
 // does not reach (a refusal of each kind, a cloud without an engine, the archive's file types).
+import { FILE_REFUSED } from "../src/lib/fileRefusal.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { ingestDocument } from "../src/ap/inbox.js";
+import type { Asker } from "../src/ap/read.js";
+import { openDb } from "../src/db/open.js";
 import { AuthError, type Caller } from "../cloud/src/auth.js";
 import { ensureSchema } from "../cloud/src/app.js";
 import { SlowDown, type EngineApi } from "../cloud/src/engine/api.js";
@@ -132,6 +139,23 @@ describe("POST /v1/engine/documents", () => {
     sql.close();
   });
 
+  it("a protected PDF and one with an e-invoice inside are a 400 with the reason, in English and Dutch, and nothing is filed", async () => {
+    const db = openDb(":memory:"), dir = mkdtempSync(join(tmpdir(), "route-scan-"));
+    const reader = { ask: async (_a: unknown, fallback: () => unknown) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as unknown as Asker;
+    const upload = async (f: { bytes: Uint8Array; filename: string }) => ingestDocument(db, { dir, reader, avEnv: {} }, { bytes: Buffer.from(f.bytes), filename: f.filename, source: "upload" });
+    const said = async (object: string) => {
+      const base64 = Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Type /Catalog ${object} >>\nendobj\n%%EOF\n`).toString("base64");
+      const e = await run({ method: "POST", path: "/v1/engine/documents", body: { filename: "factuur.pdf", base64 }, engine: { upload } as unknown as Partial<EngineApi> }).then(() => null, (x: unknown) => x);
+      expect(e).toBeInstanceOf(BadRequest);
+      expect((e as Error).message).not.toMatch(/npm|internal error/);
+      return (e as Error).message;
+    };
+    const locked = await said("/Encrypt 9 0 R"), inside = await said("/Names << /EmbeddedFiles 3 0 R >>"), script = await said("/AA << /S /JavaScript >>");
+    // Plain words for a person, never the scan's own (src/lib/fileRefusal.ts).
+    expect([locked, inside, script]).toEqual([FILE_REFUSED.locked.en, FILE_REFUSED.inside.en, FILE_REFUSED.active.en]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM ap_documents").get()).toEqual({ n: 0 });
+  });
+
   it("what the inbox refuses is a 400 in its own words; anything else fails the request; the quota is given back either way", async () => {
     const sql = sqliteSql(":memory:");
     await ensureSchema(sql);
@@ -188,6 +212,11 @@ describe("paying and the proposals", () => {
     const ok = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal, approve: async () => ({ status: "approved", message: "paid" }) } as unknown as Partial<EngineApi> });
     expect(ok).toMatchObject({ status: 200, json: { status: "approved" } });
     expect(ok.heard.approved).toEqual([]);
+    // A signed rule: the owners' notice says whether it is less strict, as the engine reads it; not said counts as less strict.
+    for (const [loosens, less_strict] of [[false, "no"], [true, "yes"], [undefined, "yes"]] as const) {
+      const rule = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal: async () => ({ id: "P-1", kind: "policy_change", ...(loosens === undefined ? {} : { loosens }) }), status: async () => ({ emergency_stop: { on: false } }), approve: async () => ({ status: "approved", message: "changed" }) } as unknown as Partial<EngineApi> });
+      expect(rule.heard.told).toEqual([["policy.signed", { person: "u_cfo", proposal: "P-1", less_strict }]]);
+    }
     const tryAsked: Json[] = [];
     const held = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], caller: session(TRY), body, approvedFails: true, engine: { proposal, approve: async (a: Json) => { tryAsked.push(a); return { status: "approved", message: "held for Pay" }; } } as unknown as Partial<EngineApi> });
     expect(held.status).toBe(200);

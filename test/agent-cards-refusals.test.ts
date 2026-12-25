@@ -165,9 +165,9 @@ describe("asking for an action that does not fit the card", () => {
     const tries = r.tries as { amount_cents: number; approved: boolean; failure_reason: string | null }[];
     expect(tries.map((x) => x.amount_cents)).toEqual([3000, 3001]);
     expect(tries.map((x) => x.approved)).toEqual([true, false]);
-    const latest = await c.req("GET", "/v1/cards/edge/latest", { key: null });
-    expect(latest.status).toBe(200);
-    expect(JSON.stringify(latest.json)).toContain("3001");
+    expect((await c.env.sql.first<{ record_json: string }>("SELECT record_json FROM card_edge_runs"))!.record_json).toContain("3001");
+    // Its record names the owner and the card: never public (only Purser's own recorded run is).
+    expect((await c.req("GET", "/v1/cards/edge/latest", { key: null })).status).toBe(404);
   });
 
   it("the edge test stops at the first failed simulation and records the reason with Airwallex's code", async () => {

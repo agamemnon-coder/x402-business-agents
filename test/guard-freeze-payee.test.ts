@@ -238,7 +238,7 @@ const happened = (t: TestTenant, event: string, payload: object, minutesAgo = 0)
 const later = (minutes: number) => { c.clock.now = new Date(c.clock.now.getTime() + minutes * 60_000); };
 const pass = async (t: TestTenant, e: GuardCloudEnv = env()) => (await guardCron(e, c.clock.now)).report.tenants.find((x) => x.tenant === t.id);
 const frozenIn = (t: TestTenant) => (db(t).prepare("SELECT value FROM settings WHERE key = ?").get(`guard.freeze.${KEY}`) as { value: string } | undefined)?.value === "on";
-const proofOf = (t: TestTenant) => ({ kind: "passkey" as const, tenant: t.id, person: "u_cfo", verified_at: c.clock.now.toISOString(), role: "owner" });
+const proofOf = (t: TestTenant) => ({ kind: "passkey" as const, tenant: t.id, person: t.owner, verified_at: c.clock.now.toISOString(), role: "owner" });
 /** This cloud's database, where one statement fails as long as `down.on`. */
 const failing = (which: RegExp, down: { on: boolean }): GuardCloudEnv["sql"] => new Proxy(c.env.sql, { get: (s, m) => (m === "run" ? async (q: string, a?: never) => { if (down.on && which.test(q)) throw new Error("D1 is overloaded"); return s.run(q, a); }
   : typeof s[m as keyof typeof s] === "function" ? (s[m as keyof typeof s] as (...x: never[]) => unknown).bind(s) : s[m as keyof typeof s]) });
@@ -285,7 +285,7 @@ describe("a payee frozen in the engine always has a row an owner can undo", () =
 
   it("frozen in the engine, but its row could not be written, and the finding is a day old: the next pass writes it", async () => {
     const A = await company("no-row"), down = { on: true };
-    await happened(A, "approval_key.added", {}, 23 * 60 + 58);
+    await happened(A, "recovery.completed", {}, 23 * 60 + 58);
     await happened(A, "payee.add_requested", { vendor: BERGTEX }, 23 * 60 + 57);
     const p = await pass(A, { sql: failing(/INSERT INTO guard_actions/, down), engine: c.env.engine });
     expect(p!.refused.map((r) => r.action.action)).toContain("freeze_payee");
@@ -301,10 +301,11 @@ describe("a payee frozen in the engine always has a row an owner can undo", () =
 });
 
 describe("what a person undid is not done again on the same evidence", () => {
-  it("an ordinary first day: a key added and the first supplier asked for freezes it; undone, it stays free until something new happens to it", async () => {
+  // (A first approval key and a first supplier no longer freeze anything in a company's first week: test/sentinel-signals.test.ts.)
+  it("a changed supplier, then a payment to it, freezes it; undone, it stays free until something new happens to it", async () => {
     const A = await company("first-day");
-    await happened(A, "approval_key.added", {});
-    await happened(A, "payee.add_requested", { vendor: BERGTEX });
+    await happened(A, "payee.changed", { vendor: BERGTEX });
+    await happened(A, "proposal.created", { vendor: BERGTEX, proposal_id: "P-9002" });
     await pass(A);
     expect(frozenIn(A)).toBe(true);
     later(5);

@@ -158,14 +158,15 @@ export function tokenisation(): Json {
   };
 }
 
-/** For each supplier invoice, the ledger entries that book it: its accrual (ap-accrual|<id>) and the payment that settled it. */
+/** For each supplier invoice, the ledger entries that book it: its accrual (ap-accrual|<id>), each entry that took one back and the one after it (ap-accrual|<id>@v2: a booking a person changed), and the payment that settled it. */
 export async function bookingsOf(db: TenantDb): Promise<Record<string, number[]>> {
   const out: Record<string, number[]> = {};
+  const accrualOf = new Map<number, string>();
   const add = (id: string, e: number) => { const l = (out[id] ??= []); if (!l.includes(e)) l.push(e); };
   for (const e of await db.select<{ entry_id: number; entry_json: string }>("ledger_entries", {}, { order: ["entry_id"] })) {
-    const key = (JSON.parse(e.entry_json) as { source_key?: string | null }).source_key ?? "";
-    const m = /^ap-accrual\|([A-Za-z0-9_.:-]+)$/.exec(key);
-    if (m) add(m[1]!, e.entry_id);
+    const { source_key: key, reverses } = JSON.parse(e.entry_json) as { source_key?: string | null; reverses?: number | null };
+    const id = /^ap-accrual\|([A-Za-z0-9_.:-]+?)(?:@v\d+)?$/.exec(key ?? "")?.[1] ?? (reverses ? accrualOf.get(reverses) : undefined);
+    if (id) { accrualOf.set(e.entry_id, id); add(id, e.entry_id); }
   }
   for (const r of await db.select<{ body_json: string }>("transactions", {}, { order: ["sort_key"] })) {
     const t = JSON.parse(r.body_json) as Tx;

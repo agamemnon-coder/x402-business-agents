@@ -1,9 +1,11 @@
 // The Finder over a company's own engine and its page's routes (docs/finder.md). Refusals first: who may answer, whose
 // findings these are, what a request may not say. Then that finding changes nothing: no status, no proposal, no audit
 // row. Then the answers: what is turned down stays away, and each euro counts once and only when a person said so.
+import { BY_BILL_WORDS } from "../src/ap/billWords.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { apInvoices } from "../src/ap/store.js";
-import { ingestDocument } from "../src/ap/inbox.js";
+import { apInvoice, apInvoices } from "../src/ap/store.js";
+import { clearReasons, ingestDocument } from "../src/ap/inbox.js";
+import { holdAsked } from "../src/ap/holdClearance.js";
 import { useDocStore } from "../src/ap/docStore.js";
 import { DocUnopenable, LEDGER_SEALED, useLedgerSeal } from "../src/db/ledgerSeal.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -76,22 +78,38 @@ describe("over one company's ledger", () => {
     const paper = (o: Parameters<typeof bill>[0]) => bill(o).replace("FACTUUR", "HUURNOTA").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");
     const letter = bill({ no: "TL-X1", day: "2026-06-03", what: "Iets anders", cents: 900 }).replace("FACTUUR", "BRIEF").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");
     /** Its day and money as set here: the inbox reads neither from a paper it files as other. */
-    const other = (db: DB, set: string) => db.prepare(`UPDATE ap_invoices SET ${set} WHERE doc_kind = 'other'`).run();
+    const other = (db: DB, set: string) => db.prepare(`UPDATE ap_invoices SET ${set} WHERE NOT (${FILED})`).run();
+    /** What the inbox did take: not the papers it holds as "is this a bill?" either. */
+    const FILED = `doc_kind = 'invoice' AND classified_by <> '${BY_BILL_WORDS}'`;
     const DEC = "issue_date = '2026-12-10', received_at = '2026-12-10T09:00:00Z'";
     const internet = (no: string, day: string, cents: number, foot?: string) => bill({ no, day, what: `Internet abonnement ${NAMES[Number(day.slice(5, 7))]} 2026`, cents, ...(foot ? { foot } : {}) });
     const internetPaper = (no: string, day: string, cents: number, foot?: string) => paper({ no, day, what: `Internet abonnement ${NAMES[Number(day.slice(5, 7))]} 2026`, cents, ...(foot ? { foot } : {}) });
 
     it("a row of them alone says nothing, and nothing in the ledger changes", async () => {
       const { db } = await ledger(RISE.map((t) => t.replace("FACTUUR", "HUURNOTA").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum")));
-      expect((db.prepare("SELECT DISTINCT doc_kind AS k FROM ap_invoices").all() as { k: string }[]).map((x) => x.k)).toEqual(["other"]);
+      expect((db.prepare("SELECT DISTINCT doc_kind || ' ' || classified_by || ' ' || status AS k FROM ap_invoices").all() as { k: string }[]).map((x) => x.k)).toEqual([`invoice ${BY_BILL_WORDS} needs_review`]);
       const before = everything(db), r = await finderRun(db, new Date(NOW));
       expect(r).toEqual({ reading: { of: 0, done: 0, unopened: 0, older: 0, cut: false }, found: [] });
       expect(everything(db)).toEqual(before);
     });
+    // 24 Dec 2026 (review): the words stay on the bill once a person answered them, and the Finder went on reading only the words.
+    it("once a person said yes they are bills like any other; the ones not answered stay out", async () => {
+      const { db } = await ledger(RISE.map((t) => t.replace("FACTUUR", "HUURNOTA")));
+      expect(await said(db)).toEqual([]);
+      const ids = apInvoices(db).map((i) => i.id), now = () => new Date(NOW);
+      const yes = async (id: string) => { const i = apInvoice(db, id)!; await clearReasons(db, { now }, id, { by: "u_owner1", actor: "human", note: "this is our rent", hold_sha256: holdAsked(i).hold_sha256 }); };
+      await yes(ids[0]!);
+      expect(apInvoice(db, ids[0]!)!.findings).toContainEqual(expect.objectContaining({ code: "maybe_a_bill", level: "warn", cleared: expect.any(String) as unknown }));
+      expect((await finderRun(db, now())).reading).toMatchObject({ of: 1, done: 1 });
+      for (const id of ids.slice(1)) await yes(id);
+      const r = await finderRun(db, now());
+      expect(r.reading).toMatchObject({ of: 12, done: 12 });
+      expect(r.found.map((f) => [f.kind, f.cents])).toEqual([["price_up", 14400]]);
+    });
     it("in other money, it does not give its currency to bills that print none", async () => {
       const june = (no: string, day: string) => internet(no, day, 10000).replace(/€ /g, "");
       const { db } = await ledger([june("TL-1", "2026-06-03"), june("TL-2", "2026-06-20"), paper({ no: "X-1", day: "2026-12-10", what: "Router", cents: 4000 })]);
-      db.prepare("UPDATE ap_invoices SET currency = '', status = 'paid', findings_json = '[]' WHERE doc_kind = 'invoice'").run(); other(db, `${DEC}, currency = 'USD'`);
+      db.prepare(`UPDATE ap_invoices SET currency = '', status = 'paid', findings_json = '[]' WHERE ${FILED}`).run(); other(db, `${DEC}, currency = 'USD'`);
       expect((await said(db)).map((f) => [f.kind, f.cents, f.currency, f.unsure])).toEqual([["twice", 12100, "EUR", []]]);
     });
     it("two contracts with the same words keep their two rises, whatever papers name one of them", async () => {
@@ -123,12 +141,12 @@ describe("over one company's ledger", () => {
     });
     it("a period billed twice on two filed invoices stays certain", async () => {
       const { db } = await ledger([...RISE, internet("TL-3000", "2026-11-20", 11200), paper({ no: "X-1", day: "2026-12-10", what: "Router", cents: 4000 })]);
-      other(db, DEC); db.prepare("UPDATE ap_invoices SET findings_json = '[]', status = 'paid' WHERE doc_kind = 'invoice'").run();
+      other(db, DEC); db.prepare(`UPDATE ap_invoices SET findings_json = '[]', status = 'paid' WHERE ${FILED}`).run();
       expect(doubted(await said(db))).toEqual(expect.arrayContaining([["twice", false, undefined], ["price_up", true, "2026-12-10"]]));
     });
     it.each(["needs_review", "rejected", "blocked"])("%s: a missing invoice it may be is a maybe, and names it", async (status) => {
       const { db } = await ledger([...RISE.slice(0, 10), internetPaper("X-1", "2026-12-03", 11200)]);
-      db.exec("UPDATE ap_invoices SET received_at = issue_date || 'T09:00:00Z' WHERE doc_kind = 'invoice'"); other(db, `status = '${status}', issue_date = '2026-12-03', received_at = '2026-12-03T09:00:00Z'`);
+      db.exec(`UPDATE ap_invoices SET received_at = issue_date || 'T09:00:00Z' WHERE ${FILED}`); other(db, `status = '${status}', issue_date = '2026-12-03', received_at = '2026-12-03T09:00:00Z'`);
       expect(doubted(await said(db))).toEqual(expect.arrayContaining([["missing", true, "2026-12-03"]]));
     });
     it("a letter from around the time makes a missing invoice and an unused credit a maybe, and hides neither", async () => {
@@ -154,14 +172,14 @@ describe("over one company's ledger", () => {
     it.each(["CREDITERING", "TEGOEDBON", "RESTITUTIE"])("a paper headed %s makes billed twice a maybe, also when it names its invoice or comes between the two; one from before does not", async (head) => {
       const june = (no: string, day: string) => internet(no, day, 10000), back = june("TL-9", "2026-07-10").replace("FACTUUR", head).replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");
       const { db } = await ledger([june("TL-1", "2026-06-03"), june("TL-2", "2026-06-20"), back]);
-      db.prepare("UPDATE ap_invoices SET status = 'paid', findings_json = '[]' WHERE doc_kind = 'invoice'").run();
+      db.prepare(`UPDATE ap_invoices SET status = 'paid', findings_json = '[]' WHERE ${FILED}`).run();
       other(db, "issue_date = '2026-07-10', received_at = '2026-07-10T09:00:00Z'"); const now = await said(db);
       expect([doubted(now), now[0]!.cents]).toEqual([[["twice", true, "2026-07-10"]], 12100]);
       other(db, "issue_date = '2026-06-10', received_at = '2026-06-10T09:00:00Z'"); expect(doubted(await said(db))).toEqual([["twice", true, "2026-06-10"]]);
       other(db, "issue_date = '2026-06-01', received_at = '2026-06-01T09:00:00Z'"); expect(doubted(await said(db))).toEqual([["twice", false, undefined]]);
       const naming = await ledger([june("TL-1", "2026-06-03"), june("TL-2", "2026-06-20"), back.replace("Kenmerk: TL-9", "Kenmerk: TL-9\nFactuurnummer: TL-2")]);
-      naming.db.prepare("UPDATE ap_invoices SET status = 'paid', findings_json = '[]' WHERE doc_kind = 'invoice'").run();
-      expect((naming.db.prepare("SELECT total FROM ap_invoices WHERE doc_kind = 'other'").all() as { total: string }[]).map((x) => x.total)).toEqual(["121.00"]);
+      naming.db.prepare(`UPDATE ap_invoices SET status = 'paid', findings_json = '[]' WHERE ${FILED}`).run();
+      expect((naming.db.prepare(`SELECT total FROM ap_invoices WHERE NOT (${FILED})`).all() as { total: string }[]).map((x) => x.total)).toEqual(["121.00"]);
       other(naming.db, "issue_date = '2026-07-10', received_at = '2026-07-10T09:00:00Z'"); expect(doubted(await said(naming.db))).toEqual([["twice", true, "2026-07-10"]]);
     });
     it("a renewal stands, as a maybe that names the paper that came after it: it may be the cancellation", async () => {

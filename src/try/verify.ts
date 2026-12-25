@@ -6,6 +6,7 @@
 // which a browser never sends to a server), and its CSP allows no connection at all (connect-src 'none'). A toggle
 // changes one field of the receipt's terms in the page, to watch the same signature fail.
 
+import { absoluteLinks } from "../ui/absoluteLinks.js";
 import { esc, icon, iconSet, page } from "../redesign/ui.js";
 import { REPO_URL } from "../submission/deck.js";
 import { RECEIPT_FORMAT, RECEIPT_MEANS, RECEIPT_TRY_WORLD } from "./receipt.js";
@@ -103,7 +104,7 @@ function verifyReceiptWeb(r) {
   return (canonical === null ? Promise.resolve(null) : digest(utf8(canonical))).then(function (th) {
     if (th) { var h = hexOf(th); add("terms hash", h === r.terms_sha256, h === r.terms_sha256 ? "SHA-256 of the canonical terms is " + h : "the terms hash to " + h + ", not to the receipt's " + r.terms_sha256 + ": the terms were changed"); }
     var client = null;
-    try { var c = JSON.parse(new TextDecoder().decode(cdj)); client = isObj(c) ? c : null; } catch (e) { client = null; }
+    try { var c = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(cdj)); client = isObj(c) ? c : null; } catch (e) { client = null; }
     if (!client) add("client data", false, "the client data is not a JSON object");
     else {
       add("ceremony", client.type === "webauthn.get", client.type === "webauthn.get" ? "a passkey assertion (webauthn.get)" : "not an assertion (" + String(client.type) + ")");
@@ -119,8 +120,8 @@ function verifyReceiptWeb(r) {
           : early ? "the passkey signed a challenge equal to the terms hash"
           : "the passkey signed the raw terms hash (scheme v0), but the receipt was verified on " + dated + ", after the switch to v1 (" + V1_SINCE.slice(0, 10) + ")")
         : "the passkey signed challenge " + String(client.challenge).slice(0, 16) + "…, not one derived from the terms hash (" + v1.slice(0, 16) + "…)");
-      var origin = client.origin === r.origin && client.crossOrigin !== true;
-      add("origin", origin, origin ? "made on " + r.origin : "made on " + String(client.origin) + (client.crossOrigin === true ? " inside a frame" : "") + ", not " + r.origin);
+      var framed = client.crossOrigin !== undefined && client.crossOrigin !== false, origin = client.origin === r.origin && !framed;
+      add("origin", origin, origin ? "made on " + r.origin : "made on " + String(client.origin) + (framed ? " inside a frame" : "") + ", not " + r.origin);
     }
     var authOk = add("authenticator data", auth.length >= 37, auth.length >= 37 ? auth.length + " bytes" : "too short");
     return (authOk ? digest(utf8(r.rp_id)) : Promise.resolve(null)).then(function (rph) {
@@ -305,5 +306,5 @@ export function tryVerifyPage(): string {
     source: "Source: src/try/verify.ts (the checks of src/try/receipt.ts, in the browser).",
     real: ["Real: the checks run in your browser with WebCrypto, on the receipt you pick; nothing is sent to any server. A test world's receipt: nothing real moved."],
   });
-  return html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+  return absoluteLinks(html);
 }

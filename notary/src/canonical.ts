@@ -38,7 +38,10 @@ export function parseCanonical(text: string, what: string): Record<string, Plain
     throw new Error(`${what} is not JSON`);
   }
   if (v === null || typeof v !== "object" || Array.isArray(v)) throw new Error(`${what} is not a JSON object`);
-  if (canonical(v) !== text) throw new Error(`${what} is not in canonical form (RFC 8785): the notary signs exact bytes only`);
+  let form: string;
+  // Nested past the stack: refused in these words, not the engine's.
+  try { form = canonical(v); } catch (e) { throw e instanceof RangeError ? new Error(`${what} is nested too deeply`) : e; }
+  if (form !== text) throw new Error(`${what} is not in canonical form (RFC 8785): the notary signs exact bytes only`);
   return v as Record<string, Plain>;
 }
 

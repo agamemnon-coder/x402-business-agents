@@ -4,6 +4,7 @@
 // own sentences (./pilotFive.ts, always English) into Dutch. A sentence that is not here stays as it came, never a guess.
 // A name, a number or an account is never translated. test/pilot-five-nl.test.ts holds the tables complete.
 import { PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS, PILOT_FIVE_READS } from "./pilotFiveCompany.js";
+import { FILE_REFUSED } from "../../../src/lib/fileRefusal.js";
 import { FINDING_WORDS, KEPT_WORDS, NEXT_WORDS } from "./pilotFive.js";
 
 export const STEPS_NL = ["Inloggen", "Je limiet", "Je facturen", "Teken er een", "Rapport"] as const;
@@ -136,7 +137,11 @@ const FINDING_NL: Record<keyof typeof FINDING_WORDS, string> = {
   unusual_for_supplier: "Ongewoon voor deze leverancier",
   possible_split: "Lijkt één rekening die in tweeën is geknipt om onder een limiet te blijven",
   credit_note: "Een creditnota: niets te betalen",
+  reminder_words: "Hij noemt een herinnering: iemand controleert of dit de factuur zelf is",
+  credit_words: "Hij noemt een creditnota: iemand controleert of dit een factuur is",
+  receipt_words: "Hij noemt een betaalbewijs: iemand controleert of hij nog betaald moet worden",
   receipt: "Een bon: al betaald",
+  maybe_a_bill: "Wij denken dat dit een rekening is: iemand zegt of dat klopt",
   not_an_invoice: "Dit is geen factuur",
   no_text: "Geen leesbare tekst in de pdf",
   text_not_read: "Een deel van de tekst was niet te lezen",
@@ -205,6 +210,7 @@ export const NL_TRY_EXACT: Readonly<Record<string, string>> = {
   "Due {n}": "Betalen voor {n}", "account ending {n}": "rekening eindigt op {n}",
   "Your trial takes {n} invoices. The first {m} were taken.": "Je proef is voor {n} facturen. De eerste {m} zijn ingelezen.",
   "Not read": "Niet gelezen", "Larger than 15 MB.": "Groter dan 15 MB.", "Not a PDF.": "Geen pdf.",
+  ...Object.fromEntries(Object.values(FILE_REFUSED).map((w) => [w.en, w.nl])),
   "You dropped this one already.": "Deze had je al toegevoegd.", "No invoice found in it.": "Er staat geen factuur in.",
   "Drop an invoice first.": "Voeg eerst een factuur toe.",
   "Making the test copy…": "De testkopie wordt gemaakt…",

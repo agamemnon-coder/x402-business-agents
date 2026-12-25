@@ -67,6 +67,14 @@ describe("inbound e-mail", () => {
     expect(((await c.req("GET", "/v1/invoices", { key: t.key })).json.items as unknown[]).length).toBe(1);
   });
 
+  it("while the runner's virus check is away the mail stays queued, and is filed once it answers", async () => {
+    await receiveEmail(c.env.sql, c.env.blobs, message(`northwind@${DOMAIN}`, emlWith(await pdfOf(EN))), { domain: DOMAIN, now: c.clock.now });
+    const pull = (avEnv: Record<string, string>) => pullMail(db, { dir, reader: parserOnly, avEnv, now: () => c.clock.now }, { url: "https://cloud.test", key: t.key, fetch: c.fetch });
+    expect(await pull({ PURSER_AV_URL: "nowhere" })).toEqual([]);
+    expect(apInvoices(db)).toEqual([]);
+    expect(await pull({})).toMatchObject([{ status: "done", note: "1 attachment(s) filed" }]);
+  });
+
   it("refuses an unknown address, another domain, a closed company and a message too large", async () => {
     for (const to of [`nobody@${DOMAIN}`, "northwind@elsewhere.test"]) {
       const m = message(to, Buffer.from("Subject: x\r\n\r\nhi"));

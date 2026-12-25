@@ -3,16 +3,21 @@
 // Held: no time saved is claimed for a held or turned-down invoice; nothing is said before the company answered; another
 // company's figures never show; an ordinary company has neither route; a body that is not the two questions is refused.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { Invoice } from "../cloud/src/pilotFigures.js";
-import { claudeUse, savedHeadline, savingsOf, SIGN_MINUTES, TimeTold, toldOf } from "../cloud/src/savings.js";
+import { consolePage } from "../cloud/src/console.js";
+import { WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
+import { checkFigures, parsedBody, type Invoice } from "../cloud/src/pilotFigures.js";
+import { claudeUse, MIN_FINISHED, ownFound, savedHeadline, savingsOf, SIGN_MINUTES, TimeTold, toldOf } from "../cloud/src/savings.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import type { FakeElement } from "./support/fakeDom.js";
+import { runPage } from "./support/pageScript.js";
 
 const inv = (id: string, status: string, o: { decided?: Invoice["decided"]; proposal?: string; code?: string; level?: string; total?: string } = {}): Invoice => ({
   row: { id, vendor: "Bergtex Textil GmbH", invoice_no: `R-${id}`, currency: "EUR", total: o.total ?? "100.00", status, received_at: `2026-12-2${id.length % 3}T10:00:00.000Z`, body_json: "{}" },
   body: { proposal_id: o.proposal }, status, findings: o.code ? [{ code: o.code, level: o.level ?? "block" }] : [], group: "yours", credit: false, bounced: null, failed: false, aside: false, decided: o.decided ?? null, let_go: false, released: false, copy_of: null,
 });
+const paid = (n: number, decided: Invoice["decided"] = "alone") => Array.from({ length: n }, (_, i) => inv(`p${i}`, "paid", { proposal: `P-p${i}`, decided }));
 const told = toldOf({ invoices: 60, invoices_per: "month", hours: 30, hours_per: "month" });
 
 describe("the figures", () => {
@@ -32,7 +37,42 @@ describe("the figures", () => {
   });
   it("nothing finished: no share and no month; an invoice faster than a signature saves nothing, never less than nothing", () => {
     expect(savingsOf(told, [inv("1", "ready")], null)).toMatchObject({ share: null, month: null, saved_minutes: 0, rows: [], period: null });
-    expect(savingsOf(toldOf({ invoices: 600, invoices_per: "month", hours: 5, hours_per: "month" }), [inv("1", "paid", { proposal: "P", decided: "signed" })], null)).toMatchObject({ saved_minutes: 0, month: { saved_minutes: 0 } });
+    expect(savingsOf(toldOf({ invoices: 600, invoices_per: "month", hours: 5, hours_per: "month" }), paid(MIN_FINISHED, "signed"), null)).toMatchObject({ saved_minutes: 0, month: { saved_minutes: 0 } });
+  });
+  it(`no month from ${MIN_FINISHED - 1} finished invoices of its own, a month from ${MIN_FINISHED}; what was saved in the test is counted either way`, () => {
+    for (const n of [1, MIN_FINISHED - 1]) expect(savingsOf(told, [...paid(n), inv("open", "ready")], null), `${n}`).toMatchObject({ month: null, share: 1, saved_minutes: n * 30, basis: "yours" });
+    expect(savingsOf(told, paid(MIN_FINISHED), null).month).toEqual({ before_minutes: 1800, after_minutes: 0, saved_minutes: 1800 });
+  });
+  it("Home's and the Welcome page's card names no month either, and says what it takes, in both languages", () => {
+    const page = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
+    for (const lang of ["en", "nl"] as const) {
+      const card = runPage<(T: unknown) => FakeElement>(page, "timeCard", { origin: ORIGIN, meta: "purser-cloud", stored: { "purser.cloud.language": lang } });
+      const says = (n: number) => card({ told: {}, savings: savingsOf(told, paid(n), null) }).textContent, w = WELCOME_WORDS[lang];
+      expect(says(MIN_FINISHED - 1)).toContain(w.t_none); expect(says(MIN_FINISHED - 1)).not.toContain(w.t_big);
+      expect(says(MIN_FINISHED)).toContain(w.t_big); expect(w.t_none).toMatch(lang === "en" ? /five/ : /vijf/);
+    }
+  });
+  it("a bill with an account another supplier denied is stopped as possible fraud, never 'supplier not known yet'; without the denial it is", () => {
+    const bill = (...codes: string[]) => ({ ...inv("1", "needs_vendor"), findings: [{ code: "new_supplier", level: "wait" }, ...codes.map((code) => ({ code, level: "review" })), { code: "sandbox_real_iban", level: "block" }] });
+    for (const code of ["account_denied", "account_denied_before"]) {
+      expect(ownFound([bill(code)]), code).toMatchObject({ total: 1, stopped: 1, unknown: 0, stopped_cents: { EUR: 10_000 } });
+      expect(checkFigures([bill(code)]).yours, code).toMatchObject({ stopped: 1, new_supplier: 0, by_code: { [code]: 1 } });
+      expect(ownFound([{ ...bill(code), status: "paid" }]), code).toMatchObject({ paid: 1, stopped: 0 });
+    }
+    expect(ownFound([bill()])).toMatchObject({ total: 1, stopped: 0, unknown: 1, stopped_cents: {} });
+  });
+  it("a denied account a person called about and let go is not counted as fraud any more, though its note stays; one still standing is", () => {
+    // As src/ap/holdClearance.ts leaves it: the finding stays as a note, with the clearance's id.
+    const bill = (at: { level: string; cleared?: string }, ...more: { code: string; level: string }[]) => {
+      const body = parsedBody(JSON.stringify({ findings: [{ code: "account_denied", ...at }, ...more, { code: "sandbox_real_iban", level: "block" }] }))!;
+      return { ...inv("1", "blocked"), body, findings: body.findings! };
+    };
+    const gone = { level: "warn", cleared: "HC-0001" }, wait = { code: "new_supplier", level: "wait" };
+    expect(ownFound([bill(gone)])).toMatchObject({ clean: 1, stopped: 0, stopped_cents: {} });
+    expect(ownFound([bill(gone, wait)])).toMatchObject({ unknown: 1, stopped: 0 });
+    expect(checkFigures([bill(gone)]).yours).toMatchObject({ stopped: 0, real_account: 1, by_code: {} });
+    expect(ownFound([bill({ level: "review" })])).toMatchObject({ clean: 0, stopped: 1, stopped_cents: { EUR: 10_000 } });
+    expect(ownFound([bill(gone, { code: "duplicate", level: "block" })])).toMatchObject({ stopped: 1 });
   });
   it("the headline rounds down", () => {
     expect(savedHeadline(59.9, "en")).toEqual({ figure: "59", unit: "minutes" }); expect(savedHeadline(60, "en")).toEqual({ figure: "1", unit: "hour" });

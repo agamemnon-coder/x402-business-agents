@@ -387,9 +387,10 @@ describe("nothing is sent twice", () => {
     const w = world();
     const id = await approved(w);
     // As a crash leaves it: the intent written, the call on its way and never answered, the proposal still executing.
-    const dying: IccDeps = { ...w.deps, client: { ...afterCreate(w, () => {}).client, createInstruction: () => new Promise<never>(() => {}) } };
-    void run(w, id, dying);
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise<void>((reached) => {
+      const dying: IccDeps = { ...w.deps, client: { ...afterCreate(w, () => {}).client, createInstruction: () => { reached(); return new Promise<never>(() => {}); } } };
+      void run(w, id, dying);
+    });
     expect(row(w.db, id)).toMatchObject({ status: "INSTRUCTION_SENT" });
     expect(proposal(w.db, id).status).toBe("EXECUTING");
     expect(steps(w.db)).toEqual(["icc.instruction:STARTED"]);
@@ -404,9 +405,10 @@ describe("nothing is sent twice", () => {
     const w = world();
     const id = await approved(w);
     // As a crash between the create answer and the credential request leaves it.
-    const dying: IccDeps = { ...w.deps, client: { ...afterCreate(w, () => {}).client, requestCredentials: () => new Promise<never>(() => {}) } };
-    void run(w, id, dying);
-    await new Promise((r) => setTimeout(r, 30));
+    await new Promise<void>((reached) => {
+      const dying: IccDeps = { ...w.deps, client: { ...afterCreate(w, () => {}).client, requestCredentials: () => { reached(); return new Promise<never>(() => {}); } } };
+      void run(w, id, dying);
+    });
     w.db.prepare("UPDATE icc_purchases SET status = 'INSTRUCTION_CREATED' WHERE action_id = ?").run(id);
     const out = await run(world({ db: w.db, log: w.log }), id);
     expect(out).toMatchObject({ status: "refused", by: "purser", code: "PURSER_ICC_RESTARTED" });

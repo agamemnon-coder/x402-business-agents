@@ -16,6 +16,7 @@ import { checkChanges, type PolicyChangeTerms } from "../executors/policyChange.
 import { approvedAlternative, createProposal, decide, expireDue, type ProposalRow } from "../policy/approvals.js";
 import { codeSha256, isEs256CoseKey, openWindow, OWNER_NEEDS_ES256, passkeyById, pendPasskey } from "./ledger.js";
 import { sealRefusal } from "./seal.js";
+import { takeCounter } from "./counter.js";
 import { ML_DSA_COSE } from "./mlDsa.js";
 import { carriesPrfOutput, PRF_OUTPUT_SENT } from "./pqLegGuard.js";
 import { approvalRule, assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
@@ -23,7 +24,7 @@ import { securityKeyById } from "./securityKey.js";
 import { ensureSecondKeyTables, factorsOf, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { personName } from "../lib/personName.js";
 import { accountOf } from "../policy/samePeople.js";
-import { deviceBoundOn, enrolmentRefusal, NOT_DEVICE_BOUND } from "../policy/deviceBound.js";
+import { deviceBoundRefusal, enrolmentRefusal } from "../policy/deviceBound.js";
 import { browserConfirmRequired, notBrowserConfirmed } from "../policy/browserConfirmed.js";
 import { isSpcAssertion } from "./spc.js";
 
@@ -134,7 +135,9 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
     // Handled before (a restart, a resend): report what came of it; nothing runs again.
     const now_ = getProposal(seen.proposal_id)?.status;
     const ack = seen.outcome === "TOO_LATE" ? "too_late" : seen.outcome === "REJECTED" ? "rejected"
-      : now_ === "EXECUTED" ? "executed" : now_ === "FAILED" ? "failed" : now_ === "PENDING_APPROVAL" ? "cosigned" : "approved";
+      : now_ === "EXECUTED" ? "executed" : now_ === "FAILED" ? "failed" : now_ === "PENDING_APPROVAL" ? "cosigned"
+      // Closed since (sent back for a new signature, expired, superseded): its approval stands no more, so "approved" would be untrue.
+      : now_ === "APPROVED" || now_ === "EXECUTING" ? "approved" : "already";
     return { status: "already", ack, proposalId: seen.proposal_id, message: `this signature was already handled: ${seen.proposal_id} is ${now_}` };
   }
 
@@ -190,7 +193,8 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
   const v = await verifyApprovalSignature(response, signedHash, pk, pk.counter, approvalRule(p.kind, undefined, JSON.parse(p.terms_json) as unknown));
   if (!v.ok) return refuse("bad_signature", p.proposal_id, v.reason);
   // A synced passkey approves nothing where the company requires device-bound approval keys (30 Nov, finding 5).
-  if (v.backupEligible && deviceBoundOn(db)) return refuseAudited("not_device_bound", p.proposal_id, NOT_DEVICE_BOUND, pk.credential_id);
+  const synced = deviceBoundRefusal(db, pk, v.backupEligible);
+  if (synced) return refuseAudited("not_device_bound", p.proposal_id, synced, pk.credential_id);
   // Above the company's amount, only a passkey signature the browser itself confirmed (SPC) approves a payment; a
   // security key, which cannot do SPC, is the second key of a high-risk payment and never the first (src/policy/browserConfirmed.ts).
   if (!sk && !isSpcAssertion(response) && browserConfirmRequired(db, p)) return refuseAudited("not_browser_confirmed", p.proposal_id, notBrowserConfirmed(db), pk.credential_id);
@@ -199,8 +203,9 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
   const passkey = { credentialId: pk.credential_id, assertionSha256: sha, factor: sk ? "security_key" as const : "passkey" as const };
   try {
     return db.transaction((): AssertionOutcome => {
-      // Counters only move forward (passkeys that always report 0 stay at 0).
-      db.prepare(`UPDATE ${sk ? "security_keys" : "passkeys"} SET counter = ? WHERE credential_id = ? AND counter <= ?`).run(v.newCounter, pk.credential_id, v.newCounter);
+      // First, and it decides: the key is still active and its counter still goes up (./counter.ts).
+      const stopped = takeCounter(db, sk ? "security_keys" : "passkeys", pk.credential_id, v.newCounter);
+      if (stopped) return refuse(stopped.code, p.proposal_id, stopped.reason);
       const current = getProposal(p.proposal_id)!;
       let result: "APPROVED" | "COSIGNED" | "EXPIRED";
       if (current.status === "EXPIRED") {
@@ -265,7 +270,8 @@ async function processRejection(db: DB, item: InboxItem, p: ProposalRow, respons
   const approver = `${pk.label} (passkey ${pk.credential_id.slice(0, 8)})`;
   try {
     return db.transaction((): AssertionOutcome => {
-      db.prepare("UPDATE passkeys SET counter = ? WHERE credential_id = ? AND counter <= ?").run(v.newCounter, pk.credential_id, v.newCounter);
+      const stopped = takeCounter(db, "passkeys", pk.credential_id, v.newCounter);
+      if (stopped) return refuse(stopped.code, stopped.reason);
       decide(db, { proposalId: p.proposal_id, decision: "REJECTED", typedPrefix: p.terms_sha256.slice(0, 8), approver, method: "passkey", signedSha256: signed,
         passkey: { credentialId: pk.credential_id, assertionSha256: sha } }, now);
       db.prepare(
@@ -305,10 +311,13 @@ async function processLineRemoval(db: DB, item: InboxItem, p: ProposalRow, line:
   if (!v.ok) return refuse("bad_signature", v.reason);
   const by = `${pk.label} (passkey ${pk.credential_id.slice(0, 8)})`;
   try {
-    db.prepare("UPDATE passkeys SET counter = ? WHERE credential_id = ? AND counter <= ?").run(v.newCounter, pk.credential_id, v.newCounter);
-    const next = removeBatchLine(db, p.proposal_id, line, by, now);
-    audit(db, "human", "batch.line_removed", p.proposal_id, { line, by, signed_sha256: signed, assertion_sha256: sha, credential: pk.credential_id.slice(0, 8), next_batch: next?.proposal_id ?? null }, now);
-    return { status: "removed", proposalId: p.proposal_id, message: next ? `${line} taken out; batch ${next.proposal_id} with the other ${next.terms_json ? (JSON.parse(next.terms_json) as { count: string }).count : "0"} payments waits for your Face ID` : `${line} taken out; nothing is left in the batch` };
+    return db.transaction((): AssertionOutcome => {
+      const stopped = takeCounter(db, "passkeys", pk.credential_id, v.newCounter);
+      if (stopped) return refuse(stopped.code, stopped.reason);
+      const next = removeBatchLine(db, p.proposal_id, line, by, now);
+      audit(db, "human", "batch.line_removed", p.proposal_id, { line, by, signed_sha256: signed, assertion_sha256: sha, credential: pk.credential_id.slice(0, 8), next_batch: next?.proposal_id ?? null }, now);
+      return { status: "removed", proposalId: p.proposal_id, message: next ? `${line} taken out; batch ${next.proposal_id} with the other ${next.terms_json ? (JSON.parse(next.terms_json) as { count: string }).count : "0"} payments waits for your Face ID` : `${line} taken out; nothing is left in the batch` };
+    }).immediate();
   } catch (e) {
     audit(db, "system", "passkey.refused", p.proposal_id, { reason: (e as Error).message.slice(0, 240), ticket: item.ticket, credential: pk.credential_id.slice(0, 8) }, now);
     return refuse("store_error", (e as Error).message.slice(0, 240));
@@ -345,7 +354,7 @@ export async function processPolicyRequest(db: DB, item: InboxItem, now = new Da
   // A resend of the same signed change is answered like any repeated approval; another change may not reuse the id.
   if (existing) return existing.terms_sha256 === body.terms_sha256 ? processAssertion(db, asAssertion, now) : refuse("policy_exists", `${terms.proposal_id} already exists`);
   try {
-    checkChanges(db, terms.changes);
+    checkChanges(db, terms.changes, now);
   } catch (e) {
     return refuse("policy_invalid", (e as Error).message);
   }

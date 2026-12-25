@@ -1,10 +1,11 @@
 # The domain security kit
 
-**What to set up on the day Purser gets its own domain, the records to publish, and the checker that says whether they
-are right.** Purser has no domain of its own yet: the relay and Purser Cloud run on `*.workers.dev`
-(`kit11.max-31b.workers.dev`, `purser-try.max-31b.workers.dev`), where Cloudflare owns the DNS, the certificates and
-the zone's mail settings. Nothing on this page is in place today; it is the list for the owner (see
-[owner steps](#owner-steps-on-the-day-the-domain-is-bought)), and `npm run domain-check` is ready to verify it.
+**The records Purser's own domain publishes, what each is for, and the checker that says whether they are right.**
+purseragent.com is in use since 15 December 2026: what is set there, with its mail, is under
+[mail through Cloudflare](#purseragentcom-mail-through-cloudflare-15-december-2026) and
+[Cloudflare settings](#purseragentcom-cloudflare-settings-15-december-2026). The rest was written on 4 December, before
+there was a domain, as the list for the owner ([owner steps](#owner-steps-on-the-day-the-domain-is-bought)). The
+hands-on demo still runs on `purser-try.max-31b.workers.dev`, where Cloudflare owns the DNS and the certificates.
 
 Every standard below was opened on 4 December 2026 at rfc-editor.org (and hstspreload.org for HSTS preload); the
 section numbers are the ones checked.
@@ -128,7 +129,8 @@ The record (`--out <dir>` writes `ct-<domain>-<date>.json`), `purser.ct-watch/v1
 | `seen` | every certificate id, for the next run's `--previous` |
 | `verdict` | `ok` or `alert` |
 
-Run it daily once the domain exists (a scheduled workflow is a follow-up for that day: it needs the domain name).
+A workflow runs the watch daily for purseragent.com
+([ct-watch.yml](../../.github/workflows/ct-watch.yml), [src/ops/ctWatch.ts](../../src/ops/ctWatch.ts)).
 crt.sh is a free public service with rate limits; a second source (another CT search, or a CA's own notifications) is
 worth adding before relying on it.
 

@@ -32,6 +32,11 @@ describe("policy from plain words (P2)", () => {
     expect(amountsIn("Refunds above €2.000 need two of us; at most 0.03 a payment.")).toEqual([200000, 3]);
   });
 
+  it("€2k is not 2.00, and code does not guess 2,000.00 either", () => {
+    expect(amountsIn("at most €2k a month, €40 per purchase")).toEqual([4000]);
+    expect(amountsIn("boven €3 mln")).toEqual([]);
+  });
+
   it("turns checked rules into one proposal and never applies them itself", async () => {
     const db = openDb(":memory:");
     const tools = new Tools(db, new ClaudeReader(db, fake({

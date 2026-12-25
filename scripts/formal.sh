@@ -159,6 +159,15 @@ for pair in "AdvBug_agent_word:Invariant OnlyIntendedAboveLimit is violated" \
             "AdvExp_no_trusted_display:Invariant SignedOnlyIntended is violated"; do
   caught "${pair%%:*}.cfg" PurserAdversaries.tla "${pair#*:}"
 done
+# The agents' budgets and the bank balance, spent by several payments at once (P19-003).
+for pair in "BudgetBug_own_agent_only:Invariant NeverOverALimit is violated" \
+            "BudgetBug_check_then_hold:Invariant NeverOverALimit is violated" \
+            "BudgetBug_release_on_lost_answer:Invariant NothingUncounted is violated" \
+            "BudgetBug_believe_empty_look_up:Invariant NothingUncounted is violated" \
+            "BudgetBug_settle_before_booking:Invariant NothingUncounted is violated" \
+            "BudgetBug_recover_releases_all:Invariant NothingUncounted is violated"; do
+  caught "${pair%%:*}.cfg" PurserBudget.tla "${pair#*:}"
+done
 
 if [ "$MODE" != "--bugs" ]; then
   log="$LOGS/PurserPayment.log"
@@ -173,6 +182,7 @@ if [ "$MODE" != "--bugs" ]; then
   holds PurserKeyRotation.cfg PurserKeyRotation.tla
   holds PurserKeyLifecycle.cfg PurserKeyLifecycle.tla
   holds PurserAdversaries.cfg PurserAdversaries.tla
+  holds Budget.cfg PurserBudget.tla
   holds PurserKeyRotationUnwatched.cfg PurserKeyRotation.tla
   tlc ApprovalVectors.cfg ApprovalVectors.tla "$LOGS/ApprovalVectors.log" || fail=1
   (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/ApprovalVectors.log") || fail=1

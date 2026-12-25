@@ -9,11 +9,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { passportChallenge, signSpend, verifyKya, verifyPassport, type PassportBody, type SpendRequest } from "../src/agentpass/passport.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
+import { PASSPORTS_JS } from "../cloud/src/consolePassports.js";
 import { changeRole, deactivatePerson } from "../cloud/src/people.js";
 import { eraseUser } from "../cloud/src/privacy.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
-import { addPerson, cloudAssertion, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPasskey, addPerson, aDayOn, cloudAssertion, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(7));
 const agentKey = { scheme: agent.scheme, key_id: agent.key_id, ed25519: agent.ed25519, ml_dsa_65: agent.ml_dsa_65 };
@@ -24,6 +25,7 @@ beforeEach(async () => {
   c = testCloud();
   t = await c.tenant("northwind");
   cfo = await addPerson(c, "northwind", t.session, "cfo", "Casey CFO");
+  await aDayOn(c, "northwind", t, cfo);
 });
 afterEach(() => { useCloudPqSecret(null); c.close(); });
 
@@ -41,6 +43,42 @@ async function issued(): Promise<{ body: PassportBody; sha256: string }> {
 }
 const spend = (p: { body: PassportBody; sha256: string }, over: Partial<SpendRequest> = {}) => signSpend({ schema: "purser.agent-spend/v1", passport_sha256: p.sha256, nonce: randomBytes(12).toString("base64url"), payee: "acct_supplier_7", amount_cents: 12_000, currency: "EUR", at: c.clock.now.toISOString(), ...over }, agent);
 const check = (p: { sha256: string }, s: ReturnType<typeof spend>, company = "northwind") => c.req("POST", "/v1/agents/spend-check", { body: { company, passport_sha256: p.sha256, request: s.request, signature: s.signature, charge: { payee: s.request.payee, amount_cents: s.request.amount_cents, currency: s.request.currency } } });
+
+describe("a payee that reads as another name", () => {
+  const PAYEES = ["\u202Emoc.elpmaxe-ylppus-eciffo", "office\u200B-supply.example", "\u2800\u2800", "---", "Acme  Ltd", "Acme Ltd ", "Acme\u2003Ltd"];
+  /** Signed by the agent as it stands: its own software need not use Purser's library, which refuses to sign it. */
+  const raw = (p: { sha256: string }, payee: string) => {
+    const request = { schema: "purser.agent-spend/v1", passport_sha256: p.sha256, nonce: randomBytes(12).toString("base64url"), payee, amount_cents: 60_000, currency: "EUR", at: c.clock.now.toISOString() };
+    return { request, signature: agent.sign("agentSpend", new TextEncoder().encode(canonicalJson(request))) } as unknown as ReturnType<typeof spend>;
+  };
+
+  it("is refused at the entrance: no ask, nothing reserved; so is an agent's own name", async () => {
+    const p = await issued();
+    for (const payee of PAYEES) {
+      const r = await check(p, raw(p, payee));
+      expect(r.json.ok, JSON.stringify(payee)).not.toBe(true);
+      expect(r.json.ask_id, JSON.stringify(payee)).toBeUndefined();
+    }
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM agent_spend_asks"))!.n).toBe(0);
+    expect((await c.req("POST", "/v1/agents/passports/draft", { key: cfo.session, body: draftBody({ agent_name: "Sourcing\u202E tnega" }) })).status).toBe(400);
+    expect((await check(p, raw(p, "office-supply.example"))).json.ask_id).toMatch(/^ask_/);
+  });
+
+  it("an ask from before, still waiting, cannot be approved, only rejected; the card has no Approve for it", async () => {
+    const p = await issued(), s = raw(p, "office-supply.example"), id = (await check(p, s)).json.ask_id as string;
+    await c.env.sql.run("UPDATE agent_spend_asks SET payee = ? WHERE id = ?", [PAYEES[0]!, id]);
+    const rs = (await c.env.sql.first<{ request_sha256: string }>("SELECT request_sha256 FROM agent_spend_asks WHERE id = ?", [id]))!.request_sha256;
+    const no = await c.req("POST", `/v1/agents/asks/${id}/approve`, { key: cfo.session, body: { credential_id: cfo.passkey.credential_id, assertion: cloudAssertion(cfo.passkey, challengeFor(rs)) } });
+    expect([no.status, no.json.code]).toEqual([409, "payee_unseen"]);
+    expect((await c.env.sql.first<{ status: string }>("SELECT status FROM agent_spend_asks WHERE id = ?", [id]))!.status).toBe("waiting");
+    expect((await c.req("POST", `/v1/agents/asks/${id}/reject`, { key: cfo.session })).status).toBe(200);
+    const js = PASSPORTS_JS.slice(PASSPORTS_JS.indexOf("const AGP_UNSEEN"), PASSPORTS_JS.indexOf("const agpReads"));
+    const card = new Function(`${js}${/const agpReads=.*/.exec(PASSPORTS_JS)![0]}return { agpSeen, agpReads };`)() as { agpSeen: (s: string) => string; agpReads: (s: string) => boolean };
+    for (const payee of PAYEES) expect(card.agpReads(payee), JSON.stringify(payee)).toBe(false);
+    expect(card.agpReads("office-supply.example")).toBe(true);
+    expect(card.agpSeen(PAYEES[0]!)).toBe("\u27E8U+202E\u27E9moc.elpmaxe-ylppus-eciffo");
+  });
+});
 
 describe("agent passports in Purser Cloud", () => {
   it("the CFO issues one with a passkey; it verifies against the company's published trust", async () => {
@@ -184,7 +222,7 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
     await c.env.sql.run("UPDATE users SET role = 'viewer' WHERE tenant_id = ? AND id = ?", [t.id, cfo.id]);
     const second = await a.sign({ session: t.session, passkey: t.ownerPasskey });
     expect(second.status).toBe(409);
-    expect(second.json).toMatchObject({ code: "first_signer_gone" });
+    expect(second.json).toMatchObject({ code: "first_lapsed" });
     expect(await a.state()).toEqual({ status: "waiting", first_by: null, first_at: null });
     // The same check stands inside the write itself, for one demoted in between.
     const db = new TenantDb(c.env.sql, t.id);
@@ -193,6 +231,50 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
     await db.apply([db.firstSignerGuard(cfo.id, c.clock.now.toISOString())]);
     expect((await a.sign(cfo)).json).toMatchObject({ status: "first_approved" });
     expect((await a.sign({ session: t.session, passkey: t.ownerPasskey })).json).toMatchObject({ status: "approved" });
+  });
+
+  describe("one person is never both people of an ask, in either order", () => {
+    type Pk = TestPerson["passkey"];
+    const ask = async () => { const p = await issued(), big = spend(p, { amount_cents: 80_000 }), r = await check(p, big); return { p, big, id: r.json.ask_id as string, sha: r.json.request_sha256 as string }; };
+    const approve = async (a: { id: string; sha: string }, session: string, pk: Pk) => { const r = await c.req("POST", `/v1/agents/asks/${a.id}/approve`, { key: session, body: { credential_id: pk.credential_id, assertion: cloudAssertion(pk, challengeFor(a.sha)) } }); return [r.status, r.json.code ?? r.json.status]; };
+    const status = async (a: { id: string }) => (await c.env.sql.first<{ s: string }>("SELECT status AS s FROM agent_spend_asks WHERE id = ?", [a.id]))!.s;
+
+    it("the second: an account of a moment ago, a renamed second account, or a new passkey in an old one gives no second approval", async () => {
+      const twin = await addPerson(c, "northwind", t.session, "owner", "Casey CFO (Finance)");
+      await aDayOn(c, "northwind", t, cfo, twin);
+      const zed = await addPerson(c, "northwind", t.session, "owner", "Zed Puppet"), mine = await addPasskey(c, "northwind", t.session, t.owner), a = await ask();
+      expect(await approve(a, cfo.session, cfo.passkey)).toEqual([200, "first_approved"]);
+      expect(await approve(a, zed.session, zed.passkey)).toEqual([409, "too_new"]);
+      expect(await approve(a, twin.session, twin.passkey)).toEqual([403, "same_person"]);
+      expect((await c.req("POST", "/v1/me/name", { key: twin.session, body: { display_name: "Tess Third" } })).status).toBe(200);
+      expect(await approve(a, twin.session, twin.passkey)).toEqual([409, "too_new"]);
+      expect(await approve(a, await signIn(c, "northwind", mine), mine)).toEqual([409, "too_new"]);
+      expect((await check(a.p, a.big)).json).toMatchObject({ ok: false, code: "needs_cfo", ask_status: "first_approved" });
+      // The owner's own old passkey: a second person.
+      expect(await approve(a, t.session, t.ownerPasskey)).toEqual([200, "approved"]);
+    });
+
+    it("the first: a CFO of a moment ago, or a new passkey in the CFO's old account, gives no first approval the owner can add to", async () => {
+      const zed = await addPerson(c, "northwind", t.session, "cfo", "Zed Puppet"), a = await ask();
+      expect(await approve(a, zed.session, zed.passkey)).toEqual([409, "first_new"]);
+      const mine = await addPasskey(c, "northwind", t.session, cfo.id);
+      expect(await approve(a, await signIn(c, "northwind", mine), mine)).toEqual([409, "first_new"]);
+      expect(await status(a)).toBe("waiting");
+    });
+
+    it("a first approval already given by one of those, or by someone renamed since, takes no second one; a day later both count", async () => {
+      const a = await ask(), mine = await addPasskey(c, "northwind", t.session, cfo.id);
+      // Its new passkey goes first: taking one away gives an open signature back to the CFO.
+      expect((await c.req("DELETE", `/v1/users/${cfo.id}/passkeys/${mine.credential_id}`, { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey) })).status).toBe(200);
+      await c.env.sql.run("UPDATE agent_spend_asks SET status = 'first_approved', first_by = ?, first_at = ? WHERE id = ?", [cfo.id, c.clock.now.toISOString(), a.id]);
+      expect(await approve(a, t.session, t.ownerPasskey)).toEqual([409, "asker_new"]);
+      await aDayOn(c, "northwind", t, cfo);
+      const b = await ask();
+      expect(await approve(b, cfo.session, cfo.passkey)).toEqual([200, "first_approved"]);
+      expect((await c.req("POST", "/v1/me/name", { key: cfo.session, body: { display_name: "Someone Else" } })).status).toBe(200);
+      expect(await approve(b, t.session, t.ownerPasskey)).toEqual([409, "asker_renamed"]);
+      expect([await status(a), await status(b)]).toEqual(["first_approved", "first_approved"]);
+    });
   });
 
   it("a rejected ask is never accepted; a decided ask is not decided again", async () => {
@@ -413,5 +495,68 @@ describe("a passport's A2A activity for the console (GET /v1/agents/passports/{i
     expect((await c.req("GET", `/v1/agents/passports/${p.body.passport_id}/activity`, { key: other.key })).status).toBe(404);
     expect((await c.req("GET", "/v1/agents/passports/ap_'%20OR%201=1/activity", { key: t.session })).status).toBe(404);
     expect((await c.req("GET", "/v1/agents/passports/nope/activity", { key: t.session })).status).toBe(404);
+  });
+});
+
+describe("the stop of a company's own runner, with an engine in Purser Cloud too (an outside reading, 24 Dec 2026)", () => {
+  const report = (alerts: string[]) => c.req("POST", "/v1/health/report", { key: t.key, body: { at: c.clock.now.toISOString(), status: alerts.length ? "alert" : "ok", alerts: alerts.map((code) => ({ code, severity: "critical" })) } });
+  beforeEach(async () => {
+    c.close();
+    c = testCloud({ engine: true });
+    c.env.approvalKeyCoolingHours = 0; // who may sign for an agent is tested in cloud-key-vouch and cloud-person-stop
+    t = await c.tenant("northwind");
+    cfo = await addPerson(c, "northwind", t.session, "cfo", "Casey CFO");
+  });
+
+  it.each(["emergency_stop", "person_stop", "alarm_pause"])("refused: the runner's last sync says %s; lifted there and synced, the check answers again", async (code) => {
+    const p = await issued();
+    expect((await report([code])).status).toBe(200);
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: false, code: "emergency_stop" });
+    expect((await report([])).status).toBe(200);
+    const ok = (await check(p, spend(p))).json;
+    expect(ok).toMatchObject({ ok: true });
+    expect(ok).not.toHaveProperty("stop_unknown");
+  });
+
+  it("refused: a stop in the runner's synced log, though this cloud's engine is not stopped", async () => {
+    const p = await issued();
+    await report([]);
+    await c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, 999999, ?, 'cfo', 'policy.changed', 'freeze', ?, 'x', 'y')", [t.id, c.clock.now.toISOString(), JSON.stringify({ to: "on" })]);
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: false, code: "emergency_stop" });
+  });
+
+  it("a runner silent for over an hour: its known stop still refuses; else the answer says a stop there is not known, and allows no more than before", async () => {
+    const p = await issued();
+    await report([]);
+    c.clock.now = new Date(c.clock.now.getTime() + 61 * 60_000);
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: true, stop_unknown: expect.stringMatching(/last reported at .* is not known here/) });
+    expect((await check(p, spend(p, { amount_cents: 60_000 }))).json).toMatchObject({ ok: false, code: "needs_cfo", stop_unknown: expect.any(String) });
+    c.clock.now = new Date(c.clock.now.getTime() - 61 * 60_000);
+    await report(["emergency_stop"]);
+    c.clock.now = new Date(c.clock.now.getTime() + 61 * 60_000);
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: false, code: "emergency_stop" });
+  });
+
+  /** A runner's push whose rows arrived and whose health report, sent last, did not. */
+  const pushedOnly = () => c.req("POST", "/v1/sync", { key: t.key, body: { audit_rows: [] } });
+
+  it("refused: a stop in the log a runner synced before its first health report ever arrived", async () => {
+    const p = await issued();
+    expect((await pushedOnly()).status).toBe(200);
+    await c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, 999999, ?, 'cfo', 'policy.changed', 'freeze', ?, 'x', 'y')", [t.id, c.clock.now.toISOString(), JSON.stringify({ to: "on" })]);
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: false, code: "emergency_stop" });
+  });
+
+  it("a runner that synced and never reported: the answer says a stop there is not known", async () => {
+    const p = await issued();
+    expect((await check(p, spend(p))).json).not.toHaveProperty("stop_unknown"); // no runner of its own
+    await pushedOnly();
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: true, stop_unknown: expect.stringMatching(/never reported .*is not known here/) });
+  });
+
+  it("another company's runner stops nothing here", async () => {
+    const p = await issued(), other = await c.tenant("southwind");
+    await c.req("POST", "/v1/health/report", { key: other.key, body: { at: c.clock.now.toISOString(), status: "alert", alerts: [{ code: "emergency_stop", severity: "critical" }] } });
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: true });
   });
 });

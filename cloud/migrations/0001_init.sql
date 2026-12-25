@@ -852,3 +852,20 @@ CREATE TABLE IF NOT EXISTS finder_answers (tenant_id TEXT NOT NULL, id TEXT NOT 
 -- 2026, 0059_delegation_proofs.sql; cloud/src/headless/delegation.ts), so an auditor checks it without asking Purser.
 -- A delegation signed before has no row: its signature was checked when it was made, not kept. Public data only.
 CREATE TABLE IF NOT EXISTS headless_delegation_proofs (tenant_id TEXT NOT NULL, id TEXT NOT NULL, x TEXT NOT NULL, y TEXT NOT NULL, authenticator_data TEXT NOT NULL, client_data_json TEXT NOT NULL, signature TEXT NOT NULL, signed_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- The company's own ledger accounts, cost centres and VAT codes, each with the code of Purser's it stands for (22 Dec
+-- 2026, 0053_book_codes.sql; cloud/src/bookCodes.ts).
+CREATE TABLE IF NOT EXISTS book_codes (tenant_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('account', 'cost_centre', 'vat')), theirs TEXT NOT NULL, ours TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, kind, theirs, ours));
+CREATE UNIQUE INDEX IF NOT EXISTS book_codes_ours ON book_codes (tenant_id, kind, ours) WHERE ours <> '';
+-- A supplier's agent's own corrections (24 Dec 2026, 0073_a2a_corrections.sql; cloud/src/a2aCorrections.ts): which of its
+-- tasks one replaces, with which, and its reason. While a row is not ended, the old invoice is not proposed or approved.
+CREATE TABLE IF NOT EXISTS a2a_corrections (tenant_id TEXT NOT NULL, id TEXT NOT NULL, counterparty TEXT NOT NULL, old_task_id TEXT NOT NULL, old_invoice_id TEXT NOT NULL, new_task_id TEXT NOT NULL, reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 200), created_at TEXT NOT NULL, ended_at TEXT, ended_by TEXT, PRIMARY KEY (tenant_id, id));
+CREATE UNIQUE INDEX IF NOT EXISTS a2a_corrections_one_open ON a2a_corrections (tenant_id, old_invoice_id) WHERE ended_at IS NULL;
+-- The hosted engine's business events (24 Dec 2026, 0074_engine_events.sql; cloud/src/engine/events.ts): one row per event,
+-- written before it is sent, so a repeated feed or two workers send it once. Ids, amounts and days; no name, no account.
+CREATE TABLE IF NOT EXISTS engine_events (tenant_id TEXT NOT NULL, id TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('payment.paid', 'approval.needed', 'books.closed')), invoice_id TEXT, data_json TEXT NOT NULL, created_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 3), tried_at TEXT NOT NULL DEFAULT '', sent_at TEXT, PRIMARY KEY (tenant_id, id));
+-- The end of a pilot (24 Dec 2026, 0055_pilot_next.sql; cloud/src/pilotNext.ts). pilot_next: somebody of the company asked
+-- to go on or to talk, or wrote in the Pilot desk around the end (kind desk): what they want, how and when to reach them (contact is sealed), one question; handled_at once the
+-- platform's owner answered, reminded_at when they were last told that it waits. Gone the moment the company leaves (one
+-- nobody answered before Purser closed the company: when its data is deleted). pilot_answers: the three questions at the end, once.
+CREATE TABLE IF NOT EXISTS pilot_next (tenant_id TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('go_on', 'talk', 'desk')), want TEXT, reach TEXT NOT NULL CHECK (reach IN ('mail', 'phone')), contact TEXT NOT NULL, suits TEXT NOT NULL DEFAULT '', question TEXT NOT NULL DEFAULT '', by_user TEXT NOT NULL, at TEXT NOT NULL, handled_at TEXT, handled_by TEXT, reminded_at TEXT, PRIMARY KEY (tenant_id, id));
+CREATE TABLE IF NOT EXISTS pilot_answers (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), miss TEXT CHECK (miss IN ('very', 'bit', 'not')), missing TEXT NOT NULL DEFAULT '', quote_ok INTEGER NOT NULL DEFAULT 0 CHECK (quote_ok IN (0, 1)), by_user TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));

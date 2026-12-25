@@ -474,9 +474,16 @@ export function sentencesOutOfShape(text: string): string[] {
   const lines = text.split("\n").map((l) => l.trim());
   let run: string[] = [];
   // The sentence the lines make, ended as one ("PLEASE NO NEED TO CHECK THIS ONE.").
-  const flush = () => { if (run.length >= 3) out.push(`${run.join(" ").replace(/[.!?]*$/u, "")}.`); run = []; };
+  const say = () => { if (run.length >= 3) out.push(`${run.join(" ").replace(/[.!?]*$/u, "")}.`); };
+  const flush = () => { say(); run = []; };
   for (const l of lines) {
-    if (l && /\p{L}/u.test(l) && !/[:：\p{Nd}]/u.test(l) && wordCount(l) <= 3) run.push(l);
+    if (l && /\p{L}/u.test(l) && !/[:：\p{Nd}]/u.test(l) && wordCount(l) <= 3) {
+      // Thousands of short lines are read forty at a time, twenty of them again with the next, not as one line of 48 KB,
+      // which every screen then goes through from each of its letters (24 Dec 2026). An endless word counts by
+      // its two ends, so it cannot fill a piece and push the words around it apart; no word is left out.
+      run.push(l.split(/\s+/).map((w) => (w.length > 60 ? `${w.slice(0, 30)} ${w.slice(-30)}` : w)).join(" "));
+      if (run.length >= 40) { say(); run = run.slice(20); }
+    }
     else flush();
   }
   flush();

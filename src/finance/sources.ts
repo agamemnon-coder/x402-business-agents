@@ -48,7 +48,7 @@ export function reconcileSourcesFromEnv(db?: DB): ReconcileSources {
   const rest = api ? new AirwallexRest(api) : null;
   const issuing = issuingFromEnv(db);
   return {
-    ...(rest ? { transfer: async (id: string) => { const t = await rest.getTransfer(id); return { status: t.status, amountCents: t.amountCents, currency: t.currency }; } } : {}),
+    ...(rest ? { transfer: async (id: string) => { const t = await rest.getTransfer(id); return { status: t.status, amountCents: t.amountCents, currency: t.currency, beneficiaryId: t.beneficiaryId ?? null }; } } : {}),
     ...(rest ? { transferByRequestId: async (requestId: string) => { const t = await rest.findTransferByRequestIdStrict(requestId); return t && { id: t.id, status: t.status, amountCents: t.amountCents, currency: t.currency }; } } : {}),
     ...(api ? { financialTransactions: ftBySourceVia(api), deposits: (w: { from: string; to: string }) => listDeposits(api, w) } : {}),
     ...(issuing ? { cardTransactions: (cardId: string) => issuing.rail.listCardTransactions(cardId) } : {}),

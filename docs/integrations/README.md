@@ -44,7 +44,7 @@ Six things teams wire up in an afternoon. Each one reads or proposes; the CFO's 
 
 | Build this | How | Uses |
 |---|---|---|
-| **Invoices by e-mail, paid after Face ID** | Forward supplier invoices to the company's own inbox address; Purser reads and checks each one and files the payment for the CFO | [the e-mail inbox](email-forwarding.md) (once the mail domain is set up) |
+| **Invoices by e-mail, paid after Face ID** | Forward supplier invoices to the company's own inbox address; Purser reads and checks each one and files the payment for the CFO | [the e-mail inbox](email-forwarding.md) (built, not tested live) |
 | **"What needs my Face ID?" in Claude or ChatGPT** | Add `/mcp` as a remote MCP server and ask; the `needs_face_id` prompt lists what waits for you | [MCP](#mcp-claude-and-other-ai-clients) |
 | **A Monday CFO brief in Slack** | An n8n schedule, the Purser node (invoices, proposals) and a Slack message | [n8n](#n8n), [Slack and Teams](#slack-and-microsoft-teams-approval-notifications) |
 | **Page the CFO when an approval waits** | Point the `approval.needed` webhook at your pager or chat; check its HMAC-SHA256 signature first | [Webhooks out](#webhooks-out) |
@@ -129,7 +129,7 @@ run on record?**
 | Business Central and Odoo | ![READY](badges/ready.svg) | built, not tested live | The runner's connectors; need a sandbox or trial ([erp.md](../erp.md)). |
 | Slack and Microsoft Teams | ![READY](badges/ready.svg) | built, not tested live | Needs a company's own webhook URL; no real channel has received a post ([setup](#slack-and-microsoft-teams-approval-notifications)). |
 | WhatsApp and e-mail alerts | ![READY](badges/ready.svg) | built, not tested live | Needs Twilio's WhatsApp sandbox or a Resend key ([cloud.md](../cloud.md#approval-alerts)). |
-| Gmail and Outlook (invoices by e-mail) | ![PARTIAL](badges/partial.svg) | built, not tested live | No mail domain routed yet; the SPF, DKIM and DMARC results of incoming mail are read on arrival, tested with header fixtures only ([email-forwarding.md](email-forwarding.md)). |
+| Gmail and Outlook (invoices by e-mail) | ![PARTIAL](badges/partial.svg) | built, not tested live | The mail domain is routed since 18 December (`in.purseragent.com`), and no live invoice mail is on record; the SPF, DKIM and DMARC results of incoming mail are read on arrival, tested with header fixtures only ([email-forwarding.md](email-forwarding.md)). |
 | Google Workspace and Microsoft 365 | ![READY](badges/ready.svg) | built, not tested live | The runner's polling; needs the owner's OAuth apps ([workplace.md](workplace.md)). |
 | Sign in with Google, Microsoft, GitHub and Apple | ![READY](badges/ready.svg) | built, not tested live | Tested against a stand-in provider; needs the platform's OAuth apps ([owner-setup.md](owner-setup.md#12-sign-in-with-google)). |
 | Peppol invoices (UBL) and ISO 20022 | ![READY](badges/ready.svg) | built, not tested live; format export | Files only, nothing to connect: `npm run peppol:check -- <file.xml>`, `npm run iso20022`. |
@@ -295,7 +295,7 @@ or Make app.
 | Peppol network (an Access Point) | planned | Receiving over the network needs a certified Access Point, the owner's choice and registration; nothing is wired yet. | [peppol.md](peppol.md#receiving-over-peppol-the-owners-step) |
 | ISO 20022 pacs.008 | format export | `npm run iso20022` writes a pacs.008.001.08 message for one paid invoice, validated against the official schema. | [connections.md](../connections.md#accounting-exports-format-exports) |
 | Slack and Microsoft Teams messages | built, not tested live | Each company: Connections, **Slack and Teams**, paste its own Slack incoming webhook or Teams Workflow URL, **Send a test**. `approval.needed`, `payment.paid` and `books.closed` then post there; no real channel has received one yet. | [connections.md](../connections.md#slack-and-microsoft-teams) |
-| Invoices by e-mail (forwarded from Gmail or Outlook) | built, not tested live | Forward supplier invoices to the company's Purser address (Settings, Company, Inbox); Gmail's confirmation code shows in Settings. No mail domain is routed yet. | [email-forwarding.md](email-forwarding.md) |
+| Invoices by e-mail (forwarded from Gmail or Outlook) | built, not tested live | Forward supplier invoices to the company's Purser address (Settings, Company, Inbox); Gmail's confirmation code shows in Settings. The mail domain is routed since 18 December (`in.purseragent.com`); no live invoice mail is on record. | [email-forwarding.md](email-forwarding.md) |
 | Sign in with Google, Microsoft, GitHub and Apple | built, not tested live | Each person: Settings, **Sign-in accounts**, **Link (Face ID)**; then "Sign in with …" on the sign-in page, read only. | [owner-setup.md](owner-setup.md#12-sign-in-with-google) |
 | Approval alerts (e-mail, Slack, Teams) | built, not tested live | Purser Cloud: Connections, Alerts. A single runner: `PURSER_SLACK_WEBHOOK_URL` or `PURSER_TEAMS_WEBHOOK_URL`, then `npm run notify:approvals`. The relay runner itself: `PURSER_NOTIFY_SLACK_WEBHOOK` or `PURSER_NOTIFY_TEAMS_WEBHOOK` ([security.md](../security.md#approval-notifications-in-slack-or-teams-face-id-kept-26-november)). | [cloud.md](../cloud.md#approval-alerts), [below](#slack-and-microsoft-teams-approval-notifications) |
 | Google Workspace and Microsoft 365 | built, not tested live | With the owner's OAuth apps: `npx tsx src/cli/workplace.ts poll gmail` (or `drive`, `outlook`, `onedrive`) files invoices through the inbox. | [workplace.md](workplace.md) |
@@ -423,13 +423,13 @@ approve method. Checked against the document by `test/sdk-python.test.ts`.
 
 ```
 curl https://<host>/.well-known/agent.json        # also /.well-known/agent-card.json
-skills: read-books, pending-approvals, propose-payment, proposal-status
-auth:   securitySchemes.bearer (an API key, or a connector token at /mcp)
+skills: agent_spend_check, agent_kya, agent_trust, payment_simulate, ... (each with a schema and an example: x-purser.a2a)
+auth:   none at the card's own url; x-purser.elsewhere names what MCP and REST answer, with securitySchemes.bearer
 ```
 
 An Agent Card in Google's Agent2Agent (A2A) protocol format (0.3 fields): Purser's name, description, skills, auth
-scheme and URL. Purser runs A2A task messaging (`message/send`, JSON-RPC, the card's `additionalInterfaces`) at `/v1/agents/a2a` for the public skills (an agent passport's spend check, Know Your Agent, a company's agent trust and the rest), and at `/v1/a2a` for a supplier's agent with the supplier agent key a company made for it: it files its own invoices and asks how they stand (`tasks/get`); the integrator's guide is [a2a.md](a2a.md). Otherwise the card is for discovery, and points an
-agent to the MCP server (`url`) and the REST API (`capabilities.extensions[0].params`). Purser Cloud's Worker serves
+scheme and URL. Purser runs A2A task messaging (`message/send`, JSON-RPC, the card's `additionalInterfaces`) at `/v1/agents/a2a` for the public skills (an agent passport's spend check, Know Your Agent, a company's agent trust and the rest), and at `/v1/a2a` for a supplier's agent with the supplier agent key a company made for it: it files its own invoices and asks how they stand (`tasks/get`); the integrator's guide is [a2a.md](a2a.md). A company's own agents read
+the books and propose payments over the MCP server and the REST API, which the card names under `x-purser.elsewhere`. Purser Cloud's Worker serves
 it. The site's own Worker (`worker/src`) does not: it passes only the hands-on demo's paths to Purser Cloud, and a card
 there would name an MCP address the site does not serve.
 

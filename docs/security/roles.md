@@ -13,20 +13,23 @@ Now approving is its own scope, `approve`, and it belongs to the CFO:
 - **cfo**: `read` + `approve`. Approves and rejects payments with their own approval passkey, enrols that passkey
   (under the rules of [the approval key's life](#the-approval-keys-life)), registers their own security key, and reads
   the signing views (a proposal's exact terms). Manages nothing.
-- **accountant**, **viewer**: `read`.
+- **accountant**: `read` + `books` (since 22 December 2026). Keeps the company's own accounts, cost centres and VAT codes, and
+  changes how a bill is booked ([book-codes.md](../book-codes.md)). `books` opens three routes and no other: no amount, no
+  payee, no approval, no payment.
+- **viewer**: `read`.
 - **external auditor** (a key, not a person; since 11 December 2026): an owner makes it with a fresh passkey assertion
   (`POST /v1/security/auditor-keys`), every owner is told, and it ends by itself within 30 days. `read`, and the /v1
   read API's GETs only, for its own company: it never writes, proposes, pays, exports everything or makes a key
   (`test/cloud-auditor-key.test.ts`). It sees what any read key sees, a payment's evidence and documents included: what
   an auditor checks.
-- **clerk** (the AP clerk, since 30 November): `read` + `ap`. Uploads supplier invoices and works the held ones: sees the
+- **clerk** (the AP clerk, since 30 November): `read` + `ap` + `books`. Uploads supplier invoices and works the held ones: sees the
   exceptions queue (`GET /v1/engine/exceptions`: each held invoice with its reason codes), adds a note, asks for a
   supplier call-back, and records "bank details confirmed on a number on file". That record says who and when, and that
   the number was one already on file; the number itself is never sent nor stored, and the record approves nothing,
   releases nothing and changes no payee. A clerk never approves, signs, pays (files a payment), changes policy, adds or
   changes a payee, or touches alert targets, keys or people: every such route answers 403.
-- **API keys**: `read`, `sync`, `propose`, `admin`, never `approve` and never `ap` (`admin` covers `ap`, so an admin key
-  still uploads invoices). No key approves, whatever its scopes: approving is
+- **API keys**: `read`, `sync`, `propose`, `admin`, never `approve`, `ap` or `books` (`admin` covers `ap`, so an admin key
+  still uploads invoices; the `books` routes take a signed-in person only). No key approves, whatever its scopes: approving is
   a signed-in person's passkey over the exact terms. A key row that says `approve` is read without it.
 - **Since 5 December 2026 (controls A4f) an API key only proposes** a key, a person (with their role), a passkey
   invite or an erasure: the call answers `202` with a change that waits a day at most, every owner is told, and nothing
@@ -46,7 +49,9 @@ key, which stops working once the first passkey is made. `test/pilot-look-around
 **Does owner imply approve? No** (separation of duties): in a company that has a CFO, the owner does not approve. A
 company "has a CFO" when a CFO who is not erased has a passkey to sign in with; a CFO an owner deactivated still counts
 (12 Dec 2026, `cloud/src/auth.ts` `companyHasCfo`: deactivating the CFO never hands an owner the approval; the owners
-approve again only once the CFO is erased). A company without one keeps working as
+approve again only once the CFO is erased, and since 24 Dec 2026 only 72 hours after that, or once a second owner
+confirms it; two accounts under one name are one person; a CFO added in those hours waits as long, for an agent's
+passport and spend too: `cloud/src/cfoGone.ts`). A company without one keeps working as
 before: there the owner also holds `approve`, and the console says so on the payment card ("You approve as owner: this
 company has no CFO"). Adding a CFO who signs in takes `approve` from the owners at their next request.
 
@@ -77,15 +82,29 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | The Finder: say a finding is right or not this one, or take that back (a signed-in person; a key is refused; 24 Dec) | `POST /v1/finder/answers` | yes | yes | no | no | no | yes | none (session only) |
 | Shadow mode: import the company's payments file, each row paid in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/import` | yes | yes | no | no | no | yes | none (session only) |
 | Bring the company's supplier list (never a full IBAN; on the list is not on file: a new supplier still waits for a person's check and the CFO's passkey; a signed-in person; 12 Dec) | `POST /v1/suppliers/import` | yes | yes | no | no | no | yes | none (session only) |
+| Keep the company's own ledger accounts, cost centres and VAT codes (a signed-in person; a key is refused; 22 Dec) | `POST /v1/books/codes` | yes | yes | no | yes | no | yes | none (session only) |
+| Bring those codes as a CSV from the company's package (a signed-in person; a key is refused; 22 Dec) | `POST /v1/books/codes/import` | yes | yes | no | yes | no | yes | none (session only) |
+| Change how a bill is booked: account, cost centre, VAT code; never an amount, a payee, an approval or a payment (a signed-in person; a key is refused; 22 Dec) | `POST /v1/engine/invoices/{id}/booking` | yes | yes | no | yes | no | yes | none (session only) |
 | Fetch the SEPA bank file a payment was executed as (it holds both full IBANs; v1.7.0) | `GET /v1/engine/proposals/{id}/bank-file` | no | yes | yes | no | no | no | never |
 | Read the company's own bank account, last four digits only (22 Dec) | `GET /v1/engine/own-account` | yes | yes | yes | yes | yes | yes | read |
 | Set the company's own bank account that a bank file is paid from (the passkey over exactly its name, IBAN and BIC; a published test IBAN only; 22 Dec) | `POST /v1/engine/own-account` | yes | yes | no | no | no | no | none (session only) |
-| Record that a flagged bank statement line was checked with the bank (the passkey over the bank's answer and exactly those lines; frees no second payment; 22 Dec) | `POST /v1/engine/proposals/{id}/own-bank-check` | yes | yes | no | no | no | no | none (session only) |
+| Record that a flagged bank statement line was checked with the bank (the passkey over the bank's answer and exactly those lines; frees no second payment, but gives back the bill of a file that may never go out again; 22 and 24 Dec) | `POST /v1/engine/proposals/{id}/own-bank-check` | yes | yes | no | no | no | no | none (session only) |
+| Record that a payment file was never uploaded and is thrown away (the passkey over exactly that file; pays nothing, the next payment needs a new signature; 24 Dec) | `POST /v1/engine/proposals/{id}/file-thrown-away` | yes | yes | no | no | no | no | none (session only) |
 | "I checked it, carry on" on a held invoice (the passkey over its content and exactly the reasons shown; it only ends the hold, the payment is signed as always; 22 Dec) | `POST /v1/engine/invoices/{id}/hold-cleared` | yes | yes | no | no | no | no | none (session only) |
 | Pay a bill after all that its supplier says it collects by direct debit (the passkey over the reason and the latest notice shown; it only ends that hold, the payment is signed as always; 22 Dec) | `POST /v1/engine/invoices/{id}/release-debit` | yes | yes | no | no | no | no | none (session only) |
+| Set a supplier's own correction aside where no invoice of it is left to reject (the passkey over exactly that correction; the old invoice can then be paid as it was, and is signed as always; 24 Dec) | `POST /v1/engine/invoices/{id}/correction-set-aside` | yes | yes | no | no | no | no | none (session only) |
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |
 | Stop every payment at once, with the session (22 Dec); the route itself then admits only an owner or whoever may approve; starting again is a policy change approved with one's own passkey | `POST /v1/engine/payment-stop` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Write down a data breach, or add a line to one (24 Dec); the route itself then admits only an owner or the CFO, with their passkey | `POST /v1/incidents` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Write down a data breach, or add a line to one (24 Dec); the route itself then admits only an owner or the CFO, with their passkey | `POST /v1/incidents/{id}/lines` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Read the company's record of data breaches (24 Dec); the route itself then admits only an owner or the CFO, and no key | `GET /v1/incidents` | yes | yes | yes | yes | yes | yes | read |
+| See what one person made less strict and that waits a day (24 Dec); the route itself then admits only an owner or the CFO, and no key | `GET /v1/waiting` | yes | yes | yes | yes | yes | yes | read |
+| Start a waiting change now, as the second person: their own passkey over it (24 Dec); the route itself then admits only an owner or the CFO, never who asked, and no key | `POST /v1/waiting/{id}/confirm` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Say that you read what the AI gets wrong, for yourself only (24 Dec); it blocks nothing | `POST /v1/me/ai-told` | yes | yes | yes | yes | yes | yes | none (session only) |
+| What a person would be able to do in each role, before it is changed (24 Dec); the route itself then admits only a signed-in owner | `GET /v1/users/{id}/role-rights` | yes | yes | no | no | no | no | admin |
+| Stop a waiting change (24 Dec); the route itself then admits only an owner or the CFO, and no key | `POST /v1/waiting/{id}/stop` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Find the invoices that name a person (24 Dec); the route itself then admits only an owner with their passkey | `POST /v1/engine/person-search` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
 | File a waiting headless ask into the engine as a proposal (approves nothing: the CFO then signs its exact terms) | `POST /v1/headless/asks/{id}/file` | no | yes | yes | no | no | no | never |
 | Reject a waiting headless ask | `POST /v1/headless/asks/{id}/reject` | no | yes | yes | no | no | no | never |
@@ -120,6 +139,8 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Make an API key | `POST /v1/keys` | yes | yes | no | no | no | no | admin |
 | Set the alert webhook | `POST /v1/webhook` | yes | yes | no | no | no | no | admin |
 | Export the company | `POST /v1/export/staged` | yes | yes | no | no | no | no | admin |
+| Take one file with all proof of a period (24 Dec); the route itself then admits only a signed-in owner with a fresh passkey | `POST /v1/records/proof` | yes | yes | no | no | no | no | none (session only) |
+| Make its next part; the route itself then admits only the owner who started it | `POST /v1/records/proof/{id}/next` | yes | yes | no | no | no | no | admin |
 | Close the company (every owner is told, also when an admin key does it) | `POST /v1/close` | yes | yes | no | no | no | no | admin |
 | Push the runner's records | `POST /v1/sync` | no | no | no | no | no | no | sync |
 | See the exceptions queue (held invoices, reason codes, the work on them) | `GET /v1/engine/exceptions` | yes | yes | yes | yes | yes | yes | read |
@@ -157,6 +178,9 @@ it off, and a policy, limit, payee, role or key change needs one always (cloud/s
 "API key" column names the scope a route needs; on `POST /v1/keys`, `POST /v1/users`, `POST /v1/users/{id}/enrolment`
 and `POST /v1/users/{id}/erase` a key's call is only a proposal (above). When an owner sets an IP allowlist for the
 company's keys, a key's call from any other address is refused before any route runs (`403 ip_not_allowed`).
+
+Asking to go on or to talk at the end of a pilot, and answering its three questions (`POST /v1/pilot/next`, `POST /v1/pilot/answers`;
+24 December 2026), take a signed-in owner or CFO of a pilot company: another role is refused by the route itself, and so is every key.
 
 ## The approval key's life
 

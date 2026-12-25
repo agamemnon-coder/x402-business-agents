@@ -10,7 +10,7 @@ import { OFFBOARDING_PRIVACY_URL, OFFBOARDING_VIEW_JS } from "../cloud/src/offbo
 import { SITE_ORIGIN } from "../cloud/src/siteHeader.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { scriptBlocks, scriptBody, withoutBlocks } from "./support/scriptBlocks.js";
-import { signInAssertion, ORIGIN, RP, testCloud } from "./support/cloud.js";
+import { stepUpHeaders, signInAssertion, ORIGIN, RP, testCloud } from "./support/cloud.js";
 
 /** A stand-in for the page's elements: a tree of plain objects with the few DOM members the view uses. */
 class Node {
@@ -228,8 +228,10 @@ describe("in the console", () => {
       const code = script.slice(script.indexOf("const thisOrigin="), script.indexOf("const OFF_ACTS="));
       const saved: { name: string; body: string }[] = [];
       const reading: Promise<void>[] = [];
+      // The page's api() sends the step-up token of its session: the export asks for the passkey (24 Dec 2026).
+      const headers = await stepUpHeaders(c, a.session, a.ownerPasskey);
       const api = async (path: string, o: { method?: string; body?: unknown } = {}) => {
-        const r = await c.req(o.method ?? "GET", path, { key: a.session, ...(o.body !== undefined ? { body: o.body } : {}) });
+        const r = await c.req(o.method ?? "GET", path, { key: a.session, headers, ...(o.body !== undefined ? { body: o.body } : {}) });
         if (r.status >= 400) throw Object.assign(new Error(r.json.error), { code: r.json.code });
         return r.json;
       };

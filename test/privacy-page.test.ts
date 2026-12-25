@@ -63,7 +63,8 @@ describe("/privacy", () => {
     expect(SUBPROCESSORS.map((s) => s.id).sort()).toEqual([...recipients].sort());
     // 22 since 21 Dec 2026: the owner's own notice channels for a pilot request (Telegram, CallMeBot, Discord; R10) and
     // GitHub for security reports (R16).
-    expect(SUBPROCESSORS.length).toBe(22);
+    // 23 since 25 Dec 2026: Mozilla, whose push service carries the notice to a Firefox browser (R21).
+    expect(SUBPROCESSORS.length).toBe(23);
     for (const s of SUBPROCESSORS) {
       const p = register.providers.find((x) => x.id === s.id)!;
       expect(p, s.id).toBeDefined();

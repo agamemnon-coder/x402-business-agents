@@ -7,7 +7,7 @@ import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { ATTACKS, READER_UNAVAILABLE, TEST_ALLOWLIST, TRICKS, TRICK_LESSON, ibanSha256, readSentence, runTrick } from "../worker/src/trick.js";
 import { TEST_IBAN, TrySignDesk } from "../worker/src/trySign.js";
-import { AGENT_LINE_DAILY_USD, READER_LIVE_LABEL, RECORDED_LABEL } from "../worker/src/agentLine.js";
+import { AGENT_LINE_DAILY_USD, AGENT_LINE_MONTHLY_USD, READER_LIVE_LABEL, RECORDED_LABEL } from "../worker/src/agentLine.js";
 import type { RecordedReading } from "../src/try/recorded.js";
 import { assessAgainst } from "../src/policy/fraudCore.js";
 import { assessInvoice } from "../src/policy/fraud.js";
@@ -147,14 +147,14 @@ describe("the /trick endpoint and its live call", () => {
     const r2 = (await (await call(t.d, "trick", { token: w2.world.token, attack: "pre_approved" })).json()) as TrickOut;
     expect(r2.trick).toMatchObject({ blocked: true, agent: { live: false, note: "the live agent did not answer in time, or not in the expected shape" } });
   });
-  it("today's budget, USD 50 for every live call on the page together: when it is spent, no call", async () => {
-    expect(AGENT_LINE_DAILY_USD).toBe(50); // 14 Nov (Max): USD 50 a day for the judging days, was 10;
+  it("today's budget, USD 5 for every live call on the page together: when it is spent, no call", async () => {
+    expect(AGENT_LINE_DAILY_USD).toBe(5); // 24 Dec 2026: USD 5 a day; it was 50 for the judging days in November
     const s = standIn();
     const { d, db } = deskWith(s.source);
     const w = await newWorld(d, undefined, { agents: false });
     db.prepare("INSERT INTO ts_spend (day, usd) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET usd = excluded.usd").run(new Date().toISOString().slice(0, 10), AGENT_LINE_DAILY_USD);
     const r = (await (await call(d, "trick", { token: w.world.token, attack: "lookalike" })).json()) as TrickOut;
-    expect(r.trick.agent.note).toBe("today's USD 50.00 for live agents on this page is spent");
+    expect(r.trick.agent.note).toBe("today's USD 5.00 for live agents on this page is spent");
     expect(s.seen).toEqual([]);
   });
   it("takes only a listed attack: no free text, so no visitor's words reach any code or model", async () => {
@@ -179,7 +179,16 @@ describe("/health shows today's spend on the live agents (Max, 7 Nov)", () => {
     const relaySql = sqlOver(new Database(":memory:"));
     const relay = new Relay(relaySql, { relayToken: "t", webhookSecret: undefined, mfa: false, liveRun: false, liveAgents: async () => desk.spentToday() } as never);
     const body = (await (await relay.fetch(new Request("https://relay.example/health"))).json()) as { live_agents_today?: { usd: number; budget_usd: number } };
-    expect(body.live_agents_today).toEqual({ usd: 0.1235, budget_usd: AGENT_LINE_DAILY_USD });
+    expect(body.live_agents_today).toEqual({ usd: 0.1235, budget_usd: AGENT_LINE_DAILY_USD, month_usd: 9.1235, month_budget_usd: AGENT_LINE_MONTHLY_USD });
+    // The month before is another month; a full one is said on its first quiet day, when the day alone would read "$0.00 of $5.00".
+    deskDb.prepare("INSERT INTO ts_spend (day, usd) VALUES (?, ?)").run("2026-10-31", 7);
+    deskDb.prepare("INSERT INTO ts_spend (day, usd) VALUES (?, ?)").run("2026-11-01", AGENT_LINE_MONTHLY_USD - 9);
+    deskDb.prepare("DELETE FROM ts_spend WHERE day = ?").run("2026-11-13");
+    expect(desk.spentToday()).toEqual({ usd: 0, budget_usd: AGENT_LINE_DAILY_USD, month_usd: AGENT_LINE_MONTHLY_USD, month_budget_usd: AGENT_LINE_MONTHLY_USD });
+    // A counter that holds no number: nothing is claimed, never "$0.00 spent".
+    deskDb.prepare("INSERT INTO ts_spend (day, usd) VALUES (?, ?)").run("2026-11-02", "odd");
+    expect(desk.spentToday()).toBeNull();
+    expect(((await (await relay.fetch(new Request("https://relay.example/health"))).json()) as { live_agents_today?: unknown }).live_agents_today).toBeUndefined();
     // Without a way to ask the page's instance, /health says nothing about it (and the relay's own storage has no such table).
     const alone = new Relay(sqlOver(new Database(":memory:")), { relayToken: "t", webhookSecret: undefined, mfa: false, liveRun: false } as never);
     expect(((await (await alone.fetch(new Request("https://relay.example/health"))).json()) as { live_agents_today?: unknown }).live_agents_today).toBeUndefined();

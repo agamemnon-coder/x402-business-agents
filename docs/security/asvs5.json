@@ -1,0 +1,2441 @@
+{
+ "standard": "OWASP ASVS 5.0.0",
+ "csv_sha256": "98c8fe911b9edb403af8ee05d3ce8201ecac2659e313b053890a62847cdcf680",
+ "as_of": "2026-12-25",
+ "chapters": {
+  "V1": "Encoding and Sanitization",
+  "V2": "Validation and Business Logic",
+  "V3": "Web Frontend Security",
+  "V4": "API and Web Service",
+  "V5": "File Handling",
+  "V6": "Authentication",
+  "V7": "Session Management",
+  "V8": "Authorization",
+  "V9": "Self-contained Tokens",
+  "V10": "OAuth and OIDC",
+  "V11": "Cryptography",
+  "V12": "Secure Communication",
+  "V13": "Configuration",
+  "V14": "Data Protection",
+  "V15": "Secure Coding and Architecture",
+  "V16": "Security Logging and Error Handling",
+  "V17": "WebRTC"
+ },
+ "rows": [
+  {
+   "id": "V1.1.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Input decoded once, before checking",
+   "evidence": "zod reads every body after one JSON parse; e-invoice XML and mail parts are decoded once (`src/ap/xmlStrict.ts`, `src/ap/eml.ts`)"
+  },
+  {
+   "id": "V1.1.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Output encoded last",
+   "evidence": "pages escape at the point of writing (`escAttr`, `esc`); the console writes text nodes (`cloud/src/console.ts`)"
+  },
+  {
+   "id": "V1.2.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Encoding per context",
+   "evidence": "`cloud/src/console.ts` escAttr and json; the console writes text nodes"
+  },
+  {
+   "id": "V1.2.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "URLs built from untrusted data",
+   "evidence": "`encodeURIComponent` on every path part; only https links are drawn (`src/lib/publicUrl.ts`)"
+  },
+  {
+   "id": "V1.2.3",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "JSON inside a page",
+   "evidence": "written with `<` escaped (`cloud/src/console.ts` json)"
+  },
+  {
+   "id": "V1.2.4",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "SQL parameters",
+   "evidence": "every value is bound; table and column names come from fixed lists (`cloud/src/tenant.ts`)"
+  },
+  {
+   "id": "V1.2.5",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "No shell from input",
+   "evidence": "the Workers have none; the runner calls programs with argument lists (`docs/security/code-scan.json`)"
+  },
+  {
+   "id": "V1.2.6",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "LDAP",
+   "evidence": "none used"
+  },
+  {
+   "id": "V1.2.7",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "XPath",
+   "evidence": "none used"
+  },
+  {
+   "id": "V1.2.8",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "LaTeX",
+   "evidence": "none used"
+  },
+  {
+   "id": "V1.2.9",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Text put in a regular expression is escaped",
+   "evidence": "`escapeRegExp` in `src/workplace/ubl.ts` and `src/lib`"
+  },
+  {
+   "id": "V1.2.10",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "CSV formulas",
+   "evidence": "`src/lib/csv.ts` csvCell quotes and disarms them in every export"
+  },
+  {
+   "id": "V1.3.1",
+   "level": 1,
+   "verdict": "N/A",
+   "topic": "HTML from an editor",
+   "evidence": "no input takes HTML"
+  },
+  {
+   "id": "V1.3.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "No eval",
+   "evidence": "the page's CSP forbids it; `docs/security/code-scan.json` lists run-time code, `test/code-scan.test.ts` refuses new"
+  },
+  {
+   "id": "V1.3.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Input made safe for its use",
+   "evidence": "supplier text is data: fenced for the model (`src/policy/injection.ts`), text nodes on the page, one line without links in mail (`cloud/src/alertWords.ts`)"
+  },
+  {
+   "id": "V1.3.4",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "SVG from users",
+   "evidence": "not accepted as an upload"
+  },
+  {
+   "id": "V1.3.5",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Markdown or styles from users",
+   "evidence": "not rendered; a supplier's text is plain text"
+  },
+  {
+   "id": "V1.3.6",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Server-side requests",
+   "evidence": "own addresses are fixed; a customer's webhook, sink or metadata address passes one list of rules (`src/lib/publicUrl.ts`, `cloud/src/egress.ts`)"
+  },
+  {
+   "id": "V1.3.7",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Templates",
+   "evidence": "none is built from input"
+  },
+  {
+   "id": "V1.3.8",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "JNDI",
+   "evidence": "no Java"
+  },
+  {
+   "id": "V1.3.9",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Memcache",
+   "evidence": "none used"
+  },
+  {
+   "id": "V1.3.10",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Format strings",
+   "evidence": "JavaScript has none that reads memory"
+  },
+  {
+   "id": "V1.3.11",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Mail headers",
+   "evidence": "subjects and names lose line breaks and links (`cloud/src/alertWords.ts` noLinks, flattened)"
+  },
+  {
+   "id": "V1.3.12",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Slow regular expressions",
+   "evidence": "size limits before any of them, and tests that time hostile files (`test/slow-files.test.ts`, `test/mail-new-senders.test.ts`)"
+  },
+  {
+   "id": "V1.4.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Memory-safe code",
+   "evidence": "TypeScript; the verified core is Rust compiled to WebAssembly (`docs/security/verified-core.md`)"
+  },
+  {
+   "id": "V1.4.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Integer limits",
+   "evidence": "money is whole cents within safe integers (`src/lib/money.ts`)"
+  },
+  {
+   "id": "V1.4.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Memory released",
+   "evidence": "managed by the runtime"
+  },
+  {
+   "id": "V1.5.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "XML entities",
+   "evidence": "a DOCTYPE or an entity is refused unread (`src/ap/xmlStrict.ts`, `src/workplace/ubl.ts`)"
+  },
+  {
+   "id": "V1.5.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Deserialisation",
+   "evidence": "JSON only, through zod"
+  },
+  {
+   "id": "V1.5.3",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "One parser per kind",
+   "evidence": "one XML reader, one URL rule and the platform's JSON; hashes over RFC 8785 text (`src/lib/canonicalJson.ts`)"
+  },
+  {
+   "id": "V2.1.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Input rules written down",
+   "evidence": "`docs/cloud.md` and the generated OpenAPI document"
+  },
+  {
+   "id": "V2.1.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Rules for combined data",
+   "evidence": "`src/ap/checkerCore.ts` and `docs/cfo-policy.md`: supplier, account, sum, date and number together"
+  },
+  {
+   "id": "V2.1.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Business limits written down",
+   "evidence": "`docs/cfo-policy.md`, `docs/pilot/sandbox.md`"
+  },
+  {
+   "id": "V2.2.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Input checked against what is expected",
+   "evidence": "strict zod objects on every route; `test/fuzz-untrusted-parsers.test.ts`"
+  },
+  {
+   "id": "V2.2.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Checked on the server",
+   "evidence": "every rule runs in the Worker or the engine"
+  },
+  {
+   "id": "V2.2.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Combined data checked",
+   "evidence": "`src/ap/checkerCore.ts`: totals, VAT, account and supplier against each other"
+  },
+  {
+   "id": "V2.3.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Steps in order",
+   "evidence": "a payment's states allow only their next ones (`src/policy/approvals.ts`), modelled in TLA+"
+  },
+  {
+   "id": "V2.3.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Limits enforced",
+   "evidence": "the engine checks each limit again at execution (`src/policy/available.ts`)"
+  },
+  {
+   "id": "V2.3.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "All or nothing",
+   "evidence": "D1 batches with guards and `money_steps` with a repair for what stops half way (`src/policy/saga.ts`)"
+  },
+  {
+   "id": "V2.3.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Locks on scarce things",
+   "evidence": "one live payout per invoice by a unique index; holds on money (`src/policy/payoutLock.ts`)"
+  },
+  {
+   "id": "V2.3.5",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "More than one person",
+   "evidence": "two people above the company's second limit and for an unusual amount (`src/policy/fourEyes.ts`)"
+  },
+  {
+   "id": "V2.4.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Against automation",
+   "evidence": "limits per address, key and company (`cloud/src/auth.ts` withinRate, `worker/src/edgeLimit.ts`)"
+  },
+  {
+   "id": "V2.4.2",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Human timing",
+   "evidence": "not enforced: a passkey asks a person for each signature, and nothing measures how fast they come"
+  },
+  {
+   "id": "V3.1.1",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Browser features written down",
+   "evidence": "`docs/security/documented-decisions.md`, what a browser must be able to do"
+  },
+  {
+   "id": "V3.2.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Answers shown in the wrong context",
+   "evidence": "API answers are attachments with nosniff and a CSP that loads nothing; files open in a sandboxed frame"
+  },
+  {
+   "id": "V3.2.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Text as text",
+   "evidence": "`textContent` everywhere; Trusted Types on the console"
+  },
+  {
+   "id": "V3.2.3",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "DOM clobbering",
+   "evidence": "module scripts, no named globals read from the page; no user HTML"
+  },
+  {
+   "id": "V3.3.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Secure cookies",
+   "evidence": "`__Host-` and Secure on the relay's cookie; Purser Cloud sets none"
+  },
+  {
+   "id": "V3.3.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "SameSite",
+   "evidence": "Strict on the relay's cookie"
+  },
+  {
+   "id": "V3.3.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "__Host- prefix",
+   "evidence": "yes; `test/relay-security-log.test.ts`"
+  },
+  {
+   "id": "V3.3.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "HttpOnly",
+   "evidence": "yes on the session cookie"
+  },
+  {
+   "id": "V3.3.5",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Cookie size",
+   "evidence": "one short token"
+  },
+  {
+   "id": "V3.4.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "HSTS for a year",
+   "evidence": "`cloud/src/baseHeaders.ts`, `worker/src/core.ts` COMMON_HEADERS"
+  },
+  {
+   "id": "V3.4.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "CORS fixed",
+   "evidence": "no origin is echoed; only the public files allow any"
+  },
+  {
+   "id": "V3.4.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Content Security Policy",
+   "evidence": "every page has its own, with nonces or hashes (`cloud/src/baseHeaders.ts`, `worker/src/core.ts`)"
+  },
+  {
+   "id": "V3.4.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "nosniff",
+   "evidence": "on every answer"
+  },
+  {
+   "id": "V3.4.5",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Referrer policy",
+   "evidence": "no-referrer on the console, strict on the site"
+  },
+  {
+   "id": "V3.4.6",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "No framing",
+   "evidence": "frame-ancestors 'none' on every answer"
+  },
+  {
+   "id": "V3.4.7",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "CSP reports",
+   "evidence": "no address takes them yet"
+  },
+  {
+   "id": "V3.4.8",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Cross-Origin-Opener-Policy",
+   "evidence": "same-origin (`cloud/src/baseHeaders.ts`)"
+  },
+  {
+   "id": "V3.5.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Cross-site requests",
+   "evidence": "the session travels in a header, which no other site can send; the relay checks the origin"
+  },
+  {
+   "id": "V3.5.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Not without a preflight",
+   "evidence": "JSON only, 415 for anything else (`test/cloud-content-type.test.ts`)"
+  },
+  {
+   "id": "V3.5.3",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "No change by GET",
+   "evidence": "the route table says each method (`cloud/src/app.ts`)"
+  },
+  {
+   "id": "V3.5.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Own host per application",
+   "evidence": "site, Purser Cloud and the try-it deployment each have one"
+  },
+  {
+   "id": "V3.5.5",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Messages between windows",
+   "evidence": "origin and shape checked where one is used (the PDF frame)"
+  },
+  {
+   "id": "V3.5.6",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "No JSONP",
+   "evidence": "none"
+  },
+  {
+   "id": "V3.5.7",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "No private data in scripts",
+   "evidence": "scripts hold words and code only"
+  },
+  {
+   "id": "V3.5.8",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Private files embedded elsewhere",
+   "evidence": "bearer token needed, Cross-Origin-Resource-Policy same-origin"
+  },
+  {
+   "id": "V3.6.1",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Outside scripts",
+   "evidence": "none: every script, style and font is our own file"
+  },
+  {
+   "id": "V3.7.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Supported technology",
+   "evidence": "no plug-ins"
+  },
+  {
+   "id": "V3.7.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Redirects elsewhere",
+   "evidence": "only to addresses on a fixed list, or a client's own registered one"
+  },
+  {
+   "id": "V3.7.3",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "A word before leaving",
+   "evidence": "links to other sites open without a notice"
+  },
+  {
+   "id": "V3.7.4",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "HSTS preload",
+   "evidence": "the owner's choice, not made: it binds every subdomain"
+  },
+  {
+   "id": "V3.7.5",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Old browsers",
+   "evidence": "without passkeys the page says so and offers no weaker way to sign"
+  },
+  {
+   "id": "V4.1.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Content type and charset",
+   "evidence": "on every answer"
+  },
+  {
+   "id": "V4.1.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Redirect to https for pages only",
+   "evidence": "the API answers over https only; Cloudflare redirects the pages' host"
+  },
+  {
+   "id": "V4.1.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Headers set by the proxy",
+   "evidence": "the address is Cloudflare's cf-connecting-ip, which a client cannot set"
+  },
+  {
+   "id": "V4.1.4",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Only supported methods",
+   "evidence": "405 for any other (`cloud/src/app.ts`)"
+  },
+  {
+   "id": "V4.1.5",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Signed messages",
+   "evidence": "syncs signed with Ed25519 and ML-DSA-65 (`cloud/src/syncChannel.ts`); webhooks by HMAC"
+  },
+  {
+   "id": "V4.2.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Message boundaries",
+   "evidence": "Cloudflare's; no own HTTP parser"
+  },
+  {
+   "id": "V4.2.2",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Content-Length",
+   "evidence": "set by the platform"
+  },
+  {
+   "id": "V4.2.3",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Connection headers in HTTP/2",
+   "evidence": "the platform's"
+  },
+  {
+   "id": "V4.2.4",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "CR and LF in headers",
+   "evidence": "refused by the platform's Headers"
+  },
+  {
+   "id": "V4.2.5",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Overlong addresses",
+   "evidence": "path and query lengths limited before a request is made"
+  },
+  {
+   "id": "V4.3.1",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "GraphQL cost",
+   "evidence": "no GraphQL"
+  },
+  {
+   "id": "V4.3.2",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "GraphQL introspection",
+   "evidence": "no GraphQL"
+  },
+  {
+   "id": "V4.4.1",
+   "level": 1,
+   "verdict": "N/A",
+   "topic": "WebSocket over TLS",
+   "evidence": "the Workers serve none"
+  },
+  {
+   "id": "V4.4.2",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "WebSocket origin",
+   "evidence": "none"
+  },
+  {
+   "id": "V4.4.3",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "WebSocket tokens",
+   "evidence": "none"
+  },
+  {
+   "id": "V4.4.4",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "WebSocket session",
+   "evidence": "none"
+  },
+  {
+   "id": "V5.1.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "File rules written down",
+   "evidence": "`docs/pilot/sandbox.md` and the generated OpenAPI document: kinds and sizes"
+  },
+  {
+   "id": "V5.2.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "File size",
+   "evidence": "15 MB a document, 8 MB an e-invoice (`src/ap/inbox.ts`)"
+  },
+  {
+   "id": "V5.2.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Type by content",
+   "evidence": "the file's own first bytes decide (`src/lib/fileScan.ts`)"
+  },
+  {
+   "id": "V5.2.3",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Archives",
+   "evidence": "none is unpacked"
+  },
+  {
+   "id": "V5.2.4",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Storage limit",
+   "evidence": "per company (`cloud/src/storageQuota.ts`)"
+  },
+  {
+   "id": "V5.2.5",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "Links in archives",
+   "evidence": "none is unpacked"
+  },
+  {
+   "id": "V5.2.6",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "Pixel floods",
+   "evidence": "no image is taken as an invoice or drawn on the server"
+  },
+  {
+   "id": "V5.3.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Uploads never run",
+   "evidence": "stored under a hash, served as attachments"
+  },
+  {
+   "id": "V5.3.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Paths",
+   "evidence": "made by the code from hashes"
+  },
+  {
+   "id": "V5.3.3",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "Unpacking paths",
+   "evidence": "none is unpacked"
+  },
+  {
+   "id": "V5.4.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Names sent by users",
+   "evidence": "a name with a path is refused or cleaned; the answer sets its own"
+  },
+  {
+   "id": "V5.4.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Names in headers",
+   "evidence": "plain ASCII names made by the code"
+  },
+  {
+   "id": "V5.4.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Malware scan",
+   "evidence": "own checks on every file, ClamAV where the company runs one (`src/ap/avScanner.ts`), refused files kept apart"
+  },
+  {
+   "id": "V6.1.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Defences written down",
+   "evidence": "`docs/cloud.md`, Sessions and limits"
+  },
+  {
+   "id": "V6.1.2",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Words not in passwords",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.1.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Every way in, written down",
+   "evidence": "`docs/cloud.md` and `docs/security/roles.md`"
+  },
+  {
+   "id": "V6.2.1",
+   "level": 1,
+   "verdict": "N/A",
+   "topic": "Password length",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.2.2",
+   "level": 1,
+   "verdict": "N/A",
+   "topic": "Password change",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.2.3",
+   "level": 1,
+   "verdict": "N/A",
+   "topic": "Old password asked",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.2.4",
+   "level": 1,
+   "verdict": "N/A",
+   "topic": "Common passwords",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.2.5",
+   "level": 1,
+   "verdict": "N/A",
+   "topic": "Password make-up",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.2.6",
+   "level": 1,
+   "verdict": "N/A",
+   "topic": "Password field",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.2.7",
+   "level": 1,
+   "verdict": "N/A",
+   "topic": "Password managers",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.2.8",
+   "level": 1,
+   "verdict": "N/A",
+   "topic": "Password as typed",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.2.9",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Long passwords",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.2.10",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Password rotation",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.2.11",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Context words",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.2.12",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Breached passwords",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.3.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Brute force",
+   "evidence": "passkeys have nothing to guess; keys are 256 bits; limits per address"
+  },
+  {
+   "id": "V6.3.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "No default accounts",
+   "evidence": "a platform admin is a named person with a passkey; the demo's public token reads made-up data only"
+  },
+  {
+   "id": "V6.3.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "More than one factor, hardware backed",
+   "evidence": "a passkey with user verification for every signature and every change"
+  },
+  {
+   "id": "V6.3.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "No weaker side door",
+   "evidence": "a provider sign-in reads only; money needs the passkey (`test/cloud-oidc.test.ts`)"
+  },
+  {
+   "id": "V6.3.5",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Told of a strange sign-in",
+   "evidence": "failed ones raise alarms for the operator; the person is not told of a new device"
+  },
+  {
+   "id": "V6.3.6",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "E-mail is no factor",
+   "evidence": "a mailed link never signs in by itself"
+  },
+  {
+   "id": "V6.3.7",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Told of changed sign-in details",
+   "evidence": "owners hear of every new or removed passkey and key (`cloud/src/ownerNotice.ts`)"
+  },
+  {
+   "id": "V6.3.8",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Who exists is not told",
+   "evidence": "one answer for an unknown company, person or key (`test/cloud-auth.test.ts`)"
+  },
+  {
+   "id": "V6.4.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "First codes",
+   "evidence": "random, once, and they end (invites, pilot keys)"
+  },
+  {
+   "id": "V6.4.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "No secret questions",
+   "evidence": "none"
+  },
+  {
+   "id": "V6.4.3",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Forgotten password",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V6.4.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "A lost factor",
+   "evidence": "two owners or a waiting time with notices (`cloud/src/recovery.ts`, `docs/security/approver-continuity.md`)"
+  },
+  {
+   "id": "V6.4.5",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Warned before a key ends",
+   "evidence": "14 and 3 days before (`cloud/src/keyExpiry.ts`)"
+  },
+  {
+   "id": "V6.4.6",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "An admin cannot choose a person's factor",
+   "evidence": "the operator can invite, never enrol for someone"
+  },
+  {
+   "id": "V6.5.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Codes good once",
+   "evidence": "invites, sign-in tickets and export links"
+  },
+  {
+   "id": "V6.5.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Codes kept as hashes",
+   "evidence": "yes, with 256 bits of chance"
+  },
+  {
+   "id": "V6.5.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Codes from a secure source",
+   "evidence": "`crypto.getRandomValues`"
+  },
+  {
+   "id": "V6.5.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Enough chance",
+   "evidence": "far above 20 bits"
+  },
+  {
+   "id": "V6.5.5",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Codes end",
+   "evidence": "minutes for sign-in, days for an invite"
+  },
+  {
+   "id": "V6.5.6",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "A factor can be ended",
+   "evidence": "any passkey or key, by its owner or an owner"
+  },
+  {
+   "id": "V6.5.7",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Face or finger only beside a device",
+   "evidence": "the passkey on the device is the first factor"
+  },
+  {
+   "id": "V6.5.8",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "Time codes",
+   "evidence": "none used"
+  },
+  {
+   "id": "V6.6.1",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Codes by phone",
+   "evidence": "none used"
+  },
+  {
+   "id": "V6.6.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Bound to its request",
+   "evidence": "the state and nonce of each sign-in"
+  },
+  {
+   "id": "V6.6.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Guessing codes",
+   "evidence": "limits, and codes too long to guess"
+  },
+  {
+   "id": "V6.6.4",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "Push approvals",
+   "evidence": "a push only says that something waits; the approval is a passkey signature"
+  },
+  {
+   "id": "V6.7.1",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Public keys kept safe",
+   "evidence": "a passkey row in the engine carries a seal, and a changed one is refused (`cloud/src/integrityKeys.ts`; `src/passkey/seal.ts`)"
+  },
+  {
+   "id": "V6.7.2",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Challenge length",
+   "evidence": "256 bits"
+  },
+  {
+   "id": "V6.8.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Two providers, one person",
+   "evidence": "the account is the provider with its subject, never the e-mail address"
+  },
+  {
+   "id": "V6.8.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Signatures on assertions",
+   "evidence": "always checked against the provider's own keys (`cloud/src/oidc.ts`)"
+  },
+  {
+   "id": "V6.8.3",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "SAML",
+   "evidence": "none used"
+  },
+  {
+   "id": "V6.8.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "How strong the provider's check was",
+   "evidence": "not trusted for anything but reading; `max_age` asked"
+  },
+  {
+   "id": "V7.1.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Session times written down",
+   "evidence": "`docs/cloud.md`, Sessions: 15 or 30 minutes idle, 8 hours at most"
+  },
+  {
+   "id": "V7.1.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Sessions side by side written down",
+   "evidence": "`docs/security/documented-decisions.md`: any number, each with its own end, seen and ended by the person"
+  },
+  {
+   "id": "V7.1.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Federated sessions written down",
+   "evidence": "`docs/cloud.md`: Purser's session is its own"
+  },
+  {
+   "id": "V7.2.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Checked on the server",
+   "evidence": "every request (`cloud/src/auth.ts`)"
+  },
+  {
+   "id": "V7.2.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "No fixed session keys",
+   "evidence": "each sign-in makes its own"
+  },
+  {
+   "id": "V7.2.3",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Enough chance",
+   "evidence": "256 bits"
+  },
+  {
+   "id": "V7.2.4",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "New at each sign-in",
+   "evidence": "yes"
+  },
+  {
+   "id": "V7.3.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Idle end",
+   "evidence": "`SESSION_IDLE_MS`"
+  },
+  {
+   "id": "V7.3.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Longest life",
+   "evidence": "`SESSION_ABSOLUTE_MS`"
+  },
+  {
+   "id": "V7.4.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Sign-out ends it",
+   "evidence": "the server refuses the token at once"
+  },
+  {
+   "id": "V7.4.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Ended with the person",
+   "evidence": "a removed or erased person's sessions stop"
+  },
+  {
+   "id": "V7.4.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Others ended after a factor changes",
+   "evidence": "removing a passkey ends that person's sessions and keys"
+  },
+  {
+   "id": "V7.4.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Sign-out in sight",
+   "evidence": "in the menu on every page"
+  },
+  {
+   "id": "V7.4.5",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "An admin can end sessions",
+   "evidence": "an owner for a person; the operator by the platform freeze"
+  },
+  {
+   "id": "V7.5.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Check again before account changes",
+   "evidence": "a fresh passkey check (`cloud/src/stepUp.ts`)"
+  },
+  {
+   "id": "V7.5.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "See and end one's sessions",
+   "evidence": "Settings, `GET /v1/sessions`"
+  },
+  {
+   "id": "V7.5.3",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Check again for the sensitive",
+   "evidence": "each payment is its own signature"
+  },
+  {
+   "id": "V7.6.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Lifetime beside the provider's",
+   "evidence": "Purser's own, never longer than 8 hours"
+  },
+  {
+   "id": "V7.6.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "No session without an act",
+   "evidence": "a click and the provider's or the passkey's own prompt"
+  },
+  {
+   "id": "V8.1.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Rules written down",
+   "evidence": "`docs/security/roles.md`, with every route"
+  },
+  {
+   "id": "V8.1.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Rules per field",
+   "evidence": "`docs/security/data-classification.md` says per field what it is; the rights are per function (V8.2.3)"
+  },
+  {
+   "id": "V8.1.3",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Context in decisions written down",
+   "evidence": "`docs/security/documented-decisions.md`, what counts besides who you are"
+  },
+  {
+   "id": "V8.1.4",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "How context decides, written down",
+   "evidence": "`docs/security/documented-decisions.md`: context only makes it stricter"
+  },
+  {
+   "id": "V8.2.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Rights per function",
+   "evidence": "one route table with the right each needs (`cloud/src/app.ts`)"
+  },
+  {
+   "id": "V8.2.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Rights per item",
+   "evidence": "the tenant's id in every query; `test/cloud-tenancy-matrix.test.ts`"
+  },
+  {
+   "id": "V8.2.3",
+   "level": 2,
+   "verdict": "Fail",
+   "topic": "Rights per field",
+   "evidence": "who may read an invoice reads all of it; there are no rights per field yet"
+  },
+  {
+   "id": "V8.2.4",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Context changes what is allowed",
+   "evidence": "only a key's network list and the guard's holds; no risk score per sign-in"
+  },
+  {
+   "id": "V8.3.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Decided on the server",
+   "evidence": "always"
+  },
+  {
+   "id": "V8.3.2",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Changed rights count at once",
+   "evidence": "roles are read on every request"
+  },
+  {
+   "id": "V8.3.3",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "The person's own rights",
+   "evidence": "an agent or key never has more than whoever made it"
+  },
+  {
+   "id": "V8.4.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Companies apart",
+   "evidence": "`cloud/src/tenant.ts`, one Durable Object each"
+  },
+  {
+   "id": "V8.4.2",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Admin behind several layers",
+   "evidence": "a named key and its passkey; no check of the device or of risk"
+  },
+  {
+   "id": "V9.1.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Tokens checked before they are read",
+   "evidence": "HMAC or signature first (`cloud/src/crypto.ts`, `cloud/src/oidc.ts`)"
+  },
+  {
+   "id": "V9.1.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Allowed algorithms only",
+   "evidence": "one fixed algorithm per kind of token; \"none\" and others refused"
+  },
+  {
+   "id": "V9.1.3",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Keys from known places",
+   "evidence": "the provider's own published keys at a fixed address; never one named in the token"
+  },
+  {
+   "id": "V9.2.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Times in the token",
+   "evidence": "expiry and issue time checked"
+  },
+  {
+   "id": "V9.2.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "The right kind of token",
+   "evidence": "each kind has its own tag and shape"
+  },
+  {
+   "id": "V9.2.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "For this service",
+   "evidence": "audience checked"
+  },
+  {
+   "id": "V9.2.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "One key, several audiences",
+   "evidence": "each token names its audience"
+  },
+  {
+   "id": "V10.1.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Tokens go only where needed",
+   "evidence": "provider tokens stay in the Worker, sealed (`cloud/src/connect.ts`)"
+  },
+  {
+   "id": "V10.1.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Answers belong to the flow that asked",
+   "evidence": "state and nonce, good once"
+  },
+  {
+   "id": "V10.2.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Cross-site protection in the code flow",
+   "evidence": "state, and PKCE where the provider has it"
+  },
+  {
+   "id": "V10.2.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Mix-up of providers",
+   "evidence": "one state per provider, and its issuer checked"
+  },
+  {
+   "id": "V10.2.3",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Only the scopes needed",
+   "evidence": "openid and e-mail for a sign-in; reading rights for a connection"
+  },
+  {
+   "id": "V10.3.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Token meant for this API",
+   "evidence": "an access token names Purser's own resource (`cloud/src/claude/oauth.ts`)"
+  },
+  {
+   "id": "V10.3.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Rights from the token",
+   "evidence": "the connector key it names decides; it can only read or propose"
+  },
+  {
+   "id": "V10.3.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Who the token is for",
+   "evidence": "the key and its company"
+  },
+  {
+   "id": "V10.3.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Strength the action needs",
+   "evidence": "money needs the passkey, whatever the token"
+  },
+  {
+   "id": "V10.3.5",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Stolen tokens useless to others",
+   "evidence": "an access token is a bearer token; no proof of possession yet"
+  },
+  {
+   "id": "V10.4.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Redirect addresses exact",
+   "evidence": "compared as text with the registered ones"
+  },
+  {
+   "id": "V10.4.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Code good once",
+   "evidence": "deleted as it is used"
+  },
+  {
+   "id": "V10.4.3",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Code short-lived",
+   "evidence": "one minute since 25 December 2026"
+  },
+  {
+   "id": "V10.4.4",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Only the grants needed",
+   "evidence": "authorization code only"
+  },
+  {
+   "id": "V10.4.5",
+   "level": 1,
+   "verdict": "N/A",
+   "topic": "Refresh token replay",
+   "evidence": "no refresh tokens are given"
+  },
+  {
+   "id": "V10.4.6",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "PKCE required",
+   "evidence": "S256 only"
+  },
+  {
+   "id": "V10.4.7",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Open registration",
+   "evidence": "addresses checked, the client's name shown with its address, and limits per address"
+  },
+  {
+   "id": "V10.4.8",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Refresh tokens end",
+   "evidence": "none are given"
+  },
+  {
+   "id": "V10.4.9",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Revoked by the person",
+   "evidence": "ending the connector key ends every token of it"
+  },
+  {
+   "id": "V10.4.10",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Confidential clients",
+   "evidence": "public clients only"
+  },
+  {
+   "id": "V10.4.11",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Only the scopes needed",
+   "evidence": "one scope, bounded by the key"
+  },
+  {
+   "id": "V10.4.12",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Response mode",
+   "evidence": "query only"
+  },
+  {
+   "id": "V10.4.13",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Pushed authorization requests",
+   "evidence": "not offered; the clients that connect do not send them"
+  },
+  {
+   "id": "V10.4.14",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Sender-bound access tokens",
+   "evidence": "the same as V10.3.5"
+  },
+  {
+   "id": "V10.4.15",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "Authorization details",
+   "evidence": "not used"
+  },
+  {
+   "id": "V10.4.16",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Strong client authentication",
+   "evidence": "clients are public, with PKCE"
+  },
+  {
+   "id": "V10.5.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "ID token replay",
+   "evidence": "nonce checked and used once"
+  },
+  {
+   "id": "V10.5.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Person by sub",
+   "evidence": "the provider with its subject"
+  },
+  {
+   "id": "V10.5.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Issuer cannot be swapped",
+   "evidence": "the issuers are fixed in the code"
+  },
+  {
+   "id": "V10.5.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Audience of the ID token",
+   "evidence": "checked against the client's id"
+  },
+  {
+   "id": "V10.5.5",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Back-channel sign-out",
+   "evidence": "not used"
+  },
+  {
+   "id": "V10.6.1",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "OpenID provider modes",
+   "evidence": "Purser is no OpenID provider"
+  },
+  {
+   "id": "V10.6.2",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "OpenID provider sign-out",
+   "evidence": "Purser is no OpenID provider"
+  },
+  {
+   "id": "V10.7.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Consent each time",
+   "evidence": "the consent page asks for a connector key every time"
+  },
+  {
+   "id": "V10.7.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Clear consent",
+   "evidence": "the client's name, its address and what it may do"
+  },
+  {
+   "id": "V10.7.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "See and take back",
+   "evidence": "Settings, Connect your AI"
+  },
+  {
+   "id": "V11.1.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Key policy",
+   "evidence": "`docs/security/key-management.md`"
+  },
+  {
+   "id": "V11.1.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Inventory of keys and algorithms",
+   "evidence": "`docs/security/cbom.cdx.json`, `docs/security/key-management.md`"
+  },
+  {
+   "id": "V11.1.3",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Finding cryptography",
+   "evidence": "`scripts/cbom.ts` finds every use; a new one fails the test"
+  },
+  {
+   "id": "V11.1.4",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Plan to post-quantum",
+   "evidence": "`docs/security/post-quantum.md`, `docs/evidence/pq-readiness.json`"
+  },
+  {
+   "id": "V11.2.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Known implementations",
+   "evidence": "WebCrypto, Node's crypto, noble and libcrux; the hybrid combiner and Purser's own formats are small, open and tested"
+  },
+  {
+   "id": "V11.2.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Algorithms can change",
+   "evidence": "`src/config/cryptoAgility.ts`, `test/crypto-agility.test.ts`"
+  },
+  {
+   "id": "V11.2.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "128 bits at least",
+   "evidence": "P-256, Ed25519, AES-256, ML-DSA-65, SHA-256"
+  },
+  {
+   "id": "V11.2.4",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Constant time",
+   "evidence": "`docs/security/timing-review.md`"
+  },
+  {
+   "id": "V11.2.5",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Fails closed",
+   "evidence": "`docs/security/crypto-error-handling.md`"
+  },
+  {
+   "id": "V11.3.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "No weak modes",
+   "evidence": "none"
+  },
+  {
+   "id": "V11.3.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Approved ciphers",
+   "evidence": "AES-256-GCM"
+  },
+  {
+   "id": "V11.3.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Sealed data cannot be changed unseen",
+   "evidence": "authenticated encryption, with its place bound in"
+  },
+  {
+   "id": "V11.3.4",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Nonces once",
+   "evidence": "random 96 bits, a fresh data key where many are made"
+  },
+  {
+   "id": "V11.3.5",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "Encrypt then MAC",
+   "evidence": "authenticated modes only"
+  },
+  {
+   "id": "V11.4.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Hashes",
+   "evidence": "SHA-256 and up"
+  },
+  {
+   "id": "V11.4.2",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Password hashing",
+   "evidence": "no passwords"
+  },
+  {
+   "id": "V11.4.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Hashes in signatures",
+   "evidence": "256 bits and up"
+  },
+  {
+   "id": "V11.4.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Keys from a passphrase",
+   "evidence": "scrypt for the runner's vault (`src/vault`)"
+  },
+  {
+   "id": "V11.5.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Secure chance",
+   "evidence": "`test/randomness.test.ts`"
+  },
+  {
+   "id": "V11.5.2",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Chance under load",
+   "evidence": "the platform's generator"
+  },
+  {
+   "id": "V11.6.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Approved key making and signing",
+   "evidence": "ES256, Ed25519, ML-DSA"
+  },
+  {
+   "id": "V11.6.2",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Key exchange",
+   "evidence": "X25519 with ML-KEM-768, in our own channels"
+  },
+  {
+   "id": "V11.7.1",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Encrypted memory",
+   "evidence": "not offered by Workers; the runner on Purser OS has it only on hardware that does"
+  },
+  {
+   "id": "V11.7.2",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Little in the open",
+   "evidence": "a file is opened for one request and never written back unsealed"
+  },
+  {
+   "id": "V12.1.1",
+   "level": 1,
+   "verdict": "Fail",
+   "topic": "TLS versions",
+   "evidence": "purseragent.com takes 1.2 and up; the try-it site on workers.dev takes 1.0 and 1.1 and cannot be set"
+  },
+  {
+   "id": "V12.1.2",
+   "level": 2,
+   "verdict": "Fail",
+   "topic": "Cipher suites",
+   "evidence": "the same scan (`docs/evidence/tls-scan-2026-12-05.json`); our own domain is not scanned from outside yet"
+  },
+  {
+   "id": "V12.1.3",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "Client certificates",
+   "evidence": "none taken"
+  },
+  {
+   "id": "V12.1.4",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Revocation",
+   "evidence": "Cloudflare's; no scan on record says stapling is on"
+  },
+  {
+   "id": "V12.1.5",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Encrypted Client Hello",
+   "evidence": "Cloudflare's; not checked"
+  },
+  {
+   "id": "V12.2.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "TLS everywhere outside",
+   "evidence": "https only"
+  },
+  {
+   "id": "V12.2.2",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Publicly trusted certificates",
+   "evidence": "Cloudflare's"
+  },
+  {
+   "id": "V12.3.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "TLS on every connection",
+   "evidence": "in and out; an http address is refused (`src/lib/outboundPolicy.ts`)"
+  },
+  {
+   "id": "V12.3.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Certificates checked",
+   "evidence": "by the platform; failures logged (`src/lib/tlsFailures.ts`)"
+  },
+  {
+   "id": "V12.3.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Between own services",
+   "evidence": "https or Cloudflare's service bindings"
+  },
+  {
+   "id": "V12.3.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Trusted certificates inside",
+   "evidence": "the notaries' keys are pinned besides TLS"
+  },
+  {
+   "id": "V12.3.5",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Services know each other",
+   "evidence": "signed requests and pinned keys"
+  },
+  {
+   "id": "V13.1.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Connections written down",
+   "evidence": "`docs/security/data-flows.md`, `docs/compliance/third-parties.md`"
+  },
+  {
+   "id": "V13.1.2",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Connection limits written down",
+   "evidence": "`docs/security/documented-decisions.md`, connections: six at a time, and what waits"
+  },
+  {
+   "id": "V13.1.3",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Resources per service written down",
+   "evidence": "`docs/security/documented-decisions.md`: the longest wait per service and what happens after it"
+  },
+  {
+   "id": "V13.1.4",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Secrets with their period",
+   "evidence": "`docs/security/key-management.md`, the inventory's crypto-period"
+  },
+  {
+   "id": "V13.2.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Service to service",
+   "evidence": "signed requests, short tokens at Airwallex"
+  },
+  {
+   "id": "V13.2.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Least right",
+   "evidence": "a key per role at the bank (`test/airwallex-key-scopes.test.ts`)"
+  },
+  {
+   "id": "V13.2.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "No default service keys",
+   "evidence": "none"
+  },
+  {
+   "id": "V13.2.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Allowed outside addresses",
+   "evidence": "`cloud/src/egress.ts`, `src/lib/outboundPolicy.ts`"
+  },
+  {
+   "id": "V13.2.5",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "The server's own list",
+   "evidence": "the same list, in the Worker and the runner"
+  },
+  {
+   "id": "V13.2.6",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "As documented per connection",
+   "evidence": "the same page names the code of each limit"
+  },
+  {
+   "id": "V13.3.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Secrets in a store",
+   "evidence": "Cloudflare's secrets and the owner's keychain or KMS"
+  },
+  {
+   "id": "V13.3.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Who can reach a secret",
+   "evidence": "per Worker, and one person today"
+  },
+  {
+   "id": "V13.3.3",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "All signing in a vault",
+   "evidence": "approvals in the person's own secure chip; the Worker's session and sealing keys are in its memory"
+  },
+  {
+   "id": "V13.3.4",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Secrets that end by themselves",
+   "evidence": "admin, sync and API keys do; the relay's and the session secret are changed by hand"
+  },
+  {
+   "id": "V13.4.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "No source control files served",
+   "evidence": "the bundle holds none; `test/cloud-worker-first.test.ts`"
+  },
+  {
+   "id": "V13.4.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "No debug mode",
+   "evidence": "none exists"
+  },
+  {
+   "id": "V13.4.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "No directory listing",
+   "evidence": "none"
+  },
+  {
+   "id": "V13.4.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "No TRACE",
+   "evidence": "405"
+  },
+  {
+   "id": "V13.4.5",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Papers and monitors meant to be public",
+   "evidence": "the OpenAPI document is public on purpose; the rest needs a right"
+  },
+  {
+   "id": "V13.4.6",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Version details",
+   "evidence": "only our own commit in the health answer, on purpose"
+  },
+  {
+   "id": "V13.4.7",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Only known files served",
+   "evidence": "a list of assets"
+  },
+  {
+   "id": "V14.1.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Data classified",
+   "evidence": "`docs/security/data-classification.md`"
+  },
+  {
+   "id": "V14.1.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "What each class needs",
+   "evidence": "the same page"
+  },
+  {
+   "id": "V14.2.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Nothing sensitive in an address",
+   "evidence": "export links carry a one-time token; account numbers never"
+  },
+  {
+   "id": "V14.2.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Not cached on servers",
+   "evidence": "no-store"
+  },
+  {
+   "id": "V14.2.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Not sent to strangers",
+   "evidence": "no trackers; the model gets an invoice only where the company allows it"
+  },
+  {
+   "id": "V14.2.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Protections as written",
+   "evidence": "sealing, retention, logs and rights per class"
+  },
+  {
+   "id": "V14.2.5",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Caches hold only public files",
+   "evidence": "the site's pages and assets"
+  },
+  {
+   "id": "V14.2.6",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "As little as needed",
+   "evidence": "the last four digits of an account, unless the task needs all"
+  },
+  {
+   "id": "V14.2.7",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Deleted on time",
+   "evidence": "`docs/privacy/retention.md`, a daily job"
+  },
+  {
+   "id": "V14.2.8",
+   "level": 3,
+   "verdict": "Fail",
+   "topic": "Metadata in files",
+   "evidence": "an invoice is kept as it came: it is the company's record, and its metadata is not removed or asked about"
+  },
+  {
+   "id": "V14.3.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Cleared at sign-out",
+   "evidence": "browser storage emptied, and the answer tells the browser to drop its cache since 25 December 2026"
+  },
+  {
+   "id": "V14.3.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Not cached in the browser",
+   "evidence": "no-store"
+  },
+  {
+   "id": "V14.3.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Nothing sensitive in browser storage",
+   "evidence": "`test/cloud-console-storage.test.ts`"
+  },
+  {
+   "id": "V15.1.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Times to fix known holes",
+   "evidence": "`docs/security/policies/vulnerability-management.md`"
+  },
+  {
+   "id": "V15.1.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "List of parts",
+   "evidence": "`docs/security/sbom.cdx.json`"
+  },
+  {
+   "id": "V15.1.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Heavy work written down",
+   "evidence": "`docs/cloud.md`: reading, exports and the daily jobs"
+  },
+  {
+   "id": "V15.1.4",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Risky parts named",
+   "evidence": "`docs/security/tcb.md`"
+  },
+  {
+   "id": "V15.1.5",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Dangerous functions named",
+   "evidence": "`docs/security/code-scan.json`"
+  },
+  {
+   "id": "V15.2.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Within those times",
+   "evidence": "OSV and npm audit on every pull request"
+  },
+  {
+   "id": "V15.2.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Against heavy work",
+   "evidence": "budgets per company and per day; queues"
+  },
+  {
+   "id": "V15.2.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Only what is needed",
+   "evidence": "no samples or test routes in production (`cloud/src/worker.ts` noSamples)"
+  },
+  {
+   "id": "V15.2.4",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Parts from where we think",
+   "evidence": "lockfile hashes, one registry (`docs/security/policies/package-threats.md`)"
+  },
+  {
+   "id": "V15.2.5",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Extra walls round the dangerous",
+   "evidence": "PDF drawing in a sandboxed frame, the model without rights"
+  },
+  {
+   "id": "V15.3.1",
+   "level": 1,
+   "verdict": "Pass",
+   "topic": "Only the fields needed",
+   "evidence": "each answer names its fields"
+  },
+  {
+   "id": "V15.3.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Redirects not followed",
+   "evidence": "manual on every outbound call that takes an address"
+  },
+  {
+   "id": "V15.3.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "No extra fields",
+   "evidence": "strict zod objects"
+  },
+  {
+   "id": "V15.3.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "The caller's address",
+   "evidence": "Cloudflare's own header"
+  },
+  {
+   "id": "V15.3.5",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Types and equality",
+   "evidence": "TypeScript strict and ==="
+  },
+  {
+   "id": "V15.3.6",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Prototype pollution",
+   "evidence": "Maps, own keys only, null-prototype objects (`cloud/src/claude/awxCodemode.ts`)"
+  },
+  {
+   "id": "V15.3.7",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "The same field twice",
+   "evidence": "refused in e-invoices; the first in a query is the one used"
+  },
+  {
+   "id": "V15.4.1",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "Shared memory between threads",
+   "evidence": "none"
+  },
+  {
+   "id": "V15.4.2",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Check and act as one",
+   "evidence": "guards in the same commit (`cloud/src/tenant.ts`)"
+  },
+  {
+   "id": "V15.4.3",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Locks that end",
+   "evidence": "short leases with an end"
+  },
+  {
+   "id": "V15.4.4",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Fair shares",
+   "evidence": "limits per company and for strangers"
+  },
+  {
+   "id": "V16.1.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "List of logs",
+   "evidence": "`docs/security/documented-decisions.md`, the list of logs"
+  },
+  {
+   "id": "V16.2.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "When, where, who, what",
+   "evidence": "`cloud/src/log.ts`, `cloud/src/securityLog.ts`"
+  },
+  {
+   "id": "V16.2.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "One time",
+   "evidence": "UTC everywhere"
+  },
+  {
+   "id": "V16.2.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Logs only where listed",
+   "evidence": "that list is all of them"
+  },
+  {
+   "id": "V16.2.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "One format",
+   "evidence": "JSON lines"
+  },
+  {
+   "id": "V16.2.5",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Sensitive data in logs",
+   "evidence": "redacted (`src/lib/redact.ts`); addresses cut to their network"
+  },
+  {
+   "id": "V16.3.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Sign-ins logged",
+   "evidence": "good and failed"
+  },
+  {
+   "id": "V16.3.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Refusals and data access logged",
+   "evidence": "`data.access` for personal and financial reads"
+  },
+  {
+   "id": "V16.3.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Attempts to get round",
+   "evidence": "refusals, planted keys and limits, with alarms"
+  },
+  {
+   "id": "V16.3.4",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Unexpected errors",
+   "evidence": "and TLS failures"
+  },
+  {
+   "id": "V16.4.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "No forged lines",
+   "evidence": "JSON encoding; control characters cut"
+  },
+  {
+   "id": "V16.4.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Logs kept from change",
+   "evidence": "append-only by triggers, and a hash chain per company"
+  },
+  {
+   "id": "V16.4.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "A copy elsewhere",
+   "evidence": "`cloud/src/evidenceSink.ts`, where the company sets one"
+  },
+  {
+   "id": "V16.5.1",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Plain errors",
+   "evidence": "a reference number, never the inside"
+  },
+  {
+   "id": "V16.5.2",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Works on when others fail",
+   "evidence": "holds and retries; the code's plan when the model is away"
+  },
+  {
+   "id": "V16.5.3",
+   "level": 2,
+   "verdict": "Pass",
+   "topic": "Fails closed",
+   "evidence": "a check that cannot run refuses the payment"
+  },
+  {
+   "id": "V16.5.4",
+   "level": 3,
+   "verdict": "Pass",
+   "topic": "Last handler",
+   "evidence": "every request, job and queue message"
+  },
+  {
+   "id": "V17.1.1",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "WebRTC",
+   "evidence": "Purser has no calls, video or WebRTC"
+  },
+  {
+   "id": "V17.1.2",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "WebRTC",
+   "evidence": "Purser has no calls, video or WebRTC"
+  },
+  {
+   "id": "V17.2.1",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "WebRTC",
+   "evidence": "Purser has no calls, video or WebRTC"
+  },
+  {
+   "id": "V17.2.2",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "WebRTC",
+   "evidence": "Purser has no calls, video or WebRTC"
+  },
+  {
+   "id": "V17.2.3",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "WebRTC",
+   "evidence": "Purser has no calls, video or WebRTC"
+  },
+  {
+   "id": "V17.2.4",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "WebRTC",
+   "evidence": "Purser has no calls, video or WebRTC"
+  },
+  {
+   "id": "V17.2.5",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "WebRTC",
+   "evidence": "Purser has no calls, video or WebRTC"
+  },
+  {
+   "id": "V17.2.6",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "WebRTC",
+   "evidence": "Purser has no calls, video or WebRTC"
+  },
+  {
+   "id": "V17.2.7",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "WebRTC",
+   "evidence": "Purser has no calls, video or WebRTC"
+  },
+  {
+   "id": "V17.2.8",
+   "level": 3,
+   "verdict": "N/A",
+   "topic": "WebRTC",
+   "evidence": "Purser has no calls, video or WebRTC"
+  },
+  {
+   "id": "V17.3.1",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "WebRTC",
+   "evidence": "Purser has no calls, video or WebRTC"
+  },
+  {
+   "id": "V17.3.2",
+   "level": 2,
+   "verdict": "N/A",
+   "topic": "WebRTC",
+   "evidence": "Purser has no calls, video or WebRTC"
+  }
+ ]
+}

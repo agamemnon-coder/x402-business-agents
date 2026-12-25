@@ -126,7 +126,7 @@ Fill only what a record shows:
 | Headquarters | Netherlands (city: the owner's choice; no address is published) | [docs/evidence/airwallex-hackathon-2026.json](../evidence/airwallex-hackathon-2026.json) (`country`), [src/lib/legalEntity.ts](../../src/lib/legalEntity.ts) |
 | Founder | Max Geurtsen | [src/redesign/press.ts](../../src/redesign/press.ts) |
 | Employees | 1 (the owner confirms) | no hire is recorded in the repository |
-| Stage / status | Pre-revenue; pilots open, none signed yet | [docs/business/model.md](../business/model.md) ("no pilots, no revenue"), [src/redesign/press.ts](../../src/redesign/press.ts) |
+| Stage / status | Pre-revenue; no company has done a pilot yet | [docs/business/model.md](../business/model.md) ("no pilots, no revenue"), [src/redesign/press.ts](../../src/redesign/press.ts) |
 | Industries | Fintech, Accounts Payable, Payments, Artificial Intelligence, B2B Software | |
 | Short description | Agentic banking for a company's money out. AI agents propose; the CFO signs. | |
 | Long description | the text below | |
@@ -141,8 +141,8 @@ The long description:
 > the CFO signs SHA-256 of the exact payment terms with a passkey (Face ID). The payment runs only on terms that match
 > that signature: one cent changed afterwards and nothing is paid. Purser won three of the four award categories at the
 > Airwallex Agentic Banking Hackathon in December 2026. It runs on test money only (the Airwallex sandbox and the Alta
-> testnet) and has no customers yet; 30-day pilots with companies are open. Built in the Netherlands; the code is open
-> on GitHub.
+> testnet) and has no customers yet. No company has done a pilot yet. You can ask for the first one. Built in the
+> Netherlands; the code is open on GitHub.
 
 Do not enter: revenue, customers, a funding round, a valuation, investors, or a team size above what is true. Update
 the profile when a record changes (a signed pilot, a hire, a raise).

@@ -12,7 +12,8 @@ import { consolePage } from "../cloud/src/console.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { CHECKS } from "../src/ap/detail.js";
 import type { Asker } from "../src/ap/read.js";
-import { DATA_NL, dataText, DEFAULT_LANG, fmtAmount, fmtDay, fmtMoney, I18N_JS, MESSAGES, t } from "../src/ui/i18n.js";
+import { CLEARABLE_HOLDS } from "../src/lib/holdClear.js";
+import { DATA_NL, dataText, DEFAULT_LANG, findingLine, fmtAmount, fmtDay, fmtMoney, I18N_JS, MESSAGES, t } from "../src/ui/i18n.js";
 import { detailPage, overviewPage } from "../src/servers/payablesPage.js";
 import { payablesApp } from "../src/servers/payables.js";
 import { transactionsPage } from "../src/servers/transactionsPage.js";
@@ -31,6 +32,12 @@ describe("the catalogue", () => {
       expect({ k, nl: placeholders(MESSAGES.nl[k]) }).toEqual({ k, nl: placeholders(MESSAGES.en[k]) });
       expect(MESSAGES.nl[k].trim().length, k).toBeGreaterThan(0);
     }
+  });
+
+  // 24 Dec 2026 (review): four new holds had no words, so a Dutch owner read the engine's English where they sign.
+  it("words every hold a person can end, in both languages", () => {
+    for (const c of CLEARABLE_HOLDS) for (const lang of ["en", "nl"] as const) expect((MESSAGES[lang] as Record<string, string>)[`finding.${c}`], `${lang} ${c}`).toBeTruthy();
+    expect(findingLine({ code: "peppol_not_a_transfer", detail: "payment means code 48 (bank card)" }, "nl")).toMatch(/niet met een overschrijving/);
   });
 
   it("is Dutch by default, and words every check and every status the code has", () => {

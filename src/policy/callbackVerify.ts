@@ -10,8 +10,9 @@
 //      Since 22 Dec 2026 only a phone number confirms: whoever took over the mailbox answers its mail. An e-mail may
 //      bring a "no" or no answer. A supplier with no number from before the change is held until a person puts one they
 //      found themselves on file (addFoundPhone). One the bill or its mail prints too (./printedContacts.ts) counts only
-//      when they say, asked a second time, that they found it elsewhere; for a supplier already on file the "yes" is then
-//      someone else's than theirs, where the company has someone else who could call (finderRefusal);
+//      when they say, asked a second time, that they found it elsewhere. Since 24 Dec 2026 the "yes" is, for every
+//      number, someone else's than whose word put it on file, where the company has someone else who could call
+//      (finderRefusal);
 //   2. the person calls, and records the outcome with their passkey: one of a fixed set of reason codes, no free text.
 //      The passkey signs SHA-256("purser/callback/v1" || outcome_sha256), where outcome_sha256 is SHA-256 of the
 //      canonical statement (the task, the supplier, the account's hash, the contact's hash, the code, the time). Under
@@ -25,6 +26,7 @@
 // with the micro-verification (src/policy/payeeCooling.ts): the same call on the same known contact is where the payee
 // reads back the one-cent code, and the cooling-off still applies on its own terms. Nothing here approves anything.
 
+import { INVOICES_STAY } from "../lib/personSearch.js";
 import { createHash } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
@@ -283,6 +285,14 @@ function onTheBill(c: ContactRow, change: ChangeToVerify): { id: string; how: On
  */
 export const printedOn = (c: ContactRow, change: ChangeToVerify): string | null => onTheBill(c, change)?.id ?? null;
 
+/**
+ * The bill with this account that came before the contact was put on file (24 Dec 2026), or null. For a new supplier the
+ * change is its filing, after the bill, so a number added in between still counts: whoever calls is told. Not for a
+ * number a person found for this very account: its own step asks where it was found.
+ */
+export const addedAfter = (c: ContactRow, change: ChangeToVerify): string | null =>
+  change.found?.contacts.includes(c.contact_id) ? null : (change.printed ?? []).find((p) => Date.parse(c.added_at) >= Date.parse(p.at))?.id ?? null;
+
 /** Words for a mail, and for a bill, in the languages Purser reads; and for one of an earlier time. */
 const A_MAIL = /\b(?:e-?mails?|mails?|mailtje|courriels?|mel)\b/;
 const A_BILL = /\b(?:invoices?|bills?|factu(?:ur|ren)|facturen|notas?|rekening(?:en)?|rechnung(?:en)?|factures?)\b/;
@@ -350,6 +360,8 @@ export function addFoundPhone(db: DB, change: ChangeToVerify, input: { value: st
   const known = phoneFor(db, before);
   if (known) refuse(`${known.contact_id} is a phone number of ${change.vendor} from before the change: call that one`);
   if (recordedDenial(db, change.vendor, change.accountSha256)) refuse(`${change.vendor} said on a known contact that this account is not theirs: nothing is paid to it`);
+  const elsewhere = deniedByAnother(db, change.vendor, change.accountSha256);
+  if (elsewhere) refuse(`this account was denied by ${elsewhere.vendor} in call-back ${elsewhere.task_id}: nothing is paid to it under another name`);
   if (change.source && where.toLowerCase().includes(change.source.trim().toLowerCase())) refuse(`a number from ${change.source} may be the fraudster's: find it somewhere else`);
   const trial: ContactRow = { contact_id: "this number", vendor: change.vendor, kind: "phone", value: input.value, value_norm: normaliseContact("phone", input.value), source: "master_data", source_ref: where, added_by: "human", added_at: now.toISOString(), status: "ACTIVE" };
   const why = contactRefusal(trial, { ...change, found: { askedAt: asked, contacts: [trial.contact_id] } });
@@ -373,8 +385,17 @@ export function addFoundPhone(db: DB, change: ChangeToVerify, input: { value: st
   }).immediate();
 }
 
-/** The person on whose word alone a number the bill prints was put on file for a supplier already known, or null. */
+/**
+ * The account of the person who put this contact on file (24 Dec 2026: every contact's, not only one a bill prints), or
+ * null: none on record (the runner's own command names nobody). Read from the audit row its adding wrote in the same
+ * transaction, so a contact from before this rule is held to it too.
+ */
 function finderOf(db: DB, t: { vendor: string; account_sha256: string; contact_id: string }): string | null {
+  const added = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'callback.contact_added' AND subject = ? ORDER BY seq DESC LIMIT 1").get(t.contact_id) as { payload_json: string } | undefined;
+  try {
+    const by = added ? (JSON.parse(added.payload_json) as { by?: unknown }).by : null;
+    if (typeof by === "string" && by) return by;
+  } catch { /* not readable: the restart's own record below */ }
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'callback_restarts'").get()) return null;
   return (db.prepare("SELECT finder FROM callback_restarts WHERE vendor = ? AND account_sha256 = ? AND contact_id = ?").get(t.vendor, t.account_sha256, t.contact_id) as { finder: string | null } | undefined)?.finder ?? null;
 }
@@ -394,7 +415,7 @@ export function finderWithOthers(db: DB, t: { vendor: string; account_sha256: st
 }
 /** Why this key's "yes" does not count for this call, or null: one person's word is not both where the number came from and what was said on it. */
 export function finderRefusal(db: DB, t: { vendor: string; account_sha256: string; contact_id: string }, credentialId: string, at: string): string | null {
-  return finderWithOthers(db, t, at)?.is(credentialId) ? "the number called is on the new bill too, and was put on file by the same person: someone else in the company calls it and records the yes" : null;
+  return finderWithOthers(db, t, at)?.is(credentialId) ? "the number called was put on file by the same person: someone else in the company calls it and records the yes" : null;
 }
 
 const task = (db: DB, id: string): CallbackTask => {
@@ -465,6 +486,7 @@ export interface ContactPerson {
 
 /** What an erasure leaves of a contact person, said with each export and erasure. */
 export const CONTACT_STAYS = [
+  INVOICES_STAY.en,
   "The invoices that carry the number or address (found_in): they are bookkeeping, kept as long as the books are kept; the number in them is not erased. The document itself is encrypted with the company's own key; the text read from it (the invoice's reading) is not.",
   "The e-mails that brought invoices: kept as received with the books, encrypted with the company's own key. This look does not open them, so one of them may still name the person as its sender.",
   "The audit row of each contact's addition (callback.contact_added) keeps a plain SHA-256 of the number's last nine digits or of the address: part of the hash chain, and a number that short can be guessed back from its hash.",
@@ -659,6 +681,18 @@ const DENIALS: ReadonlySet<string> = new Set(["DENIED_BY_SUPPLIER", "DETAILS_DIF
  */
 export function recordedDenial(db: DB, vendor: string, accountSha256: string): CallbackTask | null {
   return tasksOf(db, vendor, accountSha256).find((x) => x.status === "FAILED" && !!x.outcome && DENIALS.has(x.outcome)) ?? null;
+}
+
+/**
+ * The denial of this account by another supplier, or null (24 Dec 2026): a supplier who said on its own known number that
+ * an account is not its own named a fraudster's account, whichever name the next request puts on it. Only
+ * DENIED_BY_SUPPLIER counts across names; "the details differ" (a typing slip in one supplier's own request) does not.
+ * A ledger that never had a call-back has no such table, so nobody was denied; any other failed look-up throws: no
+ * account is put on file while nobody knows whether it was denied.
+ */
+export function deniedByAnother(db: DB, vendor: string, accountSha256: string): CallbackTask | null {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'callback_tasks'").get()) return null;
+  return (db.prepare("SELECT * FROM callback_tasks WHERE account_sha256 = ? AND vendor <> ? AND status = 'FAILED' AND outcome = 'DENIED_BY_SUPPLIER' ORDER BY recorded_at, task_id LIMIT 1").get(accountSha256, vendor) as CallbackTask | undefined) ?? null;
 }
 
 /**

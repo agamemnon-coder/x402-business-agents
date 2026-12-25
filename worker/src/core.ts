@@ -7,9 +7,12 @@ import { cappedText } from "../../src/lib/cappedBody.js";
 import type { MergedWork } from "../../src/growth/content.js";
 import type { Deadline } from "../../src/company/api.js";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
+import { answerKeyOf } from "../../src/lib/answerPaths.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
+import { isFramed, readClientData } from "../../src/lib/clientData.js";
 import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
-import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, sitemapXml } from "../../src/lib/siteIndex.js";
+import { OG_FILE } from "../../src/ui/siteUrl.js";
+import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, onlyTracking, sitemapXml } from "../../src/lib/siteIndex.js";
 import { fillLegal, legalRouteFor, parseLegalEntity, type LegalEntity, type LegalTermsStamp } from "../../src/lib/legalEntity.js";
 import { AI_CATALOG_PATH, AI_CATALOG_TYPE } from "../../src/lib/aiCatalog.js";
 import { AGENT_LINKS, API_CATALOG_JSON, API_CATALOG_PATH, API_CATALOG_SELF_LINK, API_CATALOG_TYPE, AUTH_MD, AUTH_MD_PATH, AUTH_MD_TYPE } from "../../src/lib/agentReadiness.js";
@@ -107,6 +110,15 @@ export interface Pages {
   pilotScope?: string;
   /** /press, the award and the press contact (src/redesign/press.ts); absent in older bundles. */
   press?: string;
+  /** /bank-check, the bank's own check by hand (src/redesign/bankCheck.ts); absent in older bundles. */
+  bankCheck?: string;
+  /** /fraud-test, the blind rounds with their mistakes (src/redesign/fraudTest.ts); absent in older bundles. */
+  fraudTest?: string;
+  /** /nl/pers, the press page in Dutch (src/redesign/press.ts); absent in older bundles. */
+  nlPress?: string;
+  /** /about and /nl/over-ons, who makes Purser and why (src/redesign/about.ts); absent in older bundles. */
+  about?: string;
+  aboutNl?: string;
   /** /trust, a buyer's privacy and security questions (src/redesign/trust.ts); absent in older bundles. */
   trust?: string;
   /**
@@ -126,7 +138,7 @@ export interface Pages {
    * bundle): answered at <path>.md, and at the page's own address to an Accept header that prefers text/markdown.
    */
   markdown?: Record<string, string>;
-  /** The answer pages (src/redesign/answers.ts, 21 Dec 2026): "index" is /answers, each other key the slug at /answers/<slug>; absent in older bundles. */
+  /** The answer pages (src/redesign/answers.ts, 21 Dec 2026): "index" is /answers, "nl" its Dutch overview /nl/antwoorden, each other key the slug at /answers/<slug>; absent in older bundles. */
   answers?: Record<string, { page: string; csp: string }>;
   /** /status, under "More" too (src/redesign/status.ts): its one script reads this Worker's own /health; absent in a bundle built before it. */
   status?: string;
@@ -186,7 +198,7 @@ export interface Pages {
   font: string;
   /** The sponsors' logos (base64), served as /assets/<name>. */
   images: Record<string, { type: string; data: string }>;
-  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; faq?: string; faqNl?: string; pilotScope?: string; press?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
+  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; faq?: string; faqNl?: string; pilotScope?: string; press?: string; about?: string; aboutNl?: string; bankCheck?: string; fraudTest?: string; nlPress?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
 }
 
 const MAX_STATE_BYTES = 1_500_000;
@@ -299,6 +311,9 @@ const error = (status: number, message: string, extra: Record<string, unknown> =
 /** The icons a browser or a home screen asks for at the root (src/ui/brand/mark.ts). */
 const ROOT_ICONS = ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/icon.png"];
 
+/** The logo and the link-preview picture that the pages' structured data name: search engines may show these two (24 Dec 2026). */
+const INDEXABLE_IMAGES: ReadonlySet<string> = new Set(["/icon.png", `/assets/${OG_FILE}`]);
+
 /**
  * The pages; anything else is not ours. Ids in paths are checked, so nothing odd reaches the page script. A public page
  * (src/lib/siteIndex.ts, the owner's choice of 20 Nov) is answered without the common noindex and names its canonical
@@ -349,7 +364,7 @@ export function markdownResponse(req: Request, pages: Pages): Response | null {
   const url = new URL(req.url), path = url.pathname;
   let key: string | null = null;
   if (path.endsWith(".md")) key = path.slice(0, -3);
-  else if (!url.search && isIndexable(path) && prefersMarkdown(req.headers.get("accept"))) key = new URL(canonicalUrl(path)).pathname;
+  else if (onlyTracking(url.search) && isIndexable(path) && prefersMarkdown(req.headers.get("accept"))) key = new URL(canonicalUrl(path)).pathname;
   if (!key || !Object.hasOwn(pages.markdown, key)) return null;
   return new Response(pages.markdown[key]!, { headers: { ...PAGE_HEADERS, "content-type": "text/markdown; charset=utf-8", "content-security-policy": MARKDOWN_CSP, vary: "Accept", link: `<${canonicalUrl(key)}>; rel="canonical"` } });
 }
@@ -381,9 +396,9 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === API_CATALOG_PATH) return new Response(API_CATALOG_JSON, { headers: { ...COMMON_HEADERS, "content-type": API_CATALOG_TYPE, ...ANY_ORIGIN, link: API_CATALOG_SELF_LINK } });
   if (path === AUTH_MD_PATH) return new Response(AUTH_MD, { headers: { ...COMMON_HEADERS, "content-type": AUTH_MD_TYPE, ...ANY_ORIGIN } });
   // "/" is Home itself, so a reader without script (a link preview, a fetch) sees it too. With a query (?recorded,
-  // ?autonomy, ?signin, ?dashboard…) it is the CFO dashboard's page. The CFO's viewer link keeps its key after the "#",
+  // ?autonomy, ?signin, ?dashboard…) other than a link's tracking tags (utm_source, fbclid…) it is the CFO dashboard's page. The CFO's viewer link keeps its key after the "#",
   // which never reaches a server: Home's script hands a device with a key to ?dashboard (src/redesign/home.ts).
-  if (path === "/") return !new URL(req.url).search && pages.home && pages.csp.home ? page(pages.home, pages.csp.home) : page(pages.dashboard, pages.csp.dashboard);
+  if (path === "/") return onlyTracking(url.search) && pages.home && pages.csp.home ? page(pages.home, pages.csp.home) : page(pages.dashboard, pages.csp.dashboard);
   if (path === "/home" && pages.home && pages.csp.home) return page(pages.home, pages.csp.home);
   if (path === "/watch" && pages.watch && pages.csp.watch) return page(pages.watch, pages.csp.watch);
   if (path === "/replay" && pages.replay && pages.csp.replay) return page(pages.replay, pages.csp.replay);
@@ -434,6 +449,11 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/nl/faq" && pages.faqNl && pages.csp.faqNl) return page(pages.faqNl, pages.csp.faqNl);
   if (path === "/pilot-scope" && pages.pilotScope && pages.csp.pilotScope) return page(pages.pilotScope, pages.csp.pilotScope);
   if (path === "/press" && pages.press && pages.csp.press) return page(pages.press, pages.csp.press);
+  if (path === "/bank-check" && pages.bankCheck && pages.csp.bankCheck) return page(pages.bankCheck, pages.csp.bankCheck);
+  if (path === "/nl/pers" && pages.nlPress && pages.csp.nlPress) return page(pages.nlPress, pages.csp.nlPress);
+  if (path === "/fraud-test" && pages.fraudTest && pages.csp.fraudTest) return page(pages.fraudTest, pages.csp.fraudTest);
+  if (path === "/about" && pages.about && pages.csp.about) return page(pages.about, pages.csp.about);
+  if (path === "/nl/over-ons" && pages.aboutNl && pages.csp.aboutNl) return page(pages.aboutNl, pages.csp.aboutNl);
   if (path === "/trust" && pages.trust && pages.csp.trust) return page(pages.trust, pages.csp.trust);
   // The legal pages (src/redesign/legal.ts, src/lib/legalEntity.ts LEGAL_ROUTES): the agreements only with a legal
   // entity; without one, not ours (404).
@@ -444,7 +464,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   // IndexNow's key file (src/lib/indexNow.ts): the key, public by design, at the host's root; only its exact shape.
   if (pages.indexNowKey && /^[0-9a-f]{32}$/.test(pages.indexNowKey) && path === `/${pages.indexNowKey}.txt`) return new Response(pages.indexNowKey, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
   // The answer pages (src/redesign/answers.ts): only the slugs the build carries.
-  const answer = path === "/answers" ? "index" : /^\/answers\/([a-z0-9-]{1,80})$/.exec(path)?.[1];
+  const answer = answerKeyOf(path);
   if (answer && pages.answers && Object.hasOwn(pages.answers, answer)) return page(pages.answers[answer]!.page, pages.answers[answer]!.csp);
   if (path === "/status" && pages.status && pages.csp.status) return page(pages.status, pages.csp.status);
   if (path === "/t0" && pages.t0 && pages.csp.t0) return page(pages.t0, pages.csp.t0);
@@ -498,22 +518,25 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   const imageName = ROOT_ICONS.includes(path) ? path.slice(1) : path.startsWith("/assets/") ? path.slice("/assets/".length) : "";
   if (imageName && Object.hasOwn(pages.images, imageName)) {
     const img = pages.images[imageName]!;
-    return new Response(Uint8Array.from(atob(img.data), (c) => c.charCodeAt(0)), {
+    const r = new Response(Uint8Array.from(atob(img.data), (c) => c.charCodeAt(0)), {
       headers: { ...COMMON_HEADERS, "content-type": img.type, "cache-control": cacheFor(path) },
     });
+    if (INDEXABLE_IMAGES.has(path)) r.headers.delete("x-robots-tag");
+    return r;
   }
   if (path === "/assets/approve.css") return new Response(pages.css, { headers: { ...COMMON_HEADERS, "content-type": "text/css; charset=utf-8" } });
   // /mcp and /connect are Purser Cloud's (the MCP server and the connect settings), not this site's: someone who tries
   // them here is sent to the docs' "Connect your AI" card, which names the server's address (review, 13 Nov).
   if (CONNECT_PATHS.has(path)) return new Response(null, { status: 302, headers: { ...COMMON_HEADERS, location: CONNECT_DOCS } });
   // A link pasted with the sentence's full stop or comma on it ("…/judge." in a form, jury review, 7 Nov, #18) goes to
-  // the same path without it, its query kept. Only a trailing "." or ","; the page itself is then answered as usual.
+  // the same path without it, its query kept. A trailing slash too (24 Dec 2026: /home/ was a 404), answered 301 so a
+  // search engine keeps one address. The page itself is then answered as usual.
   // Never off the site (code review, 13 Nov): "//evil.com." trimmed is "//evil.com", which a browser reads as another
-  // host; the new address must be this site's own path.
-  const trimmed = path.replace(/[.,]+$/, "");
-  if (trimmed !== path && trimmed.startsWith("/") && !/^[/\\]{2}/.test(trimmed)) {
+  // host; the new address must be this site's own path. A machine's address (/api, however it is written) is never moved.
+  const trimmed = path.replace(/[.,/]+$/, "") || "/";
+  if (trimmed !== path && !/^\/+api(?:\/|$)/i.test(path) && trimmed.startsWith("/") && !/^[/\\]{2}/.test(trimmed)) {
     const here = new URL(req.url), to = new URL(trimmed + here.search, here);
-    if (to.origin === here.origin && to.pathname === trimmed) return new Response(null, { status: 302, headers: { ...COMMON_HEADERS, location: trimmed + here.search } });
+    if (to.origin === here.origin && to.pathname === trimmed) return new Response(null, { status: path.endsWith("/") ? 301 : 302, headers: { ...COMMON_HEADERS, location: trimmed + here.search } });
   }
   return null;
 }
@@ -603,11 +626,11 @@ async function readJson(req: Request, limit: number): Promise<{ text: string; va
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-function b64urlToText(s: string): string | null {
+function b64urlToBytes(s: string): Uint8Array | null {
   if (!/^[A-Za-z0-9_-]*$/.test(s)) return null;
   try {
     const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4));
-    return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
   } catch {
     return null;
   }
@@ -627,14 +650,9 @@ function hexToB64url(hex: string): string {
  */
 function signedFor(clientDataJSON: unknown, challenge: string, origin: string, payment = false): boolean {
   if (typeof clientDataJSON !== "string") return false;
-  const text = b64urlToText(clientDataJSON);
-  if (text === null) return false;
-  try {
-    const c = JSON.parse(text) as Record<string, unknown>;
-    return (c.type === "webauthn.get" || (payment && c.type === "payment.get")) && c.challenge === challenge && c.origin === origin && c.crossOrigin !== true;
-  } catch {
-    return false;
-  }
+  const sent = b64urlToBytes(clientDataJSON);
+  const c = sent && readClientData(sent);
+  return c !== null && (c.type === "webauthn.get" || (payment && c.type === "payment.get")) && c.challenge === challenge && c.origin === origin && !isFramed(c);
 }
 
 /**
@@ -667,10 +685,13 @@ interface StoredState {
   approvals: {
     proposals: { proposal_id: string; terms_sha256: string; expires_at: string; kind?: string; canonical?: string }[];
     names: Record<string, string>;
-    passkey: { rp_id: string; credentials: { id: string; label: string; enrolled_at: string; public_key?: PublicKeyXY }[]; device_bound?: true };
+    passkey: { rp_id: string; credentials: { id: string; label: string; enrolled_at: string; public_key?: PublicKeyXY; synced?: true }[]; device_bound?: true };
   };
   enrolment: null | { window_id: string; challenge: string; user_id: string; user_name: string; code_mac: string; rp_id: string; expires_at: string; es256_only?: boolean };
 }
+
+/** What /try/sign's live agents spent, of the budget of the day and of the calendar month (./trySign.ts spentToday). */
+export interface LiveAgentsSpend { usd: number; budget_usd: number; month_usd: number; month_budget_usd: number }
 
 export class Relay {
   private readonly now: () => Date;
@@ -699,7 +720,7 @@ export class Relay {
    * push: Web Push to the CFO's phone (./webPush.ts), when the Worker has its VAPID secrets: the public key, and a sender
    * that holds the private key (the relay never does). Absent, the push routes answer 404 and nothing is sent.
    */
-  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; now?: () => Date; mfa?: boolean; liveRun?: boolean; runnerExpected?: boolean; liveAgents?: () => Promise<{ usd: number; budget_usd: number } | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
+  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; now?: () => Date; mfa?: boolean; liveRun?: boolean; runnerExpected?: boolean; liveAgents?: () => Promise<LiveAgentsSpend | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
     this.now = opts.now ?? (() => new Date());
     this.alarmRules = alarmRules(opts.securityAlarms);
     this.sql.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
@@ -858,6 +879,8 @@ export class Relay {
     try { expected = await signInChallengeOf(challenge); } catch { this.countFailure(req); return error(400, "malformed sign-in"); }
     const v = await verifyAssertion({ authenticatorData: String(r.authenticatorData ?? ""), clientDataJSON: String(r.clientDataJSON ?? ""), signature: String(r.signature ?? "") }, cred.public_key, { challenge: expected, origin, rpId: s.approvals.passkey.rp_id, lastCounter: last, deviceBound: s.approvals.passkey.device_bound === true });
     if (!v.ok) { this.countFailure(req); return error(401, `the passkey sign-in did not verify (${v.why})`); }
+    // A key enrolled as synced stays one, whatever its flag says now (src/policy/deviceBound.ts).
+    if (s.approvals.passkey.device_bound === true && cred.synced) { this.countFailure(req); return error(401, "the passkey sign-in did not verify (backup eligible)"); }
     // Read the counter again after the awaits above: another sign-in may have stored a higher one meanwhile. The read
     // and the write below run with no await between them, so nothing interleaves (security review, 1 Nov).
     const latest = (this.sql.exec("SELECT counter FROM cred_counters WHERE credential = ?", cred.id).toArray() as { counter: number }[])[0]?.counter ?? 0;
@@ -887,10 +910,10 @@ export class Relay {
   }
 
   /**
-   * /try/sign's live agents today: USD spent of the daily budget, from its own instance (code review, 13 Nov: its table
+   * /try/sign's live agents: USD spent of the budget of the day and of the month, from its own instance (code review, 13 Nov: its table
    * is in the "try-sign" instance, never in the relay's), or null when it cannot say.
    */
-  private async liveAgentsToday(): Promise<{ usd: number; budget_usd: number } | null> {
+  private async liveAgentsToday(): Promise<LiveAgentsSpend | null> {
     try {
       return (await this.opts.liveAgents?.()) ?? null;
     } catch {

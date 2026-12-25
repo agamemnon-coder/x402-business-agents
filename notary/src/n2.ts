@@ -30,7 +30,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { connect, isIP } from "node:net";
 import { isAbsolute, join } from "node:path";
 import { cosign, cosignatureVerifies } from "./cosign.js";
-import { handler, type Log } from "./http.js";
+import { handler, jsonLog } from "./http.js";
 import { ED25519_FILE, loadOrCreateKeys, ML_DSA_FILE, publicKeys, type NotaryKeys } from "./keys.js";
 import { keySha256 } from "./dialout.js";
 import { startLinkClient } from "./dialoutClient.js";
@@ -129,7 +129,7 @@ function existing(dir: string): NotaryKeys {
 }
 
 function run(env: NodeJS.ProcessEnv): void {
-  const log: Log = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
+  const log = jsonLog(process.stdout);
   const num = (v: string | undefined, d: number) => (v && /^\d+$/.test(v) ? Number(v) : d);
   const keysDir = env.NOTARY_KEYS_DIR, dataDir = env.NOTARY_DATA_DIR;
   if (!keysDir || !dataDir) throw new Error("NOTARY_KEYS_DIR and NOTARY_DATA_DIR are required");

@@ -144,9 +144,9 @@ describe("the access review", () => {
     expect(csv.res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(csv.res.headers.get("content-disposition")).toMatch(/^attachment; filename="purser-access-review-2026-11-08\.csv"$/);
     const lines = (await csv.res.text()).trim().split("\r\n");
-    expect(lines[0]).toBe("person,role,created,last_sign_in,passkeys,status,linked_accounts");
-    expect(lines).toContain(`"Owner","owner","${c.clock.now.toISOString()}","${c.clock.now.toISOString()}","1","active",""`);
-    expect(lines).toContain(`"Ivy Invited","clerk","${c.clock.now.toISOString()}","","0","invited",""`);
+    expect(lines[0]).toBe("person,role,created,last_sign_in,passkeys,status,linked_accounts,told_what_ai_gets_wrong");
+    expect(lines).toContain(`"Owner","owner","${c.clock.now.toISOString()}","${c.clock.now.toISOString()}","1","active","",""`);
+    expect(lines).toContain(`"Ivy Invited","clerk","${c.clock.now.toISOString()}","","0","invited","",""`);
     // A name that is a spreadsheet formula is written as text.
     expect(lines.some((l) => l.startsWith(`"'=HYPERLINK(""x"")","viewer"`))).toBe(true);
     expect(await c.env.sql.all("SELECT kind FROM security_log WHERE route = 'GET /v1/access-review.csv'")).toEqual([{ kind: "data.export" }]);
@@ -164,7 +164,7 @@ describe("the access review", () => {
       { id: "u1", person: "[erased]", role: "viewer", created: "2026-01-01T00:00:00.000Z", last_sign_in: null, passkeys: 0, linked_accounts: [], status: "erased" },
       { id: "u2", person: "Dee", role: "cfo", created: "2026-01-02T00:00:00.000Z", last_sign_in: "2026-02-01T00:00:00.000Z", passkeys: 2, linked_accounts: ["github", "google"], status: "deactivated" },
     ]);
-    expect(csv).toBe('person,role,created,last_sign_in,passkeys,status,linked_accounts\r\n"[erased]","viewer","2026-01-01T00:00:00.000Z","","0","erased",""\r\n"Dee","cfo","2026-01-02T00:00:00.000Z","2026-02-01T00:00:00.000Z","2","deactivated","github google"\r\n');
+    expect(csv).toBe('person,role,created,last_sign_in,passkeys,status,linked_accounts,told_what_ai_gets_wrong\r\n"[erased]","viewer","2026-01-01T00:00:00.000Z","","0","erased","",""\r\n"Dee","cfo","2026-01-02T00:00:00.000Z","2026-02-01T00:00:00.000Z","2","deactivated","github google",""\r\n');
   });
 });
 
@@ -247,7 +247,7 @@ describe("a deactivated person, wherever their access is checked", () => {
     expect((await asOwner("POST", `/v1/users/${cfo.id}/deactivate`, {})).status).toBe(200);
     expect(await companyHasCfo(c.env.sql, A.id)).toBe(true);
     expect(((await c.req("GET", "/v1/me", { key: A.session })).json as { approves: unknown }).approves).toBeNull();
-    // Erased, the CFO no longer counts: the owner approves again, as before.
+    // Erased, the CFO no longer counts: the owner approves again 72 hours later (test/cloud-cfo-gone.test.ts).
     expect((await asOwner("POST", `/v1/users/${cfo.id}/erase`, {})).status).toBe(200);
     expect(await companyHasCfo(c.env.sql, A.id)).toBe(false);
   });

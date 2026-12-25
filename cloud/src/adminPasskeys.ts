@@ -12,7 +12,7 @@
 //   - Step-up: POST /v1/admin/passkey/challenge { purpose: "step-up" }, then POST /v1/admin/step-up with the assertion; the answer's token goes
 //     in x-purser-admin-step-up on the platform route.
 //   - Who needs it: every named admin with a registered passkey, always; and every admin, registered or not, where the
-//     deployment requires it (adminPasskeys "required": the production Worker, ./worker.ts). There the legacy token
+//     deployment requires it (adminPasskeys "required": both deployed Workers since 25 Dec 2026, ./worker.ts). There the legacy token
 //     (ADMIN_TOKEN_SHA256, no name and no passkey) is refused outright, and an admin with no passkey yet may only
 //     register one.
 // The passkey signs SHA-256("purser/signin/v1" || the challenge), as every sign-in and step-up does
@@ -35,11 +35,13 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 /** The routes that are the passkey ceremonies themselves: a named key reaches them without a step-up. */
 export const ADMIN_PASSKEY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/admin/passkey/challenge", "POST /v1/admin/passkey", "POST /v1/admin/step-up"]);
 /** Routes that need a named admin's fresh passkey step-up in every deployment, not only where passkeys are required. */
-export const ADMIN_STEP_UP_ALWAYS: ReadonlySet<string> = new Set(["POST /v1/admin/freeze", "POST /v1/admin/tenants/{id}/agreement", "POST /v1/admin/tenants/{id}/agreement/withdraw", "GET /v1/admin/leak-contacts",
+export const ADMIN_STEP_UP_ALWAYS: ReadonlySet<string> = new Set(["POST /v1/admin/freeze", "POST /v1/admin/tenants/{id}/agreement", "POST /v1/admin/tenants/{id}/books/repair", "POST /v1/admin/tenants/{id}/agreement/withdraw", "GET /v1/admin/leak-contacts",
   "GET /v1/admin/tenants/{id}/agreement", "GET /v1/admin/subprocessor-agreements",
   "POST /v1/admin/subprocessor-agreements/{id}", "POST /v1/admin/subprocessor-agreements/{id}/withdraw",
   // The breach desk, its reads too (24 Dec 2026, ./breach/desk.ts): it names which companies a leak touched.
-  "GET /v1/admin/breach", "POST /v1/admin/breach", "GET /v1/admin/breach/{id}", "POST /v1/admin/breach/{id}", "GET /v1/admin/breach/{id}/papers"]);
+  "GET /v1/admin/breach", "POST /v1/admin/breach", "GET /v1/admin/breach/{id}", "POST /v1/admin/breach/{id}", "GET /v1/admin/breach/{id}/papers",
+  // The other way a company is told of a breach (./incidents.ts): its owners get it at once.
+  "POST /v1/admin/tenants/{id}/breach-notice"]);
 /** The challenge row of a sign-in with the passkey alone: no admin is known until the passkey says which. */
 const SIGN_IN_ADMIN = "*";
 
@@ -156,6 +158,12 @@ async function takeSignIn(sql: Sql, secret: string, challengeId: string, now: Da
   return bytes;
 }
 
+/** Counts an admin passkey's verified signature once: the write decides (as TenantDb.takeCounter), or the check fails. */
+async function takeAdminCounter(sql: Sql, pk: AdminPasskey, counter: number): Promise<void> {
+  const r = await sql.run("UPDATE platform_admin_passkeys SET counter = ? WHERE admin_id = ? AND credential_id = ? AND (counter < ? OR (counter = 0 AND ? = 0))", [counter, pk.admin_id, pk.credential_id, counter, counter]);
+  if (r.changes !== 1) throw new AdminPasskeyRefused(401, "admin_passkey_failed", "the passkey check failed (counter)");
+}
+
 /**
  * The passkey's answer to a sign-in challenge: which admin it is, checked against the admin's live ADMIN_KEYS entry
  * (`entry`: the key's SHA-256, or null when the admin has no live key), then a session and a first step-up.
@@ -167,7 +175,7 @@ export async function adminSignIn(sql: Sql, secret: string, a: { challengeId: st
   if (!pk) throw new AdminPasskeyRefused(401, "admin_passkey_unknown", "this passkey is not a platform admin's");
   const v = await verifyAssertion(a.assertion, { x: pk.x, y: pk.y }, { challenge: await signInChallengeOf(challenge), origin: a.origin, rpId: a.rpId, lastCounter: pk.counter });
   if (!v.ok) throw new AdminPasskeyRefused(401, "admin_passkey_failed", `the passkey check failed (${v.why})`);
-  await sql.run("UPDATE platform_admin_passkeys SET counter = ? WHERE admin_id = ? AND counter <= ?", [v.counter, pk.admin_id, v.counter]);
+  await takeAdminCounter(sql, pk, v.counter);
   const keySha = await a.entry(pk.admin_id);
   if (!keySha) throw new AdminPasskeyRefused(401, "admin_key_gone", `admin ${pk.admin_id} has no live admin key (removed or expired): a new key comes with a new passkey`);
   const exp = a.now.getTime() + ADMIN_SESSION_TTL_MS;
@@ -194,7 +202,7 @@ export async function adminStepUp(sql: Sql, secret: string, a: { adminId: string
   if (!sameString(pk.credential_id, a.credentialId)) throw new AdminPasskeyRefused(403, "admin_passkey_other", "a step-up needs this admin's own passkey");
   const v = await verifyAssertion(a.assertion, { x: pk.x, y: pk.y }, { challenge: await signInChallengeOf(challenge), origin: a.origin, rpId: a.rpId, lastCounter: pk.counter });
   if (!v.ok) throw new AdminPasskeyRefused(401, "admin_passkey_failed", `the passkey check failed (${v.why})`);
-  await sql.run("UPDATE platform_admin_passkeys SET counter = ? WHERE admin_id = ? AND counter <= ?", [v.counter, a.adminId, v.counter]);
+  await takeAdminCounter(sql, pk, v.counter);
   return stepUpToken(secret, a.adminId, a.authorization, a.now);
 }
 

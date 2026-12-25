@@ -14,7 +14,7 @@ import type { Tools } from "../claude/tools.js";
 import type { DB } from "../db/open.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { fromCents, toCents } from "../lib/money.js";
-import { centsWritten } from "../lib/numbers.js";
+import { centsWritten, changedBeside, numberTokens } from "../lib/numbers.js";
 import type { ProposalRow } from "./approvals.js";
 import { currentPolicy, loosens, policyValue, ruleFor, validateChange } from "./rules.js";
 
@@ -82,6 +82,9 @@ export async function draftPolicyFromText(db: DB, tools: Tools, text: string, no
         refuse(`${c.to} is not an amount with two decimals`);
         continue;
       }
+      // "€250k" is not 250.00, and code does not work out what it is either: the CFO writes it in full.
+      const changed = numberTokens(c.quote).map((t) => changedBeside(c.quote, t)).find((w) => w !== null);
+      if (changed) { refuse(changed); continue; }
       // The amount must be in the quote AND be one the CFO wrote whole: a quote may not cut "1500" down to "500" or
       // "0" (HF7), so the amounts of the whole text are the ones that count.
       if (!amountsIn(c.quote).includes(cents) || !amountsIn(text).includes(cents)) { refuse(`${fromCents(cents)} is not an amount in "${c.quote}"`); continue; }

@@ -455,6 +455,28 @@ Measured with TLC v1.7.4 on 2 workers on 12 December; `scripts/formal.sh` runs a
 rules, not of the code: no conformance vectors tie them to it yet. `test/formal-models.test.ts` holds every committed
 configuration to `scripts/formal.sh`, and runs these two models when Java and the pinned tla2tools.jar are present.
 
+## The budgets: several payments at once (25 December 2026)
+
+[formal/PurserBudget.tla](../../formal/PurserBudget.tla) (P19-003) asks one question: can the money that really left ever
+pass a limit, whatever the order, a lost answer or a crash? Three pulls on Alta's chain by two agents, each on its
+agent's own mandate and on what all agents may pull together, and two payouts on the balance above its floor
+(`reserveSpend`, `settleHold`, `releaseHold` and `recoverHolds` in `src/policy/holds.ts`; `src/policy/payoutLock.ts`).
+The bank here is honest about what it did, and may do it late.
+
+| Configuration | TLC |
+|---|---|
+| `Budget.cfg` (every rule on, 5 payments, 1 crash) | holds: 91,608 distinct states (398,465 generated), depth 25; every hold ends |
+| `BudgetBug_own_agent_only` (the shared total counts one agent alone) | caught: `NeverOverALimit` violated |
+| `BudgetBug_check_then_hold` (the check and the hold in two transactions) | caught: `NeverOverALimit` violated |
+| `BudgetBug_release_on_lost_answer` (a lost answer lets the money go) | caught: `NothingUncounted` violated |
+| `BudgetBug_believe_empty_look_up` (an empty look-up taken for "not paid") | caught: `NothingUncounted` violated |
+| `BudgetBug_settle_before_booking` (the hold ends before the payment is booked) | caught: `NothingUncounted` violated |
+| `BudgetBug_recover_releases_all` (a restart lets every hold go) | caught: `NothingUncounted` violated |
+
+What it does not prove: that the code is this model (test/holds-concurrency.test.ts and test/property-available.test.ts
+check the code itself), and nothing about more than five payments. A card's limit sits on the card at Airwallex, whose
+issuer refuses a purchase over it. Purser has no single limit over all rails together, so none is modelled.
+
 ## Run it
 
 ```sh

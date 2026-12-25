@@ -19,7 +19,7 @@
 // The sentence is data from a person, parsed here as text, never an instruction.
 
 import type { DB } from "../db/open.js";
-import { recordedDenial, textOfSource, type ContactRow } from "./callbackVerify.js";
+import { deniedByAnother, recordedDenial, textOfSource, type ContactRow } from "./callbackVerify.js";
 import { addressesIn, documentDigits, withoutAddresses, withoutIbans } from "./printedContacts.js";
 
 /** The shortest digit window compared: 8 digits, the shortest phone number with its area code that this check reads. */
@@ -183,8 +183,10 @@ function copiedFrom(db: DB, how: string, change: VerifiedChange): string | null 
   return null;
 }
 
-/** Why a change to this account is refused because the supplier denied it on a known contact, or null. */
+/** Why a change to this account is refused because the supplier, or another one, denied it on a known contact, or null. */
 export function deniedChangeRefusal(db: DB, vendor: string, accountSha256: string, accountLast4: string): string | null {
   const denied = recordedDenial(db, vendor, accountSha256);
-  return denied ? `${vendor} answered ${denied.outcome} on its known contact (${denied.task_id}) for the account …${accountLast4}: the change is not the supplier's; nothing is proposed or changed` : null;
+  if (denied) return `${vendor} answered ${denied.outcome} on its known contact (${denied.task_id}) for the account …${accountLast4}: the change is not the supplier's; nothing is proposed or changed`;
+  const other = deniedByAnother(db, vendor, accountSha256);
+  return other ? `this account was denied by ${other.vendor} in call-back ${other.task_id} (…${accountLast4}): it is not put on file under another name; nothing is proposed or changed` : null;
 }

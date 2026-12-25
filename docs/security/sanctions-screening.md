@@ -183,12 +183,12 @@ day 5. That list serves a runner and a new deployment; Purser Cloud's own list c
 
 After `npm run sanctions:update` and committing its two files, deploy that commit: each deployment takes the list by
 itself. Uploading it by hand still works, for a deployment that did not (Purser Cloud, or the hands-on demo's
-purser-try), from the repository root, with an admin key that has every scope (and, where admin passkeys are required,
-its step-up header):
+purser-try), from the repository root, with the session and the step-up of an admin whose key has every scope (both
+from that admin's passkey sign-in; a key alone is refused on every deployment):
 
 ```sh
 curl -sS -X POST "https://<cloud host>/v1/admin/sanctions" \
-  -H "Authorization: Bearer $PURSER_ADMIN_KEY" \
+  -H "Authorization: Bearer $PURSER_ADMIN_SESSION" \
   -H "x-purser-admin-step-up: $PURSER_ADMIN_STEP_UP" \
   -H "Content-Type: application/json" \
   --data-binary @docs/evidence/sanctions/sanctions-list.json
@@ -205,4 +205,7 @@ above the limit to pay alone.
 
 - Ownership and control: a company owned or controlled by a listed person is not on the list under its own name.
   Counsel's question C7 in the regulatory perimeter stays open.
-- A name only in another script (Arabic, Chinese) is screened by the Latin spellings the lists give beside it.
+- A payee name the check cannot read in full is never clear: it is held like a close match and a person decides. That is
+  a name in Greek, Arabic or Chinese; one that mixes Latin and Cyrillic letters, in one word or word by word; one written
+  only in Cyrillic letters that look like Latin ones; and one with any character that is no letter, digit, space or
+  ordinary mark (an invisible one, a symbol). Listed names are compared by the Latin spellings the lists give.

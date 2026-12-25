@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TAMPER, WHY } from "../cloud/src/tryCopy.js";
 import { tryPage } from "../cloud/src/tryPage.js";
 import { WHY_JS } from "../cloud/src/try/why.js";
+import { MAYBE_A_BILL } from "../src/ap/billWords.js";
 import { TWIN_DAYS, UNUSUAL_FACTOR } from "../src/ap/checkerCore.js";
 import { CHECKER_HOLD, CHECKER_REJECT } from "../src/ap/checkerAgent.js";
 import { PAY_LATER } from "../src/ap/payerAgent.js";
@@ -32,7 +33,7 @@ describe("one place maps every finding code to plain words", () => {
   codes.delete("unknown_vendor"); // never a finding: new_supplier says it
   // 21 Dec 2026: an invoice held because Claude gave no usable reading (src/ap/read.ts aiHoldFinding, by constant).
   // 22 Dec 2026: a bill the supplier collects itself, by constant too.
-  for (const c of [DIRECT_DEBIT, CHECKER_HOLD, CHECKER_REJECT, PAY_LATER, ...Object.values(AI_HOLD_CODE)]) codes.add(c);
+  for (const c of [DIRECT_DEBIT, CHECKER_HOLD, CHECKER_REJECT, PAY_LATER, MAYBE_A_BILL, ...Object.values(AI_HOLD_CODE)]) codes.add(c);
 
   it("has words for each code the engine returns, and no others", () => {
     expect([...codes].sort()).toEqual(Object.keys(WHY.codes).filter((k) => codes.has(k) || k === "possible_fraud").sort());

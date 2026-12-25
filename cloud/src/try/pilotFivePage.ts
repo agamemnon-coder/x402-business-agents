@@ -14,7 +14,7 @@ import { SAMPLE_SHA256, SIGNED } from "../../../src/redesign/homeDemo.js";
 import { ICON_LINKS } from "../brand.js";
 import { consoleCsp } from "../console.js";
 import { MARKS } from "../consoleSignIn.js";
-import { SITE_HEADER_CSS, SITE_ORIGIN, TRY_HEADER_LINKS } from "../siteHeader.js";
+import { SITE_HEADER_CSS, SITE_ORIGIN, SITE_HEADER_LINKS } from "../siteHeader.js";
 import { footer, header } from "../../../src/redesign/ui.js";
 import { PORTAL_ORIGIN } from "../../../src/business/pilotRequest.js";
 import { FOOTER_NAV_CSS } from "../../../src/ui/footerNav.js";
@@ -232,7 +232,7 @@ label.tick{display:flex;gap:12px;align-items:flex-start;margin:18px 4px 0;font-s
 
 const site = (p: string) => `${SITE_ORIGIN}${p}`;
 // The site's own header (src/redesign/ui.ts header, the shared layer): the same links and main button as every page.
-const HEADER = { en: header(null, TRY_HEADER_LINKS), nl: header(null, TRY_HEADER_LINKS, "nl") } as const;
+const HEADER = { en: header(null, SITE_HEADER_LINKS), nl: header(null, SITE_HEADER_LINKS, "nl") } as const;
 // The site's own footer too, its links absolute as the header's are (this page is also served on purser-try's address).
 const footerIn = (nl: boolean) => { const c = nl ? COPY_NL : COPY; return footer(nl ? "Wat deze pagina toont zijn de antwoorden van je eigen testomgeving." : "What this page shows are your own sandbox's answers.",
   [c.lede, c.signLine, nl ? "De handtekening is echt: de passkey van je eigen apparaat zet hem. De bank die de testkopie betaalt is nagebootst." : "The signature is real: your device's own passkey makes it. The bank that pays the test copy is simulated."], [], "", c.sandbox, nl ? "nl" : "en").replace(/href="\//g, `href="${SITE_ORIGIN}/`); };

@@ -4,6 +4,7 @@
 // payment names its paying entity and funding account in the terms the CFO signs; an agent pays only from an entity the
 // CFO's signed policy opens to it, and only from that entity's own account; a company without entities is unchanged.
 // Test money only: every rail here is the in-memory stand-in (src/redteam/airwallex.ts).
+import { ibanSha } from "../src/agents/invoice.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
@@ -220,7 +221,7 @@ describe("a company with several legal entities", () => {
   it("a supplier payment in the entity's own currency names its entity too, and is refused from a non-permitted one", async () => {
     const { db, ltd } = await twoEntities();
     db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method, status, details_json) VALUES ('ben_fjell', 'Fjell Textiles Ltd', '0042', ?, 'FJELGB2L', 'GBP', 'SWIFT', 'ACTIVE', ?)")
-      .run("f".repeat(64), JSON.stringify({ country: "GB", method: "SWIFT", clearing: null, account: "GB•• •••• 0042", account_key_sha256: "f".repeat(64) }));
+      .run(ibanSha("GB33BUKB20201555550042"), JSON.stringify({ country: "GB", method: "SWIFT", clearing: null, account: "GB•• •••• 0042", account_key_sha256: ibanSha("GB33BUKB20201555550042") }));
     // The same payee at Ltd's own Airwallex account.
     ltd.payoutBeneficiaries.push({ id: "ben_fjell", name: "Fjell Textiles Ltd", address: { street: "1 Mill Lane", city: "Leeds", postcode: "LS1 1AA", countryCode: "GB" }, method: "SWIFT", bank: { country: "GB", currency: "GBP", accountName: "Fjell Textiles Ltd", iban: "GB33BUKB20201555550042" } } as never);
     ltd.bal.GBP = { availableCents: 1_000_000, pendingCents: 0, reservedCents: 0 };

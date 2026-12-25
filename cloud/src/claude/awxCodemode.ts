@@ -13,7 +13,13 @@
 // - No credential here: Purser Cloud holds no Airwallex key. The calls go over the service binding to kit11's
 //   AwxGateway entrypoint (worker/src/awxGateway.ts), which adds the login and checks its own allow-list again. Answers
 //   carry Airwallex's JSON or its code and trace id; every text that leaves is passed through redact() as well.
+// - One shared account: rows of other companies' test payments are left out before anything is selected, filtered or
+//   summed (src/airwallex/ownRecords.ts), one transfer or card outside Purser's records answers 404 without a call, and
+//   no balance is given. Airwallex is asked the same fixed question whatever the caller asks: the caller's filters and
+//   pages are applied here, to Purser's rows, because the page a known row lands on would count the others' payments.
+//   Whether rows were left out is said always, never per query. Account numbers leave as their last four.
 import SPEC from "../../../openapi/airwallex-read.json" with { type: "json" };
+import { isOwnCard, isOwnRecord } from "../../../src/airwallex/ownRecords.js";
 import { GATEWAY_SANDBOX_BASE, type GatewayAnswer, type GatewayRequest } from "../../../src/airwallex/gatewayRules.js";
 
 export { SPEC as AWX_READ_SPEC };
@@ -80,6 +86,8 @@ export function checkRead(r: AwxRead, base: string = GATEWAY_SANDBOX_BASE): { op
     if (!op.query.includes(k)) throw new AwxReadRefused(`${op.operationId} takes no query key ${k.slice(0, 40)}`);
     const s = typeof v === "number" && Number.isFinite(v) ? String(v) : v;
     if (typeof s !== "string" || !QUERY_VALUE.test(s)) throw new AwxReadRefused(`the value of ${k} is not plain`);
+    if ((WINDOW as readonly string[]).includes(k) && Number.isNaN(Date.parse(s))) throw new AwxReadRefused(`the value of ${k} is not a date`);
+    if ((PAGE as readonly string[]).includes(k) && !(/^\d{1,6}$/.test(s) && (k === "page_num" || Number(s) > 0))) throw new AwxReadRefused(`the value of ${k} is not a page`);
     query[k] = s;
   }
   return { op, req: { method: "GET", path, ...(Object.keys(query).length ? { query } : {}) } };
@@ -141,6 +149,61 @@ const pick = (o: unknown, fields: string[]): J => Object.fromEntries(fields.filt
 const itemsOf = (json: unknown): unknown[] | null => (Array.isArray(json) ? json : json && typeof json === "object" && Array.isArray((json as J).items) ? (json as J).items as unknown[] : null);
 const round = (n: number) => Math.round(n * 1e8) / 1e8;
 
+const last4Of = (v: unknown) => (typeof v === "string" ? v.replace(/\s/g, "").slice(-4) : null);
+/** What of the shared account a caller may see, by operation; null: no row is held back (rates, the account's own details, masked). */
+const OWN_ROW: Record<string, ((r: J) => boolean) | null> = {
+  listGlobalAccounts: null, getCurrentFxRate: null,
+  listFinancialTransactions: (r) => isOwnRecord(r.id, r.source_id),
+  listConversions: (r) => isOwnRecord(r.conversion_id, r.id, r.request_id),
+  listTransfers: (r) => isOwnRecord(r.id, r.request_id),
+  listBeneficiaries: (r) => isOwnRecord(r.id, r.beneficiary_id),
+  listCards: (r) => isOwnCard(r.card_id ?? r.id, last4Of(r.card_number)),
+};
+const READ_SIZE = 100, READ_PAGES = 5;
+export const OWN_ROWS_NOTE = `Only rows of Purser's own recorded runs, among the first ${READ_SIZE * READ_PAGES} the account lists: the sandbox account is shared, and other companies' test payments are never shown or counted. Filters and pages apply to Purser's rows alone.`;
+const NO_BALANCE = "The shared account's balance is not given: a change in it would show another company's payment.";
+
+const ROW_ID = ["id", "conversion_id", "card_id", "beneficiary_id"] as const;
+/** Purser's own rows of one list, asked the same way whatever the caller wants; the gateway's refusal; or null (no list). */
+async function ownRows(ask: (r: GatewayRequest) => Promise<GatewayAnswer>, path: string, own: (r: J) => boolean): Promise<J[] | Extract<GatewayAnswer, { ok: false }> | null> {
+  const rows: J[] = [], seen = new Set<unknown>();
+  for (let page = 0; page < READ_PAGES; page++) {
+    const a = await ask({ method: "GET", path, query: { page_num: String(page), page_size: String(READ_SIZE) } });
+    if (!a.ok) return a;
+    const all = itemsOf(a.json);
+    if (!all) return null;
+    const mine = all.filter((r): r is J => !!r && typeof r === "object" && own(r as J)).map((r) => ({ r, id: ROW_ID.map((k) => r[k]).find((v) => typeof v === "string") }));
+    // A payment made between two pages moves a row to the next one: it counts once.
+    for (const x of mine) if (x.id === undefined || !seen.has(x.id)) rows.push(x.r);
+    for (const x of mine) seen.add(x.id);
+    if ((a.json as J).has_more !== true) break;
+  }
+  return rows;
+}
+
+/** The caller's own query over Purser's rows: equal fields, the window on created_at, then the page. */
+function queried(rows: J[], q: Record<string, string>): J[] {
+  const at = (v: unknown) => Date.parse(String(v ?? ""));
+  let out = rows;
+  for (const [k, v] of Object.entries(q)) {
+    if (k === "from_created_at") out = out.filter((r) => at(r.created_at) >= at(v));
+    else if (k === "to_created_at") out = out.filter((r) => at(r.created_at) <= at(v));
+    else if (!(PAGE as readonly string[]).includes(k)) out = out.filter((r) => String(r[k] ?? "") === v);
+  }
+  if (q.page_num === undefined && q.page_size === undefined) return out;
+  const size = Number(q.page_size ?? READ_SIZE), from = Number(q.page_num ?? 0) * size;
+  return out.slice(from, from + size);
+}
+
+/** Account details as the console shows them: an account number or IBAN, under any name, is its last four. */
+function masked(v: unknown, key = ""): unknown {
+  if (Array.isArray(v)) return v.map((x) => masked(x, key));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([k]) => !UNSAFE_KEY.has(k)).map(([k, x]) => [k, masked(x, k)]));
+  if (typeof v !== "string" && typeof v !== "number") return v;
+  const plain = String(v).replace(/[\s-]/g, "");
+  return /iban|account_?(number|no)$/i.test(key) || /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/i.test(plain) ? `•••• ${plain.slice(-4)}` : v;
+}
+
 /** Runs a plan: every call checked first (one refused, none is made), then each sent over the port in order. */
 export async function runPlan(port: AwxReadPort | null, plan: Plan): Promise<{ results: J[] }> {
   if (!plan || !Array.isArray(plan.calls) || plan.calls.length === 0) throw new AwxReadRefused("a plan needs calls: [{ method: \"GET\", path }]");
@@ -149,19 +212,37 @@ export async function runPlan(port: AwxReadPort | null, plan: Plan): Promise<{ r
     try { return checkRead(c); } catch (e) { throw new AwxReadRefused(`call ${i + 1}: ${e instanceof AwxReadRefused ? e.reason : "not a call"}`); }
   });
   if (!port) throw new AwxReadRefused("the Airwallex sandbox gateway is not connected to this Purser Cloud");
+  const ask = async (r: GatewayRequest): Promise<GatewayAnswer> => { try { return await port.call(r); } catch { return { ok: false, status: 502, code: "gateway_unreachable", trace_id: null }; } };
+  // A list of the shared account is read once a plan, however many of its calls ask for it.
+  const lists = new Map<string, Awaited<ReturnType<typeof ownRows>>>();
   const results: J[] = [];
   for (const [i, c] of plan.calls.entries()) {
     const { op, req } = checked[i]!;
     const as = typeof c.as === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(c.as) ? c.as : `${op.operationId}${plan.calls.length > 1 ? `_${i + 1}` : ""}`;
-    let a: GatewayAnswer;
-    try { a = await port.call(req); } catch { a = { ok: false, status: 502, code: "gateway_unreachable", trace_id: null }; }
-    if (!a.ok) { results.push({ as, operationId: op.operationId, ok: false, status: a.status, code: a.code, trace_id: a.trace_id, ...(a.refused ? { refused: redact(a.refused) } : {}) }); continue; }
-    const list = itemsOf(a.json);
-    if (!list) { results.push({ as, operationId: op.operationId, ok: true, data: c.select?.length ? pick(a.json, c.select) : a.json }); continue; }
+    // The same answer as for an id that does not exist, and no call: nothing tells the two apart.
+    if (op.path.endsWith("/{id}") && !isOwnRecord(req.path.split("/").pop())) { results.push({ as, operationId: op.operationId, ok: false, status: 404, code: "not_a_purser_record", trace_id: null }); continue; }
+    const failed = (a: Extract<GatewayAnswer, { ok: false }>) => results.push({ as, operationId: op.operationId, ok: false, status: a.status, code: a.code, trace_id: a.trace_id, ...(a.refused ? { refused: redact(a.refused) } : {}) });
+    const own = OWN_ROW[op.operationId];
+    let list: unknown[] | null, json: unknown = null;
+    if (own) {
+      if (!lists.has(req.path)) lists.set(req.path, await ownRows(ask, req.path, own));
+      const got = lists.get(req.path)!;
+      if (got && !Array.isArray(got)) { failed(got); continue; }
+      list = got && queried(got, req.query ?? {});
+    } else {
+      const a = await ask(req);
+      if (!a.ok) { failed(a); continue; }
+      if (op.operationId === "getCurrentBalances") { results.push({ as, operationId: op.operationId, ok: true, count: 0, items: [], note: NO_BALANCE }); continue; }
+      json = op.operationId === "listGlobalAccounts" ? masked(a.json) : a.json;
+      list = itemsOf(json);
+    }
+    // An operation without a rule, or an answer that is no list where one is due, shows nothing.
+    if (!op.path.endsWith("/{id}") && (own === undefined || (own && !list))) { results.push({ as, operationId: op.operationId, ok: false, status: 502, code: "unexpected_answer", trace_id: null }); continue; }
+    if (!list) { results.push({ as, operationId: op.operationId, ok: true, data: c.select?.length ? pick(json, c.select) : json }); continue; }
     let rows = list;
     for (const w of c.where ?? []) rows = rows.filter((r) => get(r, w.field) === w.equals);
-    const out: J = { as, operationId: op.operationId, ok: true, count: rows.length };
-    if (a.json && typeof a.json === "object" && !Array.isArray(a.json) && typeof (a.json as J).has_more === "boolean") out.has_more = (a.json as J).has_more;
+    const out: J = { as, operationId: op.operationId, ok: true, count: rows.length, ...(own ? { note: OWN_ROWS_NOTE } : {}) };
+    if (!own && json && typeof json === "object" && !Array.isArray(json) && typeof (json as J).has_more === "boolean") out.has_more = (json as J).has_more;
     if (c.aggregate?.sum) {
       // Group keys come from the API's data, so they are kept in a Map, never written as object properties (no
       // "__proto__" or "constructor" key can reach a prototype), and handed back as an array of [group, total] pairs.

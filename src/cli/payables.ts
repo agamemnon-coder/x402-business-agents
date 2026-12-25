@@ -46,6 +46,7 @@ import { clearPossibleDuplicate, debitAsked, ingestDocument, recheck, releaseClo
 import { insights } from "../ap/insights.js";
 import { namingInvoices, payApInvoice, rejectApInvoice, syncPayments } from "../ap/pay.js";
 import { holdsNaming } from "../policy/cloneHold.js";
+import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
 import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
 import { askPayeeBankAgain, vopProviderFromEnv } from "../policy/vop.js";
 import { apInvoice, apInvoices } from "../ap/store.js";
@@ -133,7 +134,8 @@ async function main(): Promise<void> {
     // With Airwallex keys: payouts are followed up there and a paid one's Purser fee taken (src/payouts/follow.ts).
     const awx = await airwallexFromEnv();
     // KIT11_REPLACE_FAILED_PAYOUT=on: a payout Airwallex failed for good is replaced once (src/executors/replaceFailed.ts).
-    const replaceFailed = awx ? (await import("../executors/replaceFailed.js")).replaceFailedHook(db, awx.rail) : null;
+    if (awx) loadRunnerSealKey(); // a replacement goes out only on a passkey this runner enrolled (src/passkey/seal.ts)
+    const replaceFailed = awx ? (await import("../executors/replaceFailed.js")).replaceFailedHook(db, awx.rail, process.env, await (await import("../executors/index.js")).batchesFor(undefined)) : null;
     const paid = await syncPayments(db, { ...deps, ...(awx ? { rail: awx.rail } : {}), ...(replaceFailed ? { replaceFailed } : {}) });
     const checked = await recheck(db, deps);
     for (const x of [...paid, ...checked]) console.log(`${x.id}  ${x.status.replace(/_/g, " ")}`);

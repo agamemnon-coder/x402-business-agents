@@ -59,7 +59,7 @@ describe("the fast reply kit (/inbox)", () => {
   it("answers by first name and reference, offers a call, and matches the time zone only when a place was given", () => {
     const r = pilotReply({ name: "  Ada  Jansen ", reference: "PR-ABCDEFGHJK", residence: "Delft" });
     expect(r.subject).toBe("Your Purser pilot request (PR-ABCDEFGHJK)");
-    expect(r.body).toMatch(/^Hi Ada,\n\nThanks for asking about the Purser Founding Partner pilot \(reference PR-ABCDEFGHJK\)\./);
+    expect(r.body).toMatch(/^Hi Ada,\n\nThanks for asking about the Purser pilot \(reference PR-ABCDEFGHJK\)\./);
     expect(r.body).toContain("Which two times this week suit you? I see you are based in Delft; I will match your time zone.");
     expect(r.body).toContain("test money only, no real payments");
     expect(r.body).not.toMatch(/\{(first|ref|place|residence)\}/);

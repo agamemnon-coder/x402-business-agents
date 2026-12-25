@@ -1,0 +1,46 @@
+// The conversion step of a payment (invoicePayment.ts, supplierPayment.ts), run so that the bank converts once for a
+// bill (src/policy/conversions.ts): the create is sent only when no earlier send can still be made, and "nothing was
+// converted" is written down only when that is known.
+import { AirwallexError } from "../airwallex/client.js";
+import { ActCapReached, ActOff, HeldBeforeCreate, refusedOutright } from "../airwallex/routedRail.js";
+import type { Conversion } from "../airwallex/port.js";
+import type { DB } from "../db/open.js";
+import { conversionOver, conversionSent, conversionUnanswered, recordNothingConverted } from "../policy/conversions.js";
+
+/** The stand-in bank's refusals, which carry a code and no HTTP status. */
+const STAND_IN_REFUSALS: ReadonlySet<string> = new Set(["expired_quote", "invalid_quote", "balance_insufficient"]);
+
+/** Whether this error says for certain that the create made nothing: refused outright, or never sent. Anything else does not say. */
+export const nothingMade = (e: unknown): boolean =>
+  refusedOutright(e) || e instanceof HeldBeforeCreate || e instanceof ActOff || e instanceof ActCapReached
+  || (!(e instanceof AirwallexError) && STAND_IN_REFUSALS.has(String((e as { code?: unknown } | null)?.code)));
+
+export interface Convert {
+  proposalId: string; requestId: string; validTo: string;
+  /** Whether the step was started before this run (src/policy/saga.ts step). */
+  retry: boolean;
+  now: () => Date;
+  find: () => Promise<Conversion | undefined>;
+  /** The checks right before the create (holds; on a retry, the floor and the hold on its money again). */
+  before: (again: boolean) => Promise<void> | void;
+  create: () => Promise<Conversion>;
+}
+
+export async function convertOnce(db: DB, c: Convert): Promise<{ conversionId: string; buyAmountCents: number; sellAmountCents: number; status: string; adopted: boolean }> {
+  // An earlier run may have sent it: only a look-up answers, whatever this run is told from here on.
+  const open = c.retry && conversionUnanswered(db, c.proposalId);
+  const sentAt = c.retry ? (db.prepare("SELECT updated_at FROM money_steps WHERE action_id = ? AND step = 'conversion'").get(c.proposalId) as { updated_at: string }).updated_at : "";
+  const out = (m: Conversion, adopted: boolean) => ({ conversionId: m.conversionId, buyAmountCents: m.buyAmountCents, sellAmountCents: m.sellAmountCents, status: m.status, adopted });
+  if (c.retry) {
+    const found = await c.find();
+    if (found) return out(found, true);
+    if (Date.parse(c.validTo) <= c.now().getTime()) {
+      if (open && conversionOver(c.validTo, sentAt, c.now())) recordNothingConverted(db, c.proposalId, c.requestId, "the bank holds no conversion under its request id, and its quote is over", c.now());
+      throw new Error(`the conversion's quote expired at ${c.validTo}; nothing more is converted on this approval, a new proposal is needed`);
+    }
+  }
+  const nothing = (e: unknown) => { if (!open) recordNothingConverted(db, c.proposalId, c.requestId, (e as Error).message, c.now()); };
+  try { await c.before(c.retry); } catch (e) { nothing(e); throw e; }
+  conversionSent(db, c.proposalId, c.requestId, c.now());
+  try { return out(await c.create(), false); } catch (e) { if (nothingMade(e)) nothing(e); throw e; }
+}

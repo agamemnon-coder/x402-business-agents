@@ -9,14 +9,14 @@ import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/confi
 import { CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TRIAL_DEFAULTS, type CompanyDefaults } from "../../../src/policy/companyDefaults.js";
 import { useDocStore, type DocStore } from "../../../src/ap/docStore.js";
 import { openDb, type DB } from "../../../src/db/open.js";
-import { feedCloud } from "../../../src/engine/feed.js";
 import { EngineHost, parserOnly } from "../../../src/engine/host.js";
 import { bankToText, standInBank } from "../../../src/engine/standInBank.js";
 import type { Blobs, Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
 import { SAMPLES } from "./samples.gen.js";
-import { cloudTarget } from "./target.js";
+import { afterProposal, type EngineTold } from "./events.js";
+import { readModel, type ReadModel } from "./readModel.js";
 import { blobVault } from "./vaultR2.js";
 import { rpAllowed } from "../hostOrigin.js";
 import { airwallexActions, memoryActStore } from "../../../src/engine/awxActions.js";
@@ -31,6 +31,7 @@ import type { HeldAtOpen, OtherLedger } from "./heldAtOpen.js";
 import { filedRegister } from "./filedPayouts.js";
 import { closedWords, refuseWhenClosed } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
+import { askedBefore, otherDeciders } from "../deciders.js";
 import { withLiveFx, type FxQuoteNote, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { halted } from "../../../src/policy/rules.js";
@@ -76,6 +77,10 @@ export interface NodeEngineEnv {
   ledgerFor?: (tenantId: string) => DB | null;
   /** Tests only, with ledgerFor: the documents that copy reads, instead of none. */
   docsFor?: (tenantId: string) => DocStore;
+  /** How the company's webhook, alerts and chat hooks are reached for the engine's own events (./events.ts), as in the Durable Object. Absent: none is raised. */
+  told?: EngineTold;
+  /** How owners are told that the engine's feed is refused (./feedAlarm.ts), as the Durable Object tells them; absent: as keyLog.notice, or in the console only. */
+  notice?: Omit<OwnerNoticeEnv, "sql">;
   /**
    * The key log's secret (the Worker's PURSER_CLOUD_CHECKPOINT_KEY; ../keylog/setup.ts), and how owners are told: each
    * company's approver-key log is on, as in the Durable Object. Absent: off, as before.
@@ -99,7 +104,7 @@ function memoryDocs(): DocStore {
 }
 
 /** trial: a trial company (../try/pilotFiveCompany.ts): no Airwallex sandbox transfer of its payments (the simulated bank alone). */
-interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string>; held: HeldAtOpen | null; stops: StopsKnown; otherLedger: OtherLedger; trial: boolean }
+interface Engine { db: DB; host: EngineHost; books: ReadModel; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string>; held: HeldAtOpen | null; stops: StopsKnown; otherLedger: OtherLedger; trial: boolean }
 
 /** The company's engine, made on first use: its name and language are read once, and the treasury's test money is seeded. */
 async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
@@ -110,7 +115,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   useDocStore(db, env.docsFor?.(tenantId) ?? memoryDocs());
   const kept = { text: null as string | null };
   const bank = standInBank({ load: () => kept.text, save: (text) => { kept.text = text; } });
-  const target = cloudTarget(tenant, env.blobs, env.now ?? (() => new Date()));
+  const books = readModel({ tenant, blobs: env.blobs, now: env.now ?? (() => new Date()), sql: env.sql, notice: env.notice ?? env.keyLog?.notice, accepted: () => accepted(), told: env.told });
   const notes = new Map<string, string>();
   const fx = env.liveFx
     ? withLiveFx(bank, { company: tenantId, source: env.liveFx.source, allowed: env.liveFx.allowed, db, keep: { get: (id) => notes.get(id) ?? null, set: (id, n) => { notes.set(id, n); } } })
@@ -138,9 +143,11 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     ...sandbox,
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
+    others: (person: string | null) => otherDeciders(env.sql, tenantId, person, env.now ? env.now() : new Date()),
+    decidesLong: (person: string) => askedBefore(env.sql, tenantId, person, env.now ? env.now() : new Date()),
     db, over, reader: parserOnly, rails: awx.rails, payeeVerifier: awx.verifier, afterMoney: () => { kept.text = bankToText(bank); },
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
-    vault: blobVault(env.blobs, tenantId, accepted), feed: async (d, now) => { await accepted(); return feedCloud(d, target, now); },
+    vault: blobVault(env.blobs, tenantId, accepted), feed: books.feed,
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT } : {}),
     companyDefaults: companyDefaultsFor(tenantId, env.companyDefaults ?? CLOUD_COMPANY_DEFAULTS),
     demoCompany: isDemoCompany(tenantId),
@@ -157,7 +164,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   await reapplyKeptFreezes({ db, sql: env.sql, tenantId, otherLedger, ...(env.now ? { now: env.now } : {}) });
   await host.seed();
   env.onLedger?.(tenantId, db);
-  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, held: keptRevocations.held, stops: keptStops.known, otherLedger, trial: "maxDocuments" in pilotFive };
+  return { db, host, books, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, held: keptRevocations.held, stops: keptStops.known, otherLedger, trial: "maxDocuments" in pilotFive };
 }
 
 /** A visitor's test company (t_try_...) holds at most this many documents, whatever route brings them. */
@@ -190,6 +197,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       }
       return (await e).host;
     };
+    const told = async <T extends { ok: boolean; alone?: unknown }>(out: T): Promise<T> => (env.told ? afterProposal(out, tenantId, async () => (await host()).sync()) : out);
     const acts = async () => { await host(); return (await engines.get(tenantId)!).acts; };
     const api: EngineApi = {
       status: async () => (await host()).status(),
@@ -202,7 +210,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       propose: async (invoiceId, via, from) => {
         // v1.7.0 (agent identity): an outside agent's key id on the proposal, checked before anything is filed and written
         // in the proposal's own transaction (2 Dec, should-fix 6; src/engine/requestedBy.ts).
-        const out = await (await acts()).propose(invoiceId, via, from);
+        const out = await told(await (await acts()).propose(invoiceId, via, from));
         const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
         return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
           company: tenantId, proposalId, termsSha256, terms, source: trial ? null : env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
@@ -223,6 +231,9 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       moneySlo: async (d) => (await host()).moneySlo(d),
       changeSecurity: async (changes, a) => (await host()).changeSecurity(changes, a),
       proposeCooldown: async (minutes, by, byId) => (await host()).proposeCooldown(minutes, by, byId),
+      policyWaits: async () => (await host()).policyWaits(),
+      policyWaitConfirm: async (a) => (await host()).policyWaitConfirm(a),
+      policyWaitStop: async (a) => (await host()).policyWaitStop(a),
       cancel: async (proposalId, by) => (await host()).cancel(proposalId, by),
       retry: async (proposalId, o) => (await acts()).retry(proposalId, o),
       confirmation: async (a) => (await host()).confirmation(a),
@@ -232,6 +243,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       guardFrozen: async () => { const h = await host(); return frozenForRows(h.guardFrozen(), (await engines.get(tenantId)!).otherLedger); },
       alarmPause: async (a) => (await host()).alarmPause(a),
       sync: async () => (await host()).sync(),
+      booksPlan: async () => { const h = await host(); return (await engines.get(tenantId)!).books.actions(h).booksPlan(); },
+      booksRepair: async (a) => { const h = await host(); return (await engines.get(tenantId)!).books.actions(h).booksRepair(a); },
       events: async (after, limit) => (await host()).events(after, limit),
       vaultFiles: async () => (await host()).vaultFiles(),
       vaultFile: async (path) => (await host()).vaultFile(path),
@@ -258,6 +271,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       clearHold: async (id, twins) => (await host()).clearHold(id, twins),
       rejectHold: async (id, credential) => (await host()).rejectHold(id, credential),
       rejectInvoice: async (a) => (await host()).rejectInvoice(a),
+      changeBooking: async (a) => (await host()).changeBooking(a),
+      booking: async (a) => (await host()).booking(a),
       rejectionFrees: async (id) => (await host()).rejectionFrees(id),
       releaseCopyMatch: async (a) => (await host()).releaseCopyMatch(a),
       correctInvoice: async (a) => { const h = await host(), r = await h.correctInvoice(a); if (r.ok) await h.sync(); return r; },
@@ -307,7 +322,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         return simulatePayout({ company: tenantId, proposalId, source: env.livePayout.source, allowed: env.livePayout.allowed, db, keep: { get: (pid) => payoutNotes.get(pid) ?? null, set: (pid, n) => { payoutNotes.set(pid, n); } } });
       },
       addSupplier: async (invoiceId, v) => (await acts()).addSupplier(invoiceId, v),
-      proposeBatch: async (ids) => (await acts()).proposeBatch(ids),
+      proposeBatch: async (ids) => told(await (await acts()).proposeBatch(ids)),
       depositIn: async (a) => (await acts()).depositIn(a),
       airwallex: async () => (await acts()).view(),
       exportBatch: async () => (await host()).exportBatch(),
@@ -315,18 +330,25 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       bankFile: async (id, by) => (await host()).bankFile(id, by),
       ownBankFlags: async (id, answer) => (await host()).ownBankFlags(id, answer),
       clearOwnBankCheck: async (a) => (await host()).clearOwnBankCheck(a),
+      fileToThrow: async (id) => (await host()).fileToThrow(id),
+      throwAwayFile: async (a) => (await host()).throwAwayFile(a),
       ownAccount: async () => (await host()).ownAccount(),
       setOwnAccount: async (a) => (await host()).setOwnAccount(a),
       dossier: async (id) => (await host()).dossier(id),
       dossierPdf: async (id) => (await host()).dossierPdf(id),
+      proofOutline: async (period, maxRows) => (await host()).proofOutline(period, maxRows),
+      proofRows: async (a) => (await host()).proofRows(a),
       evidence: async (id) => (await host()).evidence(id),
       evidenceReveal: async (id) => (await host()).evidenceReveal(id),
       shadow: async (csv, o) => (await host()).shadow(csv, o),
       importBankStatement: async (xml, by, onlyWithFile) => (await host()).importBankStatement(xml, by, onlyWithFile),
       callbacks: async () => (await host()).callbacks(),
+      phoneOnFile: async (id) => (await host()).phoneOnFile(id),
       callbackContactAdd: async (a) => (await host()).callbackContactAdd(a),
       callbackPhoneFound: async (a) => (await host()).callbackPhoneFound(a),
       callbackContactExport: async (id) => (await host()).callbackContactExport(id),
+      personSearch: async (q, after) => (await host()).personSearch(q, after),
+      mailsWithDocument: async (ids) => (await host()).mailsWithDocument(ids),
       callbackContactErase: async (a) => (await host()).callbackContactErase(a),
       callbackOpen: async (a) => (await host()).callbackOpen(a),
       callbackStatement: async (a) => (await host()).callbackStatement(a),

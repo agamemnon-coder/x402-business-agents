@@ -2,10 +2,11 @@
 // Claude Opus advises when to pay (the runner's Treasury timing agent). What goes to a model is written by code: the
 // fixed invoice documents and the test world's facts. Nothing a visitor sends (no body, no address, no world id or
 // token) is ever part of it. The models only read and advise: the amounts, the payee, the plan, the checks and the
-// approval stay in code and the visitor's passkey. Limits: a budget of USD 50 a UTC day for every live agent call on the
-// page together, a few calls a minute for everyone and a few an hour per address, an 8 s timeout per call; past any of
-// them, or on any error, the page shows a recorded real output of the same agent (docs/demo/try-agents-recorded.json,
-// labelled "recorded: the live agent was unavailable") or, without one, code's reading and a fixed sentence, labelled
+// approval stay in code and the visitor's passkey. Limits: a budget of USD 5 a UTC day and USD 40 a calendar month (UTC)
+// for every live agent call on the page together, a few calls a minute for everyone and a few an hour per address, an 8 s
+// timeout per call; past any of them, or on any error, the page shows a recorded real output of the same agent
+// (docs/demo/try-agents-recorded.json, labelled "recorded: the live agent was unavailable") or, without one, code's
+// reading and a fixed sentence, labelled
 // with the reason. The calls are made whenever the Worker has its ANTHROPIC_API_KEY secret (Max sets it himself; no
 // script or config in this repo does), unless the emergency switch is thrown: the Worker var TRY_SIGN_AGENTS set to
 // "off" (any case, trimmed) stops every live agent call, with no request to Anthropic and no budget spent. The old name,
@@ -23,9 +24,10 @@ import { aiFetch, type AiChainEnv } from "../../src/lib/aiChain.js";
 import { adviceBounds, licenceNumbers, plainReason, type TimingFacts } from "../../src/agents/timingCore.js";
 import { dayForms, moneyForPeople, strayIn, timeForms, type Given } from "../../src/ap/lineFacts.js";
 
-/** Model spend allowed per UTC day for every live agent call on /try/sign together, in US dollars. */
-// 14 Nov (Max, for the judging days 15 and 16 Nov): USD 50 a UTC day, was 10. The kill switch and the per-address limits stay.
-export const AGENT_LINE_DAILY_USD = 50;
+/** Model spend allowed per UTC day for every live agent call on /try/sign together, in US dollars (24 Dec 2026: 5; it was 50 for two judging days in November). */
+export const AGENT_LINE_DAILY_USD = 5;
+/** And per calendar month (UTC), together: eight full days. Both are asked before a call, and a counter that cannot be read allows none. */
+export const AGENT_LINE_MONTHLY_USD = 40;
 /** A live call that takes longer is dropped (the reader's call, and each of Opus's calls). */
 export const AGENT_LINE_TIMEOUT_MS = 8_000;
 

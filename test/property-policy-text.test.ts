@@ -39,7 +39,9 @@ function written(c: number, style: number): string | null {
   }
 }
 const cents = fc.oneof(fc.integer({ min: 0, max: 99_999_999 }), fc.integer({ min: 0, max: 100 }), fc.integer({ min: 1, max: 9_999 }).map((w) => w * 100));
-const words = fc.stringMatching(/^[A-Za-z€$ ]{0,12}$/).map((s) => s.replace(/^\s*|\s*$/g, " "));
+const words = fc.stringMatching(/^[A-Za-z€$ ]{0,12}$/).map((s) => s.replace(/^\s*|\s*$/g, " "))
+  // "1 k" and "1 € m" are not 1.00 (src/lib/numbers.ts, rule 7): a word of scale right after the amount has its own tests.
+  .filter((s) => !/^[\s€$]*(?:k|m|b|bn|mln|mio|mrd|tsd|mil)(?![A-Za-z])/i.test(s));
 
 describe("reading amounts from words (amountsIn)", () => {
   // Breaks if amountsIn reads "." always as a decimal point ("2.000" as 2.00), or a comma before three digits as

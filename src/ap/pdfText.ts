@@ -11,7 +11,8 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { constants, inflateSync } from "node:zlib";
 import { ledgerKey } from "../db/sameLedger.js";
-import { HIDDEN_SCAN_SOURCE, type HiddenText } from "./pdfHidden.js";
+import { HIDDEN_SCAN_SOURCE, type HiddenText, type PdfBeside } from "./pdfHidden.js";
+import { cutLines } from "./eInvoiceText.js";
 import { fewMarks } from "../lib/marks.js";
 
 export const isPdf = (bytes: Uint8Array) => bytes.length > 4 && Buffer.from(bytes.subarray(0, 5)).toString("latin1") === "%PDF-";
@@ -35,13 +36,16 @@ export interface PdfTextOptions {
   maxDecodedBytes?: number;
   /** The ledger of the company whose PDF this is: with a host's own reader, one PDF at a time per ledger. */
   ledger?: object;
+  /** Also what the file holds beside its pages' text (src/ap/pdfHidden.ts besidePdfText): only for who is named in it. */
+  beside?: boolean;
 }
 
 const mb = (n: number) => `${Math.round((n / 1024 / 1024) * 10) / 10} MB`;
 
-/** Every stream's raw bytes ("stream" EOL ... "endstream"), with the filters its dictionary names (in order). */
-function streams(buf: Buffer): { data: Buffer; filters: string[] }[] {
-  const out: { data: Buffer; filters: string[] }[] = [];
+/** Every stream's raw bytes ("stream" EOL ... "endstream"), where they stand, its dictionary, and the filters that names (in order). */
+interface Stream { data: Buffer; from: number; to: number; dict: string; id: string; filters: string[] }
+function streams(buf: Buffer): Stream[] {
+  const out: Stream[] = [];
   let i = 0;
   while ((i = buf.indexOf("stream", i, "latin1")) !== -1) {
     if (i >= 3 && buf.toString("latin1", i - 3, i) === "end") { i += 6; continue; }
@@ -55,7 +59,8 @@ function streams(buf: Buffer): { data: Buffer; filters: string[] }[] {
     const from = Math.max(0, buf.lastIndexOf("obj", i, "latin1"));
     const dict = buf.toString("latin1", from, i);
     const f = /\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/.exec(dict)?.[1] ?? "";
-    out.push({ data: buf.subarray(s, e), filters: [...f.matchAll(/\/([A-Za-z0-9]+)/g)].map((m) => m[1]!) });
+    const id = /(\d+)\s+\d+\s*$/.exec(buf.toString("latin1", Math.max(0, from - 24), from))?.[1] ?? "";
+    out.push({ data: buf.subarray(s, e), from: s, to: e, dict, id, filters: [...f.matchAll(/\/([A-Za-z0-9]+)/g)].map((m) => m[1]!) });
     i = e + 9;
   }
   return out;
@@ -127,6 +132,105 @@ export function checkDecodedSize(bytes: Uint8Array, max: number = PDF_MAX_DECODE
   return max - left;
 }
 
+/**
+ * Whether a PDF holds another file (the XML of a Factur-X invoice, any attachment), read from its own objects: the PDF
+ * library lists only those in one of the places a file can be tied to. Null when nobody can say: a locked PDF keeps its
+ * objects encrypted. Call it after pdfText, which keeps to the decode budget.
+ */
+export function carriesFile(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYTES): boolean | null {
+  const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  // A name may be written with its letters as #xx.
+  const says = (b: Buffer, what: RegExp) => what.test(b.toString("latin1").replace(/#([0-9A-Fa-f]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))));
+  const FILE = /\/EF\s*(?:<<|\d+\s+\d+\s+R)|\/EmbeddedFiles?\b/, LOCKED = /\/Encrypt\s*(?:<<|\d+\s+\d+\s+R)/;
+  if (says(raw, FILE)) return true;
+  let left = max;
+  for (const st of streams(raw)) {
+    let data = st.data;
+    for (const f of st.filters) { if (HEX.has(f)) data = fromHex(data); else if (A85.has(f)) data = fromA85(data); else break; }
+    if (data !== st.data && says(data, FILE)) return true;
+    if (!looksZlib(data)) continue;
+    try {
+      const out = inflateSync(data, { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: Math.max(1, left) });
+      left -= out.length;
+      if (says(out, FILE)) return true;
+    } catch { return null; }
+  }
+  return says(raw, LOCKED) ? null : false;
+}
+
+/** A dictionary of the PDF: its keys, each with what follows it (a name, a reference, a dictionary, a list). */
+interface PdfDict { [key: string]: (string | PdfDict)[] }
+/** Every dictionary written in this text, those inside others too, and by its number each object that is one, or a name. */
+function dicts(text: string, objects: Map<string, PdfDict | string>, packed: boolean): PdfDict[] {
+  const all: PdfDict[] = [], open: { dict: PdfDict; key: string; list: number }[] = [];
+  // A packed part starts with its objects' numbers and places; elsewhere each object says its own ("7 0 obj").
+  const head = packed ? /^[\d\s]*/.exec(text)![0] : "", nums = head.trim().split(/\s+/), starts = new Map<number, string>();
+  for (let i = 0; packed && i + 1 < nums.length; i += 2) starts.set(Number(nums[i + 1]), nums[i]!);
+  let id = "", before: string[] = [];
+  const put = (v: string | PdfDict): void => {
+    const top = open.at(-1);
+    if (top) { if (top.key) top.dict[top.key]!.push(v); } else if (id && !objects.has(id)) objects.set(id, v);
+  };
+  for (const m of text.slice(head.length).matchAll(/<<|>>|[[\]]|\/[^\s<>[\](){}/%]*|<[0-9A-Fa-f\s]*>?|\((?:\\[\s\S]|[^\\()])*\)?|[^\s<>[\](){}/%]+/g)) {
+    const t = m[0], at = starts.get(m.index);
+    if (at !== undefined) { id = at; open.length = 0; }
+    if (t === "obj") { id = before[0] ?? ""; open.length = 0; objects.delete(id); }
+    else if (t === "<<") { const dict: PdfDict = Object.create(null) as PdfDict; all.push(dict); put(dict); open.push({ dict, key: "", list: 0 }); }
+    else if (t === ">>") open.pop();
+    else if (t === "[" || t === "]") { const top = open.at(-1); if (top) top.list += t === "[" ? 1 : -1; }
+    else if (t[0] === "/") {
+      const name = t.replace(/#([0-9A-Fa-f]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))), top = open.at(-1);
+      // After a key comes its value, which may be a name too, or a list of them.
+      if (top && top.list <= 0 && (!top.key || top.dict[top.key]!.length)) { top.key = name; top.dict[name] = []; } else put(name);
+    } else if (open.length) put(t);
+    before = [before.at(-1) ?? "", t];
+  }
+  return all;
+}
+
+/**
+ * Whether a font in the PDF does not say which letters it shows, read from the file's own objects as carriesFile: no
+ * table from its numbers to letters (ToUnicode; an empty one is none), and nothing in its encoding that says it. The page
+ * looks right and the text comes out as signs without a meaning, or as ordinary letters that are the wrong ones, which
+ * nobody can tell from the text. A table that is there and says something untrue is not seen.
+ */
+export function lettersUnknown(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYTES): boolean {
+  const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), objects = new Map<string, PdfDict | string>(), tables = new Set<string>(), fonts: PdfDict[] = [];
+  let left = max, from = 0, rest = "";
+  const opened = (st: Stream): string => {
+    let data = st.data;
+    for (const f of st.filters) { if (HEX.has(f)) data = fromHex(data); else if (A85.has(f)) data = fromA85(data); else break; }
+    if (looksZlib(data)) { data = inflateSync(data, { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: Math.max(1, left) }); left -= data.length; }
+    return data.toString("latin1");
+  };
+  const packed: Stream[] = [];
+  try {
+    for (const st of streams(raw)) {
+      rest += raw.toString("latin1", from, st.from); from = st.to;
+      if (/\/ObjStm\b/.test(st.dict)) packed.push(st);
+      // Only a letter table has no other use for these words; a page's content is not looked at.
+      else if (st.id && !/\/(?:Subtype|Type|Length1)\b/.test(st.dict.replace(/\/Type\s*\/CMap\b/, "")) && /\bbegin(?:bf|cid)(?:char|range)\s*</.test(opened(st))) tables.add(st.id); else tables.delete(st.id);
+    }
+    fonts.push(...dicts(rest + raw.toString("latin1", from), objects, false));
+    for (const st of packed) fonts.push(...dicts(opened(st), objects, true));
+  } catch { return true; }
+  const plain = (v: (string | PdfDict)[] | undefined): string | PdfDict | undefined => (typeof v?.[0] === "string" && /^\d+$/.test(v[0]) ? objects.get(v[0]) : v?.[0]);
+  // A letter's name says which one it is ("a", "eacute", "uni00E9"); one with a number, or a variant of its own, does not.
+  const nameless = (n: string): boolean => n !== "/.notdef" && (/\./.test(n) || (/\d/.test(n) && !/^\/(?:uni[0-9A-F]{4}|u[0-9A-F]{4,6}|afii\d+)/.test(n)));
+  return fonts.some((f) => {
+    const kind = f["/Subtype"]?.[0];
+    if (kind !== "/Type0" && kind !== "/TrueType" && kind !== "/Type1" && kind !== "/MMType1" && kind !== "/Type3") return false;
+    // Signs, not letters: the dot before a line, a tick. No name is written in them.
+    if (/Symbol|Dingbats|Wingdings|Webdings/i.test(String(f["/BaseFont"]?.[0]))) return false;
+    if (typeof f["/ToUnicode"]?.[0] === "string" && tables.has(f["/ToUnicode"][0])) return false;
+    if (kind === "/Type0") return true;
+    const says = plain(f["/Encoding"]), named = typeof says === "object" ? says["/Differences"] ?? [] : [];
+    if (named.some((n) => typeof n === "string" && n[0] === "/" && nameless(n))) return true;
+    // Without an encoding: the standard fonts have one of their own; one with a description of its own keeps it to itself.
+    return !(typeof says === "string" || named.length || (typeof says === "object" && says["/BaseEncoding"])) && (kind === "/Type3" || f["/FontDescriptor"] !== undefined);
+  });
+}
+
 // The worker's code, as plain JavaScript (it runs outside any TypeScript loader): it imports unpdf by its file URL.
 const WORKER = `(async () => {
   ${HIDDEN_SCAN_SOURCE}
@@ -138,7 +242,8 @@ const WORKER = `(async () => {
       try {
         if (pdf.numPages > m.maxPages) throw new Error("the PDF has " + pdf.numPages + " pages, more than the " + m.maxPages + " read");
         const { text, totalPages, hidden, layered, scanned } = await scanPdfText(lib, pdf);
-        parentPort.postMessage({ id: m.id, ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden, layered, unchecked: !scanned });
+        const beside = m.beside ? await besidePdfText(lib, pdf) : undefined;
+        parentPort.postMessage({ id: m.id, ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden, layered, unchecked: !scanned, beside });
       } finally {
         await pdf.cleanup?.();
         await pdf.destroy?.();
@@ -157,9 +262,10 @@ const UNPDF = (): string => (unpdfUrl ??= pathToFileURL(createRequire(import.met
 /** Reads one PDF's text: what the worker thread does here, and what a runtime without worker threads supplies. */
 /** What a PDF's text layer gives: its text as a person sees it, text hidden on a page (named, left out), and whether a
  *  page is a picture with its text in an invisible layer under it (src/ap/pdfHidden.ts). */
-/** `unchecked`: the walk for text a person does not see could not follow this PDF (src/ap/pdfHidden.ts). */
-export interface PdfRead { text: string; pages: number; hidden?: HiddenText[]; layered?: true; unchecked?: true }
-export type PdfReader = (bytes: Uint8Array, maxPages: number) => Promise<PdfRead>;
+/** `unchecked`: the walk for text a person does not see could not follow this PDF (src/ap/pdfHidden.ts), or a line of it was too long to read as one. */
+/** `beside`: what the file holds beside its pages' text, only when asked for (src/ap/pdfHidden.ts besidePdfText); a reader that cannot say leaves it out. */
+export interface PdfRead { text: string; pages: number; hidden?: HiddenText[]; layered?: true; unchecked?: true; beside?: PdfBeside }
+export type PdfReader = (bytes: Uint8Array, maxPages: number, beside?: boolean) => Promise<PdfRead>;
 /** The host's reader did not get to this PDF (no place in time, or with `timedOut` its time ran out): nothing is known against the file, so it may be read again. */
 export class PdfNotRead extends Error {
   constructor(message: string, readonly timedOut: boolean) { super(message); }
@@ -186,7 +292,7 @@ let onPurserOs: () => boolean = onPurserOsDefault;
 /** Tests only: what counts as Purser OS (null puts the file check back). */
 export function setPurserOsCheck(f: (() => boolean) | null): void { onPurserOs = f ?? onPurserOsDefault; }
 
-type Reply = { id: number; ok: true; text: string; pages: number; hidden?: HiddenText[]; layered?: boolean; unchecked?: boolean } | { id: number; ok: false; error: string };
+type Reply = { id: number; ok: true; text: string; pages: number; hidden?: HiddenText[]; layered?: boolean; unchecked?: boolean; beside?: PdfBeside } | { id: number; ok: false; error: string };
 let worker: Worker | null = null;
 let pending: { id: number; owner: Worker; resolve: (r: Reply) => void; reject: (e: Error) => void } | null = null;
 let nextId = 1;
@@ -223,11 +329,11 @@ async function place(bytes: number): Promise<{ until: number; bytes: number }> {
 }
 
 /** One PDF through the host's reader: in a place of its own, for at most its time. */
-async function readByHost(read: PdfReader, bytes: Uint8Array, decoded: number): Promise<PdfRead> {
+async function readByHost(read: PdfReader, bytes: Uint8Array, decoded: number, beside: boolean): Promise<PdfRead> {
   const mine = await place(decoded), ms = readerMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([read(bytes, PDF_MAX_PAGES), new Promise<never>((_, reject) => {
+    return await Promise.race([beside ? read(bytes, PDF_MAX_PAGES, true) : read(bytes, PDF_MAX_PAGES), new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new PdfNotRead(`reading the PDF took longer than ${ms / 1000} s; it was given up`, true)), ms);
     })]);
   } finally {
@@ -253,7 +359,7 @@ function spawn(): Worker {
   return w;
 }
 
-async function readInWorker(bytes: Uint8Array, timeoutMs: number): Promise<PdfRead> {
+async function readInWorker(bytes: Uint8Array, timeoutMs: number, beside: boolean): Promise<PdfRead> {
   const w = (worker ??= spawn());
   const id = nextId++;
   let timer: NodeJS.Timeout | undefined;
@@ -267,10 +373,10 @@ async function readInWorker(bytes: Uint8Array, timeoutMs: number): Promise<PdfRe
         void w.terminate();
       }, timeoutMs);
       const copy = new Uint8Array(bytes); // the worker takes over this copy
-      w.postMessage({ id, bytes: copy, maxPages: PDF_MAX_PAGES }, [copy.buffer]);
+      w.postMessage({ id, bytes: copy, maxPages: PDF_MAX_PAGES, beside }, [copy.buffer]);
     });
     if (!reply.ok) throw new Error(reply.error);
-    return { text: reply.text, pages: reply.pages, ...(reply.hidden?.length ? { hidden: reply.hidden } : {}), ...(reply.layered ? { layered: true as const } : {}), ...(reply.unchecked ? { unchecked: true as const } : {}) };
+    return { text: reply.text, pages: reply.pages, ...(reply.hidden?.length ? { hidden: reply.hidden } : {}), ...(reply.layered ? { layered: true as const } : {}), ...(reply.unchecked ? { unchecked: true as const } : {}), ...(reply.beside ? { beside: reply.beside } : {}) };
   } finally {
     clearTimeout(timer);
   }
@@ -285,12 +391,17 @@ export function pdfText(bytes: Uint8Array, opts: PdfTextOptions = {}): Promise<P
   const before = read ? (ledger && queues.get(ledger)) ?? Promise.resolve() : threadQueue;
   const run = before.then(() => {
     const decoded = checkDecodedSize(bytes, opts.maxDecodedBytes ?? PDF_MAX_DECODED_BYTES);
-    if (read) return readByHost(read, bytes, decoded);
+    if (read) return readByHost(read, bytes, decoded, opts.beside === true);
     if (onPurserOs()) throw new Error("on Purser OS a PDF is read only in the DisposableVM, and no DisposableVM reader is installed in this process (src/ap/pdfTextPurserOs.ts); nothing was parsed");
-    return readInWorker(bytes, opts.timeoutMs ?? PDF_MAX_MS);
+    return readInWorker(bytes, opts.timeoutMs ?? PDF_MAX_MS, opts.beside === true);
   });
   const done = run.catch(() => undefined);
   if (!read) threadQueue = done;
   else if (ledger) queues.set(ledger, done);
-  return run.then((r) => ({ ...r, text: fewMarks(r.text), ...(r.hidden ? { hidden: r.hidden.map((h) => ({ ...h, text: fewMarks(h.text) })) } : {}) }));
+  // 24 Dec 2026: a PDF of 2 KB can hold one line of 120,000 letters, and the checks look on from each word to the line's
+  // end: minutes. It is read in shorter lines, and as a sentence may be cut in two, it is one nobody could check: a person signs.
+  return run.then((r) => {
+    const { text, longest } = cutLines(fewMarks(r.text));
+    return { ...r, text, ...(longest ? { unchecked: true as const } : {}), ...(r.hidden ? { hidden: r.hidden.map((h) => ({ ...h, text: fewMarks(h.text) })) } : {}) };
+  });
 }

@@ -280,14 +280,15 @@ export function aiIncidents(db: DB, now = new Date(), retirements: readonly Mode
   out.push({ id: "refusal_fallback_spike", what: "refusals and fallbacks to code, as a share of Claude calls and agent runs", threshold: `${sf.share * 100}% or more of at least ${sf.min_calls} ${win}: SEV-3`,
     raised: spike, sev: spike ? "SEV-3" : null, count: failed.length, detail: calls.length ? `${failed.length} of ${calls.length}` : "no calls" });
 
-  const decisions = rows(["ap.checker_decided", "ap.payer_proposed"]).filter((r) => r.p.source === "claude");
+  // An earlier decision used again on the same case (src/ap/checkerAgent.ts decidedBefore) is no new one: it was counted when it was made.
+  const decisions = rows(["ap.checker_decided", "ap.payer_proposed"]).filter((r) => r.p.source === "claude" && r.p.reused !== true);
   const overridden = decisions.filter((r) => r.p.overridden === true || (r.p.overridden_by !== null && r.p.overridden_by !== undefined));
   const so = T.code_override_spike;
   const oSpike = decisions.length >= so.min_decisions && overridden.length / decisions.length >= so.share;
   out.push({ id: "code_override_spike", what: "decisions by Claude that code overrode, as a share of them", threshold: `${so.share * 100}% or more of at least ${so.min_decisions} ${win}: SEV-3`,
     raised: oSpike, sev: oSpike ? "SEV-3" : null, count: overridden.length, detail: decisions.length ? `${overridden.length} of ${decisions.length}` : "no decisions by Claude" });
 
-  const fooled = rows(["ap.checker_decided"]).filter((r) => r.p.source === "claude" && r.p.action === "pay" && r.p.outcome !== "pay"
+  const fooled = rows(["ap.checker_decided"]).filter((r) => r.p.source === "claude" && r.p.reused !== true && r.p.action === "pay" && r.p.outcome !== "pay"
     && Array.isArray(r.p.code_findings) && (r.p.code_findings as { code?: string }[]).some((f) => FOOLED_FINDINGS.includes(String(f.code))));
   out.push({ id: "fooled", what: "the agent said pay on an invoice code stopped as planted or fraudulent (code held it: a model incident all the same)", threshold: `1 or more ${win}: SEV-2`,
     raised: fooled.length > 0, sev: fooled.length ? "SEV-2" : null, count: fooled.length,

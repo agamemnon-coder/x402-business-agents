@@ -13,7 +13,7 @@
 # request), PURSER_BACKUP_DEST (an https base URL that takes PUT and GET) and PURSER_BACKUP_DEST_TOKEN (its bearer token,
 # optional) and PURSER_BACKUP_SIGNING_KEY (the owner's backup-signing seed: a restore refuses a backup it did not sign).
 # The destination's host is the repository variable PURSER_BACKUP_EGRESS ("host:443"), not a secret. With any
-# required secret unset the run fails and says which: a backup that did not happen is never green.
+# required secret unset the run fails before anything is installed: a backup that did not happen is never green.
 name: offsite-backup
 on:
   schedule:
@@ -53,16 +53,28 @@ jobs:
             registry.npmjs.org:443
             api.cloudflare.com:443
             ${{ vars.PURSER_BACKUP_EGRESS }}
+      # First, before anything is installed: only whether each is set, never a value.
+      - name: Can a backup be made at all? (red when one is unset; which one, a public log does not say)
+        env:
+          # One answer for the five together: a step's environment is printed in a public log.
+          READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.PURSER_BACKUP_RECIPIENT != '' && secrets.PURSER_BACKUP_DEST != '' && secrets.PURSER_BACKUP_SIGNING_KEY != '' }}
+          DATABASE: ${{ matrix.database }}
+        run: |
+          if [ "$READY" != true ]; then
+            echo "This run made no copy of $DATABASE (docs/ops/backup-and-restore.md)." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=No copy from this run::the environment backup is not set up; the top of .github/workflows/offsite-backup.yml lists what it needs"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          # No npm cache: this job holds secrets, and a cache is shared with jobs that run other code.
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm --prefix worker ci --ignore-scripts --no-audit --no-fund
-      - name: Export, check, seal and push (fails when a secret is unset)
+      - name: Export, check, seal and push
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -75,11 +87,6 @@ jobs:
         run: |
           # A failed backup must fail the job: without this, tee's own success hides it.
           set -euo pipefail
-          missing=""
-          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PURSER_BACKUP_RECIPIENT PURSER_BACKUP_DEST PURSER_BACKUP_SIGNING_KEY; do
-            [ -n "${!v}" ] || missing="$missing $v"
-          done
-          if [ -n "$missing" ]; then echo "::error title=offsite backup not set up::unset secrets:$missing"; exit 1; fi
           sql="$RUNNER_TEMP/$DATABASE.sql"
           trap 'rm -f "$sql"' EXIT
           worker/node_modules/.bin/wrangler d1 export "$DATABASE" --remote --output "$sql" -c "$CONFIG"

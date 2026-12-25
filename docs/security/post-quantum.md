@@ -842,8 +842,8 @@ file by its SHA-256, so one signature covers them all.
 - **Where the key is.** The maintainer makes the key pair on their own computer; nothing in the repository or in CI
   generates one. The public key is committed at `docs/security/pq-release-key.pub` (one line,
   `purser-release-key-v1 slh-dsa-sha2-192s <base64>`); the secret key goes in one GitHub secret,
-  `PQ_RELEASE_SIGNING_KEY`, in the `release` environment, which the release job names. **No key is committed yet**,
-  so no release carries this signature yet.
+  `PQ_RELEASE_SIGNING_KEY`, in the `release` environment, which the release job names. The public key is
+  committed; v2.0.0 (14 December 2026) is the first release that carries the signature.
 - **In the release workflow** ([release.yml](../../.github/workflows/release.yml), job `release`): one step, right
   after `SHA256SUMS` is written, gets the secret through its own `env` (never in a `run:` line, never printed, unset
   before the check that follows), signs with `scripts/pq-release-sign.ts`, refuses a secret key whose public key is

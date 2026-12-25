@@ -450,6 +450,14 @@ nothing inside the account would tell. So a company can give Purser a place outs
   with a fresh passkey assertion, never a key; every owner is told (`evidence_sink.set`, `evidence_sink.removed`, e-mail
   and webhook); a new sink writes nothing before its activation ends (24 hours by default) unless a second owner confirms
   it (`POST /v1/alerts/pending/evidence.main/confirm`). Removing it deletes nothing in the bucket.
+- **Other credentials for the same place** (24 December) could stop the copy as surely as removing it, so they first
+  have to write: the next object of the chain (`sink.credentials`) is put with them, and only when the bucket took it do
+  they replace the old ones, in one write. That test object is the only thing written while a new sink still waits its
+  day. Refused, the old ones go on and nothing queued is lost; when Purser wrote its own object at that same moment, the
+  test object stays in the bucket beside the chain (two objects with one `seq`: the chain goes on from the other one),
+  and the answer names it
+  (`replaceSinkCredentials`; `test/loosening-waits.test.ts`). It proves that they can write now, not that they keep
+  that right: a sink that fails shows in its state and by its missing objects.
 - **The signed webhook** gets the same security events, in batches (`security.events`, at most one every five minutes,
   in an hourly cap of its own so they never use up the approval alerts'), next to the `audit.checkpoint` events it
   already got.
@@ -543,7 +551,12 @@ Seven findings of a security review of Purser Cloud, each fixed with a test that
   the security event, the webhook event `security.<kind>`). A removed target is told on its own channel; a webhook or
   chat hook that is replaced or removed gets one last message (`webhook.replaced`, `webhook.removed`). A new or changed
   target, webhook or chat hook hears nothing for 24 hours (`ALERT_TARGET_DELAY_HOURS`) unless a second owner confirms it
-  with their own passkey (`POST /v1/alerts/pending/{id}/confirm`); the owner who made the change cannot.
+  with their own passkey (`POST /v1/alerts/pending/{id}/confirm`); the owner who made the change cannot. Since 24 December
+  that second owner, their role, their passkey and their name must be older than a day before the change, and neither may
+  have the name of who made it. Who made the change is held to the same day, also when they used an API key: a change by
+  a new account, or from an old one with a new passkey in it (also one taken away since), waits its time for everyone
+  (`cloud/src/deciders.ts` `noSecond`). So one person cannot make their own second owner within a day, in either order;
+  who holds two people's passkeys for longer than a day counts as two people.
 - **The second-channel confirmation fails closed** (`cloud/src/app.ts` `confirmApproval`, `src/engine/host.ts`;
   `test/cloud-confirm-hold.test.ts`). Confirmations count in a bucket of their own (60 an hour), never the ordinary
   alerts' 30. With the CFO's cancel window set, the engine holds an approved payment until the cloud says its
@@ -649,7 +662,21 @@ fixed with tests that failed before the change.
   eligible (WebAuthn's BE flag, a synced passkey) is refused at enrolment and at every approval, in the runner and in
   Purser Cloud's engine (`src/passkey/process.ts`), and at the relay's sign-in (`worker/src/webauthn.ts`). An optional
   allowlist of authenticator models (`approval.aaguids`) is checked at enrolment; with attestation "none" an AAGUID is
-  the authenticator's own word. Proof: `test/device-bound-keys.test.ts`.
+  the authenticator's own word. Since 24 December the flag is also compared with the one the key was enrolled with,
+  and the execution guard asks again before money moves (`src/policy/deviceBound.ts`, `src/policy/signedApproval.ts`);
+  switching the setting on sends back every payment not begun that a synced key signed, to be signed again
+  (`src/policy/sendBack.ts`). Left alone there, and when a key is revoked: a payment that failed with its payout
+  possibly made at the bank, or with a conversion the bank has not answered for (`src/policy/conversions.ts`), so its
+  invoice is not offered again meanwhile. A synced key also vouches for no new approval key while the setting is on
+  (`keyGrant`, `src/engine/host.ts`); a second owner's co-signature and an account recovery still let one in. An owner
+  alone who has only synced keys has neither today (a recovery takes two platform admins), so the setting cannot be
+  switched on while no key could approve after it, and while it is on nobody removes their last key that still may:
+  device-bound, past its cooling-off, seal intact, with a person on record (`keysThatMayApprove`,
+  `src/policy/deviceBound.ts`; `revokeKey`, `src/engine/host.ts`). An erasure or a deactivation is not refused by it:
+  the owners are told that the person's keys are gone. Accepted: the enrolment record (`registration_json`) is not under the key's enrolment
+  seal, so someone who can write the ledger's file could change what the comparison reads; the signature must still
+  verify. Proof: `test/device-bound-keys.test.ts`, `test/passkey-small-repairs.test.ts`,
+  `test/device-bound-switched-on.test.ts`.
 
 ## Security headers and rate limits (checked 2 November)
 

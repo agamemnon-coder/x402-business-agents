@@ -188,6 +188,10 @@ describe("the history stays on this machine, encrypted at rest", () => {
     expect(readFileSync(file, "utf8")).not.toContain("salary"); expect(h.load()).toMatchObject({ sealed: true });
     expect(h.load().conversations.map((c) => c.id)).toEqual([c2.id, c1.id]);
     expect(h.forget(c1.id)).toBe(1); expect(h.load().conversations.map((c) => c.id)).toEqual([c2.id]);
+    // The whole 16-byte tag only: a shorter one is refused, also when it is the right one's beginning, padded to length.
+    const whole = readFileSync(file, "utf8"), sealed = JSON.parse(whole) as { tag: string };
+    for (const n of [4, 8, 12, 15]) { writeFileSync(file, JSON.stringify({ ...sealed, tag: Buffer.from(sealed.tag, "base64").subarray(0, n).toString("base64").replace(/=+$/, "").padEnd(24, "=") })); expect(() => h.load(), `${n} bytes`).toThrow(/does not decrypt/); }
+    writeFileSync(file, whole); expect(h.load().conversations).toHaveLength(1);
     writeFileSync(keyFile, randomBytes(32)); expect(() => h.load()).toThrow(/does not decrypt/);
     expect(() => historyStore({ file, keyFile: join(dir, "absent"), createKey: false }).load()).toThrow(/key is not here/);
   });

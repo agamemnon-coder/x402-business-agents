@@ -84,9 +84,11 @@ export const ACTIVITIES: readonly Activity[] = [
     // 12 Dec (the pilot for a real company's records): the company's own supplier list (names, country, an account's last
     // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
     // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
+    // 22 Dec: the company's own accounts and codes, and each change of a booking: who, when, why, before and after.
     // 21 Dec: two invoices that look like copies of each other: their ids, who released the pair and that person's note.
     // 22 Dec: what a person corrected in an invoice's reading, by the name they sign in with (src/ap/correct.ts).
-    rows: ["invoices", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_finder_facts", "finder_answers", "ap_corrections", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "bill_calls", "bill_call_withdrawals", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
+    // 24 Dec: rows a sync key wrote into a company's books, taken out by the platform and set aside.
+    rows: ["invoices", "books_set_aside", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_finder_facts", "finder_answers", "ap_corrections", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "bill_calls", "bill_call_withdrawals", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "engine_events", "a2a_corrections", "ap_clone_holds", "ap_booking_changes"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -121,8 +123,8 @@ export const ACTIVITIES: readonly Activity[] = [
   {
     id: "R7", controller: "customer", name: "Approval alerts", purpose: "Tell the approver a payment waits, with a link and nothing that approves",
     basis: "Art. 6(1)(b) contract (an alert the company switched on)", subjects: "The people the company names as alert targets",
-    data: "Phone number, e-mail address, chat webhook, push subscription; the alert's message (amount, payee, link)",
-    rows: ["alert_targets", "chat_hooks", "push_subs", "headless_push_subs", "headless_channel_links"], recipients: ["resend", "twilio", "slack", "ntfy", "microsoft", "cloudflare"],
+    data: "Phone number, e-mail address, chat webhook; the alert's message (amount, payee, link)",
+    rows: ["alert_targets", "chat_hooks", "headless_channel_links"], recipients: ["resend", "twilio", "slack", "ntfy", "microsoft", "cloudflare"],
     retention: "until an owner removes them, sealed at rest in Purser Cloud; deleted at offboarding, and an e-mail target that is an erased person's own address on erasure ([Cloud](../privacy/retention.md))",
   },
   {
@@ -187,12 +189,12 @@ export const ACTIVITIES: readonly Activity[] = [
   },
   {
     // 11 Dec (X-591-074): a pilot user's feedback button in Purser Cloud (POST /v1/feedback).
-    id: "R14", controller: "purser", name: "Pilot feedback", purpose: "Improve Purser during a company's pilot from what its users tell us",
+    id: "R14", controller: "purser", name: "Pilot feedback", purpose: "Improve Purser during a company's pilot from what its users tell us, and answer them when they ask to go on or to talk",
     basis: "Art. 6(1)(f) improving the service during a pilot", interests: "Learning, during a company's pilot, what works and what does not, from what its users choose to tell us",
     subjects: "Users of a pilot company",
-    data: "The text the user wrote (at most 2,000 characters), who sent it (an internal id) and when",
-    rows: ["pilot_feedback"], recipients: ["cloudflare"],
-    retention: "Kept until the company is purged; read only by the platform operator",
+    data: "The text the user wrote (at most 2,000 characters), who sent it (an internal id) and when; at the end of the pilot, if they ask to go on or to talk: the e-mail address or phone number they give, a time that suits and a question, and their answers to three questions; for a note that waits for an answer: the address they sign in with",
+    rows: ["pilot_feedback", "pilot_next", "pilot_answers"], recipients: ["cloudflare"],
+    retention: "Kept until the company is purged; how to reach them is deleted when the company leaves or the person is erased (a request nobody answered before Purser closed the company: with its data, 30 days later); read only by the platform operator",
   },
   {
     // 11 Dec (P15-017): a legal hold on a company's records (POST /v1/admin/tenants/{id}/legal-hold).
@@ -240,6 +242,22 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "Which company, how many people, suppliers and invoices, times, decisions with their reasons and the admin's id; the forms refuse e-mail addresses, account numbers, phone numbers and keys",
     rows: ["breach_notices", "breach_events"], recipients: ["cloudflare"],
     retention: "The register has no end set yet (the owner to choose); what a company was told goes with that company's data",
+  },
+  {
+    // 24 Dec 2026: Records, Incidents (cloud/src/incidents.ts). The company decides and reports; Purser keeps its lines.
+    id: "R20", controller: "customer", name: "The company's record of data breaches", purpose: "Write down each breach of personal data, count the hours to tell the authority, and keep what was decided",
+    basis: "Art. 6(1)(c) the duty to document and report a breach (Art. 33(1) and 33(5))", subjects: "The people a breach is about, as far as the company writes them down; the owner or CFO who wrote the line",
+    data: "What happened, what it may lead to and what was done, in the company's words (the page asks for no names and no account numbers), rough numbers, kinds of data and of people, the times, the authority's reference, an internal id of who wrote it",
+    rows: ["incident_entries"], recipients: ["cloudflare"],
+    retention: "while the company uses Purser: no line is changed or removed; deleted with the company ([retention](../privacy/retention.md))",
+  },
+  {
+    // 25 Dec 2026: apart from R7, because these services get no alert's words (cloud/src/headless/push.ts, worker/src/core.ts pushMessage).
+    id: "R21", controller: "customer", name: "Push messages to a person's own browser", purpose: "Tell someone on their own phone or computer that something waits for their Face ID",
+    basis: "Art. 6(1)(b) contract (a message the person switched on)", subjects: "The company's people who switched push messages on in their browser",
+    data: "The push address and keys of the person's own browser; a message sealed to that browser, which the push service cannot read: that something waits, and how many or its number, never what it is or whom it is for",
+    rows: ["push_subs", "headless_push_subs"], recipients: ["google", "apple", "mozilla", "microsoft", "cloudflare"],
+    retention: "until the person removes it, sealed at rest in Purser Cloud; deleted when the person is erased and when the company closes ([Cloud](../privacy/retention.md))",
   },
 ];
 

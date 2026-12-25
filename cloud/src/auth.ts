@@ -2,6 +2,7 @@
 // revocable, expiring); people sign in with a passkey and get a short session token. The platform admin token (a Worker
 // secret) only creates tenants. Every check fails closed.
 
+import { ownersWait } from "./cfoGone.js";
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
 import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
@@ -9,7 +10,7 @@ import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } f
 import { edgeKey } from "./netKey.js";
 import type { Sql } from "./store.js";
 import { endAllSessions, endSession, recordSession, touchSession } from "./sessions.js";
-import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
+import { signedByEnded, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 import { isDeactivated, noteSignIn } from "./people.js";
 
 /**
@@ -20,9 +21,11 @@ import { isDeactivated, noteSignIn } from "./people.js";
  * the role matrix is docs/security/roles.md. "ap" (30 Nov, the AP clerk): upload supplier invoices and work the held ones
  * (notes, a supplier call-back asked for, a call-back on a number on file recorded); never approve, sign, pay, or change
  * policy, payees or alert targets. A signed-in person's only (a clerk's session); "admin" covers it, as it covers
- * "propose", so an owner and an admin key upload as before.
+ * "propose", so an owner and an admin key upload as before. "books" (22 Dec, "Change booking"): the account, the cost
+ * centre and the VAT code of a bill, and the company's own list of those codes (./bookRoutes.ts); nothing else: no
+ * amount, no payee, no approval, no payment. A signed-in person's only: an owner, the accountant or the AP clerk.
  */
-export type Scope = "read" | "sync" | "admin" | "propose" | "approve" | "ap";
+export type Scope = "read" | "sync" | "admin" | "propose" | "approve" | "ap" | "books";
 /**
  * A Claude connector token (cloud/src/claude/): an API key with the read scope that works at /mcp only. 'claude' reads;
  * 'claude-propose' also files an invoice's payment for the CFO's approval, which only the CFO's passkey (Face ID) can
@@ -111,13 +114,13 @@ export const DEMO_API_PURPOSE = "demo-api";
 export const DEMO_API_PER_MINUTE = 30;
 export type Role = "owner" | "cfo" | "accountant" | "viewer" | "clerk";
 export const ROLES: Role[] = ["owner", "cfo", "accountant", "viewer", "clerk"];
-/** The scopes an API key may hold: never "approve" (no key approves; a person's passkey does), never "ap" (a clerk's). */
+/** The scopes an API key may hold: never "approve" (no key approves; a person's passkey does), never "ap" or "books" (a person's). */
 export const SCOPES: Scope[] = ["read", "sync", "admin", "propose"];
 /**
- * Whether a caller's scopes cover one: "admin" covers "propose" (an owner may file what an integration may) and "ap"
- * (an owner may do what the AP clerk does).
+ * Whether a caller's scopes cover one: "admin" covers "propose" (an owner may file what an integration may), "ap" (an
+ * owner may do what the AP clerk does) and "books" (and the accountant); a key is refused both at the route (./stepUp.ts).
  */
-export const hasScope = (scopes: Set<Scope>, s: Scope): boolean => scopes.has(s) || ((s === "propose" || s === "ap") && scopes.has("admin"));
+export const hasScope = (scopes: Set<Scope>, s: Scope): boolean => scopes.has(s) || ((s === "propose" || s === "ap" || s === "books") && scopes.has("admin"));
 /**
  * A payment from the company's own bank carries that account's full number in the terms that are signed
  * (src/payouts/bankFile.ts). A signed-in person who may sign them, or set the account, reads them; no key does, whatever its
@@ -151,6 +154,8 @@ export interface Caller {
    * that has no CFO who can sign in: the owner approves, and the console says so). Absent: they may not.
    */
   approves?: "cfo" | "owner_without_cfo";
+  /** An owner whose company lost its last CFO to an erasure: from when their approval counts (./cfoGone.ts). */
+  approvesFrom?: string;
   /** A key's expiry (ISO), for its renewal notice (./keyExpiry.ts; ASVS V2.3.3). */
   expiresAt?: string | null;
   /** A passkey session's id (./sessions.ts; ASVS V3.3.4), when it has one. */
@@ -260,16 +265,20 @@ export async function firstApiKey(db: TenantDb, a: { name: string; scopes: Scope
   return { id, key: `pck_${id}_${secret}`, expires_at };
 }
 
-/** The keys a key made, and the keys those made, down the chain (for a revoke). */
-export async function descendantKeys(db: TenantDb, id: string): Promise<string[]> {
-  const out: string[] = [];
-  let level = [id];
-  for (let depth = 0; depth < 32 && level.length; depth++) {
-    const next = (await db.select<{ id: string }>("api_keys", { parent_key: { in: level } })).map((r) => r.id).filter((x) => !out.includes(x) && x !== id);
-    out.push(...next);
-    level = next;
+/**
+ * The keys these keys made, and the keys those made, down the chain (for a revoke). The company's keys are read once and
+ * walked here: a query per key, or a list of ids in one, would let whoever makes enough keys keep them from being ended.
+ */
+export async function descendantKeys(db: TenantDb, of: string | readonly string[], all?: readonly { id: string; parent_key: string | null }[]): Promise<string[]> {
+  const ids = typeof of === "string" ? [of] : of, made = new Map<string, string[]>();
+  for (const k of all ?? await db.select<{ id: string; parent_key: string | null }>("api_keys", {})) {
+    if (!k.parent_key) continue;
+    const m = made.get(k.parent_key);
+    if (m) m.push(k.id); else made.set(k.parent_key, [k.id]);
   }
-  return out;
+  const out = new Set<string>(), roots = new Set(ids), next = [...ids];
+  for (let id = next.pop(); id !== undefined; id = next.pop()) for (const x of made.get(id) ?? []) if (!out.has(x) && !roots.has(x)) { out.add(x); next.push(x); }
+  return [...out];
 }
 
 /** The key id a token names, when it has the shape of a Purser API key (to count failures per key). */
@@ -343,23 +352,26 @@ export async function liveKey(sql: Sql, keyId: string, secret: string | null, no
 
 /**
  * A role's scopes (docs/security/roles.md, held to the code by test/cloud-roles.test.ts). The owner manages the company
- * (admin); the CFO reads and approves (approve); an accountant and a viewer read; the AP clerk reads and works the
- * payables (ap: upload, notes, call-backs), never approving, paying or managing. Separation of duties: an owner does
+ * (admin); the CFO reads and approves (approve); a viewer reads; an accountant reads and does the books (books: how a bill
+ * is booked); the AP clerk reads, works the payables (ap: upload, notes, call-backs) and does the books, never approving, paying or managing. Separation of duties: an owner does
  * not approve, except in a company with no CFO who can sign in (a non-erased cfo with a passkey), so a company of one
  * owner keeps working; the console shows that note.
  */
-export function scopesOf(role: Role, o: { companyHasCfo: boolean }): Set<Scope> {
+/** `waits`: the last CFO was erased and the wait runs (./cfoGone.ts): nobody approves, an owner nor a CFO made since. */
+export function scopesOf(role: Role, o: { companyHasCfo: boolean; waits?: boolean }): Set<Scope> {
+  if (o.waits && (role === "owner" || role === "cfo")) return new Set<Scope>(role === "owner" ? ["read", "admin"] : ["read"]);
   if (role === "owner") return new Set<Scope>(o.companyHasCfo ? ["read", "admin"] : ["read", "admin", "approve"]);
   if (role === "cfo") return new Set<Scope>(["read", "approve"]);
-  if (role === "clerk") return new Set<Scope>(["read", "ap"]);
+  if (role === "clerk") return new Set<Scope>(["read", "ap", "books"]);
+  if (role === "accountant") return new Set<Scope>(["read", "books"]);
   return new Set<Scope>(["read"]);
 }
 
 /** Why a person whose role holds these scopes may approve, or null (Caller.approves). */
 const approvesAs = (role: Role, scopes: Set<Scope>): NonNullable<Caller["approves"]> | null => !scopes.has("approve") ? null : role === "cfo" ? "cfo" : "owner_without_cfo";
 /** What a role may do with a passkey session: for a page of someone signed in with an account (GET /v1/me raises_to). */
-export function raisesTo(role: Role, companyHasCfoNow: boolean): { scopes: Scope[]; approves: ReturnType<typeof approvesAs> } {
-  const scopes = scopesOf(role, { companyHasCfo: companyHasCfoNow });
+export function raisesTo(role: Role, companyHasCfoNow: boolean, waits = false): { scopes: Scope[]; approves: ReturnType<typeof approvesAs> } {
+  const scopes = scopesOf(role, { companyHasCfo: companyHasCfoNow, waits });
   return { scopes: [...scopes], approves: approvesAs(role, scopes) };
 }
 
@@ -367,6 +379,10 @@ export function raisesTo(role: Role, companyHasCfoNow: boolean): { scopes: Scope
 export const TRY_TENANT_PREFIX = "t_try_";
 /** A test company's whole id (start.ts: TRY_PREFIX and 16 hex); an admin-made company is t_ and 12 letters or digits. */
 export const TRY_TENANT_ID = /^t_try_[0-9a-f]{16}$/;
+/** The wait after the last CFO was erased (./cfoGone.ts) as every sign-in reads it: a visitor's test company of the hands-on demo has none. */
+export async function approvalsWait(sql: Sql, tenantId: string, now: Date): ReturnType<typeof ownersWait> {
+  return TRY_TENANT_ID.test(tenantId) ? null : ownersWait(sql, tenantId, now);
+}
 /** Whether the company has a CFO who can sign in: not erased, with at least one passkey. */
 export async function companyHasCfo(sql: Sql, tenantId: string): Promise<boolean> {
   // A visitor's test company of the hands-on demo (t_try_, cloud/src/try/start.ts TRY_PREFIX; test money, deleted after
@@ -444,9 +460,12 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date, o
   }
   if (p.m !== undefined) throw new AuthError(401, "bad session");
   const hasCfo = p.r === "owner" ? await companyHasCfo(sql, p.t) : false;
-  const scopes = scopesOf(p.r, { companyHasCfo: hasCfo });
+  // The last CFO was erased: approving waits, or a second owner confirms (./cfoGone.ts). A CFO now was made one since (the
+  // wait starts only when nobody else counted as one), so the owner who erased the last one could have made them: they wait too.
+  const waits = p.r === "cfo" || (p.r === "owner" && !hasCfo) ? await approvalsWait(sql, p.t, now) : null;
+  const scopes = scopesOf(p.r, { companyHasCfo: hasCfo, waits: !!waits });
   const approves = approvesAs(p.r, scopes);
-  return { tenantId: p.t, kind: "session", principal: p.u, scopes, role: p.r, user: p.u, sessionId: sid, sessionEndsAt, ...(approves ? { approves } : {}) };
+  return { tenantId: p.t, kind: "session", principal: p.u, scopes, role: p.r, user: p.u, sessionId: sid, sessionEndsAt, ...(approves ? { approves } : {}), ...(waits ? { approvesFrom: waits.until } : {}) };
 }
 
 /** A read-only session for a person who signed in with a linked identity (cloud/src/oidc.ts finishSignIn). */
@@ -588,10 +607,11 @@ export function need(c: Caller, scope: Scope): void {
   if (c.via && c.role && !hasScope(c.scopes, scope) && hasScope(scopesOf(c.role, { companyHasCfo: false }), scope)) throw new PasskeyRequired(scope === "approve" ? "approve payments" : "do this");
   if (scope === "approve" && !hasScope(c.scopes, scope)) {
     throw new AuthError(403, c.kind === "key" ? "a key never approves: approving is a signed-in CFO's passkey over the exact terms"
+      : c.approvesFrom ? `the company's last CFO was erased: ${c.role === "cfo" ? "a new CFO's" : "an owner's"} approval counts from ${c.approvesFrom}, or once a second owner confirms it (docs/security/approver-continuity.md)`
       : c.role === "owner" ? "this company has a CFO: the CFO approves payments, not an owner (separation of duties; docs/security/roles.md)"
         : "only the CFO approves payments (or an owner, in a company with no CFO)");
   }
-  if (!hasScope(c.scopes, scope)) throw new AuthError(403, `this ${c.kind === "key" ? "key" : "sign-in"} may not ${scope === "read" ? "read" : scope === "sync" ? "push data" : scope === "propose" ? "propose payments" : scope === "ap" ? "work the payables (an owner or the AP clerk does)" : "manage this company"}`);
+  if (!hasScope(c.scopes, scope)) throw new AuthError(403, `this ${c.kind === "key" ? "key" : "sign-in"} may not ${scope === "read" ? "read" : scope === "sync" ? "push data" : scope === "propose" ? "propose payments" : scope === "ap" ? "work the payables (an owner or the AP clerk does)" : scope === "books" ? "do the books (an owner, the accountant or the AP clerk does)" : "manage this company"}`);
 }
 
 /** The platform admin's token: only its SHA-256 is configured (a Worker secret). */
@@ -743,8 +763,8 @@ export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeOf?
   if (!v.ok) throw new AuthError(401, `the passkey sign-in failed (${v.why})`);
   const user = await db.one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: cred.user_id });
   if (!user || user.erased_at || (await isDeactivated(sql, a.tenantId, cred.user_id))) throw new AuthError(401, "this person has no access");
-  // The counter only moves forward: of two sign-ins at once, the one with the lower counter cannot set it back.
-  await db.apply([db.update("credentials", { credential_id: a.credentialId, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
+  // The counter only moves forward, and the write decides: of two sign-ins at once with one counter, one signs in.
+  if (!(await db.takeCounter(a.credentialId, v.counter))) throw new AuthError(401, "the passkey sign-in failed (counter)");
   // Each sign-in is a listed session the person can end on its own (./sessions.ts; ASVS V3.3.4).
   await noteSignIn(sql, a.tenantId, cred.user_id, a.now);
   const sid = await recordSession(sql, { tenantId: a.tenantId, userId: cred.user_id, userAgent: a.client?.userAgent ?? null, ip: a.client?.ip ?? null, now: a.now, expiresAt: new Date(a.now.getTime() + idleMsOf(user.role)) });
@@ -840,7 +860,7 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
   // lost passkey could have linked their own and would go on reading. The owner is told which, and links again.
   const linked = recovery ? (await db.select<{ provider: string }>("identity_links", { user_id: e.user_id }, { order: ["provider"] })).map((l) => l.provider) : [];
   try {
-    await db.apply([db.callerGuard({ kind: e.created_by_kind, principal: e.created_by }, iso),
+    await db.apply([db.callerGuard({ kind: e.created_by_kind, principal: e.created_by }, iso), db.inviteStandsGuard(a.enrolmentId, iso),
       ...(owner && !e.by_owner && !recovery ? [db.noOwnerPasskeyGuard(iso)] : []),
       db.insert("credentials", { credential_id: a.credentialId, user_id: e.user_id, x: a.x, y: a.y, counter: v.counter, created_at: iso }),
       ...(owner ? [db.update("api_keys", { purpose: "first-owner", revoked_at: null }, { revoked_at: iso })] : []),
@@ -853,8 +873,8 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
         // those keys made (they carry the same person), and every invite the owner or those keys started.
         db.update("api_keys", { created_by_user: e.user_id, revoked_at: null }, { revoked_at: iso }),
         db.update("api_keys", { created_by: e.user_id, revoked_at: null }, { revoked_at: iso }),
-        db.update("enrolments", { created_by_user: e.user_id, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
-        db.update("headless_auditor_links", { created_by: e.user_id, revoked_at: null }, { revoked_at: iso }),
+        ...db.cancelInvitesOf(e.user_id, iso, a.enrolmentId),
+        ...signedByEnded(db, e.user_id, iso),
         db.delete("identity_links", { user_id: e.user_id }),
         // A link or an invite acceptance they had open at a provider cannot finish afterwards.
         { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [a.tenantId, e.user_id] },

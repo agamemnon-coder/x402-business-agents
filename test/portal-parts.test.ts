@@ -123,8 +123,8 @@ describe("what can be late", () => {
     const late = p.split.late.flatMap((f) => f.blocks);
     // Only a view itself, or a page of its own (REC_PAGES.x = function…), may name one: a whole card of the shell's placed on its page, or a session opened a step further.
     const named = Object.fromEntries(late.map((b) => [b.names.join() || b.text.split("=")[0]!, [...b.words].filter((w) => asks.has(w)).sort()] as const).filter(([, w]) => w.length));
-    // invoiceView: the card of a "this is not our account" with its way back (cloud/src/consoleBillCall.ts), whole.
-    expect(named).toEqual({ startView: ["enrolPasskey", "hasPasskeys", "signIn"], invoiceView: ["billDenied"], securityView: ["stopCard"], settingsView: ["securityCard", "stepUp"],
+    // 25 Dec 2026: Agent passports and Call-backs load late; each names its one signature, which is here.
+    expect(named).toEqual({ startView: ["enrolPasskey", "hasPasskeys", "signIn"], callbacksView: ["passkeyFor"], passportsView: ["agpSignAsk", "agpSignPassport"], securityView: ["stopCard"], settingsView: ["securityCard", "stepUp"],
       "REC_PAGES.access": ["signAccess", "stepUp"], "REC_PAGES.monthly": ["stepUp"], "REC_PAGES.data": ["stepUp"] });
     // The same found in a script of its own: the wrapper goes to the shell, a view that signs stays there whole.
     const own = splitScript(`function route(){return [aView,bView]}\nroute();\nfunction approvalCredential(){return navigator.credentials.get({})}\nfunction wrap(){return approvalCredential()}\nfunction send(){return api('/x/approve')}\nfunction aView(){return [wrap(),send(),'${"a".repeat(3000)}']}\nfunction bView(){return approvalCredential()}`);

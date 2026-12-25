@@ -29,7 +29,8 @@ import { CustomerKeyUnavailable, enforceCustomerKey, hasCustomerKey, openForTena
 
 /** The sealed column of each table. */
 // headless_push_subs.auth (13 Dec 2026, the money-path review): a device's push endpoint and keys, sealed together as one JSON.
-export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url", evidence_sinks: "credential", headless_push_subs: "auth" } as const;
+// incident_entries.words (24 Dec 2026, ./incidents.ts): what a person wrote about a data breach. Made on first use.
+export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url", evidence_sinks: "credential", headless_push_subs: "auth", incident_entries: "words", pilot_next: "contact" } as const;
 export type SealedTable = keyof typeof SEALED_FIELDS;
 
 /** Storing a secret was refused: this cloud has no usable sealing key. */
@@ -98,13 +99,20 @@ export async function sealField(table: SealedTable, tenantId: string, rowId: str
 }
 
 /**
+ * A field that stands plain at rest, read or just sealed by the daily job: a line in the log, never the value. After the
+ * first daily run none is left, so a line later on means that something other than this code wrote the row.
+ */
+const plainSeen = (table: string, tenantId: string, rowId: string, atRest: "read" | "sealed_now") =>
+  logEvent("warn", "stored_field_plain", { tenant: tenantId, table, row: rowId, at_rest: atRest });
+
+/**
  * The stored value as plain text: a plain (older) row as it is; a sealed one opened (a v3 one with the company's own
  * key), or SealError. Once a company's values are all under its own key, a plain or platform-sealed one is refused.
  */
 export async function openField(table: SealedTable, tenantId: string, rowId: string, stored: string): Promise<string> {
   const aad = fieldAad(table, tenantId, rowId);
   return openForTenant(tenantId, "fields", stored, aad, async () => {
-    if (!isSealed(stored)) return stored;
+    if (!isSealed(stored)) { plainSeen(table, tenantId, rowId, "read"); return stored; }
     let ring: SealKeyring | null;
     try { ring = await fieldKeyring(); } catch { ring = null; }
     if (!ring) throw new SealError("a sealed value cannot be opened: this cloud has no usable sealing key (OAUTH_TOKEN_KEY)");
@@ -158,6 +166,8 @@ export async function openFieldOrNull(table: SealedTable, tenantId: string, rowI
 const TOKEN_TABLES = ["oauth_connections", "books_connections"] as const;
 const TOKEN_COLUMNS = { access_sealed: "access", refresh_sealed: "refresh" } as const;
 
+const noTable = (e: unknown): boolean => /no such table/i.test(e instanceof Error ? e.message : String(e));
+
 export interface ResealReport {
   /** Rows of each field table written (sealed from plain, or sealed again under the company's active data key). */
   fields: Record<SealedTable, number>;
@@ -190,7 +200,7 @@ export interface ResealReport {
  * nothing changes.
  */
 export async function resealAll(sql: Sql, now: Date = new Date()): Promise<ResealReport> {
-  const out: ResealReport = { fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0, headless_push_subs: 0 }, tokens: 0, unopenable: 0, left: 0, customerKey: 0, rewrapped: 0, rotated: 0, destroyed: 0 };
+  const out: ResealReport = { fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0, headless_push_subs: 0, incident_entries: 0, pilot_next: 0 }, tokens: 0, unopenable: 0, left: 0, customerKey: 0, rewrapped: 0, rotated: 0, destroyed: 0 };
   let ring: SealKeyring | null;
   try { ring = await fieldKeyring(); } catch { ring = null; }
   if (!ring) return out;
@@ -214,7 +224,7 @@ export async function resealAll(sql: Sql, now: Date = new Date()): Promise<Resea
   const inUse = new Set<string>();
   let complete = true;
   const named = (t: string, v: string | null | undefined) => { const id = v ? dekIdOf(v) : null; if (id) inUse.add(`${t}|${id}`); };
-  const unreadable = (e: unknown) => { if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) complete = false; };
+  const unreadable = (e: unknown) => { if (!noTable(e)) complete = false; };
   /** Seals one value again under its company's active data key; true when written, false when the row changed meanwhile. */
   const reseal = async (o: { table: string; column: string; keyCol: "id" | "provider"; tenantId: string; key: string; v: string; purpose: SealPurpose; aad: string }): Promise<boolean | null> => {
     let plain: string;
@@ -238,14 +248,17 @@ export async function resealAll(sql: Sql, now: Date = new Date()): Promise<Resea
     const changed = (await sql.run(`UPDATE ${o.table} SET ${o.column} = ? WHERE tenant_id = ? AND ${o.keyCol} = ? AND ${o.column} = ?`, [sealed, o.tenantId, o.key, o.v])).changes;
     if (changed) named(o.tenantId, sealed);
     else named(o.tenantId, o.v);
+    if (changed && o.purpose === "fields" && !isSealed(o.v)) plainSeen(o.table, o.tenantId, o.key, "sealed_now");
     return changed > 0;
   };
   const current = async (t: string, p: SealPurpose, v: string) => isDekSealed(v) && dekIdOf(v) === (await activeOf(t, p));
   for (const table of Object.keys(SEALED_FIELDS) as SealedTable[]) {
     const col = SEALED_FIELDS[table];
-    const rows = await sql.all<{ tenant_id: string; id: string; v: string }>(`SELECT tenant_id, id, ${col} AS v FROM ${table}`);
+    let rows: { tenant_id: string; id: string; v: string }[];
+    // A table made on first use may not exist yet; any other failure stops the run as before.
+    try { rows = await sql.all(`SELECT tenant_id, id, ${col} AS v FROM ${table}`); } catch (e) { if (noTable(e)) continue; throw e; }
     for (const r of rows) {
-      if (typeof r.v !== "string" || isEnvelope(r.v)) continue;
+      if (typeof r.v !== "string" || !r.v || isEnvelope(r.v)) continue; // empty: nothing to seal
       if ((await ownKey(r.tenant_id)) || (isSealed(r.v) && (await current(r.tenant_id, "fields", r.v)))) { named(r.tenant_id, r.v); continue; }
       const done = await reseal({ table, column: col, keyCol: "id", tenantId: r.tenant_id, key: r.id, v: r.v, purpose: "fields", aad: fieldAad(table, r.tenant_id, r.id) });
       if (done) out.fields[table]++;
@@ -295,10 +308,19 @@ export async function moveToCustomerKey(sql: Sql, tenantId: string, now: Date = 
   const out = { moved: 0, left: 0, unopenable: 0 };
   let ring: SealKeyring | null;
   try { ring = await fieldKeyring(); } catch { ring = null; }
+  // Once every value is under the company's key, nothing here writes a plain one: a plain value found later came from
+  // elsewhere. It is refused when read (openForTenant), so it is not sealed into an accepted one here either.
+  const enforced = !!(await sql.first<{ enforced_at: string | null }>("SELECT enforced_at FROM tenant_keys WHERE tenant_id = ? AND id = 'main'", [tenantId]))?.enforced_at;
   const noPlatform = async () => { throw new SealError("this company seals under its own key"); };
   const move = async (table: string, col: string, keyCol: "id" | "provider", key: string, v: string, purpose: SealPurpose, aad: string) => {
     let plain: string;
-    if (purpose === "fields" && !isSealed(v)) plain = v;
+    const wasPlain = purpose === "fields" && !isSealed(v);
+    if (wasPlain && enforced) {
+      out.unopenable++;
+      await reportUnopenable(sql, { table, column: col, tenantId, rowId: key, keyId: null, kind: "sealed.downgrade_refused", what: "a stored secret stands plain where only one under your own key may: it is not used; an owner sets it again" }, now);
+      return;
+    }
+    if (wasPlain) plain = v;
     else {
       try {
         if (!ring) throw new SealError("no platform key");
@@ -311,13 +333,16 @@ export async function moveToCustomerKey(sql: Sql, tenantId: string, now: Date = 
     }
     const sealed = await sealForTenant(tenantId, purpose, plain, aad, noPlatform);
     const changed = (await sql.run(`UPDATE ${table} SET ${col} = ? WHERE tenant_id = ? AND ${keyCol} = ? AND ${col} = ?`, [sealed, tenantId, key, v])).changes;
+    if (changed && wasPlain) plainSeen(table, tenantId, key, "sealed_now");
     if (changed) out.moved++;
     else out.left++;
   };
   for (const table of Object.keys(SEALED_FIELDS) as SealedTable[]) {
     const col = SEALED_FIELDS[table];
-    for (const r of await sql.all<{ id: string; v: string }>(`SELECT id, ${col} AS v FROM ${table} WHERE tenant_id = ?`, [tenantId])) {
-      if (typeof r.v === "string" && !isEnvelope(r.v)) await move(table, col, "id", r.id, r.v, "fields", fieldAad(table, tenantId, r.id));
+    let rows: { id: string; v: string }[];
+    try { rows = await sql.all(`SELECT id, ${col} AS v FROM ${table} WHERE tenant_id = ?`, [tenantId]); } catch (e) { if (noTable(e)) continue; throw e; }
+    for (const r of rows) {
+      if (typeof r.v === "string" && r.v && !isEnvelope(r.v)) await move(table, col, "id", r.id, r.v, "fields", fieldAad(table, tenantId, r.id));
     }
   }
   for (const table of TOKEN_TABLES) {

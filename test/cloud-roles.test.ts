@@ -10,7 +10,7 @@ import { sessionOnly } from "../cloud/src/stepUp.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN, NL } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { addPerson, ORIGIN, RP, testCloud } from "./support/cloud.js";
+import { addPerson, ORIGIN, RP, stepUpHeaders, testCloud } from "./support/cloud.js";
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
 afterAll(() => { vi.useRealTimers(); });
@@ -41,11 +41,11 @@ describe("the role matrix (docs/security/roles.md) is the code's", () => {
       const [method, path] = r.route.split(" ");
       const route = ROUTES.find((x) => x.method === method && x.path === path);
       expect(route, r.route).toBeDefined();
-      const need = route!.need as "read" | "sync" | "admin" | "propose" | "approve" | "ap";
+      const need = route!.need as "read" | "sync" | "admin" | "propose" | "approve" | "ap" | "books";
       for (const col of COLUMNS) expect(`${r.route} ${col.head}: ${r.cells[col.head]}`).toBe(`${r.route} ${col.head}: ${hasScope(scopesOf(col.role, { companyHasCfo: col.hasCfo }), need) ? "yes" : "no"}`);
       // A key never holds "ap" (the clerk's): admin covers it, so the column names admin.
       // A session-only route (cloud/src/stepUp.ts SESSION_ONLY_ROUTES, SESSION_WRITE_ROUTES) is refused to every key.
-      expect(`${r.route} key: ${r.cells["API key"]}`).toBe(`${r.route} key: ${need === "approve" ? "never" : sessionOnly(r.route) ? "none (session only)" : need === "ap" ? "admin" : need}`);
+      expect(`${r.route} key: ${r.cells["API key"]}`).toBe(`${r.route} key: ${need === "approve" ? "never" : sessionOnly(r.route) ? "none (session only)" : need === "ap" || need === "books" ? "admin" : need}`);
     }
     // Every route that approves is in the matrix, and no key may hold the scope.
     const approving = ROUTES.filter((x) => x.need === "approve").map((x) => `${x.method} ${x.path}`).sort();
@@ -53,8 +53,9 @@ describe("the role matrix (docs/security/roles.md) is the code's", () => {
     expect(approving).toEqual(expect.arrayContaining(["POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/passkey/start", "POST /v1/engine/passkey/finish", "POST /v1/engine/invoices/{id}/reject"]));
     expect(SCOPES).not.toContain("approve");
     expect(SCOPES).not.toContain("ap");
+    expect(SCOPES).not.toContain("books");
     // Every route the clerk's scope opens is in the matrix.
-    const clerks = ROUTES.filter((x) => x.need === "ap").map((x) => `${x.method} ${x.path}`).sort();
+    const clerks = ROUTES.filter((x) => x.need === "ap" || x.need === "books").map((x) => `${x.method} ${x.path}`).sort();
     expect(clerks).toEqual(rows.filter((r) => r.cells.clerk === "yes" && r.cells.viewer === "no").map((r) => r.route).sort());
   });
 
@@ -62,10 +63,10 @@ describe("the role matrix (docs/security/roles.md) is the code's", () => {
     expect([...scopesOf("owner", { companyHasCfo: true })].sort()).toEqual(["admin", "read"]);
     expect([...scopesOf("owner", { companyHasCfo: false })].sort()).toEqual(["admin", "approve", "read"]);
     expect([...scopesOf("cfo", { companyHasCfo: true })].sort()).toEqual(["approve", "read"]);
-    expect([...scopesOf("accountant", { companyHasCfo: false })]).toEqual(["read"]);
+    expect([...scopesOf("accountant", { companyHasCfo: false })].sort()).toEqual(["books", "read"]);
     expect([...scopesOf("viewer", { companyHasCfo: false })]).toEqual(["read"]);
-    expect([...scopesOf("clerk", { companyHasCfo: false })].sort()).toEqual(["ap", "read"]);
-    expect([...scopesOf("clerk", { companyHasCfo: true })].sort()).toEqual(["ap", "read"]);
+    expect([...scopesOf("clerk", { companyHasCfo: false })].sort()).toEqual(["ap", "books", "read"]);
+    expect([...scopesOf("clerk", { companyHasCfo: true })].sort()).toEqual(["ap", "books", "read"]);
   });
 });
 
@@ -151,8 +152,11 @@ describe("the roles through the routes", () => {
       const clerk = await addPerson(c, "acme", t.session, "clerk", "Kim Clerk");
       const me = await c.req("GET", "/v1/me", { key: clerk.session });
       expect(me.json).toMatchObject({ role: "clerk", approves: null });
-      expect((me.json.scopes as string[]).sort()).toEqual(["ap", "read"]);
+      expect((me.json.scopes as string[]).sort()).toEqual(["ap", "books", "read"]);
 
+      // The supplier's number, put on file by the owner before the bill comes: a call-back is recorded as made to it.
+      expect((await c.req("POST", "/v1/engine/supplier-contacts", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { vendor: "Zeeland Verpakkingen B.V.", kind: "phone", value: "+31 113 555 010", source: "contract", source_ref: "Raamovereenkomst 2025" } })).status).toBe(201);
+      c.clock.now = new Date(c.clock.now.getTime() + 1000);
       // Allowed: upload invoices, read, see the queue, work a held invoice.
       const upload = async (text: string, name: string) => c.req("POST", "/v1/engine/documents", { key: clerk.session, body: { filename: name, mime: "application/pdf", base64: Buffer.from(await pdfOf(text)).toString("base64") } });
       const ready = await upload(EN, "bergtex.pdf");

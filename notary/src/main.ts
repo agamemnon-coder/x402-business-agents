@@ -28,7 +28,7 @@
 // them in Purser. The first start makes the key pair (event "notary.keys_created"). Logs are JSON lines on stdout.
 
 import { cosign, cosignatureVerifies } from "./cosign.js";
-import { notaryServer, type Log, type Relay } from "./http.js";
+import { jsonLog, notaryServer, type Relay } from "./http.js";
 import { defaultDataDir, loadOrCreateKeys, publicKeys } from "./keys.js";
 import { PartnerStore } from "./partner.js";
 import { keySha256 } from "./dialout.js";
@@ -40,7 +40,7 @@ import { linkPublicKey, loadOrCreateLinkKey, parsePurserPin } from "./link.js";
 import { BankKeyStore, loadOrCreateBankKeyKem } from "./bankKey.js";
 
 const env = process.env;
-const log: Log = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
+const log = jsonLog(process.stdout);
 const num = (v: string | undefined, d: number) => (v && /^\d+$/.test(v) ? Number(v) : d);
 
 const dir = env.NOTARY_DATA_DIR ?? defaultDataDir();

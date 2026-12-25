@@ -231,6 +231,8 @@ let bedrockOn = false;
 export const useBedrockSetting = (on: boolean): void => { bedrockOn = on; };
 /** The services outside the annex that this deployment uses for an invoice. */
 export const switchedOnServices = (): TouchingService[] => (bedrockOn ? ["aws-bedrock"] : []);
+/** The same, read: who gets a company's data says it too (./whoGets.ts). */
+export const bedrockInUse = (): boolean => bedrockOn;
 
 /**
  * The services that would touch an invoice of this company's: Cloudflare holds it, Anthropic reads it unless the company

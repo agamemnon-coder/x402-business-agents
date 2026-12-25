@@ -168,12 +168,14 @@ export function sameSupplierAs(t: PaymentTerms): (x: PaymentTerms) => boolean {
 
 /**
  * Every payment that was paid (EXECUTED), with when it was approved, oldest first: on every rail (PAYMENT_KINDS), each
- * read as one payment (paymentOf), so a payee paid by invoice payment and by bank file has one history.
+ * read as one payment (paymentOf), so a payee paid by invoice payment and by bank file has one history. A file that was
+ * thrown away or given back paid nobody (src/payouts/thrownAway.ts, ownBank.ts givesBack).
  */
 export function paidBefore(db: DB): Paid[] {
   const kinds = [...PAYMENT_KINDS];
   const rows = db.prepare(`SELECT p.kind, p.terms_json, COALESCE(MIN(a.created_at), p.created_at) AS first_at FROM proposals p LEFT JOIN approvals a ON a.proposal_id = p.proposal_id AND a.decision = 'APPROVED'
-    WHERE p.status = 'EXECUTED' AND p.kind IN (${kinds.map(() => "?").join(", ")}) GROUP BY p.proposal_id ORDER BY first_at`).all(...kinds) as { kind: string; terms_json: string; first_at: string }[];
+    WHERE p.status = 'EXECUTED' AND p.kind IN (${kinds.map(() => "?").join(", ")})
+      AND NOT EXISTS (SELECT 1 FROM transfers t WHERE t.request_id = json_extract(p.terms_json, '$.transfer_request_id') AND t.status = 'CANCELLED' AND t.failure_type IN ('file_thrown_away', 'bank_file_given_back')) GROUP BY p.proposal_id ORDER BY first_at`).all(...kinds) as { kind: string; terms_json: string; first_at: string }[];
   return rows.flatMap((r) => {
     const t = paymentOf(r.kind, JSON.parse(r.terms_json) as Record<string, unknown>);
     return t ? [{ ...t, first_at: r.first_at }] : [];

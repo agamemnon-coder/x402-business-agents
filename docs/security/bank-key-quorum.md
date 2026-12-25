@@ -54,7 +54,7 @@ per payout (execute(), src/executors/index.ts)
   askNotaries: the tier's co-signatures (as before)
   releaseBankKey: one-use X-Wing key + nonce, signed by both of the executor's pinned keys (Ed25519 + ML-DSA-65)
       ──► N1, N2, … each: manifest, executor, terms + hash, window, policy, CFO passkeys, co-signature quorum,
-          never released before ──► its share sealed to the one-use key, bound to the payment, nonce and not-after;
+          no live share of it out ──► its share sealed to the one-use key, bound to the payment, nonce and not-after;
           release signed (Ed25519 + ML-DSA-65) and appended to its hash-chained log before it answers
   ◄── k shares: verified, opened, rebuilt (commitment checked), wiped; release recorded for the guard
   one login with the key ──► key wiped ──► payout on the token (SUBMITTING first, derived request id) ──► token forgotten
@@ -83,11 +83,15 @@ per payout (execute(), src/executors/index.ts)
   (`paymentChecks`, the same code as `notarize`); above the first tier, the CFO's passkeys against the keys it pinned and
   k distinct pinned notaries' co-signatures over exactly these terms, request id and enrolment, both halves verified;
   at or below the first tier (code approved within the CFO's limit, no passkey), at most `alone_day_max` a UTC day per
-  notary; never a second release for the same request id, terms or nonce.
+  notary, each payment counted once; never a used nonce, and never for another payment under a request id it released for
+  (another payee, amount or currency), these terms under another request id, or another executor. For exactly the same
+  payment and request id it releases again, five times at most, once its last share no longer opens: on the same
+  approval, or on a new one the CFO signed after that ran out ("A payment that waits", below).
 - **What Purser checks of each answer** (`src/bankkey/release.ts`): zod first; every bound field; the release signature
   against the notary's keys pinned in the notary policy; that the share opens and is that notary's share of this set.
 - **The execution guard** (`src/policy/approvals.ts beginExecution` calls `bankKeyRefusal`): with the quorum on, an
-  Airwallex payout begins only on a release for exactly its terms hash, at most five minutes old, used once. A path that
+  Airwallex payout begins only on a release for exactly its terms hash, at most five minutes old, used once, and never once the
+  payout began on a released key and its row is written (`bankKeyUsedRefusal`). A path that
   skips `execute()` (a CLI) cannot begin a payout without one, and a restart's resume of a payout under the quorum is
   refused (`bankKeyResumeRefusal`): it would run on the host's own key; the reconciliation adopts it by request id. A batch of payouts is refused while it is on
   (pay its lines). Other rails hold other credentials and are not changed by the setting: a bank file holds none,
@@ -103,16 +107,33 @@ per payout (execute(), src/executors/index.ts)
 2. **One cent changed is refused**: the notary recomputes the hash from the canonical terms (`hash_mismatch`), and the
    CFO's signature no longer verifies over a recomputed one (`not_approved`); Purser asks no notary for tampered terms.
 3. **Never pay twice**: unchanged. The executor writes SUBMITTING before the call and uses the derived request id; a lost
-   answer is looked up by request id on the same token and adopted. A notary releases once per payout, so a later run
-   cannot resend: a payout left open is settled by the reconciliation's look-up by request id, which only reads
+   answer is looked up by request id on the same token and adopted. Once that row is written on a released key, no notary
+   is asked for the payout again and the guard refuses it, so a later run cannot resend: a payout left open is settled by the reconciliation's look-up by request id, which only reads
    (`src/payouts/reconcileOpen.ts`, two GETs; a read-scoped key without Transfers Write can make it), never by a resend.
 7. **No key in code, tests, docs, logs or the ledger**: the ledger holds the manifest; the audit, Purser's release log
    and the notaries' logs hold hashes and ids. The test scans the ledger, the audit, the notaries' log lines and their
    data files for the key in plain, hex and base64.
 
 **If the notaries are down, payments wait**: `BankKeyWaiting`, recorded (`bank_key.waiting`), not marked blocked; the
-same approval pays once they answer. There is no path to a key the host holds. **The emergency stop and a pause** move
+same approval pays once they answer, or a new one when it ran out ("A payment that waits"). There is no path to a key the host holds. **The emergency stop and a pause** move
 no money: they need neither the notaries nor the key.
+
+### A payment that waits
+
+Until 24 December 2026 a notary released once per request id, for good. A notary that was off just after another had
+released, or a login that failed at the bank after the shares came, left the bill without a key for ever: a new approval
+of the same bill keeps its request id. Now:
+
+- **Run it again.** The message names from when: the last share's window (60, 120 or 300 s) and a minute for the clocks.
+  A notary that released already is not asked while too few others can release, so waiting for one uses nothing up.
+- **The approval ran out** (20 minutes): plan the bill again and the CFO signs again. Payee, amount and currency must be
+  the same; the request id is.
+- **"A released key was used for this payout already"**: its transfer may be at the bank. Nobody sends it again. The
+  reconciliation looks it up by its request id (`npm run reconcile`); when the bank holds nothing under it,
+  `npm run reconcile -- --close-unsent <request id>` closes it, and the bill's next plan gets a new request id.
+- **Five releases are used up, or the bill changed after a release** (`already_released`): no notary releases for that
+  request id again. A person looks at Airwallex that no transfer stands under it, then pays the bill from the company's
+  own bank (a bank file needs no bank key), and not a second time by the Airwallex rail.
 
 **Every release is recorded three times**: Purser's hash-chained audit log (`bank_key.release_asked`, `.released`,
 `.rebuilt`, `.release_used`, `.wiped`, `.refused`, `.unreachable`, `.waiting`), the company's release log (RFC 9162
@@ -202,6 +223,10 @@ pins file name included), to notaries that would have taken plaintext.
 - **Alta**: the notaries as on-chain signers is designed above, not built.
 - **Below the first tier** a release needs no passkey (code approved the payment within the CFO's limit): the notaries
   bound it by the payee allow-list, the most per payment and `alone_day_max` per notary per day.
+- **A release is not a transfer**: a notary cannot see whether the bank got the payment, so for the same payment it may
+  release again while the first is there. What holds then is the one request id: the bank makes one transfer under it.
+- **Notaries first, then Purser**: a notary that runs the older code still releases once only, and does not read a
+  release log written by the newer one (its lines name the payment, `payment_sha256`).
 - **No live run**: no notary deployed with keys pinned, no ceremony on a sandbox key.
 
 ## Files and tests

@@ -92,6 +92,18 @@ Purser Cloud posts its business events to one HTTPS address per company: `approv
 `books.closed` and the runner's alerts. An owner sets the address with `POST /v1/webhook { "url": "…" }`
 from their signed-in session, and the signing secret is shown once.
 
+| Event | A company on Purser's own engine (every pilot) | A company with its own runner |
+| --- | --- | --- |
+| `approval.needed` | when a payment is filed for the CFO, whoever proposed it | when the runner pushes it |
+| `payment.paid` | when the payment is followed to paid | when the runner pushes it |
+| `books.closed` | when the closing entry reaches the books | when the runner pushes it |
+
+An event tells, and nothing more: ids, amount, currency and days, never a payee's name or an account. **Read the
+proposal (`GET /v1/engine/proposals/{id}`) or the ask before you act on it.** One that your address did not take is sent
+again later, at most three times and within 24 hours; an event can so
+arrive twice: keep its type with its `invoice_id` and `proposal_id`, and leave out a repeat. The two SDKs
+check the signature for you (`verifyWebhook`, `verify_webhook`).
+
 - **Zapier**: trigger **Webhooks by Zapier, Catch Raw Hook** (raw, so the body can be checked byte for byte). Give
   Purser the hook's URL.
 - **Make**: trigger **Webhooks, Custom webhook**. Give Purser the webhook's URL.

@@ -91,6 +91,18 @@ export function recoveryPersonOf(db: DB, pk: { credential_id: string; label: str
 const sameWho = (a: { who?: string; person: string }, b: { who: string; name: string }): boolean =>
   (a.who !== undefined && a.who === b.who) || samePerson(a.person, b.name);
 
+interface Confirmation { person: string; who?: string; credential_id: string; assertion_sha256: string }
+/**
+ * The confirmations that count now: each key still active, sealed and in the key log. One revoked since (a stolen
+ * device) says nothing about what its person wants (an outside reading, 24 Dec 2026).
+ */
+function liveConfirmations(db: DB, json: string, now: Date): Confirmation[] {
+  return (JSON.parse(json) as Confirmation[]).filter((d) => {
+    const pk = passkeyById(db, d.credential_id);
+    return pk?.status === "ACTIVE" && !(sealRefusal(db, pk) ?? keyLogRefusal(db, pk, { live: true, at: now.toISOString() }));
+  });
+}
+
 const rowOf = (db: DB, id: string): LegRecoveryRow | undefined => db.prepare("SELECT * FROM pq_leg_recoveries WHERE recovery_id = ?").get(id) as LegRecoveryRow | undefined;
 
 /** Step 1: a person asks to recover the leg of passkey `partner` (an active approval passkey). */
@@ -133,7 +145,7 @@ export function confirmLegRecovery(db: DB, input: unknown, actor: Actor, now = n
     if (!v.ok) return { refused: v.reason };
     const me = recoveryPersonOf(db, pk);
     const person = me.name;
-    const done = JSON.parse(r.confirmations_json) as { person: string; who?: string; credential_id: string; assertion_sha256: string }[];
+    const done = liveConfirmations(db, r.confirmations_json, now);
     const prior = done.find((d) => sameWho(d, me));
     if (prior) return { refused: `${prior.person} already confirmed this recovery: it takes two different people (${prior.credential_id === pk.credential_id ? "the same key again" : "another key of the same person counts once"})` };
     const next = [...done, { person, who: me.who, credential_id: pk.credential_id, assertion_sha256: assertionSha256(response) }];
@@ -166,8 +178,8 @@ export function cancelLegRecovery(db: DB, recoveryId: string, a: { by: string },
 }
 
 /**
- * The recovery that lets passkey `partner` bind a leg without a vouch now, or null: confirmed by two people, cooled off
- * on the secure clock's waiting time, not past its use window, not used or cancelled.
+ * The recovery that lets passkey `partner` bind a leg without a vouch now, or null: confirmed by two people whose keys are
+ * live now, cooled off on the secure clock's waiting time, not past its use window, not used or cancelled.
  */
 export function usableLegRecovery(db: DB, partner: string, now: Date): LegRecoveryRow | null {
   if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pq_leg_recoveries'").get() === undefined) return null;
@@ -175,7 +187,7 @@ export function usableLegRecovery(db: DB, partner: string, now: Date): LegRecove
   const rows = db.prepare("SELECT * FROM pq_leg_recoveries WHERE partner_credential_id = ? AND status = 'COOLING' ORDER BY requested_at DESC").all(partner) as LegRecoveryRow[];
   return rows.find((r) => {
     if (!r.not_before || !r.use_until) return false;
-    if ((JSON.parse(r.confirmations_json) as { person: string }[]).length < 2) return false;
+    if (liveConfirmations(db, r.confirmations_json, now).length < 2) return false;
     return t.waiting.getTime() >= Date.parse(r.not_before) && t.expiry.getTime() < Date.parse(r.use_until);
   }) ?? null;
 }

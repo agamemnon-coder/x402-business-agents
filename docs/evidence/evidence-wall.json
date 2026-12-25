@@ -548,7 +548,7 @@
           "tone": "claude",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evals/adversarial-v16.md",
           "rec": "docs/evals/adversarial-v16.json docs/evals/adversarial-v16-after.json",
-          "asOf": "2026-11-21"
+          "asOf": "2026-12-25"
         },
         {
           "key": "eval-v17",
@@ -654,12 +654,12 @@
           "fig": "55",
           "whole": true,
           "label": "attacks on the payment path stopped by the zero-trust harness's layers, money moved in 0",
-          "note": "6 layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it; at least 2 layers must all fail before money moves. Purser's own code, the rails, the model and the phones simulated, on this computer; 22 Dec.",
+          "note": "6 layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it; at least 2 layers must all fail before money moves. Purser's own code, the rails, the model and the phones simulated, on this computer; 25 Dec.",
           "tag": "test",
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/zero-trust.md",
           "rec": "docs/zero-trust/report.json",
-          "asOf": "2026-12-22"
+          "asOf": "2026-12-25"
         },
         {
           "key": "redteam-corpus",
@@ -779,7 +779,7 @@
         },
         {
           "key": "assurance",
-          "fig": "14",
+          "fig": "16",
           "label": "invariants, each mapped to code, tests and CI",
           "note": "The assurance case; test/assurance.test.ts checks every file, function and CI job it names.",
           "tag": "check",

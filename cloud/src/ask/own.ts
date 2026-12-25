@@ -4,13 +4,12 @@
 // the session, never from the request), so it holds this company's records only; the demo company is never read here,
 // also not when nothing is found. It reads; it cannot pay, approve or change anything. A supplier's name or number is
 // shown as text the supplier wrote; no other invoice text is repeated.
-import { ALONE_EVENTS, ALONE_KEY, aloneFrom, type AloneRecord, type AloneRow } from "../../../src/lib/aloneRule.js";
+import { aloneLimit } from "../claude/insight.js";
 import { heldReason, STOPPED_BY, TODAY_WORDS, type HeldInvoice } from "../consoleToday.js";
 import { pilotMoney } from "../pilot.js";
 import { withAccess } from "../people.js";
 import { ON_ITS_WAY, standsOf, type Stand } from "../portalHome.js";
 import { listInvoices, oneInvoice, report } from "../read.js";
-import { changeBehind } from "../signedChange.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import type { AskContext } from "./context.js";
@@ -48,7 +47,7 @@ async function onTheWay(db: TenantDb, lang: AskLang, items: readonly Inv[]): Pro
 /** What an overdue invoice's row adds when its payment is already on its way. */
 const GONE: Record<string, Record<AskLang, string>> = { ...Object.fromEntries(["signed", "filed", "sent"].map((k) => [k, { en: ", already signed", nl: ", al getekend" }])), ...Object.fromEntries(["alone", "alone_filed", "alone_sent"].map((k) => [k, { en: ", Purser is paying it", nl: ", Purser betaalt hem al" }])), ...Object.fromEntries(["running", "running_filed", "running_sent"].map((k) => [k, { en: ", its payment is on its way", nl: ", de betaling is onderweg" }])), unfinished: { en: ", it may have been paid already, look at the bank first", nl: ", hij kan al betaald zijn, kijk eerst bij de bank" } };
 /** Held, or not certain: it waits for a person, whoever decided on it first. */
-const STUCK = new Set<Way>(["no_channel", "guard", "blocked", "unfinished"]);
+const STUCK = new Set<Way>(["no_channel", "guard", "blocked", "unfinished", "refused_there"]);
 const WAY: Record<Way, Record<AskLang, string>> = {
   signed: { en: "signed, and its payment is on its way. It is not paid yet", nl: "getekend, en de betaling is onderweg. Hij is nog niet betaald" },
   filed: { en: "signed, and in the file for your bank. It counts as paid once your bank has carried it out", nl: "getekend, en staat in het bestand voor je bank. Hij telt als betaald zodra je bank hem heeft uitgevoerd" },
@@ -63,22 +62,15 @@ const WAY: Record<Way, Record<AskLang, string>> = {
   no_channel: { en: "signed, and held: no alert channel could tell you what you signed. Open it and let it be paid. It is not paid yet", nl: "getekend, en wordt vastgehouden: geen meldkanaal kon je vertellen wat je tekende. Open hem en laat hem betalen. Hij is nog niet betaald" },
   guard: { en: "held by Purser's guard, because something about it stood out. An owner decides in the security centre. It is not paid yet", nl: "vastgehouden door de bewaker van Purser, omdat er iets opviel. Een eigenaar beslist in het beveiligingscentrum. Hij is nog niet betaald" },
   unfinished: { en: "not certain: it may have been paid already. Look at the bank before you pay it another way. Purser never sends it a second time by itself", nl: "nog onzeker: hij kan al betaald zijn. Kijk bij de bank voor je hem op een andere manier betaalt. Purser verstuurt hem niet vanzelf nog een keer" },
+  refused_there: { en: "not paid: it was rejected at Airwallex. Cancel the transfer there, or resubmit it. Purser pays nothing else for it until Airwallex says it is cancelled", nl: "niet betaald: hij is afgewezen bij Airwallex. Annuleer de overboeking daar, of dien haar opnieuw in. Purser betaalt er niets anders voor tot Airwallex zegt dat hij is geannuleerd" },
 };
 const STUCK_ROW: Record<string, Record<AskLang, string>> = {
   no_channel: { en: ": signed, but no alert channel could tell you what you signed", nl: ": getekend, maar geen meldkanaal kon je vertellen wat je tekende" },
   guard: { en: ": Purser's guard stopped it, an owner decides", nl: ": de bewaker van Purser hield hem tegen, een eigenaar beslist" },
   blocked: { en: ": stopped before it was sent. {why}", nl: ": tegengehouden voordat hij weg was. {why}" },
   unfinished: { en: ": it may have been paid already, look at the bank first", nl: ": hij kan al betaald zijn, kijk eerst bij de bank" },
+  refused_there: { en: ": rejected at Airwallex, cancel or resubmit it there", nl: ": afgewezen bij Airwallex, annuleer hem daar of dien hem opnieuw in" },
 };
-
-/** The limit Purser may pay up to alone, by the ledger's own rule on this company's copy of its audit log. */
-async function aloneLimit(db: TenantDb): Promise<AloneRecord | null> {
-  const rows = await db.select<AloneRow>("audit_rows", { subject: ALONE_KEY, event: { in: [...ALONE_EVENTS] } }, { order: ["seq"] });
-  const last = rows.at(-1);
-  if (!last) return null;
-  const signed = await changeBehind(db, last);
-  return aloneFrom(rows, () => signed);
-}
 
 /** What left for each supplier, by currency, in cents: paid, and sent but not yet confirmed by the bank. No bank costs. */
 interface Out { vendor: string; currency: string; paid: number; sent: number }

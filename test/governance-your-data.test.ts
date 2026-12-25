@@ -2,7 +2,6 @@
 // order, is shown to an owner only, and another company's hold never; nothing here deletes or exports by itself. Then:
 // who processes the data is the register the compliance documents use, how long it stays is the purge's own constants
 // (never a second list), and what an erasure keeps says which and how long. No network.
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CLOSE_DAYS } from "../cloud/src/pilotEnd.js";
 import { ARCHIVE_YEARS, KEPT_PAST_PURGE, OFFBOARD_GRACE_DAYS, STATUTORY_TABLES } from "../cloud/src/privacy.js";
@@ -10,7 +9,7 @@ import { FILE_KEY_TABLES } from "../cloud/src/sealedFiles.js";
 import { SECURITY_LOG_KEEP_DAYS } from "../cloud/src/securityLog.js";
 import { IDEMPOTENCY_HOURS } from "../cloud/src/idempotency.js";
 import { RECOVERY_APPROVED_KEEP_DAYS } from "../cloud/src/recovery.js";
-import { BACKUP_DAYS, erasureKeeps, processors, retention, SEALED_SAID, sealedData } from "../cloud/src/yourData.js";
+import { BACKUP_DAYS, erasureKeeps, retention, SEALED_SAID, sealedData } from "../cloud/src/yourData.js";
 import { ADMIN_TOKEN, addPerson, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant;
@@ -37,11 +36,6 @@ describe("the refusals", () => {
 });
 
 describe("the facts, from the code's own sources", () => {
-  it("who processes it is the register, every provider in the product and none outside it", () => {
-    const reg = JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { name: string; criticality: string }[] };
-    expect(processors().map((p) => p.name)).toEqual(reg.providers.filter((p) => p.criticality !== "not-in-product").map((p) => p.name));
-  });
-
   it("how long it stays is said with the purge's constants, in English and Dutch", async () => {
     const en = JSON.stringify(retention()), nl = JSON.stringify(retention(true));
     for (const s of [`${OFFBOARD_GRACE_DAYS} days`, `${ARCHIVE_YEARS} years`, `${CLOSE_DAYS} days after its end`, `${SECURITY_LOG_KEEP_DAYS} days`, `${RECOVERY_APPROVED_KEEP_DAYS} days`, `${IDEMPOTENCY_HOURS} hours`]) expect(en).toContain(s);

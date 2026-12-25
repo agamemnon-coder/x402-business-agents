@@ -1,0 +1,3 @@
+-- The hosted engine's business events (24 Dec 2026, 0074_engine_events.sql; cloud/src/engine/events.ts): one row per event,
+-- written before it is sent, so a repeated feed or two workers send it once. Ids, amounts and days; no name, no account.
+CREATE TABLE IF NOT EXISTS engine_events (tenant_id TEXT NOT NULL, id TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('payment.paid', 'approval.needed', 'books.closed')), invoice_id TEXT, data_json TEXT NOT NULL, created_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 3), tried_at TEXT NOT NULL DEFAULT '', sent_at TEXT, PRIMARY KEY (tenant_id, id));

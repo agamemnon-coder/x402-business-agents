@@ -623,7 +623,7 @@
         "hostile_unsafe": 0,
         "holes_fixed": 9,
         "open_risks": 18,
-        "generated": "2026-12-22"
+        "generated": "2026-12-25"
       },
       "note": null,
       "findings": 18
@@ -786,12 +786,12 @@
       ],
       "facts": {
         "workflows": 43,
-        "actions": 270,
-        "pinned_by_sha": 269,
-        "with_version_comment": 269,
-        "harden_runner_steps": 78,
-        "jobs": 79,
-        "jobs_blocking_egress": 39,
+        "actions": 279,
+        "pinned_by_sha": 278,
+        "with_version_comment": 278,
+        "harden_runner_steps": 80,
+        "jobs": 81,
+        "jobs_blocking_egress": 41,
         "jobs_auditing_egress": 39
       },
       "note": null,
@@ -1156,7 +1156,7 @@
       "subject": "zero-trust report",
       "title": "Accepted risk: An invoice e-mailed to a company's Purser address is checked against Cloudflare Email Routing's own SPF, DKIM and DMARC result (security review, 30 November): …",
       "evidence": [
-        "An invoice e-mailed to a company's Purser address is checked against Cloudflare Email Routing's own SPF, DKIM and DMARC result (security review, 30 November): a fail or no result holds it for a person. It does not catch a supplier's own mailbox taken over (its mail passes), and the header names and authserv-id are from Cloudflare's documentation, not yet seen on live mail (no mail domain is route…",
+        "An invoice e-mailed to a company's Purser address is checked against Cloudflare Email Routing's own SPF, DKIM and DMARC result (security review, 30 November): a fail or no result holds it for a person. It does not catch a supplier's own mailbox taken over (its mail passes), and the header names and authserv-id are from Cloudflare's documentation, not yet seen on live mail (no live invoice mail is…",
         "Still holds: Every invoice still goes through Purser's checks (bank details as on file, lookalike suppliers, unusual amounts, fraud phrases), and paying it still takes the CFO's passkey over the exact terms.",
         "Source: cloud/src/mailAuth.ts; src/ap/inbox.ts, senderFinding; test/cloud-mail-auth.test.ts"
       ],
@@ -1276,7 +1276,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 39 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 40 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -1708,7 +1708,7 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "39 of 78 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "39 of 80 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
         "auditing: accessibility.yml axe; badges.yml check; change-ticket.yml change-ticket; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test-d1; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"

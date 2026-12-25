@@ -11,7 +11,7 @@
 import { header, TOKENS } from "../../../src/redesign/ui.js";
 import { ICON_LINKS } from "../brand.js";
 import { SITE_ORIGIN } from "../siteHeader.js";
-import { SITE_HEADER_CSS, TRY_HEADER_LINKS } from "../siteHeader.js";
+import { SITE_HEADER_CSS, SITE_HEADER_LINKS } from "../siteHeader.js";
 import { ATTACH_MAX_BYTES, ATTACH_TYPES } from "./attach.js";
 import { ASK_COPY, LINK_HOSTS, linkAllowed, QUESTION_MAX } from "./core.js";
 import { BRAND_LOGOS } from "../brandLogos.gen.js";
@@ -957,10 +957,10 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${ICON_LINKS}
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="${esc(C.lede)}">${askGeoHead(o.origin ?? SITE_ORIGIN, o.embed, n)}
+<meta name="description" content="${esc(C.lede)}">${askGeoHead(o.embed, n)}
 <title>${esc(C.title)} · Purser</title>
 <style nonce="${n}">${CSS}${ASK_MARK_CSS}${o.embed ? CARDS_CSS + EMBED_CSS : SITE_HEADER_CSS + APP_CSS}${MODERN_CSS}${AGENT_CSS.replace("__MASKS__", () => MASK_CSS)}${o.embed ? PANEL_CLEAN_CSS : ""}${EXTRAS_CSS}${o.embed ? PANEL_LOOK_CSS : PAGE_CLEAN_CSS}</style></head><body class="${o.embed ? "embed" : "page empty"}${ctx ? " has-ctx" : ""}${own ? " own-co" : ""}">
-${o.embed ? "" : `<a class="skip" href="#q">Skip to the question box</a>${header("cloud", TRY_HEADER_LINKS)}`}
+${o.embed ? "" : `<a class="skip" href="#q">Skip to the question box</a>${header("cloud", SITE_HEADER_LINKS)}`}
 <main id="main" class="app">
 <div class="shell">${app ? side : ""}
 <section class="convo">${bar}
@@ -1138,14 +1138,14 @@ const nonce = () => {
   return btoa(s);
 };
 
-/** GET /ask (and ?embed=1). `live`: Claude answers on this deployment now (its model is set and its switches are on). */
-export function askPageResponse(url: URL, live = false, waiting: number | null = null): Response {
+/** GET /ask (and ?embed=1). `live`: Claude answers on this deployment now (its model is set and its switches are on). `origin`: this deployment's own (./../hostOrigin.ts), never the Host a request came with. */
+export function askPageResponse(url: URL, live = false, waiting: number | null = null, origin: string = SITE_ORIGIN): Response {
   const n = nonce();
   const p = url.searchParams;
   // The console's page, from the button's address (?ctx=invoice&id=…&demo=1): checked, or none.
   const context = parseContext({ kind: p.get("ctx"), id: p.get("id") ?? undefined, demo: p.get("demo") === "1" });
   // The person's language, as the console's button passes it (?lang=nl); English otherwise.
-  return new Response(askPage(n, { embed: p.get("embed") === "1", live, context, waiting, lang: p.get("lang") === "nl" ? "nl" : "en", origin: url.origin }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": askCsp(n) } });
+  return new Response(askPage(n, { embed: p.get("embed") === "1", live, context, waiting, lang: p.get("lang") === "nl" ? "nl" : "en", origin }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": askCsp(n) } });
 }
 
 /** GET /ask/button.js: the module, cached an hour, loadable by this origin's pages. */

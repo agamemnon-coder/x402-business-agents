@@ -75,7 +75,10 @@ describe("a wrong date from the model never lets a same-total copy through", () 
     // Read as dated more than half a year ago, it waits for a person itself (24 Dec 2026, src/ap/fraudChecks.ts old_invoice).
     const old = date === "2026-03-02";
     expect(first.findings.map((f) => f.code).includes("old_invoice")).toBe(old);
-    expect(first.status).toBe(old ? "needs_review" : "ready");
+    // A day that is none is a reading of the model that code refuses: held for a person as well.
+    const none = date !== "" && (Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date);
+    expect(first.findings.map((f) => f.code).includes("ai_reading_refused")).toBe(none);
+    expect(first.status).toBe(old || none ? "needs_review" : "ready");
     const copy = await e.upload(COPY);
     expect(twins(e.db, copy.id)).toEqual([first.id]);
   });

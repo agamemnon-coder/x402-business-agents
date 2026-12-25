@@ -917,6 +917,7 @@ ${FILTER_CSS}
 .runsp .rl.claude { background: var(--claude-soft); color: var(--claude); } .runsp .rl.visa { background: var(--accent-soft); color: var(--text); }
 .runsp .rt { display: inline-flex; align-items: center; gap: 3px; margin: 0 4px; font: 600 14px/1.3 var(--font); color: var(--muted); white-space: nowrap; }
 .runsp .rt.ok { color: var(--ok); }
+@media (max-width: 560px) { .runsp .rt { white-space: normal; min-width: 0; overflow-wrap: anywhere; } }
 .runsp .idc { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; min-height: 44px; font-size: 14px; }
 .runsp .idc .k { color: var(--muted); font-weight: 600; white-space: nowrap; }
 .runsp .idc .v { font: 400 14px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); overflow-wrap: anywhere; min-width: 0; }

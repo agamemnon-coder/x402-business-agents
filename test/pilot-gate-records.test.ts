@@ -287,17 +287,20 @@ describe("an agreement with every subprocessor an invoice can reach", () => {
     const yes = Object.entries(SUBPROCESSORS).filter(([, s]) => s.reaches_invoices).map(([id]) => id);
     expect([...GATE_SUBPROCESSORS]).toEqual(yes);
     // The record of processing decides, not this list alone: of what Purser does for the company, only the sign-in (R1)
-    // holds nothing of an invoice, so whoever receives data of any other activity can never say no.
-    const signInOnly = new Set(["R1"]);
+    // and the push to a person's own browser (R21) hold nothing of an invoice, so whoever receives data of any other activity can never say no.
+    const signInOnly = new Set(["R1", "R21"]);
     for (const a of PROCESSOR_ACTIVITIES.filter((x) => !signInOnly.has(x.id))) for (const id of a.recipients.filter((x) => x in SUBPROCESSORS)) expect(yes, `${id} receives ${a.id} ${a.name}`).toContain(id);
-    expect(PROCESSOR_ACTIVITIES.find((a) => a.id === "R1")!.data).not.toMatch(/invoice|supplier|payee|amount/i);
-    expect(Object.keys(SUBPROCESSORS).filter((id) => !yes.includes(id)).sort()).toEqual(["apple", "callmebot", "discord", "telegram"]);
+    for (const id of signInOnly) expect(PROCESSOR_ACTIVITIES.find((a) => a.id === id)!.data, id).not.toMatch(/invoice|supplier|payee|amount/i);
+    // Each push service a browser may name is a recipient of R21 (cloud/src/headless/push.ts takes no other).
+    expect(PROCESSOR_ACTIVITIES.find((a) => a.id === "R21")!.recipients).toEqual(expect.arrayContaining(["google", "apple", "mozilla", "microsoft"]));
+    expect(Object.keys(SUBPROCESSORS).filter((id) => !yes.includes(id)).sort()).toEqual(["apple", "callmebot", "discord", "mozilla", "telegram"]);
   });
 
   it("a no is held to the code as well: only the files read for it reach that service, and GitHub's machines, which export the database, are a yes", () => {
     // Each file was read for what it sends. A new one that names the host fails here: read it, then change the answer or the list.
     const HOSTS: Record<string, { host: RegExp; read: string[] }> = {
-      apple: { host: /push\.apple\.com|appleid\.apple\.com/, read: ["cloud/src/headless/push.ts", "cloud/src/oidc.ts", "worker/src/webPush.ts"] },
+      apple: { host: /push\.apple\.com|appleid\.apple\.com/, read: ["cloud/src/headless/push.ts", "cloud/src/oidc.ts", "cloud/src/whoGets.ts", "worker/src/webPush.ts"] }, // whoGets names the host to the company, and calls nobody
+      mozilla: { host: /push\.services\.mozilla\.com/, read: ["cloud/src/headless/push.ts", "cloud/src/whoGets.ts", "worker/src/webPush.ts"] },
       telegram: { host: /api\.telegram\.org/, read: ["worker/src/pilotDesk.ts"] },
       callmebot: { host: /api\.callmebot\.com/, read: ["worker/src/pilotDesk.ts"] },
       discord: { host: /discord(app)?\.com/, read: ["worker/src/pilotDesk.ts"] },

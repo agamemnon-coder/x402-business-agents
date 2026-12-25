@@ -40,10 +40,13 @@ import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { canaryHoldWords } from "../policy/canary.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
+import { answered, billOf, conversionUnanswered, unansweredRefusal } from "../policy/conversions.js";
 import { invoiceRefusal } from "../policy/letGo.js";
+import { convertOnce } from "./convertOnce.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
-import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
-import { signerStopped } from "../policy/signedApproval.js";
+import { SUBMIT_SEAL, submitSealRefusal, windowOver } from "../policy/submitSeal.js";
+import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
+import { resendStopped, signerStopped } from "../policy/signedApproval.js";
 import { leftOpen, refuseOtherTransfer } from "../payouts/atBank.js";
 import { withRationale } from "../payouts/rationale.js";
 
@@ -110,8 +113,11 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
       releasedPayout(db, t, sha);
       // Another payout for the same invoice (an older proposal approved elsewhere): stop before any conversion.
       // The bill as issued and a negotiation's agreed invoice of it are one bill (red team, runner finding 2).
-      const other = otherPayoutForBill(db, t, sha);
+      const other = otherPayoutForBill(db, t, sha, { lookUp: !!db.prepare("SELECT 1 FROM transfers WHERE request_id = ? AND approval_sha256 = ?").get(t.transfer_request_id, sha) });
       if (other) throw new Error(`invoice ${t.invoice_no} ${other.status === "PAID" ? "is already paid" : `already has a payout (${other.status})`} by another proposal; nothing is converted or paid`);
+      // One conversion per bill (src/policy/conversions.ts): another payment of it may have converted already.
+      const converting = t.conversion && !db.prepare("SELECT 1 FROM fx_conversions WHERE request_id = ?").get(t.conversion.request_id) ? unansweredRefusal(db, billOf(db, t), proposalId) : null;
+      if (converting) throw new Error(converting);
       // A resume after a crash (src/policy/saga.ts): a step already started was decided on when it started; it is now
       // finished, not judged again on balances it has itself changed. The euro check is then made fresh before step 2.
       if (begun("transfer")) return;
@@ -151,15 +157,25 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
         if (done) return { conversionId: done.conversion_id, buyAmountCents: toCents(done.buy_amount), sellAmountCents: toCents(done.sell_amount), status: done.status, adopted: false };
         // Single use in code: Airwallex itself accepts a reused quote under a new request_id.
         db.prepare("UPDATE fx_quotes SET used_by_conversion = ? WHERE quote_id = ? AND (used_by_conversion IS NULL OR used_by_conversion = ?)").run(c.request_id, c.quote_id, c.request_id);
-        const found = retry ? await rail.findConversionByRequestId(c.request_id) : undefined;
-        // Nothing converted yet: a hold set since the execution began (the emergency stop, a pause, a revocation) stops it.
-        if (!found) refuseIfHeld(db, terms, sha, "conversion", false, now());
-        const made = found ?? await rail.createConversion({
-          requestId: c.request_id,
-          quote: { quoteId: c.quote_id, buyCurrency: c.buy_currency, sellCurrency: c.sell_currency, buyAmountCents: toCents(c.buy_amount), sellAmountCents: toCents(c.sell_amount), clientRate: c.client_rate, validFrom: "", validTo: c.valid_to },
-          approvalSha256: sha,
+        return convertOnce(db, {
+          proposalId, requestId: c.request_id, validTo: c.valid_to, retry, now,
+          find: () => rail.findConversionByRequestId(c.request_id),
+          before: async (again) => {
+            // Nothing under its request id on a re-run: it is made now, so its floor is checked again on fresh balances.
+            if (again) await exclusive(db, async () => {
+              const fresh = treasuryState(db, await snapshot(db, rail, `resume:${proposalId}`));
+              if (fresh.usdAvailableCents - toCents(c.sell_amount) - heldPayoutCents(db, "USD", proposalId) < fresh.usdFloorCents) throw new Error("USD would now drop under its floor; a new proposal is needed");
+              holdPayout(db, proposalId, c.request_id, "USD", toCents(c.sell_amount));
+            });
+            // Nothing converted yet: a hold set since the execution began (the emergency stop, a pause, a revocation) stops it.
+            refuseIfHeld(db, terms, sha, "conversion", false, now());
+          },
+          create: () => rail.createConversion({
+            requestId: c.request_id,
+            quote: { quoteId: c.quote_id, buyCurrency: c.buy_currency, sellCurrency: c.sell_currency, buyAmountCents: toCents(c.buy_amount), sellAmountCents: toCents(c.sell_amount), clientRate: c.client_rate, validFrom: "", validTo: c.valid_to },
+            approvalSha256: sha,
+          }),
         });
-        return { conversionId: made.conversionId, buyAmountCents: made.buyAmountCents, sellAmountCents: made.sellAmountCents, status: made.status, adopted: !!found };
       }, now);
       // Recorded, and the hold moved onto the balance it is now in, before any other payment reads the balances.
       await exclusive(db, () => db.transaction(() => {
@@ -169,6 +185,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
           audit(db, "awx-executor", conv.adopted ? "fx.adopted" : "fx.converted", conv.conversionId, { quote_id: c.quote_id, request_id: c.request_id, buy: `EUR ${fromCents(conv.buyAmountCents)}`, sell: `USD ${fromCents(conv.sellAmountCents)}`, approval_sha256: sha });
         }
         releasePayout(db, c.request_id);
+        answered(db, proposalId, now());
         if (!db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(terms.transfer_request_id)) holdPayout(db, proposalId, terms.transfer_request_id, "EUR", outCents(terms));
       }).immediate());
       conversionId = conv.conversionId;
@@ -186,6 +203,9 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
     }
     // Step 2: the payout, under its own request_id (the transfers row is its outbox entry). Step 3: its settlement.
     const transfer = await step(db, proposalId, 2, "transfer", terms.transfer_request_id, () => submitTransfer(db, rail, terms, sha, now, feeRetry), now);
+    // The answer to the create, or to a look-up, is this payment and no other before anything is settled or booked. One that
+    // waits for a person at Airwallex moves nothing; the follow-up (src/payouts/follow.ts) compares it each time it reads it.
+    if (transfer.status !== "IN_APPROVAL") refuseOtherTransfer(db, proposalId, transfer);
     noteApplicationFee(db, terms as unknown as PlatformFields, transfer);
     // Airwallex's own approval workflow (docs/airwallex-approvals.md): the payout waits for a person at Airwallex. Purser's
     // part is done; it never simulates past that wait, and src/airwallex/approvals.ts follows the transfer from here.
@@ -207,10 +227,10 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
     finishExecution(db, proposalId, failed ? "FAILED" : "EXECUTED", { conversion_id: conversionId, transfer_id: final.id, status: final.status });
     return { conversionId, transfer: final };
   } catch (err) {
-    // The payout's hold goes (a payout written is counted by its own row); a conversion refused outright moved nothing,
-    // while one whose answer was lost keeps its hold until a person or a re-run resolves it.
+    // The payout's hold goes (a payout written is counted by its own row); the conversion's too, unless
+    // it was sent, by this run or an earlier one, and the bank has not answered: only an answer lets that money go.
     releasePayout(db, terms.transfer_request_id);
-    if (terms.conversion && !(err instanceof AirwallexAmbiguous) && !db.prepare("SELECT 1 FROM fx_conversions WHERE request_id = ?").get(terms.conversion.request_id)) releasePayout(db, terms.conversion.request_id);
+    if (terms.conversion && !conversionUnanswered(db, proposalId)) releasePayout(db, terms.conversion.request_id);
     // An error after the create (a status read, the simulation, the fee, the snapshot) is not a failed payment.
     const open = leftOpen(db, proposalId, terms.transfer_request_id, conversionId, sim !== null, err);
     if (open === "resume") throw err;
@@ -250,7 +270,7 @@ export function holdReason(db: DB, t: InvoicePaymentTerms, at: Date): string | n
  * never counts as money under way; a row from an earlier run stays SUBMITTING (Airwallex may hold its first send). The
  * caller's catch releases the payment's holds and records the proposal FAILED.
  */
-function refuseIfHeld(db: DB, t: InvoicePaymentTerms, sha: string, before: "conversion" | "transfer", closeRow: boolean, at: Date): void {
+function refuseIfHeld(db: DB, t: InvoicePaymentTerms, sha: string, before: "conversion" | "transfer", closeRow: boolean, at: Date, atBank: string | null = null): void {
   // The canary tripwire (src/policy/canary.ts) last of all, right before the create: a restart that let a payout to a
   // canary through to look up what an earlier run sent (src/policy/approvals.ts beginExecution) sends nothing new.
   // Sanctions screening too (src/compliance/sanctions/gate.ts): a FAILED re-run after an ambiguous answer was let through the
@@ -262,7 +282,7 @@ function refuseIfHeld(db: DB, t: InvoicePaymentTerms, sha: string, before: "conv
   // nothing new on an approval that does not stand.
   const sealed = submitSealRefusal(db, t, sha);
   // Sentinel Guard (src/policy/guardHold.ts): a hold or a frozen payee set since the execution began.
-  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id);
+  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id) ?? (before === "transfer" ? windowOver(db, t, at) : null) ?? atBank;
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
@@ -325,8 +345,8 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
   if (existing) {
     // Should-fix 3 (2 Dec): a payout that may have gone out is adopted on the signatures it began on, never sent again on
     // them once a key behind them stopped (revoked, replaced, its person erased): the row stays SUBMITTING, looked up.
-    const keyStopped = signerStopped(db, t.proposal_id);
-    if (keyStopped) throw new Error(`the approval key that signed ${t.proposal_id} stopped since (${keyStopped}); nothing is found at Airwallex under ${t.transfer_request_id} and nothing is sent again on it: the payout stays open and is looked up, a person whose key is active signs a new proposal`);
+    const stopped = resendStopped(db, t.proposal_id, t.transfer_request_id);
+    if (stopped) throw new Error(stopped);
     await refuseIfLedgerBehind(db, rail, t.transfer_request_id, sha, t, { again: true });
     const why = await floorReason(db, rail, t);
     if (why) throw new Error(why);
@@ -357,7 +377,9 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
   const firstSend = !existing;
   // Immediately before the create, the holds once more (outside audit, 22 November: the runner executes approved
   // payments in the background, so the CFO's emergency stop or a revocation can land after beginExecution).
-  refuseIfHeld(db, t, sha, "transfer", firstSend, now());
+  // The payee as Airwallex has it now is read just before them (src/policy/payeeAtBank.ts).
+  const atBank = await payeeAtBankRefusal(db, rail, t);
+  refuseIfHeld(db, t, sha, "transfer", firstSend, now(), atBank);
   const create = req(t, sha);
   let tr: Transfer;
   let adopted: boolean;
@@ -421,10 +443,11 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
       else {
         // The resend after a lost answer: the submit seal first. Refused, nothing is sent and the row stays SUBMITTING
         // (the first send may be at Airwallex), to be looked up by its request id.
+        const atBank = await payeeAtBankRefusal(db, rail, t);
         const sealed = submitSealRefusal(db, t, sha);
         // Sentinel Guard's hold or freeze set since the first send, or an approval whose key was stopped, the same way,
         // or its invoice held or let go meanwhile (src/policy/letGo.ts): the same list as before the first send (refuseIfHeld).
-        const held = sealed ?? holdReason(db, t, now()) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, now()) ?? signerStopped(db, t.proposal_id);
+        const held = sealed ?? holdReason(db, t, now()) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, now()) ?? signerStopped(db, t.proposal_id) ?? windowOver(db, t, now()) ?? atBank;
         if (held) {
           audit(db, "awx-executor", "transfer.held_before_create", t.transfer_request_id, { before: "resend", reason: held, ...(sealed ? { code: SUBMIT_SEAL } : {}), proposal_id: t.proposal_id, request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, approval_sha256: sha });
           throw new Error(held, { cause: err });
@@ -593,12 +616,14 @@ async function createWithFeeRetry(db: DB, rail: AirwallexRail, t: InvoicePayment
       log({ next_attempt_in_s: wait / 1000, stopped: null });
       await retry.sleep(wait);
       // After the wait: still before the expiry, no hold set meanwhile (the emergency stop, a pause, a blocked payee),
-      // the approved payee still the supplier's active account, and the EUR floor still kept on a fresh balance. The guard's hold or freeze is asked again
-      // after that read, right before the resend.
-      const late = now().getTime() >= expires ? `the approved terms expired at ${t.expires_at} during the wait` : null;
+      // the approved payee still the supplier's active account, and the EUR floor still kept on a fresh balance. Both reads at
+      // Airwallex (the balance, the payee) come first, so nothing waits between the checks below and the resend.
+      const floor = await floorReason(db, rail, t);
+      const atBank = await payeeAtBankRefusal(db, rail, t);
+      const late = windowOver(db, t, now()) ? `the approved terms expired at ${t.expires_at} during the wait` : null;
       // The submit seal too (src/policy/submitSeal.ts): the terms, the approval and the signed payee, again before the resend.
       const sealed = submitSealRefusal(db, t, sha);
-      const held = late ?? sealed ?? holdReason(db, t, now()) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? payeeReason(db, t) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, now()) ?? signerStopped(db, t.proposal_id) ?? await floorReason(db, rail, t) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? signerStopped(db, t.proposal_id);
+      const held = late ?? sealed ?? holdReason(db, t, now()) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? payeeReason(db, t) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, now()) ?? signerStopped(db, t.proposal_id) ?? floor ?? atBank;
       if (held) {
         audit(db, "awx-executor", "transfer.retry_stopped", t.transfer_request_id, { after_attempt: attempt, reason: held, request_id: t.transfer_request_id, approval_sha256: sha, ...(sealed && held === sealed ? { code: SUBMIT_SEAL, proposal_id: t.proposal_id } : {}) });
         throw err;
@@ -677,6 +702,7 @@ async function settleInSandbox(db: DB, rail: AirwallexRail, sim: SandboxSim, tr:
     if (to === "SENT" && cur.status === "SENT") continue;
     await sim.transitionTransfer(tr.id, to);
     cur = await rail.getTransfer(tr.id);
+    refuseOtherTransfer(db, proposalId, cur);
     db.prepare("UPDATE transfers SET status = ?, failure_type = ?, failure_reason = ?, updated_at = ? WHERE transfer_id = ?")
       .run(cur.status, cur.failureType ?? null, cur.failureReason ?? null, new Date().toISOString(), tr.id);
     audit(db, "awx-executor", "transfer.status", tr.id, { status: cur.status });

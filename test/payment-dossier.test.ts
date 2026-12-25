@@ -482,7 +482,7 @@ describe("an approval that does not stand is never VALID, though the company's k
   });
 
   it("the dossier's own words that it does not stand, another method, or no words at all", () => {
-    const says = resigned({ ...copy(dossier), signature: { verifies: false, detail: "its key was revoked" } });
+    const says = resigned({ ...copy(dossier), signature: { verifies: false, detail: "its key was revoked", by: null, signed_in: null } });
     expect(faults(says)).toEqual(["approval stands"]);
     expect(detailOf(says, "approval stands")).toMatch(/its key was revoked/);
     const typed = copy(dossier);
@@ -700,7 +700,9 @@ describe("whether an approval needed the post-quantum key is read from the rules
     /** The post-quantum key's signature over a proposal's exact terms, stored as the engine stores it. */
     const signPq = async (id: string, by: SoftLeg) => {
       const { terms_sha256: sha } = own.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
-      recordPqAssertion(own, { proposalId: id, termsSha256: sha, leg: legById(own, leg.id)!, pq: await by.sign({ challenge: challengeFor(sha), ...C }), counter: 0 }, later(tick));
+      // One device, however it was unlocked: its count goes on.
+      Object.assign(by, { count: Math.max(...[leg, pin].map((x) => (x as unknown as { count: number }).count)) });
+      recordPqAssertion(own, { proposalId: id, termsSha256: sha, leg: legById(own, leg.id)!, pq: await by.sign({ challenge: challengeFor(sha), ...C }), counter: (by as unknown as { count: number }).count }, later(tick));
     };
     /** The CFO's signed policy change, with both keys, run. */
     const change = async (key: string, to: string) => {

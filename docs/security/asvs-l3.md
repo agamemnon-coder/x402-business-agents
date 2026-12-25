@@ -6,7 +6,7 @@
 
 **Every requirement ASVS 4.0.3 adds at Level 3 checked against Purser's code: pass, fail with the plan, or not applicable.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![ASVS 4.0.3 Level 3 only: 15 of the 18 that apply pass](https://img.shields.io/badge/ASVS_4.0.3_Level_3_only-15_pass_of_18_that_apply-007f78?style=flat-square&labelColor=0b1c2c)](#summary)&nbsp;[![3 fail, each with the plan](https://img.shields.io/badge/fail-3_%C2%B7_with_the_plan-46596a?style=flat-square&labelColor=0b1c2c)](#the-failures-and-the-plan)&nbsp;[![A self-assessment, not a certification and not an audit](https://img.shields.io/badge/assessment-self_%C2%B7_not_a_certification-46596a?style=flat-square&labelColor=0b1c2c)](#owasp-asvs-403-level-3-a-self-assessment-of-purser)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![ASVS 4.0.3 Level 3 only: 16 of the 18 that apply pass](https://img.shields.io/badge/ASVS_4.0.3_Level_3_only-16_pass_of_18_that_apply-007f78?style=flat-square&labelColor=0b1c2c)](#summary)&nbsp;[![2 fail, each with the plan](https://img.shields.io/badge/fail-2_%C2%B7_with_the_plan-46596a?style=flat-square&labelColor=0b1c2c)](#the-failures-and-the-plan)&nbsp;[![A self-assessment, not a certification and not an audit](https://img.shields.io/badge/assessment-self_%C2%B7_not_a_certification-46596a?style=flat-square&labelColor=0b1c2c)](#owasp-asvs-403-level-3-a-self-assessment-of-purser)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [Summary](#summary) · [The failures and the plan](#the-failures-and-the-plan) · [The requirements](#the-requirements) · [ASVS 5.0](#asvs-50-what-changes-and-whether-to-migrate) · [How this was made](#how-this-was-made)
 
@@ -15,7 +15,7 @@
 **A self-assessment, not a certification and not an audit.** Nobody independent has verified Purser against the ASVS. Level 3 is for applications whose compromise would do the most harm, such as banking; Purser moves a company's money out, so it is the level that fits, once it moves real money. Purser moves test money only today (the Airwallex sandbox, Alta testnet).
 
 - **Written on 5 December 2026** by Claude (an AI model) for the maintainer, on branch `claude/asvs-l2-l3` from `main` at v1.8.1, by reading the code, configuration, tests and records; no penetration test was made for it. The code that closed seven of these rows was written the same day, each with its refusal test; it is not deployed by this change.
-- **Level 3 is Level 2 and more.** A Level 3 claim needs every Level 2 requirement as well: [asvs-l2.md](asvs-l2.md) (204 pass, 8 fail of 212 that apply). This page holds the 19 requirements ASVS 4.0.3 marks for Level 3 and not for Level 2.
+- **Level 3 is Level 2 and more.** A Level 3 claim needs every Level 2 requirement as well: [asvs-l2.md](asvs-l2.md) (206 pass, 6 fail of 212 that apply). This page holds the 19 requirements ASVS 4.0.3 marks for Level 3 and not for Level 2.
 
 Standard: [OWASP ASVS 4.0.3](https://github.com/OWASP/ASVS/tree/v4.0.3/4.0), its official CSV (`4.0/docs_en/OWASP Application Security Verification Standard 4.0.3-en.csv`, fetched on 5 December 2026 from `raw.githubusercontent.com/OWASP/ASVS/v4.0.3/`, SHA-256 `debad938866cddb9c673c1d12045284d0dfe3e7edea46c19ad0b659ecb8a3951`): 286 requirements, 259 at Level 2, 19 marked for Level 3 only (the other 8 of the 286 are requirements the standard deleted, kept as numbered placeholders with no level: V1.4.2, V1.4.3, V1.12.1, V4.1.4, V7.3.2, V13.1.2, V13.2.4, V14.3.1). Requirement texts are OWASP's (CC BY-SA 3.0) and are not copied here: each row gives the id and a short name in our words.
 
@@ -26,20 +26,19 @@ Scope, verdicts and strictness as in [asvs-l2.md](asvs-l2.md): Pass is met with 
 | Chapter | Pass | Fail | N/A | Level 3-only requirements |
 |---|---|---|---|---|
 | V1 Architecture, design and threat modelling | 1 | 0 | 0 | 1 |
-| V2 Authentication | 2 | 2 | 0 | 4 |
+| V2 Authentication | 3 | 1 | 0 | 4 |
 | V3 Session management | 1 | 0 | 1 | 2 |
 | V6 Stored cryptography | 3 | 0 | 0 | 3 |
 | V8 Data protection | 1 | 1 | 0 | 2 |
 | V9 Communication | 1 | 0 | 0 | 1 |
 | V10 Malicious code | 5 | 0 | 0 | 5 |
 | V14 Configuration | 1 | 0 | 0 | 1 |
-| **Total** | **15** | **3** | **1** | **19** |
+| **Total** | **16** | **2** | **1** | **19** |
 
 Before 5 December 2026, 8 passed, 10 failed and 1 was not applicable; the seven closed that day are V3.6.1, V9.2.5, V10.1.1, V10.2.3, V10.2.4, V10.2.6 and V14.1.5 (each row names its code and test), and V8.1.5's runner half.
 
 ## The failures and the plan
 
-- **The platform admin's sign-in** (V2.2.4): company people approve with passkeys only, which a relayed page cannot use, and sign in with one or, to read only, with Google, Microsoft, GitHub or Apple; the platform admin still uses a bearer key. In the scope of the access-hardening pull request (branch `claude/access-hardening`: admin keys propose only and a person's passkey confirms); counted Fail until it is merged.
 - **Mutual TLS to the sign-in providers** (V2.2.5): needs the providers. Google, Microsoft and Apple offer no mutual TLS on their token endpoints; Purser authenticates to them by client secret (Apple: a signed ES256 client assertion), over TLS that checks their certificate. The sign-in through them reads only (money needs the passkey), and it is off unless the owner sets a provider's client. A production deployment can leave it off, which makes the requirement not applicable there.
 - **Rehearsed restore of Purser Cloud's database** (V8.1.5): the runner's half is built (below); the cloud's backups are D1 Time Travel, always on, but a restore has not been rehearsed against the deployed database. Owner action (a live deploy): `npx wrangler d1 time-travel restore` of a copy into a scratch database, recorded, once before real data and then each quarter.
 
@@ -48,7 +47,7 @@ Before 5 December 2026, 8 passed, 10 failed and 1 was not applicable; the seven 
 | Requirement | Short name | Verdict | Evidence or reason |
 |---|---|---|---|
 | V1.11.3 | High-value flows thread safe, no time-of-check to time-of-use races | Pass | One Durable Object per company serialises its engine; every write that depends on a read carries its guard into the same commit (`TenantDb.callerGuard`, `ownerPasskeyRemainsGuard`, the session generation incremented in SQL, `cloud/src/tenant.ts`, `cloud/src/app.ts`); one live payout per invoice by a unique index, and the row is SUBMITTING before the bank is called (`src/db/schema.sql`, `src/payouts/`); the execution guard re-checks hash, signature and window at execution (`src/policy/approvals.ts`). `test/cloud-concurrency.test.ts`, `test/cloud-passkey-remove-race.test.ts`, `docs/evidence/chaos-money.md`, `docs/evidence/formal-model.md`. |
-| V2.2.4 | Impersonation resistance against phishing | **Fail** | People: WebAuthn passkeys bound to the origin, user verification required, for sign-in and every approval (`worker/src/webauthn.ts`, verified twice since 5 December with `@simplewebauthn/server`); the owner's own accounts checked for passkey-only sign-in where an API allows (`docs/security/owner-accounts.md`, `src/ops/ownerAccounts.ts`). The platform admin signs in with a bearer key: in the access-hardening pull request's scope (admin keys propose, a passkey confirms). |
+| V2.2.4 | Impersonation resistance against phishing | Pass | People: WebAuthn passkeys bound to the origin, user verification required, for sign-in and every approval (`worker/src/webauthn.ts`, verified twice since 5 December with `@simplewebauthn/server`); the owner's own accounts checked for passkey-only sign-in where an API allows (`docs/security/owner-accounts.md`, `src/ops/ownerAccounts.ts`). The platform admin: every action needs that admin's own passkey, bound to the origin, on every deployed Worker since 25 December 2026 (`cloud/src/adminPasskeys.ts`, `cloud/src/worker.ts`); the key alone does nothing. `test/cloud-admin-passkeys.test.ts`, `test/cloud-worker-entry.test.ts`. |
 | V2.2.5 | Mutual TLS between the application and a separate credential service provider | **Fail** | The OpenID Connect providers (`cloud/src/oidc.ts`: Google, Microsoft, Apple) offer no mutual TLS on their token endpoints; Purser verifies their certificates and authenticates by client secret or (Apple) an ES256 client assertion. Needs the providers; meanwhile the provider sign-in is read only and off unless configured. |
 | V2.2.6 | Replay resistance by cryptographic authenticators | Pass | Every passkey assertion signs a one-time challenge (sign-in: random, single use, `cloud/src/auth.ts`; approval: SHA-256("purser/approve/v1" ‖ terms_sha256)); a used counter must move forward (`worker/src/webauthn.ts`). `test/worker-webauthn.test.ts`, `test/webauthn-soundness.test.ts`, `test/cloud-security.test.ts`. |
 | V2.2.7 | Intent to authenticate by a user action | Pass | User presence and user verification flags are required on every assertion (Face ID, Touch ID, a PIN on a security key): refused without either, by Purser's check and the library's (`worker/src/webauthn.ts`, `requireUserVerification: true`). `test/worker-webauthn.test.ts` ("refuses an assertion without user verification"). |
@@ -79,7 +78,7 @@ fetched on 5 December 2026, SHA-256 `98c8fe911b9edb403af8ee05d3ce8201ecac2659e31
 - **Renumbered throughout:** V1 is now Encoding and Sanitization, V6 Authentication, V11 Cryptography, V12 Secure Communication, V13 Configuration, V14 Data Protection, V15 Secure Coding and Architecture, V16 Security Logging and Error Handling. No 4.0.3 id means the same in 5.0; OWASP publishes a mapping.
 - **What it asks more of Purser:** the OAuth/OIDC chapter covers its OIDC sign-in and its OAuth server for Claude's connector in detail (PKCE, token binding, refresh token rotation, consent records); the documented-decisions requirements turn several of Purser's docs (key-management, data-classification, the rate limits) into required artefacts; Level 1 is now meant as a first step, not a minimum, and passwords are gone from it.
 
-**Whether to migrate: yes, for the next assessment, after this one's open rows are closed.** 4.0.3 is no longer maintained, the OAuth/OIDC chapter fits what Purser now is (an OAuth server and an OIDC client), and auditors and buyers will ask for 5.0. The cost is a fresh pass over 345 requirements with new ids, not a translation: the evidence here carries over, the ids do not. Until then this page and [asvs-l2.md](asvs-l2.md) stay on 4.0.3, so that the counts can be compared over time.
+**Done on 25 December 2026:** all 345 requirements are assessed in [asvs-5.md](asvs-5.md). This page and [asvs-l2.md](asvs-l2.md) stay on 4.0.3, so that the counts can be compared over time.
 
 ## How this was made
 

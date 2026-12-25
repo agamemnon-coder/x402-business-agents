@@ -185,7 +185,7 @@ function assertionProblem(a: Extract<KeyLogEntry["authorised_by"], { kind: "appr
     const clientBytes = b64uToBytes(a.response.clientDataJSON);
     const client = JSON.parse(clientBytes.toString("utf8")) as { type?: unknown; challenge?: unknown; origin?: unknown; crossOrigin?: unknown };
     if (client.type !== "webauthn.get" || client.challenge !== challengeFor(hash)) return "it signs something else";
-    if (client.origin !== key.origin || client.crossOrigin === true) return "it was made on another origin";
+    if (client.origin !== key.origin || (client.crossOrigin !== undefined && client.crossOrigin !== false)) return "it was made on another origin";
     const auth = b64uToBytes(a.response.authenticatorData);
     if (auth.length < 37 || sha(utf8(key.rp_id)) !== auth.subarray(0, 32).toString("hex")) return "it was made for another relying party";
     if ((auth[32]! & 0x05) !== 0x05) return "the person was not verified";

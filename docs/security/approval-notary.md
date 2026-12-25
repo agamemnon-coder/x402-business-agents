@@ -311,7 +311,8 @@ reports success; then delete the copy. To restore: `npm run key-split -- combine
 ## Monitoring
 
 - **Health**: `GET https://<notary>/healthz` from an outside uptime monitor every minute; alert when it fails, and when the
-  `key_id` changes (a notary that made a new key pair is not the pinned one).
+  `key_id` changes (a notary that made a new key pair is not the pinned one), or when it says `"log":"lost"`: a log line
+  could not be written since the start (a full disk, a closed pipe). The notary goes on; its decisions are in its store.
 - **The notary's log**: every request is one JSON line. Alert on `outcome: "refused"` with `code` `not_approved`
   (someone sent a signature from a key it does not know: a swapped CFO key), `hash_mismatch`, `replay`, `policy_payee`,
   `policy_amount`, on `enrolment_waiting` (a policy change is pending: it counts in 24 h unless you act), and on any

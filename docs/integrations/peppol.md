@@ -34,7 +34,9 @@ reader by the XML's root (UBL to `src/ap/peppol.ts`, an FA(2) `Faktura` to `src/
 FA(2) places (seller and NIP, number `P_2`, dates, currency, `P_13_x`/`P_14_x`/`P_15`, lines, payment and account; a
 Polish 26-digit account is read as its PL IBAN), and **the model is not called** to classify or read it (read by
 `ksef-fa2`). Purser's own `KSEF-*` checks (the sums, the NIP checksum, the currency, an account for a transfer, a due date)
-hold it for a person when broken; a correction (`KOR`) is a credit note, never paid. Not covered: the FA(2) XSD and the
+hold it for a person when broken; a correction (`KOR`) is a credit note, never paid. An invoice marked paid
+(`Zaplacono`, `DataZaplaty`) or paid in part (`ZnacznikZaplatyCzesciowej`, `ZaplataCzesciowa`) waits for a person:
+Purser never works out the rest, and nobody can clear a part-paid one into paying the whole. Not covered: the FA(2) XSD and the
 Ministry's validation, FA(3), and fetching invoices from KSeF itself (that needs the company's KSeF token or certificate
 and the KSeF API: planned, not built). Fixture: `fixtures/ksef/handcrafted-fa2-invoice.xml` (made by hand, labelled);
 tests: `test/einvoice-intake.test.ts`.

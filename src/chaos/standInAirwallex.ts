@@ -137,6 +137,11 @@ export class StandInAirwallex {
       if (method === "GET" && path === "/beneficiaries") {
         return { status: 200, json: { has_more: false, items: f.beneficiaries.map((x) => ({ id: x.id, beneficiary: { company_name: x.name, bank_details: { iban: x.iban, swift_code: x.bic, account_currency: x.currency, account_name: x.name } } })) } };
       }
+      const payee = /^\/beneficiaries\/([^/]+)$/.exec(path);
+      if (method === "GET" && payee) {
+        const x = await f.readPayee(decodeURIComponent(payee[1]!));
+        return { status: 200, json: { id: x.id, transfer_methods: x.methods, beneficiary: { bank_details: { bank_country_code: x.country, account_currency: x.currency, iban: x.iban, swift_code: x.bic } } } };
+      }
       if (method === "POST" && path === "/beneficiaries/schema") return { status: 200, json: { schema: {} } };
       if (method === "POST" && path === "/beneficiaries/validate") return { status: 200, json: {} };
       if (method === "POST" && path === "/beneficiaries/create") {

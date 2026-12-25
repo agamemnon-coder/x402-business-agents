@@ -73,9 +73,16 @@ describe("Purser's agent spend counter in D1", () => {
     expect(await r(ask(1, "r1"))).toEqual({ result: "revoked" });
     expect(await r(ask(1, "r2", "ef".repeat(32)))).toEqual({ result: "revoked" });
     expect(await sql.first("SELECT 1 FROM agent_spend_days WHERE tenant_id = ?", ["t_company_a"])).toBeNull();
-    expect(await a.reserveAgentNonce({ passport_sha256: SHA, nonce: "r3", amount_cents: 1, at: "2026-12-12T12:00:00.000Z" })).toBe("revoked");
-    expect(await a.reserveAgentNonce({ passport_sha256: OTHER, nonce: "r4", amount_cents: 1, at: "2026-12-12T12:00:00.000Z" })).toBe("reserved");
-    expect(await a.reserveAgentNonce({ passport_sha256: OTHER, nonce: "r4", amount_cents: 1, at: "2026-12-12T12:00:00.000Z" })).toBe("replayed");
+    const spend = (passport_sha256: string, nonce: string, request_sha256?: string) => a.reserveAgentNonce({ passport_sha256, nonce, amount_cents: 1, at: "2026-12-12T12:00:00.000Z", ...(request_sha256 ? { request_sha256 } : {}) });
+    const asked = "ab".repeat(32), ask1 = (status: string) => sql.run("INSERT OR REPLACE INTO agent_spend_asks (tenant_id, id, passport_sha256, request_sha256, request_json, payee, amount_cents, currency, reason, status, asked_at) VALUES ('t_company_a', 'ask_1', ?, ?, '{}', 'p', 1, 'EUR', 'r', ?, 'x')", [OTHER, asked, status]);
+    // The CFO's approval, looked at in the same statement: none, or one taken back meanwhile, reserves nothing.
+    expect(await spend(OTHER, "r4")).toBe("revoked");
+    await ask1("waiting");
+    expect(await spend(OTHER, "r4", asked)).toBe("revoked");
+    await ask1("approved");
+    expect(await spend(SHA, "r3", asked)).toBe("revoked");
+    expect(await spend(OTHER, "r4", asked)).toBe("reserved");
+    expect(await spend(OTHER, "r4", asked)).toBe("replayed");
   });
 
   it("refuses what it cannot mean, before the database", async () => {

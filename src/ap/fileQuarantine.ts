@@ -42,6 +42,11 @@ function removeBytes(db: DB, payablesDir: string, row: { id: string; sha256: str
 export function quarantineFile(db: DB, payablesDir: string, f: { bytes: Uint8Array; filename: string; source: string; sender?: string | null; finding: string }, now: Date): string {
   purgeQuarantine(db, payablesDir, now);
   const sha = createHash("sha256").update(f.bytes).digest("hex");
+  // An e-mail that waits for the virus check is tried again and again (./inbox.ts ingestEmail): the same file, refused
+  // for the same reason and still held, is one row, so its retries never push another held file out.
+  const same = db.prepare("SELECT id FROM ap_file_quarantine WHERE sha256 = ? AND filename = ? AND source = ? AND sender IS ? AND finding = ? AND status = 'HELD' AND purged_at IS NULL LIMIT 1")
+    .get(sha, clip(f.filename, 200), clip(f.source, 20), f.sender ? clip(f.sender, 200) : null, clip(f.finding, 300)) as { id: string } | undefined;
+  if (same) return same.id;
   const id = `Q-${randomBytes(16).toString("base64url")}`;
   db.transaction(() => {
     // Bounded: the oldest held files go first.

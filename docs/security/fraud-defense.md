@@ -79,10 +79,10 @@ to type.
   call-back for this account says that number cannot be reached (`CONTACT_UNREACHABLE`); refused after a denial; and
   refused where the place named is the invoice or its e-mail, in English, Dutch, German or French. A number the bill
   itself prints is refused at first and the page says so; the owner then says again that they found it elsewhere, and
-  that it is on the bill is shown on the call to make and kept in the audit row and the owners' notice. For a supplier
-  already on file one thing more is asked, since a changed account is the usual fraud: the "yes" on such a number is
-  recorded by someone else than the owner who put it on file, where the company has someone else with an approval passkey
-  (`finderRefusal`; by account and by name). It is refused when recorded and again at the execution guard. Audited
+  that it is on the bill is shown on the call to make and kept in the audit row and the owners' notice. One thing
+  more is asked of every number, also one from before the change (24 Dec 2026): the "yes" is recorded by someone else than
+  the owner who put it on file, where the company has someone else with an approval passkey (`finderRefusal`; by account
+  and by name; whose word it was comes from the audit row of its adding, so it holds for older numbers too). It is refused when recorded and again at the execution guard. Audited
   (`callback.restarted`) and told to every owner. In a firm of one person the owner does both, so the call-back itself
   does not stop them. Four eyes does: while it is on, as a company in Purser Cloud starts, adding a supplier or changing
   its account takes the signatures of two different people, so one person alone can do neither
@@ -561,6 +561,10 @@ Round 7, 21 December ([changeVerification.ts](../../src/policy/changeVerificatio
   change's proposal, and its execution when recorded after the CFO signed it: nothing is added at Airwallex and the old
   account stays the supplier's. Whatever `payee.callback_verify` says, as the denial already held the payments. A new
   supplier's proposal and execution (`executePayeeAdd`, a rail change included) are refused the same way.
+- **Under another supplier's name too** (24 December 2026). An account one supplier denied (`DENIED_BY_SUPPLIER`) is not
+  put on file for another: the add or change is refused with who denied it and in which call-back (`deniedByAnother`), and
+  an invoice that asks to be paid to it is held for a person (finding `account_denied`). `DETAILS_DIFFER` stays with its
+  own supplier: it can be a typing slip.
 
 **Tests, refusals first** ([payee-change-verification.test.ts](../../test/payee-change-verification.test.ts)): the
 invoice's phone in two spellings and its address in another case refused, nothing recorded, audited; a denial before
@@ -604,8 +608,21 @@ the confirmation and again when it is used; the page works the hash out from the
   Another invoice of the same total is another pair. When the cleared invoice changes, the pair is asked again. When a
   person corrects what was read of either one ([correct.ts](../../src/ap/correct.ts)), the clearance ends in that same
   step on both sides, and the other invoice is held and checked again at once.
+- What the Checker agent said against an invoice, a hold or its own refusal, ends this way too (24 December 2026,
+  [checkerAgent.ts](../../src/ap/checkerAgent.ts) `standingWords`). Claude's own later answer adds a reason. It takes one
+  away in two cases only, by what started the question (`asked_by` on the decision's row): the CFO's approval has just put
+  the supplier on file and Claude is asked because of that, or a document nobody could read was read again and Claude
+  answers on its text. An answer that an incoming mail or bill asked for never ends a reason, also not after such a change,
+  so nothing a supplier sends can ask it away. In Purser Cloud nobody asks Claude when a supplier is added: there the
+  reason stands until an owner's passkey ends it.
+  - A person's correction ends no reason: it asks nobody. A refusal becomes a hold then, which an owner's passkey can end.
+  - A reason that ended by Claude's later answer stays on the invoice as a note (`checker_word_ended`: what was said, and
+    after which change it ended) and in the audit log (`ap.checker_word_ended`). While Claude has something else against
+    the invoice, also the same worry in other words, the note says so and never that it is over. Such an invoice is never
+    paid alone ([pay.ts](../../src/ap/pay.ts) `payAlone`), and the note stands among the warnings where its payment is
+    signed, in both languages ([host.ts](../../src/engine/host.ts) `proposal`).
 - Deny by default. It is offered only where every reason is on the list of what looking can answer (`CLEARABLE_HOLDS`), at
-  level review. It never clears:
+  level review, or is the Checker agent's own refusal; a block of code's own checks is never cleared. It never clears:
   - a changed bank account, possible fraud (the BIC of plainly another bank too), or a change of bank or a doubtful bank
     code for a supplier not on file: the call-back;
   - another supplier's invoice with the same number and total: section 6;

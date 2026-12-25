@@ -500,13 +500,36 @@ describe("a changed supplier's own number that is printed on the new bill too (t
     expect(status(db, id)).toBe("EXECUTING");
   });
 
-  it("a number no bill prints needs no second person", async () => {
+  it("nor for a number no bill prints: the person who put it on file may say no, someone else says yes (24 Dec 2026)", async () => {
     const { db, id, max } = await stuck();
     person(db, testPasskey(db, "olga", at(2)), "u_olga");
     const k = addFoundPhone(db, change(db), { value: "+49 7121 555 0177", where: WHERE }, "human", at(3), "u_owner");
     const t = openCallbackTask(db, change(db), "human", at(4));
-    recordCallbackOutcome(db, signedBy(db, t.task_id, k, "CONFIRMED_ON_KNOWN_CONTACT", max), "human", at(5));
-    beginExecution(db, id, () => {}, at(6));
+    expect(() => recordCallbackOutcome(db, signedBy(db, t.task_id, k, "CONFIRMED_ON_KNOWN_CONTACT", max), "human", at(5))).toThrow(/put on file by the same person/);
+    expect(() => beginExecution(db, id, () => {}, at(6))).toThrow(/call-back/);
+    recordCallbackOutcome(db, signedBy(db, t.task_id, k, "DENIED_BY_SUPPLIER", max, at(7)), "human", at(7));
+    expect(callbackTask(db, t.task_id)).toMatchObject({ status: "FAILED", outcome: "DENIED_BY_SUPPLIER" });
+  });
+
+  it.each([["by a known owner", "u_owner"], ["from the runner's own command", undefined]] as const)("a number on file from before the change, put there %s", async (_what, by) => {
+    const db = openDb(":memory:");
+    const { ben, changeId } = await changed(db);
+    const max = testPasskey(db, "max", at(1)), carla = testPasskey(db, "carla", at(1));
+    person(db, max, "u_owner"); person(db, carla, "u_cfo");
+    const k = addSupplierContact(db, { vendor: VENDOR, kind: "phone", value: KNOWN_PHONE, source: "contract", sourceRef: "Rahmenvertrag 2025" }, "human", BEFORE, by);
+    const id = pay(db, ben), t = openCallbackTask(db, changeOfPayeeChange(db, changeId), "human", at(3));
+    const own = signedBy(db, t.task_id, k, "CONFIRMED_ON_KNOWN_CONTACT", max);
+    if (by) {
+      expect(() => recordCallbackOutcome(db, own, "human", at(5))).toThrow(/someone else in the company calls it/);
+      // Written into the record past Purser: the execution guard refuses it as well.
+      const sha = callbackStatement(callbackTask(db, t.task_id), k, "CONFIRMED_ON_KNOWN_CONTACT", own.recordedAt).outcome_sha256;
+      const write = db.prepare("UPDATE callback_tasks SET status = ?, outcome = ?, recorded_at = ?, outcome_sha256 = ?, credential_id = ?, person = ?, assertion_sha256 = ?, assertion_json = ? WHERE task_id = ?");
+      write.run("CONFIRMED", own.outcome, own.recordedAt, sha, own.response.id, "max", assertionSha256(own.response as never), JSON.stringify(own.response), t.task_id);
+      expect(() => beginExecution(db, id, () => {}, at(6))).toThrow(/someone else/);
+      write.run("OPEN", null, null, null, null, null, null, null, t.task_id);
+      recordCallbackOutcome(db, signedBy(db, t.task_id, k, "CONFIRMED_ON_KNOWN_CONTACT", carla, at(7)), "human", at(7));
+    } else recordCallbackOutcome(db, own, "human", at(5));
+    beginExecution(db, id, () => {}, at(8));
     expect(status(db, id)).toBe("EXECUTING");
   });
 

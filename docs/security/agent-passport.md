@@ -140,6 +140,27 @@ A KYA card, signed by the company (`purser.agent-kya/v1`), says:
 The passport hash is recomputed when the card is made. The card's owner key must be the key that signed it
 (`owner_key`), and that key must be one the owner published.
 
+A card says how things stood when it was signed. Give `verifyKya` a clock when you rely on it now: past the passport's
+end the card is refused (`expired`).
+
+```ts
+const card = await (await fetch(`${purser}/v1/kya/${company}/${passportSha256}`)).json();
+const known = verifyKya(card, trust.company.agent_keys, { now: new Date() });
+if (!known.ok || known.body.passport.status !== "active") return; // do not deal with this agent
+```
+
+## Who asks, and how an owner stops them
+
+- A passport carries this company's name and the name of the CFO who signs it, as they are now. A body with another name
+  is refused (`other_names`), also when the signature is right.
+- A sub-agent's request over its limit shows the CFO the sub-agent's own name, then the main agent it works for. The
+  names come from the company's register, not from the request. The agent's memo is shown as its own words, not checked.
+- Names, payees, memos and checkout sessions with hidden characters (control, zero-width, direction-changing, and every
+  filler or format character that is drawn as nothing) are refused at the draft, the passport, the sub-passport and the
+  spend check (`hidden_characters`). One written form after a Chinese or Japanese character is allowed: names need it.
+- At most 5 requests of one agent wait for the CFO, inside the 20 of its passport.
+- Revoking a passport or a sub-passport closes its waiting requests (`revoked`): a signature on one is refused.
+
 ## The owner's decision on limits
 
 The CFO alone may grant an agent any limits in a passport, for at most 90 days. That was the owner's choice on 12 December 2026, recorded in [assurance.md](../assurance.md). The company's limit to pay alone, four eyes and the cancel window apply to payments, not to the passport. Within the passport an agent's spend needs no further signature.
@@ -154,7 +175,7 @@ These still hold:
 
 1. A spend over a limit answers `needs_cfo` with an ask, one per request, kept in `agent_spend_asks`.
 2. The company's alert targets are told: WhatsApp, e-mail, ntfy on the phone, Slack, Teams. The message names the agent, the payee and the amount, with a link to the ask in Purser Cloud. It approves nothing.
-3. The CFO signs SHA-256("purser/approve/v1" ‖ the request's SHA-256) with the passkey: exactly that request. The CFO must hold an approval key past its cooling-off, and a sign-in passkey added after that key signs only 72 hours later (24 Dec 2026): a CFO account an owner has just made approves nothing. The same holds for issuing a passport. A second, different person (an owner or another CFO) always signs the same request too: never weaker than four eyes or two people for an unusual amount. Two accounts under one name are one person. On Purser Cloud's console this is `#/passports`: the page works out the request's hash itself from the request the agent signed, and signs only that. The first signer must still be a CFO of the company with access when the second person signs (checked in the same write). When their access ends or their role changes before that, the ask waits for a first signature again (`first_signer_gone`).
+3. The CFO signs SHA-256("purser/approve/v1" ‖ the request's SHA-256) with the passkey: exactly that request. The CFO must hold an approval key past its cooling-off, and a sign-in passkey added after that key signs only 72 hours later (24 Dec 2026): a CFO account an owner has just made approves nothing. The same holds for issuing a passport. A second, different person (an owner or another CFO) always signs the same request too: never weaker than four eyes or two people for an unusual amount. Two accounts under one name are one person. On Purser Cloud's console this is `#/passports`: the page works out the request's hash itself from the request the agent signed, and signs only that. The first signer must still be a CFO of the company with access when the second person signs (checked in the same write). When their access ends, their role changes or they lose the passkey before that, the ask waits for a first signature again (`first_lapsed`).
 4. The agent sends the same request again, up to a day after it was made. It goes once (`cfo_approved`) and its nonce is reserved, so a second time is `replayed`. One cent different is another request and another ask. At most 20 asks wait per passport, and asks have their own alert budget, so they never silence the approval alerts for invoices.
 
 ## In Purser Cloud

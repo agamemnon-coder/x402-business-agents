@@ -23,6 +23,7 @@
 // validates incoming messages against the full set before it delivers them; these checks are Purser's own, for what
 // it pays. docs/integrations/peppol.md says what receiving takes.
 
+import { inLines } from "./eInvoiceText.js";
 import { debitCode } from "../policy/directDebit.js";
 import type { Finding } from "./checkerCore.js";
 import { ibanValid, type ApReading } from "./reading.js";
@@ -96,6 +97,8 @@ export interface PeppolInvoice {
   payments: PeppolPayment[];
   terms: string;
   notes: string[];
+  /** Those of the notes that stand beside an item: a meter reading or a quantity there is no sum to pay (./reading.ts askedAboveTotal). */
+  itemNotes: string[];
   orderReference: string;
   /** BG-3: the number of the invoice a credit note credits, when it names one. */
   credits?: string;
@@ -173,6 +176,12 @@ const C = (local: string): [string, string] => [cac, local];
 const B = (local: string): [string, string] => [cbc, local];
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
+/** UNTDID 4461 codes a transfer can answer: not defined, credit transfers (31 is what Dutch UBL has long used; 2 and 45 by ACH and home banking, 52 and 53 urgent), giros, a standing agreement, SEPA, agreed between the parties. */
+const TRANSFER_CODES: ReadonlySet<string> = new Set(["1", "2", "30", "31", "42", "45", "50", "52", "53", "56", "57", "58", "93", "94", "95", "ZZZ"]);
+const PAID_BY: Readonly<Record<string, string>> = { "10": "cash", "20": "cheque", "48": "bank card", "54": "credit card", "55": "debit card", "68": "online payment service", "97": "set off between the two companies" };
+/** UNTDID 1001 types that ask for no payment. */
+const NOT_A_BILL: Readonly<Record<string, string>> = { "130": "an invoicing data sheet", "310": "an offer", "325": "a pro forma invoice" };
+
 /** The kinds of file Peppol BIS Billing 3.0 lets an invoice carry (its MimeCode code list, read 24 December 2026). */
 const ATTACHED_KINDS: ReadonlySet<string> = new Set(["application/pdf", "image/png", "image/jpeg", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.oasis.opendocument.spreadsheet"]);
 /** Why a file attached anywhere in the document refuses it, or null. Its content is never looked at. The extension block (UBLExtensions) holds anything and nothing in it is read. */
@@ -248,12 +257,23 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
   const qtyName = isInvoice ? "InvoicedQuantity" : "CreditedQuantity";
   const lineEls = kids(root, cac, lineName);
   const lines: PeppolLine[] = lineEls.map((l) => ({
-    id: t(child(l, cbc, "ID")), name: t(at(l, C("Item"), B("Name"))), description: t(at(l, C("Item"), B("Description"))),
+    id: t(child(l, cbc, "ID")), name: t(at(l, C("Item"), B("Name"))), description: kids(at(l, C("Item")), cbc, "Description").map(t).filter(Boolean).join(" "),
     quantity: t(child(l, cbc, qtyName)), net: t(child(l, cbc, "LineExtensionAmount")),
     category: t(at(l, C("Item"), C("ClassifiedTaxCategory"), B("ID"))), percent: t(at(l, C("Item"), C("ClassifiedTaxCategory"), B("Percent"))),
   }));
   const payeeName = t(at(root, C("PayeeParty"), C("PartyName"), B("Name")));
   const credits = isCredit || typeCode === "381" ? t(at(root, C("BillingReference"), C("InvoiceDocumentReference"), B("ID"))) : "";
+  // Every note the supplier wrote, wherever it stands: "already paid" in a second PaymentTerms, in the payment
+  // instruction or in a line's note was read by no check and shown to nobody (24 Dec 2026).
+  const terms = kids(root, cac, "PaymentTerms").flatMap((x) => kids(x, cbc, "Note"));
+  const words: XmlElement[] = [], beside = new Set<XmlElement>();
+  const collect = (el: XmlElement, item = false) => {
+    for (const c of el.children) {
+      if (c.ns === cbc && (c.local === "Note" || c.local === "InstructionNote") && !terms.includes(c)) { words.push(c); if (item) beside.add(c); }
+      collect(c, item || lineEls.includes(c));
+    }
+  };
+  collect(root);
   const invoice: PeppolInvoice = {
     kind: isCredit || typeCode === "381" ? "credit_note" : "invoice", typeCode,
     id: t(child(root, cbc, "ID")), issueDate: t(child(root, cbc, "IssueDate")),
@@ -267,8 +287,8 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
     buyer: { name: t(at(root, C("AccountingCustomerParty"), C("Party"), C("PartyLegalEntity"), B("RegistrationName"))) },
     payee: payeeName || child(root, cac, "PayeeParty") ? { name: payeeName || t(at(root, C("PayeeParty"), C("PartyLegalEntity"), B("RegistrationName"))) } : null,
     payments,
-    terms: t(at(root, C("PaymentTerms"), B("Note"))),
-    notes: kids(root, cbc, "Note").map(t).filter(Boolean),
+    terms: terms.map(t).filter(Boolean).join("\n"),
+    notes: words.map(t).filter(Boolean), itemNotes: words.filter((x) => beside.has(x)).map(t).filter(Boolean),
     orderReference: t(at(root, C("OrderReference"), B("ID"))), ...(credits ? { credits } : {}),
     lines,
     totals: {
@@ -380,13 +400,21 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
   }
   const accounts = new Set(payments.filter((p) => p.account).map((p) => p.account.toUpperCase()));
   if (accounts.size > 1) findings.push({ code: "peppol_several_accounts", level: "review", detail: `the invoice names ${accounts.size} accounts to pay: a person chooses the one on file` });
+  // The document's own codes against a transfer: paid another way already, or no bill at all.
+  // A card or an online service beside an account to transfer to is a choice the supplier offers, not a payment made.
+  const offersTransfer = payments.some((p) => p.account && TRANSFER_CODES.has(p.code));
+  for (const code of new Set(payments.map((p) => p.code))) {
+    if (code && (!offersTransfer || code === "97") && !TRANSFER_CODES.has(code) && debitCode(code) === null) findings.push({ code: "peppol_not_a_transfer", level: "review", detail: `payment means code ${code.slice(0, 10)}${PAID_BY[code] ? ` (${PAID_BY[code]})` : ""} in the e-invoice is not a bank transfer: it may be paid already. A person checks the ledger and the bank, and asks the supplier` });
+  }
+  if (NOT_A_BILL[typeCode]) findings.push({ code: "peppol_not_a_bill", level: "review", detail: `the e-invoice calls itself ${NOT_A_BILL[typeCode]} (type ${typeCode}), which asks for no payment: a person asks the supplier for the invoice` });
   if (invoice.kind === "invoice" && (pay ?? 0n) < 0n) findings.push({ code: "credit_note", level: "review", detail: "a negative amount due: the supplier owes this, nothing is paid; a person sets it against the next invoice" });
 
   const reading = readingOf(invoice);
   // The supplier collects it (UNTDID 4461 codes 49 and 59): kept with the document, and one of the inbox's own findings
   // (direct_debit, src/policy/debitHold.ts), so a person can release it as they can the same words on a PDF.
   const collects = payments.map((p) => debitCode(p.code)).find((x) => x !== null) ?? null;
-  return { invoice, violations: v, reading, text: renderText(invoice), findings, ...(collects ? { collects } : {}) };
+  const read = inLines(renderText(invoice));
+  return { invoice, violations: v, reading, text: read.text, findings: [...findings, ...read.findings], ...(collects ? { collects } : {}) };
 }
 
 /** The fields Purser's checks take, from their UBL places. */

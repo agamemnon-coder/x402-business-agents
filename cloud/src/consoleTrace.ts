@@ -166,7 +166,7 @@ function stepOf(b,i){const fits=(w)=>{const z=String(w).split(/\{\w+\}/);return 
   if(isSaid(b))return 'signed';
   for(const k of Object.keys(TH_OF))if(TH_OF[k].some((w)=>fits(W(w))))return k;
   if(['ev','ev_typed'].some((w)=>b===fxw(w)))return 'checked';
-  if(['h_made','h_paid','h_not_paid','h_check'].some((w)=>b===obw(w))||Object.values(OB_S[l]).some(fits))return 'paid';
+  if(['h_made','h_paid','h_not_paid','h_check','h_thrown'].some((w)=>b===obw(w))||Object.values(OB_S[l]).some(fits))return 'paid';
   return fits(W('sign'))?'signed':null}
 /** What a step's own sentence already says is not said again under it: that a person said no, and that it was signed with a
  *  passkey over exact terms (who signed, and when, stays). Money that came back was paid first, so its row says that. The whole record keeps each row in full. */

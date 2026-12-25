@@ -300,6 +300,22 @@ describe("an enrolment no active approval key signed for (beyond the first) is r
     expect(await enrol(w, new FakeAuthenticator(), DIRK, { by: carla, coolingOffMs: 0 })).toMatchObject({ ok: true, how: "endorsed" });
   });
 
+  it("a key revoked while its signature for the new one was being checked vouches for nothing (24 Dec 2026)", { timeout: 30_000 }, async () => {
+    const w = world();
+    const carla = new FakeAuthenticator(), dirk = new FakeAuthenticator();
+    await enrol(w, carla, CARLA);
+    const prepare = w.db.prepare.bind(w.db);
+    let revoked = 0;
+    // The revocation lands after the signature verified, just before the engine counts it.
+    w.db.prepare = ((sql: string) => {
+      if (!revoked && sql.startsWith("UPDATE passkeys SET counter")) { revoked++; prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(carla.credentialId); }
+      return prepare(sql);
+    }) as typeof w.db.prepare;
+    expect(await enrol(w, dirk, DIRK, { by: carla, coolingOffMs: 0 })).toMatchObject({ ok: false, reason: expect.stringMatching(/revoked or used again meanwhile/) as string });
+    expect(revoked).toBe(1);
+    expect(prepare("SELECT status FROM passkeys WHERE credential_id = ?").get(dirk.credentialId)).toBeUndefined();
+  });
+
   it("first_key after the first entry, a forged or self-made endorsement, an operator word that enrols nothing: each refused, nothing written", { timeout: 30_000 }, async () => {
     const w = world();
     const carla = new FakeAuthenticator(), dirk = new FakeAuthenticator();

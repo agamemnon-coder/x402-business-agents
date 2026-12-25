@@ -21,6 +21,7 @@ import type { ErpConnector } from "../erp/connector.js";
 import { ledgerItems } from "../erp/source.js";
 import { syncAll } from "../erp/sync.js";
 import { syncLedger } from "../ledger/feed.js";
+import { scanRefusal } from "../lib/fileRefusal.js";
 import { redactSecrets } from "../lib/redact.js";
 import { toCents } from "../lib/money.js";
 import { resuming } from "../policy/approvals.js";
@@ -340,7 +341,8 @@ async function takeIn(ctx: Ctx): Promise<number> {
           r = await ingestDocument(db, ctx.deps.inbox, { bytes: readFileSync(path), filename: name, source: "folder", meta: { folder } });
         } catch (e) {
           // A file the inbox refuses outright (not a PDF, a photo or an e-mail) is refused once, with the reason.
-          if (!/nothing was filed/.test((e as Error).message)) throw e;
+          // While the virus check does not answer it is no refusal: tried again later, then parked for a person.
+          if (!/nothing was filed/.test((e as Error).message) || scanRefusal((e as Error).message) === "away") throw e;
           remember(`refused: ${reasonOf(e)}`);
           return { outcome: "refused", detail: `${name}: ${reasonOf(e)}` };
         }

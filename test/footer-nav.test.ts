@@ -4,10 +4,10 @@
 import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
-import { FOOTER_COLUMNS, FOOTER_NAV_CSS, FOOTER_NL, footerNavHtml } from "../src/ui/footerNav.js";
+import { FOOTER_COLUMNS, FOOTER_NAV_CSS, FOOTER_NL, FOOTER_NL_PAGES, footerNavHtml } from "../src/ui/footerNav.js";
 import { footer } from "../src/redesign/ui.js";
 import { isTryEngineRequest } from "../worker/src/tryEngine.js";
-import { PILOT_PATH, PURSER_CLOUD_URL } from "../src/ui/more.js";
+import { LOGIN_URL, PILOT_PATH } from "../src/ui/more.js";
 
 const pages = buildPages() as unknown as Pages;
 const get = (path: string) => pageResponse(new Request(`https://purseragent.com${path}`), pages);
@@ -21,10 +21,10 @@ describe("the footer navigation", () => {
     expect(nav).not.toMatch(/\sstyle="/);
   });
 
-  it("in Dutch has the same links, each label in Dutch but a name's", () => {
+  it("in Dutch has the same links, or the page's own Dutch version, each label in Dutch but a name's", () => {
     const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), nl = footerNavHtml("nl"), whole = footer("x", ["y"], [], "", "z", "nl");
-    expect(hrefs(nl)).toEqual(hrefs(footerNavHtml()));
-    const NAMES = ["Purser Cloud", "Airwallex", "Alta", "Visa", "Claude", "llms.txt", "Agent card", "MCP card", "GitHub", "security.txt"];
+    expect(hrefs(nl)).toEqual(hrefs(footerNavHtml()).map((h) => FOOTER_NL_PAGES[h!] ?? h));
+    const NAMES = ["Purser Cloud", "Airwallex", "Alta", "Visa", "Claude", "llms.txt", "Agent card", "MCP card", "GitHub", "security.txt", "Nederlands"];
     for (const [href, label] of FOOTER_COLUMNS.flatMap((c) => c.links)) if (!NAMES.includes(label)) expect(FOOTER_NL[href], `${href} ${label}`).toBeTruthy();
     for (const x of [">Security<", ">Legal<", ">For companies<", ">Proof and trust<", ">Press<", "All pages", "What's real?", ">What isn't finished<", ">For AI agents<"]) expect(whole, x).not.toContain(x);
     expect(whole).toContain("Alle pagina's");
@@ -33,7 +33,7 @@ describe("the footer navigation", () => {
   it("links only to addresses the site serves (each answers 200), or to Purser Cloud and the repository", () => {
     for (const c of FOOTER_COLUMNS) {
       for (const [href] of c.links) {
-        if (/^https:/.test(href)) { expect([PURSER_CLOUD_URL, "https://github.com/agamemnon-coder/x402-business-agents"], href).toContain(href); continue; }
+        if (/^https:/.test(href)) { expect([LOGIN_URL, "https://github.com/agamemnon-coder/x402-business-agents"], href).toContain(href); continue; }
         expect(href, href).toMatch(/^\//);
         // /try/full is the engine's page, answered before the page router (test/relay-try-engine.test.ts).
         if (href === "/try/full") { expect(isTryEngineRequest("GET", href)).toBe(true); continue; }
@@ -41,6 +41,10 @@ describe("the footer navigation", () => {
         expect({ href, status: res?.status }).toEqual({ href, status: href === PILOT_PATH ? expect.toBeOneOf([200, 301]) : 200 }); // 21 Dec 2026: /pilot leads to the form on /business until its own page is live
       }
     }
+  });
+
+  it("the Dutch versions it leads to are served too", () => {
+    for (const p of Object.values(FOOTER_NL_PAGES)) expect({ p, status: get(p)?.status }).toEqual({ p, status: 200 });
   });
 
   it("never lists /terms or /dpa itself: only the Worker adds them, once they are live", () => {

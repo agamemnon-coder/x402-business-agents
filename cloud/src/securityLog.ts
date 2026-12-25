@@ -33,6 +33,8 @@ export const SECURITY_LOG_ROWS_PER_MINUTE = 30;
 
 /** Kinds of a /try test company's and the demo company's own use that are capped too: anyone can enter them. Payments and changes are not. */
 const TRY_KINDS: ReadonlySet<SecurityKind> = new Set([...STRANGER_KINDS, "auth.success", "data.access", "data.export"]);
+/** What is done about a payment, a payment stop or a limit, by whoever is signed in. */
+const ABOUT_PAYMENTS = /^(POST|PUT|PATCH|DELETE) \/v1\/(engine|agents)\//;
 const HOUR_SEC = 3600, DAY_SEC = 86_400;
 const DEMO_TENANT = "t_demo_company"; // ./guest/guest.ts DEMO_TENANT, which imports more than a log should
 /** Counters of what was left out: kept by the daily purge of old counters (./privacy.ts) until tellSuppressed has told them. */
@@ -48,6 +50,8 @@ function strangerPool(e: SecurityEvent): string | null {
   const open = e.tenant?.startsWith("t_try_") || (!e.actor && typeof e.detail?.alarm === "string") ? "try"
     // The demo company's guests and its public key are known callers, but anyone can be one; so is a guest signing in.
     : e.tenant === DEMO_TENANT || (e.kind === "auth.success" && !e.actor) ? "demo" : null;
+  // What is done about a payment in a test company has a share of its own: other test companies cannot hide it.
+  if (open === "try" && e.tenant && e.actor && ABOUT_PAYMENTS.test(e.route ?? "")) return TRY_KINDS.has(e.kind) ? e.tenant : null;
   if (open) return TRY_KINDS.has(e.kind) ? open : null;
   // The actor is set only once a caller is verified (./app.ts route); a refused sign-in has the company it named, no actor.
   if (e.actor || !STRANGER_KINDS.has(e.kind)) return null;
@@ -76,7 +80,8 @@ async function strangerRow(sql: Sql, e: SecurityEvent, pool: string, ip: string,
   if (row) { await bump(sql, seen, day, 1); return true; }
   // Kept under the day's end: told once that day is over (tellSuppressed).
   const over = day + DAY_SEC;
-  if ((await bump(sql, `${DROPPED}${of}`, over, 1)) === 1) await suppressedRow(sql, pool, { of: e.kind, ...byWhom(pool), from: now.toISOString() }, now);
+  const n = e.times ?? 1;
+  if ((await bump(sql, `${DROPPED}${of}`, over, n)) === n) await suppressedRow(sql, pool, { of: e.kind, ...byWhom(pool), from: now.toISOString() }, now);
   if ((await used(sql, `seclog-named:${of}`, day)) < NAMED_PER_DAY) {
     const id = e.detail?.key_id ?? e.detail?.honeytoken_id;
     const what = `${DROPPED_WHAT}${of}:${[ip, (e.route ?? "").slice(0, 120), typeof id === "string" ? id.slice(0, 40) : ""].filter(Boolean).join(" ")}`;
@@ -133,10 +138,11 @@ async function tellSuppressed(sql: Sql, now: Date): Promise<void> {
 }
 
 /** Counts an event toward its alarms; `key` counts it apart from others of its kind, `about` is said in the alarm. */
-async function countAlarms(sql: Sql, kind: SecurityKind, now: Date, rules: AlarmRule[], key = "", about: Record<string, string> = {}): Promise<void> {
+async function countAlarms(sql: Sql, kind: SecurityKind, now: Date, rules: AlarmRule[], key = "", about: Record<string, string> = {}, times = 1): Promise<void> {
   for (const rule of rules.filter((r) => r.kinds.includes(kind))) {
     const win = windowStart(now, rule.windowSec);
-    if ((await bump(sql, `secalarm:${rule.name}${key && `:${key}`}`, win, 1)) !== rule.threshold) continue;
+    const n = await bump(sql, `secalarm:${rule.name}${key && `:${key}`}`, win, times);
+    if (n < rule.threshold || n - times >= rule.threshold) continue;
     const alarm = { rule: rule.name, threshold: rule.threshold, window_sec: rule.windowSec, window_start: new Date(win * 1000).toISOString(), ...about };
     logEvent("error", "security.alarm", alarm, now);
     await sql.run("INSERT INTO security_log (at, kind, tenant_id, actor, ip, route, status, detail_json) VALUES (?, 'alarm.raised', NULL, 'security-log', ?, NULL, NULL, ?)", [now.toISOString(), "unknown", JSON.stringify(alarm)]);
@@ -165,14 +171,41 @@ export interface SecurityEvent {
   detail?: Record<string, unknown>;
   /** Recorded, with its alarm, but no push to the platform owner's phone (./alarmPush.ts). Not kept. */
   quiet?: boolean;
+  /** How many of them this one stands for (refusedAtEdge): that many count toward the alarm. Absent: one. */
+  times?: number;
   /** The id of a honeytoken the operator planted (HONEYTOKEN_IDS), when that is what was used. */
   planted?: string;
+}
+
+/** What this isolate turned away at the address limit and has not written yet, per database. */
+const atEdge = new WeakMap<Sql, { minute: number; step: number; waiting: number; written: number }>();
+/** Until one isolate has written this many in a minute (the alarm's own threshold), at most 15 wait uncounted. */
+const EDGE_EXACT = 200, EDGE_STEP = 16;
+
+/**
+ * One request Cloudflare's address limit turned away: counted here, and written for 1, 2, 4, 8 and then every 16 of
+ * them at once, and past the alarm's threshold for twice as many each time: a flood of 5,000 a minute is some twenty
+ * events, not 5,000 (24 Dec 2026), and 200 across a few isolates still raise the alarm. Answers how many to write now, or
+ * 0. What still waits goes with the next one within the minute or the one after; older ones are not counted into a later
+ * alarm window (each has its own log line).
+ */
+export function refusedAtEdge(sql: Sql, now: Date): number {
+  const minute = Math.floor(now.getTime() / 60_000);
+  const s = atEdge.get(sql) ?? { minute, step: 1, waiting: 0, written: 0 };
+  atEdge.set(sql, s);
+  if (s.minute !== minute) Object.assign(s, { minute, step: 1, written: 0, waiting: minute - s.minute > 1 ? 0 : s.waiting });
+  if (++s.waiting < s.step) return 0;
+  const n = s.waiting;
+  s.written += n;
+  Object.assign(s, { waiting: 0, step: s.written < EDGE_EXACT ? Math.min(s.step * 2, EDGE_STEP) : s.step * 2 });
+  return n;
 }
 
 /** Writes one event (and its alarm, when it crosses a threshold). Never throws: a log that fails is logged, nothing more. */
 export async function recordSecurityEvent(sql: Sql, e: SecurityEvent, now: Date, rules: AlarmRule[] = DEFAULT_ALARM_RULES): Promise<void> {
   const ip = truncatedIp(e.ip);
-  const detail = cleanDetail(e.detail);
+  const times = e.times ?? 1;
+  const detail = cleanDetail(times > 1 ? { times, ...e.detail } : e.detail);
   const iso = now.toISOString();
   const warn = e.kind.endsWith("failure") || e.kind === "access.denied" || e.kind === "rate.limited";
   logEvent(e.kind === "tamper.alarm" ? "error" : warn ? "warn" : "info", `security.${e.kind}`, { tenant: e.tenant ?? null, actor: e.actor ?? null, ip, route: e.route ?? null, status: e.status ?? null, ...detail }, now);
@@ -188,7 +221,7 @@ export async function recordSecurityEvent(sql: Sql, e: SecurityEvent, now: Date,
     }
     // A honeytoken's alarm names it; a planted one is counted on its own, so no other can have raised its alarm already.
     const honey: Record<string, string> = typeof detail.honeytoken_id === "string" ? { honeytoken_id: detail.honeytoken_id } : {};
-    await countAlarms(sql, e.kind, now, rules, e.planted ?? "", e.planted ? { ...honey, planted: "yes" } : honey);
+    await countAlarms(sql, e.kind, now, rules, e.planted ?? "", e.planted ? { ...honey, planted: "yes" } : honey, times);
   } catch (x) {
     logEvent("error", "security_log_failed", { kind: e.kind, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }, now);
   }

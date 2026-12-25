@@ -20,7 +20,7 @@ export interface PageRun {
   meta?: string;
   /** What sessionStorage and localStorage hold. */
   stored?: Record<string, string>;
-  answer?: (method: string, path: string, body?: string) => PageAnswer | Promise<PageAnswer> | undefined;
+  answer?: (method: string, path: string, body?: string, headers?: Record<string, string>) => PageAnswer | Promise<PageAnswer> | undefined;
   /** What setTimeout was given, for a test to run; without it nothing timed runs. */
   timers?: (() => unknown)[];
   /** How long each of those was to wait, in the same order. */
@@ -48,8 +48,8 @@ export function runPage<F>(html: string, expose: string, o: PageRun): F {
     setTimeout: (f: () => unknown, ms = 0) => { o.timers?.push(f); o.delays?.push(ms); return 0; }, clearTimeout: none, setInterval: none, clearInterval: none, requestAnimationFrame: none, addEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none }),
     FileReader: class { result = ""; onload = none; readAsDataURL(f: Blob) { void f.arrayBuffer().then((b) => { this.result = `data:;base64,${Buffer.from(b).toString("base64")}`; this.onload(); }); } },
     MutationObserver: class { observe = none; disconnect = none; }, IntersectionObserver: class { observe = none; disconnect = none; },
-    fetch: (path: string, init?: { method?: string; body?: string }) => {
-      const a = o.answer?.(init?.method ?? "GET", String(path).replace(/\?.*$/, ""), init?.body);
+    fetch: (path: string, init?: { method?: string; body?: string; headers?: Record<string, string> }) => {
+      const a = o.answer?.(init?.method ?? "GET", String(path).replace(/\?.*$/, ""), init?.body, init?.headers);
       return a ? Promise.resolve(a).then((r) => ({ ok: r.status < 400, status: r.status, headers: new Headers(), json: () => Promise.resolve(JSON.parse(JSON.stringify(r.json))), text: () => Promise.resolve(JSON.stringify(r.json)) })) : new Promise(() => undefined);
     },
   };

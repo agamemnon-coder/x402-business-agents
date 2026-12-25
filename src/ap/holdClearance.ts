@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { canonicalJson } from "../lib/canonicalJson.js";
-import { CHECKER_HOLD, CLEARED_FINDING, holdClearText, holdWays, reasonOf, REAL_IBAN_FINDING, stopsPayment, type HoldReason, type HoldWays } from "../lib/holdClear.js";
+import { CHECKER_HOLD, CHECKER_REJECT, CLEARED_FINDING, heldLevel, holdClearText, holdWays, reasonOf, REAL_IBAN_FINDING, stopsPayment, type HoldReason, type HoldWays } from "../lib/holdClear.js";
 import type { ApInvoiceRow, Finding } from "./store.js";
 
 export interface HoldClearance { clearance_id: string; invoice_id: string; content_sha256: string; hold_sha256: string; reasons: HoldReason[]; cleared_by: string; note: string; cleared_at: string }
@@ -30,7 +30,7 @@ export function holdAsked(inv: ApInvoiceRow): HoldAsked {
 
 /** The findings as the checks made them: a cleared one is a hold again, the note is gone. What a new check carries over starts from these. */
 export const asHeld = (findings: readonly Finding[]): Finding[] =>
-  findings.filter((f) => f.code !== CLEARED_FINDING).map(({ cleared, ...f }) => (cleared ? { ...f, level: "review" as const } : f));
+  findings.filter((f) => f.code !== CLEARED_FINDING).map(({ cleared, ...f }) => (cleared ? { ...f, level: heldLevel(f.code) } : f));
 
 /** The clearance that was not ended yet; whether it still fits the invoice is withClearance's and settleClearance's to say. */
 export function standingClearance(db: DB, inv: Pick<ApInvoiceRow, "id">): HoldClearance | null {
@@ -40,16 +40,17 @@ export function standingClearance(db: DB, inv: Pick<ApInvoiceRow, "id">): HoldCl
   return { ...rest, reasons: JSON.parse(reasons_json) as HoldReason[] };
 }
 
+/** One reason under a clearance: a note when it is exactly one of those a person ended on this very invoice, else as it was. */
+export const clearedBy = (f: Finding, c: HoldClearance | null, content: string): Finding =>
+  c && c.content_sha256 === content && f.level === heldLevel(f.code) && c.reasons.some((r) => same(r, reasonOf(f))) ? { ...f, level: "warn", cleared: c.clearance_id } : f;
+
 /**
  * The cleared reasons as notes, and always the note that a person ended the hold (also when the reason itself is gone: an
  * agent's own hold is not found again by code). A reason not in the clearance stays a hold.
  */
 export function withClearance(findings: readonly Finding[], c: HoldClearance | null, content: string): Finding[] {
   if (!c || c.content_sha256 !== content) return [...findings];
-  const out = findings.map((f): Finding => {
-    if (f.level !== "review" || !c.reasons.some((r) => same(r, reasonOf(f)))) return f;
-    return { ...f, level: "warn", cleared: c.clearance_id };
-  });
+  const out = findings.map((f) => clearedBy(f, c, content));
   return [...out, { code: CLEARED_FINDING, level: "warn", detail: `a person looked at what held this invoice and carried on with their passkey (${c.clearance_id}): it is paid only with the approver's own signature, never alone` }];
 }
 
@@ -85,7 +86,7 @@ export function endClearance(db: DB, inv: Pick<ApInvoiceRow, "id" | "findings">,
   db.prepare("UPDATE ap_hold_clearances SET ended_at = ?, ended_why = ? WHERE invoice_id = ? AND ended_at IS NULL").run(now.toISOString(), why, inv.id);
   audit(db, "system", "ap.hold_clearance_ended", inv.id, { clearance_id: c.clearance_id, why, codes: c.reasons.map((r) => r.code) }, now);
   const held = asHeld(inv.findings);
-  return [...held, ...c.reasons.filter((r) => r.code === CHECKER_HOLD && !held.some((f) => f.code === CHECKER_HOLD)).map((r): Finding => ({ code: r.code, level: "review", detail: r.detail }))];
+  return [...held, ...c.reasons.filter((r) => (r.code === CHECKER_HOLD || r.code === CHECKER_REJECT) && !held.some((f) => f.code === r.code && f.detail === r.detail)).map((r): Finding => ({ code: r.code, level: heldLevel(r.code), detail: r.detail }))];
 }
 
 /** Ends a clearance that no check could apply (the document could not be read again): nothing is cleared. */

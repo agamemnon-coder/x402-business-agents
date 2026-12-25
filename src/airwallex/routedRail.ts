@@ -14,7 +14,7 @@
 // payment whose Airwallex call fails stays failed, with its reason; a new plan may go to the simulated bank, labelled.
 
 import { frozenBeforeSend } from "../lib/platformFreeze.js";
-import type { AnyQuote, AirwallexRail, Balance, Beneficiary, Conversion, Currency, Deposit, MarketRate, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayoutRail, Quote, SandboxSim, Transfer } from "./port.js";
+import type { AnyQuote, AirwallexRail, Balance, Beneficiary, Conversion, Currency, Deposit, MarketRate, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayeeRead, PayoutRail, Quote, SandboxSim, Transfer } from "./port.js";
 import type { AwxBatch, AwxBatchItem, BatchItemIn, BatchTransferRail } from "./batchTransfers.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AirwallexAmbiguous, AirwallexError } from "./client.js";
@@ -299,6 +299,14 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     this.payeeMade(made.id, bank, bank === "airwallex" ? await this.simTwin(b) : null);
     return made;
   }
+  /** The payee as the bank of this payout has it (the one pay() sends to: its own id there, or its twin), under the signed id. */
+  async readPayee(beneficiaryId: string, requestId?: string): Promise<PayeeRead> {
+    const bank = (requestId ? this.routes.get(`req:${requestId}`)?.bank : undefined) ?? this.ctx.bank;
+    const id = this.payeeAt(bank, beneficiaryId);
+    const read = await (await this.on(bank)).readPayee(id);
+    if (read.id !== id) throw new Error("the bank answered another payee");
+    return { ...read, id: beneficiaryId };
+  }
   private async simTwin(b: NewPayoutBeneficiary): Promise<string> {
     return (await this.sim.findPayoutBeneficiary(b) ?? await this.sim.createPayoutBeneficiary(b)).id;
   }
@@ -331,8 +339,8 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     const send = async () => { await this.halt("transfer", requestId, bank); return heldIfFrozen(() => fn(r, payee)); };
     const tr = bank === "airwallex" ? await this.money(requestId, "transfer", currency, cents, send) : await send();
     this.routes.set(`tr:${tr.id}`, { bank, twin: null });
-    // The signed payee, as the ledger knows it, whichever bank's id paid it.
-    return { ...tr, beneficiaryId: tr.beneficiaryId == null ? tr.beneficiaryId : beneficiaryId };
+    // The payee just sent, under the id the ledger signed; any other the bank answers stays as it is, so the executor sees it.
+    return tr.beneficiaryId === payee ? { ...tr, beneficiaryId } : tr;
   }
   async findTransferByRequestId(requestId: string): Promise<Transfer | undefined> {
     return this.found(requestId, (r) => r.findTransferByRequestId(requestId));
@@ -400,6 +408,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
       payingAccount: b.payingAccount ?? null,
       createBatch: async (a) => { await open(); await guard.sendable(); return b.createBatch(a); },
       findBatchByRequestId: async (id) => { await open(); return b.findBatchByRequestId(id); },
+      listBatches: async () => { await open(); return b.listBatches(); },
       getBatch: async (id) => { await open(); return b.getBatch(id); },
       addItems: async (id: string, items: BatchItemIn[]): Promise<AwxBatch> => {
         await open();

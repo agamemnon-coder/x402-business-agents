@@ -1082,6 +1082,21 @@ CREATE TABLE IF NOT EXISTS ap_codings (
 CREATE TRIGGER IF NOT EXISTS ap_codings_no_update BEFORE UPDATE ON ap_codings BEGIN SELECT RAISE(ABORT, 'a coding is stored once and never changed'); END;
 CREATE TRIGGER IF NOT EXISTS ap_codings_no_delete BEFORE DELETE ON ap_codings BEGIN SELECT RAISE(ABORT, 'a coding is stored once and never changed'); END;
 
+-- A person's change of how a bill is booked (src/ap/changeBooking.ts): the account, the cost centre and the VAT code of its
+-- lines, never an amount or a payee. The newest row is how the bill is booked; every earlier booking stays readable here.
+CREATE TABLE IF NOT EXISTS ap_booking_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id TEXT NOT NULL REFERENCES ap_invoices(id),
+  before_json TEXT NOT NULL,
+  coding_json TEXT NOT NULL,
+  changed_by TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  changed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ap_booking_changes_invoice ON ap_booking_changes (invoice_id, id);
+CREATE TRIGGER IF NOT EXISTS ap_booking_changes_no_update BEFORE UPDATE ON ap_booking_changes BEGIN SELECT RAISE(ABORT, 'a booking change is kept as it was made and never changed'); END;
+CREATE TRIGGER IF NOT EXISTS ap_booking_changes_no_delete BEFORE DELETE ON ap_booking_changes BEGIN SELECT RAISE(ABORT, 'a booking change is kept as it was made and never changed'); END;
+
 CREATE TABLE IF NOT EXISTS payee_adds (
   add_id TEXT PRIMARY KEY,
   vendor TEXT NOT NULL,

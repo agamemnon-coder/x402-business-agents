@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { ASK_KINDS } from "../../../src/headless/terms.js";
+import { addressKey } from "../try/start.js";
 import { acpAskTerms, AcpRefused, ap2Views } from "../../../src/headless/standards.js";
 import { hasScope, withinRate, type Caller } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
@@ -14,7 +15,7 @@ import { TenantDb } from "../tenant.js";
 import { accountingStatus } from "./accounting.js";
 import { guardGate } from "../guard.js";
 import { pilotPrecheck } from "../pilot.js";
-import { askView, createAsk, fileAsk, HeadlessRefused, listAsks, oneAsk, proposerOf, rejectAsk, waitingCount } from "./asks.js";
+import { askNow, askView, createAsk, fileAsk, HeadlessRefused, listAsks, oneAsk, proposerOf, rejectAsk, waitingCount } from "./asks.js";
 import { AuditLinkBody, auditView, listAuditLinks, makeAuditLink, revokeAuditLink } from "./auditor.js";
 import { answerIntent, intentFor, linkedCompany, SenderBody, slackCommand, teamsMessage, type TalkModel } from "./channels.js";
 import { delegationView, draftDelegation, DraftBody, issueDelegation, IssueBody, revokeDelegation, type DelegationRow } from "./delegation.js";
@@ -70,11 +71,16 @@ export const HEADLESS_BODIES: Record<string, z.ZodType> = {
 export const PUBLIC_PER_MINUTE = { chat: 120, audit: 30 };
 
 function refused(kit: { json(status: number, body: unknown): Response }, e: unknown): Response {
-  if (e instanceof HeadlessRefused) return kit.json(e.status, { error: e.message, code: e.code });
+  if (e instanceof HeadlessRefused) {
+    const r = kit.json(e.status, { error: e.message, code: e.code });
+    if (e.status === 429) r.headers.set("retry-after", String(e.retryAfter));
+    return r;
+  }
   if (e instanceof AcpRefused) return kit.json(400, { error: e.message, code: "acp_refused" });
   throw e;
 }
-const ip = (c: HeadlessCtx) => c.req.headers.get("cf-connecting-ip") ?? "unknown";
+/** The caller's address as a counter's name: keyed with the day's salt, an IPv6 address by its /64 (../try/start.ts); never the address. */
+const ip = (c: HeadlessCtx) => addressKey(c.env.sql, c.req.headers.get("cf-connecting-ip") ?? "unknown", c.now);
 const sessionOwner = (c: HeadlessCtx, what: string) => {
   if (!c.caller || c.caller.kind !== "session" || !c.caller.user || c.caller.role !== "owner") throw new HeadlessRefused(403, "owner_session", `${what} is a signed-in owner's; an API key cannot`);
   return c.caller as Caller & { user: string };
@@ -98,7 +104,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
     // ---- Asks -------------------------------------------------------------------------------------------------------
     { method: "POST", path: "/v1/headless/asks", summary: "An AI or an integration asks (the propose scope; a read-only key is refused, 403): { kind: payment | supplier | limit_change | rule | pause_agent, terms } (src/headless/terms.ts, parsed strictly; memos and names are data). Answers 201 { ask } with its terms, their SHA-256, and the CFO app's signing link; executed is always false. 30 a minute per key, 300 an hour per company. Terms from an invoice of the company's own (extracted) and a new supplier are 403 agreement_missing (or another code of docs/pilot/agreement-gate.md) until the company's signed pilot agreement is recorded, as an upload is; nothing is stored.", need: "propose", run: go(async (c) => { const b = await kit.body(c, AskBody, 16_000); return ask(c, b.kind, b.terms, "api"); }, 201) },
     { method: "GET", path: "/v1/headless/asks", summary: "The company's asks, newest first (at most 200; ?status=waiting|filed|rejected|expired): each one's terms, SHA-256, source, status and links. Reads only.", need: "read", run: go(async (c) => ({ asks: await listAsks(c.db!, c.env.origin, c.now, c.url.searchParams.get("status") ?? undefined) })) },
-    { method: "GET", path: "/v1/headless/asks/{id}", summary: "One ask: its exact terms, their SHA-256, where it came from, where it stands, the engine proposal it was filed as (with the approval screen's link). Another company's ask is 404.", need: "read", run: go(async (c) => ({ ask: askView(await oneAsk(c.db!, c.params[0] ?? ""), c.env.origin, c.now) })) },
+    { method: "GET", path: "/v1/headless/asks/{id}", summary: "One ask: its exact terms, their SHA-256, where it came from, where it stands (status, and status_words for a person), the engine proposal it was filed as (with the approval screen's link), and payment: { proposal_id, status (waiting_for_cfo, being_paid, paid, rejected, expired, failed or unknown), status_words, paid, checked_at }, read from the engine now; null before a person filed it, paid null when it cannot be read. executed stays false: an ask never pays. Another company's ask is 404.", need: "read", run: go(async (c) => ({ ask: await askNow(await oneAsk(c.db!, c.params[0] ?? ""), c.env.origin, c.now, engineOf(c)) })) },
     { method: "GET", path: "/v1/headless/asks/{id}/ap2", summary: "A payment ask as AP2-shaped intent and cart mandates, labelled \"AP2-shaped, not AP2's wire format\" (no Verifiable Credential, no SD-JWT). 404 for another kind or another company's ask.", need: "read", run: go(async (c) => { const v = ap2Views(askView(await oneAsk(c.db!, c.params[0] ?? ""), c.env.origin, c.now)); if (!v) throw new HeadlessRefused(404, "not_a_payment", "only a payment ask has AP2 mandates"); return v; }) },
     { method: "POST", path: "/v1/headless/asks/{id}/file", summary: "The CFO, signed in (the approve scope; a key is refused), files a waiting ask into the company's engine as its own proposal: an invoice's payment, the emergency stop (stop all agents), a limit as a policy change (a loosening needs a fresh passkey check). Answers { ask, proposal (id, status, terms_sha256), approve_link }: the CFO then approves those exact terms with the passkey on /approve/{id}. Nothing is approved here. 409 with a code for what the engine does not take from an ask (needs_invoice, person_only, one_agent, unmapped_rule, acp_not_payable) or under the emergency stop.", need: "approve", run: go(async (c) => fileAsk(c.env.sql, c.caller, c.params[0] ?? "", c.now, c.env.origin, { engine: c.env.engine, freshPasskey: () => kit.freshPasskey(c), displayName: await kit.displayName(c, c.caller!.user ?? ""), stopped: () => kit.stopped(c, c.caller!.tenantId),
       beforePay: async (totals) => {
@@ -119,17 +125,17 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       return { ...out, read_by: by };
     }) },
     { method: "POST", path: "/v1/headless/slack", summary: "Slack's slash command (/purser): the request's signature is verified first (v0 HMAC with the signing secret, timestamp within five minutes; 401 otherwise), then the form is parsed. A workspace the company linked gets read answers and asks; an unlinked one, a sentence. Never approves. 30 a minute per workspace.", need: "public", run: go(async (c) => {
-      if (!(await withinRate(c.env.sql, `chat-ip:${ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.chat }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
+      if (!(await withinRate(c.env.sql, `chat-ip:${await ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.chat }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
       const text = await kit.raw(c, ["application/x-www-form-urlencoded"], 8_000);
       return slackCommand({ sql: c.env.sql, origin: c.env.origin, ...(c.env.engine ? { engine: c.env.engine } : {}), ...(c.env.headless?.slackSigningSecret ? { slackSecret: c.env.headless.slackSigningSecret } : {}) }, c.req.headers, text, c.now);
     }) },
     { method: "POST", path: "/v1/headless/teams/{company}", summary: "A Microsoft Teams outgoing webhook for one company: Authorization: HMAC over the raw body with that company's token is verified first (401 otherwise), then the message is parsed with zod. Read answers and asks only; never approves. 30 a minute per company.", need: "public", run: go(async (c) => {
-      if (!(await withinRate(c.env.sql, `chat-ip:${ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.chat }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
+      if (!(await withinRate(c.env.sql, `chat-ip:${await ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.chat }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
       const text = await kit.raw(c, ["application/json"], 16_000);
       return teamsMessage({ sql: c.env.sql, origin: c.env.origin, ...(c.env.engine ? { engine: c.env.engine } : {}), ...(c.env.headless?.teamsTokens ? { teamsTokens: c.env.headless.teamsTokens } : {}) }, (c.params[0] ?? "").toLowerCase(), c.req.headers, text, c.now);
     }) },
     { method: "GET", path: "/v1/headless/channels", summary: "The company's linked Slack workspaces and Teams teams (their ids, who linked them, when).", need: "admin", run: go(async (c) => ({ links: await c.db!.select("headless_channel_links", { removed_at: null }, { limit: 50 }) })) },
-    { method: "POST", path: "/v1/headless/channels", summary: "A signed-in owner links a Slack workspace (its team id) or a Teams team to the company: { channel: slack | teams, external_id }. 409 when that workspace is linked to a company already.", need: "admin", run: go(async (c) => {
+    { method: "POST", path: "/v1/headless/channels", summary: "A signed-in owner, with a fresh passkey check, links a Slack workspace (its team id) or a Teams team to the company: { channel: slack | teams, external_id }. 409 when that workspace is linked to a company already.", need: "admin", run: go(async (c) => {
       const who = sessionOwner(c, "linking a chat workspace");
       const b = await kit.body(c, LinkBody, 1_000);
       if (await linkedCompany(c.env.sql, b.channel, b.external_id)) throw new HeadlessRefused(409, "linked", "that workspace is linked to a company already");
@@ -143,7 +149,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       return { id: c.params[0], removed: true };
     }) },
     { method: "GET", path: "/v1/headless/email-senders", summary: "The company's ask-mail allow-list (senders kept as SHA-256 of the lower-cased address, with a masked form) and the address: <slug>+asks@<MAIL_DOMAIN>.", need: "admin", run: go(async (c) => ({ address_pattern: "<slug>+asks@<MAIL_DOMAIN>", senders: await c.db!.select("headless_email_senders", { removed_at: null }, { limit: 200 }) })) },
-    { method: "POST", path: "/v1/headless/email-senders", summary: "A signed-in owner adds a sender to the ask-mail allow-list: { email }. Mail from it that passed SPF/DKIM/DMARC becomes a payment ask once the engine reads its PDF; mail from anyone else is a quarantined note.", need: "admin", run: go(async (c) => {
+    { method: "POST", path: "/v1/headless/email-senders", summary: "A signed-in owner, with a fresh passkey check, adds a sender to the ask-mail allow-list: { email }. Mail from it that passed SPF/DKIM/DMARC becomes a payment ask once the engine reads its PDF; mail from anyone else is a quarantined note.", need: "admin", run: go(async (c) => {
       const who = sessionOwner(c, "changing the ask-mail allow-list");
       const b = await kit.body(c, SenderBody, 1_000);
       const sha = createHash("sha256").update(b.email).digest("hex");
@@ -183,7 +189,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       return ended;
     }) },
     { method: "GET", path: "/v1/headless/audit/{token}", summary: "The auditor's view, by the signed link alone: the company's asks (canonical terms and SHA-256 to recompute), the CFO's delegations (terms, hash, challenge, signature and public key to verify), payments and refusals. Read only; an altered, ended, revoked or another company's token is 404. 30 a minute per address.", need: "public", run: go(async (c) => {
-      if (!(await withinRate(c.env.sql, `audit-ip:${ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.audit }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
+      if (!(await withinRate(c.env.sql, `audit-ip:${await ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.audit }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
       return auditView(c.env.sql, c.env.sessionSecret, c.params[0] ?? "", c.now);
     }) },
     // ---- The CFO app ------------------------------------------------------------------------------------------------------

@@ -36,6 +36,8 @@ import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { BANK_FILE_METHOD, bankFileDebtor, bankFileIds, type BankFileTerms } from "./bankFile.js";
+import { familyAlsoPaid } from "../ap/billFamily.js";
+import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import { Camt053Refused, parseCamt053, type Camt053, type StatementEntry, type StatementTx } from "./camt053.js";
 
 export type ReconOutcome = "booked" | "pending" | "returned" | "amount_mismatch" | "currency_mismatch" | "unknown_end_to_end_id" | "duplicate_booking" | "iban_mismatch"
@@ -71,6 +73,13 @@ export interface ReconLine {
   detail: string;
 }
 
+/** What a line says first when it names a file an owner threw away: that file was at the bank after all. */
+const THROWN_FIRST = "this file was recorded as not uploaded and thrown away, and the bank has it after all";
+/** The same for a file an owner gave back (./ownBank.ts givesBack). */
+const GIVEN_BACK_FIRST = "an owner recorded that the bank had nothing of this file, the bill was given back, and the bank has it after all";
+/** Whether a person must read this line: its outcome says so, or it names a file that was thrown away or given back. */
+export const needsPerson = (l: Pick<ReconLine, "outcome" | "detail">): boolean => RECON_FLAGS.has(l.outcome) || l.detail.startsWith(THROWN_FIRST) || l.detail.startsWith(GIVEN_BACK_FIRST);
+
 export interface StatementImport {
   statement_sha256: string;
   msg_id: string;
@@ -96,7 +105,9 @@ const eur = (c: number, ccy: string) => `${ccy} ${fromCents(c)}`;
 const actorOf = (by: ImportBy): Actor => (by.kind === "session" ? "human" : by.kind === "cli" ? "cli" : "system");
 const byLabel = (by: ImportBy) => (by.id === null ? by.kind : `${by.kind}:${by.id}`);
 
-interface Payout { proposal_id: string; request_id: string; terms_sha256: string; terms: BankFileTerms; filed_at: string }
+interface Payout { proposal_id: string; request_id: string; terms_sha256: string; terms: BankFileTerms; filed_at: string; invoice_no: string;
+  /** The payout was closed: what a line that names its file says first. */
+  closed: string | null }
 
 /**
  * The earliest day a bank can give a payment whose file was made at `filedAt`. A statement gives a day without a time, in
@@ -105,19 +116,22 @@ interface Payout { proposal_id: string; request_id: string; terms_sha256: string
  */
 export const firstPossibleDay = (filedAt: string): string => new Date(Date.parse(filedAt) - 3_600_000).toISOString().slice(0, 10);
 
-/** The FILED bank-file payout of this ledger whose EndToEndId is exactly `e2e`, or null. */
+/**
+ * The bank-file payout of this ledger, FILED or thrown away (./thrownAway.ts), whose EndToEndId is exactly `e2e`, or null: FILED, or given back by an owner (a line
+ * that names such a file after all says the bank had it: src/policy/letGo.ts then stops the bill's next payment).
+ */
 function payoutOf(db: DB, e2e: string): Payout | null {
   // EndToEndId is the terms hash's first 35 hex characters (bankFileIds): anything else cannot be one of Purser's.
   if (!/^[0-9a-f]{35}$/.test(e2e)) return null;
-  const rows = db.prepare(`SELECT b.proposal_id, b.request_id, b.terms_sha256, b.filed_at, p.terms_json FROM bank_files b
+  const rows = db.prepare(`SELECT b.proposal_id, b.request_id, b.terms_sha256, b.filed_at, p.terms_json, t.invoice_no, t.status, t.failure_type FROM bank_files b
       JOIN transfers t ON t.request_id = b.request_id JOIN proposals p ON p.proposal_id = b.proposal_id
-      WHERE substr(b.terms_sha256, 1, 35) = ? AND t.status = 'FILED' AND t.method = ? AND t.approval_sha256 = b.terms_sha256 AND p.terms_sha256 = b.terms_sha256`)
-    .all(e2e, BANK_FILE_METHOD) as { proposal_id: string; request_id: string; terms_sha256: string; filed_at: string; terms_json: string }[];
+      WHERE substr(b.terms_sha256, 1, 35) = ? AND t.status IN ('FILED', 'CANCELLED') AND t.method = ? AND t.approval_sha256 = b.terms_sha256 AND p.terms_sha256 = b.terms_sha256`)
+    .all(e2e, BANK_FILE_METHOD) as { proposal_id: string; request_id: string; terms_sha256: string; filed_at: string; terms_json: string; invoice_no: string; status: string; failure_type: string | null }[];
   const mine = rows.filter((r) => bankFileIds(r.terms_sha256, r.request_id).endToEndId === e2e);
   // Two payouts under one EndToEndId would be a hash prefix collision: none is chosen.
   if (mine.length !== 1) return null;
   const r = mine[0]!;
-  return { proposal_id: r.proposal_id, request_id: r.request_id, terms_sha256: r.terms_sha256, terms: JSON.parse(r.terms_json) as BankFileTerms, filed_at: r.filed_at };
+  return { proposal_id: r.proposal_id, request_id: r.request_id, terms_sha256: r.terms_sha256, terms: JSON.parse(r.terms_json) as BankFileTerms, filed_at: r.filed_at, invoice_no: r.invoice_no, closed: r.status !== "CANCELLED" ? null : r.failure_type === FILE_GIVEN_BACK ? GIVEN_BACK_FIRST : THROWN_FIRST };
 }
 
 /**
@@ -198,19 +212,24 @@ export function importBankStatement(db: DB, input: Uint8Array | string, by: Impo
       db.prepare("INSERT INTO bank_statements (statement_sha256, msg_id, version, iban_last4, lines, imported_by, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(statementSha, doc.msgId, doc.version, ownLast4, lines.length, byLabel(by), now.toISOString());
       const put = db.prepare(`INSERT INTO bank_statement_entries (${LINE_COLUMNS}, content_sha256, statement_sha256, recorded_at, iban_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-      for (const { line: l, content, account } of lines) {
+      for (const { line: l, content, account, thrown } of lines) {
         put.run(l.entry_key, l.stmt_id, l.entry_ref, l.end_to_end_id, l.request_id, l.proposal_id, l.outcome, l.entry_status, l.credit_debit, l.reversal,
           l.amount_cents, l.currency, l.expected_amount_cents, l.booking_date, l.return_reason, l.iban_last4, l.remittance, l.detail, content, statementSha, now.toISOString(), account);
         audit(db, actor, `bank_statement.${l.outcome}`, l.request_id ?? (l.end_to_end_id ? `e2e:${l.end_to_end_id}` : `camt053:${statementSha.slice(0, 16)}`), {
           statement_sha256: statementSha, stmt_id: l.stmt_id, entry_ref: l.entry_ref, end_to_end_id: l.end_to_end_id, proposal_id: l.proposal_id,
           amount: eur(l.amount_cents, l.currency), expected: l.expected_amount_cents === null ? null : fromCents(l.expected_amount_cents), status: l.entry_status,
-          credit_debit: l.credit_debit, reversal: l.reversal === 1, booking_date: l.booking_date, return_reason: l.return_reason, flag: RECON_FLAGS.has(l.outcome), detail: l.detail, by: byLabel(by),
+          credit_debit: l.credit_debit, reversal: l.reversal === 1, booking_date: l.booking_date, return_reason: l.return_reason, flag: needsPerson(l), detail: l.detail, by: byLabel(by),
         }, now);
+        // The bill is closed to every payment from here (./rowConflict.ts); a person asks the bank.
+        if (thrown) {
+          const other = familyAlsoPaid(db, thrown);
+          audit(db, actor, "bank_statement.after_thrown_away", l.entry_key, { request_id: thrown.request_id, proposal_id: thrown.proposal_id, invoice_no: thrown.invoice_no, amount: eur(l.amount_cents, l.currency), booking_date: l.booking_date, outcome: l.outcome, ...(other ? { other_request_id: other.request_id, other_status: other.status } : {}) }, now);
+        }
       }
       const recorded = lines.map((x) => x.line);
       audit(db, actor, "bank_statement.imported", `camt053:${statementSha.slice(0, 16)}`, {
         statement_sha256: statementSha, msg_id: doc.msgId, version: doc.version, lines: recorded.length, seen_before: seenBefore, ignored,
-        flags: recorded.filter((l) => RECON_FLAGS.has(l.outcome)).length, moves_money: false, by: byLabel(by),
+        flags: recorded.filter(needsPerson).length, moves_money: false, by: byLabel(by),
       }, now);
       return { ok: true, import: { statement_sha256: statementSha, msg_id: doc.msgId, version: doc.version, iban_last4: ownLast4, again: false, lines: recorded, seen_before: seenBefore, ignored, counts: countsOf(recorded) } };
     }).immediate();
@@ -220,9 +239,16 @@ export function importBankStatement(db: DB, input: Uint8Array | string, by: Impo
   }
 }
 
+/** `thrown`: the payout this line names, when its file was thrown away or given back. */
+interface Matched { line: ReconLine; content: string; account: string | null; thrown: Payout | null }
+
 /** Each line of the statement, decided against this ledger: called inside the import's transaction. */
-function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line: ReconLine; content: string; account: string | null }[]; seenBefore: number; ignored: number } {
-  const lines: { line: ReconLine; content: string; account: string | null }[] = [];
+function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: Matched[]; seenBefore: number; ignored: number } {
+  const lines: Matched[] = [];
+  const put = (line: ReconLine, content: string, account: string | null, p: Payout | null) => {
+    if (p?.closed) line.detail = `${p.closed}: ${line.detail}. The bill is not paid again; a person asks the bank`;
+    lines.push({ line, content, account, thrown: p?.closed ? p : null });
+  };
   let seenBefore = 0;
   let ignored = 0;
   const storedContent = db.prepare("SELECT content_sha256, outcome FROM bank_statement_entries WHERE entry_key = ?");
@@ -256,10 +282,15 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line
           : shaBytes(`pos\u0000${statementSha}\u0000${si}\u0000${n.index}\u0000${ti}`);
         const amount = tx?.amountCents ?? n.amountCents;
         const currency = tx?.currency ?? n.currency;
-        const e2e = tx?.endToEndId ?? null, name = e2e ?? (cd === "DBIT" ? namedInText(tx?.remittance ?? "") : null);
+        const e2e = tx?.endToEndId ?? null, inText = cd === "DBIT" ? namedInText(tx?.remittance ?? "") : null;
         // The counterparty's account: for a debit, the creditor's; for money back, the account that is not the company's own.
         const counterparty = !tx ? null : isReturn ? otherAccount(tx, s.accountIban) : tx.creditorIban;
         const account = counterparty === null ? null : ibanSha(counterparty);
+        // Anybody who has seen the hash can write it in a text, a supplier on its own invoice too: it names the payout only
+        // where the account, if the bank gives one, is that payout's own. Another amount to that account is still said of it.
+        const meant = inText !== null && (e2e === null || !payoutOf(db, e2e)) ? payoutOf(db, inText) : null;
+        const fits = meant !== null && (account === null || account === meant.terms.creditor.iban_sha256);
+        const name = fits ? inText : e2e;
         const returnReason = isReturn ? (tx?.returnInfo?.reason ?? null) : null;
         // What the line says, as a hash: the same entry restated with other content is a conflict, never skipped.
         const content = shaBytes(JSON.stringify([e2e, amount, currency, cd, n.reversal, n.status, n.bookingDate, account, returnReason]));
@@ -284,7 +315,7 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line
           line.entry_key = conflictKey;
           line.outcome = "conflicting_restatement";
           line.detail = `the bank's entry ${n.ref ?? "(no reference)"} was recorded before (${earlier.outcome}); this statement restates it with other content (${eur(amount, currency)} ${cd} ${n.status}). The first record stands; a person checks with the bank`;
-          lines.push({ line, content, account });
+          put(line, content, account, p);
           return;
         }
 
@@ -328,7 +359,7 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line
             line.detail = `booked by the bank${n.bookingDate ? ` on ${n.bookingDate}` : ""}, exactly as signed`;
           }
         }
-        lines.push({ line, content, account });
+        put(line, content, account, p);
       });
     }
   });
@@ -342,8 +373,8 @@ export function statementReport(r: StatementImport): string {
   out.push(`${r.lines.length} line(s): ${RECON_OUTCOMES.filter((o) => r.counts[o]).map((o) => `${r.counts[o]} ${o}`).join(", ") || "none"}${r.seen_before ? `; ${r.seen_before} already recorded from an earlier statement` : ""}${r.ignored ? `; ${r.ignored} credit(s) not a payout, not recorded` : ""}`);
   const row = (l: ReconLine) => `${l.request_id ?? l.end_to_end_id ?? "(no EndToEndId)"}: ${eur(l.amount_cents, l.currency)} ${l.credit_debit}${l.reversal ? " (reversal)" : ""} ${l.entry_status}${l.booking_date ? ` ${l.booking_date}` : ""}: ${l.detail}`;
   for (const l of r.lines.filter((x) => x.outcome === "duplicate_booking")) out.push(`!! DUPLICATE BOOKING: ${row(l)}`);
-  for (const l of r.lines.filter((x) => RECON_FLAGS.has(x.outcome) && x.outcome !== "duplicate_booking")) out.push(`!  ${l.outcome}: ${row(l)}`);
-  for (const l of r.lines.filter((x) => !RECON_FLAGS.has(x.outcome))) out.push(`   ${l.outcome}: ${row(l)}`);
+  for (const l of r.lines.filter((x) => needsPerson(x) && x.outcome !== "duplicate_booking")) out.push(`!  ${l.outcome}: ${row(l)}`);
+  for (const l of r.lines.filter((x) => !needsPerson(x))) out.push(`   ${l.outcome}: ${row(l)}`);
   out.push("A statement only records what the bank booked: nothing was paid, resent or changed.");
   return out.join("\n");
 }

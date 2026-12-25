@@ -70,7 +70,7 @@ export async function noteAlarmPush(sql: Sql, e: SecurityEvent, now: Date, rules
     await pushTable(sql);
     for (const r of hit) {
       // Its own count, without the standing repeats: one that came first in the window never hides a new alarm.
-      if (r.threshold > 1 && (await bump(sql, `secpush:${r.name}`, windowStart(now, r.windowSec), 1)) < r.threshold) continue;
+      if (r.threshold > 1 && (await bump(sql, `secpush:${r.name}`, windowStart(now, r.windowSec), e.times ?? 1)) < r.threshold) continue;
       const note = () => sql.run("INSERT INTO alarm_pushes (rule, pending, not_before) VALUES (?, 1, '') ON CONFLICT(rule) DO UPDATE SET pending = alarm_pushes.pending + 1", [r.name]);
       // A second try: a standing finding is new only once, so its push is not left to one write.
       await note().catch(note);

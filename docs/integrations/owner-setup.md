@@ -61,7 +61,7 @@ Status labels, as `GET /v1/connections` shows them: **live**, **sandbox**, **bui
 | Cost | Email Routing: no charge known (check current price). |
 | Review / time | DNS: minutes to hours. |
 | What Purser does then | Each company gets `<company>@in.<domain>` (Settings, Company, Inbox). Each company forwards its own invoices there: [email-forwarding.md](email-forwarding.md). Gmail's confirmation code shows in Settings. |
-| Label | built; no domain routed yet, so not tested live. SPF, DKIM and DMARC results are read on arrival, tested with header fixtures only ([email-forwarding.md](email-forwarding.md)). |
+| Label | built, not tested live. Done for app.purseragent.com on 18 December (`in.purseragent.com`, one rule per company, [cloud.md](../cloud.md)); no live invoice mail is on record. SPF, DKIM and DMARC results are read on arrival, tested with header fixtures only ([email-forwarding.md](email-forwarding.md)). |
 
 ### 1.2 Sign in with Google
 

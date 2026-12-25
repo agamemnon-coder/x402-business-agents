@@ -41,7 +41,7 @@ describe("the answers", () => {
   });
 
   it("their numbers are the records' own", () => {
-    const status = /19 items; Done (\d+), Done \(not exercised\) (\d+), Partly (\d+), Open (\d+)/.exec(readFileSync("docs/go-live.md", "utf8"))!.slice(1).map(Number);
+    const status = /20 items; Done (\d+), Done \(not exercised\) (\d+), Partly (\d+), Open (\d+)/.exec(readFileSync("docs/go-live.md", "utf8"))!.slice(1).map(Number);
     for (const l of LANGS) {
       expect(answerText(byId("money"), l)).toMatch(new RegExp(`\\b${status.reduce((a, b) => a + b)}\\b.*\\b${status[0]! + status[1]!}\\b`));
       const [cases, vat] = [35, 0.686];

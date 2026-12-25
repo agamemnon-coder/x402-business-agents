@@ -5,7 +5,7 @@ import { CARD_OPS_THROUGH_FREEZE, KIT_FROZEN_WORDS, kitFrozen } from "../../src/
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { AwxGatewayDesk, type GatewayEnv } from "./awxGateway.js";
 import type { GatewayAnswer, GatewayRequest } from "../../src/airwallex/gatewayRules.js";
-import { COMMON_HEADERS, markdownResponse, notFoundResponse, pageResponse, Relay } from "./core.js";
+import { COMMON_HEADERS, markdownResponse, notFoundResponse, pageResponse, Relay, type LiveAgentsSpend } from "./core.js";
 import { goResponse } from "./go.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
 import { TryDesk } from "./try.js";
@@ -427,7 +427,7 @@ export class RelayObject extends DurableObject<Env> {
       // /health's live agents: read from the try-sign instance, where their spend is kept (code review, 13 Nov).
       liveAgents: async () => {
         const r = await this.env.RELAY.get(this.env.RELAY.idFromName("try-sign")).fetch(`https://relay.internal${LIVE_AGENTS_PATH}`);
-        return r.ok ? ((await r.json()) as { usd: number; budget_usd: number }) : null;
+        return r.ok ? ((await r.json()) as LiveAgentsSpend | null) : null;
       },
     })).fetch(req);
   }

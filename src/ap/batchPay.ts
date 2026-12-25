@@ -1,12 +1,14 @@
 // Payables: paying several ready invoices with one Face ID (src/policy/batch.ts). Each invoice is planned exactly as on
 // its own (payApInvoice: reserve floors, FX for the shortfall, fee reserve, duplicate guards), so each becomes its own
 // payment proposal with its own exact terms; then one batch over those proposals goes to the CFO's phone. An invoice
-// whose payment cannot be planned stays as it is, with the reason, and is left out of the batch.
+// whose payment cannot be planned stays as it is, with the reason, and is left out of the batch. So is one whose payee's
+// bank answered that the account is another's (src/policy/vop.ts, asked by payApInvoice for each invoice).
 
 import type { AirwallexRail, PayoutRail } from "../airwallex/port.js";
 import type { DB } from "../db/open.js";
 import { BATCH_MAX_LINES, createBatch } from "../policy/batch.js";
 import type { ProposalRow } from "../policy/approvals.js";
+import { vopRefusal } from "../policy/vop.js";
 import { reserveForBatch, withBatchPlanning } from "../payouts/planContext.js";
 import { payApInvoice, type PayAgents } from "./pay.js";
 import type { Asker } from "./read.js";
@@ -31,6 +33,10 @@ export async function payApInvoices(db: DB, rail: AirwallexRail & PayoutRail, id
         // no line is approved by code before createBatch, and none can be run on its own by a retry.
         const out = await payApInvoice(db, rail, id, now, reader, { ...agents, neverAlone: true });
         if (out.kind === "proposed") {
+          // The payee's bank says the account is not theirs: the guard would refuse the whole batch for this one line, so
+          // it stays out, filed on its own as a single Pay leaves it, and the rest of the list goes on.
+          const no = vopRefusal(db, JSON.parse(out.proposal.terms_json) as Record<string, unknown>);
+          if (no) { notPlanned.push({ id, reason: `${out.proposal.proposal_id} is left out: ${no}` }); continue; }
           planned.push({ id, proposal_id: out.proposal.proposal_id });
           reserveForBatch(JSON.parse(out.proposal.terms_json) as Parameters<typeof reserveForBatch>[0]);
         } else notPlanned.push({ id, reason: out.reason });

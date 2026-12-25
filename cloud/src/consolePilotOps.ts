@@ -20,7 +20,7 @@ export const OPS_WORDS = {
     by_person: "It was signed with a passkey.", by_code: "Purser's code approved it, within the limit to pay alone. Nobody signed it.",
     again_h: "This payment did not leave", again_b: "Nothing was sent to the bank. Trying again pays exactly the approved terms, once, and every check runs again.", again_why: "Why it stopped: {why}", again_else: "Does the cause stay? Cancel this payment and pay the invoice again: it is then checked and approved again.", again: "Try again", again_who: "An owner can try it again.",
     unchecked_b: "Purser could not check whether this invoice was already paid. Nothing was sent. Try again in a few minutes.", unchecked_still: "Still no answer. Nothing was sent.",
-    over_b: "Nothing was paid. Your pilot has ended, so nothing is paid now. Everything stays readable. To go on, ask for more time in the Pilot desk, under Help.",
+    over_b: "Nothing was paid. Your pilot has ended, so nothing is paid now. Everything stays readable. To go on, open Home and press \"See and choose\".",
     dead_h: "This payment cannot go as it was approved", dead_b: "Nothing was paid. Cancel it, then pay the invoice again: it is then checked and approved again.",
     paid_h: "Another payment for this invoice exists", paid_b: "This one was not sent. The invoice is paid already, a payment of it is on its way, or Purser could not rule that out. Cancel this payment, and do not pay the invoice a second time.",
     stop_h: "Stop: this payment's record is not right", stop_b: "Nothing was paid. What Purser kept is not what was approved, or the approval behind it is missing. Pay and sign nothing for this invoice. Contact Purser first.",
@@ -28,6 +28,7 @@ export const OPS_WORDS = {
     unk_h: "We do not know yet whether this was paid", unk_b: "The bank gave no answer. Do not pay it another way. Purser looks at the bank again and books exactly this payment if it is there. Nothing is sent again from here.",
     unk_test: "This ran on the test bank inside Purser, and its answer never came. Nobody looks that up by itself. Contact Purser before anything is paid.",
     unk_which: "The answer never came, and this page cannot see which bank it ran on. Do not pay it another way. Open this page again in a few minutes. Does it still say this? Contact Purser.",
+    there_h: "Rejected at Airwallex, not paid", there_b: "Somebody rejected, recalled or blocked this transfer in Airwallex. Cancel it there, or resubmit it. Purser sends nothing else for this invoice until Airwallex says it is cancelled.",
     bank_h: "The bank has this payment", bank_b: "It is at the bank. Purser is asking how it ended, and books exactly this payment. Do not pay it by hand. Nothing is sent again from here.",
     mis_h: "The bank answered, and it does not match", mis_b: "The bank has a payment under this payment's number, but not on the approved terms. Nothing more is sent. A person has to look: contact Purser before anything is paid.",
   },
@@ -45,7 +46,7 @@ export const OPS_WORDS = {
     by_person: "Er is getekend met een passkey.", by_code: "De code van Purser keurde haar goed, binnen de limiet om zelf te betalen. Niemand heeft getekend.",
     again_h: "Deze betaling is niet vertrokken", again_b: "Er is niets naar de bank gestuurd. Opnieuw proberen betaalt precies wat is goedgekeurd, één keer, en elke controle draait opnieuw.", again_why: "Waarom het stopte: {why}", again_else: "Blijft de oorzaak bestaan? Annuleer deze betaling en betaal de factuur opnieuw: ze wordt dan opnieuw gecontroleerd en goedgekeurd.", again: "Probeer opnieuw", again_who: "Een eigenaar kan het opnieuw proberen.",
     unchecked_b: "Purser kon niet nagaan of deze factuur al betaald is. Er is niets verstuurd. Probeer het over een paar minuten opnieuw.", unchecked_still: "Nog steeds geen antwoord. Er is niets verstuurd.",
-    over_b: "Er is niets betaald. Je pilot is afgelopen, dus er wordt nu niets betaald. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp.",
+    over_b: "Er is niets betaald. Je pilot is afgelopen, dus er wordt nu niets betaald. Alles blijft leesbaar. Wil je verder, open dan Home en druk op \"Bekijk en kies\".",
     dead_h: "Deze betaling kan niet zoals ze is goedgekeurd", dead_b: "Er is niets betaald. Annuleer haar en betaal de factuur opnieuw: ze wordt dan opnieuw gecontroleerd en goedgekeurd.",
     paid_h: "Er is al een andere betaling voor deze factuur", paid_b: "Deze is niet verstuurd. De factuur is al betaald, een betaling ervan is onderweg, of Purser kon dat niet uitsluiten. Annuleer deze betaling en betaal de factuur niet nog een keer.",
     stop_h: "Stop: wat van deze betaling is bewaard klopt niet", stop_b: "Er is niets betaald. Wat Purser bewaarde is niet wat is goedgekeurd, of de goedkeuring erachter ontbreekt. Betaal en teken niets voor deze factuur. Neem eerst contact op met Purser.",
@@ -53,6 +54,7 @@ export const OPS_WORDS = {
     unk_h: "We weten nog niet of dit betaald is", unk_b: "De bank gaf geen antwoord. Betaal het niet op een andere manier. Purser kijkt opnieuw bij de bank en boekt precies deze betaling als ze daar staat. Vanaf hier wordt niets opnieuw gestuurd.",
     unk_test: "Dit liep via de testbank binnen Purser, en het antwoord kwam nooit. Niemand zoekt dat vanzelf op. Neem contact op met Purser voordat er iets wordt betaald.",
     unk_which: "Het antwoord kwam nooit, en deze pagina ziet niet bij welke bank het liep. Betaal het niet op een andere manier. Open deze pagina over een paar minuten opnieuw. Staat dit er dan nog? Neem contact op met Purser.",
+    there_h: "Afgewezen bij Airwallex, niet betaald", there_b: "Iemand heeft deze overboeking in Airwallex afgewezen, teruggehaald of geblokkeerd. Annuleer haar daar, of dien haar opnieuw in. Purser stuurt voor deze factuur niets anders tot Airwallex zegt dat ze is geannuleerd.",
     bank_h: "De bank heeft deze betaling", bank_b: "Ze is bij de bank. Purser vraagt na hoe het afliep en boekt precies deze betaling. Betaal het niet met de hand. Vanaf hier wordt niets opnieuw gestuurd.",
     mis_h: "De bank antwoordde, en het klopt niet", mis_b: "De bank heeft een betaling onder het nummer van deze betaling, maar niet op de goedgekeurde voorwaarden. Er wordt niets meer verstuurd. Een mens moet kijken: neem contact op met Purser voordat er iets wordt betaald.",
   },
@@ -79,7 +81,7 @@ function opsPilot(c,call){const P=c.pilot,w=el('span','sub pfpilot',t(P.ended?'c
   x.onclick=()=>{x.hidden=true;const why=el('input','field'),go=btn(opw('ext_go'),'primary'),no=el('button','linkish',opw('start_back')),said=el('span','op-out');no.type='button';why.maxLength=300;why.autocomplete='off';why.id='op-ext-why-'+c.slug;
     const shut=()=>{out.replaceChildren();x.hidden=false;x.focus()};no.onclick=shut;
     go.onclick=async()=>{const reason=why.value.trim();if(reason.length<3){said.replaceChildren(note(opw('e_ext'),'bad'));why.focus();return}
-      go.disabled=true;said.replaceChildren();try{const n=(await call('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/pilot/window',{days:30,invoices:100,reason})).window;
+      go.disabled=true;said.replaceChildren();try{const r=await call('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/pilot/window',{days:30,invoices:100,reason}),n=r.window;if(c.limits){c.limits.invoice_quota=r.invoice_quota;if(c.quotaSaid)c.quotaSaid()}
         w.textContent=t(n.ended?'cs.pf.pilot_ended':'cs.pf.pilot_runs',{end:String(n.ends_at).slice(0,10),u:n.used,l:n.invoice_limit});shut()}
       catch(e){said.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'));go.disabled=false}};
     out.replaceChildren(el('label','op-f',[el('span','',opw('ext_why')),why]),el('span','op-acts',[go,no]),said);why.focus()};
@@ -99,6 +101,8 @@ function opsRow(c,call){const kids=[],at='/v1/admin/tenants/'+encodeURIComponent
     kids.push(el('div','op-start',[said,ask,out]))}
   if(c.limits){let now=c.limits;const F={},euro=(v)=>'€'+Number(v).toLocaleString(NL?'nl-NL':'en-GB');
     const line=el('span','sub',''),say=()=>{line.textContent=opw('lim_now',{one:euro(now.invoice_max_eur),day:euro(now.day_eur),month:euro(now.month_eur),total:euro(now.budget_eur),n:now.invoice_quota??opw('lim_none')})};say();
+    // The extension above raises the invoices a month too: said here at once, and in its field.
+    c.quotaSaid=()=>{now={...now,invoice_quota:c.limits.invoice_quota};say();F.invoice_quota.value=now.invoice_quota===null?'':String(now.invoice_quota)};
     const add=(k,o)=>{const i=el('input','field');i.id='op-'+k.split('_').join('-')+'-'+c.slug;i.autocomplete='off';Object.assign(i,o||{});F[k]=i;return el('label','op-f'+(k==='reason'?' wide':''),[el('span','',opw(k)),i])};
     const save=btn(opw('save'),'primary'),out=el('div','op-out');out.setAttribute('role','status');
     const grid=el('div','op-g',[...OP_LIM.map((k)=>add(k,{inputMode:'numeric',value:now[k]===null?'':String(now[k])})),add('reason',{maxLength:300})]);
@@ -122,6 +126,7 @@ const opsAgain=(a,write,bank,over)=>{const s=a&&a.state,why=a&&a.why?opw('again_
   if(s==='dead'){const k=OP_OTHER.includes(a.check)?'paid':OP_ANEW.includes(a.check)?'dead':'stop';return {h:opw(k+'_h'),b:opw(k+'_b'),by:null,why,tone:'bad',go:null,who:null}}
   if(s==='expired')return {h:opw('exp_h'),b:opw('exp_b'),by:null,why:null,tone:'warn',go:write?'free':null,who:null};
   if(s==='unknown')return {h:opw('unk_h'),b:opw(bank==='airwallex'?'unk_b':bank==='simulated'?'unk_test':'unk_which'),by:null,why:null,tone:'warn',go:null,who:null};
+  if(s==='refused_there')return {h:opw('there_h'),b:opw('there_b'),by:null,why:null,tone:'warn',go:null,who:null};
   if(s==='at_bank')return {h:opw('bank_h'),b:opw('bank_b'),by:null,why:null,tone:'warn',go:null,who:null};
   if(s==='mismatch')return {h:opw('mis_h'),b:opw('mis_b'),by:null,why:null,tone:'bad',go:null,who:null};
   return null};

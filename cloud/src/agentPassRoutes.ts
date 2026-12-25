@@ -21,7 +21,9 @@
 // terms with a passkey on Purser (invariant 1). Every company row is read and written through the tenant-scoped data
 // layer (invariant 4); the public routes resolve the company by its address first. Every body is parsed with zod first
 // (invariant 6). No secret is stored or answered: public keys and signatures only (invariant 7).
-import { SimulateQuery, simulatePayment } from "../../src/lib/policySimulator.js";
+import { A2A_ERRORS, NO_TASK_WORDS, readRpc, rpcError } from "./a2aEnvelope.js";
+import { ACTION, A2A_SKILLS, CENTS, CHAIN, CHARGE, COUNTERPARTY_SKILLS, HEX64, namedSkill, onlyWords, readSkill, sendData, SLUG } from "./a2aSkills.js";
+import { simulatePayment } from "../../src/lib/policySimulator.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { verifyAssertion } from "../../worker/src/webauthn.js";
@@ -33,8 +35,7 @@ import { checkStandardProof, looksLikeSubPassportVc, looksLikeVc, passportFromVc
 import { companyDid, companyDidDocument, companyOfDid } from "../../src/agentpass/did.js";
 import { EDDSA_JCS_2022 } from "../../src/crypto/dataIntegrity.js";
 import { verifierPage } from "./agentPassVerify.js";
-import { personName, samePerson } from "../../src/lib/personName.js";
-import type { CfoVerify, ChainView, Passport, PassportBody as PassportBodyT, Trust, TrackRecord } from "../../src/agentpass/passportCore.js";
+import type { SpendRequest, CfoVerify, ChainView, Passport, PassportBody as PassportBodyT, Trust, TrackRecord } from "../../src/agentpass/passportCore.js";
 /** The passport core: it loads no passkey checker, so the Worker starts without one (test/cloud-engine-bundle.test.ts). */
 const lib = async () => passportCore;
 
@@ -55,8 +56,10 @@ export const issuedHere: CfoVerify = (assertion, _sha, key, challenge) => {
   } catch { return { ok: false, reason: "the stored assertion cannot be read" }; }
 };
 import { canonicalJson } from "../../src/lib/canonicalJson.js";
+import { readsAsWritten } from "../../src/lib/unseen.js";
 import { compositeKeyId, COMPOSITE_SCHEME, type CompositeKey } from "../../src/crypto/compositeSig.js";
 import { TRY_TENANT_ID, withinRate, type Caller } from "./auth.js";
+import { askedBefore, noSecond } from "./deciders.js";
 import { companySigner, companyVerifyKeys } from "./pqSigning.js";
 import { d1ChainReserver, d1Reserver } from "./agentPass.js";
 import type { EngineApi } from "./engine/api.js";
@@ -64,6 +67,7 @@ import { coolingOffMs } from "./engine/routes.js";
 import { agentSignerRefusal } from "./keyVouch.js";
 import type { Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
+import { stopUnknown } from "./runnerStop.js";
 import { dispatchAgentAsk, type AlertProviders } from "./alerts.js";
 import type { Outbound } from "./monitor.js";
 
@@ -83,12 +87,6 @@ export interface AgentPassRoute<C extends AgentPassCtx> { method: "GET" | "POST"
 
 const B64U = z.string().regex(/^[A-Za-z0-9_-]+$/);
 const KEY = z.object({ scheme: z.literal(COMPOSITE_SCHEME), key_id: z.string().regex(/^[0-9a-f]{16}$/), ed25519: B64U.max(100), ml_dsa_65: B64U.max(4000) }).strict();
-const CENTS = z.number().int().min(1).max(100_000_000_000);
-/**
- * A company's address: its slug, or a visitor's test company of the hands-on demo, whose address is its id (t_try_ and
- * 16 hex, cloud/src/try/start.ts), so another agent can ask about the demo's agent as about any other (12 Dec 2026).
- */
-const SLUG = z.string().regex(/^(?:[a-z0-9][a-z0-9-]{1,62}|t_try_[0-9a-f]{16})$/);
 /**
  * The public routes' ?company=, read as a company's address: missing or malformed is the caller's mistake, 400
  * (21 Dec 2026: bots asking GET /v1/agents/trust with no query made a ZodError and a 500 internal_error in the logs).
@@ -98,7 +96,6 @@ const companyParam = (u: URL): string => {
   if (!r.success) throw new AgentPassRefused(400, "company", "?company= must be a company's address (its slug)");
   return r.data;
 };
-const HEX64 = z.string().regex(/^[0-9a-f]{64}$/);
 
 export const DraftBody = z.object({
   agent_id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),
@@ -125,20 +122,20 @@ export const SpendCheckBody = z.object({
   request: z.unknown(),
   signature: z.unknown(),
   /** What the receiver is about to charge: the request must be exactly this. */
-  charge: z.object({ payee: z.string().min(1).max(200), amount_cents: CENTS, currency: z.string().regex(/^[A-Z]{3}$/), checkout_session_id: z.string().min(1).max(200).optional() }).strict(),
+  charge: CHARGE,
   /** A sub-agent's spend (20 Dec 2026): the sub-passports from the CFO's passport (passport_sha256) down to the agent that signed. */
-  chain: z.array(z.unknown()).min(1).max(8).optional(),
+  chain: CHAIN.optional(),
 }).strict();
 /** A sub-agent's chain to register under one of the company's passports (src/agentpass/delegation.ts). */
-export const DelegationsBody = z.object({ company: SLUG, passport_sha256: HEX64, chain: z.array(z.unknown()).min(1).max(8) }).strict();
+export const DelegationsBody = z.object({ company: SLUG, passport_sha256: HEX64, chain: CHAIN }).strict();
 /** Whether an agent holds a non-money action scope, from its own signed request (src/agentpass/delegation.ts checkAction). */
 export const PermissionCheckBody = z.object({
-  company: SLUG, passport_sha256: HEX64, chain: z.array(z.unknown()).min(1).max(8).optional(), request: z.unknown(), signature: z.unknown(),
+  company: SLUG, passport_sha256: HEX64, chain: CHAIN.optional(), request: z.unknown(), signature: z.unknown(),
   /** What the receiver is about to let the agent do: the request must be exactly this. */
-  action: z.object({ scope: z.string().min(1).max(92), resource: z.string().min(1).max(200).optional() }).strict(),
+  action: ACTION,
 }).strict();
 /** The verifier page's question: a passport or its credential, the company (a credential names it), and a chain. Nothing is kept. */
-export const VerifyBody = z.object({ company: SLUG.optional(), document: z.unknown(), chain: z.array(z.unknown()).min(1).max(8).optional() }).strict();
+export const VerifyBody = z.object({ company: SLUG.optional(), document: z.unknown(), chain: CHAIN.optional() }).strict();
 
 /** An A2A JSON-RPC 2.0 request (protocol 0.3): message/send with one data part naming a skill and its arguments. */
 export const A2aBody = z.object({
@@ -147,25 +144,8 @@ export const A2aBody = z.object({
   method: z.string().max(100),
   params: z.object({ message: z.object({ role: z.literal("user"), messageId: z.string().max(200), kind: z.literal("message").optional(), parts: z.array(z.object({ kind: z.string().max(20), data: z.unknown().optional(), text: z.string().max(2000).optional() }).passthrough()).min(1).max(4) }).passthrough().optional(), id: z.string().max(200).optional() }).passthrough().optional(),
 }).strict();
-/** The skills A2A messaging answers: the same as the routes, each by name. */
-const A2aSkill = z.discriminatedUnion("skill", [
-  // 20 Dec 2026: a sub-agent's spend carries its chain, as POST /v1/agents/spend-check does.
-  z.object({ skill: z.literal("agent_spend_check"), company: SLUG, passport_sha256: HEX64, request: z.unknown(), signature: z.unknown(), charge: SpendCheckBody.shape.charge, chain: SpendCheckBody.shape.chain }).strict(),
-  z.object({ skill: z.literal("agent_kya"), company: SLUG, passport_sha256: HEX64 }).strict(),
-  z.object({ skill: z.literal("agent_trust"), company: SLUG }).strict(),
-  z.object({ skill: z.literal("agent_receipt"), company: SLUG, passport_sha256: HEX64, request_sha256: HEX64 }).strict(),
-  z.object({ skill: z.literal("agent_ap2_mandate"), company: SLUG, passport_sha256: HEX64 }).strict(),
-  // 13 Dec 2026: the dry run (src/lib/policySimulator.ts): Purser Cloud's default rules on the facts given; reads no
-  // company's data and pays nothing.
-  SimulateQuery.extend({ skill: z.literal("payment_simulate") }).strict(),
-  // 20 Dec 2026, the delegation routes as skills (each the same function as its route; none approves a payment): whether
-  // an agent holds a non-money scope, the verifier's check of a passport or its credential, the company's status list.
-  z.object({ skill: z.literal("agent_permission_check"), company: SLUG, passport_sha256: HEX64, chain: PermissionCheckBody.shape.chain, request: z.unknown(), signature: z.unknown(), action: PermissionCheckBody.shape.action }).strict(),
-  z.object({ skill: z.literal("agent_verify"), company: SLUG.optional(), document: z.unknown(), chain: VerifyBody.shape.chain }).strict(),
-  z.object({ skill: z.literal("agent_status_list"), company: SLUG }).strict(),
-]);
-/** The skills A2A messaging answers, by name (the refusal of a message that names none lists them). */
-export const A2A_SKILLS = ["agent_spend_check", "agent_kya", "agent_trust", "agent_receipt", "agent_ap2_mandate", "payment_simulate", "agent_permission_check", "agent_verify", "agent_status_list"] as const;
+/** The skills this address answers, by name; their arguments, words and examples are ./a2aSkills.ts. */
+export { A2A_SKILLS };
 
 export const ApproveAskBody = z.object({ credential_id: B64U.max(1400), assertion: CloudAssertion }).strict();
 export const AGENT_PASS_BODIES: Record<string, z.ZodType> = { "POST /v1/agents/delegations": DelegationsBody, "POST /v1/agents/permission-check": PermissionCheckBody, "POST /v1/agents/verify": VerifyBody, "POST /v1/agents/a2a": A2aBody, "POST /v1/agents/passports/draft": DraftBody, "POST /v1/agents/passports": IssueBody, "POST /v1/agents/spend-check": SpendCheckBody, "POST /v1/agents/asks/{id}/approve": ApproveAskBody };
@@ -193,7 +173,16 @@ function signedInCfo(c: AgentPassCtx): Caller {
   const who = c.caller;
   if (!who || who.kind !== "session" || !who.user) throw new AgentPassRefused(403, "session_only", "a passport is issued by the CFO, signed in with a passkey; an API key cannot");
   if (who.role !== "cfo") throw new AgentPassRefused(403, "cfo_only", "only the CFO issues an agent's passport");
+  notInCfoWait(who);
   return who;
+}
+
+/**
+ * In the 72 hours after the company's last CFO was erased (./cfoGone.ts) nobody signs for an agent either: the owner who
+ * erased the CFO could have made the new one. Rejecting an ask and revoking a passport stay open: they only hold back.
+ */
+function notInCfoWait(who: Caller): void {
+  if (who.approvesFrom) throw new AgentPassRefused(403, "cfo_gone_waits", `the company's last CFO was erased: signing for an agent counts from ${who.approvesFrom}, or once a second owner confirms it`);
 }
 
 /**
@@ -226,9 +215,28 @@ async function companyBySlug(sql: Sql, slug: string): Promise<{ id: string; name
 
 const passportOf = (r: PassportRow): Passport => ({ body: JSON.parse(r.body_json), company_signature: JSON.parse(r.company_sig_json), cfo_signature: JSON.parse(r.cfo_sig_json) }) as Passport;
 
+const HIDDEN_WORDS = "A name, payee or memo holds hidden characters. Send plain text; nothing was asked.";
+/**
+ * Whether these words of an agent show a person exactly what they hold (24 Dec 2026): checked at the four doors where
+ * something new comes in (draft, issue, delegations, spend check), never where an old signed passport is read. The rule
+ * is the approval's own (src/lib/unseen.ts), so what comes in here can also be approved: also a Japanese name's chosen
+ * written form is refused, as no one sees it was chosen.
+ */
+const allPlain = (...words: unknown[]): boolean => words.every((w) => typeof w !== "string" || w === "" || readsAsWritten(w));
+function requirePlain(...words: unknown[]): void {
+  if (!allPlain(...words)) throw new AgentPassRefused(400, "hidden_characters", HIDDEN_WORDS);
+}
+/** A passport names this company and this signed-in CFO as they are called now, exactly as draft() fills them (24 Dec 2026). */
+async function requireOwnNames(c: AgentPassCtx, who: Caller, body: PassportBodyT): Promise<void> {
+  const me = await c.db!.one<{ display_name: string }>("users", { id: who.user! });
+  const company = await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [who.tenantId]);
+  if (body.company.name !== (company?.name ?? who.tenantId) || body.cfo.name !== (me?.display_name ?? "CFO")) throw new AgentPassRefused(403, "other_names", "The passport names another company or CFO than the one signed in. Ask for a new draft.");
+}
+
 /** The draft: the body Purser would issue for this CFO, its hash and the passkey challenge (the page recomputes it). */
 export async function draft(c: AgentPassCtx, b: z.infer<typeof DraftBody>) {
   const who = signedInCfo(c), db = c.db!;
+  requirePlain(b.agent_name, ...(b.payees ?? []), ...(b.categories ?? []));
   const signer = agentSigner(who.tenantId);
   if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet (PURSER_CLOUD_CHECKPOINT_KEY): no passport can be issued");
   if (b.agent_key.key_id !== compositeKeyId(b.agent_key)) throw new AgentPassRefused(400, "agent_key", "the agent key's id does not match the key");
@@ -274,6 +282,8 @@ export async function issue(c: AgentPassCtx, b: z.infer<typeof IssueBody>, stopp
   if (!parsed.success) throw new AgentPassRefused(400, "malformed", "the passport body cannot be read");
   const body = parsed.data;
   if (body.company.key.key_id !== signer.key_id || body.company.key.ed25519 !== signer.ed25519 || body.company.key.ml_dsa_65 !== signer.ml_dsa_65) throw new AgentPassRefused(400, "company_key", "the passport names another company key than this company's");
+  requirePlain(body.agent.name, ...(body.mandate.categories ?? []));
+  await requireOwnNames(c, who, body);
   const issuedAt = Date.parse(body.issued_at);
   if (!(Math.abs(c.now.getTime() - issuedAt) <= 15 * 60_000) || body.mandate.valid_from !== body.issued_at) throw new AgentPassRefused(400, "stale_draft", "the draft is older than fifteen minutes, or its validity does not start when it was drafted: ask for a new one");
   if (Date.parse(body.mandate.valid_until) - issuedAt > 90 * 86_400_000) throw new AgentPassRefused(400, "too_long", "a passport is valid for 90 days at most");
@@ -289,12 +299,12 @@ export async function issue(c: AgentPassCtx, b: z.infer<typeof IssueBody>, stopp
     company_signature: signer.sign("agentPassport", new TextEncoder().encode(canonicalJson(body))),
     cfo_signature: { id: body.cfo.credential_id, rawId: body.cfo.credential_id, type: "public-key", response: { clientDataJSON: b.assertion.clientDataJSON, authenticatorData: b.assertion.authenticatorData, signature: b.assertion.signature } },
   };
-  await db.apply([
+  // The passkey's counter moves on in the same write, as at every other ceremony (cloud/src/auth.ts): a cloned key shows itself.
+  const counted = await db.applySigned(cred.credential_id, v.counter, [
     db.insert("agent_passports", { passport_id: body.passport_id, sha256: sha, agent_id: body.agent.id, body_json: JSON.stringify(body), company_sig_json: JSON.stringify(passport.company_signature), cfo_sig_json: JSON.stringify(passport.cfo_signature), issued_at: c.now.toISOString(), issued_by: who.user!, revoked_at: null, revoked_by: null }),
     db.callerGuard(who, c.now.toISOString()),
-    // The passkey's counter moves on, as at every other ceremony (cloud/src/auth.ts): a cloned key shows itself.
-    db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter }),
   ]);
+  if (!counted) throw new AgentPassRefused(403, "cfo_signature", "the CFO's passkey did not sign this passport (counter)");
   return { passport, sha256: sha };
 }
 
@@ -337,6 +347,37 @@ export async function kya(c: AgentPassCtx, slug: string, sha: string) {
 
 /** The company's asks the CFO decides on: a spend over its passport, one per request. */
 interface AskRow { id: string; passport_sha256: string; request_sha256: string; request_json: string; payee: string; amount_cents: number; currency: string; reason: string; status: "waiting" | "first_approved" | "approved" | "rejected"; asked_at: string; first_by: string | null; first_at: string | null; decided_at: string | null; decided_by: string | null }
+/**
+ * Whether a signature kept on an ask still counts (24 Dec 2026): its signer is in the company, not erased or deactivated,
+ * holds one of `roles`, and has a passkey from before they signed (a passkey removed takes back what it signed; one
+ * enrolled afterwards did not sign this). The engine voids a leaver's approvals the same way.
+ */
+async function stillApproves(db: TenantDb, userId: string | null, signedAt: string | null, roles: readonly string[]): Promise<boolean> {
+  if (!userId || !signedAt) return false;
+  const u = await db.one<{ role: string; erased_at: string | null }>("users", { id: userId });
+  if (!u || u.erased_at || !roles.includes(u.role)) return false;
+  if ((await db.one<{ deactivated_at: string | null }>("people_access", { user_id: userId }))?.deactivated_at) return false;
+  return (await db.count("credentials", { user_id: userId, created_at: { op: "<=", v: signedAt } })) > 0;
+}
+/** An ask back to the start, waiting for the CFO, unless it moved on meanwhile. */
+const reopened = (db: TenantDb, ask: AskRow) => db.update("agent_spend_asks", { id: ask.id, status: ask.status, first_by: ask.first_by, decided_by: ask.decided_by }, { status: "waiting", first_by: null, first_at: null, decided_at: null, decided_by: null });
+/**
+ * Whether this request may go on its ask's approval: approved, and every person who signed it may still approve it. One
+ * who may not any more (left, another role, passkey removed) takes the approval back: the ask waits for the CFO again.
+ * A spend already reserved keeps its ask as it was decided (the counter refuses the replay).
+ */
+async function approvalStands(db: TenantDb, reqSha: string): Promise<boolean> {
+  const ask = await db.one<AskRow>("agent_spend_asks", { request_sha256: reqSha });
+  if (ask?.status !== "approved") return false;
+  if ((await db.count("agent_spend_nonces", { request_sha256: reqSha })) > 0) return true;
+  // The CFO signed first; under the hands-on demo's CFO-alone rule there may be no first signature, and the CFO decided.
+  // Two people, whatever the row says; only a hands-on test company's CFO alone may be both.
+  const two = ask.first_by !== ask.decided_by || TRY_TENANT_ID.test(db.tenantId);
+  const cfo = !two ? false : ask.first_by ? await stillApproves(db, ask.first_by, ask.first_at, ["cfo"]) : true;
+  if (cfo && (await stillApproves(db, ask.decided_by, ask.decided_at, ask.first_by ? ["cfo", "owner"] : ["cfo"]))) return true;
+  await db.apply([reopened(db, ask)]);
+  return false;
+}
 /** Who calls a public route, for its limits: the IPv4 address, or an IPv6 address's /64 (as cloud/src/app.ts edgeKey). */
 const callerOf = (c: AgentPassCtx): string => {
   const ip = c.req?.headers.get("cf-connecting-ip") ?? "unknown";
@@ -348,9 +389,53 @@ export const RECEIPTS_PER_MINUTE = 60;
 export const SPEND_CHECKS_PER_MINUTE = 60;
 /** At most this many asks wait per passport: a misbehaving agent cannot bury the CFO in asks. */
 const OPEN_ASKS_MAX = 20;
+/** Of those, at most this many for one acting agent (24 Dec 2026): a sub-agent cannot fill the CFO's list for the others. */
+export const OPEN_ASKS_PER_AGENT = 5;
+const REVOKED_WORDS = "This passport was revoked. The request is closed and was not approved.";
+
+/** Who an ask is from: the acting agent, the main agent it works for (null: it is the main agent), and the standing of its whole chain now. */
+interface Asker { id: string; name: string; for: string | null; standing: "active" | "revoked" | "expired" }
+/**
+ * Reads who asked from the company's own rows (24 Dec 2026): the acting passport is the one the signed request names, its
+ * name and chain are what the company registered, never what a request says of itself. A chain that does not read counts
+ * as revoked (fail closed). Each passport is read once per looker, so a list costs one read per agent.
+ */
+function askers(c: AgentPassCtx, db: TenantDb): (a: Pick<AskRow, "passport_sha256" | "request_json">) => Promise<Asker> {
+  const seen = new Map<string, Promise<Asker>>();
+  const read = async (acting: string, rootSha: string): Promise<Asker> => {
+    const nameOf = (json: string) => (JSON.parse(json) as { agent: { id: string; name: string } }).agent;
+    if (acting === rootSha) {
+      const row = await db.one<PassportRow>("agent_passports", { sha256: rootSha });
+      if (row) return { ...pick(nameOf(row.body_json)), for: null, standing: chainStatus({ root: row, links: [] }, c.now) };
+    } else {
+      const ch = await chainOf(db, acting);
+      if (ch && ch.root.sha256 === rootSha) return { ...pick(nameOf(ch.links[ch.links.length - 1]!.body_json)), for: nameOf(ch.root.body_json).name, standing: chainStatus(ch, c.now) };
+    }
+    return { id: "", name: "", for: null, standing: "revoked" };
+  };
+  const pick = (a: { id: string; name: string }) => ({ id: a.id, name: a.name });
+  return (a) => {
+    let acting: string;
+    try { acting = String((JSON.parse(a.request_json) as { passport_sha256?: unknown }).passport_sha256); } catch { acting = ""; }
+    const key = `${acting}|${a.passport_sha256}`;
+    if (!seen.has(key)) seen.set(key, read(acting, a.passport_sha256));
+    return seen.get(key)!;
+  };
+}
+const isOpen = (s: string) => s === "waiting" || s === "first_approved";
+/** An ask's status as a person reads it: open under a passport revoked since, it is closed (a revoke is for good, so nothing is written). */
+const shownStatus = (a: Pick<AskRow, "status">, by: Asker): string => (isOpen(a.status) && by.standing === "revoked" ? "revoked" : a.status);
 const euros = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
 
+/** The answer, and, where the company's own runner has been silent, that a stop pulled there since is not known (./runnerStop.ts). */
 async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, stopped: (tenantId: string) => Promise<string | null>) {
+  const answer = await spendCheckNow(c, b, stopped);
+  if (!answer.ok && answer.code !== "needs_cfo") return answer;
+  const unknown = await stopUnknown(c.env.sql, (await companyBySlug(c.env.sql, b.company)).id, c.now);
+  return unknown ? { ...answer, stop_unknown: unknown } : answer;
+}
+
+async function spendCheckNow(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, stopped: (tenantId: string) => Promise<string | null>) {
   const t = await companyBySlug(c.env.sql, b.company);
   const db = new TenantDb(c.env.sql, t.id);
   const row = await db.one<PassportRow>("agent_passports", { sha256: b.passport_sha256 });
@@ -363,9 +448,11 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
   // The CFO's emergency stop, or an alarm pause, holds every agent's spend as it holds every payment and card.
   const stop = await stopped(t.id);
   if (stop) return { ok: false, code: "emergency_stop", reason: stop };
+  const words = z.object({ payee: z.unknown(), memo: z.unknown(), category: z.unknown(), checkout_session_id: z.unknown() }).partial().safeParse(b.request);
+  if (!allPlain(b.charge.payee, b.charge.checkout_session_id, ...(words.success ? [words.data.payee, words.data.memo, words.data.category, words.data.checkout_session_id] : []))) return { ok: false, code: "hidden_characters", reason: HIDDEN_WORDS };
   const trust: Trust = { companyKeys: companyVerifyKeys(t.id, "agentPassport"), cfoKeys: await cfoTrust(c.env.sql, t.id, c.env.origin, c.env.rpId) };
   const { checkSpend } = await lib();
-  const approved = async (reqSha: string, passSha: string) => (await db.one<AskRow>("agent_spend_asks", { request_sha256: reqSha }))?.status === "approved" && passSha === row.sha256;
+  const approved = async (reqSha: string, passSha: string) => passSha === row.sha256 && await approvalStands(db, reqSha);
   const extra = (r: { request_sha256?: string; payee?: string; currency?: string }) => ({ ...(r.request_sha256 ? { request_sha256: r.request_sha256 } : {}), ...(r.payee ? { payee: r.payee } : {}), ...(r.currency ? { currency: r.currency } : {}) });
   let answer: Awaited<ReturnType<typeof checkSpend>> | Awaited<ReturnType<typeof checkChainSpend>>;
   if (b.chain) {
@@ -398,20 +485,47 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
   if (!answer.ok && answer.code === "needs_cfo" && answer.request_sha256) {
     const existing = await db.one<AskRow>("agent_spend_asks", { request_sha256: answer.request_sha256 });
     if (existing) return { ...answer, ask_id: existing.id, ask_status: existing.status };
-    const open = await db.count("agent_spend_asks", { passport_sha256: row.sha256, status: { in: ["waiting", "first_approved"] } });
-    if (open >= OPEN_ASKS_MAX) return { ...answer, ask_status: "too_many_open", reason: `${answer.reason}; ${OPEN_ASKS_MAX} asks of this passport already wait for the CFO` };
+    // What still waits, without the ones a revoke closed: at most 20 of the passport, and 5 of the agent that asks now.
+    const who = askers(c, db), request_json = JSON.stringify(b.request);
+    const acting = await who({ passport_sha256: row.sha256, request_json });
+    const actingSha = (b.request as SpendRequest).passport_sha256;
+    const open: AskRow[] = [];
+    for (const a of await db.select<AskRow>("agent_spend_asks", { passport_sha256: row.sha256, status: { in: ["waiting", "first_approved"] } }, { order: ["asked_at"], desc: true, limit: 500 })) if ((await who(a)).standing !== "revoked") open.push(a);
+    if (open.filter((a) => (JSON.parse(a.request_json) as SpendRequest).passport_sha256 === actingSha).length >= OPEN_ASKS_PER_AGENT) return { ...answer, ask_status: "too_many_open", reason: `${OPEN_ASKS_PER_AGENT} requests of this agent already wait for the CFO. Wait for an answer; nothing was added.` };
+    if (open.length >= OPEN_ASKS_MAX) return { ...answer, ask_status: "too_many_open", reason: `${answer.reason}; ${OPEN_ASKS_MAX} asks of this passport already wait for the CFO` };
     const id = `ask_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex")}`;
-    const body = (JSON.parse(row.body_json) as PassportBodyT);
+    const memo = (b.request as SpendRequest).memo;
     try {
-      await db.apply([db.insert("agent_spend_asks", { id, passport_sha256: row.sha256, request_sha256: answer.request_sha256, request_json: JSON.stringify(b.request), payee: b.charge.payee, amount_cents: b.charge.amount_cents, currency: b.charge.currency, reason: answer.reason, status: "waiting", asked_at: c.now.toISOString(), first_by: null, first_at: null, decided_at: null, decided_by: null })]);
+      await db.apply([db.insert("agent_spend_asks", { id, passport_sha256: row.sha256, request_sha256: answer.request_sha256, request_json, payee: b.charge.payee, amount_cents: b.charge.amount_cents, currency: b.charge.currency, reason: answer.reason, status: "waiting", asked_at: c.now.toISOString(), first_by: null, first_at: null, decided_at: null, decided_by: null })]);
     } catch { return answer; }
     try {
       await dispatchAgentAsk({ sql: c.env.sql, tenantId: t.id, now: c.now, out: c.env.outbound, providers: c.env.alerts, retryDelayMs: c.env.retryDelayMs ?? 500, origin: c.env.origin },
-        { ask_id: id, agent: body.agent.name, payee: b.charge.payee, amount: euros(b.charge.amount_cents), currency: b.charge.currency, why: answer.reason, test_money: c.env.alerts?.testMoney ?? true });
+        { ask_id: id, agent: acting.for ? `${acting.name}, for ${acting.for}` : acting.name, payee: b.charge.payee, amount: euros(b.charge.amount_cents), currency: b.charge.currency, why: answer.reason, test_money: c.env.alerts?.testMoney ?? true, ...(memo ? { memo } : {}) });
     } catch { /* a failed alert is recorded by dispatch; the ask keeps waiting for the CFO */ }
     return { ...answer, ask_id: id, ask_status: "waiting" };
   }
   return answer;
+}
+
+/**
+ * Two people for one ask, by the rule of everything that takes a second person (./deciders.ts noSecond, 24 Dec 2026): the
+ * first approver as who asked, the second with the passkey that signs. Neither an account, a passkey, a role nor a name of
+ * less than a day counts, in either order. A first approval nobody could add a second one to is refused at once. A test
+ * company of the hands-on demo lives a day at most, so there only two accounts or one name are one person.
+ */
+async function twoPeople(c: AgentPassCtx, ask: AskRow, me: string, passkey: string): Promise<void> {
+  const t = c.db!.tenantId, sql = c.env.sql;
+  const why = ask.status === "first_approved"
+    ? await noSecond(sql, t, { person: me, passkey: { id: passkey }, asker: ask.first_by, then: [], asked: new Date(ask.first_at ?? 0) })
+    : (await askedBefore(sql, t, me, c.now)) ? null : "first_new";
+  if (why === "own_change") throw new AgentPassRefused(403, "same_person", "the second approval is a different person's (two accounts under one name are one person)");
+  if (why === null || TRY_TENANT_ID.test(t)) return;
+  throw new AgentPassRefused(409, why, {
+    first_new: "you are new here, or your name or a passkey of yours is. You can approve this first when that is a day old; another CFO can do it now",
+    too_new: "you are new here, or your passkey or your name is. The second approval is by someone who was here a day before the first one",
+    asker_new: "who approved this first was here for less than a day, so nobody can approve it as the second person. Reject it and let the agent ask again",
+    asker_renamed: "the name of who approved this first changed, so nobody can approve it as the second person. Reject it and let the agent ask again",
+  }[why]);
 }
 
 /**
@@ -440,61 +554,76 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   if (!ask) throw new AgentPassRefused(404, "not_found", "no such ask");
   if (ask.status !== "waiting" && ask.status !== "first_approved") throw new AgentPassRefused(409, "decided", `this ask was ${ask.status} already`);
   if (ask.status === "waiting" && who.role !== "cfo") throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask first");
-  // Under the CFO-alone rule, the CFO who approved first may complete the ask with a new signature: one person, recorded as one.
-  if (ask.status === "first_approved" && !(alone && ask.first_by === who.user)) {
-    const names = await db.select<{ id: string; display_name: string }>("users", { id: { in: [ask.first_by ?? "", who.user] } }, { limit: 2 });
-    const nameOf = (id: string | null) => personName(names.find((u) => u.id === id)?.display_name ?? "");
-    if (ask.first_by === who.user || !ask.first_by || samePerson(nameOf(ask.first_by), nameOf(who.user))) throw new AgentPassRefused(403, "same_person", "the second approval is a different person's (two accounts under one name are one person)");
-  }
-  if (ask.status === "first_approved") await firstSignerStands(db, ask);
+  notInCfoWait(who);
+  // The first signature counts only while its signer may still approve: else the ask starts again with the CFO.
+  if (ask.status === "first_approved") await firstSignerStands(db, who, ask, c.now);
   const stop = await stopped(who.tenantId);
   if (stop) throw new AgentPassRefused(409, "emergency_stop", stop);
+  if (!readsAsWritten(ask.payee)) throw new AgentPassRefused(409, "payee_unseen", "the payee is written with characters no one sees, so it may read as another name; reject this ask");
   // Read once who asks and the ask are known: another company's or a missing ask is 404 whatever the body.
   const b = await readBody();
+  // Asked again: a body may take its time, and the first signer may have left meanwhile.
+  if (ask.status === "first_approved") await firstSignerStands(db, who, ask, c.now);
   const cred = await db.one<CredRow>("credentials", { credential_id: b.credential_id });
   if (!cred || cred.user_id !== who.user) throw new AgentPassRefused(403, "not_your_passkey", "that passkey is not one of yours");
   await cfoMaySign(c, who, cred);
+  // Under the CFO-alone rule, the CFO who approved first may complete the ask with a new signature: one person, recorded as one.
+  if (!alone || (ask.status === "first_approved" && ask.first_by !== who.user)) await twoPeople(c, ask, who.user, cred.credential_id);
   const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: approvalChallengeOf(ask.request_sha256), origin: c.env.origin, rpId: c.env.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AgentPassRefused(403, "cfo_signature", `the passkey did not sign this request (${v.why})`);
+  // The whole chain once more, last before anything is stored: a revoke that landed since wins (and a spend under it is refused whatever an ask says).
+  const by = await askers(c, db)(ask);
+  if (by.standing === "revoked") throw new AgentPassRefused(409, "revoked", REVOKED_WORDS);
+  if (by.standing === "expired") throw new AgentPassRefused(409, "expired", "This passport has ended. The request is closed and was not approved.");
   const needsTwo = !alone;
   const at = c.now.toISOString();
   const next = ask.status === "waiting" && needsTwo
     ? db.update("agent_spend_asks", { id, status: "waiting" }, { status: "first_approved", first_by: who.user, first_at: at })
-    : db.update("agent_spend_asks", { id, status: ask.status }, { status: "approved", decided_at: at, decided_by: who.user });
+    // The signer it was checked against, by name: an ask that went back to the CFO meanwhile may be signed first by someone
+    // else, this same person included, and is another ask than the one read above.
+    : db.update("agent_spend_asks", { id, status: ask.status, first_by: ask.first_by, first_at: ask.first_at }, { status: "approved", decided_at: at, decided_by: who.user });
   try {
-    await db.apply([
+    // The counter goes with what it signs (./tenant.ts applySigned): both are written, or neither.
+    const taken = await db.applySigned(cred.credential_id, v.counter, [
       next,
       db.callerGuard(who, at),
       ...(ask.status === "first_approved" ? [db.firstSignerGuard(ask.first_by!, at)] : []),
-      db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter }),
     ]);
+    if (!taken) throw new AgentPassRefused(403, "cfo_signature", "the passkey did not sign this request (counter)");
   } catch (e) {
     // Their access or role changed between the check above and this write: said as such, and the ask starts over.
-    if (e instanceof WriteConflict && ask.status === "first_approved") await firstSignerStands(db, ask);
+    if (e instanceof WriteConflict && ask.status === "first_approved") await firstSignerStands(db, who, ask, c.now);
     throw e;
   }
   const after = await db.one<AskRow>("agent_spend_asks", { id });
   const want = ask.status === "waiting" && needsTwo ? "first_approved" : "approved";
-  if (after?.status !== want) throw new AgentPassRefused(409, "decided", "this ask was decided by someone else meanwhile");
+  if (after?.status !== want || (want === "approved" ? after.decided_by : after.first_by) !== who.user) throw new AgentPassRefused(409, "decided", "this ask was decided by someone else meanwhile");
   return { ask_id: id, status: want, request_sha256: ask.request_sha256, ...(want === "first_approved" ? { needs: "a second person (an owner or another CFO) approves it too: the company's four-eyes limit" } : {}), ...(alone ? { rule: "cfo_alone", approved_by: [who.user] } : {}) };
 }
 
 /**
  * Two people sign an ask, both of them people of the company who may (24 Dec 2026): when the first signer lost their
- * access or the CFO role since, their signature counts no more, and the ask waits for a CFO's first one again.
+ * access, the CFO role or the passkey since, their signature counts no more, and the ask waits for a CFO's first one
+ * again. Only that signature is taken back (reopened names its signer): a newer one, by someone else, stands.
  */
-async function firstSignerStands(db: TenantDb, ask: AskRow): Promise<void> {
-  const first = ask.first_by === null ? null : await db.one<{ role: string; erased_at: string | null }>("users", { id: ask.first_by });
-  const access = ask.first_by === null ? null : await db.one<{ deactivated_at: string | null }>("people_access", { user_id: ask.first_by });
-  if (first && !first.erased_at && first.role === "cfo" && !access?.deactivated_at) return;
-  await db.apply([db.update("agent_spend_asks", { id: ask.id, status: "first_approved" }, { status: "waiting", first_by: null, first_at: null })]);
-  throw new AgentPassRefused(409, "first_signer_gone", "the CFO who signed this first no longer signs for the company: a CFO signs it first again, then a second person");
+async function firstSignerStands(db: TenantDb, who: Caller, ask: AskRow, now: Date): Promise<void> {
+  if (await stillApproves(db, ask.first_by, ask.first_at, ["cfo"])) return;
+  await db.apply([db.callerGuard(who, now.toISOString()), reopened(db, ask)]);
+  throw new AgentPassRefused(409, "first_lapsed", "the person who approved first may no longer approve (they left, changed role or lost their passkey): the CFO approves this ask first again");
+}
+/** The company's asks, newest first, each with who really asks and its standing now. */
+async function listAsks(c: AgentPassCtx) {
+  const db = c.db!, askerOf = askers(c, db);
+  const rows = await db.select<AskRow>("agent_spend_asks", {}, { order: ["asked_at"], desc: true, limit: 200 });
+  return { asks: await Promise.all(rows.map(async ({ request_json, ...a }) => { const by = await askerOf({ passport_sha256: a.passport_sha256, request_json }); return { ...a, status: shownStatus(a, by), agent: { id: by.id, name: by.name, for: by.for }, request: JSON.parse(request_json) as unknown }; })) };
 }
 
 async function rejectAsk(c: AgentPassCtx, id: string) {
   const who = c.caller, db = c.db!;
   if (!who || who.kind !== "session" || !who.user || (who.role !== "cfo" && who.role !== "owner")) throw new AgentPassRefused(403, "owner_or_cfo", "an owner or the CFO, signed in, rejects an ask");
   if (!/^ask_[0-9a-f]{32}$/.test(id)) throw new AgentPassRefused(404, "not_found", "no such ask");
+  const ask = await db.one<AskRow>("agent_spend_asks", { id });
+  if (ask && isOpen(ask.status) && (await askers(c, db)(ask)).standing === "revoked") throw new AgentPassRefused(409, "revoked", REVOKED_WORDS);
   let n = await db.change(db.update("agent_spend_asks", { id, status: "waiting" }, { status: "rejected", decided_at: c.now.toISOString(), decided_by: who.user }));
   if (n !== 1) n = await db.change(db.update("agent_spend_asks", { id, status: "first_approved" }, { status: "rejected", decided_at: c.now.toISOString(), decided_by: who.user }));
   if (n !== 1) throw new AgentPassRefused(409, "decided", "no waiting ask with that id");
@@ -563,7 +692,8 @@ export async function passportActivity(c: AgentPassCtx, id: string) {
     db.one<{ cents: number; limit_cents: number }>("agent_spend_days", { passport_sha256: sha, day }),
     db.one<{ cents: number; limit_cents: number }>("agent_spend_months", { passport_sha256: sha, month }),
   ]);
-  const slug = company?.slug ?? "";
+  const slug = company?.slug ?? "", askerOf = askers(c, db);
+  const askRows = await Promise.all(asks.map(async (a) => { const by = await askerOf(a); return { a, by, status: shownStatus(a, by) }; }));
   const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
   const status = row.revoked_at ? "revoked" : Date.parse(body.mandate.valid_until) <= c.now.getTime() ? "expired" : "active";
   return {
@@ -574,7 +704,7 @@ export async function passportActivity(c: AgentPassCtx, id: string) {
     counter: { day, today_cents: today?.cents ?? 0, month, month_cents: thisMonth?.cents ?? 0 },
     spends: spends.map((r) => ({ nonce: r.nonce, at: r.at, payee: r.payee, amount_cents: r.amount_cents, currency: r.currency, request_sha256: r.request_sha256, approved_by: r.approved_by,
       receipt: r.request_sha256 && r.payee && r.currency && r.approved_by && slug ? `/v1/agents/receipts?${q({ company: slug, passport_sha256: sha, request_sha256: r.request_sha256 })}` : null })),
-    asks: asks.map((a) => ({ id: a.id, asked_at: a.asked_at, payee: a.payee, amount_cents: a.amount_cents, currency: a.currency, reason: a.reason, status: a.status, request_sha256: a.request_sha256, decided_at: a.decided_at })),
+    asks: askRows.map(({ a, by, status: standing }) => ({ id: a.id, asked_at: a.asked_at, agent: { id: by.id, name: by.name, for: by.for }, payee: a.payee, amount_cents: a.amount_cents, currency: a.currency, reason: a.reason, status: standing, request_sha256: a.request_sha256, decided_at: a.decided_at })),
     links: { kya: slug ? `/v1/kya/${slug}/${sha}` : null, trust: slug ? `/v1/agents/trust?${q({ company: slug })}` : null, a2a: "/v1/agents/a2a" },
     refused_checks_kept: false,
   };
@@ -603,16 +733,21 @@ export async function a2a(c: AgentPassCtx, b: z.infer<typeof A2aBody>, stopped: 
   if (b.method === "tasks/get" || b.method === "tasks/cancel") return fail(-32001, "no such task: this public endpoint keeps none (each skill answers one message with one message); a supplier's agent's invoice tasks are at POST /v1/a2a, with its key");
   if (b.method === "message/stream" || b.method === "tasks/resubscribe") return fail(-32004, "streaming is not offered (capabilities.streaming: false): use message/send");
   if (b.method.startsWith("tasks/pushNotificationConfig/")) return fail(-32003, "push notifications are not offered (capabilities.pushNotifications: false)");
+  if (b.method === "agent/getAuthenticatedExtendedCard") return rpcError(b.id, A2A_ERRORS.methodNotFound, "supplier_key_needed", "The extended card is answered at POST /v1/a2a, with a supplier's agent key a company made.", { url: `${c.env.origin}/v1/a2a` });
   if (b.method !== "message/send") return fail(-32601, "only message/send: Purser answers one message with one message");
-  const part = b.params?.message?.parts.find((p) => p.kind === "data");
-  const ask = A2aSkill.safeParse(part?.data);
-  const named = (part?.data as { skill?: unknown } | undefined)?.skill;
-  if (!ask.success && (named === "invoice_submit" || named === "invoice_status")) return fail(-32602, `${named} is a supplier's agent's skill: send it to POST /v1/a2a with the supplier's agent key the company made`);
-  if (!ask.success) return fail(-32602, `one data part naming a skill: ${A2A_SKILLS.join(", ")}, with its arguments`);
+  // A message that names a task goes on with it, and this endpoint has none (24 Dec 2026): never answered as a new one.
+  if (b.params?.message?.taskId !== undefined) return rpcError(b.id, A2A_ERRORS.taskNotFound, "task_not_found", NO_TASK_WORDS);
+  const parts = b.params?.message?.parts ?? [], part = parts.find((p) => p.kind === "data");
+  // Words alone are asked for data; what they say is neither followed nor given to a model.
+  if (parts.length && onlyWords(parts)) return rpc(sendData("payment_simulate", A2A_SKILLS));
+  const named = namedSkill(part?.data);
+  if (named && (COUNTERPARTY_SKILLS as readonly string[]).includes(named)) return rpcError(b.id, A2A_ERRORS.invalidParams, "supplier_key_needed", `${named} is a supplier's agent's skill: send it to POST /v1/a2a with the supplier's agent key the company made. Nothing was filed.`, { skill: named, url: `${c.env.origin}/v1/a2a` });
+  const read = readSkill(part?.data, A2A_SKILLS);
+  if ("refused" in read) return rpcError(b.id, read.refused.rpc, read.refused.word, read.refused.message, read.refused.data);
   let data: unknown;
   try {
-    const q = ask.data;
-    if (q.skill === "payment_simulate") data = simulatePayment(SimulateQuery.parse({ amount_eur: q.amount_eur, payee: q.payee, first_payment: q.first_payment, alone_limit_eur: q.alone_limit_eur, emergency_stop: q.emergency_stop }));
+    const q = read.ask;
+    if (q.skill === "payment_simulate") data = simulatePayment({ amount_eur: q.amount_eur, payee: q.payee, first_payment: q.first_payment, alone_limit_eur: q.alone_limit_eur, emergency_stop: q.emergency_stop });
     else if (q.skill === "agent_trust") data = await trust(c.env.sql, q.company, c.env.origin, c.env.rpId);
     else if (q.skill === "agent_receipt") data = await receipt(c, q.company, q.passport_sha256, q.request_sha256);
     else if (q.skill === "agent_ap2_mandate") data = await ap2Mandate(c, q.company, q.passport_sha256);
@@ -723,6 +858,8 @@ export async function registerDelegations(c: AgentPassCtx, b: z.infer<typeof Del
   const db = new TenantDb(c.env.sql, t.id);
   const row = await rootRow(db, b.passport_sha256);
   await limited(c, `agentdeleg:${t.id}`);
+  const names = z.array(SubPassport).safeParse(b.chain);
+  if (names.success) requirePlain(...names.data.map((l) => l.body.agent.name));
   const { verifyPassport } = await lib();
   const v = verifyPassport(passportOf(row), { now: c.now, trust: await trustOf(c, t.id), cfoVerify: issuedHere, revoked: () => row.revoked_at !== null });
   if (!v.ok) throw new AgentPassRefused(409, v.code, `the passport: ${v.reason}`);
@@ -1043,10 +1180,16 @@ export function agentPassRoutes<C extends AgentPassCtx>(kit: AgentPassKit<C>): A
     { method: "GET", path: "/companies/{company}/did.json", summary: "Public: the company's DID document (did:web), at the path did:web resolves did:web:<host>:companies:<company> to: the issuer of its agents' credentials. Lists both halves of each of the company's agent keys (the current one, and during a rotation the previous one): the Ed25519 half as a Multikey (publicKeyMultibase), under assertionMethod, which the credentials' eddsa-jcs-2022 proofs name (#<key id>-ed25519); the ML-DSA-65 half (FIPS 204) as a JsonWebKey (kty AKP, alg ML-DSA-65; #<key id>-ml-dsa-65), not under assertionMethod: no registered Data Integrity cryptosuite signs with it yet; and their composite (#<key id>, type PurserCompositeKey2026 defined in the document's own @context, compositeOf naming both halves, no key material of its own), under assertionMethod, which Purser's own proof (purser-ed25519-mldsa65-2026) names, so every company proof's verificationMethod resolves. No sign-in, public keys only, cacheable five minutes; at most 60 a minute per caller. Approves nothing.", need: "public", run: (c) => companyDidDocumentResponse(c, c.params[0] ?? "") },
     { method: "GET", path: "/v1/agents/verify", summary: "Public: the passport verifier page. Paste an agent passport or its credential: who authorized it, what it may do, when it ends, its chain, and whether it is revoked. No sign-in; nothing pasted is kept.", need: "public", run: async () => verifierPage() },
     { method: "POST", path: "/v1/agents/verify", summary: "Public: the verifier page's check, nothing stored: { company? (a credential names it), document (a passport, its VC, or a sub-passport's VC, which carries its own chain), chain? }. For a sub-passport's VC the passport block is the sub-agent's own (its agent and narrower limits), with kind sub_passport and issued_under naming the CFO's passport. Answers status (active, revoked, expired, not_yet_valid or invalid with why), who authorized it (company, CFO), the agent, its limits, action scopes and validity, and the chain's links with their status. For a credential, proofs: each proof and whether it passed (purser-ed25519-mldsa65-2026, required; eddsa-jcs-2022, passed or absent; a standard proof that fails makes the credential invalid). At most 30 a minute per caller.", need: "public", run: go(async (c) => verifyDocument(c, await kit.body(c, VerifyBody, 64_000))) },
-    { method: "POST", path: "/v1/agents/a2a", summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge, chain? } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust), payment_simulate { amount_eur, payee?, first_payment?, alone_limit_eur?, emergency_stop? } (a dry run of Purser Cloud's default rules: who must act before a payment is paid, and why; nothing is read, stored or paid), agent_receipt and agent_ap2_mandate, agent_permission_check { company, passport_sha256, chain?, request, signature, action } (as POST /v1/agents/permission-check: a non-money scope, never a payment), agent_verify { company?, document, chain? } (as POST /v1/agents/verify, nothing stored), agent_status_list { company } (as GET /v1/agents/status-list). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602. Nothing here approves a payment.", need: "public", run: go(async (c) => a2a(c, await kit.body(c, A2aBody, 64_000), (t) => kit.stopped(c, t))) },
+    { method: "POST", path: "/v1/agents/a2a", summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge, chain? } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust), payment_simulate { amount_eur, payee?, first_payment?, alone_limit_eur?, emergency_stop? } (a dry run of Purser Cloud's default rules: who must act before a payment is paid, and why; nothing is read, stored or paid), agent_receipt and agent_ap2_mandate, agent_permission_check { company, passport_sha256, chain?, request, signature, action } (as POST /v1/agents/permission-check: a non-money scope, never a payment), agent_verify { company?, document, chain? } (as POST /v1/agents/verify, nothing stored), agent_status_list { company } (as GET /v1/agents/status-list). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602, a body that is not JSON -32700, a wrong envelope -32600 (each with HTTP 200). Nothing here approves a payment.", need: "public", run: go(async (c) => {
+      const got = await readRpc(kit, c, 64_000);
+      if ("refused" in got) return got.refused;
+      const b = A2aBody.safeParse(got.ask);
+      if (!b.success) return rpcError(got.ask.id, A2A_ERRORS.invalidParams, "invalid_params", "params: { message: { role: user, messageId, parts: [one data part naming a skill] } }");
+      return a2a(c, b.data, (t) => kit.stopped(c, t));
+    }) },
     { method: "GET", path: "/v1/agents/receipts", summary: "Public: the paying company's signed receipt for one reserved agent spend (?company=<address>&passport_sha256=&request_sha256=): the payer's passport and agent, the payee, the amount (integer cents), the currency, the request's SHA-256 as the terms, the spend's id, and who allowed it (passport, or cfo_passkey over an ask); for a sub-agent's spend (passport_sha256 its sub-passport's), the chain from the CFO's passport down to it. Signed with the company's composite key (Ed25519 + ML-DSA-65); check it against GET /v1/agents/trust. It says the spend was reserved within the company's controls, not that a merchant was paid.", need: "public", run: go(async (c) => receipt(c, companyParam(c.url), c.url.searchParams.get("passport_sha256") ?? "", c.url.searchParams.get("request_sha256") ?? "")) },
-    { method: "GET", path: "/v1/agents/asks", summary: "The company's agent asks: spends over an agent's passport waiting for the CFO, and the decided ones (newest first, at most 200): the passport, the request's SHA-256, payee, amount (integer cents), currency, why it is over, status (waiting, approved, rejected), who decided and when. Reads only.", need: "read", run: go(async (c) => ({ asks: (await c.db!.select<AskRow>("agent_spend_asks", {}, { order: ["asked_at"], desc: true, limit: 200 })).map(({ request_json, ...a }) => ({ ...a, request: JSON.parse(request_json) as unknown })) })) },
-    { method: "POST", path: "/v1/agents/asks/{id}/approve", summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey, then a second, different person always approves it too (an owner or another CFO; two accounts under one name are one person): { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop.", need: "read", run: go(async (c) => approveAsk(c, c.params[0] ?? "", () => kit.body(c, ApproveAskBody, 16_000), (t) => kit.stopped(c, t))) },
+    { method: "GET", path: "/v1/agents/asks", summary: "The company's agent asks: spends over an agent's passport waiting for the CFO, and the decided ones (newest first, at most 200): the passport, the request's SHA-256, payee, amount (integer cents), currency, why it is over, the acting agent (its name as the company registered it, and for: the main agent a sub-agent works for), status (waiting, first_approved, approved, rejected, or revoked: its passport was revoked while it waited), who decided and when. Reads only.", need: "read", run: go(listAsks) },
+    { method: "POST", path: "/v1/agents/asks/{id}/approve", summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey, then a second, different person always approves it too (an owner or another CFO; two accounts under one name are one person, and an account, role, name or passkey of less than a day counts for neither, 409): { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop.", need: "read", run: go(async (c) => approveAsk(c, c.params[0] ?? "", () => kit.body(c, ApproveAskBody, 16_000), (t) => kit.stopped(c, t))) },
     { method: "POST", path: "/v1/agents/asks/{id}/reject", summary: "An owner or the CFO, signed in, rejects a waiting agent ask: the agent's request is never accepted.", need: "read", run: go(async (c) => rejectAsk(c, c.params[0] ?? "")) },
   ];
 }

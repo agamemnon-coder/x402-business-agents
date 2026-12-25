@@ -7,7 +7,6 @@
 //
 // Runs only with CLOUD_DB=d1 (npm run test:d1), where wrangler's toolchain is installed (npm ci --prefix worker).
 // Local only: no network, no Cloudflare account, nothing kept (the stores are in memory and thrown away).
-import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -19,7 +18,7 @@ import type { AutopilotRun } from "../cloud/src/edge/autopilot.js";
 import type { DayCounts } from "../cloud/src/edge/stats.js";
 import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
-import { ADMIN_TOKEN, ORIGIN, RP } from "./support/cloud.js";
+import { ORIGIN, RP } from "./support/cloud.js";
 import { aliasOf, cloudWranglerConfig, fromConfig } from "./support/wranglerConfig.js";
 
 interface Workerd { ready: Promise<void>; fetch(url: string, init?: RequestInit): Promise<Response>; dispose(): Promise<void> }
@@ -29,9 +28,8 @@ type Answer = { status: number; json: Record<string, unknown> & { error?: string
 /** A test value, not a secret: the checkpoint secret of this local Worker (since 5 Dec an engine without one fails closed). */
 const WORKERD_CHECKPOINT_SECRET = "test-only-cloud-checkpoint-secret-workerd-0123456789abcd";
 const D1 = process.env.CLOUD_DB === "d1";
-/** Test values, not secrets: the session secret of this local Worker and the hash of the tests' admin token. */
+/** Test values, not secrets: the session secret of this local Worker. */
 const SESSION_SECRET = "s".repeat(48);
-const ADMIN_TOKEN_SHA256 = createHash("sha256").update(ADMIN_TOKEN).digest("hex");
 
 const MAIL_DOMAIN = "in.cloud.test";
 /** Another invoice of the same supplier, by e-mail: another number, another amount. */
@@ -77,11 +75,11 @@ describe("Cloudflare's platform behind the cloud (local workerd): the inbox queu
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),
       // ENGINE_JURISDICTION global: local workerd throws "Jurisdiction restrictions are not implemented in workerd" (30 Nov);
       // Cloudflare places the EU objects. The EU path itself is tested in test/cloud-engine-placement*.test.ts.
-      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", PURSER_CLOUD_CHECKPOINT_KEY: WORKERD_CHECKPOINT_SECRET, MAIL_DOMAIN, SESSION_SECRET, ADMIN_TOKEN_SHA256, ADMIN_KEYS: await people.adminKeys },
+      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", PURSER_CLOUD_CHECKPOINT_KEY: WORKERD_CHECKPOINT_SECRET, MAIL_DOMAIN, SESSION_SECRET, ADMIN_KEYS: await people.adminKeys },
     }));
     workerd = await wrangler.unstable_startWorker({ config: join(dir, "wrangler.json"), dev: { persist: false, watch: false, remote: false, inspector: false, testScheduled: true, logLevel: "error", server: { hostname: "127.0.0.1", port: 0 } } });
     await workerd.ready;
-    const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug: "northwind", name: "northwind test company", owner: { display_name: "Owner" } } });
+    const r = await req("POST", "/v1/admin/tenants", { ...(await people.admin()), body: { slug: "northwind", name: "northwind test company", owner: { display_name: "Owner" } } });
     expect(r.status, JSON.stringify(r.json)).toBe(201);
     session = await people.owner("northwind", (r.json.owner as { id: string }).id, r.json.api_key as string);
     await people.agreement((r.json.tenant as { id: string }).id);

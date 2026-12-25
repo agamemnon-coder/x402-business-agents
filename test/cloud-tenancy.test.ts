@@ -119,6 +119,8 @@ describe("two companies", () => {
       // 22 Dec 2026: the two ways out of a held invoice (test/hold-ways-out.test.ts tries another company's too).
       "POST /v1/engine/invoices/{id}/do-not-pay", "POST /v1/engine/invoices/{id}/hold-cleared",
       // 22 Dec 2026: a bill its supplier collects, released by an owner (test/cloud-debit-release.test.ts tries another company too).
+      // 24 Dec 2026: a supplier's correction set aside; the row is found through the caller's own company only.
+      "POST /v1/engine/invoices/{id}/correction-set-aside",
       "POST /v1/engine/invoices/{id}/release-debit",
       "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank",
       // 22 Dec 2026 (governance): a supplier's contact person, by its id in the caller's own engine (another company's
@@ -135,7 +137,7 @@ describe("two companies", () => {
       "POST /v1/engine/invoices/{id}/pay", "GET /v1/engine/proposals/{id}",
       // v1.7.0: the bank file a payment was executed as (the approver's only) and a payment's authorisation dossier.
       // 22 Dec 2026: the flagged bank statement lines an owner checked with the bank (test/cloud-own-bank.test.ts tries another company's).
-      "GET /v1/engine/proposals/{id}/bank-file", "POST /v1/engine/proposals/{id}/own-bank-check", "GET /v1/engine/proposals/{id}/dossier",
+      "GET /v1/engine/proposals/{id}/bank-file", "POST /v1/engine/proposals/{id}/own-bank-check", "POST /v1/engine/proposals/{id}/file-thrown-away", "GET /v1/engine/proposals/{id}/dossier",
       // 12 Dec (P07-020): confirming or cancelling a lost laptop's TPM re-enrolment; the engine is the caller's own
       // company's, so another company's re-enrolment is not in it (test/cloud-tenancy-matrix.test.ts).
       "POST /v1/engine/notary/devices/reenrolments/{id}/confirm", "POST /v1/engine/notary/devices/reenrolments/{id}/cancel",
@@ -154,7 +156,9 @@ describe("two companies", () => {
       "POST /v1/engine/invoices/{id}/clear", "POST /v1/engine/invoices/{id}/reject",
       "GET /v1/engine/proposals/{id}/terms", "POST /v1/engine/proposals/{id}/pay",
       // 14 Nov (step 2): Sandbox: move to PAID, a test company's only, like pay.
-      "POST /v1/engine/proposals/{id}/payout/simulate"]);
+      "POST /v1/engine/proposals/{id}/payout/simulate",
+      // 22 Dec 2026: how a bill is booked, and the change of it.
+      "GET /v1/engine/invoices/{id}/booking", "POST /v1/engine/invoices/{id}/booking"]);
     for (const r of withId) {
       const engine = r.path.startsWith("/v1/engine/");
       const recovery = r.path.startsWith("/v1/engine/passkey/pq/recovery/");
@@ -195,7 +199,7 @@ describe("two companies", () => {
       // Reading it again takes an empty body.
       const correction = r.path === "/v1/engine/invoices/{id}/correction", again = r.path === "/v1/engine/invoices/{id}/read-again";
       const up = recovery || reenrol || contactErase || release || phone ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
-      const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : correction ? { invoice_no: "ANOTHER-1" } : again ? {} : phone ? { value: "+31 20 555 0133", where: "the company register" } : r.path.endsWith("/withdraw") ? { note_id: "BC-0001", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : billCall ? { contact_id: "K-0001", outcome: "THEIRS", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
+      const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : correction ? { invoice_no: "ANOTHER-1" } : r.path.endsWith("/booking") ? { reason: "the wrong account", lines: [{ line_no: 1, account: "6200", cost_centre: "OPS", vat_code: "P21" }] } : again ? {} : phone ? { value: "+31 20 555 0133", where: "the company register" } : r.path.endsWith("/withdraw") ? { note_id: "BC-0001", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : billCall ? { contact_id: "K-0001", outcome: "THEIRS", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
       // The pay route is a test company's only: A (a product company) is turned away before any proposal is looked up.
       // A recovery that is not in A's engine is refused by the engine as unknown (409), as one that does not exist.
       if (reenrol) expect([404, 409], `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toContain(signedIn.status);

@@ -24,6 +24,8 @@ import { runSecurityCheckpoints } from "./securityCheckpoints.js";
 import { hybridWrapDeks } from "./tenantDek.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
+import { tellAnnounced } from "./announcedTold.js";
+import { runMailEnds } from "./mailEnds.js";
 import { pruneAgreements, useBedrockSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
@@ -51,6 +53,7 @@ import { runPilotEnds } from "./pilotEnd.js";
 import { runPilotDrip } from "./pilotProgram.js";
 import { logEvent } from "./log.js";
 import { GUARD_CRON, guardCron } from "./guard.js";
+import { startDue } from "./looseningWait.js";
 import type { ConnectEnv } from "./connect.js";
 import type { OidcEnv } from "./oidc.js";
 import { resendEmail, type AlertProviders } from "./alerts.js";
@@ -81,8 +84,8 @@ export interface Bindings {
    * it when rotating after a leak: it keeps the leaked secret valid. After a leak, rotate without it, so every session ends.
    */
   SESSION_SECRET_PREVIOUS?: string;
-  /** The legacy platform admin token's SHA-256; works, logged as legacy, until deleted (cloud/src/adminKeys.ts). */
-  ADMIN_TOKEN_SHA256: string;
+  /** The old single admin token: no deployment takes it any more (adminPasskeys below), so it is unset or on its way out. */
+  ADMIN_TOKEN_SHA256?: string;
   /** The platform admin keys: "id:sha256:scopes:last-day" entries (npm run cloud:admin-key), set with wrangler secret put ADMIN_KEYS. */
   ADMIN_KEYS?: string;
   /** v1.7.0: signs the A2A Agent Card (./cardSignature.ts); absent, the card is served unsigned and says so. */
@@ -370,7 +373,8 @@ function envOf(b: Bindings): CloudEnv {
   const connect = connectOf(b);
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
-  return { ...(walletPass ? { walletPass } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.HONEYTOKEN_IDS ? { honeytokenIds: b.HONEYTOKEN_IDS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
+  return { ...(walletPass ? { walletPass } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.HONEYTOKEN_IDS ? { honeytokenIds: b.HONEYTOKEN_IDS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), // Every deployed cloud, the try-it one too (25 Dec 2026): an admin key alone does nothing (ASVS V2.5.4, V4.3.1, V2.2.4).
+    adminPasskeys: "required" as const, ...(b.DEPLOYMENT === "production" ? { noSamples: true } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.PLANTED_HONEYTOKENS ? { plantedTokens: b.PLANTED_HONEYTOKENS } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
     ...(assets || b.SITE ? { asset: async (path: string) => {
       // The fonts (the console's and the full demo's Inter and Mona Sans) come from the site Worker (the same files it
@@ -486,19 +490,26 @@ export default {
         if (r.companies) logEvent("info", "pilot_drip", r);
       } catch (e) { logEvent("error", "pilot_drip_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // What one owner made less strict and whose day is over (./looseningWait.ts); not while the platform freeze stands.
+    const loosened = async () => {
+      try {
+        const r = await startDue(env, new Date());
+        if (r.started || r.dropped) logEvent("info", "loosenings_started", r);
+      } catch (e) { logEvent("error", "loosenings_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // The end of a pilot (./pilotEnd.ts): its owners told five days before and at the end, the ones not extended closed
-    // two weeks later, and the receipts of those whose data is gone.
+    // two weeks later (one whose request has no answer yet waits, and the owner is told so), and the receipts of those whose data is gone.
     const pilotEnds = async () => {
       try {
-        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine }, new Date());
+        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, operatorNtfy: env.operatorNtfy, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine }, new Date());
         if (r.told || r.closed || r.confirmed) logEvent("info", "pilot_ends", r);
       } catch (e) { logEvent("error", "pilot_ends_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
     // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
     // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
     const frozen = (await freezeState(env.sql)).on;
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) await drip(); return; }
-    if (!frozen) await drip();
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) { await loosened(); await drip(); } return; }
+    if (!frozen) { await loosened(); await drip(); }
     await recoveryRevocations();
     await closedKeys();
     await ship();
@@ -538,7 +549,7 @@ export default {
     // key past its age is rotated, and a retired one no value names any more is deleted.
     await edge("fields_reseal_failed", async () => {
       const r = await resealAll(env.sql, new Date());
-      logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: r.fields.webhooks + r.fields.alert_targets + r.fields.chat_hooks + r.fields.evidence_sinks, tokens: r.tokens, unopenable: r.unopenable, left: r.left, rewrapped: r.rewrapped, rotated: r.rotated, destroyed: r.destroyed, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
+      logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: Object.values(r.fields).reduce((a, b) => a + b, 0), tokens: r.tokens, unopenable: r.unopenable, left: r.left, rewrapped: r.rewrapped, rotated: r.rotated, destroyed: r.destroyed, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
     });
     // 12 Dec 2026: every company's data key wrapped hybrid (X-Wing inside the KEK's wrap; ./tenantDek.ts), and each
     // company marked hybrid once none is left classical only; nothing without PURSER_DEK_PQ_KEY.
@@ -602,6 +613,13 @@ export default {
     await edge("monthly_digest_failed", async () => { await runMonthlyDigests({ sql: env.sql, origin: env.origin, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // An agent that runs another model than before (./agentModels.ts): every owner told once.
     await edge("model_change_notice_failed", async () => { await noticeModelChanges({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
+    // A change in who handles a company's data, or a new model, told before it starts (./announcedTold.ts): once per company.
+    await edge("announced_tell_failed", async () => { await tellAnnounced({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
+    // E-mail a person called "not an invoice" deleted after 30 days; owners asked about what nobody looked at (./mailEnds.ts).
+    await edge("mail_ends_failed", async () => {
+      const r = await runMailEnds({ sql: env.sql, blobs: env.blobs, engine: env.engine, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date());
+      if (r.deleted || r.failed || r.reminded) logEvent(r.failed ? "warn" : "info", "mail_ends", r);
+    });
     // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the
     // evidence sink), and the sink's daily heartbeat (./evidenceSink.ts). After each request too, where it can wait.
     await edge("evidence_forward_failed", async () => {

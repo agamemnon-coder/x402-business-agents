@@ -66,10 +66,11 @@ blob, a blob deleted without an erasure and a changed reference in the chain are
   the chain and the checkpoints that sign it, so it is not done. They are still kept or deleted whole
   ([retention](../compliance/retention.md#how-records-leave)).
 - **Other free text stays on the chain**: the short reasons an agent gives in a decision row (`ap.checker_decided`,
-  `ap.payer_proposed`, `controller.proposed`, `price_rise.*` and others), the input an agent gave a tool and the tool's
-  text (`agent.tool`), and suppliers' names in payment and invoice rows. Those are the evidence of a money decision kept
-  with the books (GDPR Art. 17(3)(b)); moving them off the chain would need each money-path reader checked, and is not
-  done. A supplier's contact name was not found in any audit row.
+  `ap.payer_proposed`, `controller.proposed`, `price_rise.*` and others), the Checker's reason a second time in the row
+  that says it ended (`ap.checker_word_ended`), the input an agent gave a tool and the tool's text (`agent.tool`), and
+  suppliers' names in payment and invoice rows. Those are the evidence of a money decision kept with the books (GDPR
+  Art. 17(3)(b)); moving them off the chain would need each money-path reader checked, and is not done. A supplier's
+  contact name was not found in any audit row.
 - **Copies made before the erasure.** The keys live in the same SQLite file as the blobs. A backup or copy of the
   ledger taken before an erasure holds the key and the blob until that copy is deleted on its own schedule; keeping the
   keys in a separate key store, so that destroying one key reaches every copy, is planned, not built.

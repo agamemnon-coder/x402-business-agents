@@ -76,7 +76,7 @@ const sum = (rows: FinancialTx[], f: (r: FinancialTx) => number) => rows.reduce(
 const grouped = (s: string) => { const [i, d] = s.split("."); return `${i!.replace(/\B(?=(\d{3})+$)/g, ",")}${d === undefined ? "" : `.${d}`}`; };
 const money = (cur: string, c: number) => `${cur} ${c < 0 ? "-" : ""}${grouped(fromCents(abs(c)))}`;
 /** Source types a payout or conversion of Purser's books: one Airwallex holds that the ledger lacks is reported. */
-const TRACKED = new Set(["PAYOUT", "FEE", "CONVERSION"]);
+export const TRACKED: ReadonlySet<string> = new Set(["PAYOUT", "FEE", "CONVERSION"]);
 
 /**
  * Compares the ledger's movements with Airwallex's financial transactions, exactly and with their signs. A payout agrees

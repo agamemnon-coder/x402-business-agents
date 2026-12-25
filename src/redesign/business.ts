@@ -27,7 +27,7 @@ import { residency } from "./privacy.js";
 import { TERMS_FIELD, legalRegion } from "../lib/legalEntity.js";
 import { repoHref, siteLink } from "./productPage.js";
 import { INVITE_CSS } from "../ui/siteFlow.js";
-import { DEMO_LABEL, DEMO_PATH, PURSER_CLOUD_URL } from "../ui/more.js";
+import { DEMO_LABEL, DEMO_PATH, LOGIN_URL } from "../ui/more.js";
 import { pageHead, PARTS_CSS, partHtml, SEAL_PART_JS, type Part } from "./parts.js";
 import { BUSINESS_DOCS, NOT_PROVEN_YET, WHY_COMPANY } from "../config/brand.js";
 import { TRY_URL, esc, icon, page } from "./ui.js";
@@ -42,12 +42,13 @@ export const PILOT_CONTACT_LABEL = "Privacy";
 /** The one-line position (Max, 21 Nov), said word for word wherever Purser is positioned. */
 export const POSITION = "Purser is the CFO control plane for AI-initiated business payments: it checks the supplier, enforces the mandate, binds approval to the exact payment, and reconciles the result.";
 /**
- * The 30-Day Founding Partner Pilot (Max, 21 Nov): an early-access design-partner programme, not a permanent free offer
+ * The 30-day pilot (21 Nov 2026; its first name called the pilot company a partner, dropped on 24 Dec 2026: Purser claims
+ * no partnership with any company): early access, not a permanent free offer
  * and not a discount; what follows it is agreed with each company (10 Dec: no prices on these pages). Sandbox and test money
  * until the go-live requirements (docs/go-live.md) are met; no production payments are promised before that.
  */
-export const FOUNDING_NAME = "30-Day Founding Partner Pilot";
-export const FOUNDING_CTA = "Become a Founding Partner";
+export const FOUNDING_NAME = "30-day pilot";
+export const FOUNDING_CTA = "Book a pilot";
 // Review, 21 Nov: no scarcity or hype ("limited availability", "shape the future"): what the pilot is, plainly.
 export const FOUNDING_TEXT = "Get 30 days of guided access to Purser: your agents do the routine payments, and a person approves every critical one.";
 export const GO_LIVE_DOC = "docs/go-live.md";
@@ -65,7 +66,7 @@ export const PILOT_AGREEMENT = "Pilots run only under a written agreement: scope
 export const FIRST_TARGET = "Our first target group: EU companies of 20 to 200 employees using Airwallex, paying suppliers and software in several currencies, with a CFO, a fractional CFO or an accountant.";
 export const FIRST_TARGET_NOTE = "A starting point, not a proven market segment. Other companies can still register interest.";
 /** Purser Cloud's first run for a new company, with the starter key. */
-export const CLOUD_SETUP_URL = `${PURSER_CLOUD_URL}#/start`;
+export const CLOUD_SETUP_URL = `${LOGIN_URL}#/start`;
 /** What the hands-on demo takes. */
 export const TRY_TAG = "2 minutes, and your test company is deleted after 24 hours";
 /** The headline (15 Dec 2026, the owner: shorter, and honest: the agents pay within the CFO's limits only). */
@@ -75,8 +76,6 @@ export const BUSINESS_RUN = "Agents read, check and prepare every supplier invoi
 /** The form on this page: a pilot, 30 days under a written agreement; a person answers. The trial is /pilot's. */
 export const PILOT_BOOK = "Book a pilot";
 export const END_HEAD = "Start with one workflow";
-/** The question the page asked from 21 Nov; now only in the page's description for search and link previews. */
-export const BUSINESS_QUESTION = "Would you trust an AI agent with your company's money?";
 
 /** What changes for the company, each with where it is shown. */
 export const OUTCOMES: readonly { icon: string; title: string; line: string; href: string; label: string }[] = [
@@ -113,7 +112,7 @@ export function faqs(): Faq[] {
     { id: "moat", q: "What is the moat if the code is open source?", a: "The code is MIT: anyone may run it. What a company would pay for is the hosted service: the rails kept current with Airwallex and Alta, the CFO's policy, passkeys and audit log operated for it, and support. A hypothesis, not tested with customers.", links: [[repoHref("docs/business/model.md"), "The business model"]] },
     { id: "tools", q: "Why not an existing spend or AP tool?", a: "They control a person with a card, or review an invoice after it is paid. Purser sits before the payment for an AI agent: code holds the agent's limit, and above it the CFO signs the exact terms, which the rail then carries.", links: [["proof", "The proof"]] },
     { id: "airwallex", q: "Why isn't this just Airwallex?", a: "Purser runs on Airwallex and uses its own controls. It adds what sits on top for agents: one CFO policy across Airwallex and Alta, a passkey over the exact terms before the API call, and a hash-chained audit log.", links: [["airwallex", "Airwallex"]] },
-    { id: "start", q: "How long does it take to start?", a: `Try it yourself first: it takes ${TRY_TAG}. A Founding Partner pilot starts with a defined onboarding: we set up your company and send a starter key, you add your passkey, and we scope one workflow with you. Then it runs for 30 days.`, links: [[TRY_URL, "Try it"], ["business#pilot", "The pilot"]] },
+    { id: "start", q: "How long does it take to start?", a: `Try it yourself first: it takes ${TRY_TAG}. A pilot starts with a defined onboarding: we set up your company and send a starter key, you add your passkey, and we scope one workflow with you. Then it runs for 30 days.`, links: [[TRY_URL, "Try it"], ["business#pilot", "The pilot"]] },
   ];
 }
 
@@ -502,8 +501,8 @@ ${legalRegion("consent")}
 <section class="end" aria-labelledby="bz-end-h"><div class="wrap"><div><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p></div><button class="btn" type="button" popovertarget="pilot">${esc(PILOT_BOOK)}</button></div></section>`;
   return page({
     title: "For companies", path: "/business", tab: "business", css: `${PAGE_CSS}${INVITE_CSS}\nfooter.foot .frow > :first-child { flex-basis: 100%; }`, body, js: `${PILOT_JS}\n${SEAL_PART_JS}\n${PASS_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footerSays: BUSINESS_HONEST,
-    description: `${BUSINESS_QUESTION} Request Purser's free 30-day Founding Partner Pilot with your name and work e-mail: agents pay the routine, your CFO signs the rest with Face ID. Test money only.`,
-    og: { title: `${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
+    description: `A free 30-day pilot for companies: AI agents pay routine invoices within your limit, your CFO signs the rest with Face ID. Test money only.`,
+    og: { title: `Free ${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
     source: `Source: the form posts to this site's Worker (worker/src/pilotDesk.ts), which keeps the name and work e-mail ${PILOT_RETENTION_WORDS} and tells the team at once (src/business/pilotRequest.ts). The figures: the run records behind the four refusals (${MONEY_FLOW_RECORDS.join(", ")}).`,
   });
 }
@@ -591,7 +590,7 @@ export function onePagerPage(): string {
       <section><h2>${esc("Who it is for")}</h2><p>${esc(`${FIRST_TARGET} ${FIRST_TARGET_NOTE} Accounting firms: an accountant reads each client's books and cannot pay.`)}</p></section>
       <section><h2>${esc("Your data and your bank")}</h2><p>${esc(faqs().find((f) => f.id === "data")!.a)} ${esc("Your money stays in your own Airwallex account; Purser is never in the flow of funds.")}</p></section>
     </div>
-    <section><h2>${esc(`${FOUNDING_CTA}: the ${FOUNDING_NAME}`)}</h2><p>${esc(`${FOUNDING_TEXT} Free for 30 days, for selected businesses. ${FOUNDING_POINTS.join(" ")} Pricing after the pilot is agreed with each company; nothing is billed.`)}</p><ol class="s">${PILOT_STEPS.map((s) => `<li><b>${esc(s.title)}</b><br>${esc(s.line)}</li>`).join("")}</ol></section>
+    <section><h2>${esc(FOUNDING_CTA)}</h2><p>${esc(`${FOUNDING_TEXT} Free for 30 days, for selected businesses. ${FOUNDING_POINTS.join(" ")} Pricing after the pilot is agreed with each company; nothing is billed.`)}</p><ol class="s">${PILOT_STEPS.map((s) => `<li><b>${esc(s.title)}</b><br>${esc(s.line)}</li>`).join("")}</ol></section>
     <footer class="sf"><span>${esc(`${FOUNDING_CTA}:`)} <a href="${esc(`${SITE_URL}/${CONTACT_HREF}`)}">${esc(`${host}/${CONTACT_HREF}`)}</a></span><span>${esc("Try it:")} <a href="${esc(`${SITE_URL}${TRY_URL}`)}">${esc(`${host}${TRY_URL}`)}</a></span><span>${esc("Purser Cloud:")} <a href="${esc(CLOUD_SETUP_URL)}" target="_blank" rel="noopener">${esc(STARTER_KEY_LABEL)}</a></span></footer>
     <small class="n">${esc("Test money only: sandboxes and testnet. No customers, pilots or revenue yet. Built on Airwallex; no partnership or endorsement is claimed. Every figure links to its record on the site.")}</small>
   </article>
@@ -599,7 +598,7 @@ export function onePagerPage(): string {
 </div></main>`;
   return page({
     title: "One-pager", path: "/one-pager", tab: "business", css: `${BUSINESS_CSS}\n${ONE_CSS}`, body, js: PRINT_JS, stage: false,
-    description: "Purser on one page: AI agents that pay suppliers and buy software, with the CFO approving the exact terms with Face ID. What makes it different, what changes, the proof and the free pilot. Print it or save it as a PDF.",
+    description: "Purser on one page: AI agents pay suppliers, the CFO signs above the limit. What changes, the proof and the free pilot. Print it or save it as a PDF.",
     source: "Source: the run records behind the proof tiles and the difference, cloud/wrangler.jsonc and docs/cloud.md.",
     real: ["Test money only: sandboxes and testnet. No customers, pilots or revenue yet.", "The first target customer and the accounting-firm channel are hypotheses."],
   });

@@ -268,6 +268,15 @@ describe("OAuth for claude.ai", () => {
     expect((await c.fetch(`${ORIGIN}${authorizeUrl({ client_id: "pcc.forged.sig" })}`)).status).toBe(400);
   });
 
+  it("shows a client's name without the characters no one sees, which could turn the sentence around", async () => {
+    const reg = await c.req("POST", "/oauth/register", { body: { client_name: "\u202EedualC\u2066 \u2800Help\u200Ber\u0007", redirect_uris: ["https://claude.ai/api/mcp/auth_callback"] } });
+    expect(reg.json.client_name).toBe("edualC Helper");
+    expect((await c.req("POST", "/oauth/register", { body: { client_name: "\u202E\u2800", redirect_uris: ["https://claude.ai/api/mcp/auth_callback"] } })).json.client_name).toBe("An MCP client");
+    const html = await (await c.fetch(`${ORIGIN}${authorizeUrl({ client_id: reg.json.client_id as string })}`)).text();
+    expect(html).toContain("edualC Helper</span> asks");
+    expect(html).not.toMatch(/[\u202A-\u202E\u2066-\u2069\u2800]/);
+  });
+
   it("takes a connector token only (not another key), gives a code good once for its verifier, and an access token that ends with the connector token", async () => {
     const t = await c.req("POST", "/v1/claude/connectors", { key: A.session, body: { name: "claude.ai" } });
     // An ordinary API key is not a connector token.
@@ -290,6 +299,11 @@ describe("OAuth for claude.ai", () => {
     // Again, properly.
     const again = await post("/oauth/authorize", form({ ...ask(), consent: await consentOf(), act: "connect", token: t.json.token as string }));
     const code2 = new URL(again.headers.get("location")!).searchParams.get("code")!;
+    // A code is good for a minute (ASVS 5.0 V10.4.3): one second later it is refused.
+    const late = await post("/oauth/authorize", form({ ...ask(), consent: await consentOf(), act: "connect", token: t.json.token as string })), was = c.clock.now;
+    c.clock.now = new Date(was.getTime() + 61_000);
+    expect(((await (await exchange(verifier, new URL(late.headers.get("location")!).searchParams.get("code")!)).json()) as { error: string }).error).toBe("invalid_grant");
+    c.clock.now = was;
     const tok = await exchange(verifier, code2);
     expect(tok.status).toBe(200);
     const access = (await tok.json()) as { access_token: string; token_type: string; expires_in: number };

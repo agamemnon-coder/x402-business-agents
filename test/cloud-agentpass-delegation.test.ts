@@ -13,7 +13,7 @@ import {
 } from "../src/agentpass/passport.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
-import { addPerson, cloudAssertion, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, aDayOn, cloudAssertion, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(7));
 const subAgent = compositeSigner(new Uint8Array(32).fill(11));
@@ -25,6 +25,7 @@ beforeEach(async () => {
   c = testCloud();
   t = await c.tenant("northwind");
   cfo = await addPerson(c, "northwind", t.session, "cfo", "Casey CFO");
+  await aDayOn(c, "northwind", t, cfo);
 });
 afterEach(() => { vi.restoreAllMocks(); useCloudPqSecret(null); c.close(); });
 
@@ -120,6 +121,19 @@ describe("delegation in Purser Cloud", () => {
     const iso = c.clock.now.toISOString();
     const links = [{ passport_sha256: p.sha256, per_day_cents: 100_000, per_month_cents: 500_000 }, { passport_sha256: sha, per_day_cents: 40_000, per_month_cents: 100_000 }];
     expect(await db.reserveAgentChain({ links, nonce: "n".repeat(16), amount_cents: 1, day: iso.slice(0, 10), month: iso.slice(0, 7), at: iso, totals: true })).toEqual({ result: "revoked" });
+  });
+
+  it("above the limits, a chain reserves only while its ask stands approved, looked at when it commits", async () => {
+    const p = await issued(), l = subOf(p), sha = subPassportSha256(l.body), { TenantDb } = await import("../cloud/src/tenant.js");
+    await register(p, [l]);
+    const db = new TenantDb(c.env.sql, t.id), iso = c.clock.now.toISOString(), request_sha256 = "ab".repeat(32);
+    const links = [{ passport_sha256: p.sha256, per_day_cents: 100_000, per_month_cents: 500_000 }, { passport_sha256: sha, per_day_cents: 40_000, per_month_cents: 100_000 }];
+    const reserve = () => db.reserveAgentChain({ links, nonce: "n".repeat(16), amount_cents: 1, day: iso.slice(0, 10), month: iso.slice(0, 7), at: iso, totals: false, request_sha256 });
+    expect(await reserve()).toEqual({ result: "revoked" });
+    await c.env.sql.run("INSERT INTO agent_spend_asks (tenant_id, id, passport_sha256, request_sha256, request_json, payee, amount_cents, currency, reason, status, asked_at) VALUES (?, 'ask_1', ?, ?, '{}', 'p', 1, 'EUR', 'r', 'first_approved', ?)", [t.id, sha, request_sha256, iso]);
+    expect(await reserve()).toEqual({ result: "revoked" });
+    await c.env.sql.run("UPDATE agent_spend_asks SET status = 'approved' WHERE id = 'ask_1'");
+    expect(await reserve()).toMatchObject({ result: "reserved" });
   });
 
   it("one company never sees or acts on another's chain", async () => {

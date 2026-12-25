@@ -41,6 +41,12 @@ signed (`pain001`): `MsgId` and `PmtInfId` are derived from the terms hash, `End
 `CreDtTm` is the approval's time, and the full hash is in the remittance (`Ustrd`), so one approval cannot yield two
 different files. `FILED` means written and handed out, not paid.
 
+**Asked again when it is handed out** (24 December 2026, `fileReadRefusal`). Only the upload moves money, so each time the
+file is asked for, Purser asks what it asked before making it: the terms still have the signed hash, the file still says
+them (its amount, both accounts, its `EndToEndId`), the passkey that signed is still active, and the signed account is
+still the supplier's on file. A phone replaced or reported lost after signing closes the file for good: the bill keeps its
+one file, so no second one is made, and a person pays it at the bank after checking it with the supplier.
+
 **Never twice from a restored ledger, in Purser Cloud** (22 December 2026, `src/payouts/outside.ts`). A ledger brought back
 to an earlier copy has forgotten what it paid, and no bank refuses a second file. So before a bill is planned from the
 own bank, and again before its file is made, Purser asks what a restore does not take back:
@@ -95,6 +101,12 @@ passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` pla
    file was made, a debit of that amount with no reference and no account counts too, and one still pending; the bill and the
    download then say "This may be this payment: ask your bank before you upload the file". It only tells: nothing is matched,
    booked, cleared or refused from it. The one thing it stops is code paying the bill alone, within a company's own limit.
+8. **A file that was never uploaded.** An owner says so, with their passkey over exactly that file (its SHA-256), how often it was downloaded and a
+   reason (`POST /v1/engine/proposals/{id}/file-thrown-away`). The words signed say how often it was downloaded, and that
+   paying again pays twice if it was uploaded after all. Refused once any line of the statement shows the payment, or an
+   unnamed one that may be it. The payout is closed, its file is never handed out again, and the bill can be paid under a
+   new request id and a new signature, never by code alone. Purser cannot see whether the file was uploaded: a statement line
+   that names it later is an alarm and closes the bill to every payment, and says so when another one was made meanwhile.
 
 Refused, each with its reason in the company's language: no own account set; a payee without a BIC on file; a bill that
 asks to pay the company's own account; a bill agreed by negotiation (these terms cannot carry that agreement); a bill that

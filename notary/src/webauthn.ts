@@ -117,7 +117,7 @@ export function verifyAssertion(a: Assertion, hashHex: string, key: PinnedPasske
     const client = JSON.parse(clientBytes.toString("utf8")) as Record<string, unknown>;
     if (client.type !== "webauthn.get") return no("the client data is not a passkey assertion");
     if (client.challenge !== approveChallenge(hashHex)) return no("the passkey signed other terms");
-    if (client.crossOrigin === true || client.topOrigin !== undefined) return no("the passkey was used inside a frame");
+    if ((client.crossOrigin !== undefined && client.crossOrigin !== false) || client.topOrigin !== undefined) return no("the passkey was used inside a frame");
     if (client.origin !== key.origin) return no("the passkey signed on another origin than the pinned one");
     const auth = Buffer.from(r.authenticatorData, "base64url");
     if (auth.length < 37) return no("the authenticator data is too short");

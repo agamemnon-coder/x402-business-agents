@@ -76,7 +76,7 @@ export const TEST_CLOUD_DEFAULTS: CompanyDefaults = {
 };
 /** The databases of the test clouds not closed yet. */
 const open: Sql[] = [];
-export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean; onLedger?: NodeEngineEnv["onLedger"]; ledgerFor?: NodeEngineEnv["ledgerFor"]; keyLogSecret?: string } = {}): TestCloud {
+export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean; onLedger?: NodeEngineEnv["onLedger"]; ledgerFor?: NodeEngineEnv["ledgerFor"]; keyLogSecret?: string; /** The hosted engine's events (cloud/src/engine/events.ts) go out through env.outbound. */ engineEvents?: boolean } = {}): TestCloud {
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cloud-"));
   // npm run test:d1 (CLOUD_DB=d1, test/support/d1.ts): a fresh local D1 database instead of better-sqlite3.
   const d1 = globalThis.__cloudD1?.next();
@@ -99,7 +99,8 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   if (opts.engine) {
     // Loaded on first use: the engine is a large graph, and a cloud test that never asks for it does not pay for it.
     let engines: Promise<(tenantId: string) => EngineApi> | null = null;
-    const load = () => (engines ??= import("../../cloud/src/engine/node.js").then((m) => m.nodeEngines({ sql, blobs: env.blobs, rpId: RP, origin: ORIGIN, now: () => clock.now, ...(opts.livePayout ? { livePayout: opts.livePayout } : {}), ...(opts.onLedger ? { onLedger: opts.onLedger } : {}), ...(opts.ledgerFor ? { ledgerFor: opts.ledgerFor } : {}), ...(opts.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }),
+    const load = () => (engines ??= import("../../cloud/src/engine/node.js").then((m) => m.nodeEngines({ notice: { get outbound() { return env.outbound; }, get alerts() { return env.alerts; }, retryDelayMs: 0 }, sql, blobs: env.blobs, rpId: RP, origin: ORIGIN, now: () => clock.now, ...(opts.livePayout ? { livePayout: opts.livePayout } : {}), ...(opts.onLedger ? { onLedger: opts.onLedger } : {}), ...(opts.ledgerFor ? { ledgerFor: opts.ledgerFor } : {}), ...(opts.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }),
+      ...(opts.engineEvents ? { told: { out: (u: string, i: RequestInit) => (env.outbound ? env.outbound(u, i) : Promise.resolve(new Response("{}"))), retryDelayMs: 0, origin: ORIGIN } } : {}),
       // Key transparency (cloud/src/keylog/setup.ts): each company's key log on, its owners told through the test's outbound.
       ...(opts.keyLogSecret ? { keyLog: { secret: opts.keyLogSecret, notice: { outbound: (u: string, i: RequestInit) => (env.outbound ? env.outbound(u, i) : Promise.resolve(new Response("{}"))), retryDelayMs: 0 } } } : {}) })));
     // Every method passes the call on, as the Worker's stub of a company's Durable Object does.
@@ -226,6 +227,24 @@ export async function addPerson(c: TestCloud, slug: string, ownerSession: string
   return { id, session, passkey: { pk, credential_id } };
 }
 
+/** A day and an hour go by, and everyone signs in again: only then does each count as a person of their own (cloud/src/deciders.ts). */
+export async function aDayOn(c: TestCloud, slug: string, t: TestTenant, ...people: TestPerson[]): Promise<void> {
+  c.clock.now = new Date(c.clock.now.getTime() + 25 * 3_600_000);
+  t.session = await signIn(c, slug, t.ownerPasskey);
+  for (const p of people) p.session = await signIn(c, slug, p.passkey);
+}
+
+/** Another passkey in this person's account, made with an invite an owner started: whoever holds the invite holds the passkey. */
+export async function addPasskey(c: TestCloud, slug: string, ownerSession: string, person: string, same?: TestPerson["passkey"]): Promise<TestPerson["passkey"]> {
+  const e = await c.req("POST", `/v1/users/${person}/enrolment`, { key: ownerSession });
+  if (e.status !== 201) throw new Error(`enrolment: ${JSON.stringify(e.json)}`);
+  const { pk, credential_id } = same ?? { pk: softPasskey(), credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))) };
+  const [x, y] = [pk.key.qx, pk.key.qy].map((v) => Buffer.from(v.slice(2), "hex").toString("base64url"));
+  const en = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y, assertion: signInAssertion({ pk }, e.json.token as string) } });
+  if (en.status !== 201) throw new Error(`enrol: ${JSON.stringify(en.json)}`);
+  return { pk, credential_id };
+}
+
 /**
  * A fresh passkey assertion for this session (POST /v1/auth/step-up), as the header the routes that change who hears
  * about payments need (cloud/src/stepUp.ts ASSERTION_ROUTES; the five minutes after sign-in do not count there).
@@ -316,4 +335,17 @@ export async function legacyChildKey(c: TestCloud, parentKey: string, scopes: st
 export async function listedSession(c: Pick<TestCloud, "env" | "clock">, a: { tenantId: string; userId: string; role: Role; gen?: number; via?: "oidc" }): Promise<string> {
   const sid = await recordSession(c.env.sql, { tenantId: a.tenantId, userId: a.userId, userAgent: "test", ip: null, now: c.clock.now, expiresAt: new Date(c.clock.now.getTime() + 15 * 60_000) });
   return sessionToken(c.env.sessionSecret, { tenantId: a.tenantId, userId: a.userId, role: a.role, gen: a.gen ?? 0, sid, ...(a.via ? { via: a.via } : {}) }, c.clock.now);
+}
+
+/**
+ * A counter race: just before the request's own counter write (alone or in a batch), another signature by the same key (a
+ * copy of it) has counted up to 900. Answers how often it stepped in (0 or 1).
+ */
+export function usedMeanwhile(c: Pick<TestCloud, "env">, table = "credentials"): () => number {
+  const { sql } = c.env, run = sql.run.bind(sql), batch = sql.batch.bind(sql);
+  let done = 0;
+  const step = async (qs: string[]) => { if (!done && qs.some((q) => q.startsWith(`UPDATE ${table} SET counter`))) { done++; await run(`UPDATE ${table} SET counter = 900`); } };
+  sql.run = async (q, p) => { await step([q]); return run(q, p); };
+  sql.batch = async (s) => { await step(s.map((x) => x.sql)); return batch(s); };
+  return () => done;
 }

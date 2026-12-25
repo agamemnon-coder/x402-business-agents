@@ -38,8 +38,8 @@ const shape = (lines: { account: string; debit: number; credit: number; currency
   JSON.stringify(lines.map((l) => [l.account, l.debit, l.credit, l.currency]).sort());
 
 /** A posting's lines with what the Coder's coding adds to them: the cost centre, the VAT code and its VAT. */
-const detail = (lines: { account: string; debit: number; credit: number; currency: string; cost_centre?: string | null | undefined; vat_code?: string | null | undefined; vat_cents?: number | null | undefined }[]) =>
-  JSON.stringify(lines.map((l) => [l.account, l.debit, l.credit, l.currency, l.cost_centre ?? null, l.vat_code ?? null, l.vat_code ? l.vat_cents ?? 0 : null]).sort());
+const detail = (lines: { account: string; debit: number; credit: number; currency: string; cost_centre?: string | null | undefined; vat_code?: string | null | undefined; vat_cents?: number | null | undefined; own_account?: string | null | undefined }[]) =>
+  JSON.stringify(lines.map((l) => [l.account, l.debit, l.credit, l.currency, l.cost_centre ?? null, l.vat_code ?? null, l.vat_code ? l.vat_cents ?? 0 : null, l.own_account ?? null]).sort());
 
 interface Active { entry_id: number; base: string; version: number; shape: string; detail: string }
 
@@ -47,10 +47,10 @@ interface Active { entry_id: number; base: string; version: number; shape: strin
 function activeFeed(db: DB): Active[] {
   const rows = db.prepare(`SELECT e.entry_id, e.source_key FROM ledger_entries e WHERE e.created_by = ? AND e.reverses IS NULL AND e.source_key IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses = e.entry_id) ORDER BY e.entry_id`).all(FEED_ACTOR) as { entry_id: number; source_key: string }[];
-  const lines = db.prepare("SELECT account, debit_cents AS debit, credit_cents AS credit, currency, cost_centre, vat_code, vat_cents FROM ledger_lines WHERE entry_id = ?");
+  const lines = db.prepare("SELECT account, debit_cents AS debit, credit_cents AS credit, currency, cost_centre, vat_code, vat_cents, own_account FROM ledger_lines WHERE entry_id = ?");
   return rows.map((r) => {
     const m = VERSION.exec(r.source_key);
-    const posted = lines.all(r.entry_id) as { account: string; debit: number; credit: number; currency: string; cost_centre: string | null; vat_code: string | null; vat_cents: number | null }[];
+    const posted = lines.all(r.entry_id) as { account: string; debit: number; credit: number; currency: string; cost_centre: string | null; vat_code: string | null; vat_cents: number | null; own_account: string | null }[];
     return { entry_id: r.entry_id, base: m ? r.source_key.slice(0, m.index) : r.source_key, version: m ? Number(m[1]) : 1, shape: shape(posted), detail: detail(posted) };
   });
 }
@@ -67,6 +67,9 @@ function lastVersion(db: DB, base: string): number {
  * unchanged; `reversed`: earlier postings reversed because their source changed or is gone.
  */
 const hasAp = (db: DB) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_invoices'").get();
+
+const changedByHand = (db: DB): Set<string> => new Set(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_booking_changes'").get()
+  ? (db.prepare("SELECT DISTINCT invoice_id AS id FROM ap_booking_changes").all() as { id: string }[]).map((r) => r.id) : []);
 
 export interface LedgerSync {
   posted: number;
@@ -87,7 +90,7 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
   const refusals = new Map<string, string>();
   const held = new Set<string>();
   const lines = [...openingLines(db, moved, { arBooked: true }), ...moved]; // the receivables payments are booked here (ar:pay)
-  const want = new Map<string, { date: string; description: string; doc_ref: string; pair: LineInput[]; coded?: boolean }>();
+  const want = new Map<string, { date: string; description: string; doc_ref: string; pair: LineInput[]; coded?: boolean; rebooked?: boolean }>();
   const seen = new Map<string, number>();
   const invoiceOf = db.prepare("SELECT invoice_no FROM transfers WHERE request_id = ?");
   for (const l of lines) {
@@ -112,6 +115,9 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
   // reversed like any other source that is gone. An invoice the Coder coded (src/ap/coderAgent.ts) posts its entries line
   // for line: each net line with its own cost centre, VAT code and VAT (for a reverse-charge code the VAT the company
   // owes itself, so the VAT overview counts it in its rubric and in 5b); a line without a VAT code carries none.
+  // A bill a person once booked by hand is compared to the last detail, also when that booking no longer stands (a correction
+  // of the reading ended it): the account it had must leave the ledger, even where the amounts stayed the same.
+  const rebooked = changedByHand(db);
   for (const inv of hasAp(db) ? apInvoices(db).filter((i) => i.doc_kind !== "credit_note" && bookable(i)) : []) {
     const key = ledgerInvoiceNo(inv.invoice_no, inv.vendor);
     const locked = inv.proposal_id ? signedTermsRefusal(db, inv.proposal_id, { amount_cents: toCents(inv.total), currency: inv.currency }) : null;
@@ -127,12 +133,12 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
       const debit = e.debit ? toCents(e.debit) : 0;
       const credit = e.credit ? toCents(e.credit) : 0;
       const base: LineInput = { account: e.account, currency: e.currency, ...(debit ? { debit } : { credit }), party: inv.vendor, memo: e.memo };
-      if (coded && e.account !== "2100") return { ...base, ...(e.cost_centre ? { cost_centre: e.cost_centre } : {}), ...(e.vat_code ? { vat_code: e.vat_code, vat_cents: e.vat_cents ?? 0 } : {}) };
+      if (coded && e.account !== "2100") return { ...base, ...(e.cost_centre ? { cost_centre: e.cost_centre } : {}), ...(e.vat_code ? { vat_code: e.vat_code, vat_cents: e.vat_cents ?? 0 } : {}), ...(e.own_account ? { own_account: e.own_account } : {}) };
       if (!coded && e === net) return { ...base, ...(inv.cost_centre ? { cost_centre: inv.cost_centre } : {}), ...(code ? { vat_code: code, vat_cents: toCents(vat!.debit) } : {}) };
       if (e.account === "2100") return { ...base, doc_ref: key, ...(inv.due_date ? { due_date: inv.due_date } : {}) };
       return base;
     });
-    want.set(`ap-accrual|${inv.id}`, { date: net.date, description: `${inv.vendor} invoice ${inv.invoice_no} (received)`, doc_ref: key, pair, ...(coded ? { coded } : {}) });
+    want.set(`ap-accrual|${inv.id}`, { date: net.date, description: `${inv.vendor} invoice ${inv.invoice_no} (received)`, doc_ref: key, pair, ...(coded || rebooked.has(inv.id) ? { coded: true } : {}), ...(inv.coding?.changed ? { rebooked: true } : {}) });
     // Seeded as paid with no payout (a test company's history, simulated): settled against equity, so 2100 does not stay open.
     const settled = seededSettlementEntries(db, inv);
     if (settled.length) {
@@ -152,14 +158,14 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
   let posted = 0;
   let already = 0;
   let reversed = 0;
-  for (const [key, { date, description, doc_ref, pair, coded }] of want) {
+  for (const [key, { date, description, doc_ref, pair, coded, rebooked }] of want) {
     const a = standing.get(key);
     standing.delete(key);
     const lines = pair.map((p) => ({ ...p, debit: p.debit ?? 0, credit: p.credit ?? 0 }));
     // A coded accrual is also the same only when its cost centres and VAT codes are: one posted before the coding was
     // stored is reversed and posted again with them.
     if (a && a.shape === shape(lines) && (!coded || a.detail === detail(lines))) { already += 1; continue; }
-    if (a) { reverseEntry(db, a.entry_id, "its source changed", FEED_ACTOR, now); reversed += 1; }
+    if (a) { reverseEntry(db, a.entry_id, rebooked ? "a person changed its booking" : "its source changed", FEED_ACTOR, now, rebooked ? date : undefined); reversed += 1; }
     const v = lastVersion(db, key) + 1;
     const r = postEntry(db, { date, description, created_by: FEED_ACTOR, source_key: v === 1 ? key : `${key}@v${v}`, doc_ref, lines: pair }, now);
     if (r.duplicate) already += 1;

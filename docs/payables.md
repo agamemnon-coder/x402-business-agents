@@ -70,6 +70,13 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
    `data/ap/docs/<sha256>.pdf`; the same file twice is recognised by its hash.
 2. **What is it?** Claude Haiku labels it (invoice, credit note, receipt, reminder, other); code accepts only those five,
    else keyword rules decide. Only an invoice, a credit note or a reminder is read in full.
+
+   **A bill in other words** (`src/ap/billWords.ts`): a paper labelled "other" whose heading is plainly a bill (a
+   huurnota, a declaratie, "Factuurnr", a fee note, a Honorarnote), with an amount and a sender who is not the company
+   itself, is filed as an invoice and always held: "We think this is a bill. Is it?" (`maybe_a_bill`). Code never pays it
+   alone, at any amount or under any mandate; after a person's yes the CFO still signs the payment. The hold comes from
+   how the paper was filed (`classified_by`), not from its text, so nothing written in the paper ends it. All other
+   checks run as on any invoice. Scans are left as they are (`test/bill-words.test.ts`).
 3. **Read.** Claude Sonnet reads the fields and suggests an expense account. Its reading is used only when the invoice
    number, the total and the IBAN are written in the document and agree with the parser; else the parser's reading is
    used and the audit log says why. The account is accepted only from the chart.
@@ -96,7 +103,8 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
 4. **Checked.** Blocks: a duplicate (also a reminder for an invoice already filed or paid), possible fraud (the existing
    check: changed bank details, a lookalike name, another account holder), an IBAN that fails its checksum, an account
    number or routing code that fails its country's format (an ABA checksum, an 8-digit UK account, a 6-digit sort
-   code), a total that is not subtotal plus tax. A person: a scan no model read (or whose two readings differ), a missing field, a currency Purser cannot
+   code), a total that is not the subtotal plus every VAT, shipping, deposit and discount line printed above it, to the cent
+   (a line code cannot name keeps it blocked). A person: an invoice that mentions a reminder, a credit note or a receipt, a scan no model read (or whose two readings differ), a missing field, a currency Purser cannot
    pay or a bank country it has no payout guide for, a credit note, a receipt. Waits: a supplier not on file. Warns: an amount over twice the supplier's usual, a passed due date.
 5. **A note.** On every irregular invoice Claude Opus writes a short note for the person who decides (the code's own
    reasons without a key). Advisory only: it is shown on the page and with the payment proposal and never changes a
@@ -143,8 +151,8 @@ it reads what the receiving server found. One implementation, `src/lib/mailAuth.
 - **Recorded.** Each document filed from the e-mail keeps the result in `ap_documents.meta_json`: `mail_auth` in words,
   and `mail_auth_by`, `mail_spf`, `mail_dkim`, `mail_dmarc` and `mail_auth_trusted` when the message carried a result.
 
-Tested with header fixtures only (`test/ap-mail-auth.test.ts`, `test/cloud-mail-auth.test.ts`): no mail domain is
-routed yet, so this has not been checked against live mail. The header names and Cloudflare's authserv-id are from
+Tested with header fixtures only (`test/ap-mail-auth.test.ts`, `test/cloud-mail-auth.test.ts`): the mail
+domain is routed since 18 December, and no live invoice mail is on record, so this is not checked against live mail. The header names and Cloudflare's authserv-id are from
 Cloudflare's documentation and the RFCs. Test money only.
 
 ## Paying suppliers abroad
@@ -359,8 +367,8 @@ person; nothing is guessed.
 ## What is real, what is not in v1
 
 - Real: the reading and checks, the documents and the ledger, the payments in the Airwallex sandbox, Face ID.
-- Not yet: paying without Face ID under a limit; a live mailbox (the cloud's e-mail intake is built, no mail domain is
-  set: [go-live.md](go-live.md)); a live link to a bookkeeping package (connectors for Moneybird, Exact Online, Business
+- Not yet: paying without Face ID under a limit; a live mailbox (the cloud's e-mail intake is built and its mail domain
+  routed since 18 December, with no live invoice mail on record: [go-live.md](go-live.md)); a live link to a bookkeeping package (connectors for Moneybird, Exact Online, Business
   Central and Odoo are built in `src/erp` and tested against the vendors' documented shapes only: [erp.md](erp.md));
   several approvers per supplier; FX booking for the Kit 11 EUR invoice payment's conversions (they are in
   the treasury ledger, not in the payables books).
@@ -369,7 +377,7 @@ person; nothing is guessed.
 
 - **A live mailbox:** a poller hands each message's raw bytes to `ingestEmail` (`src/ap/inbox.ts`); the MIME parsing is
   its own function, `parseEml` (`src/ap/eml.ts`). Purser Cloud already receives each company's mail and the runner pulls
-  it into `ingestEmail` (`npm run cloud -- mail`, [cloud.md](cloud.md)); no mail domain is set yet.
+  it into `ingestEmail` (`npm run cloud -- mail`, [cloud.md](cloud.md)); no live invoice mail is on record yet.
 - **Bookkeeping packages:** the ERP connectors in `src/erp` ([erp.md](erp.md)) read the inbox's invoices; the CSV file
   sink (`BookkeepingSink`, `src/ap/books.ts`) stays for a plain export. A sink that fails is logged and never stops the
   inbox or a payment.
@@ -396,6 +404,8 @@ own total line); the CFO signs the batch hash once.
   second waiting batch. The phone lists the batch, not its lines.
 - **Taking a line out**: the passkey signs `batchRemovalSha256(batch hash, line)`; the batch and that line are
   superseded (its invoice is ready again) and a new batch of the rest is filed, with a new hash.
+  The bill of the line taken out can be paid again, on its own or in a later batch, and the CFO signs it: code never pays
+  it alone afterwards, also within the limit (`src/policy/refusedBefore.ts`). It is the same rule as after a person's no.
 - **Execution** (`src/executors/paymentBatch.ts`): each line runs through its own executor with every check of a
   single payment and its own request id. A line that fails leaves the others as they are; the batch is then FAILED and
   running it again runs only the lines neither paid nor closed. A line that failed before anything was sent is closed

@@ -11,7 +11,7 @@
 //   POST /oauth/authorize                           checks the token, then sends the browser back with a one-time code
 //   POST /oauth/token                               the code and its PKCE verifier (S256) for an access token
 //
-// No new secret is kept anywhere: the client's id is signed, not stored; a code is stored as its hash, five minutes,
+// No new secret is kept anywhere: the client's id is signed, not stored; a code is stored as its hash, one minute,
 // good once; the access token is signed and names the connector key it is for (never its secret), so revoking that key
 // in Purser Cloud ends the connection at once. The consent page asks for a connector token made in Purser Cloud
 // (Settings, Connect your AI), so whoever connects Claude already holds the company's own consent for it.
@@ -22,8 +22,10 @@ import { hmacB64u, randomToken, sha256Hex, signedPayload, toB64u } from "../cryp
 import type { Sql } from "../store.js";
 import { ICON_LINKS } from "../brand.js";
 import { ICON_VERSION } from "../../../src/ui/brand/mark.js";
+import { withoutUnseen } from "../../../src/lib/unseen.js";
 
-export const CODE_TTL_MS = 5 * 60 * 1000;
+/** The client exchanges the code at once: a minute is enough (ASVS 5.0 V10.4.3; five until 25 December 2026). */
+export const CODE_TTL_MS = 60 * 1000;
 /** How long the consent page's form is good for: one answer, within ten minutes. */
 export const CONSENT_TTL_MS = 10 * 60 * 1000;
 const enc = new TextEncoder();
@@ -63,6 +65,22 @@ function goodRedirect(u: string): boolean {
   if (url.hash || url.username || url.password) return false;
   if (url.protocol === "https:") return true;
   return url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]");
+}
+
+/** An http address on this computer, taken apart as text: its host, and what follows the port. Null for any other address. */
+function loopbackParts(u: string): { host: string; rest: string } | null {
+  const m = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::([1-9]\d{0,4}))?((?:[/?][^#]*)?)$/.exec(u);
+  return m && Number(m[2] ?? 80) <= 65_535 && goodRedirect(u) ? { host: m[1]!, rest: m[3]! } : null;
+}
+/**
+ * Whether the address a sign-in names is one the client registered: the same text, or, for an address on this computer
+ * only, the same but for its port (RFC 8252 section 7.3: a desktop client listens on whichever port is free). Compared as
+ * text, never as a normalised URL. The code is bound to the address actually used (exchange), and PKCE stays required.
+ */
+function registeredRedirect(registered: readonly string[], asked: string): boolean {
+  if (registered.includes(asked)) return true;
+  const a = loopbackParts(asked);
+  return a !== null && registered.some((r) => { const b = loopbackParts(r); return b !== null && b.host === a.host && b.rest === a.rest; });
 }
 
 /** n: the client's name; r: its redirect addresses; h: the host Purser fetched its metadata document from (CIMD only). */
@@ -137,7 +155,7 @@ async function cimdClient(id: string, fetchDoc: FetchDoc | undefined, now: Date)
   const uris = Array.isArray(doc.redirect_uris) ? doc.redirect_uris : [];
   if (!uris.length || uris.length > 10 || !uris.every((u) => typeof u === "string" && goodRedirect(u))) throw new OAuthRefused(401, "invalid_client", "the client's metadata document needs 1 to 10 redirect_uris (https, or http on localhost)");
   if (doc.token_endpoint_auth_method !== undefined && doc.token_endpoint_auth_method !== "none") throw new OAuthRefused(401, "invalid_client", "only public clients (token_endpoint_auth_method none) can sign in here");
-  const name = typeof doc.client_name === "string" ? [...doc.client_name].filter((ch) => ch >= " " && ch !== "\u007f").join("").slice(0, 60) : "";
+  const name = typeof doc.client_name === "string" ? withoutUnseen(doc.client_name).trim().slice(0, 60) : "";
   const client: Client = { n: name || new URL(id).hostname, r: uris as string[], h: new URL(id).hostname };
   const age = /max-age=(\d{1,7})/.exec(res.headers.get("cache-control") ?? "")?.[1];
   cimdCache.set(id, { client, until: now.getTime() + Math.min(Number(age ?? 300), 3600) * 1000 });
@@ -150,7 +168,7 @@ export async function registerClient(secret: string, body: unknown): Promise<Rec
   const b = (body && typeof body === "object" ? body : {}) as { redirect_uris?: unknown; client_name?: unknown };
   const uris = Array.isArray(b.redirect_uris) ? b.redirect_uris : [];
   if (!uris.length || uris.length > 5 || !uris.every((u) => typeof u === "string" && goodRedirect(u))) throw new OAuthRefused(400, "invalid_redirect_uri", "redirect_uris: 1 to 5 https addresses (or http on localhost)");
-  const name = typeof b.client_name === "string" ? [...b.client_name].filter((ch) => ch >= " " && ch !== "\u007f").join("").slice(0, 60) : "";
+  const name = typeof b.client_name === "string" ? withoutUnseen(b.client_name).trim().slice(0, 60) : "";
   const client: Client = { n: name || "An MCP client", r: uris as string[] };
   const body64 = toB64u(enc.encode(JSON.stringify(client)));
   const client_id = `pcc.${body64}.${await hmacB64u(`client:${secret}`, body64)}`;
@@ -170,7 +188,7 @@ export interface AuthorizeAsk { client_id: string; redirect_uri: string; state: 
 export async function authorizeAsk(secret: string, origin: string, q: URLSearchParams, fetchDoc?: FetchDoc, now?: Date): Promise<{ ask: AuthorizeAsk; client: Client }> {
   const client = await clientOf(secret, q.get("client_id") ?? "", fetchDoc, now);
   const redirect = q.get("redirect_uri") ?? (client.r.length === 1 ? client.r[0]! : "");
-  if (!client.r.includes(redirect)) throw new OAuthRefused(400, "invalid_request", "redirect_uri is not one this client registered");
+  if (!registeredRedirect(client.r, redirect)) throw new OAuthRefused(400, "invalid_request", "redirect_uri is not one this client registered");
   if (q.get("response_type") !== "code") throw new OAuthRefused(400, "unsupported_response_type", "response_type must be code");
   const challenge = q.get("code_challenge") ?? "";
   if (q.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) throw new OAuthRefused(400, "invalid_request", "PKCE is required: code_challenge with code_challenge_method S256");

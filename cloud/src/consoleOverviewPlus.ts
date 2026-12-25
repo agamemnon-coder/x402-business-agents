@@ -136,7 +136,8 @@ async function overviewNext(){
   const here=location.hash;title(t('cs.nav.overview'));
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
   const [m,all,D,BK,AG,PS,AK,PQ]=await Promise.all([me(),api('/v1/invoices?limit=200'),soft('/v1/dashboard'),soft('/v1/books/bookings'),soft('/v1/agents'),soft('/v1/agents/passports'),soft('/v1/agents/asks'),soft('/v1/pq')]);shell();
-  const [H,pilot,eng]=await Promise.all([soft('/v1/home'),m.sandbox&&m.sandbox.pilot?soft('/v1/pilot/summary'):null,CFG.engine?engineStatus().catch(()=>null):null]);
+  // The clocks of a data breach are read with the rest: Home never says that nothing waits while one runs (./consoleGov.ts).
+  const [H,clocks,waits,pilot,eng]=await Promise.all([soft('/v1/home'),gvMay(m)?soft('/v1/incidents?running=1'):undefined,gvMay(m)?soft('/v1/waiting'):undefined,m.sandbox&&m.sandbox.pilot?soft('/v1/pilot/summary'):null,CFG.engine?engineStatus().catch(()=>null):null]);
   // A sandbox company: the hours saved and Claude's work, as its figures (./consoleWelcome.ts).
   const [time,claude]=inSandbox(m)?await Promise.all([soft('/v1/sandbox/time'),soft('/v1/sandbox/claude')]):[null,null];
   // Another page was opened while these were read: this one is not drawn over it (22 Dec 2026).
@@ -150,7 +151,7 @@ async function overviewNext(){
   // its globe, goes below the invoices to act on and the figures; wider, it stays beside the header.
   const phone=matchMedia('(max-width: 640px)').matches,net=m.demo?ovNet():null;
   // What needs this person now, first (cloud/src/consoleToday.ts); the figures and charts follow under their own line.
-  const {now:today1,later,end}=todayTop(m,items,H,{now,pilot,stopped:stopOn(eng),first:eng&&eng.practice_first,box:inSandbox(m)?{time,claude}:null});
+  const {now:today1,later,end}=todayTop(m,items,H,{now,pilot,stopped:stopOn(eng),first:eng&&eng.practice_first,breach:gvClock(m,clocks),waits:waitLine(m,waits),box:inSandbox(m)?{time,claude}:null});
   // Four figures, each from the records; a change or a meter only where the records hold what it compares with.
   // The cash position: the books' opening balance plus what moved since (GET /v1/dashboard money.cash, each day's balance),
   // the ledger's bank when every movement is booked, as Books and Cash & FX show it.
@@ -198,7 +199,7 @@ async function overviewNext(){
   // The menu's count beside Invoices is the heading's own number (a mark in CSS: the menu's words stay the page names).
   navCount(m,pilot&&pilot.ended==='days'?[]:items,H&&H.stands);
   // A company with nothing in it yet: its first steps right under the header (cloud/src/consoleUi.ts startCard).
-  const first=!items.length&&!m.demo&&typeof startCard==='function'?startCard(m):null;
+  const first=!items.length&&!m.demo&&!(pilot&&pilot.ended)&&typeof startCard==='function'?startCard(m):null;
   // 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the
   // Overview is a widget (wgDefs below) the person shows, hides and orders; unarranged, the ones they open most rise.
   const more=D&&days.length?el('div','ov-row ov-r66 ov-more',[cardLink(dcard('opw',t('cs.op.weeks_title'),t('cs.op.weeks_sub',{cur:cur(C),date:dday(D.since)}),opWeeks(D,Math.round(wide?full/2-60:full-40))),'#/transactions',sw('to_tx')),cardLink(dcard('ops',t('cs.op.sup_title'),t('cs.op.sup_sub'),opSuppliers()),'#/transactions',sw('to_tx'))]):null;
@@ -286,7 +287,7 @@ export const OVERVIEW_PLUS_CSS = `
 /* 11 Dec: widgets (Max: "as Apple does, enterprise grade"). The bar says how the page is arranged; editing lifts each
    widget onto a card with its name, move and show controls; arranged moves glide (View Transitions where the browser has
    them). Quick links to what this person opens most sit under it, as chips. */
-.wg-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 -4px; }
+.wg-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 -4px; } .card.rows + .ov2 > .wg-bar:first-child { margin-top: 18px; }
 .wg-note { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin-right: auto; }
 .wg-note svg { width: 14px; height: 14px; color: var(--accent); }
 .wg-ed { min-height: 34px; padding: 0 14px; font-size: 13.5px; }

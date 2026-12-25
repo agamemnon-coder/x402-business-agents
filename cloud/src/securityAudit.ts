@@ -24,6 +24,8 @@ type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUn
 
 /** What a request found out on its way, for its security event: the caller, the platform admin key, and what a route adds. */
 export interface Audit {
+  /** Turned away by Cloudflare's address limit, before anything else: counted, not written one by one (./securityLog.ts refusedAtEdge). */
+  atEdge?: true;
   tenant?: string | null;
   actor?: string | null;
   /** The platform admin key that made the request (its id; "legacy" for the old single token). */
@@ -65,6 +67,9 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "DELETE /v1/users/{id}/passkeys/{credential}": "passkey.removed",
   "POST /v1/keys": "key.created",
   "DELETE /v1/keys/{id}": "key.revoked",
+  // An auditor's link opens the approvals record to its holder: the owners hear of one made or ended, as of a key.
+  "POST /v1/headless/auditor-links": "key.created",
+  "POST /v1/headless/auditor-links/{id}/revoke": "key.revoked",
   "POST /v1/claude/connectors": "key.created",
   "DELETE /v1/claude/connectors/{id}": "key.revoked",
   "DELETE /v1/users/{id}/identities/{provider}": "access.change",
@@ -74,11 +79,13 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   // 21 Dec 2026 (GDPR Art. 16): an owner's correction of a person's name or e-mail is a change to who is reached.
   "POST /v1/users/{id}/profile": "access.change",
   "POST /v1/users/{id}/deactivate": "access.change",
+  "POST /v1/security/cfo-gone/confirm": "access.change",
   "POST /v1/users/{id}/reactivate": "access.change",
   "POST /v1/users/{id}/role": "access.change",
-  "GET /v1/access-review.csv": "data.export",
+  "GET /v1/access-review.csv": "data.export", "POST /v1/records/proof": "data.export",
   // 21 Dec 2026 (GDPR Arts. 15, 20): a person downloading their own data.
   "GET /v1/me/data": "data.export",
+  "GET /v1/users/{id}/data": "data.export",
   "POST /v1/connect/{provider}/finish": "access.change",
   "DELETE /v1/connect/{provider}": "access.change",
   "POST /v1/close": "access.change",
@@ -86,6 +93,10 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "DELETE /v1/sessions/{id}": "access.change",
   "POST /v1/webhook": "policy.change",
   "DELETE /v1/webhook": "policy.change",
+  "POST /v1/headless/channels": "policy.change",
+  "POST /v1/headless/channels/{id}/remove": "policy.change",
+  "POST /v1/headless/email-senders": "policy.change",
+  "POST /v1/headless/email-senders/{id}/remove": "policy.change",
   "POST /v1/security/settings": "policy.change",
   "POST /v1/security/guard/{id}/undo": "policy.change",
   "POST /v1/alerts/targets": "policy.change",
@@ -124,7 +135,9 @@ const WEBHOOK_ROUTES = new Set(["POST /v1/airwallex/webhook", "POST /v1/connect/
 /** Told to the company's owners (ASVS V2.2.3, V2.5.5): a passkey or a key added or taken away. */
 const TOLD_TO_OWNERS = new Set<SecurityKind>(["passkey.enrolled", "passkey.removed", "key.created", "key.revoked"]);
 /** Routes that tell every owner themselves, with what changed (cloud/src/engine/routes.ts): not told twice here. */
-const TELLS_ITSELF = new Set(["POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish"]);
+const TELLS_ITSELF = new Set(["POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish",
+  // An auditor's link is no API key: owners are told of it in its own words (./headless/routes.ts).
+  "POST /v1/headless/auditor-links", "POST /v1/headless/auditor-links/{id}/revoke"]);
 
 /** What kind of token a request carried (never the token): for an auth failure. */
 function tokenKind(authorization: string | null): string {
@@ -149,7 +162,7 @@ export function securityKindOf(method: string, pattern: string, status: number, 
 }
 
 /** Records the request's security event, if it is one; never throws. */
-export async function auditRequest(env: CloudEnvLike, req: Request, res: Response, pattern: string, audit: Audit, now: Date): Promise<void> {
+export async function auditRequest(env: CloudEnvLike, req: Request, res: Response, pattern: string, audit: Audit, now: Date, times = 1): Promise<void> {
   const kind = securityKindOf(req.method, pattern, res.status, audit);
   if (!kind) return;
   // Claude's connector first asks /mcp without a token to learn where to sign in: that is the protocol, not a failure.
@@ -178,7 +191,7 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   // An id of the reserved shape that the operator did plant (HONEYTOKEN_IDS) is told apart from a made-up one.
   const planted = audit.honeytoken && (env.honeytokenIds ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? audit.honeytoken : null;
   if (planted) detail.planted = true;
-  const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail,
+  const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail, times,
     // Only a key the owner planted, by their own list, reaches their phone.
     ...(audit.honeytoken && !(env.plantedTokens ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? { quiet: true } : {}), ...(planted ? { planted } : {}) };
   if (audit.honeytoken && !env.plantedTokens?.trim()) logEvent("error", "alarm_push_off", { rule: "honeytoken", note: "no push was sent: PLANTED_HONEYTOKENS lists no planted key" }, now);
@@ -202,7 +215,8 @@ async function tellOwners(env: CloudEnvLike, tenantId: string, kind: SecurityKin
   // The person whose passkey it was (ASVS V2.5.5): named by the route (detail.person), or, for a new passkey, whoever
   // enrolled it.
   const person = typeof detail?.person === "string" ? detail.person : kind === "passkey.enrolled" && actor && !actor.startsWith("platform:") ? actor : null;
-  await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids }, hook: `security.${kind}`, person }, now);
+  // A removed passkey's event names whose it was: ./deciders.ts counts who could still look within the last day.
+  await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids, ...(kind === "passkey.removed" && person ? { person } : {}) }, hook: `security.${kind}`, person }, now);
 }
 
 /**

@@ -26,6 +26,7 @@ import type { DB } from "../db/open.js";
 import type { AirwallexRail } from "../airwallex/port.js";
 import { toCents } from "../lib/money.js";
 import { companyKey } from "../payouts/requestId.js";
+import { payeeAtBankRefusal } from "./payeeAtBank.js";
 import { ibanSha } from "../agents/invoice.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { BATCH_KIND } from "./batchLines.js";
@@ -289,7 +290,7 @@ function microRequestId(db: DB, r: CoolingRow): string {
  * The row is SUBMITTING, with its request id, before the bank is called; after an ambiguous answer the next call
  * adopts only exactly this payment (same request id, same payee, one cent), so it is never sent twice.
  */
-export async function sendMicroVerification(db: DB, rail: Pick<AirwallexRail, "createTransfer" | "findTransferByRequestIdStrict">, coolingId: string, actor: Actor, now = new Date()): Promise<{ transfer_id: string; reference: string }> {
+export async function sendMicroVerification(db: DB, rail: Pick<AirwallexRail, "createTransfer" | "findTransferByRequestIdStrict" | "readPayee">, coolingId: string, actor: Actor, now = new Date()): Promise<{ transfer_id: string; reference: string }> {
   if (actor !== "human") throw new Error("only a person starts a micro-verification");
   const r = coolingById(db, coolingId);
   if (r.micro_status === "CONFIRMED" || r.micro_status === "LOCKED" || r.micro_status === "SENT") throw new Error(`${coolingId}'s micro-verification is ${r.micro_status.toLowerCase()}; nothing is sent again`);
@@ -315,7 +316,12 @@ export async function sendMicroVerification(db: DB, rail: Pick<AirwallexRail, "c
   const found = await rail.findTransferByRequestIdStrict(requestId);
   if (found && !isThis(found)) throw new Error(`a transfer with ${coolingId}'s request id is not this micro-verification; a person compares the ledger with Airwallex`);
   // Asked again after the look-up, right before the create; the row stays SUBMITTING, for the next call to look up first.
-  if (!found) refuseIfHeld();
+  if (!found) {
+    // The cent goes to the account on file, or nowhere (./payeeAtBank.ts).
+    const atBank = await payeeAtBankRefusal(db, rail, { proposal_id: coolingId, beneficiary_id: r.beneficiary_id, transfer_request_id: requestId });
+    refuseIfHeld();
+    if (atBank) throw new Error(`${coolingId}'s micro-verification is not sent: ${atBank}`);
+  }
   const t = found ?? await rail.createTransfer({
     requestId, beneficiaryId: r.beneficiary_id, amountCents: MICRO_AMOUNT_CENTS, currency: "EUR", sourceCurrency: "EUR", reference,
     reason: "account verification", approvalSha256: sha256(JSON.stringify({ kind: "payee_micro_verify", cooling_id: coolingId, beneficiary_id: r.beneficiary_id, amount_cents: MICRO_AMOUNT_CENTS })),

@@ -12,6 +12,7 @@
 // The page translates what it reads from a few read-only GETs (NL_DATA_PATHS) as it arrives, and an error's words
 // always. A name, a code, an id or an amount is never in here, so it stays as it is. The API stays English.
 
+import { BOOK_CODES_NL } from "./consoleBookCodes.js";
 import { AGENT_DISPLAY, AP_AGENT_DISPLAY } from "../../src/config/brand.js";
 import { MCC_WORDS } from "../../src/config/policy.js";
 import { RAIL_LABELS } from "../../src/money/registerShape.js";
@@ -20,7 +21,9 @@ import { CATEGORY_WORDS, OUTCOME_WORDS, type Category, type Outcome } from "../.
 import { RULES, type RuleId } from "../../src/negotiate/rails.js";
 import RUN from "../../docs/runs/2026-11-20-partner-rails.json" with { type: "json" };
 import VIC from "../../docs/runs/2026-11-14-vic-5.json" with { type: "json" };
+import { FILE_REFUSED } from "../../src/lib/fileRefusal.js";
 import { STOP_WORDS } from "../../src/lib/stopWords.js";
+import { LAST_DEVICE_BOUND_KEY, NO_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../../src/policy/deviceBoundWords.js";
 import { ROSTER } from "./agentRoster.js";
 import { ASK_WHERE } from "./pilot.js";
 import { AGREEMENT_DRAFT, AGREEMENT_MISSING, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, TRANSFER_MISSING } from "./pilotAgreement.js";
@@ -287,10 +290,16 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   // What an ended pilot did not do (./pilotWindow.ts endedWords; the sentence around it is a pattern below).
   add("no invoice was taken in", "er is geen factuur ingelezen");
   add("no payment was filed or sent", "er is geen betaling ingediend of verstuurd");
+  // Device-bound approval keys (src/policy/deviceBound.ts): the switch refused, and a synced key that vouched for a new one.
+  add(NO_DEVICE_BOUND_KEY.en, NO_DEVICE_BOUND_KEY.nl);
+  add(LAST_DEVICE_BOUND_KEY.en, LAST_DEVICE_BOUND_KEY.nl);
+  add(`${SYNCED_VOUCHES_NOT}. The new key was not enrolled.`, "De sleutel die voor de nieuwe tekende is een gesynchroniseerde passkey, en dit bedrijf vraagt goedkeuringssleutels die op hun eigen apparaat blijven: teken met zo'n sleutel, of laat een tweede eigenaar de nieuwe bevestigen. De nieuwe sleutel is niet toegevoegd.");
   add("the file is not handed out", "het bestand wordt niet uitgegeven");
   add("no practice invoice was released", "er is geen oefenfactuur gekomen");
   add(FROZEN_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform: er wordt niets opgeslagen, goedgekeurd of betaald tot het voorbij is; lezen kan nog wel");
   add(FROZEN_ACCOUNT_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform. Log in met je passkey: inloggen met een account kan weer als het voorbij is");
+  // A file the malware scan refused (./engine/inboxRefusal.ts).
+  for (const w of Object.values(FILE_REFUSED)) add(w.en, w.nl);
   // The agreement gate (./pilotAgreement.ts): what happened, what to do, what still works.
   add(AGREEMENT_MISSING, "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft je getekende pilotovereenkomst nog niet vastgelegd. Er is niets binnengekomen. Stuur de getekende overeenkomst naar je contactpersoon bij Purser, die legt hem vast; tot dan kun je met oefenfacturen werken.");
   add(AGREEMENT_WITHDRAWN, "Je eigen facturen kunnen niet meer binnenkomen: de vastlegging van je pilotovereenkomst is ingetrokken. Er is niets binnengekomen. Wat hier al is, blijft. Vraag je contactpersoon bij Purser; tot die tijd kun je met oefenfacturen werken.");
@@ -329,12 +338,24 @@ const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen,
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The agreement gate, which names the provider (./pilotAgreement.ts SUBPROCESSOR_MISSING).
   ["^Your own invoices cannot come in yet: Purser has not recorded its agreement with (.+), a service the data processing agreement names\\. Nothing was taken in\\. This is for Purser to finish, not for you; until then you can work with practice invoices\\.$", "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft zijn overeenkomst met $1 nog niet vastgelegd, een dienst die de verwerkersovereenkomst noemt. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot die tijd kun je met oefenfacturen werken."],
+  ...BOOK_CODES_NL,
+  // The closing page's sixth request in a day (./pilotNext.ts saveAsk).
+  ["^your company asked (\\d+) times today already; every one of them is read$", "je bedrijf vroeg vandaag al $1 keer iets; elke vraag wordt gelezen"],
   // The pilot's end (./pilotWindow.ts endedWords).
   ["^This payment does not wait any more, so nothing was let go\\. It may be cancelled or paid already$", "Deze betaling wacht niet meer, dus er is niets vrijgegeven. Ze is misschien al geannuleerd of betaald"],
   ["^Purser is still telling your alert channels what was signed, so there is nothing to let go yet$", "Purser meldt nog aan je meldkanalen wat er is getekend, dus er is nog niets om vrij te geven"],
+  // One conversion per bill (src/policy/conversions.ts): why nothing is planned or paid while the bank has not answered.
+  ["^a conversion for this bill \\((.+?)\\) was sent to the bank and its answer never came; nothing more is converted for this bill until the bank answers$", "er is voor deze factuur een omwisseling naar de bank gestuurd ($1) en het antwoord kwam nooit aan; er wordt voor deze factuur niets meer omgewisseld tot de bank antwoordt"],
+  ["^a conversion for this bill \\((.+?)\\) was sent to the bank and its answer never came, and asking the bank again failed \\((.+)\\); nothing more is converted for this bill until the bank answers$", "er is voor deze factuur een omwisseling naar de bank gestuurd ($1) en het antwoord kwam nooit aan; het opnieuw vragen mislukte ($2). Er wordt voor deze factuur niets meer omgewisseld tot de bank antwoordt"],
+  ["^a conversion for this bill \\((.+?)\\) was sent to the bank and its answer never came\\. Asking the bank again failed \\((.+)\\)\\. Nothing is paid or converted for it until the bank answers; Purser asks again by itself$", "er is voor deze factuur een omwisseling naar de bank gestuurd ($1) en het antwoord kwam nooit aan. Het opnieuw vragen mislukte ($2). Er wordt niets betaald of omgewisseld tot de bank antwoordt; Purser vraagt het vanzelf opnieuw"],
+  ["^([A-Z]{3} [\\d.]+) was bought for this bill already and is not in yet \\((.+)\\); nothing more is converted for this bill until it is$", "$1 is al voor deze factuur gekocht en is nog niet binnen ($2); er wordt voor deze factuur niets meer omgewisseld tot het binnen is"],
   ["^This payment is not held, so there is nothing to let go$", "Deze betaling wordt niet vastgehouden, dus er is niets om vrij te geven"],
-  ["^Your pilot ended on (\\d{4}-\\d{2}-\\d{2}): (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "Je pilot is geëindigd op $1: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
-  ["^Your pilot's (\\d+) invoices are used: (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "De $1 facturen van je pilot zijn gebruikt: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
+  ["^Your pilot ended on (\\d{4}-\\d{2}-\\d{2}): (.+)\\. Everything stays readable\\. To go on, open Home and press \"See and choose\"\\.$", "Je pilot is geëindigd op $1: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, open dan Home en druk op \"Bekijk en kies\"."],
+  ["^Your pilot's (\\d+) invoices are used: (.+)\\. Everything stays readable\\. To go on, open Home and press \"See and choose\"\\.$", "De $1 facturen van je pilot zijn gebruikt: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, open dan Home en druk op \"Bekijk en kies\"."],
+  // A file the scan refused at the upload (src/lib/fileScan.ts), said with what to send instead; then any other finding.
+  ["^(.+) was refused by the malware scan: an encrypted PDF, which cannot be scanned \\(send an unencrypted copy\\) \\(kept apart for review as (\\S+)\\); nothing was filed$", "$1 is geweigerd door de virusscan: de pdf is beveiligd. Stuur een kopie zonder beveiliging. Er is niets ingediend (apart gezet als $2)"],
+  ["^(.+) was refused by the malware scan: a PDF with a file attached inside it \\(an e-invoice such as Factur-X\\): send the PDF without the attachment, or the XML on its own \\(kept apart for review as (\\S+)\\); nothing was filed$", "$1 is geweigerd: er zit een bestand in de pdf (een e-factuur zoals Factur-X). Stuur de pdf zonder bijlage, of alleen de XML. Er is niets ingediend (apart gezet als $2)"],
+  ["^(.+) was refused by the malware scan: .+ \\(kept apart for review as (\\S+)\\); nothing was filed$", "$1 is geweigerd door de virusscan: er zit iets in dat niet in een factuur hoort, of het bestand is niet te scannen. Vraag de leverancier om een gewone pdf. Er is niets ingediend (apart gezet als $2)"],
   ["^(.+) is blocked by the CFO policy: the file is not handed out$", "$1 is geblokkeerd door het CFO-beleid: het bestand wordt niet uitgegeven"],
   ["^(.+) has no BIC on file, and a bank file needs one: it is read from the invoice when the supplier is added\\. Pay this bill on Purser's usual route$", "van $1 is geen BIC bekend, en een bankbestand heeft er een nodig: die wordt van de factuur gelezen als de leverancier wordt toegevoegd. Betaal deze factuur op Pursers gewone route"],
   ["^a payment from your own bank is in EUR; this invoice is in ([A-Z]{3})$", "een betaling via je eigen bank is in EUR; deze factuur is in $1"],

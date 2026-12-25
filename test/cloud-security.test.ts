@@ -142,7 +142,8 @@ describe("sessions", () => {
     const own = ownerKey();
     const s = (await login(own)).res.json.session as string;
     expect((await c.req("GET", "/v1/me", { key: s })).status).toBe(200);
-    expect((await c.req("POST", "/v1/auth/logout", { key: s })).status).toBe(200);
+    const out = await c.req("POST", "/v1/auth/logout", { key: s });
+    expect([out.status, out.res.headers.get("clear-site-data")]).toEqual([200, '"cache"']);
     expect((await c.req("GET", "/v1/me", { key: s })).status).toBe(401);
     const s2 = (await login(own)).res.json.session as string;
     expect((await c.req("POST", "/v1/close", { key: s2 })).status).toBe(200);

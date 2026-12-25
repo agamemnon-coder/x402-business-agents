@@ -35,7 +35,9 @@ async function sendApproval(a){
   let r;
   try{r=await a.send()}
   catch(e){if(a.quiet(e)||!answerLost(e))throw e;a.checking('lost');return Object.assign({why:'lost'},await whereNow(a.read,a.wait,LOST_TRIES,a.quiet))}
-  if(r&&r.status==='already'){a.checking('already');return Object.assign({why:'already',message:r.message||''},await whereNow(a.read,a.wait,1,a.quiet))}
+  // An answer cut off on the way says nothing of what was done: lost too, never shown as a refusal.
+  if(!r||typeof r.status!=='string'){a.checking('lost');return Object.assign({why:'lost'},await whereNow(a.read,a.wait,LOST_TRIES,a.quiet))}
+  if(r.status==='already'){a.checking('already');return Object.assign({why:'already',message:r.message||''},await whereNow(a.read,a.wait,1,a.quiet))}
   return {answer:r}}
 // The words for it: { text, tone, settled } (settled: the proposal no longer waits, so the card is drawn again).
 function whereWords(x,t){
@@ -44,8 +46,8 @@ function whereWords(x,t){
   const head=x.why==='lost'?t('cs.eng.lost_head'):t('cs.eng.already_head');
   // "already" while it still waits: a first approval of two (four eyes); the engine's own words say what it waits for.
   if(x.why==='already'&&(s==='waiting'||s==='unknown'))return {text:head+(x.message?' '+x.message:''),tone:'info',settled:false};
-  const line=s==='waiting'?t('cs.eng.where_waiting'):s==='approved'?t('cs.eng.where_approved'):s==='executing'?ag==='at_bank'?t('cs.eng.where_at_bank'):t('cs.eng.where_executing')
+  const line=ag==='refused_there'?t('cs.eng.where_refused_there'):s==='waiting'?t('cs.eng.where_waiting'):s==='approved'?t('cs.eng.where_approved'):s==='executing'?ag==='at_bank'?t('cs.eng.where_at_bank'):t('cs.eng.where_executing')
     :s==='paid'?t('cs.eng.where_paid'):s==='failed'?ag==='at_bank'?t('cs.eng.where_at_bank'):ag==='mismatch'?t('cs.eng.where_check'):ag==='unknown'?t('cs.eng.where_looking'):t('cs.eng.where_failed'):s==='expired'?t('cs.eng.where_expired'):s==='rejected'?t('cs.eng.where_rejected')
     :s==='closed'&&x.proposal&&x.proposal.status==='NEEDS_REAPPROVAL'?t('cs.eng.where_again'):s==='closed'?t('cs.eng.where_closed',{status:x.proposal&&x.proposal.status||''}):t('cs.eng.where_unknown');
-  return {text:head+' '+line,tone:s==='paid'?'ok':s==='failed'?'warn':'info',settled:s!=='waiting'&&s!=='unknown'}}
+  return {text:head+' '+line,tone:ag==='refused_there'?'warn':s==='paid'?'ok':s==='failed'?'warn':'info',settled:s!=='waiting'&&s!=='unknown'}}
 `;

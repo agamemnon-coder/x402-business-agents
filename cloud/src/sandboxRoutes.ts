@@ -14,6 +14,7 @@
 import { z } from "zod";
 import { AuthError, withinRate, type Caller } from "./auth.js";
 import type { EngineApi, UploadResult } from "./engine/api.js";
+import { inboxRefusal } from "./engine/inboxRefusal.js";
 import { companyMode, PilotRefused, reserveIntake, type IntakeChannel } from "./pilot.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import type { Blobs, Sql } from "./store.js";
@@ -164,9 +165,9 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
             past = e;
             return void outcome.set(inv, { not: { key: inv.key, reason: e.message, code: e.code } });
           }
-          const said = e instanceof Error ? e.message : String(e);
-          if (!/nothing was filed$/.test(said)) throw e;
-          outcome.set(inv, { not: { key: inv.key, reason: said.slice(0, 300), code: "refused" } });
+          const refused = inboxRefusal(e);
+          if (!refused) throw e;
+          outcome.set(inv, { not: { key: inv.key, reason: refused.message.slice(0, 300), code: "refused" } });
         }
       };
       await inLanes(batch, GENERATE_LANES, (inv) => (inv.scenario === "duplicate" ? batch.slice(0, batch.indexOf(inv)).filter((x) => x.supplier.name === inv.supplier.name) : []), one);
@@ -188,7 +189,7 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       await engine.sync().catch(() => undefined);
       return json(200, { state: out.state, limit: { currency: PRACTICE_ALONE_LIMIT.currency, amount: PRACTICE_ALONE_LIMIT.amount } });
     } },
-    { method: "GET", path: "/v1/sandbox/time", summary: "A sandbox company only: the hours Purser saved on the invoices it finished, against what the company says they cost it today: { told, savings, headline }; savings is null until it answered the two questions (POST).", need: "read", run: async (c) => {
+    { method: "GET", path: "/v1/sandbox/time", summary: "A sandbox company only: the hours Purser saved on the invoices it finished, against what the company says they cost it today: { told, savings, headline }; savings is null until it answered the two questions (POST); savings.month and headline are null until five of its own invoices are finished.", need: "read", run: async (c) => {
       const t = c.caller!.tenantId, db = new TenantDb(c.env.sql, t);
       await requireSandbox(c.env.sql, t);
       const s = await savings(db, c.env.sql);

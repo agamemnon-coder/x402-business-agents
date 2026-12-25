@@ -69,6 +69,8 @@ const RESTORED = "this company's records don't hold it: they may have been resto
 export const FILED_WORDS = `a file for this bill was already made for your own bank, and ${RESTORED}. Nothing is planned or paid; a person checks with the bank first`;
 export const FILED_UNREAD = "Purser could not check whether this bill was already paid, or put in a file for your own bank. Nothing is planned or paid until it can; try again in a few minutes";
 export const SENT_WORDS = `this bill was already sent to Airwallex, and ${RESTORED}. No file is made; a person compares the records with Airwallex first`;
+/** The register did not answer when a file was fetched. */
+export const NOT_NOTED = "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes";
 const HELD_WORDS = (status: string) => `Airwallex already holds a payment of this bill (${status}), and ${RESTORED}. No file is made; a person compares the records with Airwallex first`;
 export const AWX_UNREAD = "Airwallex could not be asked whether it already holds a payment of this bill. No file is made until it answers; try again in a few minutes";
 
@@ -97,6 +99,19 @@ export async function filedRefusal(outside: OutsidePayouts | null, requestId: st
   let rows: FiledPayout[];
   try { rows = await outside.filed(idsOf(requestId)); } catch { return unchecked(FILED_UNREAD); }
   return rows.some((r) => !(own && r.request_id === requestId && r.terms_sha256 === own && r.made_at === null)) ? { words: FILED_WORDS, check: "filed_at_own_bank" } : null;
+}
+
+/**
+ * Why a file that stands in this ledger may not be handed out, or null: a later payment of its bill is on record outside
+ * the ledger, so the ledger was restored to before the file was thrown away (./thrownAway.ts), given back (./ownBank.ts givesBack) or its
+ * payout closed. A payment at Airwallex under the file's own id counts too.
+ */
+export async function laterPaymentRefusal(outside: OutsidePayouts | null, requestId: string): Promise<string | null> {
+  if (!outside) return null;
+  const ids = laterAttemptIds(requestId);
+  try {
+    return (await outside.filed(ids)).length || (await outside.sentToAirwallex([requestId, ...ids])).length ? `another payment of this bill was made after this file, and ${RESTORED}. The file is not handed out; a person checks with the bank first` : null;
+  } catch { return "Purser could not check whether this bill was paid in another way since, so the file is not handed out yet: try again in a few minutes"; }
 }
 
 /** Why a file for the own bank may not be planned or made under `requestId`, or null: a file made before, then Airwallex. */
