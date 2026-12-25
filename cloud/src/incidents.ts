@@ -13,9 +13,14 @@
 //
 // The other way round (Art. 33(2)): when a breach at Purser touches a company's data, the platform writes it here for
 // that company and tells its owners in the words of docs/compliance/incident-response.md, "Template: telling an affected
-// company". The clock of such an entry starts at the notice: that is when the company knows.
+// company". The clock of such an entry starts at the notice: that is when the company knows. What the breach desk shows a
+// company (./breach/desk.ts) goes in the same entry, under the case's number (purser_ref): one record and one clock,
+// however Purser told it.
 import { z } from "zod";
+import { stateOf } from "../../src/breach/cases.js";
+import type { Shown } from "../../src/breach/papers.js";
 import { AuthError, type Caller } from "./auth.js";
+import { append, caseIdsOf, readCase } from "./breach/store.js";
 import { randomToken } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { oncePerDb } from "./oncePerDb.js";
@@ -69,14 +74,15 @@ export const LineBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("not_reported"), reason: text(2000) }).strict(),
 ]);
 export const BreachBody = z.object({
-  confirm_name: z.string().min(1).max(200), reference: z.string().trim().regex(/^INC-\d{4}-\d{3,}$/, "the incident's id in the breach register, as INC-2026-001"), aware_at: when, what: text(),
+  confirm_name: z.string().min(1).max(200), reference: z.string().trim().regex(/^(?:BR|INC)-\d{4}-\d{3,6}$/, "the number of the case in the breach desk, as BR-2026-001; without a case, the id of the incident record, as INC-2026-001"), aware_at: when, what: text(),
   effects: text().optional(), done: text().optional(), propose: text().optional(), unknown: text().optional(), contact: text(300).optional(), incident: z.string().regex(/^inc_[A-Za-z0-9]{8,40}$/).optional(), ...Kinds,
 }).strict();
 export const INCIDENT_BODIES: Record<string, z.ZodType> = { "POST /v1/incidents": OpenBody, "POST /v1/incidents/{id}/lines": LineBody };
 
-/** Only a signed-in owner or CFO, with their passkey, reads or writes the record. */
+/** Only a signed-in owner or CFO, with their passkey, reads or writes the record; in an export too (./privacy.ts). */
+export const readsRecord = (c: Caller): boolean => c.kind === "session" && !c.via && (c.role === "owner" || c.role === "cfo");
 export function mayRecord(c: Caller): void {
-  if (c.kind !== "session" || c.via || (c.role !== "owner" && c.role !== "cfo")) throw new AuthError(403, "only a signed-in owner or CFO reads or writes the record of data breaches");
+  if (!readsRecord(c)) throw new AuthError(403, "only a signed-in owner or CFO reads or writes the record of data breaches");
 }
 
 const newId = (p: string) => `${p}_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
@@ -133,11 +139,14 @@ export async function runningClocks(sql: Sql, tenantId: string, now: Date): Prom
   return [...grouped(await rowsOf(sql, tenantId))].map(([id, rows]) => ({ id, source: rows[0]!.source, ...standing(rows, now) })).filter((x) => x.status === "running").map((x) => ({ id: x.id, due_at: x.due_at, source: x.source, ...(x.again ? { again: true as const } : {}) })).sort((a, b) => a.due_at.localeCompare(b.due_at));
 }
 
-/** The company's lines with their words open, for its own export (./privacy.ts exportExtraRows). */
-export async function openIncidentRows(sql: Sql, tenantId: string, rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
+/** What an export says in place of the words when a key makes it: a leaked key must not read about its own leak. */
+const WITHHELD = "the words are only in an export that a signed-in owner or CFO makes";
+/** The company's lines for its own export (./privacy.ts exportExtraRows): with their words open, or for a key without them. */
+export async function openIncidentRows(sql: Sql, tenantId: string, rows: Record<string, unknown>[], words_open: boolean): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
   for (const r of rows) {
     const { words, ...rest } = r;
+    if (!words_open) { out.push({ ...rest, text: null, withheld: WITHHELD }); continue; }
     const w = await openWords(sql, tenantId, { id: String(r.id), words: String(words) });
     out.push({ ...rest, text: w ? JSON.stringify(w) : null });
   }
@@ -269,29 +278,73 @@ export function noticeToCompany(name: string, b: z.infer<typeof BreachBody>, now
   ].join("\n");
 }
 
+/** The entry in a company's record that stands under this number, or null. */
+const entryOf = async (sql: Sql, tenantId: string, reference: string): Promise<string | null> =>
+  (await sql.first<{ incident_id: string }>("SELECT incident_id FROM incident_entries WHERE tenant_id = ? AND purser_ref = ? LIMIT 1", [tenantId, reference]))?.incident_id ?? null;
+
+/** What the breach desk shows a company stands in its own record too: the first time as a new entry whose hours run from now, after that as a line in it. */
+export async function recordShown(sql: Sql, tenantId: string, n: Shown, awareAt: string | null, by: string, now: Date): Promise<void> {
+  await incidentTable(sql);
+  const lang = (await sql.first<{ language: string | null }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "nl" ? "nl" : "en", w = n.words[lang];
+  const had = await entryOf(sql, tenantId, n.case), rows = had ? await rowsOf(sql, tenantId, had) : [];
+  await write(sql, { tenantId, incident: had ?? newId("inc"), seq: Math.max(0, ...rows.map((r) => r.seq)) + 1, by: `platform:${by}`, kind: had ? "added" : "opened", source: "purser", now, purser_ref: n.case, ...(had ? {} : { aware_at: now.toISOString() }),
+    words: { what: [[w.happened, ...w.facts, w.period].join(" "), ...w.data].join("\n"), done: w.did.join("\n"), unknown: w.unknown.join("\n"), ...(awareAt ? { purser_aware_at: awareAt } : {}) } });
+}
+
+/** What Purser told the company by notice that no page of the breach desk shows it (./breach/desk.ts GET /v1/incident), newest first: the number and when, no words. */
+export async function toldInRecords(sql: Sql, tenantId: string): Promise<{ reference: string; at: string }[]> {
+  await incidentTable(sql);
+  return sql.all<{ reference: string; at: string }>(`SELECT MIN(purser_ref) AS reference, MIN(at) AS at FROM incident_entries WHERE tenant_id = ? AND source = 'purser' AND incident_id NOT IN
+    (SELECT incident_id FROM incident_entries WHERE tenant_id = ? AND purser_ref IN (SELECT case_id FROM breach_notices WHERE tenant_id = ?)) GROUP BY incident_id ORDER BY MIN(at) DESC`, [tenantId, tenantId, tenantId]);
+}
+
+/** The desk's case a notice belongs to, or null for a number outside it. While the company is in an open case, that case's number is the one to use: another one would start a second clock. */
+async function caseFor(sql: Sql, tenantId: string, b: z.infer<typeof BreachBody>): Promise<{ id: string; told: boolean } | null> {
+  if (!b.reference.startsWith("BR-")) {
+    if (!b.incident) for (const id of await caseIdsOf(sql, tenantId)) {
+      const s = stateOf(id, (await readCase(sql, id))!.events);
+      if (!s.drill && !s.closed && !s.no_breach) throw new IncidentRefused(409, "use_case", `this company is in ${id} of the breach desk: send it with that number, so that it has one record and one clock`);
+    }
+    return null;
+  }
+  const c = await readCase(sql, b.reference), s = c && stateOf(b.reference, c.events);
+  if (!s || !s.companies.includes(tenantId)) throw new IncidentRefused(404, "no_case", "the breach desk has no case with this number and this company in it: add the company there first");
+  if (s.closed) throw new IncidentRefused(409, "case_closed", "this case is closed: reopen it in the breach desk first, with the reason");
+  return { id: b.reference, told: !!s.told[tenantId] };
+}
+
 export async function breachNotice(env: OwnerNoticeEnv, tenant: { id: string; name: string }, b: z.infer<typeof BreachBody>, by: string, now: Date): Promise<{ incident: string; due_at: string; told: NoticeResult; note?: string }> {
   if (b.confirm_name !== tenant.name) throw new IncidentRefused(400, "confirm_name", "type the company's name exactly as it stands: this tells its owners at once");
   notFuture(b.aware_at, now, "when Purser became aware");
   await incidentTable(env.sql);
+  const inCase = await caseFor(env.sql, tenant.id, b);
   const words: Words = { what: b.what, ...(b.effects ? { effects: b.effects } : {}), ...(b.done ? { done: b.done } : {}), ...(b.propose ? { propose: b.propose } : {}), ...(b.unknown ? { unknown: b.unknown } : {}), purser_aware_at: iso(b.aware_at) };
   const line = { tenantId: tenant.id, by, source: "purser" as const, now, purser_ref: b.reference, people_about: b.people_about, records_about: b.records_about, data: b.data, people: b.people, words };
   let incident = b.incident, aware = now.toISOString(), more: Parameters<typeof noticeToCompany>[3];
   if (incident) {
     const rows = (await rowsOf(env.sql, tenant.id, incident)).filter((r) => r.source === "purser");
     if (!rows.length) throw new IncidentRefused(404, "not_found", "no such incident from Purser at this company");
+    const other = inCase && rows.find((r) => r.purser_ref?.startsWith("BR-") && r.purser_ref !== inCase.id);
+    if (other) throw new IncidentRefused(409, "other_case", `that entry is about ${other.purser_ref}, not ${b.reference}: leave incident out`);
     const s = standing(rows, now);
     aware = s.aware_at;
     more = { first: rows.reduce((a, x) => (x.at < a ? x.at : a), rows[0]!.at), due_at: s.due_at, status: s.again ? "not_reported" : s.status };
     await write(env.sql, { ...line, incident, seq: Math.max(...rows.map((r) => r.seq)) + 1, kind: "added" });
   } else {
-    const had = await env.sql.first<{ incident_id: string }>("SELECT incident_id FROM incident_entries WHERE tenant_id = ? AND purser_ref = ? LIMIT 1", [tenant.id, b.reference]);
-    if (had) throw new IncidentRefused(409, "already_told", `this company was already told of ${b.reference}: send what is new with incident: ${had.incident_id}`);
+    const had = await entryOf(env.sql, tenant.id, b.reference);
+    if (had) throw new IncidentRefused(409, "already_told", `this company was already told of ${b.reference}: send what is new with incident: ${had}`);
     incident = newId("inc");
     await write(env.sql, { ...line, incident, seq: 1, kind: "opened", aware_at: aware });
   }
   const told = await tellEveryOwner(env, tenant.id, { kind: more ? "incident.breach_more" : "incident.breach_notice", actor: by, hook: more ? "incident.breach_more" : "incident.breach_notice", detail: { incident, reference: b.reference }, say: noticeToCompany(tenant.name, b, now, more) }, now);
   logEvent("warn", "breach_notice_sent", { tenant: tenant.id, reference: b.reference, by, mailed: told.emails.filter((e) => e.status === "sent").length }, now);
-  const note = notTold(told);
+  let note = notTold(told);
+  // The case says who was told, once an owner really got the e-mail (./breach/desk.ts "told").
+  if (inCase && !inCase.told && told.emails.some((e) => e.status === "sent")) {
+    try { await append(env.sql, inCase.id, by.replace(/^platform:/, ""), now, { kind: "told", who: "company", tenant: tenant.id, when: now.toISOString(), how: "mail", ref: null }); } catch {
+      note = [note, `${inCase.id} does not say yet that this company was told: write it there`].filter(Boolean).join("; ");
+    }
+  }
   if (note) logEvent("error", "breach_notice_not_told", { tenant: tenant.id, reference: b.reference, by, note }, now);
   return { incident, due_at: new Date(Date.parse(aware) + NOTIFY_HOURS * HOUR).toISOString(), told, ...(note ? { note } : {}) };
 }
@@ -344,7 +397,7 @@ export function incidentRoutes<C extends Ctx>(kit: Kit<C>): Route<C>[] {
       else if (moved) await tell(c, "incident.clock_moved", r.id, { due_was: moved.was, due_now: moved.now });
       return kit.json(201, r);
     }) },
-    { method: "POST", path: "/v1/admin/tenants/{id}/breach-notice", summary: "For the platform operator: tell a company of a data breach at Purser that touches its data (Art. 33(2) GDPR): { confirm_name (its name, typed), reference (INC-2026-001), aware_at, what, effects?, done?, propose?, unknown?, contact?, data?, people?, people_about?, records_about?, incident? (a further notice on the same one) }. Opens an entry in the company's own record and tells every owner in the words of the incident plan; the answer says who got the e-mail, with a note when not every owner did, or nobody.", need: "platform", run: guard(async (c) => {
+    { method: "POST", path: "/v1/admin/tenants/{id}/breach-notice", summary: "For the platform operator: tell a company of a data breach at Purser that touches its data (Art. 33(2) GDPR): { confirm_name (its name, typed), reference (the case in the breach desk, BR-2026-001; INC-2026-001 for one without a case), aware_at, what, effects?, done?, propose?, unknown?, contact?, data?, people?, people_about?, records_about?, incident? (a further notice on the same one) }. Opens an entry in the company's own record and tells every owner in the words of the incident plan; the answer says who got the e-mail, with a note when not every owner did, or nobody.", need: "platform", run: guard(async (c) => {
       const b = await kit.body(c, BreachBody, 30_000);
       const id = c.params[0]!;
       const t = /^t_[A-Za-z0-9_-]{6,64}$/.test(id) && !kit.madeUp(id) ? await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ? AND name <> '[purged]'", [id]) : null;

@@ -322,6 +322,70 @@ describe("what a company sees", () => {
     expect(await csv.res.text()).toMatch(/Wat is er gebeurd,.*\r\n[\s\S]*\[VUL IN: wat u deed\]/);
   });
 
+  /** One case with both companies in it, counted at the first. */
+  const counted = async () => { const d = await desk(), r = await d.open({ kind: "supplier", companies: [d.a.id, d.b.id] }); await d.add(r.id, { kind: "lift" }); await d.add(r.id, { kind: "count", tenant: d.a.id }); return { ...d, id: r.id as string }; };
+  type Kept = { source: string; purser_ref: string; aware_at: string; due_at: string; lines: { kind: string; what: string }[] };
+  const kept = async (c: TestCloud, key: string) => (await c.req("GET", "/v1/incidents", { key })).json.items as Kept[];
+  const notice = (c: TestCloud, over: object = {}) => ({ confirm_name: "alder test company", reference: "BR-2026-001", aware_at: c.clock.now.toISOString(), what: "The supplier wrote that files were taken.", ...over });
+
+  it("one record and one clock: what is shown stands in Records under the case's number, and an e-mail about it adds a line there", async () => {
+    const { c, a, b, admin, open, add, id } = await counted();
+    expect((await add(id, { kind: "show", tenant: a.id })).status).toBe(200);
+    const first = c.clock.now.toISOString(), [i] = await kept(c, a.session);
+    expect(i).toMatchObject({ source: "purser", purser_ref: id, aware_at: first, lines: [{ kind: "opened", what: expect.stringContaining("gehackt") }] });
+    expect((await c.req("GET", "/v1/incidents?running=1", { key: a.session })).json.running).toHaveLength(1);
+    expect(await kept(c, b.session)).toEqual([]);
+    later(c, 5);
+    // Told twice is one record: the notice by e-mail goes in the same entry, and its hours do not start again.
+    const twice = await admin.call("POST", `/v1/admin/tenants/${a.id}/breach-notice`, notice(c));
+    expect([twice.status, twice.json.code]).toEqual([409, "already_told"]);
+    const incident = /inc_[A-Za-z0-9]+/.exec(twice.json.error as string)![0];
+    const mails: string[] = [];
+    c.env.alerts = { email: { send: async (m: { text: string }) => { mails.push(m.text); return { ok: true }; } } } as never;
+    await c.env.sql.run("UPDATE users SET email = 'owner@alder.example' WHERE id = ?", [a.owner]);
+    const more = await admin.call("POST", `/v1/admin/tenants/${a.id}/breach-notice`, notice(c, { incident }));
+    expect([more.status, more.json.due_at], JSON.stringify(more.json)).toEqual([201, i!.due_at]);
+    expect(mails[0]).toMatch(/does not start them again/);
+    // An entry of one case takes no notice of another.
+    const second = await open({ kind: "unknown", companies: [a.id] });
+    expect((await admin.call("POST", `/v1/admin/tenants/${a.id}/breach-notice`, notice(c, { incident, reference: second.id }))).json.code).toBe("other_case");
+    // The case knows who was told, and showing a newer version adds a line too.
+    expect((await admin.call("GET", `/v1/admin/breach/${id}`)).json.state.told[a.id]).toMatchObject({ how: "mail" });
+    expect((await add(id, { kind: "show", tenant: a.id })).status).toBe(200);
+    const now = await kept(c, await signIn(c, "alder", a.ownerPasskey));
+    expect(now).toHaveLength(1);
+    expect(now[0]!.due_at).toBe(i!.due_at);
+    expect(now[0]!.lines.map((l) => l.kind)).toEqual(["opened", "added", "added"]);
+  });
+
+  it("told by e-mail first, then shown: still one record; the page about a leak never says there is none", async () => {
+    const { c, a, admin, add, id } = await counted();
+    expect((await admin.call("POST", `/v1/admin/tenants/${a.id}/breach-notice`, notice(c))).status).toBe(201);
+    // Nobody got an e-mail (no mail service here), so the case does not say that the company was told.
+    expect((await admin.call("GET", `/v1/admin/breach/${id}`)).json.state.told[a.id]).toBeUndefined();
+    expect((await c.req("GET", "/v1/me", { key: a.session })).json.incident).toBe(true);
+    expect((await c.req("GET", "/v1/incident", { key: a.session })).json).toEqual({ items: [], in_records: [{ reference: id, at: c.clock.now.toISOString() }] });
+    await add(id, { kind: "show", tenant: a.id });
+    expect((await c.req("GET", "/v1/incident", { key: a.session })).json).toMatchObject({ items: [{ case_id: id }], in_records: [] });
+    expect((await kept(c, a.session)).map((x) => x.lines.length)).toEqual([2]);
+  });
+
+  it("refuses a notice under a number of its own while the company is in a case, a case that is not there, one without this company, and a closed one", async () => {
+    const { c, a, admin, open, add, id } = await counted();
+    const send = async (o: object) => { const r = await admin.call("POST", `/v1/admin/tenants/${a.id}/breach-notice`, notice(c, o)); return [r.status, r.json.code]; };
+    expect(await send({ reference: "INC-2026-001" })).toEqual([409, "use_case"]);
+    expect(await send({ reference: "BR-2026-900" })).toEqual([404, "no_case"]);
+    const other = await open({ kind: "unknown" });
+    expect(await send({ reference: other.id })).toEqual([404, "no_case"]);
+    expect(await send({ reference: "DR-2026-001" })).toEqual([400, "bad_request"]);
+    await add(id, { kind: "no_breach", reason: "The supplier holds none of it" });
+    expect((await add(id, { kind: "closed", reason: "It was never a leak" })).status).toBe(200);
+    expect(await send({})).toEqual([409, "case_closed"]);
+    expect(await kept(c, a.session)).toEqual([]);
+    // No open case holds this company now: a number from the incident record is fine again.
+    expect(await send({ reference: "INC-2026-001" })).toEqual([201, undefined]);
+  });
+
   it("a key is refused, and so is a person who is not the owner, CFO or accountant", async () => {
     const { c, a } = await desk();
     expect((await c.req("GET", "/v1/incident", { key: a.key })).json.code).toBe("incident_person_only");

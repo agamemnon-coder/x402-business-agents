@@ -38,7 +38,7 @@ export const DEFAULT_PART_ROWS = 2000;
 export const DEFAULT_MAX_BYTES = 512 * 1024 * 1024;
 
 export class ExportRefused extends Error {
-  constructor(readonly status: 404 | 409 | 413, message: string) { super(message); }
+  constructor(readonly status: 403 | 404 | 409 | 413, message: string) { super(message); }
 }
 
 export interface Part { table: string; n: number; rows: number; bytes: number; sha256: string }
@@ -81,7 +81,7 @@ function event(t: TenantDb, at: string, kind: string, actor: string, detail: Rec
 }
 
 /** Build a company's export into the store. Refused while another is open, and over the size limit (nothing is left). */
-export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: string, now: Date, opts: { partRows?: number; maxBytes?: number } = {}): Promise<{ id: string; expires_at: string; parts: Part[]; bytes: number; sig_scheme: string }> {
+export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: string, now: Date, opts: { partRows?: number; maxBytes?: number; incidentWords?: boolean } = {}): Promise<{ id: string; expires_at: string; parts: Part[]; bytes: number; sig_scheme: string }> {
   const t = new TenantDb(sql, tenantId);
   await sweepExports(sql, blobs, now, tenantId);
   const iso = now.toISOString();
@@ -117,7 +117,7 @@ export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: 
     const secret = SECRET_COLUMNS[table];
     // P15-011: no credential of a known form or card number in the free-text columns no hash covers (../../src/lib/dlp.ts
     // EXPORT_DLP_COLUMNS); every chained or book column leaves byte for byte, so the export restores (./restore.ts).
-    const raw = (TENANT_TABLES as readonly string[]).includes(table) ? await t.select<Record<string, unknown>>(table as (typeof TENANT_TABLES)[number]) : await exportExtraRows(sql, tenantId, table as (typeof EXPORT_EXTRA_TABLES)[number]);
+    const raw = (TENANT_TABLES as readonly string[]).includes(table) ? await t.select<Record<string, unknown>>(table as (typeof TENANT_TABLES)[number]) : await exportExtraRows(sql, tenantId, table as (typeof EXPORT_EXTRA_TABLES)[number], opts.incidentWords);
     const rows = raw.map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; return dlpExportRow(table, copy); });
     for (let n = 0, i = 0; i < rows.length || n === 0; n++, i += partRows) {
       const slice = rows.slice(i, i + partRows);
@@ -175,10 +175,12 @@ export async function signedLink(origin: string, secret: string, tenantId: strin
 }
 
 /** The export's state for its company, with fresh links while it is ready; an expired one is swept first. */
-export async function exportStatus(sql: Sql, blobs: Blobs, origin: string, secret: string, tenantId: string, id: string, now: Date): Promise<Record<string, unknown>> {
+export async function exportStatus(sql: Sql, blobs: Blobs, origin: string, secret: string, tenantId: string, id: string, now: Date, byKey = false): Promise<Record<string, unknown>> {
   await sweepExports(sql, blobs, now, tenantId);
   const row = isProof(id) ? null : await new TenantDb(sql, tenantId).one<ExportRow>("exports", { id });
   if (!row) throw new ExportRefused(404, "no export");
+  // A person's export holds the words of the record of data breaches, which no key reads (./incidents.ts): no link to it either.
+  if (byKey && !(await new TenantDb(sql, tenantId).one("api_keys", { id: row.created_by }))) throw new ExportRefused(403, "a signed-in person made this export: a key gets no link to it. Make one with the key once this one has expired");
   const out: Record<string, unknown> = { id, status: row.status, created_at: row.created_at, expires_at: row.expires_at, bytes: row.bytes, parts: (JSON.parse(row.parts_json) as Part[]).length, downloaded_at: row.downloaded_at };
   if (row.status === "ready") {
     const l = await signedLink(origin, secret, tenantId, id, "manifest", now);

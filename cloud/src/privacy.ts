@@ -55,8 +55,9 @@ export const SECRET_COLUMNS: Record<string, string> = { api_keys: "secret_sha256
 /**
  * Everything the cloud holds for the company, as rows. The documents themselves are not inlined (a large company's would
  * not fit one response in a Worker's memory): `documents_to_fetch` lists each one's path, /v1/documents/{sha256}.
+ * `incidentWords` false: for a caller who may not read the record of data breaches (./incidents.ts readsRecord), a key.
  */
-export async function exportTenant(sql: Sql, tenantId: string): Promise<Record<string, unknown>> {
+export async function exportTenant(sql: Sql, tenantId: string, o: { incidentWords?: boolean } = {}): Promise<Record<string, unknown>> {
   const db = new TenantDb(sql, tenantId);
   const tenant = await sql.first("SELECT id, slug, name, created_at, closed_at, purge_after FROM tenants WHERE id = ?", [tenantId]);
   const out: Record<string, unknown> = { format: "purser-cloud-export/v2", tenant };
@@ -73,7 +74,7 @@ export async function exportTenant(sql: Sql, tenantId: string): Promise<Record<s
     out.device_revocations = [];
   }
   // The company's records outside TenantDb (21 Dec 2026, privacy round): Guard, autopilot, cards, revoked keys, its KYB.
-  for (const t of EXPORT_EXTRA_TABLES) out[t] = (await exportExtraRows(sql, tenantId, t)).map((r) => dlpExportRow(t, { ...r }));
+  for (const t of EXPORT_EXTRA_TABLES) out[t] = (await exportExtraRows(sql, tenantId, t, o.incidentWords)).map((r) => dlpExportRow(t, { ...r }));
   const docs = await db.select<{ sha256: string; filename: string; mime: string; size: number }>("documents", {}, { order: ["sha256"] });
   out.documents_to_fetch = docs.map((d) => ({ sha256: d.sha256, filename: d.filename, mime: d.mime, size: d.size, path: `/v1/documents/${d.sha256}` }));
   return out;
@@ -565,7 +566,7 @@ export const EXPORT_EXTRA_COLUMNS: Readonly<Partial<Record<(typeof EXPORT_EXTRA_
 };
 
 /** One extra table's rows for the company's export, or none when the table was never made. */
-export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof EXPORT_EXTRA_TABLES)[number]): Promise<Record<string, unknown>[]> {
+export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof EXPORT_EXTRA_TABLES)[number], incidentWords = true): Promise<Record<string, unknown>[]> {
   const cols = EXPORT_EXTRA_COLUMNS[table]?.join(", ") ?? "*";
   let rows: Record<string, unknown>[];
   try {
@@ -576,7 +577,7 @@ export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof
     return [];
   }
   // What the company wrote about its own data breaches is sealed at rest and open in its own copy (./incidents.ts).
-  return table === "incident_entries" ? openIncidentRows(sql, tenantId, rows) : rows;
+  return table === "incident_entries" ? openIncidentRows(sql, tenantId, rows, incidentWords) : rows;
 }
 
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */

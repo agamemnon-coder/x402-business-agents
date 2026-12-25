@@ -126,6 +126,14 @@ pack of the period (`npm run audit-pack`), the ledger check (`npm run verify`) a
 > questions, freezes what it can, keeps the record and says the one next step. On paper:
 > [Dutch](breach-card.nl.html), [English](breach-card.en.html). The rules with their sources:
 > [breach-law.md](breach-law.md). The practice runs: [breach-drill.md](breach-drill.md).
+>
+> A company is told in two ways, with **one record and one clock**. **Show** in the desk puts the notice in its portal
+> (`#/incident`) and opens the entry in its own record: its 72 hours run from then. The e-mail to every owner is
+> `POST /v1/admin/tenants/{id}/breach-notice`, with the case's number (`BR-YYYY-NNN`) as `reference`: it opens that same
+> entry, or, when the case was shown first, adds a line to it with `incident` (the refusal names it), and the case then
+> says that the company was told. While a company is in an open case, no other number is taken. A company told under an
+> `INC-` number before there was a case: send a further notice with that `incident` and the case's number first, then
+> show. Both work under the platform freeze.
 
 A personal data breach is a breach of security leading to the accidental or unlawful destruction, loss, alteration,
 unauthorised disclosure of, or access to, personal data (GDPR Art. 4(12)). Every one, notified or not, goes in the
@@ -172,7 +180,7 @@ flowchart LR
 Not legal advice; for the owner and an adviser to review before it is used.
 
 ```text
-Subject: Personal data breach in Purser Cloud affecting <company> (<INC-YYYY-NNN>)
+Subject: Personal data breach in Purser Cloud affecting <company> (<BR-YYYY-NNN>)
 
 To: <the company's contact on record: GET /v1/admin/leak-contacts>
 
