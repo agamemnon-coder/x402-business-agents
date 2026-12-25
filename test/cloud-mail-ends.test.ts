@@ -1,5 +1,6 @@
 // E-mail that is no bookkeeping goes (24 Dec 2026, GDPR Art. 5(1)(e); cloud/src/mailEnds.ts): the stored message of a
 // mail a person called "not an invoice" is deleted 30 days later. The refusals first: what is never deleted.
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MAIL_KEEP_DAYS, mailEndsOf, runMailEnds } from "../cloud/src/mailEnds.js";
 import { fileMail } from "../cloud/src/edge/inbox.js";
@@ -159,6 +160,18 @@ describe("a mail nobody looked at", () => {
     expect(JSON.parse(r[0]!.detail_json)).toMatchObject({ mails: "2" });
     expect(JSON.stringify(r)).not.toMatch(/private word|b\.example/);
     expect(await reminders(B)).toEqual([]);
+  });
+});
+
+describe("one rule for refused e-mail", () => {
+  it("no other job deletes an e-mail or its row: only this one, and the purge of a company that left", () => {
+    const files = readdirSync("cloud/src", { recursive: true }) as string[];
+    const deletes = files.filter((f) => f.endsWith(".ts") && /DELETE FROM inbound_mail|delete\("inbound_mail"/.test(readFileSync(`cloud/src/${f}`, "utf8")));
+    expect(deletes).toEqual([]);
+    const jobs = readFileSync("cloud/src/worker.ts", "utf8");
+    expect(jobs).toContain("runMailEnds("); expect(jobs).not.toMatch(/RefusedMail/);
+    const doc = readFileSync("docs/privacy/retention.md", "utf8") + readFileSync("docs/privacy/data-inventory.md", "utf8");
+    expect(doc).not.toMatch(/a refused one 30 days after it came in|mailSweep/);
   });
 });
 

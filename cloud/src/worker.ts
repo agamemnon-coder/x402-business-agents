@@ -10,7 +10,6 @@ import { ensureSchema, handle, type CloudEnv } from "./app.js";
 import { receiveEmail, type InboundEmail } from "./mail.js";
 import { purgeExpired } from "./privacy.js";
 import { sweepExports } from "./exports.js";
-import { sweepRefusedMail } from "./mailSweep.js";
 import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
 import { pruneSpentStates } from "./spentStates.js";
@@ -540,8 +539,6 @@ export default {
     // Cloudflare's platform (cloud/src/edge/), after the purge and the sweep.
     // What an API key proposed and no one can confirm any more: its body names people and goes (./pendingChanges.ts).
     await edge("changes_forget_failed", async () => { const n = await forgetChanges(env.sql, new Date()); if (n) logEvent("info", "changes_forgotten", { changes: n }); });
-    // Refused e-mail older than 30 days: the message and its row (./mailSweep.ts).
-    await edge("refused_mail_sweep_failed", async () => { logEvent("info", "refused_mail_deleted", await sweepRefusedMail(env.sql, env.blobs, new Date())); });
     // Webhook secrets, alert targets and chat hooks written before they were sealed (30 Nov): sealed now, one row at a
     // time and only if unchanged since read (./sealedFields.ts). Without the key nothing changes.
     // 30 Nov (security review item 3): and every sealed value, the OAuth tokens too, sealed again under the current key
