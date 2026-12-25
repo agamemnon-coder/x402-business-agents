@@ -209,7 +209,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       // Their auditor's links and what they signed for an agent end with them (./tenant.ts).
       ...signedByEnded(db, userId, iso),
       // Their name as it was when they asked for something that waits (./looseningWait.ts); it is no owner's any more, so it never starts.
-      { sql: "UPDATE pending_changes SET body = json_remove(body, '$.asked_by_name') WHERE tenant_id = ? AND proposed_by = ? AND route LIKE 'wait:%'", params: [tenantId, userId] },
+      // Once decided and forgotten (./pendingChanges.ts) the body is empty: no JSON, and nothing left to take out.
+      { sql: "UPDATE pending_changes SET body = json_remove(body, '$.asked_by_name') WHERE tenant_id = ? AND proposed_by = ? AND route LIKE 'wait:%' AND json_valid(body)", params: [tenantId, userId] },
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still
       // being built is never kept (its parts leave the store right after, purgeEndedExportParts).
       db.update("exports", { status: "ready" }, { status: "expired", expires_at: iso }),

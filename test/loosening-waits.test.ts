@@ -5,8 +5,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { forwardEvidence, queueEvidence } from "../cloud/src/evidenceSink.js";
 import { startDue } from "../cloud/src/looseningWait.js";
+import { forgetChanges } from "../cloud/src/pendingChanges.js";
 import { secondPersonChallengeOf } from "../src/lib/challengeDomain.js";
-import { addPasskey, addPerson, cloudAssertion, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPasskey, addPerson, cloudAssertion, signIn, stepUpHeaders, testCloud, usedMeanwhile, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud;
 let A: TestTenant;
@@ -205,6 +206,19 @@ describe("with a colleague who could look at it", () => {
       expect(await stepUp(await signIn(c, "northwind", twin.passkey))).toBe(true);
     });
 
+    it("who asked can be erased after it was stopped or started and the daily job emptied its row", async () => {
+      const stopped = await stepUpOff();
+      expect((await c.req("POST", `/v1/waiting/${stopped.id}/stop`, { key: A.session })).status).toBe(200);
+      await stepUpOff();
+      await aDay(bea, twin);
+      expect(await startDue(c.env, c.clock.now)).toEqual({ started: 1, dropped: 0 });
+      expect(await forgetChanges(c.env.sql, c.clock.now)).toBe(2);
+      const r = await ask(twin.session, twin.passkey, "POST", `/v1/users/${A.owner}/erase`);
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      expect((await named()).find((u) => u.id === A.owner)!.display_name).toBe("[erased]");
+      expect(await c.env.sql.all("SELECT DISTINCT body FROM pending_changes WHERE tenant_id = ?", [A.id])).toEqual([{ body: "" }]);
+    });
+
     it("a rename is written down with the name or not at all, and every owner is told", async () => {
       const mails: { to: string; text: string }[] = [];
       c.env.alerts = { email: { send: async (m: { to: string; text: string }) => { mails.push(m); return { ok: true, status: 200 }; } } } as never;
@@ -222,6 +236,15 @@ describe("with a colleague who could look at it", () => {
       await rename(twin.session, "Bea Second");
       expect(await events()).toHaveLength(1);
     });
+  });
+
+  it("a confirmation whose passkey counted meanwhile (a copy of it) is refused, and nothing starts", async () => {
+    const i = await stepUpOff(), seen = usedMeanwhile(c);
+    const r = await confirm(bea.session, bea.passkey, i);
+    expect(seen()).toBe(1);
+    expect([r.status, r.json.code]).toEqual([401, "signature"]);
+    expect(await stepUp()).toBe(true);
+    expect((await list(A.session)).items.map((x) => x.id)).toEqual([i.id]);
   });
 
   it("the CFO hears of it by e-mail too, the asker is named as the asker, and who left is told nothing", async () => {
