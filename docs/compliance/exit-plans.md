@@ -106,9 +106,10 @@ flowchart LR
 
 **Important** for sanctions screening, not for the payment itself.
 
-- **The day it is gone.** Nothing changes at once: payments are screened against the dataset committed under
-  `docs/evidence/sanctions/` (its SHA-256 checked against its record at the runner's start), never against the
-  publisher. Once that dataset is older than the CFO policy's `sanctions.max_age_days` (7 by default), the runner warns
+- **The day it is gone.** Nothing changes at once: a runner screens payments against the dataset committed under
+  `docs/evidence/sanctions/` (its SHA-256 checked against its record at the runner's start), Purser Cloud against the
+  list it stored last (it renews that itself every day, `cloud/src/sanctionsRenewal.ts`; a renewal that fails leaves it
+  as it is, and the owner's alarm says so after day 3); never against the publisher. Once that list is older than the CFO policy's `sanctions.max_age_days` (7 by default), Purser warns
   and holds every payment above the limit to pay alone until the list is updated (`sanctions.stale_hold`,
   `src/compliance/sanctions/gate.ts`); a missing or unverifiable dataset holds the same way: fail closed.
 - **Keep.** The committed dataset and its record (when, from where, each file's SHA-256) as they were.

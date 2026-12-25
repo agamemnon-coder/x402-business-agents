@@ -77,8 +77,8 @@ export async function agentsOf(db: TenantDb): Promise<Json> {
     const raised = [...mine].reverse().find((r) => r.event === "card.limit_changed");
     // A card resting frozen between approved purchases (src/policy/cards.ts, frozen by default) is not a paused agent.
     const statusRow = [...mine].reverse().find((r) => ["card.frozen", "card.thawed", "card.closed"].includes(r.event) && !(r.event === "card.frozen" && /^frozen by default/.test(String(payload(r).why ?? ""))));
-    // The CFO's pause or stop of this agent, or the emergency stop, as the newest synced policy row says (as stopRefusesCard
-    // in ./app.ts reads it): a pause writes no card event when the card already rests frozen (review 153).
+    // The CFO's pause or stop of this agent, or the emergency stop, as the newest synced policy row says (words
+    // only: whether a card may spend is asked in ./app.ts companyStop): a pause writes no card event when the card already rests frozen (review 153).
     const held = [`pause.${id}`, `stop.${id}`, "freeze"].map((k) => policyNow.get(k)).filter((r): r is Audit => !!r && payload(r).to === "on");
     const cardStatus = statusRow?.event === "card.closed" ? "revoked" : statusRow?.event === "card.frozen" ? "paused" : "active";
     const status = cardStatus === "active" && held.length ? "paused" : cardStatus;

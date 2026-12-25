@@ -24,8 +24,10 @@ import type { EngineApi } from "../engine/api.js";
 import { slugOf } from "../mail.js";
 import { senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import { TenantDb } from "../tenant.js";
-import { PilotRefused, QUOTA_MAIL_NOTE, reserveIntake } from "../pilot.js";
-import { isGateRefusal, ownInvoicesRefusal } from "../pilotAgreement.js";
+import { NEW_SENDER_MAIL_NOTE, PilotRefused, QUOTA_MAIL_NOTE, reserveIntake } from "../pilot.js";
+import { isGateRefusal, ownInvoicesRefusal, requireOwnInvoicesOpen } from "../pilotAgreement.js";
+import { requireOpenPilot } from "../pilotWindow.js";
+import { newSender, nextOfWaiting, type NewSender } from "./newSenders.js";
 
 export interface MailJob { tenant_id: string; mail_id: string }
 /** The Queue binding's producer side, as used here. */
@@ -52,28 +54,50 @@ export async function enqueueMail(sql: Sql, queue: MailQueue, a: { to: string; d
  * a row that is no longer queued is left alone by fileMail. A company whose own invoices are still refused
  * (../pilotAgreement.ts) is passed over, so its waiting e-mail never takes another company's place in the day's `max`. One
  * whose record cannot be read, or whose message the queue does not take, waits for the next day; the others go on.
+ * E-mail that waits for a place of the new senders' (./newSenders.ts) comes after all of that and has a `max` of its own,
+ * shared out between the companies whose e-mail can be filed now, ten each at least: junk sent to one company never takes
+ * another's place, and that of a pilot that stands still (../pilotWindow.ts) stays where it is and takes no share.
  */
 export async function requeueWaitingMail(sql: Sql, queue: MailQueue, now: Date, max = 200): Promise<number> {
   const before = new Date(now.getTime() - 3_600_000).toISOString();
-  const waiting = await sql.all<{ tenant_id: string }>(
+  const OF_NEW = `substr(COALESCE(m.note, ''), 1, ${NEW_SENDER_MAIL_NOTE.length}) = ?`;
+  const waitingAt = async (which: string): Promise<string[]> => (await sql.all<{ tenant_id: string }>(
     `SELECT m.tenant_id FROM inbound_mail m JOIN tenants t ON t.id = m.tenant_id
-     WHERE m.status = 'queued' AND m.received_at < ? AND t.closed_at IS NULL AND m.tenant_id NOT LIKE 't\\_try\\_%' ESCAPE '\\'
-     GROUP BY m.tenant_id ORDER BY MIN(m.received_at)`, [before]);
-  let sent = 0;
-  for (const { tenant_id } of waiting) {
-    if (sent >= max) break;
-    try {
-      if (await ownInvoicesRefusal(sql, tenant_id, now)) continue;
-      const rows = await sql.all<{ id: string }>("SELECT id FROM inbound_mail WHERE tenant_id = ? AND status = 'queued' AND received_at < ? ORDER BY received_at LIMIT ?", [tenant_id, before, max - sent]);
-      for (const r of rows) { await queue.send({ tenant_id, mail_id: r.id }); sent += 1; }
-    } catch (e) {
-      logEvent("error", "inbox_requeue_company_failed", { tenant: tenant_id, error: redact(e instanceof Error ? e.message : String(e)).slice(0, 200) }, now);
+     WHERE m.status = 'queued' AND m.received_at < ? AND ${which} AND t.closed_at IS NULL AND m.tenant_id NOT LIKE 't\\_try\\_%' ESCAPE '\\'
+     GROUP BY m.tenant_id ORDER BY MIN(m.received_at)`, [before, NEW_SENDER_MAIL_NOTE])).map((r) => r.tenant_id);
+  const each = async (tenants: readonly string[], run: (tenantId: string) => Promise<void>): Promise<void> => {
+    for (const t of tenants) {
+      try { await run(t); } catch (e) {
+        logEvent("error", "inbox_requeue_company_failed", { tenant: t, error: redact(e instanceof Error ? e.message : String(e)).slice(0, 200) }, now);
+      }
     }
-  }
+  };
+  let sent = 0;
+  const send = async (tenant_id: string, ids: readonly string[]): Promise<void> => { for (const mail_id of ids) { await queue.send({ tenant_id, mail_id }); sent += 1; } };
+  await each(await waitingAt(`NOT ${OF_NEW}`), async (t) => {
+    if (sent >= max || (await ownInvoicesRefusal(sql, t, now))) return;
+    await send(t, (await sql.all<{ id: string }>(`SELECT m.id FROM inbound_mail m WHERE m.tenant_id = ? AND m.status = 'queued' AND m.received_at < ? AND NOT ${OF_NEW} ORDER BY m.received_at, m.id LIMIT ?`, [t, before, NEW_SENDER_MAIL_NOTE, max - sent])).map((r) => r.id));
+  });
+  // Who takes part is known before the `max` is shared: a pilot that ended keeps its waiting e-mail for as long as it stands
+  // still, so a few of those would else leave the others the least there is, every day. Whoever has fewest comes first, and
+  // what one does not need goes to the rest.
+  const lists = new Map<string, string[]>();
+  await each(await waitingAt(OF_NEW), async (t) => {
+    if (await ownInvoicesRefusal(sql, t, now)) return;
+    try { await requireOpenPilot(sql, t, now, "intake"); } catch (e) { if (e instanceof PilotRefused) return; throw e; }
+    lists.set(t, await nextOfWaiting(sql, t, before));
+  });
+  let left = max, companies = lists.size;
+  await each([...lists.keys()].sort((a, b) => lists.get(a)!.length - lists.get(b)!.length), async (t) => {
+    const ids = lists.get(t)!.slice(0, Math.max(Math.min(10, max), Math.floor(left / companies)));
+    companies -= 1;
+    left -= ids.length;
+    await send(t, ids);
+  });
   return sent;
 }
 
-/** "waiting": not taken in yet, and the row still waits: the company's agreement is not recorded (../pilotAgreement.ts). */
+/** "waiting": not taken in yet, and the row still waits: the company's agreement is not recorded (../pilotAgreement.ts), the day's places for new senders are used (./newSenders.ts), or the pilot stands still and its sender was told it waits (../pilotWindow.ts). */
 export type Filed = { outcome: "filed" | "refused" | "skipped" | "waiting"; note: string } | { outcome: "retry"; note: string };
 
 /** One queued e-mail into the company's engine; the answer says whether the queue should try it again. */
@@ -85,7 +109,7 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
   if (!job || typeof job.tenant_id !== "string" || typeof job.mail_id !== "string" || !ID.test(job.tenant_id) || !ID.test(job.mail_id)) return { outcome: "skipped", note: "not a message of this queue" };
   if (job.tenant_id.startsWith("t_try_")) return { outcome: "skipped", note: "a hands-on company takes no mail" };
   const db = new TenantDb(env.sql, job.tenant_id);
-  const row = await db.one<{ status: string; blob_key: string }>("inbound_mail", { id: job.mail_id });
+  const row = await db.one<{ status: string; blob_key: string; note: string | null }>("inbound_mail", { id: job.mail_id });
   if (!row || row.status !== "queued") return { outcome: "skipped", note: row ? `already ${row.status}` : "no such e-mail" };
   const mark = async (status: "done" | "refused", note: string): Promise<void> => {
     await db.change(db.update("inbound_mail", { id: job.mail_id!, status: "queued" }, { status, note: note.slice(0, 500) }));
@@ -96,41 +120,57 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       await mark("refused", "the stored e-mail is gone; nothing was filed");
       return { outcome: "refused", note: "the stored e-mail is gone" };
     }
-    // A pilot's monthly invoice quota (../pilot.ts): an e-mail counts as one document taken in; past the quota it is
-    // refused for good, with the reason, and nothing is filed.
-    let intake: (() => Promise<void>) | null = null;
-    try { intake = await reserveIntake(env.sql, job.tenant_id, "mail", new Date()); } catch (q) {
+    const auth = senderAuthOf(bytes), waited = !!row.note?.startsWith(NEW_SENDER_MAIL_NOTE);
+    // Whose it is comes first (24 Dec 2026, security review). Mail not shown to be the company's own never counts against
+    // its invoices, so no quota refuses it: it has the day's places instead (./newSenders.ts), and past them it waits. The
+    // company's own counts one invoice before it is filed (../pilot.ts reserveIntake); past the quota or the pilot's
+    // window it is refused for good, with the reason, and nothing is filed.
+    let fresh: NewSender | null = null, intake: () => Promise<void> = async () => {};
+    const waits = async (note: string): Promise<Filed> => {
+      if (fresh) await db.change(db.update("inbound_mail", { id: job.mail_id!, status: "queued" }, { note }));
+      return { outcome: "waiting", note };
+    };
+    try {
+      await requireOwnInvoicesOpen(env.sql, job.tenant_id, new Date());
+      fresh = await newSender(env, job.tenant_id, bytes, auth, row.note, new Date());
+      if (fresh) await requireOpenPilot(env.sql, job.tenant_id, new Date(), "intake");
+      else intake = await reserveIntake(env.sql, job.tenant_id, "mail", new Date());
+    } catch (q) {
       if (!(q instanceof PilotRefused)) throw q;
       // The sender was told this e-mail arrived, and what is missing is a record of Purser's: it stays waiting, off the
       // queue, until the daily job finds the record made (requeueWaitingMail).
       if (isGateRefusal(q)) return { outcome: "waiting", note: q.message };
-      // Marked as the quota's (../pilot.ts QUOTA_MAIL_NOTE): the pilot's pages count these and say so to the company.
-      await mark("refused", `${q.code === "invoice_quota" ? QUOTA_MAIL_NOTE : ""}${q.message}`);
+      // The pilot stands still: a new sender's mail, and any that was told it waits, stays for when it is extended.
+      if (fresh || waited) return await waits(fresh ? fresh.waits(`${q.message} This e-mail waits, nothing of it was filed, and Purser files it once the pilot is extended`) : row.note!);
+      // Marked as the quota's (../pilot.ts QUOTA_MAIL_NOTE), the pilot's window included: its pages count these.
+      await mark("refused", `${QUOTA_MAIL_NOTE}${q.message}`);
       return { outcome: "refused", note: q.message };
     }
     let out: { kind: string; invoice: unknown };
-    const auth = senderAuthOf(bytes);
     try {
+      if (fresh && !(await fresh.take())) return await waits(fresh.waits());
       // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
       out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(auth) });
     } catch (x) {
       await intake().catch(() => undefined);
+      await fresh?.filed(0).catch(() => undefined);
       throw x;
     }
+    const filed = Math.min(Number((out as { filed?: unknown }).filed ?? 1), MAIL_ATTACHMENTS_FILED);
     // Nothing new filed (the same file again, or an e-mail whose PDFs were all filed before): given back to the quota.
-    if (out.kind === "duplicate_document" || !out.invoice) await intake().catch(() => undefined);
-    // 18 Dec 2026 (security review): an e-mail whose sender failed the checks (a trusted server said SPF, DKIM or DMARC
-    // failed) is still filed and shown, held for a person: a spoofed invoice is what Purser is there to catch. It does not
-    // count against the company's invoices, so nobody can use up a pilot by mailing junk to its address; the daily mail
-    // quota (../mail.ts) still bounds how many come in.
-    else if (auth.verdict === "fail") await intake().catch(() => undefined);
+    if (out.kind === "duplicate_document" || !out.invoice) {
+      await intake().catch(() => undefined);
+      await fresh?.filed(0).catch(() => undefined);
+    }
+    // A sender the company does not know yet, or whose checks failed, is filed and shown as any other, and never counts
+    // against the company's own invoices, so nobody can use up a pilot by mailing its address: ./newSenders.ts bounds it.
+    else if (fresh) await fresh.filed(filed);
     // 18 Dec 2026 (red team: one e-mail with 20 invoice PDFs counted as one, so a pilot's 100 became 2,000 by mail):
     // each further invoice the e-mail filed takes its own count. They are filed already; at the limit the rest are not
     // counted past it, and from then on nothing new is taken in (../pilotWindow.ts), so one e-mail overshoots by its
     // attachments at most (20).
     else {
-      const more = Math.max(0, Math.min(Number((out as { filed?: unknown }).filed ?? 1), MAIL_ATTACHMENTS_FILED) - 1);
-      for (let i = 0; i < more; i++) {
+      for (let i = 0; i < filed - 1; i++) {
         try { await reserveIntake(env.sql, job.tenant_id, "mail", new Date()); } catch (q) { if (q instanceof PilotRefused) break; throw q; }
       }
     }

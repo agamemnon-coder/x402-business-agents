@@ -39,7 +39,7 @@ export const FAQ_PROOF: Readonly<Record<string, readonly (readonly [string, stri
   agreement: [["docs/compliance/templates/dpa.md", "agreement between Purser's operator and any of them is recorded."], ["docs/go-live.md", "Drafted, none reviewed by a lawyer and none signed"]],
   abroad: [["cloud/src/pilotReads.ts", 'return r ? r.claude !== "on" : false;'], ["docs/compliance/transfers.md", "D1 database, created in the EU jurisdiction"], ["docs/compliance/transfers.md", "Workers Logs not pinned"], ["docs/compliance/transfers.md", "receive an approval alert only when the company switches one on"]],
   health: [["docs/compliance/templates/terms-of-service.md", "no special categories of personal data;"], ["docs/compliance/templates/dpa.md", "None intended. A document a supplier sends can carry anything"]],
-  sanctions: [["docs/evidence/sanctions/record.json", '"entries": 8009,'], ["docs/security/sanctions-screening.md", "the same name after normalisation. **Refused**"], ["docs/security/sanctions-screening.md", "Owner steps, weekly"]],
+  sanctions: [["docs/evidence/sanctions/record.json", '"entries": 8009,'], ["docs/security/sanctions-screening.md", "the same name after normalisation. **Refused**"], ["docs/security/sanctions-screening.md", "It renews itself"]],
   name: [["src/policy/vop.ts", "no live answer has been seen"], ["docs/integrations/bank-file.md", "**Purser has no Verification of Payee provider connected**"]],
   company: [["src/redesign/privacy.ts", "\"Purser, an eenmanszaak (sole proprietorship)\""], ["src/redesign/legal.ts", "**[Purser's legal name, trade name, legal form and KvK number]**"]],
   stop: [["docs/security/person-stop.md", "**Not called back:** a payment the bank already has."]],

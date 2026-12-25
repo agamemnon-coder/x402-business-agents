@@ -35,7 +35,8 @@ money. It has not been run against any bank's or platform's real MCP server. Cod
 PURSER_FIREWALL_UPSTREAM_TOKEN=<the upstream's sandbox token> KIT11_DB=data/ledger.sqlite \
   npm run -s mcp:firewall -- --upstream https://<the upstream>/mcp
 
-# A stdio upstream: the firewall starts it, with this environment minus Purser's own keys (KIT11_*, PURSER_*, AIRWALLEX_* …).
+# A stdio upstream: the firewall starts it. Of this environment it gets PATH, HOME and the like, and only the names
+# listed under "env" in the configuration ({ "env": ["BANK_MCP_TOKEN"] }); one of Purser's own keys is refused there.
 npm run -s mcp:firewall -- --upstream "npx -y <some-bank-mcp-package>" --config firewall.json
 ```
 

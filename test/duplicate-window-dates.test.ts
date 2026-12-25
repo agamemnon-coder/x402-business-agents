@@ -72,7 +72,10 @@ describe("a wrong date from the model never lets a same-total copy through", () 
     const e = engine({ "BTX-2026-21": date });
     await e.host.seed();
     const first = await e.upload(EN);
-    expect(first.status).toBe("ready");
+    // Read as dated more than half a year ago, it waits for a person itself (24 Dec 2026, src/ap/fraudChecks.ts old_invoice).
+    const old = date === "2026-03-02";
+    expect(first.findings.map((f) => f.code).includes("old_invoice")).toBe(old);
+    expect(first.status).toBe(old ? "needs_review" : "ready");
     const copy = await e.upload(COPY);
     expect(twins(e.db, copy.id)).toEqual([first.id]);
   });

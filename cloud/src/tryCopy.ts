@@ -685,7 +685,7 @@ export const PAY = {
   raw: "Raw answer",
   fileAgain: "File it again",
   retry: "Try the payment again",
-  failed: "Purser could not send this payment. Nothing was paid.",
+  failed: "The payment did not finish. Purser never pays twice.",
 };
 
 /**
@@ -1395,11 +1395,16 @@ export const LIVE = {
     "transfer.ledger_behind": "Not sent: the bank already holds a later try of this bill, so the ledger is behind the bank. A person compares the two.",
     "transfer.retry": "Sending the payment did not work. It is tried again while the approved terms allow it.",
     "transfer.retry_stopped": "The payment is not tried again: a check said no.",
-    "transfer.held_before_create": "The payment was not sent: a stop set after it began was checked just before sending.",
+    "transfer.held_before_create": "A stop was set after this payment began. Purser saw it just before sending and sent nothing more.",
     "transfer.payee_unconfirmed": "It was not confirmed who receives the payment. A person checks it.",
     "transfer.row_conflict": "Two records point at one payment. A person checks it.",
+    "transfer.left_to_follow_up": "The bank has the payment, and a last step after that failed. Purser finishes that step. Nothing is sent again.",
+    "transfer.not_at_bank": "The bank has no payment under this number yet. Purser asks again in an hour.",
+    "transfer.never_sent": "The bank was asked twice and has nothing of this payment. Its invoice can be paid again, with a new signature.",
+    "transfer.follow_refused": "What the bank has is not what was signed. It is not booked. A person checks it.",
     "transfer.follow_failed": "Where the payment stands could not be read. It is read again later.",
-    "transfer.found_after_close": "An earlier payment for this invoice was found. It is not paid twice.",
+    "transfer.found_after_close": "The bank has an earlier payment of this invoice after all. A person checks it now.",
+    "transfer.maybe_paid_twice": "This invoice may have been paid twice. Check it with the bank now.",
     "platform_fee.taken": "Purser's fee of {money} was taken with the payment.",
     "platform_fee.taken_plain": "Purser's fee was taken with the payment.",
     "platform_fee.not_taken": "Purser's fee is off. The payment carried no fee for Purser.",

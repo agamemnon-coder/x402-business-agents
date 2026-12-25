@@ -16,7 +16,7 @@ import { newHybridKeys } from "../appliance/shell/src/admin.js";
 import { createAudit } from "../appliance/workstation/src/audit.js";
 import { createGated, describe as describeOutward, Outward } from "../appliance/workstation/src/gated.js";
 import {
-  assessStaged, BATTERY_MIN, callVerdict, compareVersions, createUpdates, imageTrust, keyFingerprint, OWNER_KEY, parseBootc, parseNotes, policyVerdict,
+  assessStaged, BATTERY_MIN, callVerdict, compareVersions, createUpdates, dropBelowFloor, imageTrust, keyFingerprint, OWNER_KEY, parseBootc, parseNotes, policyVerdict,
   powerVerdict, readPowerSupplies, repositoryOf, securityVersion, type PowerSupply, type UpdateDeps,
 } from "../appliance/workstation/src/updates.js";
 import { SAMPLE_CHECKSUMS, SAMPLE_DIGESTS, SAMPLE_OWNER_KEY, SAMPLE_POLICY, sampleBootcStatus, sampleFiles, sampleUpdates } from "../appliance/workstation/branding/sampleUpdates.js";
@@ -192,6 +192,31 @@ describe("downgrades: a lower security version is refused, a lower version or an
     expect(down.level).toBe("warn");
     expect(down.why.join(" ")).toMatch(/downgrade: 45\.201 is older than the booted 45\.208/);
     expect(assessStaged({ ...b, svn: null }, { version: "45.212", built: null, svn: null }).level).toBe("warn");
+  });
+  // 24 Dec 2026: only the page's own button was refused. A staged image starts at ANY restart (the power menu, a power cut
+  // after a shutdown), so an older signed image with a known hole started all the same.
+  it("right after staging, an image with a lower security version, or none, is dropped, so no restart can start it", () => {
+    const drop = (staged: number | null, o: { status?: string | null; undone?: boolean } = {}) => {
+      const files = sampleFiles({ booted: 2, staged }), calls: string[] = [];
+      let there = true;
+      const r = dropBelowFloor({ status: () => (o.status !== undefined ? o.status : sampleBootcStatus({ staged: there })), readText: (p) => files[p] ?? null, drop: () => { calls.push("drop"); if (o.undone !== false) there = false; } });
+      return { ...r, calls };
+    };
+    for (const staged of [1, null]) expect(drop(staged), String(staged)).toMatchObject({ ok: true, dropped: true, calls: ["drop"] });
+    expect(drop(1).why).toMatch(/security version 1 is below 2/);
+    // The honest one stays, the same number and a higher one; so does a machine with nothing staged.
+    for (const staged of [2, 3]) expect(drop(staged)).toMatchObject({ ok: true, dropped: false, calls: [] });
+    expect(drop(1, { status: sampleBootcStatus({ staged: false }) })).toMatchObject({ ok: true, dropped: false, calls: [] });
+    // Said to be dropped and still there, or bootc's answer unreadable: the unit fails, never "ok".
+    expect(drop(1, { undone: false })).toMatchObject({ ok: false, dropped: false });
+    expect(drop(1, { status: "not json" })).toMatchObject({ ok: false, calls: [] });
+  });
+  it("the stage unit runs that check after every upgrade, also one that ended badly, and before the page's status is written", () => {
+    const unit = readFileSync(join(WS, "rootfs/usr/lib/systemd/system/purser-update-stage.service"), "utf8");
+    const floor = unit.indexOf("\nExecStopPost=/usr/bin/node /usr/lib/purser/workstation/purser-update-floor.mjs\n");
+    expect(floor).toBeGreaterThan(0);
+    expect(floor).toBeLessThan(unit.indexOf("purser-bootc-status"));
+    expect(readFileSync(join(WS, "bin/purser-update-floor.ts"), "utf8")).toContain("dropBelowFloor");
   });
   it("restart to update is refused for a staged image with a lower security version, or none; nothing restarts", () => {
     for (const staged of [1, null]) {

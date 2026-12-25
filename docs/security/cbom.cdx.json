@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:e821e4f5-a4fc-5ce7-97ea-bc9db0441396",
+  "serialNumber": "urn:uuid:d6f004f4-3f6f-56b8-a212-5c527717816a",
   "version": 1,
   "metadata": {
     "component": {
@@ -196,6 +196,9 @@
           },
           {
             "location": "src/compliance/kyb.ts"
+          },
+          {
+            "location": "src/compliance/sanctions/euStream.ts"
           },
           {
             "location": "src/compliance/sanctions/list.ts"
@@ -558,6 +561,9 @@
             "location": "src/redesign/business.ts"
           },
           {
+            "location": "src/redesign/home.ts"
+          },
+          {
             "location": "src/redesign/homeDemo.ts"
           },
           {
@@ -655,9 +661,6 @@
           },
           {
             "location": "src/try/verify.ts"
-          },
-          {
-            "location": "src/ui/paper.ts"
           },
           {
             "location": "src/ui/plate.ts"
@@ -762,6 +765,9 @@
             "location": "cloud/src/engine/checkpoints.ts"
           },
           {
+            "location": "cloud/src/engine/companyKeyKept.ts"
+          },
+          {
             "location": "cloud/src/engine/fileKey.ts"
           },
           {
@@ -775,6 +781,9 @@
           },
           {
             "location": "cloud/src/evidenceSink.ts"
+          },
+          {
+            "location": "cloud/src/headless/auditor.ts"
           },
           {
             "location": "cloud/src/headless/channels.ts"
@@ -1900,6 +1909,9 @@
           },
           {
             "location": "src/domainCheck/checks.ts"
+          },
+          {
+            "location": "src/dossier/signature.ts"
           },
           {
             "location": "src/e2e/checkpointDrill.ts"
@@ -3339,9 +3351,6 @@
           },
           {
             "location": "src/try/verify.ts"
-          },
-          {
-            "location": "src/ui/paper.ts"
           },
           {
             "location": "cloud/src/headless/push.ts"

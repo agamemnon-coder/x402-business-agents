@@ -40,6 +40,9 @@ export const termsSha = (t: DelegationTerms): string => createHash("sha256").upd
 
 export interface DelegationRow { id: string; deputy_user: string; max_cents: number; currency: string; starts_at: string; ends_at: string; terms_json: string; terms_sha256: string; cfo_user: string; credential_id: string; signed_at: string; revoked_at: string | null; revoked_by: string | null }
 
+/** The signature kept under a delegation, and the key it verifies with: public values, all base64url. */
+export interface DelegationProof { id: string; x: string; y: string; authenticator_data: string; client_data_json: string; signature: string; signed_at: string }
+
 function cfoOnly(caller: Caller | null): Caller & { user: string } {
   if (!caller || caller.kind !== "session" || !caller.user) throw new HeadlessRefused(403, "session_only", "a delegation is the signed-in CFO's, with the passkey; an API key cannot");
   if (caller.role !== "cfo") throw new HeadlessRefused(403, "cfo_only", "only the CFO delegates the CFO's approval");
@@ -79,7 +82,9 @@ export async function issueDelegation(db: TenantDb, caller: Caller | null, b: z.
   const at = now.toISOString();
   const row: DelegationRow = { id: `dg_${randomBytes(16).toString("hex")}`, deputy_user: t.deputy, max_cents: t.max_cents, currency: t.currency, starts_at: t.starts_at, ends_at: t.ends_at,
     terms_json: canonicalJson(t), terms_sha256: sha, cfo_user: who.user, credential_id: cred.credential_id, signed_at: at, revoked_at: null, revoked_by: null };
-  await db.apply([db.insert("headless_delegations", { ...row }), db.callerGuard(who, at), db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
+  // Kept with it (24 Dec 2026): what an auditor verifies, also once this passkey is gone.
+  const proof: DelegationProof = { id: row.id, x: cred.x, y: cred.y, authenticator_data: b.assertion.authenticatorData, client_data_json: b.assertion.clientDataJSON, signature: b.assertion.signature, signed_at: at };
+  await db.apply([db.insert("headless_delegations", { ...row }), db.insert("headless_delegation_proofs", { ...proof }), db.callerGuard(who, at), db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
   return delegationView(row, now);
 }
 

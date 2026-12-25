@@ -48,7 +48,7 @@ import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, anchorSignerFrom, checkpointResets, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
 import { companyKeyLog, keyLogging } from "../keylog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
-import { reapplyKeptFreezes } from "./freezesKept.js";
+import { frozenForRows, reapplyKeptFreezes } from "./freezesKept.js";
 import { reapplyKeptStops, stopMirroring } from "./stopsKept.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
@@ -63,6 +63,8 @@ import type { GatewayPort } from "../../../src/airwallex/gateway.js";
 import type { Bank } from "../../../src/airwallex/routedRail.js";
 import { cloudGuard } from "./awxGuard.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
+import { logEvent } from "../log.js";
+import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
 import { filedRegister } from "./filedPayouts.js";
 import { closedWords } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
@@ -167,6 +169,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // A post-quantum (ML-DSA) passkey's signature is checked again synchronously by the execution guard, and a Worker
   // cannot load code synchronously: load it here, once per isolate, only for a company that has one enrolled.
   if (hasMlDsaKey(db)) await loadPasskeyMlDsa();
+  // After a restore (24 Dec 2026): whether this ledger may be another company's (./companyKeyKept.ts). Asked before the
+  // checkpoints and the key log, which would write its keys and its anchor to D1 under this company.
+  const otherLedger = companyKeyKept({ db, sql, tenantId });
   // Before the engine writes a row: the company's signed audit checkpoints, or off as before (./checkpoints.ts). The
   // secrets are read here and nowhere else; the derived key stays in this isolate's memory.
   // Security review item 4: a start afresh is told to every owner, and each new checkpoint goes to the company's webhook.
@@ -176,10 +181,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // owner chose it (PURSER_SIGNER); since 10 Dec their ML-DSA-65 half by a key in Google Cloud KMS when
   // PURSER_GCP_KMS_ML_DSA_KEY and PURSER_GCP_KMS_CREDENTIALS are set. A KMS that cannot be used, or stops signing, makes
   // the ledger fail closed, as a missing secret does; no local key signs in its place.
-  const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS }, notice, anchorSigner: await anchorSignerFrom(env) });
+  const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS }, otherLedger, notice, anchorSigner: await anchorSignerFrom(env) });
   // 4 Dec, key transparency (../keylog/setup.ts): the company's approver-key log, its key derived from the same secret
   // (its own salt); off without it. The execution guard then counts a passkey only as the log holds it.
-  const keyLog = await companyKeyLog({ db, sql, tenantId, secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, notice });
+  const keyLog = await companyKeyLog({ db, sql, tenantId, secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, otherLedger, notice });
   // The object's own table, do_state (./object.ts made it and keeps the company's id in it): the bank and the seed's mark live there too.
   const state = {
     get: (key: string): string | null => (storage.sql.exec("SELECT value FROM do_state WHERE key = ?", key).toArray()[0]?.value as string | undefined) ?? null,
@@ -241,7 +246,14 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // and first whether the company is still open: a payment under way while it closes stops there (./closedCompany.ts).
   // A pilot past its last day pays nothing at either bank, also not what was signed before it (../pilotWindow.ts).
   const over = () => pilotOver(sql, tenantId, new Date());
-  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over()), filed: { ...filedRegister(sql, tenantId), over } });
+  // An engine with another company key plans and sends nothing either (otherLedger, above), and the files this ledger
+  // holds are written back to D1 before anything is planned (./filedPayouts.ts). Asked now, so both stand from the start;
+  // a D1 that does not answer stops the payments, not the engine: each payment asks again.
+  // Until its key is accepted it writes nothing there, or its own files would prove it right the next time.
+  const accepted = acceptedOnly(otherLedger);
+  const register = filedRegister(sql, tenantId, { db, accepted });
+  if (!await otherLedger()) await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
+  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
   // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the
   // demo's own values for a /try test company; for a real one Purser Cloud's secure defaults (among them the call-back
   // on, X-PLAN-062), or a test run's own values where ENGINE_TEST_DEFAULTS is on.
@@ -255,7 +267,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     db, over, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
     rp: { rpId: env.RP_ID, origin: env.ORIGIN }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
-    vault: blobVault(blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
+    vault: blobVault(blobs, tenantId, accepted), feed: async (d, now) => { await accepted(); return feedCloud(d, target, now); },
     ...withClaude(env, sql, tenantId),
     // The hands-on demo: the sample invoices, and a visitor's test company holds at most 8 documents.
     // Speed (12 Nov): on Pay no Claude review note for a try company; code writes it (the Payer agent's reason is on screen).
@@ -273,11 +285,11 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   });
   // P07-023: approval keys revoked after the point this object was restored to are revoked again before it acts, with
   // the key log on or off. A D1 that cannot be read fails the open (cloud/src/keylog/revocations.ts).
-  const keptRevocations = await reapplyKeptRevocations({ db, sql, tenantId, host, notice });
+  const keptRevocations = await reapplyKeptRevocations({ db, sql, tenantId, host, notice, otherLedger });
   // A person's stop set after the point this object was restored to stands again before it acts (./stopsKept.ts).
-  const keptStops = await reapplyKeptStops({ db, sql, tenantId });
+  const keptStops = await reapplyKeptStops({ db, sql, tenantId, otherLedger });
   // And so does every payee Sentinel Guard froze (./freezesKept.ts).
-  await reapplyKeptFreezes({ db, sql, tenantId });
+  await reapplyKeptFreezes({ db, sql, tenantId, otherLedger });
   // The treasury's test money, once in the object's life (the Node engine seeds at its start, which is once in its life too).
   if (state.get("seeded") === null) {
     await host.seed();
@@ -329,13 +341,14 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     releaseHold: async (a) => host.releaseHold(a),
     guardHold: async (a) => host.guardHold(a),
     guardFreeze: async (a) => host.guardFreeze(a),
-    guardFrozen: async () => host.guardFrozen(),
+    guardFrozen: async () => frozenForRows(host.guardFrozen(), otherLedger),
     alarmPause: async (a) => host.alarmPause(a),
     sync: async () => kept(host.sync()),
     events: async (after, limit) => host.events(after, limit),
     vaultFiles: async () => host.vaultFiles(),
     vaultFile: async (path) => host.vaultFile(path),
     forgetPasskey: async (person, o) => host.forgetPasskey(person, o),
+    admitPasskey: async (person) => host.admitPasskey(person),
     notaryRevoke: async (revocations, lost) => host.notaryRevoke(revocations, lost),
     notaryDevice: async (a) => host.notaryDevice(a),
     notaryReenrolRequest: async (a) => host.notaryReenrolRequest(a),
@@ -372,6 +385,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     fileSandbox: async (doc, inbox, sha, practice) => host.fileSandbox(doc, inbox, sha, practice),
     sandboxDocument: async (doc, earlier) => host.sandboxDocument(doc, earlier),
     readFiled: async (sha) => host.readFiled(sha),
+    knownMailSender: async (address) => host.knownMailSender(address),
     // Never a wipe (money-path review): refused while a payout at Airwallex is not reconciled, or any payment is unsettled.
     doNotPay: async (a) => host.doNotPay(a),
     clearInvoiceHold: async (a) => host.clearInvoiceHold(a),
@@ -437,6 +451,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // reads only (src/payouts/reconcileOpen.ts through src/engine/awxActions.ts); the simulated bank is never read.
   const restart = canaryReporting(anchoring({
     resume: async () => kept(acts.resume()),
+    settleLeft: async () => { await kept(acts.settleLeft()); },
     // The PDFs a busy isolate did not get to (22 Dec 2026), then where the payments stand and the read model, as after an upload.
     readAgain: async () => { if (await host.readAgain({ keep: async () => { await ctx.storage.sync?.(); } })) await kept(host.sync()); },
     reconcile: async () => ({ adopted: (await acts.reconcile()).adopted.filter((a) => a.outcome === "adopted").length }),
@@ -449,7 +464,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // And each with the company's file key fetched before it, and what did not open told after it (./fileKey.ts).
   await companyFiles.leave();
   const screened = withEngineFiles(withSanctionsList(restart, sanctions), companyFiles);
-  return { api: withEngineFiles(withSanctionsList(canaryReporting(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
+  return { api: withEngineFiles(withSanctionsList(canaryReporting(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known, held: () => keptRevocations.held }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), settleLeft: screened.settleLeft, unsettled: () => host.unsettled(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

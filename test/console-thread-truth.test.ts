@@ -227,7 +227,7 @@ describe("from the engine's own ledger", () => {
     expect(w.told().p.steps.slice(0, 4)).toEqual(["done", "done", "done", "failed"]);
   }));
   it("refused at the create, given back and filed again: the new request waits, with nothing of the old one", () => run(false, async (w) => {
-    w.db.prepare("UPDATE transfers SET status = 'CANCELLED'").run(); w.db.prepare("UPDATE proposals SET status = 'FAILED' WHERE proposal_id = ?").run(w.first); await w.sync();
+    w.db.prepare("UPDATE transfers SET status = 'CANCELLED', transfer_id = NULL").run(); w.awx.transfers.length = 0; /* refused at the create: the bank holds nothing */ w.db.prepare("UPDATE proposals SET status = 'FAILED' WHERE proposal_id = ?").run(w.first); await w.sync();
     expect(apInvoice(w.db, w.id)!.status).toBe("ready"); expect(w.told().p.steps.join(" ")).toBe("done done next next next next");
     const second = await w.file(); expect(second).not.toBe(w.first); expect(transactionRegister(w.db).rows.some((r) => r.approval.proposal_id === w.first), "the old row is still in the register").toBe(true);
     const got = w.told(); expect(got.p.steps.join(" ")).toBe("done done wait next next next"); expect(Object.values(got.says).join(" ")).not.toMatch(SIGNED);

@@ -215,9 +215,9 @@ describe("the first screen (section D, 6 Nov)", () => {
   it("opens Home with the line, what Purser does, one button, the awards with test money said, and the live demo", () => {
     for (const html of [HOME, homePage()]) {
       const h = hero(html), t = words(h);
-      expect(t.slice(0, 460)).toContain(`${HERO} ${HOME_LEAD} ${HOME_CTA} Open the full demo Works with ${WORKS_WITH.map((b) => b.name).join(", ")}. `);
+      expect(t.slice(0, 460)).toContain(`${HERO} ${HOME_LEAD} ${HOME_CTA} See how it works Works with ${WORKS_WITH.map((b) => b.name).join(", ")}. `);
       expect(t).toContain(`${AWARD_WORDS} . Test money only, for now.`);
-      expect(h).toContain('<div class="acts"><a class="btn primary" href="/business#pilot">'); // 24 Dec 2026: the dark one again; the signature is a pen on paper now, no button
+      expect(h).toContain('<div class="acts"><a class="btn" href="/business#pilot">'); // 22 Dec 2026: outlined; the one dark button of the first screen's own is the signature
       expect(h).toContain(`id="${DEMO_ID}"`);
       // The three sentences stay in the README, the form and the deck.
       for (const d of DIFFERENTIATORS) expect(words(html)).not.toContain(d);

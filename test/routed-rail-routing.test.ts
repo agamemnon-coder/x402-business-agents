@@ -85,7 +85,9 @@ function guardOf(o: { blocked?: string | null; capAt?: number } = {}) {
     blocked: async () => g.blockedNow, sendable: async () => undefined,
     spend: async (a) => {
       if (o.capAt !== undefined && a.cents > o.capAt) throw new ActCapReached(`over the daily cap of ${o.capAt} cents`);
+      const fresh = !spent.some((x) => x.key === a.key);
       spent.push(a);
+      return fresh;
     },
     release: async (k) => { released.push(k); },
   };
@@ -200,8 +202,8 @@ describe("the platform freeze's refusal before the bank is HeldBeforeCreate (rev
     await s.rail.within("airwallex", async () => {
       await expect(s.rail.createPayoutTransfer(payout("req-frozen-2", ben.id))).rejects.toBeInstanceOf(HeldBeforeCreate);
     });
-    // The test guard's spend returns nothing (not "newly counted"), so a hold frees nothing (review C2).
-    expect(s.guard.released).not.toContain("req-frozen-2");
+    // A first send, newly counted by this call: freed. A retry's is kept (review C2, below).
+    expect(s.guard.released).toContain("req-frozen-2");
     // Any other gateway refusal is not a freeze and stays what it was.
     s.awx.fail.next = new GatewayRefused("payee writes are off");
     await s.rail.within("airwallex", async () => {
@@ -245,6 +247,16 @@ describe("a money call at Airwallex is spoken for, and freed only on an outright
     });
     expect(s.guard.spent.map((x) => x.key)).toEqual(["req-pay-1"]);
     expect(s.guard.released).toEqual(["req-pay-1"]);
+  });
+
+  it("a refusal of a retry frees nothing: the first send, its answer lost, may be at Airwallex", async () => {
+    const s = setup();
+    const ben = await paidAtAirwallex(s);
+    for (const e of [new AirwallexAmbiguous("/api/v1/transfers/create", new Error("socket hang up")), http(400, "invalid_argument")]) {
+      s.awx.fail.next = e;
+      await s.rail.within("airwallex", async () => { await expect(s.rail.createPayoutTransfer(payout("req-again", ben.id))).rejects.toBe(e); });
+    }
+    expect(s.guard.released).toEqual([]);
   });
 
   it("a 5xx, a lost answer or a duplicate request_id keeps the amount spoken for: money may have moved", async () => {

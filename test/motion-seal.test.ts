@@ -49,11 +49,11 @@ describe("the moving seal is the drawn seal", () => {
 
 describe("how the page loads it", () => {
   it("one file of this site, by its hash; the policy names the hash and no address", () => {
-    const tag = /<script src="([^"]+)" integrity="([^"]+)" crossorigin="anonymous" defer><\/script>/.exec(HOME_PAGE)!; expect(HOME_PAGE.match(/<script[^>]+src=/g)).toHaveLength(2) /* and the first screen's (test/home-paper.test.ts) */;
+    const tag = /<script src="([^"]+)" integrity="([^"]+)" crossorigin="anonymous" defer><\/script>/.exec(HOME_PAGE)!; expect(HOME_PAGE.match(/<script[^>]+src=/g)).toHaveLength(3) /* 22 Dec 2026: and the hero's seal (test/plate.test.ts), and the four scenes' file (test/rail-scenes.test.ts) */;
     expect(tag[1]).toBe(`/assets/${MOTION_FILE}?v=${ASSET_VERSIONS[MOTION_FILE]}`); expect(tag[2]).toBe(MOTION_SRI);
     expect(MOTION_SRI).toBe(`sha256-${createHash("sha256").update(LOGOS[MOTION_FILE]!.body).digest("base64")}`);
     expect(createHash("sha256").update(MOTION_BODY).digest("hex").slice(0, 12)).toBe(ASSET_VERSIONS[MOTION_FILE]);
-    const src = /script-src ([^;]+)/.exec(HOME_CSP)![1]!.split(" "); expect(src).toHaveLength(3); for (const s of src) expect(s).toMatch(/^'sha256-[A-Za-z0-9+/=]+'$/); expect(src).toContain(`'${MOTION_SRI}'`);
+    const src = /script-src ([^;]+)/.exec(HOME_CSP)![1]!.split(" "); expect(src).toHaveLength(4); for (const s of src) expect(s).toMatch(/^'sha256-[A-Za-z0-9+/=]+'$/); expect(src).toContain(`'${MOTION_SRI}'`);
   });
   it("sends nothing, keeps nothing, writes no markup and names no other site", () => {
     expect(MOTION_JS).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|innerHTML|insertAdjacentHTML|https?:|import\(|eval\(|credentials/);

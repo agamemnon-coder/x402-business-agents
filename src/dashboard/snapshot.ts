@@ -957,16 +957,19 @@ function describeRow(r: AuditRow, saleOf: (id: string) => { seq: number; price: 
     }
     case "transfer.ledger_behind": return out(`The payout was not sent: Airwallex already holds a later attempt of this bill (${str(p.later)}, ${str(p.status)}), so this ledger is behind Airwallex, perhaps restored from a backup; a person compares the two`, "refusal");
     case "transfer.left_open": return p.attempts == null ? out(`The ${str(p.amount)} payout stays under way: ${str(p.reason)}`, "refusal") : out(`Airwallex refused the ${str(p.amount)} payout ${str(p.attempts)} times, but it could not be shown that nothing exists under its request_id (${str(p.reason)}); the payout stays under way until a person checks it`, "refusal");
-    case "transfer.held_before_create": return out(`The payment was not sent: ${str(p.reason)}. It was checked again just before the ${str(p.before) === "conversion" ? "conversion" : "payout"} was created; nothing was paid`, "refusal");
+    case "transfer.held_before_create": return out(`Nothing more was sent: ${str(p.reason)}. It was checked again just before the ${str(p.before) === "conversion" ? "conversion was created" : str(p.before) === "resend" ? "payout was sent again; the first send may have reached the bank" : "payout was created"}`, "refusal");
     case "transfer.retry_stopped": return out(`The payout's retries stopped after attempt ${str(p.after_attempt)}: ${str(p.reason)}; nothing was paid`, "refusal");
     case "transfer.refused": {
       const why = `${str(p.code)}${str(p.trace_id) ? `, trace ${str(p.trace_id)}` : ""}`;
       const n = Number(p.attempts);
       return out(`Airwallex refused the ${str(p.amount)} payout (${why})${n > 1 ? ` after ${n} attempts` : ""}; nothing was paid and the payout is closed. A new proposal with Face ID pays the invoice`, "refusal");
     }
+    case "transfer.not_at_bank": return out(`Airwallex holds no transfer under the payout ${s} of invoice ${str(p.invoice_no)}, whose time is over; it is asked once more in an hour`, "info");
+    case "transfer.never_sent": return out(`Payout of invoice ${str(p.invoice_no)} (${str(p.proposal_id)}) closed: Airwallex was asked twice, an hour apart, and holds no transfer under it; the invoice can be proposed again, with a new signature`, "info");
     case "transfer.closed_unsent": return out(`Payout of invoice ${str(p.invoice_no)} (${str(p.amount)}, ${str(p.proposal_id)}) closed by your command: Airwallex holds no transfer under it; the invoice can be proposed again`, "approval");
     case "transfer.row_conflict": return out(`Alarm: Airwallex holds transfer ${s} (${str(p.amount)}) under payout ${str(p.request_id)}, but the ledger's row is ${str(p.row_status)}; nothing more is sent, a person checks it now`, "refusal", { awx_id: s || null });
     case "transfer.payee_unconfirmed": return out(`Alarm: transfer ${s} (${str(p.amount)}) was adopted, but Airwallex never stated its payee; a person checks the payee in the Airwallex web app`, "refusal", { awx_id: s || null });
+    case "transfer.maybe_paid_twice": return out(`Alarm: invoice ${str(p.invoice_no)} may have been paid twice: Airwallex holds transfer ${s} (${str(p.amount)}, ${str(p.status)}) under a closed payout, and the payout ${str(p.other_request_id)} is ${str(p.other_status)}; a person checks it with the bank now`, "refusal", { awx_id: s || null });
     case "transfer.found_after_close": return out(`Alarm: Airwallex holds transfer ${s} (${str(p.amount)}, ${str(p.status)}) under the closed payout ${str(p.request_id)} of invoice ${str(p.invoice_no)}; it is not proposed again, a person checks it now`, "refusal", { awx_id: s || null });
     case "clearing.deposited": return out(`Summit put ${str(p.amount)} USDZ into Alta clearing: its prepaid budget for our stock checks`, "ok", { tx: TX.test(str(p.tx)) ? str(p.tx) : null });
     case "clearing.withdrawn": return out(`Our clearing earnings of ${str(p.amount)} USDZ went to the business account`, "ok", { tx: TX.test(str(p.tx)) ? str(p.tx) : null });
@@ -1223,9 +1226,10 @@ export const REFUSAL_WHAT: Record<string, string> = {
   "transfer.fee_over_ceiling": "Fee above ceiling",
   "transfer.refused": "Payout refused by Airwallex",
   "transfer.retry_stopped": "Payout retries stopped",
-  "transfer.held_before_create": "Payout stopped before it was sent",
+  "transfer.held_before_create": "Stopped just before sending",
   "transfer.row_conflict": "Alarm: payout row changed",
   "transfer.found_after_close": "Alarm: closed payout found at Airwallex",
+  "transfer.maybe_paid_twice": "Alarm: an invoice may have been paid twice",
   "transfer.payee_unconfirmed": "Alarm: payee not confirmed",
   "transfer.left_open": "Payout left under way",
   "transfer.ledger_behind": "Ledger behind Airwallex: nothing sent",

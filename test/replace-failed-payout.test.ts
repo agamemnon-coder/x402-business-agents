@@ -183,6 +183,19 @@ describe("anything less certain: no replacement, a person decides", () => {
     expect(w.awx.transfers).toHaveLength(1);
   });
 
+  it.each(["lists it", "does not answer"])("an earlier payment of the bill, closed as never sent, that Airwallex %s: nothing is sent", async (then) => {
+    const { proposalId, terms } = await sentThenFailed();
+    w.db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, failure_type, approval_sha256, updated_at) VALUES ('earlier', ?, ?, 'EUR', 'LOCAL', '0.00', 'CANCELLED', 'closed_unsent', 'h', ?)").run(terms.invoice_no, terms.amount, new Date().toISOString());
+    const look = w.awx.findTransferByRequestIdStrict.bind(w.awx);
+    w.awx.findTransferByRequestIdStrict = async (rq: string) => {
+      if (rq !== "earlier") return look(rq);
+      if (then === "lists it") return { id: "tr_earlier", status: "PAID", currency: "EUR", amountCents: 1 } as never;
+      throw new Error("503");
+    };
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ outcome: "stopped", code: then === "lists it" ? "held" : "read_failed" });
+    expect([w.awx.transfers.length, events("transfer.found_after_close").length]).toEqual([1, then === "lists it" ? 1 : 0]);
+  });
+
   // Review of 26 Nov: a hold set during the floor's round-trip to Airwallex stops the create too.
   it("the emergency stop pulled while the floor is read on fresh balances: the create is held, nothing is sent, now or later", async () => {
     const { proposalId, terms } = await sentThenFailed();

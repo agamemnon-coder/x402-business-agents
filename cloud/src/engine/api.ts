@@ -44,7 +44,7 @@ export interface EngineStatus {
   mode: "test_money";
   passkey: { credential_id: string; label: string } | null;
   /** Every active approval key: whose (the cloud's id for the person), how it was authorised, until when it cools off (src/engine/host.ts). */
-  passkeys?: { credential_id: string; label: string; person: string | null; how: "first" | "endorsed" | "cosigned" | "recovery" | "restart"; cooling_until: string | null }[];
+  passkeys?: { credential_id: string; label: string; person: string | null; how: "first" | "endorsed" | "cosigned" | "recovery" | "restart"; cooling_until: string | null; /** When it was added. */ enrolled_at?: string }[];
   /** Whether an approval also needs a post-quantum key: switched on, and in force once one is bound (src/engine/host.ts). */
   require_hybrid?: { on: boolean; enforced: boolean };
   /** The active security keys (the second key of high-risk payments) and whose each is (null: nobody on record). */
@@ -164,7 +164,7 @@ export interface EngineApi {
    * payeeKey): on by the guard, off only after an owner's undo with a fresh passkey assertion (cloud/src/guard.ts).
    */
   guardFreeze(a: { payee: string; on: boolean; by: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
-  /** The keys of the payees frozen in the engine (src/engine/host.ts guardFrozen): read only, for the guard's rows. */
+  /** The keys of the payees frozen in the engine (src/engine/host.ts guardFrozen): read only, for the guard's rows; none while its key is not accepted (./freezesKept.ts frozenForRows). */
   guardFrozen(): Promise<string[]>;
   /**
    * The alarm pause in the engine (src/engine/host.ts alarmPause, src/policy/alarmPause.ts): armed by the Worker's guard on a
@@ -182,6 +182,8 @@ export interface EngineApi {
    * safe to repeat. `voided`: what they signed that had not run, sent back for a new signature (src/engine/host.ts).
    */
   forgetPasskey(person: string, o?: { why?: "erasure" | "recovery" | "deactivation"; enrolledBefore?: string }): Promise<{ revoked: number; security_keys?: number; voided?: string[] }>;
+  /** The person may add an approval key again: an erasure or a deactivation (forgetPasskey) closed that, with the registrations they had open. */
+  admitPasskey(person: string): Promise<{ admitted: boolean }>;
   /**
    * A lost-laptop report the cloud verified (../deviceLost.ts): the notary keys it names and the device itself (`lost`,
    * every report, whatever keys it names). The guard stops counting them and the device's attestation feed is refused.
@@ -268,6 +270,11 @@ export interface EngineApi {
   /** A document filed already, by its SHA-256: its invoice, read now when it was filed and never read (files nothing new; A2A, 22 Dec 2026). */
   readFiled(sha256: string): Promise<{ filed: boolean; kind: string; invoice: InvoiceView | null }>;
   /**
+   * What the company knows of an address whose e-mail passed its sender checks (../edge/newSenders.ts, 24 Dec 2026): it
+   * brought an invoice the company has paid, it is a supplier's on file at its account on file, or null. Reads only.
+   */
+  knownMailSender(address: string): Promise<"paid" | "on_file" | null>;
+  /**
    * The pilot sandbox's reset (src/engine/host.ts sandboxReset): never a wipe. Refused while any payment is not settled
    * or a payout at Airwallex is not reconciled; otherwise the invoices not yet paid are archived (rejected, audited).
    */
@@ -320,14 +327,15 @@ export interface EngineApi {
   ownAccount(): Promise<OwnAccountView>;
   /** Sets it, a published test IBAN only. The route lets a signed-in owner alone ask, after a fresh passkey assertion. */
   setOwnAccount(a: { name: string; iban: string; bic: string; by: string }): Promise<{ ok: true; account: OwnAccountView } | { ok: false; reason: string }>;
-  /** A payment's authorisation dossier (src/dossier/dossier.ts), for an auditor or a bank dispute: read only; null when the engine holds no such payment. */
+  /** A payment's authorisation dossier (src/dossier/dossier.ts), for an auditor or a bank dispute, signed whole with the company's audit checkpoint key (company_signature; or saying plainly that it is not signed): read only; null when the engine holds no such payment. */
   dossier(id: string): Promise<PaymentDossier | null>;
   /** The same dossier as an A4 PDF (src/dossier/pdf.ts); null when the engine holds no such payment. */
   dossierPdf(id: string): Promise<Uint8Array | null>;
   /**
    * A payment's or an agent card purchase's dispute evidence pack (src/evidence/disputePack.ts), signed with the
    * company's audit key: the intent commitment only, never the prompt. Read only; null when the engine holds no such
-   * payment; { refused } when no key can sign it.
+   * payment; { refused } when no key can sign it, when the approval on record does not stand, when the ledger does not
+   * match its latest signed checkpoint, or when the signed terms hold an unsalted hash of the payee's account.
    */
   evidence(id: string): Promise<EvidenceAnswer | null>;
   /** The same pack with each committed intent opened (salt and prompt as sent): the route lets a signed-in owner alone ask, after a fresh passkey assertion. */
@@ -360,7 +368,7 @@ export interface EngineApi {
   /** A contact added to a supplier's master data by a signed-in person (`by`: the cloud's id for them). */
   callbackContactAdd(a: { by: string; vendor: string; kind: string; value: string; source: string; source_ref?: string | null; bill?: string }): Promise<{ ok: true; contact: ContactView } | { ok: false; code?: "not_usable" | "not_found"; reason: string }>;
   /** A phone number a person found themselves for an account whose supplier has none from before the change (its id in the queue). */
-  callbackPhoneFound(a: { by: string; account: string; value: string; where: string; printed?: boolean }): Promise<{ ok: true; contact: ContactView; unreachable: string[] } | { ok: false; code: "not_found" | "conflict"; reason: string } | { ok: false; code: "printed_on_bill"; reason: string; printed_on: string }>;
+  callbackPhoneFound(a: { by: string; account: string; value: string; where: string; printed?: boolean }): Promise<{ ok: true; contact: ContactView; unreachable: string[] } | { ok: false; code: "not_found" | "conflict"; reason: string } | { ok: false; code: "printed_on_bill"; reason: string; printed_on: string; how: "yes" | "unknown" | "unread" }>;
   /** A supplier's contact person's own data (GDPR Art. 15): their rows on file and the call-backs naming them; null when unknown. */
   callbackContactExport(contactId: string): Promise<(ContactPerson & { bill_calls: { note_id: string; vendor: string; outcome: string; recorded_at: string }[] }) | null>;
   /** Erases a supplier's contact person (GDPR Art. 17); refused while a signed call-back names them (it is kept with the books). */
@@ -397,4 +405,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "finder", "invoice", "propose", "proposal", "payeeOnFile", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "guardFreeze", "guardFrozen", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "rejectionFrees", "releaseCopyMatch", "correctInvoice", "readInvoiceAgain", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "practiceLimit", "doNotPay", "clearInvoiceHold", "callbackPhoneFound", "releaseDebit", "billCalls", "billCall", "billCallWithdrawStatement", "billCallWithdraw", "billCallStatement", "billCallRecord"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "finder", "invoice", "propose", "proposal", "payeeOnFile", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "guardFreeze", "guardFrozen", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "admitPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "rejectionFrees", "releaseCopyMatch", "correctInvoice", "readInvoiceAgain", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "knownMailSender", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "practiceLimit", "doNotPay", "clearInvoiceHold", "callbackPhoneFound", "releaseDebit", "billCalls", "billCall", "billCallWithdrawStatement", "billCallWithdraw", "billCallStatement", "billCallRecord"] as const);

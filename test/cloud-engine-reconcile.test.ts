@@ -24,6 +24,10 @@ import { airwallexActions, ActVerifier, memoryActStore, type ActStore } from "..
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { nothingSent, recheck } from "../src/ap/inbox.js";
+import { apInvoice } from "../src/ap/store.js";
+import { payoutUnderWay } from "../src/policy/signedApproval.js";
+import { whereItStands } from "../src/payouts/atBank.js";
 import { RECONCILE_PAID_DAYS } from "../src/payouts/reconcileOpen.js";
 import { SAMPLES } from "../cloud/src/engine/samples.gen.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
@@ -342,10 +346,455 @@ describe("the engine's reconciliation of its open payouts at Airwallex (EngineHo
   });
 });
 
+// ---- The bank has the transfer and Purser's payment ended otherwise (24 December) ------------------------------------------
+
+type FakeCalls = Record<"getTransfer" | "transitionTransfer" | "createPayoutTransfer" | "findTransferByRequestIdStrict" | "findTransferByRequestId", (...a: unknown[]) => Promise<unknown>>;
+const bankOf = (c: Company) => c.awxFake as unknown as FakeCalls;
+const invoiceStatus = async (c: Company) => (await c.host.invoice(c.invoiceId))!.status;
+const stopAll = async (c: Company, on: boolean) => { c.db.prepare(on ? "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('freeze', 'on', 'x')" : "DELETE FROM settings WHERE key = 'freeze'").run(); };
+const rowOf = (db: DB) => db.prepare("SELECT status, transfer_id FROM transfers").get() as { status: string; transfer_id: string | null };
+
+/** What the version before today left behind: the bank holds the transfer, its row is under way, the proposal is FAILED. */
+async function leftBehind(c: Company) {
+  const real = bankOf(c).transitionTransfer.bind(c.awxFake);
+  bankOf(c).transitionTransfer = async () => { throw new Error("504"); };
+  await c.acts.approve(c.sign(c.p));
+  bankOf(c).transitionTransfer = real;
+  c.db.prepare("UPDATE proposals SET status = 'FAILED' WHERE proposal_id = ?").run(c.p.id);
+  c.awxFake.transfers[0]!.status = "PROCESSING";
+  c.db.prepare("UPDATE transfers SET status = 'PROCESSING'").run();
+  expect(c.awxFake.transfers).toHaveLength(1);
+  return c.awxFake.transfers[0]!;
+}
+
+describe("a payment the bank has is never left as failed, and never sent again", () => {
+  it.each([1, 2, 3])("status read %i after the create fails once: never FAILED, and the resume finishes it with nothing sent", async (nth) => {
+    const c = await company();
+    const read = bankOf(c).getTransfer.bind(c.awxFake);
+    let n = 0;
+    bankOf(c).getTransfer = async (id) => { if (++n === nth) throw new Error("504 at a status read"); return read(id); };
+    await c.acts.approve(c.sign(c.p));
+    expect(n).toBeGreaterThanOrEqual(nth);
+    expect(events(c.db, "transfer.left_to_follow_up")).toBe(1);
+    expect(events(c.db, "proposal.failed")).toBe(0);
+    // The third read comes after the bank had paid it: the follow-up in the same action finishes it at once.
+    expect([statusOf(c.db, c.p.id), c.host.unsettled()]).toEqual(nth === 3 ? ["EXECUTED", 0] : ["EXECUTING", 1]);
+    // Nobody moves the bank by hand here: the resume asks the sandbox for the step that failed.
+    expect((await c.acts.resume()).resumed).toEqual(nth === 3 ? [] : [{ id: c.p.id, outcome: "EXECUTED" }]);
+    expect(rowOf(c.db).status).toBe("PAID");
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(c.host.unsettled()).toBe(0);
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it("the settle step fails: neither paid nor failed until it is, and a retry or a second Face ID sends nothing", async () => {
+    const c = await company();
+    const settle = bankOf(c).transitionTransfer.bind(c.awxFake);
+    bankOf(c).transitionTransfer = async () => { throw new Error("the simulation answered 500"); };
+    await c.acts.approve(c.sign(c.p));
+    await c.acts.resume();
+    expect(statusOf(c.db, c.p.id)).toBe("EXECUTING");
+    expect((await c.host.proposal(c.p.id))!.again).toEqual({ state: "at_bank" });
+    const retried = await c.acts.retry(c.p.id);
+    expect(retried).toMatchObject({ status: "nothing_to_retry", message: expect.stringContaining("it is at the bank; Purser is asking how it ended. Do not pay it by hand") });
+    expect(retried.message).not.toContain("nothing was paid");
+    expect((await c.acts.approve(c.sign(c.p))).status).toBe("already");
+    expect(await invoiceStatus(c)).toBe("waiting_cfo");
+    bankOf(c).transitionTransfer = settle;
+    await c.acts.resume();
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it("on the simulated bank, which the reconciliation never reads: the resume finishes it all the same", async () => {
+    const c = await company({ airwallex: false });
+    const fake = c.sim as unknown as FakeCalls, settle = fake.transitionTransfer.bind(c.sim);
+    fake.transitionTransfer = async () => { throw new Error("500"); };
+    await c.acts.approve(c.sign(c.p));
+    fake.transitionTransfer = settle;
+    expect([c.acts.reconcilable(), c.host.unsettled()]).toEqual([0, 1]);
+    await c.acts.settleLeft();
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(c.sim.transfers).toHaveLength(1);
+  });
+
+  it("one an earlier version left FAILED, that the sandbox does not settle by itself: only that step is run, nothing is sent", async () => {
+    const c = await company();
+    await leftBehind(c);
+    expect(c.host.unsettled()).toBe(1);
+    const before = c.calls.length;
+    await c.acts.settleLeft();
+    expect(creates(c.calls.slice(before))).toBe(0);
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(c.host.unsettled()).toBe(0);
+    expect((await c.host.proposal(c.p.id))!.again ?? null).toBeNull();
+    expect(c.awxFake.transfers).toHaveLength(1);
+  });
+
+  /** The settle step fails during the approval: EXECUTING, the bank has the transfer. */
+  async function leftExecuting(c: Company) {
+    const real = bankOf(c).transitionTransfer.bind(c.awxFake);
+    bankOf(c).transitionTransfer = async () => { throw new Error("504"); };
+    await c.acts.approve(c.sign(c.p));
+    bankOf(c).transitionTransfer = real;
+    expect(statusOf(c.db, c.p.id)).toBe("EXECUTING");
+    return c.awxFake.transfers[0]!;
+  }
+
+  it.each([
+    ["the bank's transfer is one cent more", (c: Company) => { c.awxFake.transfers[0]!.amountCents += 1; }],
+    ["the payout row has another amount", (c: Company) => { c.db.prepare("UPDATE transfers SET amount = '1.00'").run(); }],
+    ["the terms changed after the signature", (c: Company) => { c.db.prepare("UPDATE proposals SET terms_json = json_set(terms_json, '$.amount', '9999.00')").run(); }],
+  ])("%s: neither the resume nor the settle step moves it, with or without a follow-up first, and nothing asks again", async (_what, change) => {
+    for (const [left, first] of [[leftBehind, false], [leftBehind, true], [leftExecuting, false], [leftExecuting, true]] as const) {
+      const c = await company();
+      const tr = await left(c), was = tr.status;
+      change(c);
+      if (first) await c.host.sync();
+      await c.acts.resume();
+      await c.acts.settleLeft();
+      await c.host.sync();
+      expect(tr.status).toBe(was);
+      expect(await invoiceStatus(c)).toBe("waiting_cfo");
+      expect(c.host.unsettled()).toBe(0);
+      expect(events(c.db, "airwallex.disagrees")).toBe(1);
+      expect(creates(c.calls)).toBe(1);
+    }
+  });
+
+  it.each([leftBehind, leftExecuting])("under the emergency stop the settle step waits (%o)", async (left) => {
+    const c = await company();
+    const tr = await left(c), was = tr.status;
+    await stopAll(c, true);
+    expect(c.host.unsettled()).toBe(0);
+    await c.acts.settleLeft();
+    await c.acts.resume();
+    expect(tr.status).toBe(was);
+    await stopAll(c, false);
+    expect(c.host.unsettled()).toBe(1);
+    await c.acts.settleLeft();
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it.each(["IN_APPROVAL", "APPROVAL_REJECTED"])("one a person holds at the bank (%s) is not moved, and nothing asks again and again", async (status) => {
+    const c = await company();
+    const tr = await leftBehind(c);
+    tr.status = status;
+    await c.host.sync();
+    expect(c.host.unsettled()).toBe(0);
+    await c.acts.settleLeft();
+    await c.acts.resume();
+    expect(tr.status).toBe(status);
+    expect(await invoiceStatus(c)).toBe("waiting_cfo");
+  });
+
+  it("left EXECUTING, then paid by the bank, with a hold set since: finished by its row, no longer stuck", async () => {
+    const c = await company();
+    const tr = await leftExecuting(c);
+    tr.status = "PAID";
+    await stopAll(c, true);
+    await c.host.sync();
+    expect(statusOf(c.db, c.p.id)).toBe("EXECUTED");
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(c.host.resumable().stuck).toEqual([]);
+  });
+
+  it("a conflicted row never comes back as payable, also after the key that signed it stopped and the bill is checked again", async () => {
+    const c = await company();
+    const make = bankOf(c).createPayoutTransfer.bind(c.awxFake);
+    bankOf(c).createPayoutTransfer = async (t) => { const made = await make(t); c.db.prepare("UPDATE transfers SET status = 'CANCELLED'").run(); return made; };
+    await c.acts.approve(c.sign(c.p));
+    bankOf(c).createPayoutTransfer = make;
+    expect(payoutUnderWay(c.db, c.p.id)).not.toBeNull();
+    expect((await c.host.proposal(c.p.id))!.again).toEqual({ state: "mismatch" });
+    // Whatever put the proposal back and the invoice at ready: the bill is not paid a second time.
+    c.db.prepare("UPDATE proposals SET status = 'NEEDS_REAPPROVAL' WHERE proposal_id = ?").run(c.p.id);
+    expect(nothingSent(c.db, apInvoice(c.db, c.invoiceId)!)).toBe(false);
+    c.db.prepare("UPDATE ap_invoices SET status = 'ready', proposal_id = NULL WHERE id = ?").run(c.invoiceId);
+    const again = await c.acts.propose(c.invoiceId);
+    if (again.ok) await c.acts.approve(c.sign(again.proposal));
+    expect(creates(c.calls)).toBe(1);
+    expect(c.awxFake.transfers).toHaveLength(1);
+  });
+
+  /** The first plan runs out unsigned and the bill is planned again: two plans, one request id. */
+  async function plannedAgain(c: Company) {
+    const old = c.p;
+    later(7 * 24 * HOUR);
+    await c.host.sync();
+    expect(["EXPIRED", "NEEDS_REAPPROVAL"]).toContain(statusOf(c.db, old.id));
+    const again = await c.acts.propose(c.invoiceId);
+    if (!again.ok) throw new Error(again.reason);
+    expect(count(c.db, "SELECT COUNT(DISTINCT json_extract(terms_json, '$.transfer_request_id')) AS n FROM proposals WHERE proposal_id IN (?, ?)", old.id, again.proposal.id)).toBe(1);
+    c.p = again.proposal;
+    return old;
+  }
+
+  it("an older plan of the same bill never speaks for the new plan's payout: no flag, still followed, settled and booked", async () => {
+    // Waiting for a person at the bank, with no error at all.
+    const a = await company();
+    await plannedAgain(a);
+    const make = bankOf(a).createPayoutTransfer.bind(a.awxFake);
+    bankOf(a).createPayoutTransfer = async (t) => { const r = await make(t); a.awxFake.transfers[0]!.status = "IN_APPROVAL"; return { ...(r as object), status: "IN_APPROVAL" }; };
+    await a.acts.approve(a.sign(a.p));
+    await a.host.sync();
+    expect([events(a.db, "transfer.follow_refused"), events(a.db, "airwallex.disagrees"), a.acts.reconcilable()]).toEqual([0, 0, 1]);
+    a.awxFake.transfers[0]!.status = "PAID";
+    await a.acts.reconcile();
+    expect(await invoiceStatus(a)).toBe("paid");
+    // And with the settle step failing.
+    for (const left of [leftBehind, leftExecuting]) {
+      const c = await company();
+      await plannedAgain(c);
+      await left(c);
+      await c.host.sync();
+      expect([events(c.db, "transfer.follow_refused"), c.host.unsettled()]).toEqual([0, 1]);
+      await c.acts.settleLeft();
+      expect(await invoiceStatus(c)).toBe("paid");
+      expect(creates(c.calls)).toBe(1);
+    }
+  });
+
+  it("with an older plan there, a payout whose hash is nobody's is flagged all the same, and not booked", async () => {
+    const c = await company();
+    await plannedAgain(c);
+    const tr = await leftBehind(c);
+    c.db.prepare("UPDATE transfers SET approval_sha256 = ?").run("0".repeat(64));
+    tr.status = "PAID";
+    await c.acts.reconcile();
+    await c.acts.settleLeft();
+    expect(events(c.db, "transfer.follow_refused")).toBeGreaterThan(0);
+    expect(await invoiceStatus(c)).not.toBe("paid");
+    expect(c.host.unsettled()).toBe(0);
+  });
+
+  it.each(["REJECTED", "SUPERSEDED", "EXPIRED", "NEEDS_REAPPROVAL"])("a payout row changed to point at an older plan that is %s and that nobody signed is flagged, not booked, and the payment is closed for a person", async (status) => {
+    const c = await company();
+    const old = await plannedAgain(c);
+    const tr = await leftExecuting(c);
+    c.db.prepare("UPDATE proposals SET status = ? WHERE proposal_id = ?").run(status, old.id);
+    c.db.prepare("UPDATE transfers SET approval_sha256 = (SELECT terms_sha256 FROM proposals WHERE proposal_id = ?)").run(old.id);
+    tr.status = "PAID";
+    await c.host.sync();
+    await c.acts.reconcile();
+    await c.acts.settleLeft();
+    expect(events(c.db, "transfer.follow_refused")).toBeGreaterThan(0);
+    expect(events(c.db, "airwallex.disagrees")).toBeGreaterThan(0);
+    expect(statusOf(c.db, c.p.id)).toBe("FAILED");
+    expect(await invoiceStatus(c)).not.toBe("paid");
+    expect([creates(c.calls), c.host.unsettled()]).toEqual([1, 0]);
+  });
+
+  it("an older plan does not speak for the replacement of the new plan's failed payout either", async () => {
+    const c = await company();
+    await plannedAgain(c);
+    const tr = await leftBehind(c);
+    c.db.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(c.p.id);
+    c.db.prepare("UPDATE transfers SET status = 'CANCELLED'").run();
+    const { request_id: first } = c.db.prepare("SELECT request_id FROM transfers").get() as { request_id: string };
+    c.db.prepare(`INSERT INTO transfers (transfer_id, request_id, invoice_no, amount, currency, method, fee_estimate, status, replaces_request_id, approval_sha256, updated_at)
+      SELECT 'tr-second', 'second-' || request_id, invoice_no, amount, currency, method, fee_estimate, 'PROCESSING', request_id, approval_sha256, updated_at FROM transfers`).run();
+    c.awxFake.transfers.push({ ...tr, id: "tr-second", requestId: `second-${first}`, status: "PAID" });
+    await c.host.sync();
+    expect([events(c.db, "transfer.follow_refused"), events(c.db, "airwallex.disagrees")]).toEqual([0, 0]);
+    expect((c.db.prepare("SELECT status FROM transfers WHERE transfer_id = 'tr-second'").get() as { status: string }).status).toBe("PAID");
+  });
+
+  it("the bank's own fee is recorded, with its alarm, when the follow-up is what reads the payment as paid; once", async () => {
+    for (const left of [leftBehind, leftExecuting]) {
+      const c = await company();
+      const tr = await left(c) as unknown as { status: string; fee?: { cents: number; currency: string } };
+      tr.status = "PAID";
+      tr.fee = { cents: 9000, currency: "EUR" };
+      await c.host.sync();
+      await c.host.sync();
+      expect(c.db.prepare("SELECT fee_actual FROM transfers").get()).toEqual({ fee_actual: "EUR 90.00" });
+      expect(count(c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE event IN ('transfer.fee_over_reserve', 'transfer.fee_over_ceiling')")).toBe(1);
+      expect(await invoiceStatus(c)).toBe("paid");
+    }
+  });
+
+  it("a bill with a conflicted row stays with a person when it is checked again, and is never offered for a signature", async () => {
+    const c = await company();
+    const make = bankOf(c).createPayoutTransfer.bind(c.awxFake);
+    bankOf(c).createPayoutTransfer = async (t) => { const made = await make(t); c.db.prepare("UPDATE transfers SET status = 'CANCELLED'").run(); return made; };
+    await c.acts.approve(c.sign(c.p));
+    bankOf(c).createPayoutTransfer = make;
+    await c.host.sync();
+    await recheck(c.db, {}, [c.invoiceId]);
+    expect(await invoiceStatus(c)).toBe("needs_review");
+    c.db.prepare("UPDATE ap_invoices SET status = 'ready', proposal_id = NULL WHERE id = ?").run(c.invoiceId);
+    const again = await c.acts.propose(c.invoiceId);
+    expect(again).toMatchObject({ ok: false });
+    expect(JSON.stringify(again)).toContain("a person checks it at the bank");
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it("a flagged payment is said to be for a person, never that Purser is still asking", async () => {
+    const c = await company();
+    const tr = await leftBehind(c);
+    tr.amountCents += 1;
+    tr.status = "PAID";
+    await c.acts.reconcile();
+    expect((await c.host.proposal(c.p.id))!.again).toEqual({ state: "mismatch" });
+    const said = (await c.acts.retry(c.p.id, { neverLeft: true })).message; // as the page asks
+    expect(said).toContain("a person checks it");
+    expect(said).not.toContain("Purser is asking");
+  });
+
+  it("a row closed while the bank made the transfer: to a person, never ready again, and never said to be unpaid", async () => {
+    const c = await company();
+    const make = bankOf(c).createPayoutTransfer.bind(c.awxFake);
+    bankOf(c).createPayoutTransfer = async (t) => { const made = await make(t); c.db.prepare("UPDATE transfers SET status = 'CANCELLED'").run(); return made; };
+    await c.acts.approve(c.sign(c.p));
+    bankOf(c).createPayoutTransfer = make;
+    expect(events(c.db, "transfer.row_conflict")).toBe(1);
+    await c.host.sync();
+    expect(await invoiceStatus(c)).toBe("needs_review");
+    expect((await c.acts.retry(c.p.id)).message).not.toContain("nothing was paid");
+    await c.acts.resume();
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it("a batch line at the bank before it has an id, and a file for the own bank: never said to be unpaid", async () => {
+    const c = await company();
+    await leftBehind(c);
+    for (const [status, words] of [["SCHEDULED", "it is at the bank"], ["IN_APPROVAL", "it is at the bank"], ["FILED", "it is in a file for your bank"]] as const) {
+      c.db.prepare("UPDATE transfers SET transfer_id = NULL, status = ?").run(status);
+      expect(whereItStands(c.db, c.p.id)).toContain(words);
+    }
+    c.db.prepare("UPDATE transfers SET status = 'CANCELLED'").run();
+    expect(whereItStands(c.db, c.p.id)).toBe("nothing was paid");
+  });
+
+  it("one an earlier version left FAILED: said to be at the bank, followed by reads only, booked once PAID", async () => {
+    const c = await company();
+    const tr = await leftBehind(c);
+    expect(c.acts.reconcilable()).toBe(1);
+    expect((await c.host.proposal(c.p.id))!.again).toEqual({ state: "at_bank" });
+    for (const o of [{}, { neverLeft: true }]) {
+      const said = (await c.acts.retry(c.p.id, o)).message;
+      expect(said).toContain("Do not pay it by hand");
+      expect(said).not.toContain("nothing was paid");
+    }
+    // Still under way at the bank: read, nothing booked, still open.
+    const before = c.calls.length;
+    expect(await c.acts.reconcile()).toMatchObject({ following: 1 });
+    expect(c.calls.slice(before)).toEqual(["getTransfer"]);
+    expect(await invoiceStatus(c)).toBe("waiting_cfo");
+    expect(c.acts.reconcilable()).toBe(1);
+    tr.status = "PAID";
+    await c.acts.reconcile();
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(c.awxFake.transfers).toHaveLength(1);
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it.each(["FAILED", "CANCELLED"])("one the bank then has as %s goes to a person, is not offered again by itself, and no second create happens", async (status) => {
+    const c = await company();
+    const tr = await leftBehind(c);
+    tr.status = status;
+    tr.failureType = "BENEFICIARY_BANK_REJECTED";
+    await c.acts.reconcile();
+    expect(rowOf(c.db).status).toBe(status);
+    expect(await invoiceStatus(c)).toBe("needs_review");
+    for (let i = 0; i < 3; i++) { await c.host.sync(); await c.acts.reconcile(); await c.acts.retry(c.p.id); await c.acts.resume(); }
+    expect(await invoiceStatus(c)).toBe("needs_review");
+    expect((await c.acts.approve(c.sign(c.p))).status).toBe("already");
+    expect((await c.acts.retry(c.p.id)).message).not.toContain("nothing was paid");
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it("one that never had a transfer id (refused before it was sent) goes back to ready, as before", async () => {
+    const c = await company();
+    await leftBehind(c);
+    c.db.prepare("UPDATE transfers SET status = 'CANCELLED', transfer_id = NULL").run();
+    await c.host.sync();
+    expect(await invoiceStatus(c)).toBe("ready");
+  });
+
+  it.each([
+    ["the terms changed after the signature", "UPDATE proposals SET terms_json = json_set(terms_json, '$.amount', '9999.00')"],
+    ["the payout row carries another approval hash", "UPDATE transfers SET approval_sha256 = 'f' || substr(approval_sha256, 2) || '0'"],
+    ["the payout row has another amount", "UPDATE transfers SET amount = '1.00'"],
+  ])("%s: not followed, not booked, flagged once", async (_what, sql) => {
+    const c = await company();
+    const tr = await leftBehind(c);
+    tr.status = "PAID";
+    c.db.prepare(sql).run();
+    const before = c.calls.length;
+    await c.acts.reconcile();
+    await c.acts.reconcile();
+    expect(c.calls.length).toBe(before);
+    expect(await invoiceStatus(c)).toBe("waiting_cfo");
+    expect(events(c.db, "transfer.follow_refused")).toBe(1);
+    expect(events(c.db, "airwallex.disagrees")).toBe(1);
+    expect(rowOf(c.db).status).toBe("PROCESSING");
+    // For a person now: no alarm each hour for it.
+    expect(c.acts.reconcilable()).toBe(0);
+  });
+
+  it("the bank's transfer under that id is another one (one cent more, or another request id): not booked, flagged once", async () => {
+    for (const change of [(t: { amountCents: number }) => { t.amountCents += 1; }, (t: { requestId: string }) => { t.requestId = "another-payout"; }]) {
+      const c = await company();
+      const tr = await leftBehind(c);
+      tr.status = "PAID";
+      change(tr);
+      await c.acts.reconcile();
+      await c.acts.reconcile();
+      expect(await invoiceStatus(c)).toBe("waiting_cfo");
+      expect(events(c.db, "transfer.follow_refused")).toBe(1);
+    }
+  });
+
+  it("two companies: each reads only the transfer ids of its own ledger", async () => {
+    const a = await company(), b = await company();
+    await leftBehind(a);
+    await leftBehind(b);
+    const read: string[] = [];
+    // Told apart: b's transfer has an id of its own.
+    b.awxFake.transfers[0]!.id = "tr_777";
+    b.db.prepare("UPDATE transfers SET transfer_id = 'awx-tr-777'").run();
+    const real = bankOf(a).getTransfer.bind(a.awxFake);
+    bankOf(a).getTransfer = async (id) => { read.push(String(id)); return real(id); };
+    await a.acts.reconcile();
+    expect(read).toEqual([a.awxFake.transfers[0]!.id]);
+    expect(read).not.toContain("tr_777");
+  });
+
+  it("an answer that was lost, adopted while the bank is still busy with it, then paid: followed to the end and booked", async () => {
+    const c = await company();
+    const fake = bankOf(c), make = fake.createPayoutTransfer.bind(c.awxFake), strict = fake.findTransferByRequestIdStrict.bind(c.awxFake), loose = fake.findTransferByRequestId.bind(c.awxFake);
+    let lag = true;
+    fake.createPayoutTransfer = async (t) => { await make(t); throw new AirwallexAmbiguous("/api/v1/transfers/create", new Error("socket hang up")); };
+    fake.findTransferByRequestIdStrict = async (r) => (lag ? undefined : strict(r));
+    fake.findTransferByRequestId = async (r) => (lag ? undefined : loose(r));
+    await c.acts.approve(c.sign(c.p));
+    fake.createPayoutTransfer = make;
+    lag = false;
+    expect(statusOf(c.db, c.p.id)).toBe("FAILED");
+    const said = (await c.acts.retry(c.p.id, { neverLeft: true })).message; // as the page asks
+    expect(said).toContain("it may have reached the bank; Purser is looking it up. Do not pay it by hand");
+    expect(said).not.toContain("nothing was paid");
+    const made = creates(c.calls);
+    c.awxFake.transfers[0]!.status = "PROCESSING";
+    expect((await c.acts.reconcile()).adopted).toEqual([expect.objectContaining({ outcome: "adopted" })]);
+    expect(rowOf(c.db).status).toBe("PROCESSING");
+    expect(c.acts.reconcilable()).toBe(1);
+    c.awxFake.transfers[0]!.status = "PAID";
+    await c.acts.reconcile();
+    expect(rowOf(c.db).status).toBe("PAID");
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(creates(c.calls)).toBe(made);
+    expect(c.awxFake.transfers).toHaveLength(1);
+  });
+});
+
 // ---- The Durable Object (cloud/src/engine/object.ts): when the reconciliation runs ----------------------------------------
 
 vi.mock("cloudflare:workers", () => ({ DurableObject: class { constructor(protected ctx: unknown, protected env: unknown) {} } }));
-type Handle = { api: Partial<EngineApi>; resume?: () => Promise<unknown>; pending?: () => { stuck: string[]; waiting: { proposal_id: string; not_before: string }[] }; reconcile?: () => Promise<{ adopted: number }>; reconcilable?: () => number };
+type Handle = { api: Partial<EngineApi>; resume?: () => Promise<unknown>; pending?: () => { stuck: string[]; waiting: { proposal_id: string; not_before: string }[] }; reconcile?: () => Promise<{ adopted: number }>; reconcilable?: () => number; unsettled?: () => number; settleLeft?: () => Promise<void> };
 const world = vi.hoisted(() => ({ make: null as null | (() => Handle), reconciles: 0 }));
 vi.mock("../cloud/src/engine/hostWorker.js", () => ({ openHost: async () => world.make!() }));
 beforeEach(() => { world.reconciles = 0; world.make = null; });
@@ -370,6 +819,8 @@ const real = (e: ReturnType<typeof engineOver>): Handle => ({
   pending: () => e.host.resumable(),
   reconcile: async () => { world.reconciles++; const r = await e.acts.reconcile(); return { adopted: r.adopted.filter((a) => a.outcome === "adopted").length }; },
   reconcilable: () => e.acts.reconcilable(),
+  unsettled: () => e.host.unsettled(),
+  settleLeft: async () => { await e.acts.settleLeft(); },
 });
 const reconcileAt = (sdb: Database.Database) => (sdb.prepare("SELECT value FROM do_state WHERE key = 'reconcile_at'").get() as { value: string } | undefined)?.value ?? null;
 
@@ -426,6 +877,90 @@ describe("the company's Durable Object runs the reconciliation on its alarm", ()
     expect(world.reconciles).toBeGreaterThanOrEqual(RECONCILE_PAID_DAYS * 24 - 1);
     expect(world.reconciles).toBeLessThanOrEqual(RECONCILE_PAID_DAYS * 24 + 1);
     expect(reconcileAt(sdb)).toBeNull();
+  });
+
+  it("a payment an earlier version left FAILED while the bank has it, in a company with no alarm: the first call arms one, and seconds later it is settled and booked", async () => {
+    const { START_RESUME_MS } = await import("../cloud/src/engine/object.js");
+    const c = await company();
+    await leftBehind(c);
+    const { s, sdb, alarms } = objectStorage();
+    world.make = () => real(c);
+    const o = await object(s);
+    expect(alarms).toEqual([]);
+    expect((await o.call(A, "status", [])).ok).toBe(true);
+    expect(alarms.at(-1)).toBe(Date.now() + START_RESUME_MS);
+    expect(Number(reconcileAt(sdb))).toBe(Date.now() + HOUR);
+    later(START_RESUME_MS);
+    await o.alarm();
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(sdb.prepare("SELECT key FROM do_state WHERE key LIKE 'settle%'").all()).toEqual([]);
+    expect(creates(c.calls)).toBe(1);
+    expect(c.awxFake.transfers).toHaveLength(1);
+  });
+
+  it("a settle step that fails during an approval: the resume is armed at once, waits longer each time, and stops when it is paid", async () => {
+    const { RESUME_BACKOFF_MS } = await import("../cloud/src/engine/object.js");
+    const c = await company();
+    const { s, sdb, alarms } = objectStorage();
+    world.make = () => real(c);
+    const o = await object(s);
+    const settle = bankOf(c).transitionTransfer.bind(c.awxFake);
+    bankOf(c).transitionTransfer = async () => { throw new Error("500"); };
+    expect((await o.call(A, "approve", [c.sign(c.p)])).ok).toBe(true);
+    expect(statusOf(c.db, c.p.id)).toBe("EXECUTING");
+    expect(alarms.at(-1)).toBe(Date.now() + RESUME_BACKOFF_MS);
+    const waits: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      vi.setSystemTime(new Date(alarms.at(-1)!));
+      await o.alarm();
+      waits.push(alarms.at(-1)! - Date.now());
+    }
+    expect(waits).toEqual([RESUME_BACKOFF_MS, 2 * RESUME_BACKOFF_MS, 4 * RESUME_BACKOFF_MS]);
+    bankOf(c).transitionTransfer = settle;
+    vi.setSystemTime(new Date(alarms.at(-1)!));
+    await o.alarm();
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(sdb.prepare("SELECT key FROM do_state WHERE key LIKE 'settle%'").all()).toEqual([]);
+    expect(creates(c.calls)).toBe(1);
+  });
+
+  it("the settle step's alarm runs that step alone: no resume runs for it, so no approved payment begins by it", async () => {
+    const c = await company();
+    await leftBehind(c);
+    const { s, alarms } = objectStorage();
+    const resumes: number[] = [];
+    world.make = () => { const h = real(c); return { ...h, resume: async () => { resumes.push(1); return h.resume!(); } }; };
+    const o = await object(s);
+    expect((await o.call(A, "status", [])).ok).toBe(true);
+    vi.setSystemTime(new Date(alarms.at(-1)!));
+    await o.alarm();
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(resumes).toEqual([]);
+  });
+
+  it("a stop that ran while the settle step was due: lifting it sets that step again, and a count that fails never spoils an answer", async () => {
+    const c = await company();
+    await leftBehind(c);
+    await stopAll(c, true);
+    const { s, sdb, alarms } = objectStorage();
+    let broken = false;
+    world.make = () => { const h = real(c); return { ...h, unsettled: () => { if (broken) throw new Error("no count"); return h.unsettled!(); } }; };
+    const o = await object(s);
+    expect((await o.call(A, "status", [])).ok).toBe(true);
+    later(60_000);
+    await o.alarm();
+    expect(sdb.prepare("SELECT key FROM do_state WHERE key LIKE 'settle%'").all()).toEqual([]);
+    broken = true;
+    expect((await o.call(A, "status", [])).ok).toBe(true);
+    broken = false;
+    await stopAll(c, false);
+    expect((await o.call(A, "status", [])).ok).toBe(true);
+    const due = Number((sdb.prepare("SELECT value FROM do_state WHERE key = 'settle_at'").get() as { value: string }).value);
+    expect(alarms.at(-1)).toBe(due);
+    vi.setSystemTime(new Date(due));
+    await o.alarm();
+    expect(await invoiceStatus(c)).toBe("paid");
+    expect(creates(c.calls)).toBe(1);
   });
 
   it("a company paid on the simulated bank: no reconciliation row, no alarm for it, no call", async () => {

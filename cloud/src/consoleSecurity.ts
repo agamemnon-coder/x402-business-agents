@@ -81,7 +81,7 @@ const ST_W=` + json(SECURITY_TOP_WORDS) + String.raw`;
 function st1(k,v){const W=ST_W[NL?'nl':'en'];let s=W[k]??ST_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 // What it says, from the answers alone (null: that answer did not come). Pure, so its test needs no page.
 function securityTopOf(m,o){
-  const E=o.engine,A=o.area,T=o.alerts,L=o.health&&o.health.sanctions,H=o.home,G=o.guard,P=o.posture;
+  const E=o.engine,A=o.area,T=o.alerts,L=o.health&&o.health.sanctions&&o.health.sanctions.status!=='unknown'?o.health.sanctions:null,H=o.home,G=o.guard,P=o.posture;
   const may=!!m.approves||(m.scopes||[]).includes('approve'),owner=(m.scopes||[]).includes('admin');
   const set=(k)=>{for(const g of (A&&A.groups)||[])for(const s of g.settings)if(s.key===k)return s.value;return null};
   const open=[],sign=[],watch=[];const stopped=!!(E&&((E.emergency_stop&&E.emergency_stop.on)||E.person_stop));

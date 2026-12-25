@@ -600,7 +600,7 @@
       "id": "eu-sanctions-list",
       "name": "European Commission (EU consolidated financial sanctions list)",
       "service": "The official consolidated list of persons, groups and entities subject to EU financial sanctions, published as a public file",
-      "functions": ["Supplies the list Purser screens every payee and pilot company against: the owner downloads it with npm run sanctions:update (scripts/sanctions-update.ts) and commits the checked dataset under docs/evidence/sanctions/; payments read the committed dataset, never the publisher"],
+      "functions": ["Supplies the list Purser screens every payee and pilot company against: Purser Cloud fetches it once a day, checks it and stores it (cloud/src/sanctionsRenewal.ts); for a runner, and for a new deployment, the owner downloads it with npm run sanctions:update (scripts/sanctions-update.ts) and commits the checked dataset under docs/evidence/sanctions/; a payment reads the stored list, never the publisher"],
       "criticality": "important",
       "hosts": ["webgate.ec.europa.eu"],
       "data_shared": [{ "level": "Public", "what": "Nothing of Purser's: a plain download of the public list; names are screened locally, no company or personal data is sent" }],
@@ -609,7 +609,7 @@
       "substitutes": "The same list from the EU open data portal (data.europa.eu), or a commercial screening provider; the UN and OFAC lists add to it but do not replace it",
       "exit_plan": "exit-plans.md#eu-sanctions-list",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/compliance/sanctions/list.ts", "scripts/sanctions-update.ts"]
+      "code": ["src/compliance/sanctions/list.ts", "scripts/sanctions-update.ts", "cloud/src/sanctionsFetch.ts"]
     },
     {
       "id": "un-sanctions-list",

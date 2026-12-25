@@ -13,6 +13,7 @@
 // audit log); nothing is written by hand. Terms that no longer hash to what was signed get none. Moves nothing.
 
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
+import { atBankOf, whereItStands } from "./atBank.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { termsHash, type Terms as LibTerms } from "../lib/terms.js";
@@ -74,7 +75,8 @@ export function buildRationale(db: DB, proposalId: string, refusal: string | nul
   const c = t.conversion;
   const outcome = live?.transfer_id && ["FAILED", "CANCELLED"].includes(live.status) ? "failed" : live?.transfer_id && p.status !== "REJECTED" ? "executed" : "refused";
   // Why Purser stopped it: the executor's error, else the reason stored before, else the proposal's state.
-  const refused = outcome === "refused" ? (refusal ?? readRationale(db, proposalId)?.refused ?? `the proposal is ${p.status.toLowerCase()}`).slice(0, 300) : null;
+  // A payout that may have reached the bank was not stopped by Purser: its reason says so (24 Dec).
+  const refused = outcome === "refused" && atBankOf(live) === "sending" ? whereItStands(db, proposalId) : outcome === "refused" ? (refusal ?? readRationale(db, proposalId)?.refused ?? `the proposal is ${p.status.toLowerCase()}`).slice(0, 300) : null;
   return {
     proposal_id: proposalId, kind: p.kind, outcome, amount: t.amount, currency: t.currency, payee: t.beneficiary_name, invoice_no: t.invoice_no,
     funding: {

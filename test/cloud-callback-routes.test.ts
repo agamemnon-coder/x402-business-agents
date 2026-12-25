@@ -316,10 +316,13 @@ describe("a real company's payment to a new supplier's account, through Purser C
   });
 
   it("a key in its cooling-off records nothing: no statement to sign with it, and its outcome refused and audited; the task stays open", async () => {
-    // Otto, a third owner, his first approval key vouched for by the first owner's: it cools off 72 hours.
+    // Otto, a third owner, his first approval key vouched for by Olga's: it cools off 72 hours. Not by the first owner's,
+    // who added and invited him (24 Dec 2026, cloud/src/keyVouch.ts).
+    const invited = await addPerson(c, "northwind", s1, "owner", "Ivo Invited");
+    expect(await enrol(invited.session, new FakeAuthenticator(), phone)).toBe(403);
     const otto = await addPerson(c, "northwind", s1, "owner", "Otto Third");
     const ottoKey = new FakeAuthenticator();
-    expect(await enrol(otto.session, ottoKey, phone)).toBe(200);
+    expect(await enrol(otto.session, ottoKey, olgaKey)).toBe(200);
     const st = await statement(otto.session, taskId, "CONFIRMED_ON_KNOWN_CONTACT");
     expect(st.status).toBe(403);
     expect(st.json.error).toMatch(/you hold no approval passkey past its cooling-off/);
@@ -441,9 +444,10 @@ describe("a real company's payment to a new supplier's account, through Purser C
 });
 
 // Review of 5a5ae14d (blockers 1 and 3): POST /v1/engine/proposals/{id}/retry now re-runs an approved supplier payment
-// the executor refused before it began, or whose window is over; nothing else of that kind. A payment whose run failed
-// after an ambiguous answer, one left EXECUTING by a crash, one still in its window or held for its confirmation, a line
-// of a signed batch and an approval held for its Pay step are never run by it, and the bank is not asked at all.
+// the executor refused before it began, or whose window is over; nothing else of that kind. A payment left
+// EXECUTING by a crash, one still in its window or held for its confirmation, a line of a signed batch and an approval
+// held for its Pay step are never run by it, and the bank is not asked at all.
+// One whose run failed after an ambiguous answer is asked after first, and only then sent again under its own request id.
 describe("retry of a supplier payment never sends twice, and never runs what is not its to run", () => {
   const DUINZAND = "Duinzand Handel B.V.";
   const POLDER = "Polder Partners B.V.";
@@ -469,7 +473,7 @@ describe("retry of a supplier payment never sends twice, and never runs what is 
     expect((await payments()).filter((p) => p.invoice_no.startsWith("DH-0042"))).toEqual([]);
   });
 
-  it("one whose run failed on an ambiguous answer (its payout row SUBMITTING) answers nothing_to_retry: no create, no lookup", async () => {
+  it("one whose run failed on an ambiguous answer (its payout row SUBMITTING) is looked up first, then sent once more under the same request id; a second retry sends nothing", async () => {
     const proto = FakeAirwallex.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
     const real = proto.createPayoutTransfer!;
     proto.createPayoutTransfer = async () => { throw new AirwallexAmbiguous("/api/v1/transfers/create", new Error("socket hang up")); };
@@ -480,11 +484,19 @@ describe("retry of a supplier payment never sends twice, and never runs what is 
     const db = ledgers.get(A.id)!;
     expect((db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(pa) as { status: string }).status).toBe("FAILED");
     expect((db.prepare("SELECT status, transfer_id FROM transfers WHERE invoice_no LIKE 'DH-0042%'").get() as { status: string; transfer_id: string | null })).toEqual({ status: "SUBMITTING", transfer_id: null });
-    const again = await bankCalls(() => retry(pa));
-    expect(again.out.status).toBe(409);
-    expect(again.out.json.error).toBe(`${pa} is FAILED: there is nothing to try again; nothing was paid`);
-    expect(again.calls).toBe(0);
-    expect((db.prepare("SELECT status FROM transfers WHERE invoice_no LIKE 'DH-0042%'").get() as { status: string }).status).toBe("SUBMITTING");
+    // 24 Dec: while its signed time lasts. The bank is asked by its request id before anything is sent (src/payouts/neverSent.ts).
+    const sent: string[] = [], look = proto.findTransferByRequestIdStrict!, find = proto.findTransferByRequestId!;
+    const rid = (db.prepare("SELECT request_id AS r FROM transfers WHERE invoice_no LIKE 'DH-0042%'").get() as { r: string }).r;
+    proto.findTransferByRequestIdStrict = function (this: unknown, id: unknown) { sent.push(`find:${String(id)}`); return look.call(this, id); };
+    proto.findTransferByRequestId = function (this: unknown, id: unknown) { sent.push(`find:${String(id)}`); return find.call(this, id); };
+    proto.createPayoutTransfer = function (this: unknown, a: unknown) { sent.push(`create:${(a as { requestId: string }).requestId}`); return real.call(this, a); };
+    try {
+      expect((await retry(pa)).status).toBe(200);
+      expect([sent[0], sent.filter((x) => x.startsWith("create:"))]).toEqual([`find:${rid}`, [`create:${rid}`]]);
+      expect((await retry(pa)).status).toBe(409);
+      expect(sent.filter((x) => x.startsWith("create:"))).toHaveLength(1);
+    } finally { proto.createPayoutTransfer = real; proto.findTransferByRequestIdStrict = look; proto.findTransferByRequestId = find; }
+    expect(db.prepare("SELECT request_id, status FROM transfers WHERE invoice_no LIKE 'DH-0042%'").all()).toEqual([{ request_id: rid, status: "PAID" }]);
   });
 
   it("one left EXECUTING by a crash answers nothing_to_retry and asks the bank nothing", async () => {

@@ -164,8 +164,10 @@ export function quotaUsedWords(quota: number, now: Date): string {
 export function practiceUsedWords(quota: number, now: Date): string {
   return `this month's ${quota} practice invoices are used; no practice invoice was made. Your own invoices still come in as before. The practice count starts again on ${nextMonthStart(now)}`;
 }
-/** How the inbox marks an e-mail it refused at the quota (./edge/inbox.ts), so the month's count of them can be read. */
+/** How the inbox marks an e-mail it refused at the quota or the pilot's window (./edge/inbox.ts), so the count of them can be read. */
 export const QUOTA_MAIL_NOTE = "invoice_quota: ";
+/** How it marks one that waits because the day's places for senders the company does not know are used (./edge/newSenders.ts); after it, in fixed places: whether its sender is known (k), shown by the checks (s) or only typed (t), the most invoices it holds (2), its sender's and his mailbox's fingerprints (16 and 8), and between colons the sender. */
+export const NEW_SENDER_MAIL_NOTE = "new_sender:";
 
 /**
  * One invoice taken in through `channel`, counted before it is filed: the answer gives it back (a refusal by the inbox,
@@ -212,8 +214,18 @@ export interface IntakeUsage {
   milestones_reached: number[];
   /** When the count starts again (the first of the next UTC month). */
   resets_on: string;
-  /** E-mails the inbox refused this month because the quota was used: nothing of them was filed. */
+  /** E-mails the inbox refused because the quota was used or the pilot stood still: nothing of them was filed. This month's; once the pilot stands still, all since it began. */
   mail_refused_at_quota: number;
+  /** E-mails that wait now because the day's places for senders the company does not know yet were used: filed on a later day by themselves; while the pilot stands still, once it is extended. */
+  mail_waiting_new_senders: number;
+  /**
+   * From whom: first those that passed the checks or came through the company's own mailbox (checked; at most 20), then
+   * those whose name is only what the From line says (at most 20), each the longest waiting first. A free mailbox by its
+   * address, any other sender by its domain.
+   */
+  mail_waiting_from: { sender: string; checked: boolean; emails: number }[];
+  /** Why none of the company's own invoices are taken in any more (./pilotWindow.ts): the pilot's days are over, or its invoices are used. */
+  intake_ended: "days" | "invoices" | null;
 }
 
 /** This month's count for the meter (part 2 draws it and its pop-ups): read only. */
@@ -226,17 +238,24 @@ export async function intakeUsage(sql: Sql, tenantId: string, now: Date): Promis
   const used = OWN_CHANNELS.reduce((s, c) => s + by[c], 0);
   const quota = mode?.invoice_quota ?? null;
   const percent = quota ? Math.min(100, Math.floor((used * 100) / quota)) : null;
-  let mailRefused = 0;
+  let mailRefused = 0, mailWaiting = 0, from: IntakeUsage["mail_waiting_from"] = [];
+  const win = mode?.pilot ? await pilotWindow(sql, tenantId, now, { open: false }) : null;
   if (quota !== null) {
     try {
-      mailRefused = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM inbound_mail WHERE tenant_id = ? AND status = 'refused' AND substr(note, 1, ?) = ? AND substr(received_at, 1, 7) = ?",
-        [tenantId, QUOTA_MAIL_NOTE.length, QUOTA_MAIL_NOTE, month]))?.n ?? 0;
+      mailRefused = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM inbound_mail WHERE tenant_id = ? AND status = 'refused' AND substr(note, 1, ?) = ? AND substr(received_at, 1, 7) BETWEEN ? AND ?",
+        [tenantId, QUOTA_MAIL_NOTE.length, QUOTA_MAIL_NOTE, win?.ended ? win.started_at.slice(0, 7) : month, month]))?.n ?? 0;
+      mailWaiting = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM inbound_mail WHERE tenant_id = ? AND status = 'queued' AND substr(note, 1, ?) = ?",
+        [tenantId, NEW_SENDER_MAIL_NOTE.length, NEW_SENDER_MAIL_NOTE]))?.n ?? 0;
+      const at = NEW_SENDER_MAIL_NOTE.length + 1, name = `substr(note, ${at + 28})`;
+      const waiting = (typed: boolean) => sql.all<{ sender: string; n: number }>(`SELECT MAX(substr(${name}, 1, instr(${name}, ':') - 1)) AS sender, COUNT(*) AS n FROM inbound_mail
+        WHERE tenant_id = ? AND status = 'queued' AND substr(note, 1, ${at - 1}) = ? AND ${typed ? "" : "NOT "}substr(note, ${at}, 1) = 't' GROUP BY substr(note, ${at + 3}, 16) ORDER BY MIN(received_at), 1 LIMIT 20`, [tenantId, NEW_SENDER_MAIL_NOTE]);
+      if (mailWaiting) from = [...(await waiting(false)).map((r) => ({ sender: r.sender, checked: true, emails: Number(r.n) })), ...(await waiting(true)).map((r) => ({ sender: r.sender, checked: false, emails: Number(r.n) }))];
     } catch (e) {
       if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
     }
   }
   return { month, used, quota, remaining: quota === null ? null : Math.max(0, quota - used), percent, by_channel: by, practice: { used: by.generated, quota: Math.max(PRACTICE_QUOTA, quota ?? 0) }, milestones_reached: percent === null ? [] : MILESTONES.filter((m) => percent >= m),
-    resets_on: nextMonthStart(now), mail_refused_at_quota: Number(mailRefused) };
+    resets_on: nextMonthStart(now), mail_refused_at_quota: Number(mailRefused), mail_waiting_new_senders: Number(mailWaiting), mail_waiting_from: from, intake_ended: win?.ended ?? null };
 }
 
 // ---- The pilot's test money at the shared Airwallex sandbox ---------------------------------------------------------

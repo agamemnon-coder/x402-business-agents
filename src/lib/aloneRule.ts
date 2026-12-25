@@ -2,6 +2,8 @@
 // limit comes from). Apart, with no ledger behind it, so the Worker can say the limit in words (cloud/src/ask/own.ts)
 // without carrying the engine (test/cloud-engine.test.ts). It reads what it is given and decides nothing else.
 
+import { repeatsEarlierChange } from "./policyRows.js";
+
 /** A plain amount, as src/policy/withinLimit.ts plainCents reads one (test/alone-limit-signed.test.ts holds the two together). */
 const PLAIN = /^(\d{1,9})\.(\d{2})$/;
 
@@ -25,23 +27,27 @@ export interface AloneRecord { currency: "EUR"; amount: string; source: AloneSou
 
 export const validLimit = (v: unknown): v is string => typeof v === "string" && PLAIN.test(v) && Number(v) > 0;
 
-/** A row of the audit log about ap.alone_eur, and the events that count as its last record. */
+/** A row of the audit log about ap.alone_eur, and the events that count as its record. */
 export interface AloneRow { seq: number; event: string; payload_json: string }
 export const ALONE_EVENTS: readonly string[] = ["policy.changed", SYSTEM_DEFAULT, "setting.changed"];
 
 /**
- * The rule itself, on the last record of the limit, wherever that record is kept: the ledger (aloneLimitRecord) or a
- * company's copy of its audit log (cloud/src/ask/own.ts, to say the limit in words). `signedBy` gives the policy change
- * a person signed with a passkey that this record comes from, or null.
+ * The rule itself, on every record of the limit in audit order (ALONE_EVENTS), wherever they are kept: the ledger
+ * (aloneLimitRecord) or a company's copy of its audit log (cloud/src/ask/own.ts, to say the limit in words). The last one
+ * counts, and the ones before it say whether it may: a signed change counts at its first row only (./policyRows.ts), and a
+ * default nobody signed only while no change of the limit was ever recorded, which is when its seed writes one.
+ * `signedBy` gives the policy change a person signed with a passkey that the last record comes from, or null.
  */
-export function aloneFrom(last: AloneRow | undefined, signedBy: (payload: { proposal_id?: unknown; to?: unknown }) => string | null): AloneRecord | null {
+export function aloneFrom(rows: readonly AloneRow[], signedBy: (payload: { proposal_id?: unknown; to?: unknown }) => string | null): AloneRecord | null {
+  const last = rows.at(-1);
   if (!last) return null;
   let payload: { proposal_id?: unknown; to?: unknown; value?: unknown; label?: unknown };
   try { payload = JSON.parse(last.payload_json) as typeof payload; } catch { return null; }
   if (last.event === SYSTEM_DEFAULT) {
+    if (rows.some((r) => r.event === "policy.changed")) return null;
     return validLimit(payload.value) && typeof payload.label === "string" && DEFAULT_LABELS.includes(payload.label) ? { currency: "EUR", amount: payload.value, source: { kind: "system_default", label: payload.label }, seq: last.seq } : null;
   }
-  if (last.event !== "policy.changed" || !validLimit(payload.to)) return null;
+  if (last.event !== "policy.changed" || !validLimit(payload.to) || repeatsEarlierChange(rows, last)) return null;
   const signed = signedBy(payload);
   return signed ? { currency: "EUR", amount: payload.to, source: { kind: "signed", proposal_id: signed }, seq: last.seq } : null;
 }

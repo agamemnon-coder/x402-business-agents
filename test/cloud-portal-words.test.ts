@@ -200,6 +200,9 @@ describe("the Security centre's first part", () => {
   });
   it("a finding is named in words, the platform's own record is not counted, and an old list is off", () => {
     const f = (id: string, layer = "runtime") => ({ id, layer, severity: "critical", title: "raw title" });
+    // A health page that could not read the list says nothing about it: no "out of date", and no line that it is on.
+    const unread = P.securityTopOf(me, { ...fine, health: { sanctions: { ok: false, age_days: null, status: "unknown" } } });
+    expect(JSON.stringify(unread)).not.toMatch(/sanctions list/i);
     const T = P.securityTopOf(me, { ...fine, health: { sanctions: { ok: false, age_days: 9, status: "stale" } }, posture: { findings: [f("runtime:integrity_alarms"), f("repo:x", "repository")], integrity: ["audit_checkpoint_reset"] } });
     expect(T.open.map((o) => o.k)).toEqual(["p_list", "p_find"]);
     expect(T.open[1]!.h).toBeTruthy();

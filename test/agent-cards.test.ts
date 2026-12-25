@@ -12,6 +12,13 @@ import { WALLET_JS } from "../cloud/src/agentWallet.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { CVV, fakeSandbox, PAN } from "./support/awxCardsFake.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
+import { audit } from "../src/audit/log.js";
+import { pushToCloud } from "../src/cloudsync/client.js";
+import { openDb } from "../src/db/open.js";
+import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
+import { forger } from "./support/forgedApproval.js";
+import { approveSigned } from "./support/signedApproval.js";
+import { withTestDefaults } from "./support/testDefaults.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 /** The calls that change something at Airwallex: every POST but the login. Reads (the card list) may happen before a signature. */
@@ -144,13 +151,52 @@ describe("live cards in Purser Cloud (cloud/src/agentCards.ts)", () => {
     for (const kind of ["unfreeze", "limits", "test"]) expect((await ask(kind)).json.error ?? "", kind).toMatch(/emergency stop is on/);
     expect((await ask("freeze")).json.error ?? "").not.toMatch(/emergency stop/);
     expect(writes(s.calls)).toEqual([]);
-    // Lifted (the newest row): the issue is asked again.
+    // An "off" with no signed change behind it lifts nothing.
     await stop(5, "off");
-    expect((await ask("issue")).status).toBe(201);
+    expect((await ask("issue")).json.error).toMatch(/emergency stop could not be read/);
     // A row that cannot be read: refused, failing closed.
     await stop(6, "on", "not json");
     expect((await ask("issue")).json.error).toMatch(/emergency stop could not be read/);
   });
+
+  // Money-path review, 24 Dec 2026: the newest row alone decided, so whoever writes the runner's ledger file, and holds no
+  // key, lifted the stop here with the row of an old signed "off" written again. A real ledger, synced as the runner does.
+  it("the stop is lifted by a change the CFO signed, and by no row that repeats an old one, names another change or none", async () => {
+    await switchOn();
+    await c.env.sql.run("DELETE FROM audit_rows WHERE tenant_id = ?", [t.id]);
+    const NOW = new Date("2026-11-08T09:00:00Z"), db = withTestDefaults(openDb(":memory:")), { forgeRow } = forger(NOW);
+    for (const [agent, limits] of [["sourcing", "30.00 / 100.00"], ["support", "60.00 / 150.00"], ["treasury", "25.00 / 50.00"]] as const) audit(db, agent, "card.issued", agent, { agent, last4: "0000", limits, currency: "EUR", nickname: `${agent} agent: software` }, NOW);
+    const signs = (key: string, to: string): string => {
+      const id = proposePolicyChange(db, { changes: [{ key, to }], reason: "test" }, "human", NOW).proposal_id;
+      approveSigned(db, id, NOW); executePolicyChange(db, id, NOW);
+      return id;
+    };
+    const synced = async () => { await pushToCloud(db, { url: "https://cloud.test", key: t.key, fetch: c.fetch }, NOW); return ask("issue"); };
+    signs("freeze", "on");
+    expect((await synced()).json.error).toMatch(/emergency stop is on/);
+    const off = signs("freeze", "off");
+    const lifted = await synced();
+    expect(lifted.status, JSON.stringify(lifted.json)).toBe(201);
+    const other = signs("card.sourcing.per_tx", "20.00");
+    for (const row of [{ to: "off", proposal_id: off }, { to: "", proposal_id: off }, { to: "off", proposal_id: other }, { to: "off", proposal_id: "P-9999" }, { to: "off", proposal_id: [off] }, { to: "off" }]) {
+      signs("freeze", "on");
+      forgeRow(db, "freeze", "policy.changed", { key: "freeze", ...row });
+      const r = await synced();
+      expect(r.status, JSON.stringify(row)).toBe(409);
+      expect(r.json.error, JSON.stringify(row)).toMatch(/emergency stop could not be read/);
+      // Signed again by the CFO, it is lifted; pulled again, it holds at once.
+      signs("freeze", "off");
+      expect((await synced()).status, JSON.stringify(row)).toBe(201);
+    }
+    // Another company's signed change lifts nothing in this one: every row is read with the company's own id.
+    const b = await c.tenant("bravo");
+    await c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) SELECT ?, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash FROM audit_rows WHERE tenant_id = ? AND (subject = 'freeze' OR event = 'card.issued')", [b.id, t.id]);
+    expect((await ask("issue", "sourcing", b.session)).json.error).toMatch(/emergency stop could not be read/);
+    // An unsigned "on" still holds at once.
+    forgeRow(db, "freeze", "policy.changed", { key: "freeze", to: "on" });
+    expect((await synced()).json.error).toMatch(/emergency stop is on/);
+    expect(writes(s.calls)).toEqual([]);
+  }, 120_000);
 
   // 10 Dec (X-PLAN-053): the runner's alarm pause, as its synced audit log says it (src/policy/alarmPause.ts): an
   // alarm_pause.armed row of the last hour that no alarm_pause.lifted row names holds the same card actions as the stop.

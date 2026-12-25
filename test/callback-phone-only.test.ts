@@ -14,7 +14,7 @@ import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { assertionSha256 } from "../src/passkey/storedSignature.js";
 import { beginExecution, createProposal, nextProposalId } from "../src/policy/approvals.js";
 import { accountById, callbackQueue, changeOfAccount } from "../src/engine/callbacks.js";
-import { addFoundPhone, addSupplierContact, CALLBACK_KEY, callbackStatement, callbackTask, changeOfPayeeChange, changeToVerify, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, statementToSign, type CallbackOutcome, type ContactRow } from "../src/policy/callbackVerify.js";
+import { addFoundPhone, addSupplierContact, CALLBACK_KEY, callbackStatement, callbackTask, changeOfPayeeChange, changeToVerify, contactRefusal, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, statementToSign, type CallbackOutcome, type ContactRow } from "../src/policy/callbackVerify.js";
 import { addressesIn, documentDigits, printedMeta } from "../src/policy/printedContacts.js";
 import { checkThenProposePayeeChange, executePayeeChange, recordVerification, requestPayeeChange } from "../src/policy/payeeChange.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -527,5 +527,35 @@ describe("the word 'phone' in a mail is no call (the review of 22 Dec, small 6)"
     const c = requestPayeeChange(db, { vendor: VENDOR, iban: NEW, bic: "PBNKDEFFXXX", source: INVOICE }, "treasury", T0);
     expect(() => recordVerification(db, c.change_id, { by: "max", how, actor: "human" }, T0)).toThrow(/call/i);
     recordVerification(db, c.change_id, { by: "max", how: "called the phone number in our 2025 contract after their e-mail; confirmed", actor: "human" }, T0);
+  });
+});
+
+// 24 Dec 2026: a scan nobody could read, typed in by a person, printed the thief's number and Purser said nothing about it.
+describe("a bill Purser could not read", () => {
+  const world = (o: { read: "nothing" | "differs" | "transcribed" }) => {
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_old', ?, ?, ?, 'COBADEFFXXX', 'EUR', 'SWIFT')").run(VENDOR, OLD.slice(-4), ibanSha(OLD));
+    scanOf(db, { id: "AP-0031", when: at(0), says: "Invoice BTX-2026-31, total EUR 1,850.00" });
+    if (o.read === "nothing") db.prepare("DELETE FROM ap_scan_readings").run();
+    if (o.read === "differs") db.prepare("UPDATE ap_scan_readings SET agreed = 0, differ_json = '[\"total\"]'").run();
+    const c = requestPayeeChange(db, { vendor: VENDOR, iban: NEW, bic: "PBNKDEFFXXX", source: "AP-0031" }, "treasury", at(1));
+    return { db, change: () => changeOfPayeeChange(db, c.change_id) };
+  };
+  const put = (w: ReturnType<typeof world>, printed?: true) => addFoundPhone(w.db, w.change(), { value: "+49 30 5550 1234", where: "their website", ...(printed ? { printed } : {}) }, "human", at(3), "u_owner");
+
+  it("a number put on file may be on it: said as such, and the one who found it stays on record", () => {
+    const w = world({ read: "nothing" });
+    expect(() => put(w)).toThrow(/could not read AP-0031.*somewhere else/s);
+    let said: unknown; try { put(w); } catch (e) { said = e; }
+    expect(said).toMatchObject({ code: "printed_on_bill", printed_on: "AP-0031", how: "unread" });
+    const c = put(w, true);
+    expect(w.db.prepare("SELECT contact_id, finder FROM callback_restarts").all()).toEqual([{ contact_id: c.contact_id, finder: "u_owner" }]);
+    // One put on file after the bill came, without that question, is not a number to call.
+    const other = addSupplierContact(w.db, { vendor: VENDOR, kind: "phone", value: "+49 30 7777 0000", source: "master_data", sourceRef: "a call" }, "human", at(4));
+    expect(contactRefusal(w.db.prepare("SELECT * FROM supplier_contacts WHERE contact_id = ?").get(other.contact_id) as never, { ...w.change(), requestedAt: at(9).toISOString(), found: undefined } as never)).toMatch(/could not read AP-0031/);
+  });
+
+  it.each(["differs", "transcribed"] as const)("a scan that was read (%s) asks nothing for a number it does not print", (read) => {
+    expect(() => put(world({ read }))).not.toThrow();
   });
 });

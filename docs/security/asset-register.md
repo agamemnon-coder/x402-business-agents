@@ -38,7 +38,7 @@ Worker's config and not here, or here and gone from the config, fails `test/asse
 | `kit11` | `RELAY` | Durable Object `RelayObject`: the site's desks, pilot requests and the company's record | yes |
 | `kit11` | `TRY_ENGINE` | the Worker `purser-try` | passes through |
 | `kit11` | `PILOT_EMAIL` | Cloudflare's e-mail sending: notices to the owner | yes |
-| `kit11` | `AWX_GATEWAY_LIMIT`, `EDGE_LIMIT_PILOT`, `EDGE_LIMIT_SIGNIN`, `EDGE_LIMIT_X402`, `EDGE_LIMIT_MARKDOWN` | rate limits | no |
+| `kit11` | `AWX_GATEWAY_LIMIT`, `EDGE_LIMIT_PILOT`, `EDGE_LIMIT_SIGNIN`, `EDGE_LIMIT_TRY`, `EDGE_LIMIT_WEBHOOK`, `EDGE_LIMIT_X402`, `EDGE_LIMIT_MARKDOWN` | rate limits | no |
 
 ## Security events (P20-001)
 

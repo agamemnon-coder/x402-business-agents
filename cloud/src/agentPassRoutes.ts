@@ -59,8 +59,11 @@ import { compositeKeyId, COMPOSITE_SCHEME, type CompositeKey } from "../../src/c
 import { TRY_TENANT_ID, withinRate, type Caller } from "./auth.js";
 import { companySigner, companyVerifyKeys } from "./pqSigning.js";
 import { d1ChainReserver, d1Reserver } from "./agentPass.js";
+import type { EngineApi } from "./engine/api.js";
+import { coolingOffMs } from "./engine/routes.js";
+import { agentSignerRefusal } from "./keyVouch.js";
 import type { Sql } from "./store.js";
-import { TenantDb } from "./tenant.js";
+import { TenantDb, WriteConflict } from "./tenant.js";
 import { dispatchAgentAsk, type AlertProviders } from "./alerts.js";
 import type { Outbound } from "./monitor.js";
 
@@ -69,7 +72,7 @@ export class AgentPassRefused extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
 
-export interface AgentPassCtx { req?: Request; url: URL; params: string[]; db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql; origin: string; rpId: string; outbound?: Outbound; alerts?: AlertProviders; retryDelayMs?: number } }
+export interface AgentPassCtx { req?: Request; url: URL; params: string[]; db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql; origin: string; rpId: string; outbound?: Outbound; alerts?: AlertProviders; retryDelayMs?: number; engine?: (tenantId: string) => EngineApi; approvalKeyCoolingHours?: number; production?: boolean } }
 export interface AgentPassKit<C extends AgentPassCtx> {
   json(status: number, body: unknown): Response;
   body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T>;
@@ -168,7 +171,7 @@ export const ApproveAskBody = z.object({ credential_id: B64U.max(1400), assertio
 export const AGENT_PASS_BODIES: Record<string, z.ZodType> = { "POST /v1/agents/delegations": DelegationsBody, "POST /v1/agents/permission-check": PermissionCheckBody, "POST /v1/agents/verify": VerifyBody, "POST /v1/agents/a2a": A2aBody, "POST /v1/agents/passports/draft": DraftBody, "POST /v1/agents/passports": IssueBody, "POST /v1/agents/spend-check": SpendCheckBody, "POST /v1/agents/asks/{id}/approve": ApproveAskBody };
 
 interface PassportRow { passport_id: string; sha256: string; agent_id: string; body_json: string; company_sig_json: string; cfo_sig_json: string; issued_at: string; issued_by: string; revoked_at: string | null; revoked_by: string | null }
-interface CredRow { credential_id: string; user_id: string; x: string; y: string; counter: number }
+interface CredRow { credential_id: string; user_id: string; x: string; y: string; counter: number; created_at: string }
 
 /** The company's composite key for its agents' passports, KYA cards and receipts (each signed under its own context). */
 const agentSigner = (tenantId: string) => companySigner(tenantId, "agentPassport");
@@ -193,9 +196,23 @@ function signedInCfo(c: AgentPassCtx): Caller {
   return who;
 }
 
+/**
+ * A CFO signs for an agent only once they could sign a payment (24 Dec 2026, ./keyVouch.ts agentSignerRefusal): else an
+ * owner who adds a CFO account, or puts a passkey of their own on the CFO's, is both people of a spend by themselves.
+ * Asked of the company's engine, which holds the approval keys; an engine that does not answer refuses. Without an engine
+ * (never in a deployment: ./worker.ts always gives one) no company has approval keys and nothing is asked.
+ */
+async function cfoMaySign(c: AgentPassCtx, who: Caller, cred: CredRow): Promise<void> {
+  const waitMs = coolingOffMs(c.env, who.tenantId);
+  if (who.role !== "cfo" || !c.env.engine || waitMs === 0) return;
+  const keys = (await c.env.engine(who.tenantId).status()).passkeys ?? [];
+  const no = agentSignerRefusal({ person: who.user!, passkeySince: cred.created_at, keys, waitMs, now: c.now });
+  if (no) throw new AgentPassRefused(403, no.code, no.reason);
+}
+
 /** The company's CFO passkeys a verifier trusts: every enrolled passkey of a person with the CFO role, not erased or deactivated. */
 async function cfoTrust(sql: Sql, tenantId: string, origin: string, rpId: string): Promise<Trust["cfoKeys"]> {
-  const rows = await sql.all<CredRow>(`SELECT c.credential_id, c.user_id, c.x, c.y, c.counter FROM credentials c JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.user_id
+  const rows = await sql.all<CredRow>(`SELECT c.credential_id, c.user_id, c.x, c.y, c.counter, c.created_at FROM credentials c JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.user_id
     LEFT JOIN people_access p ON p.tenant_id = u.tenant_id AND p.user_id = u.id
     WHERE c.tenant_id = ? AND u.role = 'cfo' AND u.erased_at IS NULL AND p.deactivated_at IS NULL`, [tenantId]);
   return rows.map((r) => ({ credential_id: r.credential_id, public_key: coseOf(r.x, r.y), rp_id: rpId, origin }));
@@ -263,6 +280,7 @@ export async function issue(c: AgentPassCtx, b: z.infer<typeof IssueBody>, stopp
   if (body.over_mandate.url !== `${c.env.origin}/approve`) throw new AgentPassRefused(400, "ask_url", "over the passport, the agent asks this Purser");
   const cred = await db.one<CredRow>("credentials", { credential_id: body.cfo.credential_id });
   if (!cred || cred.user_id !== who.user) throw new AgentPassRefused(403, "not_your_passkey", "the passport names a passkey that is not this CFO's");
+  await cfoMaySign(c, who, cred);
   const sha = passportSha256(body);
   const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: passportChallenge(sha), origin: c.env.origin, rpId: c.env.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AgentPassRefused(403, "cfo_signature", `the CFO's passkey did not sign this passport (${v.why})`);
@@ -428,12 +446,14 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
     const nameOf = (id: string | null) => personName(names.find((u) => u.id === id)?.display_name ?? "");
     if (ask.first_by === who.user || !ask.first_by || samePerson(nameOf(ask.first_by), nameOf(who.user))) throw new AgentPassRefused(403, "same_person", "the second approval is a different person's (two accounts under one name are one person)");
   }
+  if (ask.status === "first_approved") await firstSignerStands(db, ask);
   const stop = await stopped(who.tenantId);
   if (stop) throw new AgentPassRefused(409, "emergency_stop", stop);
   // Read once who asks and the ask are known: another company's or a missing ask is 404 whatever the body.
   const b = await readBody();
   const cred = await db.one<CredRow>("credentials", { credential_id: b.credential_id });
   if (!cred || cred.user_id !== who.user) throw new AgentPassRefused(403, "not_your_passkey", "that passkey is not one of yours");
+  await cfoMaySign(c, who, cred);
   const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: approvalChallengeOf(ask.request_sha256), origin: c.env.origin, rpId: c.env.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AgentPassRefused(403, "cfo_signature", `the passkey did not sign this request (${v.why})`);
   const needsTwo = !alone;
@@ -441,15 +461,34 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   const next = ask.status === "waiting" && needsTwo
     ? db.update("agent_spend_asks", { id, status: "waiting" }, { status: "first_approved", first_by: who.user, first_at: at })
     : db.update("agent_spend_asks", { id, status: ask.status }, { status: "approved", decided_at: at, decided_by: who.user });
-  await db.apply([
-    next,
-    db.callerGuard(who, at),
-    db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter }),
-  ]);
+  try {
+    await db.apply([
+      next,
+      db.callerGuard(who, at),
+      ...(ask.status === "first_approved" ? [db.firstSignerGuard(ask.first_by!, at)] : []),
+      db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter }),
+    ]);
+  } catch (e) {
+    // Their access or role changed between the check above and this write: said as such, and the ask starts over.
+    if (e instanceof WriteConflict && ask.status === "first_approved") await firstSignerStands(db, ask);
+    throw e;
+  }
   const after = await db.one<AskRow>("agent_spend_asks", { id });
   const want = ask.status === "waiting" && needsTwo ? "first_approved" : "approved";
   if (after?.status !== want) throw new AgentPassRefused(409, "decided", "this ask was decided by someone else meanwhile");
   return { ask_id: id, status: want, request_sha256: ask.request_sha256, ...(want === "first_approved" ? { needs: "a second person (an owner or another CFO) approves it too: the company's four-eyes limit" } : {}), ...(alone ? { rule: "cfo_alone", approved_by: [who.user] } : {}) };
+}
+
+/**
+ * Two people sign an ask, both of them people of the company who may (24 Dec 2026): when the first signer lost their
+ * access or the CFO role since, their signature counts no more, and the ask waits for a CFO's first one again.
+ */
+async function firstSignerStands(db: TenantDb, ask: AskRow): Promise<void> {
+  const first = ask.first_by === null ? null : await db.one<{ role: string; erased_at: string | null }>("users", { id: ask.first_by });
+  const access = ask.first_by === null ? null : await db.one<{ deactivated_at: string | null }>("people_access", { user_id: ask.first_by });
+  if (first && !first.erased_at && first.role === "cfo" && !access?.deactivated_at) return;
+  await db.apply([db.update("agent_spend_asks", { id: ask.id, status: "first_approved" }, { status: "waiting", first_by: null, first_at: null })]);
+  throw new AgentPassRefused(409, "first_signer_gone", "the CFO who signed this first no longer signs for the company: a CFO signs it first again, then a second person");
 }
 
 async function rejectAsk(c: AgentPassCtx, id: string) {

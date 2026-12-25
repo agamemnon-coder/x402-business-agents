@@ -40,9 +40,10 @@ function dossierLines(d,t,ma,dy){
   const tr=((d.rail||{}).transfers||[])[0]||null,steps=((d.checks||{}).guard||[]),last=steps.length?steps[steps.length-1]:null;
   const rat=((d.audit||{}).rows||[]).filter((r)=>r&&r.event==='payment.rationale').pop();
   const why=human(String((rat&&rat.payload&&rat.payload.refused)||(last&&(last.detail||last.event))||'').slice(0,160));
-  const bank=String(tr&&tr.status||'');const st=String(p.status||'');
+  const bank=String(tr&&tr.status||''),odd=((d.audit||{}).rows||[]).some((r)=>r&&(r.event==='transfer.follow_refused'||r.event==='transfer.row_conflict'));const st=String(p.status||'');
   const what=st==='EXECUTED'?(bank==='PAID'?t('cs.dos.paid',{amount:money(p.currency,p.amount)}):bank==='FILED'?t('cs.dos.filed'):bank==='FAILED'||bank==='CANCELLED'?t('cs.dos.bank_failed',{status:bank,why:tr&&tr.failure_reason?said(tr.failure_reason):''}).trim():t('cs.dos.sent',{status:bank||t('cs.dos.no_word')}))
     :st==='APPROVED'?t('cs.dos.approved'):st==='EXECUTING'?t('cs.dos.executing'):st==='PENDING_APPROVAL'?t('cs.dos.waiting'):st==='REJECTED'?t('cs.dos.not_paid')
+    :st==='FAILED'&&odd?t('cs.eng.where_check'):st==='FAILED'&&bank==='PAID'?t('cs.dos.paid',{amount:money(p.currency,p.amount)}):st==='FAILED'&&tr&&tr.transfer_id&&bank!=='FAILED'&&bank!=='CANCELLED'?t('cs.eng.where_at_bank'):st==='FAILED'&&bank==='SUBMITTING'?t('cs.eng.where_looking')
     :st==='EXPIRED'?t('cs.dos.expired'):st==='SUPERSEDED'?t('cs.dos.superseded'):st==='NEEDS_REAPPROVAL'?t('cs.dos.reapprove'):t('cs.dos.held',{why:why||st});
   out.push([t('cs.dos.outcome'),what]);
   return out.slice(0,5);

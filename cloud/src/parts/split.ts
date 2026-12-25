@@ -6,7 +6,8 @@
 //     route() names and whose name ends in View) is where reaching stops: route() waits for it, so it may come late.
 //   - Signing is in the shell, always: every statement that asks for a passkey or a payment confirmation, every one that
 //     calls such a statement or sends an approval, the payment card, stop-all and the sign-in, with everything they can
-//     reach. A view that asks for a passkey, or signs or sends an approval, itself is not late.
+//     reach. A view that asks for a passkey, or signs or sends an approval, itself is not late. A view's own pages
+//     (REC_PAGES.monthly = function…) are held to the same: calling the passkey step is allowed, holding one is not.
 //   - A late file: the statements that exactly the same views need and the shell does not. A view's files are loaded in an
 //     order in which each file's own needs come first, and all of them before the view runs.
 
@@ -146,7 +147,7 @@ export function splitScript(script: string): Split {
   }
   const cut = new Set(late.keys());
   const asks = new Set(blocks.filter((b) => CEREMONY.test(b.text) && !cut.has(b)).flatMap((b) => b.names));
-  const signs = (b: Block) => CEREMONY.test(b.text) || SIGNS.test(b.text) || [...b.words].some((w) => asks.has(w));
+  const signs = (b: Block) => CEREMONY.test(b.text) || SIGNS.test(b.text) || (!fills.has(b) && [...b.words].some((w) => asks.has(w)));
   const roots = blocks.filter((b) => (b.acts && !fills.has(b)) || (!cut.has(b) && signs(b)) || b.names.some((n) => kept.has(n)));
   const shell = reach(roots, needs, cut);
   // What each view needs beyond the shell; the statements with the same views make one file.

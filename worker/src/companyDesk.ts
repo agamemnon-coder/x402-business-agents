@@ -5,6 +5,7 @@
 //
 // Stored: what Watch last read (company_watch: public facts and alarm names, nothing of a person) and what the owner put
 // off (company_later: an item's id and the moment it comes back). No log line holds an item's words.
+import { cappedText } from "../../src/lib/cappedBody.js";
 import { COMPANY_PATH, CompanyAction, type CompanyState, type Deadline, type Item, type WatchReport } from "../../src/company/api.js";
 import { morningDue, morningWords, opening } from "../../src/company/chief.js";
 import { costItems, costs, type CostsInput, type Ledger } from "../../src/company/costs.js";
@@ -119,9 +120,9 @@ export class CompanyDesk {
     const origin = req.headers.get("origin");
     if (origin !== null && origin !== new URL(req.url).origin) return json(403, { error: "requests must come from this site's own pages" });
     if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send application/json" });
-    const raw = await req.text();
+    const raw = await cappedText(req, 4 * MAX_BODY);
     let body: unknown;
-    try { body = raw.length > MAX_BODY ? null : JSON.parse(raw); } catch { body = null; }
+    try { body = raw === null || raw.length > MAX_BODY ? null : JSON.parse(raw); } catch { body = null; }
     const a = CompanyAction.safeParse(body);
     if (!a.success) return json(400, { error: "that is not something this desk does" });
     const now = this.o.now().getTime();

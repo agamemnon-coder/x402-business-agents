@@ -170,8 +170,11 @@ describe("mail and the quota", () => {
       const P = await c.tenant("mail-pilot", { pilot: true });
       const [inv] = generateBatch({ seed: "mail", pack: "mixed", n: 1, today: "2026-11-08" });
       const pdf = await sandboxPdf(inv!, "Pilot Co");
+      // 24 Dec 2026: only mail shown to be the company's own counts (test/mail-new-senders.test.ts); here a member forwards it.
+      const from = inv!.email!.from;
+      await c.env.sql.run("UPDATE users SET email = ? WHERE tenant_id = ?", [from, P.id]);
       const mail = async (id: string, to: string) => {
-        const bytes = sandboxEml(inv!, pdf, to, "a.pdf");
+        const bytes = Buffer.concat([Buffer.from(`Authentication-Results: mx.cloudflare.net; dmarc=pass header.from=${from.split("@")[1]}\r\n`), sandboxEml(inv!, pdf, to, "a.pdf")]);
         await c.env.blobs.put(`t/${P.id}/mail/${id}.eml`, bytes);
         await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, ?, ?, ?, ?, ?, 'queued')", [P.id, id, `t/${P.id}/mail/${id}.eml`, id, bytes.length, c.clock.now.toISOString()]);
         return fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine! }, { tenant_id: P.id, mail_id: id }, 1);
@@ -197,7 +200,9 @@ describe("mail and the quota", () => {
         const pdf = await sandboxPdf(inv, "Pilot Co");
         parts.push(`--b1\r\nContent-Type: application/pdf; name="inv${i}.pdf"\r\nContent-Disposition: attachment; filename="inv${i}.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n${pdf.toString("base64").replace(/.{76}/g, "$&\r\n")}\r\n`);
       }
-      const bytes = Buffer.from(`From: Supplier <ap@supplier.example>\r\nTo: <mail-many@in.example>\r\nSubject: three invoices\r\nDate: Sun, 08 Nov 2026 10:00:00 +0000\r\nMessage-ID: <three@supplier.example>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="b1"\r\n\r\n--b1\r\nContent-Type: text/plain\r\n\r\nThree invoices attached.\r\n${parts.join("")}--b1--\r\n`);
+      // 24 Dec 2026: only mail shown to be the company's own counts (test/mail-new-senders.test.ts); here a member forwards it.
+      await c.env.sql.run("UPDATE users SET email = 'ap@supplier.example' WHERE tenant_id = ?", [P.id]);
+      const bytes = Buffer.from(`Authentication-Results: mx.cloudflare.net; dmarc=pass header.from=supplier.example\r\nFrom: Supplier <ap@supplier.example>\r\nTo: <mail-many@in.example>\r\nSubject: three invoices\r\nDate: Sun, 08 Nov 2026 10:00:00 +0000\r\nMessage-ID: <three@supplier.example>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="b1"\r\n\r\n--b1\r\nContent-Type: text/plain\r\n\r\nThree invoices attached.\r\n${parts.join("")}--b1--\r\n`);
       await c.env.blobs.put(`t/${P.id}/mail/m_three.eml`, bytes);
       await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, ?, ?, ?, ?, ?, 'queued')", [P.id, "m_three", `t/${P.id}/mail/m_three.eml`, "m_three", bytes.length, c.clock.now.toISOString()]);
       const r = await fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine! }, { tenant_id: P.id, mail_id: "m_three" }, 1);
@@ -207,7 +212,7 @@ describe("mail and the quota", () => {
   }, 90_000);
 
   // 18 Dec 2026 (security review): junk mailed to a pilot's address must not use up its 100 own invoices.
-  it("an e-mail whose sender failed the checks is filed and held, and not counted; one that passed is counted", async () => {
+  it("an e-mail whose sender failed the checks is filed and held, and not counted; nor is a sender's first one that passed", async () => {
     const c = testCloud({ engine: true });
     try {
       const P = await c.tenant("mail-spoof", { pilot: true });
@@ -222,7 +227,8 @@ describe("mail and the quota", () => {
       expect((await mail("m_spoof", "spoof-1", "spf=fail smtp.mailfrom=evil.example; dkim=none; dmarc=fail header.from=bergtex.example")).outcome).toBe("filed");
       expect((await intakeUsage(c.env.sql, P.id, new Date())).by_channel.mail).toBe(0);
       expect((await mail("m_real", "real-1", "spf=pass smtp.mailfrom=bergtex.example; dkim=pass header.d=bergtex.example; dmarc=pass header.from=bergtex.example")).outcome).toBe("filed");
-      expect((await intakeUsage(c.env.sql, P.id, new Date())).by_channel.mail).toBe(1);
+      // 24 Dec 2026: a pass says whose mail it is, not that the company knows him (test/mail-new-senders.test.ts).
+      expect((await intakeUsage(c.env.sql, P.id, new Date())).by_channel.mail).toBe(0);
     } finally { c.close(); }
   }, 60_000);
 });

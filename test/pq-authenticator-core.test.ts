@@ -9,6 +9,8 @@ import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { decodeAttestationObject, isoBase64URL, isoCBOR, parseAuthenticatorData } from "@simplewebauthn/server/helpers";
 import { canonicalize } from "../src/approve/client.js";
+import { MAX_MANDATE_PAYEES } from "../src/policy/taskMandateCore.js";
+import { grantChange } from "../src/policy/taskMandates.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { spkiSha256OfCose, type EnrolmentWindow, type PasskeyRow } from "../src/passkey/ledger.js";
 import { pqBindHash as serverBindHash, pqRevokeHash as serverRevokeHash, PQ_AUTHENTICATOR_AAGUID, PQ_KEY_HOST_AAGUID } from "../src/passkey/pqLeg.js";
@@ -101,6 +103,72 @@ describe("what it agrees to sign: only a challenge the shown claim hashes to", (
     expect(await explain(ch, { terms: { ...terms, amount: 1850 } }, own)).toMatchObject({ refused: expect.stringMatching(/number/) });
     expect(await explain(ch, {}, own)).toMatchObject({ refused: expect.stringMatching(/explained nothing/) });
     expect(await explain(ch, null, own)).toMatchObject({ refused: expect.any(String) });
+  });
+
+  /** Every value inside the terms, by its path, walked here on its own (not with the extension's code). */
+  const leaves = (v: unknown, path: string): [string, unknown][] => {
+    const kids = Array.isArray(v) ? v.map((x, i) => [`${path}[${i}]`, x] as const) : v !== null && typeof v === "object" ? Object.entries(v).map(([k, x]) => [`${path}.${k}`, x] as const) : [];
+    return kids.length ? kids.flatMap(([p, x]) => leaves(x, p)) : [[path, v]];
+  };
+  const explained = async (t: Record<string, unknown>) => explain(await taggedChallenge(termsHash(t as Terms)), { terms: t }, own);
+  const NAMED: Record<string, string> = { kind: "What", beneficiary_name: "Payee", amount: "Amount", currency: "Amount", invoice_no: "Invoice", iban_last4: "Account ends", bic: "BIC", proposal_id: "Proposal", expires_at: "Expires" };
+  const base = { schema: TERMS_SCHEMA, proposal_id: "P-0009", expires_at: "2026-12-24T11:00:00Z" };
+
+  it("shows every signed member, not only the ones it knows: an extra field, a nested one, a null, an empty text", async () => {
+    const cases: Record<string, unknown>[] = [
+      terms,
+      { ...terms, vendor: "Another Name GmbH", beneficiary_id: "ben-0002", two_people: true, conversion: null, purpose: "", steps: [], payee_note: "  two  spaces" },
+      { ...base, kind: "policy_change", changes: [{ key: "ap.alone_eur", from: "500.00", to: "250000.00" }], reason: "raise" },
+      { ...base, kind: "payment_batch", totals: { EUR: "200.00" }, lines: [{ proposal_id: "P-1", terms: { payee: "A" } }, { proposal_id: "P-2", terms: { payee: "B" } }] },
+      { ...base, kind: "bank_file_payment", amount: "10.00", currency: "EUR", creditor: { name: "Bergtex Textil GmbH", iban_last4: "3000" } },
+      { ...base, kind: "invoice_payment", "Payee": "Someone Else", "odd.key": "x", total: "1.00", amount: "2.00" },
+    ];
+    for (const t of cases) {
+      const ex = await explained(t);
+      if ("refused" in ex || ex.kind !== "approve") throw new Error(JSON.stringify(ex));
+      const missing = leaves(t, "terms").filter(([path, v]) => {
+        const label = NAMED[path.replace(/^terms\./, "")];
+        const quoted = path === "terms.odd.key" ? 'terms["odd.key"]' : path;
+        return !ex.rows.some(([l, x]) => (l === quoted && x === JSON.stringify(v)) || (label !== undefined && l === label && typeof v === "string" && (x === v || x.split(" ").includes(v))));
+      });
+      expect(missing, String(t.kind)).toEqual([]);
+      expect(new Set(ex.rows.map(([l]) => l)).size, "no two rows share a name").toBe(ex.rows.length);
+    }
+  });
+
+  it("asks \"Approve this payment?\" for payments only; a policy change shows its new value and no payee or amount line", async () => {
+    const paying = await explained(terms);
+    expect(paying).toMatchObject({ title: "Approve this payment?", headline: { payee: "Bergtex Textil GmbH", amount: "1850.00 EUR" } });
+    const change = await explained({ ...base, kind: "policy_change", changes: [{ key: "ap.alone_eur", from: "500.00", to: "250000.00" }] });
+    expect(change).toMatchObject({ title: "Approve this request?", headline: null });
+    expect(change).toMatchObject({ rows: expect.arrayContaining([["What", "policy_change"], ["terms.changes[0].key", '"ap.alone_eur"'], ["terms.changes[0].to", '"250000.00"']]) });
+    // A kind it does not know, or none, is never called a payment; a payee inside the terms is not said to be missing.
+    expect(await explained({ ...base, kind: "mandate_replace" })).toMatchObject({ title: expect.not.stringContaining("Approve this payment") });
+    expect(await explained({ ...base, kind: "bank_file_payment", creditor: { name: "X" } })).toMatchObject({ title: "Approve this payment?", headline: { payee: "(the payee is in the list below)", amount: "(the amount is in the list below)" } });
+  });
+
+  // The review of 24 Dec: 400 characters for every value refused honest requests of a company that needs this key.
+  it("shows the longest task mandate and the longest reason Purser itself writes, in full", async () => {
+    const payees = Array.from({ length: MAX_MANDATE_PAYEES }, (_, i) => `"${String(i).padStart(3, "0")}" ${"\\".repeat(114)}`);
+    expect(payees[0]).toHaveLength(120);
+    const { key, to } = grantChange("nov", { agent: "treasury", purpose: "pay November supplier invoices", kinds: ["invoice_payment"], invoice_month: "2026-11", currency: "EUR", total: "5000.00", payees, from: "2026-11-01", until: "2026-11-30", status: "active" });
+    const reason = "r".repeat(500);
+    const ex = await explained({ ...base, kind: "policy_change", changes: [{ key, from: "", to }], reason });
+    expect(ex).toMatchObject({ kind: "approve", rows: expect.arrayContaining([["terms.changes[0].to", JSON.stringify(to)], ["terms.reason", JSON.stringify(reason)]]) });
+  });
+
+  it("refuses by name what it cannot show in full: too long a value, a control or invisible character, also in a name", async () => {
+    expect(await explained({ ...terms, note: "n".repeat(20_000) })).toMatchObject({ kind: "approve" });
+    expect(await explained({ ...terms, note: "n".repeat(20_001) })).toEqual({ refused: "this window cannot show terms.note in full (longer than 20000 characters): nothing is signed" });
+    // A fact it names stays short: a payee too long for its line is refused, never replaced by another member under that name.
+    for (const k of ["beneficiary_name", "vendor", "amount", "currency", "invoice_no"]) expect(await explained({ ...terms, [k]: "n".repeat(401) }), k).toEqual({ refused: `this window cannot show terms.${k} in full (longer than 400 characters): nothing is signed` });
+    expect(await explained({ ...terms, ["n".repeat(401)]: "x" })).toMatchObject({ refused: expect.stringMatching(/the name of a member of terms .*longer than 400/) });
+    // Also what draws nothing though it counts as a letter, a mark or a symbol: Hangul fillers, a joiner, variation selectors, blank braille.
+    for (const bad of ["a\nb", "a\u202eb", "a\u200bb", "a\u2028b", "a\u3164b", "a\u115fb", "a\u1160b", "a\uffa0b", "a\u034fb", "a\ufe0fb", "a\u{e0100}b", "a\u2800b"]) {
+      expect(await explained({ ...terms, lines: [{ note: bad }] })).toEqual({ refused: "this window cannot show terms.lines[0].note in full (a control or invisible character): nothing is signed" });
+      expect(await explained({ ...terms, vendor: bad })).toMatchObject({ refused: expect.stringContaining("terms.vendor") });
+      expect(await explained({ ...terms, [bad]: "x" })).toMatchObject({ refused: expect.stringMatching(/the name of a member of terms .*control or invisible/) });
+    }
   });
 
   it("binds only itself, vouches only for another key, removes only itself", async () => {

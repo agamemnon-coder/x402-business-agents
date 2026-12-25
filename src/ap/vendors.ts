@@ -14,9 +14,10 @@ import type { DB } from "../db/open.js";
 import { type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { ibanSha } from "../agents/invoice.js";
-import { beginExecution, createProposal, expireDue, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
+import { beginExecution, createProposal, expireDue, finishExecution, nextProposalId, signedExpiry, type ProposalRow } from "../policy/approvals.js";
 import { assessAgainst, type Beneficiary } from "../policy/fraudCore.js";
 import { recheck, type InboxDeps } from "./inbox.js";
+import { secureTimes } from "../time/secureClock.js";
 import { checkpoint } from "../policy/saga.js";
 import { canaryIn, documentOf, tripCanary } from "../policy/canary.js";
 import { abaOf, accountKey, chooseRoute, maskAccount, validateDetails, type BankDetails, type Method } from "../payouts/routes.js";
@@ -151,8 +152,8 @@ export function requestPayeeAdd(db: DB, a: { vendor: string; iban?: string; bic?
     if (sameAccount) throw new Error(`this account is already on file for ${sameAccount}; one account is never added under a second name (its invoices would be paid twice), so a person checks who ${vendor} is`);
   }
   closeDeadAdds(db, now);
-  const open = db.prepare("SELECT add_id FROM payee_adds WHERE vendor = ? AND status NOT IN ('APPLIED', 'CLOSED')").get(vendor) as { add_id: string } | undefined;
-  if (open) throw new Error(`${vendor} is already requested as ${open.add_id}`);
+  const open = db.prepare("SELECT a.add_id, p.proposal_id, p.status FROM payee_adds a LEFT JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.vendor = ? AND a.status NOT IN ('APPLIED', 'CLOSED')").get(vendor) as { add_id: string; proposal_id: string | null; status: string | null } | undefined;
+  if (open) throw new Error(`${vendor} is already requested as ${open.add_id}${open.status === "FAILED" ? `; ${open.proposal_id} was approved and the bank did not add it: try that again, or ask anew once its time is over` : ""}`);
   const n = (db.prepare("SELECT COUNT(*) AS n FROM payee_adds").get() as { n: number }).n;
   const id = `N-${String(n + 1).padStart(4, "0")}`;
   db.transaction(() => {
@@ -214,13 +215,17 @@ export function recordPayeeAddVerification(db: DB, id: string, v: { by: string; 
 
 /**
  * A request whose proposal expired, was rejected, was superseded or can no longer run is CLOSED (review, 8 November):
- * the supplier is not locked out, a new request may follow. A FAILED one stays: its approved terms may still run.
+ * the supplier is not locked out, a new request may follow. A FAILED one stays while its approved terms may still run (try
+ * again, src/engine/host.ts retry); past its signed time it is closed too. The next one looks the beneficiary up first.
  */
 export function closeDeadAdds(db: DB, now = new Date()): void {
   expireDue(db, now);
   const dead = db.prepare(`SELECT a.add_id, a.vendor, p.status FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id
     WHERE a.status = 'PROPOSED' AND p.status IN ('EXPIRED', 'REJECTED', 'SUPERSEDED', 'NEEDS_REAPPROVAL')`).all() as { add_id: string; vendor: string; status: string }[];
-  for (const d of dead) {
+  const at = secureTimes(db, now).expiry.getTime();
+  const failed = db.prepare(`SELECT a.add_id, a.vendor, p.status, p.terms_json, p.expires_at FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id
+    WHERE a.status = 'PROPOSED' AND p.status = 'FAILED'`).all() as { add_id: string; vendor: string; status: string; terms_json: string; expires_at: string }[];
+  for (const d of [...dead, ...failed.filter((x) => Date.parse(signedExpiry(x)) <= at)]) {
     db.prepare("UPDATE payee_adds SET status = 'CLOSED' WHERE add_id = ? AND status = 'PROPOSED'").run(d.add_id);
     audit(db, "system", "payee.add_closed", d.add_id, { vendor: d.vendor, proposal: d.status.toLowerCase() }, now);
   }

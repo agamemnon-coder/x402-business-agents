@@ -6,6 +6,7 @@
 // to someone, search words, and the way out. The store is worker/src/crmDesk.ts. No model reads or writes any of it.
 import { z } from "zod";
 import type { Group, Words } from "./api.js";
+import { csvQuoted } from "../lib/csv.js";
 import { contactRefusals, type Contact } from "../growth/rules.js";
 import { PILOT_REPLY_WORKING_DAYS } from "../business/pilotRequest.js";
 import { DAY_MS } from "./when.js";
@@ -175,14 +176,12 @@ export const askedWords = (q: string): string[] => [...new Set(words(q).map((w) 
  * device. A link to an outside CRM would be a third, and there is none: it would send people's data to another company.
  */
 export interface WayOut { file: string; type: string; give: (records: readonly CompanyRecord[], at: string) => string }
-/** A cell as CSV: quoted, and with a quote before what a spreadsheet would run as a formula. */
-const cell = (v: string | null): string => `"${(/^[\s]*[=+\-@\t\r]/.test(v ?? "") ? `'${v}` : v ?? "").replace(/"/g, '""')}"`;
 export const WAYS_OUT: Record<"csv" | "json", WayOut> = {
   csv: {
     file: "purser-companies.csv", type: "text/csv; charset=utf-8",
     give: (records) => `\ufeff${[["company", "website", "stage", "next_step", "next_step_on", "person", "role", "address", "found", "found_where", "may_write", "held_because", "held_until"],
       ...records.flatMap((r) => (r.people.length ? r.people : [null]).map((p) => [r.name, r.host, r.stage, r.next?.text.en ?? "", r.next?.at?.slice(0, 10) ?? "", p?.name ?? "", p?.role ?? "", p?.address ?? "", p?.found.en ?? "", p?.found_where ?? "", p ? (p.may_write.ok ? "yes" : "no") : "", p?.held.why.en ?? "", (p?.held.until ?? "").slice(0, 10)])),
-    ].map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`,
+    ].map((row) => row.map(csvQuoted).join(",")).join("\r\n")}\r\n`,
   },
   json: { file: "purser-companies.json", type: "application/json; charset=utf-8", give: (records, at) => `${JSON.stringify({ format: "purser-companies/v1", generated_at: at, companies: records }, null, 1)}\n` },
 };

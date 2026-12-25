@@ -1,11 +1,13 @@
 // Rate limits in the site Worker itself (surface review, 21 Dec 2026): defence in depth behind the purseragent.com zone's
 // one rate rule (POST /api/pilot-request, 10 per 10 s per address), which does not run on the workers.dev address and
-// covers one path. Four buckets, each a token bucket per network address, checked before the request reaches anything:
+// covers one path. Six buckets, each a token bucket per network address, checked before the request reaches anything:
 //
 //   pilot     the pilot form's request, its counter and the bot check's challenge   (before the "pilot" Durable Object)
 //   signin    the sign-in: /api/pilot-signin and each provider's start and callback (before any cookie or provider call)
 //   x402      /x402/proof and /api, the x402 desk                                    (before its nonce table)
 //   markdown  a public page as Markdown, at <page>.md or by Accept                  (before the page is read)
+//   try       /api/try, a typed task on Try Purser                                   (before its Durable Object)
+//   webhook   /hooks/airwallex; the bank sends a refused event again                 (before the relay's Durable Object)
 //
 // Two counters, the stricter wins: Cloudflare's rate limiting binding for each bucket (wrangler.jsonc "ratelimits",
 // EDGE_LIMIT_*; counted per Cloudflare location, across isolates) when the deployment has it, and a token bucket in the
@@ -26,7 +28,7 @@ import { COMMON_HEADERS, rateKey } from "./core.js";
 import { isSigninPath } from "./pilotSignin.js";
 import { isX402Path } from "./x402.js";
 
-export type EdgeBucket = "pilot" | "signin" | "x402" | "markdown";
+export type EdgeBucket = "pilot" | "signin" | "x402" | "markdown" | "try" | "webhook";
 
 /** Cloudflare's Workers rate limiting binding (wrangler "ratelimits"): `success` false once the key is over its limit. */
 export interface RateLimitBinding { limit(o: { key: string }): Promise<{ success: boolean }> }
@@ -41,6 +43,9 @@ export const EDGE_LIMITS: Readonly<Record<EdgeBucket, { capacity: number; perMin
   signin: { capacity: 30, perMinute: 30, binding: "EDGE_LIMIT_SIGNIN" },
   x402: { capacity: 60, perMinute: 60, binding: "EDGE_LIMIT_X402" },
   markdown: { capacity: 120, perMinute: 120, binding: "EDGE_LIMIT_MARKDOWN" },
+  try: { capacity: 30, perMinute: 30, binding: "EDGE_LIMIT_TRY" },
+  // Airwallex sends from few addresses: room for a day's burst, and what is refused comes again.
+  webhook: { capacity: 600, perMinute: 600, binding: "EDGE_LIMIT_WEBHOOK" },
 };
 
 /** The most addresses the isolate's buckets hold at once; the oldest goes first past it (memory stays bounded). */
@@ -55,6 +60,8 @@ export function bucketOf(req: Request): EdgeBucket | null {
   if (PILOT_PATHS.has(path)) return "pilot";
   if (isSigninPath(path)) return "signin";
   if (isX402Path(path)) return "x402";
+  if (path === "/api/try") return "try";
+  if (path === "/hooks/airwallex") return "webhook";
   if ((req.method === "GET" || req.method === "HEAD") && (path.endsWith(".md") || (!url.search && isIndexable(path) && prefersMarkdown(req.headers.get("accept"))))) return "markdown";
   return null;
 }
@@ -81,6 +88,17 @@ async function dayKey(secret: string, day: string): Promise<CryptoKey> {
 export async function addressKey(ip: string | null, secret: string, nowMs: number): Promise<string> {
   const day = new Date(nowMs).toISOString().slice(0, 10);
   return hex(await crypto.subtle.sign("HMAC", await dayKey(secret, day), enc.encode(rateKey(ip ?? "unknown")))).slice(0, 32);
+}
+
+/** An IPv6 address's /48 (one network's 65,536 /64s), as "2001:db8:7::/48"; null for anything else. */
+export function prefix48(ip: string): string | null {
+  const m = /^([0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}):[0-9a-f]{1,4}::\/64$/.exec(rateKey(ip));
+  return m ? `${m[1]}::/48` : null;
+}
+/** The same key for an IPv6 address's /48, or null for one that has none; it is not the key of any address. */
+export async function networkKey(ip: string | null, secret: string, nowMs: number): Promise<string | null> {
+  const net = prefix48(ip ?? ""), day = new Date(nowMs).toISOString().slice(0, 10);
+  return net ? hex(await crypto.subtle.sign("HMAC", await dayKey(secret, day), enc.encode(net))).slice(0, 32) : null;
 }
 
 /** The isolate's token buckets: bucket and address key to the tokens left and when they were counted. */
@@ -142,9 +160,14 @@ export async function edgeLimit(req: Request, deps: EdgeLimitDeps): Promise<{ re
   return { refused: tooManyResponse(bucket), key, bucket };
 }
 
-/** The request as the pilot instance gets it: the address key in place of the network address (never the address itself). */
-export function withAddressKey(req: Request, key: string): Request {
+/** Names the /48's key to the pilot instance. Only this Worker sets it: what a visitor sends under it is dropped. */
+export const NETWORK_HEADER = "x-purser-network";
+
+/** The request as the pilot instance gets it: the address key in place of the network address (never the address itself), and its /48's. */
+export function withAddressKey(req: Request, key: string, network: string | null): Request {
   const headers = new Headers(req.headers);
   headers.set("cf-connecting-ip", key);
+  if (network) headers.set(NETWORK_HEADER, network);
+  else headers.delete(NETWORK_HEADER);
   return new Request(req, { headers });
 }

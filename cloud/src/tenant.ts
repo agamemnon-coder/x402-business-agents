@@ -89,6 +89,7 @@ const COLUMNS = {
   headless_email_senders: ["id", "sender_sha256", "masked", "added_by", "added_at", "removed_at"],
   headless_quarantine: ["id", "channel", "sender_sha256", "reason", "at"],
   headless_delegations: ["id", "deputy_user", "max_cents", "currency", "starts_at", "ends_at", "terms_json", "terms_sha256", "cfo_user", "credential_id", "signed_at", "revoked_at", "revoked_by"],
+  headless_delegation_proofs: ["id", "x", "y", "authenticator_data", "client_data_json", "signature", "signed_at"],
   headless_auditor_links: ["id", "label", "created_by", "created_at", "expires_at", "revoked_at"],
   headless_push_subs: ["id", "user_id", "endpoint", "p256dh", "auth", "created_at", "removed_at"],
   headless_kyb: ["id", "company_json", "ubos_json", "status", "updated_at", "updated_by"],
@@ -552,6 +553,19 @@ export class TenantDb {
       sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'cfo-left' WHERE (SELECT COUNT(DISTINCT u.id) FROM users u
           JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.tenant_id = ? AND u.role = 'cfo' AND u.erased_at IS NULL) > 0), ?)`,
       params: [t, `f_${at}_${crypto.randomUUID()}`, t, at],
+    };
+  }
+
+  /**
+   * The second signature's guard on an agent's ask (./agentPassRoutes.ts approveAsk): the one who signed first is still a
+   * CFO of this company with access when the second signature is written.
+   */
+  firstSignerGuard(person: string, at: string): Stmt {
+    const t = this.tenantId;
+    return {
+      sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'first-signer' WHERE EXISTS (SELECT 1 FROM users u WHERE u.tenant_id = ? AND u.id = ? AND u.role = 'cfo' AND u.erased_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = u.tenant_id AND pa.user_id = u.id AND pa.deactivated_at IS NOT NULL))), ?)`,
+      params: [t, `s_${at}_${crypto.randomUUID()}`, t, person, at],
     };
   }
 

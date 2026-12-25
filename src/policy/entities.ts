@@ -16,6 +16,7 @@ import type { DB } from "../db/open.js";
 import { agentName } from "../config/brand.js";
 import { AGENTS } from "../config/policy.js";
 import { ACCOUNT_ID, platformOn } from "../lib/platformFee.js";
+import { repeatsEarlierChange } from "../lib/policyRows.js";
 import { setSetting } from "../world/settings.js";
 import { signedPolicyChange } from "./aloneLimit.js";
 import type { Rule } from "./rules.js";
@@ -118,15 +119,16 @@ export function payFromRules(db: DB): Rule[] {
 /**
  * Whether the agent may pay from the entity now: the setting reads allowed, and its last record is a policy change the
  * CFO signed with the passkey to exactly that (as the limit to pay alone, src/policy/aloneLimit.ts). A value written any
- * other way counts for nothing, and the agent may not.
+ * other way, or an old signed change written into the log again, counts for nothing, and the agent may not.
  */
 export function mayPayFrom(db: DB, agent: string, entity: string): boolean {
   const key = payFromKey(entity, agent);
   const v = (db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined)?.value;
   if (v !== "allowed") return false;
-  const last = db.prepare("SELECT event, payload_json FROM audit_log WHERE event IN ('policy.changed', 'setting.changed') AND subject = ? ORDER BY seq DESC LIMIT 1").get(key) as
-    { event: string; payload_json: string } | undefined;
-  if (last?.event !== "policy.changed") return false;
+  const rows = db.prepare("SELECT seq, event, payload_json FROM audit_log WHERE event IN ('policy.changed', 'setting.changed') AND subject = ? ORDER BY seq").all(key) as
+    { seq: number; event: string; payload_json: string }[];
+  const last = rows.at(-1);
+  if (last?.event !== "policy.changed" || repeatsEarlierChange(rows, last)) return false;
   let p: { proposal_id?: unknown; to?: unknown };
   try { p = JSON.parse(last.payload_json) as typeof p; } catch { return false; }
   return p.to === "allowed" && typeof p.proposal_id === "string" && signedPolicyChange(db, p.proposal_id, key, "allowed");

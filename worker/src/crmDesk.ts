@@ -11,6 +11,7 @@
 // Kept by src/company/keep.ts and no longer: what is past its time goes on each read and with the hourly run. A stop erases
 // the record and leaves only the do-not-contact list's fingerprint. Every record leaves at once only within minutes of a
 // new sign-in at Cloudflare Access, and that, each person's copy and each erasure is written down without a name (crm_audit).
+import { cappedText } from "../../src/lib/cappedBody.js";
 import type { Item } from "../../src/company/api.js";
 import {
   askedWords, CRM_FILE_PATH, CRM_PATH, CrmAction, erasedWords, FILE_MAX_BYTES, FILES_MAX, FRESH_MS, mayWrite, proposed, searchWords, SIGNED_IN_HEADER, stageOf, WAYS_OUT,
@@ -322,11 +323,11 @@ export class CrmDesk {
     const origin = req.headers.get("origin");
     if (origin !== null && origin !== url.origin) return json(403, { error: "requests must come from this site's own pages" });
     if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send application/json" });
-    const raw = await req.text();
+    const raw = await cappedText(req, 4 * MAX_FILE_BODY);
     let body: unknown;
-    try { body = raw.length > MAX_FILE_BODY ? null : JSON.parse(raw); } catch { body = null; }
+    try { body = raw === null || raw.length > MAX_FILE_BODY ? null : JSON.parse(raw); } catch { body = null; }
     const a = CrmAction.safeParse(body);
-    if (!a.success || (raw.length > MAX_BODY && a.data.action !== "file")) return json(400, { error: "Something is missing or too long. Check the fields." });
+    if (!a.success || raw === null || (raw.length > MAX_BODY && a.data.action !== "file")) return json(400, { error: "Something is missing or too long. Check the fields." });
     try {
       if (!this.o.sealer.on) throw new Refused(409, NO_KEY, { code: "seal_key_missing" });
       const answer = await this.alone(() => this.act(a.data, signedInAt));

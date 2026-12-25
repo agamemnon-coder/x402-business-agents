@@ -20,7 +20,7 @@ import { tellEveryOwner } from "./ownerNotice.js";
 import { recordSecurityEvent } from "./securityLog.js";
 import { alarmRules, type SecurityKind } from "../../src/lib/securityEvents.js";
 
-type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUntil" | "securityAlarms" | "operatorNtfy" | "plantedTokens"> & { alerts?: CloudEnv["alerts"] };
+type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUntil" | "securityAlarms" | "operatorNtfy" | "plantedTokens" | "honeytokenIds"> & { alerts?: CloudEnv["alerts"] };
 
 /** What a request found out on its way, for its security event: the caller, the platform admin key, and what a route adds. */
 export interface Audit {
@@ -175,9 +175,12 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
     try { const body = await res.clone().json() as { error?: unknown; code?: unknown }; if (typeof body.error === "string") detail.reason = body.error; } catch { /* not JSON */ }
   }
   const actor = audit.admin ? `platform:${audit.admin}` : audit.actor ?? null;
+  // An id of the reserved shape that the operator did plant (HONEYTOKEN_IDS) is told apart from a made-up one.
+  const planted = audit.honeytoken && (env.honeytokenIds ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? audit.honeytoken : null;
+  if (planted) detail.planted = true;
   const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail,
     // Only a key the owner planted, by their own list, reaches their phone.
-    ...(audit.honeytoken && !(env.plantedTokens ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? { quiet: true } : {}) };
+    ...(audit.honeytoken && !(env.plantedTokens ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? { quiet: true } : {}), ...(planted ? { planted } : {}) };
   if (audit.honeytoken && !env.plantedTokens?.trim()) logEvent("error", "alarm_push_off", { rule: "honeytoken", note: "no push was sent: PLANTED_HONEYTOKENS lists no planted key" }, now);
   if (audit.noAlarm) detail.alarm = audit.noAlarm;
   const work = (async () => {

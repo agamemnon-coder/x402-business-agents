@@ -149,7 +149,7 @@ const bundle = (level: PqLevel) => async (): Promise<ProbeResult> => {
   const { privateKey } = generateKeyPairSync("ed25519");
   const pub = rawPublicKey(privateKey);
   const signed = signProofBundle({ ...sample, purser_signature: undefined }, { key: privateKey, publicKey: pub, keyId: keyIdOf(pub), pq: pqSignerFor(privateKey, level) });
-  const r = await verifyProofBundleNode(signed, { pqVerify: pqProofVerify });
+  const r = await verifyProofBundleNode(signed, { pqVerify: pqProofVerify, trusted: [pub, pqSignerFor(privateKey, level).publicKey] });
   const c = r.checks.find((x) => x.check === "purser signature");
   return r.purser.state === "verified" ? { ok: true, reason: "verified" } : { ok: false, reason: c?.detail ?? r.purser.words };
 };

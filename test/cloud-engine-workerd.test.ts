@@ -195,7 +195,7 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
     expect(st.passkey).toEqual({ credential_id: phone.credentialId, label: "Owner" });
     // Through the Durable Object too: whose key it is, and the caller's own.
     // Since 4 Dec a key also says whether it has a post-quantum leg (src/engine/host.ts): this one has none.
-    expect(st.my_passkey).toEqual({ credential_id: phone.credentialId, label: "Owner", person: A.owner, how: "first", cooling_until: null, kind: "classical", kind_words: "classical (no post-quantum leg)" });
+    expect(st.my_passkey).toEqual({ credential_id: phone.credentialId, label: "Owner", person: A.owner, how: "first", cooling_until: null, enrolled_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), kind: "classical", kind_words: "classical (no post-quantum leg)" });
   });
 
   it("refuses a signature over other terms: nothing is paid", async () => {
@@ -236,7 +236,7 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
   it("answers a retry of the paid proposal across the stub with 409 and the engine's reason, and pays nothing more", async () => {
     const r = await req("POST", "/v1/engine/proposals/P-0001/retry", { key: A.session });
     expect(r.status, JSON.stringify(r.json)).toBe(409);
-    expect(r.json).toMatchObject({ code: "conflict", error: "P-0001 is EXECUTED: there is nothing to try again; nothing was paid" });
+    expect(r.json).toMatchObject({ code: "conflict", error: "P-0001 is EXECUTED: there is nothing to try again; the bank has paid it. Do not pay it by hand" });
     expect((await req("POST", "/v1/engine/proposals/P-0404/retry", { key: A.session })).status).toBe(404);
     expect((await req("POST", "/v1/engine/proposals/P-0001/retry", { key: B.session })).status).toBe(404);
     expect(((await req("GET", "/v1/payments", { key: A.session })).json.items as { status: string }[]).map((p) => p.status)).toEqual(["PAID"]);

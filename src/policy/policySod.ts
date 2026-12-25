@@ -76,10 +76,10 @@ function aboveWhy(db: DB, c: { key: string; from: string; to: string }, threshol
 /**
  * The changes of a policy_change's terms that loosen the policy above the segregation-of-duties threshold: each needs a
  * second person. Empty when the threshold is off, or when the change only tightens or loosens below it. `now`: when it is
- * weighed, for the window of a floor's earlier values (SOD_FLOOR_WINDOW_DAYS).
+ * weighed, for the window of a floor's earlier values (SOD_FLOOR_WINDOW_DAYS). `value`: the policy that holds the threshold.
  */
-export function sodChanges(db: DB, termsJson: string, now = new Date()): SodChange[] {
-  const v = policyValue(db, POLICY_SOD_KEY);
+export function sodChanges(db: DB, termsJson: string, now = new Date(), value: (key: string) => string = (key) => policyValue(db, key)): SodChange[] {
+  const v = value(POLICY_SOD_KEY);
   if (!MONEY.test(v)) return [];
   const threshold = toCents(v);
   const changes = (JSON.parse(termsJson) as { changes?: { key?: unknown; from?: unknown; to?: unknown }[] }).changes ?? [];

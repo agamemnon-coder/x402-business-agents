@@ -12,9 +12,10 @@
 // probe fails its run and opens an issue on that. An alert only tells: it carries the address, the HTTP status and the
 // timing, never a response body (a page's text is not ours to forward) and never a secret.
 //
-// Plain functions over an injected fetch and clock, no imports but the shared checks: the Worker bundles this file,
+// Plain functions over an injected fetch and clock, no imports but the shared checks and words: the Worker bundles this file,
 // and test/uptime-monitor.test.ts runs it with fake clocks and answers.
 
+import { isRenewalCode, LIST_ALARM, LIST_FIX, LIST_FRESH, LIST_LATE_DAYS, LIST_OLD_DAYS, LIST_SUBJECT, RENEWAL_WHY } from "../compliance/sanctions/renewalWords.js";
 import { runChecks, percentile, STATUS_APP, STATUS_CLOUD, STATUS_PAGES, STATUS_SITE, type CheckRow, type CheckTarget, type FetchLike } from "./syntheticChecks.js";
 
 export type Host = "kit11" | "purser-try" | "purser-cloud";
@@ -26,7 +27,7 @@ export interface UptimeTarget extends CheckTarget {
    * 22 Dec 2026: an alarm read from an address that is probed anyway, not an address of its own: it fires at the first
    * probe that names it (the page keeps it as a row, so there is no blip to wait out) and counts in no objective.
    */
-  alarm?: true;
+  alarm?: "claude" | "list";
 }
 
 const parsed = (body: string): unknown => { try { return JSON.parse(body); } catch { return null; } };
@@ -47,6 +48,31 @@ const refusesOf = (status: number, body: string): string | null => {
   const x = Array.isArray(list) ? list.map(obj).find((r) => r?.hop === "anthropic") : null;
   return x?.why === "bill" || x?.why === "key" || x?.why === "requests" ? CLAUDE_REFUSES[x.why] : null;
 };
+
+/**
+ * What the sanctions list alarm says (24 Dec 2026), from the live list's own age on /v1/health and its daily renewal
+ * (cloud/src/sanctionsRenewal.ts): null while the list is young, or when the page does not say. This code's own words only.
+ * A page that could not read the list ("unknown"), or how its renewal went ("unread"), does not say: `listSaid` is then
+ * false, so no alarm starts and none is called over.
+ */
+const listSaid = (status: number, body: string): boolean => {
+  const l = status === 200 ? obj(obj(parsed(body))?.sanctions) : null, age = l?.age_days;
+  return typeof age === "number" && !(age > LIST_LATE_DAYS && obj(l?.renewal)?.code === "unread");
+};
+const listOf = (status: number, body: string): string | null => {
+  const l = status === 200 ? obj(obj(parsed(body))?.sanctions) : null, renewal = obj(l?.renewal);
+  if (!l) return null;
+  const age = typeof l.age_days === "number" && Number.isFinite(l.age_days) ? l.age_days : null;
+  const level = l.status === "missing" ? "missing" : l.status === "stale" || (age !== null && age >= LIST_OLD_DAYS) ? "old" : age !== null && age > LIST_LATE_DAYS && renewal?.ok === false && renewal.code !== "unread" ? "late" : null;
+  return level && `${LIST_ALARM[level].en}${isRenewalCode(renewal?.code) ? ` ${RENEWAL_WHY[renewal.code].en}` : ""}`;
+};
+/** The list's alarm in both languages, from the English words a row keeps. */
+function listWords(error: string | null | undefined): { level: keyof typeof LIST_ALARM; en: string; nl: string } | null {
+  const level = (Object.keys(LIST_ALARM) as (keyof typeof LIST_ALARM)[]).find((k) => error?.startsWith(LIST_ALARM[k].en));
+  if (!level) return null;
+  const why = Object.values(RENEWAL_WHY).find((w) => error!.endsWith(` ${w.en}`));
+  return { level, en: error!, nl: `${LIST_ALARM[level].nl}${why ? ` ${why.nl}` : ""}` };
+}
 
 /** The addresses probed every five minutes: each host's front page, its security page, its health routes. */
 export const UPTIME_TARGETS: readonly UptimeTarget[] = [
@@ -87,9 +113,14 @@ export const UPTIME_TARGETS: readonly UptimeTarget[] = [
 /** Alarms read from a page that answers (GitHub's independent probe does not ask them: one alarm, not two). */
 export const ALARM_TARGETS: readonly UptimeTarget[] = [
   {
-    key: "claude", host: "purser-cloud", label: "Claude, as app.purseragent.com/v1/health sees it", method: "GET", url: `${STATUS_APP}/v1/health`, p95_ms: API_P95_MS, alarm: true,
+    key: "claude", host: "purser-cloud", label: "Claude, as app.purseragent.com/v1/health sees it", method: "GET", url: `${STATUS_APP}/v1/health`, p95_ms: API_P95_MS, alarm: "claude",
     expect: "200, JSON that names no refusal by Claude (ai.refuses)", pass: (status, _t, body) => status === 200 && obj(parsed(body))?.ok === true && refusesOf(status, body) === null, why: refusesOf,
   },
+  // Each Worker keeps its own list (purser-cloud, purser-try), so each has its own alarm.
+  ...([["list_app", "purser-cloud", "the portal", STATUS_APP], ["list_try", "purser-try", "the demo", STATUS_CLOUD]] as const).map(([key, host, name, at]): UptimeTarget => ({
+    key, host, label: `Sanctions list, ${name}`, method: "GET", url: `${at}/v1/health`, p95_ms: API_P95_MS, alarm: "list",
+    expect: `200, JSON whose sanctions list is under ${LIST_OLD_DAYS} days old`, pass: (status, _t, body) => listSaid(status, body) && listOf(status, body) === null, why: listOf,
+  })),
 ];
 /** What the Worker's cron asks each round. */
 const ROUND_TARGETS: readonly UptimeTarget[] = [...UPTIME_TARGETS, ...ALARM_TARGETS];
@@ -112,7 +143,7 @@ export const SLO = {
 export const PROBE_INTERVAL = "every 5 minutes";
 export const RECORD_FORMAT = "purser-uptime-record/v1";
 
-export type ConditionKind = "down" | "budget" | "burn" | "latency" | "refuses";
+export type ConditionKind = "down" | "budget" | "burn" | "latency" | "refuses" | "list";
 export interface Condition {
   /** Stable: an alert's identity across runs, e.g. down:kit11_home, budget:kit11. */
   key: string;
@@ -127,6 +158,24 @@ export interface Condition {
 
 const pct = (n: number) => `${(Math.round(n * 100) / 100).toFixed(2)}%`;
 
+/**
+ * Two conditions for one list: `late` from the first renewal that fails past day 3, and `old` from day 5 (or none at
+ * all), so the owner is told a second time two days before payments wait. While `old` stands, `late` is left as it is.
+ */
+function listConditions(t: UptimeTarget, last: CheckRow | undefined): Condition[] {
+  const w = listWords(last?.error), nl = t.host === "purser-try" ? "de demo" : "het portaal", en = t.host === "purser-try" ? "the demo" : "the portal";
+  const of = (key: "late" | "old", firing: boolean, insufficient: boolean): Condition => {
+    const s = firing ? LIST_SUBJECT[w!.level] : LIST_FRESH;
+    return {
+      key: `${t.key}:${key}`, kind: "list", firing, insufficient,
+      subject: `${s.en}, ${en} / ${s.nl}, ${nl}`,
+      summary: w ? `${t.label}: ${w.en} ${LIST_FIX.en}\nSanctielijst, ${nl}: ${w.nl} ${LIST_FIX.nl}` : last?.ok ? `${t.label}: young enough (${last.at})` : `${t.label}: not known, the health page did not say`,
+    };
+  };
+  const old = w !== null && w.level !== "late";
+  return [of("late", w?.level === "late", old || (!w && !last?.ok)), of("old", old, !w && !last?.ok)];
+}
+
 /** The objectives evaluated over the stored probes, as of `nowMs`. Rows in the future are ignored. */
 export function evaluate(all: readonly CheckRow[], nowMs: number, targets: readonly UptimeTarget[] = ROUND_TARGETS): Condition[] {
   const rows = all.filter((r) => { const t = Date.parse(r.at); return Number.isFinite(t) && t <= nowMs; }).sort((a, b) => a.at.localeCompare(b.at));
@@ -134,6 +183,7 @@ export function evaluate(all: readonly CheckRow[], nowMs: number, targets: reado
   const out: Condition[] = [];
   for (const t of targets) {
     const mine = rows.filter((r) => r.target === t.key);
+    if (t.alarm === "list") { out.push(...listConditions(t, mine.at(-1))); continue; }
     if (t.alarm) {
       const l = mine.at(-1), words = Object.values(CLAUDE_REFUSES).find((w) => w === l?.error);
       out.push({
@@ -188,7 +238,7 @@ export interface AlertState { key: string; firing: boolean; since: string; summa
 export type NoticeKind = "alert" | "recovery" | "info";
 export interface Notice { id: string; key: string; kind: NoticeKind; at: string; subject: string; text: string }
 
-const KIND_WORDS: Record<ConditionKind, string> = { down: "DOWN", budget: "SLO missed (availability)", burn: "SLO at risk (error budget burning)", latency: "SLO missed (latency)", refuses: "ALARM" };
+const KIND_WORDS: Record<ConditionKind, string> = { down: "DOWN", budget: "SLO missed (availability)", burn: "SLO at risk (error budget burning)", latency: "SLO missed (latency)", refuses: "ALARM", list: "ALARM" };
 
 /**
  * The alerts after this run, and the notices to send: one when an alert starts firing, one when it stops. An alert

@@ -726,3 +726,11 @@ df68d51b23d7c772a7fb9ff359b2fca939bfdb4c:test/a2a-card-pq.test.ts:generic-api-ke
 4510d799014b8e1eb447ab6ce2e99151f50a190a:test/security-standing-findings.test.ts:generic-api-key:27
 # test/support/fakeIdp.ts in 26d90ff: the words around a key the fake sign-in service makes fresh in memory for each test; no key is stored.
 26d90ff6775a8e0326c6b93185fe0453e15ab8c1:test/support/fakeIdp.ts:private-key:26
+# test/cloud-own-bank-restore.test.ts in 28c908f and 9b39cea: a fixed test value, base64 of "test-only-keylog-secret-not-a-secret", no key.
+28c908f53f5077ee02599917ddd7ae76f8cac19e:test/cloud-own-bank-restore.test.ts:generic-api-key:52
+9b39ceaa26d5ee5bd829a3b03442788a6e837bd4:test/cloud-own-bank-restore.test.ts:generic-api-key:576
+# test/dispute-evidence.test.ts in 78305dd and test/payment-dossier.test.ts in 5ba0129: one made-up value that both tests seal with.
+78305ddc921df2eb117c18a123659e5dd37525d6:test/dispute-evidence.test.ts:generic-api-key:149
+5ba0129227a3149b46ac8284cd7661095c19df64:test/payment-dossier.test.ts:generic-api-key:518
+# .gitleaksignore in af77d15: the line above, when it still quoted the start of that made-up value.
+af77d150d00a909250e726bb4480beccc2074f3d:.gitleaksignore:generic-api-key:732

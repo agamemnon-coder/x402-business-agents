@@ -27,6 +27,7 @@ import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
 import { pruneAgreements, useBedrockSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
+import { renewSanctionsList } from "./sanctionsRenewal.js";
 import { pruneSecurityLog } from "./securityLog.js";
 import { d1Sql, type D1Like, type R2Like, type Sql } from "./store.js";
 import { ENGINE_MODE, engineStubs, type EngineNamespace } from "./engine/client.js";
@@ -35,6 +36,7 @@ import { pruneAutopilot, runAutopilot } from "./edge/autopilot.js";
 import { runScheduledCheckpoints } from "./checkpointSchedule.js";
 import { consumeMail, enqueueMail, requeueWaitingMail, type MailQueue, type QueuedMessage } from "./edge/inbox.js";
 import { countsOf, countUp, pruneCounts, writeCounts } from "./edge/stats.js";
+import { forgetChanges } from "./pendingChanges.js";
 import { sweepTry } from "./try/sweep.js";
 import { dropOldSalts } from "./try/start.js";
 import { negotiateClaudeOf } from "./try/negotiateRoutes.js";
@@ -90,6 +92,8 @@ export interface Bindings {
   MAIL_DOMAIN?: string;
   /** The security log's alarm thresholds (a var), e.g. "auth_failures=20,rate_limited=100,window=300"; unset: the defaults. */
   SECURITY_ALARMS?: string;
+  /** The ids (kHONEY..., never the tokens) of the honeytokens that are planted, separated by commas: a secret, never in config, or the traps are told. */
+  HONEYTOKEN_IDS?: string;
   /** The operator's ntfy topic for security alarms (cloud/src/alarmPush.ts), admin sign-ins and testers' feedback (cloud/src/app.ts): Worker secrets, never in config. */
   OPERATOR_NTFY_URL?: string;
   /** The ids of the honeytokens the owner planted, comma-separated (cloud/src/alarmPush.ts); a secret. */
@@ -366,7 +370,7 @@ function envOf(b: Bindings): CloudEnv {
   const connect = connectOf(b);
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
-  return { ...(walletPass ? { walletPass } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
+  return { ...(walletPass ? { walletPass } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.HONEYTOKEN_IDS ? { honeytokenIds: b.HONEYTOKEN_IDS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.PLANTED_HONEYTOKENS ? { plantedTokens: b.PLANTED_HONEYTOKENS } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
     ...(assets || b.SITE ? { asset: async (path: string) => {
       // The fonts (the console's and the full demo's Inter and Mona Sans) come from the site Worker (the same files it
@@ -522,6 +526,8 @@ export default {
     await edge("spent_states_prune_failed", async () => { deleted.spent_states = await pruneSpentStates(env.sql, new Date()); });
     logEvent(Object.values(deleted).includes(null) ? "error" : "info", "retention_run", deleted);
     // Cloudflare's platform (cloud/src/edge/), after the purge and the sweep.
+    // What an API key proposed and no one can confirm any more: its body names people and goes (./pendingChanges.ts).
+    await edge("changes_forget_failed", async () => { const n = await forgetChanges(env.sql, new Date()); if (n) logEvent("info", "changes_forgotten", { changes: n }); });
     // Webhook secrets, alert targets and chat hooks written before they were sealed (30 Nov): sealed now, one row at a
     // time and only if unchanged since read (./sealedFields.ts). Without the key nothing changes.
     // 30 Nov (security review item 3): and every sealed value, the OAuth tokens too, sealed again under the current key
@@ -608,6 +614,10 @@ export default {
       await edge("stats_prune_failed", () => pruneCounts(env.sql, new Date()));
     }
     await guard();
+    // 24 Dec 2026: the sanctions list renewed from the EU's own file, once a day whatever the cron (./sanctionsRenewal.ts).
+    // Late in the job: it reads 32 MB in parts (about 5 s of CPU), and one that died there would have skipped nothing else
+    // but the sweep below. Only where engines screen against it.
+    if (env.engine) await edge("sanctions_list_renewal_error", () => renewSanctionsList(env.sql, env.outbound!, new Date(), { asset: env.asset }));
     // P15-010: and the object store (./blobSweep.ts): a key in any object, any object outside a company's own places, of
     // a company gone or of an export past its day is a finding; accounts and addresses are counted per place. Last of
     // the daily jobs: it reads up to 500 objects, and if that runs the invocation into its CPU limit, the prunes, the

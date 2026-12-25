@@ -82,6 +82,34 @@ export function isCimdId(id: string): boolean {
   } catch { return false; }
 }
 
+const TOO_LARGE = "the client's metadata document is larger than 10 kB";
+/**
+ * The document's bytes, read piece by piece: the host is a stranger's, and a small compressed answer can unpack to more
+ * than the Worker's memory, so what was unpacked is counted while it is read, and past the limit the rest is let go.
+ */
+async function documentBytes(res: Response): Promise<Uint8Array> {
+  if (Number(res.headers.get("content-length") ?? 0) > CIMD_MAX_BYTES) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new OAuthRefused(401, "invalid_client", TOO_LARGE);
+  }
+  const all = new Uint8Array(CIMD_MAX_BYTES);
+  let n = 0;
+  if (!res.body) return all.subarray(0, 0);
+  const reader = res.body.getReader();
+  for (;;) {
+    let piece: Uint8Array | undefined;
+    // A connection that breaks off, or the five seconds that run out while reading: the client's fault, not the server's.
+    try { const r = await reader.read(); piece = r.done ? undefined : r.value; } catch { throw new OAuthRefused(401, "invalid_client", "the client's metadata document could not be read to its end"); }
+    if (!piece) return all.subarray(0, n);
+    if (n + piece.length > CIMD_MAX_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw new OAuthRefused(401, "invalid_client", TOO_LARGE);
+    }
+    all.set(piece, n);
+    n += piece.length;
+  }
+}
+
 /**
  * Client ID Metadata Documents (MCP authorization, client registration): fetch the document at the client's id, once per
  * five minutes, without following a redirect, at most 10 kB, and take it only when it names that exact address as its
@@ -98,9 +126,11 @@ async function cimdClient(id: string, fetchDoc: FetchDoc | undefined, now: Date)
   } catch {
     throw new OAuthRefused(401, "invalid_client", "the client's metadata document could not be fetched");
   }
-  if (res.status !== 200) throw new OAuthRefused(401, "invalid_client", `the client's metadata document answered ${res.status} (a redirect is not followed)`);
-  const raw = new Uint8Array(await res.arrayBuffer());
-  if (raw.length > CIMD_MAX_BYTES) throw new OAuthRefused(401, "invalid_client", "the client's metadata document is larger than 10 kB");
+  if (res.status !== 200) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new OAuthRefused(401, "invalid_client", `the client's metadata document answered ${res.status} (a redirect is not followed)`);
+  }
+  const raw = await documentBytes(res);
   let doc: { client_id?: unknown; client_name?: unknown; redirect_uris?: unknown; token_endpoint_auth_method?: unknown };
   try { doc = JSON.parse(dec.decode(raw)) as typeof doc; } catch { throw new OAuthRefused(401, "invalid_client", "the client's metadata document is not JSON"); }
   if (!doc || typeof doc !== "object" || doc.client_id !== id) throw new OAuthRefused(401, "invalid_client", "the client's metadata document does not name its own address as client_id");
@@ -294,10 +324,11 @@ export async function consent(sql: Sql, secret: string, origin: string, form: UR
 export async function exchange(sql: Sql, secret: string, origin: string, form: URLSearchParams, now: Date, fetchDoc?: FetchDoc): Promise<Record<string, unknown>> {
   if (form.get("grant_type") !== "authorization_code") throw new OAuthRefused(400, "unsupported_grant_type", "grant_type must be authorization_code");
   const code = form.get("code") ?? "", verifier = form.get("code_verifier") ?? "", clientId = form.get("client_id") ?? "";
+  // Before the client's document is fetched: a request that could never get a token makes Purser ask nobody anything.
+  if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) throw new OAuthRefused(400, "invalid_request", "code_verifier: 43 to 128 characters");
   await clientOf(secret, clientId, fetchDoc, now);
   const resource = form.get("resource");
   if (resource && resource !== resourceOf(origin) && resource !== origin) throw new OAuthRefused(400, "invalid_target", `resource must be ${resourceOf(origin)}`);
-  if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) throw new OAuthRefused(400, "invalid_request", "code_verifier: 43 to 128 characters");
   const hash = await sha256Hex(code);
   // Spent first, in one statement: two requests with one code cannot both get a token.
   const spent = await sql.run("UPDATE oauth_codes SET used_at = ? WHERE code_sha256 = ? AND used_at IS NULL AND expires_at > ?", [now.getTime(), hash, now.getTime()]);

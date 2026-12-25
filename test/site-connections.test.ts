@@ -9,7 +9,7 @@ import { MONEY_OUT_NEVER } from "../cloud/src/claude/mcp.js";
 import { testCloud } from "./support/cloud.js";
 import { CONNECTION_PRODUCTS } from "../cloud/src/connectionProducts.js";
 import { AI_EXAMPLE, BANK_FILE_DOC, bankFile, CONNECT_GROUPS, connectGroups, connectRows, rowStatus, connectsHtml, demoAnswer, HOME_GROUPS, moneybirdRun, connectionsPage, NO_ENDORSEMENT, STATE_WORDS, statusLine } from "../src/redesign/connectionsPage.js";
-import { builtHtml, homePage } from "../src/redesign/home.js";
+import { homePage } from "../src/redesign/home.js";
 import { FOOTER_COLUMNS } from "../src/ui/footerNav.js";
 import { INDEXABLE_PATHS } from "../src/lib/siteIndex.js";
 import { esc } from "../src/redesign/ui.js";
@@ -105,7 +105,7 @@ describe("/connections", () => {
     expect(html).toContain(NO_ENDORSEMENT); expect(words(main)).not.toMatch(/\bpartner/i); expect(words(main)).toMatch(/test money/i); expect(html).not.toMatch(/logo-visa/);
   });
   it("is found from Home, the footer, /docs, the sitemap and llms.txt", async () => {
-    expect(connectsHtml()).toContain('href="/connections"'); expect(homePage()).toContain(connectsHtml(undefined, builtHtml()));
+    expect(connectsHtml()).toContain('href="/connections"'); expect(homePage()).toContain(connectsHtml());
     expect(FOOTER_COLUMNS.flatMap((c) => c.links.map((l) => l[0]))).toContain("/connections"); expect(INDEXABLE_PATHS).toContain("/connections");
     const { docsPage } = await import("../src/redesign/docs.js"); expect(docsPage()).toMatch(/href="\/?connections"/);
     expect(readFileSync(new URL("../llms.txt", import.meta.url), "utf8")).toContain("/connections");

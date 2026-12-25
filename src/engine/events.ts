@@ -255,7 +255,12 @@ const EVENTS: Record<string, Pick> = {
   "transfer.payee_unconfirmed": NONE,
   "transfer.row_conflict": NONE,
   "transfer.follow_failed": NONE,
+  "transfer.follow_refused": NONE,
+  "transfer.left_to_follow_up": NONE,
+  "transfer.not_at_bank": NONE,
+  "transfer.never_sent": NONE,
   "transfer.found_after_close": NONE,
+  "transfer.maybe_paid_twice": NONE,
   // A file for the company's own bank (src/payouts/bankFile.ts) and what its statement said of it (statementRecon.ts):
   // which payment, and the bank's booking day. Never an account, a remittance text or an amount.
   "bank_file.account_set": NONE,

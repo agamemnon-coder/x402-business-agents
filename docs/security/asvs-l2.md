@@ -276,7 +276,7 @@ Also done earlier, without closing a requirement on its own: the platform admin 
 | V5.3.2 | Output encoding keeps the character set | Pass | UTF-8 throughout, `charset=utf-8` on every text answer (`cloud/src/app.ts` JSON_HEADERS). |
 | V5.3.3 | Context-aware escaping against XSS | Pass | Escaped HTML, `textContent` in scripts, CSP with hashes or nonces (`src/servers/dashboard.ts` cspFor, `cloud/src/console.ts`); `test/security-headers.test.ts`. |
 | V5.3.4 | Parameterised queries | Pass | Every SQL statement uses bound parameters (`cloud/src/tenant.ts`, `src/db/`); Semgrep rules in CI. |
-| V5.3.5 | Encoding where parameterisation is absent | Pass | CSV cells go through `csvCell`, never a formula (`src/money/registerShape.ts`); filenames in headers are reduced to `[\w.-]` (`cloud/src/app.ts`). |
+| V5.3.5 | Encoding where parameterisation is absent | Pass | CSV cells of every export go through one guard, never a formula, also after a `;` or tab inside a cell (`src/lib/csv.ts`; `test/csv-cells.test.ts`); filenames in headers are reduced to `[\w.-]` (`cloud/src/app.ts`). |
 | V5.3.6 | JSON injection | Pass | `JSON.parse` only; JSON embedded in pages escapes `<` (`src/relay/assets.ts`). |
 | V5.3.7 | LDAP injection | N/A | Purser uses no LDAP directory anywhere. |
 | V5.3.8 | OS command injection | Pass | No shell strings: `execFileSync` with argument arrays; a Semgrep rule forbids shell strings (`.semgrep/purser.yml`). |

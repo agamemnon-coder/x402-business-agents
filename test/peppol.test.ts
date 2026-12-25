@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { documentText } from "../src/ap/docText.js";
 import { ingestDocument, recheck, type InboxDeps } from "../src/ap/inbox.js";
-import { PEPPOL_RULES, PeppolRefused, looksLikeXml, receivePeppol } from "../src/ap/peppol.js";
+import { PEPPOL_MAX_BYTES, PEPPOL_RULES, PeppolRefused, looksLikeXml, receivePeppol } from "../src/ap/peppol.js";
 import type { Asker } from "../src/ap/read.js";
 import { parseApFallback, totalLine } from "../src/ap/reading.js";
 import { apInvoice, apInvoices } from "../src/ap/store.js";
@@ -263,5 +263,98 @@ describe("ASVS V13.3.1: XSD validation against OASIS UBL 2.1's official schema, 
     const { XSD_FILES } = await import("../scripts/xsd-compile.js");
     expect(UBL21_XSD_SHA256).toEqual(XSD_FILES);
     expect(Object.keys(XSD_FILES)).toHaveLength(9);
+  });
+});
+
+describe("attached files (BG-24): data beside the invoice, never opened", () => {
+  const PDF = Buffer.from("%PDF-1.4 INVOICE FAKE-9 Total due EUR 9,999.00 IBAN NL20INGB0001234567").toString("base64");
+  const doc = (inner: string, id = "att") => `<cac:AdditionalDocumentReference><cbc:ID>${id}</cbc:ID><cac:Attachment>${inner}</cac:Attachment></cac:AdditionalDocumentReference>`;
+  const file = (filename: string, mimeCode = "application/pdf", more = "", body = PDF) => doc(`<cbc:EmbeddedDocumentBinaryObject mimeCode="${mimeCode}" filename="${filename}"${more}>${body}</cbc:EmbeddedDocumentBinaryObject>`);
+  const link = doc("<cac:ExternalReference><cbc:URI>https://files.example/invoice.pdf</cbc:URI></cac:ExternalReference>", "link");
+  const withFiles = (...files: string[]) => changed("<cac:AccountingSupplierParty>", `${files.join("")}<cac:AccountingSupplierParty>`);
+  const refusal = (xml: string): PeppolRefused => { try { receivePeppol(xml); } catch (e) { if (e instanceof PeppolRefused) return e; throw e; } throw new Error("read, not refused"); };
+
+  it.each<[string, string[]]>([
+    ["a PDF", [file("invoice.pdf")]],
+    ["an image", [file("photo of the delivery.png", "image/png")]],
+    ["a link to a file elsewhere", [link]],
+    ["two files", [file("invoice.pdf"), file("hours.csv", "text/csv")]],
+    ["every attribute the UBL schema gives a file", [file("invoice.pdf", "application/pdf", ' format="A-3" encodingCode="Base64" characterSetCode="UTF-8" uri="https://files.example/x.pdf"')]],
+  ])("%s: the invoice reads exactly as it does without", (_, files) => {
+    const r = receivePeppol(withFiles(...files));
+    expect(r.reading).toMatchObject({ invoice_no: "BTX-2026-PE-001", total: "797.30", iban: "DE89370400440532013000" });
+    // Not its name, not its address, not a word from inside it: nothing about it reaches the reading, the text or a finding.
+    expect(r).toEqual(receivePeppol(INVOICE));
+  });
+
+  it("the inbox files one invoice, the XML's own, and no model is told of the files", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "peppol-att-"));
+    const db = openDb(":memory:");
+    try {
+      // Only the note for the person who reviews it (the supplier is not on file here) asks a model: keep what it is told.
+      const asked: unknown[] = [], reader = { ask: async (a: unknown, fallback: () => unknown) => { asked.push(a); return { value: fallback(), source: "fallback", model: null, note: "no key" }; } } as unknown as Asker;
+      await ingestDocument(db, { dir, reader, now: () => new Date("2026-11-18T10:00:00Z") }, { bytes: Buffer.from(withFiles(file("&lt;img src=x&gt;.pdf"), file("b.pdf"))), filename: "in.xml", source: "api" });
+      const rows = apInvoices(db);
+      expect(rows.map((x) => [x.invoice_no, x.total])).toEqual([["BTX-2026-PE-001", "797.30"]]);
+      expect(rows[0]).toMatchObject({ read_by: "peppol-ubl", classified_by: "peppol-ubl" });
+      expect(asked.length).toBeGreaterThan(0);
+      expect(JSON.stringify([rows, asked, db.prepare("SELECT filename, meta_json FROM ap_documents").all()])).not.toMatch(/img src|b\.pdf|FAKE-9|NL20INGB|JVBERi0/);
+    } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it.each(["../../etc/passwd", "/tmp/invoice.pdf", "C:\\Users\\me\\invoice.pdf", "c:invoice.pdf", "..", "&#x2e;&#x2e;&#x2f;x.pdf"])("refuses a file name that is a path: %s", (name) => {
+    const e = refusal(withFiles(file(name)));
+    expect(e.code).toBe("attachment"); expect(e.message).toMatch(/file name .*path/); expect(e.message).not.toContain("passwd");
+  });
+  it.each(["text/html", "application/xml", "application/x-msdownload", "image/svg+xml", ""])("refuses a kind of file outside Peppol's list: %j", (mime) => { expect(refusal(withFiles(file("a.pdf", mime))).code).toBe("attachment"); });
+  it("refuses it wherever it hangs, also as the second file or on a line", () => {
+    expect(refusal(withFiles(file("a.pdf"), file("a.html", "text/html"))).code).toBe("attachment");
+    expect(refusal(changed("<cac:Item>", `${doc(`<cbc:EmbeddedDocumentBinaryObject mimeCode="text/html" filename="a.html">QQ==</cbc:EmbeddedDocumentBinaryObject>`).replaceAll("AdditionalDocumentReference", "DocumentReference")}<cac:Item>`)).code).toBe("attachment");
+  });
+  it("refuses an attribute the standard does not know, and a file without its kind", () => {
+    expect(refusal(withFiles(file("a.pdf", "application/pdf", ' onload="x"')))).toMatchObject({ code: "xsd", message: expect.stringContaining("attribute onload is not allowed here") });
+    expect(refusal(withFiles(file("a.pdf").replace(' mimeCode="application/pdf"', "")))).toMatchObject({ code: "xsd", message: expect.stringContaining("attribute mimeCode is required") });
+  });
+  it("a refusal repeats nothing of the file's content or name", () => {
+    const e = refusal(withFiles(file("x", "application/pdf", "", "<![CDATA[<img src=x onerror=alert(1)>]]>"))); expect(e.code).toBe("xsd"); expect(e.message).toContain("not valid base64"); expect(e.message).not.toContain("onerror");
+    expect(refusal(withFiles(file("../onerror.pdf"))).message).not.toContain("onerror");
+  });
+  it("an ordinary name with a colon or dots is a name", () => { for (const n of ["A: offerte.pdf", "Factuur v1.2..final.pdf", "INV:2026.pdf"]) expect(receivePeppol(withFiles(file(n))).invoice.id, n).toBe("BTX-2026-PE-001"); });
+  it("a document filed before this rule still reads, for every later check and its payment, and is still known", async () => {
+    const old = Buffer.from(withFiles(file("../old.xml", "application/xml"))), sha = createHash("sha256").update(old).digest("hex");
+    expect(refusal(old.toString()).code).toBe("attachment");
+    expect((await documentText(old, {})).peppol?.reading).toEqual(receivePeppol(INVOICE).reading);
+    const dir = mkdtempSync(join(tmpdir(), "peppol-old-")), db = openDb(":memory:");
+    const send = () => ingestDocument(db, { dir, reader: {} as Asker }, { bytes: old, filename: "old.xml", source: "api" });
+    try {
+      await expect(send()).rejects.toThrow(/kind|path/);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM ap_documents").get()).toEqual({ n: 0 });
+      db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, text_chars, received_at) VALUES (?, 'old.xml', 'application/xml', ?, 'x', 'api', 9, '2026-12-01T00:00:00Z')").run(sha, old.length);
+      expect(await send()).toMatchObject({ kind: "duplicate_document", sha256: sha });
+    } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
+  });
+  it("refuses a file that takes the document past its size limit", () => { expect(refusal(withFiles(file("a.pdf", "application/pdf", "", "QUJD".repeat(PEPPOL_MAX_BYTES / 4)))).code).toBe("xml_too_large"); });
+});
+
+describe("the schema compiler (scripts/xsd-compile.ts) keeps every attribute the XSDs give a type", () => {
+  const schema = (ns: string, body: string, more = "") => `<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:b="urn:b" targetNamespace="${ns}"${more}>${body}</xsd:schema>`;
+  const simple = (name: string, how: string, base: string, attrs: string) => `<xsd:complexType name="${name}"><xsd:simpleContent><xsd:${how} base="${base}">${attrs}</xsd:${how}></xsd:simpleContent></xsd:complexType>`;
+  const base = schema("urn:b", simple("File", "extension", "xsd:string", '<xsd:attribute name="mime"/><xsd:attribute name="filename"/><xsd:attribute name="uri"/>'));
+  const compiled = async (how: string, attrs: string) => { const { compileSchemas } = await import("../scripts/xsd-compile.js"); return Object.fromEntries(compileSchemas([base, schema("urn:u", simple("Mine", how, "b:File", attrs))]).types["{urn:u}Mine"]!.attrs); };
+  it("a restriction that names one attribute narrows that one and keeps the others", async () => { expect(await compiled("restriction", '<xsd:attribute name="mime" use="required"/>')).toEqual({ mime: true, filename: false, uri: false }); });
+  it("a restriction that prohibits an attribute loses it, an extension can not; an extension adds to its base", async () => {
+    expect(await compiled("restriction", '<xsd:attribute name="uri" use="prohibited"/>')).toEqual({ mime: false, filename: false });
+    expect(await compiled("extension", '<xsd:attribute name="uri" use="prohibited"/>')).toEqual({ mime: false, filename: false, uri: false });
+    expect(await compiled("extension", '<xsd:attribute name="size"/>')).toEqual({ mime: false, filename: false, uri: false, size: false });
+  });
+  it("an attribute it cannot name stops the compile", async () => { await expect(compiled("restriction", '<xsd:attribute ref="b:x"/>')).rejects.toThrow(/attribute without a name/); });
+  // As UBL 2.1's UnqualifiedDataTypes and CCTS_CCT_SchemaModule give them: "!" is required.
+  it("the generated table has them all, for each type that narrows another", async () => {
+    const { UBL21 } = await import("../src/ap/xsdUbl.gen.js");
+    const t = UBL21.t as unknown as Record<string, [unknown, string[], unknown]>, u = UBL21.ns.findIndex((n) => n.endsWith("UnqualifiedDataTypes-2")), b = UBL21.ns.findIndex((n) => n.endsWith("CommonBasicComponents-2"));
+    const attrs = (k: string) => [...t[k]![1]].sort(), anyFile = ["characterSetCode", "encodingCode", "filename", "format", "mimeCode!", "uri"];
+    for (const n of ["BinaryObjectType", "GraphicType", "PictureType", "SoundType", "VideoType"]) expect(attrs(`${u}:${n}`), n).toEqual(anyFile);
+    expect(attrs(`${b}:EmbeddedDocumentBinaryObjectType`)).toEqual(anyFile);
+    expect(attrs(`${u}:AmountType`)).toEqual(["currencyCodeListVersionID", "currencyID!"]); expect(attrs(`${u}:MeasureType`)).toEqual(["unitCode!", "unitCodeListVersionID"]);
   });
 });

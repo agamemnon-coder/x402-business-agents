@@ -27,6 +27,7 @@ import { paidClaim } from "../policy/paidClaim.js";
 import { asksToPay, customerNumberBefore, identifierBefore, namesAccount } from "../policy/multilingual.js";
 import { plainDigits } from "../policy/numerals.js";
 import { sentencesOutOfShape, talkLines } from "../policy/paymentTalk.js";
+import { fraudChecks, type FraudFacts } from "./fraudChecks.js";
 import { wordsDifferFromTotal } from "./amountWords.js";
 import { unreadLines } from "../policy/readable.js";
 import { lineTotals } from "./lineTotals.js";
@@ -183,6 +184,8 @@ export interface InvoiceCase {
   history: HistoryInvoice[];
   /** What the payment ledger already holds for this invoice (paid, a payout on its way, a payment waiting), in code's words; null when nothing. */
   alreadyInLedger: string | null;
+  /** The credit notes and denied accounts this ledger knows about this bill (src/ap/fraudFacts.ts); absent: none. */
+  known?: FraudFacts;
   /** The open request to add this invoice's supplier, if any. */
   supplierRequest: { id: string; status: string } | null;
   /** Earlier invoices a person said this one is no copy of (same supplier and total: monthly rent, a subscription). */
@@ -793,6 +796,8 @@ function examine(c: InvoiceCase): Examined {
     }
   }
 
+  // 24 Dec 2026: five more signs of fraud, each a hold for a person (fraudChecks.ts); after the duplicate checks.
+  f.push(...fraudChecks(c, f, sameParty));
   if (r.due_date && r.due_date < c.today) f.push({ code: "overdue", level: "warn", detail: `the due date ${r.due_date} has passed` });
 
   // 15 Nov: the engine's own screen for lines aimed at a machine (src/policy/injection.ts, the same one that writes

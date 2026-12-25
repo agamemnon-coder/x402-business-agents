@@ -8,7 +8,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { bookmarkOf, checkPoint, drill, PayoutsStillOn, restore, TimeTravelRefused, type Exec } from "../cloud/scripts/d1TimeTravel.js";
+import { bookmarkOf, checkPoint, drill, PayoutsStillOn, restore, TimeTravelRefused, PAYMENT_TABLES, type Exec } from "../cloud/scripts/d1TimeTravel.js";
+import { KEY_PRINTS_TABLE } from "../cloud/src/engine/companyKeyKept.js";
+import { FILED_TABLE } from "../cloud/src/engine/filedPayouts.js";
+import { STOPS_TABLE } from "../cloud/src/engine/stopsKept.js";
+import { REVOCATIONS_TABLE } from "../cloud/src/keylog/revocations.js";
+import { SPEND_TABLE } from "../cloud/src/pilot.js";
 import { audit } from "../src/audit/log.js";
 import { run as cli } from "../src/cli/offsiteBackup.js";
 import { generateRecipient, publicKeyFile, secretKeyFile } from "../src/crypto/pqenc/keys.js";
@@ -56,6 +61,13 @@ describe("refused", () => {
     expect(() => loadSql("ATTACH DATABASE '/tmp/x' AS x;")).toThrow(BackupRefused);
     expect(() => loadSql("CREATE TABLE t (a);\nVACUUM INTO '/tmp/y';")).toThrow(BackupRefused);
     await expect(makeBackup("d1", "purser-drill", new TextEncoder().encode("CREATE TABLE t (a);"), owner, signer, NOW)).rejects.toThrow(/not a Purser Cloud database/);
+  });
+
+  it("the two statements D1 writes itself about a table that numbers its own rows load; the same words about another table do not", () => {
+    // The shape of wrangler's export (its own dumpSql): this database has such tables, so without them no backup of it was made.
+    const db = loadSql('PRAGMA defer_foreign_keys=TRUE;\nCREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT, a TEXT);\nINSERT INTO "t" ("id","a") VALUES(1,replace(\'x\\ny\',\'\\n\',char(10)));\nANALYZE sqlite_schema;\nDELETE FROM sqlite_sequence;\nINSERT INTO "sqlite_sequence" ("name","seq") VALUES(\'t\',7);\n');
+    expect(db.prepare("SELECT a, (SELECT seq FROM sqlite_sequence) AS seq FROM t").get()).toEqual({ a: "x\ny", seq: 7 });
+    for (const bad of ["DELETE FROM t;", "DELETE FROM sqlite_sequence WHERE 1;", "ANALYZE t;"]) expect(() => loadSql(`CREATE TABLE t (a);\n${bad}`)).toThrow(/not one a D1 export holds/);
   });
 
   it("a backup that does not open as itself: a changed byte (even re-indexed), another key, kind or source", async () => {
@@ -318,6 +330,32 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     expect(r.after[0]).toMatch(/engine_file_keys t_a/);
   });
 
+  it("what the database keeps of payments does not go back with it: the bills paid, the stops, the revoked keys and the key fingerprints of now are put back", async () => {
+    const w = wranglerOn(schema());
+    w.db().exec(`${SPEND_TABLE}; INSERT INTO awx_act_spend (key, tenant, day, kind, currency, cents, at) VALUES ('t_a:r-old', 't_a', '2026-12-04', 'transfer', 'EUR', 100, '2026-12-04')`);
+    w.snapshot(); // the restore point: before the file, the stop, the revocation and the fingerprint, and before three of the tables
+    w.db().exec(`${FILED_TABLE}; ${STOPS_TABLE}; ${REVOCATIONS_TABLE}; ${KEY_PRINTS_TABLE};
+      INSERT INTO filed_payouts (tenant_id, request_id, terms_sha256, bill_id, filed_at, made_at) VALUES ('t_a', 'r-1', '${"a".repeat(64)}', 'AP-0001', '2026-12-05T08:40:00Z', '2026-12-05T08:40:01Z');
+      INSERT INTO awx_act_spend (key, tenant, day, kind, currency, cents, at) VALUES ('t_a:r-2', 't_a', '2026-12-05', 'transfer', 'EUR', 200, '2026-12-05');
+      INSERT INTO payment_stops (tenant_id, stop_id, stopped_at, stopped_by_id, lifted_at) VALUES ('t_a', 's-1', '2026-12-05T08:41:00Z', 'u-1', NULL);
+      INSERT INTO approval_key_revocations (tenant_id, credential_id, kind, revoked_at) VALUES ('t_a', 'cred-1', 'passkey', '2026-12-05T08:42:00Z');
+      INSERT INTO engine_key_prints (tenant_id, print, kept_at) VALUES ('t_a', '${"b".repeat(64)}', '2026-12-05T08:43:00Z');`);
+    const all = () => PAYMENT_TABLES.map((t) => w.db().prepare(`SELECT * FROM ${t} ORDER BY rowid`).all());
+    const before = all(), file = keysFile();
+    const r = await restore(w.exec, { ...PROD, keysFile: file });
+    expect(all()).toEqual(before);
+    expect(before.map((x) => x.length)).toEqual([1, 2, 1, 1, 1]);
+    expect(r.payments).toEqual({ file: `${file}.payments`, tables: [...PAYMENT_TABLES], put_back: true });
+    expect(statSync(`${file}.payments`).mode & 0o777).toBe(0o600);
+    // A put-back that fails is said first, with the command and what must wait for it; the companies' keys are still put back.
+    const x = wranglerOn(schema());
+    x.db().exec(FILED_TABLE);
+    x.snapshot();
+    const no = await restore(async (a) => (a.some((v) => v.endsWith(".payments")) ? { code: 1, stdout: "", stderr: "D1 is away" } : x.exec(a)), { ...PROD, keysFile: keysFile() });
+    expect(no).toMatchObject({ payments: { put_back: false }, keys: { put_back: true } });
+    expect(no.after[0]).toMatch(/PAYMENTS IS NOT PUT BACK[\s\S]*D1 is away[\s\S]*no company pay[\s\S]*--file/);
+  });
+
   it("where the table still has one version once (from before migration 0045), the put-back stops whole and names the data key in its way", async () => {
     const db = new Database(":memory:");
     db.exec(readFileSync("cloud/migrations/0024_tenant_deks.sql", "utf8"));
@@ -420,7 +458,7 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     // The keys to the companies' files copied before, put back after (22 Dec).
     expect(log.map((a) => a.slice(0, 3).join(" "))).toEqual(["d1 execute purser-try", "d1 time-travel info", "d1 execute purser-try", "d1 export purser-try", "d1 export purser-try", "d1 export purser-try", "d1 execute purser-try", "d1 time-travel restore", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try"]);
     expect(log.at(-2)).toContain("--file");
-    expect(r.after.join(" ")).toMatch(/request id[\s\S]*revocation[\s\S]*nonces/);
+    expect(r.after.join(" ")).toMatch(/platform freeze[\s\S]*Deploy the Worker again[\s\S]*request id[\s\S]*revocation[\s\S]*nonces/);
     expect(log[7]).toEqual(["d1", "time-travel", "restore", "purser-try", "--timestamp", "2026-12-05T08:30:00.000Z", "--json", "-c", "cloud/wrangler.try.jsonc"]);
     const w = wranglerOn(new Database(":memory:"));
     const d = await drill(w.exec, "purser-drill", () => NOW);

@@ -5,10 +5,15 @@
 // Results, RFC 8617). Cloudflare Email Routing writes them as authserv-id mx.cloudflare.net (developers.cloudflare.com/
 // email-routing). Purser never looks anything up in DNS itself: it reads what the receiving server wrote.
 //
-// Only a trusted server's result counts as a pass: the ARC-Authentication-Results with the highest instance (i=), which
-// is the newest (a sender's forged i=1 in a trusted server's name sits under the server's own i=2), else the topmost
-// Authentication-Results; and only when its authserv-id is a trusted one (Cloudflare's, and those PURSER_MAIL_AUTHSERV
-// names). A result of any other server, or none at all, is "none".
+// Only a trusted server's result counts as a pass, and its place says whose it is, never its number (24 Dec 2026): each
+// server writes its fields on top, so the topmost result is the receiving server's and any below it may be the sender's,
+// also one with a higher ARC instance (i=). It counts only when its authserv-id is a trusted one (Cloudflare's, and those
+// PURSER_MAIL_AUTHSERV names). A result of any other server, or none at all, is "none". Where the topmost ARC result and
+// the topmost Authentication-Results are both a trusted server's and differ, the worse one counts.
+//
+// SPF and DKIM pass for whatever domain the sender owns. A mail is shown to come from its From line only when DMARC
+// passed (the receiving server's own comparison), or, for a domain without DMARC, when SPF and DKIM passed and one of them
+// for the From line's own domain (alignedDomains below). Anything unclear is a fail, which a person looks at.
 //
 // The verdict is a signal for the payables checker (src/ap/inbox.ts, finding sender_unverified), never a decision: a
 // message that fails holds its invoice for a person, who checks with the supplier on a number on file; one that passes is
@@ -20,67 +25,237 @@
 export const TRUSTED_AUTHSERV = "mx.cloudflare.net";
 
 export interface SenderAuth {
-  /** pass: DMARC passed, or SPF and DKIM both passed where the domain publishes no DMARC policy. fail: anything else a trusted server said. none: no trusted server said anything. */
+  /** pass: DMARC passed, or SPF and DKIM both passed, one of them for the From line's own domain, where the domain publishes no DMARC policy. fail: anything else a trusted server said. none: no trusted server said anything. */
   verdict: "pass" | "fail" | "none";
   spf: string | null;
   dkim: string | null;
   dmarc: string | null;
   /** The server whose result this is (a trusted one), or null. */
   by: string | null;
+  /** Why SPF, DKIM or DMARC passed and the mail still did not: a few fixed words, never the mail's. */
+  why?: string;
 }
 
-/** The message's header fields in order, top first, each unfolded (RFC 5322 2.2.3); the body is never read. */
+/**
+ * The message's header fields in order, top first, each unfolded (RFC 5322 2.2.3); the body is never read. Anyone may
+ * write 256 kB of them, and this runs for every company's mail (24 Dec 2026, security review), so it is one pass from left
+ * to right and no pattern: one of these took 0.3 s for 16 kB of spaces, and its time grew with their square.
+ */
 export function headersOf(raw: Uint8Array): { name: string; value: string }[] {
   const text = new TextDecoder("latin1").decode(raw.subarray(0, 256 * 1024));
-  const end = text.search(/\r?\n\r?\n/);
-  const head = end < 0 ? text : text.slice(0, end);
   const out: { name: string; value: string }[] = [];
-  for (const line of head.split(/\r?\n/)) {
-    if (/^[ \t]/.test(line) && out.length) out[out.length - 1]!.value += ` ${line.trim()}`;
-    else {
-      const m = /^([!-9;-~]+):[ \t]*(.*)$/.exec(line);
-      if (m) out.push({ name: m[1]!.toLowerCase(), value: m[2]! });
-    }
+  const blank = (i: number): boolean => text[i] === " " || text[i] === "\t";
+  for (let at = 0, next: number; at < text.length; at = next) {
+    const lf = text.indexOf("\n", at);
+    next = lf < 0 ? text.length : lf + 1;
+    const end = lf < 0 ? text.length : lf > at && text[lf - 1] === "\r" ? lf - 1 : lf;
+    // The empty line after the last field: the body begins.
+    if (end === at && at > 0) break;
+    if (blank(at) && out.length) { out[out.length - 1]!.value += ` ${text.slice(at, end).trim()}`; continue; }
+    // A name is of visible characters without a colon; blanks may stand on either side of the colon.
+    let i = at;
+    while (i < end && text[i]! > " " && text[i]! <= "~" && text[i] !== ":") i++;
+    const name = text.slice(at, i);
+    while (i < end && blank(i)) i++;
+    if (!name || i >= end || text[i] !== ":") continue;
+    do i++; while (i < end && blank(i));
+    const value = text.slice(i, end);
+    // A line with a bare carriage return in it is no field.
+    if (!value.includes("\r")) out.push({ name: name.toLowerCase(), value });
   }
   return out;
 }
 
-/** The authserv-id of a result (its first token, after i=N; for ARC), lower case. */
-const servOf = (value: string, arc: boolean): string => (arc ? value.replace(/^\s*i\s*=\s*\d+\s*;/i, "") : value).trim().split(/[;\s]/)[0]!.toLowerCase();
-/** A method's result: "pass" if any instance of it passed (several DKIM signatures), else its first result. */
-function resultOf(value: string, method: string): string | null {
-  const all = [...value.matchAll(new RegExp(`(?:^|[;\\s])${method}\\s*=\\s*([a-z]+)`, "gi"))].map((m) => m[1]!.toLowerCase());
-  return all.length ? (all.includes("pass") ? "pass" : all[0]!) : null;
+/**
+ * A field without its comments, and a quoted text only as far as it can be part of an address (a sender chooses the name
+ * before the @ of his own address, and a server repeats it in quotes). Null when it cannot be told where one ends: a
+ * quote inside a comment, or one left open.
+ */
+function plainField(value: string): string | null {
+  let out = "", quoted = "", depth = 0, inQuote = false;
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (inQuote) {
+      if (c === "\\") quoted += value[++i] ?? "";
+      else if (c === '"') { inQuote = false; if (/^[A-Za-z0-9.@_-]*$/.test(quoted)) out += quoted; } else quoted += c;
+    } else if (depth) {
+      if (c === "\\") i++;
+      else if (c === '"') return null;
+      else if (c === "(") depth++;
+      else if (c === ")" && --depth === 0) out += " ";
+    } else if (c === '"') { inQuote = true; quoted = ""; } else if (c === "(") depth = 1;
+    else {
+      // All up to the next quote or comment at once.
+      const rest = value.slice(i).search(/["(]/), to = rest < 0 ? value.length : i + rest;
+      out += value.slice(i, to);
+      i = to - 1;
+    }
+  }
+  return inQuote || depth ? null : out;
 }
 
-/** The newest result in the message, whoever wrote it: the highest ARC instance, else the topmost Authentication-Results. */
-function newestResult(raw: Uint8Array): { value: string; by: string; arc: boolean } | null {
-  const hs = headersOf(raw);
-  const arcs = hs.filter((h) => h.name === "arc-authentication-results").map((h) => ({ i: Number(/^\s*i\s*=\s*(\d+)/i.exec(h.value)?.[1] ?? 0), value: h.value }));
-  const newest = arcs.sort((a, b) => b.i - a.i)[0];
-  if (newest) return { value: newest.value, by: servOf(newest.value, true), arc: true };
-  const top = hs.find((h) => h.name === "authentication-results");
-  return top ? { value: top.value, by: servOf(top.value, false), arc: false } : null;
+const DOMAIN = /^(?=.{4,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
+/** The domain of an address, of "@domain" or of a bare domain; null when it is not plainly one. */
+function domainOf(s: string | undefined): string | null {
+  const d = (s ?? "").replace(/^<|>$/g, "").split("@").at(-1)!.toLowerCase().replace(/\.$/, "");
+  return DOMAIN.test(d) ? d : null;
 }
 
-const judge = (value: string, by: string): SenderAuth => {
-  const spf = resultOf(value, "spf"), dkim = resultOf(value, "dkim"), dmarc = resultOf(value, "dmarc");
-  const pass = dmarc === "pass" || ((dmarc === null || dmarc === "none") && spf === "pass" && dkim === "pass");
-  return { verdict: pass ? "pass" : "fail", spf, dkim, dmarc, by };
-};
+/** The longest From line that is read: one address and its name are far shorter, also with the name encoded and folded. */
+const MOST_FROM = 2_000;
+/**
+ * The one address a From line names, as it stands there; null when it names none, or more than one, or is longer than
+ * MOST_FROM: whoever writes it chooses its length, so no pattern sees a longer one, and none here looks at the rest of the
+ * line again for each character (one that did needed 0.3 s for 16,000 commas).
+ */
+function oneAddress(value: string): string | null {
+  const line = value.length > MOST_FROM ? null : plainField(value);
+  if (line === null) return null;
+  const m = /^([^<>]*)<([^<>\s,;]*@[^<>@\s,;]+)>\s*$/.exec(line);
+  if (m) return m[1]!.includes(",") && m[1]!.includes("@") ? null : m[2]!;
+  return /^[^\s@,;<>]*@[^\s@,;<>]+$/.test(line.trim()) ? line.trim() : null;
+}
+/** The domain of the From line: exactly one From field with exactly one address, else null. */
+function fromDomain(hs: readonly { name: string; value: string }[]): string | null {
+  const froms = hs.filter((h) => h.name === "from");
+  return froms.length === 1 ? domainOf(oneAddress(froms[0]!.value) ?? undefined) : null;
+}
+/** A From line's address in lower case, to compare one mail's sender with another's; null when it is not plainly one. */
+export function addressOf(fromLine: string): string | null {
+  const a = oneAddress(fromLine)?.toLowerCase() ?? "";
+  return /^[a-z0-9._%+'=-]{1,64}@[^@]+$/.test(a) && domainOf(a) ? a : null;
+}
+/** The address in the message's one From line (it proves nothing: read it only beside a passing verdict). */
+export function fromAddressOf(raw: Uint8Array): string | null {
+  const froms = headersOf(raw).filter((h) => h.name === "from");
+  return froms.length === 1 ? addressOf(froms[0]!.value) : null;
+}
+
+/** Names under which others register their own (a hosting company's, a second level sold as a suffix): never one owner's domain. */
+const SHARED = new Set(["amazonaws.com", "appspot.com", "asso.fr", "azurewebsites.net", "blogspot.com", "br.com", "business.site", "cloudapp.net", "cloudfront.net", "cn.com", "de.com", "duckdns.org", "eu.com", "eu.org", "firebaseapp.com", "fly.dev",
+  "gappssmtp.com", "gb.net", "github.io", "gitlab.io", "gouv.fr", "gr.com", "herokuapp.com", "hubspotemail.net", "jpn.com", "mailgun.org", "myshopify.com", "netlify.app", "ngrok.io", "onmicrosoft.com", "onrender.com", "pages.dev", "police.uk", "ru.com",
+  "sa.com", "se.net", "sendgrid.net", "sharepoint.com", "square.site", "uk.com", "uk.net", "us.com", "vercel.app", "web.app", "webflow.io", "weebly.com", "wixsite.com", "wordpress.com", "workers.dev", "za.com"]);
+/**
+ * Whether a name may be one owner's, so that a name under it is the same owner's. The public suffix list itself is not
+ * carried here: a short second level under a country (co.uk, com.au, or.at, gov.pl) is taken for a suffix, also where it
+ * is a company's (abc.nl), because an unsure answer only makes a person look.
+ */
+const oneOwner = (d: string): boolean => !SHARED.has(d) && !/^(?:[a-z0-9-]{1,4}|info|name|store|commune)\.[a-z]{2}$/.test(d);
+/** Second levels under a country that registries sell names below: co.uk, com.au, or.at. */
+const SECOND_LEVEL = /^(?:ac|asn|asso|co|com|edu|firm|gen|go|gob|gouv|gov|gv|id|ind|info|ltd|me|mil|ne|net|nhs|nom|or|org|plc|police|priv|sch|web)\.[a-z]{2}$/;
+/**
+ * The part of a domain that one owner most likely holds, to count mail by who sends it and never to trust it: the last two
+ * labels, or three under a name that others register below. Two owners under a suffix not known here count as one.
+ */
+export function ownedDomain(domain: string): string {
+  const labels = domain.split("."), two = labels.slice(-2).join(".");
+  return SHARED.has(two) || SECOND_LEVEL.test(two) ? labels.slice(-3).join(".") : two;
+}
+/**
+ * DMARC's relaxed alignment, on the careful side: the same domain, or one a subdomain of the other where the upper one is
+ * one owner's. Two different subdomains of one company do not count as aligned: that needs the public suffix list.
+ */
+export function alignedDomains(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [upper, lower] = a.length < b.length ? [a, b] : [b, a];
+  return lower.endsWith(`.${upper}`) && oneOwner(upper);
+}
+
+interface Method { name: string; result: string; text: string }
+/** One result field: whose it is, and the methods in it, each read only where a result begins (RFC 8601 2.2). */
+interface ResultField { arc: boolean; by: string; methods: Method[] | null }
+function readField(h: { name: string; value: string }): ResultField {
+  const arc = h.name.startsWith("arc-"), text = plainField(h.value);
+  const parts = (text ?? h.value).split(";").map((p) => p.trim());
+  if (arc) parts.shift();
+  const methods = parts.flatMap((p) => { const m = p && /^(spf|dkim|dmarc)\s*(?:\/\s*\d+\s*)?=\s*([a-z]+)/i.exec(p); return m ? [{ name: m[1]!.toLowerCase(), result: m[2]!.toLowerCase(), text: p }] : []; });
+  return { arc, by: (parts[0] ?? "").split(/\s/)[0]!.toLowerCase(), methods: text === null ? null : methods };
+}
+/** The properties read of a result: each pattern made once, since a sender can write tens of thousands of results. */
+const PROPS = { "smtp.mailfrom": /\ssmtp\.mailfrom\s*=\s*(\S*)/gi, "header.from": /\sheader\.from\s*=\s*(\S*)/gi, "header.d": /\sheader\.d\s*=\s*(\S*)/gi, "header.i": /\sheader\.i\s*=\s*(\S*)/gi } as const;
+/** A property of a result (header.d, smtp.mailfrom): its domain; null when it is not there, or there twice. */
+function propDomain(m: Method, ...props: (keyof typeof PROPS)[]): string | null {
+  for (const p of props) {
+    const all = [...m.text.matchAll(PROPS[p])];
+    if (all.length) return all.length === 1 ? domainOf(all[0]![1]) : null;
+  }
+  return null;
+}
+
+/** The topmost result field of the message, and the topmost of the other kind (ARC or plain). */
+function topResults(hs: readonly { name: string; value: string }[]): { top: ResultField; other: ResultField | null; broken: boolean } | null {
+  const all = hs.filter((h) => h.name === "arc-authentication-results" || h.name === "authentication-results");
+  if (!all.length) return null;
+  const top = readField(all[0]!), other = all.find((h) => h.name !== all[0]!.name);
+  // RFC 8617: instances 1, 2, 3 ... each once, the newest on top, 50 at most. A chain that is not so, or is full (no
+  // server could add its own), was not written by the server that received this mail.
+  const chain = all.filter((h) => h.name.startsWith("arc-")).map((h) => Number(/^\s*i\s*=\s*(\d{1,4})\s*;/i.exec(h.value)?.[1] ?? 0));
+  return { top, other: other ? readField(other) : null, broken: top.arc && (chain.length >= 50 || chain.some((i, k) => i !== chain.length - k)) };
+}
+
+/** What one field's results add up to for this From line. */
+function judge(f: ResultField, from: string | null): SenderAuth {
+  const of = (name: string): Method[] => (f.methods ?? []).filter((m) => m.name === name);
+  // SPF of the envelope's sender where it is said; the server's greeting (smtp.helo) says nothing about who wrote.
+  const named = of("spf").filter((m) => /\ssmtp\.mailfrom\s*=/i.test(m.text)), spfs = named.length ? named : of("spf"), dkims = of("dkim"), dmarcs = of("dmarc");
+  const best = (ms: Method[]): string | null => (ms.some((m) => m.result === "pass") ? "pass" : ms[0]?.result ?? null);
+  // DMARC is said once; said twice, the worse one counts.
+  const dmarc = (dmarcs.find((m) => FAILED.has(m.result)) ?? dmarcs.find((m) => m.result !== "pass") ?? dmarcs[0])?.result ?? null;
+  const said = { spf: best(spfs), dkim: best(dkims), dmarc, by: f.by };
+  const ok = (m: Method, ...props: (keyof typeof PROPS)[]): boolean => { const d = propDomain(m, ...props); return d !== null && from !== null && alignedDomains(d, from); };
+  const pass = dmarc === "pass" || ((dmarc === null || dmarc === "none") && said.spf === "pass" && said.dkim === "pass");
+  const why = f.methods === null ? "the result could not be read"
+    : !pass ? null
+      : from === null ? "not one From line with one address"
+        : dmarc === "pass" ? (dmarcs.every((m) => !/\sheader\.from\s*=/i.test(m.text) || ok(m, "header.from")) ? null : "not for the From line's domain")
+          : spfs.filter((m) => m.result === "pass").every((m) => ok(m, "smtp.mailfrom")) || dkims.some((m) => m.result === "pass" && ok(m, "header.d", "header.i")) ? null : "not for the From line's domain";
+  return { verdict: pass && !why ? "pass" : "fail", ...said, ...(why ? { why } : {}) };
+}
+
+/** The receiving server's result (the topmost), judged; `trusted` says whether that server is one of `ok`. Null: no result at all. */
+function received(raw: Uint8Array, ok: ReadonlySet<string>): { auth: SenderAuth; trusted: boolean } | null {
+  const hs = headersOf(raw), r = topResults(hs);
+  if (!r) return null;
+  const from = fromDomain(hs), auth = judge(r.top, from), trusted = ok.has(r.top.by);
+  // The other kind's topmost, when a trusted server is named on it and it failed: the worse of the two. A forged one only adds care.
+  const second = r.other && ok.has(r.other.by) && (r.other.methods === null || r.other.methods.length > 0) ? judge(r.other, from) : null;
+  if (second?.verdict === "fail" && (!trusted || auth.verdict === "pass")) return { auth: second, trusted: true };
+  if (trusted && auth.verdict === "pass" && r.broken) return { auth: { ...auth, verdict: "fail", why: "the chain of results is not whole" }, trusted };
+  return { auth, trusted };
+}
 
 /** A trusted server's SPF, DKIM and DMARC results for this raw message, and what they add up to. */
 export function senderAuthOf(raw: Uint8Array, trusted: string | readonly string[] = TRUSTED_AUTHSERV): SenderAuth {
   const none: SenderAuth = { verdict: "none", spf: null, dkim: null, dmarc: null, by: null };
   const ok = new Set((typeof trusted === "string" ? [trusted] : trusted).map((s) => s.toLowerCase()));
-  const r = newestResult(raw);
-  return r && ok.has(r.by) ? judge(r.value, r.by) : none;
+  const r = received(raw, ok);
+  return r?.trusted ? r.auth : none;
+}
+
+/**
+ * The address on the envelope (the server that passed the mail on names itself there), when a trusted server says that this
+ * server may send for it (SPF); "@domain" where only the domain is said. Null otherwise. It shows who handed the mail on,
+ * a mailbox that forwards for one, and never who wrote it.
+ */
+export function envelopeShown(raw: Uint8Array, trusted: string = TRUSTED_AUTHSERV): string | null {
+  const r = topResults(headersOf(raw));
+  if (!r || r.broken || r.top.by !== trusted) return null;
+  const spf = [r.top, ...(r.other?.by === trusted ? [r.other] : [])].map((f) => (f.methods ?? []).filter((m) => m.name === "spf"));
+  if (!spf[0]!.length) return null;
+  let at = "";
+  for (const m of spf.flat()) {
+    const said = m.result === "pass" && propDomain(m, "smtp.mailfrom") ? /\ssmtp\.mailfrom\s*=\s*(\S*)/i.exec(m.text)![1]!.replace(/^<|>$/g, "").toLowerCase() : "";
+    // Each says the same address, or it is not told.
+    if (!said || (at && said !== at)) return null;
+    at = said;
+  }
+  return at.split("@").length > 2 ? null : at.includes("@") ? at : `@${at}`;
 }
 
 /** The verdict in a few words, as the invoice's document keeps it and its finding says: "fail (spf=fail, dkim=none, dmarc=fail)". */
 export function senderAuthWords(a: SenderAuth): string {
   if (a.verdict === "none") return "none (no SPF, DKIM or DMARC result from Cloudflare Email Routing)";
-  return `${a.verdict} (spf=${a.spf ?? "none"}, dkim=${a.dkim ?? "none"}, dmarc=${a.dmarc ?? "none"})`;
+  return `${a.verdict} (spf=${a.spf ?? "none"}, dkim=${a.dkim ?? "none"}, dmarc=${a.dmarc ?? "none"}${a.why ? `; ${a.why}` : ""})`;
 }
 
 /** How the runner's intake reads a mail's results: which receiving servers it trusts, and whether a mail without one's result is held. */
@@ -109,18 +284,17 @@ const FAILED = new Set(["fail", "softfail", "permerror"]);
  * An untrusted server's pass is kept as written and judged by nothing: it neither holds nor lowers anything.
  */
 export function mailAuthRecord(raw: Uint8Array, o: MailAuthOptions): Record<string, string> {
-  const r = newestResult(raw);
+  const r = received(raw, new Set(o.trusted.map((s) => s.toLowerCase())));
   if (!r) {
     const words = "none (no SPF, DKIM or DMARC result in the message)";
     return { mail_auth: words, ...(o.required ? { sender_auth: words } : {}) };
   }
-  const trusted = o.trusted.some((s) => s.toLowerCase() === r.by);
-  const a = judge(r.value, r.by);
-  const by = r.by.slice(0, 120);
+  const { auth: a, trusted } = r;
+  const by = (a.by ?? "").slice(0, 120);
   const fields = { mail_auth_by: by, mail_spf: a.spf ?? "none", mail_dkim: a.dkim ?? "none", mail_dmarc: a.dmarc ?? "none", mail_auth_trusted: trusted ? "yes" : "no" };
   const said = `(spf=${fields.mail_spf}, dkim=${fields.mail_dkim}, dmarc=${fields.mail_dmarc})`;
   if (trusted) {
-    const words = `${a.verdict} ${said}`;
+    const words = senderAuthWords(a);
     return { mail_auth: words, ...fields, sender_auth: words };
   }
   const failed = [a.spf, a.dkim, a.dmarc].some((x) => x !== null && FAILED.has(x));

@@ -12,6 +12,7 @@ import { Worker } from "node:worker_threads";
 import { constants, inflateSync } from "node:zlib";
 import { ledgerKey } from "../db/sameLedger.js";
 import { HIDDEN_SCAN_SOURCE, type HiddenText } from "./pdfHidden.js";
+import { fewMarks } from "../lib/marks.js";
 
 export const isPdf = (bytes: Uint8Array) => bytes.length > 4 && Buffer.from(bytes.subarray(0, 5)).toString("latin1") === "%PDF-";
 
@@ -291,5 +292,5 @@ export function pdfText(bytes: Uint8Array, opts: PdfTextOptions = {}): Promise<P
   const done = run.catch(() => undefined);
   if (!read) threadQueue = done;
   else if (ledger) queues.set(ledger, done);
-  return run;
+  return run.then((r) => ({ ...r, text: fewMarks(r.text), ...(r.hidden ? { hidden: r.hidden.map((h) => ({ ...h, text: fewMarks(h.text) })) } : {}) }));
 }

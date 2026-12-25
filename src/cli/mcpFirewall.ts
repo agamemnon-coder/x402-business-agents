@@ -2,8 +2,9 @@
 // Purser's approval firewall (docs/mcp-firewall.md) as an MCP server on stdio, in front of another finance MCP server:
 //   --upstream https://bank.example/mcp      a Streamable HTTP server; a bearer token, if it needs one, comes from
 //                                            PURSER_FIREWALL_UPSTREAM_TOKEN in the environment, never the command line
-//   --upstream "npx -y some-bank-mcp"        a stdio server, started here, with this environment minus Purser's own keys
-//   --config firewall.json                   tool lists (read, money, payee, block) and argument maps (terms)
+//   --upstream "npx -y some-bank-mcp"        a stdio server, started here; of this environment it gets PATH, HOME and the
+//                                            like, and the names listed under "env" in --config, nothing else
+//   --config firewall.json                   tool lists (read, money, payee, block), argument maps (terms), names to hand on (env)
 // Held calls are filed in the runner's ledger (KIT11_DB), where the CFO approves them with a passkey as any payment.
 // npm run -s mcp:firewall -- review|revoke --upstream <id> --by <name> --note "<what you checked>"
 //   the owner's permission review of the upstream (P12-010, src/mcpFirewall/review.ts): due every 90 days, without it no
@@ -14,6 +15,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import type { FirewallConfig } from "../mcpFirewall/classify.js";
+import { RUNNER_SECRETS } from "../ops/startGate.js";
 
 export type UpstreamSpec = { kind: "http"; url: string } | { kind: "stdio"; command: string; args: string[] };
 
@@ -42,6 +44,7 @@ export function parseFirewallArgs(argv: string[]): { upstream: UpstreamSpec; ups
 const names = z.array(z.string().min(1)).optional();
 const CONFIG = z.object({
   read: names, money: names, payee: names, block: names,
+  env: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,99}$/, "the name of one environment variable")).max(50).optional(),
   terms: z.record(z.string(), z.object({
     amount: z.string().optional(), currency: z.string().optional(), payee: z.union([z.string(), z.array(z.string())]).optional(),
     reference: z.string().optional(), amount_unit: z.enum(["major", "minor"]).optional(),
@@ -49,14 +52,22 @@ const CONFIG = z.object({
 }).strict();
 
 /** The owner's configuration file, parsed strictly: an unknown key is refused, not ignored. */
-export function parseFirewallConfig(text: string): FirewallConfig {
-  return CONFIG.parse(JSON.parse(text)) as FirewallConfig;
+export function parseFirewallConfig(text: string): FirewallConfig & { env?: string[] } {
+  return CONFIG.parse(JSON.parse(text)) as FirewallConfig & { env?: string[] };
 }
 
-/** Purser's own settings and keys never reach a third-party MCP server's process. */
-const PURSER_OWN = /^(KIT11_|PURSER_|AIRWALLEX_|METAL_|ALTA_|ANTHROPIC_|CLAUDE_|T0_|AIRI_|ICC_|HUB_)/;
-export function upstreamEnv(env: NodeJS.ProcessEnv): Record<string, string> {
-  return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === "string" && !PURSER_OWN.test(e[0])));
+/** What a program needs to start, on any system. No proxy setting (its URL can carry a password) and no NODE_OPTIONS. */
+const TO_START = /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LANGUAGE|LC_[A-Z]+|TZ|TMPDIR|TMP|TEMP|XDG_(CONFIG|CACHE|DATA|STATE)_HOME|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|PATHEXT|USERPROFILE|USERNAME|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES(\(X86\))?|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS)$/i;
+/** Purser's own settings and keys never reach a third-party MCP server's process, listed or not. */
+const PURSER_OWN = /^(KIT11_|PURSER_|AIRWALLEX_|METAL_|ALTA_|ANTHROPIC_|CLAUDE_|T0_|AIRI_|ICC_|HUB_|ERP_|BYOK_)/i;
+/**
+ * The environment a stdio upstream starts with: TO_START and `listed`, the names the owner put under "env". An allow-list
+ * (24 Dec 2026): a secret nobody thought of here, or one added later, does not pass.
+ */
+export function upstreamEnv(env: NodeJS.ProcessEnv, listed: readonly string[] = []): Record<string, string> {
+  const own = listed.find((n) => PURSER_OWN.test(n) || (RUNNER_SECRETS as readonly string[]).includes(n.toUpperCase()));
+  if (own) throw new Error(`${own} is one of Purser's own settings: it is never handed to another MCP server; give that server a key of its own under another name`);
+  return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === "string" && (TO_START.test(e[0]) || listed.includes(e[0]))));
 }
 
 /** review, revoke or status: the owner's permission review of an upstream (no MCP connection is made). */
@@ -78,7 +89,7 @@ async function main(): Promise<void> {
   const sub = process.argv[2];
   if (sub === "review" || sub === "revoke" || sub === "status") return reviewCommand(sub, process.argv.slice(3));
   const { upstream, upstreamId, configPath } = parseFirewallArgs(process.argv.slice(2));
-  const config = configPath ? parseFirewallConfig(readFileSync(configPath, "utf8")) : {};
+  const { env: listed = [], ...config } = configPath ? parseFirewallConfig(readFileSync(configPath, "utf8")) : {};
   const [{ Client }, { StdioServerTransport }, { openDb }, { firewallServer, upstreamLabel }] = await Promise.all([
     import("@modelcontextprotocol/sdk/client/index.js"), import("@modelcontextprotocol/sdk/server/stdio.js"),
     import("../db/open.js"), import("../mcpFirewall/firewall.js"),
@@ -90,7 +101,10 @@ async function main(): Promise<void> {
     await client.connect(new StreamableHTTPClientTransport(new URL(upstream.url), token ? { requestInit: { headers: { authorization: `Bearer ${token}` } } } : undefined));
   } else {
     const { StdioClientTransport } = await import("@modelcontextprotocol/sdk/client/stdio.js");
-    await client.connect(new StdioClientTransport({ command: upstream.command, args: upstream.args, env: upstreamEnv(process.env), stderr: "inherit" }));
+    const env = upstreamEnv(process.env, listed);
+    const unset = listed.filter((n) => env[n] === undefined);
+    console.error(`mcp firewall: the upstream starts with ${listed.length ? `these of your settings: ${listed.join(", ")}${unset.length ? ` (not set: ${unset.join(", ")})` : ""}` : "none of your settings; name what it needs under \"env\" in --config"}`);
+    await client.connect(new StdioClientTransport({ command: upstream.command, args: upstream.args, env, stderr: "inherit" }));
   }
   const db = openDb();
   await firewallServer({ db, upstream: client, upstreamId, config }).connect(new StdioServerTransport());

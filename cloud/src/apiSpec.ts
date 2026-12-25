@@ -136,6 +136,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/headless/delegations/draft": "draftDelegation",
   "POST /v1/headless/delegations": "signDelegation",
   "POST /v1/headless/delegations/{id}/revoke": "revokeDelegation",
+  "GET /v1/headless/auditor-links": "listAuditorLinks",
   "POST /v1/headless/auditor-links": "createAuditorLink",
   "POST /v1/headless/auditor-links/{id}/revoke": "revokeAuditorLink",
   "GET /v1/headless/audit/{token}": "readAuditorView",
