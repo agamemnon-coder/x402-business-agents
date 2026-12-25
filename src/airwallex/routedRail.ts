@@ -408,6 +408,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
       payingAccount: b.payingAccount ?? null,
       createBatch: async (a) => { await open(); await guard.sendable(); return b.createBatch(a); },
       findBatchByRequestId: async (id) => { await open(); return b.findBatchByRequestId(id); },
+      listBatches: async () => { await open(); return b.listBatches(); },
       getBatch: async (id) => { await open(); return b.getBatch(id); },
       addItems: async (id: string, items: BatchItemIn[]): Promise<AwxBatch> => {
         await open();

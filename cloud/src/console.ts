@@ -2335,7 +2335,7 @@ async function settingsView(q){
           const many=mine.length>10;if(many&&!confirm(t('cs.many_keys_q',{n:mine.length,name:p.display_name}))){rm.disabled=false;return}
           const keep=new Set((many?[]:mine).filter((x)=>confirm(t('cs.keep_key_q',{key:data('key',x.name),when:stamp(x.created_at),name:p.display_name}))).map((x)=>x.id));
           for(let n=-1;n!==keep.size;){n=keep.size;for(const x of mine)if(x.parent_key&&mine.some((y)=>y.id===x.parent_key)&&!keep.has(x.parent_key))keep.delete(x.id)}
-          await api('/v1/users/'+encodeURIComponent(p.id)+'/passkeys/'+encodeURIComponent(k.credential_id)+(keep.size?'?keep_keys='+[...keep].map(encodeURIComponent).join(','):''),{method:'DELETE'});await drawKeys();await passkeys(p)}catch(e){if(!(e instanceof Expired)){rm.disabled=false;keysOf.append(note(e.message,'bad'))}}};
+          await api('/v1/users/'+encodeURIComponent(p.id)+'/passkeys/'+encodeURIComponent(k.credential_id)+(keep.size?'?keep_keys='+[...keep].map(encodeURIComponent).join(','):''),{method:'DELETE'}).then(async(d)=>{await drawKeys();await passkeys(p);if((d.keys_still_live||[]).length)keysOf.append(note(t('cs.passkey_keys',{name:p.display_name,list:d.keys_still_live.map((x)=>x.name).join(', ')}),'warn'))})}catch(e){if(!(e instanceof Expired)){rm.disabled=false;keysOf.append(note(e.message,'bad'))}}};
       list.append(el('li','',[el('span','mono',k.credential_id.slice(0,10)+'…'),' '+t('cs.enrolled',{when:stamp(k.created_at)})+' ',rm]))}
     // The Google, Microsoft, GitHub and Apple accounts that sign in as this person: one that is not theirs goes here.
     const accts=el('ul','plain');

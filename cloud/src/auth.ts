@@ -856,7 +856,7 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
   // lost passkey could have linked their own and would go on reading. The owner is told which, and links again.
   const linked = recovery ? (await db.select<{ provider: string }>("identity_links", { user_id: e.user_id }, { order: ["provider"] })).map((l) => l.provider) : [];
   try {
-    await db.apply([db.callerGuard({ kind: e.created_by_kind, principal: e.created_by }, iso),
+    await db.apply([db.callerGuard({ kind: e.created_by_kind, principal: e.created_by }, iso), db.inviteStandsGuard(a.enrolmentId, iso),
       ...(owner && !e.by_owner && !recovery ? [db.noOwnerPasskeyGuard(iso)] : []),
       db.insert("credentials", { credential_id: a.credentialId, user_id: e.user_id, x: a.x, y: a.y, counter: v.counter, created_at: iso }),
       ...(owner ? [db.update("api_keys", { purpose: "first-owner", revoked_at: null }, { revoked_at: iso })] : []),
@@ -869,7 +869,7 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
         // those keys made (they carry the same person), and every invite the owner or those keys started.
         db.update("api_keys", { created_by_user: e.user_id, revoked_at: null }, { revoked_at: iso }),
         db.update("api_keys", { created_by: e.user_id, revoked_at: null }, { revoked_at: iso }),
-        db.update("enrolments", { created_by_user: e.user_id, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+        ...db.cancelInvitesOf(e.user_id, iso, a.enrolmentId),
         ...signedByEnded(db, e.user_id, iso),
         db.delete("identity_links", { user_id: e.user_id }),
         // A link or an invite acceptance they had open at a provider cannot finish afterwards.

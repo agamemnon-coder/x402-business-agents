@@ -200,7 +200,7 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       { sql: `UPDATE erasures SET detail = detail || '; ' || (SELECT COUNT(*) FROM pending_changes WHERE ${REFUSED_HERE}) || ' waiting change(s) refused' WHERE tenant_id = ? AND id = ?`, params: [...refusedHere, tenantId, `e_${iso}_${userId}`] },
       // Their unused invites, and the ones they started for others, go too (red team round 5).
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
-      db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+      ...db.cancelInvitesOf(userId, iso),
       // Their auditor's links and what they signed for an agent end with them (./tenant.ts).
       ...signedByEnded(db, userId, iso),
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still

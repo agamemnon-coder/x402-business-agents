@@ -184,3 +184,24 @@ describe("a batch's items", () => {
     await expect(new AirwallexBatchRest(none).listItems("bt-1")).rejects.toThrow("came without items");
   });
 });
+
+// Every batch is read before a new one is made (src/payouts/openBatches.ts): a listing that may hide one is no answer.
+describe("the listing of every batch is whole, or it throws", () => {
+  const b = (id: string) => ({ id, request_id: `rq-${id}`, status: "IN_APPROVAL" });
+  const list = (answer: (c: Call) => unknown) => { const a = api(answer); return { calls: a.calls, run: () => new AirwallexBatchRest(a.api).listBatches() }; };
+
+  it("follows the cursor to the end", async () => {
+    const l = list((c) => (c.query!.page === "next" ? { items: [b("2")], page_after: null } : { items: [b("1")], page_after: "next" }));
+    expect((await l.run()).map((x) => x.requestId)).toEqual(["rq-1", "rq-2"]);
+    expect(l.calls).toEqual([{ method: "GET", path: "/batch_transfers", body: undefined, query: { page_size: "100" } }, { method: "GET", path: "/batch_transfers", body: undefined, query: { page_size: "100", page: "next" } }]);
+  });
+
+  it.each<[string, (c: Call) => unknown, RegExp]>([
+    ["no items", () => ({}), /came without items/],
+    ["a cursor that is not followed", () => ({ items: [b("1")], page_after: "next" }), /repeats itself/],
+    ["more, without a cursor", () => ({ items: [b("1")], has_more: true }), /does not say how to read the rest/],
+    ["a full page that does not say whether more follow", () => ({ items: Array.from({ length: 100 }, (_, i) => b(String(i))) }), /does not say how to read the rest/],
+    ["pages without end", (c) => ({ items: [], page_after: `${c.query!.page ?? ""}x` }), /more than 50 pages/],
+    ["an error on a later page", (c) => (c.query!.page ? new Error("no answer") : { items: [b("1")], page_after: "next" }), /no answer/],
+  ])("refused: %s", async (_, answer, why) => { await expect(list(answer).run()).rejects.toThrow(why); });
+});

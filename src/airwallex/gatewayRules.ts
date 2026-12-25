@@ -34,7 +34,7 @@ export const AWX_GATEWAY_ALLOW: readonly GatewayRule[] = [
   { method: "GET", path: p("/financial_transactions"), kind: "read", name: "financial transactions" },
   { method: "GET", path: p("/issuing/cards"), kind: "read", name: "cards" },
   { method: "GET", path: p("/issuing/cards/{id}"), kind: "read", name: "one card" },
-  { method: "GET", path: p("/batch_transfers"), kind: "read", name: "batch transfers (by request_id)" },
+  { method: "GET", path: p("/batch_transfers"), kind: "read", name: "batch transfers (by request_id, or all)" },
   { method: "GET", path: p("/batch_transfers/{id}"), kind: "read", name: "one batch transfer" },
   { method: "GET", path: p("/batch_transfers/{id}/items"), kind: "read", name: "batch transfer items" },
   { method: "POST", path: p("/beneficiaries/schema"), kind: "read", name: "beneficiary schema" },
