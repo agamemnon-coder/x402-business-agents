@@ -14,7 +14,7 @@
 // Every table with a column that names a person is in one of the three lists below, or test/cloud-person-data.test.ts
 // fails. Reads only; every query carries the tenant id.
 import { openFieldOrNull } from "./sealedFields.js";
-import { personalDataOf } from "./privacy.js";
+import { OWN_PILOT_ASKS, ownFeedback, personalDataOf } from "./privacy.js";
 import type { Sql, SqlValue } from "./store.js";
 import { type Deployment, whoGets } from "./whoGets.js";
 import { retentionHere } from "./yourData.js";
@@ -22,7 +22,7 @@ import { retentionHere } from "./yourData.js";
 /** Tables shown as a part of their own in the file, and which. */
 export const PERSON_OWN: Readonly<Record<string, string>> = {
   users: "person", people_access: "access", identity_links: "identities", credentials: "passkeys", sessions: "sessions", security_events: "security_events, about_you",
-  headless_push_subs: "devices", alert_targets: "alert_addresses, done", enrolments: "invites", api_keys: "keys_made", headless_delegations: "stand_ins", pilot_feedback: "messages", erasures: "about_you",
+  headless_push_subs: "devices", alert_targets: "alert_addresses, done", enrolments: "invites", api_keys: "keys_made", headless_delegations: "stand_ins", pilot_feedback: "messages", pilot_next: "pilot_requests", erasures: "about_you",
 };
 
 /** One table whose rows a person made: the column with their id, the row's time, and what may be shown of it. */
@@ -185,6 +185,12 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
     .map(({ deputy_user, ...r }) => ({ as: deputy_user === userId ? "stand_in" : "the_one_who_gave_it", ...r }));
   // What they wrote to Purser, by themselves or with a key of theirs (./privacy.ts), a colleague taken out of it.
   const messages = base.feedback_sent.map((n) => shown({ at: n.at, text: n.text }));
+  // What they asked at the end of a pilot, and a note's copy that waits there (./pilotNext.ts); how to reach them is sealed. Null: it does not open here.
+  const pilot_requests: object[] = [];
+  for (const r of await rowsOf<{ id: string; at: string; kind: string; want: string | null; reach: string; contact: string; suits: string; question: string; answered_at: string | null }>(sql, `SELECT id, at, kind, want, reach, contact, suits, question, handled_at AS answered_at FROM pilot_next WHERE ${OWN_PILOT_ASKS} ORDER BY at, id`, ownFeedback(tenantId, userId))) {
+    const { id, ...ask } = r;
+    pilot_requests.push(shown({ ...ask, contact: r.contact && await openFieldOrNull("pilot_next", tenantId, id, r.contact, sql) }));
+  }
 
   // What someone else did to this person's account: the event stays, the other person's name does not.
   // Not the list of owners a notice went to (`owners_told`): being told of something is not something done to you, and an
@@ -208,7 +214,7 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
   void [api_keys_made, feedback_sent, push_devices];
   return {
     ...rest, security_events: base.security_events.map((e) => ({ ...e, detail: hide(untold(e.detail)) })),
-    devices, alert_addresses, invites, keys_made, stand_ins, messages, about_you, about_you_total: about_all + erased.length, done, rows_capped_at: ROWS_MAX,
+    devices, alert_addresses, invites, keys_made, stand_ins, messages, pilot_requests, about_you, about_you_total: about_all + erased.length, done, rows_capped_at: ROWS_MAX,
     received_by: (await whoGets(sql, tenantId, o.deployment)).filter((p) => p.group !== "off").map((p) => p.name),
     how_long: (await retentionHere(sql, o.nl)).map((k) => ({ what: k.kind, how_long: k.how_long, then: k.then })),
     own_words: OWN_WORDS[lang], rights: PERSON_RIGHTS[lang], not_here,

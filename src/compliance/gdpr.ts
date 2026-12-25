@@ -123,8 +123,8 @@ export const ACTIVITIES: readonly Activity[] = [
   {
     id: "R7", controller: "customer", name: "Approval alerts", purpose: "Tell the approver a payment waits, with a link and nothing that approves",
     basis: "Art. 6(1)(b) contract (an alert the company switched on)", subjects: "The people the company names as alert targets",
-    data: "Phone number, e-mail address, chat webhook, push subscription; the alert's message (amount, payee, link)",
-    rows: ["alert_targets", "chat_hooks", "push_subs", "headless_push_subs", "headless_channel_links"], recipients: ["resend", "twilio", "slack", "ntfy", "microsoft", "cloudflare"],
+    data: "Phone number, e-mail address, chat webhook; the alert's message (amount, payee, link)",
+    rows: ["alert_targets", "chat_hooks", "headless_channel_links"], recipients: ["resend", "twilio", "slack", "ntfy", "microsoft", "cloudflare"],
     retention: "until an owner removes them, sealed at rest in Purser Cloud; deleted at offboarding, and an e-mail target that is an erased person's own address on erasure ([Cloud](../privacy/retention.md))",
   },
   {
@@ -250,6 +250,14 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "What happened, what it may lead to and what was done, in the company's words (the page asks for no names and no account numbers), rough numbers, kinds of data and of people, the times, the authority's reference, an internal id of who wrote it",
     rows: ["incident_entries"], recipients: ["cloudflare"],
     retention: "while the company uses Purser: no line is changed or removed; deleted with the company ([retention](../privacy/retention.md))",
+  },
+  {
+    // 25 Dec 2026: apart from R7, because these services get no alert's words (cloud/src/headless/push.ts, worker/src/core.ts pushMessage).
+    id: "R21", controller: "customer", name: "Push messages to a person's own browser", purpose: "Tell someone on their own phone or computer that something waits for their Face ID",
+    basis: "Art. 6(1)(b) contract (a message the person switched on)", subjects: "The company's people who switched push messages on in their browser",
+    data: "The push address and keys of the person's own browser; a message sealed to that browser, which the push service cannot read: that something waits, and how many or its number, never what it is or whom it is for",
+    rows: ["push_subs", "headless_push_subs"], recipients: ["google", "apple", "mozilla", "microsoft", "cloudflare"],
+    retention: "until the person removes it, sealed at rest in Purser Cloud; deleted when the person is erased and when the company closes ([Cloud](../privacy/retention.md))",
   },
 ];
 

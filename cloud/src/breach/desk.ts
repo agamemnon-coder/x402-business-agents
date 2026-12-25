@@ -11,13 +11,14 @@
 //
 // It only stops things: it signs people out, revokes keys and sets the platform freeze (../platformFreeze.ts); it pays,
 // approves and releases nothing. It sends nothing: a paper is a draft a person reads and sends, and a company sees a
-// notice only after the owner chose to show it. A company is told nothing about another: a note that is shared is
-// refused when it names one.
+// notice only after the owner chose to show it; it then stands in that company's own record too, with its 72 hours
+// (../incidents.ts). A company is told nothing about another: a note that is shared is refused when it names one.
 import { z } from "zod";
 import { descendantKeys, type Caller } from "../auth.js";
 import { sha256Hex } from "../crypto.js";
 import type { EngineApi } from "../engine/api.js";
 import { isDemoTenant } from "../guest/guest.js";
+import { IncidentRefused, recordShown, toldInRecords } from "../incidents.js";
 import { freezeState, setFreeze } from "../platformFreeze.js";
 import { securityLogTable } from "../securityLog.js";
 import { ensureSessionsTable } from "../sessions.js";
@@ -280,7 +281,10 @@ async function add(c: DeskCtx, id: string, b: Note) {
       if (s.drill) throw no(409, "breach_practice", "this is practice: no customer sees anything of it");
       const im = impactOf(s, b.tenant);
       if (!im) throw no(409, "breach_not_counted", "count what could be reached at this company first");
-      const n = await showNotice(new TenantDb(sql, b.tenant), shownTo(s, b.tenant, im), c.now);
+      const shown = shownTo(s, b.tenant, im);
+      // In its own record first, with the 72 hours (../incidents.ts): no notice stands without its clock.
+      await recordShown(sql, b.tenant, shown, s.aware_at, by, c.now).catch((e: unknown) => { throw e instanceof IncidentRefused ? no(409, e.code, e.message) : e; });
+      const n = await showNotice(new TenantDb(sql, b.tenant), shown, c.now);
       await put({ kind: "shown", tenant: b.tenant, sha256: n.sha256 }); break;
     }
     case "stopped": notLater(b.when, c.now); await put(b); break;
@@ -328,11 +332,12 @@ function reader(c: DeskCtx): TenantDb {
   if (!READERS.has(c.caller.role ?? "")) throw no(403, "incident_role", "the owner, the CFO or the accountant of your company reads this: ask one of them");
   return c.db!;
 }
-/** Whether this company was shown a notice, for the line at the top of its portal; false for who may not read it. */
-export async function hasIncident(db: TenantDb, caller: Caller): Promise<boolean> {
+/** Whether Purser told this company of a data leak, here or by notice (../incidents.ts), for the line at the top of its portal; false for who may not read it. */
+export async function hasIncident(sql: Sql, db: TenantDb, caller: Caller): Promise<boolean> {
   if (caller.kind !== "session" || !READERS.has(caller.role ?? "")) return false;
-  // Every signed-in page asks this: code that is live before its migration (0099) must not take the portal down. No table: no notice.
-  try { return (await db.count("breach_notices")) > 0; } catch (e) { if (/no such table: breach_notices/.test(String(e))) return false; throw e; }
+  // Every signed-in page asks this: code that is live before its migration (0099, 0067) must not take the portal down. No table: no notice.
+  const has = async (f: () => Promise<boolean>) => { try { return await f(); } catch (e) { if (/no such table: (?:breach_notices|incident_entries)/.test(String(e))) return false; throw e; } };
+  return await has(async () => (await db.count("breach_notices")) > 0) || has(async () => (await sql.first("SELECT 1 AS n FROM incident_entries WHERE tenant_id = ? AND source = 'purser' LIMIT 1", [caller.tenantId])) !== null);
 }
 
 // ---- The routes -------------------------------------------------------------------------------------------------------
@@ -350,7 +355,7 @@ export function breachRoutes<C extends DeskCtx>(kit: Kit<C>): DeskRoute<C>[] {
     { method: "GET", path: "/v1/admin/breach/{id}", summary: "One case: its state, the clocks the law starts (a due moment only where the law gives one), the one next step, every line on record and whether the chain of hashes is intact; and whom to call at each touched company, or null where nobody is on file.", need: "platform", run: guarded(async (c) => kit.json(200, await view(c.env.sql, c.params[0]!, c.now))) },
     { method: "POST", path: "/v1/admin/breach/{id}", summary: "Adds one line to a case: a fact, a company, a count, a decision with its reason (not reporting too), who was told and when, a freeze tried again or lifted, the notice shown to a company, closing. Nothing on record is changed. Refused: personal data or a key in the words, a moment in the future, not reporting while a risk is likely, closing with an open end.", need: "platform", run: guarded(async (c) => kit.json(200, await add(c, c.params[0]!, await kit.body(c, NoteBody, 5000)))) },
     { method: "GET", path: "/v1/admin/breach/{id}/papers", summary: "The papers of a case as drafts, in English and Dutch: ?tenant= for one company (the notice to it, the fields of the AP's form for its own report, a message to its people), without it for Purser's own data. What only a person can fill in is marked and counted. Nothing is sent.", need: "platform", run: guarded(async (c) => kit.json(200, await papers(c, c.params[0]!))) },
-    { method: "GET", path: "/v1/incident", summary: "What Purser told your company about a data leak that touched your data, newest version of each: what happened, which data and how much, what is unknown, what you must do. For the owner, CFO or accountant, signed in; a key is refused. Empty when nothing was.", need: "read", run: guarded(async (c) => kit.json(200, { items: (await noticesOf(reader(c))).map(({ case_id, version, at, body }) => ({ case_id, version, at, drill: body.drill, ongoing: body.ongoing, words: body.words })) })) },
+    { method: "GET", path: "/v1/incident", summary: "What Purser told your company about a data leak that touched your data, newest version of each: what happened, which data and how much, what is unknown, what you must do. For the owner, CFO or accountant, signed in; a key is refused. in_records: what Purser told it by e-mail only, by number and time; the words stand in GET /v1/incidents. Both empty when nothing was.", need: "read", run: guarded(async (c) => kit.json(200, { items: (await noticesOf(reader(c))).map(({ case_id, version, at, body }) => ({ case_id, version, at, drill: body.drill, ongoing: body.ongoing, words: body.words })), in_records: await toldInRecords(c.env.sql, c.caller!.tenantId) })) },
     { method: "GET", path: "/v1/incident/{id}/register.csv", summary: "One such leak as a file for your own register of data breaches (?lang=nl or en): the facts from Purser, and marked places for what only your company can write.", need: "read", run: guarded(async (c) => {
       const n = (await noticesOf(reader(c))).find((x) => x.case_id === c.params[0]), l: Lang = c.url.searchParams.get("lang") === "en" ? "en" : "nl";
       if (!n) throw no(404, "incident_none", "nothing with this reference for your company");

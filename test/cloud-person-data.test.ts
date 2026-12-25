@@ -45,6 +45,17 @@ describe("a person's file is whole", () => {
     expect(r.res.headers.get("cache-control")).toBe("no-store");
   }, 60_000);
 
+  it("holds what they asked at the end of the pilot, by themselves or with their key, the contact open; never a colleague's request", async () => {
+    const piet = await addPerson(c, "person-a", A.session, "cfo", "Piet Bakker");
+    const ask = async (id: string, by: string, contact: string, question: string) => c.env.sql.run("INSERT INTO pilot_next (tenant_id, id, kind, want, reach, contact, suits, question, by_user, at) VALUES (?, ?, 'go_on', 'more_time', 'phone', ?, 'Tuesday', ?, ?, ?)", [A.id, id, contact && await sealField("pilot_next", A.id, id, contact), question, by, stamp]);
+    await ask("pn_1", vera.id, "+31 20 555 01 23", "Can Piet Bakker join?"); await ask("pn_2", "kVERAKEY00001", "", "Asked with the key"); await ask("pn_3", piet.id, "+31 20 555 09 99", "Not hers");
+    const asks = ((await forOwner(vera.id)).json as unknown as { pilot_requests: Record<string, unknown>[] }).pilot_requests;
+    expect(asks).toEqual([
+      { at: stamp, kind: "go_on", want: "more_time", reach: "phone", contact: "+31 20 555 01 23", suits: "Tuesday", question: "Can someone else at your company join?", answered_at: null },
+      expect.objectContaining({ contact: "", question: "Asked with the key" }),
+    ]);
+  }, 60_000);
+
   it("an owner's file holds what was done to them, not every notice they were sent, with how many there are", async () => {
     const otto = await addPerson(c, "person-a", A.session, "owner", "Otto");
     const event = (n: number, kind: string, detail: Record<string, string>) => c.env.sql.run("INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, ?, ?, ?, ?, ?)", [A.id, `se_x${n}`, new Date(Date.UTC(2026, 10, 9, 0, n)).toISOString(), kind, A.owner, JSON.stringify({ ...detail, owners_told: `${A.owner} ${otto.id}` })]);
@@ -141,9 +152,11 @@ describe("the refusals", () => {
 describe("every table that names a person is in a list", () => {
   it("shown as the person's own, as a row they made, or named with why not", () => {
     const NAMES_A_PERSON = /(^|_)(user|user_id|by|by_user|by_actor|by_id|actor)$|^(owner_id|deputy_user|cfo_user|created_by_user|proposed_by_user|consent_by)$/;
+    // Tables a migration makes, fills and renames: by their own names, for a real table may end in _next too (pilot_next).
+    const REBUILD = new Set(["alert_targets_with_ntfy", "claude_reads_next", "identity_links_next", "users_with_clerk"]);
     const missing: string[] = [];
     for (const [table, v] of schemaTables()) {
-      if (![...v.files].some((f) => f.startsWith("cloud/")) || !v.columns.has("tenant_id") || /_next$|_with_/.test(table)) continue;
+      if (![...v.files].some((f) => f.startsWith("cloud/")) || !v.columns.has("tenant_id") || REBUILD.has(table)) continue;
       const cols = [...v.columns].filter((x) => NAMES_A_PERSON.test(x));
       if (cols.length && !(table in PERSON_OWN) && !PERSON_ROWS.some((r) => r.table === table) && !(table in PERSON_ELSEWHERE)) missing.push(`${table} (${cols.join(", ")})`);
     }

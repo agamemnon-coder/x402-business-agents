@@ -176,7 +176,7 @@ export async function confirmWaiting(env: WaitEnv, c: Caller, id: string, b: { c
   if (item.why_not) throw refuse(item.why_not);
   const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: await secondPersonChallengeOf(item.statement), origin: o.origin, rpId: o.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new WaitRefused(401, "signature", `the passkey's signature is not over this change (${v.why})`);
-  await db.apply([db.update("credentials", { credential_id: b.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
+  if (!(await db.takeCounter(b.credential_id, v.counter))) throw new WaitRefused(401, "signature", "the passkey's signature is not over this change (counter)");
   const evidence = { statement: item.statement, credential_id: b.credential_id, assertion: JSON.stringify(b.assertion) };
   if (item.kind === "rule") {
     const engine = env.engine!(c.tenantId);

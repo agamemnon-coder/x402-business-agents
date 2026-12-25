@@ -71,6 +71,12 @@ export async function caseIds(sql: Sql, limit = 50): Promise<string[]> {
   return (await sql.all<{ case_id: string }>("SELECT case_id FROM breach_events WHERE n = 1 ORDER BY at DESC, case_id DESC LIMIT ?", [limit])).map((r) => r.case_id);
 }
 
+/** The cases this company was put in, practice too, the newest first. */
+export async function caseIdsOf(sql: Sql, tenantId: string): Promise<string[]> {
+  await table(sql);
+  return (await sql.all<{ case_id: string }>("SELECT DISTINCT case_id FROM breach_events WHERE tenant_id = ? AND kind = 'company' ORDER BY case_id DESC", [tenantId])).map((r) => r.case_id);
+}
+
 // ---- What a company is shown ------------------------------------------------------------------------------------------
 
 export interface NoticeRow { case_id: string; version: number; at: string; body_json: string }

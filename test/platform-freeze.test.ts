@@ -92,6 +92,17 @@ describe("while it stands", () => {
     expect((await c.req("POST", "/v1/keys", { key: A.session, body: { name: "after the freeze", scopes: ["read"] } })).status).toBe(201);
   });
 
+  it("a company can still be told of a data breach, and write its own down with its hours: records only; another write waits", async () => {
+    const a = await namedAdmin(), at = c.clock.now.toISOString();
+    await setFreeze(c.env.sql, { on: true, by: "test", reason: "drill", now: c.clock.now });
+    const told = await c.req("POST", `/v1/admin/tenants/${A.id}/breach-notice`, { key: a.key, headers: { [ADMIN_STEP_UP_HEADER]: await a.up() }, body: { confirm_name: "alpha test company", reference: "INC-2026-001", aware_at: at, what: "A supplier of Purser was hacked." } });
+    expect(told.status, JSON.stringify(told.json)).toBe(201);
+    const own = await c.req("POST", "/v1/incidents", { key: A.session, body: { aware_at: at, what: "We were told by Purser." } });
+    expect(own.status, JSON.stringify(own.json)).toBe(201);
+    expect((await c.req("POST", `/v1/incidents/${own.json.id as string}/lines`, { key: A.session, body: { kind: "reported", reported_at: at, reference: "AP-1" } })).status).toBe(201);
+    expect((await c.req("POST", "/v1/keys", { key: A.session, body: { name: "x", scopes: ["read"] } })).status).toBe(503);
+  });
+
   it("a freeze that cannot be read counts as standing: writes and the bank guard refuse, reads go on", async () => {
     const real = c.env.sql.first.bind(c.env.sql);
     c.env.sql.first = (async (q: string, p?: unknown[]) => { if (q.includes("FROM platform_freeze")) throw new Error("D1 down"); return real(q, p as never); }) as typeof c.env.sql.first;

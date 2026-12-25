@@ -10,7 +10,7 @@
 | The data is | Controller | Who answers the person |
 |---|---|---|
 | A pilot request, a privacy or security message, the website's logs, the demo, Ask Purser, the platform's security log (R6, R8, R10 to R18 of [gdpr.md](../compliance/gdpr.md)) | Purser (the eenmanszaak, KvK 99470160; its owner in person) | Purser, at `privacy@purseragent.com` |
-| A company's own records in Purser Cloud: its people, its suppliers, its books (R1 to R5, R7, R9) | The company that uses Purser | The company. Purser is its processor: it passes the request on and helps (the [DPA template](../compliance/templates/dpa.md), Art. 28(3)(e)) |
+| A company's own records in Purser Cloud: its people, its suppliers, its books (R1 to R5, R7, R9, R20, R21) | The company that uses Purser | The company. Purser is its processor: it passes the request on and helps (the [DPA template](../compliance/templates/dpa.md), Art. 28(3)(e)) |
 
 A request that reaches Purser about a company's data is forwarded to that company within **3 working days**, with
 nothing added, and the person is told who will answer (proposed period; the DPA template's own clause governs once

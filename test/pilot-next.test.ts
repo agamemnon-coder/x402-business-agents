@@ -125,6 +125,21 @@ describe("a request to go on, or to talk", () => {
   });
 });
 
+describe("a question sent with an API key", () => {
+  it("loses its words when the person who made the key is erased; another person's stays", async () => {
+    const second = await addPerson(c, "firm-one", p.session, "owner", "Second Owner");
+    const made = await c.req("POST", "/v1/keys", { key: second.session, body: { name: "books", scopes: ["read"] } });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    for (const [key, text] of [[made.json.api_key as string, "Hers: call me on Monday"], [p.key, "His: one more month"]] as const) expect((await c.req("POST", "/v1/feedback", { key, body: { text, kind: "question" } })).status).toBe(201);
+    expect(await rows()).toHaveLength(2);
+    await eraseUser(c.env.sql, p.id, second.id, "test", c.clock.now);
+    const left = JSON.stringify(await rows());
+    expect(left).not.toContain("Hers"); expect(left).toContain("His: one more month");
+    expect(await rows()).toHaveLength(2);
+    expect(JSON.stringify(await ends())).not.toContain("Hers");
+  });
+});
+
 describe("the three questions", () => {
   it("are optional, one set a company, and a quote is no unless they say yes", async () => {
     const put = (body: object, key = p.session) => c.req("POST", "/v1/pilot/answers", { key, body });

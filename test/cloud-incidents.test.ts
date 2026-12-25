@@ -6,7 +6,8 @@ import { ROUTES } from "../cloud/src/app.js";
 import { INCIDENT_SCHEMA, NOTIFY_HOURS } from "../cloud/src/incidents.js";
 import { resealAll } from "../cloud/src/sealedFields.js";
 import { exportTenant, purgeExpired } from "../cloud/src/privacy.js";
-import { ADMIN_TOKEN, addPerson, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { breachAdmin } from "./support/breach.js";
+import { ADMIN_TOKEN, addPerson, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant;
 beforeEach(async () => { c = testCloud(); A = await c.tenant("alpha"); B = await c.tenant("bravo"); });
@@ -144,7 +145,10 @@ describe("the refusals", () => {
 
 describe("Purser tells a company whose data a breach at Purser touched", () => {
   const notice = (over: Record<string, unknown> = {}) => ({ confirm_name: "alpha test company", reference: "INC-2026-001", aware_at: at(-5), what: "A backup file could be read by a wrong key.", data: ["invoice", "bank"], effects: "Bank account numbers of suppliers could be seen.", done: "The key was replaced.", propose: "Look out for false invoices.", unknown: "How long it was open.", ...over });
-  const send = (id: string, b: ReturnType<typeof notice> & { incident?: string } = notice(), key: string = ADMIN_TOKEN) => c.req("POST", `/v1/admin/tenants/${id}/breach-notice`, { key, body: b });
+  /** By a named admin with a fresh passkey, as the route asks; with `key`, by that key alone. */
+  let admin: Awaited<ReturnType<typeof breachAdmin>>;
+  beforeEach(async () => { admin = await breachAdmin(c); });
+  const send = (id: string, b: ReturnType<typeof notice> & { incident?: string } = notice(), key?: string) => { const path = `/v1/admin/tenants/${id}/breach-notice`; return key ? c.req("POST", path, { key, body: b }) : admin.call("POST", path, b); };
 
   it("opens an entry there, its clock from this notice, and tells every owner in the template's words", async () => {
     const mails: { to: string; subject: string; text: string }[] = [];
@@ -246,7 +250,7 @@ describe("Purser tells a company whose data a breach at Purser touched", () => {
 
   it("refuses a wrong name, the owner, a key, and an entry that is not this company's own from Purser", async () => {
     expect((await send(A.id, notice({ confirm_name: "bravo test company" }))).status).toBe(400);
-    for (const key of [A.session, A.key]) expect([401, 403]).toContain((await send(A.id, notice(), key)).status);
+    for (const key of [A.session, A.key, ADMIN_TOKEN, admin.key]) expect([401, 403]).toContain((await send(A.id, notice(), key)).status);
     expect((await send("t_nosuchcompany")).status).toBe(404);
     const own = (await open()).json.id as string;
     expect((await send(A.id, { ...notice(), incident: own })).status).toBe(404);
@@ -268,6 +272,32 @@ describe("how it is kept", () => {
     expect(await purgeExpired(c.env.sql, c.env.blobs, c.clock.now)).toEqual([A.id]);
     expect(await c.env.sql.all("SELECT id FROM incident_entries WHERE tenant_id = ?", [A.id])).toEqual([]);
   });
+
+  it("an export made with an API key holds the lines without their words, and no key fetches a person's export", async () => {
+    await open();
+    const rows = (x: unknown) => (x as { incident_entries: { text: string | null; withheld?: string }[] }).incident_entries;
+    const byKey = await c.req("GET", "/v1/export", { key: A.key });
+    expect(byKey.status).toBe(200);
+    expect(JSON.stringify(byKey.json)).not.toMatch(/laptop|payroll|misuse/);
+    expect(rows(byKey.json)).toEqual([expect.objectContaining({ kind: "opened", text: null, withheld: expect.stringMatching(/owner or CFO/) })]);
+    const headers = await stepUpHeaders(c, A.session, A.ownerPasskey);
+    expect(rows((await c.req("GET", "/v1/export", { key: A.session, headers })).json)[0]!.text).toMatch(/laptop/);
+    // The staged one: the words are in the parts of the person's, never in the key's.
+    const stored = async (id: string) => new TextDecoder().decode((await c.env.blobs.get(`exports/${A.id}/${id}/incident_entries-0.json`))!);
+    const k = await c.req("POST", "/v1/export/staged", { key: A.key });
+    expect(await stored(k.json.id as string)).not.toMatch(/laptop/);
+    expect((await c.req("GET", `/v1/export/staged/${k.json.id as string}`, { key: A.key })).status).toBe(200);
+    later25();
+    const session = await signIn(c, "alpha", A.ownerPasskey), up = await stepUpHeaders(c, session, A.ownerPasskey);
+    const p = await c.req("POST", "/v1/export/staged", { key: session, headers: up });
+    expect(p.status, JSON.stringify(p.json)).toBe(201);
+    expect(await stored(p.json.id as string)).toMatch(/laptop/);
+    const link = await c.req("GET", `/v1/export/staged/${p.json.id as string}`, { key: A.key });
+    expect(link.status).toBe(403);
+    expect(link.json.manifest_url).toBeUndefined();
+    expect((await c.req("GET", `/v1/export/staged/${p.json.id as string}`, { key: session, headers: up })).status).toBe(200);
+  });
+  const later25 = () => { c.clock.now = new Date(c.clock.now.getTime() + 25 * 3_600_000); };
 
   it("the migration holds the same statements as the code", () => {
     const m = readFileSync(new URL("../cloud/migrations/0067_incidents.sql", import.meta.url), "utf8");

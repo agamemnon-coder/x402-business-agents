@@ -55,8 +55,9 @@ export const SECRET_COLUMNS: Record<string, string> = { api_keys: "secret_sha256
 /**
  * Everything the cloud holds for the company, as rows. The documents themselves are not inlined (a large company's would
  * not fit one response in a Worker's memory): `documents_to_fetch` lists each one's path, /v1/documents/{sha256}.
+ * `incidentWords` false: for a caller who may not read the record of data breaches (./incidents.ts readsRecord), a key.
  */
-export async function exportTenant(sql: Sql, tenantId: string): Promise<Record<string, unknown>> {
+export async function exportTenant(sql: Sql, tenantId: string, o: { incidentWords?: boolean } = {}): Promise<Record<string, unknown>> {
   const db = new TenantDb(sql, tenantId);
   const tenant = await sql.first("SELECT id, slug, name, created_at, closed_at, purge_after FROM tenants WHERE id = ?", [tenantId]);
   const out: Record<string, unknown> = { format: "purser-cloud-export/v2", tenant };
@@ -73,7 +74,7 @@ export async function exportTenant(sql: Sql, tenantId: string): Promise<Record<s
     out.device_revocations = [];
   }
   // The company's records outside TenantDb (21 Dec 2026, privacy round): Guard, autopilot, cards, revoked keys, its KYB.
-  for (const t of EXPORT_EXTRA_TABLES) out[t] = (await exportExtraRows(sql, tenantId, t)).map((r) => dlpExportRow(t, { ...r }));
+  for (const t of EXPORT_EXTRA_TABLES) out[t] = (await exportExtraRows(sql, tenantId, t, o.incidentWords)).map((r) => dlpExportRow(t, { ...r }));
   const docs = await db.select<{ sha256: string; filename: string; mime: string; size: number }>("documents", {}, { order: ["sha256"] });
   out.documents_to_fetch = docs.map((d) => ({ sha256: d.sha256, filename: d.filename, mime: d.mime, size: d.size, path: `/v1/documents/${d.sha256}` }));
   return out;
@@ -138,8 +139,11 @@ async function namedElsewhere(db: TenantDb, userId: string, user: { display_name
 }
 
 /** The feedback that is a person's: sent signed in, or with a key they made (never a supplier's or another key with a purpose). */
-const OWN_FEEDBACK = "tenant_id = ? AND (by_actor = ? OR by_actor IN (SELECT id FROM api_keys WHERE tenant_id = ? AND created_by_user = ? AND purpose IS NULL))";
-const ownFeedback = (tenantId: string, userId: string): SqlValue[] => [tenantId, userId, tenantId, userId];
+const sentBy = (column: "by_actor" | "by_user"): string => `tenant_id = ? AND (${column} = ? OR ${column} IN (SELECT id FROM api_keys WHERE tenant_id = ? AND created_by_user = ? AND purpose IS NULL))`;
+const OWN_FEEDBACK = sentBy("by_actor");
+/** Their requests at the end of a pilot, and a note's copy that waits there (./pilotNext.ts), by the same rule. */
+export const OWN_PILOT_ASKS = sentBy("by_user");
+export const ownFeedback = (tenantId: string, userId: string): SqlValue[] => [tenantId, userId, tenantId, userId];
 
 /** `byUser`: the person behind `by` (a key's maker), for the wait an erased last CFO starts (./cfoGone.ts). */
 export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date, byUser: string | null = null): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number; changes_refused: string[]; key_names_to_check: string[]; changes_to_check: string[] }> {
@@ -188,7 +192,7 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       { sql: `DELETE FROM pilot_feedback WHERE ${OWN_FEEDBACK}`, params: ownFeedback(tenantId, userId) },
       // How they asked to be reached at the end of a pilot, and their words (24 Dec 2026). The bare row stays: the request
       // is the company's, and without it the closing day would jump back to one already past (./pilotEnd.ts closeDays).
-      db.update("pilot_next", { by_user: userId }, { contact: "", suits: "", question: "", by_user: "[erased]" }),
+      { sql: `UPDATE pilot_next SET contact = '', suits = '', question = '', by_user = '[erased]' WHERE ${OWN_PILOT_ASKS}`, params: ownFeedback(tenantId, userId) },
       // Their linked sign-in identities (Google, Microsoft, Apple) go with their passkeys, and a linking they had begun.
       db.delete("identity_links", { user_id: userId }),
       { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
@@ -209,7 +213,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       // Their auditor's links and what they signed for an agent end with them (./tenant.ts).
       ...signedByEnded(db, userId, iso),
       // Their name as it was when they asked for something that waits (./looseningWait.ts); it is no owner's any more, so it never starts.
-      { sql: "UPDATE pending_changes SET body = json_remove(body, '$.asked_by_name') WHERE tenant_id = ? AND proposed_by = ? AND route LIKE 'wait:%'", params: [tenantId, userId] },
+      // Once decided and forgotten (./pendingChanges.ts) the body is empty: no JSON, and nothing left to take out.
+      { sql: "UPDATE pending_changes SET body = json_remove(body, '$.asked_by_name') WHERE tenant_id = ? AND proposed_by = ? AND route LIKE 'wait:%' AND json_valid(body)", params: [tenantId, userId] },
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still
       // being built is never kept (its parts leave the store right after, purgeEndedExportParts).
       db.update("exports", { status: "ready" }, { status: "expired", expires_at: iso }),
@@ -561,7 +566,7 @@ export const EXPORT_EXTRA_COLUMNS: Readonly<Partial<Record<(typeof EXPORT_EXTRA_
 };
 
 /** One extra table's rows for the company's export, or none when the table was never made. */
-export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof EXPORT_EXTRA_TABLES)[number]): Promise<Record<string, unknown>[]> {
+export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof EXPORT_EXTRA_TABLES)[number], incidentWords = true): Promise<Record<string, unknown>[]> {
   const cols = EXPORT_EXTRA_COLUMNS[table]?.join(", ") ?? "*";
   let rows: Record<string, unknown>[];
   try {
@@ -572,7 +577,7 @@ export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof
     return [];
   }
   // What the company wrote about its own data breaches is sealed at rest and open in its own copy (./incidents.ts).
-  return table === "incident_entries" ? openIncidentRows(sql, tenantId, rows) : rows;
+  return table === "incident_entries" ? openIncidentRows(sql, tenantId, rows, incidentWords) : rows;
 }
 
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */
