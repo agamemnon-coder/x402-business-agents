@@ -234,6 +234,23 @@ describe("limits that one script or one phone cannot turn into a lock-out of oth
     expect(over.json.message).toMatch(/today/i);
   });
 
+  it("a few networks cannot take the whole day's starts: past half, a network that had one waits, a new one still starts", async () => {
+    const c = cloud();
+    await set(c, "starts", "on");
+    await set(c, "starts_per_day_public", 10);
+    for (let i = 0; i < 3; i++) await started(c, "198.51.100.40");
+    for (let i = 0; i < 2; i++) await started(c, "2001:db8:7:1::1");
+    // Half is gone: neither network gets another, nor another /64 of the same /48; asked again and again, it takes nothing.
+    for (let i = 0; i < 4; i++) for (const ip of ["198.51.100.40", "2001:db8:7:1::1", "2001:db8:7:9::1"]) {
+      const r = await start(c, ip);
+      expect(r.status, ip).toBe(429);
+      expect(r.json.message).toMatch(/hour|tomorrow/);
+      c.clock.now = new Date(c.clock.now.getTime() + 60_000);
+    }
+    for (let i = 0; i < 5; i++) await started(c, `198.51.100.${50 + i}`);
+    expect((await start(c, "198.51.100.60")).json.message).toMatch(/all taken/);
+  });
+
   it("keys an IPv6 address by its /64: two addresses in one /64 share one limit", async () => {
     expect(addressPrefix("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe("2001:db8:1:2::/64");
     expect(addressPrefix("2001:0db8:0001:0002::1")).toBe("2001:db8:1:2::/64");

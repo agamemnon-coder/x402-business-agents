@@ -87,6 +87,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const other: BankProof = { ...s.proof, signatures: [signatureOf(new FakeAuthenticator(), challengeFor(s.proof.terms_sha256))] };
   mkdirSync(dir, { recursive: true });
   const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
-  for (const [f, text] of [["invoice.txt", SAMPLE_INVOICE], ["payment.xml", s.xml], ["proof.json", json(s.proof)], ["card.json", json(s.card)], ["proof-other-key.json", json(other)]] as const) writeFileSync(new URL(f, dir), text);
-  console.log("wrote docs/bank-check: invoice.txt, payment.xml, proof.json, card.json, proof-other-key.json");
+  for (const [f, text] of [["invoice.txt", SAMPLE_INVOICE], ["payment.xml", s.xml], ["proof.json", json(s.proof)], ["card.json", json(s.card)], ["proof-other-signer.json", json(other)]] as const) writeFileSync(new URL(f, dir), text);
+  console.log("wrote docs/bank-check: invoice.txt, payment.xml, proof.json, card.json, proof-other-signer.json");
 }

@@ -56,6 +56,7 @@ export const issuedHere: CfoVerify = (assertion, _sha, key, challenge) => {
   } catch { return { ok: false, reason: "the stored assertion cannot be read" }; }
 };
 import { canonicalJson } from "../../src/lib/canonicalJson.js";
+import { readsAsWritten } from "../../src/lib/unseen.js";
 import { compositeKeyId, COMPOSITE_SCHEME, type CompositeKey } from "../../src/crypto/compositeSig.js";
 import { TRY_TENANT_ID, withinRate, type Caller } from "./auth.js";
 import { askedBefore, noSecond } from "./deciders.js";
@@ -99,7 +100,7 @@ const companyParam = (u: URL): string => {
 
 export const DraftBody = z.object({
   agent_id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),
-  agent_name: z.string().min(1).max(120),
+  agent_name: z.string().min(1).max(120).refine(readsAsWritten, "the agent's name holds characters no one sees, or no letter or digit"),
   agent_key: KEY,
   currency: z.string().regex(/^[A-Z]{3}$/),
   per_payment_cents: CENTS, per_day_cents: CENTS, per_month_cents: CENTS,
@@ -547,6 +548,7 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   if (ask.status === "first_approved") await firstSignerStands(db, who, ask, c.now);
   const stop = await stopped(who.tenantId);
   if (stop) throw new AgentPassRefused(409, "emergency_stop", stop);
+  if (!readsAsWritten(ask.payee)) throw new AgentPassRefused(409, "payee_unseen", "the payee is written with characters no one sees, so it may read as another name; reject this ask");
   // Read once who asks and the ask are known: another company's or a missing ask is 404 whatever the body.
   const b = await readBody();
   const cred = await db.one<CredRow>("credentials", { credential_id: b.credential_id });

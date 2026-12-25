@@ -169,7 +169,7 @@ function todayTop(m,items,H,o){
   const told=aiCard(m);if(told)out.push(told);
   // A sandbox company (23 Dec 2026, the owner: "make sure the homepage looks clean with nice functional graphs"): its first steps
   // while they go on, at most three rows of each kind, and four figures under what needs this person.
-  const box=o.box,way=box&&!over?welcomeLine(box.time&&box.time.told,items,H):null,later=[];const end=pilotEndLine(o.pilot);if(end)out.push(end);
+  const box=o.box,way=box&&!over?welcomeLine(box.time&&box.time.told,items,H):null,later=[];const ends=pilotEndLine(o.pilot);if(ends)out.push(ends);
   if(!way&&!over&&!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
   // What the heading counts, each group under its own name and with every one of it on the page or its number on the link:
   // to sign first, then held, then ready to send.
@@ -204,7 +204,7 @@ function todayTop(m,items,H,o){
   const lastPaid=!Q.k&&!first&&!off&&H&&H.paid[0];if(lastPaid)out.push(tdSheet('paid',lastPaid,null));
   const fo=el('div','td-folds',folds);fo.hidden=!folds.length;if(folds.length||items.length)out.push(fo);if(items.length&&!over&&!off&&!m.demo)finderLine(fo);
   // After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped.
-  const news=items.length&&!over&&!off?newsLine(m):null,end=[Q.k?way:null,news].filter(Boolean);
+  const news=items.length&&!over&&!off?newsLine(m):null,last=[Q.k?way:null,news].filter(Boolean);
   // Nothing to act on: the first steps are the thing to do, so they stand first.
   if(way&&!Q.k)out.splice(1,0,way);
   if(o.pilot&&o.pilot.pilot)(o.pilot.ended||o.pilot.warned?out:later).push(...pilotLines(o.pilot));
@@ -213,7 +213,7 @@ function todayTop(m,items,H,o){
       sub:td(p.by==='alone'?'by_purser':p.signatures==='passkey,pq'?'by_signed_pq':'by_signed',{day:dday(p.at)}),amt:ma(p.currency,p.amount),mark:p.terms_sha256?tdSeal(p.terms_sha256,'signed',p.signatures):tdMark('circle-check'),right:el('span','st'+(p.settled?' ok':''),td(p.settled?'paid':'sent'))})));
     c.id='td-paid';later.push(tdLab(td(H.paid.every((p)=>p.settled)?'paid_h':'paid_sent_h'),td('all_pay'),'#/transactions'),c)}
   if(!box&&owner&&!m.demo&&CFG.tells&&!CFG.tells.email){const a=el('a','btn',td('off_mail_b'));a.href='#/connections?at=alerts';const c=el('div','card rows',[el('div','row-s',[el('div','',[el('b','',td('off_mail_h')),el('span','m',td('off_mail_p'))]),a])]);c.id='td-off';out.push(el('div','lab',''),c)}
-  return {now:out,later,end}}
+  return {now:out,later,end:last}}
 /** The site's engraved ribbon (its card scene, src/ui/railScenes.ts), drawn here as 22 threads in its four inks: a picture, never a fact. */
 function tdWave(){const P=Math.PI,N=22,steps=22,W=440,at=(u,f)=>122+62*(.24+.76*Math.sin(u*P*1.5+.5)**2)*Math.sin(u*4.8*P+f)*Math.cos(f*.5+u*2.4),e=1e-3,dx=W/steps;let d='';
   for(let n=0;n<N;n++){const f=n/N*2*P,sl=(i)=>(at(i/steps+e,f)-at(i/steps-e,f))/(2*e)/steps/3;d+='M-6 '+at(0,f).toFixed(1);

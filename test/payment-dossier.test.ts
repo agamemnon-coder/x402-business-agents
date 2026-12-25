@@ -700,6 +700,8 @@ describe("whether an approval needed the post-quantum key is read from the rules
     /** The post-quantum key's signature over a proposal's exact terms, stored as the engine stores it. */
     const signPq = async (id: string, by: SoftLeg) => {
       const { terms_sha256: sha } = own.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
+      // One device, however it was unlocked: its count goes on.
+      Object.assign(by, { count: Math.max(...[leg, pin].map((x) => (x as unknown as { count: number }).count)) });
       recordPqAssertion(own, { proposalId: id, termsSha256: sha, leg: legById(own, leg.id)!, pq: await by.sign({ challenge: challengeFor(sha), ...C }), counter: (by as unknown as { count: number }).count }, later(tick));
     };
     /** The CFO's signed policy change, with both keys, run. */

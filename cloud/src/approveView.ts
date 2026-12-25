@@ -31,6 +31,7 @@ import { AFTER_SIGN_JS } from "./afterSign.js";
 import { APPROVAL_ANSWER_JS } from "./approvalAnswer.js";
 import { HELD_KEY_JS } from "./consoleHeld.js";
 import { TIMING_JS } from "./consoleSignCard.js";
+import { DIRECTION_CLASS, UNKNOWN_CLASS, UNSEEN_CLASS } from "../../src/lib/unseen.js";
 import { MESSAGES } from "../../src/ui/i18n.js";
 import { PALETTE } from "./consoleLook.js";
 import { SPC_JS } from "./consoleSpc.js";
@@ -80,18 +81,17 @@ async function avCheck(v,p){
   if(challenge!==p.challenge)return {ok:false,why:'challenge'};
   return {ok:true,terms,hash,challenge}}
 // Characters that hide or reorder text, spaces that are not a plain space, and controls: shown as ⟨U+XXXX⟩.
-const AV_BIDI=/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
-const AV_HIDDEN=/[\u00AD\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200D\u2060-\u2064\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0]/;
+// (The two lists are src/lib/unseen.ts's, the ones the entrance and the screen on documents use.)
+const AV_BIDI=/[${DIRECTION_CLASS}]/u;
+const AV_HIDDEN=/(?![${DIRECTION_CLASS}])[${UNSEEN_CLASS}${UNKNOWN_CLASS}]/u;
+// A Japanese name may choose the form of a Han character with a selector right after it: shown and warned of, not refused.
+const AV_FORM=/(\p{Script=Han})[\u{E0100}-\u{E01EF}]/gu;
 const AV_SPACE=/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/;
 // (The line and paragraph separators by code: a bundler may write them out as characters, which end a regex literal.)
 const AV_CONTROL=new RegExp('[\\u0000-\\u001F\\u007F-\\u009F'+String.fromCharCode(0x2028,0x2029)+']');
-const AV_MARKED=new RegExp('['+[AV_BIDI,AV_HIDDEN,AV_SPACE,AV_CONTROL].map((r)=>r.source.slice(1,-1)).join('')+']','g');
+const AV_MARKED=new RegExp([AV_BIDI,AV_HIDDEN,AV_SPACE,AV_CONTROL].map((r)=>r.source).join('|'),'gu');
 const avMark=(ch)=>'\u27E8U+'+ch.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')+'\u27E9';
-// Tag characters, and variation selectors that choose no form: after a Han character one names a Japanese variant (a name's
-// own spelling), anywhere else it is seen by nobody (24 Dec 2026). No lookbehind: an older Safari would not load the page.
-const AV_ODD=/(\p{Script=Han}?)([\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}])/gu;
-const avOdd=(s)=>s.replace(AV_ODD,(m,han,ch)=>han&&ch.codePointAt(0)>=0xE0100?m:han+avMark(ch));
-function avVisible(s){return avOdd(String(s)).replace(AV_MARKED,avMark)}
+function avVisible(s){return String(s).replace(AV_MARKED,avMark)}
 // Letters of Cyrillic, Greek and Armenian that look like Latin ones (Unicode TR #39's confusables, the common ones).
 const AV_LOOKALIKE=/^[\u0430\u0435\u043E\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u0501\u051B\u051D\u0410\u0412\u0415\u041A\u041C\u041D\u041E\u0420\u0421\u0422\u0425\u0406\u0408\u0405\u03BF\u03BD\u03B1\u0391\u0392\u0395\u0396\u0397\u0399\u039A\u039C\u039D\u039F\u03A1\u03A4\u03A5\u03A7\u0585\u0578\u057D]+$/u;
 // The repository's own mixed-script check (src/policy/scripts.ts mixedScriptWord, Unicode TR #39), written out for the
@@ -106,7 +106,7 @@ function avMixedWord(s){for(const w of String(s).normalize('NFKC').split(/[^\p{L
 // What may mislead in one text: bidi, hidden, control, space, mixed_script (a word of two of those alphabets),
 // lookalike (a word wholly of look-alike letters), compat (full-width or stylised forms: NFKC differs), digits (another script's).
 function avFlags(s){s=String(s);const f=[];
-  if(AV_BIDI.test(s))f.push('bidi');if(AV_HIDDEN.test(s)||avOdd(s)!==s)f.push('hidden');if(AV_CONTROL.test(s))f.push('control');if(AV_SPACE.test(s))f.push('space');
+  if(AV_BIDI.test(s))f.push('bidi');const plain=s.replace(AV_FORM,'$1');if(AV_HIDDEN.test(plain))f.push('hidden');else if(plain!==s)f.push('form');if(AV_CONTROL.test(s))f.push('control');if(AV_SPACE.test(s))f.push('space');
   const mixed=avMixedWord(s)!==null;
   // Look-alike: the whole name's letters, not one word's ("ООО Ромашка" is a Cyrillic name; "САР" reads as "CAP").
   const letters=s.replace(/[\s\p{P}\p{S}\d]+/gu,'');
@@ -172,11 +172,12 @@ function avModel(t,lang){
   // A file for the company's own bank signs who it pays as creditor (src/payouts/bankFile.ts): that name and account.
   const cr=t.kind==='bank_file_payment'&&t.creditor&&typeof t.creditor.name==='string'&&typeof t.creditor.iban_last4==='string'?t.creditor:null;
   if(cr||pk){const name=cr?cr.name:t[pk],f=avFlags(name);payee={path:cr?'creditor.name':pk,text:name,visible:avVisible(name),flags:f};
-    if(f.some((x)=>AV_HIDING.includes(x)))blocked.push('payee_hidden');
+    if(f.some((x)=>AV_HIDING.includes(x))||!/[\p{L}\p{N}]/u.test(name))blocked.push('payee_hidden');
     for(const x of f)if(!AV_HIDING.includes(x))warnings.push(x)}
   const account=cr?{...avAccount('iban_last4',cr.iban_last4),path:'creditor.iban_last4'}:s('account')!==null?avAccount('account',t.account):s('iban_last4')!==null?avAccount('iban_last4',t.iban_last4):null;
   const lines=Array.isArray(t.lines)?t.lines.length:0,batch=t.kind==='payment_batch'?avBatch(t,lang):null;
   if(batch){if(!batch.whole)blocked.push('batch');
+    if(batch.lines.some((l)=>!/[\p{L}\p{N}]/u.test(l.payee)))blocked.push('payee_hidden');
     for(const l of batch.lines)for(const x of l.payee_flags){if(AV_HIDING.includes(x))blocked.push('payee_hidden');else warnings.push(x)}}
   // Terms v3 (P08-014): the company, the CFO policy at filing and the payout attempt are signed; an attempt after the
   // first is named before signing.
@@ -184,7 +185,7 @@ function avModel(t,lang){
   if(bound&&bound.attempt!==null&&bound.attempt!=='1')warnings.push('attempt');
   const rows=avRows(t);
   // Any other field with characters that hide or reorder text: named, so the person reads it before signing.
-  const odd=rows.filter((r)=>r.path!==(payee&&payee.path)&&r.flags&&r.flags.some((x)=>AV_HIDING.includes(x)||x==='space')).map((r)=>r.path);
+  const odd=rows.filter((r)=>r.path!==(payee&&payee.path)&&r.flags&&r.flags.some((x)=>AV_HIDING.includes(x)||x==='space'||x==='form')).map((r)=>r.path);
   // What the top of the screen shows, each with the signed field it was read from (the test holds each to that field).
   const shown=[];
   for(const a of amounts){shown.push({path:a.path,role:'amount',text:a.display});shown.push({path:a.currency_path,role:'currency',text:a.currency})}

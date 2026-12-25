@@ -6,6 +6,11 @@ import { NOTICE_WORDS } from "./ownerNotice.js";
 
 /** The Dutch of every notice (./ownerNotice.ts NOTICE_WORDS); test/console-security-events.test.ts holds the two equal in kinds. */
 const NL: Record<string, string> = {
+  "incident.opened": "Er is een datalek opgeschreven in het register van je bedrijf",
+  "incident.decided": "Er is een besluit genomen over een datalek in het register van je bedrijf",
+  "incident.breach_notice": "Een datalek bij Purser raakt gegevens van je bedrijf",
+  "incident.breach_more": "Er is meer bekend over het datalek bij Purser dat gegevens van je bedrijf raakt",
+  "incident.clock_moved": "De uren om een datalek in het register van je bedrijf te melden eindigen nu op een ander moment",
   "agent.model_changed": "Een agent draait nu op een ander model",
   "access_review.due": "De controle van de toegang is aan de beurt",
   "digest.monthly": "Je maandrapport",

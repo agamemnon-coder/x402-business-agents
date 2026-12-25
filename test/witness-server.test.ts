@@ -21,7 +21,7 @@ const LOG_VKEY = formatVkey(logVkey(ORIGIN, logKey));
 const leaves = (n: number) => Array.from({ length: n }, (_, i) => leafHashOf(Buffer.from(`batch ${i}`)));
 const note = (all: Buffer[]) => { const t = checkpointText(ORIGIN, all.length, treeHash(all)); return `${t}\n${logSignatureLine(ORIGIN, logKey, t)}`; };
 
-async function service(dir: string, o: { ratePerMinute?: number; maxBody?: number } = {}) {
+async function service(dir: string, o: { ratePerMinute?: number; maxBody?: number; trustProxy?: boolean } = {}) {
   const lines: Record<string, unknown>[] = [];
   const w = await startWitness({ name: "witness.example.fr/purser", logs: LOG_VKEY, dataDir: dir, port: 0, log: (l) => lines.push(l), ...o });
   return { ...w, lines };
@@ -67,6 +67,24 @@ describe("the witness service", () => {
       const all = leaves(5);
       expect((await httpWitness("w", again.url).addCheckpoint(addCheckpointBody(0, [], note(all)))).status).toBe(409);
     } finally { await again.close(); }
+  });
+
+  it("strangers from many networks do not keep the log's publisher waiting; its old checkpoint makes nobody a publisher", async () => {
+    const s = await service(join(tmp, "strangers"), { ratePerMinute: 6, trustProxy: true });
+    const from = async (ip: string, path: string, body?: string) => (await fetch(`${s.url}${path}`, { headers: { "x-forwarded-for": ip }, ...(body === undefined ? {} : { method: "POST", body }) })).status;
+    try {
+      const three = leaves(3), five = leaves(5);
+      expect(await from("192.0.2.10", "/add-checkpoint", addCheckpointBody(0, [], note(three)))).toBe(200);
+      expect(await from("203.0.113.9", "/add-checkpoint", addCheckpointBody(3, [], note(three)))).toBe(200); // sent again by a stranger
+      // One machine's whole /64 is one client.
+      const v6: number[] = [];
+      for (let i = 1; i <= 9; i++) v6.push(await from(`2001:db8:0:1::${i}`, "/vkey"));
+      expect(v6).toEqual([200, 200, 200, 200, 200, 200, 429, 429, 429]);
+      for (let a = 1; a <= 12; a++) for (let i = 0; i < 6; i++) await from(`198.51.100.${a}`, "/vkey");
+      expect(await from("192.0.2.77", "/vkey")).toBe(429); // the strangers' total is used up
+      expect(await from("203.0.113.9", "/vkey")).toBe(429);
+      expect(await from("192.0.2.10", "/add-checkpoint", addCheckpointBody(3, consistencyProof(3, five), note(five)))).toBe(200);
+    } finally { await s.close(); }
   });
 
   it("limits each client's rate (429 with Retry-After) and the size of a body (413); health is never limited", async () => {

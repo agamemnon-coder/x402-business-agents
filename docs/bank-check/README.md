@@ -27,7 +27,7 @@ payment is refused the second time. The command ends with 0 for PAY, 1 for REFUS
 | [payment.xml](payment.xml) | The payment: one SEPA credit transfer in euros, ISO 20022 `pain.001.001.09`, as Purser writes it |
 | [proof.json](proof.json) | The terms the person read, their SHA-256, and the passkey signature over it |
 | [card.json](card.json) | The bank's own signature card: the company's account, the keys that may sign and whose they are, the site they sign on, and how many people it takes above which amount |
-| [proof-other-key.json](proof-other-key.json) | The same terms, signed with a key the bank never got |
+| [proof-other-signer.json](proof-other-signer.json) | The same terms, signed with a key the bank never got |
 | [invoice.txt](invoice.txt) | The sample invoice that was paid. The signed terms name it by its SHA-256. The bank does not need it, and the check does not read it |
 
 The bank gets the card once, from the company, before any payment. A key inside a proof is never used.

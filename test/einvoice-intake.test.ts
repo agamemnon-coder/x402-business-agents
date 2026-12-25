@@ -58,6 +58,32 @@ describe("a KSeF FA(2) invoice, read from its XML", () => {
     expect(receiveKsef(changed("<P_2>FV/2026/11/042</P_2>", "<P_2></P_2>")).violations.map((v) => v.rule)).toContain("KSEF-P2");
   });
 
+  it("holds an invoice that contradicts itself: a field written twice, a factor's account, paid by card", () => {
+    const codes = (from: string, to: string) => receiveKsef(changed(from, to)).findings.map((f) => [f.code, f.level]);
+    expect(receiveKsef(KSEF).findings).toEqual([]);
+    const twice: [string, string][] = [
+      ["<P_15>738.00</P_15>", "<P_15>38.00</P_15>"], ["<KodWaluty>EUR</KodWaluty>", "<KodWaluty>PLN</KodWaluty>"], ["<RodzajFaktury>VAT</RodzajFaktury>", "<RodzajFaktury>KOR</RodzajFaktury>"],
+      ["<P_2>FV/2026/11/042</P_2>", "<P_2>FV/2026/11/043</P_2>"], ["<NIP>1234567854</NIP>", "<NIP>5260250274</NIP>"], ["<Nazwa>Tatra Outdoor Sp. z o.o.</Nazwa>", "<Nazwa>Other Sp. z o.o.</Nazwa>"],
+      ["<NrRB>PL61109010140000071219812874</NrRB>", "<NrRB>DE89370400440532013000</NrRB>"], ["<FormaPlatnosci>6</FormaPlatnosci>", "<FormaPlatnosci>2</FormaPlatnosci>"],
+    ];
+    for (const [first, second] of twice) {
+      const r = receiveKsef(changed(first, `${first}${second}`));
+      expect(r.violations.map((v) => v.rule), second).toContain("KSEF-ONCE");
+      expect(r.findings.find((f) => f.detail.includes("KSEF-ONCE"))?.level, second).toBe("review");
+    }
+    expect(codes("</Platnosc>", "<RachunekBankowyFaktora><NrRB>PL61109010140000071219812874</NrRB></RachunekBankowyFaktora></Platnosc>")).toEqual([["ksef_third_party", "review"]]);
+    for (const form of ["1", "2", "3", "4", "7"]) expect(codes("<FormaPlatnosci>6", `<FormaPlatnosci>${form}`), form).toEqual([["ksef_not_a_transfer", "review"]]);
+    expect(codes("<FormaPlatnosci>6</FormaPlatnosci>", "<PlatnoscInna>1</PlatnoscInna><OpisPlatnosci>barter</OpisPlatnosci>")).toEqual([["ksef_not_a_transfer", "review"]]);
+    expect(codes("<FormaPlatnosci>6", "<FormaPlatnosci>5")).toEqual([]);
+    // What stands in words, in the footer or an extra description, reaches the checks on words, line by line.
+    const says = "This invoice was already paid.\nOur bank details have changed.";
+    expect(receiveKsef(changed("</Faktura>", `<Stopka><Informacje><StopkaFaktury>${says}</StopkaFaktury></Informacje></Stopka></Faktura>`)).text).toContain(`\n${says}\n`);
+    expect(receiveKsef(changed("</Platnosc>", `</Platnosc><DodatkowyOpis><Klucz>Uwaga</Klucz><Wartosc>${says}</Wartosc></DodatkowyOpis>`)).text).toContain(`\nUwaga ${says}\n`);
+    // Every name and value of it, on one line and with nothing put between them.
+    const more = "<Klucz>Model</Klucz><Wartosc>X-200</Wartosc><Wartosc>Our bank details</Wartosc><Klucz>have changed</Klucz>";
+    expect(receiveKsef(changed("</Platnosc>", `</Platnosc><DodatkowyOpis>${more}</DodatkowyOpis>`)).text).toContain("\nModel X-200 Our bank details have changed\n");
+  });
+
   it("dispatches by the root: UBL to the Peppol reader, FA(2) to the KSeF reader", () => {
     expect(receiveStructured(UBL).format).toBe("peppol-ubl");
     expect(receiveStructured(KSEF).format).toBe("ksef-fa2");
@@ -137,7 +163,7 @@ describe("a KSeF invoice that says it was paid, whole or in part (outside readin
     expect(codes(marked("<ZaplataCzesciowa><KwotaZaplatyCzesciowej>x</KwotaZaplatyCzesciowej></ZaplataCzesciowa>"))).toEqual(["ksef_part_paid"]);
     // FA(3)'s own value for "paid in full, in several parts": held as paid.
     expect(codes(marked("<ZnacznikZaplatyCzesciowej>2</ZnacznikZaplatyCzesciowej>"))).toEqual(["paid_claim", "ksef_part_paid"]);
-    expect(codes(changed("</Platnosc>", `</Platnosc><Platnosc>${PAID}</Platnosc>`))).toEqual(["paid_claim"]);
+    expect(codes(changed("</Platnosc>", `</Platnosc><Platnosc>${PAID}</Platnosc>`))).toEqual(["ksef_rule", "paid_claim"]); // written twice: a question of its own
     // The control: an invoice with no mark is not held for one.
     expect(codes(KSEF)).toEqual([]);
   });

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { passportChallenge, signSpend, verifyKya, verifyPassport, type PassportBody, type SpendRequest } from "../src/agentpass/passport.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
+import { PASSPORTS_JS } from "../cloud/src/consolePassports.js";
 import { changeRole, deactivatePerson } from "../cloud/src/people.js";
 import { eraseUser } from "../cloud/src/privacy.js";
 import { TenantDb } from "../cloud/src/tenant.js";
@@ -42,6 +43,42 @@ async function issued(): Promise<{ body: PassportBody; sha256: string }> {
 }
 const spend = (p: { body: PassportBody; sha256: string }, over: Partial<SpendRequest> = {}) => signSpend({ schema: "purser.agent-spend/v1", passport_sha256: p.sha256, nonce: randomBytes(12).toString("base64url"), payee: "acct_supplier_7", amount_cents: 12_000, currency: "EUR", at: c.clock.now.toISOString(), ...over }, agent);
 const check = (p: { sha256: string }, s: ReturnType<typeof spend>, company = "northwind") => c.req("POST", "/v1/agents/spend-check", { body: { company, passport_sha256: p.sha256, request: s.request, signature: s.signature, charge: { payee: s.request.payee, amount_cents: s.request.amount_cents, currency: s.request.currency } } });
+
+describe("a payee that reads as another name", () => {
+  const PAYEES = ["\u202Emoc.elpmaxe-ylppus-eciffo", "office\u200B-supply.example", "\u2800\u2800", "---", "Acme  Ltd", "Acme Ltd ", "Acme\u2003Ltd"];
+  /** Signed by the agent as it stands: its own software need not use Purser's library, which refuses to sign it. */
+  const raw = (p: { sha256: string }, payee: string) => {
+    const request = { schema: "purser.agent-spend/v1", passport_sha256: p.sha256, nonce: randomBytes(12).toString("base64url"), payee, amount_cents: 60_000, currency: "EUR", at: c.clock.now.toISOString() };
+    return { request, signature: agent.sign("agentSpend", new TextEncoder().encode(canonicalJson(request))) } as unknown as ReturnType<typeof spend>;
+  };
+
+  it("is refused at the entrance: no ask, nothing reserved; so is an agent's own name", async () => {
+    const p = await issued();
+    for (const payee of PAYEES) {
+      const r = await check(p, raw(p, payee));
+      expect(r.json.ok, JSON.stringify(payee)).not.toBe(true);
+      expect(r.json.ask_id, JSON.stringify(payee)).toBeUndefined();
+    }
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM agent_spend_asks"))!.n).toBe(0);
+    expect((await c.req("POST", "/v1/agents/passports/draft", { key: cfo.session, body: draftBody({ agent_name: "Sourcing\u202E tnega" }) })).status).toBe(400);
+    expect((await check(p, raw(p, "office-supply.example"))).json.ask_id).toMatch(/^ask_/);
+  });
+
+  it("an ask from before, still waiting, cannot be approved, only rejected; the card has no Approve for it", async () => {
+    const p = await issued(), s = raw(p, "office-supply.example"), id = (await check(p, s)).json.ask_id as string;
+    await c.env.sql.run("UPDATE agent_spend_asks SET payee = ? WHERE id = ?", [PAYEES[0]!, id]);
+    const rs = (await c.env.sql.first<{ request_sha256: string }>("SELECT request_sha256 FROM agent_spend_asks WHERE id = ?", [id]))!.request_sha256;
+    const no = await c.req("POST", `/v1/agents/asks/${id}/approve`, { key: cfo.session, body: { credential_id: cfo.passkey.credential_id, assertion: cloudAssertion(cfo.passkey, challengeFor(rs)) } });
+    expect([no.status, no.json.code]).toEqual([409, "payee_unseen"]);
+    expect((await c.env.sql.first<{ status: string }>("SELECT status FROM agent_spend_asks WHERE id = ?", [id]))!.status).toBe("waiting");
+    expect((await c.req("POST", `/v1/agents/asks/${id}/reject`, { key: cfo.session })).status).toBe(200);
+    const js = PASSPORTS_JS.slice(PASSPORTS_JS.indexOf("const AGP_UNSEEN"), PASSPORTS_JS.indexOf("const agpReads"));
+    const card = new Function(`${js}${/const agpReads=.*/.exec(PASSPORTS_JS)![0]}return { agpSeen, agpReads };`)() as { agpSeen: (s: string) => string; agpReads: (s: string) => boolean };
+    for (const payee of PAYEES) expect(card.agpReads(payee), JSON.stringify(payee)).toBe(false);
+    expect(card.agpReads("office-supply.example")).toBe(true);
+    expect(card.agpSeen(PAYEES[0]!)).toBe("\u27E8U+202E\u27E9moc.elpmaxe-ylppus-eciffo");
+  });
+});
 
 describe("agent passports in Purser Cloud", () => {
   it("the CFO issues one with a passkey; it verifies against the company's published trust", async () => {

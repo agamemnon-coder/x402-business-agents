@@ -24,6 +24,8 @@ type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUn
 
 /** What a request found out on its way, for its security event: the caller, the platform admin key, and what a route adds. */
 export interface Audit {
+  /** Turned away by Cloudflare's address limit, before anything else: counted, not written one by one (./securityLog.ts refusedAtEdge). */
+  atEdge?: true;
   tenant?: string | null;
   actor?: string | null;
   /** The platform admin key that made the request (its id; "legacy" for the old single token). */
@@ -160,7 +162,7 @@ export function securityKindOf(method: string, pattern: string, status: number, 
 }
 
 /** Records the request's security event, if it is one; never throws. */
-export async function auditRequest(env: CloudEnvLike, req: Request, res: Response, pattern: string, audit: Audit, now: Date): Promise<void> {
+export async function auditRequest(env: CloudEnvLike, req: Request, res: Response, pattern: string, audit: Audit, now: Date, times = 1): Promise<void> {
   const kind = securityKindOf(req.method, pattern, res.status, audit);
   if (!kind) return;
   // Claude's connector first asks /mcp without a token to learn where to sign in: that is the protocol, not a failure.
@@ -189,7 +191,7 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   // An id of the reserved shape that the operator did plant (HONEYTOKEN_IDS) is told apart from a made-up one.
   const planted = audit.honeytoken && (env.honeytokenIds ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? audit.honeytoken : null;
   if (planted) detail.planted = true;
-  const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail,
+  const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail, times,
     // Only a key the owner planted, by their own list, reaches their phone.
     ...(audit.honeytoken && !(env.plantedTokens ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? { quiet: true } : {}), ...(planted ? { planted } : {}) };
   if (audit.honeytoken && !env.plantedTokens?.trim()) logEvent("error", "alarm_push_off", { rule: "honeytoken", note: "no push was sent: PLANTED_HONEYTOKENS lists no planted key" }, now);

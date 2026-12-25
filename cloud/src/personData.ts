@@ -71,6 +71,7 @@ export const PERSON_ROWS: readonly Rows[] = [
   { table: "sync_channel_keys", person: "pinned_by", at: "pinned_at", show: [], what: "A key you pinned" },
   { table: "sync_channel_settings", person: "updated_by", at: "updated_at", show: [], what: "The sync setting you changed" },
   { table: "tenant_keys", person: "enabled_by", at: "enabled_at", show: ["mode"], what: "Your company's own key, switched on by you" },
+  { table: "pilot_answers", person: "by_user", at: "at", show: ["miss", "missing", "quote_ok"], what: "Your answers at the end of the pilot" },
   { table: "finder_answers", person: "by_user", at: "at", show: [], what: "Findings you answered" },
   { table: "book_codes", person: "updated_by", at: "updated_at", show: [], what: "Accounts and VAT codes you changed" },
   { table: "a2a_corrections", person: "ended_by", at: "ended_at", show: [], what: "Corrections of a supplier you closed" },

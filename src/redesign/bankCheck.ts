@@ -114,7 +114,7 @@ ${COPY_JS}`;
 const row = (id: string, label: string, value: string, cls = "") => `<div${cls ? ` class="${cls}"` : ""}><dt>${esc(label)}</dt><dd id="${id}"><s></s><span>${esc(value)}</span></dd></div>`;
 
 export function bankCheckPage(): string {
-  const xml = read("payment.xml"), proof = JSON.parse(read("proof.json")) as BankProof, card = JSON.parse(read("card.json")) as BankCard, otherProof = JSON.parse(read("proof-other-key.json")) as BankProof;
+  const xml = read("payment.xml"), proof = JSON.parse(read("proof.json")) as BankProof, card = JSON.parse(read("card.json")) as BankCard, otherProof = JSON.parse(read("proof-other-signer.json")) as BankProof;
   const iban = /<CdtrAcct><Id><IBAN>([^<]+)/.exec(xml)![1]!, t = proof.terms as { amount: string; vendor: string; requested_execution_date: string; debtor: { name: string; iban: string } };
   const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${t.requested_execution_date}T12:00:00Z`));
   const holds: [string, string, string, string][] = [

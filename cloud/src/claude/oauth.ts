@@ -22,6 +22,7 @@ import { hmacB64u, randomToken, sha256Hex, signedPayload, toB64u } from "../cryp
 import type { Sql } from "../store.js";
 import { ICON_LINKS } from "../brand.js";
 import { ICON_VERSION } from "../../../src/ui/brand/mark.js";
+import { withoutUnseen } from "../../../src/lib/unseen.js";
 
 export const CODE_TTL_MS = 5 * 60 * 1000;
 /** How long the consent page's form is good for: one answer, within ten minutes. */
@@ -153,7 +154,7 @@ async function cimdClient(id: string, fetchDoc: FetchDoc | undefined, now: Date)
   const uris = Array.isArray(doc.redirect_uris) ? doc.redirect_uris : [];
   if (!uris.length || uris.length > 10 || !uris.every((u) => typeof u === "string" && goodRedirect(u))) throw new OAuthRefused(401, "invalid_client", "the client's metadata document needs 1 to 10 redirect_uris (https, or http on localhost)");
   if (doc.token_endpoint_auth_method !== undefined && doc.token_endpoint_auth_method !== "none") throw new OAuthRefused(401, "invalid_client", "only public clients (token_endpoint_auth_method none) can sign in here");
-  const name = typeof doc.client_name === "string" ? [...doc.client_name].filter((ch) => ch >= " " && ch !== "\u007f").join("").slice(0, 60) : "";
+  const name = typeof doc.client_name === "string" ? withoutUnseen(doc.client_name).trim().slice(0, 60) : "";
   const client: Client = { n: name || new URL(id).hostname, r: uris as string[], h: new URL(id).hostname };
   const age = /max-age=(\d{1,7})/.exec(res.headers.get("cache-control") ?? "")?.[1];
   cimdCache.set(id, { client, until: now.getTime() + Math.min(Number(age ?? 300), 3600) * 1000 });
@@ -166,7 +167,7 @@ export async function registerClient(secret: string, body: unknown): Promise<Rec
   const b = (body && typeof body === "object" ? body : {}) as { redirect_uris?: unknown; client_name?: unknown };
   const uris = Array.isArray(b.redirect_uris) ? b.redirect_uris : [];
   if (!uris.length || uris.length > 5 || !uris.every((u) => typeof u === "string" && goodRedirect(u))) throw new OAuthRefused(400, "invalid_redirect_uri", "redirect_uris: 1 to 5 https addresses (or http on localhost)");
-  const name = typeof b.client_name === "string" ? [...b.client_name].filter((ch) => ch >= " " && ch !== "\u007f").join("").slice(0, 60) : "";
+  const name = typeof b.client_name === "string" ? withoutUnseen(b.client_name).trim().slice(0, 60) : "";
   const client: Client = { n: name || "An MCP client", r: uris as string[] };
   const body64 = toB64u(enc.encode(JSON.stringify(client)));
   const client_id = `pcc.${body64}.${await hmacB64u(`client:${secret}`, body64)}`;

@@ -14,7 +14,8 @@
 // A route of the other role answers 404: a partner notary never takes a payment's terms.
 // With a notary link hub (NOTARY_DIALOUT_LISTEN, notary/src/dialoutHub.ts), also the routes of each linked notary
 // under /peer/<name>/..., relayed over that notary's outbound link: its answers are its own, signed with its own key.
-// Bodies are JSON, at most 256 KiB; requests are rate limited per client address and in total (429). Every request is
+// Bodies are JSON, at most 256 KiB; requests are rate limited per client address and in total (429);
+// who sent a genuine request before has a total of its own, which strangers cannot use up. Every request is
 // logged as one JSON line: the route, the outcome, the company, the terms hash and request id, never the terms or a
 // signature. `handle` is the same logic without a socket: the tests call it in-process.
 
@@ -56,19 +57,42 @@ export function jsonLog(out: Writable): Log {
   return Object.assign((line: Record<string, unknown>) => { out.write(`${JSON.stringify(line)}\n`); }, { lost: () => lost });
 }
 
-/** A fixed one-minute window per client and in total. */
+/** Who a client is for a limit: an IPv4 address, or an IPv6 address's /64 (one machine holds all of those). */
+export function networkOf(client: string): string {
+  // One a hub passed on over the link (./dialoutClient.ts): the same, and never the same client as one that came directly.
+  if (client.startsWith("link:")) return `link:${networkOf(client.slice(5))}`;
+  if (!client.includes(":") || /^::ffff:\d/i.test(client)) return client;
+  const head = client.toLowerCase().split("%")[0]!.split("::")[0]!.split(":").filter(Boolean);
+  return `${[0, 1, 2, 3].map((i) => (head[i] ?? "0").replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/** How long, and how many, senders of a genuine request are remembered. */
+const GENUINE_DAYS = 30, GENUINE_MAX = 1_000;
+
+/**
+ * A fixed one-minute window per client and in total. What a client sends past its own limit does not count in the total,
+ * and a sender whose request was genuine (`genuine`: signed, and answered) has a total of its own, so strangers who
+ * use up theirs do not keep Purser's payment waiting. `counted` false (health): the client's own limit only.
+ */
 export function rateLimiter(limits: Limits, now: () => Date) {
-  let window = 0;
-  let total = 0;
-  const perClient = new Map<string, number>();
-  return (client: string): boolean => {
-    const w = Math.floor(now().getTime() / 60_000);
-    if (w !== window) { window = w; total = 0; perClient.clear(); }
-    const n = (perClient.get(client) ?? 0) + 1;
-    perClient.set(client, n);
-    total += 1;
-    return n <= limits.perClientPerMinute && total <= limits.totalPerMinute;
+  let window = 0, strangers = 0, senders = 0;
+  const perClient = new Map<string, number>(), known = new Map<string, number>();
+  const allow = (client: string, counted = true): boolean => {
+    const t = now().getTime(), w = Math.floor(t / 60_000), who = networkOf(client);
+    if (w !== window) { window = w; strangers = 0; senders = 0; perClient.clear(); }
+    const n = (perClient.get(who) ?? 0) + 1;
+    perClient.set(who, n);
+    if (n > limits.perClientPerMinute) return false;
+    if (!counted) return true;
+    return (t - (known.get(who) ?? -Infinity) < GENUINE_DAYS * 86_400_000 ? ++senders : ++strangers) <= limits.totalPerMinute;
   };
+  const genuine = (client: string): void => {
+    const who = networkOf(client);
+    known.delete(who); // the latest last, so the oldest goes first
+    known.set(who, now().getTime());
+    if (known.size > GENUINE_MAX) known.delete(known.keys().next().value!);
+  };
+  return Object.assign(allow, { genuine });
 }
 
 const str = (v: unknown, re: RegExp) => (typeof v === "string" && re.test(v) ? v : undefined);
@@ -82,10 +106,11 @@ export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: No
   return function handle(method: string, path: string, body: string | null, client: string, viaLink = false): Answer {
     const started = Date.now();
     const done = (route: string, a: Answer, extra: Record<string, unknown> = {}): Answer => {
+      if (method === "POST" && a.status < 300) allow.genuine(client); // every POST answered so was signed by Purser or the CFO
       o.log({ ts: d.now().toISOString(), level: a.status >= 500 ? "error" : a.status >= 400 ? "warn" : "info", route, status: a.status, client, ms: Date.now() - started, ...extra });
       return a;
     };
-    if (!viaLink && !allow(client)) return done(path, { status: 429, body: { ok: false, code: "rate_limited", reason: "too many requests; try again in a minute" } });
+    if (!viaLink && !allow(client, path !== "/healthz")) return done(path, { status: 429, body: { ok: false, code: "rate_limited", reason: "too many requests; try again in a minute" } });
     if (method === "GET" && path === "/v1/link-key") return o.link ? done(path, { status: 200, body: { ok: true, key_id: d.keys.keyId, ...linkPublicKey(o.link.kem) } }) : done(path, { status: 404, body: { ok: false, code: "no_link" } });
     if (method === "POST" && path === "/v1/link") {
       if (!o.link) return done(path, { status: 404, body: { ok: false, code: "no_link", reason: "this notary has no link key configured" } });
@@ -213,8 +238,9 @@ export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trus
     if (peer && o.relay) {
       const relay = o.relay;
       return readBody(req).then(async (body) => {
-        if (!allowRelay(client)) return send({ status: 429, body: { ok: false, code: "rate_limited", reason: "too many requests; try again in a minute" } });
+        if (!allowRelay(client, peer[2] !== "/healthz")) return send({ status: 429, body: { ok: false, code: "rate_limited", reason: "too many requests; try again in a minute" } });
         const a = await answered(() => relay(peer[1]!, method, peer[2]!, method === "POST" ? body : null, client), 502, "relay_error");
+        if (method === "POST" && a.status < 300) allowRelay.genuine(client);
         o.log({ ts: d.now().toISOString(), level: a.status >= 500 ? "warn" : "info", route: "relay", peer: peer[1], path: peer[2], status: a.status, client });
         send(a);
       }, tooLarge).catch(failed);

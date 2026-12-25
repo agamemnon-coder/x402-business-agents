@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { ASK_KINDS } from "../../../src/headless/terms.js";
+import { addressKey } from "../try/start.js";
 import { acpAskTerms, AcpRefused, ap2Views } from "../../../src/headless/standards.js";
 import { hasScope, withinRate, type Caller } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
@@ -78,7 +79,8 @@ function refused(kit: { json(status: number, body: unknown): Response }, e: unkn
   if (e instanceof AcpRefused) return kit.json(400, { error: e.message, code: "acp_refused" });
   throw e;
 }
-const ip = (c: HeadlessCtx) => c.req.headers.get("cf-connecting-ip") ?? "unknown";
+/** The caller's address as a counter's name: keyed with the day's salt, an IPv6 address by its /64 (../try/start.ts); never the address. */
+const ip = (c: HeadlessCtx) => addressKey(c.env.sql, c.req.headers.get("cf-connecting-ip") ?? "unknown", c.now);
 const sessionOwner = (c: HeadlessCtx, what: string) => {
   if (!c.caller || c.caller.kind !== "session" || !c.caller.user || c.caller.role !== "owner") throw new HeadlessRefused(403, "owner_session", `${what} is a signed-in owner's; an API key cannot`);
   return c.caller as Caller & { user: string };
@@ -123,12 +125,12 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       return { ...out, read_by: by };
     }) },
     { method: "POST", path: "/v1/headless/slack", summary: "Slack's slash command (/purser): the request's signature is verified first (v0 HMAC with the signing secret, timestamp within five minutes; 401 otherwise), then the form is parsed. A workspace the company linked gets read answers and asks; an unlinked one, a sentence. Never approves. 30 a minute per workspace.", need: "public", run: go(async (c) => {
-      if (!(await withinRate(c.env.sql, `chat-ip:${ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.chat }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
+      if (!(await withinRate(c.env.sql, `chat-ip:${await ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.chat }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
       const text = await kit.raw(c, ["application/x-www-form-urlencoded"], 8_000);
       return slackCommand({ sql: c.env.sql, origin: c.env.origin, ...(c.env.engine ? { engine: c.env.engine } : {}), ...(c.env.headless?.slackSigningSecret ? { slackSecret: c.env.headless.slackSigningSecret } : {}) }, c.req.headers, text, c.now);
     }) },
     { method: "POST", path: "/v1/headless/teams/{company}", summary: "A Microsoft Teams outgoing webhook for one company: Authorization: HMAC over the raw body with that company's token is verified first (401 otherwise), then the message is parsed with zod. Read answers and asks only; never approves. 30 a minute per company.", need: "public", run: go(async (c) => {
-      if (!(await withinRate(c.env.sql, `chat-ip:${ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.chat }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
+      if (!(await withinRate(c.env.sql, `chat-ip:${await ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.chat }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
       const text = await kit.raw(c, ["application/json"], 16_000);
       return teamsMessage({ sql: c.env.sql, origin: c.env.origin, ...(c.env.engine ? { engine: c.env.engine } : {}), ...(c.env.headless?.teamsTokens ? { teamsTokens: c.env.headless.teamsTokens } : {}) }, (c.params[0] ?? "").toLowerCase(), c.req.headers, text, c.now);
     }) },
@@ -187,7 +189,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       return ended;
     }) },
     { method: "GET", path: "/v1/headless/audit/{token}", summary: "The auditor's view, by the signed link alone: the company's asks (canonical terms and SHA-256 to recompute), the CFO's delegations (terms, hash, challenge, signature and public key to verify), payments and refusals. Read only; an altered, ended, revoked or another company's token is 404. 30 a minute per address.", need: "public", run: go(async (c) => {
-      if (!(await withinRate(c.env.sql, `audit-ip:${ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.audit }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
+      if (!(await withinRate(c.env.sql, `audit-ip:${await ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.audit }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
       return auditView(c.env.sql, c.env.sessionSecret, c.params[0] ?? "", c.now);
     }) },
     // ---- The CFO app ------------------------------------------------------------------------------------------------------

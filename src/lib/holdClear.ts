@@ -62,7 +62,7 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   "bank_file_given_back",
   // Another supplier said on the phone that the account is not its own: a person who called this one may carry on, once it is on file.
   "account_denied",
-  "peppol_direct_debit", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
+  "einvoice_long_line", "peppol_direct_debit", "peppol_not_a_bill", "peppol_not_a_transfer", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_not_a_transfer", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
 ]);
 /** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */
 export const CLEARED_FINDING = "cleared_by_person";

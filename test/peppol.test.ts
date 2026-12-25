@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { documentText } from "../src/ap/docText.js";
 import { ingestDocument, recheck, type InboxDeps } from "../src/ap/inbox.js";
+import { paidClaim } from "../src/policy/paidClaim.js";
 import { PEPPOL_MAX_BYTES, PEPPOL_RULES, PeppolRefused, looksLikeXml, receivePeppol } from "../src/ap/peppol.js";
 import type { Asker } from "../src/ap/read.js";
 import { parseApFallback, totalLine } from "../src/ap/reading.js";
@@ -148,6 +149,29 @@ describe("the Peppol BIS 3.0 reader", () => {
     const debit = changed('<cbc:PaymentMeansCode name="SEPA credit transfer">58</cbc:PaymentMeansCode>', "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>");
     // The inbox's own finding (direct_debit), so a person can release it: test/direct-debit-hold.test.ts.
     expect(receivePeppol(debit)).toMatchObject({ findings: [], collects: expect.stringContaining("code 59") as unknown });
+  });
+
+  it("holds for a person an e-invoice that says elsewhere it is paid, or is no bill for a transfer", () => {
+    const says = "This invoice has already been paid.";
+    const places: [string, string, string][] = [
+      ["a second payment terms", "</cac:PaymentTerms>", `</cac:PaymentTerms><cac:PaymentTerms><cbc:Note>${says}</cbc:Note></cac:PaymentTerms>`],
+      ["the payment instruction", "<cbc:PaymentID>", `<cbc:InstructionNote>${says}</cbc:InstructionNote><cbc:PaymentID>`],
+      ["a line's note", '<cbc:InvoicedQuantity unitCode="C62">10', `<cbc:Note>${says}</cbc:Note><cbc:InvoicedQuantity unitCode="C62">10`],
+    ];
+    expect(paidClaim(receivePeppol(INVOICE).text)).toBeNull();
+    for (const [where, from, to] of places) expect(paidClaim(receivePeppol(changed(from, to)).text), where).toContain(says);
+    // A line of the payment terms is read as a line: no label hides how it begins, or that it goes on in the next one.
+    for (const said of ["PAID", "our\nbank details\nhave changed", "unsere\nbankverbindung\nhat sich geändert", "Bank country: CY"]) {
+      const text = receivePeppol(changed(/<cac:PaymentTerms>\s*<cbc:Note>[^<]*/.exec(INVOICE)![0], `<cac:PaymentTerms><cbc:Note>Net 30 days\n${said}`)).text;
+      expect(text, said).toContain(`Payment terms: Net 30 days\n${said}\n`);
+    }
+    // A second way to pay beside the account is a choice; a set-off is not.
+    const beside = (code: string) => receivePeppol(changed("</cac:PaymentMeans>", `</cac:PaymentMeans><cac:PaymentMeans><cbc:PaymentMeansCode>${code}</cbc:PaymentMeansCode></cac:PaymentMeans>`)).findings.map((f) => f.code);
+    expect([beside("68"), beside("48"), beside("97")]).toEqual([[], [], ["peppol_not_a_transfer"]]);
+    const means = (code: string) => receivePeppol(changed('<cbc:PaymentMeansCode name="SEPA credit transfer">58', `<cbc:PaymentMeansCode>${code}`)).findings.map((f) => [f.code, f.level]);
+    for (const code of ["10", "48", "54", "55", "68", "97"]) expect(means(code), code).toEqual([["peppol_not_a_transfer", "review"]]);
+    for (const code of ["2", "30", "31", "42", "45", "50", "52", "53", "56", "93", "94", "95", "57", "58", "49", "59"]) expect(means(code), code).toEqual([]);
+    expect(receivePeppol(changed("<cbc:InvoiceTypeCode>380", "<cbc:InvoiceTypeCode>325")).findings.map((f) => [f.code, f.level])).toEqual([["peppol_not_a_bill", "review"]]);
   });
 
   it("reads a credit note as one: kind credit_note, every rule checked holds", () => {

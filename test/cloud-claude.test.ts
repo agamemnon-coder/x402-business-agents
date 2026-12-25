@@ -268,6 +268,15 @@ describe("OAuth for claude.ai", () => {
     expect((await c.fetch(`${ORIGIN}${authorizeUrl({ client_id: "pcc.forged.sig" })}`)).status).toBe(400);
   });
 
+  it("shows a client's name without the characters no one sees, which could turn the sentence around", async () => {
+    const reg = await c.req("POST", "/oauth/register", { body: { client_name: "\u202EedualC\u2066 \u2800Help\u200Ber\u0007", redirect_uris: ["https://claude.ai/api/mcp/auth_callback"] } });
+    expect(reg.json.client_name).toBe("edualC Helper");
+    expect((await c.req("POST", "/oauth/register", { body: { client_name: "\u202E\u2800", redirect_uris: ["https://claude.ai/api/mcp/auth_callback"] } })).json.client_name).toBe("An MCP client");
+    const html = await (await c.fetch(`${ORIGIN}${authorizeUrl({ client_id: reg.json.client_id as string })}`)).text();
+    expect(html).toContain("edualC Helper</span> asks");
+    expect(html).not.toMatch(/[\u202A-\u202E\u2066-\u2069\u2800]/);
+  });
+
   it("takes a connector token only (not another key), gives a code good once for its verifier, and an access token that ends with the connector token", async () => {
     const t = await c.req("POST", "/v1/claude/connectors", { key: A.session, body: { name: "claude.ai" } });
     // An ordinary API key is not a connector token.

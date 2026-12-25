@@ -132,7 +132,7 @@ function navSync(){
     if(grp)a.href='#/'+(LAST_IN[k]||grp[1].find(tabOn)||grp[1][0]);
     if(k==='more'?tab==='more'||tab==='company'||tab==='whats-new'||(g&&g[0]==='connect'):g&&g[0]===k)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
   // The page's tabs: its family on any screen, else on a phone the pages of its group (a laptop has those in the menu).
-  const sn=$('#subnav');if(sn){const fam=familyOf(tab),pages=fam.length?fam:g&&g[0]!=='connect'&&g[1].includes(tab)?g[1].filter(tabOn):[];sn.classList.toggle('fam',!!fam.length);
+  const sn=$('#subnav');if(sn){const fam=g?familyOf(tab):[],pages=fam.length?fam:g&&g[0]!=='connect'&&g[1].includes(tab)?g[1].filter(tabOn):[];sn.classList.toggle('fam',!!fam.length);
     if(pages.length>1){const want=pages.join(',')+'|'+tab;if(sn.dataset.k!==want){sn.dataset.k=want;sn.setAttribute('aria-label',sw('in_group',{group:sw('g_'+g[0])}));
       sn.replaceChildren(...pages.map((k)=>{const a=el('a','',fam.length&&!NAV_UNDER[k]&&SH_W.en['t_'+k]?sw('t_'+k):tabName(k));a.href='#/'+k;if(k===tab)a.setAttribute('aria-current','page');return a}))}
       sn.hidden=false;const on=sn.querySelector('a[aria-current]');if(on&&sn.scrollWidth>sn.clientWidth)sn.scrollLeft=Math.max(0,on.offsetLeft-(sn.clientWidth-on.offsetWidth)/2)}else{sn.hidden=true;sn.dataset.k=''}}

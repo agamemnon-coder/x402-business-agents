@@ -115,11 +115,12 @@ describe("an error while handling a request", () => {
     ["rejects", () => Promise.reject(new Error("inner detail 4711"))],
     ["throws", () => { throw new Error("inner detail 4711"); }],
     ["answers with a status HTTP does not have", () => Promise.resolve({ status: 9999, body: {} } as Answer)],
-  ])("a relay that %s: 500 without the error's words, and the server stays up", async (_name, relay) => {
+  ])("a relay that %s: an error without its words, and the server stays up", async (name, relay) => {
     const w = await world({ relay });
     const r = await w.post("/peer/n2/v1/notarize", "{}");
-    expect(r.status).toBe(500);
-    expect(JSON.parse(r.text)).toMatchObject({ ok: false, code: "notary_error" });
+    const own = name.startsWith("answers");
+    expect(r.status).toBe(own ? 500 : 502);
+    expect(JSON.parse(r.text)).toMatchObject({ ok: false, code: own ? "notary_error" : "relay_error" });
     expect(r.text).not.toContain("4711");
     expect(await w.alive()).toBe(200);
     expect(rejections).toEqual([]);

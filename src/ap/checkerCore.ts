@@ -363,7 +363,7 @@ function median(xs: number[]): number {
 /** A bank line's label and value: "IBAN: …", "BIC: …", "SWIFT code: …". */
 const BANK_LINE = /^\s*(?:iban|bic|swift(?:[ -]?code)?|swift\s*\/\s*bic|bic\s*\/\s*swift)\s*[:：]\s*(.+?)\s*$/gimu;
 /** A line that names the bank's country: "Bank country: CY", in the languages suppliers write in. */
-const BANK_COUNTRY_LINE = /^\s*(?:bank country|country of (?:the )?bank|bankland|land der bank|pays de la banque|pa[ií]s del banco|paese della banca)\s*[:：]\s*([A-Za-z]{2})\s*$/imu;
+const BANK_COUNTRY_LINE = /^[^\S\r\n]*(?:bank country|country of (?:the )?bank|bankland|land der bank|pays de la banque|pa[ií]s del banco|paese della banca)\s*[:：]\s*([A-Za-z]{2})\s*$/imu;
 /** The institution a BIC names: its bank code and country, without the location and branch (DEUTDEBB and DEUTDEFF are one bank). */
 const institution = (bic: string) => bic.replace(/\s+/g, "").toUpperCase().slice(0, 6);
 /**

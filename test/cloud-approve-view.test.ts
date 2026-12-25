@@ -22,6 +22,8 @@ interface Shown { path: string; role: "amount" | "currency" | "payee" | "account
 interface Model { kind: string; amounts: Amount[]; payee: { path: string; text: string; visible: string; flags: string[] } | null; account: { path: string; text: string; tail: number; last4_only: boolean } | null; shown: Shown[]; rows: Row[]; blocked: string[]; warnings: string[]; odd: string[]; test_money: boolean }
 interface Proposal { id: string; status: string; terms_sha256: string; challenge: string }
 interface TermsView { proposal_id: string; status: string; terms_sha256: string; canonical: string; expires_at: string | null }
+/** One of each kind of character that draws nothing: spaces of no width, directions, fillers, marks, tags, selectors. */
+const UNSEEN = [..."\u00AD\u034F\u061C\u115F\u17B4\u180B\u200B\u200E\u202E\u2060\u2065\u2066\u206A\u206F\u2800\u3164\uFE0F\uFEFF\uFFA0\uFFF9\uFFFB\u{1BCA0}\u{1D159}\u{1D173}\u{13430}\u{16FE4}\u{E0041}\u{E0100}\u{E01EF}\uE000\uFFFE\uD83D"];
 const H = new Function(`${APPROVE_TERMS_JS}\nreturn { avCheck, avModel, avRows, avFlags, avVisible, avAmount, avChallenge };`)() as {
   avCheck: (v: unknown, p: unknown) => Promise<{ ok: true; terms: Record<string, unknown>; hash: string; challenge: string } | { ok: false; why: string }>;
   avModel: (t: Record<string, unknown>, lang: "en" | "nl") => Model;
@@ -265,6 +267,22 @@ describe("Unicode that could mislead in a payee's name (P06-046)", () => {
       expect(m.payee!.visible).toMatch(/^Acme⟨U\+[0-9A-F]{4}⟩Ltd$/);
     }
   });
+  it("refuses every character that draws nothing, one name at a time, and a name without a letter or a digit", () => {
+    // A Japanese name that chooses the form of its own character is shown so, with a warning, and can be signed.
+    expect(H.avFlags("\u6E21\u908A\u{E0100}")).toEqual(["form"]);
+    expect(H.avVisible("\u908A\u{E0100}")).toBe("\u908A\u27E8U+E0100\u27E9");
+    expect((H.avModel({ amount: "10.00", currency: "EUR", beneficiary_name: "Zeta GmbH", invoice_no: "\u908A\u{E0100}1" }, "en") as { odd: string[] }).odd).toEqual(["invoice_no"]);
+    for (const odd of ["\u6E21\u908A\u{E0100}\u{E0101}", "Zee\u{E0100}land", "\u908A\uFE00"]) expect(H.avFlags(odd)).toContain("hidden");
+    for (const ch of UNSEEN) {
+      const m = H.avModel({ kind: "supplier_payment", amount: "10.00", currency: "EUR", beneficiary_name: `Ze${ch}ta GmbH` }, "en") as { payee: { visible: string }; blocked: string[] };
+      const code = ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0");
+      expect(m.blocked, code).toContain("payee_hidden");
+      expect(m.payee.visible, code).toBe(`Ze\u27E8U+${code}\u27E9ta GmbH`);
+    }
+    for (const name of ["\u2800\u2800", " ", "\u3164", "...", "---"]) expect((H.avModel({ amount: "10.00", currency: "EUR", beneficiary_name: name }, "en") as { blocked: string[] }).blocked, JSON.stringify(name)).toContain("payee_hidden");
+    for (const name of ["Zeta GmbH", "株式会社丸太運輸", "ООО Ромашка", "3M", "Müller & Söhne"]) expect((H.avModel({ amount: "10.00", currency: "EUR", beneficiary_name: name }, "en") as { blocked: string[] }).blocked, name).toEqual([]);
+  });
+
   it("warns, shown as it is, about a no-break space, a word that mixes alphabets, look-alike letters, full-width letters and another script's digits", () => {
     expect(model("Acme Ltd").warnings).toContain("space");
     expect(model("Acme Ltd").payee!.visible).toBe("Acme⟨U+00A0⟩Ltd");

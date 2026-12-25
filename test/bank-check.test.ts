@@ -179,12 +179,12 @@ describe("and the payment as it was signed", () => {
     const read = (f: string) => readFileSync(new URL(`../docs/bank-check/${f}`, import.meta.url), "utf8");
     const s = { xml: read("payment.xml"), proof: JSON.parse(read("proof.json")) as BankProof, card: JSON.parse(read("card.json")) as BankCard };
     expect((await run({ ...s, now: BANK_SAMPLE.now })).verdict).toBe("PAY");
-    const other = JSON.parse(read("proof-other-key.json")) as BankProof;
+    const other = JSON.parse(read("proof-other-signer.json")) as BankProof;
     await refused(run({ ...s, proof: other, now: BANK_SAMPLE.now }), "key", /not on the card/i);
     // The signed terms name the invoice by the SHA-256 of the file beside them.
     expect(read("invoice.txt")).toBe(SAMPLE_INVOICE);
     expect(s.proof.terms.evidence).toEqual([{ type: "invoice", ref: "BTX-2026-12", sha256: createHash("sha256").update(read("invoice.txt")).digest("hex") }]);
-    const all = ["invoice.txt", "payment.xml", "proof.json", "card.json", "proof-other-key.json"].map(read).join("\n");
+    const all = ["invoice.txt", "payment.xml", "proof.json", "card.json", "proof-other-signer.json"].map(read).join("\n");
     const ibans = all.match(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g)!;
     for (const i of ibans) expect(TEST_IBANS.map((t) => t.iban)).toContain(i);
     expect(all).not.toMatch(/"d"\s*:|PRIVATE KEY/);

@@ -56,7 +56,7 @@ import { auditRequest, TRY_SESSION_NO_ALARM, type Audit } from "./securityAudit.
 import { liveAdminKeySha, platformAdmin } from "./adminKeys.js";
 import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminChallenge, adminPasskeyGate, adminSignIn, adminSignInChallenge, adminStepUp, registerAdminPasskey } from "./adminPasskeys.js";
 import { egressAllowed } from "./egress.js";
-import { readSecurityLog, recordSecurityEvent, securityAlarms, standingFindings } from "./securityLog.js";
+import { readSecurityLog, recordSecurityEvent, refusedAtEdge, securityAlarms, standingFindings } from "./securityLog.js";
 import { agentModels } from "./agentModels.js";
 import { personFile } from "./personData.js";
 import type { Deployment } from "./whoGets.js";
@@ -2724,13 +2724,14 @@ export async function handle(req: Request, env: CloudEnv): Promise<Response> {
   const path = new URL(req.url).pathname;
   const pattern = path.startsWith("/v1/") || isClaudePath(path) || isDiscoveryPath(path) || isCompanyDidPath(path) ? (ROUTES.find((r) => { try { return match(path, r.path) !== null; } catch { return false; } })?.path ?? "unknown") : "console";
   // The hands-on deployment's own figures for the owner's page (cloud/src/try/metrics.ts): counts and buckets only.
-  if (env.tryIt && path.startsWith("/v1/")) await noteRequest(env.sql, pattern, res.status, Date.now() - started, new Date());
+  const times = audit.atEdge ? refusedAtEdge(env.sql, (env.now ?? (() => new Date()))()) : 1;
+  if (env.tryIt && times && path.startsWith("/v1/")) await noteRequest(env.sql, pattern, res.status, Date.now() - started, new Date(), times);
   // Who and from where (ASVS V7.1.4): the key or person's id, the platform admin key's id, the address cut to its network.
   logEvent(res.status >= 500 ? "error" : res.status === 401 || res.status === 403 || res.status === 429 ? "warn" : "info", "request", {
     request_id: requestId, method: req.method, route: pattern, status: res.status, ms: Date.now() - started, tenant: audit.tenant ?? null,
     caller: audit.admin ? `platform:${audit.admin}` : audit.actor ?? null, ip: truncatedIp(req.headers.get("cf-connecting-ip")) });
   // Sign-ins, refusals, limits, the admin's actions and access changes (./securityAudit.ts); the console's pages are not.
-  if (pattern !== "console") await auditRequest(env, req, res, pattern, audit, (env.now ?? (() => new Date()))());
+  if (times && (audit.atEdge || pattern !== "console")) await auditRequest(env, req, res, pattern, audit, (env.now ?? (() => new Date()))(), times);
   // What the request added to the company's history (security events, checkpoints its engine signed) to its outside
   // copies, after the answer (./evidenceSink.ts): the signed webhook and the evidence sink. Where the Worker cannot wait
   // after the answer, the daily job sends it.
@@ -2781,6 +2782,17 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
   const now = (env.now ?? (() => new Date()))();
   const url = new URL(req.url);
   try {
+    // The caller's address: Cloudflare's edge sets cf-connecting-ip and overwrites any value a client sends; behind any
+    // other proxy this header must not be trusted (docs/cloud.md).
+    const ip = req.headers.get("cf-connecting-ip") ?? "unknown";
+    // ASVS V11.1.4: Cloudflare's own rate limit per address (an IPv6 address by its /64), before any page is made, any
+    // database read or any route's work (24 Dec 2026: the pages too, which were answered before it was asked); then the
+    // per-route limits below, kept in D1. A binding that errors is logged and the D1 limits still hold (a counter's
+    // failure must not take the API down).
+    if (env.edgeLimit) {
+      const under = await env.edgeLimit.limit({ key: `ip:${edgeKey(ip)}` }).then((o) => o.success, (e: unknown) => { logEvent("warn", "edge_limit_error", { error: e instanceof Error ? e.message.slice(0, 120) : "unknown" }, now); return true; });
+      if (!under) { audit.atEdge = true; return err(429, "too many requests from this address; wait a minute"); }
+    }
     // How to report a vulnerability (RFC 9116; src/lib/securityTxt.ts).
     if (url.pathname === "/.well-known/security.txt" && (req.method === "GET" || req.method === "HEAD")) {
       return new Response(SECURITY_TXT, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "max-age=3600", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" } });
@@ -2845,16 +2857,6 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (!passesFreeze(req.method, hit.r.path)) { const fz = await freezeState(env.sql); if (fz.on) return json(503, frozenAnswer(fz, hit.r.path)); }
     audit.platform = hit.r.need === "platform";
     const rate = env.rate ?? { perMinute: 600, signInPerMinute: 30 };
-    // The caller's address: Cloudflare's edge sets cf-connecting-ip and overwrites any value a client sends; behind any
-    // other proxy this header must not be trusted (docs/cloud.md).
-    const ip = req.headers.get("cf-connecting-ip") ?? "unknown";
-    // ASVS V11.1.4: Cloudflare's own rate limit per address (an IPv6 address by its /64), before any database read or
-    // any route's work; then the per-route limits below, kept in D1. A binding that errors is logged and the D1 limits
-    // still hold (a counter's failure must not take the API down).
-    if (env.edgeLimit) {
-      const under = await env.edgeLimit.limit({ key: `ip:${edgeKey(ip)}` }).then((o) => o.success, (e: unknown) => { logEvent("warn", "edge_limit_error", { error: e instanceof Error ? e.message.slice(0, 120) : "unknown" }, now); return true; });
-      if (!under) return err(429, "too many requests from this address; wait a minute");
-    }
     if (hit.r.need === "public") {
       // The consent page, where a person pastes a token, is held to the sign-in limit per address; so is the token request
       // (24 Dec 2026), because it can make Purser fetch a document from an address the caller names (./claude/oauth.ts).

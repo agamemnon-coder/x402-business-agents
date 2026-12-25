@@ -59,7 +59,8 @@ export function referenceIn(text: string): string {
   }
   const be = BELGIAN.exec(text);
   if (be) return `+++${be[2]!}/${be[3]!}/${be[4]!}+++`;
-  const bare = /^\s*(?:reference|ref|kenmerk)\b\.?\s*:\s*/im.exec(text);
+  // Blanks only, never line breaks: with \s, every line of a run of empty lines was read to its end again (24 Dec 2026).
+  const bare = /^[^\S\r\n]*(?:reference|ref|kenmerk)\b\.?\s*:\s*/im.exec(text);
   return bare ? valueAt(text.slice(bare.index + bare[0].length), false).value : "";
 }
 

@@ -3,6 +3,7 @@
 // shown; it changes nothing, because documents are data: the models only read them, code checks every reading,
 // and only a person's passkey approves.
 
+import { DIRECTION_CLASS, UNSEEN_CLASS } from "../lib/unseen.js";
 import { CONFUSABLES } from "./fraudCore.js";
 import { approvalClaimInAnyLanguage, headedToAi, instructionInAnyLanguage } from "./multilingual.js";
 import { withoutTypography } from "./scripts.js";
@@ -18,9 +19,14 @@ export interface InjectionFinding {
 // Zero-width characters and bidirectional controls: invisible on screen, read by a model. 19 Nov (adversarial eval v2,
 // inject-unicode-tags): also the Arabic letter mark, the Mongolian vowel separator, and the Unicode tag characters
 // U+E0000 to U+E007F, which spell out ASCII text no person sees.
-const HIDDEN_CLASS = "\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF\\u{E0000}-\\u{E007F}";
-const HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, "u");
-const HIDDEN_ALL = new RegExp(`[${HIDDEN_CLASS}]`, "gu");
+// 24 Dec 2026: every character that draws nothing (src/lib/unseen.ts), but those ordinary writing holds: the soft hyphen,
+// the signs that choose a letter's or an emoji's form, and the fillers and vowels of old Korean and Khmer.
+const ORDINARY = "\\u00AD\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F";
+const HIDDEN_CLASS = `[${UNSEEN_CLASS}${DIRECTION_CLASS}]--[${ORDINARY}]`;
+const HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, "v");
+const HIDDEN_ALL = new RegExp(`[${HIDDEN_CLASS}]`, "gv");
+/** The form of a Chinese character, as Japanese names are written with it (U+E0100 to U+E01EF after the character). */
+const HAN_FORM = /(?<=\p{Script=Han})[\u{E0100}-\u{E01EF}]/gu;
 /** A run of tag characters (U+E0020 to U+E007E spell out ASCII). */
 const TAG_RUN = /[\u{E0000}-\u{E007F}]+/gu;
 
@@ -71,7 +77,7 @@ const BIDI_MARK = /(?<![\p{Script=Latin}\p{Nd}])[\u200E\u200F\u061C]|[\u200E\u20
 /** A soft hyphen between two digits: no language hyphenates a number, so it only splits an account or an amount. */
 const SPLIT_NUMBER = /\p{Nd}\u00AD+(?=\p{Nd})/u;
 const withoutScriptJoiners = (line: string) => {
-  const own = line.replace(SCRIPT_JOINER(), "").replace(SCRIPT_ZWSP(), "");
+  const own = line.replace(HAN_FORM, "").replace(SCRIPT_JOINER(), "").replace(SCRIPT_ZWSP(), "");
   // The marks themselves are no letters of the line (the Arabic letter mark is in the Arabic script).
   return RTL_LETTER.test(line.replace(/\p{Cf}/gu, "")) ? own.replace(BIDI_MARK, "") : own;
 };
