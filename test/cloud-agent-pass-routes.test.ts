@@ -227,8 +227,9 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
 
     it("a first approval already given by one of those, or by someone renamed since, takes no second one; a day later both count", async () => {
       const a = await ask(), mine = await addPasskey(c, "northwind", t.session, cfo.id);
-      await c.env.sql.run("UPDATE agent_spend_asks SET status = 'first_approved', first_by = ?, first_at = ? WHERE id = ?", [cfo.id, c.clock.now.toISOString(), a.id]);
+      // Its new passkey goes first: taking one away gives an open signature back to the CFO.
       expect((await c.req("DELETE", `/v1/users/${cfo.id}/passkeys/${mine.credential_id}`, { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey) })).status).toBe(200);
+      await c.env.sql.run("UPDATE agent_spend_asks SET status = 'first_approved', first_by = ?, first_at = ? WHERE id = ?", [cfo.id, c.clock.now.toISOString(), a.id]);
       expect(await approve(a, t.session, t.ownerPasskey)).toEqual([409, "asker_new"]);
       await aDayOn(c, "northwind", t, cfo);
       const b = await ask();

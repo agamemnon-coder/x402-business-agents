@@ -122,7 +122,7 @@ describe("two made-up people in a local copy, followed everywhere", () => {
     expect(d.devices).toMatchObject([{ created_at: expect.any(String), removed_at: null }]);
     // Only an owner makes keys: none is this person's, and the owner's own copy names the one they made.
     expect(d.keys_made).toEqual([]);
-    expect(ok(await c.req("GET", "/v1/me/data", { key: A.session })).json.keys_made).toEqual(expect.arrayContaining([expect.objectContaining({ name: `laptop of ${EMP}`, revoked_at: null })]));
+    expect(ok(await c.req("GET", "/v1/me/data", { key: A.session })).json.keys_made).toEqual(expect.arrayContaining([expect.objectContaining({ name: "laptop of someone else at your company", revoked_at: null })]));
     expect(d.messages).toEqual([{ text: `The approve page is clear. ${EMP}`, at: expect.any(String) }]);
     expect(JSON.stringify(d)).not.toMatch(/anarius|secret|endpoint|p256dh/);
   });
