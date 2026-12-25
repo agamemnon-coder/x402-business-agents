@@ -100,17 +100,17 @@ export const WORKS_WITH: readonly (BandItem & { /** All black: white on the dark
 export function worksWithHtml(href: string): string {
   const hid = (s: string) => `<span class="ww-all">${esc(s)}</span>`, last = WORKS_WITH.length - 1;
   const one = (b: (typeof WORKS_WITH)[number], i: number) => `<span class="ww-i">${b.file ? `<img src="${asset(b.file)}" alt="" width="18" height="18"${b.mono ? ` class="mono"` : ""} decoding="async">` : ""}${b.shown ? `<span aria-hidden="true">${esc(b.shown)}</span>${hid(b.name)}` : esc(b.name)}${hid(i === last ? "." : ",")}</span>`;
-  return `<p class="ww"><a href="${esc(href)}"><span class="ww-h">Works with</span> ${WORKS_WITH.map(one).join(" ")}</a></p>`;
+  return `<p class="ww"><a class="ww-a" href="${esc(href)}"><span class="ww-h">Works with</span> ${WORKS_WITH.map(one).join(" ")}</a></p>`;
 }
 export const WORKS_WITH_CSS = `
-.ww { margin: 0; font-size: 17px; } .ww.ww a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 60px; color: var(--text); text-decoration: none; border-radius: 6px; } .ww a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; } .ww a:hover .ww-h { text-decoration: underline; text-underline-offset: 4px; }
+.ww { margin: 0; font-size: 17px; } .ww-a.ww-a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 60px; color: var(--text); text-decoration: none; border-radius: 6px; } .ww-a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; } .ww-a:hover .ww-h { text-decoration: underline; text-underline-offset: 4px; }
 .ww-h { font-weight: 640; } .ww-all { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ww-i { position: relative; display: inline-flex; align-items: center; gap: 8px; font-weight: 500; white-space: nowrap; } .ww-i img { width: 18px; height: 18px; object-fit: contain; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ww-i img.mono { filter: invert(1); } }
 :root[data-theme="dark"] .ww-i img.mono { filter: invert(1); }
 /* Where the line does not fit, the names follow each other from the left. */
-@media (max-width: 1240px) { .ww.ww a { justify-content: flex-start; gap: 0 26px; } .ww-i { min-height: 36px; } }
-@media (max-width: 820px) { .ww.ww a { gap: 0 20px; } .ww-i { min-height: 34px; } .ww-h { flex-basis: 100%; margin-bottom: 4px; } }
+@media (max-width: 1240px) { .ww-a.ww-a { justify-content: flex-start; gap: 0 26px; } .ww-i { min-height: 36px; } }
+@media (max-width: 820px) { .ww-a.ww-a { gap: 0 20px; } .ww-i { min-height: 34px; } .ww-h { flex-basis: 100%; margin-bottom: 4px; } }
 `;
 
 export const LOGO_BAND_CSS = `
