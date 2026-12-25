@@ -53,9 +53,11 @@ describe("a passkey sign-in verified in the Worker", () => {
 
   it("anything it cannot read is malformed, never an exception", async () => {
     const good = assertion();
-    for (const bad of [{ ...good, authenticatorData: "not+base64" }, { ...good, clientDataJSON: B(Buffer.from("{not json")) }, { ...good, signature: B(Buffer.from([0x31, 0x00])) }]) {
+    for (const bad of [{ ...good, authenticatorData: "not+base64" }, { ...good, signature: B(Buffer.from([0x31, 0x00])) }]) {
       expect(await verify(bad)).toEqual({ ok: false, why: "malformed" });
     }
+    // Client data that is not JSON is refused by its own name, before the signature is looked at.
+    expect(await verify({ ...good, clientDataJSON: B(Buffer.from("{not json")) })).toEqual({ ok: false, why: "client data" });
     expect(await verifyAssertion(good, { x: "short", y: "short" }, { challenge: CHALLENGE, origin: ORIGIN, rpId: RP, lastCounter: 0 })).toEqual({ ok: false, why: "malformed" });
   });
 });
