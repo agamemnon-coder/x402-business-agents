@@ -2353,7 +2353,8 @@ export const ROUTES: Route[] = [
     if (out?.changes_refused.length) await tellOwners(c, "change.rejected", { person: id, reason: "erased", changes: out.changes_refused.join(" ") });
     // What still holds the name is told before the engine's step: when that fails, the answer is a 502 without it.
     if (out && (out.key_names_to_check.length || out.changes_to_check.length)) await tellOwners(c, "person.name_left", { person: id, keys: out.key_names_to_check.join(" ") || null, changes: out.changes_to_check.join(" ") || null });
-    if (out && before?.email) await tellErased(c, before.email, id);
+    // An erased CFO was told above, in one message.
+    if (out && before?.email && before.role !== "cfo") await tellErased(c, before.email, id);
     if (c.env.engine) {
       try {
         const gone = await c.env.engine(c.caller!.tenantId).forgetPasskey(id);

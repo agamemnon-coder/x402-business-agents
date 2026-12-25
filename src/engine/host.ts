@@ -3988,7 +3988,7 @@ export class EngineHost {
       // Asked last: a stop or a block set while the pilot's window was read holds too.
       return over ? over.replace("no payment was filed or sent", "the file is not handed out") : fileReadRefusal(db, proposalId, this.now());
     };
-    const outside = outsideOf(this.deps.rails?.rail), why = await no() ?? await laterPaymentRefusal(outside, f.request_id);
+    const outside = outsideOf(this.deps.rails?.rail), why = await no();
     if (why) return { refused: why };
     // A ledger that came back with another company key: its files may be another company's (src/payouts/outside.ts).
     const other = await outside?.otherLedger?.();
@@ -3996,7 +3996,7 @@ export class EngineHost {
     try { await outside?.made({ requestId: f.request_id, termsSha256: f.terms_sha256, at: this.now() }); } catch {
       return { refused: NOT_NOTED };
     }
-    // Asked again after the wait: a later payment of this bill that this ledger does not know of (it was restored).
+    // A later payment of this bill that this ledger does not know of: it was restored, and this file may be paid already.
     const later = await laterPaymentRefusal(outside, f.request_id);
     if (later) return { refused: later };
     // Read again after the wait: a stop or a block set meanwhile holds.

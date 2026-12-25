@@ -417,7 +417,7 @@ describe("a bill paid from the company's own bank", () => {
     const filedAs = (pid: string) => db().prepare("UPDATE ap_invoices SET proposal_id = ? WHERE id = ?").run(pid, i.id);
     filedAs(q.id);
     expect(fileReadRefusal(db(), q.id, new Date())).toBeNull();
-    expect(await fileOf(q.id)).toEqual([409, expect.stringMatching(/another payment of this bill was already made/)]);
+    expect(await fileOf(q.id)).toEqual([409, expect.stringMatching(/another payment of this bill was made after this file/)]);
     db().prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = 'bank_file_given_back' WHERE request_id = ?").run(own.request_id);
     db().prepare("UPDATE transfers SET status = 'FILED' WHERE request_id = ?").run(later.request_id);
     filedAs(n.id);
