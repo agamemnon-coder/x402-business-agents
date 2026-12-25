@@ -1,7 +1,7 @@
 // A file the malware scan refuses, as the person who sent it meets it (24 Dec 2026): 422 with a plain sentence, never a
 // 500 "internal error". Breaks if a normal German or French e-invoice PDF (Factur-X, ZUGFeRD: a PDF with an XML file
 // inside) ends as an internal error again, if a refused file is filed or counted, or if a refusal of the scan has no words.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NL_EXACT } from "../cloud/src/consoleNl.js";
 import { inboxRefusal } from "../cloud/src/engine/inboxRefusal.js";
 import { fileMail } from "../cloud/src/edge/inbox.js";
@@ -12,7 +12,7 @@ import { avScan } from "../src/ap/avScanner.js";
 import { FILE_REFUSED, scanRefusal, type FileRefusal } from "../src/lib/fileRefusal.js";
 import { eicarForTests, scanUntrusted } from "../src/lib/fileScan.js";
 import { EN } from "./fakes/apInvoices.js";
-import { pdfOf, render } from "./fakes/pdf.js";
+import { emlWith, pdfOf, render } from "./fakes/pdf.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 /** An invoice as Factur-X and ZUGFeRD make it: the page a person reads, and the same invoice as XML inside the PDF. */
@@ -57,6 +57,36 @@ describe("an upload the scan refuses", () => {
     expect(await mail("m_inside", thrown("a PDF with a file attached inside it (an e-invoice such as Factur-X): send the PDF without the attachment, or the XML on its own"))).toEqual({ outcome: "refused", note: FILE_REFUSED.inside.en });
     expect((await mail("m_away", thrown("the virus scanner did not answer; the file is not filed"))).outcome).toBe("retry");
   });
+
+  // 24 Dec 2026 (review): the engine noted a refused attachment and went on, so the mail was "filed" and nobody was told.
+  it("the same through the engine itself: a mail whose only PDF is refused says why; one the virus check could not see waits", async () => {
+    const mail = async (id: string, raw: Buffer, attempts = 1) => {
+      if (!(await c.env.sql.first("SELECT id FROM inbound_mail WHERE id = ?", [id]))) {
+        await c.env.blobs.put(`t/${A.id}/mail/${id}.eml`, new Uint8Array(raw));
+        await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, ?, ?, ?, ?, ?, 'queued')", [A.id, id, `t/${A.id}/mail/${id}.eml`, id, raw.length, new Date().toISOString()]);
+      }
+      const out = await fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: () => c.env.engine!(A.id) }, { tenant_id: A.id, mail_id: id }, attempts);
+      return [out.outcome, out.note, (await c.env.sql.first<{ status: string }>("SELECT status FROM inbound_mail WHERE id = ?", [id]))!.status];
+    };
+    const bills = async () => ((await c.req("GET", "/v1/engine/invoices", { key: A.session })).json.items as unknown[]).length;
+    const inside = await facturX(), good = emlWith(await pdfOf(EN));
+    expect(await mail("m_facturx", emlWith(inside))).toEqual(["refused", FILE_REFUSED.inside.en, "refused"]);
+    expect(await bills()).toBe(0);
+    vi.stubEnv("PURSER_AV_URL", "nowhere");
+    try {
+      expect((await mail("m_later", good)).filter((_, i) => i !== 1)).toEqual(["retry", "queued"]);
+      expect(await mail("m_never", good, 5)).toEqual(["refused", FILE_REFUSED.away.en, "refused"]);
+      expect(await bills()).toBe(0);
+    } finally { vi.unstubAllEnvs(); }
+    expect(await mail("m_later", good, 2)).toEqual(["filed", "filed by the cloud's engine (email)", "done"]);
+    expect(await bills()).toBe(1);
+    // One refused beside a good one: the good one is filed, as before.
+    const text = emlWith(await pdfOf(EN.replaceAll("BTX-2026-21", "BTX-2026-22").replace("1,850.00", "1,190.00").replace("1,554.62", "1,000.00").replace("295.38", "190.00"))).toString("latin1"), b = "--=_boundary_42";
+    const two = text.replace(`${b}\r\nContent-Type: application/pdf`, `${b}\r\nContent-Type: application/pdf; name="x.pdf"\r\nContent-Disposition: attachment; filename="x.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n${inside.toString("base64")}\r\n${b}\r\nContent-Type: application/pdf`);
+    expect(two.length).toBeGreaterThan(text.length);
+    expect((await mail("m_two", Buffer.from(two, "latin1")))[0]).toBe("filed");
+    expect(await bills()).toBe(2);
+  }, 90_000);
 });
 
 describe("the words of a refusal", () => {

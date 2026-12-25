@@ -5,6 +5,7 @@
 
 import { linkInvoiceToOrder } from "./purchaseOrders.js";
 import { avScan } from "./avScanner.js";
+import { scanRefusal as fileRefusal } from "../lib/fileRefusal.js";
 import { scanUntrusted } from "../lib/fileScan.js";
 import { quarantineFile } from "./fileQuarantine.js";
 import type Anthropic from "@anthropic-ai/sdk";
@@ -636,7 +637,11 @@ async function endedHolds(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { read
   await recheckUnsent(db, deps, ended.map((h) => h.invoice_id));
 }
 
-/** Raw e-mail bytes (a saved .eml, or a mailbox poller): each PDF attached is filed, with the sender and subject. */
+/**
+ * Raw e-mail bytes (a saved .eml, or a mailbox poller): each PDF attached is filed, with the sender and subject. What the
+ * malware scan refused is thrown once the others are filed: always while the virus check does not answer, so the mail is
+ * taken in again later, and otherwise when nothing of the mail was filed, so whoever sent it is told why.
+ */
 export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email", opts: { mailAuth?: MailAuthOptions } = {}): Promise<IngestResult[]> {
   const mail = parseEml(raw);
   // Who sent it (src/lib/mailAuth.ts): the receiving server's SPF, DKIM and DMARC results, recorded on each document it
@@ -652,6 +657,7 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
     audit(db, "system", "ap.email_attachments_capped", null, { attached: mail.attachments.length, filed: taken.length, ...(mail.cut ? { more_parts: true } : {}), from: sender, subject: mail.subject.slice(0, 200) });
   }
   // An e-invoice beside the PDF (UBL or CII) that says the supplier collects speaks for the bill of this mail.
+  let stopped: { error: unknown; away: boolean } | null = null;
   const code = attachedDebit(mail.xml), says = mailSays(mail.from, mail.subject, mail.text);
   for (const a of taken) {
     // One bad attachment does not stop the others: each refusal is recorded with its reason.
@@ -663,10 +669,13 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
     } catch (e) {
       // The place it is kept in has no key now (22 Dec 2026): not a refusal of the attachment, the whole e-mail is taken again later.
       if (e instanceof DocUnopenable) throw e;
+      const why = fileRefusal((e as Error).message);
+      if (why && !stopped?.away) stopped = { error: e, away: why === "away" };
       audit(db, "system", "ap.attachment_refused", null, { filename: a.filename.slice(0, 200), reason: (e as Error).message.slice(0, 300), from: sender });
     }
   }
   if (results.length === 0) audit(db, "system", "ap.email_without_pdf", null, { from: sender, subject: mail.subject.slice(0, 200) });
+  if (stopped && (stopped.away || results.length === 0)) throw stopped.error;
   return results;
 }
 

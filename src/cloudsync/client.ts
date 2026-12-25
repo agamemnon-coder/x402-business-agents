@@ -13,6 +13,7 @@ import { ownBankState } from "../payouts/ownBank.js";
 import { publicInvoice } from "../ap/public.js";
 import { apInvoices } from "../ap/store.js";
 import { ingestEmail, type InboxDeps } from "../ap/inbox.js";
+import { scanRefusal } from "../lib/fileRefusal.js";
 import { mailAuthOptions } from "../lib/mailAuth.js";
 import { ledgerRows } from "../ledger/core.js";
 import { syncLedger } from "../ledger/feed.js";
@@ -233,6 +234,8 @@ export async function pullMail(db: DB, deps: InboxDeps, t: CloudTarget): Promise
       const results = await ingestEmail(db, deps, Buffer.from(await raw.arrayBuffer()), { cloud_mail: m.id }, "email", { mailAuth: { ...mailAuthOptions(), required: true } });
       note = results.length ? `${results.length} attachment(s) filed` : "no PDF attached";
     } catch (e) {
+      // The virus check does not answer: the mail stays in the queue, for the next run.
+      if (scanRefusal((e as Error).message) === "away") continue;
       status = "refused";
       note = (e as Error).message.slice(0, 300);
     }
