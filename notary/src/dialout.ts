@@ -62,7 +62,7 @@ export const reqSchema = z.object({
   /** The caller's address as the hub saw it: for the notary's rate limit and log only, never trusted for anything else. */
   client: z.string().regex(/^[0-9A-Za-z.:_-]{1,64}$/),
 }).strict();
-export const resSchema = z.object({ t: z.literal("res"), id, status: z.number().int().min(100).max(599), body: z.record(z.string(), z.unknown()) }).strict();
+export const resSchema = z.object({ t: z.literal("res"), id, status: z.number().int().min(200).max(599), body: z.record(z.string(), z.unknown()) }).strict();
 export const pingSchema = z.object({ t: z.enum(["ping", "pong"]), id }).strict();
 /** Attestation on the link (docs/security/purser-os-hardening.md, 7): after the handshake a hub that requires it sends
  * a fresh 32-byte nonce; the notary answers with its TPM quote's evidence (or null: it has none), which the hub checks

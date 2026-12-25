@@ -125,7 +125,8 @@ function openMsg(wire: string, me: LinkIdentity, kind: "request" | "response", f
   try { outer = Outer.parse(JSON.parse(wire)); } catch { throw new LinkError("malformed", "not a sealed notary-link message"); }
   if (outer.kind !== kind) throw new LinkError("malformed", `a ${outer.kind} where a ${kind} was expected`);
   if (outer.to !== me.kem.kid) throw new LinkError("wrong_recipient", `sealed to key ${outer.to.slice(0, 16)}…, not to this party's ${me.kem.kid.slice(0, 16)}…`);
-  const secret = X_WING.decap(fromB64u(outer.enc), me.kem.secretKey, me.kem.publicKey);
+  let secret: Uint8Array;
+  try { secret = X_WING.decap(fromB64u(outer.enc), me.kem.secretKey, me.kem.publicKey); } catch { throw new LinkError("malformed", "the encapsulation is not an X-Wing ciphertext"); }
   const ks = keySchedule(SUITE, secret, info(outer.kind, outer.to));
   const plain = aeadOpen(ks.key, ks.baseNonce, aad(outer.kind, outer.to, outer.enc), fromB64u(outer.ct));
   if (!plain) throw new LinkError("does_not_open", "the message does not open (changed on the way, or sealed to another key)");

@@ -11,7 +11,7 @@ import { connect, createServer, type TLSSocket } from "node:tls";
 import { afterEach, describe, expect, it } from "vitest";
 import { handler, notaryServer, type Answer } from "../notary/src/http.js";
 import { loadOrCreateKeys, type NotaryKeys } from "../notary/src/keys.js";
-import { EXPORTER_LABEL, frame, FrameReader, Handshake, keySha256, LinkRefusal, RequestIds, TLS_OPTIONS, transcript, signTranscript, transcriptVerifies } from "../notary/src/dialout.js";
+import { EXPORTER_LABEL, frame, FrameReader, Handshake, keySha256, LinkRefusal, RequestIds, resSchema, TLS_OPTIONS, transcript, signTranscript, transcriptVerifies } from "../notary/src/dialout.js";
 import { startLinkClient, type LinkStatus } from "../notary/src/dialoutClient.js";
 import { parsePeers, startLinkHub, type LinkHub } from "../notary/src/dialoutHub.js";
 import { parseLinkConf } from "../notary/src/n2.js";
@@ -93,6 +93,47 @@ describe("notary link: the happy path", () => {
     expect((await call("GET", "/peer/n9/healthz")).status).toBe(404);
     expect((await call("GET", "/peer/n2/v1/secret")).status).toBe(404);
   }, 30_000);
+});
+
+describe("notary link: messages too large for a frame", () => {
+  it("a request that does not fit a frame is answered 413 and holds no place: 40 of them leave the link free", async () => {
+    const [kHub, kN2] = [keys(), keys()];
+    const h = await hub(kHub, { n2: sha(kN2) });
+    n2(kN2, h.port(), sha(kHub), h.cert());
+    await until(() => h.connected("n2"));
+    const big = "\u0001".repeat(200_000); // six bytes each once escaped
+    for (let i = 0; i < 40; i++) expect((await h.relay("n2", "POST", "/v1/notarize", big, "t")).status).toBe(413);
+    expect((await h.relay("n2", "GET", "/healthz", null, "t")).status).toBe(200);
+  }, 30_000);
+
+  it.each<[string, number]>([["evidence", 400_000], ["little evidence", 10]])("%s (%i characters of two bytes and more): the notary answers and its process stays up", async (_n, size) => {
+    const [kHub, kN2] = [keys(), keys()];
+    const got: unknown[] = [], rejections: unknown[] = [];
+    const before = process.listeners("unhandledRejection");
+    process.removeAllListeners("unhandledRejection");
+    const record = (e: unknown) => { rejections.push(e); };
+    process.on("unhandledRejection", record);
+    closers.push(() => { process.off("unhandledRejection", record); for (const l of before) process.on("unhandledRejection", l); });
+    const h = await startLinkHub({
+      keys: kHub, listen: { host: "127.0.0.1", port: 0 }, peers: { n2: sha(kN2) }, log: quiet, tls: linkCert(tmp()),
+      attestation: { required: () => true, check: (_p, evidence) => { got.push(evidence); return evidence ? { ok: true } : { ok: false, reason: "no evidence" }; }, mayCoSign: () => ({ ok: true }) },
+    });
+    closers.push(() => h.close());
+    const c = startLinkClient({
+      keys: kN2, hub: { host: "127.0.0.1", port: h.port(), keySha256: sha(kHub), cert: h.cert() }, log: quiet,
+      handle: () => ({ status: 200, body: { ok: true } }), backoff: { minMs: 2_000, maxMs: 2_000 }, attest: () => Promise.resolve({ list: "\u20ac".repeat(size) }),
+    });
+    closers.push(() => c.stop());
+    await until(() => got.length > 0 || rejections.length > 0);
+    expect(rejections).toEqual([]);
+    expect(got[0]).toEqual(size > 1_000 ? null : { list: "\u20ac".repeat(size) }); // too large: no evidence, and the hub decides
+  }, 30_000);
+
+  it("an answer's status is a final one (200 to 599)", () => {
+    const res = (status: number) => resSchema.safeParse({ t: "res", id: 1, status, body: {} }).success;
+    expect([100, 101, 199, 600].some(res)).toBe(false);
+    expect([200, 202, 403, 503].every(res)).toBe(true);
+  });
 });
 
 describe("notary link: refusals", () => {

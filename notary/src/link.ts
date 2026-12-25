@@ -121,20 +121,22 @@ const isMsg = (m: Record<string, unknown>) =>
 /** Opens and checks a sealed request; `seen` holds the ids received in the last few minutes (replay). */
 export function openLinkRequest(wire: string, o: { kem: LinkKem; purser: PurserPin; seen: Map<string, number>; now: Date }): Opened {
   const no = (code: string, reason: string): Opened => ({ ok: false, code, reason });
-  let outer: Record<string, unknown>;
-  try { outer = JSON.parse(wire) as Record<string, unknown>; } catch { return no("malformed", "not a sealed notary-link message"); }
-  if (outer.v !== LINK_V || outer.kind !== "request" || typeof outer.to !== "string" || typeof outer.enc !== "string" || typeof outer.ct !== "string") return no("malformed", "not a sealed notary-link request");
+  let outer: Record<string, unknown> | null;
+  try { outer = JSON.parse(wire) as Record<string, unknown> | null; } catch { return no("malformed", "not a sealed notary-link message"); }
+  if (!outer || typeof outer !== "object" || outer.v !== LINK_V || outer.kind !== "request" || typeof outer.to !== "string" || typeof outer.enc !== "string" || typeof outer.ct !== "string") return no("malformed", "not a sealed notary-link request");
   if (outer.to !== o.kem.kid) return no("wrong_recipient", "sealed to another key than this notary's link key");
   const kemCt = unb64u(outer.enc);
   if (kemCt.length !== 1120 || !HEX64.test(outer.to)) return no("malformed", "the encapsulation is not an X-Wing ciphertext");
-  const shared = ml_kem768_x25519.decapsulate(kemCt, o.kem.secretKey);
+  // X-Wing refuses some 1120-byte strings by throwing (an X25519 share that gives the all-zero secret): a refusal here.
+  let shared: Uint8Array;
+  try { shared = ml_kem768_x25519.decapsulate(kemCt, o.kem.secretKey); } catch { return no("malformed", "the encapsulation is not an X-Wing ciphertext"); }
   const k = schedule(shared, infoOf("request", outer.to));
   const plain = open(k.key, k.nonce, aadOf("request", outer.to, outer.enc), unb64u(outer.ct));
   if (!plain) return no("does_not_open", "the request does not open (changed on the way, or sealed to another key)");
-  let inner: { msg?: Record<string, unknown>; sig?: unknown; pq_sig?: unknown };
+  let inner: { msg?: Record<string, unknown>; sig?: unknown; pq_sig?: unknown } | null;
   try { inner = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plain)) as typeof inner; } catch { return no("malformed", "the opened request is not JSON"); }
-  const m = inner.msg;
-  if (!m || typeof m !== "object" || !isMsg(m) || typeof inner.sig !== "string" || typeof inner.pq_sig !== "string") return no("malformed", "the opened request is not a signed notary-link request");
+  const m = inner?.msg;
+  if (!inner || !m || typeof m !== "object" || !isMsg(m) || typeof inner.sig !== "string" || typeof inner.pq_sig !== "string") return no("malformed", "the opened request is not a signed notary-link request");
   if (m.to !== outer.to) return no("wrong_recipient", "the signed request names another recipient than its envelope");
   if (m.from !== o.purser.key_id) return no("unknown_sender", "not signed by Purser's pinned link key");
   const bytes = enc.encode(`${LINK_V}\u0000${canonical(m)}`);

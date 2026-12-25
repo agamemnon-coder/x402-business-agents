@@ -6,7 +6,7 @@
 // with it; rows written before this (plain text) still work, and the daily job seals them without losing a value or
 // overwriting a newer one; without the key nothing new is stored, as with the tokens; and no export carries them.
 import { createHmac } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { postEvent } from "../cloud/src/chatHooks.js";
 import { notify } from "../cloud/src/monitor.js";
 import { SECRET_COLUMNS } from "../cloud/src/privacy.js";
@@ -29,7 +29,7 @@ beforeEach(async () => {
   c.env.outbound = async (url, init) => { sent.push({ url, headers: init.headers as Record<string, string>, body: String(init.body) }); return new Response("{}", { status: 200 }); };
   c.env.retryDelayMs = 0;
 });
-afterEach(() => { useFieldKey(undefined); c.close(); });
+afterEach(() => { vi.restoreAllMocks(); useFieldKey(undefined); c.close(); });
 
 const row = <T>(sql: string, params: (string | null)[]) => c.env.sql.first<T>(sql, params);
 const chat = () => ({ sql: c.env.sql, tenantId: t.id, now: c.clock.now, out: c.env.outbound, retryDelayMs: 0, origin: ORIGIN });
@@ -114,6 +114,26 @@ describe("rows written before sealing", () => {
     expect(await openField("chat_hooks", t.id, "slack", h)).toBe(SLACK);
     // A second run finds nothing left to seal.
     expect(await resealPlaintext(c.env.sql)).toEqual({ webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0, headless_push_subs: 0 });
+  });
+
+  it("are named in the log when read and when sealed, without the value; a sealed value read makes no such line", async () => {
+    await plainRows();
+    const lines: string[] = [];
+    vi.spyOn(console, "warn").mockImplementation((...a) => { lines.push(a.join(" ")); });
+    const said = () => lines.splice(0).filter((l) => l.includes("stored_field_plain"));
+    expect(await openField("alert_targets", t.id, "at_old", "legacy@example.com")).toBe("legacy@example.com");
+    const read = said();
+    expect(read).toHaveLength(1);
+    expect(JSON.parse(read[0]!)).toMatchObject({ tenant: t.id, table: "alert_targets", row: "at_old", at_rest: "read" });
+    await resealPlaintext(c.env.sql);
+    const sealed = said();
+    expect(sealed).toHaveLength(3);
+    expect(sealed.every((l) => (JSON.parse(l) as { at_rest: string }).at_rest === "sealed_now")).toBe(true);
+    for (const secret of ["legacy", "whsec_", "hooks.slack.com"]) expect([...read, ...sealed].join("\n")).not.toContain(secret);
+    const a = (await row<{ target: string }>("SELECT target FROM alert_targets WHERE tenant_id = ?", [t.id]))!.target;
+    expect(await openField("alert_targets", t.id, "at_old", a)).toBe("legacy@example.com");
+    await resealPlaintext(c.env.sql);
+    expect(said()).toEqual([]);
   });
 
   it("a value changed while the job runs is never overwritten: it is sealed on the next run", async () => {

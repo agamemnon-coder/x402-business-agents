@@ -213,6 +213,11 @@ export function open(state: ChannelState, wire: string): { plaintext: Uint8Array
   return openParsed(state, headerBytes, h, ciphertext);
 }
 
+/** X-Wing refuses some strings of the right length by throwing (an X25519 part that gives the all-zero secret): a refusal here. */
+function decapsulate(ct: Uint8Array, k: { publicKey: Uint8Array; secretKey: Uint8Array }): Uint8Array {
+  try { return X_WING.decap(ct, k.secretKey, k.publicKey); } catch { throw new ChannelError("malformed", "the KEM ciphertext is not an X-Wing ciphertext"); }
+}
+
 function openParsed(state: ChannelState, headerBytes: Uint8Array, h: Header, ciphertext: Uint8Array): { plaintext: Uint8Array; header: Header; state: ChannelState } {
   if (h.suite !== CHANNEL_SUITE) throw new ChannelError("suite_disabled", `the suite ${h.suite.slice(0, 80)} is not this channel's (${CHANNEL_SUITE})`);
   if (h.sid !== state.sid) throw new ChannelError("wrong_session", "the message belongs to another channel");
@@ -228,7 +233,7 @@ function openParsed(state: ChannelState, headerBytes: Uint8Array, h: Header, cip
     const k = s.own[used]!;
     const ct = unb64u(h.kem.ct);
     if (ct.length !== X_WING.encBytes) throw new ChannelError("malformed", "the KEM ciphertext is not an X-Wing ciphertext");
-    kemStep(s.recv, X_WING.decap(ct, k.secretKey, k.publicKey), ct, k.id, dirOf(s.role === "purser" ? "app" : "purser"));
+    kemStep(s.recv, decapsulate(ct, k), ct, k.id, dirOf(s.role === "purser" ? "app" : "purser"));
   }
   const { key, nonce } = messageKey(s.recv);
   const plaintext = aeadOpen(key, nonce, headerBytes, ciphertext);
@@ -294,7 +299,7 @@ export function accept(server: { publicKey: Uint8Array; secretKey: Uint8Array },
   if (h.init.server_key !== keyIdOf(server.publicKey)) throw new ChannelError("wrong_recipient", "the opening message is for another channel key of Purser's");
   const enc = unb64u(h.init.enc);
   if (enc.length !== X_WING.encBytes) throw new ChannelError("malformed", "the opening's encapsulation is not X-Wing's");
-  const r = roots(X_WING.decap(enc, server.secretKey, server.publicKey), h.sid, h.init.leg, server.publicKey);
+  const r = roots(decapsulate(enc, server), h.sid, h.init.leg, server.publicKey);
   const state: ChannelState = {
     suite: CHANNEL_SUITE, sid: h.sid, role: "purser", leg: h.init.leg, rekeyEvery: o.rekeyEvery ?? REKEY_EVERY, own: [newKey()], peer: null,
     send: { rk: r.s2a, ck: null, seq: 0, epoch: 0, sinceKem: 0 },
