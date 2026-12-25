@@ -204,7 +204,7 @@ describe("an approval that does not stand gets no pack in the company's name", (
     const change = proposePolicyChange(own, { changes: [{ key: "ap.alone_eur", to: "2000.00" }], reason: "small bills" }, "human", now).proposal_id;
     approveSigned(own, change, now, "max");
     executePolicyChange(own, change, now);
-    await ingestEmail(own, { dir: fx.dir, reader: parserOnly, now: () => now }, Buffer.concat([Buffer.from(pass), emlWith(await pdfOf(EN), "BTX-2026-21.pdf")]), {}, "email");
+    await ingestEmail(own, { dir: fx.dir, reader: parserOnly, now: () => now }, Buffer.from(pass + emlWith(await pdfOf(EN), "BTX-2026-21.pdf").toString("latin1").replace("accounts@supplier.example", "billing@bergtex.example"), "latin1"), {}, "email");
     const out = await payApInvoice(own, awx, apInvoices(own)[0]!.id, now);
     if (out.kind !== "proposed") throw new Error(`not proposed: ${JSON.stringify(out)}`);
     const id = out.proposal.proposal_id;

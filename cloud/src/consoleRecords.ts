@@ -29,6 +29,17 @@ const recFold=(h,kids,cls)=>el('details','rec-fold door'+(cls?' '+cls:''),[el('s
 // A page on paper hides nothing: every door opens before it prints.
 addEventListener('beforeprint',()=>{for(const d of document.querySelectorAll('#view details.door'))d.open=true});
 const recDay=(iso)=>iso?day(iso):'';
+// An owner's sign-off: the passkey step alone, so the pages around it may load late (./parts/split.ts keeps this one in the shell).
+async function signAccess(fingerprint){
+  // The passkey signs this list: SHA-256("purser/access-review/v1" ‖ SHA-256(the statement the server issued)),
+  // the statement naming the company, this owner, the fingerprint shown, the time and a nonce; derived here.
+  const ch=await api('/v1/access-review/challenge',{method:'POST',body:{fingerprint}});
+  const enc=new TextEncoder(),h=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(ch.statement))),tag=enc.encode('purser/access-review/v1'),u=new Uint8Array(tag.length+h.length);u.set(tag,0);u.set(h,tag.length);
+  if(ch.statement.split('\n')[3]!==fingerprint)throw new Error(t('cs.rec.acc.changed'));
+  let cred;try{cred=await navigator.credentials.get({publicKey:{challenge:new Uint8Array(await crypto.subtle.digest('SHA-256',u)),rpId:CFG.rpId,userVerification:'required',timeout:120000}})}
+  catch(e){throw new Error(e&&e.name==='NotAllowedError'?t('cs.stepup.cancelled'):(e&&e.message)||String(e))}
+  return api('/v1/access-review/sign-off',{method:'POST',body:{challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
+}
 REC_PAGES.access=async function(body){
   const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
   if(!owner){body.replaceChildren(still('people',t('cs.rec.acc.owners_only')));return}
@@ -49,14 +60,7 @@ REC_PAGES.access=async function(body){
   if(owner){sign=fresh?el('button','linkish',t('cs.rec.acc.again')):btn(t('cs.rec.acc.sign'),'primary','scan-face');if(fresh)sign.type='button';sign.id='rec-sign';
     sign.onclick=async()=>{sign.disabled=true;out.replaceChildren();
       try{
-        // The passkey signs this list: SHA-256("purser/access-review/v1" ‖ SHA-256(the statement the server issued)),
-        // the statement naming the company, this owner, the fingerprint shown, the time and a nonce; derived here.
-        const ch=await api('/v1/access-review/challenge',{method:'POST',body:{fingerprint:r.fingerprint}});
-        const enc=new TextEncoder(),h=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(ch.statement))),tag=enc.encode('purser/access-review/v1'),u=new Uint8Array(tag.length+h.length);u.set(tag,0);u.set(h,tag.length);
-        if(ch.statement.split('\n')[3]!==r.fingerprint)throw new Error(t('cs.rec.acc.changed'));
-        let cred;try{cred=await navigator.credentials.get({publicKey:{challenge:new Uint8Array(await crypto.subtle.digest('SHA-256',u)),rpId:CFG.rpId,userVerification:'required',timeout:120000}})}
-        catch(e){throw new Error(e&&e.name==='NotAllowedError'?t('cs.stepup.cancelled'):(e&&e.message)||String(e))}
-        const s=await api('/v1/access-review/sign-off',{method:'POST',body:{challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
+        const s=await signAccess(r.fingerprint);
         out.replaceChildren(note(t('cs.rec.acc.signed',{due:recDay(s.due_at)}),'ok'));await REC_PAGES.access(body)}
       catch(e){if(e instanceof Expired)return;out.replaceChildren(note(e.status===409?t('cs.rec.acc.changed'):e.message,e.status===409?'':'bad'))}finally{sign.disabled=false}}}
   const change=el('a','',t('cs.rec.acc.change'));change.href='#/settings?at=people';

@@ -2,7 +2,7 @@
 // how much a part is over; docs/portal-parts.md says what to do then. Measured 24 December 2026, with a tenth to spare.
 export const PORTAL_BUDGET = {
   /** The page at /: its head, its first lines and the list of its files. */
-  document: 23_500,
+  document: 23_650, // 25 Dec 2026, was 23,500: Records loads late now, so its file is in that list; the first script lost 5,800 bytes
   /** The shell's script, the larger of the two languages: the frame, the sign-in, every signing and the stop. */
   shell: 212_000,
   /** The shell's stylesheet. */

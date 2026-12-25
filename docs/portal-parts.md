@@ -35,7 +35,8 @@ Four things to know:
   loads stays in the shell with all it calls, so keep such lines out of a screen's module.
 - **Signing.** Whatever asks for the passkey, calls something that does, has terms signed or sends an approval (`CEREMONY`
   and `SIGNS` in [split.ts](../cloud/src/parts/split.ts)) is in the shell with everything it calls, found by its text. A
-  screen that signs calls the shell's function; a view that signs in its own body is not cut off at all. The
+  screen that signs calls the shell's function, and so does a page of a screen (`REC_PAGES.monthly = function…`); a view
+  that signs in its own body is not cut off at all. The
   operator's page (`platformView`) is the one exception, named there: it holds its own ceremony whole.
 - **Unusual code.** The reader refuses what it cannot be sure of, with the place: a template with `${}`, a `/` after a `}`, a
   statement without its `;` before the next one. Write it plainer; the tests fail on it before a merge.
