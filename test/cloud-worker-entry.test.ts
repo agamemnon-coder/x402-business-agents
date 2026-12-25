@@ -8,6 +8,7 @@ import worker, { alertsOf, connectOf, oidcOf, type Bindings } from "../cloud/src
 import { ENGINE_MODE } from "../cloud/src/engine/client.js";
 import type { D1Like } from "../cloud/src/store.js";
 import { RECOVERY_REQUESTS_SCHEMA } from "../cloud/src/recovery.js";
+import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { GUARD_CRON } from "../cloud/src/guard.js";
 import { SANCTIONS_ASSET_PATH } from "../cloud/src/sanctionsList.js";
 import { SOURCES, type SanctionsDataset } from "../src/compliance/sanctions/list.js";
@@ -59,9 +60,9 @@ describe("starting the Worker", () => {
   });
 
   it.each([["Purser Cloud", "production"], ["the try-it one", undefined]])("%s: an admin key alone does nothing, and the shared token nothing at all", async (_name, DEPLOYMENT) => {
-    const named = "k".repeat(43), shared = "t".repeat(43), sha = (t: string) => createHash("sha256").update(t).digest("hex"), day = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
-    const b = bindings({ ...(DEPLOYMENT ? { DEPLOYMENT } : {}), ADMIN_TOKEN_SHA256: sha(shared), ADMIN_KEYS: `max-test:${sha(named)}:read:${day}` });
-    const ask = async (token: string) => { const r = await worker.fetch(new Request("https://cloud.test/v1/admin/freeze", { headers: { authorization: `Bearer ${token}` } }), b); return [r.status, ((await r.json()) as { code?: string }).code]; };
+    const shared = "t".repeat(43), { key: named, entry } = await newAdminKey({ id: "max-test", scopes: ["tenants", "read"], days: 30, now: new Date() });
+    const b = bindings({ ...(DEPLOYMENT ? { DEPLOYMENT } : {}), ADMIN_TOKEN_SHA256: createHash("sha256").update(shared).digest("hex"), ADMIN_KEYS: entry });
+    const ask = async (token: string) => { const r = await worker.fetch(new Request("https://cloud.test/v1/admin/companies", { headers: { authorization: `Bearer ${token}` } }), b); return [r.status, ((await r.json()) as { code?: string }).code]; };
     expect(await ask(named)).toEqual([403, "admin_passkey_required"]);
     expect(await ask(shared)).toEqual([403, "admin_named_key"]);
   });
