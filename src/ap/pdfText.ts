@@ -12,6 +12,7 @@ import { Worker } from "node:worker_threads";
 import { constants, inflateSync } from "node:zlib";
 import { ledgerKey } from "../db/sameLedger.js";
 import { HIDDEN_SCAN_SOURCE, type HiddenText, type PdfBeside } from "./pdfHidden.js";
+import { cutLines } from "./eInvoiceText.js";
 import { fewMarks } from "../lib/marks.js";
 
 export const isPdf = (bytes: Uint8Array) => bytes.length > 4 && Buffer.from(bytes.subarray(0, 5)).toString("latin1") === "%PDF-";
@@ -261,7 +262,7 @@ const UNPDF = (): string => (unpdfUrl ??= pathToFileURL(createRequire(import.met
 /** Reads one PDF's text: what the worker thread does here, and what a runtime without worker threads supplies. */
 /** What a PDF's text layer gives: its text as a person sees it, text hidden on a page (named, left out), and whether a
  *  page is a picture with its text in an invisible layer under it (src/ap/pdfHidden.ts). */
-/** `unchecked`: the walk for text a person does not see could not follow this PDF (src/ap/pdfHidden.ts). */
+/** `unchecked`: the walk for text a person does not see could not follow this PDF (src/ap/pdfHidden.ts), or a line of it was too long to read as one. */
 /** `beside`: what the file holds beside its pages' text, only when asked for (src/ap/pdfHidden.ts besidePdfText); a reader that cannot say leaves it out. */
 export interface PdfRead { text: string; pages: number; hidden?: HiddenText[]; layered?: true; unchecked?: true; beside?: PdfBeside }
 export type PdfReader = (bytes: Uint8Array, maxPages: number, beside?: boolean) => Promise<PdfRead>;
@@ -397,5 +398,10 @@ export function pdfText(bytes: Uint8Array, opts: PdfTextOptions = {}): Promise<P
   const done = run.catch(() => undefined);
   if (!read) threadQueue = done;
   else if (ledger) queues.set(ledger, done);
-  return run.then((r) => ({ ...r, text: fewMarks(r.text), ...(r.hidden ? { hidden: r.hidden.map((h) => ({ ...h, text: fewMarks(h.text) })) } : {}) }));
+  // 24 Dec 2026: a PDF of 2 KB can hold one line of 120,000 letters, and the checks look on from each word to the line's
+  // end: minutes. It is read in shorter lines, and as a sentence may be cut in two, it is one nobody could check: a person signs.
+  return run.then((r) => {
+    const { text, longest } = cutLines(fewMarks(r.text));
+    return { ...r, text, ...(longest ? { unchecked: true as const } : {}), ...(r.hidden ? { hidden: r.hidden.map((h) => ({ ...h, text: fewMarks(h.text) })) } : {}) };
+  });
 }

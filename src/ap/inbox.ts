@@ -226,7 +226,7 @@ export function layeredFinding(layered: boolean | undefined): Finding | null {
  * pays it alone (src/ap/checkerCore.ts codeRequires) and the CFO compares the terms with the page.
  */
 export function uncheckedFinding(unchecked: boolean | undefined): Finding | null {
-  return unchecked ? { code: "text_not_checked", level: "warn", detail: "the PDF's text could not be checked for words a person does not see on the page (a drawing the check does not follow). The agent never pays it alone; the CFO compares the payee, the account and the amount with the page" } : null;
+  return unchecked ? { code: "text_not_checked", level: "warn", detail: "the PDF's text could not be checked for words a person does not see on the page (a drawing the check does not follow, or a line too long to read as one). The agent never pays it alone; the CFO compares the payee, the account and the amount with the page" } : null;
 }
 
 export function senderFinding(senderAuth: string | undefined): Finding | null {

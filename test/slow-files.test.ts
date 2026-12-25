@@ -8,6 +8,9 @@ import { sentencesOutOfShape } from "../src/policy/paymentTalk.js";
 import type { DB } from "../src/db/open.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { readUbl } from "../src/workplace/ubl.js";
+import { pdfText } from "../src/ap/pdfText.js";
+import { EN } from "./fakes/apInvoices.js";
+import { pdfOf, render } from "./fakes/pdf.js";
 import { testCloud } from "./support/cloud.js";
 
 const UBL = readFileSync(new URL("../fixtures/peppol/handcrafted-bergtex-invoice.xml", import.meta.url), "utf8");
@@ -28,6 +31,29 @@ describe("a file made to be slow is read in a moment", () => {
       expect(ms).toBeLessThan(6_000);
     } finally { c.close(); }
   }, 60_000);
+
+  // 24 Dec 2026 (review): 2 KB of PDF, one line of 200 KB. Two minutes and more, in the engine, past the PDF reader's own time limit.
+  it.each(["refund ", "herinnering 12,50 "])("a PDF with one line of 200 KB of %j, and it is never paid alone", async (fill) => {
+    const pdf = await render((d) => { for (const l of EN.split("\n")) d.text(l); d.fontSize(0.01).text(fill.repeat(200 * 1024 / fill.length), { lineBreak: false }); });
+    const read = await pdfText(pdf);
+    expect(read.unchecked).toBe(true);
+    expect(read.text.length).toBeGreaterThan(100_000);
+    expect(Math.max(...read.text.split("\n").map((l) => l.length))).toBeLessThanOrEqual(1_000);
+    const c = testCloud({ engine: true });
+    try {
+      const A = await c.tenant("northwind");
+      let codes: string[] = [];
+      const ms = await work(async () => { codes = ((await c.req("POST", "/v1/engine/documents", { key: A.session, body: { filename: "a.pdf", mime: "application/pdf", base64: pdf.toString("base64") } })).json.invoice as { findings: { code: string }[] }).findings.map((f) => f.code); });
+      expect(codes).toContain("text_not_checked");
+      expect(ms).toBeLessThan(15_000);
+    } finally { c.close(); }
+  }, 60_000);
+
+  it("an ordinary PDF's lines stay whole", async () => {
+    const read = await pdfText(await pdfOf(EN));
+    expect(read.unchecked).toBeUndefined();
+    expect(read.text).toContain("Total due EUR 1,850.00");
+  });
 
   it("a UBL file of 512 KB of unclosed tags is refused in a moment", async () => {
     const root = (inside: string) => Buffer.from(`<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2">${inside}</Invoice>`);
