@@ -129,7 +129,7 @@ describe("the AI security review", () => {
     expect(refused.run).toBe('node "$RUNNER_TEMP/review-script/ai-refused.ts" "This change was not reviewed by the AI"');
     expect(report.if).toBe("env.HAS_KEY == 'true' && steps.claude.outcome == 'success'");
     expect(job.steps[1]!.if).toBe("env.HAS_KEY != 'true'");
-    expect(job.steps[1]!.run).toMatch(/^echo "::error title=This change was not reviewed by the AI::KIT11_ANTHROPIC_API_KEY is not set.*exit 1$/);
+    expect(job.steps[1]!.run).toMatch(/^echo "::error title=This change was not reviewed by the AI::what this workflow needs is in docs\/security\/ai-security-review\.md"; exit 1$/);
   });
 
   it("runs the comment script from a copy made before Claude runs, and reads Claude's text from the execution file, never an env value", () => {
