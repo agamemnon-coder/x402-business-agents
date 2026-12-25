@@ -9,7 +9,6 @@
 // chains); the approvals; the audit chain's published links with the result of checking them (checkChainLinks) and of
 // the verify recorded on 3 Nov; a summary whose totals the tests hold to the record and to reconcile; a README.
 
-import { noFormula } from "../lib/csv.js";
 import { booksCsv, doubleEntry, trialBalance } from "./books.js";
 import { journalCsv, type JournalLine } from "./gl.js";
 import { RECORD_UNCHANGED, TRACE_FILE, type RunTrace } from "../demo/runTrace.js";

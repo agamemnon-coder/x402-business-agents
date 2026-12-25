@@ -204,7 +204,8 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
     done[r.table] = { what: r.what, total: n?.n ?? rows.length, rows: rows.map(shown) };
   }
   // The same three things stand below with every text looked through (keys_made, messages, devices): never beside it unread.
-  const { not_here, api_keys_made: _keys, feedback_sent: _sent, push_devices: _devices, ...rest } = base;
+  const { not_here, api_keys_made, feedback_sent, push_devices, ...rest } = base;
+  void [api_keys_made, feedback_sent, push_devices];
   return {
     ...rest, security_events: base.security_events.map((e) => ({ ...e, detail: hide(untold(e.detail)) })),
     devices, alert_addresses, invites, keys_made, stand_ins, messages, about_you, about_you_total: about_all + erased.length, done, rows_capped_at: ROWS_MAX,

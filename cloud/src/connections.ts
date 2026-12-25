@@ -9,7 +9,6 @@
 //   csv        supplier invoices and ledger journals as files Xero, QuickBooks Online and Exact Online import: FORMAT
 //              EXPORTS, built from each product's published import columns (read 13 Nov), not live integrations.
 
-import { noFormula } from "../../src/lib/csv.js";
 import { isClosingKey } from "../../src/ledger/reports.js";
 import { csvCell } from "../../src/lib/csv.js";
 import { bookedBills, bookedEntries, type BillLine, type BookedBill } from "./bookCodes.js";

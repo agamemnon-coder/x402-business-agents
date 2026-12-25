@@ -894,8 +894,6 @@ async function runConfirmedChange(c: Ctx, change: ChangeRow): Promise<Response> 
   return out;
 }
 
-/** A key a person made, as a passkey's removal names it. */
-interface PersonKey { id: string; name: string; scopes: string; created_at: string; expires_at: string | null; revoked_at: string | null }
 
 /** The card actions that let an agent's card spend, or spend on it: refused while the company's emergency stop is on. */
 const CARD_SPEND_KINDS: ReadonlySet<string> = new Set(["issue", "unfreeze", "limits", "test", "edge"]);
