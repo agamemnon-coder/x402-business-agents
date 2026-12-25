@@ -22,6 +22,8 @@ const ALLOWED = [
   "cloud/src/mail.ts -> cloud/src/guest/guest.ts",
   // So does the agreement gate: the demo company needs no signed agreement.
   "cloud/src/pilotAgreement.ts -> cloud/src/guest/guest.ts",
+  // And the engine's events: the demo company is told nothing outside.
+  "cloud/src/engine/events.ts -> cloud/src/guest/guest.ts",
   // The site's address, and the engine's words in the visitor's language.
   "src/config/brand.ts -> src/ui/siteUrl.ts",
   "src/engine/host.ts -> src/ui/i18n.ts",

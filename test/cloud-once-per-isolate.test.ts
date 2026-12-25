@@ -81,6 +81,7 @@ const NODE = "runs in Node only, where no request ends under a promise (the test
 const OBJECT = "a field of one Durable Object's desk: all its requests share that object's own context, which a visitor who leaves does not end";
 const COMPANY = "a field of one company's engine, inside that company's own Durable Object: no other company or request context shares it";
 const REVIEWED: Readonly<Record<string, string>> = {
+  "cloud/src/agentPassRoutes.ts seen": "one looker's own: askers() is made anew for every request that lists or opens asks",
   "cloud/src/engine/checkpoints.ts telling": COMPANY,
   "cloud/src/engine/client.ts stub": "one request's own: engineStubs is made anew for every request (cloud/src/worker.ts envOf)",
   "cloud/src/engine/fileKey.ts asking": COMPANY,

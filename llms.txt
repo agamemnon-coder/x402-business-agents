@@ -186,7 +186,7 @@ Under load:
 
 ## Security posture: self-assessments, not audits
 
-- No independent audit or penetration test has been done. What exists is written by the project itself: an OWASP ASVS 4.0.3 Level 2 self-assessment (204 pass, 8 fail of the 212 requirements that apply, re-assessed 5 December 2026; written with Claude, not verified by anyone independent): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/asvs-l2.md
+- No independent audit or penetration test has been done. What exists is written by the project itself: an OWASP ASVS 4.0.3 Level 2 self-assessment (206 pass, 6 fail of the 212 requirements that apply, re-assessed 5 December 2026, updated 25 December; written with Claude, not verified by anyone independent): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/asvs-l2.md
 - The threat model, each control with its evidence, and the risks still open (accepted risks included): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security.md
 - OpenSSF Best Practices: Silver, from the project's own answers to the programme's criteria (project 16923, as of 19 Nov; the live status is on the project page): https://www.bestpractices.dev/projects/16923
 - Security and trust: https://purseragent.com/security (each control with its proof, and what is not in place yet; sandbox and testnet only)

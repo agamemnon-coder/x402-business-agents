@@ -141,5 +141,5 @@ export function answerPages(text: (path: string) => string = repoText): Record<s
   const abs = (html: string) => html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/")
     // The font is used only when it is there in time: on a slow line a late swap moved a long answer under the reader.
     .replace(/font-display: swap/g, "font-display: optional");
-  return { index: abs(answersIndexPage(text)), nl: answersIndexPage(text, "nl"), ...Object.fromEntries(ANSWERS.map((a) => [a.slug, abs(answerPage(a.slug, text))])) };
+  return { index: abs(answersIndexPage(text)), nl: abs(answersIndexPage(text, "nl")), ...Object.fromEntries(ANSWERS.map((a) => [a.slug, abs(answerPage(a.slug, text))])) };
 }
