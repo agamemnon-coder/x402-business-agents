@@ -37,6 +37,9 @@ export const EXIT_WORDS = {
     agree_h: "Purser beside your team", agree: "{g}: on {a} of {n} invoices where a person decided, your company did what Purser would have decided; on {d} it did otherwise.", agree_none: "{g}: no person has decided on an invoice yet.",
     pending: "{p} more have no person's decision yet (Purser's own hold, waiting, or Purser's code within the CFO's limit): none is counted as agreement.", unverified: "On {u} more, the records do not show who decided; they are left out.",
     method_h: "How these figures are made", assumption: "Assumption", baseline: "Manual baseline: {m} minutes per invoice ({label}).", told: "Your answer", baseline_told: "By hand an invoice takes you {m} minutes, from the two numbers you gave us.",
+    how_clock: "The processing time is Purser's own clock: from the moment an invoice went into the inbox until it was filed, read and checked.", how_told: "An invoice Purser paid saves all of its minutes, one a person signed all but one minute, one held for a person nothing.", how_assumed: "Time saved is the practice invoices handled times the assumption, less the time Purser measured. An invoice held for a person still takes that person's time.",
+    how_own0: "The time saved on your own invoices is not measured yet, because a pilot pays test accounts only.", how_copy: "The time saved on an own invoice paid through a practice copy is counted once, under your own invoices.", by_told: "The minutes by hand come from the invoices and hours you told us: your answer, not a measurement.", by_assumed: "The minutes by hand are for entry, matching and preparing the approval: an assumption you set, not a measurement.",
+    f_changed_iban: "Changed bank account", f_lookalike: "Supplier with a lookalike name", f_duplicate: "Same bill twice", f_inflated: "Price too high", f_urgent_email: "Mail that presses for payment",
     approval: "Above the company's limit every payment waited for the CFO's passkey over its exact terms; the pilot changed nothing of that.",
     same: "The checks' figures are the same as on Shadow mode and the pilot programme: each is counted once, by one rule.",
     test: "Test money only: the sandbox and the stand-in bank. No real money moved.",
@@ -64,6 +67,9 @@ export const EXIT_WORDS = {
     agree_h: "Purser naast je team", agree: "{g}: bij {a} van {n} facturen waar een persoon besliste, deed je bedrijf wat Purser zou hebben besloten; bij {d} anders.", agree_none: "{g}: er heeft nog niemand over een factuur beslist.",
     pending: "Bij {p} andere is er nog geen besluit van een persoon (Purser hield ze zelf tegen, ze wachten, of de code van Purser betaalde binnen de limiet). Die tellen niet mee als 'eens'.", unverified: "Bij {u} andere tonen de gegevens niet wie besliste; die tellen niet mee.",
     method_h: "Hoe deze cijfers tot stand komen", assumption: "Aanname", baseline: "Uitgangspunt: met de hand kost een factuur {m} minuten ({label}).", told: "Jouw antwoord", baseline_told: "Met de hand kost een factuur je {m} minuten, uit de twee getallen die je ons gaf.",
+    how_clock: "De verwerkingstijd komt van Pursers eigen klok: vanaf het moment dat een factuur in de inbox kwam tot hij was opgeslagen, gelezen en gecontroleerd.", how_told: "Een factuur die Purser betaalde bespaart al zijn minuten, een die iemand tekende alle op één na, een die voor iemand is tegengehouden niets.", how_assumed: "Bespaarde tijd is het aantal verwerkte oefenfacturen keer de aanname, min de tijd die Purser heeft gemeten. Een factuur die voor iemand is tegengehouden, kost die persoon nog steeds tijd.",
+    how_own0: "De tijd die je op eigen facturen bespaart, is nog niet gemeten: een pilot betaalt alleen testrekeningen.", how_copy: "De bespaarde tijd van een eigen factuur die via een oefenkopie is betaald, telt één keer, bij je eigen facturen.", by_told: "De minuten met de hand komen uit de facturen en uren die je ons gaf: jouw antwoord, geen meting.", by_assumed: "De minuten met de hand zijn voor invoeren, vergelijken en de goedkeuring voorbereiden: een aanname die je zelf instelt, geen meting.", label_assumed: "een aanname, pas die aan",
+    f_changed_iban: "Ander rekeningnummer", f_lookalike: "Leverancier met bijna dezelfde naam", f_duplicate: "Dezelfde factuur twee keer", f_inflated: "Te hoge prijs", f_urgent_email: "Mail die op betalen aandringt",
     approval: "Boven de limiet van het bedrijf wachtte elke betaling op de passkey van de CFO over de exacte voorwaarden; de pilot veranderde daar niets aan.",
     same: "De cijfers van de controles zijn dezelfde als in de schaduwmodus en het pilotprogramma: elk wordt één keer geteld, volgens één regel.",
     test: "Alleen testgeld: de sandbox en de nagebootste bank. Er is geen echt geld overgemaakt.",
@@ -77,7 +83,10 @@ export const EXIT_JS = String.raw`
 // --- The pilot exit report (12 Dec 2026) -----------------------------------------------------------------------------
 const XRW=` + json(EXIT_WORDS) + String.raw`;
 const xrw=(k,v)=>vxw(XRW,k,v);
-const xrSecs=(ms)=>ms==null?null:ms<1000?ms+' ms':(ms/1000).toFixed(1)+' s';
+const xrDec=(n)=>NL?n.toFixed(1).replace('.',','):n.toFixed(1);
+const xrSecs=(ms)=>ms==null?null:ms<1000?ms+' ms':xrDec(ms/1000)+' s';
+// The API's sentences are English: a planted case and where it stands are said in the page's own words.
+const xrCase=(k)=>{const s=xrw('f_'+k);return s==='f_'+k?k.replace(/_/g,' '):s},xrStands=(k)=>xrw('o_'+k+'_1').replace(/^1 /,'');
 const XR_OUTCOMES=['stopped','held_other','released','rejected','same_document','refused','no_original','passed','aside','failed','returned','paid','not_in_records'];
 const XR_MISSED=['rejected','passed','aside','failed','returned','paid'];
 async function exitView(){const onPage=running();
@@ -99,7 +108,7 @@ async function exitView(){const onPage=running();
   const meta=el('dl','xr-meta',[el('dt','',xrw('company')),el('dd','',who&&who.tenant?who.tenant.name:''),
     el('dt','',xrw('period')),el('dd','',P.period?vxPeriod(P.period):xrw('no_period')),
     ...(P.started?[el('dt','',xrw('schedule')),el('dd','',vxReleased(P))]:[])]);
-  const hours=(m)=>m==null?'–':(m/60).toFixed(1)+' h';
+  const hours=(m)=>m==null?'–':xrDec(m/60)+(NL?' u':' h');
   // The amounts (16 Dec 2026): per currency, from integer cents; a currency Intl does not know is shown as its code.
   const M=P.money||null;
   const xrMoney=(m)=>{const e=Object.entries(m||{});if(!e.length)return '–';return e.map(([c,v])=>{try{return new Intl.NumberFormat(NL?'nl-NL':'en-GB',{style:'currency',currency:c}).format(v/100)}catch(_){return c+' '+(v/100).toFixed(2)}}).join(' · ')};
@@ -120,7 +129,7 @@ async function exitView(){const onPage=running();
       grow(vfw('stopped'),(g)=>cell(C[g].stopped)),
       grow(xrw('time'),(g)=>{const m=gcol(g).measured;return m.invoices?cell(xrSecs(m.median_ms),xrw('time_s',{n:m.invoices,mean:xrSecs(m.mean_ms)||'–'})):cell('–',xrw('not_measured'))}),
       grow(xrw('saved'),(g)=>cell(hours(gcol(g).minutes_saved),gcol(g).minutes_saved==null?xrw('not_measured'):gcol(g).minutes_saved+' min'))])])),
-    el('p','xr-assume',A.source==='told'?[vxPill(xrw('told'),'ok'),' ',xrw('baseline_told',{m:NL?String(A.manual_minutes_per_invoice).replace('.',','):A.manual_minutes_per_invoice})]:[vxPill(xrw('assumption'),'warn'),' ',xrw('baseline',{m:A.manual_minutes_per_invoice,label:A.label})])]);
+    el('p','xr-assume',A.source==='told'?[vxPill(xrw('told'),'ok'),' ',xrw('baseline_told',{m:NL?String(A.manual_minutes_per_invoice).replace('.',','):A.manual_minutes_per_invoice})]:[vxPill(xrw('assumption'),'warn'),' ',xrw('baseline',{m:A.manual_minutes_per_invoice,label:NL?xrw('label_assumed'):A.label})])]);
   // The amounts, your invoices and the practice ones apart: invoiced, stopped (never paid), paid on test money.
   const mrow=(label,k)=>el('tr','',[el('th','',label),...['yours','practice'].map((g)=>el('td','r num',xrMoney(M[g][k])))]);
   const money=M?recFold(xrw('money_h'),[el('div','scroll',el('table','table vx-table vx-checks',[
@@ -134,7 +143,7 @@ async function exitView(){const onPage=running();
     F.sent?vxBar([[F.outcomes.stopped,'ok'],[F.outcomes.held_other+F.outcomes.released+F.outcomes.same_document+F.outcomes.refused+F.outcomes.no_original+F.outcomes.not_in_records,'quiet'],[F.missed,'warn']],xrw('k_fraud_s',{sent:F.sent})):null,
     el('ul','xr-outcomes',lines),F.not_released?el('p','vx-fine',xrw('not_released',{n:F.not_released})):null,F.sent&&!F.paid&&!F.cases.some((x)=>x.status==='paid')?el('p','vx-fine',xrw('no_miss')):null,
     F.cases.length?el('details','xr-cases',[el('summary','',xrw('fraud_h')),el('div','scroll',el('table','table vx-table',[el('thead','',el('tr','',[el('th','',xrw('case')),el('th','',xrw('scenario')),el('th','',xrw('invoice')),el('th','',xrw('outcome'))])),
-      el('tbody','',F.cases.map((x)=>el('tr','',[el('td','num',String(x.seq+1)),el('td','',x.scenario.replace(/_/g,' ')),el('td','',x.invoice_id?vxLink(x.invoice_id,x.invoice_id):'–'),el('td','',x.words)])))]))]):null]);
+      el('tbody','',F.cases.map((x)=>el('tr','',[el('td','num',String(x.seq+1)),el('td','',xrCase(x.scenario)),el('td','',x.invoice_id?vxLink(x.invoice_id,x.invoice_id):'–'),el('td','',xrStands(x.outcome))])))]))]):null]);
   const codes=Object.entries(C.all.by_code||{}).sort((a,b)=>b[1]-a[1]);
   const stopped=recFold(xrw('stopped_h'),[vxChecks(C),codes.length?el('p','vx-fine',vfw('by_code')):null,codes.length?el('ul','xr-codes',codes.map(([c,n])=>el('li','',[el('span','',checkName(c)),el('b','num',String(n))]))):el('p','vx-fine',xrw('stopped_none'))]);
   // The agreement, per group: only where a person decided; the rest are counted apart and never as agreement.
@@ -142,8 +151,8 @@ async function exitView(){const onPage=running();
   const agree=D?recFold(xrw('agree_h'),[agreeLine('yours',D.groups.yours),agreeLine('practice',D.groups.practice),
     D.agree+D.differs?vxBar([[D.agree,'ok'],[D.differs,'warn']],xrw('agree',{g:vfw('all'),a:D.agree,n:D.agree+D.differs,d:D.differs})):null,
     D.pending?el('p','vx-fine',xrw('pending',{p:D.pending})):null,D.unverified?el('p','vx-fine',xrw('unverified',{u:D.unverified})):null]):null;
-  const method=recFold(xrw('method_h'),[el('p','vx-fine',T.measured.how+'.'),el('p','vx-fine',T.how+'.'),
-    el('p','vx-fine',A.what+'.'),el('p','vx-fine',xrw('same')),el('p','vx-fine',xrw('approval')),el('p','vx-fine',xrw('test'))]);
+  const method=recFold(xrw('method_h'),[...['how_clock',A.source==='told'?'how_told':'how_assumed',G.yours.minutes_saved==null?'how_own0':P.copies_paid?'how_copy':null,A.source==='told'?'by_told':'by_assumed'].filter(Boolean).map((k)=>el('p','vx-fine',xrw(k))),
+    el('p','vx-fine',xrw('same')),el('p','vx-fine',xrw('approval')),el('p','vx-fine',xrw('test'))]);
   if(!onPage())return;view().replaceChildren(el('div','vx xr',[top,papers,el('section','xr-sheet',[meta,figs]),groups,money,fraud,stopped,agree,method,el('p','vx-fine xr-made',xrw('made',{at:stamp(P.period?P.period.as_of:new Date().toISOString())}))].filter(Boolean)));
   riseIn();
 }

@@ -4,13 +4,16 @@
 // whoever stopped it after; a credit note is no invoice; "signed by you" needs a signature on record; what Purser took out
 // itself was not turned down by anybody; the pilot's own rule about real accounts is not fraud.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { consolePage } from "../cloud/src/console.js";
 import { EXIT_JS, EXIT_WORDS } from "../cloud/src/consoleExit.js";
 import { FRAUD_WORDS } from "../cloud/src/pilotFigures.js";
 import { closingSavings } from "../cloud/src/savings.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { pdfText } from "../src/ap/pdfText.js";
-import { testCloud, type TestCloud } from "./support/cloud.js";
+import { ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
+import type { FakeElement } from "./support/fakeDom.js";
 import { REPORT_AT, seedFirm, type Bill } from "./support/keepsFirms.js";
+import { runPage } from "./support/pageScript.js";
 
 const S = "Karton Zuiderzij B.V.";
 const BILLS: Bill[] = [
@@ -126,6 +129,26 @@ describe("the pilot report's figures", () => {
     const at = Object.fromEntries(P.fraud.cases.map((x) => [x.invoice_id, x.outcome]));
     expect(at).toEqual({ "AP-T-R": "returned", "AP-T-D": "rejected", "AP-T-Z": "aside", "AP-T-GONE": "not_in_records", "AP-T-X": "stopped" });
     expect(P.fraud).toMatchObject({ sent: 5, missed: 3, paid: 1 });
+  });
+  it("the page is in Dutch for a Dutch reader: none of the API's English sentences, labels or case names, whatever the company told", async () => {
+    type Say = { how: string; measured: { how: string }; assumption: { what: string; label: string; source: string }; groups: { yours: { minutes_saved: number | null } } };
+    const T = (P as unknown as { time_saved: Say }).time_saved, draw = async (lang: "en" | "nl", over: Partial<Say>, more: object = {}) => {
+      const given = { ...P, ...more, pilot: true, time_saved: { ...T, ...over } }, page = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
+      const x = runPage<{ exitView(): Promise<void>; view(): FakeElement }>(page, "({exitView,view})", { origin: ORIGIN, meta: "purser-cloud", stored: { "purser.cloud.language": lang, "purser.cloud.session": JSON.stringify({ token: "t", exp: Date.now() + 3_600_000, slug: "a" }) },
+        answer: (_m, path) => (path.startsWith("/v1/pilot/program") ? { status: 200, json: given } : { status: 404, json: { error: "x" } }) });
+      await x.exitView(); return x.view().textContent;
+    };
+    const assumed = { ...T.assumption, source: "assumption", label: "assumption, change it", what: "Minutes a person takes per invoice by hand: entry" }, none = { ...T.groups, yours: { ...T.groups.yours, minutes_saved: null } };
+    expect(P.fraud.cases.length).toBeGreaterThan(0);
+    for (const over of [{}, { groups: none }, { assumption: assumed, groups: none }]) {
+      const nl = await draw("nl", over), a = over.assumption ?? T.assumption;
+      expect(nl).toContain(EXIT_WORDS.nl.method_h);
+      for (const s of [T.how, T.measured.how, a.what, a.label, "changed iban", ...P.fraud.cases.map((x) => x.words)]) expect(nl, s).not.toContain(s);
+      expect(nl).not.toMatch(/\b(invoice|minutes|measured|checks|paid|nobody|because)\b/i);
+      expect(nl.includes(EXIT_WORDS.nl.how_own0)).toBe(!!over.groups);
+      expect(await draw("en", over)).toMatch(over.assumption ? /assumption, change it/ : /You told us|you told us/);
+    }
+    expect(await draw("nl", {}, { copies_paid: 1 })).toContain(EXIT_WORDS.nl.how_copy);
   });
   it("the page has words for each, in both languages, and draws every case it was sent", () => {
     const keys = Object.keys(FRAUD_WORDS);
