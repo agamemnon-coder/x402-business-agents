@@ -57,6 +57,5 @@ export function cloudTarget(db: TenantDb, blobs: Blobs, now: () => Date, sql: Sq
       [db.tenantId, h.audit_seq, h.audit_hash, h.entry_id, h.entry_hash, now().toISOString()]);
       stood = words(h);
     },
-    apply: async (batch) => applySync(db, blobs, SyncBatch.parse(batch), now()),
   };
 }

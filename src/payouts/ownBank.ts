@@ -26,7 +26,6 @@ import { fromCents } from "../lib/money.js";
 import { maybeThisFile } from "./unmatchedLines.js";
 import { sha256Hex } from "../lib/terms.js";
 import { signedTerms, type ProposalRow } from "../policy/approvals.js";
-import { signerStopped } from "../policy/signedApproval.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { callbackRefusal } from "../policy/callbackVerify.js";
 import { canaryHoldWords } from "../policy/canary.js";

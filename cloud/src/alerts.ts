@@ -16,7 +16,7 @@
 
 import { z } from "zod";
 import { dropActivation, pendingActivations, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
-import { noLinks, plain } from "./alertWords.js";
+import { flattened, noLinks, plain } from "./alertWords.js";
 import { withinRate } from "./auth.js";
 import { chatMessage, type BusinessEvent } from "./connections.js";
 import { randomToken, sha256Hex } from "./crypto.js";

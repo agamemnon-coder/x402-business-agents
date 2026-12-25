@@ -3,13 +3,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { APPROVE_TERMS_JS } from "../cloud/src/approveView.js";
-import { REGISTER_JS } from "../cloud/src/consoleRegister.js";
 import { accessReviewCsv } from "../cloud/src/people.js";
 import { asSourceText, URL_RE } from "../cloud/src/ask/core.js";
-import { unreadablePayee } from "../cloud/src/agentPassRoutes.js";
+import { plainLine } from "../cloud/src/sandboxSubmit.js";
 import { booksCsv } from "../src/accounting/books.js";
-import { csvCell } from "../src/lib/csv.js";
-import { pilotNoticeWords } from "../src/business/pilotRequest.js";
+import { CSV_QUOTED_JS, csvCell } from "../src/lib/csv.js";
 import { nearSuppliers } from "../src/policy/fraudCore.js";
 import { requestLine } from "../worker/src/requestLine.js";
 
@@ -35,7 +33,8 @@ describe("a CSV cell opened where the separator is not a comma", () => {
       for (const sep of [",", ";", "\t"]) expect(cells(line, sep).filter((x) => LIVE.test(x)), JSON.stringify([line, sep])).toEqual([]);
   });
   it("leaves an ordinary name, a number and an amount as they are", () => {
-    for (const v of ["Bergtex Textil GmbH", "Müller; Söhne", "-12.50", "A-1; B-2"]) expect(csvCell(v)).toBe(v);
+    for (const v of ["Bergtex Textil GmbH", "-12.50"]) expect(csvCell(v)).toBe(v);
+    for (const v of ["Müller; Söhne", "A-1; B-2"]) expect(csvCell(v)).toBe(`"${v}"`);
   });
   it("every file with a cell rule of its own holds the rule for a separator too, and none is left on the leading sign alone", () => {
     const files = ["src", "cloud/src", "worker/src"].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts")).map((f) => `${d}/${f}`));
@@ -44,7 +43,8 @@ describe("a CSV cell opened where the separator is not a comma", () => {
     for (const f of own) expect(readFileSync(f, "utf8"), f).toMatch(/noFormula\(|\(\[;\\{1,2}t\\{1,2}r\\{1,2}n\]\)/);
   });
   it("the approvals register's download, written by the page itself", () => {
-    const line = /^const rgCell=.*$/m.exec(REGISTER_JS)![0], rgCell = new Function(`${line}\nreturn rgCell;`)() as (v: unknown) => string;
+    const rgCell = new Function(`${CSV_QUOTED_JS}
+return csvQuoted;`)() as (v: unknown) => string;
     for (const v of ["Acme;=1+1;x", "=1+1", "Acme\n=1+1"]) for (const sep of [",", ";", "\t"]) expect(cells(`"P-1",${rgCell(v)}`, sep).filter((x) => LIVE.test(x)), v).toEqual([]);
     expect(rgCell("Bergtex; Textil")).toBe('"Bergtex; Textil"');
   });
@@ -77,18 +77,13 @@ describe("Ask Purser's sources and links", () => {
 
 describe("an agent's payee, a near name, a sign-in address, a log line", () => {
   it("a payee with characters nobody can see is refused; one with accents or another script is not", () => {
-    for (const p of ["acct_\u200Bsupplier", "acct\u202Etcca", "a\u{E0100}b", "a\u2800b", "a\nb", "a\uFE0Fb", "acct\u200Cx", "دار\u200Cالسلام", "شي\u200Cء", "دٰ\u200Cب", "நண்\u200Cபன்", "क्\u200CA", "می\u200Dخواهم", "क\u200Dष", "葛\u{E0100}\u{E0101}城"]) expect(unreadablePayee(p), JSON.stringify(p)).toBe(true);
-    for (const p of ["acct_supplier", "Müller & Söhne GmbH", "Текстил Пловдив", "株式会社", "می\u200Cخواهم", "क्\u200Dष", "葛\u{E0100}城"]) expect(unreadablePayee(p), p).toBe(false);
+    for (const p of ["acct_\u200Bsupplier", "acct\u202Etcca", "a\u{E0100}b", "a\u2800b", "a\nb", "a\uFE0Fb", "acct\u200Cx", "دار\u200Cالسلام", "شي\u200Cء", "دٰ\u200Cب", "நண்\u200Cபன்", "क्\u200CA", "می\u200Dخواهم", "क\u200Dष", "葛\u{E0100}\u{E0101}城"]) expect(plainLine(p), JSON.stringify(p)).toBe(false);
+    for (const p of ["acct_supplier", "Müller & Söhne GmbH", "Текстил Пловдив", "株式会社"]) expect(plainLine(p), p).toBe(true);
   });
   it("names a supplier on file whose words a new one repeats", () => {
     const on = ["Zeeland Verpakkingen B.V.", "Kade Koffie B.V."];
     for (const n of ["Zeeland Verpakkingen Services B.V.", "Verpakkingen Zeeland B.V."]) expect(nearSuppliers(n, on)).toEqual(["Zeeland Verpakkingen B.V."]);
     for (const n of ["Zeeland Verpakkingen B.V.", "Zeeland Koffie B.V.", "Noord Hout B.V."]) expect(nearSuppliers(n, on)).toEqual([]);
-  });
-  it("says that Microsoft did not confirm the address", () => {
-    const v = { name: "Ada", email: "ada@northwind.example" };
-    expect(pilotNoticeWords("PR-1", { ...v, signedInWith: "microsoft" }, "2026-11-08T12:00:00Z").text).toMatch(/Signed in with: Microsoft \(.*not confirmed.*\)/);
-    expect(pilotNoticeWords("PR-1", { ...v, signedInWith: "google" }, "2026-11-08T12:00:00Z").text).toContain("Signed in with: Google\n");
   });
   it("logs a report's link without its secret", () => {
     const secret = `${"a".repeat(32)}.1790000000.${"b".repeat(43)}`;

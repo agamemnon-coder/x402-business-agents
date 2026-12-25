@@ -37,7 +37,7 @@ describe("an auditor's link", () => {
     const made = (await make(eve)).json;
     const list = await c.req("GET", LINKS, { key: t.session });
     expect(list.status).toBe(200);
-    expect(list.json.links).toEqual([{ id: made.id, label: "Year end", created_by: eve.id, created_at: expect.any(String), expires_at: made.expires_at }]);
+    expect(list.json.links).toEqual([{ id: made.id, label: "Year end", made_by: eve.id, made_at: expect.any(String), expires_at: made.expires_at, revoked_at: null, status: "active" }]);
     expect(JSON.stringify(list.json)).not.toContain("/v1/headless/audit/");
     const viewer = await addPerson(c, "northwind", t.session, "viewer", "Vic Viewer");
     expect((await c.req("GET", LINKS, { key: viewer.session })).status).toBe(403);
@@ -45,7 +45,7 @@ describe("an auditor's link", () => {
     const other = await c.tenant("other");
     expect((await c.req("GET", LINKS, { key: other.session })).json.links).toEqual([]);
     expect((await c.req("POST", `${LINKS}/${made.id as string}/revoke`, { key: t.session })).status).toBe(200);
-    expect((await c.req("GET", LINKS, { key: t.session })).json.links).toEqual([]);
+    expect((await c.req("GET", LINKS, { key: t.session })).json.links).toMatchObject([{ id: made.id, status: "revoked" }]);
   });
 
   it.each([["deactivate", {}], ["role", { role: "viewer" }], ["erase", {}]])("ends when its maker leaves (%s)", async (how, b) => {

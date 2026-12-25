@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm";
 import { askPageResponse } from "../cloud/src/ask/page.js";
 import { withBaseline } from "../cloud/src/baseHeaders.js";
 import { handle } from "../cloud/src/app.js";
-import { fromAddress } from "../src/lib/mailAuth.js";
+import { addressOf as fromAddress } from "../src/lib/mailAuth.js";
 import { swSource } from "../src/pwa/sw.js";
 import { withInboxSession } from "../worker/src/inboxSession.js";
 import { COMMON_HEADERS } from "../worker/src/core.js";
