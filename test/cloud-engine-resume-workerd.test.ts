@@ -13,7 +13,6 @@
 // test:d1), where wrangler's toolchain is installed (npm ci --prefix worker). Local only: no network, no Cloudflare
 // account, nothing kept. Test money only: the stand-in bank. The reconciliation of payouts at Airwallex (items D and E)
 // is not run here: these objects have no Airwallex gateway (test/cloud-engine-reconcile.test.ts runs it in Node).
-import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -24,7 +23,7 @@ import { withAgreementSeed } from "./support/workerdSeed.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { ADMIN_TOKEN, ORIGIN, RP } from "./support/cloud.js";
+import { ORIGIN, RP } from "./support/cloud.js";
 import { aliasOf, cloudWranglerConfig } from "./support/wranglerConfig.js";
 
 interface Workerd { ready: Promise<void>; fetch(url: string, init?: RequestInit): Promise<Response>; dispose(): Promise<void> }
@@ -46,7 +45,6 @@ type Answer = { status: number; json: Record<string, unknown> & { error?: string
 const WORKERD_CHECKPOINT_SECRET = "test-only-cloud-checkpoint-secret-workerd-0123456789abcd";
 const D1 = process.env.CLOUD_DB === "d1";
 const SESSION_SECRET = "s".repeat(48);
-const ADMIN_TOKEN_SHA256 = createHash("sha256").update(ADMIN_TOKEN).digest("hex");
 const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
 // The engine reads the real date here: the sample invoices fall due in 2027 (as in test/cloud-engine-workerd.test.ts).
 const EN_DUE = EN.replace(/Due date: (\d+ November) 2026/, "Due date: $1 2027");
@@ -79,7 +77,7 @@ if (D1) describe("the engine's resume in a real Durable Object (local workerd, c
   const people = workerdPeople(req);
   const state = async (c: Company) => (await req("GET", `/__test/${c.id}/state`)).json as unknown as State;
   const company = async (slug: string): Promise<Company> => {
-    const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" } } });
+    const r = await req("POST", "/v1/admin/tenants", { ...(await people.admin()), body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" } } });
     if (r.status !== 201) throw new Error(`company ${slug}: ${r.status} ${JSON.stringify(r.json)}`);
     const id = (r.json.tenant as { id: string }).id, owner = (r.json.owner as { id: string }).id;
     await people.agreement(id);
@@ -124,7 +122,7 @@ if (D1) describe("the engine's resume in a real Durable Object (local workerd, c
       durable_objects: config.durable_objects, migrations: config.migrations, define: config.define, alias: aliasOf(config), rules: config.rules,
       d1_databases: [{ binding: config.d1_databases[0]!.binding, database_name: config.d1_databases[0]!.database_name, database_id: "00000000-0000-0000-0000-000000000002" }],
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),
-      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", PURSER_CLOUD_CHECKPOINT_KEY: WORKERD_CHECKPOINT_SECRET, SESSION_SECRET, ADMIN_TOKEN_SHA256, ADMIN_KEYS: await people.adminKeys },
+      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", PURSER_CLOUD_CHECKPOINT_KEY: WORKERD_CHECKPOINT_SECRET, SESSION_SECRET, ADMIN_KEYS: await people.adminKeys },
     }));
     workerd = await wrangler.unstable_startWorker({ config: join(dir, "wrangler.json"), dev: { persist: false, watch: false, remote: false, inspector: false, logLevel: "error", server: { hostname: "127.0.0.1", port: 0 } } });
     await workerd.ready;
