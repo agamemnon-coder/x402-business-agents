@@ -118,7 +118,7 @@ function obFile(o,p){
       kids.push(el('div','acts',[g]))}
     else if(ready)kids.push(el('p','fine',obw('get_who')));
     // A wrong "did not pay" can still be put right, never the other way round.
-    const late=!!s.reopened||s.state==='unpaid',asks=s.state==='check'?['paid','not_paid']:s.stopped?[...(late&&o.owner?['paid']:[]),'not_paid']:late&&o.owner?['paid']:[];
+    const late=!!s.reopened||s.state==='unpaid',asks=s.state==='check'?s.lines&&!s.lines.length?[]:['paid','not_paid']:s.stopped?[...(late&&o.owner?['paid']:[]),'not_paid']:late&&o.owner?['paid']:[];
     if(asks.length){if(o.owner){const form=holdForm(),answers=asks.map((said_)=>{const gone=!!s.stopped&&said_==='not_paid',name=obw(gone?'clear_nothing':late?'clear_late':'clear_'+said_),b=btn(name);b.dataset.act='clear_check';b.dataset.answer=said_;
         b.onclick=()=>form.open(b,{kind:'clear_check',action:'clear_check',target:p.id,other:said_,path:'/v1/engine/proposals/'+encodeURIComponent(p.id)+'/own-bank-check',body:(reason)=>({answer:said_,reason}),read:async()=>obState(await read()||{state:'filed'}),
           title:name,words:obw(gone?'clear_nothing_s':'clear_'+said_+(said_==='not_paid'&&!s.reopens?'_shut':'_s')),label:obw('clear_f'),min:10,list:obLine,now:(x)=>obw('clear_now',{state:x}),done:()=>({text:obw('clear_done'),tone:'ok'}),moved:async()=>{const now=await read();if(now){draw(now);said.replaceChildren(note(obw('clear_done'),'ok'))}await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}});return b});

@@ -200,7 +200,7 @@ export function ownBankState(db: DB, proposalId: string): OwnBankState | null {
   const after = (answer: LineRow | undefined, l: LineRow) => !!answer && answer.cleared_at! >= l.recorded_at;
   const say = (state: OwnBankStateName, l?: { booking_date: string | null }): OwnBankState => ({ state, filed_at: file.filed_at, on: l?.booking_date ?? null, flag: null, detail: null });
   const flag = all.filter(asks).at(-1);
-  if (flag) return { ...say("check", flag), flag: flag.outcome, detail: flag.detail, lines: openFlags(db, proposalId, "paid"), ...(reopens(db, proposalId) ? { reopens: true as const } : {}) };
+  if (flag) return { ...say("check", flag), flag: flag.outcome, detail: flag.detail, lines: openFlags(db, proposalId, "paid"), ...(!givenBack(db, proposalId) && reopens(db, proposalId) ? { reopens: true as const } : {}) };
   const returned = last("returned"), booked = last("booked"), pending = last("pending"), paid = said("paid"), denied = paid ? undefined : said("not_paid");
   // Money back stands, unless an owner recorded after it that the bank did pay (a return the bank took back).
   if (returned && !after(paid, returned)) return say("returned", returned);
@@ -252,9 +252,10 @@ export const CHECK_CLEARED_EVENT = "bank_statement.check_cleared";
  * that carry that answer. Never the reverse.
  */
 export function openFlags(db: DB, proposalId: string, answer: BankAnswer): FlaggedLine[] {
-  // A file that was thrown away takes no answer: its bill stays closed for a person (./rowConflict.ts).
+  // A file that was thrown away takes no answer, and neither does a line that named a file after it was given back: the
+  // bill stays closed for a person (./rowConflict.ts), whatever would be said.
   if (thrownAway(db, proposalId)) return [];
-  const all = linesOf(db, proposalId), open = all.filter(asks);
+  const all = linesOf(db, proposalId).filter((l) => !db.prepare("SELECT 1 FROM audit_log WHERE event = 'bank_statement.after_thrown_away' AND subject = ?").get(l.entry_key)), open = all.filter(asks);
   return (open.length || answer === "not_paid" ? open : all.filter((l) => l.answer === "not_paid"))
     .map((l) => ({ key: l.entry_key, flag: l.outcome, amount: fromCents(l.amount_cents), currency: l.currency, on: l.booking_date }))
     .sort((x, y) => (x.key < y.key ? -1 : 1));

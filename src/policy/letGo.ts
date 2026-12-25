@@ -23,7 +23,9 @@ const has = (db: DB, table: string): boolean => !!db.prepare("SELECT 1 FROM sqli
 /**
  * Why this bill is not paid again, or null (24 Dec 2026): an owner recorded that the bank had nothing of an earlier file
  * of it, and gave the bill back (src/payouts/ownBank.ts givesBack), and the bank's statement shows that file after all.
- * A line an owner answered "did not pay" does not count, unless one said "it paid" about it: "paid" once said stands.
+ * A line an owner answered "did not pay" before the bill was given back does not count, unless one said "it paid" about it:
+ * "paid" once said stands. A line that came after takes no answer (src/payouts/ownBank.ts openFlags), and closes the bill
+ * before this is asked (conflictElsewhere).
  */
 function earlierFileRefusal(db: DB, proposalId: string): string | null {
   if (!has(db, "bank_statement_entries")) return null;
