@@ -52,7 +52,7 @@ function billDenied(d,here,o){if(!d)return null;o=o||{};const other=!!(o.vendor&
   if(d.withdrawn||!o.owner)return n;
   const box=el('div','denied-at',[n]),msg=el('div',''),go=btn(blcw('withdraw'),'','undo-2');msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');go.dataset.act='withdraw_note';
   go.onclick=async()=>{go.disabled=true;try{const at='/v1/engine/bill-calls/'+encodeURIComponent(here),st=await engineCall(at+'/withdrawal?note='+encodeURIComponent(d.note_id));
-      const k=await navigator.credentials.get({publicKey:{challenge:fromB64u(st.challenge),rpId:CFG.rpId,allowCredentials:(st.allow||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),userVerification:'required',timeout:120000}});
+      const k=await passkeyFor(st);
       const r=await engineCall(at+'/withdraw',{method:'POST',body:{note_id:st.note_id,recorded_at:st.recorded_at,credential:signedOf(k)}});
       const next=billDenied(r.denied,here,o);box.replaceChildren(...[next,note(blcw('withdraw_done'),'ok')].filter(Boolean))}
     catch(e){go.disabled=false;if(!(e instanceof Expired))msg.replaceChildren(note(e&&e.name==='NotAllowedError'?blcw('withdraw_cancelled'):e.message,'bad'))}};
@@ -78,7 +78,7 @@ function billCallCard(b,o){
   const call=()=>{const who=radios('bc-n-'+b.invoice_id,blcw('pick'),b.contacts.map((c)=>[c.contact_id,number(c)])),said=radios('bc-o-'+b.invoice_id,blcw('said'),['THEIRS','NOT_THEIRS','NO_ANSWER'].map((k)=>[k,blcw(k)])),go=btn(blcw('save'),'primary','scan-face');go.dataset.act='note_call';
     go.onclick=async()=>{const c=who.querySelector('input:checked'),x=said.querySelector('input:checked');if(!c){who.querySelector('input').focus();return}if(!x){say(blcw('first'),'warn');said.querySelector('input').focus();return}
       go.disabled=true;try{const st=await engineCall(at+'/statement?contact='+encodeURIComponent(c.value)+'&outcome='+encodeURIComponent(x.value));
-        const k=await navigator.credentials.get({publicKey:{challenge:fromB64u(st.challenge),rpId:CFG.rpId,allowCredentials:(st.allow||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),userVerification:'required',timeout:120000}});
+        const k=await passkeyFor(st);
         const r=await engineCall(at+'/note',{method:'POST',body:{contact_id:c.value,outcome:st.outcome,recorded_at:st.recorded_at,credential:signedOf(k)}});
         b=r.bill;draw();say(blcw('done_'+st.outcome),st.outcome==='THEIRS'?'ok':st.outcome==='NOT_THEIRS'?'bad':'info')}
       catch(e){go.disabled=false;fail(e)}};

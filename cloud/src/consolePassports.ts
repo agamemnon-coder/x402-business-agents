@@ -37,6 +37,19 @@ const agpSha=async(bytes)=>new Uint8Array(await crypto.subtle.digest('SHA-256',b
 const agpHex=(u)=>Array.from(u,(b)=>b.toString(16).padStart(2,'0')).join('');
 const agpTagged=async(tag,hex)=>{const t=new TextEncoder().encode(tag),h=Uint8Array.from(hex.match(/../g).map((x)=>parseInt(x,16))),u=new Uint8Array(t.length+h.length);u.set(t,0);u.set(h,t.length);return agpSha(u)};
 const agpMoney=(c,cur)=>(cur||'')+' '+(Math.floor(c/100)).toLocaleString(NL?'nl-NL':'en-GB')+'.'+String(c%100).padStart(2,'0');
+// The two signatures of this page, each on its own: signing is in the portal's first script (./parts/split.ts), the page
+// around it comes when it is opened. Each works the hash out here from what is shown, and stops when it is another (why).
+/** The CFO's or owner's passkey over exactly this ask. */
+async function agpSignAsk(a,why){
+  const sha=agpHex(await agpSha(new TextEncoder().encode(agpJcs(a.request))));
+  if(sha!==a.request_sha256)throw new Error(why);
+  const cred=await navigator.credentials.get({publicKey:{challenge:await agpTagged('purser/approve/v1',sha),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
+  await api('/v1/agents/asks/'+encodeURIComponent(a.id)+'/approve',{method:'POST',body:{credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}})}
+/** The CFO's passkey over exactly this passport. */
+async function agpSignPassport(d,why){const b=d.body;
+  const sha=agpHex(await agpSha(new TextEncoder().encode(agpJcs(b))));if(sha!==d.sha256)throw new Error(why);
+  const cred=await navigator.credentials.get({publicKey:{challenge:await agpTagged('purser/agent-passport/v1',sha),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(b.cfo.credential_id)}],userVerification:'required',timeout:120000}});
+  await api('/v1/agents/passports',{method:'POST',body:{body:b,assertion:assertionOf(cred)}})}
 async function passportsView(q){const onPage=running();
   title(agpw('title'));
   const me=await api('/v1/me').catch(()=>null);const cfo=!!(me&&me.role==='cfo'),owner=!!(me&&me.role==='owner');
@@ -64,10 +77,7 @@ async function passportsView(q){const onPage=running();
   for(const a of waiting){const msg=el('div','');msg.setAttribute('role','status');
     const ok=btn(agpw('approve'),'primary','scan-face'),no=btn(agpw('reject'),'','circle-minus');
     ok.disabled=!(a.status==='waiting'?cfo:(cfo||owner));ok.onclick=async()=>{ok.disabled=true;msg.replaceChildren();
-      try{const sha=agpHex(await agpSha(new TextEncoder().encode(agpJcs(a.request))));
-        if(sha!==a.request_sha256)throw new Error(agpw('mismatch'));
-        const cred=await navigator.credentials.get({publicKey:{challenge:await agpTagged('purser/approve/v1',sha),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
-        await api('/v1/agents/asks/'+encodeURIComponent(a.id)+'/approve',{method:'POST',body:{credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
+      try{await agpSignAsk(a,agpw('mismatch'));
         msg.replaceChildren(note(agpw('approved'),'ok'))}catch(e){msg.replaceChildren(note(e.message||String(e),'bad'));ok.disabled=false}};
     no.onclick=async()=>{no.disabled=true;try{await api('/v1/agents/asks/'+encodeURIComponent(a.id)+'/reject',{method:'POST'});msg.replaceChildren(note(agpw('rejected'),'ok'))}catch(e){msg.replaceChildren(note(e.message,'bad'));no.disabled=false}};
     // What the passkey signs is the request: payee, amount, currency and passport are shown from it, never from the ask's own fields.
@@ -170,9 +180,7 @@ async function passportsView(q){const onPage=running();
         el('p','fine',agpw('payees')+' '+(m.payees_sha256?String(m.payees_sha256.length):agpw('any'))+' · '+agpw('categories')+' '+(m.categories?m.categories.join(', '):agpw('any'))),
         el('p','fine',[agpw('asks_at')+' ',el('code','idc',b.over_mandate.url),' · '+agpw('company_key')+' ',el('code','idc',b.company.key.key_id),' · '+b.company.name]),el('div','row2',[sign])]));
       sign.onclick=async()=>{sign.disabled=true;
-        try{const sha=agpHex(await agpSha(new TextEncoder().encode(agpJcs(b))));if(sha!==d.sha256)throw new Error(agpw('body_mismatch'));
-          const cred=await navigator.credentials.get({publicKey:{challenge:await agpTagged('purser/agent-passport/v1',sha),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(b.cfo.credential_id)}],userVerification:'required',timeout:120000}});
-          await api('/v1/agents/passports',{method:'POST',body:{body:b,assertion:assertionOf(cred)}});msg.replaceChildren(note(agpw('issued'),'ok'));shown.replaceChildren()}
+        try{await agpSignPassport(d,agpw('body_mismatch'));msg.replaceChildren(note(agpw('issued'),'ok'));shown.replaceChildren()}
         catch(e){msg.replaceChildren(note(e.message||String(e),'bad'));sign.disabled=false}}}
     catch(e){msg.replaceChildren(note(e.message||String(e),'bad'))}finally{prep.disabled=false}};
   issueBox.append(el('div','agp-list',[el('div','pfin',[aid,aname]),akey,el('div','pfin',[pp,pd,pm,days]),el('div','row2',[prep]),shown,msg]));
