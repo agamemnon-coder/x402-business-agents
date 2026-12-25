@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
-import { checkFigures, type Invoice } from "../cloud/src/pilotFigures.js";
+import { checkFigures, parsedBody, type Invoice } from "../cloud/src/pilotFigures.js";
 import { claudeUse, MIN_FINISHED, ownFound, savedHeadline, savingsOf, SIGN_MINUTES, TimeTold, toldOf } from "../cloud/src/savings.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -60,6 +60,19 @@ describe("the figures", () => {
       expect(ownFound([{ ...bill(code), status: "paid" }]), code).toMatchObject({ paid: 1, stopped: 0 });
     }
     expect(ownFound([bill()])).toMatchObject({ total: 1, stopped: 0, unknown: 1, stopped_cents: {} });
+  });
+  it("a denied account a person called about and let go is not counted as fraud any more, though its note stays; one still standing is", () => {
+    // As src/ap/holdClearance.ts leaves it: the finding stays as a note, with the clearance's id.
+    const bill = (at: { level: string; cleared?: string }, ...more: { code: string; level: string }[]) => {
+      const body = parsedBody(JSON.stringify({ findings: [{ code: "account_denied", ...at }, ...more, { code: "sandbox_real_iban", level: "block" }] }))!;
+      return { ...inv("1", "blocked"), body, findings: body.findings! };
+    };
+    const gone = { level: "warn", cleared: "HC-0001" }, wait = { code: "new_supplier", level: "wait" };
+    expect(ownFound([bill(gone)])).toMatchObject({ clean: 1, stopped: 0, stopped_cents: {} });
+    expect(ownFound([bill(gone, wait)])).toMatchObject({ unknown: 1, stopped: 0 });
+    expect(checkFigures([bill(gone)]).yours).toMatchObject({ stopped: 0, real_account: 1, by_code: {} });
+    expect(ownFound([bill({ level: "review" })])).toMatchObject({ clean: 0, stopped: 1, stopped_cents: { EUR: 10_000 } });
+    expect(ownFound([bill(gone, { code: "duplicate", level: "block" })])).toMatchObject({ stopped: 1 });
   });
   it("the headline rounds down", () => {
     expect(savedHeadline(59.9, "en")).toEqual({ figure: "59", unit: "minutes" }); expect(savedHeadline(60, "en")).toEqual({ figure: "1", unit: "hour" });
