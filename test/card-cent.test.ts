@@ -1,7 +1,8 @@
 // One cent over the limit (15 Nov): the agents' cards sorted out honestly from one live read (src/airwallex/agentCardSet.ts),
-// adopted in Purser Cloud and on /airwallex alike; the older test cards frozen with one signed action; the limit L, then
+// in Purser Cloud's demo and on /airwallex alike, Purser's recorded cards only; the limit L, then
 // L + 0.01, at Airwallex's sandbox simulation, its own answers kept as a run record and shown only as the record says;
 // and payees who are people shown by initials only (src/airwallex/personName.ts).
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AwxCardsDesk } from "../worker/src/awxCards.js";
 import { agentCardsLive, POLICY_LIMITS, resetAgentCardsCache } from "../worker/src/agentCardsLive.js";
@@ -14,7 +15,7 @@ import { proofPage } from "../src/redesign/proof.js";
 import { buildPages } from "../src/relay/assets.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { annotateBeneficiaries } from "../cloud/src/awxLive.js";
-import { WRITES_PER_DAY as WRITES_CAP } from "../cloud/src/agentCards.js";
+import { RECORDED_EDGE_RUN, WRITES_PER_DAY as WRITES_CAP } from "../cloud/src/agentCards.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { CVV, fakeSandbox, PAN } from "./support/awxCardsFake.js";
 
@@ -114,28 +115,30 @@ describe("payees who are people, by initials only (src/airwallex/personName.ts)"
 
 describe("live cards, sorted out and tested at the limit (Purser Cloud and /airwallex)", () => {
   let c: TestCloud, t: TestTenant, s: ReturnType<typeof fakeSandbox>;
-  const assertion = (challenge: string) => {
-    const a = t.ownerPasskey.pk.assert("0x00", { challenge, origin: ORIGIN, rpId: RP });
-    return { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) };
+  const RECORDED = "29c779e4-907b-43e5-b420-2f5cffc1ac58"; // docs/runs/2026-11-20-card-drill.json
+  const signWith = (tc: TestCloud, who: TestTenant, action: { id: string; challenge: string }) => {
+    const a = who.ownerPasskey.pk.assert("0x00", { challenge: action.challenge, origin: ORIGIN, rpId: RP });
+    return tc.req("POST", `/v1/cards/actions/${action.id}/sign`, { key: who.session, body: { credential_id: who.ownerPasskey.credential_id, assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
   };
   const ask = (kind: string, agent = "sourcing") => c.req("POST", "/v1/cards/actions", { key: t.session, body: { kind, agent } });
   async function act(kind: string, agent = "sourcing") {
     const a = await ask(kind, agent);
     expect(a.status, JSON.stringify(a.json)).toBe(201);
     const action = a.json.action as { id: string; challenge: string; lines: string[]; signed_text: string };
-    const signed = await c.req("POST", `/v1/cards/actions/${action.id}/sign`, { key: t.session, body: { credential_id: t.ownerPasskey.credential_id, assertion: assertion(action.challenge) } });
-    return { action, signed };
+    return { action, signed: await signWith(c, t, action) };
   }
+  /** The run record a company's own edge test leaves (the public route serves only Purser's recorded run). */
+  const runRecord = async () => JSON.parse((await c.env.sql.first<{ record_json: string }>("SELECT record_json FROM card_edge_runs"))!.record_json) as CentRecord;
   let desk: AwxCardsDesk;
   beforeEach(async () => {
     c = testCloud();
     t = await c.tenant("acme");
     s = fakeSandbox();
-    // The sandbox as Max found it on 15 Nov: older Sourcing cards at EUR 45 and 57 a purchase, and one at the policy's 30.
-    s.seed({ nick_name: "sourcing agent: warehouse and data software (3efefc)", card_status: "ACTIVE", per: 45, month: 100, created_at: "2026-11-03T06:06:27.783+0000", last4: "1423" });
+    // Purser's recorded cards (their ends in docs/runs), and one that no record holds.
+    s.seed({ card_id: "card_0000251f", nick_name: "sourcing agent: warehouse and data software (3efefc)", card_status: "ACTIVE", per: 45, month: 100, created_at: "2026-11-03T06:06:27.783+0000", last4: "1423" });
+    s.seed({ card_id: RECORDED, nick_name: "sourcing agent: warehouse and data software (card-drill)", card_status: "ACTIVE", per: 30, month: 100, created_at: "2026-11-02T10:00:00.000+0000", last4: "6051" });
+    s.seed({ card_id: "card_000021cf", nick_name: "support agent: helpdesk software (3efefc)", card_status: "ACTIVE", per: 60, month: 150, created_at: "2026-11-03T06:06:29.394+0000", last4: "6203" });
     s.seed({ nick_name: "sourcing agent: market data", card_status: "ACTIVE", per: 57, month: 100, created_at: "2026-10-29T15:53:00.000+0000", last4: "1902" });
-    s.seed({ nick_name: "sourcing agent: warehouse and data software (Purser Cloud)", card_status: "ACTIVE", per: 30, month: 100, created_at: "2026-11-02T10:00:00.000+0000", last4: "5550" });
-    s.seed({ nick_name: "support agent: helpdesk software (3efefc)", card_status: "ACTIVE", per: 60, month: 150, created_at: "2026-11-03T06:06:29.394+0000", last4: "6203" });
     desk = new AwxCardsDesk({ AIRWALLEX_CLIENT_ID: "id", AIRWALLEX_API_KEY: "k", AWX_CARDS_WRITE: "on" }, { fetchImpl: s.fetchImpl });
     c.env.awxCards = { ask: (a) => desk.ask(a) };
     const db = new TenantDb(c.env.sql, t.id);
@@ -146,59 +149,62 @@ describe("live cards, sorted out and tested at the limit (Purser Cloud and /airw
   });
   afterEach(() => c.close());
 
-  it("Cloud's Agents tab and /airwallex say the same, from the same read: live card, policy, older cards", async () => {
-    const v = (await c.req("GET", "/v1/cards", { key: t.session })).json as { agents: { agent: string; card: { last4: string; per_tx_cents: number } | null; in_sync: boolean; older: { last4: string; frozen: boolean }[] }[] };
-    const src = v.agents.find((a) => a.agent === "sourcing")!;
-    expect(src.card).toMatchObject({ last4: "5550", per_tx_cents: 3000 });
-    expect(src.in_sync).toBe(true);
-    expect(src.older.map((o) => [o.last4, o.frozen])).toEqual([["1423", false], ["1902", false]]);
-    // "No live card yet" no more: the support agent's card from the sandbox is adopted too.
-    expect(v.agents.find((a) => a.agent === "support")!.card).toMatchObject({ last4: "6203" });
-    const site = await agentCardsLive((q) => desk.ask(q)) as { source: string; summary: { ok: boolean; text: string }; agents: { agent: string; live: { last4: string } | null; older: { last4: string }[] }[] };
+  it("the demo's Agents tab and /airwallex say the same, from the same read: Purser's recorded cards, and no other", async () => {
+    const guest = ((await c.req("POST", "/v1/auth/guest", { key: null })).json as { session: string }).session;
+    const v = (await c.req("GET", "/v1/cards", { key: guest })).json as { agents: { agent: string; card: { last4: string } | null; older: { last4: string; frozen: boolean }[] }[] };
+    const site = await agentCardsLive((q) => desk.ask(q)) as { source: string; not_shown: number; summary: { ok: boolean; text: string }; agents: { agent: string; live: { last4: string } | null; older: { last4: string }[] }[] };
     expect(site.source).toBe("airwallex-sandbox");
-    expect(site.agents.find((a) => a.agent === "sourcing")!.live?.last4).toBe("5550");
-    expect(site.agents.find((a) => a.agent === "sourcing")!.older.map((o) => o.last4)).toEqual(["1423", "1902"]);
-    expect(site.summary).toEqual({ ok: false, text: "2 of 3 agents have a live card that matches the CFO policy; 2 older test cards are still active" });
+    const all = (a: { older: { last4: string }[] }, live: { last4: string } | null) => [live?.last4, ...a.older.map((o) => o.last4)].filter(Boolean).sort();
+    for (const [agent, cards] of [["sourcing", ["1423", "6051"]], ["support", ["6203"]], ["treasury", []]] as const) {
+      const cloud = v.agents.find((a) => a.agent === agent)!, public_ = site.agents.find((a) => a.agent === agent)!;
+      expect(all(cloud, cloud.card), agent).toEqual(cards);
+      expect(all(public_, public_.live), agent).toEqual(cards);
+    }
+    expect(site.agents.find((a) => a.agent === "sourcing")!.live?.last4).toBe("6051");
+    expect(site.summary).toEqual({ ok: false, text: "2 of 3 agents have a live card that matches the CFO policy; 1 older test card is still active" });
+    expect(site.not_shown).toBe(1);
     for (const body of [v, site]) {
       expect(JSON.stringify(body)).not.toMatch(/\b\d{13,19}\b/);
       expect(JSON.stringify(body)).not.toMatch(new RegExp(`"cvv"|"${CVV}"|ch_secret_holder|${PAN}`));
     }
   });
 
-  it("freezes the older test cards with one signed action, and leaves the live card alone", async () => {
-    await c.req("GET", "/v1/cards", { key: t.session });
-    const { action, signed } = await act("tidy");
-    expect(action.lines[0]).toContain("•••• 1423, •••• 1902");
-    expect(JSON.parse(action.signed_text).card_ids).toHaveLength(2);
-    expect(signed.json).toMatchObject({ status: "done", kind: "tidy" });
-    expect([...s.cards.values()].filter((x) => x.nick_name.startsWith("sourcing")).map((x) => [x.last4, x.card_status])).toEqual([["1423", "INACTIVE"], ["1902", "INACTIVE"], ["5550", "ACTIVE"]]);
-    resetAgentCardsCache();
-    const site = await agentCardsLive((q) => desk.ask(q)) as { summary: { text: string } };
-    expect(site.summary.text).toBe("2 of 3 agents have a live card that matches the CFO policy");
-    expect((await ask("tidy")).status).toBe(409);
+  it("freezing the older test cards is refused: they are no company's, and none is touched", async () => {
+    await act("issue");
+    const r = await ask("tidy");
+    expect(r.status).toBe(409);
+    expect(r.json.error).toContain("not your company's to freeze");
+    expect([...s.cards.values()].every((x) => x.card_status === "ACTIVE")).toBe(true);
+    expect(s.calls.filter((x) => /\/update$/.test(x))).toEqual([]);
   });
 
   it("runs the limit, then one cent over, at the sandbox; keeps Airwallex's answers as the run record", async () => {
-    await c.req("GET", "/v1/cards", { key: t.session });
-    expect((await c.req("GET", "/v1/cards/edge/latest", { key: null })).status).toBe(404);
+    await act("issue");
     const { action, signed } = await act("edge");
     expect(JSON.parse(action.signed_text).amounts_cents).toEqual([3000, 3001]);
     expect(signed.json).toMatchObject({ status: "done", kind: "edge" });
     const sims = s.calls.filter((x) => x === "POST /simulation/issuing/create");
     expect(sims).toHaveLength(2);
-    const rec = (await c.req("GET", "/v1/cards/edge/latest", { key: null })).json as unknown as CentRecord;
+    const rec = await runRecord();
     expect(centLine(rec)).toBe("Airwallex itself: EUR 30.00 approved, EUR 30.01 declined (LIMIT_EXCEEDED)");
-    expect(rec.card).toMatchObject({ last4: "5550", per_tx_cents: 3000 });
+    expect(rec.card).toMatchObject({ last4: "1902", per_tx_cents: 3000 });
     expect(rec.attempts.map((a) => typeof a.id === "string" && a.id.length > 0)).toEqual([true, true]);
     expect(JSON.stringify(rec)).not.toMatch(/\b\d{13,19}\b|"cvv"|ch_secret_holder/);
   });
 
+  it("the public route serves Purser's own recorded run, and only that one", async () => {
+    const recorded = JSON.parse(readFileSync("docs/runs/airwallex-card-cent-2026-11-15.json", "utf8")) as CentRecord;
+    expect(recorded.action_sha256).toBe(RECORDED_EDGE_RUN);
+    await act("issue"); await act("edge");
+    expect((await c.req("GET", "/v1/cards/edge/latest", { key: null })).status).toBe(404);
+    await c.env.sql.run("INSERT INTO card_edge_runs (id, ran_at, record_json) VALUES (?, ?, ?)", [RECORDED_EDGE_RUN, recorded.ran_at, JSON.stringify(recorded)]);
+    expect((await c.req("GET", "/v1/cards/edge/latest", { key: null })).json).toEqual(recorded);
+  });
+
   it("asks for the policy's limits before the edge test when the live card differs", async () => {
-    // A company that already pinned the EUR 45 card: the edge test waits for "Set limits to the policy".
-    const id = [...s.cards.values()].find((x) => x.last4 === "1423")!.card_id;
-    await c.env.sql.exec("CREATE TABLE IF NOT EXISTS agent_cards (tenant_id TEXT NOT NULL, agent TEXT NOT NULL, card_id TEXT NOT NULL, last4 TEXT, status TEXT NOT NULL, per_tx_cents INTEGER, monthly_cents INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, action_sha256 TEXT NOT NULL, PRIMARY KEY (tenant_id, agent))");
-    await c.req("GET", "/v1/cards", { key: t.session });
-    await c.env.sql.run("UPDATE agent_cards SET card_id = ?, last4 = '1423', per_tx_cents = 4500 WHERE tenant_id = ? AND agent = 'sourcing'", [id, t.id]);
+    await act("issue");
+    // The card's limit at Airwallex is no longer the policy's: the edge test waits for "Set limits to the policy".
+    [...s.cards.values()].find((x) => x.nick_name.includes("(Purser Cloud)"))!.per = 45;
     const r = await ask("edge");
     expect(r.status).toBe(409);
     expect(r.json.error).toContain("limits to the CFO policy first");
@@ -206,62 +212,39 @@ describe("live cards, sorted out and tested at the limit (Purser Cloud and /airw
     expect((await act("edge")).signed.json).toMatchObject({ status: "done" });
   });
 
-  it("does not issue a second card for an agent the sandbox already has one for", async () => {
+  it("does not issue a second card for an agent that has its own", async () => {
+    await act("issue");
     const r = await ask("issue");
     expect(r.status).toBe(409);
-    expect(r.json.error).toContain("adopted");
+    expect(r.json.error).toContain("has a live card already");
   });
 
-  it("a company of its own with no agents in its records sees Kit 11's three when live cards are on, and nothing when off", async () => {
+  it("a company of its own with no agents in its records sees Kit 11's three when live cards are on, without anybody's card, and nothing when off", async () => {
     const c2 = testCloud();
     const t2 = await c2.tenant("ownco");
     c2.env.awxCards = { ask: (a) => desk.ask(a) };
     const view = async () => ((await c2.req("GET", "/v1/cards", { key: t2.session })).json as { agents: { agent: string; card: { last4: string } | null }[] }).agents;
     expect(await view()).toEqual([]);
     await c2.env.sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES ('awx_cards', 'on', '2026-11-15T00:00:00Z')");
-    const agents = await view();
-    expect(agents.map((a) => a.agent)).toEqual(["sourcing", "support", "treasury"]);
-    expect(agents.find((a) => a.agent === "sourcing")!.card).toMatchObject({ last4: "5550" });
-    // The one-cent test runs as built, signed by this company's own owner.
-    const a = await c2.req("POST", "/v1/cards/actions", { key: t2.session, body: { kind: "edge", agent: "sourcing" } });
-    expect(a.status).toBe(201);
-    const act = a.json.action as { id: string; challenge: string };
-    const sig = t2.ownerPasskey.pk.assert("0x00", { challenge: act.challenge, origin: ORIGIN, rpId: RP });
-    const signed = await c2.req("POST", `/v1/cards/actions/${act.id}/sign`, { key: t2.session, body: { credential_id: t2.ownerPasskey.credential_id, assertion: { authenticatorData: b64u(sig.authenticatorData), clientDataJSON: b64u(sig.clientDataJSON), signature: b64u(sig.signature) } } });
-    expect(signed.json).toMatchObject({ status: "done", kind: "edge" });
+    expect((await view()).map((a) => [a.agent, a.card])).toEqual([["sourcing", null], ["support", null], ["treasury", null]]);
+    // Its owner issues its own card, and the one-cent test runs on that one.
+    for (const kind of ["issue", "edge"]) {
+      const a = await c2.req("POST", "/v1/cards/actions", { key: t2.session, body: { kind, agent: "sourcing" } });
+      expect(a.status, kind).toBe(201);
+      expect((await signWith(c2, t2, a.json.action as { id: string; challenge: string })).json).toMatchObject({ status: "done", kind });
+    }
     c2.close();
   });
 
-  it("freezes many older cards in one signed action, outside the daily write caps, and the record names who signed", async () => {
-    for (let i = 0; i < 10; i++) s.seed({ nick_name: `sourcing agent: old run ${i}`, card_status: "ACTIVE", per: 45, month: 100, created_at: `2026-10-2${i % 9}T10:00:00.000+0000`, last4: String(7000 + i) });
-    await c.req("GET", "/v1/cards", { key: t.session });
-    // The day's write cap is used up: tidy still runs (it only lowers exposure); an edge test does not.
+  it("an edge test counts under the day's write cap", async () => {
+    await act("issue");
     for (let i = 0; i < WRITES_CAP; i++) await c.env.sql.run("INSERT INTO card_actions (tenant_id, id, sha256, kind, agent, action_json, challenge, by_user, created_at, expires_at, status, day) VALUES (?, ?, ?, 'freeze', 'sourcing', '{}', 'x', 'u', 'x', 'x', 'done', '2026-11-08')", [t.id, `pad${i}`, `pad${i}`]);
     expect((await ask("edge")).status).toBe(429);
-    const { signed } = await act("tidy");
-    expect(signed.json).toMatchObject({ status: "done", kind: "tidy" });
-    expect((signed.json.frozen as unknown[]).length).toBe(12);
-    expect([...s.cards.values()].filter((x) => x.nick_name.startsWith("sourcing") && x.card_status === "ACTIVE").map((x) => x.last4)).toEqual(["5550"]);
-    // One gateway call froze them: no read-back per card.
-    expect(s.calls.filter((x) => /^GET \/issuing\/cards\/card/.test(x)).length).toBeLessThan(3);
-  });
-
-  it("freezes every older card in one signed action, in calls of 40, until none is left (15 Nov: about 50 per agent)", async () => {
-    for (let i = 0; i < 88; i++) s.seed({ nick_name: `sourcing agent: old run ${i}`, card_status: "ACTIVE", per: 45, month: 100, created_at: `2026-10-2${i % 9}T10:00:00.000+0000`, last4: String(8000 + i) });
-    await c.req("GET", "/v1/cards", { key: t.session });
-    const { action, signed } = await act("tidy");
-    expect(JSON.parse(action.signed_text).card_ids).toHaveLength(90);
-    expect(signed.json).toMatchObject({ status: "done", kind: "tidy" });
-    expect((signed.json.frozen as unknown[]).length).toBe(90);
-    expect([...s.cards.values()].filter((x) => x.nick_name.startsWith("sourcing") && x.card_status === "ACTIVE").map((x) => x.last4)).toEqual(["5550"]);
-    expect(s.calls.filter((x) => /^POST \/issuing\/cards\/.+\/update$/.test(x)).length).toBe(90);
-    expect((await ask("tidy")).status).toBe(409);
   });
 
   it("the run record names the owner who signed, and the page says so", async () => {
-    await c.req("GET", "/v1/cards", { key: t.session });
-    await act("edge");
-    const rec = (await c.req("GET", "/v1/cards/edge/latest", { key: null })).json as unknown as CentRecord;
+    await act("issue"); await act("edge");
+    const rec = await runRecord();
     expect(rec.signed_by?.role).toBe("owner");
     expect(rec.signed_by?.name).toBeTruthy();
     expect(rec.method).toContain("the company owner's passkey");
@@ -270,7 +253,6 @@ describe("live cards, sorted out and tested at the limit (Purser Cloud and /airw
   });
 });
 
-// 15 Nov, the live run of 09:31 UTC: the committed record, and what /airwallex and /proof say from it.
 describe("the recorded one-cent-over run (docs/runs/airwallex-card-cent-<date>.json)", () => {
   const r = centRecordOf();
   it("is exactly the limit then one cent over, at Airwallex, and the limit held", () => {

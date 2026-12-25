@@ -16,6 +16,7 @@
 // secret still makes the export (the company's right to its data does not wait on a key), labelled unsigned: the
 // manifest names no signer, and the security event says sig_scheme "none".
 
+import { dropAdoptions } from "./cardOwnership.js";
 import { oncePerDb } from "./oncePerDb.js";
 import { signManifest } from "../../src/crypto/cloudExportManifest.js";
 import { hmacB64u, hmacValid, randomToken, sha256Hex } from "./crypto.js";
@@ -54,6 +55,8 @@ export async function sweepExports(sql: Sql, blobs: Blobs, now: Date, tenantId?:
   // Spent links past their 15 minutes need no record: their signature has expired anyway.
   await linksTable(sql);
   await sql.run("DELETE FROM export_links_used WHERE expires_at <= ?", [new Date(now.getTime() - 60_000).toISOString()]);
+  // An export built while another company's card stood in this one's records ends here (24 Dec 2026).
+  await dropAdoptions(sql);
   const stale = new Date(now.getTime() - BUILD_MINUTES * 60_000).toISOString();
   const rows = await sql.all<{ tenant_id: string; id: string; status: string }>(
     `SELECT tenant_id, id, status FROM exports WHERE ((status = 'ready' AND expires_at <= ?) OR (status = 'building' AND created_at <= ?))${tenantId ? " AND tenant_id = ?" : ""}`,
@@ -196,6 +199,7 @@ export async function download(sql: Sql, blobs: Blobs, origin: string, secret: s
   // A closed company's access has ended, its links with it.
   const company = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
   if (!company || company.closed_at) return refused;
+  await dropAdoptions(sql);
   const t = new TenantDb(sql, tenantId);
   const row = await t.one<ExportRow>("exports", { id });
   if (!row || row.status !== "ready" || row.expires_at <= now.toISOString()) return { status: 404, body: JSON.stringify({ error: "no such export (it may have expired)", code: "not_found" }), json: true };

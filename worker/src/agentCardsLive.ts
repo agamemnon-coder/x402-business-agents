@@ -1,9 +1,11 @@
 // /airwallex's live block (15 Nov): each agent's live card at the Airwallex sandbox and its older test cards, from one
 // read of GET /issuing/cards through the card desk (./awxCards.ts, last four digits only), sorted by the same function
 // Purser Cloud's Agents tab uses (src/airwallex/agentCardSet.ts) against the CFO policy (src/config/policy.ts CARDS).
+// Only the cards of Purser's own records: every company's card has the same kind of name at the one shared account.
 // Read only, public, one answer a minute for everyone. Never a full card number, a CVV or a cardholder.
 import { CARDS as POLICY_CARDS } from "../../src/config/policy.js";
 import { CARD_AGENTS, cardSetSummary, classifyAgentCards, type CardAgentId, type CardLite, type PolicyLimits } from "../../src/airwallex/agentCardSet.js";
+import { isOwnCard, ownOnly } from "../../src/airwallex/ownRecords.js";
 import type { CardsAnswer, CardsAsk, SafeCard } from "../../src/airwallex/cardGate.js";
 
 export const AGENT_CARDS_PATH = "/api/awx/agent-cards";
@@ -16,7 +18,7 @@ export const liteOf = (c: SafeCard): CardLite => ({ id: c.card_id, last4: c.last
 const shown = (c: CardLite) => ({ last4: c.last4, card_id_last4: c.id.slice(-4), status: c.status, per_tx_cents: c.per_tx_cents, monthly_cents: c.monthly_cents, created_at: c.created_at });
 
 export type AgentCardsAnswer =
-  | { source: "airwallex-sandbox"; read_at: string; cut: boolean; summary: { ok: boolean; text: string }; agents: unknown[] }
+  | { source: "airwallex-sandbox"; read_at: string; cut: boolean; summary: { ok: boolean; text: string }; agents: unknown[]; not_shown: number }
   | { source: "unavailable"; reason: string; checked_at: string };
 
 /** How long a visitor waits for another's read of the same list before reading it alone. */
@@ -51,9 +53,10 @@ async function readOnce(ask: (a: CardsAsk) => Promise<CardsAnswer>, now: () => n
   let body: AgentCardsAnswer;
   if (!a.ok || a.op !== "list") body = { source: "unavailable", reason: a.ok ? "an unexpected answer" : a.reason, checked_at: new Date(now()).toISOString() };
   else {
-    const sets = classifyAgentCards(a.cards.map(liteOf), POLICY_LIMITS);
+    const own = ownOnly(a.cards.map(liteOf), (c) => isOwnCard(c.id, c.last4));
+    const sets = classifyAgentCards(own.rows, POLICY_LIMITS);
     body = {
-      source: "airwallex-sandbox", read_at: new Date(now()).toISOString(), cut: a.cut, summary: cardSetSummary(sets),
+      source: "airwallex-sandbox", read_at: new Date(now()).toISOString(), cut: a.cut, summary: cardSetSummary(sets), not_shown: own.not_shown,
       agents: sets.map((s) => ({ agent: s.agent, policy: s.policy, in_sync: s.in_sync, live: s.live ? shown(s.live) : null, older: s.older.map((o) => ({ ...shown(o.card), frozen: o.frozen })) })),
     };
   }

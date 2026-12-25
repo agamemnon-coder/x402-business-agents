@@ -2,7 +2,7 @@
 // in the next, and /ask's Approvals badge 1. One definition: an invoice waits when it waits for the CFO's Face ID
 // (status waiting_cfo), the number the KPI, /ask's badge and the deep link #/invoices?f=waiting_cfo all count. The table of
 // work is "to act on" (waiting for the CFO plus those a person must check), named so, never "waiting". The demo
-// company's cash is labelled as the demo's books, the live Airwallex sandbox balances as live sandbox money, and the cash
+// company's cash is labelled as the demo's books, the live Airwallex sandbox as the live sandbox, and the cash
 // chart, which draws the running total of in minus out, says it is cumulative. On a phone the work comes before the globe.
 import { describe, expect, it } from "vitest";
 import { MESSAGES } from "../src/ui/i18n.js";
@@ -45,7 +45,7 @@ describe("labels that say what a figure is", () => {
   it("the demo company's cash says it is the demo's books; the live sandbox card says it is live sandbox money", () => {
     expect(en["cs.ov2.demo_books"]).toBe("demo books");
     expect(OVERVIEW_PLUS_JS).toContain("label:sw('k_cash')+(m.demo?' · '+t('cs.ov2.demo_books'):'')");
-    expect(en["cs.awl.ov_title"]).toBe("Airwallex sandbox balances, live (not the demo company's)");
+    expect(en["cs.awl.ov_title"]).toBe("Airwallex sandbox, live (not the demo company's)");
   });
 
   it("on a phone the work (the invoices to act on) comes before the globe", () => {

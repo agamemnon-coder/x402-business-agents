@@ -36,10 +36,10 @@ function sandbox(o: { issuing?: number; down?: boolean; ftItems?: unknown[] } = 
     if (p === "/api/v1/fx/rates/current") return Response.json({ sell_currency: u.searchParams.get("sell_currency"), buy_currency: u.searchParams.get("buy_currency"), rate: 0.885, currency_pair: "USDEUR", created_at: "2026-11-14T10:00:00+0000" });
     if (p.startsWith("/api/v1/transfers/")) { const inv = RUN.invoices.find((i) => i.transfer_id === p.split("/").pop()); return inv ? Response.json({ id: inv.transfer_id, status: "PAID", transfer_amount: 240, transfer_currency: "EUR", metadata: { approval_sha256: inv.approval_sha256 } }) : Response.json({ code: "not_found" }, { status: 404 }); }
     if (p === "/api/v1/transfers") return Response.json({ items: RUN.invoices.filter((i) => i.transfer_id).map((i, k) => ({ id: i.transfer_id, status: "PAID", transfer_amount: 240, transfer_currency: "EUR", metadata: { approval_sha256: k === 0 ? i.approval_sha256 : "0".repeat(64) }, created_at: "2026-11-07T12:12:00+0000" })) });
-    if (p === "/api/v1/beneficiaries") return Response.json({ items: [{ id: "ben_1", nickname: "Stockline", beneficiary: { entity_type: "COMPANY", company_name: "Stockline Data GmbH", bank_details: { iban: "DE02120300000000202051", bank_country_code: "DE", account_currency: "EUR" } }, transfer_methods: ["LOCAL"] }] });
+    if (p === "/api/v1/beneficiaries") return Response.json({ items: [{ id: "46c2bbca-8b37-4ac9-ad3e-ef975dd35eeb", nickname: "Stockline", beneficiary: { entity_type: "COMPANY", company_name: "Stockline Data GmbH", bank_details: { iban: "DE02120300000000202051", bank_country_code: "DE", account_currency: "EUR" } }, transfer_methods: ["LOCAL"] }] });
     if (p === "/api/v1/issuing/cards" || p === "/api/v1/issuing/transactions") {
       if (o.issuing) return Response.json({ code: "unauthorized" }, { status: o.issuing });
-      return Response.json({ items: p.endsWith("cards") ? [{ card_id: "card_1", card_status: "ACTIVE", nick_name: "sourcing agent: warehouse", card_number: "************1423", authorization_controls: { transaction_limits: { currency: "EUR", limits: [{ amount: 46, interval: "PER_TRANSACTION" }] }, allowed_merchant_categories: ["5734"] } }] : [{ transaction_id: "tx_1", card_id: "card_1", transaction_type: "AUTHORIZATION", status: "APPROVED", transaction_amount: 12.5, transaction_currency: "EUR", merchant: { name: "Shop", category_code: "5734" } }] });
+      return Response.json({ items: p.endsWith("cards") ? [{ card_id: "card_0000251f", card_status: "ACTIVE", nick_name: "sourcing agent: warehouse", card_number: "************1423", authorization_controls: { transaction_limits: { currency: "EUR", limits: [{ amount: 46, interval: "PER_TRANSACTION" }] }, allowed_merchant_categories: ["5734"] } }] : [{ transaction_id: "tx_1", card_id: "card_0000251f", transaction_type: "AUTHORIZATION", status: "APPROVED", transaction_amount: 12.5, transaction_currency: "EUR", merchant: { name: "Shop", category_code: "5734" } }] });
     }
     return Response.json({ code: "not_found" }, { status: 404 });
   };
@@ -96,7 +96,7 @@ describe("the read gateway (AwxReadDesk)", () => {
     expect(sb.calls.filter((c) => c.headers["x-api-key"]).map((c) => c.url)).toEqual([`${HOST}/api/v1/authentication/login`]);
     expect(sb.calls.filter((c) => c.method !== "GET").map((c) => c.url)).toEqual([`${HOST}/api/v1/authentication/login`]);
     const bal = await d.read("balances");
-    expect(bal.source === "airwallex-sandbox" && bal.data).toEqual({ balances: [{ currency: "EUR", available: "9940000.5", pending: "0", reserved: "0", total: "9940000.5" }, { currency: "USD", available: "100", pending: null, reserved: null, total: "100" }] });
+    expect(bal.source === "airwallex-sandbox" && bal.data).toEqual({ balances: [], withheld: true, currencies: ["EUR", "USD"] });
     const acc = await d.read("accounts");
     expect(JSON.stringify(acc)).not.toContain("GB33BUKB20201555555555");
     expect(acc.source === "airwallex-sandbox" && acc.data).toMatchObject({ accounts: [{ id: "ga_1", iban_last4: "5555", account_number_last4: "5678" }] });
@@ -208,7 +208,7 @@ describe("the read gateway (AwxReadDesk)", () => {
 });
 
 describe("Airwallex's answers as the live sandbox gives them (read 14 Nov after the deploy)", () => {
-  const OLD = "ca2def06-1de3-4167-ad40-c30e6353599d", NEW = "0b9d6c1e-2f3a-4b5c-8d7e-9f0a1b2c3d4e", CLOSED = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+  const OLD = "71fa14e1-42be-4da3-9329-cdc15f2b5f65", NEW = "29c779e4-907b-43e5-b420-2f5cffc1ac58", CLOSED = "8743bc4c-8d29-4c72-9f4b-fbe37e7cb830";
   /** The list without limits and oldest first; each card's own record with its controls; authorizations oldest first. */
   function liveShapes() {
     const calls: string[] = [];
@@ -332,9 +332,10 @@ describe("the records the tab checks against", () => {
 
 describe("issuing lists, oldest first: read to the last page for the newest (live, 14 Nov)", () => {
   const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-  /** n cards and n authorizations, created one day apart from 1 Oct, listed oldest first in pages of 100. */
+  /** n cards and n authorizations, an hour apart from 1 Oct, oldest first in pages of 100; the last is a recorded card, by its ends. */
   function paged(n: number) {
     const calls: string[] = [];
+    const cardId = (k: number) => (k === n - 1 ? "00000000-0000-4000-8000-00000000251f" : uuid(k)), ends = (k: number) => (k === n - 1 ? "1423" : String(k % 10_000).padStart(4, "0"));
     const day = (k: number) => new Date(Date.parse("2026-10-01T00:00:00Z") + k * 3_600_000).toISOString().replace("Z", "+0000");
     const fetchImpl = (async (input: string, init: RequestInit) => {
       const u = new URL(input), p = u.pathname;
@@ -342,9 +343,9 @@ describe("issuing lists, oldest first: read to the last page for the newest (liv
       if (p === "/api/v1/authentication/login") return Response.json({ token: TOKEN }, { status: 201 });
       const page = Number(u.searchParams.get("page_num") ?? 0), size = Number(u.searchParams.get("page_size") ?? 100);
       const idx = Array.from({ length: n }, (_, k) => k).slice(page * size, page * size + size);
-      if (p === "/api/v1/issuing/cards") return Response.json({ items: idx.map((k) => ({ card_id: uuid(k), card_status: "ACTIVE", nick_name: `sourcing agent: card ${k}`, card_number: `************${String(k).padStart(4, "0")}`, created_at: day(k) })), has_more: (page + 1) * size < n });
+      if (p === "/api/v1/issuing/cards") return Response.json({ items: idx.map((k) => ({ card_id: cardId(k), card_status: "ACTIVE", nick_name: `sourcing agent: card ${k}`, card_number: `************${ends(k)}`, created_at: day(k) })), has_more: (page + 1) * size < n });
       if (p.startsWith("/api/v1/issuing/cards/")) return Response.json({ card_id: p.split("/").pop(), card_status: "ACTIVE", authorization_controls: { transaction_limits: { currency: "EUR", limits: [{ amount: 50, interval: "PER_TRANSACTION" }] } } });
-      if (p === "/api/v1/issuing/transactions") return Response.json({ items: idx.map((k) => ({ transaction_id: `tx-${k}`, card_id: uuid(k), transaction_type: "AUTHORIZATION", status: "APPROVED", transaction_amount: -1, transaction_currency: "EUR", transaction_date: day(k) })), has_more: (page + 1) * size < n });
+      if (p === "/api/v1/issuing/transactions") return Response.json({ items: idx.map((k) => ({ transaction_id: `tx-${k}`, card_id: cardId(k), transaction_type: "AUTHORIZATION", status: "APPROVED", transaction_amount: -1, transaction_currency: "EUR", transaction_date: day(k) })), has_more: (page + 1) * size < n });
       return Response.json({}, { status: 404 });
     }) as unknown as typeof fetch;
     return { d: new AwxReadDesk(sqlOver(new Database(":memory:")), { clientId: CLIENT, apiKey: KEY, fetchImpl, now: () => Date.parse("2026-11-14T19:00:00Z") }), calls };
@@ -354,9 +355,9 @@ describe("issuing lists, oldest first: read to the last page for the newest (liv
   it("reads every page until has_more is false, and shows the newest, which are on the last page", async () => {
     const { d, calls } = paged(150);
     const data = ((await d.read("issuing")) as Extract<AwxReadAnswer, { source: "airwallex-sandbox" }>).data as Iss;
-    expect(data.cards[0]!.last4).toBe("0149");
-    expect(data.transactions[0]!.id).toBe("tx-149");
-    expect(data).toMatchObject({ cards_cut: false, transactions_cut: false, cards_read: 150 });
+    expect(data.cards.map((x) => x.last4)).toEqual(["1423"]);
+    expect(data.transactions.map((x) => x.id)).toEqual(["tx-149"]);
+    expect(data).toMatchObject({ cards_cut: false, transactions_cut: false, cards_read: 150, cards_not_shown: 149, transactions_not_shown: 149 });
     expect(calls.filter((c) => c.startsWith("GET /api/v1/issuing/cards?")).map((c) => new URL(`https://x${c.slice(4)}`).searchParams.get("page_num"))).toEqual(["0", "1"]);
     // Only the parameters the repo's own Airwallex code uses on these lists.
     expect(calls.filter((c) => /issuing\/(cards|transactions)\?/.test(c)).every((c) => /^GET \S+\?page_num=\d+&page_size=100$/.test(c))).toBe(true);

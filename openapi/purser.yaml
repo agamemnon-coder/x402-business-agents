@@ -3767,7 +3767,7 @@ paths:
       operationId: getLatestCardEdgeTest
       tags:
         - Company
-      summary: "The newest one-cent-over test at the Airwallex sandbox: an agent's card at its limit L, then L + 0.01, with Airwallex's own answers (approved or declined with its reason code), their ids and times. The run record docs/runs keeps; sandbox, test money, the card's last four digits only. 404 when none has run."
+      summary: "Purser's own recorded one-cent-over test at the Airwallex sandbox (never a company's): an agent's card at its limit L, then L + 0.01, with Airwallex's own answers (approved or declined with its reason code), their ids and times. The run record docs/runs keeps; sandbox, test money, the card's last four digits only. 404 when none has run."
       security: []
       x-purser-needs: public
       responses:
@@ -4068,7 +4068,7 @@ paths:
       operationId: getAirwallexLiveView
       tags:
         - Company
-      summary: "The live Airwallex tab, read-only, from the Airwallex sandbox (test money) through the site Worker's gateway: balances, accounts, financial, rates, transfers, beneficiaries, issuing, calls, events (the webhooks Airwallex sent the site, signature verified: type, object id and time only), or reconcile (Purser's ledger of the recorded awx-1 run against Airwallex's financial transactions). Each answer says when it was read, or why the sandbox is unavailable."
+      summary: "The live Airwallex tab, read-only, from the Airwallex sandbox (test money) through the site Worker's gateway. The account is shared by every test company: only rows of Purser's own recorded runs are given, the others are a count, and balances give no amount. Views: balances, accounts, financial, rates, transfers, beneficiaries, issuing, calls, events (the webhooks Airwallex sent the site, signature verified: type, object id and time only), or reconcile (Purser's ledger of the recorded awx-1 run against Airwallex's financial transactions). Each answer says when it was read, or why the sandbox is unavailable."
       parameters:
         - name: view
           in: path
