@@ -214,7 +214,7 @@ describe("nothing is lost", () => {
       for (const k of frame) expect(k in own.m, k).toBe(true);
       // All but the words nobody says any more (cloud/src/parts/unusedWords.ts), and none of those is said by the script.
       expect({ ...own.m, ...moved }).toEqual(Object.fromEntries(Object.entries(LS[lang].m).filter(([k]) => !UNUSED_WORDS.has(k) || k in own.m || k in moved)));
-      for (const k of UNUSED_WORDS) if (new RegExp(`['"\`]${k.replace(/\./g, "\\.")}['"\`]`).test(code)) expect(k in own.m || k in moved, k).toBe(true);
+      for (const k of UNUSED_WORDS) if (new RegExp(`['"\`]${k.replace(/[\\.]/g, "\\$&")}['"\`]`).test(code)) expect(k in own.m || k in moved, k).toBe(true);
       expect(Object.keys(moved).length).toBeGreaterThan(500);
     }
   });
@@ -241,7 +241,7 @@ describe("the document", () => {
   it("has every script and the stylesheet under the request's nonce", async () => {
     const own = await portalPage("abc123", "test", page);
     expect(own).not.toContain("PORTAL-NONCE");
-    expect(own.match(/<script[^>]*>/g)).toEqual(['<script nonce="abc123">', '<script nonce="abc123">']);
+    expect(own.match(/<script[^>]*>/gi)).toEqual(['<script nonce="abc123">', '<script nonce="abc123">']);
     expect(own.match(/<link id="look"[^>]*>/)![0]).toMatch(/nonce="abc123".*integrity="sha384-.*crossorigin="anonymous"/);
   });
   it("says what happened, in both languages, when a part does not come", () => {

@@ -106,7 +106,7 @@ describe("the Suppliers page", () => {
     const view = await page("#/suppliers"), row = all(view, "tr")[1]!;
     const seals = all(row, "a").filter((a) => a.className === "fr-seal");
     expect(seals.map((a) => a.href)).toEqual(["#/invoices/AP-3", "#/invoices/AP-2", "#/invoices/AP-1"]);
-    expect(seals.map((a) => a.getAttribute("aria-label")!.replace(/ /g, " "))).toEqual(["BTX-3, €30.00: Invoice, Held", "BTX-2, €20.00: Invoice, Checked, Approval: unknown, Paid, Booked: unknown, Proof: unknown", "BTX-1, €10.00: Invoice, Checked, Signed, Paid, Booked, Proof"]);
+    expect(seals.map((a) => a.getAttribute("aria-label")!)).toEqual(["BTX-3, €30.00: Invoice, Held", "BTX-2, €20.00: Invoice, Checked, Approval: unknown, Paid, Booked: unknown, Proof: unknown", "BTX-1, €10.00: Invoice, Checked, Signed, Paid, Booked, Proof"]);
     expect(row.textContent).toContain("3\u00a0invoices, 1\u00a0held, 2\u00a0paid");
     expect(row.textContent).toContain("On file");
   });

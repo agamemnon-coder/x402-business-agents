@@ -59,7 +59,7 @@ describe("the card art", () => {
     const facts = [["Per purchase", "€60.00"], ["May pay for", "<b>software"]] as const;
     const html = turnCardHtml({ id: "x", front: "<i></i>", back: cardBackHtml("Support", facts, "Sandbox card", esc), label: "Turn", facts }, esc);
     expect(html).toContain('id="x-d">Per purchase: €60.00. May pay for: &lt;b&gt;software.</span>');
-    expect(html).not.toMatch(/style=|<b>software|<script/);
+    expect(html).not.toMatch(/style=|<b>software|<script/i);
     expect(CARD_LIVE_CSS).toMatch(/prefers-reduced-motion: reduce\) \{ \.pcard-in,[^}]*transition: none/);
   });
 });

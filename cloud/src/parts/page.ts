@@ -64,9 +64,14 @@ function wordsOf(b: Block): { name: string; both: Record<PortalLang, unknown>; t
   if (!m) return null;
   try { const both = JSON.parse(m[2]!) as Record<PortalLang, unknown>; return Object.keys(both).sort().join() === "en,nl" ? { name: m[1]!, both, tail: m[3]! } : null; } catch { return null; }
 }
+/** A name as a pattern that matches only itself. */
+const literal = (name: string): string => name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+/** A value of ours as a piece of script: no "<" in it, and no line end that only JSON allows. */
+const CHARS: Record<string, string> = { "<": "\\u003C", ">": "\\u003E", "\u2028": "\\u2028", "\u2029": "\\u2029" };
+const js = (v: unknown): string => JSON.stringify(v).replace(/[<>\u2028\u2029]/g, (c) => CHARS[c]!);
 const words = (v: unknown): v is Record<string, string> => !!v && typeof v === "object" && Object.values(v).every((x) => typeof x === "string");
 /** Every use of a words statement that reads the page's language, or English for what is not said in Dutch. */
-const READS = (name: string) => new RegExp(`\\b${name.replace(/\$/g, "\\$")}(?:\\[(?:NL|L\\.lang==='nl')\\?'nl':'en'\\]|\\[L\\.lang\\]|\\.en\\[)|\\bvxw\\(${name},`, "g");
+const READS = (name: string) => new RegExp(`\\b${literal(name)}(?:\\[(?:NL|L\\.lang==='nl')\\?'nl':'en'\\]|\\[L\\.lang\\]|\\.en\\[)|\\bvxw\\(${literal(name)},`, "g");
 
 /** The page's language, as the console's modules ask for it. */
 const PAGE_LANG = String.raw`(?:\[(?:NL|L\.lang ?=== ?'nl'|document\.documentElement\.lang ?=== ?'nl') ?\? ?'nl' ?: ?'en'\]|\[L\.lang\])`;
@@ -103,7 +108,7 @@ function sameShape(b: Block, lang: PortalLang, all: readonly Block[]): string {
     const [en, nl] = ["en", "nl"].map((k) => o.entries.find((e) => e.key === k)!.value) as [string, string];
     if (!en.startsWith("{") || shape(en) !== shape(nl)) continue;
     if (!AT_LANG.test(b.text.slice(o.end, o.end + 90))) {
-      const name = m[1]!.replace(/\$/g, "\\$"), says = new RegExp(`(?<![\\w$.])${name}(?![\\w$])`, "g"), asks = new RegExp(`(?<![\\w$.])${name}(?:${PAGE_LANG}|\\.en(?![\\w$]))|\\bvxw\\(${name},`, "g");
+      const name = literal(m[1]!), says = new RegExp(`(?<![\\w$.])${name}(?![\\w$])`, "g"), asks = new RegExp(`(?<![\\w$.])${name}(?:${PAGE_LANG}|\\.en(?![\\w$]))|\\bvxw\\(${literal(name)},`, "g");
       const own = b.text.slice(0, at - m[0].length + m[0].indexOf(m[1]!)) + b.text.slice(o.end);
       const others = all.filter((x) => x !== b && x.words.has(m[1]!)).map((x) => x.text);
       if (b.names.includes(m[1]!) ? ![own, ...others].every((t) => (t.match(says) ?? []).length === (t.match(asks) ?? []).length) : (own.match(says) ?? []).length !== (own.match(asks) ?? []).length) continue;
@@ -127,7 +132,7 @@ export function inOneLanguage(b: Block, lang: PortalLang, all: readonly Block[])
   if (name === "LS" || name === "ACCOUNTS") return `const ${name}=((x)=>({en:x,nl:x}))(${json(both[lang])});`;
   if (tail !== ";") return `const ${name}=((x)=>({en:x,nl:x}))(${json(both[lang])})${tail}`;
   const uses = all.filter((x) => x !== b && x.words.has(name));
-  const plain = uses.every((x) => (x.text.match(READS(name)) ?? []).length === (x.text.match(new RegExp(`\\b${name.replace(/\$/g, "\\$")}\\b`, "g")) ?? []).length);
+  const plain = uses.every((x) => (x.text.match(READS(name)) ?? []).length === (x.text.match(new RegExp(`\\b${literal(name)}\\b`, "g")) ?? []).length);
   if (!plain || !words(both.en) || !words(both.nl)) return b.text;
   const en = both.en, nl = both.nl;
   if (lang === "en") return `const ${name}={en:${json(en)}};`;
@@ -255,7 +260,7 @@ const bootJs = (p: Portal, urls: readonly string[]): string => {
   const files = Object.fromEntries([["shell", p.shell] as const, ...p.late].map(([id, f]) => [id, pick(f)]));
   const paths = [...urls, ...[p.shell, ...p.late.values()].flatMap((f) => [f.en.path, f.nl.path])];
   const under = Object.fromEntries(Object.entries({ invoices: "invoiceView", suppliers: "payeeView" }).filter(([, v]) => p.views.has(v)));
-  return `${ttDefaultJs([...new Set(paths)])}const PARTS=((nl,f)=>{for(const k in f)if(f[k].length>2)f[k]=f[k].slice(nl?2:0,nl?4:2);return{files:f,views:${JSON.stringify(Object.fromEntries(p.views))},pages:${JSON.stringify(pagesOf(p))},under:${JSON.stringify(under)},wait:${PART_WAIT_MS},gaps:${String(p.look.body).split("@media all{}").length - 1},words:${JSON.stringify(PART_WORDS)}[nl?'nl':'en']}})((()=>{try{return localStorage.getItem('purser.cloud.language')==='nl'}catch(e){return false}})(),${JSON.stringify(files)});
+  return `${ttDefaultJs([...new Set(paths)])}const PARTS=((nl,f)=>{for(const k in f)if(f[k].length>2)f[k]=f[k].slice(nl?2:0,nl?4:2);return{files:f,views:${js(Object.fromEntries(p.views))},pages:${js(pagesOf(p))},under:${js(under)},wait:${PART_WAIT_MS},gaps:${String(p.look.body).split("@media all{}").length - 1},words:${js(PART_WORDS)}[nl?'nl':'en']}})((()=>{try{return localStorage.getItem('purser.cloud.language')==='nl'}catch(e){return false}})(),${js(files)});
 const PORTAL={no:false,fail(){if(PORTAL.no)return;PORTAL.no=true;const w=PARTS.words,d=document.createElement('div'),h=document.createElement('h1'),p=document.createElement('p'),b=document.createElement('button');h.textContent=w.h;p.textContent=w.p;b.textContent=w.b;b.id='part-again';b.onclick=()=>location.reload();d.setAttribute('role','alert');d.append(h,p,b);d.style.cssText='max-width:32rem;margin:15vh auto;padding:0 1.25rem;font:16px/1.5 system-ui,sans-serif';b.style.cssText='font:inherit;padding:.6rem 1.1rem;min-height:44px';document.body.className='';document.body.replaceChildren(d)}};
 ${HINT_JS}`;
 };

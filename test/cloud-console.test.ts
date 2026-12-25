@@ -83,8 +83,8 @@ describe("the console page", () => {
     expect(csp).not.toMatch(/unsafe-(inline|eval)/);
     const html = await a.text();
     // Two short scripts of its own and one stylesheet by its address, each under the nonce; no other (cloud/src/parts/page.ts).
-    expect(html.match(/<script[^>]*>/g)).toEqual([`<script nonce="${n}">`, `<script nonce="${n}">`]);
-    expect(html.match(/<link[^>]*rel="stylesheet"[^>]*>|<style[^>]*>/g)).toEqual([expect.stringMatching(new RegExp(`^<link id="look" rel="stylesheet" nonce="${n.replace(/[+/]/g, "\\$&")}" href="/assets/portal/look\\.[0-9a-f]{12}\\.css" integrity="sha384-[^"]+" crossorigin="anonymous">$`))]);
+    expect(html.match(/<script[^>]*>/gi)).toEqual([`<script nonce="${n}">`, `<script nonce="${n}">`]);
+    expect(html.match(/<link[^>]*rel="stylesheet"[^>]*>|<style[^>]*>/g)).toEqual([expect.stringMatching(new RegExp(`^<link id="look" rel="stylesheet" nonce="${n.replace(/[\\+/]/g, "\\$&")}" href="/assets/portal/look\\.[0-9a-f]{12}\\.css" integrity="sha384-[^"]+" crossorigin="anonymous">$`))]);
     expect(a.headers.get("x-content-type-options")).toBe("nosniff");
     expect(a.headers.get("referrer-policy")).toBe("no-referrer");
     expect(a.headers.get("permissions-policy")).toContain("publickey-credentials-get=(self)");
