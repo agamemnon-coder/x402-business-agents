@@ -2560,7 +2560,9 @@ export const ROUTES: Route[] = [
     return out ? json(200, { ...out, alert_targets_left: (await targetsOfPerson(c.env.sql, c.caller!.tenantId, id, c.now)).left }) : err(409, `${id} was already erased`);
   } },
   { method: "POST", path: "/v1/security/cfo-gone/confirm", summary: "The company's last CFO was erased, so an owner's approval counts only 72 hours later: a second owner confirms it sooner. A signed-in owner after a fresh passkey assertion, never whoever erased the CFO, never someone who was not yet an owner with this passkey 72 hours before (409), never a key. Every owner is told. 404 when nothing waits.", need: "admin", run: async (c) => {
-    const out = await confirmCfoGone(c.env.sql, c.caller!, c.now);
+    const passkey = await stepUpPasskey(c.env.sessionSecret, c.req, c.caller!, c.now);
+    if (!passkey) throw new StepUpRequired();
+    const out = await confirmCfoGone(c.env.sql, c.caller!, passkey, c.now);
     await tellPersonChange(c, CFO_GONE_CONFIRMED, { confirmed_by: c.caller!.user });
     return json(200, out);
   } },
