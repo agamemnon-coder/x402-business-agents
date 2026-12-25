@@ -75,7 +75,7 @@ describe("a planted fraud counts, whoever planted it", () => {
 
 describe("the hours saved are an estimate, and need the company's own invoices", () => {
   it("says estimate in the title, the headline and the result", async () => {
-    const t = await firm([bill("1", "alone"), bill("2", "signed")]), en = await words(t, "time", "en"), nl = await words(t, "time", "nl");
+    const t = await firm([bill("1", "alone"), ...["2", "3", "4", "5"].map((n) => bill(n, "signed"))]), en = await words(t, "time", "en"), nl = await words(t, "time", "nl");
     expect(en).toContain("What Purser saved you: an estimate"); expect(en).toMatch(/Estimate: .+ a month back\./); expect(en).toContain("Each month, estimate");
     expect(nl).toContain("Wat Purser je bespaarde: een schatting"); expect(nl).toMatch(/Schatting: .+ per maand terug\./); expect(nl).toContain("Per maand, schatting");
   });
@@ -102,7 +102,7 @@ describe("the hours saved are an estimate, and need the company's own invoices",
   });
   it("what it says it rounds down is never more than the sum gives", async () => {
     // 61 minutes for 20 invoices is 3.05 each: rounded up to 3.1, a signed one would save more than it does.
-    const t = await firm([bill("1", "signed")], { told: [2000, "month", 101.7, "month"] }), s = (await savings(new TenantDb(c.env.sql, t.id), c.env.sql))!, each = 101.7 * 60 / 2000;
+    const t = await firm(["1", "2", "3", "4", "5"].map((n) => bill(n, "signed")), { told: [2000, "month", 101.7, "month"] }), s = (await savings(new TenantDb(c.env.sql, t.id), c.env.sql))!, each = 101.7 * 60 / 2000;
     expect(s.month!.saved_minutes).toBeLessThanOrEqual(6102 * (each - 1) / each);
   });
   it("an invoice that passed every check but names a real account was checked, not held", async () => {

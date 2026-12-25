@@ -6,6 +6,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EXIT_JS, EXIT_WORDS } from "../cloud/src/consoleExit.js";
 import { FRAUD_WORDS } from "../cloud/src/pilotFigures.js";
+import { closingSavings } from "../cloud/src/savings.js";
+import { TenantDb } from "../cloud/src/tenant.js";
 import { pdfText } from "../src/ap/pdfText.js";
 import { testCloud, type TestCloud } from "./support/cloud.js";
 import { REPORT_AT, seedFirm, type Bill } from "./support/keepsFirms.js";
@@ -82,6 +84,31 @@ describe("the statement beside the report, for the good month", () => {
       expect(s.rows.find((r) => r.invoice_no === "F26/3308")).toMatchObject({ how: "held", saved_minutes: 0 });
       // All that came in, EUR 49,381.55, but the EUR 2,260.00 that is still open.
       expect(s.rows.reduce((a, r) => a + Math.round(Number(r.amount) * 100), 0)).toBe(4_938_155 - 226_000);
+    } finally { d.close(); }
+  }, 60_000);
+
+  type Time = { minutes_saved: number | null; how: string; groups: Record<"yours" | "practice", { minutes_saved: number | null }> };
+  const timeOf = async (d: TestCloud, session: string) => ((await d.req("GET", "/v1/pilot/program", { key: session })).json as unknown as { time_saved: Time }).time_saved;
+  it("the report says the minutes saved on its own invoices as the statement counts them; a practice copy counts once, under the invoice it copies", async () => {
+    const d = testCloud({ engine: true }); d.clock.now = new Date(REPORT_AT);
+    try {
+      const t = await seedFirm(d, "good"), s = ((await d.req("GET", "/v1/sandbox/time", { key: t.session })).json as { savings: typeof saved }).savings, T = await timeOf(d, t.session);
+      expect(s.saved_minutes).toBeGreaterThan(0); expect(T.groups.yours.minutes_saved).toBe(Math.floor(s.saved_minutes)); expect(T.how).not.toContain("not measured yet");
+      // The one practice invoice here is the copy: its minutes stand under the company's own, and never twice.
+      expect(T.groups.practice.minutes_saved).toBeNull(); expect(T.minutes_saved).toBeNull();
+      const one = await seedFirm(d, "good", { slug: "one-copy", bills: [{ id: "AP-ONE", supplier: S, no: "ONE", cents: 10_000, day: 3, outcome: "copied" }] });
+      const x = await closingSavings(new TenantDb(d.env.sql, one.id), d.env.sql);
+      expect(x.own).toMatchObject({ total: 1, paid: 1 }); expect(x.practice).toMatchObject({ total: 0, signed: 0, finished: 0 });
+    } finally { d.close(); }
+  }, 60_000);
+  it("nothing of its own was paid, or it never told its hours: not measured yet, and no figure", async () => {
+    const d = testCloud({ engine: true }); d.clock.now = new Date(REPORT_AT);
+    try {
+      const stopped: Bill = { id: "AP-NO", supplier: S, no: "NO", cents: 10_000, day: 3, outcome: "stopped", code: "duplicate" }, paid: Bill = { id: "AP-YES", supplier: S, no: "YES", cents: 10_000, day: 4, outcome: "alone" };
+      for (const over of [{ slug: "none-paid", bills: [stopped] }, { slug: "not-told", bills: [paid], told: null }]) {
+        const T = await timeOf(d, (await seedFirm(d, "good", over)).session);
+        expect(T.groups.yours.minutes_saved, over.slug).toBeNull(); expect(T.how, over.slug).toContain("not measured yet");
+      }
     } finally { d.close(); }
   }, 60_000);
 });

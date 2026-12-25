@@ -25,7 +25,7 @@ import { companyMode, PilotRefused, reserveIntake } from "./pilot.js";
 import { ownInvoicesState } from "./pilotAgreement.js";
 import { billsOf, checkFigures, fraudFigures, loadInvoices, measuredTime, minutesSaved, moneyFigures, periodOf, type Invoice } from "./pilotFigures.js";
 import { claudeReadsUsed, claudeReadsView, companyClaudeOff, PILOT_CLAUDE_READS } from "./pilotReads.js";
-import { practiceMinutes, readTold, toldOf } from "./savings.js";
+import { ownMinutes, practiceMinutes, readTold, toldOf } from "./savings.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 import { toCents } from "./valueRoutes.js";
@@ -293,7 +293,8 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
   const told = await readTold(db), manual = told ? toldOf(told).minutes_per_invoice : p?.manual_minutes ?? MANUAL_MINUTES_DEFAULT;
   // Invoices handled: every invoice in the company's records, its own and the practice ones apart.
   const handled = { all: checks.all.invoices, yours: checks.yours.invoices, practice: checks.practice.invoices };
-  // The company's own invoices are still paid by hand in a pilot, so no time saved on them is measured yet (24 Dec 2026).
+  // The company's own invoices as the statement counts them (./savings.ts): not measured while it told no hours or none was paid here.
+  const ownSaved = told ? ownMinutes(told, invoices) : null;
   const practiceSaved = told ? practiceMinutes(told, invoices) : minutesSaved(handled.practice, manual, measured.practice.mean_ms);
   const signed = await db.count("audit_rows", { event: "proposal.approved" });
   const releasedFiled = Number((await d.sql.first<{ n: number }>("SELECT COUNT(DISTINCT invoice_id) AS n FROM pilot_releases WHERE tenant_id = ? AND invoice_id IS NOT NULL AND filed <> 'duplicate_document'", [tenantId]))?.n ?? 0);
@@ -324,11 +325,11 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
       minutes_saved: practiceSaved,
       // Your invoices and the practice ones apart: a buyer trusts its own numbers.
       groups: {
-        yours: { invoices_handled: handled.yours, measured: measured.yours, minutes_saved: null },
+        yours: { invoices_handled: handled.yours, measured: measured.yours, minutes_saved: ownSaved },
         practice: { invoices_handled: handled.practice, measured: measured.practice, minutes_saved: practiceSaved },
       },
-      how: (told ? "a practice invoice Purser paid saves all of its minutes, one a person signed all but one minute, one held for a person nothing" : "practice invoices handled × the assumption − Purser's measured time; invoices held for a person still take that person's time")
-        + "; the time saved on your own invoices is not measured yet, because a pilot pays test accounts only",
+      how: (told ? `${ownSaved === null ? "a practice" : "an"} invoice Purser paid saves all of its minutes, one a person signed all but one minute, one held for a person nothing` : "practice invoices handled × the assumption − Purser's measured time; invoices held for a person still take that person's time")
+        + (ownSaved === null ? "; the time saved on your own invoices is not measured yet, because a pilot pays test accounts only" : ""),
     },
     // The checks' figures (./pilotFigures.ts): held for review, of those stopped as fraud or duplicate, new supplier, other.
     checks,

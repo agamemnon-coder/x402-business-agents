@@ -140,11 +140,17 @@ export function ownFound(all: readonly Invoice[]): OwnFound {
 }
 
 const NOT_TOLD: Savings["told"] = { invoices_per_month: 0, minutes_per_month: 0, minutes_per_invoice: 0 };
-const practiceOf = (all: readonly Invoice[]) => all.filter((i) => i.group === "practice");
+/** The practice invoices, without a copy of an own invoice: that one speaks for the invoice it copies (once, above), so nothing is counted twice. */
+const practiceOf = (all: readonly Invoice[]) => { const own = new Set(all.filter((i) => i.group === "yours").map((i) => i.row.id)); return all.filter((i) => i.group === "practice" && !(i.copy_of !== null && own.has(i.copy_of))); };
 /** The minutes saved on the practice invoices, by the company's own answer; null when none of them is finished. */
 export function practiceMinutes(told: TimeTold, all: readonly Invoice[]): number | null {
   const s = savingsOf(toldOf(told), practiceOf(all), null);
   return s.rows.length ? Math.floor(s.saved_minutes) : null;
+}
+/** The minutes saved on its own invoices in the test itself, as the statement counts them and never a month; null while Purser paid none of them. */
+export function ownMinutes(told: TimeTold, all: readonly Invoice[]): number | null {
+  const s = savingsOf(toldOf(told), all, null);
+  return s.basis === "yours" && s.seen.alone + s.seen.signed > 0 ? Math.floor(s.saved_minutes) : null;
 }
 /** What the closing page shows: the statement's own figures, its own invoices by what was found, and the practice ones apart. */
 export async function closingSavings(db: TenantDb, sql: Sql): Promise<{ told: boolean; s: Savings; own: OwnFound; practice: Savings["seen"] & { stopped: number; finished: number } }> {
