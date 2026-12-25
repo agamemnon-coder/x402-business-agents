@@ -107,6 +107,29 @@ describe("the file of a filed payment is not handed out again after a late warni
     expect(why).toMatch(says);
     expect(why).toMatch(/the file is not handed out$/);
   });
+
+  // An outside reading, 24 Dec 2026: what the signature stood on is asked again too.
+  it("refused: the supplier's account was replaced since, and it says what to do", async () => {
+    const { db, id } = await filed();
+    db.prepare("UPDATE beneficiaries SET status = 'REPLACED' WHERE beneficiary_id = 'ben-bf-1'").run();
+    const why = fileReadRefusal(db, id, LATER);
+    expect(why).toMatch(/pays an account of Bergtex Textil GmbH ending 3000 that is no longer the one on file: the file is not handed out/);
+    expect(why).toMatch(/ask your bank to stop it/);
+  });
+
+  it("refused: the same supplier entry carries another account now", async () => {
+    const { db, id } = await filed();
+    db.prepare("UPDATE beneficiaries SET iban_sha256 = ? WHERE beneficiary_id = 'ben-bf-1'").run("a".repeat(64));
+    expect(fileReadRefusal(db, id, LATER)).toMatch(/no longer the one on file/);
+  });
+
+  it("refused: the key that signed the payment was revoked since, and it says what to do", async () => {
+    const { db, id } = await filed();
+    db.prepare("UPDATE passkeys SET status = 'REVOKED'").run();
+    const why = fileReadRefusal(db, id, LATER);
+    expect(why).toMatch(/the key that signed this payment no longer counts .*: the file is not handed out/);
+    expect(why).toMatch(/ask your bank to stop it/);
+  });
 });
 
 describe("a file whose signing key was revoked or whose supplier's account was replaced (24 Dec 2026)", () => {

@@ -317,7 +317,7 @@ export function fileWarning(db: DB, proposalId: string): string | null {
  * of Sentinel Guard (../policy/guardHold.ts), what became known of the bill or the payee after the file was made (the
  * supplier collects it itself, the bill was rejected or copied, the supplier or its bank said the account is not theirs, a
  * canary, the sanctions list, the key that signed it revoked, the supplier's account replaced: handing it out is when the money can leave, so the executors' questions before a send are
- * asked here again), and any line of a bank
+ * asked here again), the payee's account replaced or the signing key revoked since, and any line of a bank
  * statement on record for this payment, whatever it says (pending, booked, returned, flagged, or answered with "the bank
  * paid it"): the bank has the file then, and a second upload would pay it again. Only when an owner recorded of every
  * line that the bank did not pay is the same file handed out again.

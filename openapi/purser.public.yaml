@@ -4526,7 +4526,7 @@ paths:
       operationId: removeUserPasskey
       tags:
         - Access
-      summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first)."
+      summary: "Remove a passkey (a signed-in owner only): it signs in no more, the person's sessions end, and so do the invites they opened, the admin keys they made and the keys those made (keys_ended); their other keys go on and are named (keys_still_live), for an owner to end with DELETE /v1/keys/{id}. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first)."
       parameters:
         - name: id
           in: path

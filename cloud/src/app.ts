@@ -71,6 +71,7 @@ import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
 import { NewSink, removeSink, setSink, SinkRefused, sinkOf, forwardEvidence } from "./evidenceSink.js";
 import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
+import { runnerWord, type RunnerWord } from "./runnerStop.js";
 import type { EngineApi } from "./engine/api.js";
 import { probeWorkerTls } from "./tlsProbe.js";
 import { ChannelPinRefused, checkSyncChannel, PinBody, pinRunnerKey, REQUEST_HEADER as PQ_SYNC_HEADER, setSyncPqRequired, syncPqRequired } from "./syncChannel.js";
@@ -863,6 +864,9 @@ async function runConfirmedChange(c: Ctx, change: ChangeRow): Promise<Response> 
   return out;
 }
 
+/** A key a person made, as a passkey's removal names it. */
+interface PersonKey { id: string; name: string; scopes: string; created_at: string; expires_at: string | null; revoked_at: string | null }
+
 /** The card actions that let an agent's card spend, or spend on it: refused while the company's emergency stop is on. */
 const CARD_SPEND_KINDS: ReadonlySet<string> = new Set(["issue", "unfreeze", "limits", "test", "edge"]);
 const STOP_UNREAD = "the company's emergency stop could not be read, so no card action that can spend runs now; try again";
@@ -891,11 +895,17 @@ async function stopRefusesCard(c: Ctx, kind: string | undefined): Promise<string
  * check is public and names the company by its address): why not, or null. Fails closed.
  */
 async function companyStop(c: Ctx, tenantId: string): Promise<string | null> {
+  // The company's own runner first (./runnerStop.ts): with an engine here too, its stop was never read.
+  let own: RunnerWord | null;
+  try { own = await runnerWord(c.env.sql, tenantId, c.now); } catch { return STOP_UNREAD; }
+  if (own?.stop) return own.stop === "emergency_stop" ? STOP_ON : own.stop === "person_stop" ? PERSON_ON : PAUSE_ON;
   if (c.env.engine) {
     const st = await c.env.engine(tenantId).status().catch(() => null);
     if (!st) return STOP_UNREAD;
     // The CFO's stop first, then a person's stop, then the alarm pause a critical alarm armed (src/policy/rules.ts halt, the same order).
-    return st.emergency_stop?.on ? STOP_ON : st.person_stop ? PERSON_ON : st.alarm_pause ? PAUSE_ON : null;
+    const why = st.emergency_stop?.on ? STOP_ON : st.person_stop ? PERSON_ON : st.alarm_pause ? PAUSE_ON : null;
+    // No runner of its own: the synced rows below are this engine's, which has just answered.
+    if (why || !own) return why;
   }
   try {
     const db = new TenantDb(c.env.sql, tenantId);
@@ -2364,7 +2374,8 @@ export const ROUTES: Route[] = [
         // Their open invites, and the ones they started for others, end with it (24 Dec 2026): else whoever had the
         // passkey signs in again with one made before. Invite the person again after the removal, not before.
         t.update("enrolments", { user_id: c.params[0]!, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
-        t.update("enrolments", { created_by_user: c.params[0]!, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+        // An invite they started that is being redeemed at this moment ends as well (./tenant.ts cancelInvitesOf).
+        ...t.cancelInvitesOf(c.params[0]!, iso),
         // What they signed for an agent and the auditor's links they made go too: whoever had the passkey could have made them.
         ...signedByEnded(t, c.params[0]!, iso),
         endKeys("created_by_user"), endKeys("created_by"),

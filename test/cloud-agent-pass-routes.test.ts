@@ -415,3 +415,65 @@ describe("a passport's A2A activity for the console (GET /v1/agents/passports/{i
     expect((await c.req("GET", "/v1/agents/passports/nope/activity", { key: t.session })).status).toBe(404);
   });
 });
+
+describe("the stop of a company's own runner, with an engine in Purser Cloud too (an outside reading, 24 Dec 2026)", () => {
+  const report = (alerts: string[]) => c.req("POST", "/v1/health/report", { key: t.key, body: { at: c.clock.now.toISOString(), status: alerts.length ? "alert" : "ok", alerts: alerts.map((code) => ({ code, severity: "critical" })) } });
+  beforeEach(async () => {
+    c.close();
+    c = testCloud({ engine: true });
+    t = await c.tenant("northwind");
+    cfo = await addPerson(c, "northwind", t.session, "cfo", "Casey CFO");
+  });
+
+  it.each(["emergency_stop", "person_stop", "alarm_pause"])("refused: the runner's last sync says %s; lifted there and synced, the check answers again", async (code) => {
+    const p = await issued();
+    expect((await report([code])).status).toBe(200);
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: false, code: "emergency_stop" });
+    expect((await report([])).status).toBe(200);
+    const ok = (await check(p, spend(p))).json;
+    expect(ok).toMatchObject({ ok: true });
+    expect(ok).not.toHaveProperty("stop_unknown");
+  });
+
+  it("refused: a stop in the runner's synced log, though this cloud's engine is not stopped", async () => {
+    const p = await issued();
+    await report([]);
+    await c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, 999999, ?, 'cfo', 'policy.changed', 'freeze', ?, 'x', 'y')", [t.id, c.clock.now.toISOString(), JSON.stringify({ to: "on" })]);
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: false, code: "emergency_stop" });
+  });
+
+  it("a runner silent for over an hour: its known stop still refuses; else the answer says a stop there is not known, and allows no more than before", async () => {
+    const p = await issued();
+    await report([]);
+    c.clock.now = new Date(c.clock.now.getTime() + 61 * 60_000);
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: true, stop_unknown: expect.stringMatching(/last reported at .* is not known here/) });
+    expect((await check(p, spend(p, { amount_cents: 60_000 }))).json).toMatchObject({ ok: false, code: "needs_cfo", stop_unknown: expect.any(String) });
+    c.clock.now = new Date(c.clock.now.getTime() - 61 * 60_000);
+    await report(["emergency_stop"]);
+    c.clock.now = new Date(c.clock.now.getTime() + 61 * 60_000);
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: false, code: "emergency_stop" });
+  });
+
+  /** A runner's push whose rows arrived and whose health report, sent last, did not. */
+  const pushedOnly = () => c.req("POST", "/v1/sync", { key: t.key, body: { audit_rows: [] } });
+
+  it("refused: a stop in the log a runner synced before its first health report ever arrived", async () => {
+    const p = await issued();
+    expect((await pushedOnly()).status).toBe(200);
+    await c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, 999999, ?, 'cfo', 'policy.changed', 'freeze', ?, 'x', 'y')", [t.id, c.clock.now.toISOString(), JSON.stringify({ to: "on" })]);
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: false, code: "emergency_stop" });
+  });
+
+  it("a runner that synced and never reported: the answer says a stop there is not known", async () => {
+    const p = await issued();
+    expect((await check(p, spend(p))).json).not.toHaveProperty("stop_unknown"); // no runner of its own
+    await pushedOnly();
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: true, stop_unknown: expect.stringMatching(/never reported .*is not known here/) });
+  });
+
+  it("another company's runner stops nothing here", async () => {
+    const p = await issued(), other = await c.tenant("southwind");
+    await c.req("POST", "/v1/health/report", { key: other.key, body: { at: c.clock.now.toISOString(), status: "alert", alerts: [{ code: "emergency_stop", severity: "critical" }] } });
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: true });
+  });
+});

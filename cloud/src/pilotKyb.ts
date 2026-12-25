@@ -81,13 +81,13 @@ export function checkKyb(b: KybBody, by: string, now: Date, list: ListRecord = D
     const threshold = Math.min(s.threshold, Number(SANCTIONS_THRESHOLD_DEFAULT));
     const here = [cloud.screen(b.company_name, threshold), cloud.screen(b.signatory_name, threshold)];
     const found = here.some((x) => x.result === "exact") ? "exact" : here.some((x) => x.result === "potential") ? "potential" : "clear";
-    const names = here.flatMap((x) => x.hits).slice(0, 3).map((h) => `${h.listed_name}, ${h.list} ${h.id}`).join("; ");
+    const names = here.flatMap((x) => x.hits).slice(0, 3).map((h) => `${h.listed_name}, ${h.list} ${h.id}`).join("; ") || here.map((x) => x.unreadable).filter(Boolean).join("; ");
     if (found === "exact") throw new KybRefused("kyb_sanctions_hit", `screened again here, the company or the signatory is on the official sanctions list (${names}): no pilot; nothing was recorded`);
     if (RANK[found] > RANK[s.result]) throw new KybRefused("kyb_screening", `the screening says "${s.result}", but screened again here against Purser Cloud's list (${cloud.version}) it is "${found}" (${names}): screen again (npm run sanctions:screen) and have a person review the hit; nothing was recorded`);
     const unseen = same ? [] : here.flatMap((x) => x.hits).filter((h) => !s.hits.some((k) => k.list === h.list && k.id === h.id));
     if (unseen.length) throw new KybRefused("kyb_screening", `Purser Cloud's list is newer than the one you screened with, and also finds ${unseen.slice(0, 3).map((h) => `${h.listed_name}, ${h.list} ${h.id}`).join("; ")}: run npm run sanctions:update, deploy, and screen again; nothing was recorded`);
   }
-  if (s.result === "potential" && !b.potential_hit_review) throw new KybRefused("kyb_review_missing", `the screening found a potential hit (${s.hits.slice(0, 3).map((h) => `${h.listed_name}, ${h.list} ${h.id}`).join("; ")}): a person decides; say in potential_hit_review why this is not the listed party`);
+  if (s.result === "potential" && !b.potential_hit_review) throw new KybRefused("kyb_review_missing", `the screening found a potential hit (${s.hits.slice(0, 3).map((h) => `${h.listed_name}, ${h.list} ${h.id}`).join("; ") || "a name it cannot read"}): a person decides; say in potential_hit_review why this is not the listed party`);
   const domain = emailDomain(b.signatory_email);
   if (!domain) throw new KybRefused("kyb_domain_mismatch", "the signatory's e-mail address has no domain");
   const match = domainMatches(domain, b.company_domain);
