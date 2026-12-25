@@ -5,10 +5,8 @@
 // T:0's part comes from T:0's own record and says it is another run. Test money, a test passkey, the Airwallex sandbox.
 // Nothing is typed: when the record no longer shows a Claude decision for each step, the section is not drawn.
 import { readFileSync } from "node:fs";
-import { t0Rail, type T0Rail } from "./railFacts.js";
 import { REPO_BLOB } from "./metalStory.js";
 import { modelName } from "./partnerKit.js";
-import { t0Name } from "../ui/railScenes.js";
 import { esc } from "./ui.js";
 
 /** One of the 50 recorded walks (docs/runs/2026-11-19-mega-run.md); in this one the log holds each agent's reason whole. */
@@ -62,32 +60,31 @@ ${t(42, 73, "b", f.supplier)}${t(42, 106, "s", f.number)}<path class="oi-rib" tr
 <span class="oi-tab oi-m3" aria-hidden="true"><b>${esc(f.coder.account)}</b>${f.coder.vatOpen === null ? "" : "<i>VAT</i>"}</span><span class="oi-slip oi-m4" aria-hidden="true"><b>${esc(f.payer.rail)}</b>${esc(f.amount)}</span></div></div>`;
 }
 
-export function oneInvoiceHtml(f: OneInvoice | null = oneInvoice(), t0: T0Rail | null = t0Rail()): string {
+export function oneInvoiceHtml(f: OneInvoice | null = oneInvoice()): string {
   if (!f) return "";
-  const step = (who: string, result: string, more = "") => `<li><h3>${esc(who)}</h3><p class="oi-got">${esc(result)}</p>${more}</li>`;
+  const step = (who: string, result: string) => `<li><h3>${esc(who)}</h3><p>${esc(result)}</p></li>`;
   const said = (who: string, s: Said) => `<div><dt>${esc(who)}</dt><dd>${esc(s.words)}</dd></div>`;
-  return `<section class="part" id="agents" aria-labelledby="h-agents" data-rec="${esc(INVOICE_RUN_FILE)}"><div class="wrap"><h2 id="h-agents">Every invoice, sorted by the agents.</h2>
-<p class="lead">One recorded invoice from ${esc(f.supplier)}, with test money.</p>
-<div class="oi-g">${sheetHtml(f)}<ol class="oi">${[
+  return `<section class="part" id="agents" aria-labelledby="h-agents" data-rec="${esc(INVOICE_RUN_FILE)}"><div class="wrap oi-g"><div class="oi-h"><h2 id="h-agents">Every invoice, sorted by the agents.</h2>
+<p class="lead">${esc(WHO_DOES_WHAT)}</p></div>
+${sheetHtml(f)}<div class="oi-t"><ol class="oi">${[
     step("Reader", `${f.amount}, due ${f.due.replace(/ \d{4}$/, "")}`),
     step("Checker", f.checker.asks ? "Checks for fraud, asks you" : "Checks for fraud"),
-    step("Coder", `Account ${f.coder.account}`, f.coder.vatOpen === null ? "" : "<p>VAT code: left for a person.</p>"),
+    step("Coder", `Account ${f.coder.account}.${f.coder.vatOpen === null ? "" : " VAT code: left for a person."}`),
     step("Payer", `Proposes ${f.payer.rail}`),
     step("You", "Sign with Face ID"),
-    ...(t0 ? [`<li data-rec="${esc(t0.rec)}"><h3>${t0Name("T:0")}</h3><p class="oi-got">${t0.entries} entries, all equal</p><p>From another run.</p></li>`] : []),
-  ].join("")}</ol></div>
-<details class="fold oi-said"><summary>In their own words</summary><dl>${said("Checker", f.checker)}${said("Coder", f.coder)}${said("Payer", f.payer)}</dl>
-<p>${esc(modelName(f.reader.model))} read the file.${f.coder.vatOpen === null ? "" : ` No VAT code fits the ${f.coder.vatOpen}% on this invoice, so a person sets it.`} The cost centre is ${esc(f.coder.costCentre)}. When no AI answers, Purser's code takes over and says so. A test passkey signed here, and Airwallex's sandbox marked it paid.${t0 ? ` ${t0Name("T:0")}'s entries come from another run: posted to its sandbox, read back, and every account agreed.` : ""} <a href="${esc(`${REPO_BLOB}${INVOICE_RUN_FILE}`)}" target="_blank" rel="noopener">The recorded run</a></p></details>
-<div class="oi-end"><p class="oi-who">${esc(WHO_DOES_WHAT)}</p><p class="oi-links"><a href="/books">See the books</a><a href="/agents/treasury">Meet an agent</a></p></div></div></section>`;
+  ].join("")}</ol>
+<p class="oi-note">You keep a note of every approval, for your accountant. <a href="/verify">Check a note</a></p>
+<details class="fold oi-said"><summary>In their own words</summary><p>One recorded invoice from ${esc(f.supplier)}, with test money.</p><dl>${said("Checker", f.checker)}${said("Coder", f.coder)}${said("Payer", f.payer)}</dl>
+<p>${esc(modelName(f.reader.model))} read the file.${f.coder.vatOpen === null ? "" : ` No VAT code fits the ${f.coder.vatOpen}% on this invoice, so a person sets it.`} The cost centre is ${esc(f.coder.costCentre)}. When no AI answers, Purser's code takes over and says so. A test passkey signed here, and Airwallex's sandbox marked it paid. <a href="${esc(`${REPO_BLOB}${INVOICE_RUN_FILE}`)}" target="_blank" rel="noopener">The recorded run</a>, <a href="/books">the books</a>, <a href="/agents/treasury">an agent</a>.</p></details></div></div></section>`;
 }
 
 /** The marks in order, each tied to its own step in the list. */
 const MARKS = [1, 2, 3, 4, 5] as const;
 export const ONE_INVOICE_CSS = `
-.oi-g { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 0 7%; margin-top: 60px; timeline-scope: ${MARKS.map((n) => `--oi-${n}`).join(", ")}; }
-/* The sheet: paper by day and by night, lit from the upper left, with an edge you can see and a shadow on the ground. It stands
-   still while the steps pass. Finished it is the picture for a page that can't tie a motion to the scroll, for less motion and for print. */
-.oi-stage { position: sticky; top: max(92px, calc(50vh - 325px)); height: 640px; display: grid; place-items: center; perspective: 1500px; perspective-origin: 60% 30%; }
+.oi-g { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: 1fr auto auto 1fr; gap: 0 6%; timeline-scope: ${MARKS.map((n) => `--oi-${n}`).join(", ")}; }
+/* The sheet: paper by day and by night, lit from the upper left, with an edge you can see and a shadow on the ground. The words
+   stand beside it, as one block in the middle of its height. Finished it is the picture for a page that can't tie a motion to the scroll, for less motion and for print. */
+.oi-h { grid-area: 2 / 2; } .oi-t { grid-area: 3 / 2; } .oi-stage { grid-area: 1 / 1 / 5 / 2; height: 620px; display: grid; place-items: center; perspective: 1500px; perspective-origin: 60% 30%; }
 .oi-sheet { position: relative; width: 440px; aspect-ratio: 440 / 590; transform: rotateX(7deg) rotateY(-17deg) rotateZ(1.5deg); transform-style: preserve-3d; border-radius: 7px; color: #0b1c2c; background: linear-gradient(118deg, #fff 30%, #f1f6f7 68%, #dce6e9); box-shadow: 1px 1px 0 #d3dde0, 2px 2px 0 #c6d2d6, 3px 3px 0 #b9c7cc, 4px 4px 0 #acbbc1, 16px 22px 26px -6px rgb(11 28 44 / .20), 56px 84px 90px -22px rgb(11 28 44 / .38); }
 .oi-paper { display: block; width: 100%; height: 100%; } .oi-paper text { font-family: var(--font); fill: #0b1c2c; } .oi-paper .b { font-size: 25px; font-weight: 720; letter-spacing: -.02em; } .oi-paper .s { font-size: 18px; fill: #46596a; } .oi-paper .d { font-size: 19px; font-weight: 600; } .oi-paper .a { font-size: 45px; font-weight: 760; font-stretch: 108%; letter-spacing: -.035em; }
 .oi-row { stroke: #d5dfe2; stroke-width: 7; stroke-linecap: round; fill: none; } .oi-rule { stroke: #b4c3c8; } .oi-rib { fill: none; stroke: url(#oi-inks); stroke-width: .8; opacity: .55; } .oi-ring circle { fill: none; stroke: #7b909d; stroke-width: 1; }
@@ -105,19 +102,14 @@ export const ONE_INVOICE_CSS = `
   .oi-m1 rect { animation-timeline: --oi-1; animation-range: cover 26% cover 44%; } .oi-m1 rect:nth-child(2) { animation-range: cover 31% cover 49%; } .oi-m1 rect:nth-child(3) { animation-range: cover 36% cover 54%; } ${[2, 3, 4, 5].map((n) => `.oi-m${n} { animation-timeline: --oi-${n}; animation-range: cover 36% cover 54%; }`).join(" ")}
 } }
 @keyframes oi-read { from { transform: scaleX(0); } } @keyframes oi-press { from { opacity: 0; transform: scale(1.7); } } @keyframes oi-stick { from { opacity: 0; transform: translate3d(70px, -6px, 90px) rotateZ(8deg); } } @keyframes oi-lay { from { opacity: 0; transform: translate3d(-50px, 60px, 130px) rotateZ(-11deg); } } @keyframes oi-frame { from { opacity: 0; } }
-@media print { .oi-g * { animation: none !important; } .oi-stage { position: static; } }
-.oi { list-style: none; margin: 0; padding: 26px 0 0; position: relative; }
-/* The way through: one line, a stop per step, the last two filled (your signature, the books). */
-.oi::before { content: ""; position: absolute; left: 8px; top: 36px; bottom: 60px; border-left: 2px solid var(--text); }
-.oi li { position: relative; padding: 0 0 112px 48px; min-width: 0; font-size: 17px; line-height: 1.45; color: var(--muted); } .oi li:last-child { padding-bottom: 0; }
-.oi li::before { content: ""; position: absolute; left: 0; top: 10px; width: 14px; height: 14px; border: 2px solid var(--text); border-radius: 50%; background: var(--bg); } .oi li:nth-child(n + 5)::before { background: var(--teal); border-color: var(--teal); }
-.oi h3 { font-size: 30px; line-height: 1.2; color: var(--text); } .oi p { margin: 2px 0 0; } .oi .oi-got { margin: 8px 0 4px; font-weight: 600; font-size: 20px; line-height: 1.35; color: var(--text); }
-.oi-said { margin-top: 56px; } .oi-said summary { width: fit-content; min-height: 44px; line-height: 44px; font-weight: 640; cursor: pointer; } .oi-said dl { margin: 6px 0 0; } .oi-said dl > div { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: 2px 20px; padding: 10px 0; } .oi-said dt { font-weight: 640; } .oi-said dd { margin: 0; max-width: 46em; overflow-wrap: anywhere; } .oi-said dd::before { content: "\\201C"; } .oi-said dd::after { content: "\\201D"; } .oi-said p a { color: var(--text); } .oi-said p { margin: 10px 0 0; color: var(--muted); max-width: 46em; }
-.oi-end { display: grid; grid-template-columns: 5fr 7fr; gap: 8px 60px; align-items: baseline; margin-top: 56px; } .oi-end p { margin: 0; color: var(--muted); max-width: 36em; } .oi-end .oi-who { grid-row: 1 / 3; font-size: 30px; font-weight: 720; font-stretch: 108%; letter-spacing: -.03em; line-height: 1.15; text-wrap: balance; color: var(--text); max-width: 12em; }
-.oi-links { display: flex; flex-wrap: wrap; gap: 0 26px; } .oi-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-underline-offset: 4px; }
+@media print { .oi-g * { animation: none !important; } .oi-g { display: block; } }
+.oi { list-style: none; margin: 34px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.oi li { display: grid; grid-template-columns: 5.4em minmax(0, 1fr); gap: 0 20px; align-items: baseline; padding: 13px 0; border-bottom: 1px solid var(--line); font-size: 19px; line-height: 1.4; }
+.oi h3 { font-size: 21px; line-height: 1.4; } .oi li:last-child { color: var(--ok); font-weight: 640; } .oi p { margin: 0; }
+.oi-note { margin: 24px 0 0; } .oi-note a, .oi-said a { color: var(--text); text-underline-offset: 4px; }
+.oi-said { margin-top: 6px; } .oi-said summary { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; list-style: none; } .oi-said summary::-webkit-details-marker { display: none; } .oi-said dl { margin: 6px 0 0; } .oi-said dl > div { padding: 8px 0; } .oi-said dt { font-weight: 640; } .oi-said dd { margin: 0; overflow-wrap: anywhere; } .oi-said dd::before { content: "\\201C"; } .oi-said dd::after { content: "\\201D"; } .oi-said p { margin: 6px 0 0; }
 @media (max-width: 1080px) { .oi-stage { height: 560px; } .oi-sheet { width: min(100%, 380px); zoom: .86; } }
-/* On a phone the finished sheet stands above the steps, as large as the page allows. */
-@media (max-width: 820px) { .oi-g { grid-template-columns: minmax(0, 1fr); margin-top: 30px; } .oi-stage { position: static; height: auto; padding: 4px 0 74px; } .oi-sheet { width: 440px; zoom: var(--oi-z, .68); transform: rotateX(6deg) rotateY(-11deg) rotateZ(1deg); } .oi { padding-top: 0; } .oi::before { top: 8px; bottom: 24px; } .oi li { padding: 0 0 30px 36px; } .oi li::before { top: 6px; } .oi h3 { font-size: 23px; } .oi .oi-got { font-size: 17px; }
-  .oi-said { margin-top: 26px; } .oi-said dl > div { grid-template-columns: minmax(0, 1fr); } .oi-end { grid-template-columns: minmax(0, 1fr); margin-top: 38px; } .oi-end .oi-who { grid-row: auto; font-size: 27px; max-width: none; } }
+/* On a phone the finished sheet stands between the words and the steps, as large as the page allows. */
+@media (max-width: 820px) { .oi-g { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .oi-h, .oi-t, .oi-stage { grid-area: auto; } .oi-stage { height: auto; padding: 34px 0 50px; } .oi-sheet { width: 440px; zoom: var(--oi-z, .68); transform: rotateX(6deg) rotateY(-11deg) rotateZ(1deg); } .oi { margin-top: 0; } .oi li { font-size: 17px; grid-template-columns: 4.9em minmax(0, 1fr); gap: 0 14px; } .oi h3 { font-size: 18px; } }
 @media (max-width: 359px) { .oi-g { --oi-z: .58; } }
 `;
