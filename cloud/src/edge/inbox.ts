@@ -21,6 +21,7 @@ import { logEvent, redact } from "../log.js";
 import { SealError } from "../sealed.js";
 import type { Blobs, Sql } from "../store.js";
 import type { EngineApi } from "../engine/api.js";
+import { inboxRefusal } from "../engine/inboxRefusal.js";
 import { slugOf } from "../mail.js";
 import { senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import { TenantDb } from "../tenant.js";
@@ -186,10 +187,10 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       logEvent("error", "inbox_mail_waits_for_key", { tenant: job.tenant_id, mail: job.mail_id });
       return { outcome: "skipped", note: said };
     }
-    // The inbox's own refusal ("...; nothing was filed") does not change on a retry.
-    const refused = /nothing was filed$/.test(whole);
-    if (refused || attempts >= MAIL_ATTEMPTS) {
-      const note = refused ? said : `not filed after ${attempts} attempts: ${said}`;
+    // The inbox's own refusal does not change on a retry, except while the virus check does not answer (503).
+    const refused = inboxRefusal(e);
+    if ((refused && refused.status !== 503) || attempts >= MAIL_ATTEMPTS) {
+      const note = refused ? redact(refused.message).slice(0, 400) : `not filed after ${attempts} attempts: ${said}`;
       try { await mark("refused", note); } catch { return { outcome: "retry", note: said }; }
       logEvent("warn", "inbox_mail_refused", { tenant: job.tenant_id, mail: job.mail_id, attempts });
       return { outcome: "refused", note };

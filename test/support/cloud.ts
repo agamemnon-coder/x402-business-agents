@@ -227,6 +227,24 @@ export async function addPerson(c: TestCloud, slug: string, ownerSession: string
   return { id, session, passkey: { pk, credential_id } };
 }
 
+/** A day and an hour go by, and everyone signs in again: only then does each count as a person of their own (cloud/src/deciders.ts). */
+export async function aDayOn(c: TestCloud, slug: string, t: TestTenant, ...people: TestPerson[]): Promise<void> {
+  c.clock.now = new Date(c.clock.now.getTime() + 25 * 3_600_000);
+  t.session = await signIn(c, slug, t.ownerPasskey);
+  for (const p of people) p.session = await signIn(c, slug, p.passkey);
+}
+
+/** Another passkey in this person's account, made with an invite an owner started: whoever holds the invite holds the passkey. */
+export async function addPasskey(c: TestCloud, slug: string, ownerSession: string, person: string, same?: TestPerson["passkey"]): Promise<TestPerson["passkey"]> {
+  const e = await c.req("POST", `/v1/users/${person}/enrolment`, { key: ownerSession });
+  if (e.status !== 201) throw new Error(`enrolment: ${JSON.stringify(e.json)}`);
+  const { pk, credential_id } = same ?? { pk: softPasskey(), credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))) };
+  const [x, y] = [pk.key.qx, pk.key.qy].map((v) => Buffer.from(v.slice(2), "hex").toString("base64url"));
+  const en = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y, assertion: signInAssertion({ pk }, e.json.token as string) } });
+  if (en.status !== 201) throw new Error(`enrol: ${JSON.stringify(en.json)}`);
+  return { pk, credential_id };
+}
+
 /**
  * A fresh passkey assertion for this session (POST /v1/auth/step-up), as the header the routes that change who hears
  * about payments need (cloud/src/stepUp.ts ASSERTION_ROUTES; the five minutes after sign-in do not count there).

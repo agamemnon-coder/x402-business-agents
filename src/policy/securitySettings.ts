@@ -33,6 +33,7 @@ import type { DB } from "../db/open.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { ALONE_KEY, aloneLimitInForce } from "./aloneLimit.js";
 import type { ProposalRow } from "./approvals.js";
+import type { AskedWait } from "./loosenWait.js";
 import { COOLDOWN_KEY } from "./cooldownRule.js";
 import { CALLBACK_KEY } from "./fraudDefenseRule.js";
 import { loosens } from "./loosens.js";
@@ -116,10 +117,10 @@ export type SecurityChangeResult =
  * Applies a request (see the head of this file) in one transaction, all or nothing: the tightening written at once; the
  * loosening (and any change of a SIGNED_ONLY key) as one policy change for the CFO's passkey, a loosening only with
  * `freshPasskey` (the person who asks checked their passkey just now). `by`, `byId`: the signed-in person, signed into
- * the terms where segregation of duties needs a proposer, who then never approves it. Everything is weighed again
+ * the terms where segregation of duties needs a proposer, who then never approves it. `wait`: as proposePolicyChange's. Everything is weighed again
  * inside the write, against the policy as it stands; anything refused rolls the whole request back.
  */
-export function changeSecuritySettings(db: DB, changes: readonly { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean }, now = new Date()): SecurityChangeResult {
+export function changeSecuritySettings(db: DB, changes: readonly { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean; wait?: AskedWait }, now = new Date()): SecurityChangeResult {
   const plan = planSecurityChange(db, changes);
   if (!plan.ok) return plan;
   if (plan.loosen.length && !a.freshPasskey) {
@@ -135,7 +136,7 @@ export function changeSecuritySettings(db: DB, changes: readonly { key: string; 
         audit(db, "human", "policy.changed", c.key, { key: c.key, label: c.label, from, to: c.to, method: "tightened_at_once", by: a.by.slice(0, 120) }, now);
       }
       if (!proposed.length) return null;
-      return proposePolicyChange(db, { changes: proposed.map((c) => ({ key: c.key, to: c.to })), reason: `Security settings: ${proposed.map((c) => `${c.label} ${c.from || "not set"} → ${c.to || "not set"}`).join("; ")}`, signedInAs: a.by, ...(a.byId !== undefined ? { signedInId: a.byId } : {}) }, "human", now);
+      return proposePolicyChange(db, { changes: proposed.map((c) => ({ key: c.key, to: c.to })), reason: `Security settings: ${proposed.map((c) => `${c.label} ${c.from || "not set"} → ${c.to || "not set"}`).join("; ")}`, signedInAs: a.by, ...(a.byId !== undefined ? { signedInId: a.byId } : {}), ...(a.wait !== undefined ? { wait: a.wait } : {}) }, "human", now);
     }).immediate();
     return { ok: true, applied: plan.tighten, proposed, proposal };
   } catch (e) {

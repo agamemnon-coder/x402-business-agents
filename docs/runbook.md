@@ -552,7 +552,8 @@ channel or a failed delivery is an alarm there too.
   lost for good: [key-management.md](security/key-management.md#the-sealing-key-set-and-left-alone).
 
 New alert targets, webhooks and chat hooks wait 24 hours before they hear anything (`ALERT_TARGET_DELAY_HOURS`); a
-second owner confirms one sooner (`POST /v1/alerts/pending/{id}/confirm`). A company with one owner waits the full day.
+second owner, who was one with that passkey a day before the change, confirms one sooner
+(`POST /v1/alerts/pending/{id}/confirm`). A company with one owner, or whose second owner is new, waits the full day.
 
 New companies' engines are created in the EU (`ENGINE_JURISDICTION`, `eu` unless set to `global`; recorded in D1
 `engine_placements`). An existing company keeps its object outside a jurisdiction: moving it is an export into a new EU

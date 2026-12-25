@@ -24,7 +24,7 @@ function search(o: { nl?: boolean; engine?: boolean; says?: Record<string, unkno
   const calls: string[] = [];
   const api = async (path: string, init?: unknown) => { calls.push(init ? `WRITE ${path}` : path); if (o.fail) throw new Error("down"); return { offered: ["google"], linked: [], on: true, ...o.says }; };
   const ctx = { NL: !!o.nl, CFG: { engine: o.engine ?? true }, S: { token: "s" }, api, engineStatus: async () => { calls.push("engine"); if (o.fail) throw new Error("down"); return { emergency_stop: { on: false }, continuity: {} }; }, t: (k: string) => k };
-  const find = runInNewContext(`${["securityShown", "offboardingShown", "continuityShown", "keyLogShown"].map(fn).join("\n")}\n${SETTINGS_JS};settingsFind`, ctx) as (q: string, m: Me, then: () => void) => Hit[];
+  const find = runInNewContext(`${["securityShown", "offboardingShown", "continuityShown", "keyLogShown"].map(fn).join("\n")}\n${/^const gvMay=.*$/m.exec(script)![0]}\n${SETTINGS_JS};settingsFind`, ctx) as (q: string, m: Me, then: () => void) => Hit[];
   return { calls, now: (q: string, m: Me) => [...find(q, m, () => {})], find: async (q: string, m: Me) => { find(q, m, () => {}); await new Promise((r) => setTimeout(r, 0)); return [...find(q, m, () => {})]; } };
 }
 const ids = (xs: Hit[]) => xs.map((x) => x.id);

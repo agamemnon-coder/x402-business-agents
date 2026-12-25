@@ -188,8 +188,14 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
 
 /** Null when `line` is in a batch the CFO signed (verifying signatures) whose signed terms list it with its exact hash. */
 function batchRefusal(db: DB, line: Proposal, live: boolean, then: boolean): string | null {
+  const b = signedBatchOf(db, line, live);
+  return "batch" in b ? null : b.why;
+}
+
+/** That batch, or why there is none. */
+function signedBatchOf(db: DB, line: Proposal, live: boolean): { batch: string } | { why: string } {
   const batches = db.prepare("SELECT batch_id FROM batch_lines WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY batch_id DESC").all(line.proposal_id, line.terms_sha256) as { batch_id: string }[];
-  if (batches.length === 0) return "not in a batch";
+  if (batches.length === 0) return { why: "not in a batch" };
   let last = `${line.proposal_id}: no batch it is in was signed`;
   for (const { batch_id } of batches) {
     const b = proposalOf(db, batch_id);
@@ -202,10 +208,10 @@ function batchRefusal(db: DB, line: Proposal, live: boolean, then: boolean): str
     } catch { listed = false; }
     if (!listed) { last = `${line.proposal_id}: batch ${batch_id}'s signed terms do not list it with these terms`; continue; }
     const why = passkeyRefusal(db, b, ba, live, 1, then);
-    if (why === null) return null;
+    if (why === null) return { batch: batch_id };
     last = `${line.proposal_id} is a line of batch ${batch_id}: ${why}`;
   }
-  return last;
+  return { why: last };
 }
 
 /**
@@ -323,6 +329,34 @@ export function resumeRefusal(db: DB, proposalId: string): string | null {
   return typed ? `${proposalId}: approved by ${a.method} (a typed hash prefix), and ${typed}` : null;
 }
 
+/** Whether money of this proposal may be out, so its signatures stand as they were made (approvalSignatureRefusal). */
+function hasBegun(db: DB, proposalId: string): boolean {
+  const { status } = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string };
+  return status === "EXECUTING" || status === "EXECUTED" || (status === "FAILED" && payoutUnderWay(db, proposalId) !== null);
+}
+
+/**
+ * What an approval that stands (approvalSignatureRefusal says null) stands on, for who reads the payment later; null when
+ * it does not stand. `passkey`: a signature over this payment's own terms. `batch`: a signature over the batch `in`, whose
+ * terms list this one's hash. `limit`: Purser's code, within a limit a person signed in the policy change `in`. `code`:
+ * Purser's code, within a limit nobody signed (a labelled default, the practice limit). Reads only: it decides nothing.
+ */
+export interface ApprovalBasis { by: "passkey" | "batch" | "limit" | "code" | "typed"; in: string | null }
+export function approvalBasis(db: DB, proposalId: string): ApprovalBasis | null {
+  const p = proposalOf(db, proposalId), a = approvalOf(db, proposalId);
+  if (!p || !a || approvalSignatureRefusal(db, proposalId) !== null) return null;
+  if (a.method === POLICY_METHOD) {
+    const c = policyApprovalCheck(db, proposalId, { signature: false });
+    if (!c.ok) return null;
+    return c.limit.source.kind === "signed" ? { by: "limit", in: c.limit.source.proposal_id } : { by: "code", in: null };
+  }
+  if (a.method !== "passkey") return { by: "typed", in: null };
+  const own = db.prepare("SELECT 1 FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ? AND outcome = 'APPROVED' LIMIT 1").get(proposalId, p.terms_sha256);
+  if (own) return { by: "passkey", in: null };
+  const b = signedBatchOf(db, p, !hasBegun(db, proposalId));
+  return "batch" in b ? { by: "batch", in: b.batch } : null;
+}
+
 /**
  * Why the approval on record for `proposalId` does not stand on what only its approver could have made, or null when it
  * does (see the top of this file). Reads the ledger and verifies signatures; writes nothing. `asApproved` is for a
@@ -338,8 +372,7 @@ export function approvalSignatureRefusal(db: DB, proposalId: string, o: { asAppr
     // Not begun yet (approved, held, blocked, failed before it paid): only active keys' signatures count (verifiedSigners).
     // A FAILED payment whose payout may have gone out (should-fix 3) keeps them, as an executing one does: its retry
     // adopts exactly that payout, and never sends it again on a stopped key (signerStopped, in the executors).
-    const status = (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
-    const begun = status === "EXECUTING" || status === "EXECUTED" || (status === "FAILED" && payoutUnderWay(db, proposalId) !== null);
+    const begun = hasBegun(db, proposalId);
     const then = begun && o.asApproved === true;
     if (a.method === POLICY_METHOD) {
       const c = policyApprovalCheck(db, proposalId, { signature: true, then });

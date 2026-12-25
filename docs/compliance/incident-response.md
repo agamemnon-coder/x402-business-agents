@@ -193,6 +193,10 @@ Our contact:             <incident lead's role and how to reach them>
 Purser (eenmanszaak, KvK 99470160)
 ```
 
+A further notice on the same breach says when the company was first told and names the end of the 72 hours as its own
+record counts them; it never says that they start again. When the company had written down that it would not report, that
+choice is open again, and Home and the notice say so (`cloud/src/incidents.ts`).
+
 ## Reporting to an authority
 
 Not done in the sandbox. For a company's data, the company that deploys Purser decides under its own law; for Purser's

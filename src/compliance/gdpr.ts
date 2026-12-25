@@ -243,6 +243,14 @@ export const ACTIVITIES: readonly Activity[] = [
     rows: ["breach_notices", "breach_events"], recipients: ["cloudflare"],
     retention: "The register has no end set yet (the owner to choose); what a company was told goes with that company's data",
   },
+  {
+    // 24 Dec 2026: Records, Incidents (cloud/src/incidents.ts). The company decides and reports; Purser keeps its lines.
+    id: "R20", controller: "customer", name: "The company's record of data breaches", purpose: "Write down each breach of personal data, count the hours to tell the authority, and keep what was decided",
+    basis: "Art. 6(1)(c) the duty to document and report a breach (Art. 33(1) and 33(5))", subjects: "The people a breach is about, as far as the company writes them down; the owner or CFO who wrote the line",
+    data: "What happened, what it may lead to and what was done, in the company's words (the page asks for no names and no account numbers), rough numbers, kinds of data and of people, the times, the authority's reference, an internal id of who wrote it",
+    rows: ["incident_entries"], recipients: ["cloudflare"],
+    retention: "while the company uses Purser: no line is changed or removed; deleted with the company ([retention](../privacy/retention.md))",
+  },
 ];
 
 /** The record's activities by who decides: the company using Purser (Purser its processor) or Purser itself. */

@@ -319,6 +319,21 @@
       "code": ["cloud/src/oidc.ts"]
     },
     {
+      "id": "mozilla",
+      "name": "Mozilla (push messages to Firefox)",
+      "service": "The push service of the Firefox browser",
+      "functions": ["Tells an approver's own Firefox that something waits for their Face ID (opt-in)"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "updates.push.services.mozilla.com, only when a person at the company switches on push messages in Firefox: the browser names the address, and only the push services in cloud/src/headless/push.ts are taken",
+      "data_shared": [{ "level": "Restricted", "what": "The browser's own push address, and a message sealed to that browser that says how many payments wait: no amount, no supplier, no link" }],
+      "location": "The provider's (docs/privacy/data-inventory.md)",
+      "contract": "none: the browser's own push service, used without an account",
+      "substitutes": "Another browser, or e-mail, WhatsApp, Slack or Teams alerts",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["cloud/src/headless/push.ts"]
+    },
+    {
       "id": "slack",
       "name": "Slack",
       "service": "Incoming webhooks to the company's own channel",
@@ -503,6 +518,36 @@
       "substitutes": "The company's AWS KMS key, or Purser's own key (the default)",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/crypto/kek/gcpKmsKek.ts", "src/crypto/signer/gcpKms.ts"]
+    },
+    {
+      "id": "aws-kms",
+      "name": "AWS KMS (a company's own key)",
+      "service": "A company's own AWS KMS key, in the company's own AWS account: Purser Cloud's key-encryption key for that company's secrets (BYOK/HYOK), or a signing key that never leaves AWS KMS",
+      "functions": ["Wraps and unwraps the company's data keys (kms:Encrypt and kms:Decrypt)", "Signs with a key that stays in AWS KMS (kms:Sign)"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "kms.<region>.amazonaws.com, the region of the company's own key, only when the company sets one",
+      "data_shared": [{ "level": "Secret", "what": "A company's 32-byte data key, sent to be wrapped by the company's own key, with the tenant id and purpose as its encryption context" }, { "level": "Internal", "what": "A message or digest to sign; the public key read back" }],
+      "location": "The region of the company's own key, in the company's own AWS account",
+      "contract": "none: the company's own AWS account; Purser holds no contract",
+      "substitutes": "The company's Google Cloud KMS key, or Purser's own key (the default)",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/crypto/kek/awsKmsKek.ts", "src/crypto/signer/awsKms.ts"]
+    },
+    {
+      "id": "evidence-store",
+      "name": "The company's own file store (its outside copy)",
+      "service": "An S3-compatible bucket the company chooses and keeps outside Purser's account (Amazon S3, Cloudflare R2, Backblaze B2, MinIO and the like)",
+      "functions": ["Keeps a copy of the company's signed audit checkpoints and security events that Purser can add to and never change (opt-in)"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "The company's own endpoint, set by an owner",
+      "data_shared": [{ "level": "Restricted", "what": "The company's security events (ids of people, what changed and when) and the signed checkpoints of its audit log; no invoice" }],
+      "location": "Where the company put its bucket",
+      "contract": "none: the company's own account at the store it chose; Purser holds no contract",
+      "substitutes": "No outside copy (the default), or the signed webhook",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["cloud/src/evidenceSink.ts"]
     },
     {
       "id": "crt-sh",

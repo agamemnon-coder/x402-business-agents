@@ -52,6 +52,10 @@ export class ChangeRefused extends Error {
   constructor(readonly status: 404 | 409 | 413 | 429, readonly code: string, message: string) { super(message); this.name = "ChangeRefused"; }
 }
 
+/** A setting one person loosened, waiting its day in the same table (./looseningWait.ts): none of the functions here takes one. */
+export const WAIT_PREFIX = "lw_";
+const proposal = async (db: TenantDb, id: string): Promise<ChangeRow | null> => (id.startsWith(WAIT_PREFIX) ? null : db.one<ChangeRow>("pending_changes", { id }));
+
 /**
  * The body as it stays once a change is decided: empty, or as it was while the company is under a legal hold. In the
  * deciding UPDATE itself, so no moment exists in which a decided change still names someone.
@@ -104,7 +108,7 @@ export async function proposeChange(sql: Sql, a: { tenantId: string; route: stri
 /** The company's changes, newest first (at most 100). */
 export async function listChanges(sql: Sql, tenantId: string, now: Date): Promise<ChangeView[]> {
   const rows = await new TenantDb(sql, tenantId).select<ChangeRow>("pending_changes", {}, { order: ["proposed_at"], desc: true, limit: 100 });
-  return rows.map((r) => viewOf(r, now));
+  return rows.filter((r) => !r.id.startsWith(WAIT_PREFIX)).map((r) => viewOf(r, now));
 }
 
 /**
@@ -115,7 +119,7 @@ export async function listChanges(sql: Sql, tenantId: string, now: Date): Promis
 /** The challenge that confirms exactly this change: derived from a fresh nonce, the change's id and its MAC. */
 export async function changeChallenge(sql: Sql, a: { tenantId: string; id: string; macKey: string; now: Date }): Promise<{ challenge_id: string; challenge: string; expires_at: string }> {
   const db = new TenantDb(sql, a.tenantId);
-  const r = await db.one<ChangeRow>("pending_changes", { id: a.id });
+  const r = await proposal(db, a.id);
   if (!r) throw new ChangeRefused(404, "not_found", "no such change");
   const iso = a.now.toISOString();
   if (r.status !== "pending" || r.expires_at <= iso) throw new ChangeRefused(409, "change_not_pending", `this change is ${viewOf(r, a.now).status}: it can no longer be confirmed`);
@@ -132,7 +136,7 @@ export async function changeChallenge(sql: Sql, a: { tenantId: string; id: strin
 
 export async function takeChange(sql: Sql, tenantId: string, id: string, by: string, now: Date, o: { macKey: string; challengeId: string }): Promise<ChangeRow> {
   const db = new TenantDb(sql, tenantId);
-  const r = await db.one<ChangeRow>("pending_changes", { id });
+  const r = await proposal(db, id);
   if (!r) throw new ChangeRefused(404, "not_found", "no such change");
   const iso = now.toISOString();
   if (r.status !== "pending" || r.expires_at <= iso) throw new ChangeRefused(409, "change_not_pending", `this change is ${viewOf(r, now).status}: it can no longer be confirmed`);
@@ -160,7 +164,7 @@ export async function noteResult(sql: Sql, tenantId: string, id: string, status:
 /** Refuses a pending change: it runs never. */
 export async function rejectChange(sql: Sql, tenantId: string, id: string, by: string, now: Date): Promise<ChangeView> {
   const db = new TenantDb(sql, tenantId);
-  const r = await db.one<ChangeRow>("pending_changes", { id });
+  const r = await proposal(db, id);
   if (!r) throw new ChangeRefused(404, "not_found", "no such change");
   const iso = now.toISOString();
   const n = r.status === "pending" ? await db.change(decided(db, { id, status: "pending" }, { status: "rejected", decided_by: by, decided_at: iso })) : 0;

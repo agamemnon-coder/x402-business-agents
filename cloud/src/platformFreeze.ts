@@ -66,6 +66,7 @@ export const FREEZE_THROUGH: ReadonlySet<string> = new Set([
   "POST /v1/engine/emergency-stop", "POST /v1/engine/payment-stop", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/proposals/{id}/cancel",
   "POST /v1/engine/passkeys/{credential}/revoke", "POST /v1/engine/passkey/pq/{credential}/revoke", "POST /v1/engine/passkey/pq/recovery/{id}/cancel",
   "POST /v1/engine/notary/devices/reenrolments/{id}/cancel", "POST /v1/recovery/{request}/cancel", "DELETE /v1/keys/{id}",
+  "POST /v1/waiting/{id}/stop",
   "POST /v1/security/devices/lost/challenge", "POST /v1/security/devices/lost",
   "POST /v1/agents/passports/{id}/revoke", "POST /v1/agents/delegations/{sha256}/revoke", "POST /v1/headless/delegations/{id}/revoke", "POST /v1/headless/auditor-links/{id}/revoke",
   "POST /v1/cards/actions", "POST /v1/cards/actions/{id}/sign",

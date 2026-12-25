@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { describe, expect, it } from "vitest";
+import { WAIT_JS } from "../cloud/src/consoleWait.js";
 import * as domain from "../src/lib/challengeDomain.js";
 import { approvalChallenge, signInChallenge } from "../src/approve/client.js";
 import type { PasskeyRow } from "../src/passkey/ledger.js";
@@ -194,5 +195,15 @@ describe("the offline verifiers", () => {
     expect(late.checks.find((c) => c.check === "challenge")).toMatchObject({ ok: false, detail: expect.stringContaining("made on or after") });
     const says = await verifyProofBundle({ ...paid, challenge_scheme: "v1" });
     expect(says.checks.find((c) => c.check === "challenge")).toMatchObject({ ok: false, detail: expect.stringContaining("says scheme v1") });
+  });
+});
+
+describe("the second person's tag (24 Dec 2026)", () => {
+  it("is its own: what a second person signs to start a waiting change is no approval, no sign-in and no access review", async () => {
+    const text = "a".repeat(64);
+    const all = await Promise.all([domain.secondPersonChallengeOf(text), domain.accessReviewChallengeOf(text), domain.signInChallengeOf(text), domain.approvalChallengeOf(text)]);
+    expect(new Set(all).size).toBe(all.length);
+    // The console's page signs the same words (cloud/src/consoleWait.ts).
+    expect(WAIT_JS).toContain(`enc.encode('${domain.SECOND_PERSON_TAG}')`);
   });
 });

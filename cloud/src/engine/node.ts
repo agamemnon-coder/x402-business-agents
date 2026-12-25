@@ -31,6 +31,7 @@ import type { HeldAtOpen, OtherLedger } from "./heldAtOpen.js";
 import { filedRegister } from "./filedPayouts.js";
 import { closedWords, refuseWhenClosed } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
+import { askedBefore, otherDeciders } from "../deciders.js";
 import { withLiveFx, type FxQuoteNote, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { halted } from "../../../src/policy/rules.js";
@@ -142,6 +143,8 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     ...sandbox,
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
+    others: (person: string | null) => otherDeciders(env.sql, tenantId, person, env.now ? env.now() : new Date()),
+    decidesLong: (person: string) => askedBefore(env.sql, tenantId, person, env.now ? env.now() : new Date()),
     db, over, reader: parserOnly, rails: awx.rails, payeeVerifier: awx.verifier, afterMoney: () => { kept.text = bankToText(bank); },
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
     vault: blobVault(env.blobs, tenantId, accepted), feed: books.feed,
@@ -228,6 +231,9 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       moneySlo: async (d) => (await host()).moneySlo(d),
       changeSecurity: async (changes, a) => (await host()).changeSecurity(changes, a),
       proposeCooldown: async (minutes, by, byId) => (await host()).proposeCooldown(minutes, by, byId),
+      policyWaits: async () => (await host()).policyWaits(),
+      policyWaitConfirm: async (a) => (await host()).policyWaitConfirm(a),
+      policyWaitStop: async (a) => (await host()).policyWaitStop(a),
       cancel: async (proposalId, by) => (await host()).cancel(proposalId, by),
       retry: async (proposalId, o) => (await acts()).retry(proposalId, o),
       confirmation: async (a) => (await host()).confirmation(a),
@@ -330,6 +336,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       setOwnAccount: async (a) => (await host()).setOwnAccount(a),
       dossier: async (id) => (await host()).dossier(id),
       dossierPdf: async (id) => (await host()).dossierPdf(id),
+      proofOutline: async (period, maxRows) => (await host()).proofOutline(period, maxRows),
+      proofRows: async (a) => (await host()).proofRows(a),
       evidence: async (id) => (await host()).evidence(id),
       evidenceReveal: async (id) => (await host()).evidenceReveal(id),
       shadow: async (csv, o) => (await host()).shadow(csv, o),
@@ -339,6 +347,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       callbackContactAdd: async (a) => (await host()).callbackContactAdd(a),
       callbackPhoneFound: async (a) => (await host()).callbackPhoneFound(a),
       callbackContactExport: async (id) => (await host()).callbackContactExport(id),
+      personSearch: async (q, after) => (await host()).personSearch(q, after),
+      mailsWithDocument: async (ids) => (await host()).mailsWithDocument(ids),
       callbackContactErase: async (a) => (await host()).callbackContactErase(a),
       callbackOpen: async (a) => (await host()).callbackOpen(a),
       callbackStatement: async (a) => (await host()).callbackStatement(a),

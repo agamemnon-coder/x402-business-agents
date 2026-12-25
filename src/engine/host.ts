@@ -52,6 +52,7 @@ import { addressOf } from "../lib/mailAuth.js";
 import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { nearSuppliers } from "../policy/fraudCore.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
+import { proofOutline, proofRows, type OutlineAnswer, type ProofPeriod, type RowsAnswer } from "../audit/proofPeriod.js";
 import { checkpointHealth, CheckpointConfigError, type CheckpointHealth } from "../audit/checkpointer.js";
 import { buildDisputePack, EvidenceRefusal, revealIntent, type EvidenceAnswer } from "../evidence/disputePack.js";
 import type { DB } from "../db/open.js";
@@ -85,6 +86,8 @@ import { adoptableRow, adoptionRefused } from "../payouts/adoptable.js";
 import { rowConflict } from "../payouts/rowConflict.js";
 import { anyThrown, copyLinks, familyFileThrown, thrownFileWarnings, type CopyLinks } from "../ap/billFamily.js";
 import { secureTimes } from "../time/secureClock.js";
+import { confirmPolicyWait, openPolicyWaits, policyWaitOf, policyWaitRefusal, WAIT_STOPPED, waitingChanges, type AskedWait, type PolicyWait, type SecondPerson } from "../policy/loosenWait.js";
+import { sodChanges } from "../policy/policySod.js";
 import { proposeViaRefusal, withRequester, type ProposeVia } from "./requestedBy.js";
 import { approvalRule, challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
 import { spcRequestOf, spcTermsOf, type SpcRequest } from "../passkey/spc.js";
@@ -146,6 +149,7 @@ import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwa
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask, callbackRefusal } from "../policy/callbackVerify.js";
+import { invoicesNaming, type PersonFound } from "../ap/personSearch.js";
 import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
 import { type AccountDenied, accountDenied, BILL_CALL_STAYS, billCallsNaming, billCallToSign, billNumberRefusal, recordBillCall, recordWithdrawal, withdrawToSign } from "../policy/billCall.js";
 import { accountById, assertionTaken, billCallOf, billCalls, billCallView, callbackQueue, phoneOnFileFor, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type BillCalls, type BillCallView, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
@@ -181,6 +185,13 @@ export interface EngineDeps {
   now?: () => Date;
   /** Why nothing may be paid now, or null: a pilot past its last day (cloud/src/pilotWindow.ts pilotOver). Asked before a retry and a resume begin a payment. */
   over?: () => Promise<string | null>;
+  /**
+   * The other owners and CFOs with a passkey, now or within the last day, by the Cloud's id, `person` left out (cloud/src/
+   * deciders.ts otherDeciders). Absent (a runner): nobody knows, so a loosening gets no waiting time.
+   */
+  others?: (person: string | null) => Promise<string[]>;
+  /** Whether this person decides here, with every passkey they have, for a day or longer (cloud/src/deciders.ts askedBefore). Absent: nobody who asks counts as a second person. */
+  decidesLong?: (person: string) => Promise<boolean>;
   /** The bank a payment to this payee is planned at now (cloud/src/engine/awxWire.ts); absent: nobody knows, so no practice payment goes out at once. */
   planBank?: (beneficiaryId: string) => "simulated" | "airwallex";
   /** The hands-on demo's sample invoices (cloud/src/engine/samples.gen.ts); absent: none. */
@@ -1539,10 +1550,16 @@ export class EngineHost {
       const real = changes.filter((c) => policyValue(this.deps.db, c.key) !== c.to);
       if (!real.length) return { ok: false as const, reason: "nothing changes: the rule already says this" };
       try {
-        const p = proposePolicyChange(this.deps.db, { changes: real, reason: "The CFO's rule for high-risk payments: Face ID and a security key", ...(by !== undefined ? { signedInAs: by } : {}), ...(byId !== undefined ? { signedInId: byId } : {}) }, "human", this.now());
+        const p = proposePolicyChange(this.deps.db, { changes: real, reason: "The CFO's rule for high-risk payments: Face ID and a security key", ...(by !== undefined ? { signedInAs: by } : {}), ...(byId !== undefined ? { signedInId: byId } : {}), ...(await this.waitFor(by, byId)) }, "human", this.now());
         return { ok: true as const, proposal: this.proposal(p.proposal_id)! };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
+  }
+
+  /** The waiting time a loosening asked for by this person gets: in a company where someone else could look at it (src/policy/loosenWait.ts). */
+  private async waitFor(by: string | undefined, byId: string | undefined): Promise<{ wait?: AskedWait }> {
+    if (!this.deps.others || !(await this.deps.others(byId ?? null)).length) return {};
+    return { wait: by !== undefined && byId !== undefined && (await this.deps.decidesLong?.(byId)) ? { by, by_id: byId } : "nobody" };
   }
 
   /**
@@ -1627,7 +1644,7 @@ export class EngineHost {
    */
   changeSecurity(changes: { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean }): Promise<{ ok: true; applied: SecurityChange[]; proposed: SecurityChange[]; proposal: ProposalView | null } | { ok: false; code: string; reason: string }> {
     return this.act(async () => {
-      const out = changeSecuritySettings(this.deps.db, changes, a, this.now());
+      const out = changeSecuritySettings(this.deps.db, changes, { ...a, ...(await this.waitFor(a.by, a.byId)) }, this.now());
       if (!out.ok) return out;
       return { ok: true as const, applied: out.applied, proposed: out.proposed, proposal: out.proposal ? this.proposal(out.proposal.proposal_id) : null };
     });
@@ -1644,7 +1661,7 @@ export class EngineHost {
       if (!(COOLDOWN_CHOICES as readonly string[]).includes(to)) return { ok: false as const, reason: `the cancel window is one of ${COOLDOWN_CHOICES.join(", ")} minutes` };
       if (policyValue(db, COOLDOWN_KEY) === to) return { ok: false as const, reason: "nothing changes: the rule already says this" };
       try {
-        const p = proposePolicyChange(db, { changes: [{ key: COOLDOWN_KEY, to }], reason: to === "0" ? "The CFO switches the cancel window off: an approved payment is paid at once" : `The CFO's cancel window: an approved payment waits ${to} minutes, so it can be cancelled after the confirmation`, ...(by !== undefined ? { signedInAs: by } : {}), ...(byId !== undefined ? { signedInId: byId } : {}) }, "human", this.now());
+        const p = proposePolicyChange(db, { changes: [{ key: COOLDOWN_KEY, to }], reason: to === "0" ? "The CFO switches the cancel window off: an approved payment is paid at once" : `The CFO's cancel window: an approved payment waits ${to} minutes, so it can be cancelled after the confirmation`, ...(by !== undefined ? { signedInAs: by } : {}), ...(byId !== undefined ? { signedInId: byId } : {}), ...(await this.waitFor(by, byId)) }, "human", this.now());
         return { ok: true as const, proposal: this.proposal(p.proposal_id)! };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
@@ -1871,6 +1888,17 @@ export class EngineHost {
     const p = contactPerson(this.deps.db, contactId);
     const bill_calls = p ? billCallsNaming(this.deps.db, p.contacts.map((c) => c.contact_id)) : [];
     return p ? { ...p, bill_calls, stays: [...p.stays, ...(bill_calls.length ? [BILL_CALL_STAYS] : [])] } : null;
+  }
+
+  /** The invoices that name a person, by a name, an e-mail address or an IBAN, one part at a time (reads only); null when the question is too short. */
+  personSearch(q: string, after?: string): Promise<PersonFound | null> {
+    return invoicesNaming(this.deps.db, q, after ? { after } : {});
+  }
+
+  /** Which of these mails a document here came from: the cloud files each as "<its id>.eml", kept with the document (src/ap/inbox.ts ingestEmail). Reads only. */
+  mailsWithDocument(mailIds: string[]): string[] {
+    const from = new Set((this.deps.db.prepare("SELECT DISTINCT CASE WHEN json_valid(meta_json) THEN json_extract(meta_json, '$.file') END AS file FROM ap_documents").all() as { file: string | null }[]).map((r) => r.file));
+    return mailIds.filter((id) => from.has(`${id}.eml`));
   }
 
   /** Erases a supplier's contact person (`by`: the owner's id); refused while a signed call-back names them. */
@@ -2657,6 +2685,8 @@ export class EngineHost {
       if (notYours) return { status: "refused", code: "not_your_key", message: notYours, settled: null };
       const own = keyId ? this.ownProposal(a.proposal_id, keyId) : null;
       if (own) return { status: "refused", message: own, settled: null };
+      const alone = await this.loosensUnseen(a.proposal_id, keyId);
+      if (alone) return { status: "refused", message: alone, settled: null };
       const cooling = keyId ? this.coolingOf(keyId, now) : null;
       if (cooling && keyId) {
         if (await this.signedBy(keyId, a.credential, held?.terms_sha256 ?? null)) audit(db, "system", "passkey.cooling_off_refused", a.proposal_id, { credential: keyId.slice(0, 8), how: cooling.how, until: cooling.until }, now);
@@ -2704,7 +2734,58 @@ export class EngineHost {
         await this.tell();
         return { status: out.status, message: `${out.message}. It waits in your cancel window until ${window.not_before.slice(0, 16).replace("T", " ")} UTC, then ${window.kind === BANK_FILE_KIND ? "its file is made" : "it is paid"}; you can cancel it until then.`, settled: null, cooldown_until: window.not_before, ...confirmation };
       }
+      // What one person loosened waits its day, or for a second person: retry applies it then (the object's alarm asks).
+      if (policyWaitRefusal(db, out.proposalId, secureTimes(db, now).waiting)) {
+        const until = policyWaitOf(db, out.proposalId)!.not_before;
+        await this.tell();
+        return { status: out.status, message: `${out.message}. It makes a rule less strict, so it starts on ${until.slice(0, 16).replace("T", " ")} UTC, or when another owner or CFO confirms it; the old rule holds until then.`, settled: null, cooldown_until: until };
+      }
       return { status: out.status, message: out.message, settled: await this.pay(out.proposalId), ...confirmation };
+    });
+  }
+
+  /**
+   * Why a loosening filed without a waiting time is not signed here, or null: the company has another owner or CFO who
+   * could look at it, and nothing makes two people of it (an agent's proposal, or one filed before this rule). When the
+   * Cloud cannot say who else there is, no loosening is signed.
+   */
+  private async loosensUnseen(proposalId: string, keyId: string | null): Promise<string | null> {
+    const { db } = this.deps;
+    if (!this.deps.others) return null;
+    const p = db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ? AND kind = 'policy_change' AND status = 'PENDING_APPROVAL'").get(proposalId) as { terms_json: string } | undefined;
+    if (!p) return null;
+    const t = JSON.parse(p.terms_json) as { changes?: { key: string; from: string; to: string }[]; wait?: unknown; proposed_by_id?: unknown };
+    if (t.wait || typeof t.proposed_by_id === "string" || !waitingChanges(t.changes ?? []).length || sodChanges(db, p.terms_json, this.now()).length) return null;
+    let others: string[];
+    try { others = await this.deps.others(keyId ? accountOf(db, keyId) : null); } catch { return "Purser could not read who else decides in your company, so nothing was made less strict. Try again in a moment."; }
+    return others.length ? "This makes a rule less strict and was asked for without a waiting time. Ask for the change again in Settings: then it waits a day, or for a second person. Nothing was changed." : null;
+  }
+
+  /** The signed changes that make a rule less strict and still wait (src/policy/loosenWait.ts). */
+  policyWaits(): Promise<PolicyWait[]> {
+    return this.act(async () => openPolicyWaits(this.deps.db, secureTimes(this.deps.db, this.now()).waiting));
+  }
+
+  /** A second person's passkey over exactly these terms, checked by the Cloud (cloud/src/looseningWait.ts): `retry` then starts it. */
+  policyWaitConfirm(a: SecondPerson & { proposal_id: string; terms_sha256: string }): Promise<{ ok: true } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const out = confirmPolicyWait(this.deps.db, a, this.now());
+      if (out.ok) await this.tell();
+      return out;
+    });
+  }
+
+  /** A person stops a loosening that waits (or Purser, by_id "purser", when nobody could be told of it): it is closed for good, the old rule stays. */
+  policyWaitStop(a: { proposal_id: string; by: string; by_id: string }): Promise<{ ok: true } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps, now = this.now();
+      const stopped = db.transaction(() => {
+        if (!policyWaitRefusal(db, a.proposal_id, secureTimes(db, now).waiting)) return false;
+        audit(db, a.by_id === "purser" ? "system" : "human", WAIT_STOPPED, a.proposal_id, { by: a.by.slice(0, 120), by_id: a.by_id }, now);
+        return closeAsStale(db, a.proposal_id, { error: `stopped by ${a.by.slice(0, 120)} while it waited: the old rule stays` }, {}, now);
+      }).immediate();
+      if (stopped) await this.tell();
+      return stopped ? { ok: true as const } : { ok: false as const, reason: `${a.proposal_id} no longer waits` };
     });
   }
 
@@ -2826,6 +2907,8 @@ export class EngineHost {
       // 10 Dec (X-PLAN-062): a payment to a supplier added on its local route (supplier_payment) that the executor refused
       // before it began (held for its call-back, say) or whose window is over runs again too, once the cause is gone, with
       // every check asked again.
+      const waited = p.status === "APPROVED" ? policyWaitOf(this.deps.db, proposalId) : null;
+      if (waited && policyWaitRefusal(this.deps.db, proposalId, secureTimes(this.deps.db, this.now()).waiting)) return { status: "nothing_to_retry", message: `${proposalId} waits until ${waited.not_before}, or for a second person; the old rule holds`, settled: null, again_at: waited.not_before };
       const supplierRerun = p.kind === "supplier_payment" && p.status === "APPROVED" && (blocked || due);
       // 24 Dec: and one that FAILED with its bank's answer lost, while its signed time runs: the row is SUBMITTING and has no
       // transfer id. The executor looks it up by its request id first, adopts what is there, and only when nothing is there
@@ -2839,8 +2922,8 @@ export class EngineHost {
       // 22 Dec: and a payment from the company's own bank, which waits out the cancel window like any payout and was then never
       // filed. APPROVED only, so nothing of it has begun; its file and payout row are written in one transaction.
       const fileRerun = p.kind === BANK_FILE_KIND && p.status === "APPROVED" && (blocked || due);
-      const retriable = p.kind === "invoice_payment" || fileRerun || (due && p.kind === "payment_batch") || supplierRerun || unanswered || payeeRerun || notBegun;
-      if ((p.status !== "FAILED" && !blocked && !due && !notBegun) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; ${stands()}${p.status === "NEEDS_REAPPROVAL" ? ". This request is closed: to pay, file it again and sign again" : ""}`, settled: null };
+      const retriable = p.kind === "invoice_payment" || fileRerun || (due && p.kind === "payment_batch") || supplierRerun || unanswered || payeeRerun || notBegun || waited !== null;
+      if ((p.status !== "FAILED" && !blocked && !due && !notBegun && !waited) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; ${stands()}${p.status === "NEEDS_REAPPROVAL" ? ". This request is closed: to pay, file it again and sign again" : ""}`, settled: null };
       const settled = await this.pay(proposalId);
       const now = (this.deps.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
       // Still approved, and no check refused it (that is on record, for a person): what it needed first could not be read.
@@ -2968,6 +3051,8 @@ export class EngineHost {
     if (hold) return { why: `held for the confirmation of what was signed (${hold.state})` };
     const window = cancelWindowOf(db, proposalId);
     if (window && cooldownRefusal(db, proposalId, now)) return { why: "in its cancel window", until: window.not_before };
+    const waits = policyWaitRefusal(db, proposalId, secureTimes(db, now).waiting);
+    if (waits) return { why: waits, until: policyWaitOf(db, proposalId)!.not_before };
     return null;
   }
 
@@ -4047,6 +4132,10 @@ export class EngineHost {
   dossier(id: string): PaymentDossier | null {
     return paymentDossier(this.deps.db, id, this.now());
   }
+
+  /** What "Proof of a period" is made from (src/audit/proofPeriod.ts): the period's outline, then its log page by page. Reads only. */
+  proofOutline(period: ProofPeriod, maxRows?: number): OutlineAnswer { return proofOutline(this.deps.db, period, maxRows); }
+  proofRows(a: { from: { seq: number; head: string }; to: number; limit: number }): RowsAnswer { return proofRows(this.deps.db, a.from, a.to, a.limit); }
 
   /**
    * A payment's or an agent card purchase's dispute evidence pack (src/evidence/disputePack.ts), signed with this

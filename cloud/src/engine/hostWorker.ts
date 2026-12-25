@@ -68,6 +68,7 @@ import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
 import { filedRegister } from "./filedPayouts.js";
 import { closedWords } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
+import { askedBefore, otherDeciders } from "../deciders.js";
 import { withLiveFx, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { on, readSwitches } from "../try/switches.js";
@@ -265,6 +266,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     ...sandbox,
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
+    others: (person: string | null) => otherDeciders(sql, tenantId, person, new Date()),
+    decidesLong: (person: string) => askedBefore(sql, tenantId, person, new Date()),
     db, over, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
     rp: { rpId: env.RP_ID, origin: env.ORIGIN }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
     vault: blobVault(blobs, tenantId, accepted), feed: books.feed,
@@ -335,6 +338,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     moneySlo: async (d) => host.moneySlo(d),
     changeSecurity: async (changes, a) => host.changeSecurity(changes, a),
     proposeCooldown: async (minutes, by, byId) => host.proposeCooldown(minutes, by, byId),
+    policyWaits: async () => host.policyWaits(),
+    policyWaitConfirm: async (a) => host.policyWaitConfirm(a),
+    policyWaitStop: async (a) => host.policyWaitStop(a),
     cancel: async (proposalId, by) => host.cancel(proposalId, by),
     retry: async (proposalId, o) => kept(acts.retry(proposalId, o)),
     confirmation: async (a) => host.confirmation(a),
@@ -428,6 +434,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     setOwnAccount: async (a) => host.setOwnAccount(a),
     dossier: async (id) => host.dossier(id),
     dossierPdf: async (id) => host.dossierPdf(id),
+    proofOutline: async (period, maxRows) => host.proofOutline(period, maxRows),
+    proofRows: async (a) => host.proofRows(a),
     evidence: async (id) => host.evidence(id),
     evidenceReveal: async (id) => host.evidenceReveal(id),
     shadow: async (csv, o) => host.shadow(csv, o),
@@ -438,6 +446,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     callbackContactAdd: async (a) => host.callbackContactAdd(a),
     callbackPhoneFound: async (a) => host.callbackPhoneFound(a),
     callbackContactExport: async (id) => host.callbackContactExport(id),
+    personSearch: async (q, after) => host.personSearch(q, after),
+    mailsWithDocument: async (ids) => host.mailsWithDocument(ids),
     callbackContactErase: async (a) => host.callbackContactErase(a),
     callbackOpen: async (a) => host.callbackOpen(a),
     callbackStatement: async (a) => host.callbackStatement(a),

@@ -33,11 +33,11 @@ const CHILD = `(async () => {
     const pdf = await lib.getDocumentProxy(bytes);
     if (pdf.numPages > maxPages) throw new Error("the PDF has " + pdf.numPages + " pages, more than the " + maxPages + " read");
     const { text, totalPages, hidden, layered, scanned } = await scanPdfText(lib, pdf);
-    out({ ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden, layered, unchecked: !scanned });
+    out({ ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden, layered, unchecked: !scanned, ...(process.argv[3] === "beside" ? { beside: await besidePdfText(lib, pdf) } : {}) });
   } catch (e) { out({ ok: false, error: String((e && e.message) || e).slice(0, 300) }); }
 })();`;
 
-const Answer = z.union([z.strictObject({ ok: z.literal(true), text: z.string(), pages: z.number().int().min(0), hidden: z.array(z.strictObject({ page: z.number().int().min(1), why: z.enum(["no_contrast", "transparent", "invisible", "tiny", "covered"]), text: z.string().max(HIDDEN_MAX_CHARS) })).max(HIDDEN_MAX_RUNS).optional(), layered: z.boolean().optional(), unchecked: z.boolean().optional() }), z.strictObject({ ok: z.literal(false), error: z.string().max(400) })]);
+const Answer = z.union([z.strictObject({ ok: z.literal(true), text: z.string(), pages: z.number().int().min(0), hidden: z.array(z.strictObject({ page: z.number().int().min(1), why: z.enum(["no_contrast", "transparent", "invisible", "tiny", "covered"]), text: z.string().max(HIDDEN_MAX_CHARS) })).max(HIDDEN_MAX_RUNS).optional(), layered: z.boolean().optional(), unchecked: z.boolean().optional(), beside: z.strictObject({ text: z.string(), unread: z.array(z.enum(["file", "page", "part"])).max(3) }).optional() }), z.strictObject({ ok: z.literal(false), error: z.string().max(400) })]);
 
 let unpdfPath: string | null = null;
 const UNPDF = (): string => (unpdfPath ??= createRequire(import.meta.url).resolve("unpdf").replace(/index\.cjs$/, "index.mjs"));
@@ -51,8 +51,8 @@ export function readerArgs(unpdf = UNPDF(), heapMb = PDF_WORKER_HEAP_MB): string
 /** A PdfReader that reads each PDF in its own locked-down process (usePdfReader(processPdfReader())). */
 export function processPdfReader(o: { timeoutMs?: number; heapMb?: number; node?: string } = {}): PdfReader {
   const timeoutMs = o.timeoutMs ?? PDF_MAX_MS;
-  return (bytes, maxPages) => new Promise((resolve, reject) => {
-    const child = spawn(o.node ?? process.execPath, [...readerArgs(UNPDF(), o.heapMb), String(maxPages)], { env: {}, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+  return (bytes, maxPages, beside) => new Promise((resolve, reject) => {
+    const child = spawn(o.node ?? process.execPath, [...readerArgs(UNPDF(), o.heapMb), String(maxPages), ...(beside ? ["beside"] : [])], { env: {}, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     let out = "", done = false, size = 0;
     const finish = (f: () => void) => { if (!done) { done = true; clearTimeout(timer); f(); } };
     const timer = setTimeout(() => finish(() => { child.kill("SIGKILL"); reject(new Error(`reading the PDF took longer than ${timeoutMs / 1000} s; it was stopped`)); }), timeoutMs);
@@ -68,7 +68,7 @@ export function processPdfReader(o: { timeoutMs?: number; heapMb?: number; node?
       const a = line ? Answer.safeParse((() => { try { return JSON.parse(line) as unknown; } catch { return null; } })()) : null;
       if (!a?.success) { reject(new Error(signal || code !== 0 ? `the PDF reader stopped (${signal ?? `exit ${code}`}); a PDF that needs more than ${o.heapMb ?? PDF_WORKER_HEAP_MB} MB is refused` : "the PDF reader's answer did not parse")); return; }
       if (!a.data.ok) { reject(new Error(a.data.error)); return; }
-      resolve({ text: a.data.text, pages: a.data.pages, ...(a.data.hidden?.length ? { hidden: a.data.hidden } : {}), ...(a.data.layered ? { layered: true as const } : {}), ...(a.data.unchecked ? { unchecked: true as const } : {}) });
+      resolve({ text: a.data.text, pages: a.data.pages, ...(a.data.hidden?.length ? { hidden: a.data.hidden } : {}), ...(a.data.layered ? { layered: true as const } : {}), ...(a.data.unchecked ? { unchecked: true as const } : {}), ...(a.data.beside ? { beside: a.data.beside } : {}) });
     }));
     child.stdin.on("error", () => undefined);
     child.stdin.end(Buffer.from(bytes));

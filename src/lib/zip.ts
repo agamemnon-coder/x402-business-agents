@@ -17,10 +17,18 @@ export function dosTime(iso: string): { time: number; date: number } {
 }
 
 export function zipStore(entries: ZipEntry[], at: string): Buffer {
+  const p = zipPart(entries, at, 0, new Set());
+  return Buffer.concat([p.bytes, zipEnd([p.directory], entries.length, p.bytes.length)]);
+}
+
+/**
+ * A run of a zip's files from `offset` on, for one too large to hold in memory: its bytes, and its lines of the directory
+ * that zipEnd closes the zip with. `seen`: the paths used so far.
+ */
+export function zipPart(entries: ZipEntry[], at: string, start: number, seen: Set<string>): { bytes: Buffer; directory: Buffer } {
   const { time, date } = dosTime(at);
-  const seen = new Set<string>();
   const locals: Buffer[] = [], centrals: Buffer[] = [];
-  let offset = 0;
+  let offset = start;
   for (const e of entries) {
     if (!/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(e.path) || seen.has(e.path)) throw new Error(`bad or repeated path in the zip: ${e.path}`);
     seen.add(e.path);
@@ -41,11 +49,16 @@ export function zipStore(entries: ZipEntry[], at: string): Buffer {
     centrals.push(central, name);
     offset += local.length + name.length + body.length;
   }
-  const dir = Buffer.concat(centrals);
+  return { bytes: Buffer.concat(locals), directory: Buffer.concat(centrals) };
+}
+
+/** What closes a zip of `count` files whose bytes end at `offset`: every part's directory lines, then the end record. */
+export function zipEnd(directories: Uint8Array[], count: number, offset: number): Buffer {
+  const dir = Buffer.concat(directories);
   const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(count, 8); end.writeUInt16LE(count, 10);
   end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, dir, end]);
+  return Buffer.concat([dir, end]);
 }
 
 /** The entries of a zip this module wrote (stored, no extras): for the tests and for anyone checking a pack. */

@@ -14,7 +14,9 @@ import type { EngineApi } from "./engine/api.js";
 import { dlpExportRow } from "../../src/lib/dlp.js";
 import { withoutNames } from "../../src/lib/personalData.js";
 import { logEvent } from "./log.js";
+import { noticeEvent } from "./ownerNotice.js";
 import { ensureRecoveryTable } from "./recovery.js";
+import { openIncidentRows } from "./incidents.js";
 import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
 import { DROPPED_COUNTERS } from "./securityLog.js";
 import { ensureSessionsTable } from "./sessions.js";
@@ -203,6 +205,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       ...db.cancelInvitesOf(userId, iso),
       // Their auditor's links and what they signed for an agent end with them (./tenant.ts).
       ...signedByEnded(db, userId, iso),
+      // Their name as it was when they asked for something that waits (./looseningWait.ts); it is no owner's any more, so it never starts.
+      { sql: "UPDATE pending_changes SET body = json_remove(body, '$.asked_by_name') WHERE tenant_id = ? AND proposed_by = ? AND route LIKE 'wait:%'", params: [tenantId, userId] },
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still
       // being built is never kept (its parts leave the store right after, purgeEndedExportParts).
       db.update("exports", { status: "ready" }, { status: "expired", expires_at: iso }),
@@ -273,8 +277,10 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
  * their own name (POST /v1/me/name); an owner corrects a person's name or e-mail (POST /v1/users/{id}/profile, a control
  * route: a fresh passkey assertion for this change, always, as for a role change). Never an erased person (their row is a pseudonym now) and never while a legal hold keeps every record
  * as it is. A supplier's bank details are never corrected here: only by the payee-change procedure.
+ * What changed is written down (person.contact_corrected: who, and which fields) with the change or not at all: whoever
+ * just got another name is no second person for a day (./deciders.ts). `event`: that event, for telling the owners.
  */
-export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, change: { display_name?: string; email?: string | null }): Promise<{ id: string; display_name: string; email: string | null; changed: string[] }> {
+export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, change: { display_name?: string; email?: string | null }, by: string, now: Date): Promise<{ id: string; display_name: string; email: string | null; changed: string[]; event: string | null }> {
   const db = new TenantDb(sql, tenantId);
   const user = await db.one<{ display_name: string; email: string | null; erased_at: string | null }>("users", { id: userId });
   if (!user) throw new PrivacyRefused(`no person ${userId}`);
@@ -286,8 +292,9 @@ export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, 
   const changed = Object.keys(set);
   // The label of an API key is never changed with it (review, 24 Dec 2026): a person needs only `read` to change their own
   // name, and one who was first called "Runner" could rename the company's keys.
-  if (changed.length) await db.apply([db.update("users", { id: userId, erased_at: null }, set)]);
-  return { id: userId, display_name: (set.display_name as string | undefined) ?? user.display_name, email: change.email !== undefined ? change.email : user.email, changed };
+  const event = changed.length ? await noticeEvent(sql, tenantId, { kind: "person.contact_corrected", actor: by, detail: { person: userId, fields: changed.join(",") } }, now) : null;
+  if (event) await db.apply([db.update("users", { id: userId, erased_at: null }, set), db.insert("security_events", { ...event })]);
+  return { event: event?.id ?? null, id: userId, display_name: (set.display_name as string | undefined) ?? user.display_name, email: change.email !== undefined ? change.email : user.email, changed };
 }
 
 /** A real calendar day YYYY-MM-DD at the start of the text (2027-02-31 is not one). */
@@ -497,7 +504,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
  * Sentinel Guard findings, card actions, autopilot digests, approval-key revocations and key-log heads stayed. Every
  * table with a company's id is in one list here or in KEPT_PAST_PURGE (test/privacy-coverage.test.ts reads the schema).
  */
-export const EDGE_TENANT_TABLES = ["agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "engine_key_prints", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "pilot_leak_contacts", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops"] as const;
+export const EDGE_TENANT_TABLES = ["announced_told", "mail_ends", "agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "engine_key_prints", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "pilot_leak_contacts", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops", "incident_entries"] as const;
 
 /** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
 export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
@@ -528,7 +535,8 @@ export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
  * approved actions, the revoked approval keys, the files made for its own bank (ids and times), the business identity check and the signed agreement (each with its signatory's name). Each may not
  * exist yet. Not restored (./restore.ts restores TENANT_TABLES): they are the company's copy, Art. 15 and 20.
  */
-export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "pilot_agreement", "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_leak_contacts"] as const;
+export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "pilot_agreement", "incident_entries"] as const;
+, "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_leak_contacts"] as const;
 
 /**
  * Of an extra table, only these columns leave in the export (review, 21 Dec): of the business identity check, what the
@@ -547,14 +555,17 @@ export const EXPORT_EXTRA_COLUMNS: Readonly<Partial<Record<(typeof EXPORT_EXTRA_
 /** One extra table's rows for the company's export, or none when the table was never made. */
 export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof EXPORT_EXTRA_TABLES)[number]): Promise<Record<string, unknown>[]> {
   const cols = EXPORT_EXTRA_COLUMNS[table]?.join(", ") ?? "*";
+  let rows: Record<string, unknown>[];
   try {
     // The cards are at one shared account: only those this company issued leave (./cardOwnership.ts).
-    if (table === "agent_cards" || table === "card_actions") return await exportCardRows(sql, tenantId, table);
+    if (table === "agent_cards" || table === "card_actions") rows = await exportCardRows(sql, tenantId, table);
     return await sql.all<Record<string, unknown>>(`SELECT ${cols} FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]);
   } catch (e) {
     if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
     return [];
   }
+  // What the company wrote about its own data breaches is sealed at rest and open in its own copy (./incidents.ts).
+  return table === "incident_entries" ? openIncidentRows(sql, tenantId, rows) : rows;
 }
 
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */

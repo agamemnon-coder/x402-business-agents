@@ -69,7 +69,8 @@ export interface PaymentDossier {
   payment: { proposal_id: string; kind: string; status: string; payee: string; amount: string; currency: string; [field: string]: unknown };
   terms: { sha256: string; match: boolean; signed_sha256?: string; challenge?: string; [field: string]: unknown };
   approvals: { decision: string; approver: string; method: string; at: string; approved_sha256: string; [field: string]: unknown }[];
-  signature: { verifies: boolean; detail: string };
+  /** `by`: passkey (on this payment), batch (over the batch `signed_in`), limit (code, within the limit signed in `signed_in`), code (within a limit nobody signed). */
+  signature: { verifies: boolean; detail: string; by?: string | null; signed_in?: string | null };
   verify?: string[];
   [field: string]: unknown;
 }

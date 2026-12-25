@@ -13,12 +13,13 @@ import { CO_WORDS } from "./consoleCompany.js";
 import { EVENTS_CARD_WORDS } from "./consoleEvents.js";
 import { OWN_BANK_PAGE_WORDS } from "./consoleOwnBank.js";
 import { SHADOW_WORDS } from "./consoleShadow.js";
+import { WAIT_WORDS } from "./consoleWait.js";
 import { SECURITY_WORDS } from "./securityCentreView.js";
 import { EVERYONE_WORDS } from "./everyone.js";
 
 /** Words as [English, Dutch]. */
 export type Both = readonly [string, string];
-export type See = "all" | "person" | "account" | "real" | "owner" | "notOwner" | "ownerHere" | "ownerReal" | "approver" | "keyInSecurity" | "passkey" | "engine" | "engineHere" | "centre" | "leave";
+export type See = "all" | "person" | "account" | "real" | "owner" | "notOwner" | "ownerHere" | "ownerReal" | "approver" | "keyInSecurity" | "passkey" | "engine" | "engineHere" | "centre" | "decides" | "leave";
 export type Ask = "identities" | "engine" | "continuity" | "keylog";
 export interface Setting { id: string; h: Both | null; see: See; ask?: Ask; find?: string; row?: true }
 export interface SettingsGroup { key: string; group: "you" | "company" | "safety" | "advanced"; icon: string; h: Both; /** What is in it, on the overview. */ sub: Both; cards: readonly Setting[] }
@@ -70,6 +71,7 @@ export const SETTINGS: readonly SettingsGroup[] = [
     { id: "estop", h: k("cs.stop.h"), see: "all", ask: "engine", find: "emergency freeze noodstop bevriezen" },
   ] },
   { key: "security", group: "safety", icon: "shield-check", h: k("cs.set.s.security"), sub: ["Extra checks and security keys", "Extra controles en beveiligingssleutels"], cards: [
+    { id: "waiting", h: from(WAIT_WORDS, "h"), see: "decides", find: "second person tomorrow waits confirm stop tweede persoon morgen wacht bevestigen" },
     { id: "security", h: k("cs.sec.step_up"), see: "ownerHere", find: "passkey step-up encryption files own key versleuteling bestanden eigen sleutel" },
     { id: "own-security-key", h: k("cs.sec.key_h"), see: "keyInSecurity", row: true, find: "passkey yubikey hardware key sleutel" },
     { id: "security-settings", h: k("cs.ss.card_h"), see: "engineHere", find: "limit limits four eyes second person cooling-off call-back limiet limieten vier ogen tweede persoon wachttijd terugbellen" },

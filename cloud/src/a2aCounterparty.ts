@@ -44,6 +44,7 @@ import { sha256Hex } from "./crypto.js";
 import { cardSigner, loadCardPq } from "./cardSignature.js";
 import { agentCard } from "./discovery.js";
 import type { EngineApi, InvoiceView } from "./engine/api.js";
+import { inboxRefusal } from "./engine/inboxRefusal.js";
 import { logEvent } from "./log.js";
 import { companyMode, PilotRefused, reserveIntake } from "./pilot.js";
 import { pilotWindow } from "./pilotWindow.js";
@@ -329,7 +330,7 @@ async function attempt(c: CounterpartyCtx, engine: EngineApi, row: TaskRow, inv:
     if (!written || !out.invoice) await slot();
   } catch (e) {
     await give?.().catch(() => undefined);
-    const refused = e instanceof PilotRefused || (e instanceof Error && /nothing was filed$/.test(e.message));
+    const refused = e instanceof PilotRefused || (e instanceof Error && inboxRefusal(e) !== null);
     if (refused && stageOf(row) === "first") {
       const absent = await engine.sandboxDocument(inv, row.doc_sha256).then((d) => !d.filed && !d.earlier_filed, () => false);
       // The detail is the company's (its quota, its pilot): kept on the row, never told to the supplier.

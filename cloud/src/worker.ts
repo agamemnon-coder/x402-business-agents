@@ -25,6 +25,8 @@ import { runSecurityCheckpoints } from "./securityCheckpoints.js";
 import { hybridWrapDeks } from "./tenantDek.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
+import { tellAnnounced } from "./announcedTold.js";
+import { runMailEnds } from "./mailEnds.js";
 import { pruneAgreements, useBedrockSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
@@ -52,6 +54,7 @@ import { runPilotEnds } from "./pilotEnd.js";
 import { runPilotDrip } from "./pilotProgram.js";
 import { logEvent } from "./log.js";
 import { GUARD_CRON, guardCron } from "./guard.js";
+import { startDue } from "./looseningWait.js";
 import type { ConnectEnv } from "./connect.js";
 import type { OidcEnv } from "./oidc.js";
 import { resendEmail, type AlertProviders } from "./alerts.js";
@@ -487,6 +490,13 @@ export default {
         if (r.companies) logEvent("info", "pilot_drip", r);
       } catch (e) { logEvent("error", "pilot_drip_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // What one owner made less strict and whose day is over (./looseningWait.ts); not while the platform freeze stands.
+    const loosened = async () => {
+      try {
+        const r = await startDue(env, new Date());
+        if (r.started || r.dropped) logEvent("info", "loosenings_started", r);
+      } catch (e) { logEvent("error", "loosenings_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // The end of a pilot (./pilotEnd.ts): its owners told five days before and at the end, the ones not extended closed
     // two weeks later, and the receipts of those whose data is gone.
     const pilotEnds = async () => {
@@ -498,8 +508,8 @@ export default {
     // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
     // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
     const frozen = (await freezeState(env.sql)).on;
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) await drip(); return; }
-    if (!frozen) await drip();
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) { await loosened(); await drip(); } return; }
+    if (!frozen) { await loosened(); await drip(); }
     await recoveryRevocations();
     await closedKeys();
     await ship();
@@ -541,7 +551,7 @@ export default {
     // key past its age is rotated, and a retired one no value names any more is deleted.
     await edge("fields_reseal_failed", async () => {
       const r = await resealAll(env.sql, new Date());
-      logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: r.fields.webhooks + r.fields.alert_targets + r.fields.chat_hooks + r.fields.evidence_sinks, tokens: r.tokens, unopenable: r.unopenable, left: r.left, rewrapped: r.rewrapped, rotated: r.rotated, destroyed: r.destroyed, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
+      logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: r.fields.webhooks + r.fields.alert_targets + r.fields.chat_hooks + r.fields.evidence_sinks + r.fields.incident_entries, tokens: r.tokens, unopenable: r.unopenable, left: r.left, rewrapped: r.rewrapped, rotated: r.rotated, destroyed: r.destroyed, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
     });
     // 12 Dec 2026: every company's data key wrapped hybrid (X-Wing inside the KEK's wrap; ./tenantDek.ts), and each
     // company marked hybrid once none is left classical only; nothing without PURSER_DEK_PQ_KEY.
@@ -605,6 +615,13 @@ export default {
     await edge("monthly_digest_failed", async () => { await runMonthlyDigests({ sql: env.sql, origin: env.origin, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // An agent that runs another model than before (./agentModels.ts): every owner told once.
     await edge("model_change_notice_failed", async () => { await noticeModelChanges({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
+    // A change in who handles a company's data, or a new model, told before it starts (./announcedTold.ts): once per company.
+    await edge("announced_tell_failed", async () => { await tellAnnounced({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
+    // E-mail a person called "not an invoice" deleted after 30 days; owners asked about what nobody looked at (./mailEnds.ts).
+    await edge("mail_ends_failed", async () => {
+      const r = await runMailEnds({ sql: env.sql, blobs: env.blobs, engine: env.engine, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date());
+      if (r.deleted || r.failed || r.reminded) logEvent(r.failed ? "warn" : "info", "mail_ends", r);
+    });
     // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the
     // evidence sink), and the sink's daily heartbeat (./evidenceSink.ts). After each request too, where it can wait.
     await edge("evidence_forward_failed", async () => {

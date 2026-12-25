@@ -29,7 +29,10 @@ import { TENANT_TABLES, TenantDb, WriteConflict } from "./tenant.js";
 export const EXPORT_FORMAT = "purser-cloud-export/v3-staged";
 export const EXPORT_KEEP_HOURS = 24;
 export const LINK_MINUTES = 15;
-/** A build that has not finished after this long is taken as dead (its Worker stopped): it no longer blocks the next. */
+/**
+ * A build that has not finished after this long is taken as dead (its Worker stopped): it no longer blocks the next. A
+ * proof of a period is made part by part, so its time counts from its last part (`last` in its state), and its day ends it.
+ */
 const BUILD_MINUTES = 15;
 export const DEFAULT_PART_ROWS = 2000;
 export const DEFAULT_MAX_BYTES = 512 * 1024 * 1024;
@@ -42,6 +45,8 @@ export interface Part { table: string; n: number; rows: number; bytes: number; s
 interface ExportRow { id: string; status: string; created_at: string; expires_at: string; created_by: string; parts_json: string; bytes: number; downloaded_at: string | null }
 
 const prefix = (tenantId: string, id: string) => `exports/${tenantId}/${id}/`;
+/** "Proof of a period" (./proofPeriod.ts) keeps its rows here too: no export of the company's data, so never answered as one. */
+const isProof = (id: string): boolean => id.startsWith("xp_");
 const partKey = (tenantId: string, id: string, name: string) => `${prefix(tenantId, id)}${name}.json`;
 const enc = new TextEncoder();
 
@@ -58,14 +63,17 @@ export async function sweepExports(sql: Sql, blobs: Blobs, now: Date, tenantId?:
   // An export built while another company's card stood in this one's records ends here (24 Dec 2026).
   await dropAdoptions(sql);
   const stale = new Date(now.getTime() - BUILD_MINUTES * 60_000).toISOString();
-  const rows = await sql.all<{ tenant_id: string; id: string; status: string }>(
-    `SELECT tenant_id, id, status FROM exports WHERE ((status = 'ready' AND expires_at <= ?) OR (status = 'building' AND created_at <= ?))${tenantId ? " AND tenant_id = ?" : ""}`,
+  const rows = await sql.all<{ tenant_id: string; id: string; status: string; expires_at: string; state: string | null }>(
+    `SELECT tenant_id, id, status, expires_at, CASE WHEN status = 'building' THEN parts_json END AS state FROM exports WHERE ((status = 'ready' AND expires_at <= ?) OR (status = 'building' AND created_at <= ?))${tenantId ? " AND tenant_id = ?" : ""}`,
     tenantId ? [iso, stale, tenantId] : [iso, stale]);
+  let swept = 0;
   for (const r of rows) {
+    if (r.status === "building" && isProof(r.id) && r.expires_at > iso && String((JSON.parse(r.state ?? "{}") as { last?: unknown }).last ?? "") > stale) continue;
     await removeParts(blobs, r.tenant_id, r.id);
     await sql.run("UPDATE exports SET status = ? WHERE tenant_id = ? AND id = ? AND status = ?", [r.status === "ready" ? "expired" : "failed", r.tenant_id, r.id, r.status]);
+    swept++;
   }
-  return rows.length;
+  return swept;
 }
 
 function event(t: TenantDb, at: string, kind: string, actor: string, detail: Record<string, unknown>) {
@@ -82,14 +90,14 @@ export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: 
   // The guard goes first and is checked at commit: no other export is open (ready and unexpired, or still building).
   const guard = {
     sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'no-open-export' WHERE (SELECT COUNT(*) FROM exports
-        WHERE tenant_id = ? AND ((status = 'ready' AND expires_at > ?) OR (status = 'building' AND created_at > ?))) = 0), ?)`,
+        WHERE tenant_id = ? AND id NOT LIKE 'xp%' AND ((status = 'ready' AND expires_at > ?) OR (status = 'building' AND created_at > ?))) = 0), ?)`,
     params: [tenantId, `xg_${iso}_${crypto.randomUUID()}`, tenantId, iso, new Date(now.getTime() - BUILD_MINUTES * 60_000).toISOString(), iso],
   };
   try {
     await t.apply([guard, t.insert("exports", { id, status: "building", created_at: iso, expires_at, created_by: by, parts_json: "[]", bytes: 0, downloaded_at: null })]);
   } catch (e) {
     if (e instanceof WriteConflict) {
-      const open = await t.select<{ id: string }>("exports", { status: { in: ["ready", "building"] } }, { order: ["created_at"], desc: true, limit: 1 });
+      const open = await t.select<{ id: string }>("exports", { status: { in: ["ready", "building"] } }, { order: ["created_at"], desc: true }).then((l) => l.filter((x) => !isProof(x.id)));
       throw new ExportRefused(409, `an export of this company is already open${open[0] ? ` (${open[0].id}: GET /v1/export/staged/${open[0].id} gives fresh links)` : ""}; wait until it expires, a day after it was made`);
     }
     throw e;
@@ -169,7 +177,7 @@ export async function signedLink(origin: string, secret: string, tenantId: strin
 /** The export's state for its company, with fresh links while it is ready; an expired one is swept first. */
 export async function exportStatus(sql: Sql, blobs: Blobs, origin: string, secret: string, tenantId: string, id: string, now: Date): Promise<Record<string, unknown>> {
   await sweepExports(sql, blobs, now, tenantId);
-  const row = await new TenantDb(sql, tenantId).one<ExportRow>("exports", { id });
+  const row = isProof(id) ? null : await new TenantDb(sql, tenantId).one<ExportRow>("exports", { id });
   if (!row) throw new ExportRefused(404, "no export");
   const out: Record<string, unknown> = { id, status: row.status, created_at: row.created_at, expires_at: row.expires_at, bytes: row.bytes, parts: (JSON.parse(row.parts_json) as Part[]).length, downloaded_at: row.downloaded_at };
   if (row.status === "ready") {
@@ -181,12 +189,28 @@ export async function exportStatus(sql: Sql, blobs: Blobs, origin: string, secre
   return out;
 }
 
+/** The zip of a ready file, part after part, for its one-use link (download, below). Null: a part is gone. */
+async function proofBytes(blobs: Blobs, tenantId: string, row: { id: string; parts_json: string }): Promise<{ body: ReadableStream<Uint8Array>; name: string } | null> {
+  const s = JSON.parse(row.parts_json) as { parts: string[]; period: string };
+  const keys = s.parts.map((p) => partKey(tenantId, row.id, p));
+  const first = await blobs.get(keys[0]!);
+  if (!first) return null;
+  let n = 0;
+  return { name: `purser-proof-${s.period}.zip`, body: new ReadableStream<Uint8Array>({ async pull(ctl) {
+    const b = n === 0 ? first : await blobs.get(keys[n]!);
+    // A part that is gone breaks the download off: a zip cut short never looks whole.
+    if (!b) return ctl.error(new Error("a part of the file is gone"));
+    ctl.enqueue(new Uint8Array(b));
+    if (++n === keys.length) ctl.close();
+  } }) };
+}
+
 /**
  * A signed download: the link (from the x-purser-export-link header, else the query) must be unchanged, unexpired and
  * unused, and the export ready. The manifest comes with a fresh link per part (same 15 minutes); fetching it is
  * recorded as a download.
  */
-export async function download(sql: Sql, blobs: Blobs, origin: string, secret: string, id: string, part: string, query: URLSearchParams, now: Date, header: string | null = null): Promise<{ status: number; body: Uint8Array | string; json: boolean }> {
+export async function download(sql: Sql, blobs: Blobs, origin: string, secret: string, id: string, part: string, query: URLSearchParams, now: Date, header: string | null = null): Promise<{ status: number; body: Uint8Array | string | ReadableStream<Uint8Array>; json: boolean; zip?: string }> {
   const q = header !== null ? new URLSearchParams(header.slice(0, 600)) : query;
   const tenantId = q.get("t") ?? "";
   const exp = Number(q.get("exp") ?? "");
@@ -203,7 +227,9 @@ export async function download(sql: Sql, blobs: Blobs, origin: string, secret: s
   const t = new TenantDb(sql, tenantId);
   const row = await t.one<ExportRow>("exports", { id });
   if (!row || row.status !== "ready" || row.expires_at <= now.toISOString()) return { status: 404, body: JSON.stringify({ error: "no such export (it may have expired)", code: "not_found" }), json: true };
-  const bytes = await blobs.get(partKey(tenantId, id, part));
+  // "Proof of a period" is one zip; its parts and the state beside them are never given one by one.
+  const zip = isProof(id) && part === "zip" ? await proofBytes(blobs, tenantId, row) : null;
+  const bytes = zip ? new Uint8Array() : isProof(id) ? null : await blobs.get(partKey(tenantId, id, part));
   if (!bytes) return { status: 404, body: JSON.stringify({ error: "no such part", code: "not_found" }), json: true };
   // Good once: the first download spends the link's nonce; a copy of the link (from a history, a log) is refused.
   await linksTable(sql);
@@ -212,6 +238,7 @@ export async function download(sql: Sql, blobs: Blobs, origin: string, secret: s
   // Every part fetched is on record for the owners (red team 6: only the manifest was), with the part it was.
   if (part !== "manifest") {
     await t.apply([event(t, now.toISOString(), "export.part_downloaded", "signed link", { export_id: id, part })]);
+    if (zip) return { status: 200, body: zip.body, json: false, zip: zip.name };
     return { status: 200, body: bytes, json: true };
   }
   const manifest = JSON.parse(new TextDecoder().decode(bytes)) as { parts: (Part & { url?: string; link?: SignedLink["link"] })[] };

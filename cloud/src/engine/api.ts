@@ -19,6 +19,7 @@ import type { BankFileView, NameCheckView, PasskeyFinished } from "../../../src/
 import type { SecurityArea, SecurityChange } from "../../../src/policy/securitySettings.js";
 import type { MoneySli } from "../../../src/ops/moneySli.js";
 import type { BillCalls, BillCallView, CallbackQueue, CallbackTaskView, ContactView } from "../../../src/engine/callbacks.js";
+import type { PolicyWait, SecondPerson } from "../../../src/policy/loosenWait.js";
 import type { ContactErasure, ContactPerson } from "../../../src/policy/callbackVerify.js";
 export type { CallbackQueue, CallbackTaskView, ContactView };
 import type { AloneDeclined, PaidAlone } from "../../../src/ap/pay.js";
@@ -26,6 +27,7 @@ import type { CorrectionFields } from "../../../src/lib/correctionFields.js";
 import type { AwxView } from "../../../src/engine/awxActions.js";
 import type { CheckpointHealth } from "../../../src/audit/checkpointer.js";
 import type { PaymentDossier } from "../../../src/dossier/dossier.js";
+import type { OutlineAnswer, ProofPeriod, RowsAnswer } from "../../../src/audit/proofPeriod.js";
 import type { EvidenceAnswer } from "../../../src/evidence/disputePack.js";
 import type { ShadowReport } from "../../../src/shadow/replay.js";
 import type { PasskeyProof } from "../../../src/guard/undo.js";
@@ -140,6 +142,12 @@ export interface EngineApi {
   changeSecurity(changes: { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean }): Promise<{ ok: true; applied: SecurityChange[]; proposed: SecurityChange[]; proposal: ProposalView | null } | { ok: false; code: string; reason: string }>;
   /** The CFO's cancel window (approval.cooldown_minutes) as a policy change to approve with the passkey; `by` as for proposeSecondKey. */
   proposeCooldown(minutes: number, by?: string, byId?: string): Promise<{ ok: true; proposal: ProposalView } | { ok: false; reason: string }>;
+  /** The signed changes that make a rule less strict and wait a day, or for a second person (src/policy/loosenWait.ts). */
+  policyWaits(): Promise<PolicyWait[]>;
+  /** A second person's passkey over exactly these terms (../looseningWait.ts checked it); `retry` then starts the change. */
+  policyWaitConfirm(a: SecondPerson & { proposal_id: string; terms_sha256: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** A person stops one that waits: closed for good, the old rule stays. */
+  policyWaitStop(a: { proposal_id: string; by: string; by_id: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
   /** The CFO cancels an approved payment before it is paid (a batch with its lines); closed for good and audited. */
   cancel(proposalId: string, by: string): Promise<{ ok: true; cancelled: string[] } | { ok: false; reason: string }>;
   /**
@@ -347,6 +355,9 @@ export interface EngineApi {
   dossier(id: string): Promise<PaymentDossier | null>;
   /** The same dossier as an A4 PDF (src/dossier/pdf.ts); null when the engine holds no such payment. */
   dossierPdf(id: string): Promise<Uint8Array | null>;
+  /** "Proof of a period" (../proofPeriod.ts; src/audit/proofPeriod.ts): the period's outline, then the audit log's rows page by page. Reads only. */
+  proofOutline(period: ProofPeriod, maxRows?: number): Promise<OutlineAnswer>;
+  proofRows(a: { from: { seq: number; head: string }; to: number; limit: number }): Promise<RowsAnswer>;
   /**
    * A payment's or an agent card purchase's dispute evidence pack (src/evidence/disputePack.ts), signed with the
    * company's audit key: the intent commitment only, never the prompt. Read only; null when the engine holds no such
@@ -389,6 +400,10 @@ export interface EngineApi {
   callbackPhoneFound(a: { by: string; account: string; value: string; where: string; printed?: boolean }): Promise<{ ok: true; contact: ContactView; unreachable: string[] } | { ok: false; code: "not_found" | "conflict"; reason: string } | { ok: false; code: "printed_on_bill"; reason: string; printed_on: string; how: "yes" | "unknown" | "unread" }>;
   /** A supplier's contact person's own data (GDPR Art. 15): their rows on file and the call-backs naming them; null when unknown. */
   callbackContactExport(contactId: string): Promise<(ContactPerson & { bill_calls: { note_id: string; vendor: string; outcome: string; recorded_at: string }[] }) | null>;
+  /** The invoices that name a person (GDPR Art. 15; src/ap/personSearch.ts), one part at a time from the one after `after`: `next` is null when all were looked at; `not_opened` could not be read whole. Null when the question is too short. */
+  personSearch(q: string, after?: string): Promise<{ found_in: string[]; not_opened: string[]; looked: number; total: number; next: string | null } | null>;
+  /** Which of these inbound mails (their ids) a document kept here came from (../mailEnds.ts: such a mail is never deleted). */
+  mailsWithDocument(mailIds: string[]): Promise<string[]>;
   /** Erases a supplier's contact person (GDPR Art. 17); refused while a signed call-back names them (it is kept with the books). */
   callbackContactErase(a: { by: string; contact_id: string }): Promise<ContactErasure & { bill_calls?: { note_id: string; vendor: string; outcome: string; recorded_at: string }[] }>;
   /** A call-back task opened for a new or changed account (its id in the queue), on a contact from before the change. */
@@ -423,4 +438,5 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "finder", "invoice", "propose", "proposal", "payeeOnFile", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "guardFreeze", "guardFrozen", "alarmPause", "sync", "booksPlan", "booksRepair", "events", "vaultFiles", "vaultFile", "forgetPasskey", "admitPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "changeBooking", "booking", "rejectionFrees", "releaseCopyMatch", "correctInvoice", "readInvoiceAgain", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "fileToThrow", "throwAwayFile", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "phoneOnFile", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "knownMailSender", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "practiceLimit", "doNotPay", "clearInvoiceHold", "callbackPhoneFound", "releaseDebit", "billCalls", "billCall", "billCallWithdrawStatement", "billCallWithdraw", "billCallStatement", "billCallRecord"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "proofOutline", "proofRows", "seed", "upload", "invoices", "finder", "invoice", "propose", "proposal", "payeeOnFile", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "guardFreeze", "guardFrozen", "alarmPause", "sync", "booksPlan", "booksRepair", "events", "vaultFiles", "vaultFile", "forgetPasskey", "admitPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "changeBooking", "booking", "rejectionFrees", "releaseCopyMatch", "correctInvoice", "readInvoiceAgain", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "fileToThrow", "throwAwayFile", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "phoneOnFile", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "personSearch", "mailsWithDocument", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "knownMailSender", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "practiceLimit", "doNotPay", "clearInvoiceHold", "callbackPhoneFound", "releaseDebit", "policyWaits", "policyWaitConfirm", "policyWaitStop"] as const);
+, "billCalls", "billCall", "billCallWithdrawStatement", "billCallWithdraw", "billCallStatement", "billCallRecord"] as const);

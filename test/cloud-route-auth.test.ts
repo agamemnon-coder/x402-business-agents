@@ -153,7 +153,9 @@ describe("sensitive settings are step-up routes", () => {
     for (const k of AP_STEP_UP) expect(SESSION_ONLY_ROUTES.has(k) && ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
     // 22 Dec: stopping payments is an owner's (admin) or the approver's (approve), so no one scope names both: the route
     // itself refuses everyone else (test/cloud-person-stop.test.ts "nobody else").
-    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe(k === "POST /v1/engine/payment-stop" ? "read" : /^POST \/v1\/books\/|\/booking$/.test(k) ? "books" : "ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
+    // 24 Dec: so is a data breach written down, an owner's or the CFO's (test/cloud-incidents.test.ts "the refusals"),
+    // a waiting change (test/loosening-waits.test.ts), and what a person says they read (test/ai-told.test.ts).
+    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe(k === "POST /v1/engine/payment-stop" || k === "POST /v1/engine/person-search" || k === "POST /v1/me/ai-told" || k.startsWith("POST /v1/waiting/") || k.startsWith("POST /v1/incidents") ? "read" : /^POST \/v1\/books\/|\/booking$/.test(k) ? "books" : "ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
     // Round 7: the routes that end a hold take a bound one-time passkey confirmation in the route instead of a step-up
     // (cloud/src/holdActions.ts; test/cloud-clone-routes.test.ts): session-only, an owner's, never on a step-up list.
     for (const k of SESSION_ONLY_ROUTES) expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || BOUND_ACTION_ROUTES.has(k), k).toBe(true);

@@ -32,7 +32,7 @@ const STEPS: readonly { n: number; id: StepId; step: string; kinds: readonly str
   { n: 6, id: "second_approver", step: "A second approver with their own passkey", kinds: ["approval_key.added"], people: 2, href: "#/settings?at=people" },
   // The CFO's policy signed with the passkey (policy.signed, ./engine/routes.ts), or a change a key proposed and an owner
   // confirmed (change.confirmed): either one.
-  { n: 7, id: "policy", step: "Policy set and signed", kinds: ["policy.signed", "change.confirmed"], any: true, href: "#/settings?at=security" },
+  { n: 7, id: "policy", step: "Policy set and signed", kinds: ["policy.signed", "policy.waits", "change.confirmed"], any: true, href: "#/settings?at=security" },
   { n: 8, id: "contacts", step: "Supplier contacts for call-backs added", kinds: ["supplier_contact.added"], href: "#/callbacks" },
   { n: 9, id: "invoices", step: "First invoices in the inbox", kinds: [], rows: "intake", href: "#/sandbox" },
   { n: 10, id: "payment", step: "First approved payment on the sandbox (the proof download is the company's own check)", kinds: [], rows: "payments", href: "#/pilot" },

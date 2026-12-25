@@ -26,6 +26,7 @@
 // with the micro-verification (src/policy/payeeCooling.ts): the same call on the same known contact is where the payee
 // reads back the one-cent code, and the cooling-off still applies on its own terms. Nothing here approves anything.
 
+import { INVOICES_STAY } from "../lib/personSearch.js";
 import { createHash } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
@@ -485,6 +486,7 @@ export interface ContactPerson {
 
 /** What an erasure leaves of a contact person, said with each export and erasure. */
 export const CONTACT_STAYS = [
+  INVOICES_STAY.en,
   "The invoices that carry the number or address (found_in): they are bookkeeping, kept as long as the books are kept; the number in them is not erased. The document itself is encrypted with the company's own key; the text read from it (the invoice's reading) is not.",
   "The e-mails that brought invoices: kept as received with the books, encrypted with the company's own key. This look does not open them, so one of them may still name the person as its sender.",
   "The audit row of each contact's addition (callback.contact_added) keeps a plain SHA-256 of the number's last nine digits or of the address: part of the hash chain, and a number that short can be guessed back from its hash.",

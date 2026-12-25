@@ -80,9 +80,10 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "POST /v1/security/cfo-gone/confirm": "access.change",
   "POST /v1/users/{id}/reactivate": "access.change",
   "POST /v1/users/{id}/role": "access.change",
-  "GET /v1/access-review.csv": "data.export",
+  "GET /v1/access-review.csv": "data.export", "POST /v1/records/proof": "data.export",
   // 21 Dec 2026 (GDPR Arts. 15, 20): a person downloading their own data.
   "GET /v1/me/data": "data.export",
+  "GET /v1/users/{id}/data": "data.export",
   "POST /v1/connect/{provider}/finish": "access.change",
   "DELETE /v1/connect/{provider}": "access.change",
   "POST /v1/close": "access.change",
@@ -212,7 +213,8 @@ async function tellOwners(env: CloudEnvLike, tenantId: string, kind: SecurityKin
   // The person whose passkey it was (ASVS V2.5.5): named by the route (detail.person), or, for a new passkey, whoever
   // enrolled it.
   const person = typeof detail?.person === "string" ? detail.person : kind === "passkey.enrolled" && actor && !actor.startsWith("platform:") ? actor : null;
-  await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids }, hook: `security.${kind}`, person }, now);
+  // A removed passkey's event names whose it was: ./deciders.ts counts who could still look within the last day.
+  await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids, ...(kind === "passkey.removed" && person ? { person } : {}) }, hook: `security.${kind}`, person }, now);
 }
 
 /**

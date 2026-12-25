@@ -95,6 +95,15 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |
 | Stop every payment at once, with the session (22 Dec); the route itself then admits only an owner or whoever may approve; starting again is a policy change approved with one's own passkey | `POST /v1/engine/payment-stop` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Write down a data breach, or add a line to one (24 Dec); the route itself then admits only an owner or the CFO, with their passkey | `POST /v1/incidents` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Write down a data breach, or add a line to one (24 Dec); the route itself then admits only an owner or the CFO, with their passkey | `POST /v1/incidents/{id}/lines` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Read the company's record of data breaches (24 Dec); the route itself then admits only an owner or the CFO, and no key | `GET /v1/incidents` | yes | yes | yes | yes | yes | yes | read |
+| See what one person made less strict and that waits a day (24 Dec); the route itself then admits only an owner or the CFO, and no key | `GET /v1/waiting` | yes | yes | yes | yes | yes | yes | read |
+| Start a waiting change now, as the second person: their own passkey over it (24 Dec); the route itself then admits only an owner or the CFO, never who asked, and no key | `POST /v1/waiting/{id}/confirm` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Say that you read what the AI gets wrong, for yourself only (24 Dec); it blocks nothing | `POST /v1/me/ai-told` | yes | yes | yes | yes | yes | yes | none (session only) |
+| What a person would be able to do in each role, before it is changed (24 Dec); the route itself then admits only a signed-in owner | `GET /v1/users/{id}/role-rights` | yes | yes | no | no | no | no | admin |
+| Stop a waiting change (24 Dec); the route itself then admits only an owner or the CFO, and no key | `POST /v1/waiting/{id}/stop` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Find the invoices that name a person (24 Dec); the route itself then admits only an owner with their passkey | `POST /v1/engine/person-search` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
 | File a waiting headless ask into the engine as a proposal (approves nothing: the CFO then signs its exact terms) | `POST /v1/headless/asks/{id}/file` | no | yes | yes | no | no | no | never |
 | Reject a waiting headless ask | `POST /v1/headless/asks/{id}/reject` | no | yes | yes | no | no | no | never |
@@ -129,6 +138,8 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Make an API key | `POST /v1/keys` | yes | yes | no | no | no | no | admin |
 | Set the alert webhook | `POST /v1/webhook` | yes | yes | no | no | no | no | admin |
 | Export the company | `POST /v1/export/staged` | yes | yes | no | no | no | no | admin |
+| Take one file with all proof of a period (24 Dec); the route itself then admits only a signed-in owner with a fresh passkey | `POST /v1/records/proof` | yes | yes | no | no | no | no | none (session only) |
+| Make its next part; the route itself then admits only the owner who started it | `POST /v1/records/proof/{id}/next` | yes | yes | no | no | no | no | admin |
 | Close the company (every owner is told, also when an admin key does it) | `POST /v1/close` | yes | yes | no | no | no | no | admin |
 | Push the runner's records | `POST /v1/sync` | no | no | no | no | no | no | sync |
 | See the exceptions queue (held invoices, reason codes, the work on them) | `GET /v1/engine/exceptions` | yes | yes | yes | yes | yes | yes | read |

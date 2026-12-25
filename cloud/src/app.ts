@@ -39,9 +39,9 @@ import { signedByEnded, TenantDb, type Stmt } from "./tenant.js";
 import { changeBehind } from "./signedChange.js";
 import { repeatsEarlierChange, type PolicyRow } from "../../src/lib/policyRows.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
-import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
-import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
-import { closeTenant, eraseUser, exportTenant, isTombstoneName, legalHold, offboardTenant, personalDataOf, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
+import { AllowlistBody, keyAllowlist, NetworkRefused, normalRange, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
+import { AaguidBody, AaguidRefused, normalAaguid, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
+import { closeTenant, eraseUser, exportTenant, isTombstoneName, legalHold, offboardTenant, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { FileUnopenable, rekeyFiles } from "./sealedFiles.js";
 import { filesAtRest } from "./sealedFilesView.js";
@@ -58,7 +58,9 @@ import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminC
 import { egressAllowed } from "./egress.js";
 import { readSecurityLog, recordSecurityEvent, securityAlarms, standingFindings } from "./securityLog.js";
 import { agentModels } from "./agentModels.js";
-import { yourData } from "./yourData.js";
+import { personFile } from "./personData.js";
+import type { Deployment } from "./whoGets.js";
+import { comingWords, yourData } from "./yourData.js";
 import { buildDigest, digestMailOn, DigestRefused, keptDigest, keptDigests, mailReady, monthOf, setDigestMail } from "./monthlyDigest.js";
 import { accessList, dueAt, fingerprintOf as accessFingerprint, lastSignOff, REVIEW_EVERY_DAYS, ReviewRefused, reviewChallenge, signOff } from "./accessReviewSign.js";
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
@@ -69,7 +71,12 @@ import { accountOf, bindingOf, onboardingLink, openAccount, PlatformRefused, rec
 import { accessToken, ConnectRefused, connections, disconnect, finishConnect, receivePartnerEvent, startConnect, type ConnectEnv } from "./connect.js";
 import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
-import { NewSink, removeSink, setSink, SinkRefused, sinkOf, forwardEvidence } from "./evidenceSink.js";
+import { NewSink, removeSink, replaceSinkCredentials, setSink, SinkRefused, sinkOf, sinkPlace, forwardEvidence } from "./evidenceSink.js";
+import { AI_TOLD, recordTold, toldOf } from "./aiTold.js";
+import { otherDeciders } from "./deciders.js";
+import { nextPart, ProofBody, ProofRefused, startProof } from "./proofPeriod.js";
+import { rolesFor, whoMay } from "./whoMay.js";
+import { confirmWaiting, ConfirmWaitBody, loosensSetting, requireDecider, settingNow, stopWaiting, waitingList, waitOrNow, WaitRefused, type WaitSetting, type WaitValue } from "./looseningWait.js";
 import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
 import { runnerWord, type RunnerWord } from "./runnerStop.js";
 import type { EngineApi } from "./engine/api.js";
@@ -112,7 +119,7 @@ import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView
 import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, liveTargetsOf, maskTarget, NewTarget, NO_ALERT_TARGET, noChannelYet, removeTarget, sendPlain, targetsOfPerson, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
-import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken , sessionOnly } from "./stepUp.js";
+import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, stepUpPasskey, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken , sessionOnly } from "./stepUp.js";
 import { finishLink, finishVisitor, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, NO_SUCH_COMPANY, removeIdentity, startOidc, startSignIn, unlink, type IdpName, type OidcEnv } from "./oidc.js";
 import { pushBillsToXero } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
@@ -132,6 +139,7 @@ import { dropClosedKeys } from "./closing.js";
 import { pilotEndRoutes, pilotsNotTold } from "./pilotEnd.js";
 import { portalHomeRoutes } from "./portalHome.js";
 import { FINDER_BODIES, finderRoutes } from "./finder.js";
+import { INCIDENT_BODIES, incidentRoutes } from "./incidents.js";
 import { VALUE_BODIES, valueRoutes } from "./valueRoutes.js";
 import { BREACH_BODIES, breachRoutes, hasIncident } from "./breach/desk.js";
 import { BOOK_BODIES, bookRoutes } from "./bookRoutes.js";
@@ -472,7 +480,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
 /** Routes that answer without a body too (cloud/src/engine/routes.ts): the API description says so, so no program that sends none is told it is wrong. */
 const OPTIONAL_BODY = new Set(["POST /v1/engine/proposals/{id}/retry", "POST /v1/engine/invoices/{id}/pay"]);
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...FINDER_BODIES, ...BOOK_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES, ...BREACH_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...INCIDENT_BODIES, ...FINDER_BODIES, ...BOOK_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES, ...BREACH_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -676,6 +684,9 @@ async function tellWhoHears(c: Ctx, kind: string, detail: Record<string, string 
   await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event }, c.now);
 }
 
+/** A setting an owner writes: null to write it now, or the row that waits a day or for a second person (./looseningWait.ts). */
+const waits = (c: Ctx, setting: WaitSetting, to: WaitValue) => waitOrNow(c.env, { tenantId: c.caller!.tenantId, setting, to, by: c.caller!.principal, now: c.now });
+
 /** A removed or replaced target, told on its own channel that it no longer hears; never fails the request. */
 async function tellRemoved(c: Ctx, channel: TargetChannel, target: string, key: string): Promise<void> {
   const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "a company";
@@ -736,7 +747,19 @@ async function tellPersonChange(c: Ctx, kind: string, detail: Record<string, str
   await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event: false, ...(kind === "person.deactivated" ? { person: detail.person ?? null } : {}) }, c.now);
 }
 
+/** The person's file in the reader's language, with the services this deployment sends with (./personData.ts, ./whoGets.ts). */
+const deploymentOf = async (c: Ctx): Promise<Deployment> => {
+  // Whether payments can go to Airwallex: the company's engine says; an engine that does not answer counts as yes.
+  const engine = c.env.engine?.(c.caller!.tenantId);
+  const bank = engine ? await engine.airwallex().then((v) => v.airwallex.on, () => true) : true;
+  return { mail: !!c.env.alerts?.email, bank };
+};
+const personOptions = async (c: Ctx) => ({ nl: c.url.searchParams.get("lang") === "nl", deployment: await deploymentOf(c) });
+
 /** Only a signed-in owner (a passkey session, never a key): a person's deactivation, reactivation, role and the access review. */
+const proofAnswer = async (run: () => Promise<Response>): Promise<Response> => {
+  try { return await run(); } catch (e) { if (e instanceof ProofRefused) return json(e.status, { error: e.message, code: e.code }); throw e; }
+};
 function ownerPersonOnly(c: Ctx, what: string): void {
   if (!(c.caller!.kind === "session" && c.caller!.role === "owner" && !c.caller!.via)) throw new AuthError(403, `only a signed-in owner ${what}`);
 }
@@ -789,6 +812,13 @@ async function afterRevoking<T extends object>(c: Ctx, id: string, reason: strin
 
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>, approvers?: string[]): Promise<void> {
   await toldOwners(c, kind, detail, approvers);
+/** A person's name or e-mail address was corrected: its event (`event`) was written with the correction; every owner is told of it. */
+async function tellCorrected(c: Ctx, event: string | null, person: string, changed: string[]): Promise<void> {
+  if (event) await tellEveryOwner(c.env, c.caller!.tenantId, { kind: "person.contact_corrected", actor: c.caller!.principal, detail: { person, fields: changed.join(",") }, hook: "security.person_contact_corrected", event: false, mail: { key: event }, ...(person === c.caller!.user ? {} : { person }) }, c.now);
+}
+
+async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
+  await toldOwners(c, kind, detail);
 }
 
 /** Every owner hears that the company's export was made, by whom, with a session or a key, and how many documents it lists (24 Dec 2026). */
@@ -853,7 +883,7 @@ async function runConfirmedChange(c: Ctx, change: ChangeRow): Promise<Response> 
   try {
     res = await r.run(inner);
   } catch (e) {
-    await noteResult(c.env.sql, c.caller!.tenantId, change.id, e instanceof AuthError ? e.status : e instanceof BadRequest ? 400 : 500);
+    await noteResult(c.env.sql, c.caller!.tenantId, change.id, e instanceof AuthError ? e.status : e instanceof BadRequest ? e.status : 500);
     throw e;
   }
   await noteResult(c.env.sql, c.caller!.tenantId, change.id, res.status);
@@ -987,13 +1017,24 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/evidence-sink", summary: "The company's evidence sink (Settings, Security): the S3-compatible bucket outside Purser's account that receives every new audit checkpoint and every security event, one signed JSON object each under a content-addressed key, never overwritten. Where it writes, how many objects, the last status; never a secret. { sink: null } when none is set.", need: "admin", run: async (c) =>
     json(200, { sink: await sinkOf(c.env.sql, c.caller!.tenantId, c.now) }) },
-  { method: "POST", path: "/v1/evidence-sink", summary: "Set the company's evidence sink: { endpoint (https origin), bucket, region, prefix, access_key_id, secret_access_key }, credentials that may only PUT under the prefix, ideally to an Object Lock bucket in an account Purser has no part in. Answers the objects' signing secret once (HMAC-SHA256 over each object; the bucket's secret is never answered). A signed-in owner after a fresh passkey assertion, never a key; every owner is told; it writes nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/evidence.main/confirm).", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/evidence-sink", summary: "Set the company's evidence sink: { endpoint (https origin), bucket, region, prefix, access_key_id, secret_access_key }, credentials that may only PUT under the prefix, ideally to an Object Lock bucket in an account Purser has no part in. Answers the objects' signing secret once (HMAC-SHA256 over each object; the bucket's secret is never answered). A signed-in owner after a fresh passkey assertion, never a key; every owner is told; it writes nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/evidence.main/confirm). Other credentials for the same bucket and prefix first write one test object: 409 when the bucket refuses it, and the old ones go on; signing_secret is then null (it stays the same). Another bucket while one receives: 409 remove_first in a company where someone else decides too.", need: "admin", run: async (c) => {
     const b = await body(c, NewSink, 4_000);
+    // Another place while one receives is that one's removal: it waits its day first (./looseningWait.ts).
+    const at = await settingNow(c.env.sql, c.caller!.tenantId, "evidence_sink");
+    if (at === sinkPlace(b)) {
+      // Other credentials for the same place could stop the copy at once: they first show that they write.
+      const same = await replaceSinkCredentials({ sql: c.env.sql, out: c.env.outbound, now: c.now }, c.caller!.tenantId, b, c.caller!.principal);
+      await tellWhoHears(c, "evidence_sink.set", { host: new URL(same.endpoint).host, bucket: same.bucket, prefix: same.prefix, active_from: same.active_from, changed: "credentials" }, true);
+      return json(200, { ...same, note: same.signing_secret ? "the signing secret is shown once" : "the new credentials wrote a test object and are in use; the signing secret stays the one you have" });
+    }
+    if (loosensSetting(at, sinkPlace(b)) && (await otherDeciders(c.env.sql, c.caller!.tenantId, c.caller!.user, c.now)).length) return json(409, { error: "the evidence already goes to another place: remove that one first (it waits a day, or for a second person), then set the new one", code: "remove_first" });
     const set = await setSink(c.env.sql, c.caller!.tenantId, b, c.caller!.principal, c.now, activationHours(c.env));
     await tellWhoHears(c, "evidence_sink.set", { host: new URL(set.endpoint).host, bucket: set.bucket, prefix: set.prefix, active_from: set.active_from }, true);
     return json(200, { ...set, note: "the signing secret is shown once" });
   } },
   { method: "DELETE", path: "/v1/evidence-sink", summary: "Remove the company's evidence sink (what it holds stays in the bucket). A signed-in owner after a fresh passkey assertion; every owner is told.", need: "admin", run: async (c) => {
+    const wait = await waits(c, "evidence_sink", "");
+    if (wait) return json(202, { removed: false, waiting: wait });
     const removed = await removeSink(c.env.sql, c.caller!.tenantId);
     if (removed) await tellWhoHears(c, "evidence_sink.removed", {}, true);
     return json(200, { removed });
@@ -1002,6 +1043,8 @@ export const ROUTES: Route[] = [
     json(200, { step_up: await stepUpOn(c.env.sql, c.caller!.tenantId), files: await filesAtRest(c.env.sql, c.env.blobs, c.caller!.tenantId, { engine: !!c.env.engine, now: c.now }) }) },
   { method: "POST", path: "/v1/security/settings", summary: "Switch \"Ask again before sensitive changes\" on or off: { step_up: boolean }. A signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), whatever the setting; never a key. Recorded in the security events and told to every owner.", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ step_up: z.boolean() }).strict(), 1_000);
+    const wait = await waits(c, "step_up", b.step_up);
+    if (wait) return json(202, { step_up: true, waiting: wait });
     const out = await setStepUp(c.env.sql, c.caller!.tenantId, b.step_up, c.caller!.principal, c.now);
     await tellWhoHears(c, b.step_up ? "security.step_up_on" : "security.step_up_off", { setting: "Ask again before sensitive changes" }, false);
     return json(200, out);
@@ -1064,9 +1107,12 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, "alert.target_removed", { target: c.params[0]!, channel: out.was.channel, to: out.was.to }, false);
     return json(200, { removed: true });
   } },
-  { method: "POST", path: "/v1/alerts/pending/{id}/confirm", summary: "A second owner confirms a new or changed alert target (alert.<id>), chat hook (chat.slack, chat.teams), the signed webhook (webhook.main) or the evidence sink (evidence.main) before its wait ends: it hears from now on. A signed-in owner after a fresh passkey assertion, never the owner who made the change (409) and never a key. Every owner is told. GET /v1/alerts lists what waits (pending).", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/alerts/pending/{id}/confirm", summary: "A second owner confirms a new or changed alert target (alert.<id>), chat hook (chat.slack, chat.teams), the signed webhook (webhook.main) or the evidence sink (evidence.main) before its wait ends: it hears from now on. A signed-in owner after a fresh passkey assertion, never the owner who made the change (409 own_change) and never a key. Only an owner who already decided here, with that same passkey and name, a day before the change (409 too_new); 409 asker_renamed when whoever made it was just given another name, 409 asker_new when they, or a passkey of theirs, were here for less than a day. Then the target waits its time. Every owner is told. GET /v1/alerts lists what waits (pending).", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner") throw new AuthError(403, "only a signed-in owner confirms who hears about payments, with their own passkey");
-    const out = await confirmActivation(c.env.sql, c.caller!.tenantId, c.params[0]!, c.caller!.principal, c.now);
+    // Which passkey made the fresh assertion counts too: one put into a colleague's account an hour ago is no second person.
+    const passkey = await stepUpPasskey(c.env.sessionSecret, c.req, c.caller!, c.now);
+    if (!passkey) throw new StepUpRequired();
+    const out = await confirmActivation(c.env.sql, c.caller!.tenantId, c.params[0]!, { person: c.caller!.principal, passkey }, c.now);
     await tellWhoHears(c, "alert.target_confirmed", { pending: c.params[0]! }, true);
     return json(200, out);
   } },
@@ -1732,7 +1778,7 @@ export const ROUTES: Route[] = [
     await stepUpAssertion(c.env.sql, { caller: c.caller!, challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
     const raised = c.caller!.via ? await raisedSession(c.env.sql, c.env.sessionSecret, c.caller!, c.now, { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") }) : null;
     const session = raised?.token ?? /^Bearer (\S+)$/.exec(c.req.headers.get("authorization") ?? "")?.[1] ?? "";
-    const up = await stepUpToken(c.env.sessionSecret, session, c.caller!, c.now);
+    const up = await stepUpToken(c.env.sessionSecret, session, c.caller!, c.now, b.credential_id);
     return json(200, { step_up: up.token, expires_at: up.expires_at, expires_in: STEP_UP_TTL_MS / 1000, header: STEP_UP_HEADER,
       ...(raised ? { session: raised.token, role: raised.role, session_expires_in: raised.idle_ms / 1000, absolute_expires_in: raised.absolute_ms / 1000 } : {}) });
   } },
@@ -1807,6 +1853,8 @@ export const ROUTES: Route[] = [
       approves: c.caller!.approves ?? null,
       // The last CFO was erased: from when an owner's or a new CFO's approval counts, unless a second owner confirms (./cfoGone.ts).
       ...(c.caller!.approvesFrom ? { approves_from: c.caller!.approvesFrom } : {}),
+      // What the AI gets wrong (./aiTold.ts): the text's version while this person has not read it, else null. It blocks nothing.
+      ai_told_due: c.caller!.kind === "session" && c.caller!.user && !isDemoTenant(c.caller!.tenantId) && (await toldOf(c.env.sql, c.caller!.tenantId, c.caller!.user)).get(c.caller!.user)?.version !== AI_TOLD.version ? AI_TOLD.version : null,
       user: c.caller!.user ? { id: c.caller!.user, display_name: person?.display_name ?? null, role: person?.role ?? null, language: isDemoTenant(c.caller!.tenantId) ? null : person?.language ?? null } : null,
       // The demo's shared guest has no language of its own: the page keeps the choice in the browser (POST /v1/me/language).
       language: !isDemoTenant(c.caller!.tenantId) && (person?.language === "en" || person?.language === "nl") ? person.language : companyLanguage,
@@ -1824,6 +1872,12 @@ export const ROUTES: Route[] = [
       sandbox: await sandboxOf(c),
       // The console menu's pages outside accounts payable (./consolePages.ts): hidden by default for a pilot company.
       pages: await consolePages(c.env.sql, c.caller!.tenantId) });
+  } },
+  { method: "POST", path: "/v1/me/ai-told", summary: "The signed-in person read what the AI gets wrong: { version } as GET /v1/me ai_told_due said it. Kept once per version as their own security event (ai.told) and shown with its date in the access review. Only for oneself, never a key; another version than today's is refused (409). Not having read it blocks nothing.", need: "read", run: async (c) => {
+    const b = await body(c, z.object({ version: z.string().max(40) }).strict(), 1_000);
+    if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) return err(403, "only a signed-in person records this, for themselves");
+    const told = await recordTold(c.env.sql, { tenantId: c.caller!.tenantId, userId: c.caller!.user, version: b.version, now: c.now });
+    return told ? json(200, { told }) : json(409, { error: "this text has changed since: read it again", code: "old_version", version: AI_TOLD.version });
   } },
   { method: "GET", path: "/v1/company/pages", summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Agents, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays.", need: "read", run: async (c) =>
     json(200, await consolePages(c.env.sql, c.caller!.tenantId)) },
@@ -1850,18 +1904,19 @@ export const ROUTES: Route[] = [
   } },
   // 21 Dec 2026 (GDPR Arts. 15, 16 and 20; docs/privacy/data-subject-requests.md): a person's own copy of what the cloud
   // holds about them, and the correction of their own name, without asking an owner. This company's rows only.
-  { method: "GET", path: "/v1/me/data", summary: "The signed-in person's own data (GDPR Arts. 15 and 20), as JSON: their account (name, e-mail, role, language), access (deactivated, last sign-in), linked sign-in accounts, passkeys (ids and dates, never a key), sessions (when, the network cut short, the browser) and the security events their own actions wrote (the newest 500). The company's books are the company's: an owner exports them (GET /v1/export). Sessions only; this company's rows only.", need: "read", run: async (c) => {
+  { method: "GET", path: "/v1/me/data", summary: "The signed-in person's own data (GDPR Arts. 15 and 20), as JSON: their account (name, e-mail, role, language), access (deactivated, last sign-in), linked sign-in accounts, passkeys (ids and dates, never a key), sessions (when, the network cut short, the browser) and the security events their own actions wrote (the newest 500). A colleague's whole name, address or id is taken out of every text in it; own_words says what may still stand there. The company's books are the company's: an owner exports them (GET /v1/export). Sessions only; this company's rows only.", need: "read", run: async (c) => {
     if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person reads their own data");
-    const res = json(200, await personalDataOf(c.env.sql, c.caller!.tenantId, c.caller!.user, c.now));
+    const res = json(200, await personFile(c.env.sql, c.caller!.tenantId, c.caller!.user, c.now, await personOptions(c)));
     res.headers.set("content-disposition", 'attachment; filename="purser-my-data.json"');
     res.headers.set("cache-control", "no-store");
     return res;
   } },
-  { method: "POST", path: "/v1/me/name", summary: "Correct the signed-in person's own display name (GDPR Art. 16): { display_name }. Never an erased person, never under a legal hold. Sessions only.", need: "read", run: async (c) => {
+  { method: "POST", path: "/v1/me/name", summary: "Correct the signed-in person's own display name (GDPR Art. 16): { display_name }. Every owner is told; whoever just got another name is no second person for a day (POST /v1/waiting/{id}/confirm). Never an erased person, never under a legal hold. Sessions only.", need: "read", run: async (c) => {
     if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person corrects their own name");
     const b = await body(c, z.object({ display_name: z.string().trim().min(1).max(120) }).strict());
-    const out = await rectifyPerson(c.env.sql, c.caller!.tenantId, c.caller!.user, { display_name: b.display_name });
+    const { event, ...out } = await rectifyPerson(c.env.sql, c.caller!.tenantId, c.caller!.user, { display_name: b.display_name }, c.caller!.principal, c.now);
     c.audit.detail = { ...(c.audit.detail ?? {}), rectified: out.changed.join(",") || "nothing" };
+    await tellCorrected(c, event, c.caller!.user, out.changed);
     return json(200, out);
   } },
 
@@ -1881,7 +1936,7 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/transactions/{id}", summary: "One movement, with its earlier versions.", need: "read", run: async (c) => { const r = await oneTransaction(db(c), c.params[0]!); return r ? json(200, r) : notFound("transaction"); } },
   { method: "GET", path: "/v1/ledger/entries", summary: "Ledger entries with their lines; filter by from, to; paginated.", need: "read", run: async (c) => json(200, await ledgerEntries(db(c), c.url.searchParams)) },
   { method: "GET", path: "/v1/reports/{name}", summary: "trial, pnl, balance, vat (?quarter=2026Q4), payables, receivables: computed from the ledger.", need: "read", run: async (c) => json(200, await report(db(c), c.params[0]!, c.url.searchParams, c.now)) },
-  { method: "GET", path: "/v1/agents/models", summary: "Which model each of the company's agents ran and when that changed, from its own audit rows (agent.run, claude.read): per agent the model now, since when, and each earlier model with its first and last run. Read only.", need: "read", run: async (c) => json(200, await agentModels(c.env.sql, c.caller!.tenantId)) },
+  { method: "GET", path: "/v1/agents/models", summary: "Which model each of the company's agents ran and when that changed, from its own audit rows (agent.run, claude.read): per agent the model now, since when, and each earlier model with its first and last run; and a new model announced before it starts (coming). Read only.", need: "read", run: async (c) => json(200, { ...await agentModels(c.env.sql, c.caller!.tenantId), coming: comingWords(c.now, c.url.searchParams.get("lang") === "nl").filter((a) => a.what === "model") }) },
   { method: "GET", path: "/v1/agents", summary: "The company's agents from its own records: job, Claude model, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided. Read only.", need: "read", run: async (c) => json(200, await agentsOf(db(c))) },
   { method: "GET", path: "/v1/authority-map", summary: "Who may pay what, per agent, as the runner last pushed it (null before the first push). Read only.", need: "read", run: async (c) => json(200, await readAuthorityMap(db(c))) },
   { method: "GET", path: "/v1/treasury", summary: "Cash & FX as the runner last pushed it (null before the first push): cash per currency against the CFO's floors, the 13-week forecast (a forecast, not a promise of cash), the FX exposure with the advisor's decision and the conversions it filed for the CFO's passkey. Test money. Read only: nothing here approves or converts.", need: "read", run: async (c) => {
@@ -2121,6 +2176,14 @@ export const ROUTES: Route[] = [
     securityOwner(c);
     return json(200, await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c)));
   } },
+  { method: "GET", path: "/v1/waiting", summary: "What one person made less strict and that waits a day, or for a second person: settings (Ask again before sensitive changes off, the networks for API keys or the passkey models cleared or widened, the runner's post-quantum proof off, the evidence bucket removed) and signed payment rules. { items: [{ id, kind, what, changes: [{ key, label, from, to }], asked_by, asked_by_name, asked_at, starts_at, statement, mine, can_confirm, why_not }], others: [{ id, name }] }: too_new, you can stop it but not start it, because you decide here (or have your passkey) for less than a day before it was asked for; asker_new, nobody can, because who asked was; others are the owners and CFOs with a passkey besides you, now or within the last day; none, and a change starts at once. A signed-in owner or CFO only; never a key.", need: "read", run: async (c) =>
+    json(200, await waitingList(c.env, c.caller!, c.now)) },
+  { method: "POST", path: "/v1/waiting/{id}/confirm", summary: "Start a waiting change now, as the second person: { credential_id, assertion }, your own passkey's signature over the item's statement (challenge SHA-256 of \"purser/second-person/v1\" and the statement's SHA-256; no sign-in or approval passes as it). An owner or the CFO who already decided here, with that same passkey, a day before the change was asked for (409 too_new), never who asked for it or an account with their name (409 own_change), not while who asked was just given another name (409 asker_renamed) or was here, or had a passkey, for less than a day (409 asker_new), and never a key. The signature is kept with the change; every owner and CFO is told.", need: "read", run: async (c) => {
+    requireDecider(c.caller!);
+    const b = await body(c, ConfirmWaitBody, 20_000);
+    return json(200, await confirmWaiting(c.env, c.caller!, c.params[0]!, b, { rpId: c.env.rpId, origin: c.env.origin, now: c.now }));
+  } },
+  { method: "POST", path: "/v1/waiting/{id}/stop", summary: "Stop a waiting change: it never starts and the stricter setting stays. Any signed-in owner or CFO, also who asked for it; never a key. Every owner and CFO is told.", need: "read", run: async (c) => json(200, await stopWaiting(c.env, c.caller!, c.params[0]!, c.now)) },
   { method: "GET", path: "/v1/changes", summary: "Changes an API key proposed (a key, a person, a passkey enrolment, an erasure): each waits for a signed-in owner's fresh passkey assertion, a day at most. { items: [{ id, route, params, body, proposed_by, proposed_at, expires_at, status, decided_by, decided_at, result_status }] }, newest first. body is null once the change is confirmed, refused or expired and forgotten: what was asked names people.", need: "admin", run: async (c) =>
     json(200, { items: await listChanges(c.env.sql, c.caller!.tenantId, c.now) }) },
   { method: "POST", path: "/v1/changes/{id}/challenge", summary: "The passkey challenge that confirms this change and no other (a signed-in owner; never a key): derived from the change's id and its MAC, one use, five minutes. Answers { challenge_id, challenge, expires_at }; the passkey signs it as a sign-in challenge.", need: "admin", run: async (c) => {
@@ -2153,6 +2216,8 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/security/ip-allowlist", summary: "Set the networks the company's API keys may call from: { cidrs } of at most 50 IPv4 or IPv6 addresses or CIDR ranges (none wider than /8, or /32 for IPv6); [] clears it. Set, a key call from any other address, or with none, is refused (403 ip_not_allowed). A signed-in owner, after a fresh passkey assertion (x-purser-step-up); never a key. Every owner is told.", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner sets the network the company's keys may call from, with their passkey");
     const b = await body(c, AllowlistBody, 4_000);
+    const wait = await waits(c, "ip_allowlist", [...new Set(b.cidrs.map(normalRange))]);
+    if (wait) return json(202, { cidrs: (await keyAllowlist(c.env.sql, c.caller!.tenantId)).cidrs, enforced: true, waiting: wait });
     const out = await setKeyAllowlist(c.env.sql, c.caller!.tenantId, b.cidrs, c.caller!.principal, c.now);
     await tellOwners(c, out.cidrs.length ? "security.ip_allowlist_set" : "security.ip_allowlist_cleared", { ranges: out.cidrs.join(" ") || null });
     return json(200, { cidrs: out.cidrs, enforced: out.cidrs.length > 0 });
@@ -2164,6 +2229,8 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/security/passkey-aaguids", summary: "Set the models of authenticator approval keys may be enrolled from: { aaguids } of at most 32 AAGUIDs (never the all-zero one, which names no model); [] clears it. Set, a new approval passkey (POST /v1/engine/passkey/finish) or security key (POST /v1/engine/security-key/finish) stating any other AAGUID, or none readable, is refused (403 aaguid_not_allowed) and every owner is told; keys already active stay. A signed-in owner, after a fresh passkey assertion (x-purser-step-up); never a key. Every owner is told.", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner sets the models of authenticator the company's approval keys come from, with their passkey");
     const b = await body(c, AaguidBody, 4_000);
+    const wait = await waits(c, "passkey_aaguids", [...new Set(b.aaguids.map(normalAaguid))]);
+    if (wait) return json(202, { aaguids: (await passkeyAaguids(c.env.sql, c.caller!.tenantId)).aaguids, enforced: true, waiting: wait });
     const out = await setPasskeyAaguids(c.env.sql, c.caller!.tenantId, b.aaguids, c.caller!.principal, c.now);
     await tellOwners(c, out.aaguids.length ? "security.passkey_aaguids_set" : "security.passkey_aaguids_cleared", { aaguids: out.aaguids.join(" ") || null });
     return json(200, { aaguids: out.aaguids, enforced: out.aaguids.length > 0 });
@@ -2202,6 +2269,8 @@ export const ROUTES: Route[] = [
       if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner stops requiring the post-quantum sync proof, with their passkey (a loosening)");
       if (!(await freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }))) throw new StepUpRequired();
     }
+    const wait = await waits(c, "sync_pq", b.required);
+    if (wait) return json(202, { required: true, waiting: wait });
     const out = await setSyncPqRequired(c.env.sql, c.caller!.tenantId, b.required, c.caller!.principal, c.now, `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`);
     await tellWhoHears(c, b.required ? "security.sync_pq_required" : "security.sync_pq_optional", { setting: "Post-quantum proof on the runner's sync" }, false);
     return json(200, out);
@@ -2224,11 +2293,16 @@ export const ROUTES: Route[] = [
     const page = await paged<Record<string, unknown>>(db(c), "users", "id", {}, c.url.searchParams, (r) => r);
     return json(200, { ...page, items: await withAccess(c.env.sql, c.caller!.tenantId, page.items as Record<string, unknown>[]) });
   } },
+  { method: "GET", path: "/v1/users/{id}/role-rights", summary: "What this person would be able to do in each role, with everyone else as they are now (a signed-in owner): { roles: { owner, cfo, accountant, clerk, viewer } }, each a list of sentence names made from the same rights the API checks. For the line under the role before it is changed; changes nothing.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "reads who may do what");
+    const roles = await rolesFor(c.env.sql, c.caller!.tenantId, c.params[0]!);
+    return roles ? json(200, { roles }) : notFound("person");
+  } },
   { method: "GET", path: "/v1/access-review.csv", summary: "The access review as CSV (a signed-in owner, with a fresh passkey assertion): one line per person with their role, when they were added, their last sign-in, their passkeys, their linked accounts and their status (active, invited, deactivated, erased).", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "exports the access review");
-    const rows = await accessReview(c.env.sql, c.caller!.tenantId);
+    const rows = await accessReview(c.env.sql, c.caller!.tenantId), told = await toldOf(c.env.sql, c.caller!.tenantId);
     c.audit.detail = { ...(c.audit.detail ?? {}), people: rows.length };
-    return new Response(accessReviewCsv(rows), { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-access-review-${c.now.toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    return new Response(accessReviewCsv(rows, (id) => told.get(id)?.at ?? null), { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-access-review-${c.now.toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   } },
   { method: "GET", path: "/v1/access-review", summary: "The access review (a signed-in owner, with a fresh passkey assertion, as the CSV): everyone who can reach the company now (people with their role, status, passkey ids, linked sign-in accounts and last sign-in; every live API key with its purpose and last use; outside agents: AI connector tokens, supplier agents' keys and agent passports with their end), the SHA-256 fingerprint of who has access and how, the last sign-off and when the next is due (90 days after it).", need: "admin", run: async (c) => {
     // Who has access is itself sensitive (as the CSV is): a signed-in owner, with a fresh passkey assertion.
@@ -2236,7 +2310,9 @@ export const ROUTES: Route[] = [
     const tenantId = c.caller!.tenantId;
     const list = await accessList(c.env.sql, tenantId, c.now);
     const last = await lastSignOff(c.env.sql, tenantId);
-    return json(200, { ...list, fingerprint: await accessFingerprint(list), last_sign_off: last, due_at: await dueAt(c.env.sql, tenantId, last), every_days: REVIEW_EVERY_DAYS });
+    // What each may do and when they were told of the AI's mistakes: beside the list, outside its fingerprint (./whoMay.ts, ./aiTold.ts).
+    const told = await toldOf(c.env.sql, tenantId);
+    return json(200, { ...list, may: await whoMay(c.env.sql, c.env.engine?.(tenantId) ?? null, tenantId, list.people), ai_told: Object.fromEntries(told), ai_told_version: AI_TOLD.version, fingerprint: await accessFingerprint(list), last_sign_off: last, due_at: await dueAt(c.env.sql, tenantId, last), every_days: REVIEW_EVERY_DAYS });
   } },
   { method: "POST", path: "/v1/access-review/challenge", summary: "Start an owner's sign-off of the access review (a signed-in owner): { fingerprint } as GET /v1/access-review showed it. Answers a one-time challenge for five minutes and the statement it stands for (the company, the owner, the fingerprint, the time, a nonce); the owner's passkey signs SHA-256(\"purser/access-review/v1\" ‖ SHA-256(statement)). 409 when the list changed since.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "signs the access review off");
@@ -2258,7 +2334,17 @@ export const ROUTES: Route[] = [
       throw e;
     }
   } },
-  { method: "GET", path: "/v1/records/data", summary: "Your data, as the code keeps it: who processes it (the register the compliance documents use), how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for a signed-in owner (never a key) whether a legal hold is set. Reads only.", need: "read", run: async (c) => json(200, await yourData(c.env.sql, c.caller!.tenantId, c.caller!.kind === "session" && c.caller!.role === "owner", c.url.searchParams.get("lang") === "nl")) },
+  { method: "GET", path: "/v1/records/data", summary: "Your data, as the code keeps it: who gets it (each service of the register the compliance documents use, sorted for this company: always, on and theirs to switch off, or off; place: where it keeps the data, as far as the register records it), which changes are announced before they start, how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for a signed-in owner (never a key) whether a legal hold is set. Reads only.", need: "read", run: async (c) => json(200, await yourData(c.env.sql, c.caller!.tenantId, c.caller!.kind === "session" && c.caller!.role === "owner", c.url.searchParams.get("lang") === "nl", await deploymentOf(c), c.now)) },
+  { method: "POST", path: "/v1/records/proof", summary: "Start one file with all proof of a period (a signed-in owner, with a fresh passkey assertion): { period: 2026-11, 2026-Q4 or 2026, lang? }. Answers { id, period, done, of }; POST /v1/records/proof/{id}/next then makes it part by part. 409 chain_broken, with the row, when the audit log does not verify: then no file is made. Purser says what its records say; it is no audit opinion.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "takes the proof of a period");
+    const b = await body(c, ProofBody, 1_000);
+    c.audit.detail = { ...(c.audit.detail ?? {}), period: b.period };
+    return proofAnswer(async () => json(201, await startProof(c.env.sql, c.env.blobs, c.env.engine?.(c.caller!.tenantId) ?? null, { tenantId: c.caller!.tenantId, by: c.caller!.principal, period: b.period, lang: b.lang ?? "en", now: c.now })));
+  } },
+  { method: "POST", path: "/v1/records/proof/{id}/next", summary: "Make the next part of a proof of a period, for the owner who started it (nobody else: 404): { status: building, done, of } until { status: ready, url, files, bytes, signed }; the url is good once, for 15 minutes. That it was made is in the company's security events before the url is given (503 not_told when it could not be written: ask again), and every owner is told.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "takes the proof of a period");
+    return proofAnswer(async () => json(200, await nextPart(c.env, c.env.engine?.(c.caller!.tenantId) ?? null, { tenantId: c.caller!.tenantId, by: c.caller!.principal, id: c.params[0]!, now: c.now })));
+  } },
   { method: "GET", path: "/v1/records/digests", summary: "The monthly reports kept for the company (an owner), newest first: month, when made, SHA-256; whether this cloud can send e-mail (mail_ready) and whether the report's e-mail is on; and this month so far, read now from the company's records (not kept).", need: "admin", run: async (c) => {
     const tenantId = c.caller!.tenantId;
     return json(200, { items: await keptDigests(c.env.sql, tenantId), mail_ready: mailReady(c.env), mail_on: mailReady(c.env) && await digestMailOn(c.env.sql, tenantId), this_month: await buildDigest(c.env.sql, tenantId, monthOf(c.now)) });
@@ -2412,12 +2498,26 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/users/{id}/profile", summary: "Correct a person's display name or e-mail address (GDPR Art. 16): a signed-in owner with a fresh passkey assertion for this change (a sign-in just now is not enough), never a key (the e-mail address is where security notices go; every owner is told, and so is the old address): { display_name?, email? (null clears it) }. Never an erased person, never under a legal hold; says which fields changed. A supplier's bank details are never corrected here (the payee-change procedure).", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ display_name: z.string().trim().min(1).max(120).optional(), email: z.string().trim().email().max(200).nullable().optional() }).strict().refine((x) => x.display_name !== undefined || x.email !== undefined, "send a display_name or an email"));
     const old = b.email !== undefined ? (await db(c).one<{ email: string | null }>("users", { id: c.params[0]! }))?.email ?? null : null;
-    const out = await rectifyPerson(c.env.sql, c.caller!.tenantId, c.params[0]!, { ...(b.display_name !== undefined ? { display_name: b.display_name } : {}), ...(b.email !== undefined ? { email: b.email } : {}) });
+    const { event, ...out } = await rectifyPerson(c.env.sql, c.caller!.tenantId, c.params[0]!, { ...(b.display_name !== undefined ? { display_name: b.display_name } : {}), ...(b.email !== undefined ? { email: b.email } : {}) }, c.caller!.principal, c.now);
     c.audit.detail = { ...(c.audit.detail ?? {}), person: c.params[0]!, rectified: out.changed.join(",") || "nothing" };
     // The e-mail address is where security notices go (./ownerNotice.ts): every owner is told of a correction.
-    if (out.changed.length) await tellOwners(c, "person.contact_corrected", { person: c.params[0]!, fields: out.changed.join(",") });
+    await tellCorrected(c, event, c.params[0]!, out.changed);
     if (old && out.changed.includes("email")) await tellOldAddress(c, old, c.params[0]!);
     return json(200, out);
+  } },
+  { method: "GET", path: "/v1/users/{id}/data", summary: "One person's data for an owner who answers their question (GDPR Arts. 15 and 20), as JSON: the same file as GET /v1/me/data, also of someone who left or was erased (what is left of them). A signed-in owner with a fresh passkey assertion, never a key. A colleague's whole name, address or id is taken out of every text in it; words the person typed may still name someone in another way (a first or last name alone, another spelling, a person outside the company), so it is read before it is passed on (own_words says so). Every owner is told a copy was made, by whom and of whom. 404 for a person of another company.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "takes a copy of a person's data");
+    const id = c.params[0]!;
+    if (!(await db(c).one<{ id: string }>("users", { id }))) return notFound("person");
+    const file = await personFile(c.env.sql, c.caller!.tenantId, id, c.now, await personOptions(c));
+    c.audit.detail = { ...(c.audit.detail ?? {}), person: id };
+    // Told before it is given: a copy nobody was told of is one nobody can ask about.
+    const told = await tellEveryOwner(c.env, c.caller!.tenantId, { kind: "person.data_copied", actor: c.caller!.principal, detail: { person: id }, hook: "security.person_data_copied" }, c.now);
+    if (!told.recorded) return err(503, "the copy could not be written down, so it was not made: try again");
+    const res = json(200, file);
+    res.headers.set("content-disposition", `attachment; filename="purser-person-${id.replace(/[^A-Za-z0-9_-]/g, "")}.json"`);
+    res.headers.set("cache-control", "no-store");
+    return res;
   } },
   { method: "POST", path: "/v1/users/{id}/erase", summary: "Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive).", need: "admin", run: async (c) => {
     const id = c.params[0]!;
@@ -2480,7 +2580,8 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/export/download/{id}/{part}", summary: "One part (or the manifest) of a staged export, by its signed link (no key): the signature in the x-purser-export-link header, or in the query; each link is good once, for 15 minutes. The manifest carries a signed link per part.", need: "public", run: async (c) => {
     const r = await download(c.env.sql, c.env.blobs, c.env.origin, c.env.sessionSecret, c.params[0]!, c.params[1]!, c.url.searchParams, c.now, c.req.headers.get(EXPORT_LINK_HEADER));
-    return new Response(typeof r.body === "string" ? r.body : new Uint8Array(r.body), { status: r.status, headers: { ...JSON_HEADERS, ...(r.status === 200 ? { "content-disposition": `attachment; filename="${c.params[0]!}-${c.params[1]!}.json"` } : {}) } });
+    if (r.zip) return new Response(r.body as ReadableStream<Uint8Array>, { status: 200, headers: { "content-type": "application/zip", "content-disposition": `attachment; filename="${r.zip}"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    return new Response(typeof r.body === "string" ? r.body : new Uint8Array(r.body as Uint8Array), { status: r.status, headers: { ...JSON_HEADERS, ...(r.status === 200 ? { "content-disposition": `attachment; filename="${c.params[0]!}-${c.params[1]!}.json"` } : {}) } });
   } },
   { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7). The approval keys in its engine go right after: approval_keys says removed, or pending while they wait for the engine or a legal hold. Every owner is told.", need: "admin", run: async (c) => {
     const id = c.caller!.tenantId, out = await closeTenant(c.env.sql, id, c.now, Boolean(c.env.engine));
@@ -2553,6 +2654,8 @@ export const ROUTES: Route[] = [
   ...breachRoutes<Ctx>({ json, body }),
   // The company's own accounts and VAT codes, and "Change booking" (cloud/src/bookRoutes.ts): the `books` scope only.
   ...bookRoutes<Ctx>({ json, err, body }),
+  // The company's own record of data breaches with the 72-hour clock, and Purser's notice to a company (cloud/src/incidents.ts).
+  ...incidentRoutes<Ctx>({ json, body, madeUp: (id) => isTryTenant(id) || isDemoTenant(id) }),
 
   // Agent passports (cloud/src/agentPassRoutes.ts): the CFO issues one with a passkey, an owner or the CFO revokes it; the
   // company's published trust, Know Your Agent and the spend check a receiving agent calls (public, reserved on one counter).
@@ -2911,7 +3014,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof AaguidRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof ChangeRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof AlertRefused) return err(e.status, e.message);
-    if (e instanceof ActivationRefused) return err(e.status, e.message);
+    if (e instanceof ActivationRefused) return e.code ? json(e.status, { error: e.message, code: e.code }) : err(e.status, e.message);
+    if (e instanceof WaitRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof SinkRefused) return err(e.status, e.message);
     if (e instanceof ChatHookRefused) return err(e.status, e.message);
     if (e instanceof OidcRefused) return json(e.status, { error: e.message, code: e.code, ...(e.companies ? { companies: e.companies } : {}) });
@@ -2919,7 +3023,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       if (e.tamper) audit.tamper = true;
       return err(e.status, e.message);
     }
-    if (e instanceof BadRequest) return err(400, e.message);
+    if (e instanceof BadRequest) return err(e.status, e.message);
     // An address that is not valid percent-encoding, wherever it was decoded (21 Dec 2026: scanners' paths): the
     // caller's mistake, 400, never a 500. URIError comes only from decodeURI/decodeURIComponent on what was sent.
     if (e instanceof URIError) return err(400, "the address is not valid percent-encoding");

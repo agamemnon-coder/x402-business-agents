@@ -5,7 +5,9 @@ import { ageingFrom, balanceSheetFrom, isClosingKey, profitAndLossFrom, quarterR
 import { totalsOf, type TxRow } from "../../src/money/registerShape.js";
 import type { Cond, TenantDb, Where } from "./tenant.js";
 
-export class BadRequest extends Error {}
+export class BadRequest extends Error { readonly status: number = 400; }
+/** A document the malware scan refused (./engine/inboxRefusal.ts): 422, or 503 while the virus check does not answer. */
+export class FileRefused extends BadRequest { constructor(override readonly status: 422 | 503, message: string) { super(message); } }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const day = (v: string | null, what: string): string | null => {
