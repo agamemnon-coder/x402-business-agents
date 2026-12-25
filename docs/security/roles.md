@@ -125,6 +125,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Type in a test invoice (a sandbox company only; 10 Dec) | `POST /v1/sandbox/invoices` | yes | yes | no | no | no | yes | admin |
 | Make a practice copy of one's own invoice, blocked for its real bank account (a sandbox company only, a signed-in person, never a key; 22 Dec) | `POST /v1/sandbox/copies` | yes | yes | no | no | no | yes | admin |
 | Say what invoices cost the company today, for the hours saved (a sandbox company only, a signed-in person, never a key; 23 Dec) | `POST /v1/sandbox/time` | yes | yes | no | no | no | yes | admin |
+| Ask to go on or to talk at the end of a pilot, and answer its three questions (a pilot company only, a signed-in person, never a key; 24 Dec) | `POST /v1/pilot/next` `POST /v1/pilot/answers` | yes | no | yes | no | no | no | never |
 | Switch the practice limit on or off (a sandbox company only; whoever approves its payments, so an owner only with no CFO; a fresh passkey check always, never a key; 23 Dec) | `POST /v1/sandbox/practice-limit` | no | yes | yes | no | no | no | never |
 | Pay all approved (one batch proposal) | `POST /v1/engine/batch` | yes | yes | no | no | no | no | admin |
 | Run a failed approved payment again | `POST /v1/engine/proposals/{id}/retry` | yes | yes | no | no | no | no | admin |

@@ -50,6 +50,8 @@ export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope | "any"> = {
   "GET /v1/admin/tenants/{id}/books": "read",
   "POST /v1/admin/tenants/{id}/books/repair": "recovery",
   "GET /v1/admin/companies": "read",
+  "GET /v1/admin/pilot/ends": "read",
+  "POST /v1/admin/tenants/{id}/pilot/next/{request}/done": "tenants",
   "GET /v1/admin/progress": "read",
   "GET /v1/admin/progress/{id}": "read",
   "GET /v1/admin/security-log": "read",

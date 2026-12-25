@@ -64,6 +64,9 @@ const COLUMNS = {
   time_told: ["id", "invoices", "invoices_per", "hours", "hours_per", "told_by", "told_at"],
   // What the company was shown about a data leak that touched it (24 Dec 2026, ./breach/store.ts).
   breach_notices: ["case_id", "version", "at", "body_json"],
+  // What a company asked for at the end of its pilot, and its three answers (24 Dec; cloud/src/pilotNext.ts).
+  pilot_next: ["id", "kind", "want", "reach", "contact", "suits", "question", "by_user", "at", "handled_at", "handled_by", "reminded_at"],
+  pilot_answers: ["id", "miss", "missing", "quote_ok", "by_user", "at"],
   // The company's own say over Claude (17 Dec; cloud/src/pilotReads.ts): purged and exported with the rest; restored with
   // the company, so a company that turned Claude off keeps it off.
   company_claude: ["claude", "set_by", "set_at"],
@@ -126,7 +129,7 @@ export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
  *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired, an erased person's push devices, a leaving
  *  company's ask-mail senders; nothing else). */
 // pilot_feedback (24 Dec 2026): what a person wrote to Purser about the pilot is not bookkeeping; it goes with their erasure.
-const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders", "pilot_feedback", "book_codes"]);
+const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders", "pilot_feedback", "book_codes", "pilot_next"]);
 
 /** Longer than an invite's redemption takes, from its being marked used to its passkey's commit. */
 const REDEEMING_MS = 5 * 60_000;

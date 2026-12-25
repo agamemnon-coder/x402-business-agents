@@ -189,11 +189,11 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       await engine.sync().catch(() => undefined);
       return json(200, { state: out.state, limit: { currency: PRACTICE_ALONE_LIMIT.currency, amount: PRACTICE_ALONE_LIMIT.amount } });
     } },
-    { method: "GET", path: "/v1/sandbox/time", summary: "A sandbox company only: the hours Purser saved on the invoices it finished, against what the company says they cost it today: { told, savings, headline }; savings is null until it answered the two questions (POST).", need: "read", run: async (c) => {
+    { method: "GET", path: "/v1/sandbox/time", summary: "A sandbox company only: the hours Purser saved on the invoices it finished, against what the company says they cost it today: { told, savings, headline }; savings is null until it answered the two questions (POST); savings.month and headline are null until five practice invoices are finished.", need: "read", run: async (c) => {
       const t = c.caller!.tenantId, db = new TenantDb(c.env.sql, t);
       await requireSandbox(c.env.sql, t);
       const s = await savings(db, c.env.sql);
-      return json(200, { told: await readTold(db), savings: s && { ...s, rows: s.rows.slice(-ROWS_SHOWN) }, headline: s?.month ? savedHeadline(s.month.saved_minutes, await langOf(c.env.sql, t)) : null });
+      return json(200, { told: await readTold(db), savings: s && { ...s, rows: s.rows.slice(-ROWS_SHOWN), own_rows: s.own_rows.slice(-ROWS_SHOWN) }, headline: s?.month ? savedHeadline(s.month.saved_minutes, await langOf(c.env.sql, t)) : null });
     } },
     { method: "POST", path: "/v1/sandbox/time", summary: "A sandbox company only, a signed-in person: what invoices cost the company today: { invoices, invoices_per (week, month), hours, hours_per (week, month) }. Asked again, the new answer replaces the old one.", need: "ap", run: async (c) => {
       const who = c.caller!;

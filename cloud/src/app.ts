@@ -134,6 +134,7 @@ import { pilotProgress } from "./pilotProgress.js";
 import { newStarterLink, StarterLinkRefused } from "./starterLink.js";
 import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, raisedLimits, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
 import { requireSandbox, sandboxRoutes } from "./sandboxRoutes.js";
+import { deskAsk, pilotNextRoutes } from "./pilotNext.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
 import { dropClosedKeys } from "./closing.js";
 import { pilotEndRoutes, pilotsNotTold } from "./pilotEnd.js";
@@ -1789,7 +1790,7 @@ export const ROUTES: Route[] = [
   } },
 
   // The signed-in person's active sessions, to see and end one by one (./sessions.ts; ASVS V3.3.4).
-  { method: "POST", path: "/v1/feedback", summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. At most 20 a day per person or key (429).", need: "read", run: async (c) => {
+  { method: "POST", path: "/v1/feedback", summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. A question, and any note of a pilot company in its last week, after its end or once its invoices are used, also waits for an answer: the company is not closed before one (GET /v1/pilot/closing). At most 20 a day per person or key (429).", need: "read", run: async (c) => {
     // 18 Dec 2026 (the tester portal): what kind of note, and the console page it was sent from, filed in front of the text.
     const b = await body(c, z.object({ text: z.string().trim().min(1).max(2000), kind: z.enum(FEEDBACK_KINDS).optional(), page: z.string().regex(/^#\/[a-z0-9/_-]{0,60}$/i).optional() }).strict(), 4_000);
     const actor = c.caller!.principal;
@@ -1798,7 +1799,9 @@ export const ROUTES: Route[] = [
     if ((n?.n ?? 0) >= 20) return err(429, "at most 20 notes a day from one person or key; thank you, the next is welcome tomorrow");
     const id = `fb_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
     const tag = b.kind ? `[${b.kind}${b.page ? ` · ${b.page}` : ""}] ` : "";
-    await db(c).apply([db(c).insert("pilot_feedback", { id, by_actor: actor, text: tag + b.text, at: c.now.toISOString() })]);
+    // Around its end, or as a question, a pilot company's note is a request too: it waits for an answer (./pilotNext.ts deskAsk).
+    const waits = await deskAsk(c.env.sql, c.caller!.tenantId, { id, user: c.caller!.kind === "session" ? c.caller!.user ?? null : null, actor, text: tag + b.text, question: b.kind === "question" }, c.now);
+    await db(c).apply([db(c).insert("pilot_feedback", { id, by_actor: actor, text: tag + b.text, at: c.now.toISOString() }), ...(waits ? [waits] : [])]);
     const ping = operatorPing(c, b.kind ?? "note");
     if (ping) { if (c.env.waitUntil) c.env.waitUntil(ping); else await ping; }
     return json(201, { received: true, id });
@@ -2641,6 +2644,8 @@ export const ROUTES: Route[] = [
 
   // Where a pilot stands, and the receipt of its deletion (cloud/src/pilotEnd.ts).
   ...pilotEndRoutes<Ctx>({ json }),
+  // After the pilot: its closing page, a request to go on or to talk, the three questions (cloud/src/pilotNext.ts).
+  ...pilotNextRoutes<Ctx>({ json, body, ping: async (c, kind) => { const p = operatorPing(c, kind); if (p) { if (c.env.waitUntil) c.env.waitUntil(p); else await p; } } }),
   // The console's first screen and its search (cloud/src/portalHome.ts): reads of the company's own rows.
   ...portalHomeRoutes<Ctx>({ json, asOf: (c) => (isDemoTenant(c.caller!.tenantId) ? new Date(demoEnd(wallClock(c))) : c.now) }),
 

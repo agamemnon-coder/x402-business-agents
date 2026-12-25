@@ -118,10 +118,10 @@ Controller: Purser. Stored in Purser Cloud (Cloudflare, EU database); no model r
 
 | Step | Assessment |
 |---|---|
-| **Purpose test** | Learning, during a company's pilot, what works and what does not, from what its users choose to tell us. A real and lawful interest of a service on trial. |
-| **Necessity test** | Only the text the user writes, an internal id for who sent it and the time. No name, e-mail address or network address is kept with it, but the internal id points to the person, so the row is personal data; the 20-a-day cap is counted from the same rows. |
-| **Balancing test** | The user decides to write and what to write; a pilot user expects the provider to read it. It may hold personal data only if the user types it in; it is read only by the platform operator and is not shared. |
-| **Outcome** | **Passes.** Kept until the company is purged; erasable with the company, and since 24 December 2026 deleted when the person who sent it is erased. |
+| **Purpose test** | Learning, during a company's pilot, what works and what does not, from what its users choose to tell us, and answering them when they ask to go on or to talk. A real and lawful interest of a service on trial. |
+| **Necessity test** | Only the text the user writes, an internal id for who sent it and the time. No name or network address is kept with it, but the internal id points to the person, so the row is personal data; the 20-a-day cap is counted from the same rows. Only a request to go on or to talk holds an e-mail address or phone number, because without it nobody can answer: the one the person types there, sealed. |
+| **Balancing test** | The user decides to write and what to write; a pilot user expects the provider to read it. It may hold personal data only if the user types it in; it is read only by the platform operator and is not shared. A quote is asked for apart, and the answer is no unless they say yes. |
+| **Outcome** | **Passes.** Kept until the company is purged, or, since 24 December 2026, until the person who sent it is erased; how to reach them goes when the company leaves or the person is erased; a request nobody answered before Purser closed the company goes with its data, 30 days later. |
 
 <a id="r11"></a>
 

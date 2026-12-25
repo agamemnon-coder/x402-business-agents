@@ -498,10 +498,10 @@ export default {
       } catch (e) { logEvent("error", "loosenings_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
     // The end of a pilot (./pilotEnd.ts): its owners told five days before and at the end, the ones not extended closed
-    // two weeks later, and the receipts of those whose data is gone.
+    // two weeks later (one whose request has no answer yet waits, and the owner is told so), and the receipts of those whose data is gone.
     const pilotEnds = async () => {
       try {
-        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine }, new Date());
+        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, operatorNtfy: env.operatorNtfy, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine }, new Date());
         if (r.told || r.closed || r.confirmed) logEvent("info", "pilot_ends", r);
       } catch (e) { logEvent("error", "pilot_ends_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
@@ -551,7 +551,7 @@ export default {
     // key past its age is rotated, and a retired one no value names any more is deleted.
     await edge("fields_reseal_failed", async () => {
       const r = await resealAll(env.sql, new Date());
-      logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: r.fields.webhooks + r.fields.alert_targets + r.fields.chat_hooks + r.fields.evidence_sinks + r.fields.incident_entries, tokens: r.tokens, unopenable: r.unopenable, left: r.left, rewrapped: r.rewrapped, rotated: r.rotated, destroyed: r.destroyed, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
+      logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: Object.values(r.fields).reduce((a, b) => a + b, 0), tokens: r.tokens, unopenable: r.unopenable, left: r.left, rewrapped: r.rewrapped, rotated: r.rotated, destroyed: r.destroyed, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
     });
     // 12 Dec 2026: every company's data key wrapped hybrid (X-Wing inside the KEK's wrap; ./tenantDek.ts), and each
     // company marked hybrid once none is left classical only; nothing without PURSER_DEK_PQ_KEY.

@@ -30,7 +30,7 @@ import { CustomerKeyUnavailable, enforceCustomerKey, hasCustomerKey, openForTena
 /** The sealed column of each table. */
 // headless_push_subs.auth (13 Dec 2026, the money-path review): a device's push endpoint and keys, sealed together as one JSON.
 // incident_entries.words (24 Dec 2026, ./incidents.ts): what a person wrote about a data breach. Made on first use.
-export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url", evidence_sinks: "credential", headless_push_subs: "auth", incident_entries: "words" } as const;
+export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url", evidence_sinks: "credential", headless_push_subs: "auth", incident_entries: "words", pilot_next: "contact" } as const;
 export type SealedTable = keyof typeof SEALED_FIELDS;
 
 /** Storing a secret was refused: this cloud has no usable sealing key. */
@@ -200,7 +200,7 @@ export interface ResealReport {
  * nothing changes.
  */
 export async function resealAll(sql: Sql, now: Date = new Date()): Promise<ResealReport> {
-  const out: ResealReport = { fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0, headless_push_subs: 0, incident_entries: 0 }, tokens: 0, unopenable: 0, left: 0, customerKey: 0, rewrapped: 0, rotated: 0, destroyed: 0 };
+  const out: ResealReport = { fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0, headless_push_subs: 0, incident_entries: 0, pilot_next: 0 }, tokens: 0, unopenable: 0, left: 0, customerKey: 0, rewrapped: 0, rotated: 0, destroyed: 0 };
   let ring: SealKeyring | null;
   try { ring = await fieldKeyring(); } catch { ring = null; }
   if (!ring) return out;
@@ -258,7 +258,7 @@ export async function resealAll(sql: Sql, now: Date = new Date()): Promise<Resea
     // A table made on first use may not exist yet; any other failure stops the run as before.
     try { rows = await sql.all(`SELECT tenant_id, id, ${col} AS v FROM ${table}`); } catch (e) { if (noTable(e)) continue; throw e; }
     for (const r of rows) {
-      if (typeof r.v !== "string" || isEnvelope(r.v)) continue;
+      if (typeof r.v !== "string" || !r.v || isEnvelope(r.v)) continue; // empty: nothing to seal
       if ((await ownKey(r.tenant_id)) || (isSealed(r.v) && (await current(r.tenant_id, "fields", r.v)))) { named(r.tenant_id, r.v); continue; }
       const done = await reseal({ table, column: col, keyCol: "id", tenantId: r.tenant_id, key: r.id, v: r.v, purpose: "fields", aad: fieldAad(table, r.tenant_id, r.id) });
       if (done) out.fields[table]++;
@@ -342,7 +342,7 @@ export async function moveToCustomerKey(sql: Sql, tenantId: string, now: Date = 
     let rows: { id: string; v: string }[];
     try { rows = await sql.all(`SELECT id, ${col} AS v FROM ${table} WHERE tenant_id = ?`, [tenantId]); } catch (e) { if (noTable(e)) continue; throw e; }
     for (const r of rows) {
-      if (typeof r.v === "string" && !isEnvelope(r.v)) await move(table, col, "id", r.id, r.v, "fields", fieldAad(table, tenantId, r.id));
+      if (typeof r.v === "string" && r.v && !isEnvelope(r.v)) await move(table, col, "id", r.id, r.v, "fields", fieldAad(table, tenantId, r.id));
     }
   }
   for (const table of TOKEN_TABLES) {

@@ -7,7 +7,7 @@ import { ADMIN_KEY_MAX_DAYS } from "../cloud/src/adminKeys.js";
 import { ensureSchema } from "../cloud/src/app.js";
 import { sealedData } from "../cloud/src/yourData.js";
 import { sqliteSql } from "../cloud/src/node.js";
-import { CLOSE_DAYS } from "../cloud/src/pilotEnd.js";
+import { ANSWERED_DAYS, CLOSE_DAYS, WAIT_DAYS } from "../cloud/src/pilotEnd.js";
 import { companyClaudeOff, pilotSwitches } from "../cloud/src/pilotReads.js";
 import { PILOT_WINDOW } from "../cloud/src/pilotWindow.js";
 import { placementSetting } from "../cloud/src/engine/placement.js";
@@ -67,6 +67,8 @@ describe("the end of a pilot, as it is signed (finding 9)", () => {
       expect(t, f).toMatch(new RegExp(`until the ${PILOT_WINDOW.days} days end`));
       expect(t, f).toContain(`${CLOSE_DAYS} days after the ${PILOT_WINDOW.days} days end`);
       expect(t, f).toContain(`${OFFBOARD_GRACE_DAYS} days after the closing`);
+      expect(t, f).toMatch(new RegExp(`asked to go on or to talk and ha(s|ve) no answer (from us )?yet, later still, at most ${WAIT_DAYS} days`));
+      expect(t, f).toMatch(new RegExp(`after (an|our) answer it stays open for at least ${ANSWERED_DAYS} days more, within those ${WAIT_DAYS} days`));
     }
     for (const f of docs[1]) {
       const t = flat(read(`docs/compliance/templates/${f}`));
@@ -75,6 +77,8 @@ describe("the end of a pilot, as it is signed (finding 9)", () => {
       expect(t, f).toMatch(new RegExp(`tot het einde van de ${PILOT_WINDOW.days} dagen`));
       expect(t, f).toContain(`${CLOSE_DAYS} dagen na het einde van de ${PILOT_WINDOW.days} dagen`);
       expect(t, f).toContain(`${OFFBOARD_GRACE_DAYS} dagen na de sluiting`);
+      expect(t, f).toContain(`dan nog later, hoogstens ${WAIT_DAYS} dagen`);
+      expect(t, f).toMatch(new RegExp(`na (een|ons) antwoord blijft zij nog minstens ${ANSWERED_DAYS} dagen open, binnen die ${WAIT_DAYS} dagen`));
     }
   });
 });

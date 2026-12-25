@@ -186,6 +186,9 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       db.delete("headless_push_subs", { user_id: userId }),
       // The notes they sent Purser about the pilot, in their own words, under their id or a key they made (24 Dec 2026: before, they stayed).
       { sql: `DELETE FROM pilot_feedback WHERE ${OWN_FEEDBACK}`, params: ownFeedback(tenantId, userId) },
+      // How they asked to be reached at the end of a pilot, and their words (24 Dec 2026). The bare row stays: the request
+      // is the company's, and without it the closing day would jump back to one already past (./pilotEnd.ts closeDays).
+      db.update("pilot_next", { by_user: userId }, { contact: "", suits: "", question: "", by_user: "[erased]" }),
       // Their linked sign-in identities (Google, Microsoft, Apple) go with their passkeys, and a linking they had begun.
       db.delete("identity_links", { user_id: userId }),
       { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
@@ -443,17 +446,20 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
  * A pilot that ended and was not extended (./pilotEnd.ts, 21 Dec 2026): closed as offboarding closes a company, by
  * Purser and without an export of the owner's, which they were told to take twice before. The bookkeeping stays through
  * the same grace period and is then purged. Checked at commit: the company is still open, under no legal hold, is still
- * a pilot, and its window still ended before `endedBefore` (a hold or an extension at the same moment wins).
+ * a pilot, its window still ended before `endedBefore`, and no request of theirs to go on or to talk waits for an answer
+ * (a hold, an extension or a request at the same moment wins). `unanswered`: the upper limit is reached, so it closes all
+ * the same; the request then stays for a person to answer, until the purge.
  */
-export async function offboardEndedPilot(sql: Sql, a: { tenantId: string; endedBefore: string; now: Date; engine?: boolean }): Promise<OffboardResult | null> {
+export async function offboardEndedPilot(sql: Sql, a: { tenantId: string; endedBefore: string; now: Date; unanswered?: boolean; engine?: boolean }): Promise<OffboardResult | null> {
   if (await legalHold(sql, a.tenantId)) return null;
   const iso = a.now.toISOString(), id = a.tenantId;
   const guard = { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'pilot-end' WHERE (SELECT closed_at FROM tenants WHERE id = ?) IS NULL
       AND NOT EXISTS (SELECT 1 FROM legal_holds WHERE tenant_id = ?)
-      AND EXISTS (SELECT 1 FROM company_modes WHERE tenant_id = ? AND id = 'main' AND pilot = 1) AND EXISTS (SELECT 1 FROM pilot_window WHERE tenant_id = ? AND ends_at <= ?)), ?)`,
-  params: [id, `pe_${iso}_${crypto.randomUUID()}`, id, id, id, id, a.endedBefore, iso] };
+      AND EXISTS (SELECT 1 FROM company_modes WHERE tenant_id = ? AND id = 'main' AND pilot = 1) AND EXISTS (SELECT 1 FROM pilot_window WHERE tenant_id = ? AND ends_at <= ?)
+      AND (? = 1 OR NOT EXISTS (SELECT 1 FROM pilot_next WHERE tenant_id = ? AND handled_at IS NULL))), ?)`,
+  params: [id, `pe_${iso}_${crypto.randomUUID()}`, id, id, id, id, a.endedBefore, a.unanswered ? 1 : 0, id, iso] };
   try {
-    return await leave(sql, { tenantId: id, by: "purser", now: a.now, purge_after: graceDay(a.now), archive: null, exportId: null, guard, engine: a.engine });
+    return await leave(sql, { tenantId: id, by: "purser", now: a.now, purge_after: graceDay(a.now), archive: null, exportId: null, guard, engine: a.engine, keepOpenAsks: true });
   } catch (e) {
     if (e instanceof WriteConflict) return null;
     throw e;
@@ -461,7 +467,7 @@ export async function offboardEndedPilot(sql: Sql, a: { tenantId: string; endedB
 }
 
 /** What leaving does, whoever asked (offboardTenant's and offboardEndedPilot's): one transaction, `guard` first. */
-async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; purge_after: string; archive: ArchiveInstruction | null; exportId: string | null; guard: Stmt; engine?: boolean | undefined }): Promise<OffboardResult> {
+async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; purge_after: string; archive: ArchiveInstruction | null; exportId: string | null; guard: Stmt; engine?: boolean | undefined; keepOpenAsks?: boolean }): Promise<OffboardResult> {
   const db = new TenantDb(sql, a.tenantId), iso = a.now.toISOString(), { purge_after, archive } = a;
   await ensureSessionsTable(sql);
   await ensureRecoveryTable(sql);
@@ -489,6 +495,9 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
       db.delete("webhooks", {}),
       db.delete("alert_targets", {}),
       db.delete("chat_hooks", {}),
+      // How somebody asked to be reached at the end of the pilot, and their question (./pilotNext.ts). Closed by Purser at
+      // the upper limit, one nobody answered yet stays for a person, until the purge.
+      a.keepOpenAsks ? { sql: "DELETE FROM pilot_next WHERE tenant_id = ? AND handled_at IS NOT NULL", params: [a.tenantId] } : db.delete("pilot_next", {}),
       db.delete("evidence_sinks", {}),
       // Who could mail it a payment ask (a masked address each).
       db.delete("headless_email_senders", {}),
@@ -567,7 +576,7 @@ export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof
 }
 
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */
-export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "time_told", "finder_answers", "sandbox_generated", "tenant_pq_policy", "security_checkpoints", "engine_feeds", "engine_feed_alarms", "engine_feed_heads", "books_set_aside", "books_repairs",
+export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "time_told", "pilot_next", "pilot_answers", "finder_answers", "sandbox_generated", "tenant_pq_policy", "security_checkpoints", "engine_feeds", "engine_feed_alarms", "engine_feed_heads", "books_set_aside", "books_repairs",
   // 21 Dec 2026: the pilot in 5 minutes (./try/pilotFive.ts): its trial row, test copies, events and shared reports.
   "pilot_five", "pilot_five_standins", "pilot_five_events", "pilot_five_reports",
   // 22 Dec 2026: the keys of the company's files (./sealedFiles.ts), which the purge deletes before the files themselves.

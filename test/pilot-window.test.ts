@@ -38,9 +38,9 @@ describe("what an ended pilot is told", () => {
   it("is one plain sentence with the way on, in English and Dutch", () => {
     const w = { started_at: "", ends_at: "2026-12-21T09:00:00.000Z", invoice_limit: 100, used: 3, days_left: 0, invoices_left: 97, ended: "days" as const, extended_at: null, extended_by: null };
     const en = endedWords(w, "intake");
-    expect(en).toBe("Your pilot ended on 2026-12-21: no invoice was taken in. Everything stays readable. To go on, ask for more time in the Pilot desk, under Help.");
+    expect(en).toBe("Your pilot ended on 2026-12-21: no invoice was taken in. Everything stays readable. To go on, open Home and press \"See and choose\".");
     const nl = new Function("L", `const NL=true;${NL_JS};return nx`)({ lang: "nl", x: NL_EXACT, p: NL_PATTERNS, data: {} }) as (s: string) => string;
-    expect(nl(en)).toBe("Je pilot is geëindigd op 2026-12-21: er is geen factuur ingelezen. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp.");
+    expect(nl(en)).toBe("Je pilot is geëindigd op 2026-12-21: er is geen factuur ingelezen. Alles blijft leesbaar. Wil je verder, open dan Home en druk op \"Bekijk en kies\".");
     expect(nl(endedWords({ ...w, ended: "invoices" }, "intake"))).toMatch(/^De 100 facturen van je pilot zijn gebruikt: er is geen factuur ingelezen\./);
   });
 });
@@ -71,7 +71,7 @@ describe("the pilot's window: 30 days and 100 of its own invoices", () => {
     const e = await pilotPrecheck(sql, "t_pilot_w", ["10.00"], at(31)).catch((x: unknown) => x as PilotRefused);
     expect(e).toBeInstanceOf(PilotRefused);
     expect((e as PilotRefused).status).toBe(403);
-    expect((e as PilotRefused).message).toMatch(/ended on 2027-01-17: no payment was filed or sent\. Everything stays readable.*Pilot desk/);
+    expect((e as PilotRefused).message).toMatch(/ended on 2027-01-17: no payment was filed or sent\. Everything stays readable\..*open Home and press "See and choose"/);
     // One day before the end everything still runs.
     const fresh = await pilotDb();
     await pilotWindow(fresh, "t_pilot_w", START);
