@@ -128,10 +128,12 @@ export async function idsOf(raw: Sql, t: Twin, answers: unknown[]): Promise<Map<
 
 /** An id of the same shape that no company has: each letter and digit exchanged for another of its kind. */
 export function likeButNobodys(id: string, taken: ReadonlySet<string>): string {
+  // The word before the id (tk_…) stays; a random id may hold or end in an underscore itself.
+  const kind = /^[a-z]+_(?=.)/.exec(id)?.[0].length ?? 0;
   for (let i = 0; i < 50; i += 1) {
     const seq = /^(.*?)(\d+)$/.exec(id);
     const v = seq && seq[1]!.length <= 4 ? `${seq[1]}${String(Number(seq[2]) + 7000 + i).padStart(seq[2]!.length, "0")}`
-      : [...id].map((ch, j) => (j < id.indexOf("_") + 1 ? ch : /[0-9]/.test(ch) ? String(randomInt(10)) : /[a-f]/.test(ch) ? "abcdef"[randomInt(6)]! : /[g-z]/.test(ch) ? "ghijklmnopqrstuvwxyz"[randomInt(20)]! : /[A-Z]/.test(ch) ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[randomInt(26)]! : ch)).join("");
+      : [...id].map((ch, j) => (j < kind ? ch : /[0-9]/.test(ch) ? String(randomInt(10)) : /[a-f]/.test(ch) ? "abcdef"[randomInt(6)]! : /[g-z]/.test(ch) ? "ghijklmnopqrstuvwxyz"[randomInt(20)]! : /[A-Z]/.test(ch) ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[randomInt(26)]! : ch)).join("");
     if (v !== id && !taken.has(v)) return v;
   }
   throw new Error(`no stand-in for ${id}`);
