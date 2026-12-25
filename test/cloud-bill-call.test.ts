@@ -261,9 +261,9 @@ describe("a yes is a note and nothing else", () => {
     expect(["proposals", "beneficiaries", "payee_adds", "payee_changes", "payee_cooling", "callback_tasks", "callback_restarts"].map((t) => [t, count(t)])).toEqual(had);
     expect((await c.req("POST", `/v1/engine/invoices/${held}/pay`, { key: s1 })).status).toBe(409);
     expect(standingConfirmation(db(), ZEELAND, ibanSha(NEW_IBAN))).toEqual({ problem: null });
-    // No number and no name in what the note keeps.
+    // No number and no name in what the note keeps (three digits alone stand in a hash now and then).
     const row = JSON.stringify(db().prepare("SELECT * FROM bill_calls").get());
-    expect(row).not.toMatch(/555|Olga|0417164300/);
+    expect(row).not.toMatch(/113[^0-9a-z]{0,2}555|Olga|0417164300/);
   });
 
   it("a payment later to that very account is still refused until its own call-back", async () => {

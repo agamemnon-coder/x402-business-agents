@@ -1,7 +1,7 @@
 {
   "format": "purser-controls-fresh/v1",
   "note": "Made by npm run controls:fresh from the committed records. Never edit it: renew the record.",
-  "as_of": "2026-12-24",
+  "as_of": "2026-12-25",
   "counts": {
     "proven": 14,
     "part": 3,
@@ -326,14 +326,14 @@
         {
           "kind": "record",
           "file": "docs/evidence/key-drill.json",
-          "date": "2026-12-24",
+          "date": "2026-12-25",
           "limit_days": 183,
-          "good_until": "2027-06-25",
+          "good_until": "2027-06-26",
           "ok": true,
           "says": "a sealing key replaced, removed, lost and recovered from shares, on keys made for the drill"
         }
       ],
-      "good_until": "2027-06-25",
+      "good_until": "2027-06-26",
       "open": "No rotation on the hosted service, and the other keys were not drilled. The real keys have a longest life on paper; the day each was set is not written down, so no key's age can be shown."
     },
     {
@@ -632,9 +632,9 @@
         {
           "kind": "record",
           "file": "docs/evidence/deletion-drill.json",
-          "date": "2026-12-24",
+          "date": "2026-12-25",
           "limit_days": 183,
-          "good_until": "2027-06-25",
+          "good_until": "2027-06-26",
           "ok": true,
           "says": "a company that leaves is gone, rows and files, and its encrypted files put back alone, without the database, do not open; on a local copy"
         },
@@ -657,7 +657,7 @@
           "says": "a test on every change, on made-up data"
         }
       ],
-      "good_until": "2027-06-25",
+      "good_until": "2027-06-26",
       "open": "Drilled on a local copy. A restore of the whole database (up to 30 days back) brings the keys back too; the company must then be purged again. The daily job now logs what it deleted (retention_run); no such line from production is kept as a record."
     },
     {
