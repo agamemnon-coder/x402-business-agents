@@ -9,7 +9,6 @@ import { connectionsCatalogue, HUB_DOC, REPO_BLOB, type ConnectionKind, type Con
 import { CONNECTION_PRODUCTS } from "../../cloud/src/connectionProducts.js";
 import { SEED_BATCHES } from "../../cloud/src/guest/seed.gen.js";
 import { T0_ZERO_CSS, t0Name } from "../ui/railScenes.js";
-import { threadHtml } from "../ui/thread.js";
 import { t0Rail } from "./railFacts.js";
 import { esc, page } from "./ui.js";
 
@@ -142,47 +141,36 @@ export function rowStatus(r: ConnectionRow): string {
 
 export const NO_ENDORSEMENT = "Names belong to their owners. No endorsement implied.";
 
-/** Home's four sheets: the few names a CFO knows, and one line on what they get. Their states come from the list above, in one line under it. */
-export const HOME_GROUPS: readonly { id: string; line: string; ids: readonly string[] }[] = [
-  { id: "money", line: "Every payment stays inside your limits.", ids: ["airwallex", "alta", "visa-airi"] },
-  { id: "books", line: "Purser hands over each booked bill.", ids: ["moneybird", "exact", "xero"] },
-  { id: "bank", line: "You sign, Purser writes the file, you upload it.", ids: ["bank-file"] },
-  { id: "ai", line: "It answers your questions. It can never approve or pay.", ids: ["claude", "chatgpt", "mcp"] },
+/** Home's three groups: one line with the few names a CFO knows. Their states come from the list above, in one line under it. */
+export const HOME_GROUPS: readonly { id: string; line: (names: string[]) => string; ids: readonly string[] }[] = [
+  { id: "books", line: (n) => `Purser sends each booked bill to ${listed(n, "or")}.`, ids: ["moneybird", "exact", "xero"] },
+  { id: "bank", line: () => "You sign, Purser writes a SEPA file, you upload it.", ids: ["bank-file"] },
+  { id: "ai", line: ([one, two, mcp, a2a]) => `Ask ${one} or ${two}, over ${mcp} or ${a2a}. It can never approve or pay.`, ids: ["claude", "chatgpt", "mcp", "a2a"] },
 ];
-const short = (c: SiteConnection) => ({ mcp: "MCP", a2a: "A2A", rest: "API", "visa-airi": "Visa cards", "bank-file": "SEPA file" })[c.id] ?? c.name.replace(/ \([^)]*\)$/, "").replace(/ bills(?: \(.*)?$/, "");
+const short = (c: SiteConnection) => ({ mcp: "MCP", a2a: "A2A", rest: "API" })[c.id] ?? c.name.replace(/ \([^)]*\)$/, "").replace(/ bills(?: \(.*)?$/, "");
 const listed = (names: string[], last = "and") => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} ${last} ${names.at(-1)}`);
-/** On a sheet the protocol says what it is for. */
-const onSheet = (c: SiteConnection) => (c.id === "mcp" ? "Any AI with MCP" : short(c));
 /** How far a group is, in one line: each state with its names; the state most of them have comes last, as the rest. */
 export function statusLine(items: readonly SiteConnection[], name: (c: SiteConnection) => string = short): string {
   const by = ORDER.map((s) => items.filter((c) => c.kind === s)).filter((l) => l.length).sort((x, y) => Number(x[0]!.kind === "built, not tested live") - Number(y[0]!.kind === "built, not tested live"));
   const says = (l: SiteConnection[]) => { const k = l[0]!.kind, many = l.length > 1; return k === "format export" ? (many ? "write a file" : "writes a file") : `${/^ran/.test(STATE_WORDS[k]) ? "" : many ? "are " : "is "}${STATE_WORDS[k]}`; };
   if (by.length === 1) return `${first(STATE_WORDS[by[0]![0]!.kind])}.`;
-  return by.map((l, i) => (i === by.length - 1 && l.length > 1 ? `The rest ${says([l[0]!])}.` : `${listed(l.map(name))} ${says(l)}.`)).join(" ");
+  return by.map((l, i) => (i === by.length - 1 ? `The rest ${says([l[0]!])}.` : `${listed(l.map(name))} ${says(l)}.`)).join(" ");
 }
 
-/** Home's compact part: four sheets on the thread that runs through the page, each with its names and how far they are. All the rest is on /connections. */
-export function connectsHtml(groups = connectGroups()): string {
+/** Home's compact part: what the reader gets, the names, and one line on how far they are. The rails stand above it, with their scenes; all the rest is on /connections. */
+export function connectsHtml(groups = connectGroups(), /** What stands above the groups: what Purser runs on. */ above = ""): string {
   const all = new Map(groups.flatMap((g) => g.items.map((c) => [c.id, c] as const)));
-  const sheet = (h: (typeof HOME_GROUPS)[number]) => { const items = h.ids.flatMap((id) => all.get(id) ?? []); return items.length ? `<li data-conn="${esc(h.ids.join(" "))}"><h3>${esc(groups.find((g) => g.id === h.id)!.title)}</h3><p class="cx-n">${items.map((c) => `<b>${esc(onSheet(c))}</b>`).join('<span class="cx-sr">, </span>')}</p><p>${esc(h.line)}</p><p class="cx-how">${esc(statusLine(items))}</p></li>` : ""; };
-  return `<section class="part" id="connects" aria-labelledby="h-connects"><div class="wrap cx-top"><h2 id="h-connects">It connects to what you already have.</h2><a class="btn" href="/connections">All connections</a></div>
-<div class="cx-band"><ul class="wrap cx-s">${HOME_GROUPS.map(sheet).join("")}</ul>${threadHtml("th-across")}</div></section>`;
+  const block = (h: (typeof HOME_GROUPS)[number]) => { const items = h.ids.flatMap((id) => all.get(id) ?? []); return items.length ? `<div class="cx-b"><h3>${esc(groups.find((g) => g.id === h.id)!.title)}</h3><p data-conn="${esc(h.ids.join(" "))}">${esc(h.line(items.map(short)))}</p><p class="cx-how">${esc(statusLine(items))}</p>${h.id === "ai" ? exampleHtml() : ""}</div>` : ""; };
+  return `<section class="part" id="connects" aria-labelledby="h-connects"><div class="wrap"><h2 id="h-connects">It connects to what you already have.</h2>${above}
+<div class="cx-home">${HOME_GROUPS.map(block).join("")}</div>
+<p class="cx-more"><a href="/connections">All connections</a></p></div></section>`;
 }
 const ASK_CSS = `.cx-ask .amt { white-space: nowrap; } .cx-ask { margin: 26px 0 30px; padding: 22px 0 20px; border: solid var(--line); border-width: 1px 0; } .cx-ask .q { font-weight: 640; font-size: 23px; line-height: 1.3; letter-spacing: -.02em; text-wrap: balance; color: var(--text); margin: 0 0 10px; } .cx-ask p { margin: 0 0 10px; color: var(--text); } .cx-ask figcaption { font-size: 16px; color: var(--muted); }`;
-export const CONNECTS_CSS = `
-.cx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.cx-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px 60px; } .cx-top .btn { flex: none; margin-bottom: 4px; }
-/* The sheets hang on the thread: one wave from one edge of the window to the other, printed across all four. */
-.cx-band { position: relative; margin-top: 64px; } .cx-band .th { position: absolute; top: 96px; height: 120px; }
-.cx-s { list-style: none; margin-top: 0; margin-bottom: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
-.cx-s li { display: flex; flex-direction: column; min-height: 440px; box-sizing: border-box; padding: 26px 24px 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-.cx-s li:nth-child(1) { transform: rotate(-1.6deg); } .cx-s li:nth-child(2) { transform: translateY(20px) rotate(1.1deg); } .cx-s li:nth-child(3) { transform: translateY(-6px) rotate(-.8deg); } .cx-s li:nth-child(4) { transform: translateY(14px) rotate(1.7deg); }
-.cx-s h3 { font-size: 21px; } .cx-s p { margin: 10px 0 0; line-height: 1.4; } .cx-s .cx-n { margin-top: 152px; } .cx-n b { display: block; font-size: 27px; font-weight: 720 !important; letter-spacing: -.035em; line-height: 1.2; } .cx-s .cx-how { margin-top: auto; padding-top: 14px; font-size: 16px; }
-@media (max-width: 1080px) { .cx-s { grid-template-columns: 1fr 1fr; } .cx-s li { min-height: 0; } .cx-s li:nth-child(n + 3) .cx-n { margin-top: 26px; } }
-/* On a phone the sheets lie under each other; the thread crosses the first one, and the names stand on one line. */
-@media (max-width: 820px) { #connects { display: flex; flex-direction: column; } .cx-top { display: contents; } .cx-top h2 { padding: 0 var(--gut); } .cx-top .btn { order: 3; align-self: flex-start; margin: 26px var(--gut) 0; }
-  .cx-band { margin-top: 34px; } .cx-band .th { top: 58px; height: 84px; width: 190vw; margin-left: -95vw; } .cx-s { grid-template-columns: minmax(0, 1fr); gap: 10px; width: auto; margin-left: 0; margin-right: 0; } .cx-s li { padding: 20px 20px 18px; } .cx-s li:nth-child(n) { transform: rotate(-.7deg); } .cx-s li:nth-child(2n) { transform: rotate(.7deg); }
-  .cx-s h3 { font-size: 18px; } .cx-s .cx-n { margin-top: 100px; } .cx-s li:nth-child(n + 2) .cx-n { margin-top: 8px; } .cx-n b { display: inline-block; font-size: 23px; margin-right: 16px; } .cx-s p { margin-top: 8px; } .cx-s .cx-how { padding-top: 2px; } }
+export const CONNECTS_CSS = `${ASK_CSS}
+.cx-home { display: grid; grid-template-columns: 4fr 4fr 5fr; gap: 0 56px; margin-top: 48px; border-top: 2px solid var(--text); }
+.cx-b { padding: 28px 0 30px; } .cx-b h3 { font-size: 30px; letter-spacing: -.03em; } .cx-b p { margin: 10px 0 0; max-width: 32em; } .cx-b .cx-how { margin-top: 10px; font-size: 17px; line-height: 1.45; color: var(--muted); } .cx-b .cx-ask { margin: 24px 0 0; padding-bottom: 0; border-width: 1px 0 0; }
+.cx-more { margin: 0; } .cx-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-underline-offset: 4px; }
+@media (max-width: 1080px) { .cx-home { grid-template-columns: minmax(0, 1fr); margin-top: 30px; } .cx-b { padding: 22px 0 24px; } .cx-b + .cx-b { border-top: 1px solid var(--line); } .cx-b h3 { font-size: 26px; } }
 `;
 
 /** What a run showed, in one line, from its record. */

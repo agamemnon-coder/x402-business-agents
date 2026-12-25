@@ -76,41 +76,49 @@ export function logoBandHtml(o: { note?: boolean; label?: string } = {}): string
 }
 
 /**
- * "Works with", along the foot of Home's first screen (23 Dec 2026, the owner: "something that says works with and then the
- * logos and names"; one name at a time until 25 Dec, which left the line thin). Now every name at once, on one quiet line that
- * stands still. No tile and no wordmarks: each name in the page's own type, with its small mark before it where the drawing on
- * record can stand on the page itself; Airwallex and Alta (wordmarks only), ChatGPT and Visa (the decision of 14 November) are
- * their names. A mark that is all black (`mono`) is white on the dark page. "Every AI that speaks MCP" (23 Dec): Purser speaks
- * the open protocol, so every AI app that does can ask it. The apps named are the ones with a setup of their own
- * (docs/connect-claude.md); how far each one is stands on the page the line opens.
+ * "Works with", one name at a time, on Home's first screen (23 Dec 2026, the owner: "something that says works with and then
+ * the logos and names ... it changes by itself"). 24 Dec (the owner: "this white textbox is really ugly and the logos look too
+ * thick make it cleaner"): no tile and no wordmarks. Each name in the page's own type, with its small mark before it where
+ * the drawing on record can stand on the page itself; Airwallex and Alta (wordmarks only) and Visa (the decision of 14
+ * November) are their names. A mark that is all black (`mono`) is white on the dark page. And "works with every AI" (23
+ * Dec): Purser speaks MCP, the open protocol, so every AI app that does can ask it. The apps named are the ones with a setup
+ * of their own (docs/connect-claude.md); which of them ran live and which only follow their maker's documents is on the page
+ * the link opens.
  */
-export const WORKS_WITH: readonly (BandItem & { /** All black: white on the dark page. */ mono?: boolean; /** Shorter for the eye; a screen reader hears the whole name. */ shown?: string })[] = [
+export const WORKS_WITH: readonly (BandItem & { /** All black: white on the dark page. */ mono?: boolean; /** Shorter for the eye: the list before it gives the whole name, once per page. */ shown?: string })[] = [
   { name: "Claude", file: brandFile("claude") },
   { name: "ChatGPT" },
-  { name: "Gemini", file: brandFile("gemini") },
-  { name: "Cursor", file: brandFile("cursor"), mono: true },
-  { name: "VS Code", file: brandFile("vscode") },
-  { name: "Every AI that speaks MCP", file: brandFile("mcp"), mono: true, shown: "Any AI with MCP" },
   { name: "Airwallex" },
-  { name: "Alta (formerly Metal)", shown: "Alta" },
-  { name: "Visa cards" },
+  { name: "Gemini", file: brandFile("gemini") },
+  { name: "Every AI that speaks MCP", file: brandFile("mcp"), mono: true },
   { name: "Moneybird", file: brandFile("moneybird") },
+  { name: "Cursor", file: brandFile("cursor"), mono: true },
+  { name: "Alta (formerly Metal)", shown: "Alta" },
+  { name: "VS Code", file: brandFile("vscode") },
+  { name: "Visa cards" },
 ];
-/** The whole line is one link, to how far each connection is. */
+const WORKS_EACH = 2.2;
+/** A screen reader hears the whole list once; the names that take turns are for the eye. */
 export function worksWithHtml(href: string): string {
-  const hid = (s: string) => `<span class="ww-all">${esc(s)}</span>`, last = WORKS_WITH.length - 1;
-  const one = (b: (typeof WORKS_WITH)[number], i: number) => `<span class="ww-i">${b.file ? `<img src="${asset(b.file)}" alt="" width="18" height="18"${b.mono ? ` class="mono"` : ""} decoding="async">` : ""}${b.shown ? `<span aria-hidden="true">${esc(b.shown)}</span>${hid(b.name)}` : esc(b.name)}${hid(i === last ? "." : ",")}</span>`;
-  return `<p class="ww"><a href="${esc(href)}"><span class="ww-h">Works with</span> ${WORKS_WITH.map(one).join(" ")}</a></p>`;
+  const one = (b: (typeof WORKS_WITH)[number]) => `<span class="ww-i">${b.file ? `<img src="${asset(b.file)}" alt="" width="18" height="18"${b.mono ? ` class="mono"` : ""} decoding="async">` : ""}${esc(b.shown ?? b.name)}</span>`;
+  return `<p class="ww"><span>Works with</span> <span class="ww-all">${esc(WORKS_WITH.map((b) => b.name).join(", "))}.</span> <a class="ww-a" href="${esc(href)}"><span class="ww-all">Every connection</span><span class="ww-v" aria-hidden="true">${WORKS_WITH.map(one).join("")}</span></a></p>`;
 }
 export const WORKS_WITH_CSS = `
-.ww { margin: 0; font-size: 17px; } .ww.ww a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 60px; color: var(--text); text-decoration: none; border-radius: 6px; } .ww a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; } .ww a:hover .ww-h { text-decoration: underline; text-underline-offset: 4px; }
-.ww-h { font-weight: 640; } .ww-all { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.ww-i { position: relative; display: inline-flex; align-items: center; gap: 8px; font-weight: 500; white-space: nowrap; } .ww-i img { width: 18px; height: 18px; object-fit: contain; }
+.ww { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 22px 0 0; font-size: 17px; color: var(--muted); }
+.ww-a { display: inline-block; color: var(--text); text-decoration: none; border-radius: 6px; } .ww-a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+.ww-all { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ww-v { display: grid; justify-items: start; min-height: 44px; }
+.ww-i { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; height: 44px; font-weight: 500; opacity: 0; }
+.ww-i:first-child { opacity: 1; } .ww-i img { width: 18px; height: 18px; object-fit: contain; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ww-i img.mono { filter: invert(1); } }
 :root[data-theme="dark"] .ww-i img.mono { filter: invert(1); }
-/* Where the line does not fit, the names follow each other from the left. */
-@media (max-width: 1240px) { .ww.ww a { justify-content: flex-start; gap: 0 26px; } .ww-i { min-height: 36px; } }
-@media (max-width: 820px) { .ww.ww a { gap: 0 20px; } .ww-i { min-height: 34px; } .ww-h { flex-basis: 100%; margin-bottom: 4px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .ww-i { animation: ww-turn ${(WORKS_EACH * WORKS_WITH.length).toFixed(1)}s linear infinite both; }
+  ${WORKS_WITH.map((_, i) => `.ww-i:nth-child(${i + 1}) { animation-delay: ${(i * WORKS_EACH - .4).toFixed(1)}s; }`).join(" ")}
+  .ww-i:first-child { opacity: 0; } .ww-a:hover .ww-i, .ww-a:focus-visible .ww-i { animation-play-state: paused; }
+  /* The page's own pause: the first one stands. */ [data-still] .ww-i { animation: none; } [data-still] .ww-i:first-child { opacity: 1; }
+}
+@keyframes ww-turn { 0% { opacity: 0; transform: translateY(10px); } ${(12 / WORKS_WITH.length).toFixed(2)}% { opacity: 1; transform: none; } ${(97 / WORKS_WITH.length).toFixed(2)}% { opacity: 1; transform: none; } ${(108 / WORKS_WITH.length).toFixed(2)}%, 100% { opacity: 0; transform: translateY(-10px); } }
 `;
 
 export const LOGO_BAND_CSS = `
