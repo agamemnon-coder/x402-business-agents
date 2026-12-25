@@ -37,7 +37,7 @@ import { ibanSha } from "../agents/invoice.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { BANK_FILE_METHOD, bankFileDebtor, bankFileIds, type BankFileTerms } from "./bankFile.js";
 import { familyAlsoPaid } from "../ap/billFamily.js";
-import { FILE_THROWN } from "./thrownAway.js";
+import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import { Camt053Refused, parseCamt053, type Camt053, type StatementEntry, type StatementTx } from "./camt053.js";
 
 export type ReconOutcome = "booked" | "pending" | "returned" | "amount_mismatch" | "currency_mismatch" | "unknown_end_to_end_id" | "duplicate_booking" | "iban_mismatch"
@@ -75,8 +75,10 @@ export interface ReconLine {
 
 /** What a line says first when it names a file an owner threw away: that file was at the bank after all. */
 const THROWN_FIRST = "this file was recorded as not uploaded and thrown away, and the bank has it after all";
-/** Whether a person must read this line: its outcome says so, or it names a file that was thrown away. */
-export const needsPerson = (l: Pick<ReconLine, "outcome" | "detail">): boolean => RECON_FLAGS.has(l.outcome) || l.detail.startsWith(THROWN_FIRST);
+/** The same for a file an owner gave back (./ownBank.ts givesBack). */
+const GIVEN_BACK_FIRST = "an owner recorded that the bank had nothing of this file, the bill was given back, and the bank has it after all";
+/** Whether a person must read this line: its outcome says so, or it names a file that was thrown away or given back. */
+export const needsPerson = (l: Pick<ReconLine, "outcome" | "detail">): boolean => RECON_FLAGS.has(l.outcome) || l.detail.startsWith(THROWN_FIRST) || l.detail.startsWith(GIVEN_BACK_FIRST);
 
 export interface StatementImport {
   statement_sha256: string;
@@ -103,7 +105,9 @@ const eur = (c: number, ccy: string) => `${ccy} ${fromCents(c)}`;
 const actorOf = (by: ImportBy): Actor => (by.kind === "session" ? "human" : by.kind === "cli" ? "cli" : "system");
 const byLabel = (by: ImportBy) => (by.id === null ? by.kind : `${by.kind}:${by.id}`);
 
-interface Payout { proposal_id: string; request_id: string; terms_sha256: string; terms: BankFileTerms; filed_at: string; invoice_no: string; thrown: boolean }
+interface Payout { proposal_id: string; request_id: string; terms_sha256: string; terms: BankFileTerms; filed_at: string; invoice_no: string;
+  /** The payout was closed: what a line that names its file says first. */
+  closed: string | null }
 
 /**
  * The earliest day a bank can give a payment whose file was made at `filedAt`. A statement gives a day without a time, in
@@ -119,15 +123,15 @@ export const firstPossibleDay = (filedAt: string): string => new Date(Date.parse
 function payoutOf(db: DB, e2e: string): Payout | null {
   // EndToEndId is the terms hash's first 35 hex characters (bankFileIds): anything else cannot be one of Purser's.
   if (!/^[0-9a-f]{35}$/.test(e2e)) return null;
-  const rows = db.prepare(`SELECT b.proposal_id, b.request_id, b.terms_sha256, b.filed_at, p.terms_json, t.invoice_no, t.status FROM bank_files b
+  const rows = db.prepare(`SELECT b.proposal_id, b.request_id, b.terms_sha256, b.filed_at, p.terms_json, t.invoice_no, t.status, t.failure_type FROM bank_files b
       JOIN transfers t ON t.request_id = b.request_id JOIN proposals p ON p.proposal_id = b.proposal_id
-      WHERE substr(b.terms_sha256, 1, 35) = ? AND (t.status IN ('FILED', 'CANCELLED') OR (t.status = 'CANCELLED' AND t.failure_type = '${FILE_THROWN}')) AND t.method = ? AND t.approval_sha256 = b.terms_sha256 AND p.terms_sha256 = b.terms_sha256`)
-    .all(e2e, BANK_FILE_METHOD) as { proposal_id: string; request_id: string; terms_sha256: string; filed_at: string; terms_json: string; invoice_no: string; status: string }[];
+      WHERE substr(b.terms_sha256, 1, 35) = ? AND t.status IN ('FILED', 'CANCELLED') AND t.method = ? AND t.approval_sha256 = b.terms_sha256 AND p.terms_sha256 = b.terms_sha256`)
+    .all(e2e, BANK_FILE_METHOD) as { proposal_id: string; request_id: string; terms_sha256: string; filed_at: string; terms_json: string; invoice_no: string; status: string; failure_type: string | null }[];
   const mine = rows.filter((r) => bankFileIds(r.terms_sha256, r.request_id).endToEndId === e2e);
   // Two payouts under one EndToEndId would be a hash prefix collision: none is chosen.
   if (mine.length !== 1) return null;
   const r = mine[0]!;
-  return { proposal_id: r.proposal_id, request_id: r.request_id, terms_sha256: r.terms_sha256, terms: JSON.parse(r.terms_json) as BankFileTerms, filed_at: r.filed_at, invoice_no: r.invoice_no, thrown: r.status === "CANCELLED" };
+  return { proposal_id: r.proposal_id, request_id: r.request_id, terms_sha256: r.terms_sha256, terms: JSON.parse(r.terms_json) as BankFileTerms, filed_at: r.filed_at, invoice_no: r.invoice_no, closed: r.status !== "CANCELLED" ? null : r.failure_type === FILE_GIVEN_BACK ? GIVEN_BACK_FIRST : THROWN_FIRST };
 }
 
 /**
@@ -235,15 +239,15 @@ export function importBankStatement(db: DB, input: Uint8Array | string, by: Impo
   }
 }
 
-/** `thrown`: the payout this line names, when its file was thrown away. */
+/** `thrown`: the payout this line names, when its file was thrown away or given back. */
 interface Matched { line: ReconLine; content: string; account: string | null; thrown: Payout | null }
 
 /** Each line of the statement, decided against this ledger: called inside the import's transaction. */
 function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: Matched[]; seenBefore: number; ignored: number } {
   const lines: Matched[] = [];
   const put = (line: ReconLine, content: string, account: string | null, p: Payout | null) => {
-    if (p?.thrown) line.detail = `${THROWN_FIRST}: ${line.detail}. The bill is not paid again; a person asks the bank`;
-    lines.push({ line, content, account, thrown: p?.thrown ? p : null });
+    if (p?.closed) line.detail = `${p.closed}: ${line.detail}. The bill is not paid again; a person asks the bank`;
+    lines.push({ line, content, account, thrown: p?.closed ? p : null });
   };
   let seenBefore = 0;
   let ignored = 0;

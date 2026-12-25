@@ -40,6 +40,7 @@ import { aloneDecision } from "./withinLimit.js";
 import { signedTwoPeople } from "./usualAmount.js";
 import { ruleAtApproval } from "./ruleAtApproval.js";
 import { typedApprovalRefusal } from "./typedApproval.js";
+import { signedBeforeRelease } from "./debitHold.js";
 import { personName } from "../lib/personName.js";
 import { countPeople, sameHolder, signerOf, type Signer } from "./samePeople.js";
 import { pqLegRefusal } from "../passkey/pqLegGuard.js";
@@ -299,10 +300,25 @@ export function payoutUnderWay(db: DB, proposalId: string, o: { own?: boolean; m
  * Why nothing new may be sent on `proposalId`'s approval now, or null. Asked right before EVERY create at the bank (a
  * transfer, a conversion, an Airwallex batch, its items, its submit), also by a run the execution guard let begin: the
  * keys behind a passkey approval stopped since they signed, no signature stands behind it at all, a typed hash prefix
- * made it (22 December), or code's approval has no record behind it. A payout that may have gone out is still looked up
- * and adopted: that sends nothing.
+ * made it (22 December), or code's approval has no record behind it; or it was signed before a person released a bill
+ * its supplier collects itself (24 December, ./debitHold.ts signedBeforeRelease). A payout that may have gone out is
+ * still looked up and adopted: that sends nothing.
  */
 export function signerStopped(db: DB, proposalId: string): string | null {
+  return keyStopped(db, proposalId) ?? signedBeforeRelease(db, proposalId);
+}
+
+/**
+ * The same, in words, for a payout an earlier run began and the bank does not show: it is not sent again, and its row
+ * stays open to be looked up.
+ */
+export function resendStopped(db: DB, proposalId: string, requestId: string): string | null {
+  const key = keyStopped(db, proposalId), why = key ? `the approval key that signed ${proposalId} stopped since (${key})` : signedBeforeRelease(db, proposalId);
+  return why ? `${why}; nothing is found at Airwallex under ${requestId} and nothing is sent again on it: the payout stays open and is looked up, a person whose key is active signs a new proposal` : null;
+}
+
+/** Why the approval of `proposalId` itself does not stand now (its keys, its signatures, code's record), or null. */
+function keyStopped(db: DB, proposalId: string): string | null {
   const p = proposalOf(db, proposalId);
   const a = approvalOf(db, proposalId);
   if (!p || !a) return null;

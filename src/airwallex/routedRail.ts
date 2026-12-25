@@ -339,8 +339,8 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     const send = async () => { await this.halt("transfer", requestId, bank); return heldIfFrozen(() => fn(r, payee)); };
     const tr = bank === "airwallex" ? await this.money(requestId, "transfer", currency, cents, send) : await send();
     this.routes.set(`tr:${tr.id}`, { bank, twin: null });
-    // The signed payee, as the ledger knows it, whichever bank's id paid it.
-    return { ...tr, beneficiaryId: tr.beneficiaryId == null ? tr.beneficiaryId : beneficiaryId };
+    // The payee just sent, under the id the ledger signed; any other the bank answers stays as it is, so the executor sees it.
+    return tr.beneficiaryId === payee ? { ...tr, beneficiaryId } : tr;
   }
   async findTransferByRequestId(requestId: string): Promise<Transfer | undefined> {
     return this.found(requestId, (r) => r.findTransferByRequestId(requestId));

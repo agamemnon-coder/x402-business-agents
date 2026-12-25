@@ -45,7 +45,7 @@ import { guardHoldRefusal } from "../policy/guardHold.js";
 import { invoiceRefusal } from "../policy/letGo.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
 import { noteRefusedThere } from "../payouts/atBank.js";
-import { BATCHES_UNREAD, batchCompanyTag, billRequestIds, IN_BATCH_WORDS, lineInUnknownBatch } from "../payouts/openBatches.js";
+import { BATCHES_UNREAD, batchCompanyTag, billRequestIds, IN_BATCH_WORDS, linesInUnknownBatches } from "../payouts/openBatches.js";
 import { recordBlocked } from "../policy/blocked.js";
 
 export interface OneBatchResult {
@@ -217,8 +217,10 @@ export function oneBatchRefusal(db: DB, batchId: string): string | null {
   return null;
 }
 
-/** Airwallex holds a payout of a line already: this batch is not made, and nothing was written or sent. */
-export class LineSentBefore extends Error {}
+/** Airwallex holds a payout of a line already: this batch is not made, and nothing was written or sent. `inBatch`: the lines another batch there holds. */
+export class LineSentBefore extends Error {
+  constructor(message: string, readonly inBatch: { requestId: string; approvalSha256: string; held: { requestId: string; status: string } }[] = []) { super(message); }
+}
 
 /**
  * The look-up a single payment makes, for every line before the batch is made (an outside reading, 24 Dec 2026): a
@@ -246,11 +248,12 @@ async function refuseIfLineSentBefore(db: DB, rails: { batches: BatchTransferRai
       throw new LineSentBefore(`${l.proposal_id}: ${ledgerBehindWords(later)}`);
     }
   }
-  let held: Awaited<ReturnType<typeof lineInUnknownBatch>>;
-  try { held = await lineInUnknownBatch(db, rails.batches, lines.flatMap((l) => billRequestIds((l.terms as InvoicePaymentTerms).transfer_request_id)), own); } catch (cause) {
+  const ids = lines.map((l) => { const t = l.terms as InvoicePaymentTerms; return { requestId: t.transfer_request_id, approvalSha256: l.terms_sha256, all: billRequestIds(db, t, t.transfer_request_id) }; });
+  let held: Awaited<ReturnType<typeof linesInUnknownBatches>>;
+  try { held = await linesInUnknownBatches(db, rails.batches, ids.flatMap((l) => l.all), own); } catch (cause) {
     throw new Error(BATCHES_UNREAD, { cause });
   }
-  if (held) throw new LineSentBefore(`${IN_BATCH_WORDS} (batch ${held.batchId}, ${held.status})`);
+  if (held[0]) throw new LineSentBefore(`${IN_BATCH_WORDS} (batch ${held[0].batchId}, ${held[0].status})`, ids.flatMap(({ requestId, approvalSha256, all }) => { const h = held.find((x) => all.includes(x.requestId)); return h ? [{ requestId, approvalSha256, held: h }] : []; }));
 }
 
 /** Runs an approved batch as one Airwallex batch transfer. Throws when the flag is off or a check refuses it. */
@@ -280,7 +283,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
   // Was this already sent? The batch under its own request id first (adopted below, exactly as signed), then each line.
   // Asked before anything is written, so a refusal leaves the batch approved and nothing begun.
   // One begun before (its payout rows are written) and not found there: made as a draft and refused below, which closes its rows.
-  let there = false, sentBefore: string | null = null;
+  let there = false, sentBefore: LineSentBefore | null = null;
   if (!submitted && !prior?.awx_batch_id) {
     const found = await rails.batches.findBatchByRequestId(requestId);
     there = !!found;
@@ -288,7 +291,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     if (!found || !GOING.has(found.status)) {
       try { await refuseIfLineSentBefore(db, rails, signedLines, requestId, now()); } catch (e) {
         if (!(e instanceof LineSentBefore) || (!found && !prior)) throw e;
-        if (!found) sentBefore = e.message; else {
+        if (!found) sentBefore = e; else {
         // Not deleted by Purser: the deletion frees each line's mark that it was sent (src/airwallex/routedRail.ts). Not run
         // line by line either: whoever submits the draft would pay those lines a second time.
         const why = `${e.message}. Airwallex also holds this batch itself (${found.id}, ${found.status})${found.status === "DRAFTING" ? ": a person must delete that draft at Airwallex, never submit it" : ""}. Nothing is sent, and nothing is paid line by line`;
@@ -376,6 +379,9 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
 
   /** Refuses the batch while DRAFTING: the intent is recorded first, then Airwallex deletes it; nothing is submitted. */
   const refuse = async (batch: AwxBatch, differences: string[], read: AwxBatchItem[]): Promise<OneBatchResult> => {
+    // The refusal closes the lines' payouts, so their bills' next plans take the next ids: said of those, so none is planned
+    // while another batch there holds one.
+    for (const l of sentBefore?.inBatch ?? []) recordLedgerBehind(db, replacementRequestId(l.requestId), l.held, l.approvalSha256);
     setAwx(db, batchId, { status: "DELETING", detail: { differences } });
     if (batch.status === "DRAFTING") await rails.batches.deleteBatch(batch.id);
     db.transaction(() => {
@@ -427,7 +433,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
       if (differences.length) return await refuse(batch, differences, read);
       // What Airwallex holds of these bills under another payout: one the ledger closed, or, for a batch begun before (the
       // ledger may be an older copy since), a later attempt; and under the line's own request id. Asked first: a stop set while it answers is seen below.
-      const others: (string | null)[] = [sentBefore];
+      const others: (string | null)[] = [sentBefore?.message ?? null];
       for (const l of lines) {
         const id = l.terms.transfer_request_id;
         others.push(await closedButHeld(db, rails.rail, l.terms, now()));

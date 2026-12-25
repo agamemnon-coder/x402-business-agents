@@ -24,7 +24,7 @@ import { replaceFailedPayout } from "../src/executors/replaceFailed.js";
 import { clearOwnBankCheck, fileReadRefusal, openFlags, ownBankState } from "../src/payouts/ownBank.js";
 import { executeBankFile, proposeBankFilePayment } from "../src/payouts/bankFile.js";
 import { planRequestId } from "../src/payouts/requestId.js";
-import { importBankStatement, type ImportBy } from "../src/payouts/statementRecon.js";
+import { importBankStatement, needsPerson, type ImportBy } from "../src/payouts/statementRecon.js";
 import { invoiceRefusal } from "../src/policy/letGo.js";
 import { decide } from "../src/policy/approvals.js";
 import { tripCanary } from "../src/policy/canary.js";
@@ -184,6 +184,30 @@ describe("a file whose signing key was revoked or whose supplier's account was r
     expect(importBankStatement(db, fill(DEBIT, { E2E: e2e }), CLI, LATER).ok).toBe(true);
     // The line closes the bill to every payment (src/payouts/rowConflict.ts), as it does for a file that was thrown away.
     expect(fileReadRefusal(db, id, LATER)).toMatch(/the bank held a payment of this bill under .* so nothing more is paid for it/);
+  });
+
+  it.each([["as signed", {}, "booked"], ["with another amount", { AMOUNT: "1.00" }, "amount_mismatch"]] as const)("a line %s after the bill was given back: said of a given-back file, for a person, and no answer lifts it", async (_n, other, outcome) => {
+    const { db, proposalId, e2e } = await setup();
+    revoke(db);
+    expect(nothingOfIt(db, proposalId).ok).toBe(true);
+    const r = importBankStatement(db, fill(DEBIT, { E2E: e2e, ...other }), CLI, LATER);
+    if (!r.ok) throw new Error(r.reason);
+    const line = r.import.lines[0]!;
+    expect(line).toMatchObject({ outcome, detail: expect.stringMatching(/^an owner recorded that the bank had nothing of this file, the bill was given back, and the bank has it after all/) as string });
+    expect(line.detail).not.toMatch(/thrown away|not uploaded/);
+    expect(needsPerson(line)).toBe(true);
+    // The bill stays closed whatever is answered now, so no answer is taken.
+    for (const answer of ["paid", "not_paid"] as const) {
+      expect(openFlags(db, proposalId, answer)).toEqual([]);
+      expect(clearOwnBankCheck(db, { proposal_id: proposalId, flags: [line.entry_key], answer, reason: "I called the bank", by: "u_owner" }, LATER).ok).toBe(false);
+    }
+    expect(ownBankState(db, proposalId)?.reopens).toBeUndefined();
+    expect(db.prepare("SELECT COUNT(*) AS n FROM bank_statement_clears").get()).toEqual({ n: 0 });
+    const next = proposeBankFilePayment(db, { invoiceNo: "BTX-2026-12", payeeCheck: { result: "match", checked_at: "2026-12-02T11:30:00Z", provider_ref: "vop-test-0002" } }, LATER);
+    if (next.kind !== "proposed") throw new Error(next.reason);
+    approveSigned(db, next.proposal.proposal_id, LATER);
+    await expect(executeBankFile(db, next.proposal.proposal_id, LATER)).rejects.toThrow(/nothing more is paid for it/);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM bank_files").get()).toEqual({ n: 1 });
   });
 
   it("the bank first denied it, then it says it paid after all: the last word stands, and nothing is sent or handed out for the bill", async () => {
