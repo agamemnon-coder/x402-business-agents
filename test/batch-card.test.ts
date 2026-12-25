@@ -462,7 +462,8 @@ describe("beside the button that signs: an earlier payment of the same invoice",
   const U = (why: string, proposal_id = "P-0") => ({ proposal_id, why });
   it.each(["en", "nl"] as const)("the payment card (%s)", (lang) => {
     const card = cards(lang), p = view(pay(1), termsFacts(pay(1), lang)), wait = { status: "waiting_cfo", proposal: p };
-    for (const none of [undefined, [], [U("sent", p.id)], [U("unread", p.id)]]) { const c = card(wait, none); expect(c.sign).toBe(2); for (const w of Object.values(W[lang])) expect(c.text).not.toContain(w); }
+    for (const none of [[], [U("unread", p.id)]]) { const c = card(wait, none); expect(c.sign).toBe(2); for (const w of Object.values(W[lang])) expect(c.text).not.toContain(w); }
+    for (const own of [undefined, [U("out", p.id)], [U("sent", p.id)], [U("another", p.id)]]) { const c = card(wait, own); expect([c.sign, c.text.includes(W[lang].unknown)], JSON.stringify(own)).toEqual([2, true]); }
     const out = card(wait, [U("another"), U("out", "P-9")]);
     expect([out.buttons, out.text.includes(W[lang].out), out.text.includes(W[lang].unknown)]).toEqual([0, true, false]);
     expect(out.text).not.toMatch(/Face ID/);

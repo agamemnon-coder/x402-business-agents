@@ -89,22 +89,29 @@ export async function withUnsettled<T extends { id: string }>(db: TenantDb, item
   return items.map((i) => { const u = at.get(i.id); return u ? { ...i, unsettled: u } : i; });
 }
 
-/** What a page says beside the button that signs `proposalId`: another request of the invoice is known to be out, or nobody knows. */
+/** What a page says beside the button that signs `proposalId`: another request of the invoice is known to be out, or nobody knows.
+ *  Its own request, while it waits for a signature, has not begun: a record that says it did (a ledger that came back from an
+ *  earlier copy) is not known either. That nobody has read of it yet is only that it was just filed. */
 export type Earlier = "out" | "unknown";
 export function earlierOf(unsettled: readonly Unsettled[], proposalId: string): Earlier | null {
-  const others = unsettled.filter((u) => u.proposal_id !== proposalId);
-  return others.some((u) => u.why === "out") ? "out" : others.length ? "unknown" : null;
+  if (unsettled.some((u) => u.why === "out" && u.proposal_id !== proposalId)) return "out";
+  return unsettled.some((u) => u.why !== "unread" || u.proposal_id !== proposalId) ? "unknown" : null;
 }
 
-interface Signable { id: string; status: string; batch_card?: { lines: readonly { id: string }[] } }
+/** The kinds that pay an invoice; a batch holds only these. */
+const PAYS_INVOICE: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", "payment_batch"]);
+interface Signable { id: string; kind: string; status: string; batch_card?: { lines: readonly { id: string }[] } }
 /** A proposal that waits for a signature, with `earlier` for its invoice, or for the invoice of each line of a batch. `engine`: the
- *  engine's own invoices, asked only for one filed so lately that the company's copy does not name it yet. Display only: the engine decides. */
+ *  engine's own invoices, asked only for one filed so lately that the company's copy does not name it yet. An invoice that is
+ *  paid or in a file in that copy, or that nobody names, is not known. Display only: the engine decides. */
 export async function withEarlier<T extends Signable>(db: TenantDb, p: T, engine: () => Promise<readonly { id: string; proposal?: { id: string } | null }[]>): Promise<T & { earlier?: { proposal_id: string; state: Earlier }[] }> {
-  if (p.status !== "PENDING_APPROVAL") return p;
-  const ids = p.batch_card ? p.batch_card.lines.map((l) => l.id) : [p.id], at = new Map<string, string>();
-  for (const i of await db.select<{ id: string; body_json: string }>("invoices", { status: "waiting_cfo" })) { const q = obj(i.body_json).proposal_id; if (typeof q === "string" && ids.includes(q)) at.set(q, i.id); }
+  if (p.status !== "PENDING_APPROVAL" || !PAYS_INVOICE.has(p.kind)) return p;
+  const ids = p.batch_card ? p.batch_card.lines.map((l) => l.id) : [p.id], at = new Map<string, string>(), done = new Set<string>();
+  const named = async (status: string[]): Promise<void> => { for (const i of await db.select<{ id: string; status: string; body_json: string }>("invoices", { status: { in: status } })) {
+    const q = obj(i.body_json).proposal_id; if (typeof q === "string" && ids.includes(q)) { at.set(q, i.id); if (i.status !== "waiting_cfo") done.add(q); } } };
+  await named(["waiting_cfo"]); if (at.size < ids.length) await named(["paid", "bank_file"]);
   if (at.size < ids.length) for (const i of await engine()) if (i.proposal && ids.includes(i.proposal.id)) at.set(i.proposal.id, i.id);
   const open = await unsettledOf(db, [...at].map(([proposal_id, id]) => ({ id, status: "waiting_cfo", proposal_id })));
-  const earlier = [...at].flatMap(([proposal_id, id]) => { const state = earlierOf(open.get(id)!, proposal_id); return state ? [{ proposal_id, state }] : []; });
+  const earlier = ids.flatMap((proposal_id) => { const id = at.get(proposal_id), state = (id ? earlierOf(open.get(id)!, proposal_id) : "unknown") ?? (done.has(proposal_id) ? "unknown" : null); return state ? [{ proposal_id, state }] : []; });
   return earlier.length ? { ...p, earlier } : p;
 }

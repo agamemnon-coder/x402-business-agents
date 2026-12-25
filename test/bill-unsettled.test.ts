@@ -69,21 +69,35 @@ describe("every request of an invoice, an older one beside a new one that waits"
     const own = await bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), ...evs.filter((e) => e !== back)], pays);
     if (want.length) expect(own.home.stands[own.id], "told as decided").toBeDefined();
   });
-  it("what a page says beside the button that signs: from the other requests only, the known one first", async () => {
+  it("what a page says beside the button that signs: another request that is out first, then all that is not known", async () => {
     const U = (why: string, proposal_id = "P-1"): here.Unsettled => ({ proposal_id, why } as here.Unsettled);
-    expect([[], [U("out", "Q")], [U("sent", "Q")]].map((u) => here.earlierOf(u, "Q"))).toEqual([null, null, null]);
+    // Its own row says nothing yet: it was only just filed. It began, or paid: the company's records say more than the request does.
+    expect([[], [U("unread", "Q")]].map((u) => here.earlierOf(u, "Q"))).toEqual([null, null]);
+    expect((["out", "sent", "another"] as const).map((w) => here.earlierOf([U(w, "Q")], "Q"))).toEqual(["unknown", "unknown", "unknown"]);
+    expect(here.earlierOf([U("out", "Q"), U("out")], "Q")).toBe("out");
     expect((["out", "sent", "another", "unread"] as const).map((w) => here.earlierOf([U(w)], "Q"))).toEqual(["out", "unknown", "unknown", "unknown"]);
     expect(here.earlierOf([U("unread"), U("out", "P-2"), U("sent", "Q")], "Q")).toBe("out");
   });
   it("the proposals a person signs carry it: one payment, and each line of a batch; another company's never", async () => {
     const r = await bill({ status: "waiting_cfo", proposal: "Q" }, [...filed("P"), ["proposal.executed", "P"], ...filed("Q")], [{ id: "r1", status: "sent", proposal: "P" }]), q = `Q-${n}`, db = new TenantDb(c.env.sql, A.id);
-    const one = { id: q, status: "PENDING_APPROVAL" }, batch = { id: "B", status: "PENDING_APPROVAL", batch_card: { lines: [{ id: q }, { id: "other" }] } }, none = async () => [];
+    const one = { id: q, kind: "invoice_payment", status: "PENDING_APPROVAL" }, batch = { id: "B", kind: "payment_batch", status: "PENDING_APPROVAL", batch_card: { lines: [{ id: q }, { id: "other" }] } }, none = async () => [];
     expect(await here.withEarlier(db, one, none)).toEqual({ ...one, earlier: [{ proposal_id: q, state: "out" }] });
-    expect(await here.withEarlier(db, batch, none)).toEqual({ ...batch, earlier: [{ proposal_id: q, state: "out" }] });
+    expect(await here.withEarlier(db, batch, none)).toEqual({ ...batch, earlier: [{ proposal_id: q, state: "out" }, { proposal_id: "other", state: "unknown" }] });
     // Filed a moment ago, and not in the company's copy yet: the engine names its invoice.
-    expect(await here.withEarlier(db, { id: "new", status: "PENDING_APPROVAL" }, async () => [{ id: r.id, proposal: { id: "new" } }])).toMatchObject({ earlier: [{ proposal_id: "new", state: "out" }] });
+    expect(await here.withEarlier(db, { id: "new", kind: "supplier_payment", status: "PENDING_APPROVAL" }, async () => [{ id: r.id, proposal: { id: "new" } }])).toMatchObject({ earlier: [{ proposal_id: "new", state: "out" }] });
     expect(await here.withEarlier(db, { ...one, status: "APPROVED" }, none)).not.toHaveProperty("earlier");
-    expect(await here.withEarlier(new TenantDb(c.env.sql, B.id), one, none)).not.toHaveProperty("earlier");
+    // Nobody names its invoice, as in another company: not known, and nothing of the first company's record.
+    expect((await here.withEarlier(new TenantDb(c.env.sql, B.id), one, none)).earlier).toEqual([{ proposal_id: q, state: "unknown" }]);
+    // What moves no money has no earlier payment.
+    for (const kind of ["policy_change", "supplier_approval"]) expect(await here.withEarlier(db, { ...one, id: "PC", kind }, none)).not.toHaveProperty("earlier");
+  });
+  it("a request that waits, while the company's own copy says its invoice is paid or its file is made: not known", async () => {
+    for (const status of ["paid", "bank_file"]) {
+      await bill({ status, proposal: "Q" }, filed("Q")); const p = { id: `Q-${n}`, kind: "invoice_payment", status: "PENDING_APPROVAL" };
+      expect((await here.withEarlier(new TenantDb(c.env.sql, A.id), p, async () => [])).earlier, status).toEqual([{ proposal_id: p.id, state: "unknown" }]);
+    }
+    await bill({ status: "waiting_cfo", proposal: "Q" }, filed("Q")); const p = { id: `Q-${n}`, kind: "invoice_payment", status: "PENDING_APPROVAL" };
+    expect(await here.withEarlier(new TenantDb(c.env.sql, A.id), p, async () => [])).toEqual(p);
   });
   it("uses the engine's own words", () => { expect([here.BLOCKED_EVENT, here.LOOKUP_CLEAR_EVENT, here.ANOTHER_PAYMENT]).toEqual([engine.BLOCKED_EVENT, engine.LOOKUP_CLEAR_EVENT, engine.ANOTHER_PAYMENT]); });
   it("a request nobody read a word of is not a known one; no request at all is", async () => {

@@ -491,7 +491,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     return engine ? run(c, engine) : err(404, "the engine is not switched on for this cloud");
   };
   /** What an older request of the same invoice is, beside the button that signs (../billState.ts). Display only: the engine decides about paying. */
-  const earlierSaid = async <T extends { id: string; status: string }>(c: C, e: EngineApi, p: T): Promise<T> => (c.db ? withEarlier(c.db, p, () => e.invoices()) : p);
+  const earlierSaid = async <T extends { id: string; kind: string; status: string }>(c: C, e: EngineApi, p: T): Promise<T> => (c.db ? withEarlier(c.db, p, () => e.invoices()) : p);
   return [
     { method: "GET", path: "/v1/engine", summary: "Where the company's engine stands: the mode (test_money: it pays on a stand-in bank), the approval passkey, the stand-in bank's balances, and whether the audit and ledger chains verify. 404 on every /v1/engine route when the cloud runs no engine.", need: "read", run: on(async (c, e) => {
       // The caller's own approval keys (2 Dec: a person may hold more than one), the one to sign with first (past its
@@ -834,7 +834,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const out = await e.propose(c.params[0]!, via, choice?.from);
       return out.ok ? json(200, { proposal: out.proposal, ...(out.alone ? { alone: out.alone, settled: out.settled ?? null, ...(out.airwallex_payout ? { airwallex_payout: out.airwallex_payout } : {}) } : {}), ...(out.alone_declined ? { alone_declined: out.alone_declined } : {}) }) : err(409, out.reason);
     }) },
-    { method: "GET", path: "/v1/engine/proposals/{id}", summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }. While it waits for a signature, `earlier` names what an older payment request of the same invoice (or of a batch line's) is, when there is one: out (at the bank, or in a file that was taken) or unknown.", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/engine/proposals/{id}", summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }. While it waits for a signature, `earlier` names what an older payment request of the same invoice (or of a batch line's) is, when there is one: out (at the bank, or in a file that was taken) or unknown, also when the company's own copy knows a payment by this very request.", need: "read", run: on(async (c, e) => {
       const proposal = await e.proposal(c.params[0]!);
       return proposal ? json(200, { proposal: await earlierSaid(c, e, proposal) }) : err(404, "no proposal");
     }) },
