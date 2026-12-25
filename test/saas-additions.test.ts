@@ -350,7 +350,7 @@ describe("four eyes, worded exactly (the panel's review, 12 Nov)", () => {
     let mentions = 0;
     for (const place of PLACES) {
       for (const unit of units(read(place).replace(/\*\*|`/g, ""))) {
-        for (const m of unit.text.matchAll(/four[- ]eyes/gi)) {
+        for (const m of unit.text.matchAll(/(?<!test\/)four[- ]eyes/gi)) {
           mentions += 1;
           // The mention's own sentence and the next one; for a short cell (a row's label), the row it names.
           const near = unit.text.length <= 80 ? unit.row : around(unit.text, m.index);

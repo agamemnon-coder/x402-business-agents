@@ -68,25 +68,6 @@ export async function forgetChanges(sql: Sql, now: Date): Promise<number> {
   return (await sql.run("UPDATE pending_changes SET body = '' WHERE body <> '' AND (status <> 'pending' OR expires_at <= ?) AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds)", [now.toISOString()])).changes;
 }
 
-/**
- * The writes that make an erasure cover the changes too: a change about this person (their id, e-mail address or name
- * is a value of what was asked) that still waits is void, and its body goes either way. Refused under a legal hold by
- * the caller, as every erasure is.
- */
-export async function forgetPersonInChanges(db: TenantDb, p: { id: string; email: string | null; name: string }, now: Date): Promise<ReturnType<TenantDb["update"]>[]> {
-  const same = (v: string) => v.trim().toLowerCase();
-  const theirs = new Set([p.id, p.email ?? "", p.name].map(same).filter(Boolean));
-  const names = (v: unknown): boolean => typeof v === "string" ? theirs.has(same(v)) : v !== null && typeof v === "object" ? Object.values(v).some(names) : false;
-  const read = (s: string): unknown => { try { return JSON.parse(s) as unknown; } catch { return null; } };
-  const out: ReturnType<TenantDb["update"]>[] = [];
-  // A change with no body of its own (an erasure, an invite) names the person in its path.
-  for (const r of await db.select<ChangeRow>("pending_changes")) {
-    if ((r.status !== "pending" && !r.body) || (!names(read(r.body)) && !names(read(r.params_json)))) continue;
-    out.push(db.update("pending_changes", { id: r.id, status: "pending" }, { status: "rejected", decided_by: "purser:person_erased", decided_at: now.toISOString() }), db.update("pending_changes", { id: r.id }, { body: "" }));
-  }
-  return out;
-}
-
 const newId = () => `pc_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
 
 export function viewOf(r: ChangeRow, now: Date): ChangeView {

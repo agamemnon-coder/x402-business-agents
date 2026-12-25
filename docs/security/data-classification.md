@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![434 tables, each once, by protection level](https://img.shields.io/badge/tables-434_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 247 tables](https://img.shields.io/badge/Restricted-247_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 153 tables](https://img.shields.io/badge/Internal-153_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![441 tables, each once, by protection level](https://img.shields.io/badge/tables-441_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 250 tables](https://img.shields.io/badge/Restricted-250_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 157 tables](https://img.shields.io/badge/Internal-157_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 247
-  "Internal" : 153
+  "Restricted" : 250
+  "Internal" : 157
   "Secret" : 34
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 434 tables, each named once; Restricted 247, Internal 153, Secret 34; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 441 tables, each named once; Restricted 250, Internal 157, Secret 34; none Public.</sub>
 
 ### Secret
 
@@ -93,7 +93,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `identity_links`, `identity_links_next`, `recovery_requests`, `engine_passkey_trust`, `books_pushes` | Restricted | `email`, `subject`, `account` | A person's linked Google, Microsoft or GitHub account (provider subject and e-mail, and how the account is called there; `_next` is that table's name for the moment its migration rebuilds it), owner recoveries two admins approved, the engine's trust in each approval passkey (cooling-off), and which invoices were pushed to the accounting system; D1 (cloud), engine DO |
 | `security_log`, `security_events`, `sec_log`, `sec_counts`, `erasures` | Restricted | `ip`, `subject` | Security logs and events: who, the network, the route; D1 (cloud), relay DO |
 | `hits`, `try_hits`, `ts_hits` | Restricted | `ip` | Addresses seen by the demo and the relay, cut or kept for limits; relay DO |
-| `passkeys`, `passkey_pending`, `passkey_assertions`, `passkey_failures`, `passkey_seals`, `security_keys`, `security_key_assertions`, `security_key_windows`, `cosignatures`, `second_factors`, `approvals`, `engine_passkey_people`, `engine_enrolment_people`, `customer_passkeys`, `mandate_confirmations`, `cred_counters`, `session_challenges`, `ts_creds` | Restricted | `approver`, `note`, `person` | The runner's passkeys, their enrolment seals (an HMAC per passkey), security keys and their signed approvals; runner SQLite, engine DO, relay DO |
+| `passkeys`, `passkey_pending`, `passkey_assertions`, `passkey_failures`, `passkey_seals`, `security_keys`, `security_key_assertions`, `security_key_windows`, `cosignatures`, `second_factors`, `approvals`, `engine_passkey_people`, `engine_enrolment_people`, `engine_barred_people`, `customer_passkeys`, `mandate_confirmations`, `cred_counters`, `session_challenges`, `ts_creds` | Restricted | `approver`, `note`, `person` | The runner's passkeys, their enrolment seals (an HMAC per passkey), security keys and their signed approvals; runner SQLite, engine DO, relay DO |
 | `confirmation_channels` | Internal |  | Which second channels the runner confirms approvals on (`slack`, `teams`; never a URL), recorded when the relay starts (src/policy/confirmationGate.ts); runner SQLite |
 | `invoices`, `vendors`, `payments`, `transactions`, `object_history`, `ledger_entries`, `ledger_lines`, `ledger_locks`, `audit_rows`, `audit_log`, `stock_items`, `stock_moves` | Restricted | `account`, `amount`, `beneficiary_id`, `bic`, `body_json`, `credit_cents`, `debit_cents`, `description`, `entry_json`, `iban_sha256`, `memo`, `name`, `party`, `payload_json`, `subject`, `total`, `value_delta_cents`, `vat_cents`, `vendor` | The books: invoices, suppliers, payments, transactions, the ledger, audit chains and their history; D1 (cloud), runner SQLite, engine DO |
 | `documents`, `inbound_mail`, `cloud_blobs`, `cloud_blob_parts`, `do_doc_chunks`, `exports`, `export_links_used`, `ap_documents`, `autopilot_files` | Restricted | `data`, `filename`, `name`, `note` | Documents and mail: invoice files, their bytes, inbound e-mail, exports; D1 + R2 (cloud), engine DO, runner |

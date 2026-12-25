@@ -274,8 +274,8 @@ export const FAQ: readonly Faq[] = [
   // --- A bank --------------------------------------------------------------------------------------------------------------
   { id: "sanctions", group: "bank", also: "sanction list EU OFAC UN screening AML sanctielijst screenen witwassen",
     q: { en: "Do you check suppliers against sanctions lists?", nl: "Controleren jullie leveranciers op sanctielijsten?" },
-    a: { en: ["Yes, against the official EU list.", "The name is checked when a payment is prepared and again before it goes out. An exact match is refused, and a name that looks like one waits for a person. We refresh the list by hand every week, and the American and UN lists are not in it."],
-      nl: ["Ja, op de officiële EU-lijst.", "De naam wordt gecontroleerd als een betaling wordt klaargezet, en opnieuw voordat ze weggaat. Staat de naam er precies op, dan wordt ze geweigerd; lijkt hij erop, dan wacht ze op een mens. We verversen de lijst elke week met de hand, en de Amerikaanse en VN-lijst zitten er niet in."] },
+    a: { en: ["Yes, against the official EU list.", "The name is checked when a payment is prepared and again before it goes out. An exact match is refused, and a name that looks like one waits for a person. The list renews itself every day, and the American and UN lists are not in it."],
+      nl: ["Ja, op de officiële EU-lijst.", "De naam wordt gecontroleerd als een betaling wordt klaargezet, en opnieuw voordat ze weggaat. Staat de naam er precies op, dan wordt ze geweigerd; lijkt hij erop, dan wacht ze op een mens. De lijst ververst zichzelf elke dag, en de Amerikaanse en VN-lijst zitten er niet in."] },
     check: { en: "how the check works", nl: "hoe de controle werkt (Engels)", url: `${DOC}docs/security/sanctions-screening.md` },
     ask: /\bsanctions?\b|\bsanctie\w*\b/i },
   { id: "name", group: "bank", also: "verification of payee VoP confirmation IBAN-name check naam rekening hoort bij IBAN-naam controle",

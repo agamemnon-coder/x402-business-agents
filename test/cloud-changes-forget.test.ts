@@ -54,9 +54,9 @@ describe("a proposed change keeps what it asked only while it waits", () => {
     expect(await forgetChanges(c.env.sql, later)).toBe(0);
   });
 
-  it("erasing someone voids what still waits about them, and leaves a proposal about someone else", async () => {
+  it("erasing someone voids what still waits about them, and leaves one about someone else, or about a namesake for an owner to look at", async () => {
     const id = (await confirmChange(c, t, await propose())).json.id as string;
-    // About them by address, by name, and by the person's id in the route.
+    // About them by address and by the person's id in the route; one with their name alone may be a namesake's.
     const mail = await propose({ display_name: "F.", email: "FLEUR@example.com", role: "viewer" });
     const name = await propose({ display_name: "Fleur Example", email: "other@example.com", role: "viewer" });
     const byId = await c.req("POST", `/v1/users/${id}/erase`, { key: t.key, body: {} });
@@ -64,8 +64,8 @@ describe("a proposed change keeps what it asked only while it waits", () => {
     for (const p of [mail, name, byId, else_]) expect(p.status).toBe(202);
     expect((await erase(id)).status).toBe(200);
     const by = new Map((await bodies()).map((r) => [r.id, r]));
-    for (const p of [mail, name, byId]) expect(by.get(idOf(p))).toMatchObject({ status: "rejected", body: "" });
-    expect(by.get(idOf(else_))!).toMatchObject({ status: "pending" });
+    for (const p of [mail, byId]) { expect(by.get(idOf(p))).toMatchObject({ status: "rejected" }); expect(by.get(idOf(p))!.body).not.toMatch(/fleur/i); }
+    for (const p of [name, else_]) expect(by.get(idOf(p))!).toMatchObject({ status: "pending" });
     expect((await confirmChange(c, t, mail)).status).toBe(409);
     expect((await confirmChange(c, t, else_)).status).toBe(201);
   });

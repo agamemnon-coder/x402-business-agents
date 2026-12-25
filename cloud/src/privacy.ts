@@ -19,7 +19,6 @@ import { ensureSessionsTable } from "./sessions.js";
 import { FILE_KEY_TABLES, shredFileKeys } from "./sealedFiles.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
 import { unsignAsks } from "./people.js";
-import { forgetPersonInChanges } from "./pendingChanges.js";
 import { TENANT_TABLES, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
 /**
@@ -168,7 +167,6 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
     ...(named.look.length ? [`${named.look.length} other key name(s) hold their name and were kept: ${named.look.slice(0, 20).join(" ")}`] : []),
     ...(named.lookChanges.length ? [`${named.lookChanges.length} other proposed change(s) hold the same name and were kept: ${named.lookChanges.slice(0, 20).join(" ")}`] : []),
     ...(targets.unchecked ? [`${targets.unchecked} e-mail alert target(s) could not be opened to compare and were kept`] : []), "the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive"].join("; ");
-  const aboutThem = await forgetPersonInChanges(db, { id: userId, email: user.email, name: user.display_name }, now);
   // The erasures row goes first and is the guard: written only if, at commit time, the person is not erased yet and is
   // not the last owner. Two owners erasing each other at once: the second to commit fails as a whole.
   try {
@@ -201,8 +199,6 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
       db.update("headless_auditor_links", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
       unsignAsks(db, userId),
-      // What a key proposed about them names them too: void, and forgotten (24 Dec 2026).
-      ...aboutThem,
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still
       // being built is never kept (its parts leave the store right after, purgeEndedExportParts).
       db.update("exports", { status: "ready" }, { status: "expired", expires_at: iso }),

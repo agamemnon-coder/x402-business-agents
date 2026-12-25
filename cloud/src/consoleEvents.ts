@@ -89,6 +89,9 @@ const NL: Record<string, string> = {
   "bill_call.noted": "Iemand noteerde een telefoontje met een leverancier over een tegengehouden factuur",
   "bill_call.withdrawn": "Een notitie dat een rekening niet van de leverancier is, is ingetrokken",
   "bill_call.refused": "Een notitie van een telefoontje met een leverancier is geweigerd",
+  "auditor_link.made": "Er is een leeslink naar de goedkeuringen gemaakt voor een accountant van buiten",
+  "auditor_link.revoked": "De link van een accountant van buiten is beëindigd",
+  "company.closed": "Het bedrijf is afgesloten",
 };
 
 /** What happened, as [English, Dutch]: every notice, and the events that are written without one. */

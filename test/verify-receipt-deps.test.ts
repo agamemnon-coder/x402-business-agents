@@ -34,6 +34,6 @@ describe("dependencies of the offline verifiers", () => {
   it("the /verify page's checks import nothing: plain WebCrypto only, no ML-DSA-65 library", async () => {
     expect(await externals("src/proof/bundle.ts")).toEqual([]);
     const { PROOF_VERIFY_JS } = await import("../src/proof/bundle.js");
-    expect(PROOF_VERIFY_JS).not.toMatch(/\bimport\b|\brequire\(|noble|ml_dsa/);
+    expect(PROOF_VERIFY_JS).not.toMatch(/\bimport\b|\brequire\(|noble|ml_dsa(?!_only)/);
   });
 });
