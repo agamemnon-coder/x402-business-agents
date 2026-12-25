@@ -25,7 +25,7 @@ import type { TenantDb } from "./tenant.js";
 
 /** The finding codes of a case Purser stopped: fraud signals and duplicates (src/ap/checkerCore.ts, src/ap/inbox.ts).
  * Not sandbox_real_iban: that an invoice names a real account is the pilot's own rule, and nothing is wrong with it. */
-export const STOP_CODES = ["duplicate", "possible_duplicate", "possible_fraud", "bank_details_changed", "bank_change_language", "bic_unclear", "sender_unverified", "hidden_text", "sum_mismatch", "totals_mismatch", "instructions_in_document", "payee_blocked"] as const;
+export const STOP_CODES = ["duplicate", "possible_duplicate", "possible_fraud", "bank_details_changed", "bank_change_language", "account_denied", "account_denied_before", "bic_unclear", "sender_unverified", "hidden_text", "sum_mismatch", "totals_mismatch", "instructions_in_document", "payee_blocked"] as const;
 /** Statuses an invoice waits in for a person, because Purser's checks held it (src/ap/checkerCore.ts ApStatus). */
 export const HELD_STATUSES: ReadonlySet<string> = new Set(["blocked", "needs_review", "needs_vendor"]);
 /** Finding levels that hold an invoice: block stops payment, review needs a person, wait is a new supplier. */
@@ -38,7 +38,7 @@ export const READ_ROWS = 1000;
 // Each field on its own: one that does not parse is absent, and the others still count.
 const opt = <T extends z.ZodTypeAny>(t: T) => t.optional().catch(undefined);
 // A finding that does not parse is kept as one without a code or level (it neither holds nor names a check).
-const Finding = z.object({ code: z.string().regex(/^[a-z_]{1,40}$/).catch(""), level: opt(z.string().max(20)) }).catch({ code: "", level: undefined });
+const Finding = z.object({ code: z.string().regex(/^[a-z_]{1,40}$/).catch(""), level: opt(z.string().max(20)), cleared: opt(z.string().max(80)) }).catch({ code: "", level: undefined });
 export const InvoiceBody = z.object({
   proposal_id: opt(z.string().regex(/^[A-Za-z0-9_.:-]{1,80}$/)),
   findings: opt(z.array(Finding).max(200)),
@@ -62,13 +62,13 @@ export function parsedBody(raw: string): InvoiceBody | null {
 // ---- One invoice ------------------------------------------------------------------------------------------------------
 
 export type Group = "yours" | "practice";
-export interface Checked { status: string; findings: readonly { code: string; level?: string | undefined }[]; /** Its payment failed or came back: that is why it is where it is, not a check. */ failed?: boolean | undefined }
+export interface Checked { status: string; findings: readonly { code: string; level?: string | undefined; /** The clearance that ended it: a person answered it, and it stays as a note (src/ap/holdClearance.ts). */ cleared?: string | undefined }[]; /** Its payment failed or came back: that is why it is where it is, not a check. */ failed?: boolean | undefined }
 
 export const holdingFindings = (inv: Checked) => inv.findings.filter((f) => HOLDING_LEVELS.has(String(f.level ?? "")));
 /** Held for review: Purser's checks held it for a person (a holding finding or a held status), whatever happened next. */
 export const heldByChecks = (inv: Checked): boolean => !inv.failed && (holdingFindings(inv).length > 0 || HELD_STATUSES.has(inv.status));
-/** The fraud and duplicate codes among its findings. */
-export const stopCodesOf = (inv: Checked): string[] => [...new Set(inv.findings.map((f) => f.code).filter((c) => (STOP_CODES as readonly string[]).includes(c)))];
+/** The fraud and duplicate codes among its findings, without what a person answered and let go. */
+export const stopCodesOf = (inv: Checked): string[] => [...new Set(inv.findings.filter((f) => !f.cleared).map((f) => f.code).filter((c) => (STOP_CODES as readonly string[]).includes(c)))];
 /** Stopped as possible fraud or a duplicate: held by the checks with such a finding, and not paid. */
 export const stoppedAsFraud = (inv: Checked): boolean => inv.status !== "paid" && heldByChecks(inv) && stopCodesOf(inv).length > 0;
 /** The finding of a bill the supplier collects by direct debit (src/policy/directDebit.ts): held so nobody pays it twice, and no fraud (24 Dec 2026). */

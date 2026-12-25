@@ -339,6 +339,8 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The agreement gate, which names the provider (./pilotAgreement.ts SUBPROCESSOR_MISSING).
   ["^Your own invoices cannot come in yet: Purser has not recorded its agreement with (.+), a service the data processing agreement names\\. Nothing was taken in\\. This is for Purser to finish, not for you; until then you can work with practice invoices\\.$", "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft zijn overeenkomst met $1 nog niet vastgelegd, een dienst die de verwerkersovereenkomst noemt. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot die tijd kun je met oefenfacturen werken."],
   ...BOOK_CODES_NL,
+  // The closing page's sixth request in a day (./pilotNext.ts saveAsk).
+  ["^your company asked (\\d+) times today already; every one of them is read$", "je bedrijf vroeg vandaag al $1 keer iets; elke vraag wordt gelezen"],
   // The pilot's end (./pilotWindow.ts endedWords).
   ["^This payment does not wait any more, so nothing was let go\\. It may be cancelled or paid already$", "Deze betaling wacht niet meer, dus er is niets vrijgegeven. Ze is misschien al geannuleerd of betaald"],
   ["^Purser is still telling your alert channels what was signed, so there is nothing to let go yet$", "Purser meldt nog aan je meldkanalen wat er is getekend, dus er is nog niets om vrij te geven"],

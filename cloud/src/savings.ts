@@ -29,7 +29,7 @@ export interface Savings {
   saved_minutes: number;
   /** Of the minutes the finished invoices would have taken by hand; null when nothing is finished. */
   share: number | null;
-  /** The company's month, if every invoice went as these did; null without a finished one of its own. */
+  /** The company's month, if every invoice went as these did; null under MIN_FINISHED finished ones of its own. */
   month: { before_minutes: number; after_minutes: number; saved_minutes: number } | null;
   stopped: { n: number; cents: Record<string, number> };
   ai: { reads: number; tokens: number } | null;
@@ -43,6 +43,8 @@ export interface Savings {
 
 /** A look at the amount and the payee, and Face ID: what a signed payment still costs a person. */
 export const SIGN_MINUTES = 1;
+/** Fewer finished invoices than this say too little: no month is projected, on any page or paper, and the closing page gives no verdict (24 Dec 2026). */
+export const MIN_FINISHED = 5;
 const WEEKS_A_MONTH = 52 / 12;
 
 const count = (max: number) => z.number().positive().max(max);
@@ -102,7 +104,7 @@ export function savingsOf(told: Savings["told"], all: readonly Invoice[], ai: Sa
   const done = rows.length, saved = Math.round((seen.alone * saves.alone + seen.signed * saves.signed) * 10) / 10, share = basis === "yours" && done && each > 0 ? saved / (done * each) : null;
   const before = told.minutes_per_month, monthly = share === null ? 0 : Math.floor(before * share);
   return {
-    told, sign_minutes: SIGN_MINUTES, seen, saved_minutes: saved, share, month: share === null ? null : { before_minutes: before, after_minutes: before - monthly, saved_minutes: monthly }, stopped, ai, rows,
+    told, sign_minutes: SIGN_MINUTES, seen, saved_minutes: saved, share, month: share === null || done < MIN_FINISHED ? null : { before_minutes: before, after_minutes: before - monthly, saved_minutes: monthly }, stopped, ai, rows,
     period: rows.length ? { from: rows[0]!.date, to: rows.at(-1)!.date } : null, basis, practice: apiece.length - invoices.length,
   };
 }
@@ -137,14 +139,18 @@ export function ownFound(all: readonly Invoice[]): OwnFound {
   return out;
 }
 
-/** Fewer finished invoices than this say too little to end a pilot on: no hours a month, and no verdict (24 Dec 2026). */
-export const MIN_FINISHED = 5;
 const NOT_TOLD: Savings["told"] = { invoices_per_month: 0, minutes_per_month: 0, minutes_per_invoice: 0 };
-const practiceOf = (all: readonly Invoice[]) => all.filter((i) => i.group === "practice");
+/** The practice invoices, without a copy of an own invoice: that one speaks for the invoice it copies (once, above), so nothing is counted twice. */
+const practiceOf = (all: readonly Invoice[]) => { const own = new Set(all.filter((i) => i.group === "yours").map((i) => i.row.id)); return all.filter((i) => i.group === "practice" && !(i.copy_of !== null && own.has(i.copy_of))); };
 /** The minutes saved on the practice invoices, by the company's own answer; null when none of them is finished. */
 export function practiceMinutes(told: TimeTold, all: readonly Invoice[]): number | null {
   const s = savingsOf(toldOf(told), practiceOf(all), null);
   return s.rows.length ? Math.floor(s.saved_minutes) : null;
+}
+/** The minutes saved on its own invoices in the test itself, as the statement counts them and never a month; null while Purser paid none of them. */
+export function ownMinutes(told: TimeTold, all: readonly Invoice[]): number | null {
+  const s = savingsOf(toldOf(told), all, null);
+  return s.basis === "yours" && s.seen.alone + s.seen.signed > 0 ? Math.floor(s.saved_minutes) : null;
 }
 /** What the closing page shows: the statement's own figures, its own invoices by what was found, and the practice ones apart. */
 export async function closingSavings(db: TenantDb, sql: Sql): Promise<{ told: boolean; s: Savings; own: OwnFound; practice: Savings["seen"] & { stopped: number; finished: number } }> {

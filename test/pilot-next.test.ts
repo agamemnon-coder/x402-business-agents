@@ -7,8 +7,9 @@ import { ADMIN_ROUTE_SCOPES } from "../cloud/src/adminKeys.js";
 import { STARTER_WRITES } from "../cloud/src/auth.js";
 import { CLOSING_JS, CLOSING_WORDS } from "../cloud/src/consoleClosing.js";
 import { CLOSE_DAYS, phaseOf, runPilotEnds } from "../cloud/src/pilotEnd.js";
-import { Answers, ASKS_A_DAY, closingOf, followUp, NextAsk, pilotEnds, saveAsk, todoOf, type Closing } from "../cloud/src/pilotNext.js";
-import { MIN_FINISHED } from "../cloud/src/savings.js";
+import { Answers, ASKS_A_DAY, closingOf, followUp, NextAsk, pilotEnds, pilotNextRoutes, saveAsk, todoOf, type Closing } from "../cloud/src/pilotNext.js";
+import { NL_EXACT, NL_JS, NL_PATTERNS } from "../cloud/src/consoleNl.js";
+import { MIN_FINISHED, savings } from "../cloud/src/savings.js";
 import { pilotWindow } from "../cloud/src/pilotWindow.js";
 import { eraseUser, OFFBOARD_GRACE_DAYS, offboardEndedPilot } from "../cloud/src/privacy.js";
 import { TenantDb } from "../cloud/src/tenant.js";
@@ -61,6 +62,8 @@ describe("who may ask", () => {
     const all = await Promise.all(Array.from({ length: ASKS_A_DAY + 3 }, () => ask(TALK)));
     expect(all.filter((r) => r.status === 201)).toHaveLength(ASKS_A_DAY);
     expect(all.filter((r) => r.status === 429).map((r) => r.json.code)).toEqual(["pilot_asked", "pilot_asked", "pilot_asked"]);
+    const nx = new Function("L", "NL", `${NL_JS}; return nx;`)({ x: NL_EXACT, p: NL_PATTERNS }, true) as (s: string) => string;
+    expect(nx(String(all.find((r) => r.status === 429)!.json.error))).toBe(`je bedrijf vroeg vandaag al ${ASKS_A_DAY} keer iets; elke vraag wordt gelezen`);
     expect((await ask(TALK, q.session)).status).toBe(201);
     c.clock.now = new Date(t0 + DAY + 1000);
     await saveAsk(c.env.sql, p.id, p.owner, NextAsk.parse(TALK), c.clock.now);
@@ -164,6 +167,13 @@ describe("the days, as the job really does them", () => {
   });
 });
 
+describe("the API's own words for the closing page", () => {
+  it("say that the finished invoices counted are the company's own, never the practice ones", () => {
+    const said = pilotNextRoutes({} as never).find((r) => r.path === "/v1/pilot/closing")!.summary;
+    expect(said).toContain("counted (its own finished invoices)"); expect(said).not.toContain("finished practice invoices");
+  });
+});
+
 describe("the figures and the text a person sends", () => {
   const C = (o: Partial<Closing> = {}, d: Partial<Closing["dates"]> = {}): Closing => ({ dates: { phase: "over", ends_on: "2027-01-03", days_left: 0, closes_on: "2027-01-17", deletes_on: "2027-02-16", waits: false, latest_on: "2027-03-18", ...d }, own: { total: 14, clean: 11, unknown: 0, collected: 0, stopped: 1, held: 2, paid: 0, open: 0, stopped_cents: { EUR: 27713 } }, practice: { alone: 6, signed: 2, unsaid: 0, failed: 0, held: 2, checked: 0, open: 0, aside: 0, credits: 0, total: 10, stopped: 2, finished: 10 }, hours_minutes: 1188, counted: 10, enough: true, tried: { questions: true, practice: true, signed: true, own: true }, little: false, ...o });
 
@@ -188,9 +198,11 @@ describe("the figures and the text a person sends", () => {
     expect(await closingOf(c.env.sql, p.id, c.clock.now)).toMatchObject({ little: false, hours_minutes: null, counted: 0, own: { total: 0 } });
     for (let i = 1; i < MIN_FINISHED; i++) await paid(`AP-${i}`);
     expect(await closingOf(c.env.sql, p.id, c.clock.now)).toMatchObject({ little: false, hours_minutes: null, counted: MIN_FINISHED - 1, enough: false });
+    expect((await savings(db, c.env.sql))!.month).toBeNull();
     await paid("AP-last");
     const x = (await closingOf(c.env.sql, p.id, c.clock.now))!;
     expect(x).toMatchObject({ little: false, counted: MIN_FINISHED, own: { total: MIN_FINISHED, paid: MIN_FINISHED } }); expect(x.hours_minutes).toBeGreaterThan(0);
+    expect((await savings(db, c.env.sql))!.month!.saved_minutes).toBe(x.hours_minutes);
     expect(followUp({ lang: "en", to: "", company: "B", closing: x, asked: null }).text).toContain(`Projected from ${MIN_FINISHED} of your own invoices`);
     expect(followUp({ lang: "nl", to: "", company: "B", closing: x, asked: null }).text).toContain(`Doorgerekend uit ${MIN_FINISHED} van je eigen facturen`);
   });

@@ -189,7 +189,7 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       await engine.sync().catch(() => undefined);
       return json(200, { state: out.state, limit: { currency: PRACTICE_ALONE_LIMIT.currency, amount: PRACTICE_ALONE_LIMIT.amount } });
     } },
-    { method: "GET", path: "/v1/sandbox/time", summary: "A sandbox company only: the hours Purser saved on the invoices it finished, against what the company says they cost it today: { told, savings, headline }; savings is null until it answered the two questions (POST).", need: "read", run: async (c) => {
+    { method: "GET", path: "/v1/sandbox/time", summary: "A sandbox company only: the hours Purser saved on the invoices it finished, against what the company says they cost it today: { told, savings, headline }; savings is null until it answered the two questions (POST); savings.month and headline are null until five of its own invoices are finished.", need: "read", run: async (c) => {
       const t = c.caller!.tenantId, db = new TenantDb(c.env.sql, t);
       await requireSandbox(c.env.sql, t);
       const s = await savings(db, c.env.sql);

@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { pdfLettersFile } from "../scripts/pdf-letters.js";
-import { savedHeadline as headlineOfSavings, type SavedRow, type Savings } from "../cloud/src/savings.js";
+import { MIN_FINISHED, savedHeadline as headlineOfSavings, type SavedRow, type Savings } from "../cloud/src/savings.js";
 import { SAVINGS_PDF_WORDS, savedHeadline, savingsHash, savingsPdf } from "../cloud/src/savingsPdf.js";
 import { pdfText } from "../src/ap/pdfText.js";
 
@@ -16,7 +16,7 @@ function made(alone: number, signed: number, held: number, open: number, over: P
   const n = alone + signed + held, saved = Math.round((alone * 25.3 + signed * 24.3) * 10) / 10, share = n ? saved / (n * 25.3) : null, m = Math.floor(1520 * (share ?? 0));
   const rows = [...Array.from({ length: alone }, (_, i) => row("alone", i)), ...Array.from({ length: signed }, (_, i) => row("signed", i)), ...Array.from({ length: held }, (_, i) => row("held", i))];
   return { told: { invoices_per_month: 60, minutes_per_month: 1520, minutes_per_invoice: 25.3 }, sign_minutes: 1, seen: { alone, signed, unsaid: 0, failed: 0, held, checked: 0, open, aside: 0, credits: 0, total: n + open }, saved_minutes: saved, share,
-    month: share === null ? null : { before_minutes: 1520, after_minutes: 1520 - m, saved_minutes: m }, stopped: { n: 0, cents: {} }, ai: null, rows, period: n ? { from: "2026-12-01", to: "2026-12-22" } : null, basis: "yours", practice: 0, ...over };
+    month: share === null || n < MIN_FINISHED ? null : { before_minutes: 1520, after_minutes: 1520 - m, saved_minutes: m }, stopped: { n: 0, cents: {} }, ai: null, rows, period: n ? { from: "2026-12-01", to: "2026-12-22" } : null, basis: "yours", practice: 0, ...over };
 }
 const NORMAL = made(7, 3, 2, 2, { stopped: { n: 1, cents: { EUR: 345161 } }, ai: { reads: 14, tokens: 182340 } });
 const make = (s: Savings, lang: "en" | "nl" = "en", company = COMPANY) => savingsPdf({ company, lang, asOf: AS_OF, s });
@@ -70,14 +70,26 @@ describe("what Purser saved you, as a statement", () => {
     for (const t of [w.back.replace("{x} ", ""), w.left, w.result, w.total + ","]) expect(text).not.toContain(t);
   });
 
+  it.each(LANGS)("too few finished: no month, what the test counted, and how many a month needs (%s)", async (lang) => {
+    const w = SAVINGS_PDF_WORDS[lang], few = w.few.replace("{n}", String(MIN_FINISHED));
+    for (const n of [1, MIN_FINISHED - 1]) {
+      const { text, pages } = await read(await make(made(n - 1, 1, 0, 0), lang));
+      expect(pages).toBe(1);
+      for (const t of [w.early, few, w.c]) expect(text, t).toContain(t);
+      for (const t of [w.back.replace("{x} ", ""), w.none_finished, w.left, w.result, w.note_down]) expect(text, t).not.toContain(t);
+    }
+    const enough = (await read(await make(made(MIN_FINISHED, 0, 0, 0), lang))).text;
+    expect(enough).toContain(w.result); expect(enough).not.toContain(few);
+  });
+
   it("everything held for a person: no time saved; one that was paid after all keeps its payment", async () => {
-    const s = made(0, 0, 4, 0); s.rows[1]!.ref = "P-0042";
+    const s = made(0, 0, 5, 0); s.rows[1]!.ref = "P-0042";
     const { text } = await read(await make(s));
     expect(text).toContain("No time saved.");
     expect(text).not.toContain("a month back.");
-    expect(text).toContain("Held for you, 4 invoices");
+    expect(text).toContain("Held for you, 5 invoices");
     expect(text).toContain("P-0042");
-    expect((await read(await make(s, "nl"))).text).toContain("Voor je tegengehouden, 4 facturen");
+    expect((await read(await make(s, "nl"))).text).toContain("Voor je tegengehouden, 5 facturen");
   });
 
   it("never adds one currency to another, and shows no sum of an amount it cannot read", async () => {

@@ -4,11 +4,16 @@
 // whoever stopped it after; a credit note is no invoice; "signed by you" needs a signature on record; what Purser took out
 // itself was not turned down by anybody; the pilot's own rule about real accounts is not fraud.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { consolePage } from "../cloud/src/console.js";
 import { EXIT_JS, EXIT_WORDS } from "../cloud/src/consoleExit.js";
 import { FRAUD_WORDS } from "../cloud/src/pilotFigures.js";
+import { closingSavings } from "../cloud/src/savings.js";
+import { TenantDb } from "../cloud/src/tenant.js";
 import { pdfText } from "../src/ap/pdfText.js";
-import { testCloud, type TestCloud } from "./support/cloud.js";
+import { ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
+import type { FakeElement } from "./support/fakeDom.js";
 import { REPORT_AT, seedFirm, type Bill } from "./support/keepsFirms.js";
+import { runPage } from "./support/pageScript.js";
 
 const S = "Karton Zuiderzij B.V.";
 const BILLS: Bill[] = [
@@ -84,6 +89,31 @@ describe("the statement beside the report, for the good month", () => {
       expect(s.rows.reduce((a, r) => a + Math.round(Number(r.amount) * 100), 0)).toBe(4_938_155 - 226_000);
     } finally { d.close(); }
   }, 60_000);
+
+  type Time = { minutes_saved: number | null; how: string; groups: Record<"yours" | "practice", { minutes_saved: number | null }> };
+  const timeOf = async (d: TestCloud, session: string) => ((await d.req("GET", "/v1/pilot/program", { key: session })).json as unknown as { time_saved: Time }).time_saved;
+  it("the report says the minutes saved on its own invoices as the statement counts them; a practice copy counts once, under the invoice it copies", async () => {
+    const d = testCloud({ engine: true }); d.clock.now = new Date(REPORT_AT);
+    try {
+      const t = await seedFirm(d, "good"), s = ((await d.req("GET", "/v1/sandbox/time", { key: t.session })).json as { savings: typeof saved }).savings, T = await timeOf(d, t.session);
+      expect(s.saved_minutes).toBeGreaterThan(0); expect(T.groups.yours.minutes_saved).toBe(Math.floor(s.saved_minutes)); expect(T.how).not.toContain("not measured yet");
+      // The one practice invoice here is the copy: its minutes stand under the company's own, and never twice.
+      expect(T.groups.practice.minutes_saved).toBeNull(); expect(T.minutes_saved).toBeNull();
+      const one = await seedFirm(d, "good", { slug: "one-copy", bills: [{ id: "AP-ONE", supplier: S, no: "ONE", cents: 10_000, day: 3, outcome: "copied" }] });
+      const x = await closingSavings(new TenantDb(d.env.sql, one.id), d.env.sql);
+      expect(x.own).toMatchObject({ total: 1, paid: 1 }); expect(x.practice).toMatchObject({ total: 0, signed: 0, finished: 0 });
+    } finally { d.close(); }
+  }, 60_000);
+  it("nothing of its own was paid, or it never told its hours: not measured yet, and no figure", async () => {
+    const d = testCloud({ engine: true }); d.clock.now = new Date(REPORT_AT);
+    try {
+      const stopped: Bill = { id: "AP-NO", supplier: S, no: "NO", cents: 10_000, day: 3, outcome: "stopped", code: "duplicate" }, paid: Bill = { id: "AP-YES", supplier: S, no: "YES", cents: 10_000, day: 4, outcome: "alone" };
+      for (const over of [{ slug: "none-paid", bills: [stopped] }, { slug: "not-told", bills: [paid], told: null }]) {
+        const T = await timeOf(d, (await seedFirm(d, "good", over)).session);
+        expect(T.groups.yours.minutes_saved, over.slug).toBeNull(); expect(T.how, over.slug).toContain("not measured yet");
+      }
+    } finally { d.close(); }
+  }, 60_000);
 });
 
 describe("the pilot report's figures", () => {
@@ -99,6 +129,26 @@ describe("the pilot report's figures", () => {
     const at = Object.fromEntries(P.fraud.cases.map((x) => [x.invoice_id, x.outcome]));
     expect(at).toEqual({ "AP-T-R": "returned", "AP-T-D": "rejected", "AP-T-Z": "aside", "AP-T-GONE": "not_in_records", "AP-T-X": "stopped" });
     expect(P.fraud).toMatchObject({ sent: 5, missed: 3, paid: 1 });
+  });
+  it("the page is in Dutch for a Dutch reader: none of the API's English sentences, labels or case names, whatever the company told", async () => {
+    type Say = { how: string; measured: { how: string }; assumption: { what: string; label: string; source: string }; groups: { yours: { minutes_saved: number | null } } };
+    const T = (P as unknown as { time_saved: Say }).time_saved, draw = async (lang: "en" | "nl", over: Partial<Say>, more: object = {}) => {
+      const given = { ...P, ...more, pilot: true, time_saved: { ...T, ...over } }, page = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
+      const x = runPage<{ exitView(): Promise<void>; view(): FakeElement }>(page, "({exitView,view})", { origin: ORIGIN, meta: "purser-cloud", stored: { "purser.cloud.language": lang, "purser.cloud.session": JSON.stringify({ token: "t", exp: Date.now() + 3_600_000, slug: "a" }) },
+        answer: (_m, path) => (path.startsWith("/v1/pilot/program") ? { status: 200, json: given } : { status: 404, json: { error: "x" } }) });
+      await x.exitView(); return x.view().textContent;
+    };
+    const assumed = { ...T.assumption, source: "assumption", label: "assumption, change it", what: "Minutes a person takes per invoice by hand: entry" }, none = { ...T.groups, yours: { ...T.groups.yours, minutes_saved: null } };
+    expect(P.fraud.cases.length).toBeGreaterThan(0);
+    for (const over of [{}, { groups: none }, { assumption: assumed, groups: none }]) {
+      const nl = await draw("nl", over), a = over.assumption ?? T.assumption;
+      expect(nl).toContain(EXIT_WORDS.nl.method_h);
+      for (const s of [T.how, T.measured.how, a.what, a.label, "changed iban", ...P.fraud.cases.map((x) => x.words)]) expect(nl, s).not.toContain(s);
+      expect(nl).not.toMatch(/\b(invoice|minutes|measured|checks|paid|nobody|because)\b/i);
+      expect(nl.includes(EXIT_WORDS.nl.how_own0)).toBe(!!over.groups);
+      expect(await draw("en", over)).toMatch(over.assumption ? /assumption, change it/ : /You told us|you told us/);
+    }
+    expect(await draw("nl", {}, { copies_paid: 1 })).toContain(EXIT_WORDS.nl.how_copy);
   });
   it("the page has words for each, in both languages, and draws every case it was sent", () => {
     const keys = Object.keys(FRAUD_WORDS);
