@@ -6,7 +6,7 @@
 // company's owners.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ADMIN_TOKEN, ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
-import { cleanDetail, truncatedIp, alarmRules, STRANGER_KINDS, STRANGER_NETWORK_ROWS_PER_HOUR, STRANGER_ROWS_PER_DAY, STRANGER_ROWS_PER_HOUR } from "../src/lib/securityEvents.js";
+import { cleanDetail, truncatedIp, alarmRules, STRANGER_NETWORK_ROWS_PER_HOUR, STRANGER_ROWS_PER_HOUR } from "../src/lib/securityEvents.js";
 import { readFileSync } from "node:fs";
 import { pruneSecurityLog, readSecurityLog, recordSecurityEvent, SECURITY_LOG_SCHEMA } from "../cloud/src/securityLog.js";
 import { purgeExpired } from "../cloud/src/privacy.js";
@@ -197,8 +197,8 @@ describe("alarms (V8.1.4, V11.1.8)", () => {
   });
 });
 
+// The four longest of these, 600 to 2,400 events each, are in test/security-log-floods.test.ts: minutes on local D1.
 describe("what strangers together can write (rows that stay a year)", () => {
-  const FORGED = "pck_kAAAAAAAAAAAA_" + "A".repeat(43);
   const quiet = () => { for (const m of ["log", "warn", "error"] as const) vi.spyOn(console, m).mockImplementation(() => {}); };
   const later = (ms: number) => { c.clock.now = new Date(c.clock.now.getTime() + ms); };
   const event = (x: Partial<Parameters<typeof recordSecurityEvent>[1]>, net = 0) =>
@@ -206,70 +206,10 @@ describe("what strangers together can write (rows that stay a year)", () => {
   const midnight = () => { c.clock.now = new Date("2026-12-24T00:00:30.000Z"); };
   beforeEach(quiet);
 
-  it("an hour of refused requests from ever changing networks stops at a fixed number of rows, says so once, and still alarms", { timeout: 30_000 }, async () => {
-    midnight();
-    c.env.rate = { perMinute: 100_000, signInPerMinute: 100_000, failedAuthPerMinute: 100_000 };
-    for (let i = 0; i < 300; i++) {
-      if (i % 5 === 0 && i) later(59_000);
-      const headers = from(`10.${i >> 8}.${i & 255}.9`);
-      await c.req("GET", "/v1/me", { key: FORGED, headers });
-      await c.req("GET", "/v1/admin/companies", { key: "pak_wrong", headers });
-    }
-    expect(await rows("auth.failure")).toHaveLength(STRANGER_ROWS_PER_HOUR);
-    expect(await rows("admin.auth_failure")).toHaveLength(STRANGER_ROWS_PER_HOUR);
-    expect((await rows("log.suppressed")).map((r) => [r.tenant_id, JSON.parse(r.detail_json).of, JSON.parse(r.detail_json).by]).sort()).toEqual([[null, "admin.auth_failure", "strangers"], [null, "auth.failure", "strangers"]]);
-    expect((await rows("alarm.raised")).map((r) => JSON.parse(r.detail_json).rule)).toContain("auth_failures");
-  });
-
   it("one network gets a quarter of the hour's rows, so a second attacker is still seen", async () => {
     for (let i = 0; i < 200; i++) await event({});
     await event({}, 1);
     expect((await rows("auth.failure")).map((r) => r.ip)).toEqual([...Array(STRANGER_NETWORK_ROWS_PER_HOUR).fill("10.0.0.0/24"), "10.0.1.0/24"]);
-  });
-
-  it("a day of it stops at the day's cap, and the daily job says how many were left out, once", { timeout: 30_000 }, async () => {
-    midnight();
-    let sent = 0;
-    for (let h = 0; h < 24; h++, later(3_600_000)) for (let i = 0; i < 100; i++, sent++) await event({}, h * 100 + i);
-    expect(await rows("auth.failure")).toHaveLength(STRANGER_ROWS_PER_DAY);
-    later(3 * 3_600_000);
-    await purgeExpired(c.env.sql, c.env.blobs, c.clock.now);
-    await pruneSecurityLog(c.env.sql, c.clock.now);
-    await pruneSecurityLog(c.env.sql, c.clock.now);
-    const told = (await rows("log.suppressed")).map((r) => JSON.parse(r.detail_json) as Record<string, unknown>).filter((d) => "suppressed" in d);
-    expect(told).toEqual([{ of: "auth.failure", by: "strangers", day: "2026-12-24", suppressed: sent - STRANGER_ROWS_PER_DAY, first: expect.stringContaining("10.0.60.0/24 GET /v1/me; ") as string }]);
-    await event({});
-    expect(await rows("auth.failure")).toHaveLength(STRANGER_ROWS_PER_DAY + 1);
-  });
-
-  it("a flood never drops a signed-in company's own rows, from the same network or another", async () => {
-    const b = await c.tenant("bravo");
-    for (const kind of STRANGER_KINDS) for (let i = 0; i < 100; i++) await event({ kind }, i);
-    // More than a minute's rows from the company's own network, by strangers and by another company's person.
-    for (const kind of STRANGER_KINDS) for (let i = 0; i < 40; i++) { await event({ kind }); await event({ kind, tenant: b.id, actor: b.owner }); }
-    const before = (await rows()).length;
-    for (const kind of STRANGER_KINDS) await event({ kind, tenant: t.id, actor: t.owner, status: 403 });
-    const own = (await rows()).slice(before);
-    expect(own.map((r) => [r.kind, r.tenant_id, r.actor])).toEqual([...STRANGER_KINDS].map((k) => [k, t.id, t.owner]));
-    // And through the front door: a read-only key of the company, refused.
-    const read = (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "reader", scopes: ["read"] } })).json as { id: string; api_key: string };
-    expect((await c.req("POST", "/v1/keys", { key: read.api_key, body: { name: "x", scopes: ["admin"] }, headers: from("10.0.0.7") })).status).toBe(403);
-    expect((await rows("access.denied")).at(-1)).toMatchObject({ tenant_id: t.id, actor: read.id });
-    expect((await rows("key.created")).at(-1)).toMatchObject({ tenant_id: t.id });
-  });
-
-  it("nor anything about payments: approvals, stops, releases and every alarm, of a real or a /try company", async () => {
-    const payment = [["passkey.success", "POST /v1/engine/proposals/{id}/approve"], ["policy.change", "POST /v1/engine/emergency-stop"], ["policy.change", "POST /v1/engine/payment-stop"],
-      ["policy.change", "POST /v1/engine/proposals/{id}/release"], ["passkey.failure", "POST /v1/engine/proposals/{id}/approve"]] as const;
-    for (const { id, person } of [{ id: t.id, person: t.owner }, { id: "t_try_0123456789abcdef", person: "u_guest" }]) {
-      for (let i = 0; i < 100; i++) for (const kind of STRANGER_KINDS) { if (id === t.id) { await event({ kind, tenant: id }, i); await event({ kind }, i); } }
-      const before = (await rows()).length;
-      for (const [kind, route] of payment) await event({ kind, route, tenant: id, actor: person });
-      for (const kind of ["tamper.alarm", "integrity.alarm"] as const) for (let i = 0; i < 20; i++) await event({ kind, tenant: id, actor: "purser", route: null });
-      const got = (await rows()).slice(before).filter((r) => r.kind !== "alarm.raised");
-      expect(got).toHaveLength(payment.length + 40);
-      expect(got.every((r) => r.tenant_id === id)).toBe(true);
-    }
   });
 
   it("a flood that names one company hides nothing of another", async () => {
@@ -295,7 +235,7 @@ describe("what strangers together can write (rows that stay a year)", () => {
   const useUp = async (x: Parameters<typeof event>[0], hours = 8) => { for (let i = 0; i < hours * 60; i++, later(60_000)) await event(x, i % 4); };
   const alarms = async () => (await rows("alarm.raised")).map((r) => JSON.parse(r.detail_json) as Record<string, unknown>);
 
-  it("a full log never blinds Sentinel Guard: a burst on a company's own passkey is still a critical finding", { timeout: 60_000 }, async () => {
+  it("a full log never blinds Sentinel Guard: a burst on a company's own passkey is still a critical finding", { timeout: 180_000 }, async () => {
     midnight();
     await useUp({ kind: "passkey.failure", tenant: t.id });
     later(2 * 3_600_000);
@@ -310,7 +250,7 @@ describe("what strangers together can write (rows that stay a year)", () => {
     expect(JSON.stringify(await c.env.sql.all("SELECT bucket FROM rate_hits WHERE bucket LIKE 'seclog-missed%'"))).not.toContain("made-up");
   });
 
-  it("shared rows used up slowly still raise an alarm, and a network not seen that day still gets its row", { timeout: 60_000 }, async () => {
+  it("shared rows used up slowly still raise an alarm, and a network not seen that day still gets its row", { timeout: 180_000 }, async () => {
     midnight();
     await useUp({});
     expect(new Set((await alarms()).map((a) => a.rule))).toEqual(new Set(["log_suppressed"]));
@@ -353,7 +293,7 @@ describe("what strangers together can write (rows that stay a year)", () => {
     expect((await signals(24)).count).toBe(0);
   });
 
-  it("guests, the demo company's public key and its reads share one cap, and hide nothing of a real company", { timeout: 60_000 }, async () => {
+  it("guests, the demo company's public key and its reads share one cap, and hide nothing of a real company", { timeout: 180_000 }, async () => {
     c.env.rate = { perMinute: 100_000, signInPerMinute: 100_000, failedAuthPerMinute: 100_000 };
     for (let i = 0; i < 90; i++) {
       const headers = from(`10.0.${i}.9`);
