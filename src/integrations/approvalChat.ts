@@ -10,7 +10,8 @@
 // alerts (Settings, Alerts; cloud/src/alerts.ts) follow the same rule; this module is for a runner or a single
 // company's deployment that keeps its webhook in its environment (scripts/approval-chat.ts).
 
-import { cleanTarget, flattened, noLinks } from "../../cloud/src/alerts.js";
+import { flattened, noLinks } from "../../cloud/src/alertWords.js";
+import { cleanTarget } from "../../cloud/src/alerts.js";
 
 export const CHAT_ENV = { slack: "PURSER_SLACK_WEBHOOK_URL", teams: "PURSER_TEAMS_WEBHOOK_URL" } as const;
 export type ChatChannel = keyof typeof CHAT_ENV;
