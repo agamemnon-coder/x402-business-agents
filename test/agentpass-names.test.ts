@@ -7,6 +7,7 @@ import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { approvalChallengeOf, passportChallenge, passportSha256, signDelegation, signSpend, subPassportSha256, verifyKya, type PassportBody, type SpendRequest, type SubPassport } from "../src/agentpass/passport.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { plainLine } from "../cloud/src/sandboxSubmit.js";
+import { readsAsWritten } from "../src/lib/unseen.js";
 import { addPerson, aDayOn, cloudAssertion, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const main = compositeSigner(new Uint8Array(32).fill(21)), sub = compositeSigner(new Uint8Array(32).fill(22));
@@ -60,6 +61,13 @@ describe("whose passport it is", () => {
 });
 
 describe("hidden characters", () => {
+  it("one rule at every door of an agent: all that plainLine refuses, and a Japanese name's chosen written form too", async () => {
+    for (let c = 0; c <= 0x10ffff; c++) { const s = `a${String.fromCodePoint(c)}b`; if (!plainLine(s) && readsAsWritten(s)) expect.unreachable(`U+${c.toString(16)}`); }
+    const form = "\u845b\u{e0100}\u57ce\u5546\u4e8b", plain = "\u845b\u57ce\u5546\u4e8b";
+    expect((await draft({ payees: [form] })).json).toMatchObject({ code: "hidden_characters", error: HIDDEN_WORDS });
+    expect((await draft({ agent_name: form })).json).toMatchObject({ code: "hidden_characters" });
+    expect((await draft({ agent_name: plain, payees: [plain] })).status).toBe(200);
+  });
   it("are refused at the draft, the passport, the sub-passport and the request; the parser of an old passport still reads them", async () => {
     for (const s of [HIDDEN, "A\u200bcme", "Acme\u0007", "Acme\u2060", "Acme\ufeff", "Ac\u00adme", "Acme\nLtd", "Acme\u3164", "Ac\u115fme", "Ac\u1160me", "Acme\uffa0", "Ac\ufff9me", "Ac\ufffame", "Ac\ufffbme", "Ac\u034fme", "Acme\u2800", "Acme\ufe0f", "Acme\u{e0100}", "Acme\u{e0041}", "\u845b\u{e0100}\u{e0101}"]) expect(plainLine(s), JSON.stringify(s)).toBe(false);
     for (const s of ["Café Zuid-West B.V.", "日本商事", "O'Neil & Sons (NL)", "\u845b\u{e0100}\u57ce\u5546\u4e8b", "\u015e\u0130\u015eL\u0130 A.\u015e.", "\ud55c\uad6d\uc0c1\uc0ac", "\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u0648\u0631"]) expect(plainLine(s), s).toBe(true);

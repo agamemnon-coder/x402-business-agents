@@ -20,7 +20,7 @@ const ONE_LINE = /^[^\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]
 const HIDES = /[\u0080-\u009f\u2028\u2029\u2800]|\p{Default_Ignorable_Code_Point}|(?![\u0600-\u0605\u06dd\u070f\u0890\u0891\u08e2\u{110bd}\u{110cd}])\p{Cf}/u;
 /** A Japanese or Chinese name may choose the written form of one character: one selector right after it, never on its own. */
 const HAN_FORM = /(\p{Script=Han})[\ufe00-\ufe02\u{e0100}-\u{e01ef}]/gu;
-/** Whether words show a person exactly what they hold: ONE_LINE's rule and nothing else that hides (./agentPassRoutes.ts: an agent's name, payee, memo, checkout). */
+/** Whether words show a person exactly what they hold: ONE_LINE's rule and nothing else that hides. For the reason of a correction (./a2aSkills.ts); the names, payees and memos of agents take the stricter src/lib/unseen.ts readsAsWritten, without HAN_FORM's exception. */
 export const plainLine = (s: string): boolean => ONE_LINE.test(s) && !HIDES.test(s.replace(HAN_FORM, "$1"));
 const text = (min: number, max: number) => z.string().trim().min(min).max(max).regex(ONE_LINE, "one line of plain text");
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a day as YYYY-MM-DD").refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s, "a real day");

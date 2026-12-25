@@ -67,7 +67,6 @@ import { coolingOffMs } from "./engine/routes.js";
 import { agentSignerRefusal } from "./keyVouch.js";
 import type { Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
-import { plainLine } from "./sandboxSubmit.js";
 import { stopUnknown } from "./runnerStop.js";
 import { dispatchAgentAsk, type AlertProviders } from "./alerts.js";
 import type { Outbound } from "./monitor.js";
@@ -210,9 +209,11 @@ const passportOf = (r: PassportRow): Passport => ({ body: JSON.parse(r.body_json
 const HIDDEN_WORDS = "A name, payee or memo holds hidden characters. Send plain text; nothing was asked.";
 /**
  * Whether these words of an agent show a person exactly what they hold (24 Dec 2026): checked at the four doors where
- * something new comes in (draft, issue, delegations, spend check), never where an old signed passport is read.
+ * something new comes in (draft, issue, delegations, spend check), never where an old signed passport is read. The rule
+ * is the approval's own (src/lib/unseen.ts), so what comes in here can also be approved: also a Japanese name's chosen
+ * written form is refused, as no one sees it was chosen.
  */
-const allPlain = (...words: unknown[]): boolean => words.every((w) => typeof w !== "string" || w === "" || (plainLine(w) && readsAsWritten(w)));
+const allPlain = (...words: unknown[]): boolean => words.every((w) => typeof w !== "string" || w === "" || readsAsWritten(w));
 function requirePlain(...words: unknown[]): void {
   if (!allPlain(...words)) throw new AgentPassRefused(400, "hidden_characters", HIDDEN_WORDS);
 }
