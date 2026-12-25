@@ -122,6 +122,17 @@ describe("an e-invoice: every way its words can be written", () => {
 describe("a PDF: every place words can be", () => {
   const page = (d: PDFKit.PDFDocument) => d.fontSize(12).fillColor("black").text("Factuur 1 Totaal EUR 100,00", 72, 72);
 
+  // A PDF's line past 1,000 characters is cut in shorter ones (src/ap/pdfText.ts): a short name cut in two was "not found".
+  it("a name in the middle of one endless line", async () => {
+    for (let n = 496; n <= 498; n++) {
+      files.clear();
+      db.exec("DELETE FROM ap_invoices; DELETE FROM ap_documents");
+      add("AP-0001", await render((d) => { d.fontSize(2).text(`${"l".repeat(n)},Abel,${"l".repeat(560)}`, 20, 72, { lineBreak: false }); d.fontSize(12).text("Factuur 1 Totaal EUR 100,00", 72, 90); }));
+      expect((await search("Abel")).found, String(n)).toEqual(["AP-0001"]);
+      expect((await search("Abelard")).found).toEqual([]);
+    }
+  });
+
   it("another file inside it, tied to the whole or to a page, is not read and says so", async () => {
     const xml = Buffer.from(`<a>${NAME}</a>`);
     add("AP-0001", await render((d) => { page(d); d.file(xml, { name: "factur-x.xml" }); }));

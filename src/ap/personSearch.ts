@@ -154,10 +154,11 @@ async function namedIn(db: DB, r: Row, carries: (text: string) => boolean): Prom
       const xml = xmlWords(bytes);
       return xml.texts.some(carries) ? "yes" : whole && xml.whole ? "no" : "unknown";
     }
-    const { text, hidden = [], beside } = await pdfText(bytes, { ledger: db, beside: true });
+    const { text, hidden = [], beside, unchecked } = await pdfText(bytes, { ledger: db, beside: true });
     // What a page hides comes in pieces: each, and all of them in a row, with and without a space where one ends.
     const pieces = hidden.map((h) => h.text), about = readings(beside?.text ?? "");
-    if ([text, ...pieces, pieces.join(" "), pieces.join(""), ...about.texts].some(carries)) return "yes";
+    // A line past 1,000 characters is cut in shorter ones (./pdfText.ts), maybe in the middle of a name: also as one.
+    if ([text, ...(unchecked ? [text.replace(/\n/g, "")] : []), ...pieces, pieces.join(" "), pieces.join(""), ...about.texts].some(carries)) return "yes";
     // Not found, and the page hides text: that comes in pieces, only so much of it is kept, and what they say together
     // with the words a person sees, nobody can tell.
     if (hidden.length) return "unknown";
