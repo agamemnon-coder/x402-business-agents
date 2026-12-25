@@ -1845,20 +1845,21 @@ export const ROUTES: Route[] = [
     const companyLanguage = t?.language === "en" ? "en" : "nl";
     // The company's Airwallex account opened through Purser, for the pages' header (its id is no secret; never a key).
     const awx = await c.env.sql.first<{ account_id: string | null; status: string }>("SELECT account_id, status FROM awx_accounts WHERE tenant_id = ? AND id = 'main'", [c.caller!.tenantId]);
-    const cfoWait = c.caller!.kind === "session" && c.caller!.role === "owner" && !c.caller!.via ? await approvalsWait(c.env.sql, c.caller!.tenantId, c.now) : null;
+    const cfoWait = c.caller!.kind === "session" && (c.caller!.role === "owner" || (c.caller!.role === "cfo" && c.caller!.via)) ? await approvalsWait(c.env.sql, c.caller!.tenantId, c.now) : null;
     return json(200, { tenant: { id: c.caller!.tenantId, ...t, language: companyLanguage }, kind: c.caller!.kind, principal: c.caller!.principal, scopes: [...c.caller!.scopes], role: c.caller!.role ?? null,
       // How a session signed in: the passkey, or a linked Google, Microsoft, GitHub or Apple account (read only until the
       // person's passkey raises it: has_passkey says whether they made one yet).
       ...(c.caller!.kind === "session" ? { signed_in_with: c.caller!.via ?? "passkey" } : {}),
       // raises_to: what this person's role may do once their passkey confirms it is them, so a page can offer it.
-      ...(c.caller!.via && c.caller!.role ? { raises_to: raisesTo(c.caller!.role, await companyHasCfo(c.env.sql, c.caller!.tenantId), !!(await approvalsWait(c.env.sql, c.caller!.tenantId, c.now))) } : {}),
+      ...(c.caller!.via && c.caller!.role ? { raises_to: raisesTo(c.caller!.role, await companyHasCfo(c.env.sql, c.caller!.tenantId), !!cfoWait) } : {}),
       ...(c.caller!.via && c.caller!.user ? { has_passkey: (await db(c).count("credentials", { user_id: c.caller!.user })) > 0 } : {}),
       // Why this person may approve (docs/security/roles.md): "cfo", or "owner_without_cfo" (the console's note); null: they may not.
       approves: c.caller!.approves ?? null,
       // The last CFO was erased: from when an owner's or a new CFO's approval counts, unless a second owner confirms (./cfoGone.ts).
       ...(c.caller!.approvesFrom ? { approves_from: c.caller!.approvesFrom } : {}),
-      // The same for every owner, also while a new CFO waits, and whether this one may be the second owner who confirms it.
-      ...(cfoWait ? { cfo_wait: { until: cfoWait.until, may_confirm: cfoWait.byUser !== null && cfoWait.byUser !== c.caller!.user } } : {}),
+      // The same for every owner, also while a new CFO waits, and for both signed in with a linked account (who approve nothing
+      // yet, so approves_from is not set); and whether this one may be the second owner who confirms it.
+      ...(cfoWait ? { cfo_wait: { until: cfoWait.until, may_confirm: c.caller!.role === "owner" && cfoWait.byUser !== null && cfoWait.byUser !== c.caller!.user } } : {}),
       // What the AI gets wrong (./aiTold.ts): the text's version while this person has not read it, else null. It blocks nothing.
       ai_told_due: c.caller!.kind === "session" && c.caller!.user && !isDemoTenant(c.caller!.tenantId) && (await toldOf(c.env.sql, c.caller!.tenantId, c.caller!.user)).get(c.caller!.user)?.version !== AI_TOLD.version ? AI_TOLD.version : null,
       user: c.caller!.user ? { id: c.caller!.user, display_name: person?.display_name ?? null, role: person?.role ?? null, language: isDemoTenant(c.caller!.tenantId) ? null : person?.language ?? null } : null,

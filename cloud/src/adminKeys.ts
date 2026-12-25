@@ -21,8 +21,8 @@
 // no lower than any seen before (admin_keys_config). An isolate still on the old secret during a rotation, a rollback,
 // a typo'd entry, or ADMIN_KEYS empty or unset adds what it lists but never removes a key: it cannot tell a removal
 // from not knowing yet. The same serial seen with other keys is logged as an error and removes nothing.
-// Migration: while ADMIN_TOKEN_SHA256 is still set, the old token keeps working with every scope, logged as
-// platform:legacy with a warning on each use; deleting that secret ends it.
+// The old single token: while ADMIN_TOKEN_SHA256 is still set it is known here, logged as platform:legacy with a warning on
+// each use; every deployment then refuses it (./adminPasskeys.ts, 25 Dec 2026). Deleting that secret ends it.
 import { sameString, sha256Hex } from "./crypto.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
 import { logEvent } from "./log.js";

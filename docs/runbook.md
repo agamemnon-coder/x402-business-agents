@@ -592,7 +592,8 @@ existing company: its engine would then be a new, empty object.
 - **A platform admin key** (`pak_<id>_…`, see "Platform admin keys" below): remove its entry from `ADMIN_KEYS`
   (`npx wrangler secret put ADMIN_KEYS -c <config>` with the other entries only); it stops working when the secret is
   live. Its uses are `admin.action` rows under `platform:<id>` in `GET /v1/admin/security-log`.
-- **The legacy platform admin token** (`ADMIN_TOKEN_SHA256`; it creates companies and issues owner recoveries):
+- **The legacy platform admin token** (`ADMIN_TOKEN_SHA256`; refused on both deployments since 25 December 2026; before that it
+  made companies and, until 20 November, issued owner recoveries):
   1. Delete it and use admin keys instead: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c <config>`. The old token
      stops working when the deletion is live.
   2. Look for what the old one did: every owner recovery is a `recovery.issued` security event of the company and was

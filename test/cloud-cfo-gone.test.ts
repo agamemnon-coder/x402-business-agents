@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { passportChallenge, passportSha256, signSpend, type PassportBody } from "../src/agentpass/passport.js";
 import type { EmailProvider } from "../cloud/src/alerts.js";
+import { oidcSession } from "../cloud/src/auth.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
@@ -223,6 +224,12 @@ describe("a second owner confirms sooner", () => {
     const next = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
     expect(await wait(bea.session)).toMatchObject({ may_confirm: true });
     expect(await wait(next.session)).toBeUndefined();
+    // Signed in with a linked account they read the same, not that only the CFO approves; the button takes their passkey first.
+    const linked = async (user: string) => wait((await oidcSession(c.env.sql, c.env.sessionSecret, A.id, user, c.clock.now)).token);
+    expect(await linked(bea.id)).toEqual({ until: "2026-11-14T13:00:00.000Z", may_confirm: true });
+    expect(await linked(next.id)).toEqual({ until: "2026-11-14T13:00:00.000Z", may_confirm: false });
+    const read = await c.req("POST", "/v1/security/cfo-gone/confirm", { key: (await oidcSession(c.env.sql, c.env.sessionSecret, A.id, bea.id, c.clock.now)).token });
+    expect([read.status, read.json.code]).toEqual([403, "passkey_required"]);
     expect((await erase(next)).status).toBe(200);
     const own = await confirm(owner());
     expect(own.status).toBe(409);
