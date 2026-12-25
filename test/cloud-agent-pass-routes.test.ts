@@ -184,7 +184,7 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
     await c.env.sql.run("UPDATE users SET role = 'viewer' WHERE tenant_id = ? AND id = ?", [t.id, cfo.id]);
     const second = await a.sign({ session: t.session, passkey: t.ownerPasskey });
     expect(second.status).toBe(409);
-    expect(second.json).toMatchObject({ code: "first_signer_gone" });
+    expect(second.json).toMatchObject({ code: "first_lapsed" });
     expect(await a.state()).toEqual({ status: "waiting", first_by: null, first_at: null });
     // The same check stands inside the write itself, for one demoted in between.
     const db = new TenantDb(c.env.sql, t.id);

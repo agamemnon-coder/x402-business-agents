@@ -45,13 +45,15 @@ describe("the From line of an ask by e-mail", () => {
     expect(fromAddress("(<ann@firm.example>) eve@evil.example")).toBe("eve@evil.example");
     expect(fromAddress("Ann Smith <Ann@Firm.example>")).toBe("ann@firm.example");
     expect(fromAddress('"Smith, Ann" <ann@firm.example>')).toBe("ann@firm.example");
+    // The name is another address: the mail is eve's, whatever it is called.
+    expect(fromAddress("ann@firm.example <eve@evil.example>")).toBe("eve@evil.example");
     expect(fromAddress("ann@firm.example")).toBe("ann@firm.example");
     expect(fromAddress("ann@firm.example <Ann@firm.example>")).toBe("ann@firm.example");
     // A stranger's nested comments cost no seconds: a line this long is not read.
     const start = performance.now();
     expect(fromAddress(`${"(".repeat(60_000)}${")".repeat(60_000)} ann@firm.example`)).toBeNull();
     expect(performance.now() - start).toBeLessThan(500);
-    for (const bad of ["ann@firm.example, eve@evil.example", "ann@firm.example <eve@evil.example>", '"Ann <ann@firm.example>', "<ann@firm.example> <eve@evil.example>", "Ann", "", "team: ann@firm.example;"]) expect(fromAddress(bad), bad).toBeNull();
+    for (const bad of ["ann@firm.example, eve@evil.example", '"Ann <ann@firm.example>', "<ann@firm.example> <eve@evil.example>", "Ann", "", "team: ann@firm.example;"]) expect(fromAddress(bad), bad).toBeNull();
   });
 
   it("an allow-listed address in the quotes of somebody else's mail asks nothing", async () => {

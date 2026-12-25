@@ -182,8 +182,7 @@ describe("an erased person", () => {
     const r = await asOwner("POST", `/v1/users/${cfo.id}/erase`);
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     expect(erased()).toHaveLength(1);
-    expect(erased()[0]!.text).toMatch(/access .* was stopped/);
-    expect(erased()[0]!.text).toContain(t.owner);
+    expect(erased()[0]!.text).toMatch(/An owner removed you as CFO .* Your passkeys, approval keys and personal data there are gone/);
     expect(erased()[0]!.text).not.toMatch(/https?:\/\//);
     expect(JSON.stringify(r.json)).not.toContain("carla@acme.test");
     expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM security_events WHERE tenant_id = ? AND detail_json LIKE '%carla@%'", [t.id]))!.n).toBe(0);

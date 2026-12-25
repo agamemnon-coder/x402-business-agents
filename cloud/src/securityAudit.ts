@@ -132,7 +132,9 @@ const WEBHOOK_ROUTES = new Set(["POST /v1/airwallex/webhook", "POST /v1/connect/
 /** Told to the company's owners (ASVS V2.2.3, V2.5.5): a passkey or a key added or taken away. */
 const TOLD_TO_OWNERS = new Set<SecurityKind>(["passkey.enrolled", "passkey.removed", "key.created", "key.revoked"]);
 /** Routes that tell every owner themselves, with what changed (cloud/src/engine/routes.ts): not told twice here. */
-const TELLS_ITSELF = new Set(["POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish"]);
+const TELLS_ITSELF = new Set(["POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish",
+  // An auditor's link is no API key: owners are told of it in its own words (./headless/routes.ts).
+  "POST /v1/headless/auditor-links", "POST /v1/headless/auditor-links/{id}/revoke"]);
 
 /** What kind of token a request carried (never the token): for an auth failure. */
 function tokenKind(authorization: string | null): string {

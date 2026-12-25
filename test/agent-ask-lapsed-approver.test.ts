@@ -117,7 +117,7 @@ describe("an agent's ask whose approver may no longer approve", () => {
     expect((await byOwner("POST", `/v1/users/${second.id}/deactivate`, {})).status).toBe(200);
     expect((await approve(issuer)).json).toMatchObject({ status: "first_approved" });
     send();
-    expect(await outcome).toBe("decided");
+    expect(await outcome).toBe("first_lapsed");
     expect((await check()).json).toMatchObject({ ok: false, code: "needs_cfo", ask_status: "first_approved" });
   });
 

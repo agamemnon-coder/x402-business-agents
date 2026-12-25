@@ -17,6 +17,7 @@ import { Camt053Refused, parseCamt053 } from "../src/payouts/camt053.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { bankDay, fill, STRANGER_IBAN } from "./support/bankFileLedger.js";
 import { ORIGIN, RP, setOwnAccount, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { recordTestAgreement } from "./support/pilotAgreement.js";
 import { PLATFORM_PRIVATE_KEY, PURSER_FEE_ACCOUNT } from "./support/platformBinding.js";
 
 let c: TestCloud;
@@ -149,7 +150,7 @@ describe("the Worker's email()", () => {
     await worker.fetch(new Request("https://cloud.test/v1/health"), b);
     for (const slug of ["acme", "beta"]) {
       D.db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES (?, ?, ?, '2026-11-01')").run(`t_${slug}01`, slug, slug);
-      D.db.prepare("INSERT INTO pilot_agreement (tenant_id, version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until) VALUES (?, '1.0', '2026-11-01', 'Test Signatory', 'Director', 'admin', '2026-11-01', '2034-11-01')").run(`t_${slug}01`);
+      await recordTestAgreement(d1Sql(D as unknown as D1Like), `t_${slug}01`, new Date());
     }
     const mail = async (to: string, body: string) => {
       const said: string[] = [], text = `Subject: x\r\nTo: beta@in.purser.test\r\nDelivered-To: beta@in.purser.test\r\n\r\n${body}`;

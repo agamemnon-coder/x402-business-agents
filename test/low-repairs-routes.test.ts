@@ -70,7 +70,7 @@ it("an agent's spend for a payee with a hidden character is refused before the C
     const s = signSpend({ schema: "purser.agent-spend/v1", passport_sha256: sha, nonce: randomBytes(12).toString("base64url"), payee, amount_cents: 9_000_000, currency: "EUR", at: c.clock.now.toISOString() }, agent);
     return (await c.req("POST", "/v1/agents/spend-check", { body: { company: "northwind", passport_sha256: sha, request: s.request, signature: s.signature, charge: { payee, amount_cents: 9_000_000, currency: "EUR" } } })).json;
   };
-  expect(await check("Bergtex\u200B Textil")).toMatchObject({ ok: false, code: "payee_unreadable" });
+  expect(await check("Bergtex\u200B Textil")).toMatchObject({ ok: false, code: "hidden_characters" });
   expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM agent_spend_asks"))!.n).toBe(0);
   expect(await check("Bergtex Textil")).toMatchObject({ ok: false, code: "needs_cfo", ask_status: "waiting" });
 });

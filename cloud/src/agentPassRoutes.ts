@@ -514,17 +514,13 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   if (ask.status !== "waiting" && ask.status !== "first_approved") throw new AgentPassRefused(409, "decided", `this ask was ${ask.status} already`);
   if (ask.status === "waiting" && who.role !== "cfo") throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask first");
   // The first signature counts only while its signer may still approve: else the ask starts again with the CFO.
-  if (ask.status === "first_approved" && !(await stillApproves(db, ask.first_by, ask.first_at, ["cfo"]))) {
-    await db.apply([db.callerGuard(who, c.now.toISOString()), reopened(db, ask)]);
-    throw new AgentPassRefused(409, "first_lapsed", "the person who approved first may no longer approve (they left, changed role or lost their passkey): the CFO approves this ask first again");
-  }
+  if (ask.status === "first_approved") await firstSignerStands(db, who, ask, c.now);
   // Under the CFO-alone rule, the CFO who approved first may complete the ask with a new signature: one person, recorded as one.
   if (ask.status === "first_approved" && !(alone && ask.first_by === who.user)) {
     const names = await db.select<{ id: string; display_name: string }>("users", { id: { in: [ask.first_by ?? "", who.user] } }, { limit: 2 });
     const nameOf = (id: string | null) => personName(names.find((u) => u.id === id)?.display_name ?? "");
     if (ask.first_by === who.user || !ask.first_by || samePerson(nameOf(ask.first_by), nameOf(who.user))) throw new AgentPassRefused(403, "same_person", "the second approval is a different person's (two accounts under one name are one person)");
   }
-  if (ask.status === "first_approved") await firstSignerStands(db, ask);
   const stop = await stopped(who.tenantId);
   if (stop) throw new AgentPassRefused(409, "emergency_stop", stop);
   // Read once who asks and the ask are known: another company's or a missing ask is 404 whatever the body.
@@ -554,7 +550,7 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
     ]);
   } catch (e) {
     // Their access or role changed between the check above and this write: said as such, and the ask starts over.
-    if (e instanceof WriteConflict && ask.status === "first_approved") await firstSignerStands(db, ask);
+    if (e instanceof WriteConflict && ask.status === "first_approved") await firstSignerStands(db, who, ask, c.now);
     throw e;
   }
   const after = await db.one<AskRow>("agent_spend_asks", { id });
@@ -565,14 +561,13 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
 
 /**
  * Two people sign an ask, both of them people of the company who may (24 Dec 2026): when the first signer lost their
- * access or the CFO role since, their signature counts no more, and the ask waits for a CFO's first one again.
+ * access, the CFO role or the passkey since, their signature counts no more, and the ask waits for a CFO's first one
+ * again. Only that signature is taken back (reopened names its signer): a newer one, by someone else, stands.
  */
-async function firstSignerStands(db: TenantDb, ask: AskRow): Promise<void> {
-  const first = ask.first_by === null ? null : await db.one<{ role: string; erased_at: string | null }>("users", { id: ask.first_by });
-  const access = ask.first_by === null ? null : await db.one<{ deactivated_at: string | null }>("people_access", { user_id: ask.first_by });
-  if (first && !first.erased_at && first.role === "cfo" && !access?.deactivated_at) return;
-  await db.apply([db.update("agent_spend_asks", { id: ask.id, status: "first_approved" }, { status: "waiting", first_by: null, first_at: null })]);
-  throw new AgentPassRefused(409, "first_signer_gone", "the CFO who signed this first no longer signs for the company: a CFO signs it first again, then a second person");
+async function firstSignerStands(db: TenantDb, who: Caller, ask: AskRow, now: Date): Promise<void> {
+  if (await stillApproves(db, ask.first_by, ask.first_at, ["cfo"])) return;
+  await db.apply([db.callerGuard(who, now.toISOString()), reopened(db, ask)]);
+  throw new AgentPassRefused(409, "first_lapsed", "the person who approved first may no longer approve (they left, changed role or lost their passkey): the CFO approves this ask first again");
 }
 /** The company's asks, newest first, each with who really asks and its standing now. */
 async function listAsks(c: AgentPassCtx) {

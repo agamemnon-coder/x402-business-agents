@@ -132,8 +132,6 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   "POST /v1/users/{id}/profile",
   // An external auditor key (./auth.ts AUDITOR_KEY_PURPOSE): an owner's, with a fresh assertion.
   "POST /v1/security/auditor-keys",
-  // An auditor's read-only link (./headless/auditor.ts, 24 Dec 2026): it reads as an auditor key does, for up to 30 days.
-  "POST /v1/headless/auditor-links",
   // Who may talk to the company from Slack, Teams or by ask mail (./headless/routes.ts): an owner's, with a fresh
   // assertion, as a chat hook is. Unlinking only tightens and takes the session alone.
   "POST /v1/headless/channels", "POST /v1/headless/email-senders",
