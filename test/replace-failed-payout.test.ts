@@ -110,6 +110,37 @@ describe("a definite failure: one replacement, on the same approved terms", () =
   });
 });
 
+describe("the replacement at Airwallex is not the payment that was signed: never paid, never booked, a person decides", () => {
+  it.each(["the create answer", "a settle step", "an edit while it waits there"] as const)("%s names another payee", async (when) => {
+    const { invoiceId, proposalId } = await sentThenFailed();
+    if (when !== "an edit while it waits there") {
+      const name = when === "a settle step" ? "transitionTransfer" : "createPayoutTransfer", fake = w.awx as unknown as Record<string, (...a: unknown[]) => Promise<object>>, real = fake[name]!.bind(w.awx);
+      fake[name] = async (...a) => { const tr = await real(...a); w.awx.transfers[1]!.beneficiaryId = "ben_999"; return { ...tr, beneficiaryId: "ben_999" }; };
+    }
+    const first = await replaceFailedPayout(w.db, w.awx, when === "an edit while it waits there" ? null : w.awx, proposalId);
+    expect(w.awx.transfers).toHaveLength(2);
+    if (when === "an edit while it waits there") Object.assign(w.awx.transfers[1]!, { beneficiaryId: "ben_999", amountCents: w.awx.transfers[1]!.amountCents + 5000 });
+    else expect(first).toMatchObject({ outcome: "stopped", code: "not_this_payout" });
+    w.awx.transfers[1]!.status = "PAID";
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ outcome: "stopped", code: "not_this_payout" });
+    for (let i = 0; i < 2; i++) await syncPayments(w.db, { now: () => w.now, rail: w.awx });
+    expect(rows().filter((r) => r.status === "PAID")).toEqual([]);
+    expect(apInvoice(w.db, invoiceId)!.status).toBe("needs_review");
+    expect(apJournal(w.db).filter((e) => e.event === "payment")).toEqual([]);
+    expect(events("transfer.terms_changed_at_airwallex").length).toBeGreaterThan(0);
+    expect(w.awx.transfers).toHaveLength(2);
+  });
+
+  it("the replacement is rejected there: written once, however often it is read", async () => {
+    const { proposalId } = await sentThenFailed();
+    await replaceFailedPayout(w.db, w.awx, null, proposalId);
+    w.awx.transfers[1]!.status = "APPROVAL_REJECTED";
+    for (let i = 0; i < 5; i++) await followPayouts(w.db, w.awx, w.now);
+    expect(events("transfer.refused_at_airwallex")).toHaveLength(1);
+    expect(events("transfer.refusal_ended_at_airwallex")).toHaveLength(0);
+  });
+});
+
 describe("anything less certain: no replacement, a person decides", () => {
   it("the first transfer is still under way (PROCESSING): nothing is sent", async () => {
     const pay = await w.approvedPayment(NL, "nl.pdf");

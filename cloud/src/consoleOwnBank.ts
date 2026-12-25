@@ -26,6 +26,7 @@ export const OWN_BANK_PAGE_WORDS = {
     unpaid: "Another line on your bank statement still shows this payment, so its file stays closed. Ask your bank what became of it.",
     confirmed: "An owner asked the bank and recorded its answer. The file is closed, so this is not paid twice. Purser's books do not follow your bank yet, so this invoice still counts as open there.",
     reopened: "An owner recorded that the bank did not pay this. Your bank may still hold the first file: upload it again only when your bank said it has nothing of it.",
+    throw: "This file was never uploaded", throw_s: "Say why. The file is then thrown away for good, and the invoice can be paid again with a new signature. If the file was uploaded after all, paying again pays twice.", throw_f: "Why it was not uploaded (10 characters or more)", throw_done: "Recorded. The file is thrown away.", thrown_away: "Purser never hands this file out again.", h_thrown: "An owner recorded that the file was never uploaded", h_thrown_s: "It is thrown away and never handed out again.", f_after_thrown_away: "This file was thrown away, and your bank has it after all. The invoice is not paid again. Ask your bank now.",
     line: "{amount}: {what}", line_on: "{amount} on {day}: {what}", h_paid: "An owner recorded that the bank paid this", h_not_paid: "An owner recorded that the bank did not pay this",
     clear_f: "What your bank said (10 characters or more)", clear_done: "Recorded. The line stays on record.", clear_now: "It now reads: {state}.", clear_who: "An owner records what the bank said, with their passkey.",
     f_amount_mismatch: "The amount on the statement is not the amount that was signed.", f_currency_mismatch: "The currency on the statement is not the one that was signed.", f_iban_mismatch: "The statement names another account than the one that was signed.",
@@ -51,6 +52,7 @@ export const OWN_BANK_PAGE_WORDS = {
     unpaid: "Een andere regel op je bankafschrift toont deze betaling nog, dus het bestand blijft dicht. Vraag je bank wat ermee gebeurd is.",
     confirmed: "Een eigenaar vroeg het de bank en legde het antwoord vast. Het bestand is dicht, zodat dit niet twee keer betaald wordt. Pursers boeken volgen je bank nog niet, dus daar staat deze factuur nog open.",
     reopened: "Een eigenaar legde vast dat de bank dit niet betaalde. Je bank kan het eerste bestand nog hebben liggen: upload het alleen opnieuw als je bank zei dat er niets van bekend is.",
+    throw: "Dit bestand is nooit geüpload", throw_s: "Schrijf waarom. Het bestand is dan voorgoed weggegooid, en de factuur kan met een nieuwe handtekening opnieuw betaald worden. Is het toch geüpload, dan betaal je dubbel.", throw_f: "Waarom het niet geüpload is (10 tekens of meer)", throw_done: "Vastgelegd. Het bestand is weggegooid.", thrown_away: "Purser geeft dit bestand nooit meer.", h_thrown: "Een eigenaar legde vast dat het bestand nooit geüpload is", h_thrown_s: "Het is weggegooid en wordt nooit meer gegeven.", f_after_thrown_away: "Dit bestand was weggegooid, en je bank heeft het toch. De factuur wordt niet opnieuw betaald. Vraag het nu je bank.",
     line: "{amount}: {what}", line_on: "{amount} op {day}: {what}", h_paid: "Een eigenaar legde vast dat de bank dit betaalde", h_not_paid: "Een eigenaar legde vast dat de bank dit niet betaalde",
     clear_f: "Wat je bank zei (10 tekens of meer)", clear_done: "Vastgelegd. De regel blijft bewaard.", clear_now: "Er staat nu: {state}.", clear_who: "Een eigenaar legt vast wat de bank zei, met zijn passkey.",
     f_amount_mismatch: "Het bedrag op het afschrift is niet het bedrag dat getekend is.", f_currency_mismatch: "De valuta op het afschrift is niet de valuta die getekend is.", f_iban_mismatch: "Het afschrift noemt een andere rekening dan de rekening die getekend is.",
@@ -73,7 +75,7 @@ const obw=(k,v)=>{let s=OB_W[NL?'nl':'en'][k]??OB_W.en[k]??k;for(const [a,b] of 
 const OB_KIND='bank_file_payment';
 /** Where a file stands, in the engine's one sentence for it (src/lib/ownBankWords.ts). Never "paid". Pure. */
 const obState=(o)=>{const W=OB_S[NL?'nl':'en'];return o.on&&(o.state==='booked'||o.state==='returned')?W[o.state+'_on'].split('{day}').join(nb(day(o.on))):W[o.state]||W.filed};
-const OB_IC={filed:'file-text',pending:'clock',booked:'landmark',confirmed:'landmark',returned:'triangle-alert',check:'triangle-alert',unpaid:'triangle-alert'};
+const OB_IC={filed:'file-text',pending:'clock',booked:'landmark',confirmed:'landmark',returned:'triangle-alert',check:'triangle-alert',unpaid:'triangle-alert',thrown_away:'triangle-alert'};
 const obFlag=(f)=>obw(OB_W.en['f_'+f]?'f_'+f:'h_check');
 /** One flagged line, as an owner signs for it: its amount, its day and what is wrong with it. */
 const obLine=(l)=>obw(l.on?'line_on':'line',{amount:ma(l.currency,l.amount),day:l.on?nb(day(l.on)):'',what:obFlag(l.flag)});
@@ -119,6 +121,11 @@ function obFile(o,p){
           title:name,words:obw('clear_'+said_+(said_==='not_paid'&&!s.reopens?'_shut':'_s')),label:obw('clear_f'),min:10,list:obLine,now:(x)=>obw('clear_now',{state:x}),done:()=>({text:obw('clear_done'),tone:'ok'}),moved:async()=>{const now=await read();if(now){draw(now);said.replaceChildren(note(obw('clear_done'),'ok'))}await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}});return b});
         kids.push(...(late?[]:[el('p','ob-ask',obw('clear_h'))]),el('div','acts',answers),form.box)}
       else kids.push(el('p','fine',obw('clear_who')))}
+    // Never uploaded: an owner's, over exactly this file. The bill then leaves this file, so the page is read again.
+    if(s.throw_sha256&&o.owner){const form=holdForm(),b=btn(obw('throw'));b.dataset.act='throw_file';
+      b.onclick=()=>form.open(b,{kind:'throw_file',action:'throw_file',target:p.id,other:s.throw_sha256,path:'/v1/engine/proposals/'+encodeURIComponent(p.id)+'/file-thrown-away',body:(reason)=>({xml_sha256:s.throw_sha256,reason}),read:async()=>obState(await read()||{state:'thrown_away'}),
+        title:obw('throw'),words:obw('throw_s'),label:obw('throw_f'),min:10,now:(x)=>obw('clear_now',{state:x}),done:()=>({text:obw('throw_done'),tone:'ok'}),moved:async()=>{await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}});
+      kids.push(el('div','acts',[b]),form.box)}
     if(o.approve||o.write){
       const f=el('input','');f.type='file';f.accept='.xml,application/xml,text/xml';f.hidden=true;f.tabIndex=-1;f.setAttribute('aria-hidden','true');
       const b=btn(obw('stmt'),'','file-check');b.dataset.act='statement';b.onclick=()=>f.click();

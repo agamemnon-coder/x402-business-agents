@@ -86,7 +86,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
       // And the release rules (src/executors/releaseGate.ts): the account and the amount through payoutInputs.
       releasedPayout(db, t, sha);
       // The bill as issued and a negotiation's agreed invoice of it are one bill (red team, runner finding 2).
-      const other = otherPayoutForBill(db, t, sha);
+      const other = otherPayoutForBill(db, t, sha, { lookUp: !!transferRow(db, t) });
       if (other) throw new Error(`invoice ${t.invoice_no} ${other.status === "PAID" ? "is already paid" : `already has a payout (${other.status})`} by another proposal; nothing is converted or paid`);
       const row = transferRow(db, t);
       if (row?.status === "CANCELLED") throw closedError(t, row);
@@ -161,6 +161,9 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
     }
 
     const transfer = await step(db, proposalId, 2, "transfer", terms.transfer_request_id, () => submit(db, rail, terms, sha, proposalId, now), now);
+    // The answer to the create, or to a look-up, is this payment and no other before anything is settled or booked. One that
+    // waits for a person at Airwallex moves nothing; the follow-up (src/payouts/follow.ts) compares it each time it reads it.
+    if (transfer.status !== "IN_APPROVAL") refuseOtherTransfer(db, proposalId, transfer);
     noteApplicationFee(db, terms as PlatformFields, transfer);
     const final = sim ? await step(db, proposalId, 3, "settle", transfer.id, () => settleInSandbox(db, rail, sim, transfer, proposalId), now) : transfer;
     recordFee(db, final, terms, sha);
@@ -370,6 +373,7 @@ export async function settleInSandbox(db: DB, rail: PayoutRail, sim: SandboxSim,
     if (to === "SENT" && cur.status === "SENT") continue;
     await sim.transitionTransfer(tr.id, to);
     cur = await rail.getTransfer(tr.id);
+    refuseOtherTransfer(db, proposalId, cur);
     db.prepare("UPDATE transfers SET status = ?, failure_type = ?, failure_reason = ?, updated_at = ? WHERE transfer_id = ?")
       .run(cur.status, cur.failureType ?? null, cur.failureReason ?? null, new Date().toISOString(), tr.id);
     audit(db, "awx-executor", "transfer.status", tr.id, { status: cur.status });

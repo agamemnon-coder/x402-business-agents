@@ -55,6 +55,9 @@ export interface PayeeNameVerifier {
 /** The words a stand-in's answer carries everywhere it is shown: no bank was asked. */
 export const STAND_IN_LABEL = "stand-in, test world: no bank was asked";
 
+/** Airwallex's code when the payee's bank did not answer. */
+const NO_ANSWER = "EXTERNAL_SERVICE_UNAVAILABLE";
+
 /** What a check means for the proposal. Only VERIFIED with FULL_MATCH, or a bank that cannot verify (labelled), proceeds. */
 export function nameCheckVerdict(c: NameCheck, name: string): { proceed: boolean; label: string } {
   if (c.code === "VERIFIED" && c.match === "FULL_MATCH") return { proceed: true, label: "the payee's bank confirmed the account and the name" };
@@ -69,7 +72,7 @@ export function nameCheckVerdict(c: NameCheck, name: string): { proceed: boolean
   if (c.code === "VERIFIED") return { proceed: false, label: "the payee's bank confirmed the account but gave no name result; not proposed" };
   if (c.code === "INVALID") return { proceed: false, label: "the payee's bank says this account does not exist or is closed; not proposed" };
   if (c.code === "CANNOT_VERIFY") return { proceed: true, label: "the payee's bank could not verify the account or the name (shown to the CFO)" };
-  if (c.code === "EXTERNAL_SERVICE_UNAVAILABLE") return { proceed: false, label: "the payee's bank did not answer the check; try again later, nothing is proposed" };
+  if (c.code === NO_ANSWER) return { proceed: false, label: "the payee's bank did not answer the check; try again later, nothing is proposed" };
   return { proceed: false, label: `unknown answer ${c.code}; not proposed` };
 }
 
@@ -124,7 +127,12 @@ export interface NameCheckRow { check_key: string; vendor: string; code: string;
 
 /** Asks Airwallex and records the answer in the ledger (once per call; the latest answer counts). */
 export async function runNameCheck(db: DB, v: PayeeNameVerifier, a: AccountToCheck & { accountKey: string }, by: Actor, now = new Date()): Promise<NameCheckRow> {
-  return recordNameCheck(db, await v.verifyAccount(a), { name: a.name, accountKey: a.accountKey }, v.source ?? "airwallex", by, now);
+  const before = freshCheck(db, a.name, a.accountKey, now);
+  const c = await v.verifyAccount(a);
+  // Two asked at once: a refusal the other one stored while this one waited is not wiped by "no answer" or "cannot say".
+  const meanwhile = freshCheck(db, a.name, a.accountKey, now);
+  if (meanwhile && !meanwhile.proceed && meanwhile.checked_at + meanwhile.code + meanwhile.match !== (before ? before.checked_at + before.code + before.match : "") && (c.code === NO_ANSWER || c.code === "CANNOT_VERIFY")) return meanwhile;
+  return recordNameCheck(db, c, { name: a.name, accountKey: a.accountKey }, v.source ?? "airwallex", by, now);
 }
 
 /** Records one answer of the payee's bank for this name and account (the latest answer counts). */
@@ -146,7 +154,8 @@ export const NAME_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
 /** A recorded check of exactly this name and account from the last day (proceeding or not), or undefined. */
 export function freshCheck(db: DB, name: string, accountKey: string, now = new Date()): NameCheckRow | undefined {
   const r = db.prepare("SELECT * FROM payee_name_checks WHERE check_key = ?").get(checkKey(name, accountKey)) as NameCheckRow | undefined;
-  return r && Date.parse(r.checked_at) + NAME_CHECK_TTL_MS > now.getTime() ? r : undefined;
+  // "The bank did not answer" is no answer about this account: it is asked again.
+  return r && r.code !== NO_ANSWER && Date.parse(r.checked_at) + NAME_CHECK_TTL_MS > now.getTime() ? r : undefined;
 }
 
 /** The live verifier when the sandbox keys are set, else null (then a payee is never proposed: the bank cannot be asked). */

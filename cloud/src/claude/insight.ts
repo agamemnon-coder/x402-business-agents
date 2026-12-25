@@ -87,7 +87,8 @@ export function standWords(s: Standing): string {
   const why = (TODAY_WORDS.en as unknown as Record<string, string>)[(s.check && STOPPED_BY[s.check]) || "b_other"]!;
   return { signed: "Signed, and its payment is on its way; not paid yet", alone: "Purser pays it alone, within the company's limit; not paid yet", running: "Its payment is on its way; not paid yet",
     no_channel: "Signed, and held: no alert channel was told what was signed; the approver confirms it once more in Purser Cloud", guard: "Held by Purser's guard; an owner decides in Purser Cloud",
-    blocked: `Stopped by a check before it was sent; nothing was paid. ${why}`, unfinished: "Not certain: it may have been paid already; look at the bank before paying it another way" }[s.stand];
+    blocked: `Stopped by a check before it was sent; nothing was paid. ${why}`, unfinished: "Not certain: it may have been paid already; look at the bank before paying it another way",
+    refused_there: "Rejected at Airwallex, not paid: a person cancels the transfer there, or resubmits it" }[s.stand];
 }
 
 /** The same invoices, each whose payment is decided, or may be out, with where it stands instead of the list's own words. */

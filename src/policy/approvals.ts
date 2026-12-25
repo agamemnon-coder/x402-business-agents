@@ -52,6 +52,7 @@ import { coolingRefusal } from "./payeeCooling.js";
 import { callbackRefusal } from "./callbackVerify.js";
 import { VOP_HELD, vopHold, vopRefusal } from "./vop.js";
 import { cloneHoldRefusal } from "./cloneHold.js";
+import { refusedBefore } from "./refusedBefore.js";
 import { CLONE_LOOKUP_ONLY, invoiceRefusal } from "./letGo.js";
 import { directDebitRefusal, everCollected } from "./debitHold.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
@@ -400,6 +401,9 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     if (debit) return no(`${p.proposal_id}: ${debit}`, "direct_debit");
     // Nor once a person released it, on this copy of the bill or on another: the CFO signs it with that known.
     if (everCollected(db, p.proposal_id)) return no(`${p.proposal_id}: its supplier said it collects this bill itself, and a person released it: the CFO signs it`, "direct_debit");
+    // 24 Dec 2026: nor a bill of which a person refused a payment before (./refusedBefore.ts).
+    const refused = refusedBefore(db, terms as Parameters<typeof refusedBefore>[1]);
+    if (refused) return no(`${p.proposal_id}: ${refused.status === "SUPERSEDED" ? `you took this out of a batch (${refused.proposal_id}), so you decide` : `a payment of this bill was refused before (${refused.proposal_id}), so a person signs it`}`);
     if (expireIfDue(db, p, now)) return no(`${p.proposal_id} expired at ${p.expires_at}`);
     const { amount, currency } = terms;
     // Only the limit in force counts (finding 7, 20 Nov): one the CFO signed with the passkey, or a test company's
@@ -935,7 +939,19 @@ export function closeBlocked(db: DB, proposalId: string, typedPrefix: string, pe
   if (!prefixMatches(p.terms_sha256, typedPrefix)) throw new Error("typed prefix does not match the terms hash");
   const b = blockedApprovals(db, now).find((x) => x.proposal_id === proposalId);
   if (!b) throw new Error(`${proposalId} is ${p.status} and not blocked at execution; nothing to close`);
-  closeAsStale(db, proposalId, { error: b.reason, stopped: `closed by ${person} after its execution was blocked`, check: b.check, blocked_since: b.since }, {}, now);
+  closeRefused(db, proposalId, { error: b.reason, stopped: `closed by ${person} after its execution was blocked`, check: b.check, blocked_since: b.since }, now);
+}
+
+/**
+ * A person's no to an approved payment that has not begun, written so that code never pays its bills alone afterwards
+ * (./refusedBefore.ts). A batch is closed with its approved lines, as cancelApproved does: they run only with it.
+ */
+export function closeRefused(db: DB, proposalId: string, detail: { error: string } & Record<string, Json>, now = new Date()): void {
+  db.transaction(() => {
+    if (!closeAsStale(db, proposalId, { ...detail, refused_by_person: true }, {}, now)) return;
+    const lines = db.prepare("SELECT bl.proposal_id FROM batch_lines bl JOIN proposals p ON p.proposal_id = bl.proposal_id WHERE bl.batch_id = ? AND p.status = 'APPROVED' ORDER BY bl.position").all(proposalId) as { proposal_id: string }[];
+    for (const l of lines) closeAsStale(db, l.proposal_id, { ...detail, refused_by_person: true, batch: proposalId }, {}, now);
+  }).immediate();
 }
 
 /**

@@ -99,6 +99,18 @@ export async function filedRefusal(outside: OutsidePayouts | null, requestId: st
   return rows.some((r) => !(own && r.request_id === requestId && r.terms_sha256 === own && r.made_at === null)) ? { words: FILED_WORDS, check: "filed_at_own_bank" } : null;
 }
 
+/**
+ * Why a file that stands in this ledger may not be handed out, or null: a later payment of its bill is on record outside
+ * the ledger, so the ledger was restored to before the file was thrown away (./thrownAway.ts) or its payout closed.
+ */
+export async function laterPaymentRefusal(outside: OutsidePayouts | null, requestId: string): Promise<string | null> {
+  if (!outside) return null;
+  const ids = laterAttemptIds(requestId);
+  try {
+    return (await outside.filed(ids)).length || (await outside.sentToAirwallex(ids)).length ? `another payment of this bill was made after this file, and ${RESTORED}. The file is not handed out; a person checks with the bank first` : null;
+  } catch { return "Purser could not check whether this bill was paid in another way since, so the file is not handed out yet: try again in a few minutes"; }
+}
+
 /** Why a file for the own bank may not be planned or made under `requestId`, or null: a file made before, then Airwallex. */
 export async function ownBankRefusal(outside: OutsidePayouts | null, a: { requestId: string; beneficiaryId: string; own?: string }): Promise<OutsideRefusal | null> {
   if (!outside) return null;

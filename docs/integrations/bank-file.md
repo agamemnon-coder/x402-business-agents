@@ -95,6 +95,12 @@ passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` pla
    file was made, a debit of that amount with no reference and no account counts too, and one still pending; the bill and the
    download then say "This may be this payment: ask your bank before you upload the file". It only tells: nothing is matched,
    booked, cleared or refused from it. The one thing it stops is code paying the bill alone, within a company's own limit.
+8. **A file that was never uploaded.** An owner says so, with their passkey over exactly that file (its SHA-256), how often it was downloaded and a
+   reason (`POST /v1/engine/proposals/{id}/file-thrown-away`). The words signed say how often it was downloaded, and that
+   paying again pays twice if it was uploaded after all. Refused once any line of the statement shows the payment, or an
+   unnamed one that may be it. The payout is closed, its file is never handed out again, and the bill can be paid under a
+   new request id and a new signature, never by code alone. Purser cannot see whether the file was uploaded: a statement line
+   that names it later is an alarm and closes the bill to every payment, and says so when another one was made meanwhile.
 
 Refused, each with its reason in the company's language: no own account set; a payee without a BIC on file; a bill that
 asks to pay the company's own account; a bill agreed by negotiation (these terms cannot carry that agreement); a bill that

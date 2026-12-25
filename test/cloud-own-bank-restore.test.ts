@@ -33,7 +33,9 @@ import { setPersonStop, standingPersonStop } from "../src/policy/personStop.js";
 import { laterAttemptIds } from "../src/payouts/requestId.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { addPerson, cloudAssertion, ORIGIN, RP, setOwnAccount, TEST_CLOUD_DEFAULTS, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, cloudAssertion, ORIGIN, RP, setOwnAccount, TEST_CLOUD_DEFAULTS, signIn, testCloud, boundProof, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { bankDay, fill } from "./support/bankFileLedger.js";
+import { bankFileIds } from "../src/payouts/bankFile.js";
 import { SENT_WORDS } from "../src/payouts/outside.js";
 
 const OWN = { name: "Northwind Outdoor B.V.", iban: "BE68539007547034", bic: "GKCCBEBB" };
@@ -949,3 +951,66 @@ describe("the register itself (cloud/src/engine/filedPayouts.ts)", () => {
     expect(FILED_TABLE).not.toMatch(/iban|amount|vendor|name/i);
   });
 });
+
+// 24 Dec 2026 (src/payouts/thrownAway.ts): the first file was thrown away, the bill goes through Airwallex, and the bank's
+// statement names the first file after the CFO signed, while Airwallex is asked for the last time before the create.
+/** The bill's first file thrown away by the owner; `named` puts the statement's line of it in. */
+async function thrownFirst(w: World, id: string): Promise<{ named(): Promise<void> }> {
+  const REASON = "It was never uploaded to our bank";
+  const p = (await pay(w, id)).json.proposal as Proposal;
+  expect((await sign(w, p)).status).toBe(200);
+  const f = w.db().prepare("SELECT terms_sha256, request_id, xml_sha256 FROM bank_files WHERE proposal_id = ?").get(p.id) as { terms_sha256: string; request_id: string; xml_sha256: string };
+  const t = JSON.parse((w.db().prepare("SELECT terms_json AS j FROM proposals WHERE proposal_id = ?").get(p.id) as { j: string }).j) as { invoice_no: string; amount: string };
+  const { iban } = JSON.parse((w.db().prepare("SELECT extracted_json AS j FROM invoices WHERE invoice_no = ?").get(t.invoice_no) as { j: string }).j) as { iban: string };
+  const line = fill(readFileSync(new URL("./fixtures/camt053/statement-debit.xml", import.meta.url), "utf8"), { E2E: bankFileIds(f.terms_sha256, f.request_id).endToEndId, ACCOUNT: OWN.iban, AMOUNT: t.amount, CREDITOR_IBAN: iban, DAY: bankDay() });
+  const proof = await boundProof(w.c, w.t.session, w.t.ownerPasskey, { action: "throw_file", target: p.id, other: f.xml_sha256, text: REASON });
+  expect((await w.c.req("POST", `/v1/engine/proposals/${p.id}/file-thrown-away`, { key: w.t.session, body: { xml_sha256: f.xml_sha256, reason: REASON, ...proof } })).status).toBe(200);
+  return { named: async () => { expect((await w.c.fetch(`${ORIGIN}/v1/engine/bank-statements`, { method: "POST", headers: { authorization: `Bearer ${w.t.session}`, "content-type": "application/xml", origin: ORIGIN }, body: line })).status).toBe(200); } };
+}
+
+it("a thrown-away file that the statement names during Airwallex's last look-up: nothing is sent", async () => {
+  const w = await world(), id = await airwallexBill(w);
+  const first = await thrownFirst(w, id);
+  const q = (await pay(w, id, false)).json.proposal as Proposal;
+  let named = false;
+  const real = w.awx.findTransferByRequestIdStrict.bind(w.awx);
+  w.awx.findTransferByRequestIdStrict = async (r: string) => {
+    if (!named && (w.db().prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(q.id) as { status: string }).status === "EXECUTING") {
+      named = true;
+      await first.named();
+    }
+    return real(r);
+  };
+  await sign(w, q);
+  expect(named).toBe(true);
+  expect(w.awx.transfers).toEqual([]);
+}, 60_000);
+
+it("an answer that was lost, then a line that names the first file: try again finds this payment's own transfer and sends no second", async () => {
+  const w = await world(), id = await airwallexBill(w), first = await thrownFirst(w, id);
+  const q = (await pay(w, id, false)).json.proposal as Proposal, make = w.awx.createPayoutTransfer.bind(w.awx), find = w.awx.findTransferByRequestIdStrict.bind(w.awx);
+  // Made at the bank; neither the answer nor the look-up after it arrives.
+  w.awx.createPayoutTransfer = async (t) => { await make(t); w.awx.findTransferByRequestIdStrict = async () => undefined; throw new AirwallexAmbiguous("transfer", "no answer"); };
+  await sign(w, q);
+  expect(w.awx.transfers).toHaveLength(1);
+  expect(w.db().prepare("SELECT status FROM transfers WHERE request_id = ?").get(ridOf(w, q))).toEqual({ status: "SUBMITTING" });
+  w.awx.findTransferByRequestIdStrict = find;
+  await first.named();
+  const r = await w.c.req("POST", `/v1/engine/proposals/${q.id}/retry`, { key: w.t.session });
+  expect(r.status, JSON.stringify(r.json)).toBe(200);
+  expect(w.awx.transfers).toHaveLength(1);
+  expect(w.db().prepare("SELECT transfer_id IS NOT NULL AS adopted FROM transfers WHERE request_id = ?").get(ridOf(w, q))).toEqual({ adopted: 1 });
+}, 60_000);
+
+it("refused: the same, but nothing reached the bank: try again sends nothing once the first file turned up", async () => {
+  const w = await world(), id = await airwallexBill(w), first = await thrownFirst(w, id);
+  const q = (await pay(w, id, false)).json.proposal as Proposal;
+  let asked = 0;
+  w.awx.createPayoutTransfer = async () => { asked++; throw new AirwallexAmbiguous("transfer", "no answer"); };
+  await sign(w, q);
+  expect(asked).toBe(1);
+  await first.named();
+  await w.c.req("POST", `/v1/engine/proposals/${q.id}/retry`, { key: w.t.session });
+  expect(asked).toBe(1);
+  expect(w.awx.transfers).toEqual([]);
+}, 60_000);

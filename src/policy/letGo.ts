@@ -8,20 +8,15 @@
 import type { DB } from "../db/open.js";
 import { CLONE_HELD, cloneHoldRefusal } from "./cloneHold.js";
 import { directDebitRefusal } from "./debitHold.js";
+import { conflictForBill } from "../agents/euroBill.js";
+import { familyConflict, invoicesOf, thrownFileLike } from "../ap/billFamily.js";
+import { apInvoice } from "../ap/store.js";
+import { CONFLICT_EVENTS } from "../payouts/rowConflict.js";
 
 /** The audit row of a failed payment let through to look up and adopt only, though its invoice is held or let go. */
 export const CLONE_LOOKUP_ONLY = "clone.lookup_only";
 
 const has = (db: DB, table: string): boolean => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
-
-/**
- * The inbox invoices this proposal was filed for: linked to it now, or once (the ap.status row that filed it names the
- * proposal, src/ap/store.ts). Never matched by number and supplier: a payment is refused only for its own invoice.
- */
-function invoicesOf(db: DB, proposalId: string): { id: string; status: string; proposal_id: string | null }[] {
-  return db.prepare(`SELECT id, status, proposal_id FROM ap_invoices WHERE proposal_id = @p
-    OR id IN (SELECT subject FROM audit_log WHERE event = 'ap.status' AND json_extract(payload_json, '$.proposal_id') = @p) ORDER BY id`).all({ p: proposalId }) as { id: string; status: string; proposal_id: string | null }[];
-}
 
 /**
  * Why nothing may be sent for this proposal because of the invoice it pays, or null: held as a possible copy, rejected,
@@ -34,12 +29,22 @@ export function invoiceRefusal(db: DB, proposalId: string, opts: { replacement?:
   // A bill the supplier collects itself is paid nothing until a person releases exactly that (./debitHold.ts), whatever filed it.
   const debit = directDebitRefusal(db, proposalId);
   if (debit) return debit;
+  const elsewhere = conflictElsewhere(db, proposalId);
+  if (elsewhere) return `the bank held a payment of this bill under ${elsewhere} that is not on record, so nothing more is paid for it; a person checks it at the bank`;
   if (!has(db, "ap_invoices")) return null;
   // Fail closed: invoices that are there but cannot be read refuse, as an unreadable hold does.
   try {
     for (const i of invoicesOf(db, proposalId)) {
       if (i.status === "rejected") return `invoice ${i.id} was rejected; nothing is sent for it, whoever signed`;
       if (i.proposal_id !== proposalId) return `invoice ${i.id} no longer waits for this payment (${i.proposal_id ? `it is filed as ${i.proposal_id}` : "it was given back to be filed again"}); nothing is sent on the old signature`;
+      // A file of the same amount to the same account was thrown away, and the bank said after this was planned that it had paid
+      // it: whoever signed may have signed what they had on screen, without that word. A new payment says so, and is signed
+      // with that known.
+      const bill = apInvoice(db, i.id), like = bill ? thrownFileLike(db, { ...bill, iban: bill.reading.iban }) : null;
+      if (like?.named != null && !db.prepare("SELECT 1 FROM audit_log WHERE event = 'proposal.created' AND subject = ? AND seq > ?").get(proposalId, like.named)) {
+        const out = db.prepare("SELECT 1 FROM bank_files WHERE proposal_id = ?").get(proposalId);
+        return `your bank's statement shows since this was prepared that a file of this same amount to this same account (${like.proposal_id}), thrown away as never uploaded, was paid after all: ${out ? "check first whether this payment's own file was uploaded, then " : ""}check that this is another bill, cancel this payment, and sign a new one`;
+      }
       if (!opts.replacement) continue;
       const copy = db.prepare(`SELECT a.id FROM ap_invoices a, json_each(a.findings_json) f WHERE a.id <> @id AND a.status <> 'rejected'
         AND json_extract(f.value, '$.other_supplier') = 1 AND json_extract(f.value, '$.of') = @id ORDER BY a.id LIMIT 1`).get({ id: i.id }) as { id: string } | undefined;
@@ -49,4 +54,16 @@ export function invoiceRefusal(db: DB, proposalId: string, opts: { replacement?:
     return `the invoice this payment is for cannot be read (${(e as Error).message.slice(0, 120)}); nothing is sent until a person looks`;
   }
   return null;
+}
+
+/** Another payout of this payment's bill, whatever that bill was called (src/ap/billFamily.ts), under which the bank held money that is not on record. */
+function conflictElsewhere(db: DB, proposalId: string): string | null {
+  const p = db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string } | undefined;
+  const t = p ? JSON.parse(p.terms_json) as { invoice_no?: unknown; vendor?: string; transfer_request_id?: string; negotiation?: { original_invoice_no?: string } } : null;
+  if (!t || typeof t.invoice_no !== "string") return null;
+  // Nearly always there is none at all: then nothing else is read.
+  if (!db.prepare(`SELECT 1 FROM audit_log WHERE event IN ${CONFLICT_EVENTS} LIMIT 1`).get()) return null;
+  const own = t.transfer_request_id, vendor = t.vendor ?? "", original = t.negotiation?.original_invoice_no;
+  return conflictForBill(db, t.invoice_no, vendor, own) ?? (original ? conflictForBill(db, original, vendor, own) : undefined)
+    ?? (has(db, "ap_invoices") ? familyConflict(db, invoicesOf(db, proposalId).map((i) => i.id), own) : null);
 }

@@ -53,6 +53,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "bill_call.refused": "A note of a call to a supplier was refused",
   "supplier_contact.erased": "A supplier's contact person was erased",
   "own_bank.check_cleared": "An owner recorded that a bank statement line was checked with the bank",
+  "own_bank.file_thrown_away": "An owner recorded that a payment file was never uploaded and is thrown away",
   "passkey.enrolled": "A passkey was added",
   "passkey.removed": "A passkey was removed",
   "approval_key.added": "An approval key was added",

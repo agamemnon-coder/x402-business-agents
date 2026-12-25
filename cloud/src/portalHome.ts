@@ -41,14 +41,15 @@ interface Paid { id: string; at: string; payee: string; amount: string; currency
  *   blocked      decided, and a check refused it before it began (src/policy/blocked.ts; `check`: which). Nothing was paid
  *   unfinished   a payment of this invoice may be out, and nobody knows: sending it failed, its answer was lost, or another
  *                request of the invoice may have paid it (./billState.ts)
+ *   refused_there  rejected, recalled or blocked in Airwallex's own approval workflow: not paid; a person cancels or resubmits it there
  */
-export type Stand = "signed" | "alone" | "running" | "no_channel" | "guard" | "blocked" | "unfinished";
+export type Stand = "signed" | "alone" | "running" | "no_channel" | "guard" | "blocked" | "unfinished" | "refused_there";
 export interface Standing { stand: Stand; check?: string }
 /** On its way: nothing more is asked of anybody. The other stands wait for a person. */
 export const ON_ITS_WAY: ReadonlySet<Stand> = new Set(["signed", "alone", "running"]);
 const STAND_EVENTS = ["proposal.cosigned", "proposal.approved", "proposal.within_limit", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "proposal.cancelled", "proposal.expired", "proposal.rejected",
-  "payment.held_unconfirmed", "payment.hold_released", "guard.hold_set", "guard.hold_lifted", "execution.blocked"];
-interface Seen { half: boolean; signed: boolean; alone: boolean; run: boolean; failed: boolean; untold: boolean; guarded: boolean; check: string | null; byGuard: boolean; batch: string | null }
+  "payment.held_unconfirmed", "payment.hold_released", "guard.hold_set", "guard.hold_lifted", "execution.blocked", "transfer.refused_at_airwallex", "transfer.refusal_ended_at_airwallex"];
+interface Seen { half: boolean; signed: boolean; alone: boolean; run: boolean; failed: boolean; untold: boolean; guarded: boolean; refused: boolean; check: string | null; byGuard: boolean; batch: string | null }
 
 /** Rows about many proposals, some at a time: D1 takes at most 100 values in one query. */
 async function ofSubjects<T>(ids: string[], read: (subject: { in: string[] }) => Promise<T[]>): Promise<T[]> {
@@ -58,7 +59,7 @@ async function ofSubjects<T>(ids: string[], read: (subject: { in: string[] }) =>
 
 /** What the audit log's rows say of each proposal, in their order. */
 async function seenOf(db: TenantDb, ids: string[]): Promise<Map<string, Seen>> {
-  const fresh = (): Seen => ({ half: false, signed: false, alone: false, run: false, failed: false, untold: false, guarded: false, check: null, byGuard: false, batch: null }), of = new Map<string, Seen>();
+  const fresh = (): Seen => ({ half: false, signed: false, alone: false, run: false, failed: false, untold: false, guarded: false, refused: false, check: null, byGuard: false, batch: null }), of = new Map<string, Seen>();
   for (const { event, subject, payload_json } of await ofSubjects(ids, (subject) => db.select<{ event: string; subject: string; payload_json: string }>("audit_rows", { event: { in: STAND_EVENTS }, subject }, { order: ["seq"] }))) {
     const s = of.get(subject) ?? fresh(); of.set(subject, s);
     if (event === "guard.hold_set") s.guarded = true;
@@ -71,6 +72,7 @@ async function seenOf(db: TenantDb, ids: string[]): Promise<Map<string, Seen>> {
     else if (event === "payment.held_unconfirmed") s.untold = true;
     else if (event === "payment.hold_released") s.untold = false;
     else if (event === "execution.blocked") { s.check = str(obj(payload_json).check) || "other"; s.byGuard = s.guarded; }
+    else if (event === "transfer.refused_at_airwallex" || event === "transfer.refusal_ended_at_airwallex") s.refused = event === "transfer.refused_at_airwallex";
     else if (event === "proposal.failed") { s.failed = true; s.check = null; }
     else if (event === "proposal.executing" || event === "proposal.executed") { s.run = true; s.failed = false; s.check = null; }
     // Decided against, or a signature that no longer counts: it starts over.
@@ -93,9 +95,9 @@ export async function paymentStands(db: TenantDb, waiting: readonly { id: string
     // that began and failed with no proof that nothing is out is not certain, whatever holds it since.
     if (u.some((x) => x.why === "another" || (x.why === "sent" || x.why === "out") && (x.proposal_id !== p || !decided || s.failed))) { out.set(id, { stand: "unfinished" }); continue; }
     if (!s) continue;
-    if (!s.signed && !s.alone && !s.run) { if (s.half) half?.add(pids.get(p)!); continue; }
+    if (!s.signed && !s.alone && !s.run && !s.refused) { if (s.half) half?.add(pids.get(p)!); continue; }
     const b = s.run || !s.batch ? undefined : batches.get(s.batch), left = s.run && !s.failed, check = s.check ?? b?.check ?? null;
-    const stand: Stand = left ? (s.signed ? "signed" : s.alone ? "alone" : "running")
+    const stand: Stand = s.refused ? "refused_there" : left ? (s.signed ? "signed" : s.alone ? "alone" : "running")
       : s.guarded || b?.guarded ? "guard" : s.untold || b?.untold ? "no_channel" : check ? "blocked" : s.failed || b?.failed ? "unfinished" : s.signed ? "signed" : "alone";
     out.set(pids.get(p)!, { stand, ...(stand === "blocked" ? { check: check! } : {}) });
   }

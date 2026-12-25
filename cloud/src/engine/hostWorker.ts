@@ -422,6 +422,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     bankFile: async (id, by) => host.bankFile(id, by),
     ownBankFlags: async (id, answer) => host.ownBankFlags(id, answer),
     clearOwnBankCheck: async (a) => host.clearOwnBankCheck(a),
+    fileToThrow: async (id) => host.fileToThrow(id),
+    throwAwayFile: async (a) => host.throwAwayFile(a),
     ownAccount: async () => host.ownAccount(),
     setOwnAccount: async (a) => host.setOwnAccount(a),
     dossier: async (id) => host.dossier(id),

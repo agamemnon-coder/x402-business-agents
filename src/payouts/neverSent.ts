@@ -74,6 +74,6 @@ export async function closeIfNeverSent(db: DB, rail: ClosedLookup, requestId: st
 /** The payouts closed with nothing at the bank within CLOSED_LOOKUP_DAYS, and not found there since: still looked up. */
 export function closedLately(db: DB, now: Date): PayoutRow[] {
   const since = new Date(now.getTime() - CLOSED_LOOKUP_DAYS * 24 * 3600_000).toISOString();
-  return (db.prepare(`SELECT request_id, transfer_id, invoice_no, amount, status, failure_type, updated_at FROM transfers
+  return (db.prepare(`SELECT request_id, transfer_id, invoice_no, amount, currency, status, failure_type, updated_at FROM transfers
     WHERE status = 'CANCELLED' AND transfer_id IS NULL AND failure_type = 'closed_unsent' AND updated_at >= ? ORDER BY rowid`).all(since) as PayoutRow[]).filter((r) => !rowConflict(db, r.request_id));
 }

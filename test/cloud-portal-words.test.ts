@@ -174,6 +174,7 @@ describe("Home's one number", () => {
     expect(n("guard"), "an owner decides, not the CFO").toEqual([0, 1, 1, 0, 0]);
     expect(n("blocked"), "who approves, and an owner who may try it again").toEqual([1, 1, 1, 0, 0]);
     expect(n("unfinished"), "whoever approves or does the invoices looks at the bank").toEqual([1, 1, 1, 1, 0]);
+    expect(n("refused_there"), "and at Airwallex").toEqual([1, 1, 1, 1, 0]);
   });
 });
 

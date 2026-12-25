@@ -39,6 +39,7 @@ import { outsideOf, ownBankRefusal } from "./outside.js";
 import { payoutBeneficiary } from "./plan.js";
 import { planRequestId } from "./requestId.js";
 import { RECON_FLAGS, type ReconOutcome } from "./statementRecon.js";
+import { fileToThrow, thrownAway } from "./thrownAway.js";
 
 /** The audit row of a change of the company's own account. */
 export const OWN_ACCOUNT_EVENT = "bank_file.account_set";
@@ -173,6 +174,8 @@ export interface OwnBankState {
   reopens?: true;
   /** state filed: an owner recorded that the bank did not pay it, so the file is open again; the bank may still hold it. */
   reopened?: true;
+  /** state filed: the file an owner may still say was never uploaded (./thrownAway.ts), by its SHA-256. */
+  throw_sha256?: string;
 }
 
 interface LineRow { entry_key: string; outcome: ReconOutcome; amount_cents: number; currency: string; booking_date: string | null; detail: string; recorded_at: string; answer: BankAnswer | null; cleared_at: string | null }
@@ -187,6 +190,7 @@ const asks = (l: LineRow) => l.answer === null && RECON_FLAGS.has(l.outcome);
 export function ownBankState(db: DB, proposalId: string): OwnBankState | null {
   const file = bankFileOf(db, proposalId);
   if (!file) return null;
+  if (thrownAway(db, proposalId)) return { state: "thrown_away", filed_at: file.filed_at, on: null, flag: null, detail: null };
   const all = linesOf(db, proposalId);
   const last = (o: ReconOutcome) => all.filter((l) => l.answer === null && l.outcome === o).at(-1);
   const said = (answer: BankAnswer) => all.filter((l) => l.answer === answer).sort((x, y) => (x.cleared_at! < y.cleared_at! ? -1 : 1)).at(-1);
@@ -202,7 +206,8 @@ export function ownBankState(db: DB, proposalId: string): OwnBankState | null {
   if (paid) return say("confirmed");
   if (pending && !booked && !after(denied, pending)) return say("pending", pending);
   if (booked || pending) return say("unpaid");
-  return all.length ? { ...say("filed"), reopened: true } : say("filed");
+  const may = fileToThrow(db, proposalId);
+  return { ...say("filed"), ...(all.length ? { reopened: true as const } : {}), ...(may.ok ? { throw_sha256: may.xml_sha256 } : {}) };
 }
 
 /** The audit row of a check an owner cleared. */
@@ -214,6 +219,8 @@ export const CHECK_CLEARED_EVENT = "bank_statement.check_cleared";
  * that carry that answer. Never the reverse.
  */
 export function openFlags(db: DB, proposalId: string, answer: BankAnswer): FlaggedLine[] {
+  // A file that was thrown away takes no answer: its bill stays closed for a person (./rowConflict.ts).
+  if (thrownAway(db, proposalId)) return [];
   const all = linesOf(db, proposalId), open = all.filter(asks);
   return (open.length || answer === "not_paid" ? open : all.filter((l) => l.answer === "not_paid"))
     .map((l) => ({ key: l.entry_key, flag: l.outcome, amount: fromCents(l.amount_cents), currency: l.currency, on: l.booking_date }))
@@ -262,7 +269,7 @@ export function fileWarning(db: DB, proposalId: string): string | null {
 }
 
 /**
- * Why the file may not be handed out now, or null: the emergency stop, a payee blocked since, a hold or a frozen payee
+ * Why the file may not be handed out now, or null: a file that was thrown away, the emergency stop, a payee blocked since, a hold or a frozen payee
  * of Sentinel Guard (../policy/guardHold.ts), what became known of the bill or the payee after the file was made (the
  * supplier collects it itself, the bill was rejected or copied, the supplier or its bank said the account is not theirs, a
  * canary, the sanctions list: handing it out is when the money can leave, so the executors' questions before a send are
@@ -273,6 +280,7 @@ export function fileWarning(db: DB, proposalId: string): string | null {
  */
 export function fileReadRefusal(db: DB, proposalId: string, now = new Date()): string | null {
   const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
+  if (thrownAway(db, proposalId)) return "an owner recorded that this file was not uploaded and is thrown away: it is not handed out again";
   if (halt(db, now)) return "the emergency stop is on: the file is not handed out until it is lifted";
   if (!counterpartyAllowed(db, t.creditor.name)) return `${t.creditor.name} is blocked by the CFO policy: the file is not handed out`;
   const guarded = guardHoldRefusal(db, proposalId, t);

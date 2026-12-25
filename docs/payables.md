@@ -397,6 +397,8 @@ own total line); the CFO signs the batch hash once.
   second waiting batch. The phone lists the batch, not its lines.
 - **Taking a line out**: the passkey signs `batchRemovalSha256(batch hash, line)`; the batch and that line are
   superseded (its invoice is ready again) and a new batch of the rest is filed, with a new hash.
+  The bill of the line taken out can be paid again, on its own or in a later batch, and the CFO signs it: code never pays
+  it alone afterwards, also within the limit (`src/policy/refusedBefore.ts`). It is the same rule as after a person's no.
 - **Execution** (`src/executors/paymentBatch.ts`): each line runs through its own executor with every check of a
   single payment and its own request id. A line that fails leaves the others as they are; the batch is then FAILED and
   running it again runs only the lines neither paid nor closed. A line that failed before anything was sent is closed
