@@ -1,5 +1,5 @@
 // P19-004, P19-015: every committed TLC configuration is run by scripts/formal.sh (a config nobody runs proves nothing),
-// and the two small models, the key's whole life and the three further adversaries, are checked here when Java and the
+// and the three small models, the key's whole life, the three further adversaries and the budgets (P19-003), are checked here when Java and the
 // pinned tla2tools.jar are on this machine: each bound holds, each removed rule is caught with the violation named.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -30,7 +30,7 @@ function tlc(cfg: string, spec: string): string {
   } finally { rmSync(meta, { recursive: true, force: true }); }
 }
 
-describe.skipIf(!hasTlc)("the key's whole life and the further adversaries, model-checked", () => {
+describe.skipIf(!hasTlc)("the key's whole life, the further adversaries and the budgets, model-checked", () => {
   const cases: Array<[string, string, string]> = [
     ["KeyLifeBug_no_cooling", "PurserKeyLifecycle.tla", "Invariant NoAttackerKeyApproves is violated"],
     ["KeyLifeBug_no_revoke_check", "PurserKeyLifecycle.tla", "Invariant NoRevokedApproval is violated"],
@@ -42,11 +42,17 @@ describe.skipIf(!hasTlc)("the key's whole life and the further adversaries, mode
     ["AdvBug_db_keys", "PurserAdversaries.tla", "Invariant NoRevokedKeyAfterRollback is violated"],
     ["AdvBug_fresh_rid", "PurserAdversaries.tla", "Invariant NeverPaidTwice is violated"],
     ["AdvExp_no_trusted_display", "PurserAdversaries.tla", "Invariant SignedOnlyIntended is violated"],
+    ["BudgetBug_own_agent_only", "PurserBudget.tla", "Invariant NeverOverALimit is violated"],
+    ["BudgetBug_check_then_hold", "PurserBudget.tla", "Invariant NeverOverALimit is violated"],
+    ["BudgetBug_release_on_lost_answer", "PurserBudget.tla", "Invariant NothingUncounted is violated"],
+    ["BudgetBug_believe_empty_look_up", "PurserBudget.tla", "Invariant NothingUncounted is violated"],
+    ["BudgetBug_settle_before_booking", "PurserBudget.tla", "Invariant NothingUncounted is violated"],
+    ["BudgetBug_recover_releases_all", "PurserBudget.tla", "Invariant NothingUncounted is violated"],
   ];
   it.each(cases)("refuses: %s is caught", (cfg, spec, want) => {
     expect(tlc(`${cfg}.cfg`, spec)).toContain(want);
   }, 300_000);
-  it.each([["PurserKeyLifecycle", "PurserKeyLifecycle.tla"], ["PurserAdversaries", "PurserAdversaries.tla"]])("%s: the bound holds", (cfg, spec) => {
+  it.each([["PurserKeyLifecycle", "PurserKeyLifecycle.tla"], ["PurserAdversaries", "PurserAdversaries.tla"], ["Budget", "PurserBudget.tla"]])("%s: the bound holds", (cfg, spec) => {
     expect(tlc(`${cfg}.cfg`, spec)).toContain("Model checking completed. No error has been found.");
   }, 300_000);
 });

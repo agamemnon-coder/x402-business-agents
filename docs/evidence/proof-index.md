@@ -1537,7 +1537,7 @@ date is read from the record the row names. Paths are from the repository root.
 | 1520 | q-built › pq-tested | 3,725,769 | 3,725,769 | docs/evidence/evidence-wall.json docs/evidence/formal-model.md | `npm run evidence:wall` rebuilds it from the records it names (offline) |
 | 1521 | q-built › pq-tested | 4 | states of the payment model checked by TLC: no error: A TLA+ model of paying an invoice over Airwallex, every… | docs/evidence/evidence-wall.json docs/evidence/formal-model.md | `npm run evidence:wall` rebuilds it from the records it names (offline) |
 | 1522 | q-built › pq-tested | 19 | 19 Nov | docs/evidence/evidence-wall.json docs/evidence/formal-model.md | `npm run evidence:wall` rebuilds it from the records it names (offline) |
-| 1523 | q-built › pq-tested | 14 | 14 | docs/evidence/evidence-wall.json docs/assurance.md | `npm run evidence:wall` rebuilds it from the records it names (offline) |
+| 1523 | q-built › pq-tested | 16 | 16 | docs/evidence/evidence-wall.json docs/assurance.md | `npm run evidence:wall` rebuilds it from the records it names (offline) |
 | 1524 | q-built › pq-tested | 19 | 19 Nov | docs/evidence/evidence-wall.json docs/assurance.md | `npm run evidence:wall` rebuilds it from the records it names (offline) |
 | 1525 | q-built › pq-tested | 10 | 10 | docs/evidence/evidence-wall.json .github/workflows/ci.yml | `npm run evidence:wall` rebuilds it from the records it names (offline) |
 | 1526 | q-built › pq-tested | 3 | CI jobs on every change: 3 of them scan for security: npm audit, gitleaks, Semgrep; GitHub's CodeQL code scan… | docs/evidence/evidence-wall.json .github/workflows/ci.yml | `npm run evidence:wall` rebuilds it from the records it names (offline) |

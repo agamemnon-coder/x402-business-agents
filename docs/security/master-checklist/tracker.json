@@ -6611,9 +6611,9 @@
   {
    "id": "P19-003",
    "title": "Model concurrent budgets and cross-rail financial consistency",
-   "status": "open_code",
-   "evidence": "test/property-available.test.ts; test/holds-concurrency.test.ts (tests, not a model)",
-   "gap": "Budgets and the cards, Alta and bank rails are not in the TLA+ models; consistency rests on tests alone.",
+   "status": "partial",
+   "evidence": "formal/PurserBudget.tla (NeverOverALimit, NothingUncounted, EveryHoldEnds; six planted bugs caught); scripts/formal.sh; test/formal-models.test.ts; docs/evidence/formal-model.md; test/holds-concurrency.test.ts; test/property-available.test.ts",
+   "gap": "The agents' budgets on Alta's chain and the bank balance are modelled. A card's limit is kept by its issuer at Airwallex, and there is no single limit over all rails together.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -6621,9 +6621,9 @@
   {
    "id": "P19-004",
    "title": "Model malicious agent, compromised browser/backend and rollback adversaries",
-   "status": "partial",
-   "evidence": "formal/ApprovalExp_*.cfg (cfo_not_watching, no_tpm, notaries_down); formal/ApprovalMut_*.cfg; docs/evidence/formal-model.md",
-   "gap": "DB-writer, forked log and quantum adversaries modelled; no malicious-agent, compromised-browser or ledger-rollback adversary.",
+   "status": "done",
+   "evidence": "formal/PurserAdversaries.tla (a malicious agent, a compromised browser, a ledger rollback; four planted bugs caught); formal/ApprovalExp_*.cfg; formal/ApprovalMut_*.cfg; scripts/formal.sh; test/formal-models.test.ts; docs/evidence/formal-model.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"

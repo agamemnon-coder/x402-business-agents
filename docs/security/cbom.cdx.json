@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:d6f004f4-3f6f-56b8-a212-5c527717816a",
+  "serialNumber": "urn:uuid:7942a15c-4337-5f5c-9797-5392ecd43f6a",
   "version": 1,
   "metadata": {
     "component": {
@@ -159,6 +159,9 @@
             "location": "src/audit/seal.ts"
           },
           {
+            "location": "src/bankcheck/node.ts"
+          },
+          {
             "location": "src/bankkey/format.ts"
           },
           {
@@ -310,6 +313,9 @@
           },
           {
             "location": "src/evals/heldout/seal.ts"
+          },
+          {
+            "location": "src/evals/series.ts"
           },
           {
             "location": "src/evals/simRails.ts"
@@ -757,6 +763,9 @@
           },
           {
             "location": "cloud/src/consoleStart.ts"
+          },
+          {
+            "location": "cloud/src/consoleWait.ts"
           },
           {
             "location": "cloud/src/crypto.ts"
@@ -3260,6 +3269,9 @@
             "location": "src/approve/client.ts"
           },
           {
+            "location": "src/bankcheck/check.ts"
+          },
+          {
             "location": "src/codeTransparency/verify.ts"
           },
           {
@@ -4297,6 +4309,9 @@
             "location": "cloud/src/a2aCounterparty.ts"
           },
           {
+            "location": "cloud/src/a2aSkills.ts"
+          },
+          {
             "location": "cloud/src/adminKeys.ts"
           },
           {
@@ -4325,6 +4340,9 @@
           },
           {
             "location": "cloud/src/blobsSql.ts"
+          },
+          {
+            "location": "cloud/src/cfoGone.ts"
           },
           {
             "location": "cloud/src/console.ts"
