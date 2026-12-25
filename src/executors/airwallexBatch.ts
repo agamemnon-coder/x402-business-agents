@@ -279,20 +279,23 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
 
   // Was this already sent? The batch under its own request id first (adopted below, exactly as signed), then each line.
   // Asked before anything is written, so a refusal leaves the batch approved and nothing begun.
-  let there = false;
+  // One begun before (its payout rows are written) and not found there: made as a draft and refused below, which closes its rows.
+  let there = false, sentBefore: string | null = null;
   if (!submitted && !prior?.awx_batch_id) {
     const found = await rails.batches.findBatchByRequestId(requestId);
     there = !!found;
     // Under way at Airwallex, this batch is adopted as signed; a draft of it, or one that ended unpaid, is not yet the answer.
     if (!found || !GOING.has(found.status)) {
       try { await refuseIfLineSentBefore(db, rails, signedLines, requestId, now()); } catch (e) {
-        if (!found || !(e instanceof LineSentBefore)) throw e;
+        if (!(e instanceof LineSentBefore) || (!found && !prior)) throw e;
+        if (!found) sentBefore = e.message; else {
         // Not deleted by Purser: the deletion frees each line's mark that it was sent (src/airwallex/routedRail.ts). Not run
         // line by line either: whoever submits the draft would pay those lines a second time.
         const why = `${e.message}. Airwallex also holds this batch itself (${found.id}, ${found.status})${found.status === "DRAFTING" ? ": a person must delete that draft at Airwallex, never submit it" : ""}. Nothing is sent, and nothing is paid line by line`;
         audit(db, "awx-executor", "awx_batch.left_at_airwallex", found.id, { batch_id: batchId, request_id: requestId, status: found.status, reason: e.message.slice(0, 300) }, now());
         recordBlocked(db, batchId, why, now(), "paid_before_restore");
         throw new Error(why, { cause: e });
+        }
       }
     }
   }
@@ -424,7 +427,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
       if (differences.length) return await refuse(batch, differences, read);
       // What Airwallex holds of these bills under another payout: one the ledger closed, or, for a batch begun before (the
       // ledger may be an older copy since), a later attempt; and under the line's own request id. Asked first: a stop set while it answers is seen below.
-      const others: (string | null)[] = [];
+      const others: (string | null)[] = [sentBefore];
       for (const l of lines) {
         const id = l.terms.transfer_request_id;
         others.push(await closedButHeld(db, rails.rail, l.terms, now()));

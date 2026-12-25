@@ -465,6 +465,7 @@ describe("the stop of a company's own runner, with an engine in Purser Cloud too
   beforeEach(async () => {
     c.close();
     c = testCloud({ engine: true });
+    c.env.approvalKeyCoolingHours = 0; // who may sign for an agent is tested in cloud-key-vouch and cloud-person-stop
     t = await c.tenant("northwind");
     cfo = await addPerson(c, "northwind", t.session, "cfo", "Casey CFO");
   });

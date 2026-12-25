@@ -589,7 +589,7 @@ describe("a bill of the batch and a payment of it Purser does not know of", () =
     closedBefore(lines(batch.proposal_id)[0]!, "first-one");
     held(() => true);
     await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).rejects.toThrow(/holds transfer tr_first/);
-    expect(batches.calls).toEqual([]);
+    expect(batches.calls, "only the look-up of the batch itself").toEqual(["findBatchByRequestId"]);
     expect(transfers().filter((t) => t.status !== "CANCELLED")).toEqual([]);
   });
 
@@ -640,7 +640,7 @@ describe("a bill of the batch and a payment of it Purser does not know of", () =
     const batch = await signed(), own = ridOf(lines(batch.proposal_id)[0]!);
     awx.findTransferByRequestIdStrict = async (rq: string) => (rq === own && (when === "before the batch is made" || batches.calls.includes("quoteBatch")) ? { id: "tr_x", requestId: own, status: "PAID", currency: "EUR", amountCents: 130_900 } as never : undefined);
     const run = executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON });
-    if (when === "before the batch is made") { await expect(run).rejects.toThrow(/already holds/); expect(batches.calls).toEqual([]); } else expect(await run).toMatchObject({ outcome: "REFUSED" });
+    if (when === "before the batch is made") { await expect(run).rejects.toThrow(/already holds/); expect(batches.calls).toEqual(["findBatchByRequestId"]); } else expect(await run).toMatchObject({ outcome: "REFUSED" });
     expect(batches.calls).not.toContain("submitBatch");
     const subject = when === "before the batch is made" ? own : replacementRequestId(own);
     expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'transfer.ledger_behind' AND subject = ?").get(subject)).toEqual({ n: 1 });
@@ -651,7 +651,7 @@ describe("a bill of the batch and a payment of it Purser does not know of", () =
     closedBefore(lines(batch.proposal_id)[0]!, "first-one");
     awx.findTransferByRequestIdStrict = async () => { throw new Error("503"); };
     await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).rejects.toThrow("503");
-    expect(batches.calls).toEqual([]);
+    expect(batches.calls).toEqual(["findBatchByRequestId"]);
   });
 
   it("its lines are never closed as never sent while the batch waits at Airwallex, though no transfer is listed for them", async () => {

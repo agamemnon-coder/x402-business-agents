@@ -757,7 +757,9 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
       const code = readFileSync(new URL(`../cloud/src/engine/${f}`, import.meta.url), "utf8");
       expect(code, f).toContain("const accepted = acceptedOnly(otherLedger);");
       expect(code, f).toMatch(/filedRegister\([^)]*, \{ db, accepted \}\)/);
-      expect(code, f).toMatch(/vault: blobVault\([^)]*, accepted\), feed: async \(d, now\) => \{ await accepted\(\); return feedCloud\(/);
+      expect(code, f).toMatch(/vault: blobVault\([^)]*, accepted\), feed: books\.feed/);
+      // The read model asks it before each feed (cloud/src/engine/readModel.ts).
+      expect(code, f).toMatch(/readModel\(\{[^\n]*accepted: \(\) => accepted\(\)/);
     }
   });
 
