@@ -535,8 +535,7 @@ export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
  * approved actions, the revoked approval keys, the files made for its own bank (ids and times), the business identity check and the signed agreement (each with its signatory's name). Each may not
  * exist yet. Not restored (./restore.ts restores TENANT_TABLES): they are the company's copy, Art. 15 and 20.
  */
-export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "pilot_agreement", "incident_entries"] as const;
-, "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_leak_contacts"] as const;
+export const EXPORT_EXTRA_TABLES = ["incident_entries", "autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "pilot_agreement", "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_leak_contacts"] as const;
 
 /**
  * Of an extra table, only these columns leave in the export (review, 21 Dec): of the business identity check, what the

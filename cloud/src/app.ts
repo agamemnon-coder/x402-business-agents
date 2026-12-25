@@ -812,14 +812,13 @@ async function afterRevoking<T extends object>(c: Ctx, id: string, reason: strin
 
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>, approvers?: string[]): Promise<void> {
   await toldOwners(c, kind, detail, approvers);
+}
+
 /** A person's name or e-mail address was corrected: its event (`event`) was written with the correction; every owner is told of it. */
 async function tellCorrected(c: Ctx, event: string | null, person: string, changed: string[]): Promise<void> {
   if (event) await tellEveryOwner(c.env, c.caller!.tenantId, { kind: "person.contact_corrected", actor: c.caller!.principal, detail: { person, fields: changed.join(",") }, hook: "security.person_contact_corrected", event: false, mail: { key: event }, ...(person === c.caller!.user ? {} : { person }) }, c.now);
 }
 
-async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
-  await toldOwners(c, kind, detail);
-}
 
 /** Every owner hears that the company's export was made, by whom, with a session or a key, and how many documents it lists (24 Dec 2026). */
 const tellExport = (c: Ctx, documents: string, exportId?: string): Promise<void> =>
