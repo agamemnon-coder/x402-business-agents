@@ -447,7 +447,8 @@ describe("how many invoices an e-mail can file, before it is read", () => {
     for (const [what, junk] of [["x and a blank line", "x\n\n"], ["blank lines only", "\n"], ["short lines", "x\n"], ["no line at all", "A"], ["pieces of 5 kB", `${"a".repeat(5_000)}\n\n`]] as const) {
       const r = spent(Buffer.concat([Buffer.from(head), Buffer.alloc(MB25 - 200, junk), Buffer.from(tail)]));
       expect(r.n, what).toBeGreaterThanOrEqual(1);
-      expect(r.ms, what).toBeLessThan(2_000);
+      // About 0.16 s; counting coverage makes it six times that, a busy machine more. Work that grows with its square takes minutes.
+      expect(r.ms, what).toBeLessThan(6_000);
     }
     // Where it stops counting, it says as many as one e-mail can file.
     expect(most(`${head}${"x\n\n".repeat(20_000)}${tail}`)).toBe(20);
