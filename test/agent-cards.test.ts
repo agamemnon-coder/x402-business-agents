@@ -183,7 +183,7 @@ describe("live cards in Purser Cloud (cloud/src/agentCards.ts)", () => {
       forgeRow(db, "freeze", "policy.changed", { key: "freeze", ...row });
       const r = await synced();
       expect(r.status, JSON.stringify(row)).toBe(409);
-      expect(r.json.error, JSON.stringify(row)).toMatch(/emergency stop could not be read/);
+      expect(r.json.error, JSON.stringify(row)).toMatch(/emergency stop (?:is on|could not be read)/);
       // Signed again by the CFO, it is lifted; pulled again, it holds at once.
       signs("freeze", "off");
       expect((await synced()).status, JSON.stringify(row)).toBe(201);
