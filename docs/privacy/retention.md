@@ -212,8 +212,6 @@ reason names the order or request, never personal data. `test/cloud-legal-hold.t
   recorded (test/cloud-offboarding.test.ts).
 - [test/cloud-mail-privacy.test.ts](../../test/cloud-mail-privacy.test.ts): erasure deletes the person's session rows
   and the e-mail alert targets that are their address (another person's are kept), and records both counts.
-- [test/cloud-mail-sweep.test.ts](../../test/cloud-mail-sweep.test.ts): refused e-mail goes after 30 days; e-mail that waits or
-  brought an invoice, another company's, and anything under a legal hold or of a company that left stays.
 - [test/cloud-try-extras.test.ts](../../test/cloud-try-extras.test.ts): the demo's feedback is kept 180 days by its
   hour, then the sweep deletes it.
 - [test/cloud-sealed-fields.test.ts](../../test/cloud-sealed-fields.test.ts): the webhook secret, alert targets and chat

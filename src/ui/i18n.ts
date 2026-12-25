@@ -6127,12 +6127,19 @@ const SPLIT_NL = ([["from which two people must sign; this one alone is not abov
     [`^possible split invoice: it announces a separate invoice of ${SUM} for the same order, together ${SUM}, above the ${SUM} ${is}$`, `${start}hij kondigt een aparte factuur van $1 aan voor dezelfde bestelling, samen $2, meer dan de $3 ${nl}`]];
   });
 
+/** Where a request to add a supplier stands (src/db/schema.sql payee_adds), as the finding writes it. */
+const REQUEST_NL = [["requested", "aangevraagd"], ["verified", "gecontroleerd"], ["proposed", "wacht op de CFO"], ["closed", "gesloten"]] as const;
+
 // --- Data written by Purser's code in English that a Dutch page shows: the register's descriptions, statuses,
 // authorities and counterparties. Patterns over a closed set (src/money/register.ts builds them; test/i18n.test.ts runs
 // every rail's row through these). What follows a colon is the rail's own words and stays as the rail sent it.
 export const DATA_NL: { readonly [field: string]: readonly (readonly [string, string])[] } = {
   "finding.checker_word_ended": ENDED_NL,
   "finding.possible_split": SPLIT_NL,
+  // The first bill of a supplier (src/ap/checkerCore.ts), with the open request to add it when there is one.
+  "finding.new_supplier": ([["", ""], ...REQUEST_NL.map(([said, nl]) => [` \\(request (\\S+), ${said}\\)`, ` (aanvraag $2, ${nl})`] as const)] as const).map(([request, nl]): [string, string] => [
+    `^([\\s\\S]+) is not on file as a supplier yet: a person verifies its bank details with the supplier, then the CFO approves it with Face ID${request}$`,
+    `$1 is nog geen bekende leverancier: iemand controleert de bankgegevens bij de leverancier, daarna keurt de CFO hem goed met Face ID${nl}`]),
   description: [
     ["^Invoice (.+)$", "Factuur $1"],
     ["^Convert (\\S+) to (\\S+) \\(sold\\)$", "Omwisseling $1 naar $2 (verkocht)"],

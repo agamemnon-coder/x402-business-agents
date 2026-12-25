@@ -1,6 +1,6 @@
 // Two companies that look alike, and a watch on everything one of them reaches (24 Dec 2026). Used by the machine that
 // tries every route of Purser Cloud from one company with the other's ids (test/cross-company-machine.test.ts).
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { auditRowHash, GENESIS, ledgerEntryHash, type AuditRowIn, type LedgerEntryIn } from "../../cloud/src/chains.js";
 import type { Blobs, Sql, SqlValue } from "../../cloud/src/store.js";
 import { applySync, SyncBatch } from "../../cloud/src/sync.js";
@@ -129,10 +129,9 @@ export async function idsOf(raw: Sql, t: Twin, answers: unknown[]): Promise<Map<
 /** An id of the same shape that no company has: each letter and digit exchanged for another of its kind. */
 export function likeButNobodys(id: string, taken: ReadonlySet<string>): string {
   for (let i = 0; i < 50; i += 1) {
-    const r = randomBytes(id.length);
     const seq = /^(.*?)(\d+)$/.exec(id);
     const v = seq && seq[1]!.length <= 4 ? `${seq[1]}${String(Number(seq[2]) + 7000 + i).padStart(seq[2]!.length, "0")}`
-      : [...id].map((ch, j) => (j < id.indexOf("_") + 1 ? ch : /[0-9]/.test(ch) ? String(r[j]! % 10) : /[a-f]/.test(ch) ? "abcdef"[r[j]! % 6]! : /[g-z]/.test(ch) ? "ghijklmnopqrstuvwxyz"[r[j]! % 20]! : /[A-Z]/.test(ch) ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[r[j]! % 26]! : ch)).join("");
+      : [...id].map((ch, j) => (j < id.indexOf("_") + 1 ? ch : /[0-9]/.test(ch) ? String(randomInt(10)) : /[a-f]/.test(ch) ? "abcdef"[randomInt(6)]! : /[g-z]/.test(ch) ? "ghijklmnopqrstuvwxyz"[randomInt(20)]! : /[A-Z]/.test(ch) ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[randomInt(26)]! : ch)).join("");
     if (v !== id && !taken.has(v)) return v;
   }
   throw new Error(`no stand-in for ${id}`);

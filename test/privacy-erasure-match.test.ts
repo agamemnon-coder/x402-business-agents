@@ -113,12 +113,12 @@ describe("an erasure", () => {
   it("the feedback a person sent with a key they made is in their copy and goes with them; another's stays", async () => {
     const o = await addPerson(c, "match-co", A.session, "owner", "Olga Owner");
     await c.env.sql.run("INSERT INTO api_keys (tenant_id, id, name, scopes, secret_sha256, created_by, created_by_user, created_at, expires_at) VALUES (?, 'k_olga', 'books', '[\"read\"]', 'y', ?, ?, '2026-11-01', '2027-11-01')", [A.id, o.id, o.id]);
-    for (const [id, by] of [["fb_1", "k_olga"], ["fb_2", A.owner]] as const) await c.env.sql.run("INSERT INTO pilot_feedback (tenant_id, id, by_actor, text, at) VALUES (?, ?, ?, 'a note', '2026-11-09')", [A.id, id, by]);
+    for (const [id, by] of [["fb_1", "k_olga"], ["fb_2", A.owner]] as const) await c.env.sql.run("INSERT INTO pilot_feedback (tenant_id, id, by_actor, text, at) VALUES (?, ?, ?, ?, '2026-11-09')", [A.id, id, by, `note ${id}`]);
     // An alert address this Worker cannot open: the copy says that there is one, not that there is none.
     await c.env.sql.run("UPDATE users SET email = 'olga@else.example' WHERE tenant_id = ? AND id = ?", [A.id, o.id]);
     await c.env.sql.run("INSERT INTO alert_targets (tenant_id, id, channel, target, created_at, created_by) VALUES (?, 'at_x', 'email', 'v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', '2026-11-01', 'x')", [A.id]);
-    const copy = (await c.req("GET", "/v1/me/data", { key: o.session })).json as { feedback_sent: { id: string }[]; alert_addresses_not_opened: number };
-    expect(copy.feedback_sent.map((f) => f.id)).toEqual(["fb_1"]);
+    const copy = (await c.req("GET", "/v1/me/data", { key: o.session })).json as { messages: { text: string }[]; alert_addresses_not_opened: number };
+    expect(copy.messages.map((f) => f.text)).toEqual(["note fb_1"]);
     expect(copy.alert_addresses_not_opened).toBe(1);
     expect((await erase(o.id)).status).toBe(200);
     expect((await c.env.sql.all<{ id: string }>("SELECT id FROM pilot_feedback WHERE tenant_id = ?", [A.id])).map((f) => f.id)).toEqual(["fb_2"]);

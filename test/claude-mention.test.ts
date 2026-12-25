@@ -77,7 +77,7 @@ describe("@claude in issues and pull requests", () => {
     expect(action.if).toBe("env.HAS_KEY == 'true'");
     expect(action.with?.anthropic_api_key).toBe("${{ secrets.KIT11_ANTHROPIC_API_KEY }}");
     const notice = job.steps.find((s) => s.if === "env.HAS_KEY != 'true'")!;
-    expect(notice.run).toMatch(/^echo "::notice::KIT11_ANTHROPIC_API_KEY is not set/);
+    expect(notice.run).toMatch(/^echo "::notice::@claude does not answer now; what this workflow needs is in docs\/ai-engineering\.md/);
   });
 
   it("is bounded: claude-opus-5-5, at most 40 turns, 30 minutes", () => {

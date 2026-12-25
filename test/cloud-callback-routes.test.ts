@@ -640,7 +640,8 @@ describe("the console's Call-backs page (cloud/src/console.ts callbacksView)", (
 
   it("records with Face ID over the statement's own challenge, with the person's own keys, and sends a fixed code, never text", () => {
     expect(view).toContain("engineCall('/v1/engine/callbacks/'+encodeURIComponent(k.task_id)+'/statement?outcome='+encodeURIComponent(pick.value))");
-    expect(view).toContain("navigator.credentials.get({publicKey:{challenge:fromB64u(st.challenge),rpId:CFG.rpId,allowCredentials:(st.allow||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),userVerification:'required'");
+    expect(view).toContain("await passkeyFor(st)");
+    expect(html).toContain("const passkeyFor=(st)=>navigator.credentials.get({publicKey:{challenge:fromB64u(st.challenge),rpId:CFG.rpId,allowCredentials:(st.allow||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),userVerification:'required'");
     expect(view).toContain("body:{outcome:st.outcome,recorded_at:st.recorded_at,credential:signedOf(c)}");
     // The outcomes are radio buttons of the fixed codes the engine lists; no text box goes with an outcome.
     expect(view).toContain("for(const code of k.outcomes)");

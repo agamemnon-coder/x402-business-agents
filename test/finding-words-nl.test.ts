@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { FINDING_CODES } from "../src/ap/checkerCore.js";
 import { CHECKS } from "../src/ap/detail.js";
-import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
+import { DATA_NL, I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith(".ts") ? [join(dir, e.name)] : []));
 /** Where findings are made. Other objects with a code and a detail live there too: each is named below with what it is. */
@@ -42,7 +42,7 @@ describe("a finding on a Dutch page", () => {
   });
 
   it("the page shows those words, never the engine's English", () => {
-    const { finding } = runInNewContext(`const L=${JSON.stringify({ lang: "nl", m: MESSAGES.nl })};${I18N_JS};({finding})`, {}) as { finding(f: { code: string; detail: string }): string };
+    const { finding } = runInNewContext(`const L=${JSON.stringify({ lang: "nl", m: MESSAGES.nl, data: DATA_NL })};${I18N_JS};({finding})`, {}) as { finding(f: { code: string; detail: string }): string };
     for (const c of want) expect(finding({ code: c, detail: "the engine's own English" }), c).not.toContain("English");
   });
 });

@@ -11,7 +11,7 @@ import { answerKeyOf } from "../../src/lib/answerPaths.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
 import { isFramed, readClientData } from "../../src/lib/clientData.js";
 import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
-import { OG_FILE } from "../../src/ui/meta.js";
+import { OG_FILE } from "../../src/ui/siteUrl.js";
 import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, onlyTracking, sitemapXml } from "../../src/lib/siteIndex.js";
 import { fillLegal, legalRouteFor, parseLegalEntity, type LegalEntity, type LegalTermsStamp } from "../../src/lib/legalEntity.js";
 import { AI_CATALOG_PATH, AI_CATALOG_TYPE } from "../../src/lib/aiCatalog.js";

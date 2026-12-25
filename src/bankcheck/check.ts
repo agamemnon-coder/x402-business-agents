@@ -73,7 +73,7 @@ function readFile(xml: string): Map<string, string> {
   const head = /^<\?xml version="1\.0" encoding="UTF-8"\?>\s*/.exec(xml);
   if (!head) no("This is not a payment file: it does not start as XML in UTF-8.");
   if (/&|<!|]]>/.test(xml) || xml.indexOf("<?", 2) >= 0) no("The file has an entity, a comment or an instruction in it. A plain payment file has none.");
-  const token = /<(\/?)([A-Za-z][A-Za-z0-9]*)((?: [A-Za-z]+="[^"<>]*")*)>|([^<]+)/y;
+  const token = /<(\/?)([A-Za-z][A-Za-z0-9]*)((?: [A-Za-z]+="[^"<>]*")*)\s*>|([^<]+)/y;
   const out = new Map<string, string>(), open: string[] = [];
   let text = "", leaf = false, done = false;
   token.lastIndex = head![0].length;

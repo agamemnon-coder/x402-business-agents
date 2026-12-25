@@ -30,7 +30,7 @@ describe("the status of the privacy and contract documents", () => {
     expect(table.every((r) => r[4] === "**draft**")).toBe(true);
     const dpa = read("docs/compliance/templates/dpa.md");
     // 21 Dec 2026: version 1.1 fills the notice periods, the audit terms and the contacts 1.0 left blank; still unsigned, unreviewed.
-    expect(dpa).toMatch(/\| The maintainer \| 1\.1 \| 21 December 2026 \| [^|]+\| No \| With nobody \|/);
+    expect(dpa).toMatch(/\| The maintainer \| 1\.2 \| 25 December 2026 \| [^|]+\| No \| With nobody \|/);
     expect(read("docs/compliance/transfers.md")).toMatch(/\| Reviewed by counsel \|[\s\S]*?\| No \|/);
     for (const f of ["docs/compliance/gdpr.md", "docs/compliance/retention.md", "docs/compliance/incident-response.md"]) expect(read(f)).toMatch(/\| 1\.0 \| 26 November 2026 \| 26 May 2027/);
     expect(flat(read("docs/compliance/gdpr.md"))).toContain("Done by the maintainer; no data protection officer or data subject consulted.");

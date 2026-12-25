@@ -81,12 +81,14 @@ function decoded(s: string): { text: string; whole: boolean } {
   });
   return { text, whole };
 }
+/** The text without its tags, `by` in the place of each: words to search in, never markup for a page. */
+const untagged = (s: string, by: string): string => s.split("<").map((x, i) => (i === 0 ? x : x.includes(">") ? by + x.slice(x.indexOf(">") + 1) : `<${x}`)).join("");
 /** The ways a value may be written: as it stands, and, when it holds a web page's code (tags, references), as a person reads it. */
 function readings(s: string): { texts: string[]; whole: boolean } {
   if (!/[<&]/.test(s)) return { texts: [s], whole: true };
   const one = decoded(s), two = decoded(one.text), bare = two.text.replace(/<!\[CDATA\[|\]\]>/g, "");
   // A tag may stand inside a word (<b>) or between two (<br>): both ways.
-  return { texts: [s, two.text, bare.replace(/<[^>]*>/g, ""), bare.replace(/<[^>]*>/g, " ")], whole: one.whole && two.whole };
+  return { texts: [s, two.text, untagged(bare, ""), untagged(bare, " ")], whole: one.whole && two.whole };
 }
 
 /** At least what the intake takes (src/ap/peppol.ts, ksef.ts): what it filed is read here too. */

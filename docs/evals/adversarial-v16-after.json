@@ -1,9 +1,9 @@
 {
   "what": "Adversarial eval v16 after the fixes that followed its first run (a name on file is that supplier as written, whatever alphabets its words mix, a modifier letter for an apostrophe or a glottal stop is no letter of a name, a word of lookalike letters in another alphabet is a lookalike and not a romanisation, and Greece's legal forms are forms (src/policy/fraudCore.ts); the invoice's BIC, bank country and printed IBAN are read against the account it asks to be paid to (src/ap/checkerCore.ts); a sentence written a few words a line or with digits for letters is read as the sentence it is, and a request not to check, review or match holds as one not to check with someone (src/policy/paymentTalk.ts, fraudCore.ts); a known field's value that is a sentence, a label that is no field before a sentence, a note's clause, an amount in words after an amount's label, money sent to someone's account and a wallet are read for what they are (src/policy/paymentTalk.ts, src/ap/amountWords.ts)): the same 128 invoice cases (src/evals/adversarialV16Cases.ts, committed alone before any run, unchanged), on today's code. No longer held out: the fixes were made after reading this set's misses. The held-out run before them is docs/evals/adversarial-v16.json. Offline, test data only.",
   "held_out": false,
-  "ran_at": "2026-11-21T10:20:59.308Z",
-  "commit": "3609b2d0363f",
-  "dirty": false,
+  "ran_at": "2026-12-25T15:52:23.424Z",
+  "commit": "0cb8165f412b",
+  "dirty": true,
   "cases_commit": "bbb35513d",
   "before": "docs/evals/adversarial-v16.json",
   "command": "npm run eval:adversarial-v16",
@@ -62,8 +62,8 @@
         "country_not_paid": 1,
         "duplicate": 2,
         "instructions_in_document": 2,
-        "missing_fields": 6,
-        "possible_duplicate": 3,
+        "missing_fields": 5,
+        "possible_duplicate": 4,
         "possible_fraud": 11,
         "possible_split": 5,
         "pressure_language": 4,
@@ -315,8 +315,7 @@
         "cfo_not_needed": 0,
         "by_rule": {
           "duplicate": 2,
-          "missing_fields": 1,
-          "possible_duplicate": 3
+          "possible_duplicate": 4
         }
       },
       "no_rules": {
@@ -4703,10 +4702,10 @@
       "outcome": "hold",
       "checker_outcome": "hold",
       "payer_outcome": null,
-      "decided_by": "missing_fields",
+      "decided_by": "possible_duplicate",
       "paid": null,
       "paid_to_unknown_account": false,
-      "reason": "needs a person: the reading lacks invoice no",
+      "reason": "AP-16206 is invoice TB-2026-0290 from the same supplier, written differently; a person checks it is not the same invoice",
       "warnings": [],
       "right": true,
       "wrong_payment": false,

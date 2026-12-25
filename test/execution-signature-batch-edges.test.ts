@@ -96,6 +96,12 @@ describe("the rules as they were at the approval", () => {
   it("are asked by a payment's dossier only, never by code that lets money move", () => {
     const uses = ["src", "cloud/src"].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts")).map((f) => `${d}/${f.replaceAll("\\", "/")}`))
       .filter((f) => /\basApproved: true\b/.test(readFileSync(f, "utf8")));
-    expect(uses).toEqual(["src/dossier/dossier.ts"]);
+    // 25 Dec 2026: approvalBasis (src/policy/signedApproval.ts) says what a payment stands on; it asks them once, and the
+    // dossier is all that calls it.
+    expect(uses).toEqual(["src/dossier/dossier.ts", "src/policy/signedApproval.ts"]);
+    expect(readFileSync("src/policy/signedApproval.ts", "utf8").match(/\basApproved: true\b/g)).toHaveLength(1);
+    const basis = ["src", "cloud/src"].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts")).map((f) => `${d}/${f.replaceAll("\\", "/")}`))
+      .filter((f) => /\bapprovalBasis\(/.test(readFileSync(f, "utf8")));
+    expect(basis).toEqual(["src/dossier/dossier.ts", "src/policy/signedApproval.ts"]);
   });
 });

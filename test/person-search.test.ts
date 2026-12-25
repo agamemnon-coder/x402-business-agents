@@ -284,7 +284,7 @@ describe("how a name may stand on a page", () => {
     const all = ["AP-0001", "AP-0002", "AP-0003", "AP-0004", "AP-0005"];
     for (const q of [curly, straight, "'t Hof", "\u2018t Hof", "Jan van t Hof"]) expect(await search(q), q).toEqual({ found: all, shut: [] });
     const signs = ["'", "\u2018", "\u2019", "\u201B", "\u02BC", "\u02B9", "\u2032", "`", "\u00B4", "\u02BB", "\uFF07"];
-    for (const a of signs) for (const b of signs) for (const n of ["Sean O'Brien", "D'Ax", "s.o'brien@x.example"]) expect(personMatcher(n.replace("'", a))!(`Contact: ${n.replace("'", b)}, tel.`), JSON.stringify([n, a, b])).toBe(true);
+    for (const a of signs) for (const b of signs) for (const n of ["Sean O'Brien", "D'Ax", "s.o'brien@x.example"]) expect(personMatcher(n.replaceAll("'", a))!(`Contact: ${n.replaceAll("'", b)}, tel.`), JSON.stringify([n, a, b])).toBe(true);
     expect(personMatcher("O'Brien")!("Contact: Obrienne")).toBe(false);
   });
 

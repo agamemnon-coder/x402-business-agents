@@ -21,7 +21,7 @@ beforeAll(async () => { for (const p of paths) html[p] = await get(p)!.text(); }
 const seen = (h: string) => unesc(h.slice(h.indexOf("<body")).replace(/<(script|style)\b[\s\S]*?<\/\1\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
 /** Every address the page names: links, pictures, scripts, and the fonts in its style. */
 const named = (h: string) => {
-  const markup = h.replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, (s) => /^<script[^>]*>/.exec(s)![0]);
+  const markup = h.replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, (s) => /^<script[^>]*>/i.exec(s)![0]);
   return [...markup.matchAll(/\s(?:href|src)="([^"]*)"/g), ...h.matchAll(/url\((?!["']?data:)["']?([^"')]+)["']?\)/g)].map((m) => unesc(m[1]!)).filter((u) => !/^(data:|mailto:|tel:|#)/.test(u));
 };
 

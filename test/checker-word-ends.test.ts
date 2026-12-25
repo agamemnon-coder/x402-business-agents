@@ -298,6 +298,19 @@ describe("what a Dutch page says of it", () => {
     for (const x of ["possible split invoice: it announces a separate invoice of ", "possible split invoice: with ", " from the same supplier within ", TWO.split(";")[0]!, TWO.split("; ")[1]!, "the agent may pay alone", "the CFO decides"]) expect(src, x).toContain(x);
   });
 
+  it("the first bill of a supplier: one Dutch sentence, with where the request to add it stands; no English beside it (25 Dec)", () => {
+    const said = (end: string) => ({ code: "new_supplier", level: "wait", detail: `Zeeland Verpakkingen B.V. is not on file as a supplier yet: a person verifies its bank details with the supplier, then the CFO approves it with Face ID${end}` });
+    const nl = "Zeeland Verpakkingen B.V. is nog geen bekende leverancier: iemand controleert de bankgegevens bij de leverancier, daarna keurt de CFO hem goed met Face ID";
+    for (const [end, met] of [["", ""], [" (request A-1, requested)", " (aanvraag A-1, aangevraagd)"], [" (request A-1, verified)", " (aanvraag A-1, gecontroleerd)"],
+      [" (request A-1, proposed)", " (aanvraag A-1, wacht op de CFO)"], [" (request A-1, closed)", " (aanvraag A-1, gesloten)"]] as const) {
+      const f = said(end);
+      expect([page.finding(f), page.findingRest(f), findingNl(f)]).toEqual([nl + met, "", nl + met]);
+    }
+    // Other words after it stay as recorded, beside the page's own.
+    const odd = said(" (request A-1, something new)");
+    expect([page.finding(odd), page.findingRest(odd)]).toEqual([MESSAGES.nl["finding.new_supplier"], odd.detail]);
+  });
+
   it("any other note: its words in Dutch, and the recorded text beside them, never instead of it", () => {
     const f = { code: "unusual_amount", level: "warn", detail: "EUR 900.00 is more than 3 times this supplier's usual EUR 100.00 (the median of 4 earlier invoices)" };
     expect([page.finding(f), page.findingRest(f)]).toEqual([MESSAGES.nl["finding.unusual_amount"], f.detail]);
