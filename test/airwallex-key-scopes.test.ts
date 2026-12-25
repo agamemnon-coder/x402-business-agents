@@ -111,7 +111,7 @@ describe("scoped Airwallex keys per role", () => {
       return [r.balances(), r.balancesAll(), r.getTransfer("t1"), r.findTransferByRequestId("x"), r.findTransferByRequestIdStrict("x"), r.findConversionByRequestId("x"),
         any.createTransfer!({ requestId: "x", beneficiaryId: "b", amountCents: 1, currency: "EUR", reference: "r", method: "SWIFT", approvalSha256: "a".repeat(64) }),
         any.createQuote!({ buyCurrency: "EUR", sellCurrency: "USD", buyAmountCents: 100 }), any.currentRate!({ buyCurrency: "EUR", sellCurrency: "USD", buyAmountCents: 100 }),
-        any.transitionTransfer!("t1", "SENT"), any.findBeneficiaryByIban!("DE89370400440532013000")];
+        any.transitionTransfer!("t1", "SENT"), any.findBeneficiaryByIban!("DE89370400440532013000"), r.readPayee("x1")];
     });
     expect(payout.refused).toEqual([]);
     for (const c of payout.calls) expect(ROLE_CALLS.payout, c).toContain(c);

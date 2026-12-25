@@ -48,6 +48,7 @@ import { cleanText, totalLine, totalLineCurrency } from "./reading.js";
 import { scanTotalLine, scanTranscription, scanView } from "./detail.js";
 import { comparedWithCorrected, correctionOf, correctionView } from "./correct.js";
 import { asHeld } from "./holdClearance.js";
+import { payeeAtBankFinding } from "../policy/payeeAtBank.js";
 import { apInvoice, apInvoices, setStatus, type ApInvoiceRow, type Finding } from "./store.js";
 import { commitmentsCents, inFlightCents, payoutBeneficiary, proposeSupplierPayment, type SupplierPaymentOutcome } from "../payouts/plan.js";
 import type { PlanGate, PlannedPayment } from "../payouts/planGate.js";
@@ -462,7 +463,7 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
     if (p.request_id) p.request_id = liveRequestId(db, p.request_id);
     // A proposal that failed with its payout still open at Airwallex (a lost answer, not resolved yet) or already paid
     // is not over: the invoice is never offered for payment again while that payout may be live (red team, 8 November).
-    const payout = p.request_id ? db.prepare("SELECT status, transfer_id FROM transfers WHERE request_id = ?").get(p.request_id) as { status: string; transfer_id: string | null } | undefined : undefined;
+    const payout = p.request_id ? db.prepare("SELECT status, transfer_id, failure_type FROM transfers WHERE request_id = ?").get(p.request_id) as { status: string; transfer_id: string | null; failure_type: string | null } | undefined : undefined;
     // An owner threw the file away: the bill can be filed again, unless the bank's statement names the file after all.
     if (p.status === "EXECUTED" && thrownAway(db, inv.proposal_id!) && !rowConflict(db, p.request_id!)) p.status = "FILE THROWN AWAY";
     // One the bank had (a transfer id) that ended FAILED or CANCELLED goes to a person below, never back to ready by itself.
@@ -488,6 +489,7 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       // Held as a possible copy of another supplier's invoice (src/policy/cloneHold.ts): back to a person, not to ready.
       const holds = openCloneHolds(db, inv.id), held = holds[0];
       const [was, pid] = [p.status, inv.proposal_id!];
+      const moved = payeeAtBankFinding(db, pid);
       // A conversion whose answer was lost still holds its money (src/policy/payoutLock.ts): only this payment's own
       // re-run looks it up, so it is not closed and the invoice is not offered again before its time is over.
       if (was === "FAILED" && Date.parse(p.expires_at) > now.getTime() && db.prepare("SELECT 1 FROM payout_reservations r JOIN money_steps m ON m.action_id = r.proposal_id AND m.step = 'conversion' AND m.key = r.key WHERE r.proposal_id = ? AND r.status = 'HELD' AND m.status = 'STARTED'").get(pid)) continue;
@@ -500,7 +502,7 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       if (other) {
         const back = db.transaction(() => {
           close();
-          return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: asHeld(apInvoice(db, inv.id)?.findings ?? inv.findings), reason: `${pid} ${was.toLowerCase()}; ${other}, the invoice it was compared with, was corrected: checked again` }, now);
+          return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: [...asHeld(apInvoice(db, inv.id)?.findings ?? inv.findings), ...(moved ? [moved] : [])], reason: `${pid} ${was.toLowerCase()}; ${other}, the invoice it was compared with, was corrected: checked again` }, now);
         }).immediate();
         clearStaleNote(db, inv.id);
         const [next] = await recheck(db, { now: () => now, agents: false, ...(opts.sink ? { sink: opts.sink } : {}) }, [inv.id]);
@@ -511,11 +513,14 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
         close();
         // Each match goes with it as a finding (22 Dec, finding 49): a person reads why it is held, and a check that has to
         // wait for its PDF has a finding to be kept on (./notRead.ts keepCheckAgain), so it is never held for good.
-        const mine = apInvoice(db, inv.id)?.findings ?? inv.findings;
+        // Not sent because the payee at Airwallex was another account, or could not be read (src/policy/payeeAtBank.ts): a
+        // person looks, and that finding goes with the bill whatever else holds it.
+        const mine: ApInvoiceRow["findings"] = [...(apInvoice(db, inv.id)?.findings ?? inv.findings).filter((f) => !moved || f.code !== moved.code), ...(moved ? [moved] : [])];
         const matches = holds.filter((h) => !mine.some((f) => f.other_supplier && f.of === h.other_invoice_id)).map((h) => apInvoice(db, h.other_invoice_id)).filter((x): x is ApInvoiceRow => !!x);
         // The same for a bill its supplier collects itself, where the notice came after it was filed (src/policy/debitHold.ts):
         // it goes back with that as its finding, so a person reads why and can release it.
         if (!held && debitHeld(db, inv.id)) return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: withDebit(db, { ...inv, findings: mine }), reason: `${pid} ${was.toLowerCase()}; the supplier collects it itself, so a person decides` }, now);
+        if (!held && moved) return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: mine, reason: `${pid} ${was.toLowerCase()}; ${moved.detail}`.slice(0, 500) }, now);
         return held
           ? setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: [...mine, ...matches.map((x) => cloneFinding({ id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no }, inv))], reason: `${pid} ${was.toLowerCase()}; it is held as a possible copy of ${held.other_invoice_id} (${held.hold_id}) until a person decides` }, now)
           : setStatus(db, inv.id, "ready", "system", { proposal_id: null, reason: `${pid} ${was.toLowerCase()}; it can be filed again` }, now);
@@ -528,7 +533,10 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
         // Sent, then failed at Airwallex before it was paid (a follow-up read it: src/payouts/follow.ts). The invoice
         // was waiting for good; it goes to a person, and nothing is sent again under this approval.
         if (payout && (payout.status === "FAILED" || payout.status === "CANCELLED")) {
-          changed.push(setStatus(db, inv.id, "needs_review", "awx-executor", { reason: failedPayoutReason(db, p.request_id!, inv.proposal_id!, "failed at Airwallex after it was sent") }, now));
+          // Its replacement was not sent because the payee at Airwallex was another account (src/policy/payeeAtBank.ts): the
+          // bill says so, and a second look by code does not make it ready.
+          const moved = payout.failure_type === "held_by_purser" ? payeeAtBankFinding(db, inv.proposal_id!) : null;
+          changed.push(setStatus(db, inv.id, "needs_review", "awx-executor", { ...(moved ? { findings: [...inv.findings.filter((f) => f.code !== moved.code), moved] } : {}), reason: `${failedPayoutReason(db, p.request_id!, inv.proposal_id!, "failed at Airwallex after it was sent")}${moved ? `; ${moved.detail}` : ""}`.slice(0, 500) }, now));
           clearStaleNote(db, inv.id);
         }
         continue;

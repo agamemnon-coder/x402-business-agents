@@ -175,6 +175,18 @@ describe("micro-verification", () => {
     await expect(sendMicroVerification(db, awx, cid, "human", at(1))).rejects.toThrow("is sent; nothing is sent again");
   });
 
+  it("a payee whose account at Airwallex is not the one on file gets not even the cent; put right, one cent goes (24 Dec)", async () => {
+    const db = openDb(":memory:");
+    const { awx, ben } = await changed(db, { [COOLING_HOURS_KEY]: "24", [MICRO_VERIFY_KEY]: "on" });
+    const cid = coolingId(db);
+    awx.changedPayees.set(ben, { iban: "DE89370400440532013000" });
+    await expect(sendMicroVerification(db, awx, cid, "human", at(1))).rejects.toThrow(/payee_at_bank: the payee at Airwallex is not the one on file/);
+    expect(awx.statementOf(ben)).toHaveLength(0);
+    awx.changedPayees.clear();
+    await sendMicroVerification(db, awx, cid, "human", at(1));
+    expect(awx.statementOf(ben)).toHaveLength(1);
+  });
+
   it("a payee Sentinel Guard froze gets not even the cent: refused before it, and when the freeze lands during the look-up (22 Dec)", async () => {
     const frozen = (db: DB, on = true) => setPayeeFreeze(db, { payee: payeeKey(VENDOR)!, on, by: "purser-guard" }, at(1));
     const db = openDb(":memory:");

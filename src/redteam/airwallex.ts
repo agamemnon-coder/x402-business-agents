@@ -7,7 +7,7 @@ import { SEPA_FEE_ESTIMATE_EUR_CENTS } from "../payouts/sepa.js";
 
 /** The sandbox's fee on a EUR SEPA payout, 10 November (docs/runs/2026-11-10-platform-e2e.md), for a world that charges it. */
 export const SANDBOX_SEPA_FEE_CENTS = SEPA_FEE_ESTIMATE_EUR_CENTS;
-import type { AirwallexRail, AnyQuote, Balance, Beneficiary, Conversion, Currency, Deposit, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayoutRail, PlatformFee, Quote, SandboxSim, Transfer, MarketRate } from "../airwallex/port.js";
+import type { AirwallexRail, AnyQuote, Balance, Beneficiary, Conversion, Currency, Deposit, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayeeRead, PayoutRail, PlatformFee, Quote, SandboxSim, Transfer, MarketRate } from "../airwallex/port.js";
 
 /**
  * The stand-in's SWIFT fee for a EUR payout: the one constant every simulated rail charges (FakeAirwallex here, the
@@ -27,7 +27,7 @@ export class FakeAirwallex implements AirwallexRail, SandboxSim, PayoutRail {
   deposits: (Deposit & { createdAt: string })[] = [];
   quotes = new Map<string, Quote>();
   conversions: Conversion[] = [];
-  beneficiaries: Beneficiary[] = [];
+  beneficiaries: (Beneficiary & { method?: "LOCAL" | "SWIFT" })[] = [];
   transfers: (Transfer & { metadata: string; reference?: string; agreementSha256?: string; method?: string })[] = [];
   /** The approval hash each conversion carried in its metadata, by conversion id (as Airwallex keeps it). */
   conversionMetadata = new Map<string, string>();
@@ -106,9 +106,26 @@ export class FakeAirwallex implements AirwallexRail, SandboxSim, PayoutRail {
   async findConversionByRequestId(requestId: string) { const c = this.conversions.find((x) => x.requestId === requestId); return c && { ...c }; }
   async findBeneficiaryByIban(iban: string) { return this.beneficiaries.find((b) => b.iban === iban); }
   async createBeneficiary(b: NewBeneficiary): Promise<Beneficiary> {
-    const ben = { id: `ben_${++this.n}`, name: b.name, iban: b.iban, bic: b.bic, currency: b.currency };
+    const ben = { id: `ben_${++this.n}`, name: b.name, iban: b.iban, bic: b.bic, currency: b.currency, ...(b.method ? { method: b.method } : {}) };
     this.beneficiaries.push(ben);
     return ben;
+  }
+  /** How often a payee was read by its id, and whether the next reads fail (no answer). Not in `calls`: it moves nothing. */
+  payeeReads = 0;
+  payeeUnreadable = false;
+  /** An account changed behind an id at Airwallex itself, by someone in its web app. */
+  changedPayees = new Map<string, Partial<PayeeRead>>();
+  async readPayee(id: string): Promise<PayeeRead> {
+    this.payeeReads++;
+    if (this.payeeUnreadable) throw new AirwallexAmbiguous("/beneficiaries/{id}", new Error("socket hang up"));
+    const a = this.beneficiaries.find((b) => b.id === id), p = this.payoutBeneficiaries.find((b) => b.id === id);
+    if (!a && !p) throw Object.assign(new Error("beneficiary_not_found"), { code: "beneficiary_not_found" });
+    const k = p?.bank;
+    return {
+      ...(a ? { id, country: a.iban.slice(0, 2), currency: a.currency, iban: a.iban, bic: a.bic, methods: [a.method ?? "SWIFT"] }
+        : { id, country: k!.country, currency: k!.currency, iban: k!.iban ?? null, accountNumber: k!.accountNumber ?? null, routingType: k!.routingType ?? null, routingValue: k!.routingValue ?? null, bic: k!.swiftCode ?? null, methods: [p!.method] }),
+      ...this.changedPayees.get(id),
+    };
   }
   async createTransfer(t: NewTransfer): Promise<Transfer> {
     this.calls.push("createTransfer");

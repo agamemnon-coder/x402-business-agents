@@ -18,7 +18,7 @@ const target = (href: string) => posix.normalize(posix.join(posix.dirname(DOC), 
 
 describe("docs/assurance.md", () => {
   it("has one row per invariant, each with five cells", () => {
-    expect(rows.length).toBe(15);
+    expect(rows.length).toBe(16);
     for (const r of rows) expect(r.split(" | "), r.slice(0, 60)).toHaveLength(5);
   });
 
