@@ -16,7 +16,7 @@
 
 | Owner | Version | Written | Review by |
 |---|---|---|---|
-| The maintainer | 1.0 | 30 November 2026 | With each release, and before it is sent to a prospect |
+| The maintainer | 1.1: the company, own keys, the uptime probe and admin keys corrected | 30 November 2026; 24 December 2026 | With each release, and before it is sent to a prospect |
 
 > [!IMPORTANT]
 > **Self-assessed, from this repository's own documents; nobody independent has checked these answers.** It follows
@@ -28,7 +28,7 @@
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Who provides the service? | Purser's maintainer, a private person in the Netherlands. **No company is registered yet** | [/privacy](../../src/redesign/privacy.ts), [instructions-for-use.md](instructions-for-use.md#1-the-provider) |
+| Who provides the service? | Purser, an eenmanszaak (sole proprietorship) registered with the KvK, 99470160, in the Netherlands. One person, no legal personality of its own, no BV yet | [/privacy](../../src/redesign/privacy.ts), [instructions-for-use.md](instructions-for-use.md#1-the-provider) |
 | Is the service in production? | **No.** Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail; a public demo at `/try` with made-up companies. No customer uses it yet | [go-live.md](../go-live.md), [cloud.md](../cloud.md) |
 | Staff with access to customer data | One person, the maintainer; no deputy | [incident-response.md](incident-response.md#roles), [templates/dpa.md](templates/dpa.md#4-confidentiality) |
 
@@ -64,7 +64,7 @@
 | Customer sign-in | Passkeys (no passwords); optional sign-in with Google, Microsoft, GitHub or Apple, to read only | [cloud.md](../cloud.md), [roles.md](../security/roles.md) |
 | MFA for payment approval | A passkey signature over the hash of the exact terms (possession, unlocked by biometrics or PIN on the device) | [psd2-sca.md](psd2-sca.md), [phone-approval.md](../phone-approval.md) |
 | Role-based access | Owner, CFO, accountant, viewer; scoped API keys; step-up for sensitive changes | [roles.md](../security/roles.md) |
-| Operator (admin) access | One platform admin token (stored as its SHA-256); owner recovery needs two platform admins, and there is one today, so no recovery can be made yet | [cloud.md](../cloud.md) |
+| Operator (admin) access | A named platform admin key that stops after at most 90 days (stored as its SHA-256), with that admin's passkey for each action; the product cloud refuses the old shared token. Owner recovery needs two platform admins, and there is one today, so no recovery can be made yet | [runbook.md](../runbook.md#platform-admin-keys) |
 
 ## Cryptography and keys
 
@@ -73,7 +73,7 @@
 | Encryption in transit | TLS (Cloudflare) | [docs/security.md](../security.md#security-headers-and-rate-limits-checked-2-november) |
 | Encryption at rest | At the storage layer, what Cloudflare provides (not documented or verified in this repository); in addition, with AES-256-GCM under a data key per company (wrapped by a Worker secret, or the company's own KMS key): OAuth tokens, the webhook secret, alert targets and chat hooks, and since 22 December the invoice files, received mail, the archive and exports. Not the searched bookkeeping columns. Not end-to-end: the service opens the files to do its work | [data-inventory.md](../privacy/data-inventory.md#a-companys-data-at-rest-in-purser-cloud-what-purser-encrypts) |
 | Key management | Documented: generation, storage, rotation, compromise, destruction | [key-management.md](../security/key-management.md) |
-| Customer-managed keys | **No** | — |
+| Customer-managed keys | **Built, not switched on, never tried with a real key.** AWS KMS and Google Cloud KMS are fakes in the tests; no company can set a key today | [byok.md](../security/byok.md) |
 
 ## Operations and resilience
 
@@ -81,7 +81,7 @@
 |---|---|---|
 | Backups | D1 Time Travel and Durable Object point-in-time recovery (Cloudflare's, automatic); the documents are in the same D1 database, with **no second copy elsewhere**; **no restore rehearsed** | [ops/backup-and-restore.md](../ops/backup-and-restore.md) |
 | RTO / RPO | Targets only: 4 hours / 1 hour; not measured | [ops/backup-and-restore.md](../ops/backup-and-restore.md#targets) |
-| Availability commitment | **No SLA.** Objectives only (99.5% for `/v1/health`); a probe from GitHub Actions has run since 5 December 2026 (GitHub decides its timing, so no interval is promised); its runs failed until 10 December because the monitor it checks could not alert or ship its log yet, and have passed since ([record](../evidence/uptime-runs-2026-12-24.md)); no month of figures is published yet | [ops/slo.md](../ops/slo.md) |
+| Availability commitment | **No SLA.** Objectives only (99.5% for `/v1/health`). A probe runs every five minutes from Cloudflare and on a schedule from GitHub, and the five-minute results are public as data at [purseragent.com/status/uptime.json](https://purseragent.com/status/uptime.json) (the page [/status](https://purseragent.com/status) shows separate checks, once an hour); no full month has been written up | [ops/slo.md](../ops/slo.md) |
 | Incident response | Documented classes, runbook, communication plan, breach register; never exercised on a real incident | [incident-response.md](incident-response.md), [docs/runbook.md](../runbook.md) |
 | Logging and monitoring | Structured logs without secrets or names; a platform security log kept a year | [data-inventory.md](../privacy/data-inventory.md#purser-cloud-logs) |
 | Business continuity if the provider is unavailable | **Not in place**: no second person holds access yet (break-glass is an owner action) | [ops/backup-and-restore.md](../ops/backup-and-restore.md#break-glass) |

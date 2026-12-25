@@ -146,7 +146,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 
 ## What the owner fills in
 
-Every TODO(owner) above, in this order: Purser's legal entity and its LEI (nothing can be registered against a provider with no legal entity); each provider's contracting entity, LEI, headquarters and parent, from the contract when there is one; the annual expense; the data locations the register lacks; the type of ICT service for each (confirm or change the proposal); the alternatives for each critical provider by name; and the date of each assessment. Then put the fields into [third-parties.json](third-parties.json), not here: this page is generated from it.
+Every TODO(owner) above, in this order: Purser's name as registered (the company's papers are in [docs/compliance](README.md)) or the BV's once there is one, and its LEI (it has none yet); each provider's contracting entity, LEI, headquarters and parent, from the contract when there is one; the annual expense; the data locations the register lacks; the type of ICT service for each (confirm or change the proposal); the alternatives for each critical provider by name; and the date of each assessment. Then put the fields into [third-parties.json](third-parties.json), not here: this page is generated from it.
 
 The templates this page does not fill: B_01.01 to B_01.03 (the entity keeping the register, its group and branches), B_02.01 and B_02.03 (arrangement-level and intra-group data), B_03.01 to B_03.03 (who signs), B_04.01 (which entities use each service), B_06.01 in full (the entity's own functions and their recovery objectives) and B_99.01 (the entity's definitions). They are the financial entity's own data.
 

@@ -1092,8 +1092,8 @@
    "id": "P04-020",
    "title": "Environment-specific secrets and development/production isolation",
    "status": "partial",
-   "evidence": "cloud/wrangler.jsonc (placeholders); docs/security/key-management.md#inventory; docs/go-live.md",
-   "gap": "No production environment exists yet; the dev/prod split is a plan, not a checked configuration.",
+   "evidence": "cloud/wrangler.jsonc; cloud/wrangler.try.jsonc; test/deployment-share-nothing.test.ts; docs/security/key-management.md#inventory; docs/go-live.md",
+   "gap": "Production (cloud/wrangler.jsonc) and the demo (cloud/wrangler.try.jsonc) share no database, name or key, held by a test; a staging environment and a check of the deployed settings against the repository are still open.",
    "owner": "owner",
    "priority": "P2",
    "effort": "M"
@@ -2753,7 +2753,7 @@
    "title": "TLS 1.3, legacy TLS policy, cipher suite review, certificate validation",
    "status": "partial",
    "evidence": "scripts/tls-scan.ts; docs/evidence/tls-scan-2026-12-05.json; test/tls-scan.test.ts; cloud/src/tlsProbe.ts",
-   "gap": "workers.dev accepts TLS 1.0/1.1 and CBC suites (ASVS V9.1.2/3 fail); needs a custom domain with minimum TLS 1.2 and AEAD-only.",
+   "gap": "purseragent.com takes TLS 1.2 or later since 15 December (docs/security/domain.md); its cipher suites are not scanned yet, and the demo's workers.dev address still accepts TLS 1.0/1.1 and CBC suites (ASVS V9.1.2/3 fail).",
    "owner": "owner",
    "priority": "P1",
    "effort": "S"
@@ -2821,9 +2821,9 @@
   {
    "id": "P09-009",
    "title": "WAF managed/custom rules with false-positive testing",
-   "status": "open_owner",
-   "evidence": "docs/go-live.md (WAF and edge rate limits: Open); docs/cloud.md",
-   "gap": "No Cloudflare WAF rules set in front of the Worker (needs a custom domain and dashboard action); only in-Worker limits and the rate-limit binding.",
+   "status": "partial",
+   "evidence": "docs/security/domain.md (Cloudflare settings); docs/go-live.md (WAF and edge rate limits: Partly); docs/cloud.md",
+   "gap": "Since 15 December the domain has one WAF rule (scanners' paths blocked) and one rate limiting rule (the pilot form), docs/security/domain.md; more rules and a false-positive test are still open.",
    "owner": "owner",
    "priority": "P1",
    "effort": "S"
@@ -2883,7 +2883,7 @@
    "title": "DNSSEC for supported domains and registrar security",
    "status": "partial",
    "evidence": "src/domainCheck/checks.ts; docs/security/domain.md; docs/security/owner-accounts.md",
-   "gap": "Checker for DNSSEC built; no owned domain yet, so nothing deployed or checked live; registrar lock is the owner's action.",
+   "gap": "DNSSEC is active on purseragent.com since 15 December (docs/security/domain.md); the registrar's settings are the owner's action.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -2892,8 +2892,8 @@
    "id": "P09-016",
    "title": "CAA records, certificate monitoring, domain takeover prevention",
    "status": "partial",
-   "evidence": "src/domainCheck/checks.ts; src/domainCheck/ct.ts; docs/security/domain.md",
-   "gap": "CAA and Certificate Transparency checks built; no domain registered to apply or monitor.",
+   "evidence": "src/domainCheck/checks.ts; src/domainCheck/ct.ts; .github/workflows/ct-watch.yml; docs/security/domain.md",
+   "gap": "The domain has CAA records for its two CAs and DNSSEC since 15 December (docs/security/domain.md), and the Certificate Transparency watch is scheduled daily; the check on takeover of the domain's other names is still open.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -3003,7 +3003,7 @@
    "title": "Secure email transport with MTA-STS/TLS-RPT where applicable",
    "status": "partial",
    "evidence": "src/domainCheck/checks.ts (mta-sts, tls-rpt, dmarc); docs/security/domain.md; test/cloud-mail-auth.test.ts",
-   "gap": "Checks built; no domain, so no MTA-STS policy, TLS-RPT or DMARC published (go-live: Open).",
+   "gap": "purseragent.com serves its MTA-STS policy in enforce mode and publishes TLS-RPT and DMARC p=reject (src/lib/mtaSts.ts, docs/security/domain.md); no TLS report has been written up here.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -3043,7 +3043,7 @@
    "title": "Separate production, staging, development and sandbox accounts/projects/secrets",
    "status": "partial",
    "evidence": "cloud/wrangler.jsonc; cloud/wrangler.try.jsonc; test/cloud-production-samples.test.ts",
-   "gap": "Separate production and try Worker configs with no samples in production; no staging, and no production deployment or separate Cloudflare account yet.",
+   "gap": "Production (app.purseragent.com) and the demo are separate Workers with their own database and secrets, no samples in production; no staging, and no separate Cloudflare account.",
    "owner": "owner",
    "priority": "P2",
    "effort": "M"
@@ -3263,7 +3263,7 @@
    "title": "Endpoint/origin access controls, WAF and rate-limit configuration verification",
    "status": "partial",
    "evidence": "cloud/src/tlsProbe.ts; test/cloud-edge-limit.test.ts; scripts/tls-scan.ts",
-   "gap": "Rate-limit binding and TLS probe verified in code; WAF rules absent and no automated check of live edge configuration.",
+   "gap": "Rate-limit binding and TLS probe verified in code; the domain's two edge rules are written down (docs/security/domain.md), and nothing checks the live edge configuration by itself.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -5193,7 +5193,7 @@
    "title": "Data flow and lawful basis mapping; record of processing activities",
    "status": "partial",
    "evidence": "docs/compliance/gdpr.md (RoPA R1..R13); docs/privacy/data-inventory.md (legal bases)",
-   "gap": "Engineering reading only; legal bases and controller/processor split not confirmed by an adviser, and no legal entity is named.",
+   "gap": "Engineering reading only; the controller is named (docs/compliance/gdpr.md), and the legal bases and the controller/processor split are not confirmed by an adviser.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -7173,7 +7173,7 @@
    "title": "Business-owned domain and registrar with hardware MFA and recovery controls",
    "status": "partial",
    "evidence": "docs/security/owner-accounts.md; src/ops/ownerAccounts.ts; test/owner-account-check.test.ts",
-   "gap": "Rules and a read-only checker exist; the registrar's hardware MFA cannot be read by any API, and the domain (bought 6 Dec per PLAN.md) is held by a private person, not a business.",
+   "gap": "Rules and a read-only checker exist; the registrar's hardware MFA cannot be read by any API, and no record shows the domain (bought 6 Dec per PLAN.md) held in the business's name.",
    "owner": "owner",
    "priority": "P1",
    "effort": "S"
@@ -7182,8 +7182,8 @@
    "id": "P21-002",
    "title": "DNS change monitoring, registrar lock and certificate issuance monitoring",
    "status": "partial",
-   "evidence": "src/domainCheck/ct.ts; src/domainCheck/checks.ts; docs/security/domain.md; docs/security/runbooks/cloudflare-takeover.md",
-   "gap": "CT watch and DNS checker are built and tested offline; registrar lock is an owner step and no scheduled watch runs yet (docs say it waits for the domain).",
+   "evidence": "src/domainCheck/ct.ts; src/domainCheck/checks.ts; docs/security/domain.md; docs/security/runbooks/cloudflare-takeover.md; .github/workflows/ct-watch.yml",
+   "gap": "The Certificate Transparency watch is scheduled daily (.github/workflows/ct-watch.yml); the DNS checker runs by hand, and the registrar's settings are an owner step.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -7191,9 +7191,9 @@
   {
    "id": "P21-003",
    "title": "SPF and DKIM properly configured for every authorized sender",
-   "status": "open_owner",
+   "status": "partial",
    "evidence": "src/domainCheck/checks.ts; docs/go-live.md; ops/go-live/README.md",
-   "gap": "No domain is routed to mail, so no SPF or DKIM records exist; the checker and the record list are ready for the owner to publish.",
+   "gap": "SPF and Cloudflare's DKIM keys are published for purseragent.com since 15 December (docs/security/domain.md); SPF still ends in ~all, and another mail program needs its own record first.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -7201,9 +7201,9 @@
   {
    "id": "P21-004",
    "title": "DMARC reporting and staged enforcement after legitimate sender validation",
-   "status": "open_owner",
+   "status": "partial",
    "evidence": "src/domainCheck/checks.ts; docs/security/domain.md",
-   "gap": "No DMARC record published; checker demands p=reject directly, with no staged none/quarantine path or report analysis (parsedmarc) for a domain that will send mail.",
+   "gap": "DMARC p=reject is published since 15 December (docs/security/domain.md); it went there without a staged none or quarantine step, and nothing analyses the reports.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -7211,9 +7211,9 @@
   {
    "id": "P21-005",
    "title": "MTA-STS and TLS reporting where applicable",
-   "status": "open_owner",
-   "evidence": "src/domainCheck/checks.ts; docs/security/domain.md; test/security-program-domain.test.ts",
-   "gap": "Checker and policy text exist; nothing is published and the policy host needs a Worker route on the domain.",
+   "status": "partial",
+   "evidence": "src/domainCheck/checks.ts; src/lib/mtaSts.ts; docs/security/domain.md; test/security-program-domain.test.ts",
+   "gap": "purseragent.com serves its MTA-STS policy in enforce mode and publishes TLS-RPT (docs/security/domain.md); no TLS report has been written up here.",
    "owner": "owner",
    "priority": "P3",
    "effort": "S"
@@ -7223,7 +7223,7 @@
    "title": "Email routing isolation per tenant and authenticated ingestion",
    "status": "partial",
    "evidence": "cloud/src/mail.ts; test/cloud-mail-forwarding.test.ts; test/cloud-mail-privacy.test.ts; test/cloud-mail-auth.test.ts",
-   "gap": "Per-company address, unknown address refused, daily quota and sender-auth verdict are built and tested on fakes; never run against live Email Routing (no domain).",
+   "gap": "Per-company address, unknown address refused, daily quota and sender-auth verdict are tested on fakes; Email Routing runs on in.purseragent.com since 18 December (docs/cloud.md), and no live message is on record here.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -7953,7 +7953,7 @@
    "title": "GDPR roles, lawful basis, records, notices, rights, DPA, DPIA and transfers",
    "status": "partial",
    "evidence": "docs/compliance/gdpr.md; docs/compliance/dpia-purser-cloud.md; docs/compliance/templates/dpa.md; docs/compliance/transfers.md",
-   "gap": "Records, DPIA draft, notice and DPA template exist; no DPA signed, the transfer mechanism recorded for four providers only, no lawyer review, and the controller is a private person with no entity.",
+   "gap": "Records, DPIA draft, notice and DPA template exist; the company is registered and its papers are in docs/compliance; no DPA signed, the transfer mechanism recorded for four providers only, no lawyer review.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"
@@ -8163,7 +8163,7 @@
    "title": "Maintain trust center with accurate security claims, policies and evidence summaries",
    "status": "partial",
    "evidence": "src/redesign/security.ts; docs/claims.md; test/claims-opening.test.ts; docs/compliance/vendor-questionnaire.md",
-   "gap": "Public /security page, claims ledger and a questionnaire exist; no dedicated trust center on a Purser domain with policies and dated evidence summaries.",
+   "gap": "Public /security and /trust pages, a claims ledger and a questionnaire exist on purseragent.com and in the repository; no policies to download and no dated evidence summaries on the site.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -8183,7 +8183,7 @@
    "title": "Register legal entity; verify structure, beneficial ownership and tax obligations",
    "status": "open_owner",
    "evidence": "docs/privacy/owner-checklist.md (item 1)",
-   "gap": "No company is registered; the controller is a private person (no KvK number). Needs the owner and an adviser.",
+   "gap": "The company is registered; its papers are in docs/compliance. Open: whether a BV is needed, and the tax side. Needs the owner and an adviser.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"
@@ -8213,7 +8213,7 @@
    "title": "Trademark/name/domain due diligence and consistent brand ownership",
    "status": "open_owner",
    "evidence": "",
-   "gap": "No trademark search or filing for the name Purser; domain purseragent.com bought per PLAN.md but not yet used or recorded in the repository.",
+   "gap": "No trademark search or filing for the name Purser; the domain purseragent.com is in use since 15 December (docs/security/domain.md).",
    "owner": "owner",
    "priority": "P3",
    "effort": "S"
@@ -8353,7 +8353,7 @@
    "title": "Public trust center, security contact, status page and accurate claims",
    "status": "partial",
    "evidence": "src/redesign/status.ts; src/redesign/security.ts; src/lib/securityTxt.ts; docs/claims.md",
-   "gap": "Status page, security page, security.txt and claims ledger exist on workers.dev; security.txt unsigned, no own domain, no policies download or incident history.",
+   "gap": "Status, security and trust pages and security.txt are on purseragent.com, with a claims ledger in the repository; security.txt is unsigned, and there is no policies download or incident history.",
    "owner": "owner",
    "priority": "P2",
    "effort": "M"
@@ -8361,9 +8361,9 @@
   {
    "id": "P25-019",
    "title": "Production infrastructure, domain, certificates, WAF, monitoring, secrets, env separation",
-   "status": "open_owner",
-   "evidence": "docs/go-live.md; ops/go-live/README.md; src/ops/uptime.ts",
-   "gap": "No production deployment; WAF rules, external monitor account, own domain and production secrets are open owner steps.",
+   "status": "partial",
+   "evidence": "docs/go-live.md; ops/go-live/README.md; src/ops/uptime.ts; cloud/wrangler.jsonc; docs/cloud.md",
+   "gap": "app.purseragent.com runs on test money since 16 December with its domain, certificates, database and secrets, probed every five minutes (docs/cloud.md, docs/ops/slo.md); open: a staging environment, the real-money keys and the owner's steps in docs/security/owner-actions.md.",
    "owner": "owner",
    "priority": "P1",
    "effort": "L"
@@ -8373,7 +8373,7 @@
    "title": "Production deployment approval process, release checklist and rollback/reconciliation plan",
    "status": "partial",
    "evidence": "docs/releasing.md; .github/workflows/change-ticket.yml; .github/workflows/deploy.yml; docs/runbook.md",
-   "gap": "Release and deploy gates exist for the test sites; no production approval record or tested rollback with reconciliation of in-flight payments.",
+   "gap": "Release and deploy gates exist for all three Workers, on test money; no production approval record or tested rollback with reconciliation of in-flight payments.",
    "owner": "owner",
    "priority": "P2",
    "effort": "M"
@@ -8693,7 +8693,7 @@
    "title": "Security review covers current release and high-risk deployment configuration",
    "status": "partial",
    "evidence": ".github/workflows/claude-security-review.yml; docs/security/ai-security-review.md; docs/evidence/dast-zap-2026-11-19.md",
-   "gap": "Every PR gets an AI review; no review of a production deployment configuration, which does not exist yet.",
+   "gap": "Every PR gets an AI review where its key is set; no review of the deployed settings of app.purseragent.com is on record.",
    "owner": "owner",
    "priority": "P2",
    "effort": "M"
@@ -8791,9 +8791,9 @@
   {
    "id": "P26-014",
    "title": "Production secrets, WAF, monitoring, audit export and recovery verified live without exposing secrets",
-   "status": "open_owner",
-   "evidence": "docs/go-live.md; ops/go-live/status.ts",
-   "gap": "No production exists; WAF, external monitor and production secrets are open, and nothing can be verified live yet.",
+   "status": "partial",
+   "evidence": "docs/go-live.md; ops/go-live/status.ts; src/ops/uptime.ts; docs/security/key-management.md",
+   "gap": "app.purseragent.com runs with its secrets set in Cloudflare and is probed every five minutes; the live check of the edge rules, the monitoring, the audit export and recovery is still to be made and written up.",
    "owner": "owner",
    "priority": "P1",
    "effort": "L"
@@ -8941,9 +8941,9 @@
   {
    "id": "X-PLAN-006",
    "title": "ASVS V9.1.2/V9.1.3: purseragent.com with min TLS 1.2, modern ciphers, then rescan",
-   "status": "open_code",
+   "status": "partial",
    "evidence": "docs/security/domain.md; docs/evidence/tls-scan-2026-12-05.json; cloud/wrangler.jsonc",
-   "gap": "Owner set the zone, but no purseragent.com route or host appears in any wrangler config, and the TLS scan has not been rerun on the new domain.",
+   "gap": "app.purseragent.com is a custom domain in cloud/wrangler.jsonc and the zone takes TLS 1.2 or later (docs/security/domain.md); the TLS scan has not been run on purseragent.com.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -8973,7 +8973,7 @@
    "title": "ASVS V8.1.5 (L3): D1 Time Travel restore rehearsed on the account",
    "status": "open_owner",
    "evidence": "cloud/scripts/d1TimeTravel.ts; docs/ops/backup-and-restore.md",
-   "gap": "Script and runbook exist, but purser-cloud's D1 was never created or deployed, so no restore has been rehearsed or recorded.",
+   "gap": "Script and runbook exist and purser-cloud's D1 database runs since 16 December (docs/cloud.md); the rehearsal on the account is an owner step (docs/security/owner-actions.md).",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -9153,7 +9153,7 @@
    "title": "PQ TLS end to end on the custom domain",
    "status": "partial",
    "evidence": ".github/workflows/pq-tls.yml; test/pq-tls-check.test.ts; docs/security/post-quantum.md",
-   "gap": "X25519MLKEM768 measured on workers.dev; the custom domain is not wired and PQ certificates are not available from CAs.",
+   "gap": "X25519MLKEM768 measured on workers.dev; purseragent.com and app.purseragent.com are in use and not measured yet, and PQ certificates are not available from CAs.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -9331,9 +9331,9 @@
   {
    "id": "X-PLAN-045",
    "title": "CAA records on the domain",
-   "status": "open_owner",
-   "evidence": "docs/security/domain.md",
-   "gap": "No CAA record is recorded as set; needs Cloudflare DNS, then the domain check.",
+   "status": "done",
+   "evidence": "docs/security/domain.md (Cloudflare settings: CAA for letsencrypt.org and pki.goog with an iodef address, set and read back on 15 December); src/domainCheck/checks.ts",
+   "gap": "",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -9351,9 +9351,9 @@
   {
    "id": "X-PLAN-047",
    "title": "WAF and bot rules tuned per route",
-   "status": "open_owner",
-   "evidence": "docs/go-live.md (WAF and edge rate limits: Open)",
-   "gap": "Only in-Worker rate limits exist; no Cloudflare WAF or bot rules set.",
+   "status": "partial",
+   "evidence": "docs/security/domain.md (Cloudflare settings); docs/go-live.md (WAF and edge rate limits: Partly)",
+   "gap": "The domain has one WAF rule and one rate limiting rule since 15 December (docs/security/domain.md), and the bot rules are off on purpose; tuning them per route is still open.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -9363,7 +9363,7 @@
    "title": "SPF/DKIM/DMARC (SPF -all, DMARC reject, null MX)",
    "status": "partial",
    "evidence": "src/domainCheck/checks.ts; docs/security/domain.md",
-   "gap": "SPF, DMARC and null MX set on 6 Dec; DKIM and a real sender policy wait for mail on the domain.",
+   "gap": "The domain takes and sends mail since 15 December, so the null MX is gone: SPF, DKIM and DMARC p=reject are set (docs/security/domain.md); SPF still ends in ~all.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -9601,9 +9601,9 @@
   {
    "id": "X-PLAN-072",
    "title": "The domains in the wrangler configs",
-   "status": "open_code",
+   "status": "partial",
    "evidence": "cloud/wrangler.jsonc; cloud/wrangler.try.jsonc; worker/wrangler.jsonc",
-   "gap": "No purseragent.com route or custom domain in any wrangler config.",
+   "gap": "cloud/wrangler.jsonc carries app.purseragent.com; the site's own domain is set in Cloudflare, not in worker/wrangler.jsonc, and purser-try stays on workers.dev.",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -9673,7 +9673,7 @@
    "title": "Legal entity (BV, KvK), bank account, VAT number, insurance",
    "status": "open_owner",
    "evidence": "",
-   "gap": "No record in the repository; the owner is described as registered as a company but bank, VAT and insurance are not shown.",
+   "gap": "The company is registered; its papers are in docs/compliance. There is no BV, and the bank account, VAT number and insurance are not on record here.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"
@@ -9712,8 +9712,8 @@
    "id": "X-PLAN-083",
    "title": "A test company registered end to end in production Purser Cloud, one small real payment",
    "status": "partial",
-   "evidence": "worker/src/pilotDesk.ts; docs/runs/2026-11-10-platform-e2e.md",
-   "gap": "Sandbox end-to-end runs exist; nothing in production: no KYB, no second approver, no real payment, Cloud not deployed.",
+   "evidence": "worker/src/pilotDesk.ts; docs/runs/2026-11-10-platform-e2e.md; docs/cloud.md",
+   "gap": "Sandbox end-to-end runs exist and Purser Cloud runs at app.purseragent.com on test money; no test company registered end to end there is on record: no KYB, no second approver, no real payment.",
    "owner": "owner",
    "priority": "P1",
    "effort": "L"
@@ -9731,9 +9731,9 @@
   {
    "id": "X-PLAN-085",
    "title": "purser-cloud deployed for the first time (D1 id, migrations, R2, queues, app.purseragent.com)",
-   "status": "open_owner",
-   "evidence": "cloud/wrangler.jsonc:18 (database_id SET-AFTER-wrangler-d1-create)",
-   "gap": "Placeholder D1 id; never deployed; owner must create D1, R2, queues and the domain route.",
+   "status": "partial",
+   "evidence": "cloud/wrangler.jsonc; docs/cloud.md",
+   "gap": "Runs at app.purseragent.com for pilots on test money, with its D1 database, migrations and queues (docs/cloud.md); R2 is not enabled, so documents are kept in D1.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"
@@ -9742,8 +9742,8 @@
    "id": "X-PLAN-086",
    "title": "Production secrets set (checkpoint, enrolment seal with re-seal, session, ADMIN_KEYS, KMS, log sink, backups)",
    "status": "partial",
-   "evidence": "cloud/src/sealedFields.ts (resealAll); cloud/src/worker.ts",
-   "gap": "Re-seal job exists; no production secret is set because nothing is deployed; KMS signer, log sink and alert channels unset.",
+   "evidence": "cloud/src/sealedFields.ts (resealAll); cloud/src/worker.ts; docs/security/key-management.md",
+   "gap": "app.purseragent.com runs with its secrets set in Cloudflare (docs/go-live.md), and the re-seal job exists; the rest of this list is the owner's (docs/security/key-management.md, docs/security/owner-actions.md).",
    "owner": "owner",
    "priority": "P1",
    "effort": "S"
@@ -9773,7 +9773,7 @@
    "title": "Mail on the domain: Email Routing, DKIM, SPF, DMARC changed from no mail",
    "status": "partial",
    "evidence": "cloud/src/mail.ts; cloud/src/mailAuth.ts",
-   "gap": "Inbound mail code exists; DNS is still set to no mail; owner must configure Email Routing and DKIM.",
+   "gap": "Email Routing runs for purseragent.com and in.purseragent.com, with DKIM, SPF and DMARC published (docs/security/domain.md, docs/cloud.md); SPF still ends in ~all, and no live invoice mail is on record here.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -9943,7 +9943,7 @@
    "title": "External penetration test of the production configuration, with retest (P26-015)",
    "status": "open_owner",
    "evidence": "docs/go-live.md",
-   "gap": "Needs a contracted tester and a deployed production configuration.",
+   "gap": "Needs a contracted tester; what runs at app.purseragent.com is on test money.",
    "owner": "owner",
    "priority": "P1",
    "effort": "L"
@@ -10762,8 +10762,8 @@
    "id": "X-591-071",
    "title": "Pilot: separate tenant isolated from the demo; pilot CFO enrols a passkey",
    "status": "partial",
-   "evidence": "cloud/src/tenant.ts; worker/src/pilotDesk.ts",
-   "gap": "Tenant isolation exists; no pilot tenant created because Cloud is not deployed.",
+   "evidence": "cloud/src/tenant.ts; worker/src/pilotDesk.ts; test/deployment-share-nothing.test.ts",
+   "gap": "Tenant isolation exists and app.purseragent.com runs apart from the demo since 16 December; no pilot company's CFO has enrolled a passkey there on record.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"

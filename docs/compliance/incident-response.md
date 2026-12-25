@@ -190,7 +190,7 @@ What we propose:         <measures to limit the effects, and what you may want t
 Not known yet:           <what we are still investigating; when we will write again>
 Our contact:             <incident lead's role and how to reach them>
 
-Purser (<processor's name once a company is registered>)
+Purser (eenmanszaak, KvK 99470160)
 ```
 
 ## Reporting to an authority

@@ -75,7 +75,9 @@ import type { DisputeCase } from "../seller/desk.js";
 import { disputeReportHtml } from "../seller/report.js";
 import { TT_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
 import { pilotScopePage } from "../redesign/pilotScope.js";
-import { pressPage } from "../redesign/press.js";
+import { PRESS_PICTURES, pressPage } from "../redesign/press.js";
+import { bankCheckPage } from "../redesign/bankCheck.js";
+import { fraudTestPage } from "../redesign/fraudTest.js";
 import { trustPage } from "../redesign/trust.js";
 import { legalPages, legalTermsStamp } from "../redesign/legal.js";
 import { LEGAL_ROUTES, fillLegal, legalEntityProblem, legalRouteFor, parseLegalEntity } from "../lib/legalEntity.js";
@@ -156,6 +158,8 @@ export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   "built-with.png": { type: "image/png", body: readFileSync(new URL("../../docs/assets/logos/built-with.png", import.meta.url)) },
   // Home's hero walkthrough (src/redesign/walk.ts): the hands-on demo's own screens, captured by test/browser/try.check.ts.
   ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`try-walk-${n}.webp`, { type: "image/webp", body: readFileSync(new URL(`../../docs/assets/try-walk/walk-${n}.webp`, import.meta.url)) }])),
+  // /press's four pictures, small (24 Dec 2026): copies at 960 x 600 of the files the page links (src/redesign/press.ts).
+  ...Object.fromEntries(PRESS_PICTURES.map(({ thumb }) => [thumb, { type: "image/webp", body: readFileSync(new URL(`../../docs/assets/press/${thumb.slice("press-".length)}`, import.meta.url)) }])),
   // Purser's own mark and its link preview (src/ui/brand/), for every public page's favicon and Open Graph image.
   // 13 Nov (owner): every icon is the header's mark (src/ui/brand/mark.ts), the same bytes Purser Cloud serves.
   "favicon.svg": { type: "image/svg+xml", body: readFileSync(new URL("../ui/brand/favicon.svg", import.meta.url)) },
@@ -410,9 +414,18 @@ export const FAQ_PAGE = withSeo(faqPage("en"), "/faq");
 export const FAQ_CSP = styleAndScriptCsp(FAQ_PAGE);
 export const FAQ_NL_PAGE = withSeo(faqPage("nl"), "/nl/faq");
 export const FAQ_NL_CSP = styleAndScriptCsp(FAQ_NL_PAGE);
+/** /nl/pers (24 Dec 2026): /press in Dutch, without the founder's name. */
+export const NL_PRESS_PAGE = withSeo(pressPage("nl"), "/nl/pers");
+export const NL_PRESS_CSP = styleAndScriptCsp(NL_PRESS_PAGE);
 /** /press (15 Dec 2026): the award, its facts and quotes from the committed record, and the press contact (src/redesign/press.ts). */
 export const PRESS_PAGE = withSeo(pressPage(), "/press");
 export const PRESS_CSP = PRESS_PAGE.includes("<script>") ? styleAndScriptCsp(PRESS_PAGE) : styleOnlyCsp(PRESS_PAGE);
+/** /bank-check (24 Dec 2026): the bank's own check, by hand, in the browser; it can send nothing (connect-src 'none'). */
+export const BANK_CHECK_PAGE = withSeo(bankCheckPage(), "/bank-check");
+export const BANK_CHECK_CSP = cspFor(BANK_CHECK_PAGE).replace("connect-src 'self'", "connect-src 'none'");
+/** /fraud-test (24 Dec 2026): the sixteen blind rounds with their mistakes, from docs/evals/series.json. */
+export const FRAUD_TEST_PAGE = withSeo(fraudTestPage(), "/fraud-test");
+export const FRAUD_TEST_CSP = styleAndScriptCsp(FRAUD_TEST_PAGE);
 /** /trust (16 Dec 2026): the questions a buyer's privacy and security team asks, each routed to where it is held (src/redesign/trust.ts). */
 export const TRUST_PAGE = withSeo(trustPage(), "/trust");
 export const TRUST_CSP = TRUST_PAGE.includes("<script>") ? styleAndScriptCsp(TRUST_PAGE) : styleOnlyCsp(TRUST_PAGE);
@@ -669,6 +682,18 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   app.get("/press", (_req, res) => {
     res.setHeader("Content-Security-Policy", PRESS_CSP);
     res.type("html").send(PRESS_PAGE);
+  });
+  app.get("/bank-check", (_req, res) => {
+    res.setHeader("Content-Security-Policy", BANK_CHECK_CSP);
+    res.type("html").send(BANK_CHECK_PAGE);
+  });
+  app.get("/nl/pers", (_req, res) => {
+    res.setHeader("Content-Security-Policy", NL_PRESS_CSP);
+    res.type("html").send(NL_PRESS_PAGE);
+  });
+  app.get("/fraud-test", (_req, res) => {
+    res.setHeader("Content-Security-Policy", FRAUD_TEST_CSP);
+    res.type("html").send(FRAUD_TEST_PAGE);
   });
   app.get("/trust", (_req, res) => {
     res.setHeader("Content-Security-Policy", TRUST_CSP);

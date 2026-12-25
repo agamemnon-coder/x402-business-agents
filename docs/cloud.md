@@ -711,7 +711,7 @@ real engine, from `POST /v1/try/start` (code in `cloud/src/try/`). Purser Cloud 
   gate passes, and is then switched on separately).
 
 What a public launch would still need: a bot check on the page (the proof of work and Turnstile are on the server, each
-behind its own switch; see below), WAF rate rules at Cloudflare, a budget alert on the Claude key, the
+behind its own switch; see below), WAF rules at Cloudflare, a budget alert on the Claude key, the
 sweep watched, and a limit tested against a hostile PDF on the deployment itself.
 
 ## Tested on D1 itself
@@ -1064,7 +1064,7 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
 
 What the code does not do yet, and must be in place before a company's real data goes in:
 
-1. **WAF rules at Cloudflare** in front of the Worker, on the custom domain. (Since 5 December Cloudflare's rate limiting binding counts every request per address before the Worker reads anything, `EDGE_LIMIT`; under it the per-route and per-key limits kept in D1.)
+1. **WAF rules at Cloudflare** tuned to the Worker's own routes. The domain has one WAF rule and one rate limiting rule since 15 December ([domain.md](security/domain.md#purseragentcom-cloudflare-settings-15-december-2026)). (Since 5 December Cloudflare's rate limiting binding counts every request per address before the Worker reads anything, `EDGE_LIMIT`; under it the per-route and per-key limits kept in D1.)
 2. **Monitoring and alerts** on 4xx/5xx rates, failed sign-ins and the scheduled job.
 3. **R2 lifecycle rules** for anything orphaned. (D1, R2 and Durable Objects encryption at rest: Cloudflare's statements recorded on 5 December, `docs/evidence/at-rest-platform-2026-12-05.json`; always on, no setting.)
 4. **Sync keys bound to the runner** (Cloudflare mTLS or an IP allow-list) and short expiries for them.
@@ -1208,8 +1208,8 @@ hands-on lane's.
   activity.
 - **Deploy steps**, after the steps under "Going live":
   `npm run deploy` applies the migrations, then deploys ([runbook.md](runbook.md#deploy-added-20-november)). To check: `GET /v1/stats` answers today's counters, and a company's first digest is at
-  `GET /v1/autopilot` after the Cron Trigger's next firing. The inbox queue only once a mail domain routes to the
-  Worker: `npx wrangler queues create <name>-inbox`, `npx wrangler queues create <name>-inbox-dlq`, put the commented
+  `GET /v1/autopilot` after the Cron Trigger's next firing. The inbox queue on app.purseragent.com exists since
+  18 December; for another deployment, once its mail routes to the Worker: `npx wrangler queues create <name>-inbox`, `npx wrangler queues create <name>-inbox-dlq`, put the commented
   `queues` block of the config in, deploy.
 
 ## Backups and restore

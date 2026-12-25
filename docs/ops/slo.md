@@ -4,9 +4,9 @@
 
 # Service level objectives
 
-**Three objectives for Purser Cloud, their error budgets, and the external monitor that would measure them: configuration only, no account made.**
+**The objectives for Purser Cloud, their error budgets, the probe that runs, and the paid monitor that does not.**
 
-[![SLOs: 3, targets](https://img.shields.io/badge/SLOs-3%2C_targets-007f78?style=flat-square&labelColor=0b1c2c)](#the-objectives)&nbsp;[![Monitor: runs, no month measured](https://img.shields.io/badge/monitor-runs%2C_no_month_measured-46596a?style=flat-square&labelColor=0b1c2c)](#the-monitor-that-runs-5-december)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](../go-live.md)
+[![SLOs: 6, targets](https://img.shields.io/badge/SLOs-6%2C_targets-007f78?style=flat-square&labelColor=0b1c2c)](#the-objectives)&nbsp;[![Probe: runs](https://img.shields.io/badge/probe-runs-007f78?style=flat-square&labelColor=0b1c2c)](#the-monitor-that-runs-5-december)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](../go-live.md)
 
 [Objectives](#the-objectives) · [Error budget](#error-budget-policy) · [Monitor](#the-external-monitor) · [Record](#record)
 
@@ -16,10 +16,12 @@
 
 | Owner | Version | Written | Review by |
 |---|---|---|---|
-| The maintainer | 1.0 | 30 November 2026 | After the first full month measured, and at least on 30 May 2027 |
+| The maintainer | 1.1: the probe runs | 30 November 2026; 24 December 2026 | After the first full month measured, and at least on 30 May 2027 |
 
 > [!IMPORTANT]
-> **Objectives, not promises, and not measured yet.** A monitor runs since December 2026 ([record](../evidence/uptime-runs-2026-12-24.md)); no full month has been measured. Purser Cloud's
+> **Objectives, not promises.** A probe runs every five minutes, and its results are public as data at
+> [purseragent.com/status/uptime.json](https://purseragent.com/status/uptime.json); the page
+> [/status](https://purseragent.com/status) shows other checks, once an hour. No full month has been written up here. Purser Cloud's
 > public test preview carries no service level agreement and no customer relies on it. These objectives are what the
 > owner would watch before a pilot; a contract may promise less ([templates/pilot-agreement.md](../compliance/templates/pilot-agreement.md)
 > promises none).
@@ -55,9 +57,9 @@ the first thing every AI client connected to Purser's MCP server does; `/try` is
 
 ## The monitor that runs (5 December)
 
-Both run ([record](../evidence/uptime-runs-2026-12-24.md)). The kit11 Worker probes both hosts every five minutes; the
-GitHub probe runs on a schedule (GitHub decides its timing, so no interval is promised) (`src/ops/uptime.ts`,
-`scripts/uptime-probe.ts`): `/`, the security page, `/health`, `/health/live` and
+Both run (seen on 24 December 2026). The kit11 Worker probes both hosts every five minutes. The GitHub probe is a
+second look from outside Cloudflare, on GitHub's schedule; the objectives are judged on the five-minute probe alone
+(`src/ops/uptime.ts`, `scripts/uptime-probe.ts`): `/`, the security page, `/health`, `/health/live` and
 `/v1/health`. It judges, per host, **objective 1** above (availability 99.5% over 30 days, its error budget, and the
 budget's burn over 6 hours above 6x), and per address a p95 latency over 24 hours of **2.5 s** for pages and **5 s**
 for APIs, set from what `/status.json` measured from the same Worker over 7 days (pages 0.3 to 1.6 s, APIs 3.0 s at
@@ -116,7 +118,7 @@ Notes for whoever sets it up:
 
 | Month | Availability (1) | MCP initialize p95 (2) | `/try` p95 (3) | Budget left | Notes |
 |---|---|---|---|---|---|
-| *not measured yet* | | | | | |
+| December 2026 | *not measured yet* | *not measured yet* | *not measured yet* | | The five-minute probe started this month; a row here takes a whole one |
 
 ## See also
 

@@ -295,13 +295,13 @@ What only the owner can do for the programme of 4 December ([disclosure-policy.m
    (`npm run recovery-drill -- drill ... --out docs/evidence`) and commit its record. Then once a year.
 2. **Game days with people.** Run one scenario a quarter with the people who would respond, following its runbook by
    hand, and add their times to the record (`npm run gameday -- <scenario>`).
-3. **The domain, when bought.** The steps in [domain.md](domain.md#owner-steps-on-the-day-the-domain-is-bought): DNSSEC,
-   CAA, mail records, HSTS preload, a signed security.txt (an OpenPGP key for `security@<domain>`), the CT watch.
+3. **The domain.** DNSSEC, CAA and the mail records are set on purseragent.com since 15 December, and the CT watch is
+   scheduled daily ([domain.md](domain.md)). The rest of that page's owner steps, with the
+   registrar's settings, HSTS preload and a signed security.txt (an OpenPGP key for `security@<domain>`), are on its list.
 4. **Disclosure.** Read the safe harbour in [disclosure-policy.md](disclosure-policy.md) and, before real money, have a
    lawyer review it; keep the private vulnerability reporting switch on.
-5. **Scheduled runs (optional).** A monthly workflow that runs `npm run gameday -- all --no-write` and, once a domain
-   exists, a daily CT watch: each adds a CI job, so the pinned-action and Harden-Runner counts in
-   [SECURITY-MAPPING.md](SECURITY-MAPPING.md) and [README.md](README.md) move with it.
+5. **Scheduled runs (optional).** A monthly workflow that runs `npm run gameday -- all --no-write`: it adds a CI job, so the
+   pinned-action and Harden-Runner counts in [SECURITY-MAPPING.md](SECURITY-MAPPING.md) and [README.md](README.md) move with it.
 
 ## Monitoring, alerting, backups and log shipping (5 December)
 

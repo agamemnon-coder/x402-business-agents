@@ -179,8 +179,8 @@ own code only, in a microVM without a network device, through a key-injecting, s
 The security programme around them (4 December 2026): the vulnerability disclosure policy with its safe harbour and a
 bug-bounty readiness list ([disclosure-policy.md](disclosure-policy.md)); Purser's controls mapped to SOC 2, ISO/IEC
 27001:2022 Annex A, DORA, NIS2, the EU AI Act and the PSD2 RTS on strong customer authentication, mapped, not
-certified ([compliance-map.md](compliance-map.md)); the domain security kit and its checker, for the day Purser has a
-domain ([domain.md](domain.md)); the Shamir-split recovery keys and their yearly drill ([recovery-keys.md](recovery-keys.md));
+certified ([compliance-map.md](compliance-map.md)); the domain security kit and its checker, in
+use on purseragent.com ([domain.md](domain.md)); the Shamir-split recovery keys and their yearly drill ([recovery-keys.md](recovery-keys.md));
 and the scripted game days with their runbooks and records ([gamedays.md](gamedays.md)).
 
 The DORA and ISO/IEC 27001:2022 readiness pack (4 December 2026), for partners and banks who ask: DORA's Chapters II to
@@ -192,12 +192,15 @@ major-incident thresholds against Purser's events; what is ready and what needs 
 
 ## Operations: monitoring, alerting, backups and logs (5 December)
 
-Built and tested, **not deployed** (deploys are by hand; each needs secrets only the owner sets). Statuses per control:
+Built and tested. The uptime monitor runs, its results public as data at
+[purseragent.com/status/uptime.json](https://purseragent.com/status/uptime.json); what the owner
+sets for the alert channels, the log sink and the off-site backups is in
+[owner-actions.md](owner-actions.md#monitoring-alerting-backups-and-log-shipping-5-december). Statuses per control:
 [controls.md](../controls.md) L4, L5, B2, B3 and D3.
 
 | What | How | Record |
 |---|---|---|
-| Uptime monitor and SLO alerts | The kit11 Worker probes both hosts every five minutes; down after two failures, the 30-day availability budget, its 6-hour burn and p95 latency judged; one alert per incident, told again every half hour while an address stays down and the owner has not seen it, and one recovery to the owner's channels (secrets); `/status/uptime.json`. An independent probe from GitHub Actions, outside Cloudflare, on a schedule (GitHub decides its timing, so no interval is promised). Fails closed and visibly with no channel set ([runbook.md](../runbook.md#uptime-and-slo-alerts-added-5-december)) | [uptime-probe-2026-12-05.md](../evidence/uptime-probe-2026-12-05.md): one run by hand, every address up, the Worker's monitor not yet deployed |
+| Uptime monitor and SLO alerts | The kit11 Worker probes the site, the demo and app.purseragent.com every five minutes; down after two failures, the 30-day availability budget, its 6-hour burn and p95 latency judged; one alert per incident, told again every half hour while an address stays down and the owner has not seen it, and one recovery to the owner's channels (secrets); `/status/uptime.json`. An independent probe from GitHub Actions, outside Cloudflare, on a schedule (GitHub decides its timing, so no interval is promised). Fails closed and visibly with no channel set ([runbook.md](../runbook.md#uptime-and-slo-alerts-added-5-december)) | [uptime-probe-2026-12-05.md](../evidence/uptime-probe-2026-12-05.md): one run by hand, every address up, before the Worker's monitor ran. It runs now (seen on 24 December); no full month is written up ([slo.md](../ops/slo.md#record)) |
 | Security log shipping | Both Workers' security events (rate limits, refusals, failed signatures, tamper alarms) as gzip NDJSON to the owner's Logpush-compatible sink; the cursor moves only on a 2xx; unset: visible on `/status/uptime.json` and in every run's log | `test/log-shipping.test.ts` |
 | Sealed off-site backups | The runner's ledger and Purser Cloud's D1, checked (rows, every hash chain), sealed with X-Wing to the owner's key, pushed to a second location and read back; restored into a scratch database against a sealed manifest; D1 Time Travel scripted with its refusals | [backup-drill.md](../evidence/backup-drill.md): 17 of 17 steps, test data |
 | The runner's retention | Operational rows deleted and sealed free text crypto-shredded past their periods; the books and the chain kept ([retention.md](../compliance/retention.md)) | `test/retention-apply.test.ts` |

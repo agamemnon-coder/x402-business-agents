@@ -512,7 +512,7 @@ and, with `npm run test:d1`, on local D1 under workerd) or **not yet exercised**
 
 Who acts:
 
-- **Platform admin** (Max): holds the platform admin token (only its SHA-256 is a Worker secret) and the Cloudflare
+- **Platform admin** (Max): holds a named platform admin key (only its SHA-256 is a Worker secret; [below](#platform-admin-keys)) and the Cloudflare
   account.
 - **A company's owners:** sign in with a passkey and manage their own keys, people, webhook and exports.
 
@@ -755,7 +755,8 @@ A company's address is flooded (a mail loop, a spam run).
 - The quota already caps it: per company per day in messages and bytes, 25 MB a message, counted before storing; past
   it mail is refused until the next UTC day (tested: `test/cloud-golive.test.ts`, `test/cloud-security.test.ts`). The owners see it in `GET /v1/status`.
 - **To stop it entirely** (platform admin): in the Cloudflare dashboard, turn off the Email Routing rule for that
-  address. Mail is then refused at Cloudflare's edge and never reaches the Worker. Not yet exercised (no domain yet).
+  address. Mail is then refused at Cloudflare's edge and never reaches the Worker. Not yet exercised (the addresses are live since
+  18 December).
 - Queued junk: the runner refuses mail it cannot read as an invoice and marks it `refused`; nothing is paid from mail
   without the inbox checks and the CFO's approval.
 

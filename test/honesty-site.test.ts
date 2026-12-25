@@ -20,7 +20,7 @@ import { deckHtml, type DeckShots } from "../src/submission/deck.js";
 import { packFacts } from "../src/submission/facts.js";
 import { trySignPage } from "../src/try/sign.js";
 /** Where the Visa Award is a fact read from the record of Airwallex's announcement (src/redesign/awards.ts): /press, /nl (21 Dec 2026) and llms.txt's "Awards:" line. */
-const AWARD_FACT_PAGES = ["press", "nl", "llms", "home", "business", "visa"]; // 22 Dec 2026: /visa opens with the award, read from the same record as Home's row
+const AWARD_FACT_PAGES = ["press", "nlPress", "nl", "llms", "home", "business", "visa"]; // 22 Dec 2026: /visa opens with the award, read from the same record as Home's row
 
 const { record } = loadRecord();
 /** The words as a person reads them: tags gone, entities decoded, white space single. */

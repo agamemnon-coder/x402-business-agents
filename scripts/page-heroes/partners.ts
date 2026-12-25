@@ -39,11 +39,9 @@ export const FACTS = {
   },
   goLive: {
     // docs/go-live.md's own table: its rows by status.
-    items: 19, done: 5, doneNotExercised: 1, partly: 9, open: 4,
+    items: 19, done: 5, doneNotExercised: 1, partly: 11, open: 2,
     openItems: [
-      ["WAF and edge rate limits", "the owner (Cloudflare dashboard)"],
       ["Airwallex production account", "the owner"],
-      ["Domain, Email Routing, SPF / DKIM / DMARC", "the owner (domain); code checks after"],
       ["Platform on-behalf-of through a Purser-held service", "code, then the owner (keys)"],
     ] as [string, string][],
   },

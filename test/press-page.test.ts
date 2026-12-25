@@ -8,6 +8,9 @@ import { PRESS_EMAIL } from "../src/redesign/press.js";
 import { BUSINESS_PAGE, HOME_PAGE, PRESS_CSP, PRESS_PAGE } from "../src/servers/dashboard.js";
 import { SITEMAP_URLS } from "../src/lib/siteIndex.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
+import { readSeries } from "../src/evals/series.js";
+import { BUILT_BY, PRESS_COPY, PRESS_PICTURES } from "../src/redesign/press.js";
+import { NL_PRESS_CSP, NL_PRESS_PAGE } from "../src/servers/dashboard.js";
 
 // The same text reader as test/business-page.test.ts: script and style blocks out (any case, any closing tag), then the tags.
 const text = (h: string) => h.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -54,5 +57,57 @@ describe("/press", () => {
     const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
     expect(readme).toContain("**3× winner, Airwallex Agentic Banking Hackathon:** Founder's Award, Visa Award and Alta (formerly Metal) Award");
     expect(readme).toContain("(docs/evidence/airwallex-hackathon-2026.json)");
+  });
+});
+
+// 24 Dec 2026: a journalist can write from the page alone, in English and in Dutch.
+describe("/press and /nl/pers, for a journalist", () => {
+  const PAGES = [["en", PRESS_PAGE], ["nl", NL_PRESS_PAGE]] as const, series = readSeries(new URL("..", import.meta.url).pathname).totals;
+  const main = (h: string) => text(/<main[\s\S]*<\/main>/.exec(h)![0]).replace(/\s+/g, " ");
+  it("refuses sentences that are not true", () => {
+    // (The quotes' footers hold the job title of the person at Airwallex who wrote them, "Product Partnerships".)
+    for (const [lang, h] of PAGES) for (const bad of [/\bour (customers|clients)\b|onze klanten/i, /licen[cs]ed (by|bank)|vergunning van|onder toezicht/i, /\bpartner/i, /quantum-proof|certified|gecertificeerd|endorsed/i, /trusted by|used by companies|gebruikt door bedrijven/i, /audited by|gecontroleerd door/i, /stops? (all|every) fraud|stopt alle fraude/i])
+      expect({ lang, bad: bad.exec(main(h.replace(/<footer>.*?<\/footer>/g, "")))?.[0] }).toEqual({ lang, bad: undefined });
+    // The founder is named on /press alone.
+    expect(NL_PRESS_PAGE).not.toContain(BUILT_BY.name);
+  });
+  it.each(["en", "nl"] as const)("%s: a text of 50 and one of 150 words to copy, each with test money and no customers in it", (lang) => {
+    const c = PRESS_COPY[lang];
+    for (const [t, n] of [[c.short, 50], [c.long, 150]] as const) {
+      const words = t.split(/\s+/).length;
+      expect({ n, words, fits: words <= n && words >= n * 0.9 }).toEqual({ n, words, fits: true });
+      expect(t).toMatch(lang === "en" ? /test money/i : /testgeld/i);
+      expect(t).toMatch(lang === "en" ? /no customers yet/i : /nog geen klanten/i);
+    }
+    expect(main(PAGES.find(([l]) => l === lang)![1])).toContain(c.long.split("\n")[0]!);
+  });
+  it.each(["en", "nl"] as const)("%s: says what Purser is not and answers six hard questions", (lang) => {
+    const c = PRESS_COPY[lang], t = main(PAGES.find(([l]) => l === lang)![1]);
+    expect(c.not).toHaveLength(5); expect(c.hard).toHaveLength(6);
+    for (const x of [...c.not, ...c.hard]) expect(t).toContain(x[0]);
+    for (const w of lang === "en" ? [/Not a bank/, /no licence/, /no customers yet/, /nobody outside/i, /One person built it/] : [/Geen bank/, /geen vergunning/, /nog geen klanten/, /niemand van buiten/i, /Eén persoon heeft/]) expect(t).toMatch(w);
+  });
+  it("tells the 199 from the record, with the comparison, and links to it", () => {
+    for (const [lang, h] of PAGES) {
+      const f = (n: number) => n.toLocaleString(lang === "en" ? "en-US" : "nl-NL"), t = main(h);
+      for (const n of [series.cases, series.wrong, series.wrong_no_rules]) expect({ lang, has: t.includes(f(n)) }).toEqual({ lang, has: true });
+      expect(h).toContain('href="/fraud-test"');
+    }
+  });
+  it("shows four pictures that are in the repository, with the month they were taken", () => {
+    expect(PRESS_PICTURES).toHaveLength(4);
+    for (const p of PRESS_PICTURES) { expect(readFileSync(new URL(`../${p.file}`, import.meta.url)).length).toBeGreaterThan(10_000); for (const [, h] of PAGES) { expect(h).toContain(p.file); expect(h).toContain(`/assets/${p.thumb}`); } }
+    expect(main(PRESS_PAGE)).toMatch(/say “test money”\. The first three are from November 2026.*The fourth is \/bank-check, December 2026/); expect(main(NL_PRESS_PAGE)).toMatch(/‘test money’\. De eerste drie zijn van november 2026.*De vierde is van december 2026/);
+  });
+  it("the picture of a refusal is /bank-check's: refused before anything was paid, small enough to open on a phone", () => {
+    const p = PRESS_PICTURES.find((x) => x.en.includes("refused"))!;
+    // Not a step of /try after the payment: that screen says "paid" beside "refused".
+    expect(p.file).toBe("docs/assets/press/refused-1440.webp");
+    const bytes = readFileSync(new URL(`../${p.file}`, import.meta.url));
+    expect(bytes.subarray(8, 12).toString("latin1")).toBe("WEBP"); expect(bytes.length).toBeLessThan(150_000);
+  });
+  it("/nl/pers is Dutch, has its own CSP and is in the sitemap; each names the other", () => {
+    expect(NL_PRESS_PAGE).toContain('<html lang="nl"'); expect(NL_PRESS_PAGE).not.toMatch(/(href|src)="(?!https?:|#|\/|data:|mailto:)/); expect(NL_PRESS_CSP).toContain("default-src 'none'"); expect(SITEMAP_URLS).toContain(`${SITE_URL}/nl/pers`);
+    expect(PRESS_PAGE).toMatch(/href="\/nl\/pers"[^>]*hreflang="nl"/); expect(NL_PRESS_PAGE).toMatch(/href="\/press"[^>]*hreflang="en"/);
   });
 });

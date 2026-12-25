@@ -911,7 +911,7 @@ export const LIMITS: readonly Limit[] = [
   },
   {
     id: "invoice-mail-sender",
-    what: "An invoice e-mailed to a company's Purser address is checked against Cloudflare Email Routing's own SPF, DKIM and DMARC result (security review, 30 November): a fail or no result holds it for a person. It does not catch a supplier's own mailbox taken over (its mail passes), and the header names and authserv-id are from Cloudflare's documentation, not yet seen on live mail (no mail domain is routed). The runner's own mailbox pull does not read these results.",
+    what: "An invoice e-mailed to a company's Purser address is checked against Cloudflare Email Routing's own SPF, DKIM and DMARC result (security review, 30 November): a fail or no result holds it for a person. It does not catch a supplier's own mailbox taken over (its mail passes), and the header names and authserv-id are from Cloudflare's documentation, not yet seen on live mail (no live invoice mail is on record). The runner's own mailbox pull does not read these results.",
     stillHolds: "Every invoice still goes through Purser's checks (bank details as on file, lookalike suppliers, unusual amounts, fraud phrases), and paying it still takes the CFO's passkey over the exact terms.",
     source: "cloud/src/mailAuth.ts; src/ap/inbox.ts, senderFinding; test/cloud-mail-auth.test.ts",
   },
