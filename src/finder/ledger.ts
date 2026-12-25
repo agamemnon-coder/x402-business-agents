@@ -104,7 +104,7 @@ export function finderRun(db: DB, now: Date, ask: FinderAsk = {}): Promise<Finde
 async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [], own = "", atOnce = READ_AT_ONCE, mayPay = () => true }: FinderAsk): Promise<FinderResult> {
   // A paper the inbox filed as "other" is opened too, only to know whether it is a bill and whose: see `papers` below. So
   // is one held as "is this a bill?" (src/ap/billWords.ts), until a person said yes: it makes and hides no finding.
-  const today = now.toISOString().slice(0, 10), every = apInvoices(db).map((i) => (i.findings.some((x) => x.code === MAYBE_A_BILL) ? { ...i, doc_kind: "other" as const } : i)), opened = every.filter((i) => i.doc_kind === "invoice" || i.doc_kind === "credit_note" || i.doc_kind === "other");
+  const today = now.toISOString().slice(0, 10), every = apInvoices(db).map((i) => (i.findings.some((x) => x.code === MAYBE_A_BILL && !x.cleared) ? { ...i, doc_kind: "other" as const } : i)), opened = every.filter((i) => i.doc_kind === "invoice" || i.doc_kind === "credit_note" || i.doc_kind === "other");
   const kept = new Map((db.prepare("SELECT doc_sha256, basis, facts FROM ap_finder_facts").all() as { doc_sha256: string; basis: string; facts: string }[]).map((r) => [r.doc_sha256, r]));
   const facts = new Map<string, Facts>(), me = seenOf(db), start = performance.now();
   const keep = db.prepare("INSERT INTO ap_finder_facts (doc_sha256, basis, facts, read_at) VALUES (?, ?, ?, ?) ON CONFLICT (doc_sha256) DO UPDATE SET basis = excluded.basis, facts = excluded.facts, read_at = excluded.read_at");

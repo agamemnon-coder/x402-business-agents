@@ -3,8 +3,9 @@
 // row. Then the answers: what is turned down stays away, and each euro counts once and only when a person said so.
 import { BY_BILL_WORDS } from "../src/ap/billWords.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { apInvoices } from "../src/ap/store.js";
-import { ingestDocument } from "../src/ap/inbox.js";
+import { apInvoice, apInvoices } from "../src/ap/store.js";
+import { clearReasons, ingestDocument } from "../src/ap/inbox.js";
+import { holdAsked } from "../src/ap/holdClearance.js";
 import { useDocStore } from "../src/ap/docStore.js";
 import { DocUnopenable, LEDGER_SEALED, useLedgerSeal } from "../src/db/ledgerSeal.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -90,6 +91,20 @@ describe("over one company's ledger", () => {
       const before = everything(db), r = await finderRun(db, new Date(NOW));
       expect(r).toEqual({ reading: { of: 0, done: 0, unopened: 0, older: 0, cut: false }, found: [] });
       expect(everything(db)).toEqual(before);
+    });
+    // 24 Dec 2026 (review): the words stay on the bill once a person answered them, and the Finder went on reading only the words.
+    it("once a person said yes they are bills like any other; the ones not answered stay out", async () => {
+      const { db } = await ledger(RISE.map((t) => t.replace("FACTUUR", "HUURNOTA").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum")));
+      expect(await said(db)).toEqual([]);
+      const ids = apInvoices(db).map((i) => i.id), now = () => new Date(NOW);
+      const yes = async (id: string) => { const i = apInvoice(db, id)!; await clearReasons(db, { now }, id, { by: "u_owner1", actor: "human", note: "this is our rent", hold_sha256: holdAsked(i).hold_sha256 }); };
+      await yes(ids[0]!);
+      expect(apInvoice(db, ids[0]!)!.findings).toContainEqual(expect.objectContaining({ code: "maybe_a_bill", level: "warn", cleared: expect.any(String) as unknown }));
+      expect((await finderRun(db, now())).reading).toMatchObject({ of: 1, done: 1 });
+      for (const id of ids.slice(1)) await yes(id);
+      const r = await finderRun(db, now());
+      expect(r.reading).toMatchObject({ of: 12, done: 12 });
+      expect(r.found.map((f) => [f.kind, f.cents])).toEqual([["price_up", 14400]]);
     });
     it("in other money, it does not give its currency to bills that print none", async () => {
       const june = (no: string, day: string) => internet(no, day, 10000).replace(/€ /g, "");
