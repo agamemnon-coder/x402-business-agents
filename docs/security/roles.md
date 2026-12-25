@@ -50,7 +50,8 @@ key, which stops working once the first passkey is made. `test/pilot-look-around
 company "has a CFO" when a CFO who is not erased has a passkey to sign in with; a CFO an owner deactivated still counts
 (12 Dec 2026, `cloud/src/auth.ts` `companyHasCfo`: deactivating the CFO never hands an owner the approval; the owners
 approve again only once the CFO is erased, and since 24 Dec 2026 only 72 hours after that, or once a second owner
-confirms it; a CFO added in those hours waits as long: `cloud/src/cfoGone.ts`). A company without one keeps working as
+confirms it; two accounts under one name are one person; a CFO added in those hours waits as long, for an agent's
+passport and spend too: `cloud/src/cfoGone.ts`). A company without one keeps working as
 before: there the owner also holds `approve`, and the console says so on the payment card ("You approve as owner: this
 company has no CFO"). Adding a CFO who signs in takes `approve` from the owners at their next request.
 

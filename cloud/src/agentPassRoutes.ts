@@ -173,7 +173,16 @@ function signedInCfo(c: AgentPassCtx): Caller {
   const who = c.caller;
   if (!who || who.kind !== "session" || !who.user) throw new AgentPassRefused(403, "session_only", "a passport is issued by the CFO, signed in with a passkey; an API key cannot");
   if (who.role !== "cfo") throw new AgentPassRefused(403, "cfo_only", "only the CFO issues an agent's passport");
+  notInCfoWait(who);
   return who;
+}
+
+/**
+ * In the 72 hours after the company's last CFO was erased (./cfoGone.ts) nobody signs for an agent either: the owner who
+ * erased the CFO could have made the new one. Rejecting an ask and revoking a passport stay open: they only hold back.
+ */
+function notInCfoWait(who: Caller): void {
+  if (who.approvesFrom) throw new AgentPassRefused(403, "cfo_gone_waits", `the company's last CFO was erased: signing for an agent counts from ${who.approvesFrom}, or once a second owner confirms it`);
 }
 
 /**
@@ -545,6 +554,7 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   if (!ask) throw new AgentPassRefused(404, "not_found", "no such ask");
   if (ask.status !== "waiting" && ask.status !== "first_approved") throw new AgentPassRefused(409, "decided", `this ask was ${ask.status} already`);
   if (ask.status === "waiting" && who.role !== "cfo") throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask first");
+  notInCfoWait(who);
   // The first signature counts only while its signer may still approve: else the ask starts again with the CFO.
   if (ask.status === "first_approved") await firstSignerStands(db, who, ask, c.now);
   const stop = await stopped(who.tenantId);

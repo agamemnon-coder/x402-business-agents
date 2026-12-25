@@ -37,6 +37,9 @@ describe("no samples in a production deployment", () => {
     expect(prod).toMatch(/"ENGINE_CLAUDE": "on"/);
     expect(prod).toMatch(/"ENGINE_MODE": "test_money"/);
     expect(config("wrangler.try.jsonc")).not.toMatch(/"DEPLOYMENT": "production"/);
-    expect(readFileSync(new URL("../cloud/src/worker.ts", import.meta.url), "utf8")).toContain('b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const }');
+    const worker = readFileSync(new URL("../cloud/src/worker.ts", import.meta.url), "utf8");
+    expect(worker).toContain('b.DEPLOYMENT === "production" ? { noSamples: true } : {}');
+    // The admin's passkey is asked for on every deployment, whatever DEPLOYMENT says.
+    expect(worker).toMatch(/^\s+adminPasskeys: "required" as const, /m);
   });
 });

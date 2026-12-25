@@ -9,7 +9,8 @@
 //      fallback to the parser), both Airwallex sandbox transfers PAID, the one-cent change refused, the proof valid on
 //      /verify and with the repository's verifier.
 //   3. /proof in a browser, desktop and phone: 200, no console error, no sideways scroll, the evidence wall drawn.
-//   4. Headroom: with PURSER_ADMIN_TOKEN set (read here, never printed), the owner's read-only aggregates
+//   4. Headroom: with PURSER_ADMIN_SESSION and PURSER_ADMIN_STEP_UP of an admin's passkey sign-in (read here, never
+//      printed; without them it says where the owner reads the same), the owner's aggregates before the walks
 //      (POST /v1/try/ops on purser-try): Claude spend today per pool and all time against the caps, and the capacity
 //      switches; with the walks' own cost, how many more walks the day's cap allows. The kit11 limits that no route
 //      shows (AWX_PAYOUT_DAY payouts a UTC day) are printed from the code, with the payouts this run used.
@@ -90,12 +91,12 @@ export interface Ops {
  * The budgets left, as lines: Claude per pool and all time (with how many more walks of the measured cost fit), the
  * capacity switches against their ceilings, and the payouts a UTC day the code allows. Pure: everything comes in.
  */
-export function headroom(ops: Ops | null, walkMicros: number | null, payoutsUsed: number): { lines: string[]; warnings: string[] } {
+export function headroom(ops: Ops | null, walkMicros: number | null, payoutsUsed: number, why = `sign in with your admin passkey on ${TRY_HOST}/v1/try/ops to see them; a script has no passkey`): { lines: string[]; warnings: string[] } {
   const lines: string[] = [], warnings: string[] = [];
   const walks = (left: number) => (walkMicros && walkMicros > 0 ? `, about ${Math.floor(left / walkMicros).toLocaleString("en-GB")} walks` : "");
   const usd = (m: number) => `USD ${(m / 1e6).toFixed(2)}`;
   if (!ops) {
-    lines.push("Claude caps: not read (set PURSER_ADMIN_TOKEN to read POST /v1/try/ops; the token is never printed)");
+    lines.push(`Claude caps: not read (${why})`);
   } else {
     const c = ops.claude ?? {};
     if (c.switch !== "on") warnings.push("the claude switch is off: /try reads with Purser's code, not Claude");
@@ -235,13 +236,15 @@ async function proofChecks(site: string): Promise<Check[]> {
   return out;
 }
 
-async function opsOf(tryHost: string, fetch: Fetch): Promise<Ops | null> {
-  const token = process.env.PURSER_ADMIN_TOKEN;
-  if (!token) return null;
+/** The owner's aggregates, or why they were not read; undefined when no admin's sign-in was given. */
+async function opsOf(tryHost: string, fetch: Fetch): Promise<Ops | string | undefined> {
+  const session = process.env.PURSER_ADMIN_SESSION, up = process.env.PURSER_ADMIN_STEP_UP;
+  if (!session || !up) return undefined;
   try {
-    const r = await fetch(`${tryHost}/v1/try/ops`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", origin: tryHost }, body: "{}", signal: AbortSignal.timeout(20_000) });
-    return r.ok ? ((await r.json()) as Ops) : null;
-  } catch { return null; }
+    const r = await fetch(`${tryHost}/v1/try/ops`, { method: "POST", headers: { authorization: `Bearer ${session}`, "x-purser-admin-step-up": up, "content-type": "application/json", origin: tryHost }, body: "{}", signal: AbortSignal.timeout(20_000) });
+    const j = (await r.json()) as Ops & { error?: string };
+    return r.ok ? j : `${r.status}: ${j.error ?? "refused"}`;
+  } catch (e) { return (e as Error).message; }
 }
 
 export async function main(argv: string[], fetch: Fetch = globalThis.fetch): Promise<number> {
@@ -249,6 +252,8 @@ export async function main(argv: string[], fetch: Fetch = globalThis.fetch): Pro
   const site = (arg("--base") ?? SITE).replace(/\/+$/, ""), tryHost = (arg("--try-base") ?? TRY_HOST).replace(/\/+$/, "");
   const t0 = Date.now();
   console.log(`smoke:judge on ${site} (test money only)${argv.includes("--no-walks") ? ", no walks" : ": 2 /try walks, 4 Airwallex sandbox payouts, about USD 0.01 of Claude"}`);
+  // Before the walks: a step-up lasts five minutes.
+  const ops = await opsOf(tryHost, fetch);
   const checks: Check[] = [...(await pageChecks({ site, tryHost, fetch }))];
   const micros: number[] = [];
   let payouts = 0;
@@ -263,7 +268,7 @@ export async function main(argv: string[], fetch: Fetch = globalThis.fetch): Pro
     }
   }
   checks.push(...(await proofChecks(site)));
-  const room = headroom(await opsOf(tryHost, fetch), micros.length ? Math.max(...micros) : null, payouts);
+  const room = headroom(typeof ops === "object" ? ops : null, micros.length ? Math.max(...micros) : null, payouts, typeof ops === "string" ? ops : undefined);
   console.log(render(checks, room, Date.now() - t0));
   return checks.every((c) => c.ok) ? 0 : 1;
 }

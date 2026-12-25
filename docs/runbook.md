@@ -592,7 +592,8 @@ existing company: its engine would then be a new, empty object.
 - **A platform admin key** (`pak_<id>_…`, see "Platform admin keys" below): remove its entry from `ADMIN_KEYS`
   (`npx wrangler secret put ADMIN_KEYS -c <config>` with the other entries only); it stops working when the secret is
   live. Its uses are `admin.action` rows under `platform:<id>` in `GET /v1/admin/security-log`.
-- **The legacy platform admin token** (`ADMIN_TOKEN_SHA256`; it creates companies and issues owner recoveries):
+- **The legacy platform admin token** (`ADMIN_TOKEN_SHA256`; refused on both deployments since 25 December 2026; before that it
+  made companies and, until 20 November, issued owner recoveries):
   1. Delete it and use admin keys instead: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c <config>`. The old token
      stops working when the deletion is live.
   2. Look for what the old one did: every owner recovery is a `recovery.issued` security event of the company and was
@@ -650,28 +651,33 @@ not read, or an empty or unset `ADMIN_KEYS` adds what it lists and removes nothi
    **I saved it** or leave the page. Copy the key into the password manager, then copy the entry for step 2.
 2. **Allow it:** add the printed entry (`id:sha256:scopes:last-day`, no secret in it) to the other entries, one per
    line, and set them: `npx wrangler secret put ADMIN_KEYS -c cloud/wrangler.try.jsonc` (and `-c cloud/wrangler.jsonc`
-   for the product cloud). Check it: `GET /v1/admin/companies` with `Authorization: Bearer <key>` answers 200, and
-   `GET /v1/admin/security-log?kind=admin.action` shows the call under `platform:<id>`.
+   for the product cloud). Check it: `GET /v1/admin/companies` with `Authorization: Bearer <key>` answers 403
+   `admin_passkey_required` (the key is known, its passkey comes next: step 2b); 401 means that the entry is not there.
    **From the Cloudflare dashboard instead of wrangler:** Workers & Pages → `purser-cloud` (or `purser-try` for the
    hands-on deployment) → Settings → Variables and Secrets. No `ADMIN_KEYS` yet: Add, type **Secret**, name
    `ADMIN_KEYS`, value the entry. Already there: edit it; the dashboard never shows a secret's value, so the value you
    type replaces it: paste every entry that should keep working and the new one, one per line (entries hold no
    secret, so keep the current list in your notes). Then Deploy. The check above needs a tool that sends an
    `Authorization` header (curl, or an API client); the page does not do it.
-2b. **Register the admin's passkey** (production requires it for every platform action): on the phone or laptop that
-   will hold it, open https://app.purseragent.com/tools/admin-passkey (the cloud's own page,
-   `cloud/src/adminPasskeyPage.ts`), paste the admin key, press **Register with Face ID** and confirm twice. The key is
-   used for two calls to that site and not kept; Purser never gets the passkey's private key. Once per admin id: a second one is
-   refused (a new passkey comes with a new admin key). Browser check: `test/browser/admin-passkey.check.ts`.
+2b. **Register the admin's passkey, once on each deployment.** Both require it for every platform action, and a passkey
+   belongs to the address it was made on, so one made for the product does not work on the hands-on deployment. After
+   the deploy, on the phone or laptop that will hold the passkey:
+   1. Open https://purser-try.max-31b.workers.dev/tools/admin-passkey (the cloud's own page,
+      `cloud/src/adminPasskeyPage.ts`), paste the admin key, press **Register with Face ID** and confirm twice.
+   2. Do the same on https://app.purseragent.com/tools/admin-passkey, if you did not register there before.
+   3. Look whether it works: open https://purser-try.max-31b.workers.dev/v1/try/ops and press **Show with Face ID**. The
+      totals of the hands-on deployment appear.
+
+   "Does not know this key yet" means that the key's entry is not in that deployment's `ADMIN_KEYS`: do step 2 for it, then
+   try again. The key is used for two calls to that site and not kept; Purser never gets the passkey's private key. Once per
+   admin id: a second one is refused (a new passkey comes with a new admin key). Browser check:
+   `test/browser/admin-passkey.check.ts`.
 3. **Rotate** before the last day: make a new key (step 1), add its entry, then remove the old entry and set
    `ADMIN_KEYS` again, each time with `serial:<n>` raised by one (e.g. `serial:7` on its own line). An expired key
    answers 401 and says so.
-4. **Migration from the single token:** while `ADMIN_TOKEN_SHA256` is set, the old token keeps working with every
-   scope, so nothing breaks on the deploy; each use is logged as `platform:legacy` with an `admin.legacy_token_used`
-   warning. Once the admin keys work (step 2), delete it: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c <config>`.
-   Until then the platform admin is still a shared token (docs/security/asvs-l2.md, V2.5.4).
-   **The product cloud refuses it already:** with `DEPLOYMENT=production` (`cloud/wrangler.jsonc`) the legacy token
-   answers 403 `admin_named_key` on every platform route, whether or not the secret is set.
+4. **The old single token does nothing any more** (since 25 December 2026 on the hands-on deployment too): it answers 403
+   `admin_named_key` on every platform route of both deployments, and 401 once `ADMIN_TOKEN_SHA256` is deleted. Delete the
+   secret where it still is: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c <config>`.
 5. **Each admin's passkey (X-PLAN-002, `cloud/src/adminPasskeys.ts`):** a key alone is a bearer secret, so each named
    admin registers one passkey, bound to their id, and every platform action of theirs then needs that passkey's fresh
    step-up (five minutes, that admin and that very key only). In the console: Platform (`#/platform`), paste the key,
@@ -679,9 +685,23 @@ not read, or an empty or unset `ADMIN_KEYS` adds what it lists and removes nothi
    per five minutes. By API: `POST /v1/admin/passkey/challenge {"purpose":"register"}`, `POST /v1/admin/passkey`
    (public key and its assertion), then `POST /v1/admin/passkey/challenge {"purpose":"step-up"}`, `POST /v1/admin/step-up`,
    and send the answer's `step_up` as `x-purser-admin-step-up`. An admin has one passkey: a lost passkey means a new
-   admin key (a new id, step 1) and the old entry removed. On the product cloud every platform action needs it: an admin
-   with no passkey yet can only register one (403 `admin_passkey_required` elsewhere). Elsewhere (the hands-on
-   deployment, a test cloud) an admin who registered one needs it; one who did not still acts with the key alone.
+   admin key (a new id, step 1) and the old entry removed. On both deployments every platform action needs it: an admin
+   with no passkey yet can only register one (403 `admin_passkey_required` elsewhere).
+6. **Scripts hold no passkey.** Against a deployed Worker `npm run cloud:smoke` and `npm run try:load` stop and say so; the
+   figures and the switches of the hands-on deployment are on its `/v1/try/ops` page, with your passkey. The scripts run
+   against a local Worker, where they make a passkey of their own (`scripts/scriptAdmin.ts`):
+   - make a key for the run (step 1, `--days 1`) and put three lines in a file outside the repository:
+     `ADMIN_KEYS=<its entry>`, and `SESSION_SECRET=` and `PURSER_CLOUD_CHECKPOINT_KEY=`, each with 48 or more random characters;
+   - start the Worker:
+     ```bash
+     npm run cloud:pdfjs && worker/node_modules/.bin/wrangler dev --local -c cloud/wrangler.try.jsonc --port 8787 --env-file <that file> --persist-to <an empty folder> --var RP_ID:localhost --var ORIGIN:http://localhost:8787 --var ENGINE_JURISDICTION:global
+     ```
+   - let its daily job run once, which stores the sanctions list, then run the script with the key in the environment
+     variable `PURSER_ADMIN_TOKEN`:
+     ```bash
+     curl http://localhost:8787/cdn-cgi/handler/scheduled && npm run cloud:smoke -- http://localhost:8787
+     ```
+   One key serves one run on the same folder: the next run takes a new key or an empty folder.
 
 ### A company compromised
 
@@ -946,7 +966,9 @@ kit11 comes after purser-try and purser-cloud after kit11 because each calls the
 ones after it. From your own computer: `npm run deploy` does the first two in the same order, then
 `npm run deploy -- --only purser-cloud` the third.
 
-**After:** `npm run deploy -- --check-only`, then the workflow *uptime-probe* once by hand: every address answers. The next
+**After:** once per deployment, register your admin passkey on it (["Platform admin keys"](#platform-admin-keys), step 2b):
+until then no platform action works there, the hands-on deployment's figures and switches included. Then
+`npm run deploy -- --check-only`, and the workflow *uptime-probe* once by hand: every address answers. The next
 day, step 5 of "Deploying the version that encrypts files" in owner-actions.md: no refused files.
 
 **A migration that fails.** The deploy stops and says so; that Worker and the ones after it keep their old version.

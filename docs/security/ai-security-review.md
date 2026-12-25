@@ -69,8 +69,9 @@ a run artifact kept for a day; it holds what the pull request then shows.
 ## When there was no review (11 December, changed 24 December 2026)
 
 A change the AI did not review is a **red** run named "This change was not reviewed by the AI". There are three causes:
-no key, the model service refused before any token was used (the key's credit, its limit or the key itself), or the run
-began and broke. `scripts/ai-refused.ts` says which. It posts no comment. Until 24 December 2026 a refusal
+no key, the model service refused before any token was used, or the run began and broke. The run says that nothing was
+reviewed and, once Claude was asked, whether it was refused or broke (`scripts/ai-refused.ts`); never which setting is
+missing or why the service refused, because a run's log is public. It posts no comment. Until 24 December 2026 a refusal
 passed with a warning. The check is not a
 required one, so a lapsed key still blocks no merge.
 

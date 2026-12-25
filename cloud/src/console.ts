@@ -712,6 +712,8 @@ function menuTabs(){if(!ME)return;const sb=ME.sandbox||null,pilot=!!(sb&&sb.pilo
 // browser and load the page again when it is not the page's. Signed in, the person's own language decides (langOf).
 function useLanguage(lang){if(lang!=='nl'&&lang!=='en')return;try{localStorage.setItem('purser.cloud.language',lang)}catch(e){}if(lang!==L.lang)location.reload()}
 // me(): the demo company's name in the page's language ("Northwind Outdoor (demobedrijf)"), a company's own name stays.
+/** What removing a passkey did to the person's API keys, by name (DELETE /v1/users/{id}/passkeys/{credential}); '' when it touched none. */
+const keysEnded=(d)=>[['cs.keys_ended',d.keys_ended],['cs.keys_kept',d.keys_kept]].filter(([,l])=>l&&l.length).map(([k,l])=>t(k,{list:l.map((x)=>data('key',x.name)).join(', ')})).join(' ');
 async function me(){if(!ME){ME=await api('/v1/me');easyFor(ME.user&&ME.user.id);
   // An account's session: the page shows what the person's role may do, and the server asks their passkey when they do it.
   if(ME.raises_to){ME.scopes=ME.raises_to.scopes;ME.approves=ME.raises_to.approves}
@@ -1478,7 +1480,7 @@ function payCard(o){
     if(p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),said,bankLine(p),print(p)]);
       signedBefore(p).then(({q,held})=>{if(held||!o.approve)return;const w=windowFor(eng,q.id);draw([w?goesNote(eng,w.not_before,goesAt(q,w.not_before)):null,...terms(p),decidedParts(q,decided(q)).cancel(),said,bankLine(p),print(p)])},(e)=>{if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))});return}
     // Who approves (docs/security/roles.md): the CFO; an owner only in a company with no CFO, and then the card says so.
-    if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([p.status==='PENDING_APPROVAL'?sealOf(p):null,fileOf(p),...terms(p),p.status==='PENDING_APPROVAL'?note(ME&&ME.approves_from?t('cs.eng.owner_waits',{at:String(ME.approves_from).slice(0,16).replace('T',' ')}):t('cs.eng.cfo_approves')):null,p.status==='PENDING_APPROVAL'&&o.owner?el('p','fine',[t('cs.eng.cfo_away')+' ',(()=>{const a=el('a','',t('cs.eng.cfo_add'));a.href='#/settings?at=people';return a})()]):null,bankLine(p),print(p)]);return}
+    if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([p.status==='PENDING_APPROVAL'?sealOf(p):null,fileOf(p),...terms(p),p.status==='PENDING_APPROVAL'?cfoWait()||note(t('cs.eng.cfo_approves')):null,p.status==='PENDING_APPROVAL'&&o.owner?el('p','fine',[t('cs.eng.cfo_away')+' ',(()=>{const a=el('a','',t('cs.eng.cfo_add'));a.href='#/settings?at=people';return a})()]):null,bankLine(p),print(p)]);return}
     if(!hasPasskeys()){draw([...terms(p),note(t('cs.no_passkeys'),'bad'),bankLine(p),print(p)]);return}
     // What this page cannot show (no amount, no payee, a line of a batch) it does not ask anyone to sign (./batchCard.ts).
     const unseen=noSign(p);if(unseen){draw([...terms(p),note(unseen,'bad'),bankLine(p),print(p)]);return}
@@ -2340,7 +2342,7 @@ async function settingsView(q){
           const many=mine.length>10;if(many&&!confirm(t('cs.many_keys_q',{n:mine.length,name:p.display_name}))){rm.disabled=false;return}
           const keep=new Set((many?[]:mine).filter((x)=>confirm(t('cs.keep_key_q',{key:data('key',x.name),when:stamp(x.created_at),name:p.display_name}))).map((x)=>x.id));
           for(let n=-1;n!==keep.size;){n=keep.size;for(const x of mine)if(x.parent_key&&mine.some((y)=>y.id===x.parent_key)&&!keep.has(x.parent_key))keep.delete(x.id)}
-          await api('/v1/users/'+encodeURIComponent(p.id)+'/passkeys/'+encodeURIComponent(k.credential_id)+(keep.size?'?keep_keys='+[...keep].map(encodeURIComponent).join(','):''),{method:'DELETE'}).then(async(d)=>{await drawKeys();await passkeys(p);if((d.keys_still_live||[]).length)keysOf.append(note(t('cs.passkey_keys',{name:p.display_name,list:d.keys_still_live.map((x)=>x.name).join(', ')}),'warn'))})}catch(e){if(!(e instanceof Expired)){rm.disabled=false;keysOf.append(note(e.message,'bad'))}}};
+          await api('/v1/users/'+encodeURIComponent(p.id)+'/passkeys/'+encodeURIComponent(k.credential_id)+(keep.size?'?keep_keys='+[...keep].map(encodeURIComponent).join(','):''),{method:'DELETE'}).then(async(d)=>{await drawKeys();await passkeys(p);const said=keysEnded(d);if(said)keysOf.append(note(said,'warn'))})}catch(e){if(!(e instanceof Expired)){rm.disabled=false;keysOf.append(note(e.message,'bad'))}}};
       list.append(el('li','',[el('span','mono',k.credential_id.slice(0,10)+'…'),' '+t('cs.enrolled',{when:stamp(k.created_at)})+' ',rm]))}
     // The Google, Microsoft, GitHub and Apple accounts that sign in as this person: one that is not theirs goes here.
     const accts=el('ul','plain');

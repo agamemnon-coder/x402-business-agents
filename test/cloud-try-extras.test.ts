@@ -12,7 +12,10 @@ import { percentile } from "../cloud/src/try/metrics.js";
 import { ON_OFF, on, readSwitches } from "../cloud/src/try/switches.js";
 import { TryRefused } from "../cloud/src/try/start.js";
 import { ensureSchema } from "../cloud/src/app.js";
-import { ADMIN_TOKEN, testCloud, type TestCloud } from "./support/cloud.js";
+import { newAdminKey } from "../cloud/src/adminKeys.js";
+import { softPasskey } from "../src/metal/softPasskey.js";
+import { ADMIN_TOKEN, ORIGIN, signInAssertion, testCloud, type TestCloud } from "./support/cloud.js";
+import { runPage } from "./support/pageScript.js";
 
 const SECRET = "test-botcheck-secret-not-a-secret-0123456789";
 const clouds: TestCloud[] = [];
@@ -214,9 +217,45 @@ describe("the owner's read-only page", () => {
     const page = await c.req("GET", "/v1/try/ops");
     expect(page.status).toBe(200);
     const html = await page.res.text();
-    expect(html).toContain("Admin token");
+    expect(html).toContain("Show with Face ID");
+    expect(html).toContain('href="/tools/admin-passkey"');
+    // Nothing of the sign-in is kept outside the page's memory.
+    expect(html).not.toMatch(/sessionStorage|localStorage|document\.cookie|innerHTML/);
     expect(html).not.toMatch(/t_try_|started_|\d+ requests/);
     expect(page.res.headers.get("content-security-policy")).toMatch(/default-src 'none'.*connect-src 'self'.*frame-ancestors 'none'/);
+  });
+
+  it("where every admin action needs the passkey, the page signs in with it, reads the figures and sets a switch; the shared token does neither", async () => {
+    const c = cloud();
+    c.env.adminPasskeys = "required";
+    const key = await newAdminKey({ id: "ops-page", scopes: ["read", "try"], days: 30, now: c.clock.now });
+    c.env.adminKeys = key.entry;
+    for (const k of [ADMIN_TOKEN, key.key]) expect((await c.req("POST", "/v1/try/ops", { key: k, body: {} })).status).toBe(403);
+    const pk = softPasskey(), xy = (h: string) => Buffer.from(h.slice(2), "hex").toString("base64url"), id = Buffer.from("ops-page-passkey");
+    const reg = (await c.req("POST", "/v1/admin/passkey/challenge", { key: key.key, body: { purpose: "register" } })).json;
+    expect((await c.req("POST", "/v1/admin/passkey", { key: key.key, body: { challenge_id: reg.challenge_id, credential_id: id.toString("base64url"), x: xy(pk.key.qx), y: xy(pk.key.qy), assertion: signInAssertion({ pk }, reg.challenge as string) } })).status).toBe(201);
+    let asked = 0;
+    const html = await (await c.req("GET", "/v1/try/ops")).res.text(), nonce = /<script type="module" nonce="([^"]+)">/.exec(html)![1]!;
+    const page = runPage<{ show(): Promise<void>; change(text: string): Promise<void>; text(id: string): string }>(html.replaceAll(`nonce="${nonce}"`, 'nonce="n"'), "({show,change,text:(i)=>$(i).textContent})", {
+      origin: ORIGIN, meta: "purser-rp",
+      answer: async (method, path, body, headers) => { const r = await c.fetch(`${ORIGIN}${path}`, { method, headers: { ...headers, origin: ORIGIN }, ...(body === undefined ? {} : { body }) }); return { status: r.status, json: await r.json() }; },
+      credentials: { get: async (o: { publicKey: { challenge: Uint8Array; rpId: string } }) => {
+        asked++;
+        const a = pk.assert("0x00", { challenge: Buffer.from(o.publicKey.challenge).toString("base64url"), origin: ORIGIN, rpId: o.publicKey.rpId });
+        return { rawId: id, response: a };
+      } },
+    });
+    await page.show();
+    expect(page.text("out")).toContain("open_companies");
+    await page.change('{"op":"set","key":"starts","value":"on"}');
+    expect(page.text("said")).toContain("starts");
+    expect(await c.env.sql.first("SELECT value FROM try_switches WHERE key = 'starts'")).toEqual({ value: "on" });
+    // One Face ID for both, within the step-up's five minutes; a line that is no JSON is not sent.
+    expect(asked).toBe(1);
+    await page.change("starts on");
+    expect(page.text("said")).toMatch(/not a line/);
+    await page.change('{"op":"set","key":"no_such_switch","value":"on"}');
+    expect(page.text("said")).toMatch(/^Not done: /);
   });
 
   it("shows aggregates only: counts, errors by kind, latency bounds, spend against caps, the switches with tokens as a count", async () => {

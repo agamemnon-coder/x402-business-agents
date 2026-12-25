@@ -1,12 +1,13 @@
 // Who may do what, in words (cloud/src/whoMay.ts, consoleMay.ts): every right scopesOf gives has a sentence, no sentence
 // stands for a right it refuses, and only a signed-in owner reads them. The access review's fingerprint does not move.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { continuityOf } from "../cloud/src/continuity.js";
 import { scopesOf, type Role, type Scope } from "../cloud/src/auth.js";
 import { MAY_SAYS, MAY_WORDS } from "../cloud/src/consoleMay.js";
 import { MAY, mayNow, mayOf, ROLES, type May } from "../cloud/src/whoMay.js";
 import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
-const COMPANIES = [{ companyHasCfo: true }, { companyHasCfo: false }];
+const COMPANIES = [{ companyHasCfo: true }, { companyHasCfo: false }, { companyHasCfo: false, waits: true }, { companyHasCfo: true, waits: true }];
 const needs = (k: May, side: "has" | "hasNot") => { const m = MAY[k] as { has?: Scope; hasNot?: Scope } | null; return m?.[side]; };
 
 describe("each sentence and its right", () => {
@@ -64,6 +65,34 @@ describe("who reads it", () => {
     expect(r.may.people[cfo.id]).toEqual(["approve_no_key", "read"]);
     expect(MAY_SAYS.en.approve_no_key).toMatch(/not yet/);
   }, 60_000);
+
+  it("in the 72 hours after the last CFO was erased nobody is said to approve, an owner or a new CFO, and the day it ends is named", async () => {
+    c.close(); c = testCloud({ engine: true }); A = await c.tenant("may-a");
+    const cfo = await addPerson(c, "may-a", A.session, "cfo", "Cleo");
+    expect((await c.req("POST", `/v1/users/${cfo.id}/erase`, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).status).toBe(200);
+    const until = new Date(c.clock.now.getTime() + 72 * 3_600_000).toISOString();
+    const alone = await review();
+    expect(alone.may.people[A.owner]).toEqual(["manage", "read", "not_approve_wait"]);
+    expect(alone.may).toMatchObject({ no_approver: true, one_approver: null, approves_from: until });
+    const next = await addPerson(c, "may-a", A.session, "cfo", "Dana"), both = await review();
+    expect(both.may.people[next.id]).toEqual(["read", "not_approve_wait", "read_only"]);
+    expect(both.may.people[A.owner]).toEqual(["manage", "read", "not_approve_cfo"]);
+    const rights = (await c.req("GET", `/v1/users/${next.id}/role-rights`, { key: A.session })).json as { roles: Record<string, string[]>; approves_from?: string };
+    expect(rights.roles.cfo).toContain("not_approve_wait");
+    expect(rights.roles.owner).toContain("not_approve_wait");
+    expect(rights.approves_from).toBe(until);
+    const eng = (await c.req("GET", "/v1/engine", { key: A.session })).json.continuity as ReturnType<typeof continuityOf>;
+    expect(eng.warnings[0]).toMatchObject({ code: "cfo_gone", until });
+    expect(eng.ready).toBe(false);
+  }, 60_000);
+
+  it("an approver with a key past its cooling-off is not called the one approver while approving waits", () => {
+    const people = [{ id: "u1", display_name: "Olga", role: "owner" }], keys = [{ credential_id: "k", label: "Olga", person: "u1", cooling_until: null }];
+    expect(continuityOf(people, keys, { hasCfo: false }).warnings.map((w) => w.code)).toEqual(["one_approver", "one_key"]);
+    const held = continuityOf(people, keys, { hasCfo: false, waitsUntil: "2026-11-11T12:00:00.000Z" });
+    expect(held.warnings.map((w) => w.code)).toEqual(["cfo_gone", "one_key"]);
+    expect(held.checks.two_approvers).toBe(false);
+  });
 
   it("before a role is changed, an owner reads what it would allow; a CFO, a key and another company do not", async () => {
     const cfo = await addPerson(c, "may-a", A.session, "cfo", "Cleo");

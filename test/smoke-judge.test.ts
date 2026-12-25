@@ -105,9 +105,10 @@ describe("smoke:judge, the headroom", () => {
     ]);
   });
 
-  it("without the admin token says how to read the caps, and never guesses them", () => {
+  it("without an admin's sign-in says where the owner reads the caps, and never guesses them", () => {
     const { lines, warnings } = headroom(null, null, 0);
-    expect(lines[0]).toMatch(/^Claude caps: not read \(set PURSER_ADMIN_TOKEN/);
+    expect(lines[0]).toBe("Claude caps: not read (sign in with your admin passkey on https://purser-try.max-31b.workers.dev/v1/try/ops to see them; a script has no passkey)");
+    expect(headroom(null, null, 0, "403: needs a fresh check").lines[0]).toBe("Claude caps: not read (403: needs a fresh check)");
     expect(lines).toHaveLength(2);
     expect(warnings).toEqual([]);
   });

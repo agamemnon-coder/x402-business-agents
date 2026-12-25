@@ -66,7 +66,7 @@ is lost":
 
 | Check | Passes when | Warning and advice |
 |---|---|---|
-| `two_approvers` | At least two people who may approve each hold a key past its cooling-off. | `no_approver`; `one_approver`: "Add a deputy approver: a second CFO (or a second owner in a company without a CFO) with an approval passkey of their own." |
+| `two_approvers` | At least two people who may approve each hold a key past its cooling-off, and no 72 hours after the last CFO's erasure run. | `cfo_gone`, with until when; `no_approver`; `one_approver`: "Add a deputy approver: a second CFO (or a second owner in a company without a CFO) with an approval passkey of their own." |
 | `two_keys_each` | Every person who may approve holds at least two keys past their cooling-off. | `no_key`; `one_key`: "Add a second passkey: a security key (a YubiKey, say) kept in the company safe, or a second device." |
 | `no_cooling_only` | Nobody's only key is still cooling off. | `cooling_only`, with until when. |
 

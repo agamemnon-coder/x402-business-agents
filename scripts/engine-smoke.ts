@@ -1,8 +1,8 @@
 // npm run cloud:smoke -- <base URL>: the company engine's chain once against a running cloud (purser-try, on test
 // money), step by step with each step's wall time, exiting non-zero on the first answer that is not as it should be.
 //
-// It makes a company as the platform does (POST /v1/admin/tenants, with the platform admin token from the environment
-// variable PURSER_ADMIN_TOKEN: read here, never printed), enrols the owner's sign-in passkey and signs in (a software
+// It makes a company as the platform does (POST /v1/admin/tenants, as the platform admin the environment names:
+// ./scriptAdmin.ts, never printed; a deployed Worker asks that admin's passkey, so run it on a local one), enrols the owner's sign-in passkey and signs in (a software
 // passkey, as the cloud's tests do), then runs the engine: a practice invoice filed, its payment filed, the
 // approval passkey set up (a software passkey on the deployment's own relying party), a signature over other terms
 // (refused), the right one (paid on the stand-in bank), and the invoice, the ledger and the archive read back.
@@ -24,10 +24,9 @@ import { sha256Hex } from "../src/lib/terms.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { challengeFor, signInChallengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { asksPasskey, NEEDS_PASSKEY, scriptAdmin, TOKEN_VAR } from "./scriptAdmin.js";
 
 export const CHANGED_TERMS = REFUSED_OTHER_TERMS;
-/** The variable that holds the platform admin token (the token whose SHA-256 is the Worker's ADMIN_TOKEN_SHA256). */
-export const TOKEN_VAR = "PURSER_ADMIN_TOKEN";
 
 export const SMOKE_STEPS = [
   "make a company", "enrol the owner's sign-in passkey", "sign in", "file a practice invoice", "file the payment",
@@ -51,7 +50,7 @@ class Mismatch extends Error {}
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 
 export async function runSmoke(o: {
-  base: string; adminToken: string; fetch: Fetch; log: (line: string) => void;
+  base: string; adminToken: string; /** The admin's step-up, where the cloud asks one (./scriptAdmin.ts). */ adminHeaders?: Record<string, string>; fetch: Fetch; log: (line: string) => void;
   /** The cloud alone (PLAIN_STEPS) instead of the engine's chain (SMOKE_STEPS). */
   plain?: boolean;
   /** Called around each step with the owner's session once there is one (a parallel run polls the events there). */
@@ -59,8 +58,8 @@ export async function runSmoke(o: {
 }): Promise<SmokeResult> {
   const url = new URL(o.base);
   const rp = { rpId: url.hostname, origin: url.origin };
-  const req = async (method: string, path: string, x: { key?: string; body?: unknown } = {}): Promise<{ status: number; json: Record<string, unknown> }> => {
-    const headers: Record<string, string> = {};
+  const req = async (method: string, path: string, x: { key?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<{ status: number; json: Record<string, unknown> }> => {
+    const headers: Record<string, string> = { ...x.headers };
     if (x.key) headers.authorization = `Bearer ${x.key}`;
     if (x.body !== undefined) headers["content-type"] = "application/json";
     // A browser's same-origin POST carries its origin; the cloud refuses one from another site.
@@ -91,7 +90,8 @@ export async function runSmoke(o: {
       expectThat(r.status === 200 && Array.isArray(r.json.items), "the company's invoices are listed (200)", { status: r.status, error: r.json.error });
     },
     "make a company": async () => {
-      const r = await req("POST", "/v1/admin/tenants", { key: o.adminToken, body: { slug: s.slug, name: `Smoke test company ${s.slug}`, sandbox: true, owner: { display_name: "Smoke Owner" } } });
+      const r = await req("POST", "/v1/admin/tenants", { key: o.adminToken, ...(o.adminHeaders ? { headers: o.adminHeaders } : {}), body: { slug: s.slug, name: `Smoke test company ${s.slug}`, sandbox: true, owner: { display_name: "Smoke Owner" } } });
+      if (asksPasskey(r)) throw new Mismatch(NEEDS_PASSKEY);
       expectThat(r.status === 201, "the platform makes the company (201)", { status: r.status, error: r.json.error });
       s.tenant = (r.json.tenant as { id: string }).id;
       s.owner = (r.json.owner as { id: string }).id;
@@ -210,7 +210,7 @@ export interface ParallelResult {
 }
 
 /** N companies at once, each running the chain while it polls the engine's events during its upload and its payment. */
-export async function runParallel(o: { base: string; adminToken: string; fetch: Fetch; log: (line: string) => void; n: number; pollMs: number }): Promise<ParallelResult> {
+export async function runParallel(o: { base: string; adminToken: string; adminHeaders?: Record<string, string>; fetch: Fetch; log: (line: string) => void; n: number; pollMs: number }): Promise<ParallelResult> {
   const errors: ParallelResult["errors"] = [];
   const byRoute: ParallelResult["byRoute"] = {};
   const pollMs: number[] = [];
@@ -237,7 +237,7 @@ export async function runParallel(o: { base: string; adminToken: string; fetch: 
     return async () => { on = false; await loop; };
   };
   const runs = await Promise.all(Array.from({ length: o.n }, () => runSmoke({
-    base: o.base, adminToken: o.adminToken, fetch: watched, log: () => undefined,
+    base: o.base, adminToken: o.adminToken, ...(o.adminHeaders ? { adminHeaders: o.adminHeaders } : {}), fetch: watched, log: () => undefined,
     around: (step, session) => (POLLED.includes(step) && session ? poller(session) : async () => undefined),
   })));
   const steps: ParallelResult["steps"] = {};
@@ -262,8 +262,8 @@ export async function main(argv: string[], env: Record<string, string | undefine
   let ok: boolean;
   try { ok = !!base && /^https?:$/.test(new URL(base).protocol); } catch { ok = false; }
   if (!ok) { io.log("usage: npm run cloud:smoke -- <base URL, e.g. https://purser-try.<account>.workers.dev>"); return 2; }
-  const token = env[TOKEN_VAR];
-  if (!token) { io.log(`set ${TOKEN_VAR} to the platform admin token (it is read, never printed)`); return 2; }
+  const admin = scriptAdmin(env, base!, io.fetch);
+  if (!admin) { io.log(`set ${TOKEN_VAR} to an admin key of a local Worker (it is read, never printed): ${NEEDS_PASSKEY}`); return 2; }
   const flags = argv.slice(1);
   const value = (name: string): number | null => { const i = flags.indexOf(name); const v = i >= 0 ? Number(flags[i + 1]) : NaN; return Number.isInteger(v) && v > 0 ? v : null; };
   const parallel = flags.includes("--parallel") ? value("--parallel") : 1;
@@ -273,8 +273,10 @@ export async function main(argv: string[], env: Record<string, string | undefine
     return 2;
   }
   io.log(`smoke: ${new URL(base!).origin}, on test money (the stand-in bank)`);
-  if (parallel > 1) return (await runParallel({ base: base!, adminToken: token, fetch: io.fetch, log: io.log, n: parallel, pollMs: poll })).ok ? 0 : 1;
-  const out = await runSmoke({ base: base!, adminToken: token, fetch: io.fetch, log: io.log, plain: flags.includes("--plain") });
+  let who;
+  try { who = await admin(); } catch (e) { io.log((e as Error).message); return 1; }
+  if (parallel > 1) return (await runParallel({ base: base!, adminToken: who.key, adminHeaders: who.headers, fetch: io.fetch, log: io.log, n: parallel, pollMs: poll })).ok ? 0 : 1;
+  const out = await runSmoke({ base: base!, adminToken: who.key, adminHeaders: who.headers, fetch: io.fetch, log: io.log, plain: flags.includes("--plain") });
   return out.failed ? 1 : 0;
 }
 

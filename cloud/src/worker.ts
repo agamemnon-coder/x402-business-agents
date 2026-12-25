@@ -85,8 +85,8 @@ export interface Bindings {
    * it when rotating after a leak: it keeps the leaked secret valid. After a leak, rotate without it, so every session ends.
    */
   SESSION_SECRET_PREVIOUS?: string;
-  /** The legacy platform admin token's SHA-256; works, logged as legacy, until deleted (cloud/src/adminKeys.ts). */
-  ADMIN_TOKEN_SHA256: string;
+  /** The old single admin token: no deployment takes it any more (adminPasskeys below), so it is unset or on its way out. */
+  ADMIN_TOKEN_SHA256?: string;
   /** The platform admin keys: "id:sha256:scopes:last-day" entries (npm run cloud:admin-key), set with wrangler secret put ADMIN_KEYS. */
   ADMIN_KEYS?: string;
   /** v1.7.0: signs the A2A Agent Card (./cardSignature.ts); absent, the card is served unsigned and says so. */

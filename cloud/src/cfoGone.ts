@@ -7,10 +7,12 @@
 //
 // The second owner is somebody else than whoever erased the CFO, and was already one of the company's owners with that
 // sign-in passkey 72 hours before the erasure: an owner made for the purpose confirms nothing. When it is not known who
-// was behind the erasure (a key with no person on record), nobody can confirm and the 72 hours run.
+// was behind the erasure (a key with no person on record), nobody can confirm and the 72 hours run. Two accounts under one
+// name are one person, here as for everything else a second person starts sooner (./deciders.ts noSecond).
 import type { AlertProviders } from "./alerts.js";
 import { maskTarget } from "./alerts.js";
 import type { Caller } from "./auth.js";
+import { noSecond } from "./deciders.js";
 import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
@@ -52,8 +54,8 @@ export async function ownersWait(sql: Sql, tenantId: string, now: Date): Promise
   return { id: r.id, at: r.at, until: Number.isFinite(until) ? new Date(until).toISOString() : r.at, byUser };
 }
 
-/** A second owner confirms that the company has no CFO now: the owners approve from here. Their passkey is checked by the route. */
-export async function confirmCfoGone(sql: Sql, c: Caller, now: Date): Promise<{ confirmed: true; owners_approve: "now" }> {
+/** A second owner confirms that the company has no CFO now: the owners approve from here. `passkey`: the one of the fresh assertion, checked by the route. */
+export async function confirmCfoGone(sql: Sql, c: Caller, passkey: string, now: Date): Promise<{ confirmed: true; owners_approve: "now" }> {
   if (c.kind !== "session" || c.role !== "owner" || c.via || !c.user) throw new CfoGoneRefused(403, "only a signed-in owner confirms this, with their own passkey");
   const w = await ownersWait(sql, c.tenantId, now);
   if (!w) throw new CfoGoneRefused(404, "nothing waits: the owners' approval is not held for an erased CFO");
@@ -63,7 +65,13 @@ export async function confirmCfoGone(sql: Sql, c: Caller, now: Date): Promise<{ 
   const db = new TenantDb(sql, c.tenantId);
   const newer = await sql.first(`SELECT 1 AS x WHERE EXISTS (SELECT 1 FROM credentials WHERE tenant_id = ? AND user_id = ? AND created_at > ?)
     OR EXISTS (SELECT 1 FROM security_events WHERE tenant_id = ? AND kind = 'person.role_changed' AND at > ? AND json_extract(detail_json, '$.person') = ?)`, [c.tenantId, c.user, before, c.tenantId, before, c.user]);
-  if (newer) throw new CfoGoneRefused(409, `only someone who was an owner with this passkey 72 hours before the CFO was erased confirms it; an owner's approval counts from ${w.until}`);
+  const no = newer ? "too_new" : await noSecond(sql, c.tenantId, { person: c.user, passkey: { id: passkey }, asker: w.byUser, then: [], asked: new Date(w.at) });
+  if (no) throw new CfoGoneRefused(409, `${{
+    own_change: "the account that erased the CFO has the same name as yours, so you count as one person: another owner confirms it",
+    too_new: "only someone who was an owner with this passkey 72 hours before the CFO was erased, under the same name, confirms it",
+    asker_renamed: "whoever erased the CFO got another name just before or since, so nobody can confirm it",
+    asker_new: "whoever erased the CFO, or a passkey of theirs, was new here, so nobody can confirm it",
+  }[no]}; an owner's approval counts from ${w.until}`);
   const iso = now.toISOString();
   try {
     await db.apply([db.callerGuard(c, iso), db.insert("security_events", { id: `${w.id}_ok`, at: iso, kind: CFO_GONE_CONFIRMED, actor: c.principal, detail_json: JSON.stringify({ event: w.id, erased_by: w.byUser }) })]);

@@ -219,7 +219,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/company/pages` | admin | Show or hide the pages outside accounts payable in the console's menu: `{ non_ap: boolean }`. Their routes stay, and a link to one still opens it; the change is a security event (`console.pages_set`). |
 | `GET /v1/sessions` | read | The signed-in person's active sessions (passkey and Google, Microsoft, GitHub or Apple sign-ins): when each began, until when, the browser and the network it came from; the current one marked. Never a token. A key gets 403. |
 | `DELETE /v1/sessions/{id}` | read | End one of the signed-in person's sessions: its token stops at once, the others keep working. A security event (access.change). |
-| `GET /v1/me` | read | Who is calling: the company, and the key's scopes or the person's role; `approves` (`cfo`, `owner_without_cfo` or null: why this person may approve); `frozen` (`{ since }` while the platform freeze stands, else null; never who set it or why: the console shows it as one line and turns its writing buttons off); the person behind the call, whether an owner has a passkey yet, and the company's inbox address once mail is routed (the console's first run uses these); `own_invoices`: whether the company's own invoices are taken in (`open`), or why not yet (the code of what is missing, such as `agreement_missing`; [agreement-gate.md](pilot/agreement-gate.md)). |
+| `GET /v1/me` | read | Who is calling: the company, and the key's scopes or the person's role; `approves` (`cfo`, `owner_without_cfo` or null: why this person may approve); for the 72 hours after the last CFO was erased `approves_from`, and for an owner, or a CFO signed in with a linked account, `cfo_wait` (`{ until, may_confirm }`: whether this owner may be the second one who confirms it); `frozen` (`{ since }` while the platform freeze stands, else null; never who set it or why: the console shows it as one line and turns its writing buttons off); the person behind the call, whether an owner has a passkey yet, and the company's inbox address once mail is routed (the console's first run uses these); `own_invoices`: whether the company's own invoices are taken in (`open`), or why not yet (the code of what is missing, such as `agreement_missing`; [agreement-gate.md](pilot/agreement-gate.md)). |
 | `GET /v1/search` | read | Finds the company's own invoices (supplier, number, id or exact total), suppliers on file and payments by `q` (2 to 80 characters; % and _ are letters): at most six of each, newest first, with the console page each opens. 400 bad_query otherwise. Reads only. |
 | `GET /v1/home` | read | The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone`, and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `stands` (where a payment somebody decided on stands, by invoice: signed, alone (Purser pays it within the limit, nobody signed), no_channel (signed, held until the approver lets it go), guard (held by Sentinel Guard), blocked (stopped after the decision, by the check in `stopped_by`), running (on its way) or unfinished; a line of a batch stands where its batch does; an invoice not in it still needs its signature); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only. |
 | `POST /v1/company` | admin | Change the company's display name (its address, the slug, stays) or the pages' language for everyone: `{ "name"?, "language"?: "nl" \| "en" }`. |
@@ -406,7 +406,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/records/proof` | admin | Start one file with all proof of a period (24 Dec 2026, `cloud/src/proofPeriod.ts`): `{ "period": "2026-11" \| "2026-Q4" \| "2026", "lang"? }`, a signed-in owner with a fresh passkey assertion, never a key. Answers `{ id, period, done, of }`. `409 chain_broken`, with the row, when the audit log does not verify: then no file is made. An owner's earlier one ends. Each payment says how it was approved: signed with a passkey on the payment itself, signed through a batch, by code within the limit a person signed, or not approved. The batch or the limit it stands on is in the file too (`signed/`), with its signature, whatever day it is from. It is no audit opinion. |
 | `POST /v1/records/proof/{id}/next` | admin | Make its next part (2,000 rows of the log, or 20 payments), for the owner who started it; everyone else gets 404. `{ status: "building", done, of }` until `{ status: "ready", url, files, bytes, signed }`: the zip's link, good once, for 15 minutes. Without the cloud's signing secret the file carries hashes and no signature, and its first page says so. The build may take a day, as long as a part comes at least every 15 minutes. That the file was made is written in the security events in the same write that makes it ready: when that fails, `503 not_told` and no link (ask again). At most 1,000 payments and 100,000 log rows (`413 too_large`). Kept a day; every owner is told. |
 | `POST /v1/records/digest-mail` | admin | Switch the monthly digest's e-mail on or off (a signed-in owner, fresh passkey assertion): `{ on }`; every owner is told; the portal copy stays. Known limit: a month's e-mail that fails to send is not sent again; the report is still kept in the portal, and the next month's e-mail does not mention it |
-| `GET /v1/users/{id}/role-rights` | admin | What this person would be able to do in each role, with everyone else as they are now (24 Dec 2026, `cloud/src/whoMay.ts`): `{ "roles": { "owner": [...], ... } }`, each a list of sentence names made from the rights the API checks. A signed-in owner. Changes nothing. |
+| `GET /v1/users/{id}/role-rights` | admin | What this person would be able to do in each role, with everyone else as they are now (24 Dec 2026, `cloud/src/whoMay.ts`): `{ "roles": { "owner": [...], ... }, "approves_from"? }`, each a list of sentence names made from the rights the API checks (`approves_from`: until when nobody approves after the last CFO was erased). A signed-in owner. Changes nothing. |
 | `GET /v1/users/{id}/passkeys` | admin | A person's passkeys (their ids and when each was enrolled). |
 | `DELETE /v1/users/{id}/passkeys/{credential}` | admin | Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions and open invites (the ones they started too) end: invite them again after it, not before. Their auditor's links end, and what they signed for an agent's ask goes back to the CFO. Never the last owner passkey, and never the last passkey of the company's last CFO (409 `last_cfo`: erase them, or add another CFO who signs in first; checked again at commit). Since 24 Dec 2026 the API keys behind that person end too, with every key made from them (also one another person confirmed), except those the owner names in the same call (`?keep_keys=id,id`; 409 `keep_keys_unknown` or `keep_keys_parent`); the answer lists `keys_ended` and `keys_kept`, and every owner is told by name what stopped and what goes on. |
 | `DELETE /v1/users/{id}/identities/{provider}` | admin | Remove a person's linked Google, Microsoft, GitHub or Apple account (a signed-in owner, fresh passkey check): it signs in no more, all of the person's sessions end, and their open invites stop, the passkey an accepted invite still had to make included (invite them again if they need one). The person and every owner are told. |
@@ -415,7 +415,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/users/{id}/profile` | admin | Correct a person's display name or e-mail address (GDPR Art. 16, 21 Dec 2026): `{ display_name?, email? }` (`email: null` clears it); answers which fields changed. A signed-in owner with a fresh passkey assertion (`x-purser-step-up`; a sign-in just now is not enough), never a key: the e-mail address is where security notices go. Every owner is told (`person.contact_corrected`), and so is the old address. Never an erased person, never under a legal hold. A supplier's bank details only by the payee-change procedure. |
 | `GET /v1/users/{id}/data` | admin | One person's data for an owner who answers their question (GDPR Arts. 15 and 20, 24 Dec 2026, `cloud/src/personData.ts`): the same file as `GET /v1/me/data`, also of someone who left or was erased. A signed-in owner with a fresh passkey assertion, never a key; every owner is told (`person.data_copied`); a colleague's whole name, address or id is taken out of every text in it, and `own_words` says what may still stand there (a first or last name alone, another spelling, a person outside the company), so an owner reads it before passing it on; 404 for another company's person |
 | `POST /v1/users/{id}/erase` | admin | Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive). The person is told once, at the e-mail address they had. |
-| `POST /v1/security/cfo-gone/confirm` | admin | After the company's last CFO was erased, an owner's approval counts only 72 hours later; a second owner confirms it sooner. A signed-in owner with a fresh passkey assertion, never whoever erased the CFO, never someone who was not yet an owner with that passkey 72 hours before (409), never a key. Every owner is told. 404 when nothing waits. |
+| `POST /v1/security/cfo-gone/confirm` | admin | After the company's last CFO was erased, an owner's approval counts only 72 hours later; a second owner confirms it sooner. A signed-in owner with a fresh passkey assertion, never whoever erased the CFO, never someone who was not yet an owner with that passkey 72 hours before, never an account with the same name as whoever erased the CFO (409), never a key. Every owner is told. 404 when nothing waits. |
 | `GET /v1/export/csv/{format}/{kind}` | read | Supplier invoices (`bills`: `xero`, `quickbooks`, `exact`, `lines`; one row per booked line, a bill that needs a code left out and counted in `x-purser-left-out`) or ledger journals (`journals`: `xero`, `exact`) as CSV (`lines` writes every booked line plainly) in that product's import columns; `from` and `to` narrow it. A format export, not a live integration ([connections.md](connections.md)). |
 | `GET /v1/export` | admin | Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read; a signed-in person after a fresh passkey assertion, always (24 Dec 2026). Every owner is told (security event `company.exported`, webhook `security.company_exported`): who, with a session or an API key, and how many documents. |
 | `POST /v1/export/staged` | admin | After a fresh passkey assertion for a signed-in person, and told to every owner, as `GET /v1/export`. Build the company's export into the store in parts (one at a time, kept a day); returns a 15-minute, single-use signed link to its manifest, which needs no key: `manifest_link` (a bare URL and the `x-purser-export-link` header to send, for a program) or `manifest_url` (the same signature in the query, for a browser). Needs admin and read. |
@@ -524,7 +524,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/try/challenge` | anyone | The hands-on deployment only. The bot check before a start: `{ required: false }` while the switch `bot_check` is off; else `{ required: true, challenge, difficulty, expires_at }`, an HMAC-signed challenge (secret `TRY_BOTCHECK_SECRET`) of 12 to 20 leading zero bits of SHA-256, harder as more companies start. The browser sends `{ proof: { challenge, nonce } }` with `POST /v1/try/start`; a missing, wrong, expired or reused answer is 403 `{ code: "bot_check" }` before any company exists. Switched on with no secret: 503 `paused`. |
 | `GET /v1/try/counter` | anyone | The hands-on deployment only, switch `counter`. `{ played, caught, signed, without_signature, since, counted_at, line }`, counted from hourly totals with no ids; `without_signature` is counted, never typed. Up to 60 seconds old. |
 | `POST /v1/try/feedback` | anyone | The hands-on deployment only, switch `feedback`. `{ choice: useful, unclear or broken, note? }` (at most 200 characters kept). One row with the hour, the choice and the note: no id, no address, no browser. 3 an hour per network, 300 a day. Read only on the owner's page. |
-| `GET /v1/try/ops` | anyone | The hands-on deployment only. The owner's read-only page; it holds no figure and asks for the admin token, kept in the tab only. |
+| `GET /v1/try/ops` | anyone | The hands-on deployment only. The owner's page: it holds no figure, signs in with the admin's passkey (kept in the page's memory only) and reads the aggregates below; a line on it sets a switch through `POST /v1/try/admin`. |
 | `POST /v1/try/ops` | platform admin | The owner's aggregates: starts and finishes in the last hour and day, errors by kind, p50 and p95 latency (bucket bounds), Claude spend today against its caps, who read the invoices, the switches (tokens as a count) and the feedback box. No addresses, no ids. Read only. |
 | `GET /v1/try/stage/stats` | anyone | The hands-on deployment only. Stage mode's wall for the finals ([finals/stage-mode.md](finals/stage-mode.md)): `?since=` (ISO 8601, at most 24 hours back). The event pool's counts (started, read by Claude, signed, paid, changed and refused) and an anonymous ticker, from the engine's own answers; no company, name, id or address. Zeros while the event pool is off. About 2 seconds old; 120 a minute per address. |
 | `POST /v1/try/stage/qr` | anyone | The hands-on deployment only, from this site's own page. `{ token }`: the QR code of `/try?pool=event#e=<token>` when it is a live event token (checked by its SHA-256, kept nowhere); else 400 `not_event_token`. |
@@ -807,11 +807,10 @@ Nothing here needs to be in git; every secret goes through `wrangler secret put`
    npx wrangler secret put SESSION_SECRET -c cloud/wrangler.jsonc
    ```
    ```bash
-   npx wrangler secret put ADMIN_TOKEN_SHA256 -c cloud/wrangler.jsonc
+   npx wrangler secret put ADMIN_KEYS -c cloud/wrangler.jsonc
    ```
-   `SESSION_SECRET` is 48 or more random characters. `ADMIN_TOKEN_SHA256` is the SHA-256 (hex) of a platform admin token
-   that Max keeps in a password manager: the legacy single token, kept working for the move to named admin keys
-   (`ADMIN_KEYS`, made with `npm run cloud:admin-key`; docs/runbook.md, "Platform admin keys"), then deleted.
+   `SESSION_SECRET` is 48 or more random characters. `ADMIN_KEYS` holds the entry of each platform admin's own key (made with
+   `npm run cloud:admin-key`; docs/runbook.md, "Platform admin keys"); each admin then registers a passkey for it there.
 3. **An address:** a domain on Cloudflare (for example `cloud.<domain>`) as the Worker's route; set `RP_ID` and `ORIGIN`
    in `cloud/wrangler.jsonc` to it (passkeys are bound to it).
 4. **E-mail** (live since 18 December 2026): Email Routing on the subdomain `in.purseragent.com` (its own MX and SPF;
@@ -842,8 +841,10 @@ From the repository root, after `npm ci` and `npm ci --prefix worker`, with wran
    worker/node_modules/.bin/wrangler secret put SESSION_SECRET -c cloud/wrangler.try.jsonc
    ```
    ```bash
-   worker/node_modules/.bin/wrangler secret put ADMIN_TOKEN_SHA256 -c cloud/wrangler.try.jsonc
+   worker/node_modules/.bin/wrangler secret put ADMIN_KEYS -c cloud/wrangler.try.jsonc
    ```
+   `ADMIN_KEYS` is the entry of your own admin key (docs/runbook.md, "Platform admin keys"). Once deployed, register your
+   passkey for it on `/tools/admin-passkey` there: until then no platform action works, and a shared token never does.
    Later, for Claude in the engine: `KIT11_ANTHROPIC_API_KEY`, the demo's own capped key, set by Max by hand the same way.
    Optional, a plain var (not a secret): `ANTHROPIC_GATEWAY_URL`, the owner's Cloudflare AI Gateway in front of Claude,
    `https://gateway.ai.cloudflare.com/v1/<account id>/purser-anthropic/anthropic` (logging off, cache off). Set on a
@@ -864,16 +865,18 @@ From the repository root, after `npm ci` and `npm ci --prefix worker`, with wran
    ```bash
    worker/node_modules/.bin/wrangler deploy -c cloud/wrangler.try.jsonc
    ```
-4. **Smoke** (the admin token in `PURSER_ADMIN_TOKEN`, read and never printed): the cloud alone, then the engine's chain,
-   then a burst with polling:
+4. **Look:** `/v1/health` says `"ok": true`, `/try/full` reads a sample invoice, and `/v1/try/ops` shows its totals with your
+   passkey. The smoke script makes a company as the platform does, which takes an admin's passkey, so it runs against a
+   local Worker (docs/runbook.md, "Platform admin keys", step 6): the cloud alone, then the engine's chain, then a burst
+   with polling:
    ```bash
-   npm run cloud:smoke -- https://purser-try.max-31b.workers.dev --plain
+   npm run cloud:smoke -- http://localhost:8787 --plain
    ```
    ```bash
-   npm run cloud:smoke -- https://purser-try.max-31b.workers.dev
+   npm run cloud:smoke -- http://localhost:8787
    ```
    ```bash
-   npm run cloud:smoke -- https://purser-try.max-31b.workers.dev --parallel 10 --poll 1000
+   npm run cloud:smoke -- http://localhost:8787 --parallel 10 --poll 1000
    ```
    What they printed goes into a run record in docs/runs, dated the day it ran (none yet).
 
@@ -901,7 +904,7 @@ How the owner turns it on, once the widget is on the page:
    ```bash
    worker/node_modules/.bin/wrangler secret put TURNSTILE_SECRET -c cloud/wrangler.try.jsonc
    ```
-3. **The switch**, with the admin token, through `POST /v1/try/admin`: `{ "op": "set", "key": "turnstile", "value": "on" }`.
+3. **The switch**, on `/v1/try/ops` with your passkey, as one line: `{ "op": "set", "key": "turnstile", "value": "on" }`.
    `{ "op": "set", "key": "turnstile", "value": "off" }` turns it off again; the secret can stay.
 4. **Check:** a start from the page works, and `curl -X POST <origin>/v1/try/start -H "Origin: <origin>" -d '{}'`
    answers 403 `turnstile`.
