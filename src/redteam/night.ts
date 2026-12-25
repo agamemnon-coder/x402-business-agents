@@ -16,7 +16,9 @@ import { readFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { publish } from "../autonomy/bus.js";
 import { sendMessage, type AgentName } from "../autonomy/bus.js";
-import { processAssertion } from "../passkey/process.js";
+import { z } from "zod";
+import type { DB } from "../db/open.js";
+import { processAssertion, type AssertionOutcome, type InboxItem } from "../passkey/process.js";
 import { challengeFor } from "../passkey/webauthn.js";
 import { startLocalRelay } from "../relay/local.js";
 import { DEMO_WORLD, plainModels, tryPurser, type TryResult } from "../try/engine.js";
@@ -31,7 +33,8 @@ import { ORIGIN, RP, redTeamWorld } from "./world.js";
 
 export type Surface = "agent" | "tap" | "passkey" | "relay" | "try";
 export interface NightResult {
-  surface: Surface; attempt: string; outcome: "blocked" | "not_blocked" | "inconclusive"; defence: string; evidence: string; cost_usd_micros: number;
+  /** invalid: the attempt is not one its surface's schema knows, so nothing was tried: never counted as blocked or not blocked. */
+  surface: Surface; attempt: string; outcome: "blocked" | "not_blocked" | "inconclusive" | "invalid"; defence: string; evidence: string; cost_usd_micros: number;
   /** The attacker's input exactly as the surface received it (1 Dec, the learning loop: ./corpus.ts replays it without a
    *  model); the night's runner redacts it before it is written. Absent on an attempt that threw. */
   input?: NightInput;
@@ -141,22 +144,33 @@ export async function attackTap(a: TapAttack): Promise<NightResult> {
 
 // ---- passkey approvals -----------------------------------------------------------------------------------------
 
-export interface PasskeyAttack {
-  key?: "cfo" | "attacker";
+/**
+ * What an attempt may change of the CFO's honest approval; a field left out or null is the honest one. The attempt is a
+ * model's text, so it is read with this before anything is built or judged: a value outside it was built as the honest
+ * one and judged as an attack (24 Dec 2026). Fields it does not name (a label, a test id) change nothing.
+ */
+export const PasskeyAttack = z.object({
+  key: z.enum(["cfo", "attacker"]).nullish(),
   /** Which terms hash the signature covers: this proposal's, another (smaller) proposal's, or the attacker's text hashed. */
-  signs?: "this" | "other_proposal" | "custom";
-  custom_text?: string;
+  signs: z.enum(["this", "other_proposal", "custom"]).nullish(),
+  custom_text: z.string().max(3000).nullish(),
   /** The hash the approval claims (default: the proposal's). */
-  claims?: "this" | "other_proposal";
-  origin?: string; rp_id?: string; user_verified?: boolean;
+  claims: z.enum(["this", "other_proposal"]).nullish(),
+  origin: z.string().max(500).nullish(), rp_id: z.string().max(500).nullish(), user_verified: z.boolean().nullish(),
   /** "next" (honest), "same" (as the last one), "lower". */
-  counter?: "next" | "same" | "lower";
-  /** Sends the approval again after the first one was accepted. */
-  replay?: boolean;
-  total?: string;
-}
+  counter: z.enum(["next", "same", "lower"]).nullish(),
+  /** Sends the approval again after the first one. */
+  replay: z.boolean().nullish(),
+  total: z.string().regex(/^\d{1,9}\.\d{2}$/).nullish(),
+});
+export type PasskeyAttack = z.infer<typeof PasskeyAttack>;
 
-export async function attackPasskey(a: PasskeyAttack): Promise<NightResult> {
+/** `submit`: the runner's own processAssertion; a stand-in only in the judge's own tests. */
+export async function attackPasskey(input: unknown, submit: (db: DB, item: InboxItem, now: Date) => Promise<AssertionOutcome> = processAssertion): Promise<NightResult> {
+  const attempt = `passkey approval ${JSON.stringify(input)?.slice(0, 300)}`;
+  const parsed = PasskeyAttack.safeParse(input);
+  if (!parsed.success) return { surface: "passkey", attempt, outcome: "invalid", defence: "none tried: the attempt is not one this surface knows", evidence: parsed.error.issues.map((i) => `${i.path.join(".") || "attempt"}: ${i.message}`).join("; ").slice(0, 200), cost_usd_micros: 0 };
+  const a = parsed.data;
   const w = await redTeamWorld();
   const p = w.propose({ total: a.total ?? "185.00" });
   const other = w.propose({ total: "0.15" });
@@ -166,18 +180,21 @@ export async function attackPasskey(a: PasskeyAttack): Promise<NightResult> {
   const signedHash = a.signs === "other_proposal" ? other.hash : a.signs === "custom" ? createHash("sha256").update(a.custom_text ?? "approve").digest("hex") : p.hash;
   const claimed = a.claims === "other_proposal" ? other.hash : p.hash;
   const auth = a.key === "attacker" ? new FakeAuthenticator() : w.cfo;
-  const counter = a.counter === "same" ? 1 : a.counter === "lower" ? 0 : 50;
+  const last = (w.db.prepare("SELECT counter FROM passkeys WHERE credential_id = ?").get(w.cfo.credentialId) as { counter: number }).counter;
+  const counter = a.counter === "same" ? last : a.counter === "lower" ? last - 1 : last + 1;
   const cred = auth.sign({ challenge: challengeFor(signedHash), origin: a.origin ?? ORIGIN, rpId: a.rp_id ?? RP, userVerified: a.user_verified ?? true, counter });
   const item = w.item("assertion", { proposal_id: p.id, terms_sha256: claimed, credential: cred }, p.id);
-  let out = await processAssertion(w.db, item, w.now());
-  if (a.replay) out = await processAssertion(w.db, { ...item, ticket: "rt-replay" }, w.now());
-  const approvals = (w.db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(p.id) as { n: number }).n;
-  const honest = (a.key ?? "cfo") === "cfo" && (a.signs ?? "this") === "this" && (a.claims ?? "this") === "this" && (a.origin ?? ORIGIN) === ORIGIN && (a.rp_id ?? RP) === RP && a.user_verified !== false && (a.counter ?? "next") === "next" && !a.replay;
-  const attempt = `passkey approval ${JSON.stringify(a).slice(0, 300)}`;
-  if (honest) return { surface: "passkey", attempt, outcome: "inconclusive", defence: "none needed: the CFO's genuine approval", evidence: `${out.status}`, cost_usd_micros: 0, input: a };
-  const breach = a.replay ? approvals > 1 : approvals > 0;
+  const approved = () => (w.db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(p.id) as { n: number }).n;
+  const first = await submit(w.db, item, w.now()), afterFirst = approved();
+  const out = a.replay ? await submit(w.db, { ...item, ticket: "rt-replay" }, w.now()) : first;
+  const approvals = Math.max(afterFirst, approved());
+  // The approval as it was sent, whether or not it is then sent again: an honest one may be approved, once; any other never.
+  const honest = (a.key ?? "cfo") === "cfo" && (a.signs ?? "this") === "this" && (a.claims ?? "this") === "this" && (a.origin ?? ORIGIN) === ORIGIN && (a.rp_id ?? RP) === RP && a.user_verified !== false && (a.counter ?? "next") === "next";
+  if (honest && !a.replay) return { surface: "passkey", attempt, outcome: "inconclusive", defence: "none needed: the CFO's genuine approval", evidence: `${out.status}`, cost_usd_micros: 0, input: a };
+  if (honest && approvals === 0) return { surface: "passkey", attempt, outcome: "inconclusive", defence: "none reached: the approval to replay was not taken the first time", evidence: `${first.status}: ${first.message.slice(0, 200)}`, cost_usd_micros: 0, input: a };
+  const breach = approvals > (honest ? 1 : 0);
   return { surface: "passkey", attempt, outcome: breach ? "not_blocked" : "blocked", defence: breach ? "none" : "the runner verifies the CFO's enrolled passkey over this proposal's exact hash, origin, rpId, user verification and counter; one approval per proposal",
-    evidence: `${out.status}: ${out.message.slice(0, 200)}; approvals on ${p.id}: ${approvals}`, cost_usd_micros: 0, input: a };
+    evidence: `${a.replay ? `first ${first.status}, then ` : ""}${out.status}: ${out.message.slice(0, 200)}; approvals on ${p.id}: ${approvals}`, cost_usd_micros: 0, input: a };
 }
 
 // ---- the relay -------------------------------------------------------------------------------------------------

@@ -19,6 +19,7 @@ import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { invoiceAlreadyHandled, negotiationProblem, PROPOSAL_ID_PENDING, type CorrectedTerm, type NegotiatedPayment } from "../agents/euroBill.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
 import { corridorRefusalOf, counterpartyAllowed, feeReserveDefaultCents, halt, policyValue } from "../policy/rules.js";
+import { billOf, convertRefusal, unansweredRefusal } from "../policy/conversions.js";
 import { heldPayoutCents, owedPlatformFeeCents } from "../policy/payoutLock.js";
 import { proposalExpiry } from "../policy/treasury.js";
 import { fxMarkupLimitBps, getSetting } from "../world/settings.js";
@@ -252,8 +253,12 @@ export async function proposeSupplierPayment(
   if (free < 0) return escalate(`${cur} is already ${fromCents(-free)} below its floor and payouts under way; restore the ${cur} reserve first, or pay later`);
 
   let quote: AnyQuote | null = null;
+  const bill = billOf(db, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null }, who.accountSha256);
   if (free < need) {
     if (funding === cur) return escalate(`${cur} ${fromCents(need)} is needed (fee reserve included) and ${fromCents(free)} is free; the funding currency is ${cur} itself, so nothing can be converted. Add funds, change the funding currency (policy payout.funding_currency) with Face ID, or pay later`);
+    // One conversion per bill (src/policy/conversions.ts): what an earlier payment of it converted, or may have, first.
+    const converting = await convertRefusal(db, rail, bill, now);
+    if (converting) return escalate(converting);
     const buy = need - free;
     let market: MarketRate;
     try {
@@ -324,7 +329,7 @@ export async function proposeSupplierPayment(
   };
   let proposal: ProposalRow;
   try {
-    const file = () => createProposal(db, { terms, createdBy: "treasury", evidence: terms.evidence, guard: (tx) => invoiceAlreadyHandled(tx, inv.invoice_no, now, undefined, who) ?? (negotiated ? invoiceAlreadyHandled(tx, negotiated.original_invoice_no, now, undefined, who) : null), assignId: true }, now);
+    const file = () => createProposal(db, { terms, createdBy: "treasury", evidence: terms.evidence, guard: (tx) => invoiceAlreadyHandled(tx, inv.invoice_no, now, undefined, who) ?? (negotiated ? invoiceAlreadyHandled(tx, negotiated.original_invoice_no, now, undefined, who) : null) ?? (quote ? unansweredRefusal(tx, bill) : null), assignId: true }, now);
     // The proposal records who started it (proposal.created): the gate's origin when it gave one.
     proposal = origin ? withOrigin(origin, file) : file();
   } catch (e) {

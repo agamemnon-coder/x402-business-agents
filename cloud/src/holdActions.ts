@@ -99,7 +99,7 @@ export interface HoldSigner { user_id: string; x: string; y: string; counter: nu
  * (used once). Refused: an unknown, used or expired challenge; one issued for another person, statement or company; a
  * signer who is not the signed-in person or is erased; a signature that does not verify.
  */
-export async function takeHoldAction(sql: Sql, o: { tenantId: string; user: string; statement: HoldStatement; challengeId: string; assertion: AssertionB64; signer: HoldSigner | null; bump: (counter: number) => Promise<void>; origin: string; rpId: string; now: Date }): Promise<{ ok: true } | Refusal> {
+export async function takeHoldAction(sql: Sql, o: { tenantId: string; user: string; statement: HoldStatement; challengeId: string; assertion: AssertionB64; signer: HoldSigner | null; bump: (counter: number) => Promise<boolean>; origin: string; rpId: string; now: Date }): Promise<{ ok: true } | Refusal> {
   const iso = o.now.toISOString();
   const used = "the passkey confirmation is unknown, used or expired: confirm again";
   if (!o.challengeId.startsWith("h")) return { ok: false, status: 403, reason: used };
@@ -116,6 +116,6 @@ export async function takeHoldAction(sql: Sql, o: { tenantId: string; user: stri
   await sql.run("UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", [marker, o.challengeId, o.tenantId, iso]);
   const took = await sql.first<{ used_at: string | null }>("SELECT used_at FROM challenges WHERE id = ? AND tenant_id = ?", [o.challengeId, o.tenantId]);
   if (took?.used_at !== marker) return { ok: false, status: 403, reason: used };
-  await o.bump(v.counter);
+  if (!(await o.bump(v.counter))) return { ok: false, status: 403, reason: "the passkey does not verify over this confirmation (counter)" };
   return { ok: true };
 }

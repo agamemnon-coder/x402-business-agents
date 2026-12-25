@@ -9,6 +9,7 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import { verifyE2e } from "../e2e/receiptChain.js";
 import { APPROVE_TAG, CHALLENGE_SCHEME, CHALLENGE_V1_SINCE, legacyChallengeAllowed } from "../lib/challengeDomain.js";
 import { canonicalJson } from "../lib/canonicalJson.js";
+import { isFramed, readClientData } from "../lib/clientData.js";
 
 /** The receipt's format name: a field the page writes and the verifier requires. */
 export const RECEIPT_FORMAT = "purser.try-sign-receipt/v1";
@@ -97,10 +98,7 @@ export function verifyReceipt(input: unknown): ReceiptResult {
   }
 
   // 2. The client data: a WebAuthn assertion whose challenge is the terms hash, for this origin, not in a frame.
-  type Client = { type?: unknown; challenge?: unknown; origin?: unknown; crossOrigin?: unknown };
-  const client = ((): Client | null => {
-    try { const c = JSON.parse(b64u(R.assertion.clientDataJSON).toString("utf8")) as unknown; return isObj(c) ? c : null; } catch { return null; }
-  })();
+  const client = readClientData(b64u(R.assertion.clientDataJSON));
   if (!client) add("client data", false, "the client data is not a JSON object");
   else {
     add("ceremony", client.type === "webauthn.get", client.type === "webauthn.get" ? "a passkey assertion (webauthn.get)" : `not an assertion (${String(client.type)})`);
@@ -119,8 +117,8 @@ export function verifyReceipt(input: unknown): ReceiptResult {
         : early ? "the passkey signed a challenge equal to the terms hash"
         : `the passkey signed the raw terms hash (scheme v0), but the receipt was verified on ${dated}, after the switch to v1 (${CHALLENGE_V1_SINCE.slice(0, 10)})`)
       : `the passkey signed challenge ${String(client.challenge).slice(0, 16)}…, not one derived from the terms hash (${v1.slice(0, 16)}…)`);
-    const origin = client.origin === R.origin && client.crossOrigin !== true;
-    add("origin", origin, origin ? `made on ${R.origin}` : `made on ${String(client.origin)}${client.crossOrigin === true ? " inside a frame" : ""}, not ${R.origin}`);
+    const origin = client.origin === R.origin && !isFramed(client);
+    add("origin", origin, origin ? `made on ${R.origin}` : `made on ${String(client.origin)}${isFramed(client) ? " inside a frame" : ""}, not ${R.origin}`);
   }
 
   // 3. The authenticator data: this site's RP id, user present, user verified.

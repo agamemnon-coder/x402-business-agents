@@ -46,6 +46,7 @@ import { secureTimes } from "../time/secureClock.js";
 import { pqPolicyOn } from "./pqLegGuard.js";
 import { usableLegRecovery, useLegRecovery } from "./pqLegRecovery.js";
 import { revokeLegRow, revokeLegsOfPasskey } from "./pqLegRevoke.js";
+import { takeCounter } from "./counter.js";
 
 /** The Purser PQ Authenticator's AAGUID (pq-authenticator/src/core/webauthn.ts; test/pq-authenticator-core.test.ts holds them equal). */
 export const PQ_AUTHENTICATOR_AAGUID = PURSER_PQ_AAGUIDS[0]!;
@@ -324,6 +325,7 @@ export async function completeLegBinding(
     .filter((l) => activeLegOf(db, l.partner_credential_id)?.credential_id === l.credential_id && !notCfos?.(l.credential_id, l.partner_credential_id));
   const own = active.find((l) => l.partner_credential_id === partner.credential_id) ?? null;
   let vouchedBy: string | null = null;
+  let vouchCounter = 0;
   let recovered: string | null = null;
   // 4 Dec review (M1): once the company requires the leg, a leg binds without a vouch only as its first ever; after
   // that, with every leg gone or lost, only through a recovery (two people, a cooling-off: ./pqLegRecovery.ts).
@@ -344,8 +346,8 @@ export async function completeLegBinding(
       if (!vv.ok) return { ok: false, reason: `the vouching post-quantum key's signature does not verify (${vv.reason})` };
       const vuv = uvRefusal(db, authDataOf(a.vouch), by.aaguid);
       if (vuv) return { ok: false, reason: vuv };
-      db.prepare("UPDATE pq_legs SET counter = ? WHERE credential_id = ? AND counter <= ?").run(vv.newCounter, by.credential_id, vv.newCounter);
       vouchedBy = by.credential_id;
+      vouchCounter = vv.newCounter;
     } else recovered = recovery!.recovery_id;
   }
   leg.counter = pq.newCounter;
@@ -354,9 +356,10 @@ export async function completeLegBinding(
   // while the signatures above were checked.
   const late = { why: null as string | null };
   db.transaction(() => {
-    late.why = legPartnerRefusal(db, partner, now);
+    // So may the vouching key have been revoked, or either counter used: the writes decide (./counter.ts).
+    late.why = legPartnerRefusal(db, partner, now) ?? (vouchedBy ? takeCounter(db, "pq_legs", vouchedBy, vouchCounter) : null)?.reason
+      ?? takeCounter(db, "passkeys", partner.credential_id, hw.newCounter)?.reason ?? null;
     if (late.why) return;
-    db.prepare("UPDATE passkeys SET counter = ? WHERE credential_id = ? AND counter <= ?").run(hw.newCounter, partner.credential_id, hw.newCounter);
     // The replaced leg stops, with its key-log entry; after a recovery, every leg this passkey still had (the lost one).
     if (recovered) revokeLegsOfPasskey(db, partner.credential_id, "veto", now);
     else if (own) revokeLegRow(db, own.credential_id, "own", now, { replacedInLog: true });
@@ -474,9 +477,12 @@ export function recordPqAssertion(db: DB, a: { proposalId: string; termsSha256: 
   ensurePqLegTables(db);
   const r = a.pq as AuthenticationResponseJSON;
   db.transaction(() => {
-    db.prepare("INSERT OR IGNORE INTO pq_leg_assertions (assertion_sha256, proposal_id, credential_id, partner_credential_id, terms_sha256, assertion_json, counter, uv, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    const stored = db.prepare("INSERT OR IGNORE INTO pq_leg_assertions (assertion_sha256, proposal_id, credential_id, partner_credential_id, terms_sha256, assertion_json, counter, uv, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(assertionSha256(r), a.proposalId, a.leg.credential_id, a.leg.partner_credential_id, a.termsSha256, JSON.stringify(r), a.counter, uvMethodOf(r.response.authenticatorData) ?? "", now.toISOString());
-    db.prepare("UPDATE pq_legs SET counter = ? WHERE credential_id = ? AND counter <= ?").run(a.counter, a.leg.credential_id, a.counter);
+    // The write decides (./counter.ts): a leg revoked, or its counter used, while the signatures were checked undoes the
+    // approval this runs in. The same signature stored before has moved the counter already.
+    const stopped = stored.changes === 1 ? takeCounter(db, "pq_legs", a.leg.credential_id, a.counter) : null;
+    if (stopped) throw new Error(`the post-quantum signature does not count (${stopped.code === "revoked_passkey" ? "its key was revoked" : stopped.reason})`);
     audit(db, "human", "pq_leg.signed", a.proposalId, { leg: a.leg.credential_id.slice(0, 12), partner: a.leg.partner_credential_id.slice(0, 12), terms_sha256: a.termsSha256 }, now);
   })();
 }
@@ -490,8 +496,10 @@ export async function revokePqLeg(db: DB, a: { credential_id: string; assertion:
   if (!v.ok) return { ok: false, reason: `the post-quantum key's signature removing it does not verify (${v.reason})` };
   const uv = uvRefusal(db, authDataOf(a.assertion), leg.aaguid);
   if (uv) return { ok: false, reason: uv };
-  db.transaction(() => {
-    revokeLegRow(db, leg.credential_id, "own", now, { counter: v.newCounter, by: "its own signature", audited: { actor: "human", payload: { partner: leg.partner_credential_id, how: "its own signature" } } });
+  return db.transaction((): { ok: true; revoked: string } | { ok: false; reason: string } => {
+    const stopped = takeCounter(db, "pq_legs", leg.credential_id, v.newCounter);
+    if (stopped) return { ok: false, reason: stopped.code === "revoked_passkey" ? "no such active post-quantum key" : `the post-quantum key's signature removing it does not verify (${stopped.reason})` };
+    revokeLegRow(db, leg.credential_id, "own", now, { by: "its own signature", audited: { actor: "human", payload: { partner: leg.partner_credential_id, how: "its own signature" } } });
+    return { ok: true, revoked: leg.credential_id };
   })();
-  return { ok: true, revoked: leg.credential_id };
 }

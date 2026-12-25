@@ -287,12 +287,12 @@ export async function issue(c: AgentPassCtx, b: z.infer<typeof IssueBody>, stopp
     company_signature: signer.sign("agentPassport", new TextEncoder().encode(canonicalJson(body))),
     cfo_signature: { id: body.cfo.credential_id, rawId: body.cfo.credential_id, type: "public-key", response: { clientDataJSON: b.assertion.clientDataJSON, authenticatorData: b.assertion.authenticatorData, signature: b.assertion.signature } },
   };
-  await db.apply([
+  // The passkey's counter moves on in the same write, as at every other ceremony (cloud/src/auth.ts): a cloned key shows itself.
+  const counted = await db.applySigned(cred.credential_id, v.counter, [
     db.insert("agent_passports", { passport_id: body.passport_id, sha256: sha, agent_id: body.agent.id, body_json: JSON.stringify(body), company_sig_json: JSON.stringify(passport.company_signature), cfo_sig_json: JSON.stringify(passport.cfo_signature), issued_at: c.now.toISOString(), issued_by: who.user!, revoked_at: null, revoked_by: null }),
     db.callerGuard(who, c.now.toISOString()),
-    // The passkey's counter moves on, as at every other ceremony (cloud/src/auth.ts): a cloned key shows itself.
-    db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter }),
   ]);
+  if (!counted) throw new AgentPassRefused(403, "cfo_signature", "the CFO's passkey did not sign this passport (counter)");
   return { passport, sha256: sha };
 }
 
@@ -542,12 +542,13 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
     // else, this same person included, and is another ask than the one read above.
     : db.update("agent_spend_asks", { id, status: ask.status, first_by: ask.first_by, first_at: ask.first_at }, { status: "approved", decided_at: at, decided_by: who.user });
   try {
-    await db.apply([
+    // The counter goes with what it signs (./tenant.ts applySigned): both are written, or neither.
+    const taken = await db.applySigned(cred.credential_id, v.counter, [
       next,
       db.callerGuard(who, at),
       ...(ask.status === "first_approved" ? [db.firstSignerGuard(ask.first_by!, at)] : []),
-      db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter }),
     ]);
+    if (!taken) throw new AgentPassRefused(403, "cfo_signature", "the passkey did not sign this request (counter)");
   } catch (e) {
     // Their access or role changed between the check above and this write: said as such, and the ask starts over.
     if (e instanceof WriteConflict && ask.status === "first_approved") await firstSignerStands(db, who, ask, c.now);

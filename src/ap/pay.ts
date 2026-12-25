@@ -28,6 +28,7 @@ import { ensureCoded } from "./coderAgent.js";
 import { approveWithinLimit, closeAsStale, expireDue } from "../policy/approvals.js";
 import { vopBeforePaying, vopOn, vopProviderFromEnv, type VopProvider } from "../policy/vop.js";
 import { eurInFlightCents } from "../policy/available.js";
+import { answerConversions, conversionUnanswered } from "../policy/conversions.js";
 import { fromCents } from "../lib/money.js";
 import { cashCheck } from "./cashCheck.js";
 import { CHECKER_ENDED } from "../lib/holdClear.js";
@@ -453,6 +454,8 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
   // With Airwallex at hand: each sent supplier payout is read again, and a PAID one's Purser fee taken (red team 6).
   // A payout Airwallex failed for good is replaced once only with the runner's hook (src/executors/replaceFailed.ts).
   if (opts.rail) await followPayouts(db, opts.rail, now, opts.replaceFailed ? { replaceFailed: opts.replaceFailed } : {});
+  // A conversion whose answer was lost, of a payment that can no longer be tried again itself: the bank is asked, read only.
+  if (opts.rail) await answerConversions(db, opts.rail, now);
   // A proposal past its time that nothing has marked yet is expired first, so its invoice is not left waiting forever.
   expireDue(db, now);
   await relinkLost(db, now);
@@ -491,9 +494,9 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       const holds = openCloneHolds(db, inv.id), held = holds[0];
       const [was, pid] = [p.status, inv.proposal_id!];
       const moved = payeeAtBankFinding(db, pid);
-      // A conversion whose answer was lost still holds its money (src/policy/payoutLock.ts): only this payment's own
-      // re-run looks it up, so it is not closed and the invoice is not offered again before its time is over.
-      if (was === "FAILED" && Date.parse(p.expires_at) > now.getTime() && db.prepare("SELECT 1 FROM payout_reservations r JOIN money_steps m ON m.action_id = r.proposal_id AND m.step = 'conversion' AND m.key = r.key WHERE r.proposal_id = ? AND r.status = 'HELD' AND m.status = 'STARTED'").get(pid)) continue;
+      // Its conversion was sent and the bank has not answered (src/policy/conversions.ts), whatever closed it: the invoice
+      // is not offered again before the look-up above, or the payment's own re-run, has the answer.
+      if (conversionUnanswered(db, pid)) continue;
       // Finding 18 (22 Dec): given back, the failed payment is closed with it. Its signature would else stay good for
       // "try again" until it expired, whatever a person decided about the invoice since. Paying it is a new signature.
       const close = () => { if (was === "FAILED") closeAsStale(db, pid, { error: `${inv.id} was given back after this payment failed: paying it is a new proposal and a new signature` }, {}, now); };

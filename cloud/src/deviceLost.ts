@@ -86,7 +86,7 @@ const Bound = z.object({ user: z.string(), report_sha256: z.string().regex(/^[0-
  * challenge; another company's report; a stale or future report; a signer who is not the signed-in owner, or erased;
  * a synced (backup-eligible) passkey; a signature that does not verify over this exact report and nonce.
  */
-export async function recordLostReport(sql: Sql, o: { tenantId: string; user: string; challengeId: string; report: unknown; assertion: AssertionB64; credential: OwnerCredential | null; bump: (counter: number) => Promise<void>; origin: string; rpId: string; now: Date }): Promise<LostOutcome> {
+export async function recordLostReport(sql: Sql, o: { tenantId: string; user: string; challengeId: string; report: unknown; assertion: AssertionB64; credential: OwnerCredential | null; bump: (counter: number) => Promise<boolean>; origin: string; rpId: string; now: Date }): Promise<LostOutcome> {
   const c = checkReport(o.report, o.tenantId, o.now);
   if (!c.ok) return c;
   const iso = o.now.toISOString();
@@ -101,7 +101,7 @@ export async function recordLostReport(sql: Sql, o: { tenantId: string; user: st
   const v = await verifyAssertion(o.assertion, { x: cr.x, y: cr.y }, { challenge: lostChallengeOf(c.sha, bound.nonce), origin: o.origin, rpId: o.rpId, lastCounter: cr.counter, deviceBound: true });
   if (!v.ok && v.why === "backup eligible") return deviceBoundRequired(o.user);
   if (!v.ok) return { ok: false, status: 403, reason: `the owner's passkey does not verify over this report (${v.why}; a synced passkey is not taken here)` };
-  await o.bump(v.counter);
+  if (!(await o.bump(v.counter))) return { ok: false, status: 403, reason: "the owner's passkey does not verify over this report (counter)" };
   const revocations: Revocation[] = [
     ...c.report.revoke.notary_key_ids.map((key_id) => ({ key_id, kind: "notary" as const })),
     ...c.report.revoke.vault_key_ids.map((key_id) => ({ key_id, kind: "vault" as const })),

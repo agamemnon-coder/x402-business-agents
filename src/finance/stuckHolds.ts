@@ -6,12 +6,14 @@
 // - its proposal is not APPROVED or EXECUTING (nothing may still pick it up);
 // - and the money it speaks for is counted elsewhere or never moved: a payout hold whose payout row is written (the row
 //   counts it), or whose request_id a strict look-up at Airwallex finds no transfer under; a conversion hold whose
-//   conversion is recorded (it is in the balance), or whose request_id Airwallex finds no conversion under.
+//   conversion is recorded (it is in the balance), or whose request_id Airwallex finds no conversion under once its
+//   quote is over (before that a conversion that was sent may still be made: src/policy/conversions.ts).
 // Anything Airwallex does hold, or a look-up that fails, is refused: a person resolves it (a re-run of the proposal
-// adopts what Airwallex holds). It reads Airwallex, never writes to it; the release is audited.
+// adopts what Airwallex holds; a conversion is recorded by the payables sync too). It reads Airwallex, never writes to it; the release is audited.
 
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { conversionOver, conversionSentAt, recordNothingConverted } from "../policy/conversions.js";
 
 export const STUCK_HOLD_MIN_AGE_MINUTES = 30;
 
@@ -46,7 +48,7 @@ export type ReleaseResult = { released: true; key: string; why: string } | { rel
 export async function releaseStuckHold(db: DB, key: string, lookup: HoldLookup, now = new Date()): Promise<ReleaseResult> {
   const h = stuckHolds(db, now).find((x) => x.key === key);
   if (!h) return { released: false, reason: `${key} is not a stuck hold (not HELD, younger than ${STUCK_HOLD_MIN_AGE_MINUTES} minutes, or its proposal may still run)` };
-  let why: string;
+  let why: string, nothingConverted = false;
   try {
     if (h.kind === "payout") {
       if (db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(key)) why = "its payout row is written and counts the money itself";
@@ -60,7 +62,11 @@ export async function releaseStuckHold(db: DB, key: string, lookup: HoldLookup, 
       else {
         const c = await lookup.conversion(key);
         if (c) return { released: false, reason: `Airwallex holds conversion ${c.id} (${c.status}) under ${key}; re-run ${h.proposal_id} to record it, or a person resolves it` };
+        // Sent, with no answer on record: it can still be made until its quote is over (src/policy/conversions.ts).
+        const sent = conversionSentAt(db, h.proposal_id);
+        if (sent && !conversionOver(sent.validTo, sent.at, now)) return { released: false, reason: `Airwallex holds no conversion under ${key} yet, but it may still be made until its quote ends at ${sent.validTo}; try again after that` };
         why = "Airwallex holds no conversion under its request_id";
+        nothingConverted = true;
       }
     } else {
       return { released: false, reason: `${key} is neither the payout nor the conversion of ${h.proposal_id}; a person checks it` };
@@ -70,6 +76,7 @@ export async function releaseStuckHold(db: DB, key: string, lookup: HoldLookup, 
   }
   const done = db.prepare("UPDATE payout_reservations SET status = 'RELEASED', updated_at = ? WHERE key = ? AND status = 'HELD'").run(now.toISOString(), key);
   if (done.changes !== 1) return { released: false, reason: `${key} changed while Airwallex was being asked; nothing is released` };
+  if (nothingConverted) recordNothingConverted(db, h.proposal_id, key, why, now);
   audit(db, "human", "payout.hold_released", key, { proposal_id: h.proposal_id, currency: h.currency, cents: h.cents, why, command: "npm run reconcile -- --release-hold" }, now);
   return { released: true, key, why };
 }

@@ -34,6 +34,8 @@ import type { CorrectionFields } from "../lib/correctionFields.js";
 import { checkWaits, findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { directDebitRefusal, directDebitWarnings, heldBills, heldThrough, latestNotice, type Held } from "../policy/debitHold.js";
 import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
+import { deviceBoundOn, deviceBoundRefusal, keysThatMayApprove } from "../policy/deviceBound.js";
+import { LAST_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../policy/deviceBoundWords.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
@@ -59,6 +61,7 @@ import { syncLedger } from "../ledger/feed.js";
 import { fromCents } from "../lib/money.js";
 import { confirmPasskey, activePasskey, openEnrolment, openWindow, passkeyById, pendingPasskeys } from "../passkey/ledger.js";
 import { sealRefusal } from "../passkey/seal.js";
+import { takeCounter } from "../passkey/counter.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, securityKeyById, startSecurityKey } from "../passkey/securityKey.js";
 import { logEnrolment, logRevocation } from "../keylog/hooks.js";
@@ -76,6 +79,7 @@ import { policyValue, halt } from "../policy/rules.js";
 import { haltWords, STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
 import { blockedApprovals, CANNOT_RUN_AS_SIGNED, isBlocked, lastBlock, neverAnew } from "../policy/blocked.js";
 import { accountOf, sameHolder, signerOf } from "../policy/samePeople.js";
+import { sendBack } from "../policy/sendBack.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { adoptableRow, adoptionRefused } from "../payouts/adoptable.js";
 import { rowConflict } from "../payouts/rowConflict.js";
@@ -119,7 +123,7 @@ import { parseShadowCsv } from "../shadow/csv.js";
 import { shadowPolicyOf } from "../shadow/policy.js";
 import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
-import { beginExecution, cancelApproved, closeAsStale, onlyTightens, signedExpiry } from "../policy/approvals.js";
+import { beginExecution, cancelApproved, onlyTightens, signedExpiry } from "../policy/approvals.js";
 import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
 import { frozenPayee, frozenPayees, guardHoldRefusal, guardKeys, isGuardKey, payeeKey, setPayeeFreeze } from "../policy/guardHold.js";
 import { payeeNamesOf } from "../policy/payeeNames.js";
@@ -2282,7 +2286,11 @@ export class EngineHost {
       if (cooling) return { refused: `The key that signed for the new one is itself in its cooling-off until ${cooling.until}: it cannot vouch for another key yet` };
       const v = await verifyApprovalSignature(a.endorsement as AuthenticationResponseJSON, endorsementHash(newId, spki), pk);
       if (!v.ok) return { refused: "The signature for the new key does not verify: it must be an active approval key's signature over the new key's id and public-key hash" };
-      db.prepare("UPDATE passkeys SET counter = ? WHERE credential_id = ? AND counter <= ?").run(v.newCounter, pk.credential_id, v.newCounter);
+      // A synced key approves nothing where the company requires device-bound keys, so it lets no other key in either (24 Dec
+      // 2026). The other ways stay open: a second owner's co-signature, and an account recovery.
+      if (deviceBoundRefusal(db, pk, v.backupEligible)) return { refused: SYNCED_VOUCHES_NOT };
+      // The write decides (src/passkey/counter.ts): a key revoked, or a counter used, while the signature was checked vouches for nothing.
+      if (takeCounter(db, "passkeys", pk.credential_id, v.newCounter)) return { refused: "The key that signed for the new one was revoked or used again meanwhile: sign once more with an active approval key of this company" };
       return { how: "endorsed", by: pk.credential_id.slice(0, 8) };
     }
     if (a.cosigned?.by) return { how: "cosigned", by: a.cosigned.by.slice(0, 120) };
@@ -2506,7 +2514,8 @@ export class EngineHost {
    * signature rows stay on record, the invoice can be filed again and someone whose key is active signs it. One that is
    * executing is left alone (the money may be moving), and so is one that FAILED with a payout that may have gone out
    * (should-fix 3: a lost answer left its row SUBMITTING; src/policy/signedApproval.ts payoutUnderWay), whose retry or
-   * the reconciliation adopts exactly that payout. One transaction, which the caller's revoke joins (a nested one).
+   * the reconciliation adopts exactly that payout. The same for one whose conversion the bank has
+   * not answered for (src/policy/conversions.ts): the sync asks it, without this signature. One transaction, which the caller's revoke joins (a nested one).
    * Answers the proposals closed.
    */
   private voidSignedBy(credentialIds: string[], why: string, now: Date): string[] {
@@ -2526,19 +2535,8 @@ export class EngineHost {
         WHERE c.credential_id IN (${marks}) AND p.status = 'PENDING_APPROVAL' ORDER BY p.proposal_id`);
       const factors = ids(`SELECT DISTINCT p.proposal_id FROM proposals p JOIN second_factors f ON f.proposal_id = p.proposal_id AND f.terms_sha256 = p.terms_sha256
         WHERE f.credential_id IN (${marks}) AND p.status = 'PENDING_APPROVAL' ORDER BY p.proposal_id`);
-      const closed: string[] = [];
       const detail = { error: `signed by an approval key that stopped before it ran (${why}); a person whose key is active signs it again`, key_stopped: why };
-      // A FAILED one whose payout may have gone out (a lost answer left its row SUBMITTING) is left alone, as one that is
-      // executing is: the money may have moved, and its retry or the reconciliation adopts exactly that payout.
-      const mayHavePaid = (id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string } | undefined)?.status === "FAILED" && payoutUnderWay(db, id) !== null;
-      for (const id of [...new Set([...signed, ...seconds, ...firsts, ...factors])].sort()) {
-        if (mayHavePaid(id)) continue;
-        if (closeAsStale(db, id, detail, {}, now)) closed.push(id);
-        // A signed batch's lines were approved with it: they go back with it.
-        const lines = (db.prepare("SELECT bl.proposal_id FROM batch_lines bl JOIN proposals l ON l.proposal_id = bl.proposal_id WHERE bl.batch_id = ? AND l.status IN ('APPROVED', 'FAILED') ORDER BY bl.position").all(id) as { proposal_id: string }[]).map((r) => r.proposal_id);
-        for (const line of lines) if (!mayHavePaid(line) && closeAsStale(db, line, { ...detail, batch: id }, {}, now)) closed.push(line);
-      }
-      return closed;
+      return sendBack(db, [...signed, ...seconds, ...firsts, ...factors], detail, now);
     })();
   }
 
@@ -2612,6 +2610,10 @@ export class EngineHost {
         const trusted = this.keysOf(a.by).filter((k) => k.credential_id !== a.credential_id && !this.coolingOf(k.credential_id, now));
         if (cooling && !trusted.length) return { ok: false as const, reason: `this key is in its cooling-off until ${cooling.until}: another owner or approver stops it, or you do once another key of yours is past its own; nothing changed` };
         if (!trusted.length) return { ok: false as const, reason: "this is your last approval key that is not cooling off: add another one first (a security key in the company safe, say); nothing changed" };
+        // While the company requires device-bound keys, a synced key beside this one signs nothing: the last of the
+        // person's keys that may still approve stays, else a sole owner could not even switch the setting off again.
+        const may = deviceBoundOn(db) ? keysThatMayApprove(db, now) : [];
+        if (may.includes(a.credential_id) && !trusted.some((k) => may.includes(k.credential_id))) return { ok: false as const, reason: LAST_DEVICE_BOUND_KEY.en };
       }
       const reason = a.mode === "veto" ? `stopped in its cooling-off by another person (${HOW_WORDS[how]})` : cooling ? "stopped in its cooling-off by its own person, who keeps another active key" : "removed by its own person, who keeps another active key";
       // The key and what it signed that has not run go together, in one transaction (voidSignedBy).

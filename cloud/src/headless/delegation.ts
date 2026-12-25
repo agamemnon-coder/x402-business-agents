@@ -84,7 +84,7 @@ export async function issueDelegation(db: TenantDb, caller: Caller | null, b: z.
     terms_json: canonicalJson(t), terms_sha256: sha, cfo_user: who.user, credential_id: cred.credential_id, signed_at: at, revoked_at: null, revoked_by: null };
   // Kept with it (24 Dec 2026): what an auditor verifies, also once this passkey is gone.
   const proof: DelegationProof = { id: row.id, x: cred.x, y: cred.y, authenticator_data: b.assertion.authenticatorData, client_data_json: b.assertion.clientDataJSON, signature: b.assertion.signature, signed_at: at };
-  await db.apply([db.insert("headless_delegations", { ...row }), db.insert("headless_delegation_proofs", { ...proof }), db.callerGuard(who, at), db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
+  if (!(await db.applySigned(cred.credential_id, v.counter, [db.insert("headless_delegations", { ...row }), db.insert("headless_delegation_proofs", { ...proof }), db.callerGuard(who, at)]))) throw new HeadlessRefused(403, "cfo_signature", "the passkey did not sign these exact terms (counter)");
   return delegationView(row, now);
 }
 

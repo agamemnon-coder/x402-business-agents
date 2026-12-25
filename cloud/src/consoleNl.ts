@@ -22,6 +22,7 @@ import { RULES, type RuleId } from "../../src/negotiate/rails.js";
 import RUN from "../../docs/runs/2026-11-20-partner-rails.json" with { type: "json" };
 import VIC from "../../docs/runs/2026-11-14-vic-5.json" with { type: "json" };
 import { STOP_WORDS } from "../../src/lib/stopWords.js";
+import { LAST_DEVICE_BOUND_KEY, NO_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../../src/policy/deviceBoundWords.js";
 import { ROSTER } from "./agentRoster.js";
 import { ASK_WHERE } from "./pilot.js";
 import { AGREEMENT_DRAFT, AGREEMENT_MISSING, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, TRANSFER_MISSING } from "./pilotAgreement.js";
@@ -288,6 +289,10 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   // What an ended pilot did not do (./pilotWindow.ts endedWords; the sentence around it is a pattern below).
   add("no invoice was taken in", "er is geen factuur ingelezen");
   add("no payment was filed or sent", "er is geen betaling ingediend of verstuurd");
+  // Device-bound approval keys (src/policy/deviceBound.ts): the switch refused, and a synced key that vouched for a new one.
+  add(NO_DEVICE_BOUND_KEY.en, NO_DEVICE_BOUND_KEY.nl);
+  add(LAST_DEVICE_BOUND_KEY.en, LAST_DEVICE_BOUND_KEY.nl);
+  add(`${SYNCED_VOUCHES_NOT}. The new key was not enrolled.`, "De sleutel die voor de nieuwe tekende is een gesynchroniseerde passkey, en dit bedrijf vraagt goedkeuringssleutels die op hun eigen apparaat blijven: teken met zo'n sleutel, of laat een tweede eigenaar de nieuwe bevestigen. De nieuwe sleutel is niet toegevoegd.");
   add("the file is not handed out", "het bestand wordt niet uitgegeven");
   add("no practice invoice was released", "er is geen oefenfactuur gekomen");
   add(FROZEN_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform: er wordt niets opgeslagen, goedgekeurd of betaald tot het voorbij is; lezen kan nog wel");
@@ -334,6 +339,11 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The pilot's end (./pilotWindow.ts endedWords).
   ["^This payment does not wait any more, so nothing was let go\\. It may be cancelled or paid already$", "Deze betaling wacht niet meer, dus er is niets vrijgegeven. Ze is misschien al geannuleerd of betaald"],
   ["^Purser is still telling your alert channels what was signed, so there is nothing to let go yet$", "Purser meldt nog aan je meldkanalen wat er is getekend, dus er is nog niets om vrij te geven"],
+  // One conversion per bill (src/policy/conversions.ts): why nothing is planned or paid while the bank has not answered.
+  ["^a conversion for this bill \\((.+?)\\) was sent to the bank and its answer never came; nothing more is converted for this bill until the bank answers$", "er is voor deze factuur een omwisseling naar de bank gestuurd ($1) en het antwoord kwam nooit aan; er wordt voor deze factuur niets meer omgewisseld tot de bank antwoordt"],
+  ["^a conversion for this bill \\((.+?)\\) was sent to the bank and its answer never came, and asking the bank again failed \\((.+)\\); nothing more is converted for this bill until the bank answers$", "er is voor deze factuur een omwisseling naar de bank gestuurd ($1) en het antwoord kwam nooit aan; het opnieuw vragen mislukte ($2). Er wordt voor deze factuur niets meer omgewisseld tot de bank antwoordt"],
+  ["^a conversion for this bill \\((.+?)\\) was sent to the bank and its answer never came\\. Asking the bank again failed \\((.+)\\)\\. Nothing is paid or converted for it until the bank answers; Purser asks again by itself$", "er is voor deze factuur een omwisseling naar de bank gestuurd ($1) en het antwoord kwam nooit aan. Het opnieuw vragen mislukte ($2). Er wordt niets betaald of omgewisseld tot de bank antwoordt; Purser vraagt het vanzelf opnieuw"],
+  ["^([A-Z]{3} [\\d.]+) was bought for this bill already and is not in yet \\((.+)\\); nothing more is converted for this bill until it is$", "$1 is al voor deze factuur gekocht en is nog niet binnen ($2); er wordt voor deze factuur niets meer omgewisseld tot het binnen is"],
   ["^This payment is not held, so there is nothing to let go$", "Deze betaling wordt niet vastgehouden, dus er is niets om vrij te geven"],
   ["^Your pilot ended on (\\d{4}-\\d{2}-\\d{2}): (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "Je pilot is geëindigd op $1: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
   ["^Your pilot's (\\d+) invoices are used: (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "De $1 facturen van je pilot zijn gebruikt: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],

@@ -307,7 +307,7 @@ async function cosigner(c: EngineCtx, enrolling: string, challenge: string, keys
   if (no) throw new AuthError(403, no);
   const v = await verifyAssertion(cosign.assertion, { x: cred.x, y: cred.y }, { challenge, origin: c.env.origin, rpId: c.env.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AuthError(403, `the second owner's co-signature does not verify (${v.why}): it must sign this new key's challenge`);
-  await c.db!.apply([c.db!.update("credentials", { credential_id: cosign.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
+  if (!(await c.db!.takeCounter(cosign.credential_id, v.counter))) throw new AuthError(403, "the second owner's co-signature does not verify (counter): it must sign this new key's challenge");
   return cred.user_id;
 }
 
@@ -517,7 +517,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     const out = await takeHoldAction(c.env.sql, {
       tenantId: c.caller!.tenantId, user: person, statement: { ...statement, company: c.caller!.tenantId }, challengeId: proof.challenge_id, assertion: proof.assertion,
       signer: cred && user ? { ...cred, erased_at: user.erased_at } : null, origin: c.env.origin, rpId: c.env.rpId, now: c.now,
-      bump: async (counter) => { await c.db!.apply([c.db!.update("credentials", { credential_id: proof.credential_id, counter: { op: "<=", v: counter } }, { counter })]); },
+      bump: (counter) => c.db!.takeCounter(proof.credential_id, counter),
     });
     if (!out.ok) throw new AuthError(out.status === 429 ? 403 : out.status, out.reason);
   };

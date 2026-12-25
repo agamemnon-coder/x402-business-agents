@@ -19,7 +19,7 @@ import { openCloneHolds, placeCloneHold, releaseCloneHolds, type CloneHold } fro
 import { relinkLost } from "./lostLink.js";
 import { closeAsStale } from "../policy/approvals.js";
 import { outsideRecord } from "../policy/outsideRecord.js";
-import { payoutUnderWay } from "../policy/signedApproval.js";
+import { mayHaveReachedBank } from "../policy/conversions.js";
 import { audit } from "../audit/log.js";
 import { senderDomain } from "../lib/personalData.js";
 import { apAgentsOn } from "../config/agents.js";
@@ -1006,10 +1006,10 @@ export function debitAsked(db: DB, inv: ApInvoiceRow, held?: readonly Held[]): {
   return { notice, says: kept ? debitDetail(kept) : f!.detail };
 }
 
-/** Whether a person signed this payment, or gave the first of two signatures or keys for it. */
+/** Whether a person signed this payment, or gave the first of two signatures or keys for it. Not one that may have reached the bank: that one is looked up first. */
 function signedAlready(db: DB, proposalId: string): boolean {
   const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string } | undefined;
-  if (p?.status !== "PENDING_APPROVAL") return p?.status === "APPROVED" || (p?.status === "FAILED" && payoutUnderWay(db, proposalId) === null);
+  if (p?.status !== "PENDING_APPROVAL") return p?.status === "APPROVED" || (p?.status === "FAILED" && !mayHaveReachedBank(db, proposalId));
   return [["cosignatures", ""], ["second_factors", ""], ["passkey_assertions", " AND outcome = 'APPROVED'"]].some(([table, more]) =>
     !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) && !!db.prepare(`SELECT 1 FROM ${table} WHERE proposal_id = ?${more} LIMIT 1`).get(proposalId));
 }

@@ -57,7 +57,8 @@ export async function executeFxConversion(db: DB, rail: Rail, proposalId: string
   const key = t.conversion_request_id;
   const stop = (why: string) => { releasePayout(db, key); finishExecution(db, proposalId, "NEEDS_REAPPROVAL", { reason: why }, now()); return { outcome: "NEEDS_REAPPROVAL" as const, detail: why }; };
   try {
-    let conv = await rail.findConversionByRequestId(t.conversion_request_id);
+    // A look-up that fails says nothing about what an earlier run sent: what that run held stays held.
+    let conv = await rail.findConversionByRequestId(t.conversion_request_id).catch((e: unknown) => { throw Object.assign(e as Error, { keepHold: true }); });
     if (!conv) {
       const max = toCents(t.sell_max);
       // Judged and held under the payout lock: what other executing payments hold counts, and this one's maximum is held.

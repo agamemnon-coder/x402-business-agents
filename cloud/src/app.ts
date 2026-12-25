@@ -1015,7 +1015,7 @@ export const ROUTES: Route[] = [
     const out = await recordLostReport(c.env.sql, {
       tenantId: who.tenantId, user: who.user, challengeId: b.challenge_id, report: b.report, assertion: b.assertion, origin: c.env.origin, rpId: c.env.rpId, now: c.now,
       credential: cred && person ? { ...cred, role: person.role, erased_at: person.erased_at } : null,
-      bump: async (counter) => { await c.db!.apply([c.db!.update("credentials", { credential_id: b.credential_id, counter: { op: "<=", v: counter } }, { counter })]); },
+      bump: (counter) => c.db!.takeCounter(b.credential_id, counter),
     });
     if (!out.ok) return out.code ? json(out.status, { error: out.reason, code: out.code }) : err(out.status, out.reason);
     // The engine's guard reads its own copy (src/notary/guard.ts countedQuorum); the D1 rows stay the record. The device

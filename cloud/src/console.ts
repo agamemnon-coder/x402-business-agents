@@ -1406,11 +1406,14 @@ async function approvalPasskey(add){
     // First an active approval key (this person's old one, or another approver's, on this or a nearby device).
     let c=null;
     if(confirm(cfoKey?t('cs.eng.cfo_key_q'):t('cs.eng.endorse_q'))){try{c=await navigator.credentials.get({publicKey:{challenge:fromB64u(en.challenge),rpId:CFG.rpId,allowCredentials:(en.keys||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),userVerification:'required',timeout:120000}})}catch(x){c=null}}
-    if(c)r=await engineCall('/v1/engine/passkey/finish',{method:'POST',body:Object.assign({},body,{endorsement:signedOf(c)})});
-    else if(cfoKey)throw new Error(t('cs.eng.cfo_key_needed'));
-    else{
+    // A key that may not vouch (a synced one, where device-bound keys are required): why, and the second owner, in this step.
+    let why='';
+    if(c)try{r=await engineCall('/v1/engine/passkey/finish',{method:'POST',body:Object.assign({},body,{endorsement:signedOf(c)})})}
+    catch(x){if(!x||x.code!=='endorsement_refused')throw x;why=x.message+'\n\n'}
+    if(!r&&cfoKey)throw new Error(why+t('cs.eng.cfo_key_needed'));
+    if(!r){
       // Else a second owner signs in-place with their own Purser passkey.
-      if(!confirm(t('cs.eng.cosign_q')))throw new Error(t('cs.eng.endorse_needed'));
+      if(!confirm(why+t('cs.eng.cosign_q')))throw new Error(t('cs.eng.endorse_needed'));
       const o=await navigator.credentials.get({publicKey:{challenge:fromB64u(en.challenge),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
       r=await engineCall('/v1/engine/passkey/finish',{method:'POST',body:Object.assign({},body,{cosign:{credential_id:b64u(o.rawId),assertion:assertionOf(o)}})})
         .catch((x)=>{throw x&&(x.code==='endorsement_refused'||x.status===403)?new Error(t('cs.eng.endorse_needed')):x});

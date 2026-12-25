@@ -331,5 +331,5 @@ export async function stepUpAssertion(sql: Sql, a: { /** What the challenge was 
   // bytes as is, so a sign-in is never an approval and no approval (whose challenge carries the approval tag) signs in.
   const v = await verifyAssertion(a.assertion, { x: cred.x, y: cred.y }, { challenge: await signInChallengeOf(ch.challenge), origin: a.origin, rpId: a.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AuthError(401, `the passkey check failed (${v.why})`);
-  await db.apply([db.update("credentials", { credential_id: a.credentialId, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
+  if (!(await db.takeCounter(a.credentialId, v.counter))) throw new AuthError(401, "the passkey check failed (counter)");
 }
