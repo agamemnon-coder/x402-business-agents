@@ -183,7 +183,7 @@ export interface CloudEnv {
   /** The platform admin keys (the Worker secret ADMIN_KEYS; ./adminKeys.ts): named, scoped, expiring; only their hashes. */
   adminKeys?: string;
   /**
-   * Platform admins' passkeys (./adminPasskeys.ts): "required" (the production Worker): every platform action needs
+   * Platform admins' passkeys (./adminPasskeys.ts): "required" (every deployed Worker): every platform action needs
    * the named admin's own passkey step-up, and the legacy token is refused; otherwise ("registered", the default) an
    * admin who registered a passkey always needs its step-up, and the legacy token still works.
    */

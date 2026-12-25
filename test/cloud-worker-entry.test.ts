@@ -1,6 +1,7 @@
 // The cloud Worker's entry point (cloud/src/worker.ts) over a D1 stand-in on better-sqlite3: it will not start without
 // a session secret, wires alerts and OAuth only when every setting they need is there, counts requests after the
 // answer, keeps e-mail queued when no engine runs, and its daily job never lets one failing step skip the others.
+import { createHash } from "node:crypto";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { alertsOf, connectOf, oidcOf, type Bindings } from "../cloud/src/worker.js";
@@ -55,6 +56,14 @@ describe("starting the Worker", () => {
       await expect(worker.scheduled({}, b)).rejects.toThrow(/SESSION_SECRET/);
       await expect(worker.queue({ messages: [] }, b)).rejects.toThrow(/SESSION_SECRET/);
     }
+  });
+
+  it.each([["Purser Cloud", "production"], ["the try-it one", undefined]])("%s: an admin key alone does nothing, and the shared token nothing at all", async (_name, DEPLOYMENT) => {
+    const named = "k".repeat(43), shared = "t".repeat(43), sha = (t: string) => createHash("sha256").update(t).digest("hex"), day = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const b = bindings({ ...(DEPLOYMENT ? { DEPLOYMENT } : {}), ADMIN_TOKEN_SHA256: sha(shared), ADMIN_KEYS: `max-test:${sha(named)}:read:${day}` });
+    const ask = async (token: string) => { const r = await worker.fetch(new Request("https://cloud.test/v1/admin/freeze", { headers: { authorization: `Bearer ${token}` } }), b); return [r.status, ((await r.json()) as { code?: string }).code]; };
+    expect(await ask(named)).toEqual([403, "admin_passkey_required"]);
+    expect(await ask(shared)).toEqual([403, "admin_named_key"]);
   });
 
   it("answers the health check from D1 with the deployed version, documents kept in D1 when there is no R2", async () => {

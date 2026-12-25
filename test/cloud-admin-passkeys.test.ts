@@ -157,9 +157,9 @@ describe("where the deployment requires admin passkeys (the production Worker)",
     expect((await c.req("POST", path, { key: second, headers: { [ADMIN_STEP_UP_HEADER]: up2.token! } })).status).toBe(201);
   });
 
-  it("the production Worker is the one that requires them", () => {
+  it("every deployed Worker requires them, whatever its deployment (test/cloud-worker-entry.test.ts asks both)", () => {
     expect(readFileSync("cloud/wrangler.jsonc", "utf8")).toMatch(/"DEPLOYMENT": "production"/);
-    expect(readFileSync("cloud/src/worker.ts", "utf8")).toContain('b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const }');
+    expect(readFileSync("cloud/src/worker.ts", "utf8")).toMatch(/^ {4}adminPasskeys: "required" as const, /m);
   });
 });
 

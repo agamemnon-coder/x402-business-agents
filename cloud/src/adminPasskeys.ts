@@ -12,7 +12,7 @@
 //   - Step-up: POST /v1/admin/passkey/challenge { purpose: "step-up" }, then POST /v1/admin/step-up with the assertion; the answer's token goes
 //     in x-purser-admin-step-up on the platform route.
 //   - Who needs it: every named admin with a registered passkey, always; and every admin, registered or not, where the
-//     deployment requires it (adminPasskeys "required": the production Worker, ./worker.ts). There the legacy token
+//     deployment requires it (adminPasskeys "required": both deployed Workers since 25 Dec 2026, ./worker.ts). There the legacy token
 //     (ADMIN_TOKEN_SHA256, no name and no passkey) is refused outright, and an admin with no passkey yet may only
 //     register one.
 // The passkey signs SHA-256("purser/signin/v1" || the challenge), as every sign-in and step-up does
