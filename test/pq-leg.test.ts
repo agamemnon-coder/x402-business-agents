@@ -205,7 +205,7 @@ describe("approving once a leg is bound: both signatures, or nothing", () => {
     const signedByPin = async (id: string) => {
       const hash = propose(c.db, id), ch = { challenge: challengeFor(hash), ...C };
       expect(await processAssertion(c.db, item("assertion", { proposal_id: id, terms_sha256: hash, credential: c.hw.sign({ ...ch, counter: ++c.counter }) }, id), t0)).toMatchObject({ status: "approved" });
-      recordPqAssertion(c.db, { proposalId: id, termsSha256: hash, leg: legById(c.db, leg.id)!, pq: await pin.sign(ch), counter: 0 }, t0);
+      recordPqAssertion(c.db, { proposalId: id, termsSha256: hash, leg: legById(c.db, leg.id)!, pq: await pin.sign(ch), counter: counts.count }, t0);
     };
     const on = await signedChange(c, PQ_PIN_FALLBACK_KEY, "on", leg);
     await signedByPin("P-0101");
