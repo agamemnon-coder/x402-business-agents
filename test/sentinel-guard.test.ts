@@ -282,8 +282,10 @@ describe("the guard's own actions are capped per company per hour", () => {
     const proposals = Array.from({ length: 15 }, (_, i) => ev({ kind: "payment.anomaly_held", proposal: `P-${i}`, score: 0.95 }));
     const { port, calls, logs } = fakePort();
     await guardPass(port, proposals, NOW, { ask: null, perHour: 10 });
-    const tightening = calls.filter((c) => c.m !== "alert_owners");
-    expect(tightening.length).toBe(10);
+    // Ten holds, and the incidents have an hour of their own (24 Dec): they stop nothing, so they take nothing from it.
+    expect(calls.filter((c) => c.m === "hold_payment").length).toBe(10);
+    expect(calls.filter((c) => !["alert_owners", "hold_payment", "open_incident"].includes(c.m))).toEqual([]);
+    expect(calls.filter((c) => c.m === "open_incident").length).toBeLessThanOrEqual(10);
     expect(calls.some((c) => c.m === "alert_owners")).toBe(true);
     expect(logs.filter((l) => l.kind === "guard.capped").length).toBeGreaterThan(0);
   });
@@ -421,7 +423,7 @@ describe("a payee whose name has no Latin letter cannot be frozen, and the owner
   const GREEK = "\u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac \u03a5\u03c6\u03ac\u03c3\u03bc\u03b1\u03c4\u03b1", CYRILLIC = "\u0422\u043a\u0430\u043d\u0438";
   const pass = async (events: GuardEvent[]) => {
     const { port, calls } = fakePort(), told: string[] = [];
-    await guardPass({ ...port, alertOwners: async (_t, _a, f) => { told.push(f.summary); } }, events, NOW);
+    await guardPass({ ...port, alertOwners: async (_t, _a, fs) => { told.push(...fs.map((f) => f.summary)); } }, events, NOW);
     return { calls, told };
   };
   it.each([
@@ -553,8 +555,9 @@ describe("the guard holds no bank credential and no approval power", () => {
     const direct = tsFiles("src/guard").flatMap((f) => valueImports(readFileSync(f, "utf8")).filter((s) => s.startsWith(".")).map((s) => resolve(dirname(f), s).slice(resolve(".").length + 1)));
     const outside = [...new Set(direct.filter((p) => !p.startsWith("src/guard/")))].sort();
     // 10 Dec (X-PLAN-053): the alarm pause (src/policy/alarmPause.ts: audit rows only, never a setting) and the owner's alert
-    // channels (src/ops/alarmNotice.ts): neither pays, approves nor lifts anything.
-    expect(outside).toEqual(["src/audit/log.js", "src/crypto/pqVerify.js", "src/crypto/random.js", "src/crypto/steward/agentInput.js", "src/executors/policyChange.js", "src/ops/alarmNotice.js", "src/policy/alarmPause.js", "src/policy/emergencyStop.js", "src/policy/guardHold.js", "src/policy/rules.js"]);
+    // channels (src/ops/alarmNotice.ts): neither pays, approves nor lifts anything. 24 Dec: src/policy/loosens.ts, a pure
+    // question (does this change loosen?), so that a rule that only got tighter is no alarm.
+    expect(outside).toEqual(["src/audit/log.js", "src/crypto/pqVerify.js", "src/crypto/random.js", "src/crypto/steward/agentInput.js", "src/executors/policyChange.js", "src/ops/alarmNotice.js", "src/policy/alarmPause.js", "src/policy/emergencyStop.js", "src/policy/guardHold.js", "src/policy/loosens.js", "src/policy/rules.js"]);
     for (const f of tsFiles("src/guard")) {
       const code = readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "");
       expect({ f, hit: /\b(?:decide|approve|createTransfer|beginExecution|executePolicyChange|applyPolicyChanges|execute)\s*\(/.exec(code)?.[0] ?? null }).toEqual({ f, hit: null });

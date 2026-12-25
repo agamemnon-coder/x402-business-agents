@@ -9,9 +9,9 @@
 // the audit chain and as a security event. Undoing any of them is a person's, with the passkey (./undo.ts).
 
 import { runDetectors, type WorkHours } from "./detectors.js";
-import { capActions, playbook, proposeFor, stopWorthy, supportFor, TIGHTENING } from "./plan.js";
+import { CAPPED, capActions, playbook, proposeFor, stopWorthy, supportFor, TIGHTENING } from "./plan.js";
 import { scrubText, triage, type Triage, type TriageAsk } from "./triage.js";
-import { atLeast, GUARD_ACTIONS_PER_HOUR, GUARD_MODEL_DEFAULT, SEVERITY_RANK, type GuardAction, type GuardEvent, type GuardFinding, type PlannedAction, type PlannedProposal } from "./types.js";
+import { atLeast, GUARD_ACTIONS_PER_HOUR, GUARD_MODEL_DEFAULT, SEVERITY_RANK, type GuardSeverity, type GuardAction, type GuardEvent, type GuardFinding, type PlannedAction, type PlannedProposal } from "./types.js";
 
 export type LogKind = "guard.action" | "guard.refused" | "guard.capped" | "guard.proposal" | "guard.undone" | "guard.canary" | "guard.triage" | "guard.alarm_pause";
 /** What the alarm pause did for a critical finding (src/policy/alarmPause.ts ArmOutcome); "unavailable": the adapter could not reach it. */
@@ -26,18 +26,45 @@ export interface GuardLogEntry {
   from?: "detector" | "triage" | "person" | "canary";
 }
 
-export interface ActionRecord { id: string; action: GuardAction; target: string; finding: string; status: "active" | "undone" | "done" | /** A message no channel took: tried again after an hour. */ "failed"; at: string; /** When a person undid it. */ undone_at?: string | null }
+export interface ActionRecord {
+  id: string; action: GuardAction; target: string; finding: string; status: "active" | "undone" | "done"; at: string;
+  /** When a person undid it. */
+  undone_at?: string | null;
+  /** The severity the finding had then (absent: a row from before 24 Dec). */
+  severity?: GuardSeverity | null;
+  /** An alert: how many people or channels it reached (0: nobody, so it is tried again; absent: not known), after how many tries, `at` being the last. */
+  told?: number | null;
+  tries?: number | null;
+  /** An alert: when its message first reached somebody, `at` being the last try (absent: `at`). A day after that the finding is told to everybody again. */
+  first_at?: string | null;
+  /** An alert that did reach somebody: how many owners' own mail did not go, so that they are tried again (absent, null or 0: none). */
+  missed?: number | null;
+}
+/** What came of a message to the owners: how many people or channels took it, and how many owners whose own mail did not go are tried again. */
+export interface AlertResult { told: number; missed?: number }
 
 export interface GuardPort {
   /** This company's actions made, or undone by a person, since `since`, and those that stand (for the cap, so nothing is done twice, and so what a person undid is not done again). */
   recent(tenant: string, since: string): Promise<ActionRecord[]>;
-  /** Whether an emergency-stop proposal of the guard's for this company is still waiting for an owner. */
-  proposalWaiting(tenant: string): Promise<boolean>;
+  /**
+   * Whether an emergency-stop proposal of the guard's for this company still waits for an owner, or a person said no to
+   * proposals that were made on every one of these alarms (event ids): the same alarm is not asked twice, and a "no" never
+   * answers one that came later or whose row arrived late (24 Dec).
+   */
+  proposalWaiting(tenant: string, alarms: readonly string[]): Promise<boolean>;
   holdPayment(tenant: string, proposalId: string, a: PlannedAction): Promise<void>;
   pauseAgent(tenant: string, agent: string, a: PlannedAction): Promise<void>;
   freezePayee(tenant: string, payee: string, a: PlannedAction): Promise<void>;
   requireStepUp(tenant: string, a: PlannedAction): Promise<void>;
-  alertOwners(tenant: string, a: PlannedAction, f: GuardFinding): Promise<void>;
+  /**
+   * One message with every one of these findings (`capped`: how many actions the hourly cap left undone), and a record of
+   * each finding with how many people or channels it reached, 0 when nobody, and which owners' own mail did not go: a
+   * finding that comes back only for those goes to them alone, unless `a.target` is CAP_ALERT: then nobody was told of the
+   * cap yet, so everything goes to everybody, and the records are of that target. A record of that target counts as told
+   * only by a message that carried the number (`capped` above 0). Answers that; an adapter that cannot
+   * know answers nothing.
+   */
+  alertOwners(tenant: string, a: PlannedAction, fs: readonly GuardFinding[], o?: { capped: number }): Promise<AlertResult | void>;
   openIncident(tenant: string, a: PlannedAction, f: GuardFinding, t: Triage | null): Promise<void>;
   /** Writes a proposal for the owners; never stops anything. */
   proposeEmergencyStop(tenant: string, p: PlannedProposal): Promise<void>;
@@ -59,6 +86,8 @@ export interface PassOptions {
   mayTriage?: (tenant: string, findings: readonly GuardFinding[]) => Promise<boolean>;
   /** A company's working hours, when its adapter knows them (the off-hours detector runs only then). */
   workHours?: (tenant: string) => WorkHours | null;
+  /** When a company started: its first week is judged calmly (./detectors.ts FIRST_WEEK_MS). */
+  startedAt?: (tenant: string) => string | null;
 }
 
 export interface TenantResult {
@@ -85,9 +114,22 @@ const PAUSE_WORDS: Readonly<Record<PauseOutcome, string>> = {
   seen: "this alarm was handled already",
   unavailable: "the alarm pause could not be reached: the emergency stop is proposed all the same",
 };
-/** Alerts and incidents are made again for the same finding after a day, an alert that reached nobody after an hour; a restriction stays until a person undoes it. */
+/** An alert's target when it says the hourly cap was reached (once a day), beside the findings in it. */
+export const CAP_ALERT = "cap";
+/** After a message that reached nobody, or missed an owner: about five minutes, then twice as long each time, at most four hours. */
+const RETRY_FIRST_MS = 4 * 60_000, RETRY_MAX_MS = 4 * HOUR;
+/** Whether an alert's message is of the last day, counted from when it first reached somebody: a later try for a missed owner does not make it newer. */
+export const ofTheLastDay = (r: Pick<ActionRecord, "at" | "first_at">, now: Date): boolean => Date.parse(r.first_at ?? r.at) > now.getTime() - DAY;
+/** Whether the alerts of the last day that match still have to be told: none was sent, or each reached nobody (or, with `missedToo`, missed an owner), and it is time again. */
+function untold(recent: readonly ActionRecord[], now: Date, match: (r: ActionRecord) => boolean, missedToo = true): boolean {
+  const rows = recent.filter((r) => r.action === "alert_owners" && ofTheLastDay(r, now) && match(r));
+  return rows.every((r) => (r.told === 0 || (missedToo && (r.missed ?? 0) > 0)) && now.getTime() - Date.parse(r.at) >= Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** (Math.max(1, r.tries ?? 1) - 1)));
+}
+/** An alert about this finding, when it was at least as severe as now: one told at medium does not answer for high. */
+const about = (f: GuardFinding) => (r: ActionRecord) => r.finding === f.id.slice(0, 200) && atLeast(r.severity ?? f.severity, f.severity);
+/** Incidents are opened again for the same finding after a day; a restriction stays until a person undoes it. */
 const sameAs = (r: ActionRecord, a: PlannedAction, now: Date) =>
-  r.action === a.action && r.target === a.target && (TIGHTENING.has(a.action) && a.action !== "open_incident" ? r.status === "active" : r.finding === a.finding && Date.parse(r.at) > now.getTime() - (r.status === "failed" ? HOUR : DAY));
+  r.action === a.action && r.target === a.target && (TIGHTENING.has(a.action) && a.action !== "open_incident" ? r.status === "active" : r.finding === a.finding && Date.parse(r.at) > now.getTime() - DAY);
 
 /** What the target of each restriction is on an event, to find the newest evidence about it. */
 const ABOUT: Partial<Record<GuardAction, (e: GuardEvent) => string | null>> = { freeze_payee: (e) => e.payee, hold_payment: (e) => e.proposal, pause_agent: (e) => e.agent };
@@ -113,39 +155,22 @@ function afterUndo(a: PlannedAction, undone: readonly ActionRecord[], findings: 
   return f ? { ...a, finding: f.id, why: f.id === a.finding ? a.why : f.summary } : null;
 }
 
-/** Further messages an hour, beyond the pass's own. */
-const NEXT_ALERTS_PER_HOUR = 3;
-/**
- * The message that goes when the pass's own (one, about the most serious finding) was told already: about the most
- * serious other finding of at least high severity nobody was told of, one a pass, so a told one never keeps it quiet for
- * the day; at most NEXT_ALERTS_PER_HOUR, critical ones apart, for an adapter sends only so many an hour (cloud/src/alerts.ts)
- * and a critical message must still fit. And once more about a finding that turned critical after its one message: it said less then.
- */
-function nextUntold(findings: readonly GuardFinding[], recent: readonly ActionRecord[], now: Date): PlannedAction | null {
-  const lately = new Set(recent.filter((r) => r.action === "alert_owners" && Date.parse(r.at) > now.getTime() - HOUR).map((r) => r.finding)).size;
-  for (const f of [...findings].sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || (a.id < b.id ? -1 : 1))) {
-    const a = atLeast(f.severity, "high") ? playbook([f]).find((x) => x.action === "alert_owners") : undefined;
-    if (!a || (f.severity !== "critical" && lately >= NEXT_ALERTS_PER_HOUR)) continue;
-    const told = recent.filter((r) => sameAs(r, a, now));
-    if (!told.length || (f.severity === "critical" && told.length === 1 && told[0]!.at < (f.alarm_at ?? f.at))) return a;
-  }
-  return null;
-}
-
-async function act(port: GuardPort, a: PlannedAction, f: GuardFinding, t: Triage | null): Promise<void> {
+async function act(port: GuardPort, planned: PlannedAction, f: GuardFinding, t: Triage | null): Promise<void> {
+  const a = { ...planned, severity: f.severity, ...(f.since ? { since: f.since } : {}) };
   switch (a.action) {
     case "hold_payment": return port.holdPayment(a.tenant, a.target, a);
     case "pause_agent": return port.pauseAgent(a.tenant, a.target, a);
     case "freeze_payee": return port.freezePayee(a.tenant, a.target, a);
     case "require_step_up": return port.requireStepUp(a.tenant, a);
-    case "alert_owners": return port.alertOwners(a.tenant, a, f);
+    // Told together, after everything else was done: the pass below.
+    case "alert_owners": return;
     case "open_incident": return port.openIncident(a.tenant, a, f, t);
   }
 }
 
 /** One pass over these events. Each company apart: its findings, its triage, its plan, its cap. */
 export async function guardPass(port: GuardPort, events: readonly GuardEvent[], now: Date, o: PassOptions = {}): Promise<PassReport> {
-  const all = runDetectors(events, now, o.workHours ? { workHours: o.workHours } : {});
+  const all = runDetectors(events, now, { ...(o.workHours ? { workHours: o.workHours } : {}), ...(o.startedAt ? { startedAt: o.startedAt } : {}) });
   const synthetic = all.filter((f) => f.synthetic);
   const tenants = [...new Set(all.filter((f) => !f.synthetic).map((f) => f.tenant))].sort();
   const out: TenantResult[] = [];
@@ -158,9 +183,10 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
 
     // Code's playbook first, then what the model suggested and the gate kept, once each.
     const planned: PlannedAction[] = [];
-    planned.push(...playbook(findings));
-    for (const a of t.accepted) if (!planned.some((p) => p.action === a.action && p.target === a.target)) planned.push(a);
-    const recent = await port.recent(tenant, new Date(now.getTime() - DAY).toISOString());
+    planned.push(...playbook(findings).filter((a) => a.action !== "alert_owners"));
+    for (const a of t.accepted) if (a.action !== "alert_owners" && !planned.some((p) => p.action === a.action && p.target === a.target)) planned.push(a);
+    const dayAgo = new Date(now.getTime() - DAY).toISOString();
+    let recent = await port.recent(tenant, dayAgo);
     const byId = new Map(events.filter((e) => e.tenant === tenant).map((e) => [e.id, e]));
     const fresh: PlannedAction[] = [], skipped: PlannedAction[] = [];
     for (const a of planned) {
@@ -168,24 +194,17 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
       const again = recent.some((r) => sameAs(r, a, now)) ? null : afterUndo(a, undone, findings, byId);
       if (again) fresh.push(again); else skipped.push(a);
     }
-    if (!fresh.some((a) => a.action === "alert_owners")) { const next = nextUntold(findings, recent, now); if (next) fresh.push(next); }
-    const doneThisHour = recent.filter((r) => TIGHTENING.has(r.action) && Date.parse(r.at) > now.getTime() - HOUR).length;
-    const { run: allowed, capped } = capActions(fresh, doneThisHour, o.perHour ?? GUARD_ACTIONS_PER_HOUR);
-    // The message that the cap is full is about itself, once a day: under a held-back finding's name it would come every
-    // pass, and count as having told that finding. Its own finding is medium and names nothing, so it supports no stop.
-    const full: GuardFinding = { id: `anomaly-score:${tenant}:capped:${now.toISOString().slice(0, 10)}`, kind: "anomaly-score", tenant, severity: "medium", at: now.toISOString(), subject: {}, count: capped.length, evidence: [], summary: "", synthetic: false };
-    const run = allowed.flatMap((a) => {
-      if (a.action !== "alert_owners" || fresh.includes(a)) return [a];
-      const own: PlannedAction = { ...a, finding: full.id };
-      full.summary = a.why;
-      return recent.some((r) => sameAs(r, own, now)) ? [] : [own];
-    });
+    const thisHour = (counts: (r: ActionRecord) => boolean) => recent.filter((r) => counts(r) && Date.parse(r.at) > now.getTime() - HOUR).length;
+    // In the plan's order, what the model suggested among it: what waits for money before what does not.
+    const { run: allowed, capped } = capActions([...fresh.filter((a) => !a.spare), ...fresh.filter((a) => a.spare)], thisHour((r) => CAPPED.has(r.action)), o.perHour ?? GUARD_ACTIONS_PER_HOUR, thisHour((r) => r.action === "open_incident"));
+    const notStopped = capped.filter((a) => CAPPED.has(a.action));
+    const run = allowed.filter((a) => a.action !== "alert_owners");
     for (const a of capped) await port.log({ tenant, kind: "guard.capped", action: a.action, target: a.target, finding: a.finding, why: `hourly cap reached: ${a.why}`, from: a.from }, now);
 
     const done: PlannedAction[] = [], refused: TenantResult["refused"] = [];
     for (const a of run) {
       // The gate again, right before the action: a finding of this company, of a matching kind and severity, names it.
-      const f = supportFor(a.action, a.target, tenant, a.finding === full.id ? [full] : findings, a.finding);
+      const f = supportFor(a.action, a.target, tenant, findings, a.finding);
       if (!f || a.tenant !== tenant) {
         const why = "no supporting detector finding at execution";
         refused.push({ action: a, why });
@@ -212,10 +231,33 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
       const alarm = findings.filter(stopWorthy).sort((a, b) => (when(a) < when(b) ? 1 : when(a) > when(b) ? -1 : 0))[0]!;
       try { pause = await port.pausePayments(tenant, alarm, p); } catch { pause = "unavailable"; }
       if (pause !== "seen") await port.log({ tenant, kind: "guard.alarm_pause", action: "alarm_pause", target: tenant, finding: alarm.id, why: PAUSE_WORDS[pause], from: "detector" }, now);
-      if (await port.proposalWaiting(tenant)) continue;
+      if (await port.proposalWaiting(tenant, p.alarms)) continue;
       await port.proposeEmergencyStop(tenant, p);
       await port.log({ tenant, kind: "guard.proposal", action: "emergency_stop", target: tenant, finding: p.finding, why: p.why, from: "detector" }, now);
       proposals.push(p);
+    }
+
+    // The owners last (24 Dec), so the message says what is stopped now: one message with every finding not told yet, told
+    // while it was less severe, or whose message reached nobody or missed an owner. A pause tells its own finding (the port records it).
+    if (pause === "armed" || pause === "limited") recent = await port.recent(tenant, dayAgo);
+    // The cap is told to everybody once a day; an owner that message missed is tried again with its finding. The finding
+    // behind it (high or critical: ./plan.ts) is always in that message, or one with medium findings alone would carry the
+    // number and go past the owners' own addresses.
+    const cap = notStopped.length > 0 && untold(recent, now, (r) => r.target === CAP_ALERT, false);
+    const due = findings.filter((f) => (supportFor("alert_owners", tenant, tenant, findings, f.id) && untold(recent, now, about(f))) || (cap && f.id === notStopped[0]!.finding))
+      .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || (a.id < b.id ? -1 : 1));
+    if (due.length) {
+      const top = due[0]!;
+      const a: PlannedAction = { action: "alert_owners", tenant, target: cap ? CAP_ALERT : tenant, finding: top.id, why: due.map((f) => f.summary).join("; ").slice(0, 400), severity: top.severity, ...(top.since ? { since: top.since } : {}), from: "detector" };
+      let told: AlertResult | void = undefined, failed: string | null = null;
+      try { told = await port.alertOwners(tenant, a, due, { capped: notStopped.length }); } catch (e) { failed = `could not be done: ${e instanceof Error ? e.message.slice(0, 160) : "error"}`; }
+      if (failed) { refused.push({ action: a, why: failed }); await port.log({ tenant, kind: "guard.refused", action: a.action, target: a.target, finding: top.id, why: failed, from: a.from }, now); }
+      else {
+        const missed = told?.missed ?? 0;
+        const result = !told ? "" : told.told ? `told ${told.told} (people or channels)${missed ? `, ${missed} owner${missed === 1 ? "" : "s"} missed and tried again later,` : ""} of ` : missed ? "the owners missed before were not reached, tried again later, with " : "reached nobody, tried again later, with ";
+        await port.log({ tenant, kind: "guard.action", action: a.action, target: a.target, finding: top.id, why: `${result}${due.length} finding(s): ${a.why}`, from: a.from }, now);
+        done.push(a);
+      }
     }
     out.push({ tenant, findings, triage: t, done, skipped, capped, refused, proposals, pause });
   }

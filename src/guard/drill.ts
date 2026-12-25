@@ -5,6 +5,7 @@
 // (.github/workflows/guard-drill.yml: npx tsx scripts/guard-drill.ts) and by test/sentinel-guard.test.ts.
 
 import { z } from "zod";
+import { auditRowEvents } from "./events.js";
 import { guardPass, type GuardPort } from "./guard.js";
 import { atLeast, FINDING_KINDS, GUARD_ACTIONS, GUARD_SEVERITIES, toGuardEvent, type GuardEvent } from "./types.js";
 
@@ -21,7 +22,10 @@ const Step = z.strictObject({
   reason: z.string().max(200).optional(),
   score: z.number().optional(),
   severity: z.string().optional(),
-});
+  /** An audit row as the code writes it (24 Dec): its subject and payload, read by the guard's own parser (./events.ts). */
+  subject: z.string().max(120).optional(),
+  payload: z.record(z.string(), z.json()).optional(),
+}).refine((s) => !s.payload || (s.source === "audit" && !s.payee && !s.agent && !s.proposal), "a step with a payload is an audit row: its payee, agent and proposal come from the payload");
 export const Scenario = z.strictObject({
   id: z.string().regex(/^[a-z0-9-]{1,60}$/),
   title: z.string().min(1).max(300),
@@ -41,7 +45,10 @@ export function scenarioEvents(s: Scenario, now: Date): GuardEvent[] {
   let n = 0;
   for (const st of s.events) {
     for (let i = 0; i < (st.repeat ?? 1); i++) {
-      const e = toGuardEvent({ ...st, id: `drill:${s.id}:${++n}`, tenant: s.tenant, at: new Date(now.getTime() - (st.ago_s - i * (st.every_s ?? 0)) * 1000).toISOString() });
+      const at = new Date(now.getTime() - (st.ago_s - i * (st.every_s ?? 0)) * 1000).toISOString();
+      n++;
+      if (st.payload) { out.push(...auditRowEvents(s.tenant, { seq: n, ts: at, actor: "drill", event: st.kind, subject: st.subject ?? null, payload_json: JSON.stringify(st.payload) })); continue; }
+      const e = toGuardEvent({ ...st, id: `drill:${s.id}:${n}`, tenant: s.tenant, at });
       if (e) out.push(e);
     }
   }

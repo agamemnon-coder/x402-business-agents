@@ -122,6 +122,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "sandbox.reset": "The company's sandbox was reset",
   "ask.switched_on": "Ask Purser was switched on for the company",
   "ask.switched_off": "Ask Purser was switched off for the company",
+  "guard.alert": "An alarm in your company, from Sentinel Guard",
+  "guard.lift_wait": "Someone asked to let go what an alarm stopped",
 };
 
 export interface NoticeResult { event_id: string | null; owners: string[]; /** The security event every owner reads was written (a caller that must not go on untold checks it). */ recorded?: boolean; emails: { owner: string; to: string; status: "sent" | "failed" }[]; /** No owner could be mailed, and why; the event says it too. */ no_mail?: "no_provider" | "no_address"; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }

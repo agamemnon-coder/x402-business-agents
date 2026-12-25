@@ -545,6 +545,14 @@ function securityOwner(c: Ctx): void {
   if (c.caller!.via && c.caller!.role === "owner") throw new PasskeyRequired("open the security centre");
   if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner opens Purser Security's command centre");
 }
+/**
+ * What Sentinel Guard stopped: an owner's, and the CFO's to read (24 Dec), who may let go what a takeover stopped when the
+ * owner who should lost their access (./guard.ts mayLift says when). With a passkey session, never a key.
+ */
+function guardReader(c: Ctx): void {
+  if (c.caller!.kind === "session" && c.caller!.role === "cfo" && !c.caller!.via) return;
+  securityOwner(c);
+}
 /** The signals' window in hours (?hours=, 1 to a week; 24 by default). */
 /** The company's posture, as its owner's page and its workstation's app both read it: its own signals, and what its integrity alarms were. */
 const postureOf = async (c: Ctx) => ({ ...centrePosture(await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c))), integrity: await integrityWhats(c.env.sql, c.caller!.tenantId, c.now, signalHours(c)) });
@@ -2021,13 +2029,13 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, "security.device_attest_key_made", { key_id: k.id, device: b.device, name: b.name.slice(0, 80), expires_at: k.expires_at }, true);
     return json(201, { id: k.id, api_key: k.key, scopes: ["read"], purpose, device: b.device, expires_at: k.expires_at, note: "shown once" });
   } },
-  { method: "GET", path: "/v1/security/guard", summary: "Sentinel Guard for this company (docs/security/sentinel-guard.md): its open incidents, the actions it took (hold a payment, pause an agent, freeze a payee, require a step-up, alert the owners, open an incident; each with the detector finding behind it and whether it still stands), the proposals waiting for an owner (an emergency stop is only ever proposed: an owner pulls it with the passkey), its daily canary and drift alarm, and whether its log chains. A signed-in owner only; read only.", need: "admin", run: async (c) => {
-    securityOwner(c);
+  { method: "GET", path: "/v1/security/guard", summary: "Sentinel Guard for this company (docs/security/sentinel-guard.md): its open incidents, the actions it took (hold a payment, pause an agent, freeze a payee, require a step-up, alert the owners, open an incident; each with the detector finding behind it and whether it still stands), the proposals waiting for an owner (an emergency stop is only ever proposed: an owner pulls it with the passkey), its daily canary and drift alarm, and whether its log chains. A signed-in owner or the CFO; read only.", need: "read", run: async (c) => {
+    guardReader(c);
     return json(200, await guardView(c.env.sql, c.caller!.tenantId, c.now, { triage: c.env.guard?.triage ?? false, modelSetting: c.env.guard?.model }));
   } },
-  { method: "POST", path: "/v1/security/guard/{id}/undo", summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands.", need: "admin", run: async (c) => {
-    securityOwner(c);
-    // The router let this through only with a fresh passkey assertion of this signed-in owner (./stepUp.ts ASSERTION_ROUTES).
+  { method: "POST", path: "/v1/security/guard/{id}/undo", summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. The CFO may, the same way, only what a possible takeover stopped while the owner who should look lost their access. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands, or when it is not this person's to let go.", need: "read", run: async (c) => {
+    guardReader(c);
+    // The router let this through only with a fresh passkey assertion of this signed-in person (./stepUp.ts ASSERTION_ROUTES).
     // Its verified_at is when the step-up token was issued (signed in it), not now: the engine judges its freshness again.
     const issued = c.caller!.kind === "session" ? await stepUpIssuedAt(c.env.sessionSecret, c.req, c.caller!) : null;
     const proof = issued ? { kind: "passkey" as const, tenant: c.caller!.tenantId, person: c.caller!.principal, verified_at: issued.toISOString(), role: c.caller!.role } : null;
@@ -2845,8 +2853,9 @@ const IDEMPOTENCY_PARAMETER = { name: "Idempotency-Key", in: "header", required:
 const IDEMPOTENCY_ERRORS = { 409: ERROR("Refused by the engine (the sentence says why), or a request with this Idempotency-Key still running"), 422: ERROR("This Idempotency-Key was used for another request in the last 24 hours") };
 
 /** OpenAPI 3.1, generated from the route table. */
-/** The read API alone: every GET a read-scoped key may call (no admin, sync, platform or hands-on demo route). */
-const isReadRoute = (r: { method: string; path: string; need: string }) => r.method === "GET" && r.need === "read" && r.path.startsWith("/v1/") && !r.path.startsWith("/v1/try") && !r.path.startsWith("/v1/engine") && !r.path.startsWith("/v1/edge");
+/** The read API alone: every GET a read-scoped key may call (no admin, sync, platform or hands-on demo route,
+ * nor what Sentinel Guard stopped, which only an owner's or the CFO's session reads: guardReader). */
+const isReadRoute = (r: { method: string; path: string; need: string }) => r.method === "GET" && r.need === "read" && r.path.startsWith("/v1/") && !r.path.startsWith("/v1/try") && !r.path.startsWith("/v1/engine") && !r.path.startsWith("/v1/edge") && r.path !== "/v1/security/guard";
 
 /**
  * The document. readOnly: the read API alone (/v1/openapi.read.json). publicOnly: without the internal routes (the

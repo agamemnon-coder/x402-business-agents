@@ -30,6 +30,8 @@ beforeAll(async () => {
   c.env.alerts = { email: { name: "stand-in", async send(m: { subject: string }) { mails.push(m.subject); return { ok: true, status: 200, retryable: false, providerRef: `em_${mails.length}` }; } }, testMoney: true };
   A = await c.tenant("pauseco");
   B = await c.tenant("otherco");
+  // The guard's messages are in the company's language (Dutch unless it says otherwise).
+  await c.env.sql.run("UPDATE tenants SET language = 'en'");
   expect((await c.req("POST", "/v1/alerts/targets", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { channel: "email", target: "owner@example.com" } })).status).toBe(201);
 });
 afterAll(() => c.close());
@@ -44,6 +46,8 @@ describe("armed by the guard in the company's engine, the owners told", () => {
     expect(st.emergency_stop?.on).toBe(false);
     expect((await pauseRow(A))).toMatchObject({ status: "active", target: st.alarm_pause!.id });
     expect(mails.filter((m) => /paused by a critical alarm/.test(m))).toHaveLength(1);
+    // The finding behind it is in that message: not told a second time in one of its own.
+    expect(mails.filter((m) => /^Purser/.test(m))).toHaveLength(1);
     // Another company's engine is untouched (invariant 4).
     expect((await engineOf(B).status()).alarm_pause).toBeUndefined();
     // The next pass: the same alarm, handled already; no second alert.
