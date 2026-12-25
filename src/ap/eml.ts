@@ -110,6 +110,27 @@ function words(part: Part, type: string, budget: { html: number; parts?: number 
   try { text = new TextDecoder(param(type, "charset") || "utf-8").decode(bytes); } catch { text = new TextDecoder("utf-8").decode(bytes); }
   return mailText([{ mime: type, text }], budget);
 }
+/**
+ * The body cut at each divider, with the line end before it and the "--", spaces and line end after it. Found as plain
+ * text: a pattern tried the divider at every character of a body that almost repeats it (dashes), seven times the cost.
+ */
+export function splitAt(text: string, divider: string): string[] {
+  const out: string[] = [];
+  let from = 0;
+  for (let at = text.indexOf(divider); at !== -1; at = text.indexOf(divider, from)) {
+    let start = at, end = at + divider.length;
+    if (start > from && text[start - 1] === "\n") start--;
+    if (start > from && text[start - 1] === "\r") start--;
+    if (text.startsWith("--", end)) end += 2;
+    while (text[end] === " " || text[end] === "\t") end++;
+    if (text[end] === "\r") end++;
+    if (text[end] === "\n") end++;
+    out.push(text.slice(from, start));
+    from = end;
+  }
+  return [...out, text.slice(from)];
+}
+
 
 function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], budget: { html: number; parts?: number }, depth = 0): void {
   if (depth > 8) return;
@@ -119,11 +140,11 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
   const mime = type.split(";")[0]!.trim().toLowerCase();
   if (mime.startsWith("multipart/")) {
     const boundary = param(type, "boundary");
-    // RFC 2046 allows 70 characters. A body that almost repeats a boundary costs its length times the boundary's, at each
+    // RFC 2046 allows 70 characters. A body that almost repeats a boundary may cost its length times the boundary's, at each
     // depth: 1,000 characters took 26 seconds for 15 MB. One of 100,000 made the runtime throw.
     if (!boundary || boundary.length > MAX_BOUNDARY) return;
     const text = part.body.toString("latin1");
-    const pieces = text.split(new RegExp(`\\r?\\n?--${boundary.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:--)?[ \\t]*\\r?\\n?`));
+    const pieces = splitAt(text, `--${boundary}`);
     for (const piece of pieces.slice(1)) {
       if (!piece.trim()) continue;
       walk(splitPart(Buffer.from(piece, "latin1")), out, said, xml, budget, depth + 1);

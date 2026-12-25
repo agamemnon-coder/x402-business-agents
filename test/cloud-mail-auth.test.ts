@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileMail } from "../cloud/src/edge/inbox.js";
 import { receiveEmail } from "../cloud/src/mail.js";
 import { envelopeShown, fromAddressOf, headersOf, senderAuthOf, TRUSTED_AUTHSERV } from "../cloud/src/mailAuth.js";
-import { parseEml } from "../src/ap/eml.js";
+import { parseEml, splitAt } from "../src/ap/eml.js";
 import { mailAuthRecord } from "../src/lib/mailAuth.js";
 import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
@@ -183,6 +183,16 @@ describe("a header written to hold the reader up", () => {
     ms("x");
     expect(ms("-")).toBeLessThan(5 * ms("x") + 300);
   }, 60_000);
+
+  it("the body is cut where a pattern would cut it, whatever stands around the divider", () => {
+    const bits = ["--b", "--", "-", "b", "\r", "\n", "\r\n", " ", "\t", "x"];
+    let seed = 7;
+    const next = () => (seed = (seed * 48_271) % 2_147_483_647) % bits.length;
+    for (let i = 0; i < 20_000; i++) {
+      const text = Array.from({ length: 1 + (i % 14) }, () => bits[next()]!).join("");
+      expect(splitAt(text, "--b"), JSON.stringify(text)).toEqual(text.split(/\r?\n?--b(?:--)?[ \t]*\r?\n?/));
+    }
+  });
 
   it("parts divided by a text of up to 100 characters are read, by a longer one not", () => {
     const pdfs = (b: string) => parseEml(Buffer.from(`Content-Type: multipart/mixed; boundary="${b}"\r\n\r\n--${b}\r\nContent-Type: application/pdf\r\n\r\nx\r\n--${b}--\r\n`, "latin1")).attachments.length;
