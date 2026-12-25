@@ -183,12 +183,12 @@ day 5. That list serves a runner and a new deployment; Purser Cloud's own list c
 
 After `npm run sanctions:update` and committing its two files, deploy that commit: each deployment takes the list by
 itself. Uploading it by hand still works, for a deployment that did not (Purser Cloud, or the hands-on demo's
-purser-try), from the repository root, with an admin key that has every scope (and, where admin passkeys are required,
-its step-up header):
+purser-try), from the repository root, with the session and the step-up of an admin whose key has every scope (both
+from that admin's passkey sign-in; a key alone is refused on every deployment):
 
 ```sh
 curl -sS -X POST "https://<cloud host>/v1/admin/sanctions" \
-  -H "Authorization: Bearer $PURSER_ADMIN_KEY" \
+  -H "Authorization: Bearer $PURSER_ADMIN_SESSION" \
   -H "x-purser-admin-step-up: $PURSER_ADMIN_STEP_UP" \
   -H "Content-Type: application/json" \
   --data-binary @docs/evidence/sanctions/sanctions-list.json

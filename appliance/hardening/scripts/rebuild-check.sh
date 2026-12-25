@@ -30,7 +30,7 @@ commit="$(jq -r .source_commit "$manifest")"
 work="$(mktemp -d /var/tmp/purser-rebuild.XXXXXX)"
 trap 'git -C "$REPO_DIR" worktree remove --force "$work/src" 2>/dev/null || true; rm -rf "$work"' EXIT
 git -C "$REPO_DIR" worktree add --detach "$work/src" "$commit" >/dev/null
-(cd "$work/src" && npm ci --no-audit --no-fund >/dev/null && sudo -E appliance/scripts/build.sh --keys "$keys")
+(cd "$work/src" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null && sudo -E appliance/scripts/build.sh --keys "$keys")
 cp "$work/src/appliance/mkosi.output/SHA256SUMS" "$rel/SHA256SUMS.rebuilt"
 node "$REPO_DIR/appliance/hardening/bin/purser-hardening.ts" rebuild-compare --published "$rel/SHA256SUMS" --rebuilt "$rel/SHA256SUMS.rebuilt" \
     >"$rel/rebuild-report.json" && ok=1 || ok=0

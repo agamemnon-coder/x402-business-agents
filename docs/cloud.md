@@ -524,7 +524,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/try/challenge` | anyone | The hands-on deployment only. The bot check before a start: `{ required: false }` while the switch `bot_check` is off; else `{ required: true, challenge, difficulty, expires_at }`, an HMAC-signed challenge (secret `TRY_BOTCHECK_SECRET`) of 12 to 20 leading zero bits of SHA-256, harder as more companies start. The browser sends `{ proof: { challenge, nonce } }` with `POST /v1/try/start`; a missing, wrong, expired or reused answer is 403 `{ code: "bot_check" }` before any company exists. Switched on with no secret: 503 `paused`. |
 | `GET /v1/try/counter` | anyone | The hands-on deployment only, switch `counter`. `{ played, caught, signed, without_signature, since, counted_at, line }`, counted from hourly totals with no ids; `without_signature` is counted, never typed. Up to 60 seconds old. |
 | `POST /v1/try/feedback` | anyone | The hands-on deployment only, switch `feedback`. `{ choice: useful, unclear or broken, note? }` (at most 200 characters kept). One row with the hour, the choice and the note: no id, no address, no browser. 3 an hour per network, 300 a day. Read only on the owner's page. |
-| `GET /v1/try/ops` | anyone | The hands-on deployment only. The owner's read-only page; it holds no figure and asks for the admin token, kept in the tab only. |
+| `GET /v1/try/ops` | anyone | The hands-on deployment only. The owner's page: it holds no figure, signs in with the admin's passkey (kept in the page's memory only) and reads the aggregates below; a line on it sets a switch through `POST /v1/try/admin`. |
 | `POST /v1/try/ops` | platform admin | The owner's aggregates: starts and finishes in the last hour and day, errors by kind, p50 and p95 latency (bucket bounds), Claude spend today against its caps, who read the invoices, the switches (tokens as a count) and the feedback box. No addresses, no ids. Read only. |
 | `GET /v1/try/stage/stats` | anyone | The hands-on deployment only. Stage mode's wall for the finals ([finals/stage-mode.md](finals/stage-mode.md)): `?since=` (ISO 8601, at most 24 hours back). The event pool's counts (started, read by Claude, signed, paid, changed and refused) and an anonymous ticker, from the engine's own answers; no company, name, id or address. Zeros while the event pool is off. About 2 seconds old; 120 a minute per address. |
 | `POST /v1/try/stage/qr` | anyone | The hands-on deployment only, from this site's own page. `{ token }`: the QR code of `/try?pool=event#e=<token>` when it is a live event token (checked by its SHA-256, kept nowhere); else 400 `not_event_token`. |
@@ -807,11 +807,10 @@ Nothing here needs to be in git; every secret goes through `wrangler secret put`
    npx wrangler secret put SESSION_SECRET -c cloud/wrangler.jsonc
    ```
    ```bash
-   npx wrangler secret put ADMIN_TOKEN_SHA256 -c cloud/wrangler.jsonc
+   npx wrangler secret put ADMIN_KEYS -c cloud/wrangler.jsonc
    ```
-   `SESSION_SECRET` is 48 or more random characters. `ADMIN_TOKEN_SHA256` is the SHA-256 (hex) of a platform admin token
-   that Max keeps in a password manager: the legacy single token, kept working for the move to named admin keys
-   (`ADMIN_KEYS`, made with `npm run cloud:admin-key`; docs/runbook.md, "Platform admin keys"), then deleted.
+   `SESSION_SECRET` is 48 or more random characters. `ADMIN_KEYS` holds the entry of each platform admin's own key (made with
+   `npm run cloud:admin-key`; docs/runbook.md, "Platform admin keys"); each admin then registers a passkey for it there.
 3. **An address:** a domain on Cloudflare (for example `cloud.<domain>`) as the Worker's route; set `RP_ID` and `ORIGIN`
    in `cloud/wrangler.jsonc` to it (passkeys are bound to it).
 4. **E-mail** (live since 18 December 2026): Email Routing on the subdomain `in.purseragent.com` (its own MX and SPF;
@@ -842,8 +841,10 @@ From the repository root, after `npm ci` and `npm ci --prefix worker`, with wran
    worker/node_modules/.bin/wrangler secret put SESSION_SECRET -c cloud/wrangler.try.jsonc
    ```
    ```bash
-   worker/node_modules/.bin/wrangler secret put ADMIN_TOKEN_SHA256 -c cloud/wrangler.try.jsonc
+   worker/node_modules/.bin/wrangler secret put ADMIN_KEYS -c cloud/wrangler.try.jsonc
    ```
+   `ADMIN_KEYS` is the entry of your own admin key (docs/runbook.md, "Platform admin keys"). Once deployed, register your
+   passkey for it on `/tools/admin-passkey` there: until then no platform action works, and a shared token never does.
    Later, for Claude in the engine: `KIT11_ANTHROPIC_API_KEY`, the demo's own capped key, set by Max by hand the same way.
    Optional, a plain var (not a secret): `ANTHROPIC_GATEWAY_URL`, the owner's Cloudflare AI Gateway in front of Claude,
    `https://gateway.ai.cloudflare.com/v1/<account id>/purser-anthropic/anthropic` (logging off, cache off). Set on a
@@ -864,16 +865,18 @@ From the repository root, after `npm ci` and `npm ci --prefix worker`, with wran
    ```bash
    worker/node_modules/.bin/wrangler deploy -c cloud/wrangler.try.jsonc
    ```
-4. **Smoke** (the admin token in `PURSER_ADMIN_TOKEN`, read and never printed): the cloud alone, then the engine's chain,
-   then a burst with polling:
+4. **Look:** `/v1/health` says `"ok": true`, `/try/full` reads a sample invoice, and `/v1/try/ops` shows its totals with your
+   passkey. The smoke script makes a company as the platform does, which takes an admin's passkey, so it runs against a
+   local Worker (docs/runbook.md, "Platform admin keys", step 6): the cloud alone, then the engine's chain, then a burst
+   with polling:
    ```bash
-   npm run cloud:smoke -- https://purser-try.max-31b.workers.dev --plain
+   npm run cloud:smoke -- http://localhost:8787 --plain
    ```
    ```bash
-   npm run cloud:smoke -- https://purser-try.max-31b.workers.dev
+   npm run cloud:smoke -- http://localhost:8787
    ```
    ```bash
-   npm run cloud:smoke -- https://purser-try.max-31b.workers.dev --parallel 10 --poll 1000
+   npm run cloud:smoke -- http://localhost:8787 --parallel 10 --poll 1000
    ```
    What they printed goes into a run record in docs/runs, dated the day it ran (none yet).
 
@@ -901,7 +904,7 @@ How the owner turns it on, once the widget is on the page:
    ```bash
    worker/node_modules/.bin/wrangler secret put TURNSTILE_SECRET -c cloud/wrangler.try.jsonc
    ```
-3. **The switch**, with the admin token, through `POST /v1/try/admin`: `{ "op": "set", "key": "turnstile", "value": "on" }`.
+3. **The switch**, on `/v1/try/ops` with your passkey, as one line: `{ "op": "set", "key": "turnstile", "value": "on" }`.
    `{ "op": "set", "key": "turnstile", "value": "off" }` turns it off again; the secret can stay.
 4. **Check:** a start from the page works, and `curl -X POST <origin>/v1/try/start -H "Origin: <origin>" -d '{}'`
    answers 403 `turnstile`.

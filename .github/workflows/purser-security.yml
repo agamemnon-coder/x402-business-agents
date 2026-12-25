@@ -102,7 +102,7 @@ jobs:
             api.anthropic.com:443
       - name: No key yet
         if: env.HAS_KEY != 'true'
-        run: echo "::notice::KIT11_ANTHROPIC_API_KEY is not set as a repository secret, so the analyst's briefing is skipped and nothing is spent; the nightly sensors run without it (security/README.md)."
+        run: echo "::notice::The analyst's briefing is skipped and nothing is spent; the nightly sensors run without it (security/README.md)."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.HAS_KEY == 'true'
         with:

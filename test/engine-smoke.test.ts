@@ -2,6 +2,9 @@
 // time. Here only against a cloud in this process (testCloud with the Node engine) through its own fetch: no network.
 import { describe, expect, it } from "vitest";
 import { CHANGED_TERMS, main, PLAIN_STEPS, runParallel, runSmoke, SMOKE_STEPS } from "../scripts/engine-smoke.js";
+import { runLoad } from "../scripts/load-try.js";
+import { scriptAdmin } from "../scripts/scriptAdmin.js";
+import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { ADMIN_TOKEN, ORIGIN, testCloud } from "./support/cloud.js";
 
 describe("the engine's smoke run", () => {
@@ -101,6 +104,38 @@ describe("the engine's smoke run", () => {
       expect(out.byRoute["GET /v1/engine/events"]).toMatchObject({ 429: expect.any(Number) });
       expect(lines.join("\n")).toMatch(/429 GET \/v1\/engine\/events/);
       expect(lines.at(-1)).toMatch(/^smoke: 2 of 2 companies passed; \d+ answers were not 2xx$/);
+    } finally { c.close(); }
+  });
+});
+
+describe("a cloud that asks the admin's passkey, as every deployed Worker does", () => {
+  const asking = async (origin: string) => {
+    const c = testCloud({ engine: true }), k = await newAdminKey({ id: "smoke", scopes: ["tenants", "try"], days: 30, now: c.clock.now });
+    Object.assign(c.env, { adminPasskeys: "required", adminKeys: k.entry, origin, rpId: new URL(origin).hostname });
+    return { c, key: k.key };
+  };
+
+  it("on a local Worker the script signs in with a software passkey of its own and runs; a second run says why it cannot", async () => {
+    const { c, key } = await asking("http://localhost:8787");
+    try {
+      const lines: string[] = [], run = () => main(["http://localhost:8787", "--plain"], { PURSER_ADMIN_TOKEN: key }, { fetch: c.fetch, log: (l) => lines.push(l) });
+      expect(await run(), lines.join("\n")).toBe(0);
+      expect(await run()).toBe(1);
+      expect(lines.at(-1)).toMatch(/already has a passkey.*make a new key, or start it with an empty store/);
+      expect(lines.join("\n")).not.toContain(key);
+    } finally { c.close(); }
+  });
+
+  it("on any other host it makes no passkey and says plainly that it needs a local Worker, whatever key it was given", async () => {
+    const { c, key } = await asking(ORIGIN);
+    try {
+      for (const token of [ADMIN_TOKEN, key]) {
+        const lines: string[] = [];
+        expect(await main([ORIGIN, "--plain"], { PURSER_ADMIN_TOKEN: token }, { fetch: c.fetch, log: (l) => lines.push(l) })).toBe(1);
+        expect(lines.at(-1)).toMatch(/a script has none\. Run it against a local Worker/);
+        await expect(runLoad({ base: ORIGIN, visitors: 1, pollMs: 1, seconds: 0, admin: scriptAdmin({ PURSER_ADMIN_TOKEN: token }, ORIGIN, c.fetch), fetch: c.fetch })).rejects.toThrow(/Run it against a local Worker/);
+      }
+      expect(await c.env.sql.all("SELECT admin_id FROM platform_admin_passkeys")).toEqual([]);
     } finally { c.close(); }
   });
 });

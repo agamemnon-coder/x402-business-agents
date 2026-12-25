@@ -76,7 +76,7 @@ jobs:
             results-receiver.actions.githubusercontent.com:443
       - name: No key yet
         if: env.HAS_KEY != 'true'
-        run: echo "::error title=This change was not reviewed by the AI::KIT11_ANTHROPIC_API_KEY is not set as a repository secret (docs/security/ai-security-review.md)"; exit 1
+        run: echo "::error title=This change was not reviewed by the AI::what this workflow needs is in docs/security/ai-security-review.md"; exit 1
       # GitHub's merge of the pull request into its base, and its two parents: `git diff HEAD^1 HEAD` is what the pull
       # request changes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

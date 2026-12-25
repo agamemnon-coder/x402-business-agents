@@ -398,6 +398,9 @@ describe("the jobs that sign, publish or hold a secret", () => {
         }
       }
     }
+    // The Purser OS rebuild installs inside its script, run as root by a job that signs (purser-os-rebuild.yml).
+    const rebuild = readFileSync(join(WF, "../../appliance/hardening/scripts/rebuild-check.sh"), "utf8");
+    for (const m of rebuild.matchAll(/npm ci[^&\n]*/g)) if (!m[0].includes("--ignore-scripts")) bad.push(`rebuild-check.sh: ${m[0]}`);
     expect(bad).toEqual([]);
   });
 });
