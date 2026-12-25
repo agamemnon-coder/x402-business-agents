@@ -41,13 +41,12 @@ import { hashFirst } from "../policy/hashFirst.js";
 import { canaryHoldWords } from "../policy/canary.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { answered, billOf, conversionUnanswered, unansweredRefusal } from "../policy/conversions.js";
-import { signedBeforeRelease } from "../policy/debitHold.js";
 import { invoiceRefusal } from "../policy/letGo.js";
 import { convertOnce } from "./convertOnce.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { SUBMIT_SEAL, submitSealRefusal, windowOver } from "../policy/submitSeal.js";
 import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
-import { signerStopped } from "../policy/signedApproval.js";
+import { resendStopped, signerStopped } from "../policy/signedApproval.js";
 import { leftOpen, refuseOtherTransfer } from "../payouts/atBank.js";
 import { withRationale } from "../payouts/rationale.js";
 
@@ -283,9 +282,7 @@ function refuseIfHeld(db: DB, t: InvoicePaymentTerms, sha: string, before: "conv
   // nothing new on an approval that does not stand.
   const sealed = submitSealRefusal(db, t, sha);
   // Sentinel Guard (src/policy/guardHold.ts): a hold or a frozen payee set since the execution began.
-  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id) ?? (before === "transfer" ? windowOver(db, t, at) : null)
-    // Signed before a person released the bill its supplier collects: only what an earlier run sent is still looked up.
-    ?? (before === "conversion" || closeRow ? signedBeforeRelease(db, t.proposal_id) : null) ?? atBank;
+  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id) ?? (before === "transfer" ? windowOver(db, t, at) : null) ?? atBank;
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
@@ -348,8 +345,8 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
   if (existing) {
     // Should-fix 3 (2 Dec): a payout that may have gone out is adopted on the signatures it began on, never sent again on
     // them once a key behind them stopped (revoked, replaced, its person erased): the row stays SUBMITTING, looked up.
-    const keyStopped = signerStopped(db, t.proposal_id);
-    if (keyStopped) throw new Error(`the approval key that signed ${t.proposal_id} stopped since (${keyStopped}); nothing is found at Airwallex under ${t.transfer_request_id} and nothing is sent again on it: the payout stays open and is looked up, a person whose key is active signs a new proposal`);
+    const stopped = resendStopped(db, t.proposal_id, t.transfer_request_id);
+    if (stopped) throw new Error(stopped);
     await refuseIfLedgerBehind(db, rail, t.transfer_request_id, sha, t, { again: true });
     const why = await floorReason(db, rail, t);
     if (why) throw new Error(why);

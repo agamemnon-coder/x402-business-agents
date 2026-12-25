@@ -137,7 +137,8 @@ export function everCollected(db: DB, proposalId: string): boolean {
 /**
  * Why nothing new may be sent on this approval, or null: it was given before a person released a bill this pays and its
  * supplier collects. The release closes what was signed before it (src/ap/inbox.ts recordRelease), except a payment that
- * may have reached the bank: that one is still looked up, and the executors ask here before they send anything new.
+ * may have reached the bank: that one is still looked up, and before anything new is sent every executor asks this in one
+ * place (./signedApproval.ts signerStopped), as does the download of a bank file (src/payouts/ownBank.ts fileStopped).
  */
 export function signedBeforeRelease(db: DB, proposalId: string): string | null {
   const signed = db.prepare("SELECT created_at FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { created_at: string } | undefined;
