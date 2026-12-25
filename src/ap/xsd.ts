@@ -22,7 +22,8 @@ const LEXICAL: Record<string, RegExp> = {
   boolean: /^(true|false|1|0)$/,
   date: /^-?\d{4,}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(Z|[+-]\d{2}:\d{2})?$/,
   time: /^([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]\d{2}:\d{2})?$/,
-  base64Binary: /^[A-Za-z0-9+/\s]*={0,2}\s*$/,
+  /** Read without its white space, which may stand anywhere in it (checkText). */
+  base64Binary: /^[A-Za-z0-9+/]*={0,2}$/,
 };
 
 export interface XsdViolation { line: number; path: string; message: string }
@@ -32,8 +33,8 @@ function checkText(el: XmlElement, base: string | null, path: string): XsdViolat
   const { ns, local } = full(base);
   if (ns !== XS) return null;
   const re = LEXICAL[local];
-  const v = el.text.trim();
-  if (re && !re.test(v)) return { line: el.line, path, message: `"${v.slice(0, 40)}" is not a valid xsd:${local}` };
+  const v = local === "base64Binary" ? el.text.replace(/\s+/g, "") : el.text.trim();
+  if (re && !re.test(v)) return { line: el.line, path, message: local === "base64Binary" ? "an attached file is not valid base64" : `"${v.slice(0, 40)}" is not a valid xsd:${local}` };
   return null;
 }
 

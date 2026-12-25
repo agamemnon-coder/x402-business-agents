@@ -16,8 +16,10 @@
 //    every check that reads a document's words (injection, bank-change and pressure language, item lines, service
 //    periods) reads a Peppol invoice too.
 //
-// Not covered: the full EN 16931 and Peppol schematrons (several hundred rules, code lists of every kind), XSD
-// validation, and embedded attachments (an AdditionalDocumentReference's binary object is not opened). An Access Point
+// 5. An attached file (BG-24) is data: not opened, not read as an invoice, its link not followed, its name shown nowhere.
+//    One whose name is a path, or of a kind outside Peppol's list, refuses the document (attachedFile below).
+//
+// Not covered: the full EN 16931 and Peppol schematrons (several hundred rules, code lists of every kind). An Access Point
 // validates incoming messages against the full set before it delivers them; these checks are Purser's own, for what
 // it pays. docs/integrations/peppol.md says what receiving takes.
 
@@ -171,8 +173,28 @@ const C = (local: string): [string, string] => [cac, local];
 const B = (local: string): [string, string] => [cbc, local];
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
-/** Parses and checks a Peppol UBL document; throws PeppolRefused when it cannot be read as one. */
-export function receivePeppol(bytes: Uint8Array | string): PeppolResult {
+/** The kinds of file Peppol BIS Billing 3.0 lets an invoice carry (its MimeCode code list, read 24 December 2026). */
+const ATTACHED_KINDS: ReadonlySet<string> = new Set(["application/pdf", "image/png", "image/jpeg", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.oasis.opendocument.spreadsheet"]);
+/** Why a file attached anywhere in the document refuses it, or null. Its content is never looked at. The extension block (UBLExtensions) holds anything and nothing in it is read. */
+function attachedFile(el: XmlElement): string | null {
+  for (const c of el.children) {
+    if (c.local === "UBLExtensions") continue;
+    if (c.ns === cbc && c.local === "EmbeddedDocumentBinaryObject") {
+      const name = (attr(c, "filename") ?? "").trim();
+      if (/[/\\]|^[A-Za-z]:(?!\s)|^\.{1,2}$/.test(name)) return `line ${c.line}: the file name of an attached file is a path, not a name`;
+      if (!ATTACHED_KINDS.has((attr(c, "mimeCode") ?? "").trim().toLowerCase())) return `line ${c.line}: an attached file is of a kind Peppol BIS 3.0 does not allow`;
+    }
+    const inner = attachedFile(c);
+    if (inner) return inner;
+  }
+  return null;
+}
+
+/**
+ * Parses and checks a Peppol UBL document; throws PeppolRefused when it cannot be read as one. `filed`: a document taken in
+ * before, read again: what its attached files are called was judged then, and never makes a filed invoice unreadable.
+ */
+export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolean } = {}): PeppolResult {
   let root: XmlElement;
   try {
     root = parseXmlStrict(bytes, LIMITS);
@@ -186,6 +208,8 @@ export function receivePeppol(bytes: Uint8Array | string): PeppolResult {
   // ASVS V13.3.1: valid against UBL 2.1's official XSD (src/ap/xsd.ts) before any field is read.
   const xsd = validateUbl(root);
   if (xsd) throw new PeppolRefused(`not valid against the UBL 2.1 schema (XSD) at line ${xsd.line}, ${xsd.path.slice(0, 160)}: ${xsd.message}`, "xsd");
+  const attached = opts.filed ? null : attachedFile(root);
+  if (attached) throw new PeppolRefused(`not read: ${attached}`, "attachment");
 
   const v: PeppolViolation[] = [];
   const broke = (rule: string, message: string) => v.push({ rule, message });
