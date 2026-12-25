@@ -2953,7 +2953,7 @@ h2.section-h { margin: 28px 0 12px; font-size: 20px; }
 .exports .wrap-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .journal-for table td.r, .journal-for table th.r { white-space: nowrap; }
 a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-h1[tabindex="-1"]:focus-visible { outline: 0; }
+h1[tabindex="-1"]:focus-visible { outline: 0 !important; }
 @media (max-width: 760px) {
   .agrid { grid-template-columns: 1fr; }
   .agent .ah { grid-template-columns: 40px 1fr; }
