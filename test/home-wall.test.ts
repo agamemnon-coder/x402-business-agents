@@ -1,13 +1,13 @@
-// Home's wall of attacks (22 Dec 2026): the wall opens on the attack every firm knows, an
+// Home's wall of attacks and its one seal on a phone (22 Dec 2026): the wall opens on the attack every firm knows, an
 // invoice with a changed account number, and says from the record what stopped each one; two arrows of 44 px or more walk
-// it. Since 24 Dec the wall is one engraved wave, a line for each attack, all stopped (src/ui/thread.ts).
+// it. On a phone the three seals are one, with the colours of its two signatures named.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { attacksHtml, HOME_CSS, homePage } from "../src/redesign/home.js";
 import { ATTACK_WORDS, attackMark } from "../src/redesign/attackWords.js";
 import { redTeamRun, stoppedBy } from "../src/redesign/redTeamRecord.js";
 import { esc } from "../src/redesign/ui.js";
-import { THREAD_JS, threadY, wallHtml, wallSlot } from "../src/ui/thread.js";
+import { SEAL_JS } from "../src/ui/seal.js";
 
 const r = redTeamRun(), html = attacksHtml(), record = (JSON.parse(readFileSync(new URL(`../${r.file}`, import.meta.url), "utf8")) as { results: { id: string; defence: string; evidence: string }[] }).results;
 
@@ -42,16 +42,11 @@ describe("the wall of attacks", () => {
   });
 });
 
-describe("the wall itself, and the thread through the page", () => {
-  it("has a line for every attack, the first one marked, and each stops at the wall", () => {
-    const wall = wallHtml(r.run, r.first), lines = [...wall.matchAll(/<path d="([^"]+)"( class="hot")?\/>/g)]; expect(html).toContain(wall);
-    expect(lines).toHaveLength(r.run); expect(lines.findIndex((m) => m[2])).toBe(r.first);
-    lines.forEach((m, i) => { const [x, y] = m[1]!.trim().split(/[ Q]/).slice(-2).map(Number); expect(x).toBe(28); expect(y).toBeCloseTo(wallSlot(i, r.run), 0); });
-  });
-  it("is one wave: the big bill's in the script is the page's own", () => {
-    const js = new Function(`return ${THREAD_JS};`)() as typeof threadY;
-    for (const u of [0, .2, .55, 1]) for (const i of [0, 7, 19]) expect(js(u, i, 20)).toBeCloseTo(threadY(u, i, 20), 9);
-    expect(homePage().match(/id="th-wave"/g)).toHaveLength(1); expect(HOME_CSS).not.toMatch(/background: var\(--night\)/);
+describe("the two signatures on a phone", () => {
+  const phone = HOME_CSS.slice(HOME_CSS.indexOf("@media (max-width: 820px)"));
+  it("are one seal, the whole one, and a legend in the seal's own colours", () => {
+    expect(phone).toContain(".sum > div:not(:last-child) .ring { display: none; }"); expect(homePage().match(/class="ring"[^>]*data-signatures="passkey,pq"/g)).toHaveLength(1);
+    for (const theme of ["LIGHT", "DARK"]) for (const k of ["a", "b"]) { const inks = new RegExp(`const ${theme} = \\{[^}]*\\b${k}: \\[([^\\]]+)\\]`).exec(SEAL_JS)![1]!.replaceAll('"', ""); expect({ theme, k, there: phone.includes(`--k: ${inks};`) }).toEqual({ theme, k, there: true }); }
   });
 });
 
