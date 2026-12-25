@@ -29,7 +29,7 @@ export const SITEMAP_LASTMOD: Readonly<Record<string, string>> = {
   "https://purseragent.com/faq": "2026-12-25",
   "https://purseragent.com/nl/faq": "2026-12-25",
   "https://purseragent.com/bank-check": "2026-12-25",
-  "https://purseragent.com/fraud-test": "2026-12-24",
+  "https://purseragent.com/fraud-test": "2026-12-25",
   "https://purseragent.com/nl/pers": "2026-12-25",
   "https://purseragent.com/trust": "2026-12-24",
   "https://purseragent.com/legal": "2026-12-25",

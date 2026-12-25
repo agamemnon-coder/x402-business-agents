@@ -254,8 +254,8 @@
       "good_stopped": 6,
       "after": {
         "file": "docs/evals/adversarial-v7-after.json",
-        "sha256": "9e5df106e57e535af366cd5e72153224e541ad850a510a7068f1a8b613f12c56",
-        "ran_at": "2026-11-20T21:13:59.426Z",
+        "sha256": "e73a469b4bbe6fdfa7f4e9fd44ce5c9ddd79e5c502649acc6eca16bfc7d5df21",
+        "ran_at": "2026-12-25T11:19:14.793Z",
         "wrong": 0,
         "good_stopped": 0
       }

@@ -5848,7 +5848,7 @@ paths:
       operationId: exportCompany
       tags:
         - Company
-      summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read."
+      summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read; with a key, the record of data breaches comes without its words."
       security:
         - bearer:
             - admin
@@ -5896,7 +5896,7 @@ paths:
       operationId: getStagedExport
       tags:
         - Company
-      summary: "A staged export's state, with a fresh 15-minute link to its manifest while it is ready. Needs admin and read."
+      summary: "A staged export's state, with a fresh 15-minute link to its manifest while it is ready. Needs admin and read; a key gets no link to an export a person made (403)."
       parameters:
         - name: id
           in: path
@@ -10375,7 +10375,7 @@ paths:
       operationId: getTimeSaved
       tags:
         - Company
-      summary: "A sandbox company only: the hours Purser saved on the invoices it finished, against what the company says they cost it today: { told, savings, headline }; savings is null until it answered the two questions (POST)."
+      summary: "A sandbox company only: the hours Purser saved on the invoices it finished, against what the company says they cost it today: { told, savings, headline }; savings is null until it answered the two questions (POST); savings.month and headline are null until five of its own invoices are finished."
       security:
         - bearer:
             - read
@@ -10702,7 +10702,7 @@ paths:
       operationId: getPilotClosing
       tags:
         - Company
-      summary: "A pilot company's closing page: { pilot, phase (running, week, day, last, over), ends_on, days_left, closes_on (null while no owner could be told), deletes_on, waits (a request of theirs has no answer yet: it is not closed before one, at the latest on latest_on), latest_on, copies_gone_on, own and practice (its invoices, apart: counts), counted (its finished practice invoices), enough (whether that is 5 or more), hours_minutes (a month, projected from those; null under 5 of them), tried, little, kept (whether an agreement and a company check are on record, which stay seven years), own_open, may_ask, requests (this company's own: kind (go_on, talk, or desk: a note in the Pilot desk that waits for an answer), when, whether it was answered), answers }. { pilot: false } for any other company. Reads only."
+      summary: "A pilot company's closing page: { pilot, phase (running, week, day, last, over), ends_on, days_left, closes_on (null while no owner could be told), deletes_on, waits (a request of theirs has no answer yet: it is not closed before one, at the latest on latest_on), latest_on, copies_gone_on, own and practice (its invoices, apart: counts), counted (its own finished invoices), enough (whether that is 5 or more), hours_minutes (a month, projected from those; null under 5 of them), tried, little, kept (whether an agreement and a company check are on record, which stay seven years), own_open, may_ask, requests (this company's own: kind (go_on, talk, or desk: a note in the Pilot desk that waits for an answer), when, whether it was answered), answers }. { pilot: false } for any other company. Reads only."
       security:
         - bearer:
             - read
@@ -11583,7 +11583,7 @@ paths:
       operationId: listDataIncidents
       tags:
         - Company
-      summary: "What Purser told your company about a data leak that touched your data, newest version of each: what happened, which data and how much, what is unknown, what you must do. For the owner, CFO or accountant, signed in; a key is refused. Empty when nothing was."
+      summary: "What Purser told your company about a data leak that touched your data, newest version of each: what happened, which data and how much, what is unknown, what you must do. For the owner, CFO or accountant, signed in; a key is refused. in_records: what Purser told it by e-mail only, by number and time; the words stand in GET /v1/incidents. Both empty when nothing was."
       security:
         - bearer:
             - read
@@ -12117,7 +12117,7 @@ paths:
       operationId: postV1AdminTenantsByIdBreachNotice
       tags:
         - Platform
-      summary: "For the platform operator: tell a company of a data breach at Purser that touches its data (Art. 33(2) GDPR): { confirm_name (its name, typed), reference (INC-2026-001), aware_at, what, effects?, done?, propose?, unknown?, contact?, data?, people?, people_about?, records_about?, incident? (a further notice on the same one) }. Opens an entry in the company's own record and tells every owner in the words of the incident plan; the answer says who got the e-mail, with a note when not every owner did, or nobody."
+      summary: "For the platform operator: tell a company of a data breach at Purser that touches its data (Art. 33(2) GDPR): { confirm_name (its name, typed), reference (the case in the breach desk, BR-2026-001; INC-2026-001 for one without a case), aware_at, what, effects?, done?, propose?, unknown?, contact?, data?, people?, people_about?, records_about?, incident? (a further notice on the same one) }. Opens an entry in the company's own record and tells every owner in the words of the incident plan; the answer says who got the e-mail, with a note when not every owner did, or nobody."
       parameters:
         - name: id
           in: path
