@@ -74,7 +74,7 @@ export interface BankKeyDeps {
 }
 
 /** Airwallex's batches: the host's own, or, when this process holds its own rails, a client from the environment. */
-async function batchesFor(rails: Rails | undefined): Promise<NonNullable<Rails["batches"]> | null> {
+export async function batchesFor(rails: Rails | undefined): Promise<NonNullable<Rails["batches"]> | null> {
   if (rails) return rails.batches ?? null;
   const { AirwallexBatchRest } = await import("../airwallex/batchTransfers.js");
   const { fromEnv, Airwallex } = await import("../airwallex/client.js");

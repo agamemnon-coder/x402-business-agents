@@ -23,7 +23,9 @@
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
-import { closedButHeld, replacementRequestId } from "../payouts/requestId.js";
+import { closedButHeld, laterAttemptHeld, ledgerBehindWords, replacementRequestId } from "../payouts/requestId.js";
+import { billRequestIds, IN_BATCH_WORDS, lineInUnknownBatch } from "../payouts/openBatches.js";
+import type { BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
 import { negotiationOf, type InvoicePaymentTerms } from "../agents/euroBill.js";
@@ -140,18 +142,19 @@ const codeOf = (e: unknown) => (e instanceof AirwallexError ? e.code : (e as { c
 /**
  * Replaces the failed payout of an executed supplier or invoice payment once, as the header says. `sim` (sandbox only)
  * moves the replacement to PAID through Airwallex's simulation API, as the executors do. Never throws for a payment
- * reason: the outcome says what happened, and every stop is audited for a person.
+ * reason: the outcome says what happened, and every stop is audited for a person. `batches`: Airwallex's batches, read
+ * for one this ledger does not know that holds the bill already (a host without them has none to read).
  */
-export async function replaceFailedPayout(db: DB, rail: ReplaceRail, sim: SandboxSim | null, proposalId: string, now: () => Date = () => new Date()): Promise<ReplaceOutcome> {
+export async function replaceFailedPayout(db: DB, rail: ReplaceRail, sim: SandboxSim | null, proposalId: string, now: () => Date = () => new Date(), batches: BatchTransferRail | null = null): Promise<ReplaceOutcome> {
   const { approvalOrigin } = await import("./index.js");
   const origin = approvalOrigin(db, proposalId);
-  const run = () => replace(db, rail, sim, proposalId, now);
+  const run = () => replace(db, rail, sim, proposalId, now, batches);
   const out = await (origin ? withOrigin(origin, run) : run());
   recordRationale(db, proposalId, null, now());
   return out;
 }
 
-async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, proposalId: string, now: () => Date): Promise<ReplaceOutcome> {
+async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, proposalId: string, now: () => Date, batches: BatchTransferRail | null): Promise<ReplaceOutcome> {
   const kind = (db.prepare("SELECT kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string } | undefined)?.kind;
   let original = proposalId;
   const stop = (code: StopCode, reason: string): ReplaceOutcome => {
@@ -211,9 +214,15 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   const guard = guardRefusal(db, rail, proposalId, t, now());
   if (guard) return stop("guard", guard);
 
-  // An earlier payment of this bill that the ledger closed as never sent, and the bank lists after all: a person's.
+  // Another payment of this bill at Airwallex: one the ledger closed as never sent, a later attempt than this replacement, or
+  // an item of a batch this ledger does not know (src/payouts/openBatches.ts): a person's.
   let earlier: string | null;
-  try { earlier = await closedButHeld(db, rail, t, now()); } catch (e) { return stop("read_failed", `whether Airwallex holds an earlier payment of this bill could not be read (${(e as Error).message.slice(0, 120)})`); }
+  try {
+    earlier = await closedButHeld(db, rail, t, now());
+    const later = earlier ? null : await laterAttemptHeld(rail, newId);
+    if (later) earlier = ledgerBehindWords(later);
+    if (!earlier && batches && await lineInUnknownBatch(db, batches, billRequestIds(db, t, newId))) earlier = IN_BATCH_WORDS;
+  } catch (e) { return stop("read_failed", `whether Airwallex holds another payment of this bill could not be read (${(e as Error).message.slice(0, 120)})`); }
   if (earlier) return stop("held", earlier);
 
   // The approval itself (signerStopped: a new send needs a key that still stands), the invoice it pays (rejected, or copied by another supplier's since: src/policy/letGo.ts), every hold the executor checks, then the floor on fresh balances, before anything is written.
@@ -331,14 +340,14 @@ async function finish(db: DB, t: Terms, sha: string, original: string, newId: st
  * The follow-up's hook (src/payouts/follow.ts FollowOptions.replaceFailed) for a runner that switched replacements on
  * (KIT11_REPLACE_FAILED_PAYOUT=on): null when it is off, or when the rail cannot also send a Kit 11 euro payout.
  */
-export function replaceFailedHook(db: DB, rail: unknown, env: Record<string, string | undefined> = process.env): ((proposalId: string) => Promise<string>) | null {
+export function replaceFailedHook(db: DB, rail: unknown, env: Record<string, string | undefined> = process.env, batches: BatchTransferRail | null = null): ((proposalId: string) => Promise<string>) | null {
   const r = rail as Partial<ReplaceRail>;
   if (env.KIT11_REPLACE_FAILED_PAYOUT !== "on" || typeof r.createTransfer !== "function" || typeof r.createPayoutTransfer !== "function") return null;
   return async (proposalId) => {
     // Asked once: a payout replaced already, or whose replacement stopped for a person, is not asked again.
     const t = db.prepare("SELECT json_extract(terms_json, '$.transfer_request_id') AS r FROM proposals WHERE proposal_id = ?").get(proposalId) as { r: string | null } | undefined;
     if (t?.r && (db.prepare("SELECT 1 FROM transfers WHERE replaces_request_id = ?").get(t.r) || db.prepare("SELECT 1 FROM audit_log WHERE event = 'transfer.replace_stopped' AND subject = ?").get(t.r))) return "asked before";
-    const out = await replaceFailedPayout(db, rail as ReplaceRail, null, proposalId);
+    const out = await replaceFailedPayout(db, rail as ReplaceRail, null, proposalId, undefined, batches);
     return out.outcome === "replaced" ? `replaced: ${out.transfer.status}` : out.outcome;
   };
 }

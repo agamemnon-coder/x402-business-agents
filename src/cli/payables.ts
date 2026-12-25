@@ -133,7 +133,7 @@ async function main(): Promise<void> {
     // With Airwallex keys: payouts are followed up there and a paid one's Purser fee taken (src/payouts/follow.ts).
     const awx = await airwallexFromEnv();
     // KIT11_REPLACE_FAILED_PAYOUT=on: a payout Airwallex failed for good is replaced once (src/executors/replaceFailed.ts).
-    const replaceFailed = awx ? (await import("../executors/replaceFailed.js")).replaceFailedHook(db, awx.rail) : null;
+    const replaceFailed = awx ? (await import("../executors/replaceFailed.js")).replaceFailedHook(db, awx.rail, process.env, await (await import("../executors/index.js")).batchesFor(undefined)) : null;
     const paid = await syncPayments(db, { ...deps, ...(awx ? { rail: awx.rail } : {}), ...(replaceFailed ? { replaceFailed } : {}) });
     const checked = await recheck(db, deps);
     for (const x of [...paid, ...checked]) console.log(`${x.id}  ${x.status.replace(/_/g, " ")}`);
