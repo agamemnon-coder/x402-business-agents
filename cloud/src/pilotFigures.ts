@@ -25,7 +25,7 @@ import type { TenantDb } from "./tenant.js";
 
 /** The finding codes of a case Purser stopped: fraud signals and duplicates (src/ap/checkerCore.ts, src/ap/inbox.ts).
  * Not sandbox_real_iban: that an invoice names a real account is the pilot's own rule, and nothing is wrong with it. */
-export const STOP_CODES = ["duplicate", "possible_duplicate", "direct_debit", "possible_fraud", "bank_details_changed", "bank_change_language", "bic_unclear", "sender_unverified", "hidden_text", "sum_mismatch", "totals_mismatch", "instructions_in_document", "payee_blocked"] as const;
+export const STOP_CODES = ["duplicate", "possible_duplicate", "possible_fraud", "bank_details_changed", "bank_change_language", "bic_unclear", "sender_unverified", "hidden_text", "sum_mismatch", "totals_mismatch", "instructions_in_document", "payee_blocked"] as const;
 /** Statuses an invoice waits in for a person, because Purser's checks held it (src/ap/checkerCore.ts ApStatus). */
 export const HELD_STATUSES: ReadonlySet<string> = new Set(["blocked", "needs_review", "needs_vendor"]);
 /** Finding levels that hold an invoice: block stops payment, review needs a person, wait is a new supplier. */
@@ -71,8 +71,12 @@ export const heldByChecks = (inv: Checked): boolean => !inv.failed && (holdingFi
 export const stopCodesOf = (inv: Checked): string[] => [...new Set(inv.findings.map((f) => f.code).filter((c) => (STOP_CODES as readonly string[]).includes(c)))];
 /** Stopped as possible fraud or a duplicate: held by the checks with such a finding, and not paid. */
 export const stoppedAsFraud = (inv: Checked): boolean => inv.status !== "paid" && heldByChecks(inv) && stopCodesOf(inv).length > 0;
+/** The finding of a bill the supplier collects by direct debit (src/policy/directDebit.ts): held so nobody pays it twice, and no fraud (24 Dec 2026). */
+export const COLLECTED_CODE = "direct_debit";
+/** Held because its supplier collects it itself; never one that also has a fraud or duplicate finding. */
+export const collectedBySupplier = (inv: Checked): boolean => inv.status !== "paid" && heldByChecks(inv) && !stoppedAsFraud(inv) && holdingFindings(inv).some((f) => f.code === COLLECTED_CODE);
 /** Waiting only for its supplier to be put on file (a person's check, then the CFO's passkey over the payee). */
-export const newSupplierOnly = (inv: Checked): boolean => heldByChecks(inv) && !stoppedAsFraud(inv) && (inv.status === "needs_vendor" || inv.findings.some((f) => f.code === "new_supplier"));
+export const newSupplierOnly = (inv: Checked): boolean => heldByChecks(inv) && !stoppedAsFraud(inv) && !collectedBySupplier(inv) && (inv.status === "needs_vendor" || inv.findings.some((f) => f.code === "new_supplier"));
 
 // ---- The invoices, as the read model holds them ------------------------------------------------------------------------
 
@@ -95,6 +99,8 @@ export function withoutRule(i: Invoice): Invoice {
   const rest = { ...i, status: "ready", findings: i.findings.filter((f) => f.code !== REAL) };
   return holdingFindings(rest).length ? { ...rest, status: "needs_review" } : rest;
 }
+/** Held only for the pilot's own rule: nothing was found on it. */
+export const realAccountOnly = (i: Invoice): boolean => i.status !== "paid" && i.status !== "rejected" && !i.failed && i.findings.some((f) => f.code === REAL) && !heldByChecks(withoutRule(i));
 /** The invoices among them: credit notes are told on their own. */
 export const billsOf = (invs: readonly Invoice[]): Invoice[] => invs.filter((i) => !i.credit);
 
@@ -142,6 +148,10 @@ export interface CheckFigures {
   held_for_review: number;
   /** Of those: stopped as possible fraud or a duplicate, not paid. */
   stopped: number;
+  /** Of those: the supplier collects it itself, so it must not be paid as well. Not fraud. */
+  collected: number;
+  /** Of those: held only because it names a real account; a pilot pays test accounts only. */
+  real_account: number;
   /** Of those: waiting only for the supplier to be put on file. */
   new_supplier: number;
   /** Of those: held for any other check. */
@@ -151,12 +161,14 @@ export interface CheckFigures {
 }
 
 function figuresOf(all: readonly Invoice[]): CheckFigures {
-  const invs = billsOf(all), f: CheckFigures = { invoices: invs.length, credits: all.length - invs.length, failed: 0, held_for_review: 0, stopped: 0, new_supplier: 0, other_review: 0, by_code: {} };
+  const invs = billsOf(all), f: CheckFigures = { invoices: invs.length, credits: all.length - invs.length, failed: 0, held_for_review: 0, stopped: 0, collected: 0, real_account: 0, new_supplier: 0, other_review: 0, by_code: {} };
   for (const inv of invs) {
     if (inv.failed) f.failed++;
     if (!heldByChecks(inv)) continue;
     f.held_for_review++;
     if (stoppedAsFraud(inv)) { f.stopped++; for (const c of stopCodesOf(inv)) f.by_code[c] = (f.by_code[c] ?? 0) + 1; }
+    else if (collectedBySupplier(inv)) f.collected++;
+    else if (realAccountOnly(inv)) f.real_account++;
     else if (newSupplierOnly(inv)) f.new_supplier++;
     else f.other_review++;
   }

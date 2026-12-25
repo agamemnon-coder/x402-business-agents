@@ -294,7 +294,7 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
   // Invoices handled: every invoice in the company's records, its own and the practice ones apart.
   const handled = { all: checks.all.invoices, yours: checks.yours.invoices, practice: checks.practice.invoices };
   // The company's own invoices are still paid by hand in a pilot, so no time saved on them is measured yet (24 Dec 2026).
-  const practiceSaved = told ? await practiceMinutes(db, told, invoices) : minutesSaved(handled.practice, manual, measured.practice.mean_ms);
+  const practiceSaved = told ? practiceMinutes(told, invoices) : minutesSaved(handled.practice, manual, measured.practice.mean_ms);
   const signed = await db.count("audit_rows", { event: "proposal.approved" });
   const releasedFiled = Number((await d.sql.first<{ n: number }>("SELECT COUNT(DISTINCT invoice_id) AS n FROM pilot_releases WHERE tenant_id = ? AND invoice_id IS NOT NULL AND filed <> 'duplicate_document'", [tenantId]))?.n ?? 0);
   const listed = await db.count("supplier_list");

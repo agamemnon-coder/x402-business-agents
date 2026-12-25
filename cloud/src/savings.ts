@@ -16,7 +16,7 @@
 // Reads go through the tenant-scoped data layer (./tenant.ts; invariant 4). A supplier's name and number are data.
 import { z } from "zod";
 import { localDay } from "./localDay.js";
-import { billsOf, heldByChecks, loadInvoices, REAL, stoppedAsFraud, withoutRule, type Invoice } from "./pilotFigures.js";
+import { amountCents, billsOf, collectedBySupplier, heldByChecks, loadInvoices, newSupplierOnly, realAccountOnly, stoppedAsFraud, withoutRule, type Invoice } from "./pilotFigures.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
@@ -74,7 +74,7 @@ function ended(i: Invoice): SavedRow["how"] | "open" | "aside" {
   // Taken out by Purser itself, unless a fraud or double-bill finding still stands on it.
   if (i.aside && !stoppedAsFraud(i)) return "aside";
   // Only the pilot's own rule stands on it: nothing was found.
-  if (i.status !== "paid" && i.status !== "rejected" && i.findings.some((f) => f.code === REAL) && !heldByChecks(withoutRule(i))) return "checked";
+  if (realAccountOnly(i)) return "checked";
   if (heldByChecks(i) || i.status === "rejected" || (i.let_go && i.status === "paid")) return "held";
   return i.status === "paid" ? i.decided ?? "unsaid" : "open";
 }
@@ -113,6 +113,43 @@ export async function savings(db: TenantDb, sql: Sql): Promise<Savings | null> {
   if (!told) return null;
   const { invoices } = await loadInvoices(db, sql), use = await claudeUse(db);
   return savingsOf(toldOf(told), invoices, use.calls ? { reads: use.read.calls, tokens: use.tokens } : null);
+}
+
+// ---- The end of the pilot (./pilotNext.ts) ------------------------------------------------------------------------------
+
+/** The company's own invoices by what Purser found on them. clean: nothing wrong, only its real account kept the pilot from paying it; unknown: read and checked, its supplier not on file yet; collected: its supplier collects it itself. */
+export interface OwnFound { total: number; clean: number; unknown: number; collected: number; stopped: number; held: number; paid: number; open: number; stopped_cents: Record<string, number> }
+function foundOn(i: Invoice): Exclude<keyof OwnFound, "total" | "stopped_cents"> {
+  if (i.status === "paid") return "paid";
+  if (stoppedAsFraud(i)) return "stopped";
+  if (i.failed) return "open";
+  return i.status === "rejected" ? "held" : collectedBySupplier(i) ? "collected" : realAccountOnly(i) ? "clean" : newSupplierOnly(withoutRule(i)) ? "unknown" : heldByChecks(i) ? "held" : "open";
+}
+/** Its own invoices, each once (a practice copy stands under the invoice it copies), without the ones Purser itself took out. */
+export function ownFound(all: readonly Invoice[]): OwnFound {
+  const out: OwnFound = { total: 0, clean: 0, unknown: 0, collected: 0, stopped: 0, held: 0, paid: 0, open: 0, stopped_cents: {} };
+  for (const i of once(billsOf(all))) {
+    if (i.group !== "yours" || (i.aside && !stoppedAsFraud(i))) continue;
+    const k = foundOn(i), c = k === "stopped" ? amountCents(i.row.total) : null;
+    out.total++; out[k]++;
+    if (c !== null && /^[A-Z]{3}$/.test(i.row.currency)) out.stopped_cents[i.row.currency] = (out.stopped_cents[i.row.currency] ?? 0) + c;
+  }
+  return out;
+}
+
+/** Fewer finished invoices than this say too little to end a pilot on: no hours a month, and no verdict (24 Dec 2026). */
+export const MIN_FINISHED = 5;
+const NOT_TOLD: Savings["told"] = { invoices_per_month: 0, minutes_per_month: 0, minutes_per_invoice: 0 };
+const practiceOf = (all: readonly Invoice[]) => all.filter((i) => i.group === "practice");
+/** The minutes saved on the practice invoices, by the company's own answer; null when none of them is finished. */
+export function practiceMinutes(told: TimeTold, all: readonly Invoice[]): number | null {
+  const s = savingsOf(toldOf(told), practiceOf(all), null);
+  return s.rows.length ? Math.floor(s.saved_minutes) : null;
+}
+/** What the closing page shows: the statement's own figures, its own invoices by what was found, and the practice ones apart. */
+export async function closingSavings(db: TenantDb, sql: Sql): Promise<{ told: boolean; s: Savings; own: OwnFound; practice: Savings["seen"] & { stopped: number; finished: number } }> {
+  const told = await readTold(db), { invoices } = await loadInvoices(db, sql), t = told ? toldOf(told) : NOT_TOLD, p = savingsOf(t, practiceOf(invoices), null);
+  return { told: !!told, s: savingsOf(t, invoices, null), own: ownFound(invoices), practice: { ...p.seen, stopped: p.stopped.n, finished: p.rows.length } };
 }
 
 // ---- Claude at work ---------------------------------------------------------------------------------------------------

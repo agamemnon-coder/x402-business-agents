@@ -26,7 +26,7 @@ import { closedDays, LAST_WEEK, phaseOf, pilotDates, type PilotDates } from "./p
 import { kybOf } from "./pilotKyb.js";
 import { PILOT_ROLES } from "./pilotProgram.js";
 import { pilotWindow } from "./pilotWindow.js";
-import { closingSavings, MIN_FINISHED, savedHeadline, type Savings } from "./savings.js";
+import { closingSavings, MIN_FINISHED, savedHeadline, type OwnFound, type Savings } from "./savings.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Sql } from "./store.js";
 import { TenantDb, type Stmt } from "./tenant.js";
@@ -102,8 +102,8 @@ const asksOf = async (db: TenantDb): Promise<AskRow[]> => [...(await db.select<A
 export interface Closing {
   dates: PilotDates;
   /** Its own invoices and the practice ones, apart (./savings.ts). */
-  own: Savings["own"]; practice: Savings["seen"] & { stopped: number };
-  /** The practice invoices finished: what the hours a month are projected from. */
+  own: OwnFound; practice: Savings["seen"] & { stopped: number; finished: number };
+  /** Its own invoices finished: what the hours a month are projected from. The practice ones say nothing about its month. */
   counted: number;
   /** Whether those are enough to project a month from (MIN_FINISHED). */
   enough: boolean;
@@ -118,12 +118,12 @@ export interface Closing {
 export async function closingOf(sql: Sql, tenantId: string, now: Date, o: { open?: boolean } = {}): Promise<Closing | null> {
   const dates = await pilotDates(sql, tenantId, now, o);
   if (!dates) return null;
-  const db = new TenantDb(sql, tenantId), { told, s } = await closingSavings(db, sql), counted = s.seen.alone + s.seen.signed + s.seen.held, enough = counted >= MIN_FINISHED;
+  const db = new TenantDb(sql, tenantId), { told, s, own, practice } = await closingSavings(db, sql), counted = s.basis === "yours" ? s.rows.length : 0, enough = counted >= MIN_FINISHED;
   return {
-    dates, own: s.own, practice: { ...s.seen, stopped: s.stopped.n }, counted, enough,
+    dates, own, practice, counted, enough,
     hours_minutes: told && enough && s.month && s.month.saved_minutes > 0 ? s.month.saved_minutes : null,
-    tried: { questions: told, practice: s.seen.total > 0, signed: (await db.count("audit_rows", { event: "proposal.approved" })) > 0, own: s.own.total > 0 },
-    little: s.own.total === 0 && (s.seen.alone + s.seen.signed === 0 || !enough),
+    tried: { questions: told, practice: practice.total > 0, signed: (await db.count("audit_rows", { event: "proposal.approved" })) > 0, own: own.total > 0 },
+    little: own.total === 0 && (practice.alone + practice.signed === 0 || practice.finished < MIN_FINISHED),
   };
 }
 
@@ -159,7 +159,7 @@ export function followUp(o: { lang: "en" | "nl"; to: string; company: string; cl
     out.push(`Hoi${to ? ` ${to}` : ""},`, over ? `Jullie pilot van Purser bij ${company} is op ${ends} geëindigd.` : `Jullie pilot van Purser bij ${company} loopt tot en met ${ends}.`);
     if (c.little) out.push("Er is nog weinig geprobeerd. Dat geeft niet, maar het is te weinig om Purser op te beoordelen.");
     else out.push([n ? `Er gingen ${n} eigen ${n === 1 ? "factuur" : "facturen"} in${bad ? `. Bij ${bad} zag Purser mogelijke fraude of een dubbele factuur` : ""}.` : "Er gingen nog geen eigen facturen in.",
-      hours ? `Doorgerekend uit ${c.counted} oefenfacturen scheelt Purser je ongeveer ${hours} per maand. Op je eigen facturen is dat nog niet gemeten.` : ""].filter(Boolean).join(" "));
+      hours ? `Doorgerekend uit ${c.counted} van je eigen facturen scheelt Purser je ongeveer ${hours} per maand. Dat is een schatting.` : ""].filter(Boolean).join(" "));
     out.push(o.asked && suits ? `Je vroeg om ${o.asked === "go_on" ? "verder te gaan" : "een gesprek"}. Je schreef wanneer het uitkomt: ${suits}. Past dat nog?` : o.asked === "go_on" ? "Je vroeg om verder te gaan. Wanneer komt het uit om dat samen door te nemen?" : o.asked === "talk" ? "Je vroeg om een gesprek. Wanneer komt het uit?" : o.asked === "desk" ? "Je schreef me in de Pilotdesk. Wanneer komt het uit om het daarover te hebben?"
       : c.little ? "Zullen we er samen tien minuten naar kijken, met één factuur van jullie zelf? Of wil je liever stoppen? Allebei prima." : "Zullen we tien minuten praten over hoe je verder wilt? Of wil je liever stoppen? Allebei prima.");
     if (closed && d.closes_on && d.deletes_on) out.push(`Purser heeft jullie account op ${day(d.closes_on, lang)} gesloten en verwijdert de gegevens na ${day(d.deletes_on, lang)}.`);
@@ -170,7 +170,7 @@ export function followUp(o: { lang: "en" | "nl"; to: string; company: string; cl
     out.push(`Hi${to ? ` ${to}` : ""},`, over ? `Your pilot of Purser at ${company} ended on ${ends}.` : `Your pilot of Purser at ${company} runs until ${ends}.`);
     if (c.little) out.push("Not much was tried yet. That is fine, but it is too little to judge Purser on.");
     else out.push([n ? `${n} of your own invoices went in${bad ? `. In ${bad} Purser saw possible fraud or a double bill` : ""}.` : "None of your own invoices went in yet.",
-      hours ? `Projected from ${c.counted} practice invoices, Purser saves you about ${hours} a month. On your own invoices that is not measured yet.` : ""].filter(Boolean).join(" "));
+      hours ? `Projected from ${c.counted} of your own invoices, Purser saves you about ${hours} a month. That is an estimate.` : ""].filter(Boolean).join(" "));
     out.push(o.asked && suits ? `You asked to ${o.asked === "go_on" ? "go on" : "talk"}. You wrote when it suits you: ${suits}. Does that still work?` : o.asked === "go_on" ? "You asked to go on. When suits you to go through it together?" : o.asked === "talk" ? "You asked to talk. When suits you?" : o.asked === "desk" ? "You wrote to me in the Pilot desk. When suits you to talk about it?"
       : c.little ? "Shall we look at it together for ten minutes, with one invoice of your own? Or would you rather stop? Both are fine." : "Shall we talk for ten minutes about what you want next? Or would you rather stop? Both are fine.");
     if (closed && d.closes_on && d.deletes_on) out.push(`Purser closed your account on ${day(d.closes_on, lang)} and deletes its data after ${day(d.deletes_on, lang)}.`);

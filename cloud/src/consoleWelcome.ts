@@ -208,6 +208,13 @@ function wlCard(){
         const f=el('form','wl-ask wl-askf',[x,ok,s]);x.oninput=()=>{who.textContent=x.value||wl('co_ph');this.name(who.textContent)};
         f.onsubmit=async(e)=>{e.preventDefault();const v=x.value.trim();if(!v){x.focus();return}ok.disabled=true;try{await save(v);f.remove()}catch(y){ok.disabled=false;if(!(y instanceof Expired))s.replaceChildren(note(y.message,'bad'))}};
         b.replaceWith(f);x.focus()}}}}
+/** The two questions as sentences one fills in: here, and at the end of the pilot (./consoleClosing.ts). */
+function wlTwo(T){
+  const field=(id,v,label)=>{const x=el('input','field');x.id=id;x.type='text';x.autocomplete='off';x.inputMode='decimal';x.maxLength=6;x.setAttribute('aria-label',label);if(v)x.value=String(v);return x};
+  const per=(label,v)=>{const x=el('select','field',[['week','q_week'],['month','q_month']].map(([k,w])=>{const o=el('option','',wl(w));o.value=k;return o}));x.value=v||'month';x.setAttribute('aria-label',label);return x};
+  const n=field('wl-n',T&&T.invoices,wl('q_n')),h=field('wl-h',T&&T.hours,wl('q_h')),np=per(wl('q_n'),T&&T.invoices_per),hp=per(wl('q_h'),T&&T.hours_per),num=(x)=>Number(x.value.trim().replace(',','.')),nOk=()=>num(n)>=1&&Number.isInteger(num(n));
+  return {rows:[el('p','',[wl('f_n'),' ',n,' '+wl('f_n2')+' ',np]),el('p','',[wl('f_h'),' ',h,' '+wl('f_h2')+' ',hp])],ok:()=>nOk()&&num(h)>0,first:()=>nOk()?h:n,
+    send:()=>api('/v1/sandbox/time',{method:'POST',body:{invoices:num(n),invoices_per:np.value,hours:num(h),hours_per:hp.value}})}}
 async function welcomeView(){
   const live=running(),m=await me();if(!live())return;if(!inSandbox(m))return go('#/overview');
   title(wl('h'));wlMark('on');
@@ -229,15 +236,13 @@ async function welcomeView(){
   // Each step: its heading, what stands under it, and what the seal shows. Null when the company has nothing for it.
   const STEP={
     time(){const s=said(),T=D.time&&D.time.told;seal.say();
-      const field=(id,v,label,mode)=>{const x=el('input','field');x.id=id;x.type='text';x.autocomplete='off';x.setAttribute('aria-label',label);if(mode){x.inputMode='decimal';x.maxLength=6}if(v)x.value=String(v);return x};
-      const per=(label,v)=>{const x=el('select','field',[['week','q_week'],['month','q_month']].map(([k,w])=>{const o=el('option','',wl(w));o.value=k;return o}));x.value=v||'month';x.setAttribute('aria-label',label);return x};
-      const n=field('wl-n',T&&T.invoices,wl('q_n'),1),h=field('wl-h',T&&T.hours,wl('q_h'),1),np=per(wl('q_n'),T&&T.invoices_per),hp=per(wl('q_h'),T&&T.hours_per);
+      const Q=wlTwo(T);
       const counted=!!(D.H&&D.H.totals.alone+D.H.totals.signed),go1=btn(wl(counted?'q_go':'q_keep'),'primary');go1.type='submit';
       // Skipped, the first steps are done without a report of hours; the questions stay one button away.
       const skip=T?null:btn(wl('q_skip'));if(skip){skip.id='wl-skip';skip.onclick=()=>{wlMark('skip');wlMark('saved');open=null;draw(true).catch(()=>{})}}
-      const f=el('form','wl-q',[el('p','',[wl('f_n'),' ',n,' '+wl('f_n2')+' ',np]),el('p','',[wl('f_h'),' ',h,' '+wl('f_h2')+' ',hp]),acts(...[go1,skip].filter(Boolean)),s]);
-      f.onsubmit=async(e)=>{e.preventDefault();const num=(x)=>Number(x.value.trim().replace(',','.')),a=num(n),b=num(h);if(!(a>=1&&Number.isInteger(a)&&b>0)){s.replaceChildren(note(wl('q_bad'),'bad'));(a>=1&&Number.isInteger(a)?h:n).focus();return}
-        go1.disabled=true;try{await api('/v1/sandbox/time',{method:'POST',body:{invoices:a,invoices_per:np.value,hours:b,hours_per:hp.value}});open=null;await draw(true)}catch(x){go1.disabled=false;fail(s,x)}};
+      const f=el('form','wl-q',[...Q.rows,acts(...[go1,skip].filter(Boolean)),s]);
+      f.onsubmit=async(e)=>{e.preventDefault();if(!Q.ok()){s.replaceChildren(note(wl('q_bad'),'bad'));Q.first().focus();return}
+        go1.disabled=true;try{await Q.send();open=null;await draw(true)}catch(x){go1.disabled=false;fail(s,x)}};
       return [wl('s_time'),p(wl('s_time_p')),f]},
     get(){const s=said(),b=btn(wl('s_get_b'),'primary','sparkles');b.id='wl-get';seal.say();
       b.onclick=async()=>{b.disabled=true;s.replaceChildren(el('p','wl-w',[el('i','wl-dot'),wl('s_get_w')]));
