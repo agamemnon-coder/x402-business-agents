@@ -138,8 +138,11 @@ async function namedElsewhere(db: TenantDb, userId: string, user: { display_name
 }
 
 /** The feedback that is a person's: sent signed in, or with a key they made (never a supplier's or another key with a purpose). */
-const OWN_FEEDBACK = "tenant_id = ? AND (by_actor = ? OR by_actor IN (SELECT id FROM api_keys WHERE tenant_id = ? AND created_by_user = ? AND purpose IS NULL))";
-const ownFeedback = (tenantId: string, userId: string): SqlValue[] => [tenantId, userId, tenantId, userId];
+const sentBy = (column: "by_actor" | "by_user"): string => `tenant_id = ? AND (${column} = ? OR ${column} IN (SELECT id FROM api_keys WHERE tenant_id = ? AND created_by_user = ? AND purpose IS NULL))`;
+const OWN_FEEDBACK = sentBy("by_actor");
+/** Their requests at the end of a pilot, and a note's copy that waits there (./pilotNext.ts), by the same rule. */
+export const OWN_PILOT_ASKS = sentBy("by_user");
+export const ownFeedback = (tenantId: string, userId: string): SqlValue[] => [tenantId, userId, tenantId, userId];
 
 /** `byUser`: the person behind `by` (a key's maker), for the wait an erased last CFO starts (./cfoGone.ts). */
 export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date, byUser: string | null = null): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number; changes_refused: string[]; key_names_to_check: string[]; changes_to_check: string[] }> {
@@ -188,7 +191,7 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       { sql: `DELETE FROM pilot_feedback WHERE ${OWN_FEEDBACK}`, params: ownFeedback(tenantId, userId) },
       // How they asked to be reached at the end of a pilot, and their words (24 Dec 2026). The bare row stays: the request
       // is the company's, and without it the closing day would jump back to one already past (./pilotEnd.ts closeDays).
-      db.update("pilot_next", { by_user: userId }, { contact: "", suits: "", question: "", by_user: "[erased]" }),
+      { sql: `UPDATE pilot_next SET contact = '', suits = '', question = '', by_user = '[erased]' WHERE ${OWN_PILOT_ASKS}`, params: ownFeedback(tenantId, userId) },
       // Their linked sign-in identities (Google, Microsoft, Apple) go with their passkeys, and a linking they had begun.
       db.delete("identity_links", { user_id: userId }),
       { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
