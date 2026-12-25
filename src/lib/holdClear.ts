@@ -54,6 +54,8 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   // 24 Dec 2026: an invoice that only mentions a reminder, a credit note or a receipt (src/ap/classify.ts ruleSignals). One
   // that is so by its own name or by the model is `reminder`, `credit_note` or `receipt`, which no look ends.
   ...WORDS_MENTIONED,
+  // 24 Dec 2026: a paper filed as an invoice on its heading alone (src/ap/billWords.ts): "is this a bill?" is a person's to answer.
+  "maybe_a_bill",
   "peppol_direct_debit", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
 ]);
 /** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */

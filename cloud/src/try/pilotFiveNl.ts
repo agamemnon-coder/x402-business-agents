@@ -140,6 +140,7 @@ const FINDING_NL: Record<keyof typeof FINDING_WORDS, string> = {
   credit_words: "Hij noemt een creditnota: iemand controleert of dit een factuur is",
   receipt_words: "Hij noemt een betaalbewijs: iemand controleert of hij nog betaald moet worden",
   receipt: "Een bon: al betaald",
+  maybe_a_bill: "Wij denken dat dit een rekening is: iemand zegt of dat klopt",
   not_an_invoice: "Dit is geen factuur",
   no_text: "Geen leesbare tekst in de pdf",
   text_not_read: "Een deel van de tekst was niet te lezen",

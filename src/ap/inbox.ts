@@ -23,6 +23,7 @@ import { payoutUnderWay } from "../policy/signedApproval.js";
 import { audit } from "../audit/log.js";
 import { senderDomain } from "../lib/personalData.js";
 import { apAgentsOn } from "../config/agents.js";
+import { COMPANY } from "../config/brand.js";
 import { VENDOR_GL } from "../config/gl.js";
 import { itemLines, servicePeriods } from "./period.js";
 import { DocUnopenable, readTranscription, sealLedgerText, transcriptionAad } from "../db/ledgerSeal.js";
@@ -40,6 +41,7 @@ import { FROM_LEDGER } from "./fraudChecks.js";
 import { creditedBills } from "./fraudFacts.js";
 import { invoiceCase, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
+import { billWordsFinding, BY_BILL_WORDS, plainlyABill } from "./billWords.js";
 import { classifyDocument, ruleSignals, type DocKind, type RuleSignals } from "./classify.js";
 import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./coderAgent.js";
 import { CLEARED_FINDING, WORDS_MENTIONED } from "../lib/holdClear.js";
@@ -393,7 +395,9 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   // two model calls overlap; a document the label says is not read in full keeps the parser's reading, as before.
   // A Peppol invoice needs no model: its kind and fields are in the XML.
   const readAhead = deps.readInParallel && !scan && !noText && !peppol ? readDocument(db, deps.reader, text, sha).catch(() => null) : null;
-  const cls = peppol ? { kind: peppol.invoice.kind as DocKind, by: peppol.format } : scan ? { kind: scan.docKind as DocKind, by: `claude-scan:${scan.model}` } : noText ? { kind: "unread" as const, by: "none" } : await classifyDocument(db, deps.reader, text, sha);
+  const named = peppol ? { kind: peppol.invoice.kind as DocKind, by: peppol.format } : scan ? { kind: scan.docKind as DocKind, by: `claude-scan:${scan.model}` } : noText ? { kind: "unread" as const, by: "none" } : await classifyDocument(db, deps.reader, text, sha);
+  // 24 Dec 2026: "other" by the model or the keyword rules, and plainly a bill by its heading: filed, and held for a person.
+  const cls = named.kind === "other" && !scan && !peppol && plainlyABill(text, deps.companyName ?? process.env.KIT11_COMPANY ?? COMPANY) ? { kind: "invoice" as const, by: BY_BILL_WORDS } : named;
   const readFully = cls.kind === "invoice" || cls.kind === "credit_note" || cls.kind === "reminder";
   const earlyRead = readAhead ? await readAhead : null;
   const got = peppol ? { reading: peppol.reading, readBy: peppol.format } : scan ? { reading: scan.reading, readBy: `claude-scan:${scan.model}` } : readFully ? earlyRead ?? await readDocument(db, deps.reader, text, sha) : { reading: parseApFallback(text), readBy: "parser" };
@@ -429,6 +433,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     const c = readFully || noText ? invoiceCase(db, reading, checkText, ctx) : null;
     const findings = c ? codeFindings(c).map((f): Finding => (notRead && f.code === "no_text" ? { ...f, not_read: notRead } : f)) : [...notAnInvoice(cls.kind).findings];
     if (aiHold && readFully) findings.push(aiHoldFinding(aiHold, "aiHoldFields" in got ? got.aiHoldFields : undefined));
+    const maybe = billWordsFinding(cls.by);
+    if (maybe) findings.push(maybe);
     if (scan && readFully) findings.push(scanFinding(scan));
     const sent = senderFinding(meta?.sender_auth);
     if (sent) findings.push(sent);
@@ -746,6 +752,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // 21 Dec 2026: nor does who read it: a reading the parser made in place of Claude (src/ap/read.ts AiHold) stays a
       // hold on every check, so a second look never makes it payable on the parser's reading alone.
       for (const held of before.filter((x) => x.code === AI_HOLD_CODE.unavailable || x.code === AI_HOLD_CODE.refused)) findings.push(held);
+      // Nor does how it was filed: a bill by its heading alone waits for a person on every check (./billWords.ts).
+      const maybe = billWordsFinding(inv.classified_by);
+      if (maybe) findings.push(maybe);
       // Text hidden on the page is in the document itself: found again on every check.
       const unseen = hiddenFinding(hidden);
       if (unseen) findings.push(unseen);

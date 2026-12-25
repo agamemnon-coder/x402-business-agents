@@ -94,6 +94,7 @@ export const FINDING_WORDS: Record<string, string> = {
   receipt_words: "It mentions a receipt: a person checks that it's still to be paid",
   corrected: "A person changed what was read: it's compared with the document first",
   receipt: "A receipt: already paid",
+  maybe_a_bill: "We think this is a bill: a person says if it is",
   not_an_invoice: "This isn't an invoice",
   no_text: "No readable text in the PDF",
   text_not_read: "Part of the text couldn't be read",

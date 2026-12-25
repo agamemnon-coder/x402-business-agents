@@ -70,6 +70,13 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
    `data/ap/docs/<sha256>.pdf`; the same file twice is recognised by its hash.
 2. **What is it?** Claude Haiku labels it (invoice, credit note, receipt, reminder, other); code accepts only those five,
    else keyword rules decide. Only an invoice, a credit note or a reminder is read in full.
+
+   **A bill in other words** (`src/ap/billWords.ts`): a paper labelled "other" whose heading is plainly a bill (a
+   huurnota, a declaratie, "Factuurnr", a fee note, a Honorarnote), with an amount and a sender who is not the company
+   itself, is filed as an invoice and always held: "We think this is a bill. Is it?" (`maybe_a_bill`). Code never pays it
+   alone, at any amount or under any mandate; after a person's yes the CFO still signs the payment. The hold comes from
+   how the paper was filed (`classified_by`), not from its text, so nothing written in the paper ends it. All other
+   checks run as on any invoice. Scans are left as they are (`test/bill-words.test.ts`).
 3. **Read.** Claude Sonnet reads the fields and suggests an expense account. Its reading is used only when the invoice
    number, the total and the IBAN are written in the document and agree with the parser; else the parser's reading is
    used and the audit log says why. The account is accepted only from the chart.
