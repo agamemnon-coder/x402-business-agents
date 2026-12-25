@@ -1276,7 +1276,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 40 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 39 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
