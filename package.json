@@ -103,6 +103,7 @@
     "verify-cloud-export": "tsx src/cli/verifyCloudExport.ts",
     "compliance-evidence": "tsx src/cli/complianceEvidence.ts",
     "verify-compliance-evidence": "tsx src/cli/verifyComplianceEvidence.ts",
+    "asvs5": "tsx scripts/asvs5.ts",
     "checklist:tracker": "tsx scripts/checklist-tracker.ts",
     "compliance:controls": "tsx src/cli/complianceControls.ts",
     "retention": "tsx src/cli/retention.ts",

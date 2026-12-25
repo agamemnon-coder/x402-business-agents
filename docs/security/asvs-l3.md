@@ -78,7 +78,7 @@ fetched on 5 December 2026, SHA-256 `98c8fe911b9edb403af8ee05d3ce8201ecac2659e31
 - **Renumbered throughout:** V1 is now Encoding and Sanitization, V6 Authentication, V11 Cryptography, V12 Secure Communication, V13 Configuration, V14 Data Protection, V15 Secure Coding and Architecture, V16 Security Logging and Error Handling. No 4.0.3 id means the same in 5.0; OWASP publishes a mapping.
 - **What it asks more of Purser:** the OAuth/OIDC chapter covers its OIDC sign-in and its OAuth server for Claude's connector in detail (PKCE, token binding, refresh token rotation, consent records); the documented-decisions requirements turn several of Purser's docs (key-management, data-classification, the rate limits) into required artefacts; Level 1 is now meant as a first step, not a minimum, and passwords are gone from it.
 
-**Whether to migrate: yes, for the next assessment, after this one's open rows are closed.** 4.0.3 is no longer maintained, the OAuth/OIDC chapter fits what Purser now is (an OAuth server and an OIDC client), and auditors and buyers will ask for 5.0. The cost is a fresh pass over 345 requirements with new ids, not a translation: the evidence here carries over, the ids do not. Until then this page and [asvs-l2.md](asvs-l2.md) stay on 4.0.3, so that the counts can be compared over time.
+**Done on 25 December 2026:** all 345 requirements are assessed in [asvs-5.md](asvs-5.md). This page and [asvs-l2.md](asvs-l2.md) stay on 4.0.3, so that the counts can be compared over time.
 
 ## How this was made
 

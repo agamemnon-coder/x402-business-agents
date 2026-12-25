@@ -11,7 +11,7 @@
 //   POST /oauth/authorize                           checks the token, then sends the browser back with a one-time code
 //   POST /oauth/token                               the code and its PKCE verifier (S256) for an access token
 //
-// No new secret is kept anywhere: the client's id is signed, not stored; a code is stored as its hash, five minutes,
+// No new secret is kept anywhere: the client's id is signed, not stored; a code is stored as its hash, one minute,
 // good once; the access token is signed and names the connector key it is for (never its secret), so revoking that key
 // in Purser Cloud ends the connection at once. The consent page asks for a connector token made in Purser Cloud
 // (Settings, Connect your AI), so whoever connects Claude already holds the company's own consent for it.
@@ -24,7 +24,8 @@ import { ICON_LINKS } from "../brand.js";
 import { ICON_VERSION } from "../../../src/ui/brand/mark.js";
 import { withoutUnseen } from "../../../src/lib/unseen.js";
 
-export const CODE_TTL_MS = 5 * 60 * 1000;
+/** The client exchanges the code at once: a minute is enough (ASVS 5.0 V10.4.3; five until 25 December 2026). */
+export const CODE_TTL_MS = 60 * 1000;
 /** How long the consent page's form is good for: one answer, within ten minutes. */
 export const CONSENT_TTL_MS = 10 * 60 * 1000;
 const enc = new TextEncoder();

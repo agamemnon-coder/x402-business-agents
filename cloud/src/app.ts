@@ -1786,7 +1786,10 @@ export const ROUTES: Route[] = [
     if (c.caller!.kind !== "session") return err(400, "only a signed-in person signs out; revoke a key with DELETE /v1/keys/{id}");
     // The demo company's guests share one viewer: one guest signing out must not end the others' sessions.
     if (!isDemoTenant(c.caller!.tenantId)) await endSessions(c.env.sql, c.caller!.tenantId, c.caller!.principal);
-    return json(200, { signed_out: true });
+    // The browser drops what it cached of this origin too (ASVS 5.0 V14.3.1); its storage the page empties itself.
+    const out = json(200, { signed_out: true });
+    out.headers.set("clear-site-data", '"cache"');
+    return out;
   } },
 
   // The signed-in person's active sessions, to see and end one by one (./sessions.ts; ASVS V3.3.4).

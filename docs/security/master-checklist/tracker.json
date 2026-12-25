@@ -3362,8 +3362,8 @@
    "id": "P11-001",
    "title": "OWASP ASVS 5.0 control-by-control assessment; scope L2/L3 by risk",
    "status": "partial",
-   "evidence": "docs/security/asvs-l2.md; docs/security/asvs-l3.md; test/asvs-l2.test.ts; test/asvs-l3.test.ts",
-   "gap": "Self-assessment against ASVS 4.0.3 (203 of 212 pass at L2); ASVS 5.0 not mapped and nothing independently verified.",
+   "evidence": "docs/security/asvs-5.md (345 requirements, 265 of the 285 that apply pass); docs/security/asvs-l2.md; test/asvs5.test.ts",
+   "gap": "Assessed by Claude, not by anyone independent; 20 requirements fail, 17 of them Level 3.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -7822,8 +7822,8 @@
    "id": "P24-011",
    "title": "OWASP ASVS 5.0, API Security, MASVS if mobile, GenAI and Agentic Security",
    "status": "partial",
-   "evidence": "docs/security/asvs-l2.md; docs/security/asvs-l3.md; docs/security/SECURITY-MAPPING.md (LLM Top 10)",
-   "gap": "ASVS 4.0.3 L2/L3 and LLM Top 10 done; ASVS 5.0, API Top 10, agentic Top 10 and MASVS (iOS app unbuilt) not assessed.",
+   "evidence": "docs/security/asvs-5.md; docs/security/api-top10.md; docs/security/ai-redteam.md",
+   "gap": "ASVS 5.0 is assessed by ourselves (25 December 2026); nothing is independently verified.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -8981,9 +8981,9 @@
   {
    "id": "X-PLAN-010",
    "title": "OWASP ASVS 5.0 (2025): full self-assessment L1 to L3 and close the gaps",
-   "status": "open_code",
-   "evidence": "docs/security/asvs-l2.md; docs/security/asvs-l3.md (4.0.3 only)",
-   "gap": "Only ASVS 4.0.3 is assessed; no 5.0 assessment document or gap list exists.",
+   "status": "done",
+   "evidence": "docs/security/asvs-5.md; docs/security/asvs5.json; scripts/asvs5.ts; test/asvs5.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"

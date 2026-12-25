@@ -299,6 +299,11 @@ describe("OAuth for claude.ai", () => {
     // Again, properly.
     const again = await post("/oauth/authorize", form({ ...ask(), consent: await consentOf(), act: "connect", token: t.json.token as string }));
     const code2 = new URL(again.headers.get("location")!).searchParams.get("code")!;
+    // A code is good for a minute (ASVS 5.0 V10.4.3): one second later it is refused.
+    const late = await post("/oauth/authorize", form({ ...ask(), consent: await consentOf(), act: "connect", token: t.json.token as string })), was = c.clock.now;
+    c.clock.now = new Date(was.getTime() + 61_000);
+    expect(((await (await exchange(verifier, new URL(late.headers.get("location")!).searchParams.get("code")!)).json()) as { error: string }).error).toBe("invalid_grant");
+    c.clock.now = was;
     const tok = await exchange(verifier, code2);
     expect(tok.status).toBe(200);
     const access = (await tok.json()) as { access_token: string; token_type: string; expires_in: number };
