@@ -94,7 +94,7 @@ describe("over one company's ledger", () => {
     });
     // 24 Dec 2026 (review): the words stay on the bill once a person answered them, and the Finder went on reading only the words.
     it("once a person said yes they are bills like any other; the ones not answered stay out", async () => {
-      const { db } = await ledger(RISE.map((t) => t.replace("FACTUUR", "HUURNOTA").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum")));
+      const { db } = await ledger(RISE.map((t) => t.replace("FACTUUR", "HUURNOTA")));
       expect(await said(db)).toEqual([]);
       const ids = apInvoices(db).map((i) => i.id), now = () => new Date(NOW);
       const yes = async (id: string) => { const i = apInvoice(db, id)!; await clearReasons(db, { now }, id, { by: "u_owner1", actor: "human", note: "this is our rent", hold_sha256: holdAsked(i).hold_sha256 }); };

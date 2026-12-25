@@ -656,8 +656,8 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
   if (mail.attachments.length > taken.length || mail.cut) {
     audit(db, "system", "ap.email_attachments_capped", null, { attached: mail.attachments.length, filed: taken.length, ...(mail.cut ? { more_parts: true } : {}), from: sender, subject: mail.subject.slice(0, 200) });
   }
-  // An e-invoice beside the PDF (UBL or CII) that says the supplier collects speaks for the bill of this mail.
   let stopped: { error: unknown; away: boolean } | null = null;
+  // An e-invoice beside the PDF (UBL or CII) that says the supplier collects speaks for the bill of this mail.
   const code = attachedDebit(mail.xml), says = mailSays(mail.from, mail.subject, mail.text);
   for (const a of taken) {
     // One bad attachment does not stop the others: each refusal is recorded with its reason.
