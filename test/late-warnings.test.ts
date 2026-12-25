@@ -159,7 +159,8 @@ describe("a file whose signing key was revoked or whose supplier's account was r
     expect(file.request_id).not.toBe(requestId);
     expect(fileReadRefusal(db, id, LATER)).toBeNull();
     expect(importBankStatement(db, fill(DEBIT, { E2E: e2e }), CLI, LATER).ok).toBe(true);
-    expect(fileReadRefusal(db, id, LATER)).toMatch(/earlier file of this bill/);
+    // The line closes the bill to every payment (src/payouts/rowConflict.ts), as it does for a file that was thrown away.
+    expect(fileReadRefusal(db, id, LATER)).toMatch(/the bank held a payment of this bill under .* so nothing more is paid for it/);
   });
 
   it("the bank first denied it, then it says it paid after all: the last word stands, and nothing is sent or handed out for the bill", async () => {

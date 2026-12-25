@@ -2336,9 +2336,8 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/users/{id}/erase", summary: "Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive).", need: "admin", run: async (c) => {
     const id = c.params[0]!;
     // A repeat erase finishes what an earlier one could not (the engine's part); the cloud's part is done only once.
-    const before = await db(c).one<{ erased_at: string | null; email: string | null }>("users", { id });
+    const before = await db(c).one<{ erased_at: string | null; role: Role; email: string | null }>("users", { id });
     const already = before?.erased_at;
-    const before = already ? null : await db(c).one<{ role: Role; email: string | null }>("users", { id });
     const out = already ? null : await eraseUser(c.env.sql, c.caller!.tenantId, id, c.caller!.principal, c.now, c.caller!.user);
     // A CFO is told at the address the erasure just blanked, and every owner that their approval waits (./cfoGone.ts).
     if (out && before?.role === "cfo") {
