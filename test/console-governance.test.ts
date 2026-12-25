@@ -267,4 +267,40 @@ describe("proof of a period and who may do what, on the page", () => {
     expect(all(p.one({ may: { one_approver: null, no_approver: true } })!, "a").map((x) => x.href)).toEqual(["#/settings?at=passkeys"]);
     expect(p.one({ may: { one_approver: null, no_approver: false } })).toBeNull();
   });
+
+  it("after the last CFO was removed a second owner gets a button that confirms it; whoever removed them only the words", async () => {
+    const until = "2026-11-11T12:00:00.000Z", asked: string[] = [];
+    const page = (me: object, status = 200) => {
+      let done = false;
+      return open<{ wait(): Promise<FakeElement | null>; one(r: unknown): FakeElement | null; say(m: string[], n: null, at: string): string }>("({wait:async()=>{await me();return cfoWait()},one:myOne,say:mySay})", "en", (m, path) => {
+        asked.push(`${m} ${path}`);
+        if (path === "/v1/me") return { status: 200, json: done ? OWNER : { ...OWNER, ...me } };
+        done ||= path === "/v1/security/cfo-gone/confirm" && status === 200;
+        return path === "/v1/security/cfo-gone/confirm" ? { status, json: status === 200 ? { confirmed: true } : { error: "the account that erased the CFO has the same name as yours" } } : { status: 200, json: {} };
+      });
+    };
+    const second = page({ cfo_wait: { until, may_confirm: true } }), box = (await second.wait())!;
+    expect(box.textContent).toContain("Nobody can approve until 2026-11-11 12:00 UTC, or sooner once a second owner confirms it.");
+    expect(all(box, "button").map((b) => b.textContent)).toEqual(["Confirm that the CFO has left"]);
+    await (all(box, "button")[0] as unknown as { onclick(): Promise<void> }).onclick();
+    expect(asked).toContain("POST /v1/security/cfo-gone/confirm");
+    // The access review names the wait, not a missing approval key.
+    expect(second.one({ may: { one_approver: null, no_approver: true, approves_from: until } })!.textContent).toContain("Nobody can approve until 2026-11-11 12:00 UTC");
+    expect(second.say(["not_approve_wait"], null, until)).toBe("May not approve a payment until 2026-11-11 12:00 UTC: the last CFO was removed.");
+    const no = page({ cfo_wait: { until, may_confirm: true } }, 409), refused = (await no.wait())!;
+    await (all(refused, "button")[0] as unknown as { onclick(): Promise<void> }).onclick();
+    expect(refused.textContent).toContain("has the same name as yours");
+    const own = (await page({ approves_from: until, cfo_wait: { until, may_confirm: false } }).wait())!;
+    expect(own.textContent).toContain("Nobody can approve until");
+    expect(all(own, "button")).toEqual([]);
+    expect(await page({}).wait()).toBeNull();
+  });
+
+  it("after a passkey is removed the page names the API keys that ended and the ones that go on", () => {
+    for (const [lang, ended, kept] of [["en", "These API keys stopped: Books import, Till.", "These keep working: Payroll."], ["nl", "Deze API-sleutels zijn gestopt: Books import, Till.", "Deze blijven werken: Payroll."]] as const) {
+      const p = open<{ said(d: unknown): string }>("({said:keysEnded})", lang);
+      expect(p.said({ keys_ended: [{ name: "Books import" }, { name: "Till" }], keys_kept: [{ name: "Payroll" }] })).toBe(`${ended} ${kept}`);
+      expect(p.said({ keys_ended: [], keys_kept: [] })).toBe("");
+    }
+  });
 });

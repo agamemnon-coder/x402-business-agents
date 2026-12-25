@@ -13,7 +13,7 @@
 export interface ContinuityKey { credential_id: string; label: string; person: string | null; cooling_until: string | null }
 /** A person of the company as the users table has them. */
 export interface ContinuityPerson { id: string; display_name: string; role: string }
-export type ContinuityCode = "no_approver" | "one_approver" | "no_key" | "one_key" | "cooling_only";
+export type ContinuityCode = "cfo_gone" | "no_approver" | "one_approver" | "no_key" | "one_key" | "cooling_only";
 export interface ContinuityWarning { code: ContinuityCode; person?: string; name?: string; until?: string; message: string }
 export interface Continuity {
   ready: boolean;
@@ -48,18 +48,20 @@ export function vetoRefusal(c: VetoCaller, keys: readonly ContinuityKey[]): stri
 /**
  * The check, from the people of the company (erased ones left out by the caller) and the engine's active keys.
  * `hasCfo`: a CFO who can sign in (cloud/src/auth.ts companyHasCfo); then the CFOs approve, otherwise the owners.
+ * `waitsUntil`: the last CFO was erased, and nobody's approval counts before then (./cfoGone.ts), whatever key they hold.
  */
-export function continuityOf(people: ContinuityPerson[], keys: ContinuityKey[], o: { hasCfo: boolean }): Continuity {
+export function continuityOf(people: ContinuityPerson[], keys: ContinuityKey[], o: { hasCfo: boolean; waitsUntil?: string | null }): Continuity {
   const may = people.filter((p) => (o.hasCfo ? p.role === "cfo" : p.role === "owner"));
   const approvers = may.map((p) => {
     const mine = keys.filter((k) => k.person === p.id);
     const cooling = mine.filter((k) => k.cooling_until).map((k) => k.cooling_until!).sort();
     return { person: p.id, name: p.display_name, role: p.role, ready_keys: mine.length - cooling.length, cooling_keys: cooling.length, cooling_until: cooling[0] ?? null };
   });
-  const ready = approvers.filter((a) => a.ready_keys > 0);
+  const ready = o.waitsUntil ? [] : approvers.filter((a) => a.ready_keys > 0);
   const warnings: ContinuityWarning[] = [];
   const who = o.hasCfo ? "a second CFO" : "a second owner";
-  if (ready.length === 0) warnings.push({ code: "no_approver", message: "Nobody can approve payments right now: no one who may approve holds an approval key past its cooling-off." });
+  if (o.waitsUntil) warnings.push({ code: "cfo_gone", until: o.waitsUntil, message: `Nobody can approve payments until ${stamp(o.waitsUntil)}, or sooner once a second owner confirms it: the company's last CFO was removed.` });
+  else if (ready.length === 0) warnings.push({ code: "no_approver", message: "Nobody can approve payments right now: no one who may approve holds an approval key past its cooling-off." });
   else if (ready.length === 1) warnings.push({ code: "one_approver", person: ready[0]!.person, name: ready[0]!.name,
     message: `Only ${ready[0]!.name} can approve payments. If their passkey breaks, or they leave or cannot be reached, nothing is approved until someone else has an approval key, which takes days. If ${ready[0]!.name} is also the only owner, Purser cannot restore access today: that needs two Purser admins, and there is one. Add a deputy approver: ${who} with an approval passkey of their own.` });
   for (const a of approvers) {

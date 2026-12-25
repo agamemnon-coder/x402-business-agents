@@ -137,6 +137,8 @@ function avAccount(path,raw){const text=String(raw);
   let i=grouped.length,k=0;while(k<4&&i>0){i--;if(grouped[i]!==' ')k++}
   return {path,text:grouped,tail:i,last4_only:false}}
 // Every signed field, in canonical order: [path, value] for each leaf (an empty object or list is a leaf of its own).
+/** Why this person cannot approve: after the last CFO was removed nobody can until a moment (./cfoGone.ts), else only the CFO does. The words' key and what fills it. */
+function avNotYou(me){const at=me.approves_from||(me.cfo_wait||{}).until;return at?['cs.eng.owner_waits',{at:String(at).slice(0,16).replace('T',' ')}]:['av.cfo_only']}
 function avRows(t){const out=[];
   const walk=(v,path)=>{if(v!==null&&typeof v==='object'){const ks=Array.isArray(v)?v.map((_,i)=>i):Object.keys(v).sort();
       if(!ks.length){out.push({path,value:Array.isArray(v)?'[]':'{}',raw:v});return}
@@ -340,7 +342,7 @@ async function start(){
   // An earlier payment of the same invoice is out (./billState.ts): signing this one could pay it twice.
   else if(earlierOn(p)==='out')act.append(earlierNote(p,'out',LANG));
   else if(!(me.scopes||[]).includes('approve')&&me.raises_to&&(me.raises_to.scopes||[]).includes('approve'))act.append(note(t('av.account_only'),'info'));
-  else if(!(me.scopes||[]).includes('approve'))act.append(note(t('av.cfo_only'),'info'));
+  else if(!(me.scopes||[]).includes('approve'))act.append(note(t(...avNotYou(me)),'info'));
   else if(!(window.PublicKeyCredential&&navigator.credentials))act.append(note(t('av.no_webauthn'),'bad'));
   else if(!mine)act.append(note(t('av.no_passkey'),'warn'));
   // This person signed already and a second one signs next (four eyes): nothing more to press here.
@@ -467,7 +469,7 @@ ${EVERYONE_CSS.trim().replace(/\n/g, "")}
 
 /** The words the page carries: its own (av.*) and those of the console's passkey ceremonies it runs. */
 const WORDS = (lang: "en" | "nl") =>
-  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || /^cs\.eng\.(cancelled|you_signed|goes_stopped|goes_frozen|goes_over|no_channel|practice_now|timing_changed|timing_waits|changed_open|not_checked|telling|held(_failed|_silent)?|why_.*|lost_.*|already_.*|where_.*)$/.test(k) || k === "cs.sec.no_key" || k === "cs.no_answer"));
+  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || /^cs\.eng\.(cancelled|you_signed|goes_stopped|goes_frozen|goes_over|no_channel|practice_now|timing_changed|timing_waits|changed_open|not_checked|telling|held(_failed|_silent)?|why_.*|lost_.*|already_.*|where_.*)$/.test(k) || k === "cs.sec.no_key" || k === "cs.eng.owner_waits" || k === "cs.no_answer"));
 
 /** The approval screen: one document, its words and config inline, one script under the nonce. */
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {

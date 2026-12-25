@@ -379,6 +379,10 @@ export function raisesTo(role: Role, companyHasCfoNow: boolean, waits = false): 
 export const TRY_TENANT_PREFIX = "t_try_";
 /** A test company's whole id (start.ts: TRY_PREFIX and 16 hex); an admin-made company is t_ and 12 letters or digits. */
 export const TRY_TENANT_ID = /^t_try_[0-9a-f]{16}$/;
+/** The wait after the last CFO was erased (./cfoGone.ts) as every sign-in reads it: a visitor's test company of the hands-on demo has none. */
+export async function approvalsWait(sql: Sql, tenantId: string, now: Date): ReturnType<typeof ownersWait> {
+  return TRY_TENANT_ID.test(tenantId) ? null : ownersWait(sql, tenantId, now);
+}
 /** Whether the company has a CFO who can sign in: not erased, with at least one passkey. */
 export async function companyHasCfo(sql: Sql, tenantId: string): Promise<boolean> {
   // A visitor's test company of the hands-on demo (t_try_, cloud/src/try/start.ts TRY_PREFIX; test money, deleted after
@@ -458,7 +462,7 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date, o
   const hasCfo = p.r === "owner" ? await companyHasCfo(sql, p.t) : false;
   // The last CFO was erased: approving waits, or a second owner confirms (./cfoGone.ts). A CFO now was made one since (the
   // wait starts only when nobody else counted as one), so the owner who erased the last one could have made them: they wait too.
-  const waits = (p.r === "cfo" || (p.r === "owner" && !hasCfo)) && !TRY_TENANT_ID.test(p.t) ? await ownersWait(sql, p.t, now) : null;
+  const waits = p.r === "cfo" || (p.r === "owner" && !hasCfo) ? await approvalsWait(sql, p.t, now) : null;
   const scopes = scopesOf(p.r, { companyHasCfo: hasCfo, waits: !!waits });
   const approves = approvesAs(p.r, scopes);
   return { tenantId: p.t, kind: "session", principal: p.u, scopes, role: p.r, user: p.u, sessionId: sid, sessionEndsAt, ...(approves ? { approves } : {}), ...(waits ? { approvesFrom: waits.until } : {}) };

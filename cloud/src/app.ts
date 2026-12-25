@@ -16,7 +16,7 @@ import { aiOutages, type AiOutage } from "./aiOutage.js";
 import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, scopesOf, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { approvalsWait, AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, scopesOf, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -1845,17 +1845,20 @@ export const ROUTES: Route[] = [
     const companyLanguage = t?.language === "en" ? "en" : "nl";
     // The company's Airwallex account opened through Purser, for the pages' header (its id is no secret; never a key).
     const awx = await c.env.sql.first<{ account_id: string | null; status: string }>("SELECT account_id, status FROM awx_accounts WHERE tenant_id = ? AND id = 'main'", [c.caller!.tenantId]);
+    const cfoWait = c.caller!.kind === "session" && c.caller!.role === "owner" && !c.caller!.via ? await approvalsWait(c.env.sql, c.caller!.tenantId, c.now) : null;
     return json(200, { tenant: { id: c.caller!.tenantId, ...t, language: companyLanguage }, kind: c.caller!.kind, principal: c.caller!.principal, scopes: [...c.caller!.scopes], role: c.caller!.role ?? null,
       // How a session signed in: the passkey, or a linked Google, Microsoft, GitHub or Apple account (read only until the
       // person's passkey raises it: has_passkey says whether they made one yet).
       ...(c.caller!.kind === "session" ? { signed_in_with: c.caller!.via ?? "passkey" } : {}),
       // raises_to: what this person's role may do once their passkey confirms it is them, so a page can offer it.
-      ...(c.caller!.via && c.caller!.role ? { raises_to: raisesTo(c.caller!.role, await companyHasCfo(c.env.sql, c.caller!.tenantId), !!(await ownersWait(c.env.sql, c.caller!.tenantId, c.now))) } : {}),
+      ...(c.caller!.via && c.caller!.role ? { raises_to: raisesTo(c.caller!.role, await companyHasCfo(c.env.sql, c.caller!.tenantId), !!(await approvalsWait(c.env.sql, c.caller!.tenantId, c.now))) } : {}),
       ...(c.caller!.via && c.caller!.user ? { has_passkey: (await db(c).count("credentials", { user_id: c.caller!.user })) > 0 } : {}),
       // Why this person may approve (docs/security/roles.md): "cfo", or "owner_without_cfo" (the console's note); null: they may not.
       approves: c.caller!.approves ?? null,
       // The last CFO was erased: from when an owner's or a new CFO's approval counts, unless a second owner confirms (./cfoGone.ts).
       ...(c.caller!.approvesFrom ? { approves_from: c.caller!.approvesFrom } : {}),
+      // The same for every owner, also while a new CFO waits, and whether this one may be the second owner who confirms it.
+      ...(cfoWait ? { cfo_wait: { until: cfoWait.until, may_confirm: cfoWait.byUser !== null && cfoWait.byUser !== c.caller!.user } } : {}),
       // What the AI gets wrong (./aiTold.ts): the text's version while this person has not read it, else null. It blocks nothing.
       ai_told_due: c.caller!.kind === "session" && c.caller!.user && !isDemoTenant(c.caller!.tenantId) && (await toldOf(c.env.sql, c.caller!.tenantId, c.caller!.user)).get(c.caller!.user)?.version !== AI_TOLD.version ? AI_TOLD.version : null,
       user: c.caller!.user ? { id: c.caller!.user, display_name: person?.display_name ?? null, role: person?.role ?? null, language: isDemoTenant(c.caller!.tenantId) ? null : person?.language ?? null } : null,
@@ -2298,8 +2301,8 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/users/{id}/role-rights", summary: "What this person would be able to do in each role, with everyone else as they are now (a signed-in owner): { roles: { owner, cfo, accountant, clerk, viewer } }, each a list of sentence names made from the same rights the API checks. For the line under the role before it is changed; changes nothing.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "reads who may do what");
-    const roles = await rolesFor(c.env.sql, c.caller!.tenantId, c.params[0]!);
-    return roles ? json(200, { roles }) : notFound("person");
+    const rights = await rolesFor(c.env.sql, c.caller!.tenantId, c.params[0]!, c.now);
+    return rights ? json(200, rights) : notFound("person");
   } },
   { method: "GET", path: "/v1/access-review.csv", summary: "The access review as CSV (a signed-in owner, with a fresh passkey assertion): one line per person with their role, when they were added, their last sign-in, their passkeys, their linked accounts and their status (active, invited, deactivated, erased).", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "exports the access review");
@@ -2315,7 +2318,7 @@ export const ROUTES: Route[] = [
     const last = await lastSignOff(c.env.sql, tenantId);
     // What each may do and when they were told of the AI's mistakes: beside the list, outside its fingerprint (./whoMay.ts, ./aiTold.ts).
     const told = await toldOf(c.env.sql, tenantId);
-    return json(200, { ...list, may: await whoMay(c.env.sql, c.env.engine?.(tenantId) ?? null, tenantId, list.people), ai_told: Object.fromEntries(told), ai_told_version: AI_TOLD.version, fingerprint: await accessFingerprint(list), last_sign_off: last, due_at: await dueAt(c.env.sql, tenantId, last), every_days: REVIEW_EVERY_DAYS });
+    return json(200, { ...list, may: await whoMay(c.env.sql, c.env.engine?.(tenantId) ?? null, tenantId, list.people, c.now), ai_told: Object.fromEntries(told), ai_told_version: AI_TOLD.version, fingerprint: await accessFingerprint(list), last_sign_off: last, due_at: await dueAt(c.env.sql, tenantId, last), every_days: REVIEW_EVERY_DAYS });
   } },
   { method: "POST", path: "/v1/access-review/challenge", summary: "Start an owner's sign-off of the access review (a signed-in owner): { fingerprint } as GET /v1/access-review showed it. Answers a one-time challenge for five minutes and the statement it stands for (the company, the owner, the fingerprint, the time, a nonce); the owner's passkey signs SHA-256(\"purser/access-review/v1\" ‖ SHA-256(statement)). 409 when the list changed since.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "signs the access review off");

@@ -12,7 +12,7 @@
 // Worker's bundle through this file.
 import { z } from "zod";
 import { verifyAssertion } from "../../../worker/src/webauthn.js";
-import { AuthError, companyHasCfo, deviceOfAttestKey, hasScope, ownAccountGate, type Caller } from "../auth.js";
+import { approvalsWait, AuthError, companyHasCfo, deviceOfAttestKey, hasScope, ownAccountGate, type Caller } from "../auth.js";
 import { continuityOf, vetoRefusal } from "../continuity.js";
 import { vouchingCfos, vouchRefusal, type VouchKey } from "../keyVouch.js";
 import { cancelRecoveriesOf } from "../recovery.js";
@@ -541,7 +541,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const ms = coolingOffMs(c.env, c.caller!.tenantId);
       // Can approvals survive the loss of one passkey and of one person? A warning, never a block (../continuity.ts).
       const people = (await c.db!.select<{ id: string; display_name: string; role: string; erased_at: string | null }>("users", {}, { order: ["id"] })).filter((p) => !p.erased_at);
-      const continuity = continuityOf(people, keys, { hasCfo: c.env.sql ? await companyHasCfo(c.env.sql, c.caller!.tenantId) : false });
+      const continuity = continuityOf(people, keys, { hasCfo: c.env.sql ? await companyHasCfo(c.env.sql, c.caller!.tenantId) : false, waitsUntil: c.env.sql ? (await approvalsWait(c.env.sql, c.caller!.tenantId, c.now))?.until ?? null : null });
       // Channels that hear what was signed (../alerts.ts): with none, a payment in its waiting time is held, and the page says so first.
       const alert_channels = c.env.sql ? (await liveTargetsOf(c.env.sql, c.caller!.tenantId, c.now)).length : 0;
       // Why something signed may not go out when its waiting time ends, whatever the company does: Purser's own stop for every

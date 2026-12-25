@@ -24,7 +24,8 @@ interface Proposal { id: string; status: string; terms_sha256: string; challenge
 interface TermsView { proposal_id: string; status: string; terms_sha256: string; canonical: string; expires_at: string | null }
 /** One of each kind of character that draws nothing: spaces of no width, directions, fillers, marks, tags, selectors. */
 const UNSEEN = [..."\u00AD\u034F\u061C\u115F\u17B4\u180B\u200B\u200E\u202E\u2060\u2065\u2066\u206A\u206F\u2800\u3164\uFE0F\uFEFF\uFFA0\uFFF9\uFFFB\u{1BCA0}\u{1D159}\u{1D173}\u{13430}\u{16FE4}\u{E0041}\u{E0100}\u{E01EF}\uE000\uFFFE\uD83D"];
-const H = new Function(`${APPROVE_TERMS_JS}\nreturn { avCheck, avModel, avRows, avFlags, avVisible, avAmount, avChallenge };`)() as {
+const H = new Function(`${APPROVE_TERMS_JS}\nreturn { avCheck, avModel, avRows, avFlags, avVisible, avAmount, avChallenge, avNotYou };`)() as {
+  avNotYou: (me: unknown) => [string, Record<string, string>?];
   avCheck: (v: unknown, p: unknown) => Promise<{ ok: true; terms: Record<string, unknown>; hash: string; challenge: string } | { ok: false; why: string }>;
   avModel: (t: Record<string, unknown>, lang: "en" | "nl") => Model;
   avRows: (t: unknown) => Row[];
@@ -61,6 +62,14 @@ function rebuilt(rows: Row[]): unknown {
   }
   return root;
 }
+
+it("who may not approve reads why: after the last CFO was removed until when nobody does, not that only the CFO does", () => {
+  expect(H.avNotYou({ scopes: ["read"] })).toEqual(["av.cfo_only"]);
+  for (const me of [{ approves_from: "2026-11-11T12:00:00.000Z" }, { cfo_wait: { until: "2026-11-11T12:00:00.000Z", may_confirm: true } }]) expect(H.avNotYou(me)).toEqual(["cs.eng.owner_waits", { at: "2026-11-11 12:00" }]);
+  // The page carries those words in both languages.
+  const page = approveViewPage("n", { origin: ORIGIN, rpId: RP });
+  for (const l of ["en", "nl"] as const) expect(page).toContain(MESSAGES[l]["cs.eng.owner_waits"]);
+});
 
 let c: TestCloud, A: TestTenant, B: TestTenant, counter = 0;
 const phone = new FakeAuthenticator("platform");

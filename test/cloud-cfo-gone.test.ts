@@ -216,6 +216,14 @@ describe("a second owner confirms sooner", () => {
     bea.session = await signIn(c, SLUG, bea.passkey);
     const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
     expect((await erase(cfo)).status).toBe(200);
+    // What the console offers its button on: the second owner may, whoever erased the CFO may not.
+    const wait = async (session: string) => (await c.req("GET", "/v1/me", { key: session })).json.cfo_wait;
+    expect(await wait(bea.session)).toEqual({ until: "2026-11-14T13:00:00.000Z", may_confirm: true });
+    expect(await wait(A.session)).toEqual({ until: "2026-11-14T13:00:00.000Z", may_confirm: false });
+    const next = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    expect(await wait(bea.session)).toMatchObject({ may_confirm: true });
+    expect(await wait(next.session)).toBeUndefined();
+    expect((await erase(next)).status).toBe(200);
     const own = await confirm(owner());
     expect(own.status).toBe(409);
     expect(own.json.error).toMatch(/you erased the CFO/);
