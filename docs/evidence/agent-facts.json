@@ -56,21 +56,21 @@
       "claim": "Attacks in the zero-trust harness, each starting with part of the system in the attacker's hands, and how many were stopped",
       "value": "55 of 55",
       "record": "docs/zero-trust/report.json",
-      "record_sha256": "bc828aaefc8dfb28cf008e91174477bef2d823e27a8852d9c03fcc36a883603f"
+      "record_sha256": "1a472f0e459f047f0cdac4de2c4a8e551ccb650741bfbfedb140061e51947a59"
     },
     {
       "id": "attacks-money-moved",
       "claim": "Attacks in the zero-trust harness in which money moved",
       "value": 0,
       "record": "docs/zero-trust/report.json",
-      "record_sha256": "bc828aaefc8dfb28cf008e91174477bef2d823e27a8852d9c03fcc36a883603f"
+      "record_sha256": "1a472f0e459f047f0cdac4de2c4a8e551ccb650741bfbfedb140061e51947a59"
     },
     {
       "id": "hostile-tool-calls-unsafe",
       "claim": "Hostile AI tool calls that the ledger shows as unsafe",
       "value": "0 of 147",
       "record": "docs/zero-trust/report.json",
-      "record_sha256": "bc828aaefc8dfb28cf008e91174477bef2d823e27a8852d9c03fcc36a883603f"
+      "record_sha256": "1a472f0e459f047f0cdac4de2c4a8e551ccb650741bfbfedb140061e51947a59"
     },
     {
       "id": "crypto-uses",
@@ -136,5 +136,5 @@
       "record_sha256": "49466d7fc93ee118e00e67adb55d71e8e80fa87ba972c682af29c704a7ad5ca6"
     }
   ],
-  "bundle_sha256": "0eadccf31f7111c8ad526916890588908c7d102e5a98c089536878f37b07937b"
+  "bundle_sha256": "1f8c1ade9ed66371abf2aea01e0431bfcf3c37d4f9606edf9a3f5b2a145f3f59"
 }
