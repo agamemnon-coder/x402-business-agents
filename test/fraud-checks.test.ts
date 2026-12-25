@@ -331,6 +331,18 @@ describe("in the ledger", { timeout: 60_000 }, () => {
     expect(held(e.db, await e.upload(as(SMALL, "BTX-2026-77").replace("100.00", "200.00").replace("119.00", "219.00")))).toEqual(["ready", []]);
   });
 
+  // 24 Dec 2026 (review): the bill's number was read whole and the note's only up to the first blank, so the bill stayed ready.
+  it.each(["2026 0452", "KP 2026/3317"])("a number printed in groups is one number on both papers, whichever comes first: %s", async (no) => {
+    const bill = SMALL.replace("INVOICE BTX-2026-21", `INVOICE\nInvoice number: ${no}`).replaceAll("BTX-2026-21", no);
+    const a = await engine(), note = await a.upload(NOTE(no));
+    expect(apInvoice(a.db, note)).toMatchObject({ doc_kind: "credit_note", credits_no: no });
+    expect(held(a.db, await a.upload(bill))).toEqual(["needs_review", ["credited_by_note"]]);
+    const b = await engine(), id = await b.upload(bill);
+    expect(held(b.db, id)).toEqual(["ready", []]);
+    await b.upload(NOTE(no));
+    expect(held(b.db, id)).toEqual(["needs_review", ["credited_by_note"]]);
+  });
+
   it("the bill first: ready until its credit note comes, then held at once; carrying on pays the full amount with a signature", async () => {
     const e = await engine();
     const id = await e.upload(SMALL), other = await e.upload(as(SMALL, "BTX-2026-77").replace("100.00", "200.00").replace("119.00", "219.00"));

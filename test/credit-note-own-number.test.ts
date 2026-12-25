@@ -38,3 +38,28 @@ describe("a credit note's own number", () => {
     expect(parseApFallback(`${EN}\nLess credit note CN-3 of October`).invoice_no).toBe("BTX-2026-21");
   });
 });
+
+// 24 Dec 2026 (review): a bill's number in groups is read whole, so the credit note that names it must read the same one.
+describe("a number printed in groups", () => {
+  const note = (...ls: string[]) => ["Kantoorvakhandel Pronk B.V.", ...ls, "Totaal € -12,10"].join("\n");
+  it.each<[string[], string, string]>([
+    [["Creditnota", "Creditnotanummer: CN-7", "Betreft factuur 2026 0452"], "CN-7", "2026 0452"],
+    [["Creditnota", "Creditnotanummer: 2026 0031", "Betreft factuur KP 2026/3317"], "2026 0031", "KP 2026/3317"],
+    [["Creditnota 2026 0031", "Betreft factuurnummer: 2026 0452 van 3 november 2026"], "2026 0031", "2026 0452"],
+    [["CREDIT NOTE KP 2026/3400", "Invoice number: KP 2026/3317"], "KP 2026/3400", "KP 2026/3317"],
+    [["Gutschrift", "Gutschriftsnummer: GS 2026-12", "Zu Rechnung Nr. 2026 04 118 vom 3.11.2026"], "GS 2026-12", "2026 04 118"],
+  ])("%j", (ls, own, of) => {
+    expect(parseApFallback(note(...ls)).invoice_no).toBe(own);
+    expect(creditedInvoiceNo(note(...ls))).toBe(of);
+  });
+  it.each<[string[], string]>([
+    [["CREDIT NOTE", "FOR INVOICE NO 4471"], "4471"], [["CREDITNOTA", "BETREFT FACTUUR VAN 03-11-2026", "FACTUURNUMMER: ZV-4471"], "ZV-4471"], [["CREDITNOTA", "BETREFT FACTUUR MEI 2026", "FACTUURNUMMER: ZV-4471"], "ZV-4471"],
+    [["Creditnota", "Betreft factuur 4471 12 stuks retour"], "4471"], [["CREDIT NOTE EUR 121.00", "CREDIT NOTE", "For invoice EUR 121.00"], ""], [["CREDIT NOTE PAGE 100", "CREDIT NOTE", "For invoice 4471"], "4471"],
+  ])("no word, date or amount is taken for one: %j", (ls, of) => {
+    expect(creditedInvoiceNo(note(...ls))).toBe(of);
+    expect(parseApFallback(note(...ls)).invoice_no).toBe("");
+  });
+  it.each(["Factuurnummer: 2026 0452", "Factuur 2026 0452", "Factuurnummer: 2026 0452   Factuurdatum: 3 november 2026", "Factuur 2026 0452 van 3 november 2026"])("the bill reads the same: %s", (line) => {
+    expect(parseApFallback(`Kantoorvakhandel Pronk B.V.\n${line}\nTotaal te betalen € 12,10`).invoice_no).toBe("2026 0452");
+  });
+});
