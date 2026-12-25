@@ -37,6 +37,19 @@ describe("which way out the card offers", () => {
     expect(at({ clear: true }, { ...CLERK, stopped: true } as typeof OWNER)).toEqual({ say: "stopped", go: null, carry: false, stop: true });
   });
 
+  it("a hold that ends in \"no\" says why it does (24 Dec 2026): the bill you have, a country not paid, or a reading to correct", () => {
+    const at = (code: string, of: string | null = null, o: object = {}) => plain(waysOf(hold({ next: "reject", because: code, reasons: [{ code, detail: "x", of }] }), { ...OWNER, ...o }));
+    expect(at("duplicate", "AP-0006")).toEqual({ say: "copy", go: "copy", of: "AP-0006", carry: false, stop: true });
+    expect(at("duplicate", "AP-0010", { reminder: true })).toMatchObject({ say: "remind", go: "copy", of: "AP-0010" });
+    expect(at("country_not_paid")).toEqual({ say: "country", go: null, carry: false, stop: true });
+    // The correction comes before "do not pay this", and only for who may make it.
+    expect(at("missing_fields", null, { fix: true })).toEqual({ say: "fix", go: "fix", carry: false, stop: true });
+    expect(at("missing_fields")).toMatchObject({ say: "reject", go: null });
+    // A country among other reasons is not the whole of it.
+    expect(plain(waysOf(hold({ next: "reject", reasons: [{ code: "country_not_paid", detail: "x", of: null }, { code: "sum_mismatch", detail: "x", of: null }] }), OWNER))).toMatchObject({ say: "reject" });
+    for (const w of [WAYS_WORDS.en, WAYS_WORDS.nl]) for (const k of ["copy", "copy_go", "remind", "country", "fix", "fix_go"] as const) expect(w[k]).toBeTruthy();
+  });
+
   it("\"carry on\" is an owner's; \"do not pay this\" is anyone's who may handle invoices; a reader gets neither", () => {
     expect([OWNER, CLERK, READER].map((o) => plain(waysOf(hold({ clear: true }), o)))).toEqual([
       { say: "clear", go: null, carry: true, stop: true }, { say: "clear_who", go: null, carry: false, stop: true }, { say: "clear_read", go: null, carry: false, stop: false },
@@ -63,13 +76,15 @@ describe("which way out the card offers", () => {
 
   it("the exact words are folded where every field is read out of them, and open where they are not", () => {
     const el = (tag: string, cls: string, kids: unknown) => ({ tag, cls, kids, open: false });
-    const { wyReason } = runInNewContext(`${FIX_JS};${HOLDS_JS};${WAYS_JS};({wyReason})`, { ...base, document: {}, location: { hash: "" }, NL: true, el, t: (k: string) => k, cap: (s: string) => s, finding: () => "in het Nederlands", day: (s: string) => s, amount: (s: string) => s }) as { wyReason(r: object): { tag?: string; open?: boolean; kids?: { kids: string }[] }[] };
+    const { wyReason } = runInNewContext(`${FIX_JS};${HOLDS_JS};${WAYS_JS};({wyReason})`, { ...base, document: {}, location: { hash: "" }, NL: true, el, t: (k: string) => k, cap: (s: string) => s, finding: () => "in het Nederlands", day: (s: string) => s, amount: (s: string) => s }) as { wyReason(r: object, signs?: boolean): { tag?: string; open?: boolean; kids?: { kids: string }[] }[] };
     const whole = "a person changed what was read: due date: read \u201c2026-11-16\u201d, now \u201c2026-12-31\u201d. What was read stays beside it. A person compares it with the document before anything is paid";
-    const fold = (code: string, detail: string) => { const d = wyReason({ code, detail, of: null }).find((x) => x.tag === "details")!; return { open: d.open, words: d.kids!.map((k) => k.kids) }; };
+    const fold = (code: string, detail: string, signs = true) => { const d = wyReason({ code, detail, of: null }, signs).find((x) => x.tag === "details")!; return { open: d.open, words: d.kids!.map((k) => k.kids) }; };
     const label = WAYS_WORDS.nl.recorded;
     expect(fold("corrected", whole)).toEqual({ open: false, words: [label, whole] });
     expect(fold("corrected", `${whole}, and more`)).toEqual({ open: true, words: [label, `${whole}, and more`] });
     expect(fold("read_from_scan", "Read from a picture")).toEqual({ open: true, words: [label, "Read from a picture"] });
+    // Nobody can carry on over it: nothing is confirmed, so it is only what the check wrote down.
+    expect(fold("duplicate", "AP-0006 is the same bill", false)).toEqual({ open: false, words: [WAYS_WORDS.nl.noted, "AP-0006 is the same bill"] });
   });
 
   it("every sentence is there in both languages", () => {

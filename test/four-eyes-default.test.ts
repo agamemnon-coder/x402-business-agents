@@ -112,4 +112,24 @@ describe("four eyes on by default for a business account (A2)", () => {
     expect(approve(db2, p2, "Max (laptop)", max2)).toMatch(/already approved.*a second person/);
     expect(status(db2, p2)).toBe("PENDING_APPROVAL");
   });
+
+  // docs/cfo-policy.md "A company with one person who may sign", docs/security/fraud-defense.md and /faq say this.
+  it("one signer alone neither adds a supplier nor switches four eyes off; what another person proposed, one signature approves", () => {
+    const db = business();
+    const olaf = key(db, "olaf", "u-1");
+    const file = (terms: Record<string, unknown>): string => {
+      const id = nextProposalId(db);
+      createProposal(db, { terms: { schema: TERMS_SCHEMA, proposal_id: id, expires_at: "2026-12-05T11:00:00Z", ...terms } as unknown as Terms, createdBy: "human" }, T0);
+      return id;
+    };
+    const off = (by: string) => file({ kind: "policy_change", proposed_by: by, changes: [{ key: "approval.four_eyes_eur", from: "10000.00", to: "" }] });
+    const add = file({ kind: "payee_add", add_id: "A-0001", vendor: "Bergtex Textil GmbH", iban: "DE89370400440532013000" });
+    expect(approve(db, add, "olaf", olaf)).toBe("PENDING_APPROVAL");
+    expect(approve(db, add, "olaf", olaf)).toMatch(/a second person must approve it/);
+    expect(status(db, add)).toBe("PENDING_APPROVAL");
+    const own = off("olaf");
+    expect(approve(db, own, "olaf", olaf)).toMatch(/cannot approve it \(segregation of duties\)/);
+    expect(status(db, own)).toBe("PENDING_APPROVAL");
+    expect(approve(db, off("anna"), "olaf", olaf)).toBe("APPROVED");
+  });
 });

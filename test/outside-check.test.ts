@@ -139,7 +139,7 @@ describe("the portal", () => {
   it("on a phone the people, the agents and a page's buttons stay inside the page", () => {
     expect(portal).toContain("#view table.ppl td:nth-child(3) { grid-column: 1 / -1; }");
     expect(portal).toContain(".head .tools { min-width: 0; max-width: 100%; }");
-    expect(portal).toContain(".rg-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;");
+    expect(portal).toContain(".rg-table tr { display: flex; flex-wrap: wrap;");
   });
   it("every scope has its word in both languages", () => {
     for (const k of ["cs.scope.approve", "cs.scope.admin"] as const) for (const l of ["en", "nl"] as const) expect(MESSAGES[l][k], `${l} ${k}`).toBeTruthy();

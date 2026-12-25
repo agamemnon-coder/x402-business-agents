@@ -292,7 +292,7 @@ export const PLATE_SHADERS = { cutVs: CUT_VS, cutFs: CUT_FS, clearFs: CLEAR_FS, 
 /** The seal's wave as the graphics card reckons it, so that a test can hold it to PurserSeal.radius. */
 export const PLATE_WAVE_GLSL = CUT_VS.slice(CUT_VS.indexOf("/*wave*/") + 8, CUT_VS.indexOf("/*end*/")).trim();
 
-const PEN_JS = String.raw`/* THE PEN. A fountain pen in true proportions (150 mm; 1 unit = 1 mm from the point back), drawn after the seal in the
+export const PEN_JS = String.raw`/* THE PEN. A fountain pen in true proportions (150 mm; 1 unit = 1 mm from the point back), drawn after the seal in the
    seal's own WebGL2 context and lit by its lamp, on two small quads: first its shadow, then the pen. Nothing in draw() or
    motion() makes an object: both run in every frame. */
 const Pen = (() => {
@@ -516,9 +516,11 @@ const JOIN_JS = String.raw`  // ---- On the page: it takes its place among the p
   };
   if (typeof PurserMotion === "object" && typeof ResizeObserver === "function") PurserMotion.join(main);`;
 
+/** Purser's mark, as the pen carries it on its nib. */
+export const PEN_QUILL = ["M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z", "M16 8 2 22", "M17.5 15H9M20.2 10.5h-6.7"] as const;
 export const PLATE_JS = String.raw`"use strict";
 const PurserPlate = (() => {
-  const TAU = Math.PI * 2, SHADERS = ${JSON.stringify(PLATE_SHADERS)}, QUILL = ["M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z", "M16 8 2 22", "M17.5 15H9M20.2 10.5h-6.7"]; // Purser's mark, on the middle and on the nib
+  const TAU = Math.PI * 2, SHADERS = ${JSON.stringify(PLATE_SHADERS)}, QUILL = ["${PEN_QUILL.join('", "')}"]; // Purser's mark, on the middle and on the nib
 ${PEN_JS}
 ${SEAL_JS}
 ${JOIN_JS}
@@ -535,9 +537,12 @@ export const plateTag = (): string => `<script src="/assets/${versioned(PLATE_FI
 export const PLATE_KEYS = { ab: "passkey,pq", a: "passkey", b: "pq-passkey" } as const;
 const SCENES = [{ state: "waiting", keys: "ab", name: "waiting" }, ...(["signed", "refused"] as const).flatMap((state) => (["ab", "a", "b"] as const).map((keys) => ({ state, keys, name: `${state}-${keys}` })))] as const;
 export const PLATE_STILLS = SCENES.flatMap((s) => (["light", "dark"] as const).flatMap((theme) => [false, true].map((small) => ({ ...s, theme, small, file: `plate-${s.name}-${theme}${small ? "-small" : ""}.webp` as VersionedAsset }))));
+/** The stills the site serves: Home's example always signs with both signatures (src/redesign/homeDemo.ts), so the pictures of a
+ *  payment signed with one alone stay in the repository and out of the site's bundle (24 Dec 2026: 1.7 MB of it). */
+export const PLATE_SERVED = PLATE_STILLS.filter((x) => x.keys === "ab");
 /** How far a still reaches past the stage's square, in the stage's width: left and right, top, bottom. */
 export const STILL_ROOM = { side: .14, top: .14, bottom: .20 } as const;
-const vars = (theme: string, small: boolean) => `{ ${PLATE_STILLS.filter((x) => x.theme === theme && x.small === small).map((x) => `--s-${x.name}: url("/assets/${versioned(x.file)}");`).join(" ")} }`;
+const vars = (theme: string, small: boolean) => `{ ${PLATE_SERVED.filter((x) => x.theme === theme && x.small === small).map((x) => `--s-${x.name}: url("/assets/${versioned(x.file)}");`).join(" ")} }`;
 export const PLATE_CSS = `
 /* The still stands there from the first paint, goes in the same frame as the first drawing, and comes back when that is lost.
    The browser fetches the one it needs; the other two when the visitor has started without a drawing, so that nothing flashes. */
@@ -545,7 +550,7 @@ export const PLATE_CSS = `
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .demo ${vars("dark", false)} }
 @media (max-width: 1180px) { :root .demo ${vars("light", true)} :root[data-theme="dark"] .demo ${vars("dark", true)} }
 @media (max-width: 1180px) and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .demo ${vars("dark", true)} }
-.demo { --s-signed: var(--s-signed-ab); --s-refused: var(--s-refused-ab); } .demo[data-keys="passkey"] { --s-signed: var(--s-signed-a); --s-refused: var(--s-refused-a); } .demo[data-keys="pq-passkey"] { --s-signed: var(--s-signed-b); --s-refused: var(--s-refused-b); }
+.demo { --s-signed: var(--s-signed-ab); --s-refused: var(--s-refused-ab); }
 .d-stage::before { content: ""; position: absolute; inset: -14% -14% -20%; background: var(--s-waiting) center / 100% 100% no-repeat; pointer-events: none; }
 .demo:is([data-seal="signed"], [data-seal="signing"]) .d-stage::before { background-image: var(--s-signed); } .demo[data-seal="refused"] .d-stage::before { background-image: var(--s-refused); }
 .demo:not([data-live], [data-state="idle"]) .d-stage::after { content: ""; position: absolute; width: 1px; height: 1px; opacity: .01; background: var(--s-signed), var(--s-refused); pointer-events: none; }

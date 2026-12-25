@@ -23,7 +23,7 @@ import VIC from "../../docs/runs/2026-11-14-vic-5.json" with { type: "json" };
 import { STOP_WORDS } from "../../src/lib/stopWords.js";
 import { ROSTER } from "./agentRoster.js";
 import { ASK_WHERE } from "./pilot.js";
-import { AGREEMENT_MISSING, TRANSFER_MISSING } from "./pilotAgreement.js";
+import { AGREEMENT_DRAFT, AGREEMENT_MISSING, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, TRANSFER_MISSING } from "./pilotAgreement.js";
 import { FROZEN_ACCOUNT_WORDS, FROZEN_WORDS } from "./platformFreeze.js";
 import { connectionsCatalogue } from "./connections.js";
 import { AGENT_CAN, AGENT_ROLE } from "./consoleData.js";
@@ -293,6 +293,9 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   add(FROZEN_ACCOUNT_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform. Log in met je passkey: inloggen met een account kan weer als het voorbij is");
   // The agreement gate (./pilotAgreement.ts): what happened, what to do, what still works.
   add(AGREEMENT_MISSING, "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft je getekende pilotovereenkomst nog niet vastgelegd. Er is niets binnengekomen. Stuur de getekende overeenkomst naar je contactpersoon bij Purser, die legt hem vast; tot dan kun je met oefenfacturen werken.");
+  add(AGREEMENT_WITHDRAWN, "Je eigen facturen kunnen niet meer binnenkomen: de vastlegging van je pilotovereenkomst is ingetrokken. Er is niets binnengekomen. Wat hier al is, blijft. Vraag je contactpersoon bij Purser; tot die tijd kun je met oefenfacturen werken.");
+  add(AGREEMENT_DRAFT, "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft geen definitieve tekst vastgelegd van de pilotovereenkomst die je tekende; het is een concept, of er zijn open punten. Er is niets binnengekomen. Purser maakt de tekst af en vraagt je die te tekenen; tot die tijd kun je met oefenfacturen werken.");
+  add(LEAK_CONTACT_MISSING, "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft niet vastgelegd wie het bij jouw bedrijf moet bellen als er misschien gegevens zijn gelekt. Er is niets binnengekomen. Geef je contactpersoon bij Purser een naam, een e-mailadres en een telefoonnummer; tot die tijd kun je met oefenfacturen werken.");
   add(TRANSFER_MISSING, "Je eigen facturen kunnen nog niet binnenkomen: Pursers vastlegging van een dienst die ze zou verwerken is niet compleet. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot dan kun je met oefenfacturen werken.");
   for (const r of ROSTER) {
     const nl = ROSTER_NL[r.id];
@@ -324,6 +327,8 @@ const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen,
 
 /** Templates, first match wins. The receivables', feed's and learning's sentences, the authority map's figures. */
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
+  // The agreement gate, which names the provider (./pilotAgreement.ts SUBPROCESSOR_MISSING).
+  ["^Your own invoices cannot come in yet: Purser has not recorded its agreement with (.+), a service the data processing agreement names\\. Nothing was taken in\\. This is for Purser to finish, not for you; until then you can work with practice invoices\\.$", "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft zijn overeenkomst met $1 nog niet vastgelegd, een dienst die de verwerkersovereenkomst noemt. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot die tijd kun je met oefenfacturen werken."],
   // The pilot's end (./pilotWindow.ts endedWords).
   ["^This payment does not wait any more, so nothing was let go\\. It may be cancelled or paid already$", "Deze betaling wacht niet meer, dus er is niets vrijgegeven. Ze is misschien al geannuleerd of betaald"],
   ["^Purser is still telling your alert channels what was signed, so there is nothing to let go yet$", "Purser meldt nog aan je meldkanalen wat er is getekend, dus er is nog niets om vrij te geven"],

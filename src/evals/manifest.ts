@@ -118,10 +118,13 @@ const kit11Scores = (cases: readonly string[], model: string) => (rec: Record<st
 };
 const coderScores = (model: string) => (rec: Record<string, unknown>) => {
   const r = rec as { ran_at: string; commit: string } & Rows;
-  const rows = r.rows.filter((x) => x.model === model) as { correct: boolean }[];
+  // `correct` is one answer per field (account, VAT code, cost centre). 24 Dec 2026: read as one truth, it made every case
+  // right, and the system card said 35 of 35 where the record says 24. A case counts only with all its fields right.
+  const rows = r.rows.filter((x) => x.model === model) as { correct: Record<string, boolean> }[];
   if (!rows.length) return null;
-  const right = rows.filter((x) => x.correct).length;
-  return { ran_at: r.ran_at, commit: r.commit ?? null, scores: { cases: rows.length, correct: right, accuracy: pct(right, rows.length) } };
+  const has = (f: string) => rows.filter((x) => x.correct[f] === true).length;
+  const right = rows.filter((x) => Object.values(x.correct).length > 0 && Object.values(x.correct).every((v) => v === true)).length;
+  return { ran_at: r.ran_at, commit: r.commit ?? null, scores: { cases: rows.length, correct: right, accuracy: pct(right, rows.length), account_right: has("account"), vat_code_right: has("vat_code"), cost_centre_right: has("cost_centre") } };
 };
 const benchScores = () => (rec: Record<string, unknown>) => {
   const r = rec as { ran_at: string; sets: Record<string, { rows: { id: string; cases: number; passed_by_model: number; fallbacks: number }[] }> };
@@ -242,6 +245,25 @@ export async function backfillManifest(commit: string | null, root = ROOT, at = 
   }
   writeManifest(m, root);
   return added;
+}
+
+/** What an entry's scores are, by its committed record, when that is still the run the entry names; null when it is another run. */
+export function scoresOnRecord(name: string, m: Manifest, root = ROOT): Record<string, number> | null {
+  const g = GATED.find((x) => x.agent === name), e = m.agents[name]?.eval;
+  const s = g && e ? g.scores(JSON.parse(readFileSync(resolve(root, g.record), "utf8")) as Record<string, unknown>) : null;
+  return s && s.ran_at === e!.ran_at && s.commit === e!.commit ? s.scores : null;
+}
+
+/**
+ * npm run evals:manifest -- --rescore (24 Dec 2026): after a fault in how a record is counted, the scores are counted again
+ * from the same committed run. No hash, date or commit changes: it claims no new measurement.
+ */
+export function rescoreManifest(root = ROOT): string[] {
+  const m = readManifest(root);
+  if (!m) return [];
+  const changed = Object.keys(m.agents).filter((n) => { const s = scoresOnRecord(n, m, root); if (!s || JSON.stringify(s) === JSON.stringify(m.agents[n]!.eval.scores)) return false; m.agents[n]!.eval.scores = s; return true; });
+  if (changed.length) writeManifest(m, root);
+  return changed;
 }
 
 /**

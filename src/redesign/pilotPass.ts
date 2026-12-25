@@ -155,7 +155,7 @@ ol.pr-next li::before { content: counter(pr-n); display: grid; place-items: cent
 .pp-card::before { content: ""; position: absolute; inset: 7px; border-radius: 11px; border: 1px dashed var(--pp-line); pointer-events: none; }
 .pp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .pp-t { font-family: "Mona Sans", var(--font); font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
-.pp-state { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--pp-soft); text-align: right; }
+.pp-state { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--pp-soft); text-align: right; }
 .pp-card.stamped .pp-state { color: var(--pp-ink); }
 .pp-seal { position: relative; width: min(100%, 248px); aspect-ratio: 1; justify-self: center; }
 .pp-rings { position: absolute; inset: 6%; display: grid; place-items: center; }
@@ -165,7 +165,7 @@ ol.pr-next li::before { content: counter(pr-n); display: grid; place-items: cent
 p.pp-name { margin: -4px 0 0; text-align: center; font-weight: 600; overflow-wrap: anywhere; } p.pp-name[hidden] { display: none; }
 .pp dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .pp dl.pp-ref { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); padding-top: 12px; border-top: 1px solid var(--pp-line); }
-.pp dt { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--pp-soft); }
+.pp dt { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--pp-soft); }
 .pp dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 #pp-ref { font-family: var(--mono); font-size: 14px; letter-spacing: .04em; }
 
@@ -193,7 +193,7 @@ ol.pp-next li::before { content: counter(pp-n); flex: none; font-family: var(--m
   .pp-head { grid-area: head; flex-direction: column; align-items: flex-start; gap: 0; } .pp-t { font-size: 16px; } .pp-state { font-size: 10px; text-align: left; }
   .pp dl.pp-terms, .pp-note, ol.pp-next, p.pp-name { display: none; }
   .pp dl.pp-ref { grid-area: ref; grid-template-columns: auto auto; justify-content: start; padding-top: 4px; border-top: 0; gap: 4px 18px; }
-  .pp dt { font-size: 10px; } .pp dd { font-size: 13px; white-space: nowrap; } #pp-ref { font-size: 12px; }
+  .pp dt { font-size: 13px; } .pp dd { font-size: 13px; white-space: nowrap; } #pp-ref { font-size: 13px; }
   #pp-save { min-height: 40px; padding: 6px 14px; font-size: 14px; }
   label.pp-show { display: none; }
   .pr-form { padding: 18px 16px 20px; } .pr-form > h2 { font-size: 22px; }

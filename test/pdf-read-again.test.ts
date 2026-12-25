@@ -184,7 +184,7 @@ describe("an invoice whose PDF a busy isolate did not read", () => {
     noPlace();
     const inv = await c.upload();
     const f = () => publicInvoice(apInvoice(c.db, inv.id)!).findings[0]!;
-    expect(say(f())).toMatch(/niet gelezen.*Purser leest dit vanzelf opnieuw op 2 dec 2026, 09:02 UTC/);
+    expect(say(f())).toMatch(/niet gelezen.*Purser leest dit vanzelf opnieuw op 2 dec 2026, \d\d:02(?! UTC)/);
     for (let i = 0; i < 3; i++) { c.clock.now = new Date(c.host.readAgainAt()!); await c.host.readAgain(); }
     expect(say(f())).toMatch(/niet gelezen.*Purser leest dit niet vanzelf opnieuw/);
     expect(say({ code: "no_text", detail: "x" })).toBe("Purser kon dit niet lezen. Typ de bedragen zelf in, of upload de pdf die je leverancier stuurde.");

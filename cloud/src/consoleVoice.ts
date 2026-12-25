@@ -6,7 +6,7 @@
 //
 // What it is, and what it is not:
 //   - The browser turns speech into text (the Web Speech API; on this device where the browser can, processLocally;
-//     otherwise the browser's own speech service: the orb's label says so to a screen reader and on hover). Purser
+//     otherwise the browser's own speech service: a line above the orb says so before it can be tapped). Purser
 //     receives the text only, never audio, and sends it to POST /v1/talk with the signed-in person's session: the same
 //     fixed grammar as a typed message, parsed with zod (src/headless/terms.ts). A transcript is untrusted text.
 //   - Voice never approves. "Approve" or "pay" said aloud makes, at most, an ask the CFO then signs with Face ID over the
@@ -20,13 +20,17 @@
 // The page allows the microphone for its own origin only (cloud/src/console.ts PAGE_HEADERS: microphone=(self)); the
 // browser still asks the person first.
 
+import { EXTRAS_WORDS } from "./ask/extras.js";
+
 const WORDS = {
   en: {
+    voiceLine: EXTRAS_WORDS.en.voiceLine,
     fab: "Talk to Purser", orb: "Tap and speak. Your browser turns speech into text, on this device when it can, otherwise with its own speech service; Purser receives the text only. Voice can ask and read; only your Face ID approves. Purser's code writes every answer, and the voice you hear is your browser's synthetic voice, not a person.",
     byModel: "Understood with an AI model: ", first: "Purser's code answers. The voice is synthetic, not a person.",
     typed: "Ask Purser", signin: "Sign in first.", failed: "Purser could not answer. Try again.",
   },
   nl: {
+    voiceLine: EXTRAS_WORDS.nl.voiceLine,
     fab: "Praat met Purser", orb: "Tik en spreek. Je browser maakt tekst van je stem, op dit apparaat als dat kan, anders met zijn eigen spraakdienst; Purser krijgt alleen de tekst. Met je stem kun je vragen en lezen; alleen jouw Face ID keurt goed. De code van Purser schrijft elk antwoord, en de stem die je hoort is de synthetische stem van je browser, geen mens.",
     byModel: "Begrepen met een AI-model: ", first: "De code van Purser antwoordt. De stem is synthetisch, geen mens.",
     typed: "Vraag het Purser", signin: "Log eerst in.", failed: "Purser kon niet antwoorden. Probeer het opnieuw.",
@@ -41,6 +45,7 @@ export const VOICE_CSS = `
 #pvoice[hidden],#pvoice-fab[hidden]{display:none}
 #pvoice .pv-orb{display:block;width:220px;height:220px;max-width:100%;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
 #pvoice canvas{display:block;width:100%;height:100%}
+#pvoice .pv-line{margin:0;text-align:center;color:#c3ced3;font-size:12.5px;line-height:1.45}
 #pvoice .pv-cap{margin:0;min-height:1.45em;max-width:100%;text-align:center;color:#e2eaec;font-size:13.5px;overflow-wrap:anywhere}
 #pvoice .pv-cap:empty{visibility:hidden}
 #pvoice .pv-heard{color:#8d97ab;font-style:italic}
@@ -69,7 +74,7 @@ if (!document.getElementById('pvoice-fab')) {
   const cap = mk('p', 'pv-cap'); cap.setAttribute('role', 'status'); cap.setAttribute('aria-live', 'polite'); cap.textContent = VW.first;
   const input = mk('input'); input.type = 'text'; input.maxLength = 500; input.placeholder = VW.typed; input.setAttribute('aria-label', VW.typed);
   const form = mk('form', '', input);
-  const panel = mk('div', '', [SR ? orb : null, cap, SR ? null : form]);
+  const panel = mk('div', '', [SR ? mk('p', 'pv-line', VW.voiceLine) : null, SR ? orb : null, cap, SR ? null : form]);
   panel.id = 'pvoice'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', VW.fab);
   document.body.append(panel, fab);
   let state = 'idle', raf = 0;
@@ -94,7 +99,7 @@ if (!document.getElementById('pvoice-fab')) {
   };
   const set = (st) => { state = st; fab.classList.toggle('on', st === 'listening'); if (STILL || panel.hidden) { cancelAnimationFrame(raf); draw(0); } };
   const show = (heard, said) => { cap.replaceChildren(...[heard ? mk('span', 'pv-heard', '“' + heard + '” ') : null, said || null].filter(Boolean)); };
-  const say = (text) => { if (!window.speechSynthesis || !text) { set('idle'); return; } speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.slice(0, 600)); u.lang = 'en-GB'; u.onend = u.onerror = () => set('idle'); set('speaking'); speechSynthesis.speak(u); };
+  const say = (text) => { if (!window.speechSynthesis) { set('idle'); return; } const v = text && pickVoice(speechSynthesis.getVoices(), 'en'); if (!v) { set('idle'); return; } speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.slice(0, 600)); u.lang = 'en-GB'; u.voice = v; u.onend = u.onerror = () => set('idle'); set('speaking'); speechSynthesis.speak(u); };
   async function talk(message) {
     const m = String(message || '').trim().slice(0, 500); if (!m) { set('idle'); return; }
     if (!S || !S.token) { show(m, VW.signin); set('idle'); return; }

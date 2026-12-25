@@ -16,8 +16,8 @@
 //                             data in it); at most TEST_MAX a window.
 //
 // The owner is told at once (10 Dec, the owner: "boom, sent to me"): each stored request, and only a stored one (not a
-// repeat, a refusal or the honeypot's), sends one notice with its reference, the name and the work e-mail address to the
-// owner's own channel, PILOT_NTFY_URL (an ntfy topic's https URL, with PILOT_NTFY_TOKEN when the topic needs one):
+// repeat, a refusal or the honeypot's), sends one notice with its reference and the link to /inbox, nothing of the person
+// (24 Dec 2026: the e-mail too; its words and the invoice stay sealed on this desk), to the owner's own channel, PILOT_NTFY_URL (an ntfy topic's https URL, with PILOT_NTFY_TOKEN when the topic needs one):
 // Worker secrets the owner sets with wrangler secret put; nothing in this repository sets them. Unset, the request is
 // still stored and answered "Received", and the owner reads it at GET /api/pilot-requests. The notice goes through the
 // uptime monitor's delivery (src/ops/uptime.ts deliver); the log line says only the reference and whether it went, never
@@ -26,15 +26,15 @@
 // Retention: 12 months (PILOT_RETENTION_DAYS), enforced by deletion on every request here and by the hourly job
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
 
-import { pilotMail, type MailFile, type PilotConfirmSend } from "./pilotMail.js";
+import { pilotMail, type PilotConfirmSend } from "./pilotMail.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PILOT_INVOICE_KEEP_DAYS, PILOT_INVOICE_PATH, PilotFunnelBody, invoiceName } from "../../src/business/pilotRequest.js";
 import { POW_TTL_MS, checkPow, makeChallenge, powBits, powKey } from "./pilotPow.js";
 import { TERMS_FIELD, type LegalTermsStamp } from "../../src/lib/legalEntity.js";
 import { PILOT_TERMS_CHANGED, PILOT_TERMS_REQUIRED } from "../../src/business/pilotRequest.js";
-import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, pilotPing, receivedLine, type PilotRequest, PILOT_SUBJECT_PATH, PilotSubjectBody } from "../../src/business/pilotRequest.js";
+import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotPing, receivedLine, type PilotRequest, PILOT_SUBJECT_PATH, PilotSubjectBody } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
-import type { PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
+import type { PilotCorrection, PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
 import { GROWTH_PATH } from "../../src/growth/api.js";
 import { COMPANY_PATH } from "../../src/company/api.js";
 import { CRM_FILE_PATH, CRM_PATH } from "../../src/company/crm.js";
@@ -51,10 +51,8 @@ import { SupportDesk } from "./supportDesk.js";
 export const PILOT_CHANNEL_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "PILOT_NTFY_URL", token: "PILOT_NTFY_TOKEN" } };
 /** How long the desk waits for the owner's channel before it answers the visitor all the same. */
 export const NOTIFY_TIMEOUT_MS = 4_000;
-/** The owner's e-mail in full, where the other channels get the notice alone; replyTo: the visitor's address. */
-export interface OwnerMail { subject: string; text: string; replyTo?: string; file?: MailFile | undefined }
-/** Sends one notice to the owner; what each channel answered. Without `mail` the e-mail says what the notice says. */
-export type PilotNotifier = (n: Notice, mail?: OwnerMail) => Promise<Delivery[]>;
+/** Sends one notice to the owner, the same words to every channel, the e-mail too; what each channel answered. */
+export type PilotNotifier = (n: Notice) => Promise<Delivery[]>;
 /** The owner's channel as the environment sets it (names only in its problems, never a value). */
 /** The owner's ops topic, used when no pilot topic is set (10 Dec, the owner: "the same ntfy topic"). */
 export const PILOT_FALLBACK_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "UPTIME_NTFY_URL", token: "UPTIME_NTFY_TOKEN" } };
@@ -103,8 +101,8 @@ export function pilotChannelReport(env: Record<string, unknown>): { channels: Ch
 export function pilotNotifier(env: Record<string, unknown>, fetchFn: FetchLike, timeoutMs = NOTIFY_TIMEOUT_MS): PilotNotifier | null {
   const list = pilotChannelList(env), mail = pilotMail(env, timeoutMs).send;
   if (!list.length && !mail) return null;
-  return async (n, full) => {
-    const [sent, mailed] = await Promise.all([list.length ? deliver(n, list, fetchFn, timeoutMs) : Promise.resolve([]), mail ? mail(full ? { ...n, subject: full.subject, text: full.text } : n, full?.replyTo, full?.file) : Promise.resolve(null)]);
+  return async (n) => {
+    const [sent, mailed] = await Promise.all([list.length ? deliver(n, list, fetchFn, timeoutMs) : Promise.resolve([]), mail ? mail(n) : Promise.resolve(null)]);
     return mailed ? [...sent, mailed] : sent;
   };
 }
@@ -611,7 +609,7 @@ export class PilotDesk {
     // Stored: tell the owner now (once per stored request; a repeat above returned before this). Whatever the channel
     // answers, the visitor's answer is the same "Received".
     // The owner's notice and the visitor's confirmation, side by side.
-    await Promise.all([this.tellOwner(ref, v, at), this.confirmTo(ref, v.email)]);
+    await Promise.all([this.tellOwner(ref, at), this.confirmTo(ref, v.email)]);
     return this.received(ref, 201, form);
   }
 
@@ -697,13 +695,13 @@ export class PilotDesk {
   }
 
   /** One notice to the owner's channel, if one is set; one log line with the reference and the outcome, never the person. */
-  private async tellOwner(ref: string, v: PilotRequest, at: number): Promise<void> {
+  private async tellOwner(ref: string, at: number): Promise<void> {
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
     const base = { event: "pilot_request_stored", reference: ref };
     if (!this.o.notify) { log({ level: "info", ...base, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*, PILOT_EMAIL_TO)" }); return; }
     const iso = new Date(at).toISOString();
     try {
-      const sent = await this.o.notify(pilotPing(ref, iso), { ...pilotNoticeWords(ref, v, iso), replyTo: v.email, file: v.invoice });
+      const sent = await this.o.notify(pilotPing(ref, iso));
       const ok = sent.some((d) => d.ok);
       log({ level: ok ? "info" : "warn", ...base, notified: ok, deliveries: sent.map((d) => ({ channel: d.channel, status: d.status, error: d.error })) });
     } catch (e) {
@@ -814,7 +812,7 @@ export class PilotDesk {
    * could not look at. By reference the relay token of a desk without a key still reaches the request, and nothing of the
    * record. Nothing of another person is read or touched. The log line names the action and how many requests,
    * never the address. Copies outside this desk (the notices already sent to the owner's own channels and mailbox) are
-   * listed in the answer for the owner to delete by hand.
+   * listed in the answer for the owner to delete by hand. `correct` (Art. 16) is correct() below.
    */
   private async subject(req: Request): Promise<Response> {
     const refused = await this.refuseUnlessOwner(req);
@@ -825,15 +823,16 @@ export class PilotDesk {
     let raw: unknown;
     try { raw = JSON.parse(text); } catch { return json(400, { error: "not JSON" }); }
     const parsed = PilotSubjectBody.safeParse(raw);
-    if (!parsed.success) return json(400, { error: "send {action: export or erase, and email or reference (exactly one)}" });
+    if (!parsed.success) return json(400, { error: "send {action: export or erase, and email or reference (exactly one)}, or {action: correct, reference, correct: the fields that were wrong}" });
     const ask = parsed.data;
+    if (ask.action === "correct") return (await this.refuseUnlessKeyed(req)) ?? this.correct(ask.reference!, ask.correct!);
     if (ask.email !== undefined && (this.growth || this.crm)) { const shut = await this.refuseUnlessKeyed(req); if (shut) return shut; }
     const keyed = this.inboxKey() !== null;
     const refs = ask.email !== undefined ? (await this.refsOf(ask.email)).map((ref) => ({ ref })) : this.sql.exec("SELECT ref FROM pilot_requests WHERE ref = ?", ask.reference!).toArray() as { ref: string }[];
     // Never "nothing held" when a row could not be read: the answer counts those apart.
     const hidden = ask.email !== undefined ? await this.unreadableWho() : 0, unreadable = hidden ? { requests_unreadable: hidden } : {};
     const at = this.now().toISOString();
-    const elsewhere = "Copies outside this desk: the owner's e-mail copy and the confirmation e-mail, and every older notice in ntfy, Telegram, WhatsApp or Discord that names the person (a newer one holds the reference only); delete those by hand in each place. Cloudflare can restore this desk's store to a moment in the past 30 days; what is erased here is gone from that after 30 days.";
+    const elsewhere = "Copies outside this desk: the owner's e-mail copy of a request from before 24 December 2026 (a newer one holds the reference only) and the confirmation e-mail, and every older notice in ntfy, Telegram, WhatsApp or Discord that names the person (a newer one holds the reference only); delete those by hand in each place. Cloudflare can restore this desk's store to a moment in the past 30 days; what is erased here is gone from that after 30 days.";
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
     if (ask.action === "export") {
       const requests = await Promise.all(refs.map(async ({ ref }) => {
@@ -867,6 +866,42 @@ export class PilotDesk {
     const stay = this.crm ? records ? await this.crm.staysIn(records.ids) : await this.crm.outlives(of, keyed) : {};
     log({ level: "info", event: "pilot_subject_request", action: "erase", requests: counts.requests });
     return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, ...unreadable, ...outreach, ...records?.answer, ...stay, elsewhere });
+  }
+
+  /**
+   * A correction (24 Dec 2026, GDPR Art. 16): the fields named, on one request, and nothing else of it. The inbox key
+   * only: the answer to a request goes to its address. A field that does not open is never written over (409): it may
+   * open again with its key. The answer and the log line name the fields, never what they say.
+   */
+  private async correct(ref: string, c: PilotCorrection): Promise<Response> {
+    const not = (why: string) => json(409, { error: why, corrected: [] });
+    if (!this.sql.exec("SELECT ref FROM pilot_requests WHERE ref = ?", ref).toArray().length) return json(404, { error: "no request with that reference" });
+    const row = this.sql.exec("SELECT sealed FROM pilot_who WHERE ref = ?", ref).toArray()[0] as { sealed: string } | undefined;
+    const plain = this.plainWho(ref), was = await this.whoOf(ref);
+    const old = this.sql.exec("SELECT phone, residence, comments FROM pilot_extra WHERE ref = ?", ref).toArray()[0] as Record<(typeof EXTRA_COLUMNS)[number], string | null> | undefined;
+    const extra = { phone: old?.phone ?? null, residence: old?.residence ?? null, comments: old?.comments ?? null };
+    const shut = (v: string | null) => v === UNREADABLE || v === UNREADABLE_KEY;
+    for (const f of EXTRA_COLUMNS) if (c[f] !== undefined && shut(await this.extraField(ref, f, extra[f]))) return not("a field does not open with the keys set now; nothing was changed");
+    const who = { ...was, ...(c.name !== undefined ? { name: c.name } : {}), ...(c.email !== undefined ? { email: c.email } : {}) };
+    const changesWho = c.name !== undefined || c.email !== undefined;
+    // The first sealed rows also hold the file's name; the hourly sweep moves it, and until then the row is left alone.
+    if (changesWho && (shut(was.email) || was.file)) return not("who sent it does not open with the keys set now, or is being moved by the hourly job; nothing was changed");
+    for (const f of EXTRA_COLUMNS) {
+      const v = c[f];
+      if (v !== undefined) extra[f] = v === null ? null : this.sealer.on ? await this.sealer.sealText(v, { table: "pilot_extra", column: f, ref }) : storedUnsealed(v);
+    }
+    if (changesWho) {
+      if (plain) this.sql.exec(`UPDATE pilot_requests SET name = ?, email = ? WHERE ref = ? AND name = ? AND email = ?`, who.name, who.email, ref, plain.name, plain.email);
+      else await this.keepWho(ref, who, row?.sealed ?? null);
+      // Changed or erased by another call meanwhile: said so, never answered as done.
+      const now = await this.whoOf(ref);
+      if (now.name !== who.name || now.email !== who.email) return not("the request changed meanwhile; look again");
+    }
+    if (EXTRA_COLUMNS.some((f) => c[f] !== undefined)) this.sql.exec("INSERT OR REPLACE INTO pilot_extra (ref, phone, residence, comments) SELECT ref, ?, ?, ? FROM pilot_requests WHERE ref = ?", extra.phone, extra.residence, extra.comments, ref);
+    const corrected = Object.entries(c).filter(([, v]) => v !== undefined).map(([k]) => k);
+    this.logLine({ level: "info", event: "pilot_subject_request", action: "correct", reference: ref, requests: 1, fields: corrected.length });
+    return json(200, { action: "correct", reference: ref, corrected, corrected_at: this.now().toISOString(),
+      elsewhere: "Not corrected by this: the company's record and the Growth desk, if the person is there too (correct them there), and the e-mail and notices already sent." });
   }
 
   /** Every row of one request, in one go. */

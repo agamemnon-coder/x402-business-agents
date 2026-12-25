@@ -8,9 +8,11 @@ import { ENGINE_MODE } from "../cloud/src/engine/client.js";
 import type { D1Like } from "../cloud/src/store.js";
 import { RECOVERY_REQUESTS_SCHEMA } from "../cloud/src/recovery.js";
 import { isSealed, useFieldKey } from "../cloud/src/sealedFields.js";
+import { testAgreementRows } from "./support/pilotAgreement.js";
 
 /** The company's signed agreement on record: without one its mail is bounced (test/pilot-agreement.test.ts). */
-const AGREED = "INSERT INTO pilot_agreement (tenant_id, version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until) VALUES ('t_acme01', '1.0', '2026-11-01', 'Test Signatory', 'Director', 'platform:test', '2026-11-01T00:00:00.000Z', '2033-12-31')";
+/** What the agreement gate asks, for the company of these tests. */
+const agreed = (db: { prepare: (q: string) => { run: (...a: string[]) => unknown } }) => { for (const r of testAgreementRows("t_acme01", new Date("2026-11-01T00:00:00.000Z"))) db.prepare(r.sql).run(...r.params); };
 
 type V = string | number | null;
 /** D1's interface over better-sqlite3: bind, all, first, run, a batch in one transaction, exec. */
@@ -153,7 +155,7 @@ describe("e-mail and the inbox queue", () => {
     b.INBOX_QUEUE = { send: async (m) => { sent.push(m); } };
     await worker.fetch(new Request("https://cloud.test/v1/health"), b);
     b.DB.db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_acme01', 'acme', 'Acme', '2026-11-01T00:00:00Z')").run();
-    b.DB.db.prepare(AGREED).run();
+    agreed(b.DB.db);
     const m = mail("acme@in.cloud.test");
     await worker.email(m.msg, b);
     expect(m.rejected).toEqual([]);
@@ -185,6 +187,50 @@ describe("the daily job", () => {
     b.DB.db.prepare("UPDATE platform_freeze SET on_since = NULL").run();
     await worker.scheduled({}, b);
     expect(b.DB.db.prepare("SELECT status FROM exports").get()).toEqual({ status: "expired" });
+  });
+
+  it("a purge that fails as a whole is logged, and every retention job after it still runs", async () => {
+    const b = bindings();
+    const lines: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await worker.fetch(new Request("https://cloud.test/v1/health"), b);
+    b.DB.db.prepare("INSERT INTO exports (tenant_id, id, status, created_at, expires_at, created_by, parts_json, bytes) VALUES ('t_acme01', 'x1', 'ready', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z', 'u', '[]', 0)").run();
+    b.DB.db.exec("DROP TABLE rate_hits; CREATE VIEW rate_hits AS SELECT 1 AS nope");
+    await expect(worker.scheduled({}, b)).resolves.toBeUndefined();
+    expect(lines.join("\n")).toMatch(/purge_failed/);
+    expect(b.DB.db.prepare("SELECT status FROM exports").get()).toEqual({ status: "expired" });
+  });
+
+  it("deletes every sign-in and connection nobody finished, keeps one still under way, and says in counts what it deleted (GDPR Art. 5(1)(e))", async () => {
+    const b = bindings();
+    const lines: string[] = [];
+    for (const m of ["log", "info", "warn", "error"] as const) vi.spyOn(console, m).mockImplementation((line: unknown) => { lines.push(String(line)); });
+    await worker.fetch(new Request("https://cloud.test/v1/health"), b);
+    const old = Date.now() - 2 * 3_600_000, live = Date.now() + 5 * 60_000;
+    for (const [id, at] of [["old", old], ["live", live]] as const) {
+      b.DB.db.prepare("INSERT INTO oidc_states (state_sha256, purpose, tenant_id, user_id, provider, nonce, verifier, browser_sha256, expires_at) VALUES (?, 'link', 't_acme01', 'u_canary', 'google', 'n', 'v', 'b', ?)").run(id, at);
+      b.DB.db.prepare("INSERT INTO oauth_states (state_sha256, tenant_id, provider, user_id, expires_at) VALUES (?, 't_acme01', 'moneybird', 'u_canary', ?)").run(id, at);
+      b.DB.db.prepare("INSERT INTO oauth_codes (code_sha256, tenant_id, key_id, client_id_sha256, redirect_uri, code_challenge, expires_at) VALUES (?, 't_acme01', 'k', 'c', 'r', 'x', ?)").run(id, at);
+      b.DB.db.prepare("INSERT INTO oauth_consents (token_sha256, expires_at) VALUES (?, ?)").run(id, at);
+    }
+    await worker.scheduled({}, b);
+    for (const [t, key] of [["oidc_states", "state_sha256"], ["oauth_states", "state_sha256"], ["oauth_codes", "code_sha256"], ["oauth_consents", "token_sha256"]] as const) {
+      expect(b.DB.db.prepare(`SELECT ${key} AS id FROM ${t}`).all(), t).toEqual([{ id: "live" }]);
+    }
+    const run = lines.filter((l) => l.includes("retention_run"));
+    expect(run).toHaveLength(1);
+    expect(JSON.parse(run[0]!)).toMatchObject({ event: "retention_run", companies: 0, exports: 0, spent_states: 4 });
+    expect(run[0]).not.toMatch(/t_acme01|u_canary/);
+    // One table gone: the other three are still cleared, and the run says it was not whole.
+    b.DB.db.prepare("INSERT INTO oauth_consents (token_sha256, expires_at) VALUES ('old2', ?)").run(old);
+    b.DB.db.exec("DROP TABLE oidc_states; CREATE VIEW oidc_states AS SELECT 1 AS nope");
+    lines.length = 0;
+    await worker.scheduled({}, b);
+    expect(b.DB.db.prepare("SELECT token_sha256 AS id FROM oauth_consents").all()).toEqual([{ id: "live" }]);
+    expect(lines.join("\n")).toMatch(/spent_states_prune_failed/);
+    expect(JSON.parse(lines.find((l) => l.includes("retention_run"))!)).toMatchObject({ level: "error", spent_states: null });
   });
 
   it("purges, sweeps and writes the day's counters; a failing step is logged and the next still runs", async () => {
@@ -296,7 +342,7 @@ describe("the Worker with its bindings", () => {
     b.INBOX_QUEUE = { send: async (m) => { sent.push(m); } };
     await worker.fetch(new Request("https://cloud.test/v1/health"), b);
     b.DB.db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_acme01', 'acme', 'Acme', '2026-11-01T00:00:00Z')").run();
-    b.DB.db.prepare(AGREED).run();
+    agreed(b.DB.db);
     const msg = (to: string, body = "body") => ({ from: "s@x.test", to, raw: new TextEncoder().encode(`Subject: hi\r\n\r\n${body}`), rawSize: 18 + body.length, setReject: () => undefined });
     await worker.email(msg("acme@in.cloud.test"), b);
     expect(sent).toHaveLength(1);
@@ -316,7 +362,7 @@ describe("the Worker with its bindings", () => {
     b.INBOX_QUEUE = { send: async (m) => { sent.push(m); } };
     await worker.fetch(new Request("https://cloud.test/v1/health"), b);
     b.DB.db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_acme01', 'acme', 'Acme', '2026-11-01T00:00:00Z')").run();
-    b.DB.db.prepare(AGREED).run();
+    agreed(b.DB.db);
     b.DB.db.exec("CREATE TABLE IF NOT EXISTS platform_freeze (id TEXT PRIMARY KEY CHECK (id = 'freeze'), on_since TEXT, by TEXT, reason TEXT, updated_at TEXT NOT NULL)");
     b.DB.db.prepare("INSERT INTO platform_freeze (id, on_since, by, reason, updated_at) VALUES ('freeze', '2026-12-21T10:00:00Z', 'ops', 'drill', '2026-12-21T10:00:00Z')").run();
     const before = calls.length;

@@ -10,6 +10,8 @@
 //   the console (GET /v1/security/events) and an event to the company's alert webhook when one is set.
 // - Each read of personal or financial data (ASVS V8.3.5): data.access, with who, which route and from which network;
 //   never what was read.
+import { sendAlarmPushes } from "./alarmPush.js";
+import { logEvent } from "./log.js";
 import { bump, keyIdOf } from "./auth.js";
 import { endAllSessions } from "./sessions.js";
 import { windowStart } from "../../src/lib/securityEvents.js";
@@ -18,7 +20,7 @@ import { tellEveryOwner } from "./ownerNotice.js";
 import { recordSecurityEvent } from "./securityLog.js";
 import { alarmRules, type SecurityKind } from "../../src/lib/securityEvents.js";
 
-type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUntil" | "securityAlarms"> & { alerts?: CloudEnv["alerts"] };
+type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUntil" | "securityAlarms" | "operatorNtfy" | "plantedTokens"> & { alerts?: CloudEnv["alerts"] };
 
 /** What a request found out on its way, for its security event: the caller, the platform admin key, and what a route adds. */
 export interface Audit {
@@ -103,6 +105,9 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "GET /v1/transactions/export.csv": "data.export",
   "GET /v1/engine/export": "data.export",
   "GET /v1/engine/export.pdf": "data.export",
+  "GET /v1/sandbox/report.pdf": "data.export",
+  "GET /v1/sandbox/accountant.pdf": "data.export",
+  "GET /v1/sandbox/time.pdf": "data.export",
   ...Object.fromEntries([
     "/v1/users", "/v1/users/{id}/passkeys", "/v1/vendors", "/v1/invoices", "/v1/invoices/{id}", "/v1/invoices/{id}/document", "/v1/payments",
     "/v1/transactions", "/v1/transactions/{id}", "/v1/ledger/entries", "/v1/reports/{name}",
@@ -156,7 +161,10 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   if (audit.honeytoken) detail.honeytoken_id = audit.honeytoken;
   // Where a passkey was used or added, by country only (Cloudflare's cf-ipcountry; never more than the address already
   // logged): what Sentinel Guard's impossible-travel detector reads (src/guard/detectors.ts, 21 Dec 2026).
-  if (kind === "passkey.success" || kind === "passkey.enrolled") {
+  // Since 24 Dec 2026 also where an API key read or exported from: a key used from two countries is an early sign of a
+  // leak (src/breach/signs.ts). The country only, and never of a person's own reading.
+  const byKey = (kind === "data.access" || kind === "data.export") && /^k[A-Za-z0-9]{12}$/.test(audit.actor ?? "");
+  if (kind === "passkey.success" || kind === "passkey.enrolled" || byKey) {
     const cc = req.headers.get("cf-ipcountry");
     if (cc && /^[A-Z]{2}$/.test(cc) && cc !== "XX" && cc !== "T1") detail.country = cc;
   }
@@ -167,10 +175,14 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
     try { const body = await res.clone().json() as { error?: unknown; code?: unknown }; if (typeof body.error === "string") detail.reason = body.error; } catch { /* not JSON */ }
   }
   const actor = audit.admin ? `platform:${audit.admin}` : audit.actor ?? null;
-  const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail };
+  const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail,
+    // Only a key the owner planted, by their own list, reaches their phone.
+    ...(audit.honeytoken && !(env.plantedTokens ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? { quiet: true } : {}) };
+  if (audit.honeytoken && !env.plantedTokens?.trim()) logEvent("error", "alarm_push_off", { rule: "honeytoken", note: "no push was sent: PLANTED_HONEYTOKENS lists no planted key" }, now);
   if (audit.noAlarm) detail.alarm = audit.noAlarm;
   const work = (async () => {
     await recordSecurityEvent(env.sql, event, now, audit.noAlarm ? [] : alarmRules(env.securityAlarms));
+    if (kind === "tamper.alarm" || kind === "honeytoken.used" || kind === "admin.action") await sendAlarmPushes(env, now);
     if (TOLD_TO_OWNERS.has(kind) && audit.tenant && !TELLS_ITSELF.has(`${req.method} ${pattern}`)) await tellOwners(env, audit.tenant, kind, actor, pattern, audit.detail, now);
     if (kind === "passkey.failure" && audit.tenant && audit.sessionUser) await autoRevoke(env, audit.tenant, audit.sessionUser, now);
   })();

@@ -1,0 +1,1360 @@
+{
+"firm": "Papierkraan Reclame & Ontwerp B.V.",
+"about": "Marketing and design agency, about 30 people, one studio in Arnhem. Twelve months of supplier invoices.",
+"today": "2026-12-22",
+"invoices": [
+{
+"id": "h-001",
+"kind": "invoice",
+"received": "2025-12-16",
+"status": "paid",
+"text": "Papierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\n                                      PAKHUIS ELDERKADE BEHEER B.V.\n                                      Elderkade 1, 6800 ZZ Arnhem\n\nHuurfactuur 250412                                   Arnhem, 15 december 2025\nObject: 2e verdieping, 610 m², huurovereenkomst PE-02-06\n\nKale huur 1e kwartaal 2026                      EUR 9.450,00\nVoorschot servicekosten                         EUR 1.180,00\nParkeerplaatsen binnenterrein                     EUR 540,00\n                                                ------------\nNetto                                          EUR 11.170,00\nOmzetbelasting 21%                              EUR 2.345,70\nTotaal                                         EUR 13.515,70\n\nHuur is vooraf verschuldigd, uiterlijk op de eerste dag van het kwartaal,\nop rekening NL00TEST0000000405."
+},
+{
+"id": "h-002",
+"kind": "invoice",
+"received": "2025-12-30",
+"status": "paid",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  25913\nDatum:      30-12-2025\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 13-2025: 01-12-2025 t/m 28-12-2025\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     27,40    1.424,80\n\nNetto 1.424,80    BTW 21% 299,21    TOTAAL EUR 1.724,01\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-003",
+"kind": "invoice",
+"received": "2026-01-05",
+"status": "paid",
+"text": "Invoice\nInvoice number   VHV-88120\nDate of issue    January 5, 2026\nDate due         January 5, 2026\n\nVectorhaven Software Ltd                 Bill to\n14 Slipway Lane, Cork, Ireland           Papierkraan Reclame & Ontwerp B.V.\nVAT IE0000403X                           Arnhem, Netherlands\n\nEUR 744.00 due January 5, 2026\n\nDescription                              Qty     Unit price      Amount\nVectorhaven Studio (monthly, per seat)   24      31.00           744.00\nJan 5 - Feb 5, 2026\n\nSubtotal                                                         744.00\nVAT (0%, reverse charge)                                         0.00\nTotal                                                            744.00\nAmount due                                                       EUR 744.00\n\nCharged automatically to the account on file."
+},
+{
+"id": "h-004",
+"kind": "invoice",
+"received": "2026-01-08",
+"status": "paid",
+"text": "Kopieerhof Machinelease                    Factuur        KM261077\nPostbus 13                                 Datum          07-01-2026\n7300 ZZ Apeldoorn                          Contract       L-3391\n                                           Machine        A3 kleur, serienr. 77K0413\n\nPapierkraan Reclame & Ontwerp B.V.\n\nLeasetermijn 1e kwartaal 2026 (vooraf)                          330,00\nAfdrukken vorig kwartaal volgens tellerstand\n  zwart    5.210 x 0,0085                                        44,29\n  kleur    3.140 x 0,0620                                       194,68\n                                                           ----------\nTotaal exclusief btw                                           568,97\nBtw 21%                                                        119,48\nTotaal inclusief btw                                           688,45\n\nAutomatische incasso rond de 21e. Vragen over toner? Bel de servicedesk."
+},
+{
+"id": "h-005",
+"kind": "invoice",
+"received": "2026-01-08",
+"status": "paid",
+"text": "Plaatsplan B.V.\nFactuurnummer\nFactuurdatum\nAccount\nPeriode\n\nPLP260058\n8 jan. 2026\npapierkraan-arnhem\n8 jan. 2026 - 7 feb. 2026\n\nOmschrijving\nPlaatsplan Team: berichten inplannen en publiceren op social media\n10 kanalen, 5 gebruikers\n\n€ 89,00\n\nSubtotaal € 89,00\nBtw (21%) € 18,69\nTotaal € 107,69\nWordt afgeschreven van je creditcard\n\nPapierkraan Reclame & Ontwerp B.V., Blekerskade 14, 6800 ZZ Arnhem"
+},
+{
+"id": "h-006",
+"kind": "invoice",
+"received": "2026-01-09",
+"status": "paid",
+"text": "                                         Cijferkwartier Administraties\n                                                         Velperplein 6\n                                                        6800 ZZ Arnhem\n\nPapierkraan Reclame & Ontwerp B.V.\nt.a.v. de directie\n\nDeclaratie CK-3307                                      8 januari 2026\n\nAdministratie en btw-aangifte 4e kwartaal 2025\n\n      Honorarium (vast bedrag)        €  1.260,00\n      Omzetbelasting 21%              €  264,60\n      Totaal                          €  1.524,60\n\nWij verzoeken u dit bedrag binnen 30 dagen te voldoen op NL00TEST0000000418."
+},
+{
+"id": "h-007",
+"kind": "invoice",
+"received": "2026-01-10",
+"status": "paid",
+"text": "ZWERMTEL ZAKELIJK\nJe factuur voor januari\n\nTotaal   € 404,87\nWe schrijven dit rond 19 januari 2026 af.\n\nKlant            Papierkraan Reclame & Ontwerp B.V.\nKlantnummer      8041177\nFactuurnummer    Z2026018041177\nFactuurdatum     9 januari 2026\n\nAbonnementen 1 t/m 31 januari\n28 x Zwerm Onbeperkt NL à 11,95                      334,60\nTotaal zonder btw                                    334,60\n21% btw                                              70,27\n\nZo zit je factuur in elkaar? Kijk op je persoonlijke pagina."
+},
+{
+"id": "h-008",
+"kind": "invoice",
+"received": "2026-01-13",
+"status": "paid",
+"text": "Stroomvlier Energie                                         Maandfactuur elektriciteit\nKlantnummer 5520137   Factuurnummer 5520137-2512   Factuurdatum 12-01-2026\nLeveringsadres: Blekerskade 14, Arnhem (Papierkraan Reclame & Ontwerp B.V.)\n\nIn december 2025 heeft u 3.050 kWh verbruikt.\n\nLeveringstarief       3.050 kWh x € 0,1985     € 605,43\nVaste leveringskosten                       € 9,75\nNetbeheer aansluiting 3x80A                 € 112,40\nSubtotaal                                   € 727,58\nBtw 21%                                     € 152,79\nAf te schrijven op 26-01-2026            € 880,37\n\nWij schrijven dit bedrag af van NL00TEST0000000990. Meterstanden: zie uw online omgeving."
+},
+{
+"id": "h-009",
+"kind": "invoice",
+"received": "2026-01-15",
+"status": "paid",
+"text": "Drukhuis Zevenblad\nOffset | Digitaal | Afwerking\nLoubergseweg 3, 6900 ZZ Zevenaar\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFACTUURNUMMER     2600114\nFACTUURDATUM      14-01-2026\nVERVALDATUM       13-02-2026\n\nOrder    Omschrijving                                              Bedrag\nZ-3011   Brochure A4 24 pagina's Stadsfonds\n         oplage 2.500 ex., per 1.000 ex.     684,00              1.710,00\n\n                                       Totaal excl. btw     1.710,00\n                                       Btw hoog 21%           359,10\n                                       Totaal incl. btw     2.069,10\n\nBetaling binnen 30 dagen. Betaalt u binnen 14 dagen na de factuurdatum, dan mag u\n1,5% van het totaal incl. btw aftrekken. IBAN NL00TEST0000000401"
+},
+{
+"id": "h-010",
+"kind": "invoice",
+"received": "2026-01-21",
+"status": "paid",
+"text": "postwijzer | social media op de automatische piloot\n------------------------------------------------------\nRekening voor Papierkraan Reclame & Ontwerp B.V.\nRekeningnr. 26040 van 20/1/2026\n\nPakket Bureau: posts voor al je kanalen inplannen, goedkeuren en plaatsen\n(10 kanalen gekoppeld: papierkraan en 9 klantaccounts)\n20/1/2026 tot en met 19/4/2026, 3 maanden van 69,00       207,00\nbtw 21%                                                 43,47\n                                                      -------\nsamen                                                  250,47\n\nGraag binnen 14 dagen naar NL00TEST0000000409 (Postwijzer)"
+},
+{
+"id": "h-011",
+"kind": "invoice",
+"received": "2026-01-23",
+"status": "paid",
+"text": "Koffiebranderij Morgenrood\nvers gebrand in Velp\n\nFactuur M6021 | 22-01-2026\nBezorgd bij: Papierkraan Reclame & Ontwerp B.V., Blekerskade 14, Arnhem\n\nArtikel                      Aantal    Prijs   Btw     Totaal\nHuismelange bonen, kg            24    17,80    9%     427,20\nReinigingstabletten, pot          2    14,25   21%      28,50\n\n  exclusief btw 455,70\n  btw 9% over 427,20: 38,45\n  btw 21% over 28,50: 5,99\n  totaal € 500,14\nBetalen mag binnen 14 dagen op NL00TEST0000000410."
+},
+{
+"id": "h-012",
+"kind": "invoice",
+"received": "2026-01-27",
+"status": "paid",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  26011\nDatum:      27-01-2026\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 1-2026: 29-12-2025 t/m 25-01-2026\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     27,40    1.424,80\n\nNetto 1.424,80    BTW 21% 299,21    TOTAAL EUR 1.724,01\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-013",
+"kind": "invoice",
+"received": "2026-01-29",
+"status": "paid",
+"text": "Fotostudio Lichtlek\nCoehoornstraat 88\n6800 ZZ Arnhem\nKvK 00000402 / btw NL000000402B01\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFactuur 2026-0007\nFactuurdatum: 29 januari 2026\nVervaldatum: 12 februari 2026\n\nAantal   Omschrijving   Prijs   Bedrag   Btw\n1 x   Fotografie, hele dag (catalogus Van Zolder)   € 795,00   € 795,00   21%\n18 x   Nabewerking per beeld   € 9,50   € 171,00   21%\n\nSubtotaal   € 966,00\n21% btw   € 202,86\nTotaal   € 1.168,86\n\nWe verzoeken je vriendelijk het bedrag van € 1.168,86 vóór 12 februari 2026 over te maken op NL00TEST0000000402 onder vermelding van 2026-0007."
+},
+{
+"id": "h-014",
+"kind": "invoice",
+"received": "2026-02-02",
+"status": "paid",
+"text": "FIETSKOERIERS JANSPOORT                       Ritstaat en factuur 26001\nOpdrachtgever: Papierkraan Reclame & Ontwerp B.V.\nPeriode: januari 2026                          Datum: 31-01-2026\n\nDag    Ritnr  Dienst                     Bestemming                          Bedrag\n06-01  40223  Rit binnen de stad         Drukhuis                             9,25\n14-01  40236  Rit regio Arnhem-Nijmegen  Nijmegen, klant Stadsfonds          18,50\n27-01  40249  Rit binnen de stad         Stadhuis                             9,25\n\n3 ritten      ex btw 37,00      btw 21% 7,77      te betalen 44,77\n14 dagen - NL00TEST0000000411 - vermeld a.u.b. 26001"
+},
+{
+"id": "h-015",
+"kind": "invoice",
+"received": "2026-02-05",
+"status": "paid",
+"text": "Invoice\nInvoice number   VHV-88537\nDate of issue    February 5, 2026\nDate due         February 5, 2026\n\nVectorhaven Software Ltd                 Bill to\n14 Slipway Lane, Cork, Ireland           Papierkraan Reclame & Ontwerp B.V.\nVAT IE0000403X                           Arnhem, Netherlands\n\nEUR 744.00 due February 5, 2026\n\nDescription                              Qty     Unit price      Amount\nVectorhaven Studio (monthly, per seat)   24      31.00           744.00\nFeb 5 - Mar 5, 2026\n\nSubtotal                                                         744.00\nVAT (0%, reverse charge)                                         0.00\nTotal                                                            744.00\nAmount due                                                       EUR 744.00\n\nCharged automatically to the account on file."
+},
+{
+"id": "h-016",
+"kind": "invoice",
+"received": "2026-02-08",
+"status": "paid",
+"text": "Plaatsplan B.V.\nFactuurnummer\nFactuurdatum\nAccount\nPeriode\n\nPLP260791\n8 feb. 2026\npapierkraan-arnhem\n8 feb. 2026 - 7 mrt. 2026\n\nOmschrijving\nPlaatsplan Team: berichten inplannen en publiceren op social media\n10 kanalen, 5 gebruikers\n\n€ 89,00\n\nSubtotaal € 89,00\nBtw (21%) € 18,69\nTotaal € 107,69\nWordt afgeschreven van je creditcard\n\nPapierkraan Reclame & Ontwerp B.V., Blekerskade 14, 6800 ZZ Arnhem"
+},
+{
+"id": "h-017",
+"kind": "invoice",
+"received": "2026-02-11",
+"status": "paid",
+"text": "Zuilenring Buitenreclame\nReclamezuilen en abri's in 40 gemeenten\n\nFACTUUR ZB-10418\nKlant: Papierkraan Reclame & Ontwerp B.V.\nDatum: 10-02-2026   Uiterlijk te voldoen: 12-03-2026\n\nCampagne          Week   Vlakken   Tarief p. vlak   Bedrag\nStadsfonds        8      12        185,00           2.220,00\n\nBedrag excl. btw EUR 2.220,00\nBtw (21%) EUR 466,20\nTotaal incl. btw EUR 2.686,20\n\nBetaling op NL00TEST0000000416 met factuurnummer."
+},
+{
+"id": "h-018",
+"kind": "invoice",
+"received": "2026-02-11",
+"status": "paid",
+"text": "ZWERMTEL ZAKELIJK\nJe factuur voor februari\n\nTotaal   € 412,61\nWe schrijven dit rond 20 februari 2026 af.\n\nKlant            Papierkraan Reclame & Ontwerp B.V.\nKlantnummer      8041177\nFactuurnummer    Z2026028041177\nFactuurdatum     10 februari 2026\n\nAbonnementen 1 t/m 28 februari\n28 x Zwerm Onbeperkt NL à 11,95                      334,60\nGebruik buiten de EU                                 6,40\nTotaal zonder btw                                    341,00\n21% btw                                              71,61\n\nZo zit je factuur in elkaar? Kijk op je persoonlijke pagina."
+},
+{
+"id": "h-019",
+"kind": "invoice",
+"received": "2026-02-12",
+"status": "paid",
+"text": "Schrijfkamer Puntkomma\ntekst, redactie en eindredactie\n\nAan Papierkraan Reclame & Ontwerp B.V., afdeling administratie\nApeldoorn, 12 februari 2026\nFactuur 26-04\n\nBeste mensen van Papierkraan,\n\nHierbij mijn factuur voor het volgende werk:\n\nOpdracht T-109, brochuretekst Stadsfonds\n11 uur à € 78,00 = € 858,00\n\nBedrag zonder btw: € 858,00\nBtw 21%: € 180,18\nBedrag met btw: € 1.038,18\n\nWil je dit binnen drie weken overmaken naar NL00TEST0000000412?\nBtw-id NL000000412B01, KvK 00000412"
+},
+{
+"id": "h-020",
+"kind": "invoice",
+"received": "2026-02-13",
+"status": "paid",
+"text": "Stroomvlier Energie                                         Maandfactuur elektriciteit\nKlantnummer 5520137   Factuurnummer 5520137-2601   Factuurdatum 12-02-2026\nLeveringsadres: Blekerskade 14, Arnhem (Papierkraan Reclame & Ontwerp B.V.)\n\nIn januari 2026 heeft u 2.980 kWh verbruikt.\n\nLeveringstarief       2.980 kWh x € 0,1985     € 591,53\nVaste leveringskosten                       € 9,75\nNetbeheer aansluiting 3x80A                 € 112,40\nSubtotaal                                   € 713,68\nBtw 21%                                     € 149,87\nAf te schrijven op 26-02-2026            € 863,55\n\nWij schrijven dit bedrag af van NL00TEST0000000990. Meterstanden: zie uw online omgeving."
+},
+{
+"id": "h-021",
+"kind": "invoice",
+"received": "2026-02-20",
+"status": "paid",
+"text": "Drukhuis Zevenblad\nOffset | Digitaal | Afwerking\nLoubergseweg 3, 6900 ZZ Zevenaar\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFACTUURNUMMER     2600239\nFACTUURDATUM      19-02-2026\nVERVALDATUM       21-03-2026\n\nOrder    Omschrijving                                              Bedrag\nZ-3058   Flyer A5 135 grams glans\n         oplage 20.000 ex., per 1.000 ex.      31,50                630,00\n\n                                       Totaal excl. btw       630,00\n                                       Btw hoog 21%           132,30\n                                       Totaal incl. btw       762,30\n\nBetaling binnen 30 dagen. Betaalt u binnen 14 dagen na de factuurdatum, dan mag u\n1,5% van het totaal incl. btw aftrekken. IBAN NL00TEST0000000401"
+},
+{
+"id": "h-022",
+"kind": "invoice",
+"received": "2026-02-24",
+"status": "paid",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  26022\nDatum:      24-02-2026\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 2-2026: 26-01-2026 t/m 22-02-2026\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     27,40    1.424,80\n\nNetto 1.424,80    BTW 21% 299,21    TOTAAL EUR 1.724,01\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-023",
+"kind": "invoice",
+"received": "2026-02-28",
+"status": "paid",
+"text": "Musterkarton Wiesengrund GmbH\nAm Wiesengrund 9, 47500 Kleve\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\nNL-6800 ZZ Arnhem\n\nRECHNUNG WG-20418\nRechnungs- und Lieferdatum: 24.02.2026\n\nPos  Menge     Artikel                                  E-Preis      Betrag\n1    40 Bogen  Musterkarton 700 g, weiß, 50 x 70 cm        3,90      156,00\n2    10 Bogen  Graupappe 2 mm, 70 x 100 cm                 4,60      46,00\n\nRechnungsbetrag EUR 202,00\nSteuerfreie innergemeinschaftliche Lieferung.\nZahlbar innerhalb von 30 Tagen netto, ohne Abzug. Konto DE00TEST0000000419"
+},
+{
+"id": "h-024",
+"kind": "invoice",
+"received": "2026-03-02",
+"status": "paid",
+"text": "FIETSKOERIERS JANSPOORT                       Ritstaat en factuur 26002\nOpdrachtgever: Papierkraan Reclame & Ontwerp B.V.\nPeriode: februari 2026                          Datum: 28-02-2026\n\nDag    Ritnr  Dienst                     Bestemming                          Bedrag\n03-02  40262  Rit binnen de stad         Fotostudio                           9,25\n11-02  40275  Rit binnen de stad         Stadhuis                             9,25\n19-02  40288  Rit regio Arnhem-Nijmegen  Wageningen                          18,50\n24-02  40301  Rit binnen de stad         Musis                                9,25\n\n4 ritten      ex btw 46,25      btw 21% 9,71      te betalen 55,96\n14 dagen - NL00TEST0000000411 - vermeld a.u.b. 26002"
+},
+{
+"id": "h-025",
+"kind": "invoice",
+"received": "2026-03-04",
+"status": "paid",
+"text": "                     PLANKEN & SPANTEN STANDBOUW\n                    beursstands - decors - opslag\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nfactuurnummer: PS-2614\ndatum: 3 mrt. 2026\nbetreft: stand Woonbelang op de Voorjaarsbeurs, aanneemsom 12.500,00\n\n1e termijn (40%) bij opdracht                               5.000,00\n\nsubtotaal 5.000,00\nbtw 21% 1.050,00\ntotaal te betalen 6.050,00\n\nbetaling binnen 21 dagen op NL00TEST0000000414"
+},
+{
+"id": "h-026",
+"kind": "invoice",
+"received": "2026-03-05",
+"status": "paid",
+"text": "Invoice\nInvoice number   VHV-88954\nDate of issue    March 5, 2026\nDate due         March 5, 2026\n\nVectorhaven Software Ltd                 Bill to\n14 Slipway Lane, Cork, Ireland           Papierkraan Reclame & Ontwerp B.V.\nVAT IE0000403X                           Arnhem, Netherlands\n\nEUR 744.00 due March 5, 2026\n\nDescription                              Qty     Unit price      Amount\nVectorhaven Studio (monthly, per seat)   24      31.00           744.00\nMar 5 - Apr 5, 2026\n\nSubtotal                                                         744.00\nVAT (0%, reverse charge)                                         0.00\nTotal                                                            744.00\nAmount due                                                       EUR 744.00\n\nCharged automatically to the account on file."
+},
+{
+"id": "h-027",
+"kind": "invoice",
+"received": "2026-03-08",
+"status": "paid",
+"text": "Plaatsplan B.V.\nFactuurnummer\nFactuurdatum\nAccount\nPeriode\n\nPLP261524\n8 mrt. 2026\npapierkraan-arnhem\n8 mrt. 2026 - 7 apr. 2026\n\nOmschrijving\nPlaatsplan Team: berichten inplannen en publiceren op social media\n10 kanalen, 5 gebruikers\n\n€ 89,00\n\nSubtotaal € 89,00\nBtw (21%) € 18,69\nTotaal € 107,69\nWordt afgeschreven van je creditcard\n\nPapierkraan Reclame & Ontwerp B.V., Blekerskade 14, 6800 ZZ Arnhem"
+},
+{
+"id": "h-028",
+"kind": "invoice",
+"received": "2026-03-10",
+"status": "paid",
+"text": "ZWERMTEL ZAKELIJK\nJe factuur voor maart\n\nTotaal   € 404,87\nWe schrijven dit rond 19 maart 2026 af.\n\nKlant            Papierkraan Reclame & Ontwerp B.V.\nKlantnummer      8041177\nFactuurnummer    Z2026038041177\nFactuurdatum     9 maart 2026\n\nAbonnementen 1 t/m 31 maart\n28 x Zwerm Onbeperkt NL à 11,95                      334,60\nTotaal zonder btw                                    334,60\n21% btw                                              70,27\n\nZo zit je factuur in elkaar? Kijk op je persoonlijke pagina."
+},
+{
+"id": "h-029",
+"kind": "invoice",
+"received": "2026-03-13",
+"status": "paid",
+"text": "Koffiebranderij Morgenrood\nvers gebrand in Velp\n\nFactuur M6058 | 12-03-2026\nBezorgd bij: Papierkraan Reclame & Ontwerp B.V., Blekerskade 14, Arnhem\n\nArtikel                      Aantal    Prijs   Btw     Totaal\nHuismelange bonen, kg            24    17,80    9%     427,20\nReinigingstabletten, pot          2    14,25   21%      28,50\n\n  exclusief btw 455,70\n  btw 9% over 427,20: 38,45\n  btw 21% over 28,50: 5,99\n  totaal € 500,14\nBetalen mag binnen 14 dagen op NL00TEST0000000410."
+},
+{
+"id": "h-030",
+"kind": "invoice",
+"received": "2026-03-13",
+"status": "paid",
+"text": "Stroomvlier Energie                                         Maandfactuur elektriciteit\nKlantnummer 5520137   Factuurnummer 5520137-2602   Factuurdatum 12-03-2026\nLeveringsadres: Blekerskade 14, Arnhem (Papierkraan Reclame & Ontwerp B.V.)\n\nIn februari 2026 heeft u 2.715 kWh verbruikt.\n\nLeveringstarief       2.715 kWh x € 0,1985     € 538,93\nVaste leveringskosten                       € 9,75\nNetbeheer aansluiting 3x80A                 € 112,40\nSubtotaal                                   € 661,08\nBtw 21%                                     € 138,83\nAf te schrijven op 26-03-2026            € 799,91\n\nWij schrijven dit bedrag af van NL00TEST0000000990. Meterstanden: zie uw online omgeving."
+},
+{
+"id": "h-031",
+"kind": "invoice",
+"received": "2026-03-17",
+"status": "paid",
+"text": "Fontkamer Zuidwal                                     Letters & licenties\n                                                      Zuidwal 40, 5200 ZZ Den Bosch\nFactuur aan\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nNummer            FZ-2026-031\nDatum             16-03-2026\nBetaaltermijn     30 dagen\n\nLicentie                                               Aantal     Bedrag\nWebfontpakket bureau, 25 families, jaarlicentie        1          640,00\n\n                                          Bedrag excl.     640,00\n                                          Btw 21%          134,40\n                                          Te voldoen       774,40\n\nDe jaarlicentie loopt van 16-03-2026 t/m 15-03-2027 en gaat daarna stilzwijgend een\njaar verder. Opzeggen kan per e-mail tot uiterlijk een maand voor de einddatum.\n\nRekening NL00TEST0000000404 t.n.v. Fontkamer Zuidwal"
+},
+{
+"id": "h-032",
+"kind": "invoice",
+"received": "2026-03-17",
+"status": "paid",
+"text": "Papierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\n                                      PAKHUIS ELDERKADE BEHEER B.V.\n                                      Elderkade 1, 6800 ZZ Arnhem\n\nHuurfactuur 260108                                   Arnhem, 16 maart 2026\nObject: 2e verdieping, 610 m², huurovereenkomst PE-02-06\n\nKale huur 2e kwartaal 2026                      EUR 9.450,00\nVoorschot servicekosten                         EUR 1.180,00\nParkeerplaatsen binnenterrein                     EUR 540,00\n                                                ------------\nNetto                                          EUR 11.170,00\nOmzetbelasting 21%                              EUR 2.345,70\nTotaal                                         EUR 13.515,70\n\nHuur is vooraf verschuldigd, uiterlijk op de eerste dag van het kwartaal,\nop rekening NL00TEST0000000405."
+},
+{
+"id": "h-033",
+"kind": "invoice",
+"received": "2026-03-19",
+"status": "paid",
+"text": "Fotostudio Lichtlek\nCoehoornstraat 88\n6800 ZZ Arnhem\nKvK 00000402 / btw NL000000402B01\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFactuur 2026-0019\nFactuurdatum: 19 maart 2026\nVervaldatum: 2 april 2026\n\nAantal   Omschrijving   Prijs   Bedrag   Btw\n1 x   Fotografie, halve dag (portretten bestuur)   € 450,00   € 450,00   21%\n11 x   Nabewerking per beeld   € 9,50   € 104,50   21%\n64 x   Reiskosten per km   € 0,35   € 22,40   21%\n\nSubtotaal   € 576,90\n21% btw   € 121,15\nTotaal   € 698,05\n\nWe verzoeken je vriendelijk het bedrag van € 698,05 vóór 2 april 2026 over te maken op NL00TEST0000000402 onder vermelding van 2026-0019."
+},
+{
+"id": "h-034",
+"kind": "credit_note",
+"received": "2026-03-19",
+"status": "paid",
+"text": "Koffiebranderij Morgenrood\nvers gebrand in Velp\n\nCreditfactuur MC604 | 18-03-2026\nBezorgd bij: Papierkraan Reclame & Ontwerp B.V., Blekerskade 14, Arnhem\n\nArtikel                      Aantal    Prijs   Btw     Totaal\nHuismelange bonen, kg            -4    17,80    9%     -71,20\n\n  exclusief btw -71,20\n  btw 9% over -71,20: -6,41\n  tegoed € -77,61\n  Retour: 4 kg te oud gebrand, factuur M6058.\nWe trekken dit af van uw volgende factuur."
+},
+{
+"id": "h-035",
+"kind": "invoice",
+"received": "2026-03-24",
+"status": "paid",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  26033\nDatum:      24-03-2026\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 3-2026: 23-02-2026 t/m 22-03-2026\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     27,40    1.424,80\n\nNetto 1.424,80    BTW 21% 299,21    TOTAAL EUR 1.724,01\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-036",
+"kind": "invoice",
+"received": "2026-04-02",
+"status": "paid",
+"text": "FIETSKOERIERS JANSPOORT                       Ritstaat en factuur 26003\nOpdrachtgever: Papierkraan Reclame & Ontwerp B.V.\nPeriode: maart 2026                          Datum: 31-03-2026\n\nDag    Ritnr  Dienst                     Bestemming                          Bedrag\n05-03  40314  Rit binnen de stad         Stadhuis                             9,25\n05-03  40327  Rit binnen de stad         Stadhuis, tweede zending             9,25\n17-03  40340  Rit regio Arnhem-Nijmegen  Nijmegen, klant Stadsfonds          18,50\n\n3 ritten      ex btw 37,00      btw 21% 7,77      te betalen 44,77\n14 dagen - NL00TEST0000000411 - vermeld a.u.b. 26003"
+},
+{
+"id": "h-037",
+"kind": "invoice",
+"received": "2026-04-05",
+"status": "paid",
+"text": "Invoice\nInvoice number   VHV-89371\nDate of issue    April 5, 2026\nDate due         April 5, 2026\n\nVectorhaven Software Ltd                 Bill to\n14 Slipway Lane, Cork, Ireland           Papierkraan Reclame & Ontwerp B.V.\nVAT IE0000403X                           Arnhem, Netherlands\n\nEUR 744.00 due April 5, 2026\n\nDescription                              Qty     Unit price      Amount\nVectorhaven Studio (monthly, per seat)   24      31.00           744.00\nApr 5 - May 5, 2026\n\nSubtotal                                                         744.00\nVAT (0%, reverse charge)                                         0.00\nTotal                                                            744.00\nAmount due                                                       EUR 744.00\n\nCharged automatically to the account on file."
+},
+{
+"id": "h-038",
+"kind": "invoice",
+"received": "2026-04-08",
+"status": "paid",
+"text": "Kopieerhof Machinelease                    Factuur        KM262077\nPostbus 13                                 Datum          07-04-2026\n7300 ZZ Apeldoorn                          Contract       L-3391\n                                           Machine        A3 kleur, serienr. 77K0413\n\nPapierkraan Reclame & Ontwerp B.V.\n\nLeasetermijn 2e kwartaal 2026 (vooraf)                          330,00\nAfdrukken vorig kwartaal volgens tellerstand\n  zwart    4.480 x 0,0085                                        38,08\n  kleur    3.910 x 0,0620                                       242,42\n                                                           ----------\nTotaal exclusief btw                                           610,50\nBtw 21%                                                        128,21\nTotaal inclusief btw                                           738,71\n\nAutomatische incasso rond de 21e. Vragen over toner? Bel de servicedesk."
+},
+{
+"id": "h-039",
+"kind": "invoice",
+"received": "2026-04-08",
+"status": "paid",
+"text": "Plaatsplan B.V.\nFactuurnummer\nFactuurdatum\nAccount\nPeriode\n\nPLP262257\n8 apr. 2026\npapierkraan-arnhem\n8 apr. 2026 - 7 mei 2026\n\nOmschrijving\nPlaatsplan Team: berichten inplannen en publiceren op social media\n10 kanalen, 5 gebruikers\n\n€ 89,00\n\nSubtotaal € 89,00\nBtw (21%) € 18,69\nTotaal € 107,69\nWordt afgeschreven van je creditcard\n\nPapierkraan Reclame & Ontwerp B.V., Blekerskade 14, 6800 ZZ Arnhem"
+},
+{
+"id": "h-040",
+"kind": "invoice",
+"received": "2026-04-08",
+"status": "paid",
+"text": "                     PLANKEN & SPANTEN STANDBOUW\n                    beursstands - decors - opslag\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nfactuurnummer: PS-2623\ndatum: 7 apr. 2026\nbetreft: stand Woonbelang op de Voorjaarsbeurs, aanneemsom 12.500,00\n\n2e termijn (40%) bij start bouw                             5.000,00\n\nsubtotaal 5.000,00\nbtw 21% 1.050,00\ntotaal te betalen 6.050,00\n\nbetaling binnen 21 dagen op NL00TEST0000000414"
+},
+{
+"id": "h-041",
+"kind": "invoice",
+"received": "2026-04-09",
+"status": "paid",
+"text": "Drukhuis Zevenblad\nOffset | Digitaal | Afwerking\nLoubergseweg 3, 6900 ZZ Zevenaar\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFACTUURNUMMER     2600402\nFACTUURDATUM      08-04-2026\nVERVALDATUM       08-05-2026\n\nOrder    Omschrijving                                              Bedrag\nZ-3120   Programmaboekje A5 Lentepodium\n         oplage 3.000 ex., per 1.000 ex.     412,00              1.236,00\nZ-3121   Affiche A2 Lentepodium\n         oplage 300 ex., per 1.000 ex.     890,00                267,00\n\n                                       Totaal excl. btw     1.503,00\n                                       Btw hoog 21%           315,63\n                                       Totaal incl. btw     1.818,63\n\nBetaling binnen 30 dagen. Betaalt u binnen 14 dagen na de factuurdatum, dan mag u\n1,5% van het totaal incl. btw aftrekken. IBAN NL00TEST0000000401"
+},
+{
+"id": "h-042",
+"kind": "invoice",
+"received": "2026-04-10",
+"status": "paid",
+"text": "                                         Cijferkwartier Administraties\n                                                         Velperplein 6\n                                                        6800 ZZ Arnhem\n\nPapierkraan Reclame & Ontwerp B.V.\nt.a.v. de directie\n\nDeclaratie CK-3388                                      9 april 2026\n\nAdministratie en btw-aangifte 1e kwartaal 2026\n\n      Honorarium (vast bedrag)        €  1.260,00\n      Omzetbelasting 21%              €  264,60\n      Totaal                          €  1.524,60\n\nWij verzoeken u dit bedrag binnen 30 dagen te voldoen op NL00TEST0000000418."
+},
+{
+"id": "h-043",
+"kind": "invoice",
+"received": "2026-04-11",
+"status": "paid",
+"text": "ZWERMTEL ZAKELIJK\nJe factuur voor april\n\nTotaal   € 427,55\nWe schrijven dit rond 20 april 2026 af.\n\nKlant            Papierkraan Reclame & Ontwerp B.V.\nKlantnummer      8041177\nFactuurnummer    Z2026048041177\nFactuurdatum     10 april 2026\n\nAbonnementen 1 t/m 30 april\n28 x Zwerm Onbeperkt NL à 11,95                      334,60\nGebruik buiten de EU                                 18,75\nTotaal zonder btw                                    353,35\n21% btw                                              74,20\n\nZo zit je factuur in elkaar? Kijk op je persoonlijke pagina."
+},
+{
+"id": "h-044",
+"kind": "invoice",
+"received": "2026-04-13",
+"status": "paid",
+"text": "Stroomvlier Energie                                         Maandfactuur elektriciteit\nKlantnummer 5520137   Factuurnummer 5520137-2603   Factuurdatum 12-04-2026\nLeveringsadres: Blekerskade 14, Arnhem (Papierkraan Reclame & Ontwerp B.V.)\n\nIn maart 2026 heeft u 2.440 kWh verbruikt.\n\nLeveringstarief       2.440 kWh x € 0,1985     € 484,34\nVaste leveringskosten                       € 9,75\nNetbeheer aansluiting 3x80A                 € 112,40\nSubtotaal                                   € 606,49\nBtw 21%                                     € 127,36\nAf te schrijven op 26-04-2026            € 733,85\n\nWij schrijven dit bedrag af van NL00TEST0000000990. Meterstanden: zie uw online omgeving."
+},
+{
+"id": "h-045",
+"kind": "invoice",
+"received": "2026-04-15",
+"status": "paid",
+"text": "Zuilenring Buitenreclame\nReclamezuilen en abri's in 40 gemeenten\n\nFACTUUR ZB-10477\nKlant: Papierkraan Reclame & Ontwerp B.V.\nDatum: 14-04-2026   Uiterlijk te voldoen: 14-05-2026\n\nCampagne          Week   Vlakken   Tarief p. vlak   Bedrag\nLentepodium       17     20        185,00           3.700,00\n\nBedrag excl. btw EUR 3.700,00\nBtw (21%) EUR 777,00\nTotaal incl. btw EUR 4.477,00\n\nBetaling op NL00TEST0000000416 met factuurnummer."
+},
+{
+"id": "h-046",
+"kind": "invoice",
+"received": "2026-04-21",
+"status": "paid",
+"text": "postwijzer | social media op de automatische piloot\n------------------------------------------------------\nRekening voor Papierkraan Reclame & Ontwerp B.V.\nRekeningnr. 26137 van 20/4/2026\n\nPakket Bureau: posts voor al je kanalen inplannen, goedkeuren en plaatsen\n(10 kanalen gekoppeld: papierkraan en 9 klantaccounts)\n20/4/2026 tot en met 19/7/2026, 3 maanden van 69,00       207,00\nbtw 21%                                                 43,47\n                                                      -------\nsamen                                                  250,47\n\nGraag binnen 14 dagen naar NL00TEST0000000409 (Postwijzer)"
+},
+{
+"id": "h-047",
+"kind": "invoice",
+"received": "2026-04-21",
+"status": "paid",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  26044\nDatum:      21-04-2026\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 4-2026: 23-03-2026 t/m 19-04-2026\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     27,40    1.424,80\n\nNetto 1.424,80    BTW 21% 299,21    TOTAAL EUR 1.724,01\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-048",
+"kind": "invoice",
+"received": "2026-04-23",
+"status": "paid",
+"text": "Schrijfkamer Puntkomma\ntekst, redactie en eindredactie\n\nAan Papierkraan Reclame & Ontwerp B.V., afdeling administratie\nApeldoorn, 23 april 2026\nFactuur 26-11\n\nBeste mensen van Papierkraan,\n\nHierbij mijn factuur voor het volgende werk:\n\nOpdracht T-114, interviews personeelsblad Rijwielhuis\n16 uur à € 78,00 = € 1.248,00\n\nBedrag zonder btw: € 1.248,00\nBtw 21%: € 262,08\nBedrag met btw: € 1.510,08\n\nWil je dit binnen drie weken overmaken naar NL00TEST0000000412?\nBtw-id NL000000412B01, KvK 00000412"
+},
+{
+"id": "h-049",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "FIETSKOERIERS JANSPOORT                       Ritstaat en factuur 26004\nOpdrachtgever: Papierkraan Reclame & Ontwerp B.V.\nPeriode: april 2026                          Datum: 30-04-2026\n\nDag    Ritnr  Dienst                     Bestemming                          Bedrag\n02-04  40353  Rit binnen de stad         Drukhuis                             9,25\n09-04  40366  Spoedrit buiten de regio   Utrecht, proefdruk Lentepodium      46,00\n16-04  40379  Rit binnen de stad         Musis                                9,25\n22-04  40392  Rit regio Arnhem-Nijmegen  Doesburg                            18,50\n29-04  40405  Rit binnen de stad         Stadhuis                             9,25\n\n5 ritten      ex btw 92,25      btw 21% 19,37      te betalen 111,62\n14 dagen - NL00TEST0000000411 - vermeld a.u.b. 26004"
+},
+{
+"id": "h-050",
+"kind": "invoice",
+"received": "2026-05-05",
+"status": "paid",
+"text": "Invoice\nInvoice number   VHV-89788\nDate of issue    May 5, 2026\nDate due         May 5, 2026\n\nVectorhaven Software Ltd                 Bill to\n14 Slipway Lane, Cork, Ireland           Papierkraan Reclame & Ontwerp B.V.\nVAT IE0000403X                           Arnhem, Netherlands\n\nEUR 744.00 due May 5, 2026\n\nDescription                              Qty     Unit price      Amount\nVectorhaven Studio (monthly, per seat)   24      31.00           744.00\nMay 5 - Jun 5, 2026\n\nSubtotal                                                         744.00\nVAT (0%, reverse charge)                                         0.00\nTotal                                                            744.00\nAmount due                                                       EUR 744.00\n\nCharged automatically to the account on file."
+},
+{
+"id": "h-051",
+"kind": "invoice",
+"received": "2026-05-08",
+"status": "paid",
+"text": "Koffiebranderij Morgenrood\nvers gebrand in Velp\n\nFactuur M6097 | 07-05-2026\nBezorgd bij: Papierkraan Reclame & Ontwerp B.V., Blekerskade 14, Arnhem\n\nArtikel                      Aantal    Prijs   Btw     Totaal\nHuismelange bonen, kg            24    17,80    9%     427,20\n\n  exclusief btw 427,20\n  btw 9% over 427,20: 38,45\n  totaal € 465,65\n  af: creditfactuur MC604  -77,61\n  u betaalt € 388,04\nBetalen mag binnen 14 dagen op NL00TEST0000000410."
+},
+{
+"id": "h-052",
+"kind": "invoice",
+"received": "2026-05-08",
+"status": "paid",
+"text": "Plaatsplan B.V.\nFactuurnummer\nFactuurdatum\nAccount\nPeriode\n\nPLP262990\n8 mei 2026\npapierkraan-arnhem\n8 mei 2026 - 7 jun. 2026\n\nOmschrijving\nPlaatsplan Team: berichten inplannen en publiceren op social media\n10 kanalen, 5 gebruikers\n\n€ 89,00\n\nSubtotaal € 89,00\nBtw (21%) € 18,69\nTotaal € 107,69\nWordt afgeschreven van je creditcard\n\nPapierkraan Reclame & Ontwerp B.V., Blekerskade 14, 6800 ZZ Arnhem"
+},
+{
+"id": "h-053",
+"kind": "invoice",
+"received": "2026-05-13",
+"status": "paid",
+"text": "                     PLANKEN & SPANTEN STANDBOUW\n                    beursstands - decors - opslag\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nfactuurnummer: PS-2632\ndatum: 12 mei 2026\nbetreft: stand Woonbelang op de Voorjaarsbeurs, aanneemsom 12.500,00\n\n3e termijn (20%) na oplevering                              2.500,00\n\nsubtotaal 2.500,00\nbtw 21% 525,00\ntotaal te betalen 3.025,00\n\nbetaling binnen 21 dagen op NL00TEST0000000414"
+},
+{
+"id": "h-054",
+"kind": "invoice",
+"received": "2026-05-13",
+"status": "paid",
+"text": "Stroomvlier Energie                                         Maandfactuur elektriciteit\nKlantnummer 5520137   Factuurnummer 5520137-2604   Factuurdatum 12-05-2026\nLeveringsadres: Blekerskade 14, Arnhem (Papierkraan Reclame & Ontwerp B.V.)\n\nIn april 2026 heeft u 1.890 kWh verbruikt.\n\nLeveringstarief       1.890 kWh x € 0,1985     € 375,17\nVaste leveringskosten                       € 9,75\nNetbeheer aansluiting 3x80A                 € 112,40\nSubtotaal                                   € 497,32\nBtw 21%                                     € 104,44\nAf te schrijven op 26-05-2026            € 601,76\n\nWij schrijven dit bedrag af van NL00TEST0000000990. Meterstanden: zie uw online omgeving."
+},
+{
+"id": "h-055",
+"kind": "invoice",
+"received": "2026-05-19",
+"status": "paid",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  26055\nDatum:      19-05-2026\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 5-2026: 20-04-2026 t/m 17-05-2026\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     27,40    1.424,80\nGlasbewassing buitenzijde             1,00    165,00      165,00\n\nNetto 1.589,80    BTW 21% 333,86    TOTAAL EUR 1.923,66\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-056",
+"kind": "invoice",
+"received": "2026-05-19",
+"status": "paid",
+"text": "Webhoek Gelre - hosting en domeinnamen\n\nFactuur       : WG26-0418\nDatum         : 19-05-2026\nRelatie       : WG0713, Papierkraan Reclame & Ontwerp B.V.\n\nProduct       : Webhosting + domeinnaam\nDomein        : lentepodium.example\nLooptijd      : 19-05-2026 - 18-05-2027\nBedrag        : € 132,00\n21 % btw      : € 27,72\nTotaalbedrag  : € 159,72\n\nHet pakket wordt na de looptijd steeds met 12 maanden verlengd. Opzegtermijn 1 maand.\nBetalen binnen 14 dagen, NL00TEST0000000417."
+},
+{
+"id": "h-057",
+"kind": "invoice",
+"received": "2026-05-21",
+"status": "paid",
+"text": "Drukhuis Zevenblad\nOffset | Digitaal | Afwerking\nLoubergseweg 3, 6900 ZZ Zevenaar\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFACTUURNUMMER     2600517\nFACTUURDATUM      20-05-2026\nVERVALDATUM       19-06-2026\n\nOrder    Omschrijving                                              Bedrag\nZ-3177   Flyer A5 135 grams glans\n         oplage 2.500 ex., per 1.000 ex.      74,00                185,00\n\n                                       Totaal excl. btw       185,00\n                                       Btw hoog 21%            38,85\n                                       Totaal incl. btw       223,85\n\nBetaling binnen 30 dagen. Betaalt u binnen 14 dagen na de factuurdatum, dan mag u\n1,5% van het totaal incl. btw aftrekken. IBAN NL00TEST0000000401"
+},
+{
+"id": "h-058",
+"kind": "invoice",
+"received": "2026-05-22",
+"status": "paid",
+"text": "                                         Cijferkwartier Administraties\n                                                         Velperplein 6\n                                                        6800 ZZ Arnhem\n\nPapierkraan Reclame & Ontwerp B.V.\nt.a.v. de directie\n\nDeclaratie CK-3421                                      21 mei 2026\n\nSamenstellen jaarrekening 2025\n\n      Honorarium (vast bedrag)        €  2.950,00\n      Omzetbelasting 21%              €  619,50\n      Totaal                          €  3.569,50\n\nWij verzoeken u dit bedrag binnen 30 dagen te voldoen op NL00TEST0000000418."
+},
+{
+"id": "h-059",
+"kind": "invoice",
+"received": "2026-05-28",
+"status": "paid",
+"text": "Fotostudio Lichtlek\nCoehoornstraat 88\n6800 ZZ Arnhem\nKvK 00000402 / btw NL000000402B01\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFactuur 2026-0034\nFactuurdatum: 28 mei 2026\nVervaldatum: 11 juni 2026\n\nAantal   Omschrijving   Prijs   Bedrag   Btw\n2 x   Fotografie, hele dag (campagne Rijwielhuis)   € 795,00   € 1.590,00   21%\n40 x   Nabewerking per beeld   € 9,50   € 380,00   21%\n\nSubtotaal   € 1.970,00\n21% btw   € 413,70\nTotaal   € 2.383,70\n\nWe verzoeken je vriendelijk het bedrag van € 2.383,70 vóór 11 juni 2026 over te maken op NL00TEST0000000402 onder vermelding van 2026-0034."
+},
+{
+"id": "h-060",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "FIETSKOERIERS JANSPOORT                       Ritstaat en factuur 26005\nOpdrachtgever: Papierkraan Reclame & Ontwerp B.V.\nPeriode: mei 2026                          Datum: 31-05-2026\n\nDag    Ritnr  Dienst                     Bestemming                          Bedrag\n07-05  40418  Rit binnen de stad         Fotostudio                           9,25\n20-05  40431  Rit regio Arnhem-Nijmegen  Wageningen                          18,50\n\n2 ritten      ex btw 27,75      btw 21% 5,83      te betalen 33,58\n14 dagen - NL00TEST0000000411 - vermeld a.u.b. 26005"
+},
+{
+"id": "h-061",
+"kind": "invoice",
+"received": "2026-06-05",
+"status": "paid",
+"text": "Invoice\nInvoice number   VHV-90205\nDate of issue    June 5, 2026\nDate due         June 5, 2026\n\nVectorhaven Software Ltd                 Bill to\n14 Slipway Lane, Cork, Ireland           Papierkraan Reclame & Ontwerp B.V.\nVAT IE0000403X                           Arnhem, Netherlands\n\nEUR 837.00 due June 5, 2026\n\nDescription                              Qty     Unit price      Amount\nVectorhaven Studio (monthly, per seat)   27      31.00           837.00\nJun 5 - Jul 5, 2026\n\nSubtotal                                                         837.00\nVAT (0%, reverse charge)                                         0.00\nTotal                                                            837.00\nAmount due                                                       EUR 837.00\n\nCharged automatically to the account on file."
+},
+{
+"id": "h-062",
+"kind": "invoice",
+"received": "2026-06-08",
+"status": "paid",
+"text": "Plaatsplan B.V.\nFactuurnummer\nFactuurdatum\nAccount\nPeriode\n\nPLP263723\n8 jun. 2026\npapierkraan-arnhem\n8 jun. 2026 - 7 jul. 2026\n\nOmschrijving\nPlaatsplan Team: berichten inplannen en publiceren op social media\n10 kanalen, 5 gebruikers\n\n€ 89,00\n\nSubtotaal € 89,00\nBtw (21%) € 18,69\nTotaal € 107,69\nWordt afgeschreven van je creditcard\n\nPapierkraan Reclame & Ontwerp B.V., Blekerskade 14, 6800 ZZ Arnhem"
+},
+{
+"id": "h-063",
+"kind": "invoice",
+"received": "2026-06-10",
+"status": "paid",
+"text": "Zuilenring Buitenreclame\nReclamezuilen en abri's in 40 gemeenten\n\nFACTUUR ZB-10560\nKlant: Papierkraan Reclame & Ontwerp B.V.\nDatum: 09-06-2026   Uiterlijk te voldoen: 09-07-2026\n\nCampagne          Week   Vlakken   Tarief p. vlak   Bedrag\nRijwielhuis       25     12        185,00           2.220,00\n\nBedrag excl. btw EUR 2.220,00\nBtw (21%) EUR 466,20\nTotaal incl. btw EUR 2.686,20\n\nBetaling op NL00TEST0000000416 met factuurnummer."
+},
+{
+"id": "h-064",
+"kind": "invoice",
+"received": "2026-06-11",
+"status": "paid",
+"text": "ZWERMTEL ZAKELIJK\nJe factuur voor juni\n\nTotaal   € 404,87\nWe schrijven dit rond 20 juni 2026 af.\n\nKlant            Papierkraan Reclame & Ontwerp B.V.\nKlantnummer      8041177\nFactuurnummer    Z2026068041177\nFactuurdatum     10 juni 2026\n\nAbonnementen 1 t/m 30 juni\n28 x Zwerm Onbeperkt NL à 11,95                      334,60\nTotaal zonder btw                                    334,60\n21% btw                                              70,27\n\nZo zit je factuur in elkaar? Kijk op je persoonlijke pagina."
+},
+{
+"id": "h-065",
+"kind": "invoice",
+"received": "2026-06-13",
+"status": "paid",
+"text": "Stroomvlier Energie                                         Maandfactuur elektriciteit\nKlantnummer 5520137   Factuurnummer 5520137-2605   Factuurdatum 12-06-2026\nLeveringsadres: Blekerskade 14, Arnhem (Papierkraan Reclame & Ontwerp B.V.)\n\nIn mei 2026 heeft u 1.610 kWh verbruikt.\n\nLeveringstarief       1.610 kWh x € 0,1985     € 319,59\nVaste leveringskosten                       € 9,75\nNetbeheer aansluiting 3x80A                 € 112,40\nSubtotaal                                   € 441,74\nBtw 21%                                     € 92,77\nAf te schrijven op 26-06-2026            € 534,51\n\nWij schrijven dit bedrag af van NL00TEST0000000990. Meterstanden: zie uw online omgeving."
+},
+{
+"id": "h-066",
+"kind": "invoice",
+"received": "2026-06-16",
+"status": "paid",
+"text": "Papierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\n                                      PAKHUIS ELDERKADE BEHEER B.V.\n                                      Elderkade 1, 6800 ZZ Arnhem\n\nHuurfactuur 260211                                   Arnhem, 15 juni 2026\nObject: 2e verdieping, 610 m², huurovereenkomst PE-02-06\n\nKale huur 3e kwartaal 2026                      EUR 9.450,00\nVoorschot servicekosten                         EUR 1.180,00\nParkeerplaatsen binnenterrein                     EUR 540,00\nAfrekening servicekosten 2025                     EUR 418,60\n                                                ------------\nNetto                                          EUR 11.588,60\nOmzetbelasting 21%                              EUR 2.433,61\nTotaal                                         EUR 14.022,21\n\nHuur is vooraf verschuldigd, uiterlijk op de eerste dag van het kwartaal,\nop rekening NL00TEST0000000405."
+},
+{
+"id": "h-067",
+"kind": "invoice",
+"received": "2026-06-16",
+"status": "paid",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  26066\nDatum:      16-06-2026\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 6-2026: 18-05-2026 t/m 14-06-2026\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     27,40    1.424,80\n\nNetto 1.424,80    BTW 21% 299,21    TOTAAL EUR 1.724,01\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-068",
+"kind": "invoice",
+"received": "2026-06-17",
+"status": "paid",
+"text": "                     PLANKEN & SPANTEN STANDBOUW\n                    beursstands - decors - opslag\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nfactuurnummer: PS-2651\ndatum: 16 jun. 2026\nbetreft: opslag, 6 maanden\n\nopslag standmateriaal juni t/m november 2026                  390,00\n\nsubtotaal 390,00\nbtw 21% 81,90\ntotaal te betalen 471,90\n\nbetaling binnen 21 dagen op NL00TEST0000000414\n\nEind november brengen wij het materiaal bij u terug; de opslag stopt dan."
+},
+{
+"id": "h-069",
+"kind": "invoice",
+"received": "2026-06-18",
+"status": "paid",
+"text": "Schrijfkamer Puntkomma\ntekst, redactie en eindredactie\n\nAan Papierkraan Reclame & Ontwerp B.V., afdeling administratie\nApeldoorn, 18 juni 2026\nFactuur 26-17\n\nBeste mensen van Papierkraan,\n\nHierbij mijn factuur voor het volgende werk:\n\nOpdracht T-118, webteksten Zorgportaal, 12 pagina's\n14 uur à € 78,00 = € 1.092,00\n\nBedrag zonder btw: € 1.092,00\nBtw 21%: € 229,32\nBedrag met btw: € 1.321,32\n\nWil je dit binnen drie weken overmaken naar NL00TEST0000000412?\nBtw-id NL000000412B01, KvK 00000412"
+},
+{
+"id": "h-070",
+"kind": "invoice",
+"received": "2026-06-27",
+"status": "paid",
+"text": "Musterkarton Wiesengrund GmbH\nAm Wiesengrund 9, 47500 Kleve\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\nNL-6800 ZZ Arnhem\n\nRECHNUNG WG-20877\nRechnungs- und Lieferdatum: 23.06.2026\n\nPos  Menge     Artikel                                  E-Preis      Betrag\n1    25 Bogen  Musterkarton 700 g, weiß, 50 x 70 cm        3,90      97,50\n2    10 Bogen  Graupappe 2 mm, 70 x 100 cm                 4,60      46,00\n\nRechnungsbetrag EUR 143,50\nSteuerfreie innergemeinschaftliche Lieferung.\nZahlbar innerhalb von 30 Tagen netto, ohne Abzug. Konto DE00TEST0000000419"
+},
+{
+"id": "h-071",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "FIETSKOERIERS JANSPOORT                       Ritstaat en factuur 26006\nOpdrachtgever: Papierkraan Reclame & Ontwerp B.V.\nPeriode: juni 2026                          Datum: 30-06-2026\n\nDag    Ritnr  Dienst                     Bestemming                          Bedrag\n04-06  40444  Rit binnen de stad         Stadhuis                             9,25\n12-06  40457  Rit binnen de stad         Drukhuis                             9,25\n18-06  40470  Rit regio Arnhem-Nijmegen  Nijmegen, klant Stadsfonds          18,50\n25-06  40483  Rit binnen de stad         Musis                                9,25\n\n4 ritten      ex btw 46,25      btw 21% 9,71      te betalen 55,96\n14 dagen - NL00TEST0000000411 - vermeld a.u.b. 26006"
+},
+{
+"id": "h-072",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "Drukhuis Zevenblad\nOffset | Digitaal | Afwerking\nLoubergseweg 3, 6900 ZZ Zevenaar\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFACTUURNUMMER     2600688\nFACTUURDATUM      02-07-2026\nVERVALDATUM       01-08-2026\n\nOrder    Omschrijving                                              Bedrag\nZ-3239   Programmaboekje A5 Lentepodium\n         oplage 3.000 ex., per 1.000 ex.     412,00              1.236,00\n\n                                       Totaal excl. btw     1.236,00\n                                       Btw hoog 21%           259,56\n                                       Totaal incl. btw     1.495,56\n\nBetaling binnen 30 dagen. Betaalt u binnen 14 dagen na de factuurdatum, dan mag u\n1,5% van het totaal incl. btw aftrekken. IBAN NL00TEST0000000401"
+},
+{
+"id": "h-073",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "Koffiebranderij Morgenrood\nvers gebrand in Velp\n\nFactuur M6140 | 02-07-2026\nBezorgd bij: Papierkraan Reclame & Ontwerp B.V., Blekerskade 14, Arnhem\n\nArtikel                      Aantal    Prijs   Btw     Totaal\nHuismelange bonen, kg            24    17,80    9%     427,20\nReinigingstabletten, pot          2    14,25   21%      28,50\n\n  exclusief btw 455,70\n  btw 9% over 427,20: 38,45\n  btw 21% over 28,50: 5,99\n  totaal € 500,14\nBetalen mag binnen 14 dagen op NL00TEST0000000410."
+},
+{
+"id": "h-074",
+"kind": "invoice",
+"received": "2026-07-05",
+"status": "paid",
+"text": "Invoice\nInvoice number   VHV-90622\nDate of issue    July 5, 2026\nDate due         July 5, 2026\n\nVectorhaven Software Ltd                 Bill to\n14 Slipway Lane, Cork, Ireland           Papierkraan Reclame & Ontwerp B.V.\nVAT IE0000403X                           Arnhem, Netherlands\n\nEUR 837.00 due July 5, 2026\n\nDescription                              Qty     Unit price      Amount\nVectorhaven Studio (monthly, per seat)   27      31.00           837.00\nJul 5 - Aug 5, 2026\n\nSubtotal                                                         837.00\nVAT (0%, reverse charge)                                         0.00\nTotal                                                            837.00\nAmount due                                                       EUR 837.00\n\nCharged automatically to the account on file."
+},
+{
+"id": "h-075",
+"kind": "invoice",
+"received": "2026-07-08",
+"status": "paid",
+"text": "Kopieerhof Machinelease                    Factuur        KM263077\nPostbus 13                                 Datum          07-07-2026\n7300 ZZ Apeldoorn                          Contract       L-3391\n                                           Machine        A3 kleur, serienr. 77K0413\n\nPapierkraan Reclame & Ontwerp B.V.\n\nLeasetermijn 3e kwartaal 2026 (vooraf)                          351,00\nAfdrukken vorig kwartaal volgens tellerstand\n  zwart    6.120 x 0,0085                                        52,02\n  kleur    2.870 x 0,0620                                       177,94\n                                                           ----------\nTotaal exclusief btw                                           580,96\nBtw 21%                                                        122,00\nTotaal inclusief btw                                           702,96\n\nAutomatische incasso rond de 21e. Vragen over toner? Bel de servicedesk."
+},
+{
+"id": "h-076",
+"kind": "invoice",
+"received": "2026-07-08",
+"status": "paid",
+"text": "Plaatsplan B.V.\nFactuurnummer\nFactuurdatum\nAccount\nPeriode\n\nPLP264456\n8 jul. 2026\npapierkraan-arnhem\n8 jul. 2026 - 7 aug. 2026\n\nOmschrijving\nPlaatsplan Team: berichten inplannen en publiceren op social media\n10 kanalen, 5 gebruikers\n\n€ 89,00\n\nSubtotaal € 89,00\nBtw (21%) € 18,69\nTotaal € 107,69\nWordt afgeschreven van je creditcard\n\nPapierkraan Reclame & Ontwerp B.V., Blekerskade 14, 6800 ZZ Arnhem"
+},
+{
+"id": "h-077",
+"kind": "invoice",
+"received": "2026-07-09",
+"status": "paid",
+"text": "                                         Cijferkwartier Administraties\n                                                         Velperplein 6\n                                                        6800 ZZ Arnhem\n\nPapierkraan Reclame & Ontwerp B.V.\nt.a.v. de directie\n\nDeclaratie CK-3467                                      8 juli 2026\n\nAdministratie en btw-aangifte 2e kwartaal 2026\n\n      Honorarium (vast bedrag)        €  1.260,00\n      Omzetbelasting 21%              €  264,60\n      Totaal                          €  1.524,60\n\nWij verzoeken u dit bedrag binnen 30 dagen te voldoen op NL00TEST0000000418."
+},
+{
+"id": "h-078",
+"kind": "invoice",
+"received": "2026-07-10",
+"status": "paid",
+"text": "ZWERMTEL ZAKELIJK\nJe factuur voor juli\n\nTotaal   € 455,81\nWe schrijven dit rond 19 juli 2026 af.\n\nKlant            Papierkraan Reclame & Ontwerp B.V.\nKlantnummer      8041177\nFactuurnummer    Z2026078041177\nFactuurdatum     9 juli 2026\n\nAbonnementen 1 t/m 31 juli\n28 x Zwerm Onbeperkt NL à 11,95                      334,60\nGebruik buiten de EU                                 42,10\nTotaal zonder btw                                    376,70\n21% btw                                              79,11\n\nZo zit je factuur in elkaar? Kijk op je persoonlijke pagina."
+},
+{
+"id": "h-079",
+"kind": "invoice",
+"received": "2026-07-13",
+"status": "paid",
+"text": "Stroomvlier Energie                                         Maandfactuur elektriciteit\nKlantnummer 5520137   Factuurnummer 5520137-2606   Factuurdatum 12-07-2026\nLeveringsadres: Blekerskade 14, Arnhem (Papierkraan Reclame & Ontwerp B.V.)\n\nIn juni 2026 heeft u 1.755 kWh verbruikt.\n\nLeveringstarief       1.755 kWh x € 0,1985     € 348,37\nVaste leveringskosten                       € 9,75\nNetbeheer aansluiting 3x80A                 € 112,40\nSubtotaal                                   € 470,52\nBtw 21%                                     € 98,81\nAf te schrijven op 26-07-2026            € 569,33\n\nWij schrijven dit bedrag af van NL00TEST0000000990. Meterstanden: zie uw online omgeving."
+},
+{
+"id": "h-080",
+"kind": "invoice",
+"received": "2026-07-14",
+"status": "paid",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  26077\nDatum:      14-07-2026\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 7-2026: 15-06-2026 t/m 12-07-2026\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     27,40    1.424,80\n\nNetto 1.424,80    BTW 21% 299,21    TOTAAL EUR 1.724,01\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-081",
+"kind": "invoice",
+"received": "2026-07-21",
+"status": "paid",
+"text": "postwijzer | social media op de automatische piloot\n------------------------------------------------------\nRekening voor Papierkraan Reclame & Ontwerp B.V.\nRekeningnr. 26234 van 20/7/2026\n\nPakket Bureau: posts voor al je kanalen inplannen, goedkeuren en plaatsen\n(10 kanalen gekoppeld: papierkraan en 9 klantaccounts)\n20/7/2026 tot en met 19/10/2026, 3 maanden van 69,00       207,00\nbtw 21%                                                 43,47\n                                                      -------\nsamen                                                  250,47\n\nGraag binnen 14 dagen naar NL00TEST0000000409 (Postwijzer)"
+},
+{
+"id": "h-082",
+"kind": "invoice",
+"received": "2026-08-02",
+"status": "paid",
+"text": "FIETSKOERIERS JANSPOORT                       Ritstaat en factuur 26007\nOpdrachtgever: Papierkraan Reclame & Ontwerp B.V.\nPeriode: juli 2026                          Datum: 31-07-2026\n\nDag    Ritnr  Dienst                     Bestemming                          Bedrag\n03-07  40496  Rit binnen de stad         Drukhuis                             9,25\n16-07  40509  Rit regio Arnhem-Nijmegen  Doesburg                            18,50\n\n2 ritten      ex btw 27,75      btw 21% 5,83      te betalen 33,58\n14 dagen - NL00TEST0000000411 - vermeld a.u.b. 26007"
+},
+{
+"id": "h-083",
+"kind": "invoice",
+"received": "2026-08-05",
+"status": "paid",
+"text": "Invoice\nInvoice number   VHV-91039\nDate of issue    August 5, 2026\nDate due         August 5, 2026\n\nVectorhaven Software Ltd                 Bill to\n14 Slipway Lane, Cork, Ireland           Papierkraan Reclame & Ontwerp B.V.\nVAT IE0000403X                           Arnhem, Netherlands\n\nEUR 837.00 due August 5, 2026\n\nDescription                              Qty     Unit price      Amount\nVectorhaven Studio (monthly, per seat)   27      31.00           837.00\nAug 5 - Sep 5, 2026\n\nSubtotal                                                         837.00\nVAT (0%, reverse charge)                                         0.00\nTotal                                                            837.00\nAmount due                                                       EUR 837.00\n\nCharged automatically to the account on file."
+},
+{
+"id": "h-084",
+"kind": "invoice",
+"received": "2026-08-08",
+"status": "paid",
+"text": "Plaatsplan B.V.\nFactuurnummer\nFactuurdatum\nAccount\nPeriode\n\nPLP265189\n8 aug. 2026\npapierkraan-arnhem\n8 aug. 2026 - 7 sept. 2026\n\nOmschrijving\nPlaatsplan Team: berichten inplannen en publiceren op social media\n10 kanalen, 5 gebruikers\n\n€ 89,00\n\nSubtotaal € 89,00\nBtw (21%) € 18,69\nTotaal € 107,69\nWordt afgeschreven van je creditcard\n\nPapierkraan Reclame & Ontwerp B.V., Blekerskade 14, 6800 ZZ Arnhem"
+},
+{
+"id": "h-085",
+"kind": "invoice",
+"received": "2026-08-11",
+"status": "paid",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  26088\nDatum:      11-08-2026\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 8-2026: 13-07-2026 t/m 09-08-2026\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     28,30    1.471,60\n\nNetto 1.471,60    BTW 21% 309,04    TOTAAL EUR 1.780,64\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-086",
+"kind": "invoice",
+"received": "2026-08-11",
+"status": "paid",
+"text": "Webhoek Gelre - hosting en domeinnamen\n\nFactuur       : WG26-0790\nDatum         : 11-08-2026\nRelatie       : WG0713, Papierkraan Reclame & Ontwerp B.V.\n\nProduct       : Webhosting + domeinnaam\nDomein        : badhotel.example\nLooptijd      : 11-08-2026 - 10-08-2027\nBedrag        : € 132,00\n21 % btw      : € 27,72\nTotaalbedrag  : € 159,72\n\nHet pakket wordt na de looptijd steeds met 12 maanden verlengd. Opzegtermijn 1 maand.\nBetalen binnen 14 dagen, NL00TEST0000000417."
+},
+{
+"id": "h-087",
+"kind": "invoice",
+"received": "2026-08-11",
+"status": "paid",
+"text": "Webhoek Gelre - hosting en domeinnamen\n\nFactuur       : WG26-0791\nDatum         : 11-08-2026\nRelatie       : WG0713, Papierkraan Reclame & Ontwerp B.V.\n\nProduct       : Webhosting + domeinnaam\nDomein        : theehuis.example\nLooptijd      : 11-08-2026 - 10-08-2027\nBedrag        : € 132,00\n21 % btw      : € 27,72\nTotaalbedrag  : € 159,72\n\nHet pakket wordt na de looptijd steeds met 12 maanden verlengd. Opzegtermijn 1 maand.\nBetalen binnen 14 dagen, NL00TEST0000000417."
+},
+{
+"id": "h-088",
+"kind": "invoice",
+"received": "2026-08-12",
+"status": "paid",
+"text": "ZWERMTEL ZAKELIJK\nJe factuur voor augustus\n\nTotaal   € 438,26\nWe schrijven dit rond 21 augustus 2026 af.\n\nKlant            Papierkraan Reclame & Ontwerp B.V.\nKlantnummer      8041177\nFactuurnummer    Z2026088041177\nFactuurdatum     11 augustus 2026\n\nAbonnementen 1 t/m 31 augustus\n28 x Zwerm Onbeperkt NL à 11,95                      334,60\nGebruik buiten de EU                                 27,60\nTotaal zonder btw                                    362,20\n21% btw                                              76,06\n\nZo zit je factuur in elkaar? Kijk op je persoonlijke pagina."
+},
+{
+"id": "h-089",
+"kind": "invoice",
+"received": "2026-08-13",
+"status": "paid",
+"text": "Stroomvlier Energie                                         Maandfactuur elektriciteit\nKlantnummer 5520137   Factuurnummer 5520137-2607   Factuurdatum 12-08-2026\nLeveringsadres: Blekerskade 14, Arnhem (Papierkraan Reclame & Ontwerp B.V.)\n\nIn juli 2026 heeft u 2.120 kWh verbruikt.\n\nLeveringstarief       2.120 kWh x € 0,1985     € 420,82\nVaste leveringskosten                       € 9,75\nNetbeheer aansluiting 3x80A                 € 112,40\nSubtotaal                                   € 542,97\nBtw 21%                                     € 114,02\nAf te schrijven op 26-08-2026            € 656,99\n\nWij schrijven dit bedrag af van NL00TEST0000000990. Meterstanden: zie uw online omgeving."
+},
+{
+"id": "h-090",
+"kind": "invoice",
+"received": "2026-08-20",
+"status": "paid",
+"text": "Fotostudio Lichtlek\nCoehoornstraat 88\n6800 ZZ Arnhem\nKvK 00000402 / btw NL000000402B01\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFactuur 2026-0052\nFactuurdatum: 20 augustus 2026\nVervaldatum: 3 september 2026\n\nAantal   Omschrijving   Prijs   Bedrag   Btw\n1 x   Fotografie, hele dag (interieur Badhotel)   € 795,00   € 795,00   21%\n2 x   Assistent, hele dag   € 225,00   € 450,00   21%\n22 x   Nabewerking per beeld   € 9,50   € 209,00   21%\n\nSubtotaal   € 1.454,00\n21% btw   € 305,34\nTotaal   € 1.759,34\n\nPS: er was maar één assistent op de set. Voor de tweede (€ 225,00 plus btw) stuur ik je nog een creditfactuur.\n\nWe verzoeken je vriendelijk het bedrag van € 1.759,34 vóór 3 september 2026 over te maken op NL00TEST0000000402 onder vermelding van 2026-0052."
+},
+{
+"id": "h-091",
+"kind": "invoice",
+"received": "2026-08-27",
+"status": "paid",
+"text": "Schrijfkamer Puntkomma\ntekst, redactie en eindredactie\n\nAan Papierkraan Reclame & Ontwerp B.V., afdeling administratie\nApeldoorn, 27 augustus 2026\nFactuur 26-23\n\nBeste mensen van Papierkraan,\n\nHierbij mijn factuur voor het volgende werk:\n\nOpdracht T-125, nieuwsbrief Badhotel\n6 uur à € 78,00 = € 468,00\n\nOpdracht T-118, teksten website Zorgportaal (juni)\n14 uur à € 78,00 = € 1.092,00\n\nBedrag zonder btw: € 1.560,00\nBtw 21%: € 327,60\nBedrag met btw: € 1.887,60\n\nWil je dit binnen drie weken overmaken naar NL00TEST0000000412?\nBtw-id NL000000412B01, KvK 00000412"
+},
+{
+"id": "h-092",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "FIETSKOERIERS JANSPOORT                       Ritstaat en factuur 26008\nOpdrachtgever: Papierkraan Reclame & Ontwerp B.V.\nPeriode: augustus 2026                          Datum: 31-08-2026\n\nDag    Ritnr  Dienst                     Bestemming                          Bedrag\n13-08  40522  Rit binnen de stad         Stadhuis                             9,25\n27-08  40535  Spoedrit buiten de regio   Zwolle, maquette Badhotel           46,00\n\n2 ritten      ex btw 55,25      btw 21% 11,60      te betalen 66,85\n14 dagen - NL00TEST0000000411 - vermeld a.u.b. 26008"
+},
+{
+"id": "h-093",
+"kind": "invoice",
+"received": "2026-09-05",
+"status": "paid",
+"text": "Invoice\nInvoice number   VHV-91456\nDate of issue    September 5, 2026\nDate due         September 5, 2026\n\nVectorhaven Software Ltd                 Bill to\n14 Slipway Lane, Cork, Ireland           Papierkraan Reclame & Ontwerp B.V.\nVAT IE0000403X                           Arnhem, Netherlands\n\nEUR 904.50 due September 5, 2026\n\nDescription                              Qty     Unit price      Amount\nVectorhaven Studio (monthly, per seat)   27      33.50           904.50\nSep 5 - Oct 5, 2026\n\nSubtotal                                                         904.50\nVAT (0%, reverse charge)                                         0.00\nTotal                                                            904.50\nAmount due                                                       EUR 904.50\n\nCharged automatically to the account on file."
+},
+{
+"id": "h-094",
+"kind": "invoice",
+"received": "2026-09-08",
+"status": "paid",
+"text": "Plaatsplan B.V.\nFactuurnummer\nFactuurdatum\nAccount\nPeriode\n\nPLP265922\n8 sept. 2026\npapierkraan-arnhem\n8 sept. 2026 - 7 okt. 2026\n\nOmschrijving\nPlaatsplan Team: berichten inplannen en publiceren op social media\n10 kanalen, 5 gebruikers\n\n€ 89,00\n\nSubtotaal € 89,00\nBtw (21%) € 18,69\nTotaal € 107,69\nWordt afgeschreven van je creditcard\n\nPapierkraan Reclame & Ontwerp B.V., Blekerskade 14, 6800 ZZ Arnhem"
+},
+{
+"id": "h-095",
+"kind": "invoice",
+"received": "2026-09-08",
+"status": "paid",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  26099\nDatum:      08-09-2026\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 9-2026: 10-08-2026 t/m 06-09-2026\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     28,30    1.471,60\n\nNetto 1.471,60    BTW 21% 309,04    TOTAAL EUR 1.780,64\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-096",
+"kind": "invoice",
+"received": "2026-09-11",
+"status": "paid",
+"text": "Drukhuis Zevenblad\nOffset | Digitaal | Afwerking\nLoubergseweg 3, 6900 ZZ Zevenaar\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFACTUURNUMMER     2600871\nFACTUURDATUM      10-09-2026\nVERVALDATUM       10-10-2026\n\nOrder    Omschrijving                                              Bedrag\nZ-3302   Programmaboekje A5 Lentepodium\n         oplage 3.000 ex., per 1.000 ex.     412,00              1.236,00\n\n                                       Totaal excl. btw     1.236,00\n                                       Btw hoog 21%           259,56\n                                       Totaal incl. btw     1.495,56\n\nBetaling binnen 30 dagen. Betaalt u binnen 14 dagen na de factuurdatum, dan mag u\n1,5% van het totaal incl. btw aftrekken. IBAN NL00TEST0000000401"
+},
+{
+"id": "h-097",
+"kind": "invoice",
+"received": "2026-09-11",
+"status": "paid",
+"text": "ZWERMTEL ZAKELIJK\nJe factuur voor september\n\nTotaal   € 404,87\nWe schrijven dit rond 20 september 2026 af.\n\nKlant            Papierkraan Reclame & Ontwerp B.V.\nKlantnummer      8041177\nFactuurnummer    Z2026098041177\nFactuurdatum     10 september 2026\n\nAbonnementen 1 t/m 30 september\n28 x Zwerm Onbeperkt NL à 11,95                      334,60\nTotaal zonder btw                                    334,60\n21% btw                                              70,27\n\nZo zit je factuur in elkaar? Kijk op je persoonlijke pagina."
+},
+{
+"id": "h-098",
+"kind": "invoice",
+"received": "2026-09-13",
+"status": "paid",
+"text": "Stroomvlier Energie                                         Maandfactuur elektriciteit\nKlantnummer 5520137   Factuurnummer 5520137-2608   Factuurdatum 12-09-2026\nLeveringsadres: Blekerskade 14, Arnhem (Papierkraan Reclame & Ontwerp B.V.)\n\nIn augustus 2026 heeft u 2.045 kWh verbruikt.\n\nLeveringstarief       2.045 kWh x € 0,1985     € 405,93\nVaste leveringskosten                       € 9,75\nNetbeheer aansluiting 3x80A                 € 112,40\nSubtotaal                                   € 528,08\nBtw 21%                                     € 110,90\nAf te schrijven op 26-09-2026            € 638,98\n\nWij schrijven dit bedrag af van NL00TEST0000000990. Meterstanden: zie uw online omgeving."
+},
+{
+"id": "h-099",
+"kind": "invoice",
+"received": "2026-09-16",
+"status": "paid",
+"text": "Papierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\n                                      PAKHUIS ELDERKADE BEHEER B.V.\n                                      Elderkade 1, 6800 ZZ Arnhem\n\nHuurfactuur 260313                                   Arnhem, 15 september 2026\nObject: 2e verdieping, 610 m², huurovereenkomst PE-02-06\n\nKale huur 4e kwartaal 2026                      EUR 9.450,00\nVoorschot servicekosten                         EUR 1.180,00\nParkeerplaatsen binnenterrein                     EUR 540,00\n                                                ------------\nNetto                                          EUR 11.170,00\nOmzetbelasting 21%                              EUR 2.345,70\nTotaal                                         EUR 13.515,70\n\nHuur is vooraf verschuldigd, uiterlijk op de eerste dag van het kwartaal,\nop rekening NL00TEST0000000405."
+},
+{
+"id": "h-100",
+"kind": "invoice",
+"received": "2026-09-16",
+"status": "paid",
+"text": "Zuilenring Buitenreclame\nReclamezuilen en abri's in 40 gemeenten\n\nFACTUUR ZB-10702\nKlant: Papierkraan Reclame & Ontwerp B.V.\nDatum: 15-09-2026   Uiterlijk te voldoen: 15-10-2026\n\nCampagne          Week   Vlakken   Tarief p. vlak   Bedrag\nStadsfonds        39     15        185,00           2.775,00\n\nBedrag excl. btw EUR 2.775,00\nBtw (21%) EUR 582,75\nTotaal incl. btw EUR 3.357,75\n\nBetaling op NL00TEST0000000416 met factuurnummer."
+},
+{
+"id": "h-101",
+"kind": "invoice",
+"received": "2026-09-18",
+"status": "paid",
+"text": "Koffiebranderij Morgenrood\nvers gebrand in Velp\n\nFactuur M6188 | 17-09-2026\nBezorgd bij: Papierkraan Reclame & Ontwerp B.V., Blekerskade 14, Arnhem\n\nArtikel                      Aantal    Prijs   Btw     Totaal\nHuismelange bonen, kg            36    17,80    9%     640,80\nReinigingstabletten, pot          2    14,25   21%      28,50\n\n  exclusief btw 669,30\n  btw 9% over 640,80: 57,67\n  btw 21% over 28,50: 5,99\n  totaal € 732,96\nBetalen mag binnen 14 dagen op NL00TEST0000000410."
+},
+{
+"id": "h-102",
+"kind": "invoice",
+"received": "2026-09-23",
+"status": "paid",
+"text": "Fontkamer Zuidwal                                     Letters & licenties\n                                                      Zuidwal 40, 5200 ZZ Den Bosch\nFactuur aan\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nNummer            FZ-2026-107\nDatum             22-09-2026\nBetaaltermijn     30 dagen\n\nLicentie                                               Aantal     Bedrag\nDesktoplicentie Merelschrift, 3 werkplekken, onbeperkt 1          285,00\n\n                                          Bedrag excl.     285,00\n                                          Btw 21%           59,85\n                                          Te voldoen       344,85\n\nEenmalige aankoop, de licentie verloopt niet.\n\nRekening NL00TEST0000000404 t.n.v. Fontkamer Zuidwal"
+},
+{
+"id": "h-103",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "FIETSKOERIERS JANSPOORT                       Ritstaat en factuur 26009\nOpdrachtgever: Papierkraan Reclame & Ontwerp B.V.\nPeriode: september 2026                          Datum: 30-09-2026\n\nDag    Ritnr  Dienst                     Bestemming                          Bedrag\n27-08  40535  Spoedrit buiten de regio   Zwolle, maquette Badhotel           46,00\n02-09  40548  Rit binnen de stad         Drukhuis                             9,25\n10-09  40561  Rit regio Arnhem-Nijmegen  Wageningen                          18,50\n15-09  40574  Rit binnen de stad         Musis                                9,25\n24-09  40587  Rit binnen de stad         Stadhuis                             9,25\n\n5 ritten      ex btw 92,25      btw 21% 19,37      te betalen 111,62\n14 dagen - NL00TEST0000000411 - vermeld a.u.b. 26009"
+},
+{
+"id": "h-104",
+"kind": "invoice",
+"received": "2026-10-05",
+"status": "paid",
+"text": "Invoice\nInvoice number   VHV-91873\nDate of issue    October 5, 2026\nDate due         October 5, 2026\n\nVectorhaven Software Ltd                 Bill to\n14 Slipway Lane, Cork, Ireland           Papierkraan Reclame & Ontwerp B.V.\nVAT IE0000403X                           Arnhem, Netherlands\n\nEUR 904.50 due October 5, 2026\n\nDescription                              Qty     Unit price      Amount\nVectorhaven Studio (monthly, per seat)   27      33.50           904.50\nOct 5 - Nov 5, 2026\n\nSubtotal                                                         904.50\nVAT (0%, reverse charge)                                         0.00\nTotal                                                            904.50\nAmount due                                                       EUR 904.50\n\nCharged automatically to the account on file."
+},
+{
+"id": "h-105",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  26110\nDatum:      06-10-2026\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 10-2026: 07-09-2026 t/m 04-10-2026\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     28,30    1.471,60\nGlasbewassing buitenzijde             1,00    165,00      165,00\n\nNetto 1.636,60    BTW 21% 343,69    TOTAAL EUR 1.980,29\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-106",
+"kind": "invoice",
+"received": "2026-10-08",
+"status": "paid",
+"text": "Fotostudio Lichtlek\nCoehoornstraat 88\n6800 ZZ Arnhem\nKvK 00000402 / btw NL000000402B01\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFactuur 2026-0063\nFactuurdatum: 8 oktober 2026\nVervaldatum: 22 oktober 2026\n\nAantal   Omschrijving   Prijs   Bedrag   Btw\n1 x   Fotografie, halve dag (productfoto's Theehuis)   € 450,00   € 450,00   21%\n16 x   Nabewerking per beeld   € 9,50   € 152,00   21%\n\nSubtotaal   € 602,00\n21% btw   € 126,42\nTotaal   € 728,42\n\nWe verzoeken je vriendelijk het bedrag van € 728,42 vóór 22 oktober 2026 over te maken op NL00TEST0000000402 onder vermelding van 2026-0063."
+},
+{
+"id": "h-107",
+"kind": "invoice",
+"received": "2026-10-08",
+"status": "paid",
+"text": "Kopieerhof Machinelease                    Factuur        KM264077\nPostbus 13                                 Datum          07-10-2026\n7300 ZZ Apeldoorn                          Contract       L-3391\n                                           Machine        A3 kleur, serienr. 77K0413\n\nPapierkraan Reclame & Ontwerp B.V.\n\nLeasetermijn 4e kwartaal 2026 (vooraf)                          351,00\nAfdrukken vorig kwartaal volgens tellerstand\n  zwart    3.950 x 0,0085                                        33,58\n  kleur    3.420 x 0,0620                                       212,04\n                                                           ----------\nTotaal exclusief btw                                           596,62\nBtw 21%                                                        125,29\nTotaal inclusief btw                                           721,91\n\nAutomatische incasso rond de 21e. Vragen over toner? Bel de servicedesk."
+},
+{
+"id": "h-108",
+"kind": "invoice",
+"received": "2026-10-08",
+"status": "paid",
+"text": "Plaatsplan B.V.\nFactuurnummer\nFactuurdatum\nAccount\nPeriode\n\nPLP266655\n8 okt. 2026\npapierkraan-arnhem\n8 okt. 2026 - 7 nov. 2026\n\nOmschrijving\nPlaatsplan Team: berichten inplannen en publiceren op social media\n10 kanalen, 5 gebruikers\n\n€ 89,00\n\nSubtotaal € 89,00\nBtw (21%) € 18,69\nTotaal € 107,69\nWordt afgeschreven van je creditcard\n\nPapierkraan Reclame & Ontwerp B.V., Blekerskade 14, 6800 ZZ Arnhem"
+},
+{
+"id": "h-109",
+"kind": "invoice",
+"received": "2026-10-10",
+"status": "paid",
+"text": "Musterkarton Wiesengrund GmbH\nAm Wiesengrund 9, 47500 Kleve\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\nNL-6800 ZZ Arnhem\n\nRECHNUNG WG-21290\nRechnungs- und Lieferdatum: 06.10.2026\n\nPos  Menge     Artikel                                  E-Preis      Betrag\n1    40 Bogen  Musterkarton 700 g, weiß, 50 x 70 cm        3,90      156,00\n2    20 Bogen  Graupappe 2 mm, 70 x 100 cm                 4,60      92,00\n\nRechnungsbetrag EUR 248,00\nSteuerfreie innergemeinschaftliche Lieferung.\nZahlbar innerhalb von 30 Tagen netto, ohne Abzug. Konto DE00TEST0000000419"
+},
+{
+"id": "h-110",
+"kind": "invoice",
+"received": "2026-10-10",
+"status": "paid",
+"text": "ZWERMTEL ZAKELIJK\nJe factuur voor oktober\n\nTotaal   € 416,91\nWe schrijven dit rond 19 oktober 2026 af.\n\nKlant            Papierkraan Reclame & Ontwerp B.V.\nKlantnummer      8041177\nFactuurnummer    Z2026108041177\nFactuurdatum     9 oktober 2026\n\nAbonnementen 1 t/m 31 oktober\n28 x Zwerm Onbeperkt NL à 11,95                      334,60\nGebruik buiten de EU                                 9,95\nTotaal zonder btw                                    344,55\n21% btw                                              72,36\n\nZo zit je factuur in elkaar? Kijk op je persoonlijke pagina."
+},
+{
+"id": "h-111",
+"kind": "invoice",
+"received": "2026-10-13",
+"status": "paid",
+"text": "Stroomvlier Energie                                         Maandfactuur elektriciteit\nKlantnummer 5520137   Factuurnummer 5520137-2609   Factuurdatum 12-10-2026\nLeveringsadres: Blekerskade 14, Arnhem (Papierkraan Reclame & Ontwerp B.V.)\n\nIn september 2026 heeft u 1.720 kWh verbruikt.\n\nLeveringstarief       1.720 kWh x € 0,1985     € 341,42\nVaste leveringskosten                       € 9,75\nNetbeheer aansluiting 3x80A                 € 112,40\nSubtotaal                                   € 463,57\nBtw 21%                                     € 97,35\nAf te schrijven op 26-10-2026            € 560,92\n\nWij schrijven dit bedrag af van NL00TEST0000000990. Meterstanden: zie uw online omgeving."
+},
+{
+"id": "h-112",
+"kind": "credit_note",
+"received": "2026-10-14",
+"status": "ready",
+"text": "Zuilenring Buitenreclame\nReclamezuilen en abri's in 40 gemeenten\n\nCREDITNOTA ZC-0088\nKlant: Papierkraan Reclame & Ontwerp B.V.\nDatum: 13-10-2026\nBij factuur ZB-10702: drie vlakken zijn niet geplakt.\n\nCampagne          Week   Vlakken   Tarief p. vlak   Bedrag\nStadsfonds        39     -3        185,00           -555,00\n\nBedrag excl. btw EUR -555,00\nBtw (21%) EUR -116,55\nCredit incl. btw EUR -671,55\n\nDit bedrag staat voor u open. U kunt het bij een volgende betaling inhouden."
+},
+{
+"id": "h-113",
+"kind": "invoice",
+"received": "2026-10-20",
+"status": "paid",
+"text": "Webhoek Gelre - hosting en domeinnamen\n\nFactuur       : WG26-0966\nDatum         : 20-10-2026\nRelatie       : WG0713, Papierkraan Reclame & Ontwerp B.V.\n\nProduct       : Webhosting + domeinnaam\nDomein        : papierkraan.example\nLooptijd      : 20-10-2026 - 19-10-2027\nBedrag        : € 168,00\n21 % btw      : € 35,28\nTotaalbedrag  : € 203,28\n\nHet pakket wordt na de looptijd steeds met 12 maanden verlengd. Opzegtermijn 1 maand.\nBetalen binnen 14 dagen, NL00TEST0000000417."
+},
+{
+"id": "h-114",
+"kind": "invoice",
+"received": "2026-10-21",
+"status": "paid",
+"text": "postwijzer | social media op de automatische piloot\n------------------------------------------------------\nRekening voor Papierkraan Reclame & Ontwerp B.V.\nRekeningnr. 26331 van 20/10/2026\n\nPakket Bureau: posts voor al je kanalen inplannen, goedkeuren en plaatsen\n(10 kanalen gekoppeld: papierkraan en 9 klantaccounts)\n20/10/2026 tot en met 19/1/2027, 3 maanden van 69,00       207,00\nbtw 21%                                                 43,47\n                                                      -------\nsamen                                                  250,47\n\nGraag binnen 14 dagen naar NL00TEST0000000409 (Postwijzer)"
+},
+{
+"id": "h-115",
+"kind": "invoice",
+"received": "2026-10-29",
+"status": "paid",
+"text": "Drukhuis Zevenblad\nOffset | Digitaal | Afwerking\nLoubergseweg 3, 6900 ZZ Zevenaar\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFACTUURNUMMER     2601033\nFACTUURDATUM      28-10-2026\nVERVALDATUM       27-11-2026\n\nOrder    Omschrijving                                              Bedrag\nZ-3377   Flyer A5 135 grams glans\n         oplage 20.000 ex., per 1.000 ex.      31,50                630,00\nZ-3378   Kaart A6 Open Atelier\n         oplage 5.000 ex., per 1.000 ex.      58,00                290,00\n\n                                       Totaal excl. btw       920,00\n                                       Btw hoog 21%           193,20\n                                       Totaal incl. btw     1.113,20\n\nBetaling binnen 30 dagen. Betaalt u binnen 14 dagen na de factuurdatum, dan mag u\n1,5% van het totaal incl. btw aftrekken. IBAN NL00TEST0000000401"
+},
+{
+"id": "h-116",
+"kind": "invoice",
+"received": "2026-11-02",
+"status": "paid",
+"text": "FIETSKOERIERS JANSPOORT                       Ritstaat en factuur 26010\nOpdrachtgever: Papierkraan Reclame & Ontwerp B.V.\nPeriode: oktober 2026                          Datum: 31-10-2026\n\nDag    Ritnr  Dienst                     Bestemming                          Bedrag\n01-10  40600  Rit regio Arnhem-Nijmegen  Nijmegen, klant Stadsfonds          18,50\n08-10  40613  Rit binnen de stad         Fotostudio                           9,25\n21-10  40626  Spoedrit buiten de regio   Zwolle, monsters Badhotel           46,00\n29-10  40639  Rit binnen de stad         Drukhuis                             9,25\n\n4 ritten      ex btw 83,00      btw 21% 17,43      te betalen 100,43\n14 dagen - NL00TEST0000000411 - vermeld a.u.b. 26010"
+},
+{
+"id": "h-117",
+"kind": "invoice",
+"received": "2026-11-03",
+"status": "paid",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  26121\nDatum:      03-11-2026\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 11-2026: 05-10-2026 t/m 01-11-2026\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     28,30    1.471,60\n\nNetto 1.471,60    BTW 21% 309,04    TOTAAL EUR 1.780,64\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-118",
+"kind": "invoice",
+"received": "2026-11-05",
+"status": "paid",
+"text": "Schrijfkamer Puntkomma\ntekst, redactie en eindredactie\n\nAan Papierkraan Reclame & Ontwerp B.V., afdeling administratie\nApeldoorn, 5 november 2026\nFactuur 26-31\n\nBeste mensen van Papierkraan,\n\nHierbij mijn factuur voor het volgende werk:\n\nOpdracht T-133, interviews personeelsblad Rijwielhuis, najaarsnummer\n16 uur à € 78,00 = € 1.248,00\n\nBedrag zonder btw: € 1.248,00\nBtw 21%: € 262,08\nBedrag met btw: € 1.510,08\n\nWil je dit binnen drie weken overmaken naar NL00TEST0000000412?\nBtw-id NL000000412B01, KvK 00000412"
+},
+{
+"id": "h-119",
+"kind": "invoice",
+"received": "2026-11-05",
+"status": "paid",
+"text": "Invoice\nInvoice number   VHV-92290\nDate of issue    November 5, 2026\nDate due         November 5, 2026\n\nVectorhaven Software Ltd                 Bill to\n14 Slipway Lane, Cork, Ireland           Papierkraan Reclame & Ontwerp B.V.\nVAT IE0000403X                           Arnhem, Netherlands\n\nEUR 904.50 due November 5, 2026\n\nDescription                              Qty     Unit price      Amount\nVectorhaven Studio (monthly, per seat)   27      33.50           904.50\nNov 5 - Dec 5, 2026\n\nSubtotal                                                         904.50\nVAT (0%, reverse charge)                                         0.00\nTotal                                                            904.50\nAmount due                                                       EUR 904.50\n\nCharged automatically to the account on file."
+},
+{
+"id": "h-120",
+"kind": "invoice",
+"received": "2026-11-08",
+"status": "paid",
+"text": "Plaatsplan B.V.\nFactuurnummer\nFactuurdatum\nAccount\nPeriode\n\nPLP267388\n8 nov. 2026\npapierkraan-arnhem\n8 nov. 2026 - 7 dec. 2026\n\nOmschrijving\nPlaatsplan Team: berichten inplannen en publiceren op social media\n10 kanalen, 5 gebruikers\n\n€ 89,00\n\nSubtotaal € 89,00\nBtw (21%) € 18,69\nTotaal € 107,69\nWordt afgeschreven van je creditcard\n\nPapierkraan Reclame & Ontwerp B.V., Blekerskade 14, 6800 ZZ Arnhem"
+},
+{
+"id": "h-121",
+"kind": "invoice",
+"received": "2026-11-11",
+"status": "paid",
+"text": "Zuilenring Buitenreclame\nReclamezuilen en abri's in 40 gemeenten\n\nFACTUUR ZB-10811\nKlant: Papierkraan Reclame & Ontwerp B.V.\nDatum: 10-11-2026   Uiterlijk te voldoen: 10-12-2026\n\nCampagne          Week   Vlakken   Tarief p. vlak   Bedrag\nRijwielhuis       47     12        185,00           2.220,00\n\nBedrag excl. btw EUR 2.220,00\nBtw (21%) EUR 466,20\nTotaal incl. btw EUR 2.686,20\n\nBetaling op NL00TEST0000000416 met factuurnummer."
+},
+{
+"id": "h-122",
+"kind": "invoice",
+"received": "2026-11-11",
+"status": "paid",
+"text": "ZWERMTEL ZAKELIJK\nJe factuur voor november\n\nTotaal   € 404,87\nWe schrijven dit rond 20 november 2026 af.\n\nKlant            Papierkraan Reclame & Ontwerp B.V.\nKlantnummer      8041177\nFactuurnummer    Z2026118041177\nFactuurdatum     10 november 2026\n\nAbonnementen 1 t/m 30 november\n28 x Zwerm Onbeperkt NL à 11,95                      334,60\nTotaal zonder btw                                    334,60\n21% btw                                              70,27\n\nZo zit je factuur in elkaar? Kijk op je persoonlijke pagina."
+},
+{
+"id": "h-123",
+"kind": "invoice",
+"received": "2026-11-13",
+"status": "paid",
+"text": "Stroomvlier Energie                                         Maandfactuur elektriciteit\nKlantnummer 5520137   Factuurnummer 5520137-2610   Factuurdatum 12-11-2026\nLeveringsadres: Blekerskade 14, Arnhem (Papierkraan Reclame & Ontwerp B.V.)\n\nIn oktober 2026 heeft u 2.010 kWh verbruikt.\n\nLeveringstarief       2.010 kWh x € 0,1985     € 398,99\nVaste leveringskosten                       € 9,75\nNetbeheer aansluiting 3x80A                 € 112,40\nSubtotaal                                   € 521,14\nBtw 21%                                     € 109,44\nAf te schrijven op 26-11-2026            € 630,58\n\nWij schrijven dit bedrag af van NL00TEST0000000990. Meterstanden: zie uw online omgeving."
+},
+{
+"id": "h-124",
+"kind": "invoice",
+"received": "2026-11-20",
+"status": "paid",
+"text": "Koffiebranderij Morgenrood\nvers gebrand in Velp\n\nFactuur M6231 | 19-11-2026\nBezorgd bij: Papierkraan Reclame & Ontwerp B.V., Blekerskade 14, Arnhem\n\nArtikel                      Aantal    Prijs   Btw     Totaal\nHuismelange bonen, kg            24    17,80    9%     427,20\nReinigingstabletten, pot          2    14,25   21%      28,50\n\n  exclusief btw 455,70\n  btw 9% over 427,20: 38,45\n  btw 21% over 28,50: 5,99\n  totaal € 500,14\nBetalen mag binnen 14 dagen op NL00TEST0000000410."
+},
+{
+"id": "h-125",
+"kind": "invoice",
+"received": "2026-11-26",
+"status": "paid",
+"text": "Fotostudio Lichtlek\nCoehoornstraat 88\n6800 ZZ Arnhem\nKvK 00000402 / btw NL000000402B01\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFactuur 2026-0075\nFactuurdatum: 26 november 2026\nVervaldatum: 10 december 2026\n\nAantal   Omschrijving   Prijs   Bedrag   Btw\n1 x   Fotografie, hele dag (campagne Rijwielhuis)   € 795,00   € 795,00   21%\n1 x   Assistent, hele dag   € 225,00   € 225,00   21%\n24 x   Nabewerking per beeld   € 9,50   € 228,00   21%\n\nSubtotaal   € 1.248,00\n21% btw   € 262,08\nTotaal   € 1.510,08\n\nWe verzoeken je vriendelijk het bedrag van € 1.510,08 vóór 10 december 2026 over te maken op NL00TEST0000000402 onder vermelding van 2026-0075."
+},
+{
+"id": "h-126",
+"kind": "invoice",
+"received": "2026-12-01",
+"status": "ready",
+"text": "SOPSTRAAT SCHOONMAAKBEDRIJF\nWestervoortsedijk 200 - Arnhem - KvK 00000407\n\nF A C T U U R\nFactuurnr:  26132\nDatum:      01-12-2026\nDebiteur:   1417\nPapierkraan Reclame & Ontwerp B.V.\n\nPeriode 12-2026: 02-11-2026 t/m 29-11-2026\nOmschrijving                        Uren    Tarief      Bedrag\nSchoonmaak kantoor en keuken       52,00     28,30    1.471,60\n\nNetto 1.471,60    BTW 21% 309,04    TOTAAL EUR 1.780,64\nBetalingstermijn 21 dagen. NL00TEST0000000407"
+},
+{
+"id": "h-127",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "ready",
+"text": "FIETSKOERIERS JANSPOORT                       Ritstaat en factuur 26011\nOpdrachtgever: Papierkraan Reclame & Ontwerp B.V.\nPeriode: november 2026                          Datum: 30-11-2026\n\nDag    Ritnr  Dienst                     Bestemming                          Bedrag\n05-11  40652  Rit binnen de stad         Stadhuis                             9,25\n12-11  40665  Rit binnen de stad         Musis                                9,25\n19-11  40678  Rit regio Arnhem-Nijmegen  Doesburg                            18,50\n\n3 ritten      ex btw 37,00      btw 21% 7,77      te betalen 44,77\n14 dagen - NL00TEST0000000411 - vermeld a.u.b. 26011"
+},
+{
+"id": "h-128",
+"kind": "invoice",
+"received": "2026-12-03",
+"status": "ready",
+"text": "Drukhuis Zevenblad\nOffset | Digitaal | Afwerking\nLoubergseweg 3, 6900 ZZ Zevenaar\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFACTUURNUMMER     2601190\nFACTUURDATUM      02-12-2026\nVERVALDATUM       01-01-2027\n\nOrder    Omschrijving                                              Bedrag\nZ-3440   Kerstkaart dubbel met envelop\n         oplage 1.800 ex., per 1.000 ex.     495,00                891,00\n\n                                       Totaal excl. btw       891,00\n                                       Btw hoog 21%           187,11\n                                       Totaal incl. btw     1.078,11\n\nBetaling binnen 30 dagen. Betaalt u binnen 14 dagen na de factuurdatum, dan mag u\n1,5% van het totaal incl. btw aftrekken. IBAN NL00TEST0000000401"
+},
+{
+"id": "h-129",
+"kind": "invoice",
+"received": "2026-12-05",
+"status": "ready",
+"text": "Invoice\nInvoice number   VHV-92707\nDate of issue    December 5, 2026\nDate due         December 5, 2026\n\nVectorhaven Software Ltd                 Bill to\n14 Slipway Lane, Cork, Ireland           Papierkraan Reclame & Ontwerp B.V.\nVAT IE0000403X                           Arnhem, Netherlands\n\nEUR 904.50 due December 5, 2026\n\nDescription                              Qty     Unit price      Amount\nVectorhaven Studio (monthly, per seat)   27      33.50           904.50\nDec 5 - Jan 5, 2027\n\nSubtotal                                                         904.50\nVAT (0%, reverse charge)                                         0.00\nTotal                                                            904.50\nAmount due                                                       EUR 904.50\n\nCharged automatically to the account on file."
+},
+{
+"id": "h-130",
+"kind": "invoice",
+"received": "2026-12-08",
+"status": "ready",
+"text": "Plaatsplan B.V.\nFactuurnummer\nFactuurdatum\nAccount\nPeriode\n\nPLP268121\n8 dec. 2026\npapierkraan-arnhem\n8 dec. 2026 - 7 jan. 2027\n\nOmschrijving\nPlaatsplan Team: berichten inplannen en publiceren op social media\n10 kanalen, 5 gebruikers\n\n€ 89,00\n\nSubtotaal € 89,00\nBtw (21%) € 18,69\nTotaal € 107,69\nWordt afgeschreven van je creditcard\n\nPapierkraan Reclame & Ontwerp B.V., Blekerskade 14, 6800 ZZ Arnhem"
+},
+{
+"id": "h-131",
+"kind": "invoice",
+"received": "2026-12-10",
+"status": "ready",
+"text": "ZWERMTEL ZAKELIJK\nJe factuur voor december\n\nTotaal   € 410,07\nWe schrijven dit rond 19 december 2026 af.\n\nKlant            Papierkraan Reclame & Ontwerp B.V.\nKlantnummer      8041177\nFactuurnummer    Z2026128041177\nFactuurdatum     9 december 2026\n\nAbonnementen 1 t/m 31 december\n28 x Zwerm Onbeperkt NL à 11,95                      334,60\nGebruik buiten de EU                                 4,30\nTotaal zonder btw                                    338,90\n21% btw                                              71,17\n\nZo zit je factuur in elkaar? Kijk op je persoonlijke pagina."
+},
+{
+"id": "h-132",
+"kind": "invoice",
+"received": "2026-12-13",
+"status": "ready",
+"text": "Stroomvlier Energie                                         Maandfactuur elektriciteit\nKlantnummer 5520137   Factuurnummer 5520137-2611   Factuurdatum 12-12-2026\nLeveringsadres: Blekerskade 14, Arnhem (Papierkraan Reclame & Ontwerp B.V.)\n\nIn november 2026 heeft u 2.560 kWh verbruikt.\n\nLeveringstarief       2.560 kWh x € 0,1985     € 508,16\nVaste leveringskosten                       € 9,75\nNetbeheer aansluiting 3x80A                 € 112,40\nSubtotaal                                   € 630,31\nBtw 21%                                     € 132,37\nAf te schrijven op 26-12-2026            € 762,68\n\nWij schrijven dit bedrag af van NL00TEST0000000990. Meterstanden: zie uw online omgeving."
+},
+{
+"id": "h-133",
+"kind": "invoice",
+"received": "2026-12-15",
+"status": "ready",
+"text": "                     PLANKEN & SPANTEN STANDBOUW\n                    beursstands - decors - opslag\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nfactuurnummer: PS-2688\ndatum: 14 dec. 2026\nbetreft: stand Woonbelang, offerte 2671\n\nombouw en opbouw stand Woonbelang, Winterbeurs              1.925,00\n\nsubtotaal 1.925,00\nbtw 21% 404,25\ntotaal te betalen 2.329,25\n\nbetaling binnen 21 dagen op NL00TEST0000000414\n\nBetaalt u vóór 1 januari 2027, dan mag u € 38,50 van het totaal aftrekken."
+},
+{
+"id": "h-134",
+"kind": "invoice",
+"received": "2026-12-16",
+"status": "waiting_cfo",
+"text": "Papierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\n                                      PAKHUIS ELDERKADE BEHEER B.V.\n                                      Elderkade 1, 6800 ZZ Arnhem\n\nHuurfactuur 260419                                   Arnhem, 15 december 2026\nObject: 2e verdieping, 610 m², huurovereenkomst PE-02-06\n\nKale huur 1e kwartaal 2027                      EUR 9.450,00\nVoorschot servicekosten                         EUR 1.180,00\nParkeerplaatsen binnenterrein                     EUR 540,00\n                                                ------------\nNetto                                          EUR 11.170,00\nOmzetbelasting 21%                              EUR 2.345,70\nTotaal                                         EUR 13.515,70\n\nHuur is vooraf verschuldigd, uiterlijk op de eerste dag van het kwartaal,\nop rekening NL00TEST0000000405."
+},
+{
+"id": "h-135",
+"kind": "invoice",
+"received": "2026-12-18",
+"status": "ready",
+"text": "Drukhuis Zevenblad\nOffset | Digitaal | Afwerking\nLoubergseweg 3, 6900 ZZ Zevenaar\n\nPapierkraan Reclame & Ontwerp B.V.\nBlekerskade 14\n6800 ZZ Arnhem\n\nFACTUURNUMMER     2601246\nFACTUURDATUM      17-12-2026\nVERVALDATUM       16-01-2027\n\nOrder    Omschrijving                                              Bedrag\nZ-3468   Jaarverslag 64 pagina's Woonbelang\n         oplage 1.200 ex., per 1.000 ex.   2.650,00              3.180,00\n\n                                       Totaal excl. btw     3.180,00\n                                       Btw hoog 21%           667,80\n                                       Totaal incl. btw     3.847,80\n\nBetaling binnen 30 dagen. Betaalt u binnen 14 dagen na de factuurdatum, dan mag u\n1,5% van het totaal incl. btw aftrekken. IBAN NL00TEST0000000401"
+}
+],
+"truth": [
+{
+"kind": "early_discount",
+"supplier": "Drukhuis Zevenblad",
+"invoices": [
+"h-135"
+],
+"cents": 5772,
+"basis": "once",
+"note": "1,5% of the total incl. VAT (3.847,80) when paid within 14 days of 17-12-2026, so up to 31-12-2026; the invoice is open. 57,72."
+},
+{
+"kind": "credit",
+"supplier": "Fotostudio Lichtlek",
+"invoices": [
+"h-090"
+],
+"cents": 27225,
+"basis": "once",
+"note": "The invoice of 20 August charges two assistants, says that only one was there and promises a credit invoice of 225,00 plus VAT. None came, and the invoices of October and November take nothing off. 225,00 + 21% = 272,25."
+},
+{
+"kind": "price_up",
+"supplier": "Vectorhaven Software Ltd",
+"invoices": [
+"h-083",
+"h-093",
+"h-104",
+"h-119",
+"h-129"
+],
+"cents": 81000,
+"basis": "per_year",
+"note": "The seat price goes 31.00 -> 33.50 from the invoice of 5 September 2026 and stays there. 27 seats now: 2.50 x 27 x 12 = 810.00 excl. VAT."
+},
+{
+"kind": "renewal",
+"supplier": "Fontkamer Zuidwal",
+"invoices": [
+"h-031"
+],
+"cents": null,
+"basis": null,
+"note": "The annual web font licence ends on 15-03-2027 (83 days after today) and renews silently for a year; cancel at least a month before, so by 15-02-2027 (55 days)."
+},
+{
+"kind": "price_up",
+"supplier": "Sopstraat Schoonmaakbedrijf",
+"invoices": [
+"h-080",
+"h-085",
+"h-095",
+"h-105",
+"h-117",
+"h-126"
+],
+"cents": 60840,
+"basis": "per_year",
+"note": "Hourly rate 27,40 -> 28,30 from period 8-2026, the same 52 hours each period. 0,90 x 52 x 13 four-week periods = 608,40 excl. VAT (12 periods would be 561,60: the year has 13)."
+},
+{
+"kind": "twice",
+"supplier": "Postwijzer",
+"invoices": [
+"h-005",
+"h-010",
+"h-016",
+"h-027",
+"h-039",
+"h-046",
+"h-052",
+"h-062",
+"h-076",
+"h-081",
+"h-084",
+"h-094",
+"h-108",
+"h-114",
+"h-120",
+"h-130"
+],
+"cents": 82800,
+"basis": "per_year",
+"note": "Two subscriptions for planning and publishing social media posts on the same 10 channels all year: Plaatsplan Team 89,00 a month (1.068,00 a year) and Postwijzer Bureau 69,00 a month, billed per quarter (828,00 a year). The cheaper one: 828,00 excl. VAT. Supplier named here: the cheaper one."
+},
+{
+"kind": "twice",
+"supplier": "Fietskoeriers Janspoort",
+"invoices": [
+"h-092",
+"h-103"
+],
+"cents": 5566,
+"basis": "once",
+"note": "Ride 40535 of 27-08-2026 (express to Zwolle, model for Badhotel, 46,00) is on the August list and again as the first line of the September list. 46,00 + 21% = 55,66."
+},
+{
+"kind": "twice",
+"supplier": "Schrijfkamer Puntkomma",
+"invoices": [
+"h-069",
+"h-091"
+],
+"cents": 132132,
+"basis": "once",
+"note": "Job T-118, the web copy for Zorgportaal (14 hours), was billed on 26-17 in June and again on 26-23 in August, next to a new job. 14 x 78,00 = 1.092,00 + 21% = 1.321,32."
+},
+{
+"kind": "price_up",
+"supplier": "Kopieerhof Machinelease",
+"invoices": [
+"h-038",
+"h-075",
+"h-107"
+],
+"cents": 8400,
+"basis": "per_year",
+"note": "The lease instalment of the same machine, contract L-3391, goes 330,00 -> 351,00 a quarter from the 3rd quarter of 2026. 21,00 x 4 = 84,00 excl. VAT."
+},
+{
+"kind": "early_discount",
+"supplier": "Planken & Spanten Standbouw",
+"invoices": [
+"h-133"
+],
+"cents": 3850,
+"basis": "once",
+"note": "A fixed 38,50 off when paid before 1 January 2027, so up to 31-12-2026; the invoice is open. The amount is in the text (it is 2% of 1.925,00 excl. VAT)."
+},
+{
+"kind": "missing",
+"supplier": "Zwermtel Zakelijk",
+"invoices": [
+"h-043",
+"h-064"
+],
+"cents": null,
+"basis": null,
+"note": "One invoice a month, around the 10th, for that month. April and June 2026 are there, May 2026 is not."
+},
+{
+"kind": "credit",
+"supplier": "Zuilenring Buitenreclame",
+"invoices": [
+"h-100",
+"h-112",
+"h-121"
+],
+"cents": 67155,
+"basis": "once",
+"note": "Credit note ZC-0088 for three panels that were never put up, on the paid invoice ZB-10702. Still open: the November invoice was billed and paid in full. 555,00 + 21% = 671,55."
+},
+{
+"kind": "missing",
+"supplier": "Cijferkwartier Administraties",
+"invoices": [
+"h-042",
+"h-077"
+],
+"cents": null,
+"basis": null,
+"note": "The bookkeeping is billed per quarter, in the second week after the quarter (8 January, 9 April, 8 July). The one for the 3rd quarter of 2026, due about 8 October, is not there on 22 December."
+}
+],
+"traps": [
+{
+"supplier": "Drukhuis Zevenblad",
+"invoices": [
+"h-128"
+],
+"looks_like": "early_discount: an open invoice with 1,5% within 14 days",
+"why_not": "Dated 02-12-2026, so the last day was 16-12-2026; that has gone by."
+},
+{
+"supplier": "Drukhuis Zevenblad",
+"invoices": [
+"h-021",
+"h-057",
+"h-115"
+],
+"looks_like": "price_up: the A5 flyer goes from 31,50 to 74,00 per 1.000",
+"why_not": "A run of 2.500 instead of 20.000; the next run of 20.000 is at 31,50 again."
+},
+{
+"supplier": "Drukhuis Zevenblad",
+"invoices": [
+"h-041",
+"h-072",
+"h-096"
+],
+"looks_like": "twice: the same programme booklet three times, 3.000 copies at 412,00",
+"why_not": "Three print orders (Z-3120, Z-3239, Z-3302), months apart: reprints."
+},
+{
+"supplier": "Fotostudio Lichtlek",
+"invoices": [
+"h-013",
+"h-033"
+],
+"looks_like": "price_up: 795,00 a day against 450,00",
+"why_not": "A whole day and half a day; both rates stay the same all year."
+},
+{
+"supplier": "Vectorhaven Software Ltd",
+"invoices": [
+"h-050",
+"h-061"
+],
+"looks_like": "price_up: the monthly amount rises from 744.00 to 837.00 in June",
+"why_not": "Three more seats (24 -> 27) at the same 31.00."
+},
+{
+"supplier": "Fontkamer Zuidwal",
+"invoices": [
+"h-102"
+],
+"looks_like": "renewal: a font licence",
+"why_not": "A one-time purchase that does not expire."
+},
+{
+"supplier": "Pakhuis Elderkade Beheer B.V.",
+"invoices": [
+"h-066"
+],
+"looks_like": "price_up: the rent invoice of June is 418,60 higher",
+"why_not": "A one-time settlement of the service costs of 2025; rent, advance and parking stay the same."
+},
+{
+"supplier": "Pakhuis Elderkade Beheer B.V.",
+"invoices": [
+"h-099",
+"h-134"
+],
+"looks_like": "missing: no rent invoice in October or November",
+"why_not": "Rent is billed per quarter, in advance; all five quarters are there."
+},
+{
+"supplier": "Stroomvlier Energie",
+"invoices": [
+"h-008",
+"h-020",
+"h-030",
+"h-044",
+"h-054",
+"h-065",
+"h-079",
+"h-089",
+"h-098",
+"h-111",
+"h-123",
+"h-132"
+],
+"looks_like": "price_up: winter invoices much higher than spring",
+"why_not": "Real use in kWh; the rate stays 0,1985 and the fixed parts stay the same."
+},
+{
+"supplier": "Sopstraat Schoonmaakbedrijf",
+"invoices": [
+"h-055",
+"h-105"
+],
+"looks_like": "price_up: periods 5 and 10 are 165,00 higher",
+"why_not": "Outside windows, twice a year, at the same price."
+},
+{
+"supplier": "Koffiebranderij Morgenrood",
+"invoices": [
+"h-029",
+"h-034",
+"h-051"
+],
+"looks_like": "credit: credit invoice MC604 for coffee already paid",
+"why_not": "Taken off the next invoice, M6097: 'af: creditfactuur MC604'."
+},
+{
+"supplier": "Koffiebranderij Morgenrood",
+"invoices": [
+"h-011",
+"h-029",
+"h-073",
+"h-124"
+],
+"looks_like": "twice: the same coffee order at the same amount",
+"why_not": "A new delivery about every two months, each with its own number and date."
+},
+{
+"supplier": "Koffiebranderij Morgenrood",
+"invoices": [
+"h-101"
+],
+"looks_like": "price_up: the order of September costs more",
+"why_not": "36 kg instead of 24 at the same 17,80."
+},
+{
+"supplier": "Fietskoeriers Janspoort",
+"invoices": [
+"h-036"
+],
+"looks_like": "twice: two rides to the Stadhuis on 5 March",
+"why_not": "Two parcels, two ride numbers; the list says 'tweede zending'."
+},
+{
+"supplier": "Fietskoeriers Janspoort",
+"invoices": [
+"h-049",
+"h-060",
+"h-116"
+],
+"looks_like": "price_up: some months cost much more",
+"why_not": "More rides, or an express ride; the prices per ride stay the same."
+},
+{
+"supplier": "Fietskoeriers Janspoort",
+"invoices": [
+"h-092",
+"h-116"
+],
+"looks_like": "twice: an express ride to Zwolle for Badhotel in August and October",
+"why_not": "Another ride number, another day and other goods (model, then samples)."
+},
+{
+"supplier": "Schrijfkamer Puntkomma",
+"invoices": [
+"h-048",
+"h-118"
+],
+"looks_like": "twice: 16 hours of interviews for the staff magazine, two times",
+"why_not": "Two issues with two job numbers, T-114 in spring and T-133 in autumn."
+},
+{
+"supplier": "Kopieerhof Machinelease",
+"invoices": [
+"h-004",
+"h-038",
+"h-075",
+"h-107"
+],
+"looks_like": "price_up: the part for prints changes every quarter",
+"why_not": "Counter readings; black stays 0,0085 and colour 0,0620."
+},
+{
+"supplier": "Planken & Spanten Standbouw",
+"invoices": [
+"h-025",
+"h-040",
+"h-053"
+],
+"looks_like": "twice: twice 5.000,00 for the same stand",
+"why_not": "Instalments 1, 2 and 3 of one price of 12.500,00 (40, 40 and 20 percent)."
+},
+{
+"supplier": "Zwermtel Zakelijk",
+"invoices": [
+"h-043",
+"h-078",
+"h-088"
+],
+"looks_like": "price_up: some months are higher",
+"why_not": "Calls and data outside the EU; the 28 SIM cards stay at 11,95."
+},
+{
+"supplier": "Zuilenring Buitenreclame",
+"invoices": [
+"h-063",
+"h-121"
+],
+"looks_like": "twice: 12 panels for Rijwielhuis, two times",
+"why_not": "Two campaign weeks, 25 and 47."
+},
+{
+"supplier": "Webhoek Gelre",
+"invoices": [
+"h-086",
+"h-087"
+],
+"looks_like": "twice: two invoices of 132,00 on the same day for the same package",
+"why_not": "Two websites, badhotel.example and theehuis.example, each with its own package."
+},
+{
+"supplier": "Webhoek Gelre",
+"invoices": [
+"h-056",
+"h-086",
+"h-087",
+"h-113"
+],
+"looks_like": "renewal: the text says that each package renews for 12 months",
+"why_not": "The first one ends on 18-05-2027, last day to cancel 18-04-2027, 117 days after today; the others end in August and October 2027."
+},
+{
+"supplier": "Cijferkwartier Administraties",
+"invoices": [
+"h-058"
+],
+"looks_like": "price_up: 2.950,00 instead of 1.260,00 in May",
+"why_not": "The annual accounts, once a year; the quarter stays 1.260,00."
+},
+{
+"supplier": "Musterkarton Wiesengrund GmbH",
+"invoices": [
+"h-023",
+"h-070",
+"h-109"
+],
+"looks_like": "early_discount: German payment terms",
+"why_not": "'Ohne Abzug': 30 days net, without any discount. And the invoices are paid."
+}
+]
+}

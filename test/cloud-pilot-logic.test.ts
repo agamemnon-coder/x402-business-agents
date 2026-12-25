@@ -73,6 +73,9 @@ function renderPages(answers: Record<string, unknown>, who: unknown): Record<"sh
     setTimeout: () => 0, clearTimeout: () => undefined, $: () => null,
     // The Settings page's Feedback box (cloud/src/consoleCompany.ts), which the pilot programme page shows too.
     feedbackCard: () => mk("section", "feedback"),
+    // A part behind its own line (cloud/src/consoleRecords.ts).
+    inLang: (w: string[]) => w[0],
+    recFold: (h: string, kids: unknown) => mk("details", "rec-fold door", [mk("summary", "", h), ...[kids].flat()]),
   };
   const src = `${SHADOW_JS}\n${EXIT_JS}\n${PILOT_JS}\nreturn { shadowView, exitView, pilotView };`;
   const views = new Function(...Object.keys(env), src)(...Object.values(env)) as Record<string, () => Promise<void>>;
@@ -518,6 +521,6 @@ describe("a pilot company's menu", () => {
 
   it("the suppliers page says 'not on file' once per row", () => {
     expect(html).not.toContain("s.on_file?null:el('span','vx-sub',suw('not_on_file'))");
-    expect(html).toContain("vxPill(suw('not_on_file'),'warn')");
+    expect(html.split("'not_on_file')")).toHaveLength(2); // drawn in one place; the row itself: test/console-thread.test.ts
   });
 });

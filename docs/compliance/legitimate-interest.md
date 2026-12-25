@@ -6,7 +6,7 @@
 
 **For every processing activity on GDPR Art. 6(1)(f): the purpose test, the necessity test and the balancing test, and what follows.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-30](https://img.shields.io/badge/review_by-2027--05--30-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 6(1)(f)](https://img.shields.io/badge/GDPR-Art._6%281%29%28f%29-007f78?style=flat-square&labelColor=0b1c2c)](gdpr.md#record-of-processing-activities-art-30)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.1](https://img.shields.io/badge/version-1.1-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-30](https://img.shields.io/badge/review_by-2027--05--30-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 6(1)(f)](https://img.shields.io/badge/GDPR-Art._6%281%29%28f%29-007f78?style=flat-square&labelColor=0b1c2c)](gdpr.md#record-of-processing-activities-art-30)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [How](#how-each-is-assessed) · [R1](#r1) · [R2](#r2) · [R5](#r5) · [R6](#r6) · [R8](#r8) · [R11](#r11) · [R12](#r12) · [R18](#r18) · [Not on (f)](#not-on-f)
 
@@ -119,9 +119,9 @@ Controller: Purser. Stored in Purser Cloud (Cloudflare, EU database); no model r
 | Step | Assessment |
 |---|---|
 | **Purpose test** | Learning, during a company's pilot, what works and what does not, from what its users choose to tell us. A real and lawful interest of a service on trial. |
-| **Necessity test** | Only the text the user writes, an internal id for who sent it and the time. No name, e-mail address or network address is kept with it; the 20-a-day cap is counted from the same rows. |
+| **Necessity test** | Only the text the user writes, an internal id for who sent it and the time. No name, e-mail address or network address is kept with it, but the internal id points to the person, so the row is personal data; the 20-a-day cap is counted from the same rows. |
 | **Balancing test** | The user decides to write and what to write; a pilot user expects the provider to read it. It may hold personal data only if the user types it in; it is read only by the platform operator and is not shared. |
-| **Outcome** | **Passes.** Kept until the company is purged; erasable with the company. |
+| **Outcome** | **Passes.** Kept until the company is purged; erasable with the company, and since 24 December 2026 deleted when the person who sent it is erased. |
 
 <a id="r11"></a>
 

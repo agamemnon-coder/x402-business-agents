@@ -1,0 +1,86 @@
+{
+  "format": "purser-deletion-drill/v1",
+  "date": "2026-12-25",
+  "commit": "80d23aa73f86",
+  "node": "v22.23.5",
+  "pass": true,
+  "counts": {
+    "leaves": {
+      "rows_before": 127,
+      "files_before": 92,
+      "rows_after": 0,
+      "files_after": 0
+    },
+    "held": {
+      "rows_before": 128,
+      "files_before": 92,
+      "rows_after": 128,
+      "files_after": 92
+    },
+    "stays": {
+      "rows_before": 130,
+      "files_before": 92,
+      "rows_after": 130,
+      "files_after": 92
+    }
+  },
+  "tables_read": 116,
+  "tables_filled": 19,
+  "steps": [
+    {
+      "id": "start",
+      "what": "each company has rows and stored files",
+      "pass": true,
+      "detail": "leaves: 127 rows, 92 files; held: 128 rows, 92 files; stays: 130 rows, 92 files"
+    },
+    {
+      "id": "opens",
+      "what": "a stored file of the leaving company opens before it is purged",
+      "pass": true,
+      "detail": "1 file read"
+    },
+    {
+      "id": "day29",
+      "what": "a day before the 30 days end, nothing is deleted",
+      "pass": true,
+      "detail": "0 companies purged"
+    },
+    {
+      "id": "day32",
+      "what": "after the 30 days the job purges the company that left, and no other",
+      "pass": true,
+      "detail": "1 company purged"
+    },
+    {
+      "id": "gone",
+      "what": "no row and no file of it is left, but the five kinds of row kept on purpose",
+      "pass": true,
+      "detail": "0 rows, 0 files"
+    },
+    {
+      "id": "held",
+      "what": "the company under a legal hold is whole",
+      "pass": true,
+      "detail": "128 rows, 92 files"
+    },
+    {
+      "id": "stays",
+      "what": "the company that stayed is whole",
+      "pass": true,
+      "detail": "130 rows, 92 files"
+    },
+    {
+      "id": "shredded",
+      "what": "its encrypted files put back alone, without the database: they do not open, their key went with its rows",
+      "pass": true,
+      "detail": "refused: FileUnopenable"
+    }
+  ],
+  "not_shown": [
+    "A restore of the whole database, possible up to 30 days back: it brings the documents and their keys back together, so they open again. The company must then be purged again.",
+    "That the daily job ran on the hosted service: its own log line (retention_run) shows that, on the day it is read.",
+    "Copies in a backup kept elsewhere: Purser deletes none there.",
+    "The tables in which the company that left had no row: that each of those is purged too is held by test/privacy-coverage.test.ts.",
+    "What a sub-processor keeps of its own."
+  ]
+}

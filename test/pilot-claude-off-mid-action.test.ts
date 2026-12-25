@@ -21,6 +21,10 @@ import { aiFetch, aiStopped, aiUnavailable, breakerState, resetAiBreakers } from
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 
+// These tests are about the chain once a fallback is on: as if the register held its whole row. That it is refused while it
+// does not is test/fallback-recorded.test.ts.
+vi.mock("../src/compliance/recordedServices.js", () => ({ fallbackRecorded: () => true }));
+
 const T = "t_pilot_off";
 type Req = { model: string; tools?: { name: string }[]; messages: { role: string; content: unknown }[]; output_config?: { format?: { schema?: { properties?: Record<string, unknown> } } } };
 type Block = Record<string, unknown> & { type: string };

@@ -58,7 +58,10 @@ const COLUMNS = {
   claude_reads: ["doc", "reader", "reason", "started_at", "ms", "practice"],
   sandbox_generated: ["invoice_id", "scenario", "fraud", "doc", "at"],
   // What the company says invoices cost it today (23 Dec; cloud/src/savings.ts).
+  finder_answers: ["id", "scope", "kind", "answer", "currency", "basis", "cents", "claims_json", "by_user", "at"],
   time_told: ["id", "invoices", "invoices_per", "hours", "hours_per", "told_by", "told_at"],
+  // What the company was shown about a data leak that touched it (24 Dec 2026, ./breach/store.ts).
+  breach_notices: ["case_id", "version", "at", "body_json"],
   // The company's own say over Claude (17 Dec; cloud/src/pilotReads.ts): purged and exported with the rest; restored with
   // the company, so a company that turned Claude off keeps it off.
   company_claude: ["claude", "set_by", "set_at"],
@@ -115,7 +118,8 @@ export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
 /** Tables whose rows may be deleted at all (a person's credentials on erasure, a removed webhook, alert target or chat
  *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired, an erased person's push devices, a leaving
  *  company's ask-mail senders; nothing else). */
-const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders"]);
+// pilot_feedback (24 Dec 2026): what a person wrote to Purser about the pilot is not bookkeeping; it goes with their erasure.
+const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders", "pilot_feedback"]);
 
 export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] } | { has: string };
 export type Where = Record<string, Cond>;

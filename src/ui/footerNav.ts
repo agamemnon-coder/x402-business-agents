@@ -15,7 +15,7 @@ export const REPO_URL = "https://github.com/agamemnon-coder/x402-business-agents
 export interface FooterColumn { id: string; title: string; links: readonly [href: string, label: string][] }
 
 export const FOOTER_COLUMNS: readonly FooterColumn[] = [
-  { id: "product", title: "Product", links: [["/home", "Home"], ["/business", "For companies"], [PURSER_CLOUD_URL, "Purser Cloud"], ["/books", "Books"]] },
+  { id: "product", title: "Product", links: [["/home", "Home"], ["/business", "For companies"], ["/faq", "Questions"], [PURSER_CLOUD_URL, "Purser Cloud"], ["/books", "Books"]] },
   { id: "proof", title: "Proof and trust", links: [["/proof", "Proof"], ["/security", "Security"], ["/trust", "Trust"], ["/status", "Status"], ["/security#not-finished", "What isn't finished"], ["/verify", "Verify a receipt"], ["/runs", "Runs"]] },
   { id: "partners", title: "Built on", links: [["/airwallex", "Airwallex"], ["/alta", "Alta"], ["/visa", "Visa"], ["/claude", "Claude"], ["/connections", "All connections"], ["/partners/airwallex", "For Airwallex"]] },
   { id: "developers", title: "Developers", links: [["/docs", "Docs"], ["/for-agents", "For AI agents"], ["/try/full", "The full demo"], ["/llms.txt", "llms.txt"], ["/.well-known/agent-card.json", "Agent card"], ["/.well-known/mcp.json", "MCP card"], [REPO_URL, "GitHub"]] },
@@ -29,7 +29,7 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
  */
 const NL_TITLES: Readonly<Record<string, string>> = { product: "Product", proof: "Bewijs en vertrouwen", partners: "Gebouwd op", developers: "Ontwikkelaars", legal: "Juridisch", company: "Bedrijf" };
 export const FOOTER_NL: Readonly<Record<string, string>> = {
-  "/home": "Start", "/business": "Voor bedrijven", "/books": "Boeken", "/proof": "Bewijs", "/security": "Beveiliging", "/trust": "Vertrouwen", "/status": "Status", "/security#not-finished": "Wat nog niet af is",
+  "/home": "Start", "/business": "Voor bedrijven", "/faq": "Vragen", "/books": "Boeken", "/proof": "Bewijs", "/security": "Beveiliging", "/trust": "Vertrouwen", "/status": "Status", "/security#not-finished": "Wat nog niet af is",
   "/verify": "Controleer een bon", "/runs": "Runs", "/connections": "Alle koppelingen", "/partners/airwallex": "Voor Airwallex", "/docs": "Documentatie", "/for-agents": "Voor AI-agenten", "/try/full": "De volledige demo",
   "/legal": "Juridisch", "/privacy": "Privacy", "/subprocessors": "Subverwerkers", "/retention": "Bewaartermijnen", "/incidents": "Incidenten", "/acceptable-use": "Toegestaan gebruik", "/responsible-disclosure": "Kwetsbaarheid melden",
   "/cookies": "Cookies", "/press": "Pers", "/pilot": "Probeer je facturen", "/pilot-scope": "Wat de pilot omvat", "/business#pilot": "Vraag een pilot aan",

@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { portalWhole } from "./support/portalWhole.js";
 import { SESSIONS_SCHEMA } from "../cloud/src/sessions.js";
 import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
@@ -76,8 +77,8 @@ describe("active sessions (V3.3.4)", () => {
 
 describe("the console shows them (V3.3.4)", () => {
   it("Settings has a card listing the person's sessions with an End button each, in both languages", async () => {
-    const page = await (await import("../cloud/src/app.js")).handle(new Request("https://cloud.test/"), c.env);
-    const html = await page.text();
+    const { handle } = await import("../cloud/src/app.js");
+    const { whole: html } = await portalWhole((path) => handle(new Request(`https://cloud.test${path}`), c.env));
     expect(html).toContain("async function sessionsCard()");
     expect(html).toContain("api('/v1/sessions/'+encodeURIComponent(s.id),{method:'DELETE'})");
     const { MESSAGES } = await import("../src/ui/i18n.js");

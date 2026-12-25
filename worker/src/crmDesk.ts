@@ -225,7 +225,7 @@ export class CrmDesk {
     for (const r of c.requests) if (!out.some((p) => same(p.address, r.email))) out.push({ id: `request:${r.reference}`, name: r.name, role: "", address: r.email, channel: "email", found: FOUND.request, found_where: "", may_write: mayWrite(null, host, true, c.stopped === false || r.status !== "done" ? false : c.stopped), held: held("asked", Date.parse(r.received_at) + KEEP.asked * DAY_MS) });
     const lead = c.lead?.lead, contact = lead?.contact;
     if (lead && contact && !out.some((p) => same(p.address, contact.address))) out.push({ id: `lead:${lead.id}`, name: "", role: "", address: contact.address, channel: contact.channel, found: FOUND[contact.found], found_where: contact.found_where, may_write: mayWrite(contact, host, false, c.stopped), held: held(met ? "written" : "not_written", Date.parse(lead.delete_after)) });
-    for (const { id, w } of c.people) if (!w.address || !out.some((p) => same(p.address, w.address))) out.push({ id, name: w.name, role: w.role, address: w.address, channel: w.address ? w.channel : null, found: FOUND[w.found], found_where: w.found_where, may_write: mayWrite(w, host, false, c.stopped), held: held(met ? "written" : "not_written", until) });
+    for (const { id, w } of c.people) if (!w.address || !out.some((p) => same(p.address, w.address))) out.push({ id, name: w.name, role: w.role, address: w.address, channel: w.address ? w.channel : null, found: FOUND[w.found], found_where: w.found_where, typed: { found: w.found, legal_form: w.legal_form, quote: w.quote }, may_write: mayWrite(w, host, false, c.stopped), held: held(met ? "written" : "not_written", until) });
     return out;
   }
   private next(c: Company): NextStep | null {
@@ -366,7 +366,7 @@ export class CrmDesk {
       }
       case "next": await this.save(company(a.id), { next: a.text ? { text: a.text, at: a.at } : null }); return after(a.id);
       case "person": {
-        const c = company(a.id), w: PersonWords = { name: a.name, role: a.role, channel: a.channel, address: a.channel === "email" ? a.address.toLowerCase() : a.address, found: a.found, found_where: a.found_where, legal_form: a.legal_form };
+        const c = company(a.id), w: PersonWords = { name: a.name, role: a.role, channel: a.channel, address: a.channel === "email" ? a.address.toLowerCase() : a.address, found: a.found, found_where: a.found_where, legal_form: a.legal_form, quote: a.quote };
         if (!w.name && !w.address) throw new Refused(400, "Give a name or an address.");
         if (a.person !== null && !c.people.some((p) => p.id === a.person)) throw new Refused(404, "That person is not on this record.");
         await this.refuseStopped(w.address ? [w.address] : [], null);

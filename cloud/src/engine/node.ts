@@ -185,6 +185,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       seed: async () => (await host()).seed(),
       upload: async (doc) => (await host()).upload(doc),
       invoices: async () => (await host()).invoices(),
+      finder: async (paid, refused) => (await host()).finder(paid, refused),
       invoice: async (id) => (await host()).invoice(id),
       // 16 Nov: the agent's own payment within the limit, once paid, also asked of the Airwallex sandbox (./livePayout.ts withAlonePayout).
       propose: async (invoiceId, via, from) => {
@@ -251,6 +252,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       readInvoiceAgain: async (a) => { const h = await host(), r = await h.readInvoiceAgain(a); if (r.ok && r.read) await h.sync(); return r; },
       askPayeeBank: async (a) => (await host()).askPayeeBank(a),
       payees: async () => (await host()).payees(),
+      payeeOnFile: async (id) => (await host()).payeeOnFile(id),
       negotiated: async (r, f) => (await host()).negotiated(r, f),
       agreed: async (x, f) => (await host()).agreed(x, f),
       suppliers: async () => (await host()).suppliers(),
@@ -316,6 +318,12 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       callbackOpen: async (a) => (await host()).callbackOpen(a),
       callbackStatement: async (a) => (await host()).callbackStatement(a),
       callbackRecord: async (a) => (await host()).callbackRecord(a),
+      billCalls: async () => (await host()).billCalls(),
+      billCall: async (id) => (await host()).billCall(id),
+      billCallWithdrawStatement: async (a) => (await host()).billCallWithdrawStatement(a),
+      billCallWithdraw: async (a) => (await host()).billCallWithdraw(a),
+      billCallStatement: async (a) => (await host()).billCallStatement(a),
+      billCallRecord: async (a) => (await host()).billCallRecord(a),
       keyLog: async (q) => { await host(); return keyLogAnswer((await engines.get(tenantId)!).db, q ?? {}, env.now?.() ?? new Date()); },
       wipe: async () => {
         wiping.add(tenantId);

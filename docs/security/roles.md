@@ -67,13 +67,14 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Read the books and the payments | `GET /v1/invoices` | yes | yes | yes | yes | yes | yes | read |
 | See a payment's exact terms (signing view) | `GET /v1/engine/proposals/{id}` | yes | yes | yes | yes | yes | yes | read |
 | The remote attestation view: each Purser OS laptop's last verdict and whether its notary key counts (X-591-053) | `GET /v1/engine/notary/devices` | yes | yes | no | no | no | no | admin |
-| See the exact terms as signed (/try signing view) | `GET /v1/engine/proposals/{id}/terms` | yes | yes | yes | yes | yes | yes | read |
+| See the exact terms as signed (/try signing view); the payee's whole account number on file comes with them only for a signed-in person who may approve, never a key | `GET /v1/engine/proposals/{id}/terms` | yes | yes | yes | yes | yes | yes | read |
 | Shadow mode: Purser's decision beside the company's, per invoice | `GET /v1/shadow/decisions` | yes | yes | yes | yes | yes | yes | read |
 | The approvals register: who decided, when, the terms hash, the amount and the outcome (approvers' names as the audit log holds them, also of a person since erased: the log is statutory and hash-chained) | `GET /v1/approvals/register` | yes | yes | yes | yes | yes | yes | read |
 | Suppliers: invoice counts and totals per currency | `GET /v1/suppliers/summary` | yes | yes | yes | yes | yes | yes | read |
 | Post-quantum: what is hybrid, classical or not set up for the company, from its records | `GET /v1/pq` | yes | yes | yes | yes | yes | yes | read |
 | Post-quantum: the company's public keys to pin (export manifests, security-event checkpoints, webhooks) | `GET /v1/pq/keys` | yes | yes | yes | yes | yes | yes | read |
 | Shadow mode: say what the company did with an invoice in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/marks` | yes | yes | no | no | no | yes | none (session only) |
+| The Finder: say a finding is right or not this one, or take that back (a signed-in person; a key is refused; 24 Dec) | `POST /v1/finder/answers` | yes | yes | no | no | no | yes | none (session only) |
 | Shadow mode: import the company's payments file, each row paid in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/import` | yes | yes | no | no | no | yes | none (session only) |
 | Bring the company's supplier list (never a full IBAN; on the list is not on file: a new supplier still waits for a person's check and the CFO's passkey; a signed-in person; 12 Dec) | `POST /v1/suppliers/import` | yes | yes | no | no | no | yes | none (session only) |
 | Fetch the SEPA bank file a payment was executed as (it holds both full IBANs; v1.7.0) | `GET /v1/engine/proposals/{id}/bank-file` | no | yes | yes | no | no | no | never |
@@ -147,7 +148,10 @@ take a signed-in owner with a fresh passkey assertion, and so does a supplier co
 call-back's own routes (`GET /v1/engine/callbacks`, `POST /v1/engine/callbacks/open`, `GET
 /v1/engine/callbacks/{id}/statement`, `POST /v1/engine/callbacks/{id}/outcome`) let a reader in, then admit only a
 signed-in owner, CFO or AP clerk (never a viewer, an accountant or a key), and the outcome is recorded only with that
-person's own approval passkey, past its cooling-off ([fraud-defense.md](fraud-defense.md)); "Ask again before sensitive changes" is on by default (since 5
+person's own approval passkey, past its cooling-off ([fraud-defense.md](fraud-defense.md)). A note of a call about a held bill
+(`GET /v1/engine/bill-calls`, `GET /v1/engine/bill-calls/{id}/statement`, `GET
+/v1/engine/bill-calls/{id}`, `POST /v1/engine/bill-calls/{id}/note`; withdrawing one: an owner, another than who noted it) asks
+exactly the same of the person, and pays nothing; "Ask again before sensitive changes" is on by default (since 5
 December 2026, for new and existing companies), so sensitive routes need a fresh passkey check unless an owner switched
 it off, and a policy, limit, payee, role or key change needs one always (cloud/src/stepUp.ts `CONTROL_ROUTES`). The
 "API key" column names the scope a route needs; on `POST /v1/keys`, `POST /v1/users`, `POST /v1/users/{id}/enrolment`

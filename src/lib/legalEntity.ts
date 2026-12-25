@@ -17,6 +17,13 @@ import { z } from "zod";
 const TEXT = /^[^<>{}\u0000-\u001f\u007f]+$/;
 const text = (max: number) => z.string().trim().min(1).max(max).regex(TEXT);
 
+/**
+ * Why a VAT id is refused. In the Netherlands the VAT identification number (btw-id) is the one a business shows; the tax
+ * number (omzetbelastingnummer, the same shape without NL) is for the tax office alone, and a sole trader's holds their
+ * citizen service number. The shape cannot tell every one of the two apart, so the sentence says it as well.
+ */
+export const VAT_ID_REFUSAL = 'vat_id must be the VAT identification number (btw-id): "NL", nine digits, "B" and two digits. Never use the tax number (omzetbelastingnummer): a sole trader\'s holds their citizen service number (BSN)';
+
 /** PURSER_LEGAL_ENTITY's shape: the owner sets exactly these fields (trade_name may be left out). */
 export const LegalEntitySchema = z.object({
   legal_name: text(120),
@@ -24,25 +31,46 @@ export const LegalEntitySchema = z.object({
   legal_form: text(60),
   /** A KvK number: eight digits. */
   kvk: z.string().trim().regex(/^\d{8}$/),
+  /** The VAT identification number, once the owner has one to show; exact, never trimmed into shape. */
+  vat_id: z.string({ error: VAT_ID_REFUSAL }).regex(/^NL\d{9}B\d{2}$/, { error: VAT_ID_REFUSAL }).optional(),
   /** Accepted, never rendered (the owner, 21 Dec 2026: no address on the site). */
   address: z.object({ street: text(120), postal_code: text(16), city: text(80), country: text(60) }).strict().optional(),
   email: z.email().max(254).regex(TEXT),
 }).strict();
 export type LegalEntity = z.infer<typeof LegalEntitySchema>;
 
-/** The var as the Worker has it: a JSON string. Anything that is not exactly the shape above is null. */
+/**
+ * The var as the Worker has it: a JSON string. Anything that is not exactly the shape above is null; only a refused vat_id
+ * is left out alone, since without an entity the agreements answer 404 and a pilot starts without accepting the terms.
+ */
 export function parseLegalEntity(raw: unknown): LegalEntity | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
   let json: unknown;
   try { json = JSON.parse(raw); } catch { return null; }
   const r = LegalEntitySchema.safeParse(json);
-  return r.success ? r.data : null;
+  if (r.success) return r.data;
+  if (typeof json !== "object" || json === null || !("vat_id" in json)) return null;
+  const { vat_id: _refused, ...rest } = json;
+  const without = LegalEntitySchema.safeParse(rest);
+  return without.success ? without.data : null;
+}
+
+/** Why PURSER_LEGAL_ENTITY is refused, for a log line; null: it is good, or not set. Names fields, never a value of one. */
+export function legalEntityProblem(raw: unknown): string | null {
+  if (raw === undefined || raw === null || (typeof raw === "string" && !raw.trim())) return null;
+  let json: unknown;
+  try { json = JSON.parse(String(raw)); } catch { return "PURSER_LEGAL_ENTITY is not JSON"; }
+  const r = LegalEntitySchema.safeParse(json);
+  if (r.success) return null;
+  const why = r.error.issues.map((i) => i.path[0] === "vat_id" ? VAT_ID_REFUSAL : i.path.length ? `${i.path.join(".")} is missing or malformed` : "it is not exactly the fields of worker/README.md");
+  if (parseLegalEntity(raw)) return `PURSER_LEGAL_ENTITY is used without its VAT id, which is refused: ${VAT_ID_REFUSAL}`;
+  return `PURSER_LEGAL_ENTITY is refused, so no page names who runs Purser and the agreements answer 404: ${[...new Set(why)].join("; ")}`;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** The regions a page may carry, and what each becomes once the entity is set. */
-export const LEGAL_REGIONS = ["footer", "footlegal", "party", "processor", "partij", "verwerker", "imprint", "links", "controller", "company", "consent"] as const;
+export const LEGAL_REGIONS = ["footer", "vat", "vatnl", "footlegal", "party", "processor", "partij", "verwerker", "imprint", "links", "controller", "company", "consent"] as const;
 export type LegalRegion = typeof LEGAL_REGIONS[number];
 
 /** A region in a page, with what it shows without the var (HTML, already escaped by the caller). */
@@ -105,6 +133,9 @@ export interface LegalTermsStamp { version: string; sha256: string; docs: readon
 export function legalRegionHtml(key: LegalRegion, e: LegalEntity, terms: LegalTermsStamp | null = null): string {
   switch (key) {
     case "footer": return `<span class="fimprint">${esc(e.legal_name)} · KvK ${esc(e.kvk)}</span>`;
+    // Beside the footer's imprint line, on the binding pages only (src/redesign/legal.ts legalDocPage).
+    case "vat": return e.vat_id ? `<span class="fvat">VAT ${esc(e.vat_id)}</span>` : "";
+    case "vatnl": return e.vat_id ? `<span class="fvat">Btw-id ${esc(e.vat_id)}</span>` : "";
     case "footlegal": return LIVE_LEGAL_LINKS.filter(([href]) => FOOTER_LIVE.has(href)).map(([href, label]) => `<li><a class="flink" href="${href}"${href.startsWith("/nl/") ? ' hreflang="nl" lang="nl"' : ""}>${esc(label)}</a></li>`).join("");
     case "party": return esc(partyLine(e));
     case "processor": return `${esc(partyLine(e))}, <a href="mailto:${esc(e.email)}">${esc(e.email)}</a>`;
@@ -113,7 +144,7 @@ export function legalRegionHtml(key: LegalRegion, e: LegalEntity, terms: LegalTe
     // The pilot form's acceptance (Art. 6:234 BW): an unticked, required box linking the full texts, carrying the hash of
     // the set it accepts. Without the stamp (a bundle built before it) nothing: the desk then asks for no acceptance either.
     case "consent": return terms ? consentHtml(terms) : "";
-    case "imprint": return `<section class="sk-sec" id="imprint" aria-labelledby="imprint-h"><div class="sk-head"><p class="sk-kick">Imprint</p><h2 id="imprint-h">Who runs Purser</h2></div><dl class="lg-imprint"><div><dt>Legal name</dt><dd>${esc(e.legal_name)}</dd></div>${e.trade_name ? `<div><dt>Trade name</dt><dd>${esc(e.trade_name)}</dd></div>` : ""}<div><dt>Legal form</dt><dd>${esc(e.legal_form)}</dd></div><div><dt>KvK number</dt><dd>${esc(e.kvk)}</dd></div><div><dt>E-mail</dt><dd><a href="mailto:${esc(e.email)}">${esc(e.email)}</a></dd></div></dl></section>`;
+    case "imprint": return `<section class="sk-sec" id="imprint" aria-labelledby="imprint-h"><div class="sk-head"><p class="sk-kick">Imprint</p><h2 id="imprint-h">Who runs Purser</h2></div><dl class="lg-imprint"><div><dt>Legal name</dt><dd>${esc(e.legal_name)}</dd></div>${e.trade_name ? `<div><dt>Trade name</dt><dd>${esc(e.trade_name)}</dd></div>` : ""}<div><dt>Legal form</dt><dd>${esc(e.legal_form)}</dd></div><div><dt>KvK number</dt><dd>${esc(e.kvk)}</dd></div>${e.vat_id ? `<div><dt>VAT number</dt><dd>${esc(e.vat_id)}</dd></div>` : ""}<div><dt>E-mail</dt><dd><a href="mailto:${esc(e.email)}">${esc(e.email)}</a></dd></div></dl></section>`;
     case "links": return LIVE_LEGAL_LINKS.map(([href, label, line]) => `<li class="sk-card"><a class="lg-go" href="${href}"${href.startsWith("/nl/") ? ' hreflang="nl" lang="nl"' : ""}>${esc(label)}</a><p${href.startsWith("/nl/") ? ' lang="nl"' : ""}>${esc(line)}</p></li>`).join("");
     case "controller": return esc(`Purser: ${partyLine(e)}.`);
     case "company": return esc(`${e.legal_name}, KvK ${e.kvk}`);

@@ -24,14 +24,18 @@ async function recordsView(q,tab){const onPage=running();
 // The name and what stands on the first line (an amount stays on its right, on a phone too); the details under them.
 const recRow=(name,sub,said)=>el('li','rec-row',[el('b','rec-name',name),said!==null&&said!==undefined?el('span','rec-said',said):null,sub?el('span','rec-sub',sub):null]);
 const recList=(h,items,empty)=>el('section','rec-sec',[el('h2','rec-h',h),items.length?el('ul','plain rec-rows',items):el('p','sub',empty)]);
+// Reading matter: its name on a line, the rest behind it.
+const recFold=(h,kids,cls)=>el('details','rec-fold door'+(cls?' '+cls:''),[el('summary','',[el('h2','rec-h',h),ic('chevron-down')]),...kids.filter(Boolean)]);
+// A page on paper hides nothing: every door opens before it prints.
+addEventListener('beforeprint',()=>{for(const d of document.querySelectorAll('#view details.door'))d.open=true});
 const recDay=(iso)=>iso?day(iso):'';
 REC_PAGES.access=async function(body){
   const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
-  if(!owner){body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state',t('cs.rec.acc.owners_only'))]));return}
+  if(!owner){body.replaceChildren(still('people',t('cs.rec.acc.owners_only')));return}
   // Who has access is shown after a fresh passkey check, as the CSV is.
   if(!(S.up&&S.up.exp>Date.now())){const go=btn(t('cs.rec.acc.show'),'primary','scan-face');go.id='rec-show';const o=el('div','');o.setAttribute('role','status');
     go.onclick=async()=>{go.disabled=true;try{await stepUp();await REC_PAGES.access(body)}catch(e){if(!(e instanceof Expired))o.replaceChildren(note(e.message,'bad'))}finally{go.disabled=false}};
-    body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state',t('cs.rec.acc.why_check')),el('div','row2',[go]),o]));return}
+    body.replaceChildren(still('people',t('cs.rec.acc.why_check'),null,[go]),o);return}
   const r=await api('/v1/access-review');
   const last=r.last_sign_off;const due=Date.parse(r.due_at)<=Date.now();
   const state=el('p','rec-state'+(due?' due':''),last?t(due?'cs.rec.acc.last_due':'cs.rec.acc.last',{at:recDay(last.at),by:(r.people.find((p)=>p.id===last.by)||{}).person||last.by,due:recDay(r.due_at)}):t('cs.rec.acc.never',{due:recDay(r.due_at)}));
@@ -55,23 +59,26 @@ REC_PAGES.access=async function(body){
         const s=await api('/v1/access-review/sign-off',{method:'POST',body:{challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
         out.replaceChildren(note(t('cs.rec.acc.signed',{due:recDay(s.due_at)}),'ok'));await REC_PAGES.access(body)}
       catch(e){if(e instanceof Expired)return;out.replaceChildren(note(e.status===409?t('cs.rec.acc.changed'):e.message,e.status===409?'':'bad'))}finally{sign.disabled=false}}}
-  const fp=el('p','fine rec-fp',[t('cs.rec.acc.fp')+' ',el('code','',String(r.fingerprint).slice(0,16)+'…')]);
   const change=el('a','',t('cs.rec.acc.change'));change.href='#/settings?at=people';
-  body.replaceChildren(el('section','rec-sec rec-sum',[state,el('div','row2',[sign,change].filter(Boolean)),out,fp]),
-    recList(t('cs.rec.acc.people'),people,t('cs.rec.acc.none')),recList(t('cs.rec.acc.keys'),keys,t('cs.rec.acc.no_keys')),recList(t('cs.rec.acc.agents'),agents,t('cs.rec.acc.no_agents')));
+  body.replaceChildren(el('section','rec-sec rec-sum',[state,el('div','row2',[sign,change].filter(Boolean)),out]),
+    recList(t('cs.rec.acc.people'),people,t('cs.rec.acc.none')),recList(t('cs.rec.acc.keys'),keys,t('cs.rec.acc.no_keys')),recList(t('cs.rec.acc.agents'),agents,t('cs.rec.acc.no_agents')),
+    recFold(inLang(['For your auditor','Voor je accountant']),[el('p','',[t('cs.rec.acc.fp')+' ',el('code','',r.fingerprint)])]));
 };
 // Monthly: this month so far, read now; then each month kept, its SHA-256 beside it. The e-mail switch tells every owner.
 function recDigest(d){
   const mon=(cur,v)=>{try{return ma(cur,v)}catch(e){return cur+' '+v}};
-  const paid=d.paid.map((p)=>recRow(p.payee,[p.invoice,p.how==='code'?t('cs.rec.mo.by_code'):p.signed_by?t('cs.rec.mo.signed',{who:p.signed_by}):''].filter(Boolean).join(' · '),mon(p.currency,p.amount)));
-  const held=d.held.map((h)=>recRow(h.payee,[h.invoice,h.why].filter(Boolean).join(' · '),mon(h.currency,h.amount)));
+  const paidRow=(p)=>recRow(p.payee,[p.invoice,p.how==='code'?t('cs.rec.mo.by_code'):p.signed_by?t('cs.rec.mo.signed',{who:p.signed_by}):p.how?'':t('cs.rec.mo.by_none'),(d.unread||[]).includes(p.invoice)?t('cs.rec.mo.unread'):''].filter(Boolean).join(' · '),mon(p.currency,p.amount));
+  const heldRow=(h)=>recRow(h.payee,[h.invoice,h.why,h.bank_day?t('cs.rec.mo.bank_day',{day:recDay(h.bank_day)}):''].filter(Boolean).join(' · '),mon(h.currency,h.amount));
+  // A report kept before 24 Dec 2026 has no failed, checked or practice lists.
+  const paid=d.paid.map(paidRow),held=d.held.map(heldRow),failed=(d.failed||[]).map(heldRow),pr=d.practice?[...d.practice.paid.map(paidRow),...d.practice.held.map(heldRow),...d.practice.failed.map(heldRow)]:[];
   const chg=(x)=>recRow(x.subject?x.what+': '+x.subject:x.what,[x.value?t('cs.rec.mo.to',{v:x.value}):null,x.by===null?t('cs.rec.mo.by_none'):x.by?t('cs.rec.mo.by',{who:x.by}):null].filter(Boolean).join(' · '),recDay(x.at));
   const reads=d.reads===null?null:d.reads.map((r)=>recRow(r.route||r.what,r.by?t('cs.rec.mo.by',{who:r.by}):'',recDay(r.at)));
   const cut=d.capped&&(d.capped.invoices||d.capped.audit||d.capped.exports);
   const total=Object.entries(d.paid_total||{}).map(([c,v])=>mon(c,v)).join(', ');
   return [el('p','rec-state',t('cs.rec.mo.sum',{paid:String(d.paid.length),total:total||'—',held:String(d.held.length),limits:String(d.limits.length),suppliers:String(d.suppliers.length),reads:d.reads===null?t('cs.rec.mo.unknown'):String(d.reads.length)})),cut?el('p','fine',t('cs.rec.mo.capped')):null,
-    recList(t('cs.rec.mo.paid'),paid,t('cs.rec.mo.none')),recList(t('cs.rec.mo.held'),held,t('cs.rec.mo.none')),
-    recList(t('cs.rec.mo.limits'),d.limits.map(chg),t('cs.rec.mo.none')),recList(t('cs.rec.mo.suppliers'),d.suppliers.map(chg),t('cs.rec.mo.none')),reads===null?el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.reads')),el('p','sub',t('cs.rec.mo.reads_unknown'))]):recList(t('cs.rec.mo.reads'),reads,t('cs.rec.mo.none'))];
+    // What did not happen is in the sentence above ("0 held"); only what did has a list.
+    paid.length?recList(t('cs.rec.mo.paid'),paid,''):null,held.length?recList(t('cs.rec.mo.held'),held,''):null,d.released?el('p','sub',t('cs.rec.mo.released',{n:String(d.released)})):null,d.turned_down?el('p','sub',t('cs.rec.mo.down',{n:String(d.turned_down)})):null,d.still?el('p','sub',t('cs.rec.mo.still',{n:String(d.still)})):null,failed.length?recList(t('cs.rec.mo.failed'),failed,''):null,(d.bank||[]).length?recList(t('cs.rec.mo.bank'),d.bank.map(heldRow),''):null,d.sent?el('p','sub',t('cs.rec.mo.sent',{n:String(d.sent)})):null,d.way?el('p','sub',t('cs.rec.mo.way',{n:String(d.way)})):null,d.checked?el('p','sub',t('cs.rec.mo.checked',{n:String(d.checked)})):null,
+    ...[['practice',pr],['limits',d.limits.map(chg)],['suppliers',d.suppliers.map(chg)]].map(([k,l])=>l.length?recList(t('cs.rec.mo.'+k),l,''):null),reads===null?el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.reads')),el('p','sub',t('cs.rec.mo.reads_unknown'))]):reads.length?recList(t('cs.rec.mo.reads'),reads,''):null].filter(Boolean);
 }
 REC_PAGES.monthly=async function(body){
   const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
@@ -115,10 +122,10 @@ REC_PAGES.data=async function(body){
       er.onclick=async()=>{if(!confirm(t('cs.rec.da.c_sure',{who:x.vendor})))return;er.disabled=true;try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();const o=await api('/v1/engine/supplier-contacts/'+encodeURIComponent(x.contact_id)+'/erase',{method:'POST',body:{}});await REC_PAGES.data(body);const f=(o.found_in||[]).join(', ')||t('cs.rec.da.c_none'),more=[o.found_stopped?t('cs.rec.da.c_more'):null,(o.not_opened||[]).length?t('cs.rec.da.c_unopened',{list:o.not_opened.join(', ')}):null].filter(Boolean).join('; ');const done=note(t('cs.rec.da.c_done',{n:(o.erased||[]).join(', '),found:f+(more?' ('+more+')':'')}),'');done.setAttribute('role','status');body.prepend(done)}catch(e){if(!(e instanceof Expired))say.replaceChildren(note(e.message,''))}finally{er.disabled=false}};
       const li=recRow(x.vendor,[t(x.kind==='email'?'cs.rec.da.c_email':'cs.rec.da.c_phone'),x.value].join(' · '),'');li.querySelector('.rec-said').replaceChildren(ex,' · ',er);li.append(say);return li}),t('cs.rec.da.no_contacts'))}
   body.replaceChildren(top,people,
-    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.who')),el('p','sub',t('cs.rec.da.who_sub',{at:recDay(r.register_as_of)})),el('ul','plain rec-rows',main.map(prow)),fold]),
-    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.sealed')),el('p','sub',String(r.sealed_said||'')),el('ul','plain rec-rows',(r.sealed||[]).map((k)=>recRow(k.what,[k.where,k.how,k.purge].join(' · '),t(k.sealed?'cs.rec.da.s_yes':'cs.rec.da.s_no'))))]),
-    recList(t('cs.rec.da.long'),r.retention.map((k)=>recRow(k.kind,k.then,k.how_long)),''),
-    recList(t('cs.rec.da.keeps'),r.erasure_keeps.map((k)=>recRow(k.what,k.why,k.how_long)),''));
+    recFold(t('cs.rec.da.who'),[el('p','',t('cs.rec.da.who_sub',{at:recDay(r.register_as_of)})),el('ul','plain rec-rows',main.map(prow)),fold]),
+    recFold(t('cs.rec.da.sealed'),[el('p','',String(r.sealed_said||'')),el('ul','plain rec-rows',(r.sealed||[]).map((k)=>recRow(k.what,[k.where,k.how,k.purge].join(' · '),t(k.sealed?'cs.rec.da.s_yes':'cs.rec.da.s_no'))))]),
+    recFold(t('cs.rec.da.long'),[el('ul','plain rec-rows',r.retention.map((k)=>recRow(k.kind,k.then,k.how_long)))]),
+    recFold(t('cs.rec.da.keeps'),[el('ul','plain rec-rows',r.erasure_keeps.map((k)=>recRow(k.what,k.why,k.how_long)))]));
 };
 // Models (on the Agents page, where people already look): each agent's model now, since when, and the ones before.
 function modelsCard(){

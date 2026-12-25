@@ -29,6 +29,94 @@
       "source": "docs/compliance/regulatory-perimeter.md#owner-actions-with-deadlines"
     },
     {
+      "id": "proof:chaos-money",
+      "kind": "proof",
+      "title": {
+        "en": "Run the bank-failure tests again",
+        "nl": "Draai de tests met bankstoringen opnieuw"
+      },
+      "due": "2027-02-20",
+      "when": "Last on 2026-11-20; good for 92 days; npm run chaos:money",
+      "source": "docs/evidence/chaos-money.json"
+    },
+    {
+      "id": "proof:gameday-cloudflare-takeover",
+      "kind": "proof",
+      "title": {
+        "en": "Practise a stolen hosting account again",
+        "nl": "Oefen een gestolen hostingaccount opnieuw"
+      },
+      "due": "2027-03-06",
+      "when": "Last on 2026-12-04; good for 92 days; npm run gameday -- cloudflare-takeover",
+      "source": "docs/evidence/gameday-cloudflare-takeover-2026-12-04.json"
+    },
+    {
+      "id": "proof:gameday-lost-passkey",
+      "kind": "proof",
+      "title": {
+        "en": "Practise a lost passkey again",
+        "nl": "Oefen een verloren passkey opnieuw"
+      },
+      "due": "2027-03-06",
+      "when": "Last on 2026-12-04; good for 92 days; npm run gameday -- lost-passkey",
+      "source": "docs/evidence/gameday-lost-passkey-2026-12-04.json"
+    },
+    {
+      "id": "proof:gameday-prompt-injection",
+      "kind": "proof",
+      "title": {
+        "en": "Practise hidden instructions in invoices again",
+        "nl": "Oefen verborgen opdrachten in facturen opnieuw"
+      },
+      "due": "2027-03-06",
+      "when": "Last on 2026-12-04; good for 92 days; npm run gameday -- prompt-injection",
+      "source": "docs/evidence/gameday-prompt-injection-2026-12-04.json"
+    },
+    {
+      "id": "proof:redteam-api",
+      "kind": "proof",
+      "title": {
+        "en": "Attack the API again",
+        "nl": "Val de API opnieuw aan"
+      },
+      "due": "2027-03-12",
+      "when": "Last on 2026-12-10; good for 92 days; npm run redteam:api",
+      "source": "docs/evidence/redteam-api.json"
+    },
+    {
+      "id": "proof:github-settings",
+      "kind": "proof",
+      "title": {
+        "en": "Read the repository's settings again",
+        "nl": "Lees de instellingen van de repository opnieuw"
+      },
+      "due": "2027-03-13",
+      "when": "Last on 2026-12-11; good for 92 days; npm run github:settings",
+      "source": "docs/evidence/github-settings.json"
+    },
+    {
+      "id": "proof:dependency-provenance",
+      "kind": "proof",
+      "title": {
+        "en": "Check again who publishes Purser's packages",
+        "nl": "Controleer opnieuw wie Pursers pakketten publiceert"
+      },
+      "due": "2027-03-14",
+      "when": "Last on 2026-12-12; good for 92 days; npm run dependency-provenance",
+      "source": "docs/evidence/dependency-provenance.json"
+    },
+    {
+      "id": "proof:fuzzing",
+      "kind": "proof",
+      "title": {
+        "en": "Run the random-input tests again",
+        "nl": "Draai de tests met willekeurige invoer opnieuw"
+      },
+      "due": "2027-03-15",
+      "when": "Last on 2026-12-13; good for 92 days; npm run fuzz",
+      "source": "docs/evidence/fuzzing.json"
+    },
+    {
       "id": "review:docs/compliance/cra-vulnerability-reporting.md",
       "kind": "review",
       "title": {
@@ -73,17 +161,6 @@
       "source": "docs/compliance/marketing-outreach.md"
     },
     {
-      "id": "review:docs/compliance/nis2.md",
-      "kind": "review",
-      "title": {
-        "en": "Read again: NIS2 and the Cyberbeveiligingswet: scope",
-        "nl": "Lees opnieuw: NIS2 and the Cyberbeveiligingswet: scope"
-      },
-      "due": "2027-03-21",
-      "when": "21 March 2027, and when a trigger below is near",
-      "source": "docs/compliance/nis2.md"
-    },
-    {
       "id": "review:docs/compliance/regulatory-perimeter.md",
       "kind": "review",
       "title": {
@@ -93,6 +170,39 @@
       "due": "2027-03-21",
       "when": "21 March 2027; and before the first paid pilot, the first payment with real money, the first sale of a device and the first financial-entity customer",
       "source": "docs/compliance/regulatory-perimeter.md"
+    },
+    {
+      "id": "proof:redteam",
+      "kind": "proof",
+      "title": {
+        "en": "Run the red team again",
+        "nl": "Laat het red team opnieuw aanvallen"
+      },
+      "due": "2027-03-23",
+      "when": "Last on 2026-12-21; good for 92 days; npm run redteam -- --no-model --out docs/redteam/rerun-<today>.json",
+      "source": "docs/redteam/rerun-2026-12-21.json"
+    },
+    {
+      "id": "review:docs/compliance/nis2.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: NIS2 and the Cyberbeveiligingswet: scope",
+        "nl": "Lees opnieuw: NIS2 and the Cyberbeveiligingswet: scope"
+      },
+      "due": "2027-03-24",
+      "when": "24 March 2027, and when a trigger below is near",
+      "source": "docs/compliance/nis2.md"
+    },
+    {
+      "id": "proof:four-eyes",
+      "kind": "proof",
+      "title": {
+        "en": "Run the two-signature payment again",
+        "nl": "Doe de betaling met twee handtekeningen opnieuw"
+      },
+      "due": "2027-05-01",
+      "when": "Last on 2026-10-30; good for 183 days; npm run four-eyes",
+      "source": "docs/runs/four-eyes.json"
     },
     {
       "id": "security-txt",
@@ -293,15 +403,15 @@
       "source": "docs/compliance/transfers.md"
     },
     {
-      "id": "review:docs/accessibility-statement.md",
-      "kind": "review",
+      "id": "proof:stop-at-rail",
+      "kind": "proof",
       "title": {
-        "en": "Read again: Accessibility statement",
-        "nl": "Lees opnieuw: Accessibility statement"
+        "en": "Try the emergency stop at the bank's sandbox again",
+        "nl": "Probeer de noodstop bij de sandbox van de bank opnieuw"
       },
-      "due": "2027-05-30",
-      "when": "When the axe run changes, and at least on 30 May 2027",
-      "source": "docs/accessibility-statement.md"
+      "due": "2027-05-28",
+      "when": "Last on 2026-11-26; good for 183 days; npm run airwallex:governance-live -- live stop-rail",
+      "source": "docs/runs/2026-11-26-stop-at-rail-live.json"
     },
     {
       "id": "review:docs/compliance/breach-register.md",
@@ -478,6 +588,61 @@
       "due": "2027-06-22",
       "when": "22 June 2027, and when Anthropic's terms, the United States' law or the data sent changes",
       "source": "docs/compliance/templates/tia-anthropic.md"
+    },
+    {
+      "id": "proof:restore-drill",
+      "kind": "proof",
+      "title": {
+        "en": "Do the restore drill again",
+        "nl": "Doe de hersteloefening opnieuw"
+      },
+      "due": "2027-06-23",
+      "when": "Last on 2026-12-22; good for 183 days; npm run drill:restore -- record",
+      "source": "docs/evidence/restore-drill.json"
+    },
+    {
+      "id": "proof:third-parties",
+      "kind": "proof",
+      "title": {
+        "en": "Go through the list of suppliers again",
+        "nl": "Loop de lijst van leveranciers opnieuw na"
+      },
+      "due": "2027-06-23",
+      "when": "Last on 2026-12-22; good for 183 days; read docs/compliance/third-parties.json against the suppliers' pages and set as_of",
+      "source": "docs/compliance/third-parties.json"
+    },
+    {
+      "id": "review:docs/accessibility-statement.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Accessibility statement",
+        "nl": "Lees opnieuw: Accessibility statement"
+      },
+      "due": "2027-06-24",
+      "when": "When a check below changes, and at least on 24 June 2027",
+      "source": "docs/accessibility-statement.md"
+    },
+    {
+      "id": "proof:deletion-drill",
+      "kind": "proof",
+      "title": {
+        "en": "Practise deleting a company again",
+        "nl": "Oefen het verwijderen van een bedrijf opnieuw"
+      },
+      "due": "2027-06-26",
+      "when": "Last on 2026-12-25; good for 183 days; npm run drill:deletion -- record",
+      "source": "docs/evidence/deletion-drill.json"
+    },
+    {
+      "id": "proof:key-drill",
+      "kind": "proof",
+      "title": {
+        "en": "Practise replacing a key again",
+        "nl": "Oefen het vervangen van een sleutel opnieuw"
+      },
+      "due": "2027-06-26",
+      "when": "Last on 2026-12-25; good for 183 days; npm run drill:keys -- record",
+      "source": "docs/evidence/key-drill.json"
     },
     {
       "id": "law:2027-06-30",

@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { workerdPeople } from "./support/workerdPeople.js";
+import { withAgreementSeed } from "./support/workerdSeed.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -119,7 +120,7 @@ if (D1) describe("the engine's resume in a real Durable Object (local workerd, c
     dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cloud-resume-"));
     // cloud/wrangler.jsonc's own settings; only the entry point is the fixture, which exports the same Worker and object.
     writeFileSync(join(dir, "wrangler.json"), JSON.stringify({
-      name: config.name, main: resolve("test/support/engineResumeWorker.ts"), compatibility_date: config.compatibility_date, compatibility_flags: config.compatibility_flags,
+      name: config.name, main: withAgreementSeed(dir, resolve("test/support/engineResumeWorker.ts")), compatibility_date: config.compatibility_date, compatibility_flags: config.compatibility_flags,
       durable_objects: config.durable_objects, migrations: config.migrations, define: config.define, alias: aliasOf(config), rules: config.rules,
       d1_databases: [{ binding: config.d1_databases[0]!.binding, database_name: config.d1_databases[0]!.database_name, database_id: "00000000-0000-0000-0000-000000000002" }],
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),

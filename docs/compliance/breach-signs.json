@@ -1,0 +1,66 @@
+{
+  "format": "purser.breach-signs/v1",
+  "made_up": true,
+  "note": "Invented firms and habits: the rules against our own guesses about ordinary work, never against real firms. Look again after the first month of real use.",
+  "firms": 120,
+  "weeks": 26,
+  "events": 128081,
+  "limits": {
+    "downloads": 25,
+    "downloads_times": 3,
+    "export_after_min": 60,
+    "known_sign_ins": 3,
+    "key_window_min": 120,
+    "refused": 20,
+    "refused_routes": 4
+  },
+  "false_alarms": {
+    "mass_download": 47,
+    "new_place_export": 38,
+    "key_two_countries": 0,
+    "refused_reads": 0
+  },
+  "false_alarms_total": 85,
+  "false_alarms_per_week_all_firms": 3.27,
+  "firms_with_a_false_alarm": 63,
+  "planted_leaks_per_kind": 120,
+  "found": {
+    "mass_download": 118,
+    "new_place_export": 120,
+    "key_two_countries": 120,
+    "refused_reads": 120,
+    "slow_thief": 0
+  },
+  "proposals_not_built": {
+    "lower_limit": {
+      "rule": "10 files within an hour in the last 3 days, whatever the person's habit",
+      "false_alarms": 358,
+      "false_alarms_per_week_all_firms": 16.49,
+      "found": {
+        "once_15_in_the_evening": 92,
+        "once_15_at_night": 92,
+        "ten_a_day_for_7_days": 4
+      }
+    },
+    "heavy_week": {
+      "rule": "60 files or more in 7 days, and three times the person's own usual week",
+      "false_alarms": 7,
+      "false_alarms_per_week_all_firms": 0.32,
+      "found": {
+        "once_15_in_the_evening": 2,
+        "once_15_at_night": 2,
+        "ten_a_day_for_7_days": 120
+      }
+    },
+    "strange_hour": {
+      "rule": "10 files or more in the last 3 days at hours (each with the hour beside it) at which this person did nothing in the 27 days before, for a person seen on at least 8 days",
+      "false_alarms": 11,
+      "false_alarms_per_week_all_firms": 0.51,
+      "found": {
+        "once_15_in_the_evening": 59,
+        "once_15_at_night": 119,
+        "ten_a_day_for_7_days": 0
+      }
+    }
+  }
+}

@@ -7151,9 +7151,9 @@
   {
    "id": "P20-037",
    "title": "Vulnerability management and tracked remediation evidence",
-   "status": "done",
+   "status": "partial",
    "evidence": ".github/workflows/osv-scanner.yml; docs/security/vex/purser.openvex.json; docs/audit/security-sweep-2026-11-15.md; docs/security/policies/vulnerability-management.md",
-   "gap": "",
+   "gap": "Scanners run and the times to fix are written; no register shows when each finding was found, judged and closed.",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -7411,10 +7411,10 @@
   {
    "id": "P22-006",
    "title": "Periodic access recertification and separation of duties conflict review",
-   "status": "done",
+   "status": "partial",
    "evidence": "cloud/src/adminKeys.ts; docs/security/roles.md; docs/security/access-recertification.md",
-   "gap": "",
-   "owner": "code",
+   "gap": "The rule and its register are written; no review has been done yet (docs/security/access-recertification.md).",
+   "owner": "owner",
    "priority": "P3",
    "effort": "M"
   },

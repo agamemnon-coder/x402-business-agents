@@ -8,6 +8,9 @@ import { TRACE_WORDS } from "../cloud/src/consoleTrace.js";
 import { NEXT, TODAY_WORDS, WHY } from "../cloud/src/consoleToday.js";
 import { CLEARED_FINDING } from "../src/lib/holdClear.js";
 import { STEPS_DONE_JS, WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
+import { STARTER_WRITES } from "../cloud/src/auth.js";
+import { OPENING_CSS, OPENING_JS, OPENING_WORDS } from "../cloud/src/consoleOpening.js";
+import { OPENING_STAGE_JS } from "../cloud/src/openingStage.js";
 
 type Steps = Record<"time" | "get" | "small" | "held" | "sign" | "saved", boolean>;
 const stepsDone = runInNewContext(STEPS_DONE_JS) as (x: { told: boolean; items: object[]; alone: number; signed: number; marks: object }) => Steps;
@@ -31,8 +34,30 @@ describe("the first steps of a sandbox company", () => {
     expect(stepsDone(got)).toMatchObject({ time: true, get: true, small: false, held: false, sign: false, saved: false });
     expect(stepsDone({ ...got, alone: 2 })).toMatchObject({ small: true, sign: false });
     expect(stepsDone({ ...got, alone: 2, signed: 1, marks: { held: true } })).toMatchObject({ small: true, held: true, sign: true, saved: false });
+    // Skipping the two questions counts only after the invoices came in: before that there is nothing to skip.
+    expect(stepsDone({ ...got, told: false }).time).toBe(false);
+    expect(stepsDone({ ...got, told: false, marks: { skip: true } }).time).toBe(true);
+    expect(stepsDone({ ...none, marks: { skip: true } }).time).toBe(false);
     // The page holds this very text, whatever built it.
     expect(page).toContain(`const stepsDone=${STEPS_DONE_JS};`);
+  });
+
+  it("shows Purser at work first, and asks its two questions just before the report", () => {
+    const order = JSON.parse(/WL_STEPS=(\[[^\]]*\])/.exec(page)![1]!.replace(/'/g, '"')) as string[];
+    expect(order).toEqual(["get", "small", "held", "sign", "time", "saved"]);
+  });
+
+  it("says who pays as it is now: nobody but you before the switch, Purser up to the limit after it", () => {
+    for (const w of [WELCOME_WORDS.en, WELCOME_WORDS.nl]) {
+      const rule = runInNewContext(`const wl=(k,v)=>W[k].split('{max}').join(v.max),wlMax=()=>'500';${/const rule=\(w,on\)=>.*/.exec(page)![0]};rule`, { W: w }) as (l: string, on: boolean) => string;
+      expect(rule("l_pays", false)).toMatch(/^(Nothing yet|Nog niets)\..*500/);
+      expect(rule("l_pays", true)).toMatch(/^(Practice invoices up to|Oefenfacturen tot) 500\./);
+      expect(rule("l_sign", false)).toMatch(/Every payment|elke betaling/);
+      expect(rule("l_sign", true)).toMatch(/^(Everything else|Al het andere)/);
+      expect(rule("l_stop", false)).toBe(rule("l_stop", true));
+      // A button says what happens, never only "go on".
+      for (const v of Object.values(w)) expect(v).not.toMatch(/^(Go on|Verder|Next|Volgende|Continue)$/);
+    }
   });
 
   it("hides Request a pilot for a company that is in one, and keeps no reset on the Sandbox page", () => {
@@ -41,8 +66,8 @@ describe("the first steps of a sandbox company", () => {
     expect(page).toContain("'/welcome'");
   });
 
-  it("follows a payment only from the company's own register, by the invoice's own id", () => {
-    expect(page).toMatch(/traceRow=\(id,rows\)=>\(rows\|\|\[\]\)\.find\(\(x\)=>x\.moved&&x\.direction==='out'&&x\.invoice&&x\.invoice\.ap_id===id\)/);
+  it("follows a payment only from the company's own register, by the request it stands on", () => {
+    expect(page).toMatch(/function threadRow\(i,rows,cur\)\{const id=cur\|\|i\.proposal_id\|\|null,out=.*x\.direction==='out'&&x\.invoice\);[^}]*x\.approval\.proposal_id===id/);
   });
 
   // The page's own functions, by their text in it.
@@ -87,5 +112,62 @@ describe("the first steps of a sandbox company", () => {
   it("has a word, in both languages, for what to do about a held invoice", () => {
     const reasons = new Set([...Object.values(WHY), "w_new", "w_person"]);
     for (const [k, v] of Object.entries(NEXT)) { expect(reasons.has(k), k).toBe(true); for (const w of [TODAY_WORDS.en, TODAY_WORDS.nl]) expect(String((w as Record<string, unknown>)[v] ?? ""), v).not.toBe(""); }
+  });
+});
+
+describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
+  const cut = (from: RegExp, to: string) => { const m = from.exec(page)!; return page.slice(m.index, page.indexOf(to, m.index)); };
+
+  it("has the same words in both languages, and none is empty", () => {
+    expect(Object.keys(OPENING_WORDS.nl)).toEqual(Object.keys(OPENING_WORDS.en));
+    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect(w.n.length).toBe(11); for (const v of Object.values(w).flat()) expect(v.length).toBeGreaterThan(0); }
+  });
+
+  it("asks for ten practice invoices and for nothing else that changes anything", () => {
+    const calls = [...OPENING_JS.matchAll(/(?:api|wlSoft|engineCall)\('([^']+)'(,\{method:'([A-Z]+)')?/g)].map((m) => `${m[3] ?? "GET"} ${m[1]}`);
+    expect(new Set(calls)).toEqual(new Set(["GET /v1/engine/invoices", "POST /v1/sandbox/generate", "GET /v1/home"]));
+    expect(STARTER_WRITES.has("POST /v1/sandbox/generate")).toBe(true);
+    expect(OPENING_JS).not.toMatch(/fetch\(|credentials|\/approve|\/pay\b|practice-limit/);
+  });
+
+  it("paints a supplier's words and never reads them as page, as the page's policies ask", () => {
+    for (const js of [OPENING_JS, OPENING_STAGE_JS]) expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|setAttribute\('style'|\beval\(|new Function|\.toString\(\)/);
+    expect(OPENING_CSS).not.toMatch(/url\(/);
+    expect(page).toContain(OPENING_JS);
+  });
+
+  it("names the two accounts only where the check compared two, and says paid only of what is paid", () => {
+    const bank = runInNewContext(`${cut(/const poBank=/, "const poWhy=")};poBank`) as (i: object) => { a: string; b: string } | null;
+    const inv = (asked: unknown, on_file: unknown) => ({ findings: [{ code: "possible_fraud", signals: [{ code: "bank_details_changed", asked, on_file }] }] });
+    expect(bank(inv("IBAN ...4931 (DE)", "IBAN ...2051"))).toEqual({ a: "4931", b: "2051" });
+    for (const x of [inv(undefined, "IBAN ...2051"), inv("IBAN ...2051", "IBAN ...2051"), inv("", ""), { findings: [{ code: "possible_duplicate" }] }, {}]) expect(bank(x), JSON.stringify(x)).toBeNull();
+    // The two headings in the past tense hang on the status of every invoice in the pile, and on nothing else.
+    expect(OPENING_JS).toContain("paid=(k)=>L[k].length&&L[k].every((i)=>i.status==='paid')");
+for (const w of ["pwT(paid('pays')?'paid_p':alone?'pays_p':'can_p')", "h(paid('pays')?'paid':alone?'pays':'can','pays')", "h(paid('sign')?'signed':'sign','sign')"]) expect(OPENING_JS).toContain(w);
+  });
+
+  it("is a file of its own where the portal comes in parts, and part of the page where it does not", async () => {
+    const film = cut(/const pwFilm=/, "\n"), openingView = () => 0, late = () => 1;
+    const bring = (world: object) => (runInNewContext(`${film};pwFilm`, { openingView, ...world }) as (name: string) => Promise<unknown>)("openingView");
+    expect(await bring({})).toBe(openingView);
+    const asked: string[] = [];
+    expect(await bring({ PART_VIEW: { openingView: late }, partsOf: async (n: string) => { asked.push(n); } })).toBe(late);
+    expect(asked).toEqual(["openingView"]);
+    await expect(bring({ PART_VIEW: {}, partsOf: async () => { throw new Error("did not come"); } })).rejects.toThrow("did not come");
+    // route() names it, which is what cuts it off; and what comes with the sign-in reaches nothing of the film.
+    expect(cut(/async function route\(\)/, "\n}\n")).toContain("pwFilm('openingView')");
+    const first = cut(/async function pwPlay\(o\)/, "\n/** The film.");
+    expect(first).not.toMatch(/\b(?:pwStage|pwCard|pwPaper|pwThing|pwT|PO_W)\b/);
+    expect(first).not.toMatch(/openingView\(/);
+  });
+
+  it("engraves no placeholder: a key of a batch has no firm's name yet", () => {
+    const [named, firm] = runInNewContext(`const wl=()=>'Your company';${/const wlNamed=.*/.exec(page)![0]};[wlNamed,wlFirm]`) as [(n: unknown) => boolean, (n: unknown) => string];
+    for (const n of ["Pilot 07", "Pilot 123", "", null, undefined]) { expect(named(n)).toBe(false); expect(firm(n)).toBe("Your company"); }
+    for (const n of ["Bakker Techniek", "Pilot", "Pilot 07 Catering", "Pilot Pen B.V."]) expect(firm(n)).toBe(n);
+  });
+  it("says a reason once, with a number and every invoice behind it", () => {
+    const group = runInNewContext(`${/const poGroups=.*/.exec(page)![0]};poGroups`) as (xs: string[], why: (x: string) => string) => unknown;
+    expect(JSON.stringify(group(["a1", "b1", "a2"], (x) => x[0]!))).toBe('[["a",["a1","a2"]],["b",["b1"]]]');
   });
 });

@@ -43,6 +43,7 @@ const NOT_EXPORTED: Record<string, string> = {
   sessions: "a person's own sign-ins (network cut short, browser): shown to that person in their security settings, not the company's records",
   recovery_requests: "the platform admins' recovery of an owner's access: the platform's process, answered to the owner directly",
   idempotency_keys: "a stored answer to a repeated request, kept a day so a retry is not done twice: a copy of what the API already answered",
+  breach_events: "Purser's own register of data leaks: one case can name several companies; what a company was told is in its export (breach_notices)",
   legal_holds: "the platform's own record of a court's or regulator's order to keep the company's data",
   security_log: "the platform's own security log (a year); a person's lines are given on a request to the privacy contact",
   export_links_used: "the nonces of export links already used, kept fifteen minutes: no record of the company",
@@ -55,6 +56,7 @@ const NOT_ERASED: Record<string, string> = {
   security_log: "the platform's security log keeps the acting id and the network cut to its prefix for a year (fraud and abuse, GDPR Art. 6(1)(f)); never a name or an address",
   pilot_kyb: "the signatory's name in the business identity check is kept for its legal period (Art. 17(3)(b), anti-money-laundering), to 31 December of the seventh year",
   pilot_agreement: "the name of who signed the pilot agreement is kept with the contract for its legal period (Art. 17(3)(b) and (e)), to 31 December of the seventh year",
+  pilot_leak_contacts: "whom to call at the company when its data may have leaked: the company names this person and replaces them with a new record; needed as long as Purser holds the company's data, and purged with it",
   tenants: "a company's name, not a person's: the company's own record, purged with it",
   vendors: "a supplier's name is bookkeeping the company must keep seven years (Article 52 AWR); kept until the purge",
   supplier_list: "a supplier's name and account the company imported: bookkeeping, kept until the purge",
@@ -68,6 +70,15 @@ const PERSON_COLUMN = /^(email|display_name|user_agent|ip|phone|signatory_name|n
 const OWN_ROWS_NOT_ERASED: Record<string, string> = {
   people_access: "when a person last signed in and whether an owner switched them off, by the id alone, which names no one once the person is erased",
 };
+
+/**
+ * Tables that keep words a person typed, under their id, that eraseUser does not touch, and why (24 Dec 2026: the pilot
+ * feedback was missed, because the two rules above read neither column).
+ */
+const OWN_WORDS_NOT_ERASED: Record<string, string> = {
+  invoice_work: "a note on an invoice is part of how the company handled it: the company's record, kept until the purge; the id beside it names no one once the person is erased",
+};
+const WORDS = /^(text|note|message|body)$/, ACTOR = /^(by_actor|by_user|actor|created_by|requested_by|person)$/;
 
 describe("every Purser Cloud table with a company's data has a decision", () => {
   it("the schema is read: the company tables are found", () => {
@@ -109,6 +120,10 @@ describe("every Purser Cloud table with a company's data has a decision", () => 
     const own = cloudTables.filter(([, v]) => v.columns.has("user_id")).map(([t]) => t);
     expect(own).toEqual(expect.arrayContaining(["credentials", "headless_push_subs", "sessions"]));
     expect(own.filter((t) => !gone(t) && !Object.hasOwn(OWN_ROWS_NOT_ERASED, t)).map((t) => `${t}: a person's own rows, not in eraseUser, no reason`)).toEqual([]);
+    const words = cloudTables.filter(([, v]) => [...v.columns].some((c) => WORDS.test(c)) && [...v.columns].some((c) => ACTOR.test(c))).map(([t]) => t);
+    expect(words).toEqual(expect.arrayContaining(["pilot_feedback", "invoice_work"]));
+    expect(words.filter((t) => !gone(t) && !Object.hasOwn(OWN_WORDS_NOT_ERASED, t)).map((t) => `${t}: a person's own words, not in eraseUser, no reason`)).toEqual([]);
+    for (const [t, why] of Object.entries(OWN_WORDS_NOT_ERASED)) expect(gone(t) ? "" : why, t).toMatch(/.{40}/);
     for (const [t, why] of Object.entries(OWN_ROWS_NOT_ERASED)) expect(gone(t) ? "" : why, t).toMatch(/.{40}/);
   });
 });
@@ -134,6 +149,18 @@ function purgeDb(ids: string[], failOn: (q: string, params: SqlValue[]) => boole
   const blobs: Blobs = { put: async () => undefined, get: async () => null, delete: async () => undefined, list: async () => [] };
   return { sql, blobs, ran, names };
 }
+
+describe("docs/privacy/data-inventory.md names every table that can name a person", () => {
+  it("in the cloud, the engine, the runner and the site's Worker (24 Dec 2026: dozens were missing)", () => {
+    const page = readFileSync("docs/privacy/data-inventory.md", "utf8");
+    const CAN_NAME = /^(email|e_mail|display_name|full_name|name|user_agent|ip|phone|signatory_name|person|payer|sender|from_addr|from_address|contact|contact_email|contact_name|requested_name|approver|text|note|body|label|origin_json|ubos_json|user_id|by_user|by_actor|recipient)$/;
+    // Made only to be renamed over the table it replaces (a migration), never a table of its own.
+    const steps = new Set([...RENAMED, "users_with_clerk", "identity_links_next"]);
+    const missing = [...SCHEMA].filter(([t, v]) => !steps.has(t) && [...v.columns].some((c) => CAN_NAME.test(c)) && !page.includes(`\`${t}\``) ).map(([t]) => t).sort();
+    expect(missing).toEqual([]);
+    expect([...SCHEMA].filter(([, v]) => [...v.columns].some((c) => CAN_NAME.test(c))).length).toBeGreaterThan(60);
+  });
+});
 
 describe("the purge deletes every listed table for the purged company only", () => {
   it("names each table, scoped by the company's id, and marks the company purged last", async () => {

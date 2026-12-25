@@ -13,6 +13,8 @@ import {
   CALLBACK_OUTCOMES, callbackOn, changeOfPayeeChange, changeToVerify, ensureCallbackTables, finderWithOthers, outcomesFor, phoneFor, printedOn, recordedDenial, standingConfirmation, unreachableFor,
   type CallbackOutcome, type CallbackTask, type ChangeToVerify, type ContactRow,
 } from "../policy/callbackVerify.js";
+import { apInvoices, type ApInvoiceRow } from "../ap/store.js";
+import { type AccountDenied, accountDenied, BILL_CALL_OUTCOMES, billCallNotes, billContacts, billRefusal, ensureBillCallTable, type BillCallNote, type BillCallOutcome } from "../policy/billCall.js";
 
 /** A contact as the person sees it: the value is the company's own master data, shown to the person who calls. */
 export interface ContactView { contact_id: string; vendor: string; kind: "phone" | "email"; value: string; source: string; source_ref: string | null; added_at: string; status: string; /** The bill of this account that prints this contact too, when it was put on file after that bill came: a thief's bill prints the thief's number. */ printed_on?: string; /** Then, for a supplier already on file: the yes is someone else's than that of the person who put it there (there is someone else). */ other_person?: true }
@@ -171,4 +173,31 @@ export function assertionTaken(db: DB, signed: string): boolean {
 export function takeAssertion(db: DB, signed: string, taskId: string, outcome: string, now: Date): void {
   db.exec(ASSERTIONS);
   db.prepare("INSERT INTO engine_callback_assertions (signed_sha256, task_id, outcome, at) VALUES (?, ?, ?, ?)").run(signed, taskId, outcome, now.toISOString());
+}
+
+// --- a note of a call about a held bill (src/policy/billCall.ts): it pays nothing and ends no hold ------------------
+
+/** A held bill whose account somebody should call about: the numbers they may call, and what was noted so far. */
+export interface BillCallView {
+  invoice_id: string; invoice_no: string; vendor: string; account_last4: string; received_at: string;
+  contacts: ContactView[]; notes: BillCallNote[]; denied: AccountDenied | null;
+}
+export interface BillCalls { outcomes: readonly BillCallOutcome[]; bills: BillCallView[] }
+export function billCallView(db: DB, inv: ApInvoiceRow): BillCallView {
+  return {
+    invoice_id: inv.id, invoice_no: inv.invoice_no, vendor: inv.vendor, account_last4: String(inv.reading.iban ?? "").replace(/\s+/g, "").slice(-4), received_at: inv.received_at,
+    contacts: billContacts(db, inv).map((c) => contactView(c)), notes: billCallNotes(db, inv), denied: accountDenied(db, inv),
+  };
+}
+/** One bill as somebody should call about it, or null when there is nothing to call about: its own page asks for it, however many are held. */
+export function billCallOf(db: DB, inv: ApInvoiceRow): BillCallView | null {
+  ensureCallbackTables(db);
+  ensureBillCallTable(db);
+  return billRefusal(inv) === null ? billCallView(db, inv) : null;
+}
+/** The bills held for their account, the oldest first, at most 100. */
+export function billCalls(db: DB): BillCalls {
+  ensureCallbackTables(db);
+  ensureBillCallTable(db);
+  return { outcomes: BILL_CALL_OUTCOMES, bills: apInvoices(db).filter((i) => billRefusal(i) === null).slice(0, 100).map((i) => billCallView(db, i)) };
 }

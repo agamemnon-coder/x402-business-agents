@@ -9,9 +9,9 @@ import { TenantDb } from "../cloud/src/tenant.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
-const inv = (id: string, status: string, o: { proposal?: string; code?: string; level?: string; total?: string } = {}): Invoice => ({
+const inv = (id: string, status: string, o: { decided?: Invoice["decided"]; proposal?: string; code?: string; level?: string; total?: string } = {}): Invoice => ({
   row: { id, vendor: "Bergtex Textil GmbH", invoice_no: `R-${id}`, currency: "EUR", total: o.total ?? "100.00", status, received_at: `2026-12-2${id.length % 3}T10:00:00.000Z`, body_json: "{}" },
-  body: { proposal_id: o.proposal }, status, findings: o.code ? [{ code: o.code, level: o.level ?? "block" }] : [], group: "practice",
+  body: { proposal_id: o.proposal }, status, findings: o.code ? [{ code: o.code, level: o.level ?? "block" }] : [], group: "yours", credit: false, bounced: null, failed: false, aside: false, decided: o.decided ?? null, let_go: false, released: false, copy_of: null,
 });
 const told = toldOf({ invoices: 60, invoices_per: "month", hours: 30, hours_per: "month" });
 
@@ -22,8 +22,8 @@ describe("the figures", () => {
     for (const bad of [{ invoices: 0 }, { invoices: 1.5 }, { hours: 0 }, { hours: -1 }, { hours: 2000 }, { invoices_per: "year" }, { extra: 1 }]) expect(TimeTold.safeParse({ invoices: 5, invoices_per: "week", hours: 1, hours_per: "week", ...bad }).success, JSON.stringify(bad)).toBe(false);
   });
   it("alone saves all of it, a signature costs a minute, held and turned down save nothing, open is left out", () => {
-    const s = savingsOf(told, [inv("1", "paid", { proposal: "P-1" }), inv("2", "paid", { proposal: "P-2" }), inv("3", "blocked", { code: "duplicate", total: "420.55" }), inv("4", "rejected"), inv("5", "ready"), inv("6", "waiting_cfo", { proposal: "P-6" }), inv("7", "paid", { proposal: "P-1", code: "possible_duplicate", level: "review" })], new Set(["P-1"]), null);
-    expect(s.seen).toEqual({ alone: 1, signed: 1, held: 3, open: 2, total: 7 });
+    const s = savingsOf(told, [inv("1", "paid", { proposal: "P-1", decided: "alone" }), inv("2", "paid", { proposal: "P-2", decided: "signed" }), inv("3", "blocked", { code: "duplicate", total: "420.55" }), inv("4", "rejected"), inv("5", "ready"), inv("6", "waiting_cfo", { proposal: "P-6" }), inv("7", "paid", { proposal: "P-1", code: "possible_duplicate", level: "review", decided: "alone" })], null);
+    expect(s.seen).toEqual({ alone: 1, signed: 1, unsaid: 0, failed: 0, held: 3, checked: 0, open: 2, aside: 0, credits: 0, total: 7 });
     expect(s.saved_minutes).toBe(30 + (30 - SIGN_MINUTES));
     expect(s.share).toBeCloseTo(59 / 150); expect(s.month).toEqual({ before_minutes: 1800, after_minutes: 1800 - 708, saved_minutes: 708 });
     expect(s.stopped).toEqual({ n: 1, cents: { EUR: 42_055 } });
@@ -31,8 +31,8 @@ describe("the figures", () => {
     expect(s.rows.filter((r) => r.how === "held").every((r) => r.saved_minutes === 0)).toBe(true);
   });
   it("nothing finished: no share and no month; an invoice faster than a signature saves nothing, never less than nothing", () => {
-    expect(savingsOf(told, [inv("1", "ready")], new Set(), null)).toMatchObject({ share: null, month: null, saved_minutes: 0, rows: [], period: null });
-    expect(savingsOf(toldOf({ invoices: 600, invoices_per: "month", hours: 5, hours_per: "month" }), [inv("1", "paid", { proposal: "P" })], new Set(), null)).toMatchObject({ saved_minutes: 0, month: { saved_minutes: 0 } });
+    expect(savingsOf(told, [inv("1", "ready")], null)).toMatchObject({ share: null, month: null, saved_minutes: 0, rows: [], period: null });
+    expect(savingsOf(toldOf({ invoices: 600, invoices_per: "month", hours: 5, hours_per: "month" }), [inv("1", "paid", { proposal: "P", decided: "signed" })], null)).toMatchObject({ saved_minutes: 0, month: { saved_minutes: 0 } });
   });
   it("the headline rounds down", () => {
     expect(savedHeadline(59.9, "en")).toEqual({ figure: "59", unit: "minutes" }); expect(savedHeadline(60, "en")).toEqual({ figure: "1", unit: "hour" });
@@ -65,7 +65,8 @@ describe("through the pilot's own routes", () => {
     for (const b of bills.slice(0, 3)) expect((await c.req("POST", `/v1/engine/invoices/${b.id}/pay`, { key: A.session, body: {} })).json, b.total).toHaveProperty("alone");
     await c.req("POST", "/v1/engine/sync", { key: A.session });
     const got = (await c.req("GET", "/v1/sandbox/time", { key: A.session })).json as { savings: { seen: { alone: number; held: number }; rows: { how: string; ref: string | null }[]; share: number } };
-    expect(got.savings.seen.alone).toBe(3); expect(got.savings.seen.held).toBeGreaterThan(0); expect(got.savings.share).toBeGreaterThan(0); expect(got.savings.share).toBeLessThan(1);
+    expect(got.savings.seen.alone).toBe(3); expect(got.savings.seen.held).toBeGreaterThan(0); // Ten practice invoices: what became of each is told, and nothing about the company's own month.
+    expect(got.savings).toMatchObject({ basis: "practice", share: null, month: null });
     expect(got.savings.rows.filter((r) => r.how === "alone").every((r) => /^P-/.test(r.ref ?? ""))).toBe(true);
     const pdf = await c.req("GET", "/v1/sandbox/time.pdf?lang=en", { key: A.session });
     expect(pdf.status).toBe(200); expect(pdf.res.headers.get("content-type")).toBe("application/pdf"); expect(pdf.res.headers.get("content-disposition")).toMatch(/purser-hours-saved-.*\.pdf/);

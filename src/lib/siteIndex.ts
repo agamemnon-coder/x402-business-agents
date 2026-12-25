@@ -7,7 +7,7 @@
 
 import { LEGAL_ROUTES } from "./legalEntity.js";
 import { SITE_URL } from "../ui/siteUrl.js";
-import { HREFLANG_PAGES, HREFLANG_PATHS } from "./seo.js";
+import { HREFLANG_PATHS, hreflangOf } from "./seo.js";
 import { SITEMAP_LASTMOD } from "./sitemapLastmod.gen.js";
 import { ANSWER_PATHS } from "./answerPaths.js";
 
@@ -33,6 +33,8 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/partners/airwallex", "/pilot-scope", "/press",
   // 22 Dec 2026: every connection, each with how far it is (src/redesign/connectionsPage.ts).
   "/connections",
+  // 24 Dec 2026: the questions people ask first, in English and Dutch (src/redesign/faqPage.ts).
+  "/faq", "/nl/faq",
   // 16 Dec 2026: the buyer's privacy and security questions (src/redesign/trust.ts).
   "/trust",
   // 21 Dec 2026: the legal pages (src/redesign/legal.ts), each built from its compliance record, and the public policies
@@ -76,7 +78,7 @@ export const SITEMAP_URLS: readonly string[] = [...new Set(INDEXABLE_PATHS.map(c
  * pages (/terms, /dpa) only while they are live.
  */
 const HREFLANG_URLS = new Set([...HREFLANG_PATHS].map(canonicalUrl));
-const alternates = (u: string) => (HREFLANG_URLS.has(u) ? HREFLANG_PAGES.map((h) => `\n    <xhtml:link rel="alternate" hreflang="${h.lang}" href="${SITE_URL}${h.path}"/>`).join("") : "");
+const alternates = (u: string) => (HREFLANG_URLS.has(u) ? hreflangOf(u.slice(SITE_URL.length)).map((h) => `\n    <xhtml:link rel="alternate" hreflang="${h.lang}" href="${SITE_URL}${h.path}"/>`).join("") : "");
 export function sitemapXml(legalLive = false): string {
   const urls = legalLive ? [...SITEMAP_URLS, ...LEGAL_GATED_PATHS.map(canonicalUrl)] : SITEMAP_URLS;
   return [

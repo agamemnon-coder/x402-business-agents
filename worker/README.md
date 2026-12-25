@@ -60,6 +60,11 @@ none of that, those addresses answer 404, and the form asks for nothing. The pol
 
 - `trade_name` may be left out. `kvk` is exactly eight digits. `email` is the contact for the terms and the DPA: the
   role address `privacy@purseragent.com`, never a personal one. No markup or control characters in any value.
+- `vat_id` may be left out: the VAT identification number (btw-id), exactly `NL`, nine digits, `B` and two digits, shown
+  on `/legal` and in the footer of the binding pages. **Never the tax number** (omzetbelastingnummer): a sole trader's
+  holds their citizen service number. Any other shape is refused: the pages go on without it, and the Worker's log
+  (`legal_entity.refused`) and the owner's desk say so, without the value. The shape alone cannot tell an old tax number with `NL` before it from a
+  btw-id: copy it from the tax office's own letter about the btw-id.
 - `address` (`{"street", "postal_code", "city", "country"}`) is accepted but **never shown** on any page (the owner's
   choice, 21 Dec 2026). BW 3:15d asks for a geographic address: an open item in
   [docs/compliance/README.md](../docs/compliance/README.md#open-items).

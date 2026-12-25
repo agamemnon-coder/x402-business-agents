@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { workerdPeople } from "./support/workerdPeople.js";
+import { withAgreementSeed } from "./support/workerdSeed.js";
 import type { AutopilotRun } from "../cloud/src/edge/autopilot.js";
 import type { DayCounts } from "../cloud/src/edge/stats.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -69,7 +70,7 @@ describe("Cloudflare's platform behind the cloud (local workerd): the inbox queu
     dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cloud-edge-"));
     // cloud/wrangler.jsonc itself with local stores, the inbox queue switched on, and this test's vars.
     writeFileSync(join(dir, "wrangler.json"), JSON.stringify({
-      name: config.name, main: fromConfig(config.main), compatibility_date: config.compatibility_date, compatibility_flags: config.compatibility_flags,
+      name: config.name, main: withAgreementSeed(dir, fromConfig(config.main)), compatibility_date: config.compatibility_date, compatibility_flags: config.compatibility_flags,
       durable_objects: config.durable_objects, migrations: config.migrations, define: config.define, alias: aliasOf(config), rules: config.rules,
       queues: { producers: [{ queue: "cloud-test-inbox", binding: "INBOX_QUEUE" }], consumers: [{ queue: "cloud-test-inbox", max_batch_size: 5, max_batch_timeout: 1, max_retries: 8 }] },
       d1_databases: [{ binding: config.d1_databases[0]!.binding, database_name: config.d1_databases[0]!.database_name, database_id: "00000000-0000-0000-0000-000000000002" }],

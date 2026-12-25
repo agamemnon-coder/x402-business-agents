@@ -300,6 +300,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     seed: async () => host.seed(),
     upload: async (doc) => host.upload(doc),
     invoices: async () => host.invoices(),
+    finder: async (paid, refused) => host.finder(paid, refused),
     invoice: async (id) => host.invoice(id),
     // 16 Nov: the agent's own payment within the limit, once paid on the simulated bank, also asked of the Airwallex
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
@@ -363,6 +364,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     readInvoiceAgain: async (a) => { const r = await host.readInvoiceAgain(a); if (r.ok && r.read) await kept(host.sync()); return r; },
     askPayeeBank: async (a) => host.askPayeeBank(a),
     payees: async () => host.payees(),
+    payeeOnFile: async (id) => host.payeeOnFile(id),
     negotiated: async (r, f) => host.negotiated(r, f),
     agreed: async (x, f) => host.agreed(x, f),
     suppliers: async () => host.suppliers(),
@@ -420,6 +422,12 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     callbackOpen: async (a) => host.callbackOpen(a),
     callbackStatement: async (a) => host.callbackStatement(a),
     callbackRecord: async (a) => host.callbackRecord(a),
+    billCalls: async () => host.billCalls(),
+    billCall: async (id) => host.billCall(id),
+    billCallWithdrawStatement: async (a) => host.billCallWithdrawStatement(a),
+    billCallWithdraw: async (a) => host.billCallWithdraw(a),
+    billCallStatement: async (a) => host.billCallStatement(a),
+    billCallRecord: async (a) => host.billCallRecord(a),
     // The object does this itself (it must also forget this host); here for the interface's sake.
     wipe: async () => { await storage.deleteAll(); },
   };

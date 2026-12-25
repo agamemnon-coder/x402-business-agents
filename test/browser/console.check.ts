@@ -267,10 +267,10 @@ ok(await page.evaluate(() => { try { return (document.querySelector("iframe.pdff
 await shot("16-factuur-met-pdf");
 await page.goto(`${ORIGIN}/#/invoices/AP-9001`);
 await page.waitForSelector(".card.paper") /* 14 Nov: the invoice reads as a document; was "What Purser read" */;
-ok((await page.$$("script")).length === 1 && (await text()).includes("<script>alert(1)</script> looks like"), "a finding's text with a script tag shows as text");
+ok(await page.evaluate(() => { const all = [...document.scripts], own = all.filter((s) => !s.src); return own.length === 2 && all.every((s) => !s.text.includes("alert(1)")) && all.filter((s) => s.src).every((s) => s.src.startsWith(`${location.origin}/assets/portal/`) && s.integrity.startsWith("sha384-")); }) && (await text()).includes("<script>alert(1)</script> looks like"), "a finding's text with a script tag shows as text");
 
 await page.goto(`${ORIGIN}/#/transactions`);
-await page.waitForSelector(".trow:not(.th)");
+await page.waitForSelector(".rows.tx details");
 await settle();
 await shot("08-transacties");
 await page.goto(`${ORIGIN}/#/books`);
@@ -278,9 +278,27 @@ await page.waitForSelector("text=VAT overview");
 await settle();
 await shot("09-boekhouding");
 await page.goto(`${ORIGIN}/#/settings`);
-await page.waitForSelector("text=API keys");
+await page.waitForSelector(".set-over .set-or");
 await settle();
 await shot("10-instellingen");
+// 24 Dec 2026: Settings opens on an overview, one row per part; a part opens alone; a search finds in all of them.
+const setSeen = () => page.evaluate(() => ({ rows: [...document.querySelectorAll<HTMLElement>(".set-over .set-or")].filter((n) => n.offsetParent).length, open: [...document.querySelectorAll<HTMLElement>(".set-sec")].filter((n) => n.offsetParent).map((n) => n.id), at: document.activeElement?.id, hash: location.hash, y: scrollY }));
+const setAll = await setSeen(), setParts = await page.locator(".set-sec").count();
+ok(setAll.rows === setParts && setParts >= 12 && setAll.open.length === 0, `Settings opens on its overview: ${setAll.rows} rows for ${setParts} parts, none of them open`);
+ok(await page.evaluate(() => document.documentElement.scrollHeight) <= 1400, "the overview of Settings is about one screen");
+let setAsks = 0; const setCount = (r: { url(): string }) => { if (r.url().includes("/v1/")) setAsks++; };
+page.on("request", setCount);
+await page.focus(".set-or[href='#/settings?at=people']"); await page.keyboard.press("Enter");
+const setOne = await setSeen();
+page.off("request", setCount);
+ok(setOne.open.join() === "set-people" && setOne.rows === 0 && setOne.at === "set-people" && setOne.hash === "#/settings?at=people" && setAsks === 0, `a part opens alone, from the keyboard, with the focus on it and no request (${JSON.stringify(setOne)}, ${setAsks} requests)`);
+await page.goBack(); await page.waitForFunction(() => (document.querySelector(".set-over") as HTMLElement | null)?.offsetParent);
+ok((await setSeen()).open.length === 0 && new URL(page.url()).hash === "#/settings", "Back returns to the overview");
+await page.waitForSelector("main .skel", { state: "detached" }); await page.waitForSelector("table.ppl", { state: "attached" });
+await page.fill("#set-q", "language"); const setFind = await setSeen();
+ok(setFind.open.includes("set-profile") && setFind.open.includes("set-company") && setFind.rows === 0, `a search shows what it finds in every part (${setFind.open.join(", ")})`);
+await page.keyboard.press("Escape");
+ok((await setSeen()).rows === setParts, "clearing the search brings the overview back");
 ok(await page.locator("a.cx-pointer").count() === 0 && await page.locator(".set-danger").count() === 1, "Settings no longer repeats Connections (its own tab) and ends on the danger zone");
 // Connections (21 Nov, its own tab): one card per connection with its honest label; where each stands for this company;
 // a button only where the console really connects it; the cards that connect below.
@@ -313,8 +331,11 @@ await page.fill("#connections input.cx-q", "Slack and Microsoft Teams");
 await page.locator("#connections li.cx-row", { hasText: "Slack and Microsoft Teams messages" }).locator(".cx-act .btn").click();
 await page.waitForSelector("#chat");
 ok(new URL(page.url()).hash === "#/connections/chat", "a row's Set up opens its form at #/connections/chat");
-await page.goto(`${ORIGIN}/#/settings`);
-await page.waitForSelector("text=API keys");
+// What a card warns about stands above the rows, in the card's own words, and opens that card's part.
+const setWarn = page.locator(".set-warn").first(), setTold = await page.evaluate(() => document.querySelector("#set-passkeys .note-warn")?.textContent ?? null);
+ok((await setWarn.count()) > 0 === (setTold !== null), `the overview warns when, and only when, the passkeys card does (${setTold})`);
+if (setTold) { await setWarn.click(); ok((await setSeen()).open.join() === "set-passkeys" && (await page.locator("#set-passkeys").innerText()).includes(setTold), "the warning opens Passkeys and keys, where it is explained"); }
+await page.goto(`${ORIGIN}/#/settings?at=offboarding`);
 // Close and offboard (cloud/src/offboardingView.ts): on the owner's Settings, its four steps, the export first and the
 // rest closed until their turn. Nothing is pressed: offboarding would close this test company.
 await page.waitForSelector("#offboarding");
@@ -325,6 +346,8 @@ ok(JSON.stringify(offState) === JSON.stringify([false, true, true, true]), `offb
 ok((await page.getAttribute("#offboarding a", "href"))?.endsWith("/privacy") ?? false, "offboarding links /privacy");
 if (shots) await page.locator("#offboarding").screenshot({ path: join(shots, "10b-offboarding.png") });
 // An invite: one-time link and its QR code, which a phone's camera reads as exactly that link.
+await page.goto(`${ORIGIN}/#/settings?at=people`);
+await page.waitForSelector("table.ppl");
 await page.fill('input[placeholder="Name"]', "Fleur (test person)");
 await page.click("text=Add and invite");
 await page.waitForSelector("img.qr");
@@ -370,7 +393,7 @@ await page.click("#alert-add");
 await page.waitForSelector("#alerts >> text=a***@example.com");
 ok(!((await page.textContent("#alerts")) ?? "").includes("alerts@example.com"), "Settings, Alerts shows an e-mail address masked, never whole");
 // 5 Dec 2026 (ASVS A4f): "Ask again before sensitive changes" is on by default; no switch to flip.
-await page.goto(`${ORIGIN}/#/settings`);
+await page.goto(`${ORIGIN}/#/settings?at=security`);
 await page.waitForSelector("#step-up");
 ok(await page.isChecked("#step-up"), "Settings, Security: \"Ask again before sensitive changes\" is on by default");
 await page.goto(`${ORIGIN}/#/connections/alerts`);
@@ -388,7 +411,7 @@ await page.evaluate(() => window.scrollTo(0, 0));
 
 // The phone.
 await page.setViewportSize({ width: 390, height: 844 });
-for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r"], ["#/invoices", "12-telefoon-facturen", ".row:not(.th)"], [`#/invoices/${encodeURIComponent(paidId)}`, "18-telefoon-factuur-met-pdf", "iframe.pdfframe"], ["#/transactions", "14-telefoon-transacties", ".trow:not(.th)"], ["#/books", "13-telefoon-boekhouding", ".card.balance .bsc"], ["#/settings", "15-telefoon-instellingen", "text=API keys"]] as const) {
+for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r"], ["#/invoices", "12-telefoon-facturen", ".row:not(.th)"], [`#/invoices/${encodeURIComponent(paidId)}`, "18-telefoon-factuur-met-pdf", "iframe.pdfframe"], ["#/transactions", "14-telefoon-transacties", ".rows.tx details"], ["#/books", "13-telefoon-boekhouding", ".balance .bsc"], ["#/settings", "15-telefoon-instellingen", "text=API keys"]] as const) {
   await page.goto(`${ORIGIN}/${hash}`);
   await page.waitForSelector(wait);
   if (wait === "iframe.pdfframe") await pdfDrawn(page);
@@ -396,12 +419,12 @@ for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok(wide <= 0, `${hash} at 390 px: nothing wider than the phone (${wide} px over)`);
   // 22 Dec 2026: the ledger check of Purser's own recorded run is the demo company's; a company's own books never show it as theirs.
-  if (hash === "#/books") ok(await page.locator(".t0close").count() === 0 && await page.locator(".card.balance .bsc .ast.active").count() >= 1, "a company's own books: its own balance sheet, balanced, and not the check of Purser's recorded run");
+  if (hash === "#/books") ok(await page.locator(".t0close").count() === 0 && await page.locator(".balance .bsc .ast.active").count() >= 1, "a company's own books: its own balance sheet, balanced, and not the check of Purser's recorded run");
   await shot(name);
 }
 // The invite on the phone.
-await page.goto(`${ORIGIN}/#/settings`);
-await page.waitForSelector("text=API keys");
+await page.goto(`${ORIGIN}/#/settings?at=people`);
+await page.waitForSelector("#people table.ppl");
 await page.fill('input[placeholder="Name"]', "Sam (test person)");
 await page.click("text=Add and invite");
 await page.waitForSelector("img.qr");
@@ -412,10 +435,9 @@ if (shots) await page.screenshot({ path: join(shots, "19-telefoon-uitnodigen.png
 
 // A person's own language: Dutch for them while the company stays English, with Dutch amounts; then back to the company's.
 await page.setViewportSize({ width: 1440, height: 1000 });
-await page.goto(`${ORIGIN}/#/settings`);
-await page.waitForSelector("text=API keys");
+await page.goto(`${ORIGIN}/#/settings?at=my-language`);
 await page.locator('label:has-text("My language") + select').selectOption("nl");
-await page.waitForSelector(`text=${tr("nl", "cs.api_keys")}`, { timeout: 20_000 });
+await page.waitForSelector(`label:has-text("${tr("nl", "cs.language_mine")}")`, { timeout: 20_000 });
 ok((await page.evaluate(() => document.documentElement.lang)) === "nl", "a person who chooses Dutch gets the console in Dutch");
 await page.goto(`${ORIGIN}/#/overview`);
 await page.waitForSelector(`.td-sheet .td-l:text-is("${TODAY_WORDS.nl.sh_sign}")`, { timeout: 20_000 });
@@ -433,13 +455,14 @@ await shot("19-overzicht-nederlands");
 // key names, a role or status pill on one line, no "nothing this quarter" above input VAT, the nav on a phone in view.
 await page.goto(`${ORIGIN}/#/books`);
 await page.waitForSelector(`text=${tr("nl", "cs.vat_overview")}`, { timeout: 20_000 });
-await page.waitForSelector("text=#1", { timeout: 20_000 });
+await page.waitForSelector("text=#1", { timeout: 20_000, state: "attached" });
+await page.evaluate(() => { for (const d of document.querySelectorAll<HTMLDetailsElement>("#view details.door, #view details.cx-door")) d.open = true; });
 await settle();
 const booksText = await page.innerText("main");
 ok(!/\(received\)|Transfer fee|balance before the run|sandbox test money|\binvoice\b/.test(booksText), "the Dutch journal has no English entries");
 ok(!(booksText.includes(tr("nl", "cs.nothing_quarter")) && !/5b[^\n]*€\s?0,00/.test(booksText)), "the VAT overview never says 'nothing this quarter' above input VAT");
-await page.goto(`${ORIGIN}/#/settings`);
-await page.waitForSelector(`text=${tr("nl", "cs.api_keys")}`, { timeout: 20_000 });
+await page.goto(`${ORIGIN}/#/settings?at=keys`);
+await page.waitForSelector(`#keys h2:has-text("${tr("nl", "cs.api_keys")}")`, { timeout: 20_000 });
 await page.waitForSelector("text=runner", { timeout: 20_000 });
 await settle();
 const setText = await page.innerText("main");
@@ -469,9 +492,9 @@ if (shots) {
   await shot("19b-overzicht-nederlands-telefoon");
   if (was) await page.setViewportSize(was);
 }
-await page.goto(`${ORIGIN}/#/settings`);
+await page.goto(`${ORIGIN}/#/settings?at=my-language`);
 await page.locator(`label:has-text("${tr("nl", "cs.language_mine")}") + select`).selectOption("");
-await page.waitForSelector("text=API keys", { timeout: 20_000 });
+await page.waitForSelector('label:has-text("My language")', { timeout: 20_000 });
 ok((await page.evaluate(() => document.documentElement.lang)) === "en", "following the company again brings its English back");
 
 // An ended session goes back to sign-in, with a word about why.
@@ -565,7 +588,10 @@ async function engineSecondKey(E: EnginePass, cdp: CDPSession, internal: string)
     await cdp.send("WebAuthn.setAutomaticPresenceSimulation", { authenticatorId: usb, enabled: which === "key" });
   };
   await touch("key");
-  await p.goto(`${E.origin}/#/settings`);
+  await p.goto(`${E.origin}/#/settings?at=security`);
+  // Each seldom-needed setting stands behind its own line: opened by its name, as a person does.
+  await p.click(".set-fold:has(#add-key) > summary");
+  await p.click(".set-fold:has(#second-key-eur) > summary");
   await p.waitForSelector("#add-key");
   ok(await p.isChecked("#step-up"), "second key: Settings, Security shows \"Ask again before sensitive changes\" on by default");
   await p.click("#add-key");
@@ -757,7 +783,7 @@ async function engineUpload(E: EnginePass) {
   const lines = await p.$$eval("#work li", (ls) => ls.map((l) => ({ time: l.querySelector("time")?.textContent ?? "", who: l.querySelector("b")?.textContent ?? "", text: l.querySelector("span")?.textContent ?? "" })));
   const received = lines.find((l) => /came in and was checked/.test(l.text));
   ok(!!received && received.who === "The parser" && /^\d{2}:\d{2}:\d{2}$/.test(received.time), `engine pass: the panel "At work" shows the received line, who and when (${JSON.stringify(received ?? lines[0] ?? null)})`);
-  ok(await p.locator("#work ol[aria-live] li").count() <= 6 && await p.getAttribute("#work ol[aria-live]", "aria-live") === "polite", "engine pass: the panel shows at most six lines in view, in a polite live region");
+  ok(await p.locator("#work > ol li").count() <= 6 && await p.locator("#work [aria-live]").count() === 0, "engine pass: the panel shows at most six lines in view, and does not read its log out by itself (24 Dec 2026)");
   await E.settle();
 
   // The screenshots: the Invoices page with the panel, after the upload, laptop and phone, light and dark.
@@ -859,7 +885,7 @@ async function enginePay(E: EnginePass): Promise<Proposal> {
   const proposal = ((await res.json()) as { proposal: Proposal }).proposal;
   ok(res.status() === 200 && /^[0-9a-f]{64}$/.test(proposal.terms_sha256) && proposal.status === "PENDING_APPROVAL", `engine pass: "Read and sign" filed the payment (${proposal.id})`);
   await p.waitForSelector("#pay dl.read");
-  const shown = await p.$$eval("#pay dl.facts dt", (ds) => ds.map((dt) => [dt.textContent ?? "", dt.nextElementSibling?.textContent ?? ""]));
+  const shown = await p.$$eval("#pay dl.facts dt", (ds) => ds.map((dt) => [dt.textContent ?? "", [...(dt.nextElementSibling?.childNodes ?? [])].filter((n) => !(n as Element).classList?.contains("vh")).map((n) => n.textContent).join("")])); // as seen: an account's ending is also said in words (.vh)
   ok(await p.locator("#pay > dl.facts dt").count() === Math.min(4, proposal.facts.length), "engine pass: the first four facts are in view, the rest in a fold, as on the phone page");
   ok(JSON.stringify(shown) === JSON.stringify(proposal.facts) && shown.length > 0, `engine pass: the proposal shows the engine's facts as it gives them (${shown.length} facts, the first ${JSON.stringify(shown[0])})`);
   ok((await p.textContent("#pay-bank"))?.trim() === tr("en", "cs.eng.stand_in"), "engine pass: under the button, the line that it runs on the stand-in bank with test money and nothing is sent to Airwallex");
@@ -1010,7 +1036,7 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 async function engineWhy(E: EnginePass) {
   const p = E.page;
   await p.goto(`${E.origin}/#/invoices/${E.invoiceId}`);
-  await p.waitForSelector(".card.why", { timeout: 20_000 });
+  await p.waitForSelector(".inv-rest .card.why", { state: "attached", timeout: 20_000 });
   const why = (await p.textContent(".card.why")) ?? "";
   ok(/^Why it was paid this way/.test(why) && /The EUR balance/.test(why) && /approved the exact terms with a passkey \(Face ID\)/.test(why) && !/[0-9a-f]{16}/.test(why), `why it was paid: the paid invoice's page shows the payment's rationale record in sentences, with no hash in them (${why.slice(0, 160)})`);
 }
@@ -1037,7 +1063,7 @@ async function engineProof(E: EnginePass) {
   await p.click("#proof .pb.paid summary");
   const paidDl = Object.fromEntries(await p.$$eval("#proof .pb.paid dl dt", (ds) => ds.map((dt) => [dt.textContent ?? "", dt.nextElementSibling?.textContent ?? ""])));
   const fee = /^([A-Z]{3}) (\d+\.\d{2})$/.exec(pm.fee_actual ?? "");
-  ok(!!fee && paidDl["Bank fee"] === enMoney(fee[1]!, fee[2]!) && tx?.fee?.amount === fee[2], `proof: the fee is the payment's own, and the register agrees (${paidDl["Bank fee"]})`);
+  ok(!!fee && paidDl["Made-up bank fee"] === enMoney(fee[1]!, fee[2]!) && tx?.fee?.amount === fee[2], `proof: the fee is the payment's own, and the register agrees (${paidDl["Made-up bank fee"]})`);
   ok(paidDl["Transfer reference"] === pm.transfer_id && pm.transfer_id === tx?.proof && paidDl["Payment id"] === pm.id, `proof: the transfer's reference and the payment's id, last (${paidDl["Transfer reference"]}, ${paidDl["Payment id"]})`);
 
   // Booked.
@@ -1238,14 +1264,14 @@ async function guestPass() {
     await p.goto(`${ORIGIN}/#/connections`); await p.waitForSelector(".cx-logos img");
     // 21 Nov (the owner): the products' own logos on Connections, the agents as passes, the charts on Books.
     const logos = await p.locator(".cx-logos img").count();
-    ok(logos >= 20 && await p.locator(".cx-logos img:not([alt])").count() === 0 && await p.locator('.cx-logos img[src^="data:"]').count() === logos, `${tag}: Connections shows the products' own logos (${logos}), each named, none fetched from elsewhere`);
+    ok(logos >= 20 && await p.locator(".cx-logos img:not([alt])").count() === 0 && await p.locator('.cx-logos img:is([src^="data:"], [src^="/assets/portal/"])').count() === logos, `${tag}: Connections shows the products' own logos (${logos}), each named, none fetched from elsewhere`);
     await p.goto(`${ORIGIN}/#/agents`);
     // 13 Dec 2026 (Max: "Agents is very busy … make it enterprise"): one registry of every agent Purser has
     // (cloud/src/agentRoster.ts), the three at work here first; its card, authority, decisions and passport in its drawer.
     await p.waitForSelector("table.rg-table tbody tr");
     const regRows = p.locator("table.rg-table tbody tr");
-    ok(await regRows.count() === 9 && await p.locator(".rg-figs .rg-fig").count() >= 3 && /EUR/.test(plain(await regRows.first().innerText())) && await p.locator("article.dk-item, button.dk-face, .dk-tick").count() === 0,
-      `${tag}: Agents is one registry of every agent (9 rows), its key figures above, what each spent in its row; no wall of cards or ticker`);
+    ok(await regRows.count() === 9 && await p.locator(".rg-cards .pcard").count() === 3 && /EUR/.test(plain(await regRows.first().innerText())) && await p.locator("article.dk-item, button.dk-face, .dk-tick").count() === 0,
+      `${tag}: Agents is one registry of every agent (9 rows), the three cards that exist above it, what each spent in its row; no wall of cards or ticker`);
     await p.locator(".rg-seg button[data-g=at_work]").click();
     ok(await regRows.count() === 3, `${tag}: the status filter shows the three at work`);
     if (shots) await p.screenshot({ path: join(shots, `agents-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`), fullPage: true });
@@ -1259,7 +1285,7 @@ async function guestPass() {
     await p.waitForSelector("dialog.dk-drawer[open] .adec");
     ok(await p.locator("dialog.dk-drawer[open] .dk-hon").count() === 1 && /test money/.test(await p.locator("dialog.dk-drawer[open] .dk-hon").innerText()), `${tag}: the agent's card in its drawer is labelled under it (test money), not with a badge on it`);
     ok(await p.locator("dialog.dk-drawer[open] .acard img").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-tag, dialog.dk-drawer[open] .acard .ac-chip").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-net.txt").count() === 1, `${tag}: on the card only its name, its mark, the last four and the network, Visa, in text`);
-    ok(await p.locator("dialog.dk-drawer[open] .dk-facts img[alt=Claude]").count() >= 1 && await p.locator('dialog.dk-drawer[open] img:not([src^="data:"])').count() === 0, `${tag}: the card's details carry the real marks (Claude), none fetched from elsewhere`);
+    ok(await p.locator("dialog.dk-drawer[open] .dk-facts img[alt=Claude]").count() >= 1 && await p.locator('dialog.dk-drawer[open] img:not([src^="data:"], [src^="/assets/portal/"])').count() === 0, `${tag}: the card's details carry the real marks (Claude), none fetched from elsewhere`);
     ok(await p.locator("dialog.dk-drawer[open] .adec").isVisible() && await p.locator("dialog.dk-drawer[open] section.rg-pass").count() === 1, `${tag}: a row opens the agent's record in a drawer, with its passport`);
     ok(await p.evaluate(() => { const d = document.querySelector("dialog.dk-drawer[open] .dk-db"); return !!d && d.scrollWidth <= d.clientWidth + 1; }), `${tag}: the drawer: nothing wider than it`);
     if (shots) await p.screenshot({ path: join(shots, `agent-detail-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`) });
@@ -1276,7 +1302,9 @@ async function guestPass() {
     await phone.close();
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag}: Agents: nothing is wider than the screen`);
     await p.goto(`${ORIGIN}/#/books`);
-    await p.waitForSelector(".bcharts svg.chart", { timeout: 20_000 });
+    // The charts and the ledger check stand behind their own lines; opened here as a reader opens them.
+    await p.waitForSelector(".bcharts svg.chart", { timeout: 20_000, state: "attached" });
+    await p.evaluate(() => { for (const d of document.querySelectorAll<HTMLDetailsElement>("#view details.door")) d.open = true; });
     ok(await p.locator(".bcharts svg[role=img] > title").count() >= 3 && await p.locator(".bcharts details.ctable").count() >= 4 && await p.locator(".bcharts svg.ring.donut").count() === 1, `${tag}: Books: the charts, each titled, each with its table`);
     // The independent ledger check, in the demo company's books: closed only when T:0 agrees, and whose books it is of said first.
     ok(await p.locator(".t0close:not(.bad) .says").count() === 1 && /T:0/.test((await p.textContent(".t0close")) ?? "") && (await p.textContent(".t0close .t0lead"))?.trim() === tr("en", "cs.books.t0_lead"), `${tag}: Books: the independent ledger check agrees, and says whose books it is of`);
@@ -1329,7 +1357,8 @@ async function moneyLoopPass() {
       if (shots) await p.screenshot({ path: join(shots, `v151-cash-${width}-${scheme}.png`), fullPage: true });
       if (width < 1024) await p.click("#subnav a[href='#/receivables']");
       else await p.click("#tabs a[data-tab=receivables]");
-      await p.waitForSelector(".ml-ar .ml-r:not(.th)", { timeout: 20_000 });
+      await p.waitForSelector(".ml-ar details", { timeout: 20_000 });
+      await p.evaluate(() => { for (const d of document.querySelectorAll<HTMLDetailsElement>("#view details.door")) d.open = true; });
       await settleOn(p);
       const ar = plain(await p.innerText("main"));
       ok(/Receivables/.test(ar) && ar.includes("EUR 7,702.41") && ar.includes("EUR 2,940.01") && ar.includes("NW-2026-137") && /Partly paid/.test(ar), `${tag}: Receivables shows what is open and overdue, by invoice number`);

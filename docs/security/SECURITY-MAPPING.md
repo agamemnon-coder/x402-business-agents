@@ -57,12 +57,12 @@ Frameworks and versions used (ids and names checked on 19 November 2026 against 
 pie showData
   title The four frameworks' rows by status
   "mapped" : 39
-  "partial" : 9
-  "gap" : 3
+  "partial" : 10
+  "gap" : 2
   "not applicable" : 1
 ```
 
-<sub>Record: [the four framework tables below](SECURITY-MAPPING.md#nist-sp-800-218-ssdf-11), counted by `test/docs-charts.test.ts` from their Status column: 52 rows; mapped 39, partial 9, gap 3, not applicable 1.</sub>
+<sub>Record: [the four framework tables below](SECURITY-MAPPING.md#nist-sp-800-218-ssdf-11), counted by `test/docs-charts.test.ts` from their Status column: 52 rows; mapped 39, partial 10, gap 2, not applicable 1.</sub>
 
 ## NIST SP 800-218 (SSDF 1.1)
 
@@ -73,7 +73,7 @@ pie showData
 | PO.3 Implement supporting toolchains | Tools that check security, configured and kept | C11, C12, C13, C15, C16, C19 | mapped |
 | PO.4 Define and use criteria for software security checks | Checks that block on failure | C11, C12 (Semgrep blocks), C15 (product scan blocks), C19 (formal job blocks) | mapped |
 | PO.5 Implement and maintain secure environments | Separated, hardened build environments | GitHub-hosted runners, least token permissions per workflow, C16 | partial: **gap**: Harden-Runner only audits egress outside the 27 jobs that block it (the ruleset on `main`, since 19 Nov, requires a pull request and, read on 2 Dec, 13 checks: [owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)) |
-| PS.1 Protect all forms of code from unauthorized access and tampering | Code under access control | GitHub, C11, C13 (pinned Actions) | partial: **gap**: no signed commits; the ruleset on `main` (since 19 Nov) requires a pull request and 11 checks, but no review |
+| PS.1 Protect all forms of code from unauthorized access and tampering | Code under access control | GitHub, C11, C13 (pinned Actions) | partial: **gap**: no signed commits; the ruleset on `main` (since 19 Nov) requires a pull request and 14 checks, but no review |
 | PS.2 Provide a mechanism for verifying software release integrity | Hashes and signatures for releases | C14 ([README.md, Verify a release](README.md#verify-a-release)) | mapped; ran for v1.2.0 |
 | PS.3 Archive and protect each software release | Kept releases and provenance | C14, C13 (SBOM per release) | mapped; not run yet |
 | PW.1 Design software to meet security requirements and mitigate security risks | Threat modelling | C21, C19 | mapped |
@@ -169,24 +169,24 @@ Residual risk, said plainly:
 | Protection and prevention | 9 | C1, C2, C5, C6, C7, C9, C11 | mapped |
 | Detection | 10 | C10 (reconciliation, audit chain), `/health` alarms (`src/ops/health.ts`), C9 (disagreements) | mapped |
 | Response and recovery | 11 | C23, the emergency stop (C7), `resumeInterrupted` in `src/policy/saga.ts` | mapped |
-| Backup policies, restoration and recovery | 12 | [runbook.md, Recovery](../runbook.md#recovery) | partial: **gap**: no recorded restore test |
+| Backup policies, restoration and recovery | 12 | [runbook.md, Recovery](../runbook.md#recovery) | partial: the runner's ledger was restored in a drill on 22 December ([restore-drill.md](../evidence/restore-drill.md)); **gap**: the hosted database was never restored |
 | Learning and evolving | 13 | the hardening log, [agent-was-wrong.md](../agent-was-wrong.md), [decisions.md](../decisions.md) | mapped |
 | ICT-related incident management process | 17 | C23, alarms in `src/ops/health.ts` | mapped |
-| Classification and reporting of major incidents | 18, 19 | none | **gap**: no classification scheme or reporting to an authority (not a financial entity) |
+| Classification and reporting of major incidents | 18, 19 | none | partial: classes on paper ([incident-response.md](../compliance/incident-response.md)); **gap**: never used on a real incident, no reporting to an authority (not a financial entity) |
 | Digital operational resilience testing | 24, 25 | C17, C18, C19, C20, the test suite in CI | mapped |
 | Threat-led penetration testing (TLPT) | 26, 27 | C20 is an in-house red team, not TLPT | **gap**: no independent threat-led test |
-| ICT third-party risk: general principles | 28 | C5, C15, C10 (Airwallex checked against the ledger hourly), [runbook.md](../runbook.md#airwallex-or-metal-unavailable) (outages) | partial: **gap**: no register of information, no exit plan per provider |
+| ICT third-party risk: general principles | 28 | C5, C15, C10 (Airwallex checked against the ledger hourly), [runbook.md](../runbook.md#airwallex-or-metal-unavailable) (outages) | partial: a [register](../compliance/third-parties.md) and [exit plans](../compliance/exit-plans.md) for the providers that matter most; **gap**: no exit was ever practised |
 | Key contractual provisions | 30 | none | **gap**: sandbox terms only; no contracts with providers |
 
 ## Gaps in one list
 
 1. No independent audit, certification or threat-led penetration test.
 2. One maintainer: no separate security role, and most changes have no second human reviewer.
-3. No signed commits yet, and the ruleset on `main` (since 19 Nov: a pull request and, read on 2 Dec, 13 required checks) asks for no review while there is one maintainer ([owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)).
+3. No signed commits yet, and the ruleset on `main` (since 19 Nov: a pull request and, read on 11 Dec, 14 required checks) asks for no review while there is one maintainer ([owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)).
 4. Harden-Runner blocks egress (an explicit list of hosts per job) only where releases, packages and deploys are made, and in the nightly report and the Python client's CI (since 30 Nov); every other CI job, and publish.yml's pypi job until its hosts are known, audits only.
 5. Closed on 19 Nov 2026: the release workflow attested v1.2.0 ([record](../evidence/release-v1.2.0.json)) and Harden-Runner runs in CI (audit mode).
 6. Closed by 2 Dec 2026: the 4 property failures fuzzing found; its 17 properties hold, 0 failed ([fuzzing.md](../evidence/fuzzing.md)).
 7. 34 open known vulnerabilities in CI tooling and test fixtures (not in the product): [vex/README.md](vex/README.md).
-8. No incident classification or authority reporting, no register of third-party providers, no exit plans, no recorded restore test.
+8. Incident classes and exit plans are on paper only: neither was used or practised. The hosted database was never restored (the runner's ledger was, on 22 December: [restore-drill.md](../evidence/restore-drill.md)).
 9. No test that poisons the precedent store on purpose.
 10. The formal model is an abstraction of the code, not a proof of the code ([formal-model.md](../evidence/formal-model.md)).

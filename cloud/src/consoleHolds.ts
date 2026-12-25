@@ -141,7 +141,7 @@ function holdForm(){
         const x=r.lost?{text:how('lost')+' '+(r.now===null?how('lost_unread'):a.now(r.now)),tone:'warn'}:a.done(r.done);
         shut();if(r.lost&&r.now===null){box.replaceChildren(said(note(x.text,x.tone)));box.hidden=false;return}
         hoKeep(x.text,x.tone);await a.moved()};
-      const ids=h.pair||h.frees||h.lines,list=h.reasons?el('div','ho-frees',[el('b','',wyw(h.reasons.length===1?'reasons_1':'reasons_n',{n:h.reasons.length})),el('ul','',h.reasons.map((r)=>el('li','',wyReason(r))))]):!ids?null:ids.length?el('div','ho-frees',[el('b','',how(h.pair?'pair':(h.lines?'lines_':'frees_')+(ids.length===1?'1':'n'),{n:ids.length})),el('ul','',ids.map((id)=>{const l=el('li','',a.list(id));l.dataset.id=h.lines?id.key:id;return l}))]):el('p','ho-frees',how('frees_0'));
+      const ids=h.pair||h.frees||h.lines,list=h.reasons?el('div','ho-frees',[el('b','',wyw(h.reasons.length===1?'reasons_1':'reasons_n',{n:h.reasons.length})),el('ul','',h.reasons.map((r)=>el('li','',wyReason(r,true))))]):!ids?null:ids.length?el('div','ho-frees',[el('b','',how(h.pair?'pair':(h.lines?'lines_':'frees_')+(ids.length===1?'1':'n'),{n:ids.length})),el('ul','',ids.map((id)=>{const l=el('li','',a.list(id));l.dataset.id=h.lines?id.key:id;return l}))]):el('p','ho-frees',how('frees_0'));
       box.replaceChildren(...[hd,el('p','ho-says',h.says),list,el('p','fine',[how(a.kind==='ask_bank'?'yours_iban':'yours')+': ',el('span','ho-mine',h.text)]),el('div','acts',[go,no]),err].filter(Boolean));box.dataset.step='2';hd.focus()};
     first('')};
   return {box,open,shut}}

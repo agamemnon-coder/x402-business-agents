@@ -42,7 +42,8 @@ unknown key. Honeytokens are API-key-shaped tokens with an id that
 starts `kHONEY`; they open nothing (`newHoneytoken()` in `cloud/src/auth.ts` makes one). Each is planted in one place
 only (an old backup, a stale `.env`, a CI variable no job reads), and the place is written down next to its id outside
 the repository. A use means that place was read by someone: treat it as a breach of that place, rotate what else it
-held, and find who reached it. `test/cloud-honeytoken.test.ts`.
+held, and find who reached it. `test/cloud-honeytoken.test.ts`. List the ids you planted in the Worker secret
+`PLANTED_HONEYTOKENS` (comma-separated), or none of them reaches your phone: only a listed one does.
 
 **Security alarms** (ASVS V8.1.4, V11.1.8): the cloud's `GET /v1/health` and the relay's `/health` and
 `/health/live` carry `security.ok`, false when a security alarm was raised in the last 24 hours (bursts of failed
@@ -51,6 +52,13 @@ sign-ins, refusals or rate-limit hits, or a tamper alarm; `src/lib/securityEvent
 a threshold their own attempts were. Owner action: have the uptime monitor alert when `security.ok` is false, then
 read the rows (`GET /v1/admin/security-log?kind=alarm.raised` with an admin key with `read`), or on the relay the
 counts per rule (`GET /api/security` with the viewer link). Codes (`src/ops/health.ts`):
+
+**On the owner's phone** (24 December; `cloud/src/alarmPush.ts`): tampering, a planted key, an integrity alarm, a new admin
+passkey, an owner recovery or the freeze sends one push to the topic in `OPERATOR_NTFY_URL`, at most one per rule per hour,
+with no company and no detail: read the log. Bursts of wrong keys, refusals and rate limits send none, and neither does a
+standing finding's daily repeat, a canary in a mailed
+invoice, a planted key that is not in `PLANTED_HONEYTOKENS`, or a new company's first checkpoints. An alarm from a company's engine goes out with the next scheduled run (every five minutes
+on Purser Cloud, hourly on the demo). Without the topic nothing is sent and the log says `alarm_push_off`.
 
 | Code | Means | First action | Clears when |
 |---|---|---|---|
@@ -915,7 +923,7 @@ too), `npm run reconcile`, and a person accepts the restored ledger ("The audit 
 ## Uptime and SLO alerts (added 5 December)
 
 The uptime monitor (`src/ops/uptime.ts`) runs in the kit11 Worker every five minutes (`worker/src/uptimeDesk.ts`) and,
-independently, from GitHub Actions every 15 minutes (`.github/workflows/uptime-probe.yml`). Each alert is sent once, to
+independently, from GitHub Actions (on a schedule; GitHub decides its timing, so no interval is promised) (`.github/workflows/uptime-probe.yml`). Each alert is sent once, to
 the channels the owner set (`UPTIME_EMAIL_WEBHOOK_URL` and `_TOKEN`, `UPTIME_NTFY_URL` and `_TOKEN`,
 `UPTIME_SLACK_WEBHOOK_URL`), and its recovery once. An address that stays
 down is told again after 15 minutes and then every half hour, one message for all of them, until it answers or you tap

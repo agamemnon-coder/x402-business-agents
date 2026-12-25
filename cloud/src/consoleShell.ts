@@ -78,7 +78,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
 export const NAV_UNDER: Readonly<Record<string, string>> = { airwallex: "connections", claude: "connections", sandbox: "pilot", onboarding: "pilot", exit: "pilot" };
 
 /** A page outside the menu and the one it belongs to, for the menu's light and the line on top. */
-export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", callbacks: "suppliers", shadow: "register", "security-settings": "security", company: "settings", welcome: "overview" };
+export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", callbacks: "suppliers", shadow: "register", "security-settings": "security", company: "settings", welcome: "overview", incident: "security", finder: "overview" };
 
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
@@ -143,19 +143,19 @@ function navSync(){
     if(up&&tabOn(up))parts.push(to(up,tabName(up)));if(sub&&own)parts.push(to(tab,name),el('b','',tab==='connections'&&sub==='own-bank'?t('cs.cx.own'):sub));else parts.push(el('b','',name));
     cr.replaceChildren(...parts.flatMap((p,i)=>i?[el('span','cs','/'),p]:[p]))}
   // Request a pilot for whoever is not in one: a sandbox company is (its pilot key opened it), with or without the pilot's own pages.
-  const rq=$('#rqp');if(rq)rq.hidden=!(S&&ME)||inSandbox(ME);
+  const rq=$('#rqp');if(rq)rq.hidden=!(S&&ME)||inSandbox(ME);const ag=$('#again');if(ag)ag.hidden=!inSandbox(ME);
   placeAsk();
 }
 // A button and the short menu it opens: arrows, Escape, a click elsewhere or another page closes it.
 function popMenu(b,m){if(!b||!m)return;b.setAttribute('aria-expanded','false');
-  const its=()=>[...m.querySelectorAll('a,button')].filter((x)=>!x.hidden&&!x.disabled);
+  const its=()=>[...m.querySelectorAll('a,button,summary')].filter((x)=>!x.hidden&&!x.disabled&&(x.tagName==='SUMMARY'||!x.closest('details:not([open])')));
   const shut=(back)=>{if(m.hidden)return;m.hidden=true;b.setAttribute('aria-expanded','false');if(back)b.focus()};
   b.addEventListener('click',()=>{if(!m.hidden)return shut();m.hidden=false;b.setAttribute('aria-expanded','true');const f=its()[0];if(f)f.focus()});
   m.addEventListener('click',(e)=>{if(e.target.closest('a,button'))shut()});
   m.addEventListener('keydown',(e)=>{const xs=its(),i=xs.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();shut(true)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=xs[(i+(e.key==='ArrowDown'?1:-1)+xs.length)%xs.length];if(n)n.focus()}});
   document.addEventListener('pointerdown',(e)=>{if(!m.contains(e.target)&&!b.contains(e.target))shut()});window.addEventListener('hashchange',()=>shut())}
 const outLink=(words,path)=>{const a=el('a','',[words,ic('external-link')]);a.href=CFG.site+path;a.target='_blank';a.rel='noopener noreferrer';return a};
-{const m=$('#helpmenu');if(m){const w=el('a','',wn('h'));w.href='#/whats-new';m.prepend(outLink(sw('help_docs'),'/docs'),w,outLink(sw('help_status'),'/status'));popMenu($('#helpbtn'),m)}
+{const m=$('#helpmenu');if(m){const w=el('a','',wn('h'));w.href='#/whats-new';const ag=el('button','',poS('again'));ag.type='button';ag.id='again';ag.hidden=true;ag.onclick=playAgain;m.prepend(outLink(sw('help_docs'),'/docs'),w,ag,outLink(sw('help_status'),'/status'));popMenu($('#helpbtn'),m)}
   const a=$('#acct');if(a){const l=(k,h)=>{const x=el('a','',sw(k));x.href=h;return x};a.querySelector('#who').after(l('acct_set','#/settings'),l('acct_co','#/company'));popMenu($('#acctbtn'),a)}}
 // Stop all payments, from any page: the same card, with the same question, the same permission and the same passkey as in
 // Settings (stopCard). It stops at once and starts again only with that passkey. Another page closes it. The button
@@ -180,6 +180,7 @@ async function moreView(){const onPage=running();title(sw('more_h'));const m=awa
   const leave=btn(sw('out'),'','log-out');leave.onclick=()=>$('#out').click();
   const help=el('div','card rows mo-help',[outLink(sw('help_docs'),'/docs'),outLink(sw('help_status'),'/status')]);for(const a of help.children)a.className='row-s mo-r';
   help.children[0].after(row('info',wn('h'),'#/whats-new'));
+  if(inSandbox(m)){const f=el('button','row-s mo-r',[ic('play'),el('b','',poS('again')),ic('chevron-right')]);f.type='button';f.onclick=playAgain;help.append(f)}
   if(m.sandbox&&m.sandbox.pilot){const f=el('button','row-s mo-r',[ic('mail'),el('b','',cw('fbx_open')),ic('chevron-right')]);f.type='button';f.onclick=openFb;help.append(f)}
   else help.append((()=>{const a=outLink(sw('rq'),'/pilot');a.className='row-s mo-r';return a})());
   out.push(el('div','lab',el('h2','',sw('help'))),help,el('div','acts mo-end',[stop,leave]));if(!onPage())return;view().replaceChildren(...out);
@@ -203,6 +204,7 @@ function palette(q0){
       const sets=settingsFind(q,ME,()=>{if(d.open)d._draw()}).slice(0,5),more=found.length||sets.length;
       if(q&&more&&pages.length)head('k_pages');
       for(const [k,g] of q&&more?pages.slice(0,4):pages)add(TAB_IC[k]||'circle-dot',tabName(k),g&&g[1].length>1?sw('g_'+g[0]):'','',()=>go('#/'+k));
+      if(CFG.engine&&(!q||finName().toLowerCase().includes(q)))add('search',finName(),'','',()=>go('#/finder'));
       if(sets.length)head('k_settings');for(const x of sets)add(x.icon,x.h,x.sec,'',()=>go('#/settings?at='+x.id));
       for(const kind of ['invoice','supplier','payment']){const xs=found.filter((x)=>x.kind===kind);if(xs.length)head('k_'+kind);for(const x of xs)add(kind==='invoice'?'receipt':kind==='supplier'?'users':'arrow-left-right',x.title,[x.detail,kind==='invoice'?statusWords(x.status):''].filter(Boolean).join(', '),x.amount?ma(x.currency,x.amount):'',()=>go(x.href))}
       if(q.length>1&&$('#pask-fab'))add('sparkles',sw('k_ask',{q:inp.value.trim()}),'','',()=>askPurser(inp.value.trim()));
@@ -263,7 +265,6 @@ function agentStrip(agents){
 // In Dutch, the roster's words as cloud/src/consoleNl.ts has them (its ids, models, switches and paths stay).
 const ROSTER=nxOwn(` + json(ROSTER) + String.raw`);
 const REPO_BLOB=` + json(REPO_BLOB) + String.raw`;
-const TEAM_IC={sourcing:'link-2',payables:'receipt',treasury:'landmark',customers:'users',books:'file-check'};
 // A link to an agent's record (#/agents?a=id) opens its details and scrolls to it, once drawn.
 function openAgentFromQuery(q){const id=q&&q.get&&q.get('a');if(!id)return;
   const sec=[...view().querySelectorAll('.wagent')].find((s)=>{const p=s.querySelector('.wdetail');return p&&p.id==='agent-'+id.replace(/[^a-z0-9]+/gi,'-')+'-details'})||$('#roster-'+CSS.escape(id));

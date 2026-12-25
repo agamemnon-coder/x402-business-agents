@@ -1,0 +1,77 @@
+{
+  "format": "purser.breach-presses/v1",
+  "note": "Presses and typed fields on the breach desk for two whole cases with two made-up companies, by a scripted browser. No person was timed.",
+  "before": {
+    "stolen_laptop": {
+      "presses": 18,
+      "typed": 3,
+      "presses_to_first_customer_told": 16
+    },
+    "hacked_supplier": {
+      "presses": 39,
+      "typed": 6,
+      "presses_to_first_customer_told": 16
+    }
+  },
+  "after": {
+    "stolen_laptop": {
+      "presses": 16,
+      "typed": 2,
+      "presses_to_first_customer_told": 14,
+      "path": [
+        "Something may have leaked",
+        "A customer's laptop or phone is gone",
+        "Since today",
+        "alder test company",
+        "I do not know",
+        "Start and freeze now",
+        "Done",
+        "Done",
+        "Yes, I am reasonably certain",
+        "Just now",
+        "Write down",
+        "Yes",
+        "Copy the text",
+        "By e-mail",
+        "No, it has stopped",
+        "Write down"
+      ]
+    },
+    "hacked_supplier": {
+      "presses": 29,
+      "typed": 5,
+      "presses_to_first_customer_told": 14,
+      "path": [
+        "Something may have leaked",
+        "A supplier of ours was hacked",
+        "I do not know",
+        "All customers",
+        "Yes",
+        "I do not know",
+        "Start and freeze now",
+        "Done",
+        "Yes, I am reasonably certain",
+        "Just now",
+        "Write down",
+        "Yes",
+        "Copy the text",
+        "By e-mail",
+        "Yes",
+        "Copy the text",
+        "By e-mail",
+        "A high risk",
+        "Write down",
+        "Copy the text",
+        "I filed it",
+        "Yes",
+        "Write down",
+        "Copy the text",
+        "By e-mail",
+        "Done",
+        "No, it has stopped",
+        "Lift the freeze",
+        "Write down"
+      ]
+    }
+  }
+}

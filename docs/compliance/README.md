@@ -69,6 +69,11 @@ approval and payables pages not yet). New documents: [legitimate-interest.md](le
 [TIA](templates/tia.md), [pilot agreement](templates/pilot-agreement.md) and [terms of service](templates/terms-of-service.md)
 templates, and, for continuity, [../ops/backup-and-restore.md](../ops/backup-and-restore.md) and [../ops/slo.md](../ops/slo.md).
 
+24 December (four auditors asked for proof, not paper): each control now names its proof, how old it is and how old it may
+be. `npm run controls:fresh` reads them from the records and writes the table of [this-month.md](this-month.md) and the table in [for-your-auditor.md](for-your-auditor.md), the one page to give a customer's auditor. Each
+state names the day it ends; no test goes red because a day passed. The dates stand in the one list of
+[deadlines](../evidence/company-deadlines.json).
+
 ## Who signs what
 
 Every change to money, limits or the code goes through a signature, and no model holds one.
@@ -119,6 +124,7 @@ flowchart LR
 |---|---|---|
 | [ai-policy.md](ai-policy.md) | The AI policy: no model output moves money, roles, oversight, acceptable use, review | ISO/IEC 42001 A.2.2 |
 | [ai-impact-assessment.md](ai-impact-assessment.md) | Per agent and feature: use, affected parties, risks scored, mitigations to controls, residual risk, the risk register | ISO/IEC 42001 A.5.2; EU AI Act Art. 9(2) |
+| [breach-law.md](breach-law.md), [breach-drill.md](breach-drill.md), [breach-card.nl.html](breach-card.nl.html) | When data leaks: the rules with their sources, the practice runs of the breach desk, and the one page to print | GDPR Arts. 33, 34 |
 | [instructions-for-use.md](instructions-for-use.md) | For deployers: what it does and does not, oversight, how to stop it, accuracy as measured | EU AI Act Arts. 13(3), 15(3) |
 | [ai-act-classification.md](ai-act-classification.md) | Each agent and feature against Art. 5, Annex III and Art. 50 | EU AI Act Arts. 5, 6, 50 |
 | [incident-response.md](incident-response.md) | Severity classes tied to audit events, the runbook, communication, the record | SOC 2 CC7.3; ISO/IEC 42001 A.8.4; DORA Arts. 18, 19 |
@@ -165,7 +171,7 @@ As of 2026-12-04, Purser's own reading:
 
 | Map | Rows | Implemented | Partial | Planned | Not applicable |
 |---|---|---|---|---|---|
-| [ISO/IEC 27001:2022, Annex A](iso27001-soa.md) | 93 | 31 | 39 | 16 | 7 |
+| [ISO/IEC 27001:2022, Annex A](iso27001-soa.md) | 93 | 29 | 41 | 16 | 7 |
 | [DORA, Chapters II to VI](dora.md#the-articles) | 33 | 2 | 19 | 5 | 7 |
 | [What a bank's contract will ask](dora.md#purser-as-a-provider-to-financial-entities) | 20 | 1 | 11 | 8 | 0 |
 
@@ -198,8 +204,8 @@ In this order, because the later ones depend on the earlier:
    second reviewer for the money path, and a ruleset that requires a review.
 4. **An independent penetration test** of the approval path and Purser Cloud, its report and fixes committed.
 5. **Purser Cloud's restore drill** ([backup-and-restore.md](../ops/backup-and-restore.md#the-restore-drill)) and a
-   second copy of the documents (in the same D1 database today); then update the control map's rows that still read "no recorded restore test"
-   (DORA Art. 12(1), ISO/IEC 27001 A.8.13), written before the runner's drill of 30 November.
+   second copy of the documents (in the same D1 database today); then update the control map's rows that say only the
+   runner's ledger was drilled (DORA Art. 12(1), ISO/IEC 27001 A.8.13).
 6. **The providers**: read and file each critical and important provider's assurance report; negotiate the clause
    checklist into the production contracts; fill the register's TODO(owner) fields in
    [third-parties.json](third-parties.json).

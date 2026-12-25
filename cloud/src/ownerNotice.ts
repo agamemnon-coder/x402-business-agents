@@ -8,6 +8,9 @@
 //     with its own idempotency key; not only to whoever made the change;
 //   - an e-mail to the person whose own passkey it was (`person`), when they are not an owner (ASVS V2.5.5: the user
 //     is told when their authentication factor changes, not only the owners), through the same provider.
+// Where no mail can go (no provider on this cloud, or no owner has an address) the event, the webhook and the log say "no
+// e-mail was sent" (24 Dec 2026). A caller that wrote the event itself (`event: false`) has it in the webhook and the log
+// only, and a mail a provider refused is in the log and the result: the event names the owners told, and claims no mail.
 // It tells; it never approves or undoes anything, and it carries no link, token or code (a notice someone forges could
 // otherwise lead an owner to a page of theirs). Telling never fails the request it is about: a failure is logged.
 import type { AlertProviders } from "./alerts.js";
@@ -39,6 +42,9 @@ export const NOTICE_WORDS: Record<string, string> = {
   "invoice.debit_released": "An owner lets a bill be paid that its supplier says it collects",
   "own_account.set": "The company's own bank account for bank files was set",
   "supplier_contact.added": "A contact was added to a supplier's master data",
+  "bill_call.noted": "Somebody noted a call to a supplier about a held bill",
+  "bill_call.withdrawn": "A note that an account is not the supplier's was withdrawn",
+  "bill_call.refused": "A note of a call to a supplier was refused",
   "supplier_contact.erased": "A supplier's contact person was erased",
   "own_bank.check_cleared": "An owner recorded that a bank statement line was checked with the bank",
   "passkey.enrolled": "A passkey was added",
@@ -67,6 +73,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "person.reactivated": "A deactivated person was reactivated",
   "person.role_changed": "A person's role was changed: their sessions and keys stopped",
   "person.contact_corrected": "A person's name or e-mail address was corrected",
+  "person.name_left": "A person was erased, but API key labels or proposed changes still hold their name: look at each",
   "change.proposed": "An API key proposed a change that waits for an owner's passkey",
   "change.confirmed": "A change an API key proposed was confirmed with an owner's passkey",
   "change.rejected": "A change an API key proposed was refused",
@@ -97,6 +104,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "evidence_sink.set": "The company's evidence sink was set or changed",
   "evidence_sink.removed": "The company's evidence sink was removed",
   "pilot.agreement_recorded": "Purser recorded your signed pilot agreement",
+  "pilot.agreement_withdrawn": "Purser withdrew the record of your pilot agreement: no new invoices of your own come in",
   "pilot.settings_changed": "The platform changed the company's pilot sandbox settings",
   "pilot.ending": "Your Purser pilot ends soon",
   "pilot.ended": "Your Purser pilot has ended",
@@ -108,7 +116,10 @@ export const NOTICE_WORDS: Record<string, string> = {
   "ask.switched_off": "Ask Purser was switched off for the company",
 };
 
-export interface NoticeResult { event_id: string | null; owners: string[]; /** The security event every owner reads was written (a caller that must not go on untold checks it). */ recorded?: boolean; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
+export interface NoticeResult { event_id: string | null; owners: string[]; /** The security event every owner reads was written (a caller that must not go on untold checks it). */ recorded?: boolean; emails: { owner: string; to: string; status: "sent" | "failed" }[]; /** No owner could be mailed, and why; the event says it too. */ no_mail?: "no_provider" | "no_address"; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
+
+/** What the event, the webhook and the log say when no owner could be mailed. */
+const NO_MAIL = { no_provider: "no e-mail was sent: this cloud has no mail provider", no_address: "no e-mail was sent: no owner has an address" } as const;
 
 /** Notices about a person's own authentication factor: that person is told too (ASVS V2.5.5). */
 export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.completed$)/;
@@ -117,21 +128,24 @@ export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.
  * Tells every owner of `tenantId` about `kind`: the company's security event (unless `event: false`, when the caller
  * wrote it in its own transaction), the webhook event `hook`, and one e-mail per owner with an address.
  */
-export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null; /** What the e-mail says instead of the security notice's own words. */ say?: string }, now: Date): Promise<NoticeResult> {
+export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null; /** What the e-mail says instead of the security notice's own words. */ say?: string; /** The whole e-mail, in place of the notice's (./keepsMail.ts): the monthly one. */ mail?: { subject: string; text: string; html: string } }, now: Date): Promise<NoticeResult> {
   const out: NoticeResult = { event_id: null, owners: [], emails: [] };
   try {
     const t = new TenantDb(env.sql, tenantId);
     const owners = (await t.select<{ id: string; email: string | null; erased_at: string | null }>("users", { role: "owner" }, { order: ["id"] })).filter((o) => !o.erased_at);
     out.owners = owners.map((o) => o.id);
     const iso = now.toISOString();
+    const email = env.alerts?.email;
+    if (!email) out.no_mail = "no_provider"; else if (!owners.some((o) => o.email)) out.no_mail = "no_address";
+    const said: Record<string, string> = out.no_mail ? { email: NO_MAIL[out.no_mail] } : {};
+    if (out.no_mail) logEvent("warn", "security_notice_email", { kind: n.kind, status: out.no_mail, note: NO_MAIL[out.no_mail] }, now);
     if (n.event !== false) {
       out.event_id = `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
-      await t.apply([t.insert("security_events", { id: out.event_id, at: iso, kind: n.kind, actor: n.actor, detail_json: JSON.stringify({ ...n.detail, owners_told: out.owners.join(" ") }) })]);
+      await t.apply([t.insert("security_events", { id: out.event_id, at: iso, kind: n.kind, actor: n.actor, detail_json: JSON.stringify({ ...n.detail, owners_told: out.owners.join(" "), ...said }) })]);
       out.recorded = true;
     }
-    const data = Object.fromEntries(Object.entries({ ...n.detail, by: n.actor, at: iso, owners_told: String(out.owners.length) }).map(([k, v]) => [k, v ?? ""]));
+    const data = Object.fromEntries(Object.entries({ ...n.detail, by: n.actor, at: iso, owners_told: String(out.owners.length), ...said }).map(([k, v]) => [k, v ?? ""]));
     await notify(env.sql, tenantId, n.hook, data, now, env.outbound, env.retryDelayMs);
-    const email = env.alerts?.email;
     if (email) {
       const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
       const facts = Object.entries(n.detail).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
@@ -140,7 +154,7 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
         if (!o.email) continue;
         const key = `${out.event_id ?? `${n.kind}:${iso}`}:${o.id}`;
         let ok = false;
-        try { ok = (await email.send({ to: o.email, subject: `[Purser] ${words}`, text, idempotencyKey: key })).ok; } catch { ok = false; }
+        try { ok = (await email.send({ to: o.email, ...(n.mail ?? { subject: `[Purser] ${words}`, text }), idempotencyKey: key })).ok; } catch { ok = false; }
         out.emails.push({ owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" });
         logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" }, now);
       }

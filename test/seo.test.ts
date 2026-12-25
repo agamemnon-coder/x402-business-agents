@@ -174,13 +174,13 @@ describe("/sitemap.xml and /robots.txt", () => {
     expect(Object.keys(SITEMAP_LASTMOD).sort()).toEqual([...SITEMAP_URLS].sort());
   });
 
-  it("names Home's and /nl's language alternates in the sitemap too", () => {
+  it("names the language alternates of Home and /nl, and of /faq and /nl/faq, in the sitemap too", () => {
     expect(SITEMAP_XML).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
-    for (const u of [`${SITE_URL}/home`, `${SITE_URL}${NL_PATH}`]) {
+    for (const [en, nl] of [["/home", NL_PATH], ["/faq", "/nl/faq"]]) for (const u of [`${SITE_URL}${en}`, `${SITE_URL}${nl}`]) {
       const entry = new RegExp(`<url><loc>${u}</loc>[\\s\\S]*?</url>`).exec(SITEMAP_XML)![0];
-      for (const [lang, to] of [["en", "/home"], ["nl", NL_PATH], ["x-default", "/home"]]) expect(entry).toContain(`<xhtml:link rel="alternate" hreflang="${lang}" href="${SITE_URL}${to}"/>`);
+      for (const [lang, to] of [["en", en], ["nl", nl], ["x-default", en]]) expect(entry).toContain(`<xhtml:link rel="alternate" hreflang="${lang}" href="${SITE_URL}${to}"/>`);
     }
-    expect((SITEMAP_XML.match(/<xhtml:link/g) ?? []).length).toBe(6);
+    expect((SITEMAP_XML.match(/<xhtml:link/g) ?? []).length).toBe(12);
   });
 
   it("keeps the AI crawlers welcome, and /nl and the IndexNow key file are not disallowed", () => {

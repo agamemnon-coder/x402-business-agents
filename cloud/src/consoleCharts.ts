@@ -63,7 +63,6 @@ function chartPoint(o){
 // The page coordinates of an SVG's own point (its viewBox is W wide and H high), wherever CSS has scaled it.
 const svgAt=(g,W,H,x,y)=>{const r=g.getBoundingClientRect();return {x:r.left+x*r.width/W,y:r.top+y*r.height/H}};
 const svgX=(g,W,cx)=>{const r=g.getBoundingClientRect();return (cx-r.left)*W/(r.width||1)};
-const svgY=(g,H,cy)=>{const r=g.getBoundingClientRect();return (cy-r.top)*H/(r.height||1)};
 // A ring's part under the pointer: any angle round its centre (no dead zone in the hole or the corners).
 function ringPick(g,fr,cx,cy){const r=g.getBoundingClientRect();const dx=cx-(r.left+r.width/2),dy=cy-(r.top+r.height/2);let a=Math.atan2(dx,-dy)/(2*Math.PI);if(a<0)a+=1;a*=100;
   let s=0;for(let i=0;i<fr.length;i++){s+=fr[i];if(a<=s)return i}return fr.length-1}
@@ -86,9 +85,10 @@ function chartTable(cols,rows){
   return el('details','ctable',[el('summary','',t('cs.ch.table')),el('div','scroll',tb)])}
 const chartEmpty=(text)=>el('div','chempty',[ic('circle-dot'),el('span','',text)]);
 // The words for a rail as the register names it (airwallex_card, metal, ...): the catalogue's, else the name tidied.
+// A pilot company pays test money, through the made-up bank inside Purser or an Airwallex sandbox: this figure holds both, so it names neither.
 // A company whose engine pays on Purser's own test bank reads "Bank transfer": its footer says nothing goes to Airwallex.
 const ownBank=(r)=>r==='airwallex_transfer'&&typeof ENG_ON!=='undefined'&&ENG_ON;
-const railWords=(r)=>ownBank(r)?t('cs.rail.engine_transfer'):tk('cs.rail.'+String(r||'other').toLowerCase().replace(/[^a-z0-9]+/g,'_'),String(r||'other').replace(/[_-]+/g,' ').replace(/^./,(c)=>c.toUpperCase()));
+const railWords=(r)=>r==='airwallex_transfer'&&ME&&ME.sandbox&&ME.sandbox.on?t('cs.rail.test_transfer'):r==='airwallex_transfer'&&typeof ENG_ON!=='undefined'&&ENG_ON?t('cs.rail.engine_transfer'):tk('cs.rail.'+String(r||'other').toLowerCase().replace(/[^a-z0-9]+/g,'_'),String(r||'other').replace(/[_-]+/g,' ').replace(/^./,(c)=>c.toUpperCase()));
 // A row of Payments: its rail in the same words.
 const railSaid=(r)=>ownBank(r.rail)?t('cs.rail.engine_transfer'):tk('rail.'+r.rail,r.rail_label||r.rail);
 // The Monday of a day's week (UTC), as the dashboard counts weeks.
@@ -160,7 +160,7 @@ function dueChart(items){
 // Books (21 Nov): the money at a glance above the balance sheet. One empty card when nothing has moved yet.
 function booksCharts(D,items){
   const full=view().clientWidth||960,wide=innerWidth>=980;
-  if(!D||!D.cash||!D.cash.length)return el('section','card dcard chempty-card',[el('div','dh',[el('h2','',t('cs.ch.books_h')),el('p','',t('cs.ch.books_none'))])]);
+  if(!D||!D.cash||!D.cash.length)return el('p','sub chnone',t('cs.ch.books_none'));
   const half=Math.round(wide?full*0.5-48:full-40);
   return el('div','dash bcharts',[
     el('div','dgrid g2',[dcard('cash',t('cs.ch.position_title'),t('cs.dash.cash_sub',{cur:cur(D.currency),date:dday(D.since)}),cashWithTable(D,half)),

@@ -16,12 +16,17 @@ import type { Sql } from "../cloud/src/store.js";
 import { FakePayeeNames } from "../src/airwallex/payeeName.js";
 import type { Rails3 } from "../src/airwallex/routedRail.js";
 import type { DocStore } from "../src/ap/docStore.js";
+import { ownAnswer } from "../cloud/src/ask/own.js";
+import { withStands } from "../cloud/src/claude/insight.js";
+import { TenantDb } from "../cloud/src/tenant.js";
+import { audit } from "../src/audit/log.js";
 import type { DB } from "../src/db/open.js";
+import { beginExecution } from "../src/policy/approvals.js";
 import { recordBlocked } from "../src/policy/blocked.js";
 import { laterAttemptIds } from "../src/payouts/requestId.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { ORIGIN, RP, setOwnAccount, TEST_CLOUD_DEFAULTS, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { ORIGIN, RP, setOwnAccount, TEST_CLOUD_DEFAULTS, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { SENT_WORDS } from "../src/payouts/outside.js";
 
 const OWN = { name: "Northwind Outdoor B.V.", iban: "BE68539007547034", bic: "GKCCBEBB" };
@@ -139,6 +144,55 @@ describe("paid through Airwallex, then the ledger restored", () => {
     expect(statusOf(w, p)).toBe("APPROVED"); // the approval stays, blocked; nothing was made
     // And its page says another payment exists: no second try, and never "pay the invoice again" (src/policy/blocked.ts).
     expect((await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: w.t.session })).json.proposal).toMatchObject({ again: { state: "dead", by: "person", check: "paid_before_restore" } });
+    // Every list asks the same: a payment of it may be out, so it is neither "not paid" nor waiting for a signature.
+    const said = (await w.c.req("GET", `/v1/invoices/${id}`, { key: w.t.session })).json, list = (await w.c.req("GET", "/v1/invoices?limit=200", { key: w.t.session })).json.items as { id: string; unsettled: object[] }[];
+    expect(said.unsettled).toEqual([{ proposal_id: p.id, why: "another" }]); expect(list.find((i) => i.id === id)!.unsettled).toEqual(said.unsettled);
+    expect(((await w.c.req("GET", "/v1/home", { key: w.t.session })).json.stands as Record<string, string>)[id]).toBe("unfinished");
+    // Cancelled, the invoice is ready again: Purser still never says it is ready to pay.
+    expect((await w.c.req("POST", `/v1/engine/proposals/${p.id}/cancel`, { key: w.t.session })).status).toBe(200);
+    expect((await w.c.req("POST", "/v1/engine/sync", { key: w.t.session })).status).toBe(200);
+    const db = new TenantDb(w.c.env.sql, w.t.id), now = (await w.c.req("GET", `/v1/invoices/${id}`, { key: w.t.session })).json as { id: string; status: string; proposal_id: string | null };
+    expect(now).toMatchObject({ status: "ready", unsettled: [{ proposal_id: p.id, why: "another" }] });
+    expect((await withStands(db, [now]))[0]).toMatchObject({ payment: "unfinished" });
+    const ask = async (q: string) => (await ownAnswer({ sql: w.c.env.sql, tenantId: w.t.id, owner: true, now: w.c.clock.now, origin: "https://app.example" }, q, "en", null))!.text;
+    for (const q of [`Is ${id} paid?`, "What waits for me?"]) expect(await ask(q)).toMatch(/may have been paid already/);
+  }, 60_000);
+
+  it("the answer was lost and then its time was over: no list asks for a signature over a payment the bank may hold", async () => {
+    const w = await world(), id = await airwallexBill(w), p = await planned(w, id, false);
+    w.awx.loseNextTransferAnswer = true; const find = w.awx.findTransferByRequestIdStrict.bind(w.awx); // once made, Airwallex says nothing of it
+    w.awx.findTransferByRequestIdStrict = (rid) => (w.awx.transfers.length ? Promise.reject(new Error("no answer")) : find(rid));
+    await sign(w, p); expect(w.awx.transfers).toHaveLength(1);
+    w.c.clock.now = new Date(w.c.clock.now.getTime() + 20 * 86_400_000);
+    const again = await signIn(w.c, "northwind", w.t.ownerPasskey); // its session is over by then too
+    // A second try after its time: the engine marks it expired (src/policy/approvals.ts), and the copy is fed.
+    const ends = (w.db().prepare("SELECT expires_at AS e FROM proposals WHERE proposal_id = ?").get(p.id) as { e: string }).e;
+    expect(() => beginExecution(w.db(), p.id, () => {}, new Date(Date.parse(ends) + 1000))).toThrow(/expired/);
+    expect((await w.c.req("POST", "/v1/engine/sync", { key: again })).status).toBe(200);
+    const row = (await w.c.req("GET", `/v1/invoices/${id}`, { key: again })).json, h = (await w.c.req("GET", "/v1/home", { key: again })).json as { stands: Record<string, string>; terms: Record<string, string> };
+    expect([row.status, statusOf(w, p)]).toEqual(["waiting_cfo", "EXPIRED"]);
+    expect(row.unsettled).toEqual([{ proposal_id: p.id, why: "sent" }]);
+    expect([h.stands[id], h.terms[id]]).toEqual(["unfinished", undefined]);
+  }, 60_000);
+
+  it("the payment a person is asked to sign says what an older request of the same invoice is", async () => {
+    const w = await world(), id = await airwallexBill(w), p = await planned(w, id, false), read = async () => (await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: w.t.session })).json.proposal as { earlier?: object[] };
+    expect(await read()).not.toHaveProperty("earlier");
+    audit(w.db(), "system", "ap.status", id, { from: "ready", to: "waiting_cfo", proposal_id: "P-0900" }, w.c.clock.now); audit(w.db(), "system", "proposal.executing", "P-0900", {}, w.c.clock.now);
+    expect((await w.c.req("POST", "/v1/engine/sync", { key: w.t.session })).status).toBe(200);
+    expect((await read()).earlier).toEqual([{ proposal_id: p.id, state: "unknown" }]);
+    const other = await w.c.tenant("other-co"); expect((await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: other.session })).status).toBe(404);
+  }, 60_000);
+
+  it("a request that waits again after a restore, while the company's copy knows its payment, says so beside the button", async () => {
+    for (const own of [false, true]) {
+      open?.close(); const w = await world(), id = await airwallexBill(w), p = await planned(w, id, own), before = snapshot(w);
+      const read = async () => (await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: w.t.session })).json.proposal as { status: string; earlier?: object[] };
+      expect(await read()).not.toHaveProperty("earlier");
+      await sign(w, p); expect(own ? files(w) : w.awx.transfers.length).toBe(1);
+      w.restore(before);
+      expect(await read()).toMatchObject({ status: "PENDING_APPROVAL", earlier: [{ proposal_id: p.id, state: "unknown" }] });
+    }
   }, 60_000);
 
   it("Airwallex silent or switched off: no plan, and no file for one already signed; a supplier it does not hold is not affected", async () => {

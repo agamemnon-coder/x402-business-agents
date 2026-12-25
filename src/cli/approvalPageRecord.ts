@@ -7,7 +7,7 @@ import { RECORD_PATH } from "../approve/integrity.js";
 import { approvalPageRecord, recordText } from "../approve/pageRecord.js";
 
 const file = new URL(`../../${RECORD_PATH}`, import.meta.url);
-const text = recordText(approvalPageRecord());
+const text = recordText(await approvalPageRecord());
 let committed: string;
 try { committed = readFileSync(file, "utf8"); } catch { committed = ""; }
 if (process.argv.includes("--check")) {

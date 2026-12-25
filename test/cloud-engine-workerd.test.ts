@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { workerdPeople } from "./support/workerdPeople.js";
+import { withAgreementSeed } from "./support/workerdSeed.js";
 import type { EngineNamespace } from "../cloud/src/engine/client.js";
 import type { D1Like, R2Like } from "../cloud/src/store.js";
 import { sha256Hex } from "../src/lib/terms.js";
@@ -104,7 +105,7 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
     // cloud/wrangler.jsonc itself, with its paths made absolute, local stores, and this test's values for the vars
     // and the two secrets. ENGINE_MODE is the switch that turns the engine routes on.
     writeFileSync(join(dir, "wrangler.json"), JSON.stringify({
-      name: config.name, main: fromConfig(config.main), compatibility_date: config.compatibility_date, compatibility_flags: config.compatibility_flags,
+      name: config.name, main: withAgreementSeed(dir, fromConfig(config.main)), compatibility_date: config.compatibility_date, compatibility_flags: config.compatibility_flags,
       durable_objects: config.durable_objects, migrations: config.migrations, define: config.define, alias: aliasOf(config), rules: config.rules,
       d1_databases: [{ binding: config.d1_databases[0]!.binding, database_name: config.d1_databases[0]!.database_name, database_id: "00000000-0000-0000-0000-000000000001" }],
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),

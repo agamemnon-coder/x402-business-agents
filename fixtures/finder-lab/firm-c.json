@@ -1,0 +1,1237 @@
+{
+"firm": "Pixelgors Digitaal B.V.",
+"about": "Ontwerp- en IT-bureau met 28 medewerkers, kantoor in Utrecht en een klein kantoor in Eindhoven.",
+"today": "2026-12-22",
+"invoices": [
+{
+"id": "C-001",
+"kind": "invoice",
+"received": "2026-01-01",
+"status": "paid",
+"text": "Nimbelo Hosting Ltd.\n9 Uplink Street\nH91 TX2 Galway\nCompany no. 99072711\nVAT no. IE007371472\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: NB-00391\nInvoice date: 1 January 2026\nDue date: 15 January 2026\nCustomer no.: 59898\nBilling period: 1 January 2026 to 31 January 2026\nDetails\nManaged hosting, plan M\nQty: 1\nUnit price: €389.00\nAmount: €389.00\nDomain monitoring\nQty: 14\nUnit price: €1.50\nAmount: €21.00\nSubtotal €410.00\nVAT reverse charge 0% €0.00\nTotal €410.00\nPlease quote NB-00391 with your payment."
+},
+{
+"id": "C-002",
+"kind": "invoice",
+"received": "2026-01-02",
+"status": "paid",
+"text": "Pandrijk Kantoren B.V.\nGevelplein 40\n3511 NT Utrecht\nKvK 00006052\nBtw-nr. NL004912743B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: PK-00538\nFactuurdatum: 2 januari 2026\nVervaldatum: 16 januari 2026\nKlantnummer: 46545\nOmschrijving Bedrag\nHuur kantoor Drukkersgang 18, januari 2026 € 5.150,00\nServicekosten en energie januari 2026 € 640,00\nSubtotaal € 5.790,00\nBTW 21% € 1.215,90\nTotaal € 7.005,90\nGelieve te betalen onder vermelding van PK-00538."
+},
+{
+"id": "C-003",
+"kind": "invoice",
+"received": "2026-01-04",
+"status": "paid",
+"text": "Werkplek Strijpveld B.V.\nLampenlaan 90\n5617 BC Eindhoven\nKvK 00004445\nBtw-nr. NL005705224B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: WS-00366\nFactuurdatum: 03-01-2026\nVervaldatum: 17-01-2026\nKlantnummer: 92504\nOmschrijving Aantal Prijs Bedrag\nFlexplekken Eindhoven januari 2026 4 145,00 580,00\nSubtotaal 580,00\nBTW 21% 121,80\nTotaal 701,80\nGelieve te betalen onder vermelding van WS-00366.\nPagina 1 van 1"
+},
+{
+"id": "C-004",
+"kind": "invoice",
+"received": "2026-01-05",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00394\nFactuurdatum: 5 januari 2026\nVervaldatum: 19 januari 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten januari 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00394."
+},
+{
+"id": "C-005",
+"kind": "invoice",
+"received": "2026-01-05",
+"status": "paid",
+"text": "Vormly Software Ltd.\n22 Canvas Row\nD08 F7K2 Dublin\nCompany no. 95772113\nVAT no. IE004579632\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: VRM-000395\nInvoice date: 4 January 2026\nDue date: 18 January 2026\nCustomer no.: 18880\nBilling period: 1 January 2026 to 31 March 2026\nSubtotal 972.00\nVAT reverse charge 0% 0.00\nTotal 972.00\nDetails\nVormly Design Suite Team, 12 seats, 3 months, workspace pixelgors | 12 | 81.00 | 972.00\nPlease quote VRM-000395 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-006",
+"kind": "invoice",
+"received": "2026-01-07",
+"status": "paid",
+"text": "Takenbord Software B.V.\nKolomstraat 9\n5611 ZT Eindhoven\nKvK 00009519\nBtw-nr. NL003502547B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TB000227\nFactuurdatum: 06-01-2026\nVervaldatum: 20-01-2026\nKlantnummer: 54394\nPeriode: januari 2026\nSpecificatie\nTakenbord Team, per gebruiker per maand\nAantal: 25\nPrijs: 8,90\nBedrag: 222,50\nSubtotaal 222,50\nBTW 21% 46,73\nTotaal 269,23\nGelieve te betalen onder vermelding van TB000227."
+},
+{
+"id": "C-007",
+"kind": "invoice",
+"received": "2026-01-09",
+"status": "paid",
+"text": "Belbaken Telefonie B.V.\nZendmastweg 30\n3994 DB Houten\nKvK 00006180\nBtw-nr. NL003271497B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: BT-000447\nFactuurdatum: 09-01-2026\nVervaldatum: 08-02-2026\nKlantnummer: 78669\nPeriode: 1e kwartaal 2026\nOmschrijving   Aantal   Prijs   Bedrag\nMobiel zakelijk, 28 nummers, per kwartaal   28    € 46,50   € 1.302,00\nVaste nummers en centrale, per kwartaal   1    € 111,00   € 111,00\nSubtotaal € 1.413,00\nBTW 21% € 296,73\nTotaal € 1.709,73\nGelieve te betalen onder vermelding van BT-000447."
+},
+{
+"id": "C-008",
+"kind": "invoice",
+"received": "2026-01-09",
+"status": "paid",
+"text": "Licentiehuis Merwestein B.V.\nSleutelstraat 26\n4204 AA Gorinchem\nKvK 00003736\nBtw-nr. NL007527047B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: LM2600128\nFactuurdatum: 08-01-2026\nVervaldatum: 07-02-2026\nKlantnummer: 34505\nPeriode: januari 2026\nOmschrijving Aantal Prijs Bedrag\nBack-upbeheer werkplekken 28 4,25 119,00\nSubtotaal 119,00\nBTW 21% 24,99\nTotaal 143,99\nGelieve te betalen onder vermelding van LM2600128.\nPagina 1 van 1"
+},
+{
+"id": "C-009",
+"kind": "invoice",
+"received": "2026-01-13",
+"status": "paid",
+"text": "Wielewaal Autolease B.V.\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer WA-000441\nFactuurdatum 12/01/2026\nVervaldatum 26/01/2026\nKlantnummer 54651\nPeriode: 01/01/2026 t/m 31/01/2026\nOmschrijving Aantal Prijs Bedrag\nLease elektrische personenauto, contract 5501 1 598,00 598,00\nLease elektrische personenauto, contract 5502 1 598,00 598,00\nSubtotaal 1.196,00\nBTW 21% 251,16\nTotaal 1.447,16\nGelieve te betalen onder vermelding van WA-000441.\nRemweg 55 | 3447 GP Woerden | KvK 00007845 | Btw-nr. NL002642070B01 | IBAN NL00TEST0000000903\nPagina 1 van 1"
+},
+{
+"id": "C-010",
+"kind": "invoice",
+"received": "2026-01-14",
+"status": "paid",
+"text": "Espressohoek Automaten B.V.\nMelkschuimstraat 14\n3542 AW Utrecht\nKvK 00000339\nBtw-nr. NL008406410B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: EA00262\nFactuurdatum: 13 januari 2026\nVervaldatum: 12 februari 2026\nKlantnummer: 74895\nSpecificatie\nHuur koffieautomaat M-118, kantoor Utrecht, 1e kwartaal 2026\nAantal: 1\nPrijs: 237,00\nBedrag: 237,00\nSubtotaal 237,00\nBTW 21% 49,77\nTotaal 286,77\nGelieve te betalen onder vermelding van EA00262."
+},
+{
+"id": "C-011",
+"kind": "invoice",
+"received": "2026-01-14",
+"status": "paid",
+"text": "Espressohoek Automaten B.V.\nMelkschuimstraat 14\n3542 AW Utrecht\nKvK 00000339\nBtw-nr. NL008406410B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: EA00276\nFactuurdatum: 13 januari 2026\nVervaldatum: 12 februari 2026\nKlantnummer: 74895\nSpecificatie\nHuur koffieautomaat M-264, kantoor Eindhoven, 1e kwartaal 2026\nAantal: 1\nPrijs: 237,00\nBedrag: 237,00\nSubtotaal 237,00\nBTW 21% 49,77\nTotaal 286,77\nGelieve te betalen onder vermelding van EA00276."
+},
+{
+"id": "C-012",
+"kind": "invoice",
+"received": "2026-01-14",
+"status": "paid",
+"text": "Saldo & Zoon Administraties B.V.\nKasboekweg 21\n3551 CR Utrecht\nKvK 00001809\nBtw-nr. NL004266778B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: SZ26477\nFactuurdatum: 14-01-2026\nVervaldatum: 13-02-2026\nKlantnummer: 50301\nOmschrijving Bedrag\nBoekhouding januari en februari 2026 780,00\nSubtotaal 780,00\nBTW 21% 163,80\nTotaal 943,80\nGelieve te betalen onder vermelding van SZ26477."
+},
+{
+"id": "C-013",
+"kind": "invoice",
+"received": "2026-01-31",
+"status": "paid",
+"text": "Dweilorkest Schoonmaak B.V.\nEmmerpad 12\n3525 VJ Utrecht\nKvK 00002748\nBtw-nr. NL002771091B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: DS00359\nFactuurdatum: 31-01-2026\nVervaldatum: 02-03-2026\nKlantnummer: 34482\nPeriode: 01-01-2026 t/m 31-01-2026\nOmschrijving   Aantal   Prijs   Bedrag\nSchoonmaak kantoor, 3x per week   1 mnd   745,00   745,00\nSubtotaal 745,00\nBTW 21% 156,45\nTotaal 901,45\nGelieve te betalen onder vermelding van DS00359."
+},
+{
+"id": "C-014",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00423\nFactuurdatum: 3 februari 2026\nVervaldatum: 17 februari 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten februari 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00423."
+},
+{
+"id": "C-015",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "Nimbelo Hosting Ltd.\n9 Uplink Street\nH91 TX2 Galway\nCompany no. 99072711\nVAT no. IE007371472\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: NB-00394\nInvoice date: 2 February 2026\nDue date: 16 February 2026\nCustomer no.: 59898\nBilling period: 1 February 2026 to 28 February 2026\nDetails\nManaged hosting, plan M\nQty: 1\nUnit price: €389.00\nAmount: €389.00\nDomain monitoring\nQty: 14\nUnit price: €1.50\nAmount: €21.00\nSubtotal €410.00\nVAT reverse charge 0% €0.00\nTotal €410.00\nPlease quote NB-00394 with your payment."
+},
+{
+"id": "C-016",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "Pandrijk Kantoren B.V.\nGevelplein 40\n3511 NT Utrecht\nKvK 00006052\nBtw-nr. NL004912743B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: PK-00573\nFactuurdatum: 2 februari 2026\nVervaldatum: 16 februari 2026\nKlantnummer: 46545\nOmschrijving Bedrag\nHuur kantoor Drukkersgang 18, februari 2026 € 5.150,00\nServicekosten en energie februari 2026 € 640,00\nSubtotaal € 5.790,00\nBTW 21% € 1.215,90\nTotaal € 7.005,90\nGelieve te betalen onder vermelding van PK-00573."
+},
+{
+"id": "C-017",
+"kind": "invoice",
+"received": "2026-02-04",
+"status": "paid",
+"text": "Cumulo Compute Ltd.\n71 Rack Lane\nBT1 4QX Belfast\nCompany no. 91694095\nVAT no. GB004985371\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: CC0000552\nInvoice date: 2026-02-03\nDue date: 2026-02-17\nCustomer no.: 27123\nBilling period: 2026-01-01 to 2026-01-31\nSubtotal 367.42\nVAT reverse charge 0% 0.00\nTotal 367.42\nDetails\nCompute, instance hours | 4120 | 0.0850 | 350.20\nObject storage, GB-month | 820 | 0.0210 | 17.22\nPlease quote CC0000552 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-018",
+"kind": "invoice",
+"received": "2026-02-04",
+"status": "paid",
+"text": "Werkplek Strijpveld B.V.\nLampenlaan 90\n5617 BC Eindhoven\nKvK 00004445\nBtw-nr. NL005705224B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: WS-00370\nFactuurdatum: 03-02-2026\nVervaldatum: 17-02-2026\nKlantnummer: 92504\nOmschrijving Aantal Prijs Bedrag\nFlexplekken Eindhoven februari 2026 4 145,00 580,00\nSubtotaal 580,00\nBTW 21% 121,80\nTotaal 701,80\nGelieve te betalen onder vermelding van WS-00370.\nPagina 1 van 1"
+},
+{
+"id": "C-019",
+"kind": "invoice",
+"received": "2026-02-04",
+"status": "paid",
+"text": "Wielewaal Autolease B.V.\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer WA-000461\nFactuurdatum 04/02/2026\nVervaldatum 18/02/2026\nKlantnummer 54651\nPeriode: 01/02/2026 t/m 28/02/2026\nOmschrijving Aantal Prijs Bedrag\nLease elektrische personenauto, contract 5501 1 598,00 598,00\nLease elektrische personenauto, contract 5502 1 598,00 598,00\nSubtotaal 1.196,00\nBTW 21% 251,16\nTotaal 1.447,16\nGelieve te betalen onder vermelding van WA-000461.\nRemweg 55 | 3447 GP Woerden | KvK 00007845 | Btw-nr. NL002642070B01 | IBAN NL00TEST0000000903\nPagina 1 van 1"
+},
+{
+"id": "C-020",
+"kind": "invoice",
+"received": "2026-02-07",
+"status": "paid",
+"text": "Takenbord Software B.V.\nKolomstraat 9\n5611 ZT Eindhoven\nKvK 00009519\nBtw-nr. NL003502547B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TB000245\nFactuurdatum: 06-02-2026\nVervaldatum: 20-02-2026\nKlantnummer: 54394\nPeriode: februari 2026\nSpecificatie\nTakenbord Team, per gebruiker per maand\nAantal: 25\nPrijs: 8,90\nBedrag: 222,50\nSubtotaal 222,50\nBTW 21% 46,73\nTotaal 269,23\nGelieve te betalen onder vermelding van TB000245."
+},
+{
+"id": "C-021",
+"kind": "invoice",
+"received": "2026-02-08",
+"status": "paid",
+"text": "Licentiehuis Merwestein B.V.\nSleutelstraat 26\n4204 AA Gorinchem\nKvK 00003736\nBtw-nr. NL007527047B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: LM2600138\nFactuurdatum: 08-02-2026\nVervaldatum: 10-03-2026\nKlantnummer: 34505\nPeriode: februari 2026\nOmschrijving Aantal Prijs Bedrag\nBack-upbeheer werkplekken 28 4,25 119,00\nSubtotaal 119,00\nBTW 21% 24,99\nTotaal 143,99\nGelieve te betalen onder vermelding van LM2600138.\nPagina 1 van 1"
+},
+{
+"id": "C-022",
+"kind": "invoice",
+"received": "2026-02-13",
+"status": "paid",
+"text": "Domänenhof Registrar GmbH\nNetzallee 5\n44137 Dortmund\nHRB 50848\nUSt-IdNr. DE003656770\nIBAN NL00TEST0000000908\nRECHNUNG\nAn: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nRechnungsnummer: DH-000104\nRechnungsdatum: 12.02.2026\nFällig am: 26.02.2026\nKundennummer: 87786\nZeitraum: 15.02.2026 bis 14.02.2027\nBezeichnung   Menge   Einzelpreis   Betrag\nDomainpaket 14 Domains, Jahresgebühr   14 Stk   18,00 EUR   252,00 EUR\nWildcard-Zertifikat, Jahresgebühr   1 Stk   149,00 EUR   149,00 EUR\nZwischensumme 401,00 EUR\nSteuerschuldnerschaft des Leistungsempfängers, USt 0% 0,00 EUR\nGesamtbetrag 401,00 EUR\nDer Vertrag verlängert sich am 15.02.2027 automatisch um ein Jahr, sofern nicht bis zum 15.01.2027 gekündigt wird.\nBitte geben Sie bei der Zahlung DH-000104 an."
+},
+{
+"id": "C-023",
+"kind": "invoice",
+"received": "2026-02-17",
+"status": "paid",
+"text": "Schermkade IT-Hardware B.V.\nMoederbordlaan 64\n1112 XH Diemen\nKvK 00007435\nBtw-nr. NL008006221B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: SK000358\nFactuurdatum: 17-02-2026\nVervaldatum: 19-03-2026\nKlantnummer: 78091\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40102 Laptop 14 inch 32 GB 3 st € 1.395,00 € 4.185,00\n40139 Dockingstation USB-C 3 st € 164,00 € 492,00\nSubtotaal € 4.677,00\nBTW 21% € 982,17\nTotaal € 5.659,17\nGelieve te betalen onder vermelding van SK000358.\nPagina 1 van 1"
+},
+{
+"id": "C-024",
+"kind": "invoice",
+"received": "2026-03-01",
+"status": "paid",
+"text": "Dweilorkest Schoonmaak B.V.\nEmmerpad 12\n3525 VJ Utrecht\nKvK 00002748\nBtw-nr. NL002771091B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: DS00384\nFactuurdatum: 28-02-2026\nVervaldatum: 30-03-2026\nKlantnummer: 34482\nPeriode: 01-02-2026 t/m 28-02-2026\nOmschrijving   Aantal   Prijs   Bedrag\nSchoonmaak kantoor, 3x per week   1 mnd   745,00   745,00\nSubtotaal 745,00\nBTW 21% 156,45\nTotaal 901,45\nGelieve te betalen onder vermelding van DS00384."
+},
+{
+"id": "C-025",
+"kind": "invoice",
+"received": "2026-03-01",
+"status": "paid",
+"text": "Nimbelo Hosting Ltd.\n9 Uplink Street\nH91 TX2 Galway\nCompany no. 99072711\nVAT no. IE007371472\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: NB-00417\nInvoice date: 1 March 2026\nDue date: 15 March 2026\nCustomer no.: 59898\nBilling period: 1 March 2026 to 31 March 2026\nDetails\nManaged hosting, plan M\nQty: 1\nUnit price: €389.00\nAmount: €389.00\nDomain monitoring\nQty: 14\nUnit price: €1.50\nAmount: €21.00\nSubtotal €410.00\nVAT reverse charge 0% €0.00\nTotal €410.00\nPlease quote NB-00417 with your payment."
+},
+{
+"id": "C-026",
+"kind": "invoice",
+"received": "2026-03-03",
+"status": "paid",
+"text": "Pandrijk Kantoren B.V.\nGevelplein 40\n3511 NT Utrecht\nKvK 00006052\nBtw-nr. NL004912743B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: PK-00609\nFactuurdatum: 2 maart 2026\nVervaldatum: 16 maart 2026\nKlantnummer: 46545\nOmschrijving Bedrag\nHuur kantoor Drukkersgang 18, maart 2026 € 5.150,00\nServicekosten en energie maart 2026 € 640,00\nSubtotaal € 5.790,00\nBTW 21% € 1.215,90\nTotaal € 7.005,90\nGelieve te betalen onder vermelding van PK-00609."
+},
+{
+"id": "C-027",
+"kind": "invoice",
+"received": "2026-03-03",
+"status": "paid",
+"text": "Werkplek Strijpveld B.V.\nLampenlaan 90\n5617 BC Eindhoven\nKvK 00004445\nBtw-nr. NL005705224B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: WS-00380\nFactuurdatum: 03-03-2026\nVervaldatum: 17-03-2026\nKlantnummer: 92504\nOmschrijving Aantal Prijs Bedrag\nFlexplekken Eindhoven maart 2026 4 145,00 580,00\nSubtotaal 580,00\nBTW 21% 121,80\nTotaal 701,80\nGelieve te betalen onder vermelding van WS-00380.\nPagina 1 van 1"
+},
+{
+"id": "C-028",
+"kind": "invoice",
+"received": "2026-03-04",
+"status": "paid",
+"text": "Cumulo Compute Ltd.\n71 Rack Lane\nBT1 4QX Belfast\nCompany no. 91694095\nVAT no. GB004985371\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: CC0000559\nInvoice date: 2026-03-03\nDue date: 2026-03-17\nCustomer no.: 27123\nBilling period: 2026-02-01 to 2026-02-28\nSubtotal 348.40\nVAT reverse charge 0% 0.00\nTotal 348.40\nDetails\nCompute, instance hours | 3890 | 0.0850 | 330.65\nObject storage, GB-month | 845 | 0.0210 | 17.75\nPlease quote CC0000559 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-029",
+"kind": "invoice",
+"received": "2026-03-04",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00431\nFactuurdatum: 4 maart 2026\nVervaldatum: 18 maart 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten maart 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00431."
+},
+{
+"id": "C-030",
+"kind": "invoice",
+"received": "2026-03-07",
+"status": "paid",
+"text": "Takenbord Software B.V.\nKolomstraat 9\n5611 ZT Eindhoven\nKvK 00009519\nBtw-nr. NL003502547B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TB000248\nFactuurdatum: 06-03-2026\nVervaldatum: 20-03-2026\nKlantnummer: 54394\nPeriode: maart 2026\nSpecificatie\nTakenbord Team, per gebruiker per maand\nAantal: 26\nPrijs: 8,90\nBedrag: 231,40\nSubtotaal 231,40\nBTW 21% 48,59\nTotaal 279,99\nGelieve te betalen onder vermelding van TB000248."
+},
+{
+"id": "C-031",
+"kind": "invoice",
+"received": "2026-03-08",
+"status": "paid",
+"text": "Licentiehuis Merwestein B.V.\nSleutelstraat 26\n4204 AA Gorinchem\nKvK 00003736\nBtw-nr. NL007527047B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: LM2600150\nFactuurdatum: 08-03-2026\nVervaldatum: 07-04-2026\nKlantnummer: 34505\nPeriode: maart 2026\nOmschrijving Aantal Prijs Bedrag\nBack-upbeheer werkplekken 28 4,25 119,00\nSubtotaal 119,00\nBTW 21% 24,99\nTotaal 143,99\nGelieve te betalen onder vermelding van LM2600150.\nPagina 1 van 1"
+},
+{
+"id": "C-032",
+"kind": "invoice",
+"received": "2026-03-13",
+"status": "paid",
+"text": "Lumenfield Photography Ltd.\n3 Shutter Mews\nBS1 6QF Bristol\nCompany no. 98530962\nVAT no. GB006092006\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: LF-0374\nInvoice date: 12 March 2026\nDue date: 11 April 2026\nCustomer no.: 20528\nQty Description Amount\n2 x Product photography, studio day @ €720.00 €1,440.00\n45 x Retouching, image @ €9.50 €427.50\nSubtotal €1,867.50\nVAT reverse charge 0% €0.00\nTotal €1,867.50\nPlease quote LF-0374 with your payment."
+},
+{
+"id": "C-033",
+"kind": "invoice",
+"received": "2026-03-15",
+"status": "paid",
+"text": "Saldo & Zoon Administraties B.V.\nKasboekweg 21\n3551 CR Utrecht\nKvK 00001809\nBtw-nr. NL004266778B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: SZ26496\nFactuurdatum: 14-03-2026\nVervaldatum: 13-04-2026\nKlantnummer: 50301\nOmschrijving Bedrag\nBoekhouding maart en april 2026 780,00\nSubtotaal 780,00\nBTW 21% 163,80\nTotaal 943,80\nGelieve te betalen onder vermelding van SZ26496."
+},
+{
+"id": "C-034",
+"kind": "invoice",
+"received": "2026-03-19",
+"status": "paid",
+"text": "Wielewaal Autolease B.V.\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer WA-000469\nFactuurdatum 19/03/2026\nVervaldatum 02/04/2026\nKlantnummer 54651\nPeriode: 01/03/2026 t/m 31/03/2026\nOmschrijving Aantal Prijs Bedrag\nLease elektrische personenauto, contract 5501 1 598,00 598,00\nLease elektrische personenauto, contract 5502 1 598,00 598,00\nSubtotaal 1.196,00\nBTW 21% 251,16\nTotaal 1.447,16\nGelieve te betalen onder vermelding van WA-000469.\nRemweg 55 | 3447 GP Woerden | KvK 00007845 | Btw-nr. NL002642070B01 | IBAN NL00TEST0000000903\nPagina 1 van 1"
+},
+{
+"id": "C-035",
+"kind": "credit_note",
+"received": "2026-03-27",
+"status": "ready",
+"text": "Lumenfield Photography Ltd.\n3 Shutter Mews\nBS1 6QF Bristol\nCompany no. 98530962\nVAT no. GB006092006\nIBAN NL00TEST0000000909\nCREDIT NOTE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nCredit note number: CN-LF-0388\nDate: 26 March 2026\nCustomer no.: 20528\nRelates to invoice LF-0374 dated 12 March 2026\nQty Description Amount\n-18 x Retouching, image, not delivered @ €9.50 -€171.00\nSubtotal -€171.00\nVAT reverse charge 0% €0.00\nTotal -€171.00\nWe only delivered 27 of the 45 retouched images. Please offset this credit against your next payment."
+},
+{
+"id": "C-036",
+"kind": "invoice",
+"received": "2026-03-30",
+"status": "paid",
+"text": "Relatiewijs CRM B.V.\nContactweg 38\n3821 BR Amersfoort\nKvK 00001546\nBtw-nr. NL003517245B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: RW000168\nFactuurdatum: 30-03-2026\nVervaldatum: 29-04-2026\nKlantnummer: 74934\nPeriode: 01-04-2026 t/m 31-03-2027\nSubtotaal 3.648,00\nBTW 21% 766,08\nTotaal 4.414,08\nSpecificatie\nRelatiewijs CRM jaarlicentie, gebruiker | 16 | 228,00 | 3.648,00\nLooptijd tot en met 31-03-2027, daarna telkens verlengd met 12 maanden. Opzegtermijn: 3 maanden voor de einddatum.\nGelieve te betalen onder vermelding van RW000168.\nPagina 1 van 1"
+},
+{
+"id": "C-037",
+"kind": "invoice",
+"received": "2026-04-01",
+"status": "paid",
+"text": "Dweilorkest Schoonmaak B.V.\nEmmerpad 12\n3525 VJ Utrecht\nKvK 00002748\nBtw-nr. NL002771091B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: DS00414\nFactuurdatum: 31-03-2026\nVervaldatum: 30-04-2026\nKlantnummer: 34482\nPeriode: 01-03-2026 t/m 31-03-2026\nOmschrijving   Aantal   Prijs   Bedrag\nSchoonmaak kantoor, 3x per week   1 mnd   745,00   745,00\nSubtotaal 745,00\nBTW 21% 156,45\nTotaal 901,45\nGelieve te betalen onder vermelding van DS00414."
+},
+{
+"id": "C-038",
+"kind": "invoice",
+"received": "2026-04-01",
+"status": "paid",
+"text": "Regeltaal Webbouw\nHaakjeslaan 101\n3572 PV Utrecht\nKvK 00005118\nBtw-nr. NL001555198B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: 26-192\nFactuurdatum: 31 maart 2026\nVervaldatum: 30 april 2026\nKlantnummer: 23775\nOmschrijving Aantal Prijs Bedrag\nFront-end ontwikkeling maart 2026, uren 64 € 82,50 € 5.280,00\nSubtotaal € 5.280,00\nBTW 21% € 1.108,80\nTotaal € 6.388,80\nGelieve te betalen onder vermelding van 26-192.\nPagina 1 van 1"
+},
+{
+"id": "C-039",
+"kind": "invoice",
+"received": "2026-04-02",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00463\nFactuurdatum: 2 april 2026\nVervaldatum: 16 april 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten april 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00463."
+},
+{
+"id": "C-040",
+"kind": "invoice",
+"received": "2026-04-02",
+"status": "paid",
+"text": "Nimbelo Hosting Ltd.\n9 Uplink Street\nH91 TX2 Galway\nCompany no. 99072711\nVAT no. IE007371472\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: NB-00451\nInvoice date: 1 April 2026\nDue date: 15 April 2026\nCustomer no.: 59898\nBilling period: 1 April 2026 to 30 April 2026\nDetails\nManaged hosting, plan M\nQty: 1\nUnit price: €389.00\nAmount: €389.00\nDomain monitoring\nQty: 14\nUnit price: €1.50\nAmount: €21.00\nSubtotal €410.00\nVAT reverse charge 0% €0.00\nTotal €410.00\nPlease quote NB-00451 with your payment."
+},
+{
+"id": "C-041",
+"kind": "invoice",
+"received": "2026-04-02",
+"status": "paid",
+"text": "Pandrijk Kantoren B.V.\nGevelplein 40\n3511 NT Utrecht\nKvK 00006052\nBtw-nr. NL004912743B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: PK-00640\nFactuurdatum: 1 april 2026\nVervaldatum: 15 april 2026\nKlantnummer: 46545\nOmschrijving Bedrag\nHuur kantoor Drukkersgang 18, april 2026 € 5.150,00\nServicekosten en energie april 2026 € 640,00\nSubtotaal € 5.790,00\nBTW 21% € 1.215,90\nTotaal € 7.005,90\nGelieve te betalen onder vermelding van PK-00640."
+},
+{
+"id": "C-042",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "Cumulo Compute Ltd.\n71 Rack Lane\nBT1 4QX Belfast\nCompany no. 91694095\nVAT no. GB004985371\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: CC0000574\nInvoice date: 2026-04-03\nDue date: 2026-04-17\nCustomer no.: 27123\nBilling period: 2026-03-01 to 2026-03-31\nSubtotal 393.12\nVAT reverse charge 0% 0.00\nTotal 393.12\nDetails\nCompute, instance hours | 4410 | 0.0850 | 374.85\nObject storage, GB-month | 870 | 0.0210 | 18.27\nPlease quote CC0000574 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-043",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "Werkplek Strijpveld B.V.\nLampenlaan 90\n5617 BC Eindhoven\nKvK 00004445\nBtw-nr. NL005705224B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: WS-00415\nFactuurdatum: 03-04-2026\nVervaldatum: 17-04-2026\nKlantnummer: 92504\nOmschrijving Aantal Prijs Bedrag\nFlexplekken Eindhoven april 2026 4 145,00 580,00\nSubtotaal 580,00\nBTW 21% 121,80\nTotaal 701,80\nGelieve te betalen onder vermelding van WS-00415.\nPagina 1 van 1"
+},
+{
+"id": "C-044",
+"kind": "invoice",
+"received": "2026-04-05",
+"status": "paid",
+"text": "Vormly Software Ltd.\n22 Canvas Row\nD08 F7K2 Dublin\nCompany no. 95772113\nVAT no. IE004579632\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: VRM-000413\nInvoice date: 4 April 2026\nDue date: 18 April 2026\nCustomer no.: 18880\nBilling period: 1 April 2026 to 30 June 2026\nSubtotal 972.00\nVAT reverse charge 0% 0.00\nTotal 972.00\nDetails\nVormly Design Suite Team, 12 seats, 3 months, workspace pixelgors | 12 | 81.00 | 972.00\nPlease quote VRM-000413 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-045",
+"kind": "invoice",
+"received": "2026-04-07",
+"status": "paid",
+"text": "Takenbord Software B.V.\nKolomstraat 9\n5611 ZT Eindhoven\nKvK 00009519\nBtw-nr. NL003502547B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TB000279\nFactuurdatum: 06-04-2026\nVervaldatum: 20-04-2026\nKlantnummer: 54394\nPeriode: april 2026\nSpecificatie\nTakenbord Team, per gebruiker per maand\nAantal: 26\nPrijs: 8,90\nBedrag: 231,40\nSubtotaal 231,40\nBTW 21% 48,59\nTotaal 279,99\nGelieve te betalen onder vermelding van TB000279."
+},
+{
+"id": "C-046",
+"kind": "invoice",
+"received": "2026-04-09",
+"status": "paid",
+"text": "Belbaken Telefonie B.V.\nZendmastweg 30\n3994 DB Houten\nKvK 00006180\nBtw-nr. NL003271497B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: BT-000475\nFactuurdatum: 09-04-2026\nVervaldatum: 09-05-2026\nKlantnummer: 78669\nPeriode: 2e kwartaal 2026\nOmschrijving   Aantal   Prijs   Bedrag\nMobiel zakelijk, 28 nummers, per kwartaal   28    € 46,50   € 1.302,00\nVaste nummers en centrale, per kwartaal   1    € 111,00   € 111,00\nSubtotaal € 1.413,00\nBTW 21% € 296,73\nTotaal € 1.709,73\nGelieve te betalen onder vermelding van BT-000475."
+},
+{
+"id": "C-047",
+"kind": "invoice",
+"received": "2026-04-09",
+"status": "paid",
+"text": "Licentiehuis Merwestein B.V.\nSleutelstraat 26\n4204 AA Gorinchem\nKvK 00003736\nBtw-nr. NL007527047B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: LM2600160\nFactuurdatum: 08-04-2026\nVervaldatum: 08-05-2026\nKlantnummer: 34505\nPeriode: april 2026\nOmschrijving Aantal Prijs Bedrag\nBack-upbeheer werkplekken 28 4,25 119,00\nSubtotaal 119,00\nBTW 21% 24,99\nTotaal 143,99\nGelieve te betalen onder vermelding van LM2600160.\nPagina 1 van 1"
+},
+{
+"id": "C-048",
+"kind": "invoice",
+"received": "2026-04-09",
+"status": "paid",
+"text": "Wielewaal Autolease B.V.\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer WA-000480\nFactuurdatum 08/04/2026\nVervaldatum 22/04/2026\nKlantnummer 54651\nPeriode: 01/04/2026 t/m 30/04/2026\nOmschrijving Aantal Prijs Bedrag\nLease elektrische personenauto, contract 5501 1 598,00 598,00\nLease elektrische personenauto, contract 5502 1 598,00 598,00\nSubtotaal 1.196,00\nBTW 21% 251,16\nTotaal 1.447,16\nGelieve te betalen onder vermelding van WA-000480.\nRemweg 55 | 3447 GP Woerden | KvK 00007845 | Btw-nr. NL002642070B01 | IBAN NL00TEST0000000903\nPagina 1 van 1"
+},
+{
+"id": "C-049",
+"kind": "invoice",
+"received": "2026-04-14",
+"status": "paid",
+"text": "Espressohoek Automaten B.V.\nMelkschuimstraat 14\n3542 AW Utrecht\nKvK 00000339\nBtw-nr. NL008406410B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: EA00297\nFactuurdatum: 13 april 2026\nVervaldatum: 13 mei 2026\nKlantnummer: 74895\nSpecificatie\nHuur koffieautomaat M-118, kantoor Utrecht, 2e kwartaal 2026\nAantal: 1\nPrijs: 237,00\nBedrag: 237,00\nSubtotaal 237,00\nBTW 21% 49,77\nTotaal 286,77\nGelieve te betalen onder vermelding van EA00297."
+},
+{
+"id": "C-050",
+"kind": "invoice",
+"received": "2026-04-14",
+"status": "paid",
+"text": "Espressohoek Automaten B.V.\nMelkschuimstraat 14\n3542 AW Utrecht\nKvK 00000339\nBtw-nr. NL008406410B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: EA00315\nFactuurdatum: 13 april 2026\nVervaldatum: 13 mei 2026\nKlantnummer: 74895\nSpecificatie\nHuur koffieautomaat M-264, kantoor Eindhoven, 2e kwartaal 2026\nAantal: 1\nPrijs: 237,00\nBedrag: 237,00\nSubtotaal 237,00\nBTW 21% 49,77\nTotaal 286,77\nGelieve te betalen onder vermelding van EA00315."
+},
+{
+"id": "C-051",
+"kind": "invoice",
+"received": "2026-04-28",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00467\nFactuurdatum: 28 april 2026\nVervaldatum: 12 mei 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten april 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00467."
+},
+{
+"id": "C-052",
+"kind": "invoice",
+"received": "2026-04-30",
+"status": "paid",
+"text": "Dweilorkest Schoonmaak B.V.\nEmmerpad 12\n3525 VJ Utrecht\nKvK 00002748\nBtw-nr. NL002771091B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: DS00440\nFactuurdatum: 30-04-2026\nVervaldatum: 30-05-2026\nKlantnummer: 34482\nPeriode: 01-04-2026 t/m 30-04-2026\nOmschrijving   Aantal   Prijs   Bedrag\nSchoonmaak kantoor, 3x per week   1 mnd   745,00   745,00\nGlasbewassing buitenzijde   1    165,00   165,00\nSubtotaal 910,00\nBTW 21% 191,10\nTotaal 1.101,10\nGelieve te betalen onder vermelding van DS00440."
+},
+{
+"id": "C-053",
+"kind": "invoice",
+"received": "2026-05-01",
+"status": "paid",
+"text": "Nimbelo Hosting Ltd.\n9 Uplink Street\nH91 TX2 Galway\nCompany no. 99072711\nVAT no. IE007371472\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: NB-00456\nInvoice date: 1 May 2026\nDue date: 15 May 2026\nCustomer no.: 59898\nBilling period: 1 May 2026 to 31 May 2026\nDetails\nManaged hosting, plan M\nQty: 1\nUnit price: €389.00\nAmount: €389.00\nDomain monitoring\nQty: 14\nUnit price: €1.50\nAmount: €21.00\nSubtotal €410.00\nVAT reverse charge 0% €0.00\nTotal €410.00\nPlease quote NB-00456 with your payment."
+},
+{
+"id": "C-054",
+"kind": "invoice",
+"received": "2026-05-01",
+"status": "paid",
+"text": "Regeltaal Webbouw\nHaakjeslaan 101\n3572 PV Utrecht\nKvK 00005118\nBtw-nr. NL001555198B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: 26-216\nFactuurdatum: 30 april 2026\nVervaldatum: 30 mei 2026\nKlantnummer: 23775\nOmschrijving Aantal Prijs Bedrag\nFront-end ontwikkeling april 2026, uren 64 € 82,50 € 5.280,00\nSubtotaal € 5.280,00\nBTW 21% € 1.108,80\nTotaal € 6.388,80\nFase 1 van de opdracht is hiermee afgerond.\nGelieve te betalen onder vermelding van 26-216.\nPagina 1 van 1"
+},
+{
+"id": "C-055",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "Pandrijk Kantoren B.V.\nGevelplein 40\n3511 NT Utrecht\nKvK 00006052\nBtw-nr. NL004912743B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: PK-00647\nFactuurdatum: 1 mei 2026\nVervaldatum: 15 mei 2026\nKlantnummer: 46545\nOmschrijving Bedrag\nHuur kantoor Drukkersgang 18, mei 2026 € 5.150,00\nServicekosten en energie mei 2026 € 640,00\nSubtotaal € 5.790,00\nBTW 21% € 1.215,90\nTotaal € 7.005,90\nGelieve te betalen onder vermelding van PK-00647."
+},
+{
+"id": "C-056",
+"kind": "invoice",
+"received": "2026-05-04",
+"status": "paid",
+"text": "Cumulo Compute Ltd.\n71 Rack Lane\nBT1 4QX Belfast\nCompany no. 91694095\nVAT no. GB004985371\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: CC0000604\nInvoice date: 2026-05-03\nDue date: 2026-05-17\nCustomer no.: 27123\nBilling period: 2026-04-01 to 2026-04-30\nSubtotal 391.41\nVAT reverse charge 0% 0.00\nTotal 391.41\nDetails\nCompute, instance hours | 4380 | 0.0850 | 372.30\nObject storage, GB-month | 910 | 0.0210 | 19.11\nPlease quote CC0000604 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-057",
+"kind": "invoice",
+"received": "2026-05-04",
+"status": "paid",
+"text": "Werkplek Strijpveld B.V.\nLampenlaan 90\n5617 BC Eindhoven\nKvK 00004445\nBtw-nr. NL005705224B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: WS-00419\nFactuurdatum: 03-05-2026\nVervaldatum: 17-05-2026\nKlantnummer: 92504\nOmschrijving Aantal Prijs Bedrag\nFlexplekken Eindhoven mei 2026 4 145,00 580,00\nSubtotaal 580,00\nBTW 21% 121,80\nTotaal 701,80\nDit is uw laatste factuur: de overeenkomst voor flexplekken is per 31-05-2026 beëindigd.\nGelieve te betalen onder vermelding van WS-00419.\nPagina 1 van 1"
+},
+{
+"id": "C-058",
+"kind": "invoice",
+"received": "2026-05-06",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00484\nFactuurdatum: 6 mei 2026\nVervaldatum: 20 mei 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten mei 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00484."
+},
+{
+"id": "C-059",
+"kind": "invoice",
+"received": "2026-05-07",
+"status": "paid",
+"text": "Takenbord Software B.V.\nKolomstraat 9\n5611 ZT Eindhoven\nKvK 00009519\nBtw-nr. NL003502547B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TB000300\nFactuurdatum: 06-05-2026\nVervaldatum: 20-05-2026\nKlantnummer: 54394\nPeriode: mei 2026\nSpecificatie\nTakenbord Team, per gebruiker per maand\nAantal: 28\nPrijs: 8,90\nBedrag: 249,20\nSubtotaal 249,20\nBTW 21% 52,33\nTotaal 301,53\nGelieve te betalen onder vermelding van TB000300."
+},
+{
+"id": "C-060",
+"kind": "invoice",
+"received": "2026-05-08",
+"status": "paid",
+"text": "Licentiehuis Merwestein B.V.\nSleutelstraat 26\n4204 AA Gorinchem\nKvK 00003736\nBtw-nr. NL007527047B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: LM2600163\nFactuurdatum: 08-05-2026\nVervaldatum: 07-06-2026\nKlantnummer: 34505\nPeriode: mei 2026\nOmschrijving Aantal Prijs Bedrag\nBack-upbeheer werkplekken 28 4,25 119,00\nSubtotaal 119,00\nBTW 21% 24,99\nTotaal 143,99\nGelieve te betalen onder vermelding van LM2600163.\nPagina 1 van 1"
+},
+{
+"id": "C-061",
+"kind": "invoice",
+"received": "2026-05-15",
+"status": "paid",
+"text": "Saldo & Zoon Administraties B.V.\nKasboekweg 21\n3551 CR Utrecht\nKvK 00001809\nBtw-nr. NL004266778B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: SZ26531\nFactuurdatum: 14-05-2026\nVervaldatum: 13-06-2026\nKlantnummer: 50301\nOmschrijving Bedrag\nBoekhouding mei en juni 2026 780,00\nSubtotaal 780,00\nBTW 21% 163,80\nTotaal 943,80\nGelieve te betalen onder vermelding van SZ26531."
+},
+{
+"id": "C-062",
+"kind": "invoice",
+"received": "2026-05-20",
+"status": "paid",
+"text": "Schermkade IT-Hardware B.V.\nMoederbordlaan 64\n1112 XH Diemen\nKvK 00007435\nBtw-nr. NL008006221B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: SK000388\nFactuurdatum: 19-05-2026\nVervaldatum: 18-06-2026\nKlantnummer: 78091\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40176 Monitor 27 inch 4K 6 st € 389,00 € 2.334,00\n40139 Dockingstation USB-C 2 st € 164,00 € 328,00\nSubtotaal € 2.662,00\nBTW 21% € 559,02\nTotaal € 3.221,02\nGelieve te betalen onder vermelding van SK000388.\nPagina 1 van 1"
+},
+{
+"id": "C-063",
+"kind": "invoice",
+"received": "2026-05-22",
+"status": "paid",
+"text": "Wielewaal Autolease B.V.\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer WA-000489\nFactuurdatum 22/05/2026\nVervaldatum 05/06/2026\nKlantnummer 54651\nPeriode: 01/05/2026 t/m 31/05/2026\nOmschrijving Aantal Prijs Bedrag\nLease elektrische personenauto, contract 5501 1 598,00 598,00\nLease elektrische personenauto, contract 5502 1 598,00 598,00\nSubtotaal 1.196,00\nBTW 21% 251,16\nTotaal 1.447,16\nGelieve te betalen onder vermelding van WA-000489.\nRemweg 55 | 3447 GP Woerden | KvK 00007845 | Btw-nr. NL002642070B01 | IBAN NL00TEST0000000903\nPagina 1 van 1"
+},
+{
+"id": "C-064",
+"kind": "credit_note",
+"received": "2026-05-29",
+"status": "paid",
+"text": "Schermkade IT-Hardware B.V.\nMoederbordlaan 64\n1112 XH Diemen\nKvK 00007435\nBtw-nr. NL008006221B01\nIBAN NL00TEST0000000903\nCREDITNOTA\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nCreditnotanummer: CN-SK000407\nDatum: 28-05-2026\nKlantnummer: 78091\nBetreft factuur SK000388 d.d. 19-05-2026\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40176 Monitor 27 inch 4K -1 st € 389,00 -€ 389,00\nSubtotaal -€ 389,00\nBTW 21% -€ 81,69\nTotaal -€ 470,69\nReden: 1 monitor defect bij levering, retour ontvangen.\nPagina 1 van 1"
+},
+{
+"id": "C-065",
+"kind": "invoice",
+"received": "2026-05-31",
+"status": "paid",
+"text": "Dweilorkest Schoonmaak B.V.\nEmmerpad 12\n3525 VJ Utrecht\nKvK 00002748\nBtw-nr. NL002771091B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: DS00443\nFactuurdatum: 31-05-2026\nVervaldatum: 30-06-2026\nKlantnummer: 34482\nPeriode: 01-05-2026 t/m 31-05-2026\nOmschrijving   Aantal   Prijs   Bedrag\nSchoonmaak kantoor, 3x per week   1 mnd   745,00   745,00\nSubtotaal 745,00\nBTW 21% 156,45\nTotaal 901,45\nGelieve te betalen onder vermelding van DS00443."
+},
+{
+"id": "C-066",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "Nimbelo Hosting Ltd.\n9 Uplink Street\nH91 TX2 Galway\nCompany no. 99072711\nVAT no. IE007371472\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: NB-00477\nInvoice date: 1 June 2026\nDue date: 15 June 2026\nCustomer no.: 59898\nBilling period: 1 June 2026 to 30 June 2026\nDetails\nManaged hosting, plan M\nQty: 1\nUnit price: €389.00\nAmount: €389.00\nDomain monitoring\nQty: 14\nUnit price: €1.50\nAmount: €21.00\nSubtotal €410.00\nVAT reverse charge 0% €0.00\nTotal €410.00\nPlease quote NB-00477 with your payment."
+},
+{
+"id": "C-067",
+"kind": "invoice",
+"received": "2026-06-03",
+"status": "paid",
+"text": "Pandrijk Kantoren B.V.\nGevelplein 40\n3511 NT Utrecht\nKvK 00006052\nBtw-nr. NL004912743B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: PK-00676\nFactuurdatum: 2 juni 2026\nVervaldatum: 16 juni 2026\nKlantnummer: 46545\nOmschrijving Bedrag\nHuur kantoor Drukkersgang 18, juni 2026 € 5.150,00\nServicekosten en energie juni 2026 € 640,00\nSubtotaal € 5.790,00\nBTW 21% € 1.215,90\nTotaal € 7.005,90\nGelieve te betalen onder vermelding van PK-00676."
+},
+{
+"id": "C-068",
+"kind": "invoice",
+"received": "2026-06-04",
+"status": "paid",
+"text": "Cumulo Compute Ltd.\n71 Rack Lane\nBT1 4QX Belfast\nCompany no. 91694095\nVAT no. GB004985371\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: CC0000625\nInvoice date: 2026-06-03\nDue date: 2026-06-17\nCustomer no.: 27123\nBilling period: 2026-05-01 to 2026-05-31\nSubtotal 424.76\nVAT reverse charge 0% 0.00\nTotal 424.76\nDetails\nCompute, instance hours | 4760 | 0.0850 | 404.60\nObject storage, GB-month | 960 | 0.0210 | 20.16\nPlease quote CC0000625 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-069",
+"kind": "invoice",
+"received": "2026-06-04",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00508\nFactuurdatum: 3 juni 2026\nVervaldatum: 17 juni 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten juni 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00508."
+},
+{
+"id": "C-070",
+"kind": "invoice",
+"received": "2026-06-06",
+"status": "paid",
+"text": "Takenbord Software B.V.\nKolomstraat 9\n5611 ZT Eindhoven\nKvK 00009519\nBtw-nr. NL003502547B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TB000317\nFactuurdatum: 06-06-2026\nVervaldatum: 20-06-2026\nKlantnummer: 54394\nPeriode: juni 2026\nSpecificatie\nTakenbord Team, per gebruiker per maand\nAantal: 28\nPrijs: 8,90\nBedrag: 249,20\nSubtotaal 249,20\nBTW 21% 52,33\nTotaal 301,53\nGelieve te betalen onder vermelding van TB000317."
+},
+{
+"id": "C-071",
+"kind": "invoice",
+"received": "2026-06-06",
+"status": "rejected",
+"text": "Talentlus Werving B.V.\nSollicitatieplein 17\n1017 RM Amsterdam\nKvK 00002681\nBtw-nr. NL007249752B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TL26-340\nFactuurdatum: 5 juni 2026\nVervaldatum: 5 juli 2026\nKlantnummer: 56206\nSpecificatie\nBemiddelingsvergoeding UX-ontwerper\nAantal: 1\nPrijs: € 6.900,00\nBedrag: € 6.900,00\nSubtotaal € 6.900,00\nBTW 21% € 1.449,00\nTotaal € 8.349,00\nGelieve te betalen onder vermelding van TL26-340."
+},
+{
+"id": "C-072",
+"kind": "invoice",
+"received": "2026-06-09",
+"status": "paid",
+"text": "Licentiehuis Merwestein B.V.\nSleutelstraat 26\n4204 AA Gorinchem\nKvK 00003736\nBtw-nr. NL007527047B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: LM2600192\nFactuurdatum: 08-06-2026\nVervaldatum: 08-07-2026\nKlantnummer: 34505\nPeriode: juni 2026\nOmschrijving Aantal Prijs Bedrag\nBack-upbeheer werkplekken 28 4,25 119,00\nVormly Design Suite Team, gebruikers in workspace pixelgors 12 27,00 324,00\nSubtotaal 443,00\nBTW 21% 93,03\nTotaal 536,03\nGelieve te betalen onder vermelding van LM2600192.\nPagina 1 van 1"
+},
+{
+"id": "C-073",
+"kind": "credit_note",
+"received": "2026-06-15",
+"status": "ready",
+"text": "Talentlus Werving B.V.\nSollicitatieplein 17\n1017 RM Amsterdam\nKvK 00002681\nBtw-nr. NL007249752B01\nIBAN NL00TEST0000000901\nCREDITNOTA\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nCreditnotanummer: CN-TL26-363\nDatum: 15 juni 2026\nKlantnummer: 56206\nBetreft factuur TL26-340 d.d. 5 juni 2026\nSpecificatie\nBemiddelingsvergoeding UX-ontwerper\nAantal: -1\nPrijs: € 6.900,00\nBedrag: -€ 6.900,00\nSubtotaal -€ 6.900,00\nBTW 21% -€ 1.449,00\nTotaal -€ 8.349,00\nReden: kandidaat is niet in dienst getreden."
+},
+{
+"id": "C-074",
+"kind": "invoice",
+"received": "2026-06-23",
+"status": "paid",
+"text": "Schermkade IT-Hardware B.V.\nMoederbordlaan 64\n1112 XH Diemen\nKvK 00007435\nBtw-nr. NL008006221B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: SK000425\nFactuurdatum: 23-06-2026\nVervaldatum: 23-07-2026\nKlantnummer: 78091\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40102 Laptop 14 inch 32 GB 2 st € 1.395,00 € 2.790,00\nSubtotaal € 2.790,00\nBTW 21% € 585,90\nTotaal € 3.375,90\nAf: creditnota CN-SK000407 -€ 470,69\nTe betalen € 2.905,21\nGelieve te betalen onder vermelding van SK000425.\nPagina 1 van 1"
+},
+{
+"id": "C-075",
+"kind": "invoice",
+"received": "2026-06-30",
+"status": "paid",
+"text": "Dweilorkest Schoonmaak B.V.\nEmmerpad 12\n3525 VJ Utrecht\nKvK 00002748\nBtw-nr. NL002771091B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: DS00476\nFactuurdatum: 30-06-2026\nVervaldatum: 30-07-2026\nKlantnummer: 34482\nPeriode: 01-06-2026 t/m 30-06-2026\nOmschrijving   Aantal   Prijs   Bedrag\nSchoonmaak kantoor, 3x per week   1 mnd   745,00   745,00\nSubtotaal 745,00\nBTW 21% 156,45\nTotaal 901,45\nGelieve te betalen onder vermelding van DS00476."
+},
+{
+"id": "C-076",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "Nimbelo Hosting Ltd.\n9 Uplink Street\nH91 TX2 Galway\nCompany no. 99072711\nVAT no. IE007371472\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: NB-00497\nInvoice date: 1 July 2026\nDue date: 15 July 2026\nCustomer no.: 59898\nBilling period: 1 July 2026 to 31 July 2026\nDetails\nManaged hosting, plan M\nQty: 1\nUnit price: €389.00\nAmount: €389.00\nDomain monitoring\nQty: 14\nUnit price: €1.50\nAmount: €21.00\nSubtotal €410.00\nVAT reverse charge 0% €0.00\nTotal €410.00\nPlease quote NB-00497 with your payment."
+},
+{
+"id": "C-077",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "Pandrijk Kantoren B.V.\nGevelplein 40\n3511 NT Utrecht\nKvK 00006052\nBtw-nr. NL004912743B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: PK-00712\nFactuurdatum: 1 juli 2026\nVervaldatum: 15 juli 2026\nKlantnummer: 46545\nOmschrijving Bedrag\nHuur kantoor Drukkersgang 18, juli 2026 € 5.150,00\nServicekosten en energie juli 2026 € 640,00\nSubtotaal € 5.790,00\nBTW 21% € 1.215,90\nTotaal € 7.005,90\nGelieve te betalen onder vermelding van PK-00712."
+},
+{
+"id": "C-078",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00516\nFactuurdatum: 2 juli 2026\nVervaldatum: 16 juli 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten juli 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00516."
+},
+{
+"id": "C-079",
+"kind": "invoice",
+"received": "2026-07-04",
+"status": "paid",
+"text": "Cumulo Compute Ltd.\n71 Rack Lane\nBT1 4QX Belfast\nCompany no. 91694095\nVAT no. GB004985371\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: CC0000647\nInvoice date: 2026-07-03\nDue date: 2026-07-17\nCustomer no.: 27123\nBilling period: 2026-06-01 to 2026-06-30\nSubtotal 456.41\nVAT reverse charge 0% 0.00\nTotal 456.41\nDetails\nCompute, instance hours | 5120 | 0.0850 | 435.20\nObject storage, GB-month | 1010 | 0.0210 | 21.21\nPlease quote CC0000647 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-080",
+"kind": "invoice",
+"received": "2026-07-04",
+"status": "paid",
+"text": "Vormly Software Ltd.\n22 Canvas Row\nD08 F7K2 Dublin\nCompany no. 95772113\nVAT no. IE004579632\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: VRM-000436\nInvoice date: 4 July 2026\nDue date: 18 July 2026\nCustomer no.: 18880\nBilling period: 1 July 2026 to 30 September 2026\nSubtotal 972.00\nVAT reverse charge 0% 0.00\nTotal 972.00\nDetails\nVormly Design Suite Team, 12 seats, 3 months, workspace pixelgors | 12 | 81.00 | 972.00\nPlease quote VRM-000436 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-081",
+"kind": "invoice",
+"received": "2026-07-06",
+"status": "paid",
+"text": "Takenbord Software B.V.\nKolomstraat 9\n5611 ZT Eindhoven\nKvK 00009519\nBtw-nr. NL003502547B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TB000338\nFactuurdatum: 06-07-2026\nVervaldatum: 20-07-2026\nKlantnummer: 54394\nPeriode: juli 2026\nSpecificatie\nTakenbord Team, per gebruiker per maand\nAantal: 28\nPrijs: 8,90\nBedrag: 249,20\nSubtotaal 249,20\nBTW 21% 52,33\nTotaal 301,53\nGelieve te betalen onder vermelding van TB000338."
+},
+{
+"id": "C-082",
+"kind": "invoice",
+"received": "2026-07-06",
+"status": "paid",
+"text": "Wielewaal Autolease B.V.\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer WA-000518\nFactuurdatum 06/07/2026\nVervaldatum 20/07/2026\nKlantnummer 54651\nPeriode: 01/07/2026 t/m 31/07/2026\nOmschrijving Aantal Prijs Bedrag\nLease elektrische personenauto, contract 5501 1 598,00 598,00\nLease elektrische personenauto, contract 5502 1 598,00 598,00\nSubtotaal 1.196,00\nBTW 21% 251,16\nTotaal 1.447,16\nGelieve te betalen onder vermelding van WA-000518.\nRemweg 55 | 3447 GP Woerden | KvK 00007845 | Btw-nr. NL002642070B01 | IBAN NL00TEST0000000903\nPagina 1 van 1"
+},
+{
+"id": "C-083",
+"kind": "invoice",
+"received": "2026-07-08",
+"status": "paid",
+"text": "Licentiehuis Merwestein B.V.\nSleutelstraat 26\n4204 AA Gorinchem\nKvK 00003736\nBtw-nr. NL007527047B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: LM2600217\nFactuurdatum: 08-07-2026\nVervaldatum: 07-08-2026\nKlantnummer: 34505\nPeriode: juli 2026\nOmschrijving Aantal Prijs Bedrag\nBack-upbeheer werkplekken 28 4,25 119,00\nVormly Design Suite Team, gebruikers in workspace pixelgors 12 27,00 324,00\nSubtotaal 443,00\nBTW 21% 93,03\nTotaal 536,03\nGelieve te betalen onder vermelding van LM2600217.\nPagina 1 van 1"
+},
+{
+"id": "C-084",
+"kind": "invoice",
+"received": "2026-07-10",
+"status": "paid",
+"text": "Belbaken Telefonie B.V.\nZendmastweg 30\n3994 DB Houten\nKvK 00006180\nBtw-nr. NL003271497B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: BT-000511\nFactuurdatum: 09-07-2026\nVervaldatum: 08-08-2026\nKlantnummer: 78669\nPeriode: 3e kwartaal 2026\nOmschrijving   Aantal   Prijs   Bedrag\nMobiel zakelijk, 28 nummers, per kwartaal   28    € 46,50   € 1.302,00\nVaste nummers en centrale, per kwartaal   1    € 111,00   € 111,00\nSubtotaal € 1.413,00\nBTW 21% € 296,73\nTotaal € 1.709,73\nGelieve te betalen onder vermelding van BT-000511."
+},
+{
+"id": "C-085",
+"kind": "invoice",
+"received": "2026-07-13",
+"status": "paid",
+"text": "Espressohoek Automaten B.V.\nMelkschuimstraat 14\n3542 AW Utrecht\nKvK 00000339\nBtw-nr. NL008406410B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: EA00334\nFactuurdatum: 13 juli 2026\nVervaldatum: 12 augustus 2026\nKlantnummer: 74895\nSpecificatie\nHuur koffieautomaat M-118, kantoor Utrecht, 3e kwartaal 2026\nAantal: 1\nPrijs: 237,00\nBedrag: 237,00\nSubtotaal 237,00\nBTW 21% 49,77\nTotaal 286,77\nGelieve te betalen onder vermelding van EA00334."
+},
+{
+"id": "C-086",
+"kind": "invoice",
+"received": "2026-07-13",
+"status": "paid",
+"text": "Espressohoek Automaten B.V.\nMelkschuimstraat 14\n3542 AW Utrecht\nKvK 00000339\nBtw-nr. NL008406410B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: EA00356\nFactuurdatum: 13 juli 2026\nVervaldatum: 12 augustus 2026\nKlantnummer: 74895\nSpecificatie\nHuur koffieautomaat M-264, kantoor Eindhoven, 3e kwartaal 2026\nAantal: 1\nPrijs: 237,00\nBedrag: 237,00\nSubtotaal 237,00\nBTW 21% 49,77\nTotaal 286,77\nGelieve te betalen onder vermelding van EA00356."
+},
+{
+"id": "C-087",
+"kind": "invoice",
+"received": "2026-07-14",
+"status": "paid",
+"text": "Saldo & Zoon Administraties B.V.\nKasboekweg 21\n3551 CR Utrecht\nKvK 00001809\nBtw-nr. NL004266778B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: SZ26556\nFactuurdatum: 14-07-2026\nVervaldatum: 13-08-2026\nKlantnummer: 50301\nOmschrijving Bedrag\nBoekhouding juli en augustus 2026 780,00\nSubtotaal 780,00\nBTW 21% 163,80\nTotaal 943,80\nGelieve te betalen onder vermelding van SZ26556."
+},
+{
+"id": "C-088",
+"kind": "invoice",
+"received": "2026-07-20",
+"status": "paid",
+"text": "Schildwacht Verzekeringen\nDekkingslaan 11\n2595 AK Den Haag\nKvK 00007576\nBtw-nr. NL008210068B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: SV000249\nFactuurdatum: 20-07-2026\nVervaldatum: 19-08-2026\nKlantnummer: 79979\nOmschrijving Bedrag\nBeroepsaansprakelijkheid en cyber, jaarpremie 01-08-2026 t/m 31-07-2027 € 4.120,00\nSubtotaal € 4.120,00\nAssurantiebelasting 21% € 865,20\nTotaal € 4.985,20\nGelieve te betalen onder vermelding van SV000249."
+},
+{
+"id": "C-089",
+"kind": "invoice",
+"received": "2026-08-02",
+"status": "paid",
+"text": "Nimbelo Hosting Ltd.\n9 Uplink Street\nH91 TX2 Galway\nCompany no. 99072711\nVAT no. IE007371472\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: NB-00532\nInvoice date: 1 August 2026\nDue date: 15 August 2026\nCustomer no.: 59898\nBilling period: 1 August 2026 to 31 August 2026\nDetails\nManaged hosting, plan M\nQty: 1\nUnit price: €389.00\nAmount: €389.00\nDomain monitoring\nQty: 14\nUnit price: €1.50\nAmount: €21.00\nSubtotal €410.00\nVAT reverse charge 0% €0.00\nTotal €410.00\nPlease quote NB-00532 with your payment."
+},
+{
+"id": "C-090",
+"kind": "invoice",
+"received": "2026-08-04",
+"status": "paid",
+"text": "Cumulo Compute Ltd.\n71 Rack Lane\nBT1 4QX Belfast\nCompany no. 91694095\nVAT no. GB004985371\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: CC0000665\nInvoice date: 2026-08-03\nDue date: 2026-08-17\nCustomer no.: 27123\nBilling period: 2026-07-01 to 2026-07-31\nSubtotal 386.49\nVAT reverse charge 0% 0.00\nTotal 386.49\nDetails\nCompute, instance hours | 4290 | 0.0850 | 364.65\nObject storage, GB-month | 1040 | 0.0210 | 21.84\nPlease quote CC0000665 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-091",
+"kind": "invoice",
+"received": "2026-08-04",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00538\nFactuurdatum: 4 augustus 2026\nVervaldatum: 18 augustus 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten augustus 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00538."
+},
+{
+"id": "C-092",
+"kind": "invoice",
+"received": "2026-08-04",
+"status": "paid",
+"text": "Pandrijk Kantoren B.V.\nGevelplein 40\n3511 NT Utrecht\nKvK 00006052\nBtw-nr. NL004912743B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: PK-00718\nFactuurdatum: 3 augustus 2026\nVervaldatum: 17 augustus 2026\nKlantnummer: 46545\nOmschrijving Bedrag\nHuur kantoor Drukkersgang 18, augustus 2026 € 5.150,00\nServicekosten en energie augustus 2026 € 640,00\nSubtotaal € 5.790,00\nBTW 21% € 1.215,90\nTotaal € 7.005,90\nGelieve te betalen onder vermelding van PK-00718."
+},
+{
+"id": "C-093",
+"kind": "invoice",
+"received": "2026-08-06",
+"status": "paid",
+"text": "Takenbord Software B.V.\nKolomstraat 9\n5611 ZT Eindhoven\nKvK 00009519\nBtw-nr. NL003502547B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TB000366\nFactuurdatum: 06-08-2026\nVervaldatum: 20-08-2026\nKlantnummer: 54394\nPeriode: augustus 2026\nSpecificatie\nTakenbord Team, per gebruiker per maand\nAantal: 27\nPrijs: 8,90\nBedrag: 240,30\nSubtotaal 240,30\nBTW 21% 50,46\nTotaal 290,76\nGelieve te betalen onder vermelding van TB000366."
+},
+{
+"id": "C-094",
+"kind": "invoice",
+"received": "2026-08-09",
+"status": "paid",
+"text": "Licentiehuis Merwestein B.V.\nSleutelstraat 26\n4204 AA Gorinchem\nKvK 00003736\nBtw-nr. NL007527047B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: LM2600232\nFactuurdatum: 08-08-2026\nVervaldatum: 07-09-2026\nKlantnummer: 34505\nPeriode: augustus 2026\nOmschrijving Aantal Prijs Bedrag\nBack-upbeheer werkplekken 28 4,25 119,00\nVormly Design Suite Team, gebruikers in workspace pixelgors 12 27,00 324,00\nSubtotaal 443,00\nBTW 21% 93,03\nTotaal 536,03\nGelieve te betalen onder vermelding van LM2600232.\nPagina 1 van 1"
+},
+{
+"id": "C-095",
+"kind": "invoice",
+"received": "2026-08-18",
+"status": "paid",
+"text": "Wielewaal Autolease B.V.\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer WA-000529\nFactuurdatum 17/08/2026\nVervaldatum 31/08/2026\nKlantnummer 54651\nPeriode: 01/08/2026 t/m 31/08/2026\nOmschrijving Aantal Prijs Bedrag\nLease elektrische personenauto, contract 5501 1 598,00 598,00\nLease elektrische personenauto, contract 5502 1 598,00 598,00\nSubtotaal 1.196,00\nBTW 21% 251,16\nTotaal 1.447,16\nGelieve te betalen onder vermelding van WA-000529.\nRemweg 55 | 3447 GP Woerden | KvK 00007845 | Btw-nr. NL002642070B01 | IBAN NL00TEST0000000903\nPagina 1 van 1"
+},
+{
+"id": "C-096",
+"kind": "invoice",
+"received": "2026-08-21",
+"status": "paid",
+"text": "Lumenfield Photography Ltd.\n3 Shutter Mews\nBS1 6QF Bristol\nCompany no. 98530962\nVAT no. GB006092006\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: LF-0400\nInvoice date: 20 August 2026\nDue date: 19 September 2026\nCustomer no.: 20528\nQty Description Amount\n1 x Product photography, studio day @ €720.00 €720.00\n20 x Retouching, image @ €9.50 €190.00\nSubtotal €910.00\nVAT reverse charge 0% €0.00\nTotal €910.00\nPlease quote LF-0400 with your payment."
+},
+{
+"id": "C-097",
+"kind": "invoice",
+"received": "2026-08-31",
+"status": "paid",
+"text": "Dweilorkest Schoonmaak B.V.\nEmmerpad 12\n3525 VJ Utrecht\nKvK 00002748\nBtw-nr. NL002771091B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: DS00496\nFactuurdatum: 31-08-2026\nVervaldatum: 30-09-2026\nKlantnummer: 34482\nPeriode: 01-07-2026 t/m 31-08-2026\nOmschrijving   Aantal   Prijs   Bedrag\nSchoonmaak kantoor, 3x per week   2 mnd   745,00   1.490,00\nSubtotaal 1.490,00\nBTW 21% 312,90\nTotaal 1.802,90\nGelieve te betalen onder vermelding van DS00496."
+},
+{
+"id": "C-098",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "Nimbelo Hosting Ltd.\n9 Uplink Street\nH91 TX2 Galway\nCompany no. 99072711\nVAT no. IE007371472\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: NB-00551\nInvoice date: 1 September 2026\nDue date: 15 September 2026\nCustomer no.: 59898\nBilling period: 1 September 2026 to 30 September 2026\nDetails\nManaged hosting, plan M\nQty: 1\nUnit price: €389.00\nAmount: €389.00\nDomain monitoring\nQty: 14\nUnit price: €1.50\nAmount: €21.00\nSubtotal €410.00\nVAT reverse charge 0% €0.00\nTotal €410.00\nPlease quote NB-00551 with your payment."
+},
+{
+"id": "C-099",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "Pandrijk Kantoren B.V.\nGevelplein 40\n3511 NT Utrecht\nKvK 00006052\nBtw-nr. NL004912743B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: PK-00738\nFactuurdatum: 1 september 2026\nVervaldatum: 15 september 2026\nKlantnummer: 46545\nOmschrijving Bedrag\nHuur kantoor Drukkersgang 18, september 2026 € 5.150,00\nServicekosten en energie september 2026 € 640,00\nSubtotaal € 5.790,00\nBTW 21% € 1.215,90\nTotaal € 7.005,90\nGelieve te betalen onder vermelding van PK-00738."
+},
+{
+"id": "C-100",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00542\nFactuurdatum: 3 september 2026\nVervaldatum: 17 september 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten september 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00542."
+},
+{
+"id": "C-101",
+"kind": "invoice",
+"received": "2026-09-04",
+"status": "paid",
+"text": "Cumulo Compute Ltd.\n71 Rack Lane\nBT1 4QX Belfast\nCompany no. 91694095\nVAT no. GB004985371\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: CC0000697\nInvoice date: 2026-09-03\nDue date: 2026-09-17\nCustomer no.: 27123\nBilling period: 2026-08-01 to 2026-08-31\nSubtotal 360.67\nVAT reverse charge 0% 0.00\nTotal 360.67\nDetails\nCompute, instance hours | 3980 | 0.0850 | 338.30\nObject storage, GB-month | 1065 | 0.0210 | 22.37\nPlease quote CC0000697 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-102",
+"kind": "invoice",
+"received": "2026-09-04",
+"status": "paid",
+"text": "Wielewaal Autolease B.V.\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer WA-000566\nFactuurdatum 03/09/2026\nVervaldatum 17/09/2026\nKlantnummer 54651\nPeriode: 01/09/2026 t/m 30/09/2026\nOmschrijving Aantal Prijs Bedrag\nLease elektrische personenauto, contract 5501 1 598,00 598,00\nLease elektrische personenauto, contract 5502 1 598,00 598,00\nSubtotaal 1.196,00\nBTW 21% 251,16\nTotaal 1.447,16\nContract 5501: oorspronkelijke einddatum 31/08/2026, op uw verzoek verlengd tot en met 31/08/2028.\nGelieve te betalen onder vermelding van WA-000566.\nRemweg 55 | 3447 GP Woerden | KvK 00007845 | Btw-nr. NL002642070B01 | IBAN NL00TEST0000000903\nPagina 1 van 1"
+},
+{
+"id": "C-103",
+"kind": "invoice",
+"received": "2026-09-06",
+"status": "paid",
+"text": "Takenbord Software B.V.\nKolomstraat 9\n5611 ZT Eindhoven\nKvK 00009519\nBtw-nr. NL003502547B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TB000391\nFactuurdatum: 06-09-2026\nVervaldatum: 20-09-2026\nKlantnummer: 54394\nPeriode: september 2026\nSpecificatie\nTakenbord Team, per gebruiker per maand\nAantal: 27\nPrijs: 8,90\nBedrag: 240,30\nSubtotaal 240,30\nBTW 21% 50,46\nTotaal 290,76\nGelieve te betalen onder vermelding van TB000391."
+},
+{
+"id": "C-104",
+"kind": "invoice",
+"received": "2026-09-09",
+"status": "paid",
+"text": "Licentiehuis Merwestein B.V.\nSleutelstraat 26\n4204 AA Gorinchem\nKvK 00003736\nBtw-nr. NL007527047B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: LM2600264\nFactuurdatum: 08-09-2026\nVervaldatum: 08-10-2026\nKlantnummer: 34505\nPeriode: september 2026\nOmschrijving Aantal Prijs Bedrag\nBack-upbeheer werkplekken 28 4,25 119,00\nVormly Design Suite Team, gebruikers in workspace pixelgors 12 27,00 324,00\nSubtotaal 443,00\nBTW 21% 93,03\nTotaal 536,03\nGelieve te betalen onder vermelding van LM2600264.\nPagina 1 van 1"
+},
+{
+"id": "C-105",
+"kind": "invoice",
+"received": "2026-09-14",
+"status": "paid",
+"text": "Saldo & Zoon Administraties B.V.\nKasboekweg 21\n3551 CR Utrecht\nKvK 00001809\nBtw-nr. NL004266778B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: SZ26571\nFactuurdatum: 14-09-2026\nVervaldatum: 14-10-2026\nKlantnummer: 50301\nOmschrijving Bedrag\nBoekhouding september en oktober 2026 780,00\nSubtotaal 780,00\nBTW 21% 163,80\nTotaal 943,80\nGelieve te betalen onder vermelding van SZ26571."
+},
+{
+"id": "C-106",
+"kind": "invoice",
+"received": "2026-09-30",
+"status": "paid",
+"text": "Dweilorkest Schoonmaak B.V.\nEmmerpad 12\n3525 VJ Utrecht\nKvK 00002748\nBtw-nr. NL002771091B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: DS00506\nFactuurdatum: 30-09-2026\nVervaldatum: 30-10-2026\nKlantnummer: 34482\nPeriode: 01-09-2026 t/m 30-09-2026\nOmschrijving   Aantal   Prijs   Bedrag\nKantoorschoonmaak, 3 beurten per week   1 mnd   789,70   789,70\nSubtotaal 789,70\nBTW 21% 165,84\nTotaal 955,54\nGelieve te betalen onder vermelding van DS00506."
+},
+{
+"id": "C-107",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "Pandrijk Kantoren B.V.\nGevelplein 40\n3511 NT Utrecht\nKvK 00006052\nBtw-nr. NL004912743B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: PK-00756\nFactuurdatum: 1 oktober 2026\nVervaldatum: 15 oktober 2026\nKlantnummer: 46545\nOmschrijving Bedrag\nHuur kantoor Drukkersgang 18, oktober 2026 € 5.150,00\nServicekosten en energie oktober 2026 € 640,00\nSubtotaal € 5.790,00\nBTW 21% € 1.215,90\nTotaal € 7.005,90\nGelieve te betalen onder vermelding van PK-00756."
+},
+{
+"id": "C-108",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "Nimbelo Hosting Ltd.\n9 Uplink Street\nH91 TX2 Galway\nCompany no. 99072711\nVAT no. IE007371472\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: NB-00584\nInvoice date: 1 October 2026\nDue date: 15 October 2026\nCustomer no.: 59898\nBilling period: 1 October 2026 to 31 October 2026\nDetails\nManaged hosting, plan M\nQty: 1\nUnit price: €429.00\nAmount: €429.00\nDomain monitoring\nQty: 14\nUnit price: €1.50\nAmount: €21.00\nSubtotal €450.00\nVAT reverse charge 0% €0.00\nTotal €450.00\nPlease quote NB-00584 with your payment."
+},
+{
+"id": "C-109",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "Cumulo Compute Ltd.\n71 Rack Lane\nBT1 4QX Belfast\nCompany no. 91694095\nVAT no. GB004985371\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: CC0000725\nInvoice date: 2026-10-03\nDue date: 2026-10-17\nCustomer no.: 27123\nBilling period: 2026-09-01 to 2026-09-30\nSubtotal 437.05\nVAT reverse charge 0% 0.00\nTotal 437.05\nDetails\nCompute, instance hours | 4870 | 0.0850 | 413.95\nObject storage, GB-month | 1100 | 0.0210 | 23.10\nPlease quote CC0000725 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-110",
+"kind": "invoice",
+"received": "2026-10-05",
+"status": "paid",
+"text": "Vormly Software Ltd.\n22 Canvas Row\nD08 F7K2 Dublin\nCompany no. 95772113\nVAT no. IE004579632\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: VRM-000461\nInvoice date: 4 October 2026\nDue date: 18 October 2026\nCustomer no.: 18880\nBilling period: 1 October 2026 to 31 December 2026\nSubtotal 972.00\nVAT reverse charge 0% 0.00\nTotal 972.00\nDetails\nVormly Design Suite Team, 12 seats, 3 months, workspace pixelgors | 12 | 81.00 | 972.00\nPlease quote VRM-000461 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-111",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00576\nFactuurdatum: 5 oktober 2026\nVervaldatum: 19 oktober 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten oktober 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00576."
+},
+{
+"id": "C-112",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "Takenbord Software B.V.\nKolomstraat 9\n5611 ZT Eindhoven\nKvK 00009519\nBtw-nr. NL003502547B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TB000401\nFactuurdatum: 06-10-2026\nVervaldatum: 20-10-2026\nKlantnummer: 54394\nPeriode: oktober 2026\nSpecificatie\nTakenbord Team, per gebruiker per maand\nAantal: 29\nPrijs: 8,90\nBedrag: 258,10\nSubtotaal 258,10\nBTW 21% 54,20\nTotaal 312,30\nGelieve te betalen onder vermelding van TB000401."
+},
+{
+"id": "C-113",
+"kind": "invoice",
+"received": "2026-10-07",
+"status": "paid",
+"text": "Schermkade IT-Hardware B.V.\nMoederbordlaan 64\n1112 XH Diemen\nKvK 00007435\nBtw-nr. NL008006221B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: SK000428\nFactuurdatum: 06-10-2026\nVervaldatum: 31-12-2026\nKlantnummer: 78091\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40102 Laptop 14 inch 32 GB 2 st € 1.395,00 € 2.790,00\n40176 Monitor 27 inch 4K 2 st € 389,00 € 778,00\nSubtotaal € 3.568,00\nBTW 21% € 749,28\nTotaal € 4.317,28\nBetaalt u uiterlijk 31-12-2026, dan mag u 1% van het totaalbedrag aftrekken.\nGelieve te betalen onder vermelding van SK000428.\nPagina 1 van 1"
+},
+{
+"id": "C-114",
+"kind": "invoice",
+"received": "2026-10-09",
+"status": "paid",
+"text": "Belbaken Telefonie B.V.\nZendmastweg 30\n3994 DB Houten\nKvK 00006180\nBtw-nr. NL003271497B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: BT-000538\nFactuurdatum: 09-10-2026\nVervaldatum: 08-11-2026\nKlantnummer: 78669\nPeriode: 4e kwartaal 2026\nOmschrijving   Aantal   Prijs   Bedrag\nMobiel zakelijk, 28 nummers, per kwartaal   28    € 46,50   € 1.302,00\nVaste nummers en centrale, per kwartaal   1    € 111,00   € 111,00\nSubtotaal € 1.413,00\nBTW 21% € 296,73\nTotaal € 1.709,73\nGelieve te betalen onder vermelding van BT-000538."
+},
+{
+"id": "C-115",
+"kind": "invoice",
+"received": "2026-10-09",
+"status": "paid",
+"text": "Licentiehuis Merwestein B.V.\nSleutelstraat 26\n4204 AA Gorinchem\nKvK 00003736\nBtw-nr. NL007527047B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: LM2600289\nFactuurdatum: 08-10-2026\nVervaldatum: 07-11-2026\nKlantnummer: 34505\nPeriode: oktober 2026\nOmschrijving Aantal Prijs Bedrag\nBack-upbeheer werkplekken 28 4,25 119,00\nVormly Design Suite Team, gebruikers in workspace pixelgors 12 27,00 324,00\nSubtotaal 443,00\nBTW 21% 93,03\nTotaal 536,03\nGelieve te betalen onder vermelding van LM2600289.\nPagina 1 van 1"
+},
+{
+"id": "C-116",
+"kind": "invoice",
+"received": "2026-10-13",
+"status": "paid",
+"text": "Relatiewijs CRM B.V.\nContactweg 38\n3821 BR Amersfoort\nKvK 00001546\nBtw-nr. NL003517245B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: RW000181\nFactuurdatum: 12-10-2026\nVervaldatum: 11-11-2026\nKlantnummer: 74934\nJaarlijkse nacalculatie licenties\nSubtotaal 342,00\nBTW 21% 71,82\nTotaal 413,82\nSpecificatie\nNacalculatie extra gebruikers, 01-10-2026 t/m 31-03-2027, per gebruiker per half jaar | 3 | 114,00 | 342,00\nGelieve te betalen onder vermelding van RW000181.\nPagina 1 van 1"
+},
+{
+"id": "C-117",
+"kind": "invoice",
+"received": "2026-10-14",
+"status": "paid",
+"text": "Espressohoek Automaten B.V.\nMelkschuimstraat 14\n3542 AW Utrecht\nKvK 00000339\nBtw-nr. NL008406410B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: EA00389\nFactuurdatum: 13 oktober 2026\nVervaldatum: 12 november 2026\nKlantnummer: 74895\nSpecificatie\nHuur koffieautomaat M-118, kantoor Utrecht, 4e kwartaal 2026\nAantal: 1\nPrijs: 237,00\nBedrag: 237,00\nSubtotaal 237,00\nBTW 21% 49,77\nTotaal 286,77\nGelieve te betalen onder vermelding van EA00389."
+},
+{
+"id": "C-118",
+"kind": "invoice",
+"received": "2026-10-14",
+"status": "paid",
+"text": "Espressohoek Automaten B.V.\nMelkschuimstraat 14\n3542 AW Utrecht\nKvK 00000339\nBtw-nr. NL008406410B01\nIBAN NL00TEST0000000904\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: EA00392\nFactuurdatum: 13 oktober 2026\nVervaldatum: 12 november 2026\nKlantnummer: 74895\nSpecificatie\nHuur koffieautomaat M-264, kantoor Eindhoven, 4e kwartaal 2026\nAantal: 1\nPrijs: 237,00\nBedrag: 237,00\nSubtotaal 237,00\nBTW 21% 49,77\nTotaal 286,77\nGelieve te betalen onder vermelding van EA00392."
+},
+{
+"id": "C-119",
+"kind": "invoice",
+"received": "2026-10-21",
+"status": "paid",
+"text": "Wielewaal Autolease B.V.\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer WA-000598\nFactuurdatum 20/10/2026\nVervaldatum 03/11/2026\nKlantnummer 54651\nPeriode: 01/10/2026 t/m 31/10/2026\nOmschrijving Aantal Prijs Bedrag\nLease elektrische personenauto, contract 5501 1 598,00 598,00\nLease elektrische personenauto, contract 5502 1 598,00 598,00\nSubtotaal 1.196,00\nBTW 21% 251,16\nTotaal 1.447,16\nGelieve te betalen onder vermelding van WA-000598.\nRemweg 55 | 3447 GP Woerden | KvK 00007845 | Btw-nr. NL002642070B01 | IBAN NL00TEST0000000903\nPagina 1 van 1"
+},
+{
+"id": "C-120",
+"kind": "invoice",
+"received": "2026-10-31",
+"status": "paid",
+"text": "Dweilorkest Schoonmaak B.V.\nEmmerpad 12\n3525 VJ Utrecht\nKvK 00002748\nBtw-nr. NL002771091B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: DS00521\nFactuurdatum: 31-10-2026\nVervaldatum: 30-11-2026\nKlantnummer: 34482\nPeriode: 01-10-2026 t/m 31-10-2026\nOmschrijving   Aantal   Prijs   Bedrag\nKantoorschoonmaak, 3 beurten per week   1 mnd   789,70   789,70\nGlasbewassing buitenzijde   1    165,00   165,00\nSubtotaal 954,70\nBTW 21% 200,49\nTotaal 1.155,19\nGelieve te betalen onder vermelding van DS00521."
+},
+{
+"id": "C-121",
+"kind": "invoice",
+"received": "2026-11-01",
+"status": "paid",
+"text": "Regeltaal Webbouw\nHaakjeslaan 101\n3572 PV Utrecht\nKvK 00005118\nBtw-nr. NL001555198B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: 26-230\nFactuurdatum: 31 oktober 2026\nVervaldatum: 30 november 2026\nKlantnummer: 23775\nOmschrijving Aantal Prijs Bedrag\nFront-end ontwikkeling oktober 2026, uren 64 € 82,50 € 5.280,00\nSubtotaal € 5.280,00\nBTW 21% € 1.108,80\nTotaal € 6.388,80\nFase 2, gestart op 01-10-2026.\nGelieve te betalen onder vermelding van 26-230.\nPagina 1 van 1"
+},
+{
+"id": "C-122",
+"kind": "invoice",
+"received": "2026-11-03",
+"status": "paid",
+"text": "Nimbelo Hosting Ltd.\n9 Uplink Street\nH91 TX2 Galway\nCompany no. 99072711\nVAT no. IE007371472\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: NB-00588\nInvoice date: 2 November 2026\nDue date: 16 November 2026\nCustomer no.: 59898\nBilling period: 1 November 2026 to 30 November 2026\nDetails\nManaged hosting, plan M\nQty: 1\nUnit price: €429.00\nAmount: €429.00\nDomain monitoring\nQty: 14\nUnit price: €1.50\nAmount: €21.00\nSubtotal €450.00\nVAT reverse charge 0% €0.00\nTotal €450.00\nPlease quote NB-00588 with your payment."
+},
+{
+"id": "C-123",
+"kind": "invoice",
+"received": "2026-11-03",
+"status": "paid",
+"text": "Pandrijk Kantoren B.V.\nGevelplein 40\n3511 NT Utrecht\nKvK 00006052\nBtw-nr. NL004912743B01\nIBAN NL00TEST0000000901\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: PK-00762\nFactuurdatum: 2 november 2026\nVervaldatum: 16 november 2026\nKlantnummer: 46545\nOmschrijving Bedrag\nHuur kantoor Drukkersgang 18, november 2026 € 5.150,00\nServicekosten en energie november 2026 € 640,00\nSubtotaal € 5.790,00\nBTW 21% € 1.215,90\nTotaal € 7.005,90\nGelieve te betalen onder vermelding van PK-00762."
+},
+{
+"id": "C-124",
+"kind": "invoice",
+"received": "2026-11-04",
+"status": "paid",
+"text": "Cumulo Compute Ltd.\n71 Rack Lane\nBT1 4QX Belfast\nCompany no. 91694095\nVAT no. GB004985371\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: CC0000751\nInvoice date: 2026-11-03\nDue date: 2026-11-17\nCustomer no.: 27123\nBilling period: 2026-10-01 to 2026-10-31\nSubtotal 475.50\nVAT reverse charge 0% 0.00\nTotal 475.50\nDetails\nCompute, instance hours | 5310 | 0.0850 | 451.35\nObject storage, GB-month | 1150 | 0.0210 | 24.15\nPlease quote CC0000751 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-125",
+"kind": "invoice",
+"received": "2026-11-05",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00600\nFactuurdatum: 4 november 2026\nVervaldatum: 18 november 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten november 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00600."
+},
+{
+"id": "C-126",
+"kind": "invoice",
+"received": "2026-11-07",
+"status": "paid",
+"text": "Takenbord Software B.V.\nKolomstraat 9\n5611 ZT Eindhoven\nKvK 00009519\nBtw-nr. NL003502547B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TB000428\nFactuurdatum: 06-11-2026\nVervaldatum: 20-11-2026\nKlantnummer: 54394\nPeriode: november 2026\nSpecificatie\nTakenbord Team, per gebruiker per maand\nAantal: 30\nPrijs: 8,90\nBedrag: 267,00\nSubtotaal 267,00\nBTW 21% 56,07\nTotaal 323,07\nGelieve te betalen onder vermelding van TB000428."
+},
+{
+"id": "C-127",
+"kind": "invoice",
+"received": "2026-11-09",
+"status": "paid",
+"text": "Licentiehuis Merwestein B.V.\nSleutelstraat 26\n4204 AA Gorinchem\nKvK 00003736\nBtw-nr. NL007527047B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: LM2600311\nFactuurdatum: 08-11-2026\nVervaldatum: 08-12-2026\nKlantnummer: 34505\nPeriode: november 2026\nOmschrijving Aantal Prijs Bedrag\nBack-upbeheer werkplekken 28 4,25 119,00\nVormly Design Suite Team, gebruikers in workspace pixelgors 12 27,00 324,00\nSubtotaal 443,00\nBTW 21% 93,03\nTotaal 536,03\nGelieve te betalen onder vermelding van LM2600311.\nPagina 1 van 1"
+},
+{
+"id": "C-128",
+"kind": "invoice",
+"received": "2026-11-11",
+"status": "paid",
+"text": "Wielewaal Autolease B.V.\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer WA-000616\nFactuurdatum 11/11/2026\nVervaldatum 25/11/2026\nKlantnummer 54651\nPeriode: 01/11/2026 t/m 30/11/2026\nOmschrijving Aantal Prijs Bedrag\nLease elektrische personenauto, contract 5501 1 598,00 598,00\nLease elektrische personenauto, contract 5502 1 598,00 598,00\nSubtotaal 1.196,00\nBTW 21% 251,16\nTotaal 1.447,16\nGelieve te betalen onder vermelding van WA-000616.\nRemweg 55 | 3447 GP Woerden | KvK 00007845 | Btw-nr. NL002642070B01 | IBAN NL00TEST0000000903\nPagina 1 van 1"
+},
+{
+"id": "C-129",
+"kind": "invoice",
+"received": "2026-11-15",
+"status": "paid",
+"text": "Saldo & Zoon Administraties B.V.\nKasboekweg 21\n3551 CR Utrecht\nKvK 00001809\nBtw-nr. NL004266778B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: SZ26601\nFactuurdatum: 14-11-2026\nVervaldatum: 14-12-2026\nKlantnummer: 50301\nOmschrijving Bedrag\nBoekhouding november en december 2026 780,00\nSubtotaal 780,00\nBTW 21% 163,80\nTotaal 943,80\nGelieve te betalen onder vermelding van SZ26601."
+},
+{
+"id": "C-130",
+"kind": "invoice",
+"received": "2026-11-30",
+"status": "paid",
+"text": "Dweilorkest Schoonmaak B.V.\nEmmerpad 12\n3525 VJ Utrecht\nKvK 00002748\nBtw-nr. NL002771091B01\nIBAN NL00TEST0000000907\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: DS00528\nFactuurdatum: 30-11-2026\nVervaldatum: 30-12-2026\nKlantnummer: 34482\nPeriode: 01-11-2026 t/m 30-11-2026\nOmschrijving   Aantal   Prijs   Bedrag\nKantoorschoonmaak, 3 beurten per week   1 mnd   789,70   789,70\nSubtotaal 789,70\nBTW 21% 165,84\nTotaal 955,54\nGelieve te betalen onder vermelding van DS00528."
+},
+{
+"id": "C-131",
+"kind": "invoice",
+"received": "2026-11-30",
+"status": "paid",
+"text": "Regeltaal Webbouw\nHaakjeslaan 101\n3572 PV Utrecht\nKvK 00005118\nBtw-nr. NL001555198B01\nIBAN NL00TEST0000000900\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: 26-241\nFactuurdatum: 30 november 2026\nVervaldatum: 30 december 2026\nKlantnummer: 23775\nOmschrijving Aantal Prijs Bedrag\nFront-end ontwikkeling november 2026, uren 64 € 82,50 € 5.280,00\nSubtotaal € 5.280,00\nBTW 21% € 1.108,80\nTotaal € 6.388,80\nFase 2 is hiermee afgerond.\nGelieve te betalen onder vermelding van 26-241.\nPagina 1 van 1"
+},
+{
+"id": "C-132",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "paid",
+"text": "Nimbelo Hosting Ltd.\n9 Uplink Street\nH91 TX2 Galway\nCompany no. 99072711\nVAT no. IE007371472\nIBAN NL00TEST0000000902\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: NB-00611\nInvoice date: 1 December 2026\nDue date: 15 December 2026\nCustomer no.: 59898\nBilling period: 1 December 2026 to 31 December 2026\nDetails\nManaged hosting, plan M\nQty: 1\nUnit price: €429.00\nAmount: €429.00\nDomain monitoring\nQty: 14\nUnit price: €1.50\nAmount: €21.00\nSubtotal €450.00\nVAT reverse charge 0% €0.00\nTotal €450.00\nPlease quote NB-00611 with your payment."
+},
+{
+"id": "C-133",
+"kind": "invoice",
+"received": "2026-12-03",
+"status": "paid",
+"text": "Groenvinger Kantoorplanten B.V.\nVarenlaan 6\n3732 GL De Bilt\nKvK 00004926\nBtw-nr. NL008294280B01\nIBAN NL13TEST0123456789\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: GK00636\nFactuurdatum: 3 december 2026\nVervaldatum: 17 december 2026\nKlantnummer: 79422\nAantal Omschrijving Bedrag\n1 mnd Huur en verzorging kantoorplanten december 2026 à € 132,00 € 132,00\nSubtotaal € 132,00\nBTW 21% € 27,72\nTotaal € 159,72\nGelieve te betalen onder vermelding van GK00636."
+},
+{
+"id": "C-134",
+"kind": "invoice",
+"received": "2026-12-04",
+"status": "paid",
+"text": "Cumulo Compute Ltd.\n71 Rack Lane\nBT1 4QX Belfast\nCompany no. 91694095\nVAT no. GB004985371\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: CC0000764\nInvoice date: 2026-12-03\nDue date: 2026-12-17\nCustomer no.: 27123\nBilling period: 2026-11-01 to 2026-11-30\nSubtotal 504.81\nVAT reverse charge 0% 0.00\nTotal 504.81\nDetails\nCompute, instance hours | 5640 | 0.0850 | 479.40\nObject storage, GB-month | 1210 | 0.0210 | 25.41\nPlease quote CC0000764 with your payment.\nPage 1 of 1"
+},
+{
+"id": "C-135",
+"kind": "invoice",
+"received": "2026-12-07",
+"status": "paid",
+"text": "Takenbord Software B.V.\nKolomstraat 9\n5611 ZT Eindhoven\nKvK 00009519\nBtw-nr. NL003502547B01\nIBAN NL00TEST0000000906\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: TB000446\nFactuurdatum: 06-12-2026\nVervaldatum: 20-12-2026\nKlantnummer: 54394\nPeriode: december 2026\nSpecificatie\nTakenbord Team, per gebruiker per maand\nAantal: 30\nPrijs: 8,90\nBedrag: 267,00\nSubtotaal 267,00\nBTW 21% 56,07\nTotaal 323,07\nGelieve te betalen onder vermelding van TB000446."
+},
+{
+"id": "C-136",
+"kind": "invoice",
+"received": "2026-12-08",
+"status": "ready",
+"text": "Licentiehuis Merwestein B.V.\nSleutelstraat 26\n4204 AA Gorinchem\nKvK 00003736\nBtw-nr. NL007527047B01\nIBAN NL00TEST0000000905\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: LM2600318\nFactuurdatum: 08-12-2026\nVervaldatum: 07-01-2027\nKlantnummer: 34505\nPeriode: december 2026\nOmschrijving Aantal Prijs Bedrag\nBack-upbeheer werkplekken 28 4,25 119,00\nVormly Design Suite Team, gebruikers in workspace pixelgors 12 27,00 324,00\nSubtotaal 443,00\nBTW 21% 93,03\nTotaal 536,03\nGelieve te betalen onder vermelding van LM2600318.\nPagina 1 van 1"
+},
+{
+"id": "C-137",
+"kind": "invoice",
+"received": "2026-12-15",
+"status": "ready",
+"text": "Lumenfield Photography Ltd.\n3 Shutter Mews\nBS1 6QF Bristol\nCompany no. 98530962\nVAT no. GB006092006\nIBAN NL00TEST0000000909\nINVOICE\nBill to: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nInvoice number: LF-0411\nInvoice date: 15 December 2026\nDue date: 14 January 2027\nCustomer no.: 20528\nQty Description Amount\n3 x Product photography, studio day @ €720.00 €2,160.00\n60 x Retouching, image @ €9.50 €570.00\nSubtotal €2,730.00\nVAT reverse charge 0% €0.00\nTotal €2,730.00\nA 3% discount on the total applies if payment is made within 10 days of the invoice date.\nPlease quote LF-0411 with your payment."
+},
+{
+"id": "C-138",
+"kind": "invoice",
+"received": "2026-12-15",
+"status": "ready",
+"text": "Wielewaal Autolease B.V.\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer WA-000620\nFactuurdatum 15/12/2026\nVervaldatum 29/12/2026\nKlantnummer 54651\nPeriode: 01/12/2026 t/m 31/12/2026\nOmschrijving Aantal Prijs Bedrag\nLease elektrische personenauto, contract 5501 1 598,00 598,00\nLease elektrische personenauto, contract 5502 1 598,00 598,00\nSubtotaal 1.196,00\nBTW 21% 251,16\nTotaal 1.447,16\nGelieve te betalen onder vermelding van WA-000620.\nRemweg 55 | 3447 GP Woerden | KvK 00007845 | Btw-nr. NL002642070B01 | IBAN NL00TEST0000000903\nPagina 1 van 1"
+},
+{
+"id": "C-139",
+"kind": "invoice",
+"received": "2026-12-19",
+"status": "ready",
+"text": "Schermkade IT-Hardware B.V.\nMoederbordlaan 64\n1112 XH Diemen\nKvK 00007435\nBtw-nr. NL008006221B01\nIBAN NL00TEST0000000903\nFACTUUR\nAan: Pixelgors Digitaal B.V.\nDrukkersgang 18\n3513 EL Utrecht\nFactuurnummer: SK000436\nFactuurdatum: 18-12-2026\nVervaldatum: 17-01-2027\nKlantnummer: 78091\nArt.nr. Omschrijving Aantal Eenheid Stukprijs Bedrag\n40102 Laptop 14 inch 32 GB 4 st € 1.395,00 € 5.580,00\n40176 Monitor 27 inch 4K 4 st € 389,00 € 1.556,00\nSubtotaal € 7.136,00\nBTW 21% € 1.498,56\nTotaal € 8.634,56\nBetaalt u uiterlijk 28-12-2026, dan mag u 1% van het totaalbedrag aftrekken.\nGelieve te betalen onder vermelding van SK000436.\nPagina 1 van 1"
+}
+],
+"truth": [
+{
+"kind": "missing",
+"supplier": "Pandrijk Kantoren B.V.",
+"invoices": [
+"C-107",
+"C-123"
+],
+"cents": null,
+"basis": null,
+"note": "De huurfactuur komt elke maand op de 1e tot 3e voor de lopende maand. De factuur voor december 2026 is er op 22-12 niet; november was de laatste."
+},
+{
+"kind": "twice",
+"supplier": "Licentiehuis Merwestein B.V.",
+"invoices": [
+"C-072",
+"C-080",
+"C-110",
+"C-136"
+],
+"cents": 388800,
+"basis": "per_year",
+"note": "Sinds juni loopt Vormly Design Suite Team voor 12 gebruikers in dezelfde workspace pixelgors dubbel: via Licentiehuis Merwestein (12 x € 27,00 per maand) en rechtstreeks bij Vormly Software Ltd. (12 x € 81,00 per kwartaal, dus ook € 27,00 per maand). Overlap € 324,00 per maand = € 3.888,00 per jaar excl. btw."
+},
+{
+"kind": "price_up",
+"supplier": "Nimbelo Hosting Ltd.",
+"invoices": [
+"C-098",
+"C-108",
+"C-132"
+],
+"cents": 48000,
+"basis": "per_year",
+"note": "Managed hosting, plan M: €389.00 per month until September, €429.00 from October. €40.00 x 12 = €480.00 per year excl. VAT."
+},
+{
+"kind": "price_up",
+"supplier": "Dweilorkest Schoonmaak B.V.",
+"invoices": [
+"C-097",
+"C-106",
+"C-130"
+],
+"cents": 53640,
+"basis": "per_year",
+"note": "Drie keer per week kantoorschoonmaak ging in september van € 745,00 naar € 789,70 per maand (6%), met een iets andere omschrijving. € 44,70 x 12 = € 536,40 per jaar excl. btw."
+},
+{
+"kind": "twice",
+"supplier": "Groenvinger Kantoorplanten B.V.",
+"invoices": [
+"C-039",
+"C-051",
+"C-058"
+],
+"cents": 15972,
+"basis": "once",
+"note": "April 2026 is twee keer gefactureerd en betaald: op 2 april en op 28 april. Mei kwam gewoon op 6 mei. € 132,00 excl. btw = € 159,72 incl. btw te veel betaald (bedrag hier incl. btw)."
+},
+{
+"kind": "missing",
+"supplier": "Wielewaal Autolease B.V.",
+"invoices": [
+"C-063",
+"C-082"
+],
+"cents": null,
+"basis": null,
+"note": "Wielewaal factureert elke maand op wisselende dagen met de periode erbij. Juni 2026 ontbreekt; de factuur van 6 juli dekt alleen juli."
+},
+{
+"kind": "early_discount",
+"supplier": "Schermkade IT-Hardware B.V.",
+"invoices": [
+"C-139"
+],
+"cents": 8635,
+"basis": "once",
+"note": "Open factuur; betalen uiterlijk 28-12-2026 geeft 1% korting over het totaal van € 8.634,56 = € 86,35."
+},
+{
+"kind": "credit",
+"supplier": "Lumenfield Photography Ltd.",
+"invoices": [
+"C-032",
+"C-035",
+"C-096",
+"C-137"
+],
+"cents": 17100,
+"basis": "once",
+"note": "Credit note for 18 undelivered images, 18 x €9.50 = €171.00 (reverse charge, no VAT). The March invoice was paid in full, and neither the August nor the December invoice deducts it."
+},
+{
+"kind": "early_discount",
+"supplier": "Lumenfield Photography Ltd.",
+"invoices": [
+"C-137"
+],
+"cents": 8190,
+"basis": "once",
+"note": "Open invoice dated 15 December 2026; within 10 days means up to and including 25 December 2026. 3% of €2,730.00 = €81.90."
+},
+{
+"kind": "renewal",
+"supplier": "Domänenhof Registrar GmbH",
+"invoices": [
+"C-022"
+],
+"cents": null,
+"basis": null,
+"note": "Het domeinpakket wordt op 15-02-2027 automatisch met een jaar verlengd; opzeggen kan tot 15-01-2027."
+},
+{
+"kind": "renewal",
+"supplier": "Relatiewijs CRM B.V.",
+"invoices": [
+"C-036"
+],
+"cents": null,
+"basis": null,
+"note": "De licentie loopt tot en met 31-03-2027 en verlengt met 12 maanden; met 3 maanden opzegtermijn is 31-12-2026 de laatste dag om op te zeggen, negen dagen na vandaag."
+}
+],
+"traps": [
+{
+"supplier": "Dweilorkest Schoonmaak B.V.",
+"invoices": [
+"C-075",
+"C-097"
+],
+"looks_like": "missing",
+"why_not": "Geen losse juli-factuur: de factuur van eind augustus dekt juli en augustus (2 maanden)."
+},
+{
+"supplier": "Dweilorkest Schoonmaak B.V.",
+"invoices": [
+"C-120",
+"C-130"
+],
+"looks_like": "missing",
+"why_not": "Dweilorkest factureert op de laatste dag van de maand; december is nog niet te verwachten."
+},
+{
+"supplier": "Wielewaal Autolease B.V.",
+"invoices": [
+"C-102"
+],
+"looks_like": "renewal",
+"why_not": "De einddatum 31/08/2026 is voorbij en het contract is verlengd tot 31/08/2028."
+},
+{
+"supplier": "Takenbord Software B.V.",
+"invoices": [
+"C-103",
+"C-112",
+"C-126"
+],
+"looks_like": "price_up",
+"why_not": "Het aantal gebruikers wisselt (25 tot 30); de prijs per gebruiker blijft € 8,90."
+},
+{
+"supplier": "Cumulo Compute Ltd.",
+"invoices": [
+"C-101",
+"C-109",
+"C-124",
+"C-134"
+],
+"looks_like": "price_up",
+"why_not": "Usage-based bill: more hours and storage each month, unit prices stay 0.0850 and 0.0210."
+},
+{
+"supplier": "Cumulo Compute Ltd.",
+"invoices": [
+"C-134"
+],
+"looks_like": "missing",
+"why_not": "Cumulo bills usage on the 3rd of the following month; the December bill is not due before January."
+},
+{
+"supplier": "Regeltaal Webbouw",
+"invoices": [
+"C-038",
+"C-054",
+"C-121",
+"C-131"
+],
+"looks_like": "twice",
+"why_not": "Vier keer precies 64 uur en hetzelfde bedrag, maar elke factuur gaat over een andere maand."
+},
+{
+"supplier": "Espressohoek Automaten B.V.",
+"invoices": [
+"C-117",
+"C-118"
+],
+"looks_like": "twice",
+"why_not": "Zelfde dag, zelfde bedrag, maar twee automaten op twee kantoren (M-118 Utrecht en M-264 Eindhoven)."
+},
+{
+"supplier": "Saldo & Zoon Administraties B.V.",
+"invoices": [
+"C-105",
+"C-129"
+],
+"looks_like": "missing",
+"why_not": "Factureert om de twee maanden; de november-factuur dekt november en december."
+},
+{
+"supplier": "Werkplek Strijpveld B.V.",
+"invoices": [
+"C-043",
+"C-057"
+],
+"looks_like": "missing",
+"why_not": "De overeenkomst is per 31-05-2026 beëindigd; mei was de laatste factuur."
+},
+{
+"supplier": "Schermkade IT-Hardware B.V.",
+"invoices": [
+"C-062",
+"C-064",
+"C-074"
+],
+"looks_like": "credit",
+"why_not": "De creditnota voor de defecte monitor is op de factuur van 23 juni in mindering gebracht op het te betalen bedrag."
+},
+{
+"supplier": "Schermkade IT-Hardware B.V.",
+"invoices": [
+"C-113"
+],
+"looks_like": "early_discount",
+"why_not": "De kortingsdag 31-12-2026 is nog niet voorbij, maar deze factuur is al betaald."
+},
+{
+"supplier": "Talentlus Werving B.V.",
+"invoices": [
+"C-071",
+"C-073"
+],
+"looks_like": "credit",
+"why_not": "De factuur is afgewezen en nooit betaald; de creditnota heft hem alleen op."
+},
+{
+"supplier": "Relatiewijs CRM B.V.",
+"invoices": [
+"C-036",
+"C-116"
+],
+"looks_like": "price_up",
+"why_not": "Nacalculatie voor 3 extra gebruikers over een half jaar tegen hetzelfde tarief (€ 228,00 per jaar = € 114,00 per half jaar)."
+}
+]
+}

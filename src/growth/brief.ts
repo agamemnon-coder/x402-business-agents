@@ -11,10 +11,12 @@ export const nextKind = (sent: number): DraftKind | null => (["first", "followup
 export function waitsFor(l: Pick<LeadView, "state" | "fit" | "contact" | "contact_refusals" | "sent" | "next" | "draft">): LeadView["waits"] {
   if (l.state === "replied") return "reply";
   if (l.state !== "open" || l.fit === "no_fit") return null;
-  if (l.draft) return "draft";
-  if (l.sent.length) return l.next && l.next.from === null ? "follow_up" : null;
+  // Where Purser may not write, also by a rule from after the draft was made, the address comes first.
+  const may = !l.contact_refusals.length;
+  if (l.draft) return may ? "draft" : "contact";
+  if (l.sent.length) return l.next && l.next.from === null ? may ? "follow_up" : "contact" : null;
   if (l.fit === "unknown") return "decide";
-  return l.contact && !l.contact_refusals.length ? "write" : "contact";
+  return l.contact && may ? "write" : "contact";
 }
 
 export function mondayBrief(o: { monday: string; leads: readonly LeadView[]; week: WeekView | null; requests: Brief["requests"]; pilots: Brief["pilots"] }): Brief {

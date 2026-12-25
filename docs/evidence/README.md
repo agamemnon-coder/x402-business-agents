@@ -39,6 +39,19 @@ A demo company's runner backed up, destroyed and restored on this computer: the 
 verified, no invoice paid twice, the recovery time measured (30 Nov, `npm run drill:restore`, offline):
 [restore-drill.md](restore-drill.md) · [.json](restore-drill.json).
 
+## Deletion drill (local)
+
+A made-up company leaves a local copy of Purser Cloud: every row and file counted before and after the 30 days, one
+company under a legal hold and one that stays untouched, and its encrypted files put back alone, without the database, do not open (24 December
+2026, `npm run drill:deletion`, offline; it does not show the hosted service's own runs):
+[deletion-drill.md](deletion-drill.md) · [.json](deletion-drill.json).
+
+## Key drill (local)
+
+The sealing key's life on throw-away keys: replaced, the old one removed, split, lost and brought back from two of three
+shares (24 December 2026, `npm run drill:keys`, offline; it does not say when a real key was set):
+[key-drill.md](key-drill.md) · [.json](key-drill.json).
+
 ## What the organisers answered
 
 The screenshots that were here were removed on 4 November 2026: they showed people's names and messages.

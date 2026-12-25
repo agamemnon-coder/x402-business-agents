@@ -1,9 +1,9 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 237,
-  "process": 144,
-  "file-write": 476,
+  "network": 240,
+  "process": 148,
+  "file-write": 482,
   "dynamic-code": 15,
   "time-literal": 55,
   "opaque-blob": 0,
@@ -285,6 +285,10 @@
   "src/cli/decisionCount.ts": {
    "file-write": 1
   },
+  "src/cli/deletionDrill.ts": {
+   "process": 2,
+   "file-write": 2
+  },
   "src/cli/demo-record.ts": {
    "file-write": 4
   },
@@ -361,6 +365,10 @@
   },
   "src/cli/judgeTry.ts": {
    "network": 2
+  },
+  "src/cli/keyDrill.ts": {
+   "process": 2,
+   "file-write": 2
   },
   "src/cli/keySplit.ts": {
    "file-write": 2
@@ -840,6 +848,9 @@
   "src/ops/ctWatch.ts": {
    "network": 1
   },
+  "src/ops/deletionDrill.ts": {
+   "file-write": 2
+  },
   "src/ops/gateDeps.ts": {
    "process": 2
   },
@@ -1050,6 +1061,9 @@
   "cloud/src/books/xero.ts": {
    "network": 1
   },
+  "cloud/src/breach/page.ts": {
+   "network": 1
+  },
   "cloud/src/cardSignature.ts": {
    "credential": 1
   },
@@ -1060,6 +1074,9 @@
    "network": 5
   },
   "cloud/src/consoleCompany.ts": {
+   "network": 1
+  },
+  "cloud/src/consoleFaq.ts": {
    "network": 1
   },
   "cloud/src/consolePilotKeys.ts": {
@@ -1080,6 +1097,9 @@
   "cloud/src/oidc.ts": {
    "network": 2,
    "file-write": 1
+  },
+  "cloud/src/parts/loader.ts": {
+   "network": 1
   },
   "cloud/src/tlsProbe.ts": {
    "network": 1

@@ -58,6 +58,8 @@ describe("the way in says only what is open", () => {
     } finally { c.close(); keyless.close(); }
     expect(SIGNIN_JS).toContain("siLink(si('sign_up'),'#/sign-up'),...(CFG.trial?[' · ',siLink(si('new_a'),TRY_OWN)]:[])");
     expect(SIGNIN_JS).toContain("/business#pilot");
+    // No key is mailed when a pilot is asked for: a person reads the request, and an owner's start link is passed on by hand.
+    for (const w of [SIGNIN_WORDS.en, SIGNIN_WORDS.nl]) expect(w.su_p).not.toMatch(/mail/i);
     expect(SIGNIN_WORDS.en.lang).toBe("Nederlands");
     expect(SIGNIN_WORDS.nl.lang).toBe("English");
     expect(SIGNIN_JS).toContain("if(siKeep)history.replaceState(null,'',siKeep);useLanguage(");
@@ -80,8 +82,9 @@ describe("the console page", () => {
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toMatch(/unsafe-(inline|eval)/);
     const html = await a.text();
-    expect(html).toContain(`<script type="module" nonce="${n}">`);
-    expect(html).toContain(`<style nonce="${n}">`);
+    // Two short scripts of its own and one stylesheet by its address, each under the nonce; no other (cloud/src/parts/page.ts).
+    expect(html.match(/<script[^>]*>/gi)).toEqual([`<script nonce="${n}">`, `<script nonce="${n}">`]);
+    expect(html.match(/<link[^>]*rel="stylesheet"[^>]*>|<style[^>]*>/g)).toEqual([expect.stringMatching(new RegExp(`^<link id="look" rel="stylesheet" nonce="${n.replace(/[\\+/]/g, "\\$&")}" href="/assets/portal/look\\.[0-9a-f]{12}\\.css" integrity="sha384-[^"]+" crossorigin="anonymous">$`))]);
     expect(a.headers.get("x-content-type-options")).toBe("nosniff");
     expect(a.headers.get("referrer-policy")).toBe("no-referrer");
     expect(a.headers.get("permissions-policy")).toContain("publickey-credentials-get=(self)");

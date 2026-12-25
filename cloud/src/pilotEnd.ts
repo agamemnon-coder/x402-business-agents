@@ -87,6 +87,18 @@ async function tell(env: PilotEndEnv, tenantId: string, kind: "ending" | "ended"
   return sent.emails.some((e) => e.status === "sent" && active.has(e.owner));
 }
 
+/** The last mail to each owner of a closed pilot. One that did not go is logged as not sent, never left out. */
+export async function closedMails(env: PilotEndEnv, tenantId: string, people: readonly { id: string; role: string; email: string | null }[], x: { nl: boolean; deletes: string; receipt: string }, now: Date): Promise<void> {
+  const email = env.alerts?.email, text = endWords("closed", x.nl, { ends: "", closes: "", deletes: x.deletes, receipt: receiptUrl(env.origin, x.receipt) });
+  const to = people.filter((p) => p.role === "owner" && p.email);
+  if (!email || !to.length) { logEvent("warn", "pilot_closed_mail_failed", { tenant: tenantId, note: `no e-mail was sent: ${email ? "no owner has an address" : "this cloud has no mail provider"}` }, now); return; }
+  for (const p of to) {
+    let ok = false;
+    try { ok = (await email.send({ to: p.email!, subject: x.nl ? "[Purser] Je pilot is gesloten" : "[Purser] Your pilot is closed", idempotencyKey: `pilot-closed:${tenantId}:${p.id}`, text })).ok; } catch { /* not sent: logged below */ }
+    if (!ok) logEvent("warn", "pilot_closed_mail_failed", { tenant: tenantId, owner: p.id }, now);
+  }
+}
+
 /** Closes one ended pilot: everything in the database in one guarded write, then the engine's approval keys (./closing.ts). */
 async function close(env: PilotEndEnv, tenantId: string, row: EndRow, now: Date): Promise<boolean> {
   const { sql } = env;
@@ -97,13 +109,7 @@ async function close(env: PilotEndEnv, tenantId: string, row: EndRow, now: Date)
   await dropClosedKeys(env, now, tenantId);
   await sql.run("UPDATE pilot_end SET closed_at = ?, delete_after = ? WHERE tenant_id = ?", [out.closed_at, out.purge_after, tenantId]);
   // The addresses are out of the database by now; these are the ones read just before, used once.
-  const email = env.alerts?.email;
-  if (email) for (const p of people.filter((x) => x.role === "owner" && x.email)) {
-    try {
-      await email.send({ to: p.email!, subject: nl ? "[Purser] Je pilot is gesloten" : "[Purser] Your pilot is closed", idempotencyKey: `pilot-closed:${tenantId}:${p.id}`,
-        text: endWords("closed", nl, { ends: "", closes: "", deletes: out.purge_after, receipt: receiptUrl(env.origin, row.receipt) }) });
-    } catch { logEvent("warn", "pilot_closed_mail_failed", { tenant: tenantId }, now); }
-  }
+  await closedMails(env, tenantId, people, { nl, deletes: out.purge_after, receipt: row.receipt }, now);
   return true;
 }
 

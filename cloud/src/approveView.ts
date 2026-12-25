@@ -28,6 +28,7 @@ import { MESSAGES } from "../../src/ui/i18n.js";
 import { PALETTE } from "./consoleLook.js";
 import { SPC_JS } from "./consoleSpc.js";
 import { BATCH_CARD_CSS } from "./batchCard.js";
+import { EASY_JS, EVERYONE_CSS, KEEPER_JS, READ_JS, SAY_JS } from "./everyone.js";
 import { KEY_STEP_JS } from "./keyStep.js";
 import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "./pqHybridUi.js";
 
@@ -111,10 +112,6 @@ function avGroup(int,sep){return int.replace(/\B(?=(\d{3})+(?!\d))/g,sep)}
 // The amount in the person's language: English "EUR 1,234.56", Dutch "EUR 1.234,56"; null when it is not signable.
 function avAmount(currency,value,lang){if(!avAmountOk(value)||!avCurrencyOk(currency))return null;const [i,c]=value.split('.');
   return currency+' '+(lang==='nl'?avGroup(i,'.')+','+c:avGroup(i,',')+'.'+c)}
-// What a screen reader says: "1234 euro and 56 cents", "1234 euro en 56 cent" (no separators to mishear).
-const AV_CUR={en:{EUR:'euro',USD:'US dollars',GBP:'pounds sterling'},nl:{EUR:'euro',USD:'Amerikaanse dollar',GBP:'Britse pond'}};
-function avSpoken(currency,value,lang){if(!avAmountOk(value)||!avCurrencyOk(currency))return null;const [i,c]=value.split('.');const nl=lang==='nl';
-  return i+' '+((AV_CUR[nl?'nl':'en'])[currency]||currency)+(c==='00'?'':(nl?' en ':' and ')+Number(c)+(nl?' cent':' cents'))}
 // The account at the top: the WHOLE signed account, never masked (two accounts that differ anywhere look different
 // here), in groups of four from the left ("DE89 3704 0044 0532 0130 00"); tail is where its last four characters
 // begin, which the screen sets in bold. Terms that sign only the last four (iban_last4) show those, after dots, and say
@@ -158,7 +155,7 @@ function avModel(t,lang){
   const amounts=[];
   if(s('amount')!==null||s('currency')!==null)amounts.push({currency:s('currency'),value:s('amount'),path:'amount',currency_path:'currency'});
   else if(t.totals&&typeof t.totals==='object'&&!Array.isArray(t.totals))for(const c of Object.keys(t.totals).sort())amounts.push({currency:c,value:t.totals[c],path:'totals.'+c,currency_path:'totals'});
-  for(const a of amounts){a.display=avAmount(a.currency,a.value,lang);a.spoken=avSpoken(a.currency,a.value,lang);
+  for(const a of amounts){a.display=avAmount(a.currency,a.value,lang);
     if(!avCurrencyOk(a.currency))blocked.push('currency_form');else if(!avAmountOk(a.value))blocked.push('amount_form')}
   let payee=null;const pk=['beneficiary_name','payee','vendor'].find((k)=>s(k)!==null);
   // A file for the company's own bank signs who it pays as creditor (src/payouts/bankFile.ts): that name and account.
@@ -218,26 +215,31 @@ function myAllow(eng,mine){const ks=(eng&&eng.my_passkeys)||[];const ok=ks.filte
 __SPC__
 __PQ__
 __TERMS__
+__EVERYONE__
 const PID=(()=>{const m=/^\/approve\/([A-Za-z0-9_-]{1,64})$/.exec(location.pathname);return m?m[1]:null})();
 const main=document.getElementById('av');
 const status=el('div','said');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
 const back=()=>{const a=el('a','back',t('av.back'));a.href='/#/invoices';return a};
 function draw(kids){main.replaceChildren(...kids.filter(Boolean))}
+// The page is no live region (it would be read out whole at every change): why it shows no payment is said here.
+const drawWhy=(text,tone)=>{draw([note(text,tone),back()]);if(tone!=='bad')sayOnce(text)};
+keepFocus(main);
 const stamp=(iso)=>{const d=new Date(iso);return isNaN(d)?String(iso):d.toLocaleString(LANG==='nl'?'nl-NL':'en-GB',{dateStyle:'medium',timeStyle:'short'})};
 // The top of the screen: the amount (big, in the person's language, the signed decimal beside it), then the payee.
 function headline(m){
   const parts=[];
   const at=(e,path,role)=>{e.dataset.path=path;e.dataset.role=role;return e};
   for(const a of m.amounts){const big=at(el('p','amount',a.display||avVisible(String(a.currency)+' '+String(a.value))),a.path,'amount');if(m.amounts.indexOf(a)===0)big.id='av-amount';
-    if(a.spoken)big.setAttribute('aria-label',a.spoken);
-    parts.push(el('div','amt',[el('p','k',m.amounts.length>1||m.lines?t('av.total'):t('av.amount')),big,
+    // Said in words beside it (a paragraph takes no aria-label: readers drop it), the figure itself for the eye.
+    const words=a.display&&sayAmount(a.currency,a.value,LANG);if(words)big.setAttribute('aria-hidden','true');
+    parts.push(el('div','amt',[el('p','k',m.amounts.length>1||m.lines?t('av.total'):t('av.amount')),big,words?el('p','vh',words):null,
       el('p','exact',[t('av.signed_as')+' ',el('code','',avVisible(String(a.value))),' ',at(el('code','',avVisible(String(a.currency))),a.currency_path,'currency')])]))}
   if(m.lines)parts.push(el('p','who',t('av.payments',{n:m.lines})));
   if(m.changes&&!m.amounts.length)parts.push(el('p','who',t('av.policy',{n:m.changes})));
   if(m.payee){const who=at(el('p','who',m.payee.visible),m.payee.path,'payee');who.id='av-payee';who.dir='auto';
     const acct=m.account?at(el('code','',[m.account.text.slice(0,m.account.tail),m.account.tail<m.account.text.length?el('b','',m.account.text.slice(m.account.tail)):null]),m.account.path,'account'):null;
-    if(acct&&m.account.last4_only)acct.setAttribute('aria-label',t('av.account_last4',{last4:m.account.text.slice(-4).split('').join(' ')}));
-    parts.push(el('div','pay',[el('p','k',t('av.payee')),who,acct?el('p','acct',[t('av.account')+' ',acct]):null]))}
+    const said=acct?sayAccount(m.account.text,LANG):null;if(said)acct.setAttribute('aria-hidden','true');
+    parts.push(el('div','pay',[el('p','k',t('av.payee')),who,acct?el('p','acct',[el('span','',t('av.account')+' '),acct,said?el('span','vh',said.say):null]):null]))}
   return el('section','head',[m.test_money?el('p','badge',t('av.test_money')):null,...parts])}
 const LABELS={amount:'av.amount',currency:'av.currency',beneficiary_name:'av.payee',account:'av.account',iban_last4:'av.account',invoice_no:'av.invoice',vendor:'av.vendor',expires_at:'av.expires',kind:'av.kind',reference:'av.reference',tenant:'av.tenant',policy_version:'av.policy_version',attempt:'av.attempt'};
 // Every signed field: its name as signed, what it is called here, and its value with anything hidden made visible.
@@ -246,15 +248,17 @@ function termsList(m){const dl=el('dl','terms');dl.id='av-terms';
     const val=el('dd',r.flags&&r.flags.length?'odd':'',avVisible(r.value));val.dir='auto';
     const row=el('div','row',[name,val]);row.dataset.path=r.path;dl.append(row)}
   return dl}
+// On opening, only what the payment is (its first two sentences) is said by itself.
+let told=false;
 async function start(){
-  if(!PID){draw([note(t('av.not_found'),'bad'),back()]);return}
-  if(!SESSION){draw([note(t('av.signed_out'),'warn'),back()]);return}
+  if(!PID)return drawWhy(t('av.not_found'),'bad');
+  if(!SESSION)return drawWhy(t('av.signed_out'),'warn');
   draw([el('p','muted',t('av.loading'))]);
   let p,v,eng,me;
   try{[p,v,eng,me]=await Promise.all([api('/v1/engine/proposals/'+encodeURIComponent(PID)).then((x)=>x.proposal),api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/terms'),api('/v1/engine'),api('/v1/me')])}
-  catch(e){draw([note(e instanceof Expired?t('av.signed_out'):e.message,e instanceof Expired?'warn':'bad'),back()]);return}
+  catch(e){return drawWhy(e instanceof Expired?t('av.signed_out'):e.message,e instanceof Expired?'warn':'bad')}
   const check=await avCheck(v,p);
-  if(!check.ok){draw([note(t('av.mismatch',{why:t('av.why.'+check.why)}),'bad'),back()]);return}
+  if(!check.ok)return drawWhy(t('av.mismatch',{why:t('av.why.'+check.why)}),'bad');
   const m=avModel(check.terms,LANG);
   if(m.batch&&!(await avLinesHashed(check.terms)))m.blocked.push('batch_line');
   // EU AI Act Art. 50, the pilot agreement: the details came from a model's reading; said before the terms, never in them.
@@ -262,7 +266,7 @@ async function start(){
   // Each line of a batch with what the engine warns about for it: its own terms' reading, never the engine's figures.
   const sent=(factsIn(p,LANG).batch_card||{}).lines||[];
   if(m.batch)for(const l of m.batch.lines)l.warnings=(sent.find((x)=>x.id===l.id)||{}).warnings||[];
-  const every=m.batch?el('section','head',[el('h2','',t('av.payments_h')),batchLines(m.batch,LANG)]):null;if(every)every.id='av-batch';
+  const every=m.batch?el('section','head',[el('h2','',t('av.payments_h')),batchLines(m.batch,LANG,p)]):null;if(every)every.id='av-batch';
   // A kind whose amount or payee is not in the fields read above (a policy change, a new supplier): what the engine reads in it, in words.
   const facts=factsIn(p,LANG).facts||[];
   const inWords=!m.batch&&(!m.amounts.length||!m.payee)&&facts.length?el('section','head',[el('h2','',t('av.facts_h')),...facts.map(([k,x])=>el('div','fact',[el('p','k',avVisible(k)),el('p','',avVisible(x))]))]):null;if(inWords)inWords.id='av-facts';
@@ -277,7 +281,8 @@ async function start(){
   kids.push(el('section','exact-terms',[el('h2','',t('av.terms_h')),el('p','sub',t('av.terms_sub')),termsList(m),
     el('p','hash',[el('span','k',t('av.hash')),el('code','',check.hash)]),el('p','fine ok',t('av.checked'))]));
   const act=el('section','act');
-  const say=(n)=>{status.replaceChildren(n)};
+  // The line is a status already: an alert inside it would be said twice.
+  const say=(n)=>{n.removeAttribute('role');status.replaceChildren(n)};
   const mine=eng&&eng.my_passkey;
   if(p.status!=='PENDING_APPROVAL')act.append(note(t('av.not_waiting',{status:p.status}),'info'));
   // An amount and a payee are in view before anything that pays is signed, whatever its kind (./batchCard.ts).
@@ -286,6 +291,8 @@ async function start(){
   else if(p.copy_held)act.append(note(t('av.copy_held'),'bad'));
   // A bill its supplier collects itself (409 supplier_collects).
   else if(p.supplier_collects)act.append(note(t('av.supplier_collects'),'bad'));
+  // An earlier payment of the same invoice is out (./billState.ts): signing this one could pay it twice.
+  else if(earlierOn(p)==='out')act.append(earlierNote(p,'out',LANG));
   else if(!(me.scopes||[]).includes('approve')&&me.raises_to&&(me.raises_to.scopes||[]).includes('approve'))act.append(note(t('av.account_only'),'info'));
   else if(!(me.scopes||[]).includes('approve'))act.append(note(t('av.cfo_only'),'info'));
   else if(!(window.PublicKeyCredential&&navigator.credentials))act.append(note(t('av.no_webauthn'),'bad'));
@@ -304,6 +311,7 @@ async function start(){
         if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
         const other=await timingChanged(p,async()=>(await api('/v1/engine/proposals/'+encodeURIComponent(PID))).proposal);
         if(other){const now=await api('/v1/engine').catch(()=>eng);await start();say(note(changedWords(p,other,now),'warn'));return}
+        const moved=await what.again();if(moved){say(note(moved,'warn'));return}
         await pqWraps();const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
         const c=await approvalCredential(signed,allow,keyNext||legged,pqExt());
         const body=await approvalBody(c,signed);
@@ -319,13 +327,17 @@ async function start(){
       finally{if(b.isConnected){b.disabled=false;b.textContent=words}}};
     if(p.practice_now)act.append(note(t('cs.eng.practice_now'),'info'));
     else if(p.kind!=='policy_change'&&eng.cancel_window&&eng.cancel_window.minutes>0&&eng.alert_channels===0)act.append(note(t('cs.eng.no_channel'),'info'));
-    act.append(b,el('p','fine',t('av.holder',{name:mine.label})));
+    // The supplier's whole account on file, beside the payee: it is not signed, and is shown only when it ends as the terms do.
+    const at=m.batch?[...every.querySelectorAll('.bt-line')]:m.account?[...kids[0].querySelectorAll('.pay')]:[];
+    const what=signSay(check.terms,b,{h:'h2',file:v.payee_on_file,frees:()=>!me.demo&&(me.scopes||[]).includes('admin'),slots:fileSlots(at),again:async()=>({terms:check.terms,file:(await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/terms')).payee_on_file})});
+    act.append(what,...(earlierOn(p)?[earlierNote(p,earlierOn(p),LANG)]:[]),...(what.off?[note(what.off,'warn')]:[b]),otherWay(),el('p','fine',t('av.holder',{name:mine.label})));
     // "Why Face ID?" (16 Dec 2026): what the signature is for and what it covers, closed so the terms stay first.
     act.append(el('details','why',[el('summary','',t('cs.eng.why_h')),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]));
   }
   act.append(status,back());
   kids.push(act);
   draw(kids);
+  if(!told){told=true;easyFor(me.user&&me.user.id);const s=sayTerms(check.terms,LANG).slice(0,2).map((x)=>x.say).join(' ');if(s)sayOnce(s)}
   document.getElementById('av-amount')&&document.title&&(document.title=t('av.title')+' \u00B7 '+(m.amounts[0]&&m.amounts[0].display||PID));
 }
 start();
@@ -370,12 +382,14 @@ h2{font-size:18px;margin:0 0 2px}
 .terms dd.odd{color:var(--warn);font-weight:600}
 .hash{margin:12px 0 0;padding-top:8px;border-top:1px solid var(--line)}
 .hash .k{display:block}
+.ev-row .ev-btn{min-height:44px;padding:8px 16px;border:1px solid var(--sub);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}:root[data-easy=on]{--sub:var(--ink);--line:var(--ink)}
 .act{margin:16px 0 0}details.why{margin:10px 0 0;color:var(--sub);font-size:14px}details.why summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}details.why ul{margin:6px 0 0;padding-left:18px}details.why li{margin:4px 0;line-height:1.45}
 button.primary{display:block;width:100%;min-height:52px;padding:12px 24px;border:0;border-radius:26px;background:var(--brand);color:var(--brand-ink);font:inherit;font-weight:600;font-size:16px;cursor:pointer}
 button.primary:disabled{opacity:.6;cursor:progress}
 button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
 .back{display:inline-block;margin:14px 0 0;padding:12px 0;color:var(--brand);min-height:48px}
 ${BATCH_CARD_CSS.trim().replace(/\n/g, "")}
+${EVERYONE_CSS.trim().replace(/\n/g, "")}
 @media (min-width:720px){main{padding-top:32px}.terms .row{display:grid;grid-template-columns:minmax(160px,38%) 1fr;gap:12px}.terms dd{margin:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 `;
@@ -388,7 +402,7 @@ const WORDS = (lang: "en" | "nl") =>
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {
   const words = JSON.stringify({ en: WORDS("en"), nl: WORDS("nl") }).replace(/</g, "\\u003c");
   const meta = JSON.stringify({ origin: cfg.origin, rpId: cfg.rpId, worker: PQ_WORKER_PATH }).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS + HELD_KEY_JS + "\n" + TIMING_JS);
+  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS + HELD_KEY_JS + "\n" + TIMING_JS).replace("__EVERYONE__", () => SAY_JS + EASY_JS + KEEPER_JS + READ_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">
@@ -396,7 +410,7 @@ export function approveViewPage(n: string, cfg: { origin: string; rpId: string }
 <title>${MESSAGES.en["av.title"]} \u00B7 Purser</title>
 <style nonce="${n}">${APPROVE_VIEW_CSS}</style></head><body>
 <header class="bar"><span>Purser</span><span class="sub" data-t="av.trusted">${MESSAGES.en["av.trusted"]}</span><h1 class="vh" data-t="av.title">${MESSAGES.en["av.title"]}</h1></header>
-<main id="av" aria-live="polite"><p class="muted">${MESSAGES.en["av.loading"]}</p></main>
+<main id="av"><p class="muted">${MESSAGES.en["av.loading"]}</p></main>
 <noscript><p>${MESSAGES.en["av.noscript"]}</p></noscript>
 <script type="application/json" id="av-words" nonce="${n}">${words}</script>
 <script type="module" nonce="${n}">${script}

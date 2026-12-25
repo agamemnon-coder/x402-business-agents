@@ -6,19 +6,19 @@
 
 **What Purser's pages do for people with disabilities, what is checked automatically, what is not, and where it stands on languages.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![The target: WCAG 2.1 level AA](https://img.shields.io/badge/target-WCAG_2.1_AA-007f78?style=flat-square&labelColor=0b1c2c)](#accessibility)&nbsp;[![Nobody has audited Purser against it; the checks are the project's own](https://img.shields.io/badge/audited-no_%C2%B7_the_project%27s_own_checks-46596a?style=flat-square&labelColor=0b1c2c)](#accessibility)&nbsp;[![Browser checks in Chromium and Firefox at 360 to 1440 px, light and dark, on every pull request](https://img.shields.io/badge/browser_checks-Chromium_%C2%B7_Firefox_%C2%B7_360_to_1440_px_%C2%B7_light%2C_dark-007f78?style=flat-square&labelColor=0b1c2c)](/test/browser/pages.check.ts)&nbsp;[![The product's pages: Dutch and English](https://img.shields.io/badge/languages-Dutch_%C2%B7_English_%28the_product%29-007f78?style=flat-square&labelColor=0b1c2c)](#internationalisation)&nbsp;[![No test session with a screen reader recorded yet](https://img.shields.io/badge/screen--reader_session-not_recorded_yet-46596a?style=flat-square&labelColor=0b1c2c)](#accessibility)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![The target: WCAG 2.2 level AA](https://img.shields.io/badge/target-WCAG_2.2_AA-007f78?style=flat-square&labelColor=0b1c2c)](#accessibility)&nbsp;[![Nobody has audited Purser against it; the checks are the project's own](https://img.shields.io/badge/audited-no_%C2%B7_the_project%27s_own_checks-46596a?style=flat-square&labelColor=0b1c2c)](#accessibility)&nbsp;[![Browser checks in Chromium and Firefox at 360 to 1440 px, light and dark, on every pull request](https://img.shields.io/badge/browser_checks-Chromium_%C2%B7_Firefox_%C2%B7_360_to_1440_px_%C2%B7_light%2C_dark-007f78?style=flat-square&labelColor=0b1c2c)](/test/browser/pages.check.ts)&nbsp;[![The product's pages: Dutch and English](https://img.shields.io/badge/languages-Dutch_%C2%B7_English_%28the_product%29-007f78?style=flat-square&labelColor=0b1c2c)](#internationalisation)&nbsp;[![No test session with a screen reader recorded yet](https://img.shields.io/badge/screen--reader_session-not_recorded_yet-46596a?style=flat-square&labelColor=0b1c2c)](#accessibility)
 
 [Accessibility](#accessibility) · [Internationalisation](#internationalisation) · [Report a problem](/.github/ISSUE_TEMPLATE/bug_report.yml)
 
 </div>
 
 What Purser's pages do for people with disabilities, what is checked automatically, what is not, and where Purser
-stands on languages and locales. Written on 19 November 2026; it states what is in the code and the checks, and names
+stands on languages and locales. Written on 19 November 2026, brought up to date on 24 December 2026; it states what is in the code and the checks, and names
 the gaps.
 
 ## Accessibility
 
-**The target** is WCAG 2.1 level AA for the hosted pages (the site, `/try`, `/try/sign`, the CFO's phone pages) and
+**The target** is WCAG 2.2 level AA for the hosted pages (the site, `/try`, `/try/sign`, the CFO's phone pages) and
 Purser Cloud's console. Nobody has audited Purser against it: the checks below are the project's own.
 
 What the pages do, and what checks it on every pull request (CI job `judge`, [ci.yml](/.github/workflows/ci.yml)):
@@ -48,7 +48,7 @@ flowchart LR
   BR --> C3["Touch targets 44 px<br/>at phone width, on the<br/>pages the check names"]
   BR --> C4["No sideways scroll<br/>at 360 px"]
   C1 & C2 & C3 & C4 --> PASS["Passes, or CI fails"]
-  NOT["Not yet: axe-core in CI, contrast on every page,<br/>a screen-reader session"]
+  NOT["Not yet: a person<br/>with a screen reader"]
   classDef purser fill:#5996f9,stroke:#246bdd,color:#ffffff
   classDef ok fill:#10b981,stroke:#047857,color:#111827
   classDef wait fill:#f59e0b,stroke:#b45309,color:#111827
@@ -57,8 +57,15 @@ flowchart LR
   class NOT wait
 ```
 
-Not done yet: no audit with a full automated rule set (such as axe-core) runs in CI, contrast is checked for the film
-but not for every page, and no test session with a screen reader (VoiceOver, NVDA, TalkBack) has been recorded. An
+**Signing a payment, for everyone** (24 December 2026, [cloud/src/everyone.ts](/cloud/src/everyone.ts)): what the button
+signs is said with the button, in sentences; "signed", "refused" and "paid" are said once; the focus is never lost; Easy
+reading, Read it to me and a print of an invoice's checks. Checked in Chromium through its accessibility tree by
+[everyone.check.ts](/test/browser/everyone.check.ts) and [everyone-site.check.ts](/test/browser/everyone-site.check.ts),
+run by hand (not in CI yet).
+
+axe-core runs nightly and on pull requests that change the site ([the runs](/docs/evidence/accessibility-axe.md)). Not
+done yet: no person with a screen reader (VoiceOver, NVDA, TalkBack) has tested the pages. What was measured, the known
+gaps and what a person still has to test: [the accessibility statement](/docs/accessibility-statement.md). An
 accessibility problem is a bug: report it as an issue ([bug report](/.github/ISSUE_TEMPLATE/bug_report.yml)).
 
 ## Internationalisation

@@ -14,22 +14,24 @@
  * (surface, sunken, accent, a partner's colour) are kept as the same few colours.
  */
 import { versioned } from "./assetVersions.js";
+import { FAMILY, OLDER } from "./family.js";
 
-const DARK = String.raw`
-  --bg:#07121d; --card:#0b1826; --raise:#132536; --line:#24394d; --text:#eef4f6; --muted:#a5b8c5;
-  --surface:#0b1826; --sunken:#132536; --border:#24394d; --faint:#a5b8c5;
-  --teal:#3fd0bf; --ok:#3fd0bf; --cyan:#4cc4ee; --cobalt:#8ea2ff; --violet:#b184ff; --rose:#ff6fb0; --bad:#ff7a52; --bad-2:#ff9152; --bad-3:#ff5c86;
-  --night:#0e1d2b; --end:#0e1d2b; --on-night:#eef4f6; --night-soft:#a5b8c5;
-  --on-accent:#07121d; --on-bad:#07121d; --track:#2b4157;
+const { light: L, dark: D } = FAMILY, { light: A, dark: B } = OLDER.site;
+const DARK = `
+  --bg:${D.ground}; --card:${D.sheet}; --raise:${D.tint}; --line:${D.line}; --text:${D.ink}; --muted:${D.soft};
+  --surface:${D.sheet}; --sunken:${D.tint}; --border:${D.line}; --faint:${D.soft};
+  --teal:${D.teal}; --ok:${D.teal}; --cyan:${B.cyan}; --cobalt:${B.cobalt}; --violet:${D.s2}; --rose:${D.s1}; --bad:${D.red}; --bad-2:${B.bad2}; --bad-3:${B.bad3};
+  --night:${B.night}; --end:${B.night}; --on-night:${D.ink}; --night-soft:${D.soft};
+  --on-accent:${D.ground}; --on-bad:${D.ground}; --track:${B.track};
   color-scheme:dark;`;
 
-export const SITE_TOKENS = String.raw`:root {
-  --bg:#eef3f4; --card:#ffffff; --raise:#e2eaec; --line:#c5d1d6; --text:#0b1c2c; --muted:#46596a;
-  --surface:#ffffff; --sunken:#e2eaec; --border:#c5d1d6; --faint:#46596a; --glass:var(--card); --glass-line:var(--line);
-  --teal:#007f78; --cyan:#0e8fb3; --cobalt:#1f3fd6; --violet:#7429cf; --rose:#cc1f73; --bad:#c42f08; --bad-2:#e8590c; --bad-3:#b0184a;
-  --night:#0a1826; --end:#0b1c2c; --on-night:#ffffff; --night-soft:#a9bccb;
-  --accent:var(--ok); --on-accent:#ffffff; --warn:var(--bad); --warn-line:var(--line); --track:#cbd6da; --on-bad:#ffffff;
-  --accent-ink:var(--accent); --accent-soft:var(--raise); --ok:#00706a; --ok-soft:var(--raise); --bad-soft:var(--raise);
+export const SITE_TOKENS = `:root {
+  --bg:${L.ground}; --card:${L.sheet}; --raise:${L.tint}; --line:${L.line}; --text:${L.ink}; --muted:${L.soft};
+  --surface:${L.sheet}; --sunken:${L.tint}; --border:${L.line}; --faint:${L.soft}; --glass:var(--card); --glass-line:var(--line);
+  --teal:${L.teal}; --cyan:${A.cyan}; --cobalt:${L.s3}; --violet:${L.s2}; --rose:${L.s1}; --bad:${L.red}; --bad-2:${A.bad2}; --bad-3:${A.bad3};
+  --night:${A.night}; --end:${L.ink}; --on-night:${A.white}; --night-soft:${A.nightSoft};
+  --accent:var(--ok); --on-accent:${A.white}; --warn:var(--bad); --warn-line:var(--line); --track:${A.track}; --on-bad:${A.white};
+  --accent-ink:var(--accent); --accent-soft:var(--raise); --ok:${L.tealText}; --ok-soft:var(--raise); --bad-soft:var(--raise);
   --metal:var(--text); --metal-soft:var(--raise); --awx:var(--text); --awx-soft:var(--raise); --claude:var(--text); --claude-soft:var(--raise);
   --a-sourcing:var(--raise); --a-support:var(--raise); --a-treasury:var(--raise);
   --btn-bg:var(--text); --btn-ink:var(--bg); --btn-line:transparent; --shadow:none; --hi:none; --glow:transparent;
@@ -63,7 +65,7 @@ ${selector}:checked::after { content: ""; width: 6px; height: 11px; margin-top: 
 /** The components, at the base of every public page's style (src/redesign/ui.ts CSS). */
 export const SITE_BASE_CSS = String.raw`
 body { margin: 0; background: var(--bg); color: var(--text); font: 450 18px/1.5 var(--font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; overflow-x: clip; }
-h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1, h2, h3 { margin: 0; text-wrap: balance; overflow-wrap: break-word; }
 h1, h2, .h-hero, .h-sec { font-stretch: 112%; font-weight: 720; letter-spacing: -.045em; line-height: .98; }
 h1, .h-hero { font-size: 50px; }
 h2, .h-sec { font-size: 36px; }

@@ -4,11 +4,11 @@
 
 # Accessibility statement
 
-**Purser aims for WCAG 2.2 level AA on its public pages and the approval page. This says what is tested, what is known not to meet it yet, and how to tell us.**
+**Purser aims for WCAG 2.2 level AA on its public pages, Purser Cloud and the approval page. This says what was measured on 24 December 2026, what does not meet it yet or is not known, and how to tell us.**
 
-[![Target: WCAG 2.2 AA](https://img.shields.io/badge/target-WCAG_2.2_AA-007f78?style=flat-square&labelColor=0b1c2c)](#the-target)&nbsp;[![Status: partially conformant](https://img.shields.io/badge/status-partially_conformant-46596a?style=flat-square&labelColor=0b1c2c)](#known-issues)&nbsp;[![Audited by a third party: no](https://img.shields.io/badge/third--party_audit-none-46596a?style=flat-square&labelColor=0b1c2c)](#how-it-is-tested)
+[![Target: WCAG 2.2 AA](https://img.shields.io/badge/target-WCAG_2.2_AA-007f78?style=flat-square&labelColor=0b1c2c)](#the-target)&nbsp;[![Status: known gaps](https://img.shields.io/badge/status-known_gaps-46596a?style=flat-square&labelColor=0b1c2c)](#known-gaps)&nbsp;[![Audited by a third party: no](https://img.shields.io/badge/third--party_audit-none-46596a?style=flat-square&labelColor=0b1c2c)](#what-a-person-still-has-to-test)
 
-[Target](#the-target) · [Tested](#how-it-is-tested) · [Known issues](#known-issues) · [Contact](#feedback-and-contact)
+[Target](#the-target) · [Measured](#what-was-measured) · [Help on the page](#help-on-the-page) · [Known gaps](#known-gaps) · [Still to test by a person](#what-a-person-still-has-to-test) · [Contact](#feedback-and-contact)
 
 </div>
 
@@ -16,40 +16,60 @@
 
 | Owner | Version | Written | Review by |
 |---|---|---|---|
-| The maintainer | 1.0 | 30 November 2026 | When the axe run changes, and at least on 30 May 2027 |
+| The maintainer | 2.0 | 24 December 2026 (1.0: 30 November 2026) | When a check below changes, and at least on 24 June 2027 |
 
 ## The target
 
-The public site (kit11), the hands-on demo (`/try`), Purser Cloud's console and the phone approval page aim for
-**WCAG 2.2 level AA**. Status on 30 November 2026: **partially conformant**. Some content does not meet AA yet (the
-[known issues](#known-issues)). This statement is the maintainer's own; no third party has audited the pages. It is
-written in the spirit of the European Accessibility Act and EN 301 549; whether those apply to Purser as a business is
-not assessed here (not legal advice).
+The public site, the hands-on demo (`/try/full`), Purser Cloud and the approval page aim for **WCAG 2.2 level AA**. They
+do not fully meet it: see the [known gaps](#known-gaps). This statement is the maintainer's own, from its own checks in
+one browser. No third party and no person with a disability has tested the pages. Whether the European Accessibility Act
+or EN 301 549 applies to Purser as a business is not assessed here (not legal advice).
 
-## How it is tested
+## What was measured
+
+In Chromium, on test data, on 24 December 2026. The checks are in the repository and can be run again.
 
 | What | How | Where |
 |---|---|---|
-| Structure in every browser check | One `h1`, the page's language, names for links and buttons, alt text, on each guest page | [docs/accessibility.md](accessibility.md), `test/browser/pages.check.ts` |
-| Deque's axe-core over WCAG 2.0, 2.1 and 2.2 A and AA | 21 pages at 390 px (light) and 1440 px (dark), reduced motion; the run fails on any serious or critical violation; nightly, on demand and on pages' pull requests | [docs/evidence/accessibility-axe.md](evidence/accessibility-axe.md), [scripts/a11y-axe.ts](../scripts/a11y-axe.ts) |
-| Keyboard and reduced motion | The navigation's "More" menu works from the keyboard, driven by keyboard in a browser check; animations stop or shorten under `prefers-reduced-motion` (asserted in tests) | [docs/accessibility.md](accessibility.md) |
-| Not done | A screen-reader walk-through by a person, a test with disabled users, a third-party audit | — |
+| Signing one payment with the keyboard alone | From the page to "signed" and back, in English and Dutch, on the invoice page and the approval page. What a screen reader is given is read from Chromium's accessibility tree: the amount, the payee, the last four of the account that is signed, the whole number on file for that supplier when it is the same account, until when, and that it is test money are said before the button and with it. "Signed", "paid" and "not signed" are each said once | [everyone.check.ts](../test/browser/everyone.check.ts) |
+| Purser Cloud: Welcome, Home, Invoices, an invoice, Suppliers, Security, Settings | At 320 px (a 1280 px window at 400%): no sideways scroll, the focus never wholly behind a bar, targets of 24 px or apart. With the text spacing of 1.4.12: no text cut off. Also forced colours, and a wrong key told at its field | the same |
+| Home, For companies, Answers, the Dutch page, the pilot form | At 320 px, with and without that text spacing: no sideways scroll. The pilot form keeps the focus inside, names what is missing and ties it to the field | [everyone-site.check.ts](../test/browser/everyone-site.check.ts) |
+| The payment signed on `/try/full` | The payee, the whole account number, the amount and "test money" are said with the button | the same |
+| axe-core 4.14.1, WCAG 2.0 to 2.2 A and AA | 42 page views of the public site: 0 serious or critical, 0 moderate or minor. Automatic rules find only part of the problems | [the record](evidence/accessibility-axe-2026-12-24.json), [how it runs](evidence/accessibility-axe.md) |
 
-## Known issues
+## Help on the page
 
-From the axe run of 30 November 2026 ([details and fixes](evidence/accessibility-axe.md)): **10 serious results, 0
-critical**.
+- **Easy reading**, in Settings and beside a payment to sign: larger text, more contrast, no movement, and the payment in
+  short sentences. Remembered per person, in that browser.
+- **Read it to me**, beside a payment to sign: the payment said aloud by a voice of the device itself. If the device has
+  none, the page says so; the payment is not sent to a voice on the internet.
+- **Print the checks** of an invoice: the checks alone, on paper.
+- **No Face ID?** The passkey then asks for what the device offers: a fingerprint, its PIN, another phone or a security key.
 
-| Issue | WCAG 2.2 | Where |
+## Known gaps
+
+| Gap | WCAG 2.2 | Where |
 |---|---|---|
-| Text with too little contrast (muted text, green pills, buttons) | 1.4.3 Contrast (Minimum) | /tasks and /try (light and dark), /alta, /month, /lab, /books (dark) |
-| A link's visible text is not part of its accessible name | 2.5.3 Label in Name | /trace, the refund links |
-| A second banner landmark | best practice (1.3.1) | /month, /lab |
-| A logo's alt text repeats the text beside it | best practice (1.1.1) | /, /home, /docs |
-| `role="tabpanel"` on an element that does not allow it | 4.1.2 Name, Role, Value | /proof |
+| The signed terms hold only the last four of the account. The whole number shown and said beside them is the one on file for that supplier; when it is another account, or no whole number is on file, the page says so and gives only the last four. The button waits while it is read (8 seconds at most; then the page says it could not be read), and it is read again at the press: when it changed, that press signs nothing and the page says so. A batch does the same for each payment in it. When a payee's account on file is another one, that payment or batch has no button to sign it, and the page says what to do | none fails; it limits what a person can check | the invoice page, a batch on Invoices and the approval page |
+| Some answers of the server are in English on a Dutch page. They are marked as English on the page, but not when a change is announced | 3.1.2 Language of Parts | Purser Cloud |
+| The payment's terms end after a set time (the page says when). They can't be extended; a new request has to be made and signed | 2.2.1 Timing Adjustable: a limit that protects the payment, but not judged by an outsider | signing |
+| Easy reading and Read it to me are not on the public site or on `/try/full` | none | the site |
+| A few labels are 12 px, such as the tabs at the foot of a phone's screen. They grow with the browser's zoom | none fails; hard to read | Purser Cloud |
+| The site is in English, with one page in Dutch | none | the site |
+| Not walked: every other page of the site, the pages for accountants and administrators, PDF exports, Firefox and Safari | not known | |
 
-The fixes are known and listed for the pages' code; until the serious ones are made, the nightly accessibility run
-fails, as it should. Content outside Purser (Airwallex's hosted onboarding, the demo film's player) is the provider's.
+What is not Purser's own (Airwallex's hosted pages, the film's player, the passkey window of the browser) is its maker's.
+
+## What a person still has to test
+
+A check reads what Chromium gives a screen reader. It can't tell whether that is pleasant, clear or enough. Still to do:
+
+1. Sign one payment, start to end, with NVDA and Firefox or Chrome on Windows, VoiceOver on an iPhone and a Mac, and
+   TalkBack on Android, by people who use them daily. Afterwards ask: what did you sign, for whom, and how much?
+2. The passkey window itself with a screen reader, including without Face ID.
+3. The amount and the account number in a Dutch and an English voice.
+4. Voice control and switch control, a magnifier, and a phone in one hand.
+5. Easy reading with people who are dyslexic, read slowly or are tired: is it easier?
 
 ## Feedback and contact
 
@@ -61,4 +81,4 @@ days (a target, one person). There is no other complaints route yet.
 ## See also
 
 - [accessibility.md](accessibility.md): how the pages are built for accessibility.
-- [evidence/accessibility-axe.md](evidence/accessibility-axe.md): the latest axe run.
+- [evidence/accessibility-axe.md](evidence/accessibility-axe.md): how the axe run works, and what it found first.

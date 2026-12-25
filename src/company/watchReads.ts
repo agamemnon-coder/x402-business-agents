@@ -3,6 +3,7 @@
 // visitor's data or a secret in it, with a time limit and a size limit; an answer that is not what it should be is null,
 // which Watch shows as unknown. The one optional token (GITHUB_READ_TOKEN) goes to api.github.com only: without it
 // GitHub answers a shared address only so often.
+import { legalEntityProblem, parseLegalEntity } from "../lib/legalEntity.js";
 import type { Doors } from "./setup.js";
 import { z } from "zod";
 import type { FailedRun, MainCommit, Settings, SiteAnswer } from "./watch.js";
@@ -85,7 +86,10 @@ const PAIRS = ["GITHUB", "GOOGLE", "MICROSOFT"].map((p) => [`OAUTH_${p}_CLIENT_I
 /** `told`: how many channels tell the owner of a pilot request; `doors`: who can open the desk (worker/src/inboxSession.ts). */
 export function settingsFrom(env: Record<string, unknown>, told: number, doors?: Doors): Settings {
   const on = (n: string) => typeof env[n] === "string" && env[n].trim() !== "";
-  const missing = NEEDED.flatMap((s) => s.names.filter((n) => !on(n)).map((name) => ({ name, for: s.for })));
+  const entity = parseLegalEntity(env.PURSER_LEGAL_ENTITY);
+  // An entity that is refused is as good as none: the agreements answer 404.
+  const missing = NEEDED.flatMap((s) => s.names.filter((n) => !on(n) || (n === "PURSER_LEGAL_ENTITY" && !entity)).map((name) => ({ name, for: s.for })));
+  if (entity && legalEntityProblem(env.PURSER_LEGAL_ENTITY)) missing.push({ name: "PURSER_LEGAL_ENTITY", for: { en: "your VAT number is refused and shown nowhere: use the VAT identification number, never the tax number", nl: "je btw-nummer wordt geweigerd en staat nergens: gebruik het btw-id, nooit het omzetbelastingnummer" } });
   if (!told) missing.unshift({ name: "PILOT_NTFY_URL", for: { en: "you are not told of a new pilot request", nl: "je krijgt geen bericht van een nieuwe pilotaanvraag" } });
   if (doors && !doors.key) missing.push({ name: "PILOT_INBOX_KEY", for: { en: "the relay token opens the pilot requests, and the rest of this desk stays shut", nl: "het relay-token opent de pilotaanvragen, en de rest van dit bureau blijft dicht" } });
   if (doors?.access && !doors.owners) missing.push({ name: "PILOT_OWNER_EMAILS", for: { en: "nobody can sign in through Access until you set this", nl: "niemand kan via Access inloggen tot je dit zet" } });

@@ -36,11 +36,12 @@ import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
-import { askPayeeBankAgain, vopOn, vopProviderFromNames, vopStanding, type VopProvider, type VopStanding } from "../policy/vop.js";
+import { askPayeeBankAgain, vopOn, vopProviderFromNames, vopStanding, type VopProvider, type VopStanding, vopRefusal } from "../policy/vop.js";
 import { rejectionWords } from "../lib/holdWords.js";
 import { earlyPayer, namingInvoices, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
+import { finderRun, type FinderResult } from "../finder/ledger.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { batchCard, batchFacts, describeTerms, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
@@ -65,7 +66,8 @@ import { ensureSecondKeyTables, factorsByPerson, SECOND_KEY_KEYS, secondKeyMessa
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityChange } from "../policy/securitySettings.js";
 import type { MoneySli } from "../ops/moneySli.js";
-import { policyValue } from "../policy/rules.js";
+import { coolingRefusal } from "../policy/payeeCooling.js";
+import { policyValue, halt } from "../policy/rules.js";
 import { haltWords, STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
 import { blockedApprovals, CANNOT_RUN_AS_SIGNED, isBlocked, lastBlock, neverAnew } from "../policy/blocked.js";
 import { accountOf, sameHolder, signerOf } from "../policy/samePeople.js";
@@ -84,7 +86,7 @@ import { sha256, type VaultSink } from "../vault/sink.js";
 import { actionBudget, type ClaudeAccess } from "./budget.js";
 import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
-import { copyInputs, copyRangeRefusal, heldByChecks, PRACTICE } from "../lib/practiceCopy.js";
+import { copyInputs, copyRangeRefusal, copyVat, type CopyVat, heldByChecks, PRACTICE } from "../lib/practiceCopy.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
@@ -110,7 +112,7 @@ import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
 import { beginExecution, cancelApproved, closeAsStale, onlyTightens, signedExpiry } from "../policy/approvals.js";
 import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
-import { frozenPayee, frozenPayees, guardKeys, isGuardKey, payeeKey, setPayeeFreeze } from "../policy/guardHold.js";
+import { frozenPayee, frozenPayees, guardHoldRefusal, guardKeys, isGuardKey, payeeKey, setPayeeFreeze } from "../policy/guardHold.js";
 import { payeeNamesOf } from "../policy/payeeNames.js";
 import { PERSON_STOP_KEY, setPersonStop, standingPersonStop, stopReach, type PersonStop } from "../policy/personStop.js";
 import { activeAlarmPause, ALARM_PAUSE_TRIGGERS, armAlarmPause, liftAlarmPauseByOwner, type AlarmPause, type AlarmTrigger } from "../policy/alarmPause.js";
@@ -128,13 +130,15 @@ import { payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
-import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
+import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask, callbackRefusal } from "../policy/callbackVerify.js";
 import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
-import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
-export type { CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
+import { type AccountDenied, accountDenied, BILL_CALL_STAYS, billCallsNaming, billCallToSign, billNumberRefusal, recordBillCall, recordWithdrawal, withdrawToSign } from "../policy/billCall.js";
+import { accountById, assertionTaken, billCallOf, billCalls, billCallView, callbackQueue, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type BillCalls, type BillCallView, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
+export type { BillCalls, BillCallView, CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
 import { recordNotaryRevocations } from "../notary/guard.js";
 import { useNotaryLinkFromEnv } from "../notary/client.js";
+import { payeeOnFile, type PayeeOnFile } from "./payeeOnFile.js";
 
 /** The reader that always takes the parser: no model is asked, and the invoice says it was read by the parser. */
 export const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no model is asked: the parser reads" }) } as Asker;
@@ -280,6 +284,8 @@ export interface ProposalView {
   kind: string;
   status: string;
   terms_sha256: string;
+  /** While it waits: when its time is over, as its terms say. Its invoices are free again at the first sync after that. */
+  expires_at?: string;
   /** What the passkey signs: the WebAuthn challenge of exactly these terms. */
   challenge: string;
   /** The details in these terms were read from the invoice by a model (src/lib/aiMark.ts readIsAi): the approval screens say so. */
@@ -403,6 +409,8 @@ export interface InvoiceView {
   /** When it came in (14 Nov: /try's finish says how long from upload to paid, from these two). */
   received_at?: string;
   findings: FindingView[];
+  /** Somebody called about this very account before and was told it is not theirs (src/policy/billCall.ts): who said it, when, on which bill and who noted it, and whether another owner withdrew that. It only warns. */
+  account_denied?: AccountDenied;
   /**
    * 14 Nov (jury): the checks code ran on this invoice that left no finding, so a page lists what was checked, never a
    * fixed list. not_paid_before: a supplier and a number were read and no copy was found; bank_on_file and
@@ -441,7 +449,7 @@ export interface InvoiceView {
    * the supplier, or block it, with the finding that decides. It is a reading of the same checks, never an action:
    * the invoice stays blocked and nothing is proposed, signed or paid.
    */
-  would?: { route: "pay_alone" | "ask_cfo" | "hold" | "wait" | "block"; code: string | null; reason: string | null };
+  would?: { route: "pay_alone" | "ask_cfo" | "hold" | "wait" | "block"; code: string | null; reason: string | null; copy?: "amount" | "currency" | null };
   /**
    * 22 Dec 2026: on an invoice the checks hold, what a person can do (src/lib/holdClear.ts): whether "I checked it, carry
    * on" is theirs to say (clear), the reasons it would be about and their hash, or why not (refusal) and what ends the hold
@@ -1100,6 +1108,27 @@ export class EngineHost {
     return apInvoices(this.deps.db).map((i) => this.view(i, held));
   }
 
+  /** The Finder (src/finder/): what these invoices say together. It reads, and changes nothing but its own notes. */
+  finder(paid: readonly string[], refused: readonly string[] = []): Promise<FinderResult> {
+    return finderRun(this.deps.db, this.now(), { paid, refused, own: this.deps.company.name, mayPay: (i) => this.mayPay(i) });
+  }
+
+  /** Whether nothing stops or questions a payment of this invoice now, so a page may say "pay it by": the stop, a freeze, a hold, a twin, a direct debit, a payment the bank may show already, a supplier not on file or whose account the execution guard would refuse. */
+  private mayPay(i: ApInvoiceRow): boolean {
+    const db = this.deps.db, v = this.view(i), payee = { vendor: i.vendor, iban_sha256: ibanSha(i.reading.iban) };
+    // The account on file is asked what the execution guard asks: cooling off, called back, and what its bank answered.
+    const ben = db.prepare("SELECT beneficiary_id FROM beneficiaries WHERE status = 'ACTIVE' AND lower(name) = lower(?)").all(i.vendor) as { beneficiary_id: string }[];
+    if (!ben.length) return false;
+    try {
+      for (const b of ben) {
+        const terms = { ...payee, kind: "invoice_payment", beneficiary_id: b.beneficiary_id, amount: i.total, currency: i.currency };
+        if (coolingRefusal(db, terms, secureTimes(db, this.now()).waiting) || callbackRefusal(db, terms) || vopRefusal(db, terms)) return false;
+      }
+    } catch { return false; }
+    if (halt(db, this.now()) || frozenPayee(db, payee) || (i.proposal_id && guardHoldRefusal(db, i.proposal_id, payee))) return false;
+    return !v.same_invoice && !v.debit_hold && !v.unmatched_lines && (v.payable || (i.status === "waiting_cfo" && !v.own_bank));
+  }
+
   invoice(id: string): InvoiceView | null {
     const inv = apInvoice(this.deps.db, id);
     return inv ? this.view(inv) : null;
@@ -1148,11 +1177,12 @@ export class EngineHost {
       ...((d) => (d ? { debit_hold: d } : {}))(this.debitOf(inv, held)),
       ...(own ? { own_bank: own } : {}),
       ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv)),
-      ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
+      ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: { ...this.wouldOf(inv), copy: copyRangeRefusal({ id: inv.id, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date }) } } : {}),
       ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.copyLinkOf(inv.id)) : {}),
       ...(this.deps.sandbox && this.deps.db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(PRACTICE_MADE, inv.id) ? { practice: true as const } : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
       ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "" } } : {}),
+      ...((d) => (d ? { account_denied: d } : {}))(accountDenied(this.deps.db, inv)),
       ...this.fixOf(inv),
     };
   }
@@ -1243,7 +1273,7 @@ export class EngineHost {
       if (!sup) return no("no_supplier", "this company has no practice supplier on file yet: nothing was made");
       let out: UploadResult | ComposeRefusal | null = null;
       for (const input of copyInputs(of, sup, PRACTICE, now)) {
-        out = await this.write(input, true);
+        out = await this.write(input, true, copyVat(row));
         if (!("refused" in out) || out.refused.field !== "invoice_no") break;
       }
       if (!out || "refused" in out || !out.invoice) return no("copy_refused", out && "refused" in out ? out.refused.message : "the practice copy could not be filed");
@@ -1322,8 +1352,8 @@ export class EngineHost {
   }
 
   proposal(id: string): ProposalView | null {
-    const p = this.deps.db.prepare("SELECT proposal_id, kind, status, terms_sha256, terms_json FROM proposals WHERE proposal_id = ?").get(id) as
-      { proposal_id: string; kind: string; status: string; terms_sha256: string; terms_json: string } | undefined;
+    const p = this.deps.db.prepare("SELECT proposal_id, kind, status, terms_sha256, terms_json, expires_at FROM proposals WHERE proposal_id = ?").get(id) as
+      { proposal_id: string; kind: string; status: string; terms_sha256: string; terms_json: string; expires_at: string } | undefined;
     if (!p) return null;
     const shownTerms = JSON.parse(p.terms_json) as Record<string, unknown>, other = this.deps.company.lang === "nl" ? "en" : "nl";
     const reasons = p.status === "PENDING_APPROVAL" ? secondKeyReasons(this.deps.db, p, this.now()) : [];
@@ -1366,7 +1396,7 @@ export class EngineHost {
     };
     const said = saidIn(this.deps.company.lang), saidOther = saidIn(other);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => this.passkeyBeside(p, r.credential_id)) : [];
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(reads.some((r) => readIsAi(r)) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(debit.length ? { supplier_collects: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, ...(p.status === "PENDING_APPROVAL" ? { expires_at: p.expires_at } : {}), challenge: challengeFor(p.terms_sha256), ...(reads.some((r) => readIsAi(r)) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(debit.length ? { supplier_collects: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       payees: payeeNamesOf(this.deps.db, shownTerms), ...(p.kind !== "policy_change" && frozenPayee(this.deps.db, shownTerms) ? { payee_frozen: true as const } : {}),
       ...(p.status === "PENDING_APPROVAL" && practiceNowIfSigned(this.deps.db, p.proposal_id, this.now()) ? { practice_now: true as const } : {}),
       ...(p.status === "APPROVED" ? this.stoodStill(p.proposal_id) : {}), ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
@@ -1722,11 +1752,21 @@ export class EngineHost {
   }
 
   /** A contact added to a supplier's master data by a signed-in person (`by`: their id); never from an invoice or an e-mail. */
-  callbackContactAdd(a: { by: string; vendor: string; kind: string; value: string; source: string; source_ref?: string | null }): Promise<{ ok: true; contact: ContactView } | { ok: false; reason: string }> {
+  // `bill`: added for a call about that held bill: a number that may not be used for it is refused, and nothing is stored.
+  callbackContactAdd(a: { by: string; vendor: string; kind: string; value: string; source: string; source_ref?: string | null; bill?: string }): Promise<{ ok: true; contact: ContactView } | { ok: false; code?: "not_usable" | "not_found"; reason: string }> {
     return this.act(async () => {
-      const { db } = this.deps;
+      const { db } = this.deps, now = this.now();
       try {
-        const c = addSupplierContact(db, { vendor: a.vendor, kind: a.kind, value: a.value, source: a.source, sourceRef: a.source_ref ?? null }, "human", this.now(), a.by);
+        if (a.bill !== undefined) {
+          const inv = apInvoice(db, a.bill);
+          if (!inv) return { ok: false as const, code: "not_found" as const, reason: "no invoice with this id" };
+          const why = billNumberRefusal(db, inv, { vendor: a.vendor, kind: a.kind, value: a.value, source_ref: a.source_ref ?? null }, now);
+          if (why) {
+            audit(db, "system", "bill_call.refused", inv.id, { why: why.slice(0, 300), by: a.by.slice(0, 120) }, now);
+            return { ok: false as const, code: "not_usable" as const, reason: `${why}; nothing was put on file` };
+          }
+        }
+        const c = addSupplierContact(db, { vendor: a.vendor, kind: a.kind, value: a.value, source: a.source, sourceRef: a.source_ref ?? null }, "human", now, a.by);
         return { ok: true as const, contact: contactView(c) };
       } catch (e) { return { ok: false as const, reason: callbackWords(e) }; }
     });
@@ -1750,13 +1790,20 @@ export class EngineHost {
   }
 
   /** A supplier's contact person's own data: their rows on file and the call-backs naming them (reads only). */
-  callbackContactExport(contactId: string): ContactPerson | null {
-    return contactPerson(this.deps.db, contactId);
+  callbackContactExport(contactId: string): (ContactPerson & { bill_calls: ReturnType<typeof billCallsNaming> }) | null {
+    const p = contactPerson(this.deps.db, contactId);
+    const bill_calls = p ? billCallsNaming(this.deps.db, p.contacts.map((c) => c.contact_id)) : [];
+    return p ? { ...p, bill_calls, stays: [...p.stays, ...(bill_calls.length ? [BILL_CALL_STAYS] : [])] } : null;
   }
 
   /** Erases a supplier's contact person (`by`: the owner's id); refused while a signed call-back names them. */
-  callbackContactErase(a: { by: string; contact_id: string }): Promise<ContactErasure> {
-    return this.act(async () => eraseContactPerson(this.deps.db, a.contact_id, a.by, this.now()));
+  callbackContactErase(a: { by: string; contact_id: string }): Promise<ContactErasure & { bill_calls?: ReturnType<typeof billCallsNaming> }> {
+    return this.act(async () => {
+      const out = eraseContactPerson(this.deps.db, a.contact_id, a.by, this.now());
+      // The notes of calls that name them stay, and are named (src/policy/billCall.ts).
+      const bill_calls = out.ok ? billCallsNaming(this.deps.db, out.erased) : [];
+      return out.ok ? { ...out, bill_calls, stays: [...out.stays, ...(bill_calls.length ? [BILL_CALL_STAYS] : [])] } : out;
+    });
   }
 
   /** A task opened for a new or changed account (`account`: its id in the queue), on the contact named or the oldest that qualifies. */
@@ -1831,6 +1878,85 @@ export class EngineHost {
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: callbackWords(e) }; }
       takeAssertion(db, signed, a.task_id, a.outcome, now);
       return { ok: true as const, task: callbackTaskView(db, out.task_id)!, lifted: out.status === "CONFIRMED" };
+    });
+  }
+
+  // --- A note of a call about a held bill (src/policy/billCall.ts): it pays nothing, ends no hold and is no call-back ----
+
+  /** The bills held for their account, with the numbers a person may call and what was noted. */
+  billCalls(): BillCalls { return billCalls(this.deps.db); }
+  /** One bill's: its `bill` is null when it is not held for its account; null when this company has no such bill. */
+  billCall(id: string): { bill: BillCallView | null } | null { const inv = apInvoice(this.deps.db, id); return inv ? { bill: billCallOf(this.deps.db, inv) } : null; }
+
+  /** The statement a person's passkey signs for a note on this bill now, its challenge (SHA-256("purser/bill-call/v1" || statement_sha256)) and their own keys. */
+  billCallStatement(a: { person: string; invoice_id: string; contact_id: string; outcome: string }): Promise<{ ok: true; outcome: string; recorded_at: string; statement: Record<string, string>; statement_sha256: string; challenge: string; rp_id: string; allow: string[] } | { ok: false; code: "not_found" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps, now = this.now();
+      if (!apInvoice(db, a.invoice_id)) return { ok: false as const, code: "not_found" as const, reason: "no invoice with this id" };
+      const allow = this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now));
+      if (!allow.length) return { ok: false as const, code: "refused" as const, reason: "you hold no approval passkey past its cooling-off in this company: a call is noted with your own passkey" };
+      try {
+        const s = billCallToSign(db, { tenant: this.billCallTenant(), invoiceId: a.invoice_id, contactId: a.contact_id, outcome: a.outcome }, now);
+        return { ok: true as const, outcome: a.outcome, recorded_at: s.statement.recorded_at!, statement: s.statement, statement_sha256: s.statement_sha256, challenge: s.challenge, rp_id: this.deps.rp.rpId, allow };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: callbackWords(e) }; }
+    });
+  }
+
+  /** A person notes what the supplier said, with their own passkey, past its cooling-off. Nothing else changes: the bill is held as it was. */
+  billCallRecord(a: { person: string; invoice_id: string; contact_id: string; outcome: string; recorded_at: string; credential: unknown }): Promise<{ ok: true; note_id: string; bill: BillCallView } | { ok: false; code: "not_found" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps, now = this.now();
+      if (!apInvoice(db, a.invoice_id)) return { ok: false as const, code: "not_found" as const, reason: "no invoice with this id" };
+      const signed = this.ownSignature(a, now);
+      if ("reason" in signed) return signed;
+      try {
+        const id = recordBillCall(db, { tenant: this.billCallTenant(), invoiceId: a.invoice_id, contactId: a.contact_id, outcome: a.outcome, recordedAt: a.recorded_at, response: a.credential }, signed.sha, "human", now);
+        return { ok: true as const, note_id: id, bill: billCallView(db, apInvoice(db, a.invoice_id)!) };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: callbackWords(e) }; }
+    });
+  }
+
+  /** The company the statements name: a note signed in one company says so. */
+  private billCallTenant(): string { return this.deps.tenantId ?? "runner"; }
+  /** What this person's own approval passkey signed, past its cooling-off; else the refusal, recorded. */
+  private ownSignature(a: { person: string; invoice_id: string; credential: unknown }, now: Date): { sha: string } | { ok: false; code: "refused"; reason: string } {
+    const refuse = (reason: string) => {
+      audit(this.deps.db, "system", "bill_call.refused", a.invoice_id, { why: reason.slice(0, 300), by: a.person.slice(0, 120) }, now);
+      return { ok: false as const, code: "refused" as const, reason };
+    };
+    const keyId = credentialIdOf(a.credential);
+    if (!keyId || !this.keysOf(a.person).some((k) => k.credential_id === keyId)) return refuse("the note was not signed with an approval passkey of yours in this company");
+    const cooling = this.coolingOf(keyId, now);
+    if (cooling) return refuse(`this approval key is in its cooling-off until ${cooling.until}: it notes no call before then`);
+    const sha = signedSha256(a.credential);
+    return sha ? { sha } : refuse("the assertion is incomplete");
+  }
+
+  /** What another owner signs to withdraw a "this is not our account" that was noted by mistake (src/policy/billCall.ts). */
+  billCallWithdrawStatement(a: { person: string; invoice_id: string; note_id: string }): Promise<{ ok: true; note_id: string; recorded_at: string; statement: Record<string, string>; statement_sha256: string; challenge: string; rp_id: string; allow: string[] } | { ok: false; code: "not_found" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps, now = this.now();
+      if (!apInvoice(db, a.invoice_id)) return { ok: false as const, code: "not_found" as const, reason: "no invoice with this id" };
+      const allow = this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now));
+      if (!allow.length) return { ok: false as const, code: "refused" as const, reason: "you hold no approval passkey past its cooling-off in this company: a note is withdrawn with your own passkey" };
+      try {
+        const s = withdrawToSign(db, { invoiceId: a.invoice_id, noteId: a.note_id, credentialId: allow[0]! }, now);
+        return { ok: true as const, note_id: a.note_id, recorded_at: s.statement.recorded_at!, statement: s.statement, statement_sha256: s.statement_sha256, challenge: s.challenge, rp_id: this.deps.rp.rpId, allow };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: callbackWords(e) }; }
+    });
+  }
+
+  /** Another owner withdraws the note (`person`: an owner's id, checked by the route). The note stays, and so does the hold on the bill. */
+  billCallWithdraw(a: { person: string; invoice_id: string; note_id: string; recorded_at: string; credential: unknown }): Promise<{ ok: true; denied: AccountDenied | null } | { ok: false; code: "not_found" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps, now = this.now(), inv = apInvoice(db, a.invoice_id);
+      if (!inv) return { ok: false as const, code: "not_found" as const, reason: "no invoice with this id" };
+      const signed = this.ownSignature(a, now);
+      if ("reason" in signed) return signed;
+      try {
+        recordWithdrawal(db, { tenant: this.billCallTenant(), invoiceId: a.invoice_id, noteId: a.note_id, recordedAt: a.recorded_at, response: a.credential }, signed.sha, "human", now);
+        return { ok: true as const, denied: accountDenied(db, inv) };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: callbackWords(e) }; }
     });
   }
 
@@ -3292,10 +3418,10 @@ export class EngineHost {
   }
 
   /** Inside the queue: the fields checked, the enterprise layout (src/engine/invoicePdf.ts) billed to this company, filed through the inbox. */
-  private async write(input: ComposeInput, practice = false): Promise<UploadResult | ComposeRefusal> {
+  private async write(input: ComposeInput, practice = false, vat: CopyVat | null = null): Promise<UploadResult | ComposeRefusal> {
     const fields = checkCompose(input, this.suppliers(), this.now());
     if ("refused" in fields) return fields;
-    const bytes = await invoicePdf({ fields, supplierKey: input.supplier_key, billTo: practice ? this.deps.company.name : `${this.deps.company.name} · Purser demo`, ...(practice ? { practice } : {}) });
+    const bytes = await invoicePdf({ fields, supplierKey: input.supplier_key, billTo: practice ? this.deps.company.name : `${this.deps.company.name} · Purser demo`, ...(practice ? { practice, vat } : {}) });
     return this.ingest({ bytes, filename: `${fields.invoiceNo.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`, mime: "application/pdf" }, { task: "engine.compose", practice });
   }
 
@@ -3488,6 +3614,12 @@ export class EngineHost {
     // The hash as stored with the proposal (what the passkey signs), never one recomputed from the instruction's text.
     const converts = !!(terms as { conversion?: unknown }).conversion;
     return { proposal_id: p.proposal_id, status: p.status, terms, canonical: canonicalTerms(terms), terms_sha256: p.terms_sha256, approved, expires_at: p.expires_at, ...(converts ? { fx_limit_bps: fxMarkupLimitBps(db) } : {}) };
+  }
+
+  /** The whole account number on file for each payment of a proposal's terms (./payeeOnFile.ts): beside them, never in them. */
+  payeeOnFile(proposalId: string): PayeeOnFile[] {
+    const t = this.terms(proposalId);
+    return t ? payeeOnFile(this.deps.db, t.terms as Record<string, unknown>) : [];
   }
 
   /**

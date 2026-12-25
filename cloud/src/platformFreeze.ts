@@ -57,7 +57,12 @@ export const FREEZE_THROUGH: ReadonlySet<string> = new Set([
   "POST /v1/auth/challenge", "POST /v1/auth/login", "POST /v1/auth/step-up/start", "POST /v1/auth/step-up", "POST /v1/auth/logout", "DELETE /v1/sessions/{id}",
   // The platform admin's sign-in and step-up, and the freeze route (to lift it).
   "POST /v1/admin/signin/challenge", "POST /v1/admin/signin", "POST /v1/admin/passkey/challenge", "POST /v1/admin/step-up", "POST /v1/admin/freeze",
+  // The breach desk (24 Dec 2026, ./breach/desk.ts): it sets the freeze, and must be able to go on under it. It only
+  // writes its own record, signs out and revokes; the one thing it lifts is a freeze it set, as the route above may.
+  "POST /v1/admin/breach", "POST /v1/admin/breach/{id}",
   // What only tightens.
+  // An agreement withdrawn only closes the way in for new invoices (./pilotAgreement.ts); recording one waits.
+  "POST /v1/admin/tenants/{id}/agreement/withdraw", "POST /v1/admin/subprocessor-agreements/{id}/withdraw",
   "POST /v1/engine/emergency-stop", "POST /v1/engine/payment-stop", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/proposals/{id}/cancel",
   "POST /v1/engine/passkeys/{credential}/revoke", "POST /v1/engine/passkey/pq/{credential}/revoke", "POST /v1/engine/passkey/pq/recovery/{id}/cancel",
   "POST /v1/engine/notary/devices/reenrolments/{id}/cancel", "POST /v1/recovery/{request}/cancel", "DELETE /v1/keys/{id}",

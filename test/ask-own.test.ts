@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ingestDocument } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
+import { correctedStop } from "../src/lib/correctionFields.js";
 import { pushToCloud } from "../src/cloudsync/client.js";
 import { openDb } from "../src/db/open.js";
 import { checkSentence, screenHistory, screenQuestion } from "../cloud/src/ask/core.js";
@@ -162,6 +163,7 @@ describe("what the reviewer found (22 Dec 2026)", () => {
 
   it("2. a payment that came back is not paid: held, still open and overdue, in both languages", async () => {
     await state({ status: "needs_review", paid_at: "2026-11-02T10:00:00Z", due: "2026-11-01" });
+    await audit("proposal.created", "P-ASK-1", { terms_sha256: "ab".repeat(32) }); // the request it was paid on, as the record holds it
     for (const [q, yes] of [[`Is ${aId} paid?`, /held/], [`Is ${aId} betaald?`, /vastgehouden|tegengehouden/]] as const) {
       const r = await own(q);
       expect(r.text, q).not.toMatch(/It is paid|Hij is betaald/);
@@ -209,8 +211,10 @@ describe("what the reviewer found (22 Dec 2026)", () => {
       [["proposal.approved", "payment.held_unconfirmed", "payment.hold_released", ["execution.blocked", { check: "payee_changed" }]], "blocked", /not paid.*bank account was changed/i, /niet betaald.*rekeningnummer/i, /One payment is held/],
       [["proposal.approved", ["execution.blocked", { check: "policy_hold" }], "proposal.executing"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
       [["proposal.approved", "guard.hold_set", ["execution.blocked", { check: "other" }], "guard.hold_lifted"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
-      [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /did not finish/i, /niet afgemaakt/i, /One payment is held/],
-      [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "", /signature/i, /handtekening/i, null],
+      [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is held/],
+      // Closed after it began, and no record yet says that nothing left (cloud/src/billState.ts): unknown, never a request to sign.
+      [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is held/],
+      [["proposal.approved", "proposal.cancelled"], "", /signature/i, /handtekening/i, null],
     ];
     for (const [events, stand, en, nl, waits] of cases) {
       await state({ status: "waiting_cfo" }); for (const e of events) await audit(typeof e === "string" ? e : e[0], PID, typeof e === "string" ? {} : e[1]);
@@ -284,7 +288,15 @@ describe("the fixed answers say what the code does", () => {
   it("starting again takes a signature, and what the bank has can't be called back; nothing says that only a signature pays", () => {
     const [en, nl] = all("stop");
     expect(en).toMatch(/starts payments again with a signature\. What the bank already has can't be called back/); expect(nl).toMatch(/met een handtekening weer aanzet\. Wat al bij de bank ligt, kun je niet terughalen/);
-    for (const t of all("misread")) expect(t).toMatch(/unless|tenzij/);
+    // A corrected invoice is the one that is never paid without a signature, whatever the limit: the code's own rule says so
+    // (correctedStop, asked by src/policy/approvals.ts). Of any other invoice the answer may say it only with its "unless".
+    expect(correctedStop({ document_corrected: {} })).toMatch(/the CFO signs it/); expect(correctedStop({})).toBeNull();
+    const corrected = [/After a correction an owner compares the invoice once more, and it is never paid without a signature\./, /Na een verbetering vergelijkt een eigenaar de factuur nog een keer, en zonder handtekening wordt hij nooit betaald\./];
+    all("misread").forEach((t, i) => {
+      expect(t).toMatch(corrected[i]!);
+      const rest = t.replace(corrected[i]!, "");
+      expect(/without (a|your) signature|zonder (jouw |een )?handtekening/i.test(rest) && !/unless|tenzij/.test(rest), rest).toBe(false);
+    });
   });
 });
 

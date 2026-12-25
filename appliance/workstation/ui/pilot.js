@@ -1,5 +1,5 @@
 // Purser Pilot (PILOT.md): where the pilot stands, from the repository's committed records (pilot.status). A ring of the
-// seven acceptance tests, each a card with what it proves and the tests that hold it; the ten onboarding steps as a
+// seven acceptance tests, each a card with what it proves and the tests that hold it; the eleven onboarding steps as a
 // track; the rollback. A missing or week-old record is shown as such, never as a pass. SVG built element by element.
 /* global document, window */
 "use strict";

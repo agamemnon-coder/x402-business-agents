@@ -1,6 +1,7 @@
 // The Worker's entry point: HTTP (the API), e-mail (Cloudflare Email Routing) and the scheduled job (retention purge,
 // housekeeping, expired staged exports). Bindings and secrets come from cloud/wrangler.jsonc and `wrangler secret put`; nothing secret is in git.
 
+import { sendAlarmPushes } from "./alarmPush.js";
 import { remindDueReviews } from "./accessReviewSign.js";
 import { runMonthlyDigests } from "./monthlyDigest.js";
 import { noticeModelChanges } from "./agentModels.js";
@@ -11,6 +12,7 @@ import { purgeExpired } from "./privacy.js";
 import { sweepExports } from "./exports.js";
 import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
+import { pruneSpentStates } from "./spentStates.js";
 import { pruneIdempotency } from "./idempotency.js";
 import { fieldKeyring, resealAll } from "./sealedFields.js";
 import { asSealedFiles, cloudBlobs } from "./sealedFiles.js";
@@ -88,8 +90,10 @@ export interface Bindings {
   MAIL_DOMAIN?: string;
   /** The security log's alarm thresholds (a var), e.g. "auth_failures=20,rate_limited=100,window=300"; unset: the defaults. */
   SECURITY_ALARMS?: string;
-  /** The operator's ntfy topic for testers' feedback (cloud/src/app.ts operatorPing): Worker secrets, never in config. */
+  /** The operator's ntfy topic for security alarms (cloud/src/alarmPush.ts), admin sign-ins and testers' feedback (cloud/src/app.ts): Worker secrets, never in config. */
   OPERATOR_NTFY_URL?: string;
+  /** The ids of the honeytokens the owner planted, comma-separated (cloud/src/alarmPush.ts); a secret. */
+  PLANTED_HONEYTOKENS?: string;
   /** 18 Dec 2026: a Cloudflare token that may edit the Email Routing rules of MAIL_ZONE_ID (./mailRoute.ts); a secret. */
   MAIL_ROUTE_TOKEN?: string;
   /** The zone that holds MAIL_DOMAIN (an id, not a secret). */
@@ -363,7 +367,7 @@ function envOf(b: Bindings): CloudEnv {
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
   return { ...(walletPass ? { walletPass } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
-    version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
+    version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.PLANTED_HONEYTOKENS ? { plantedTokens: b.PLANTED_HONEYTOKENS } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
     ...(assets || b.SITE ? { asset: async (path: string) => {
       // The fonts (the console's and the full demo's Inter and Mona Sans) come from the site Worker (the same files it
       // serves); when it has none, and for everything else, from this Worker's assets.
@@ -450,6 +454,8 @@ export default {
     // The security log to the owner's sink (./logShip.ts), on every cron: the five-minute one where there is one.
     const ship = async () => {
       try { await shipSecurityLog(env.sql, { LOG_SINK_URL: b.LOG_SINK_URL, LOG_SINK_TOKEN: b.LOG_SINK_TOKEN }, env.outbound ?? ((u, i) => fetch(u, i)), new Date()); } catch (e) { logEvent("error", "log_shipping_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+      // And the owner's phone at a new alarm that no request could send, such as one from a company's engine (./alarmPush.ts).
+      await sendAlarmPushes(env, new Date());
     };
     // P08-030: a recovered owner's approval keys the engine could not revoke at the recovery, retried until they are
     // (./recovery.ts). On every cron; one that fails is logged and keeps nothing else from running.
@@ -501,15 +507,21 @@ export default {
       }
     }
     if (frozen) { logEvent("warn", "daily_jobs_frozen", { note: "the platform freeze stands: the purge, the export sweep and the platform jobs wait until it is lifted" }); return; }
-    await purgeExpired(env.sql, env.blobs, new Date(), env.engine);
-    await pilotEnds();
-    // Staged exports past their day lose their parts (a request for the company does the same on its way).
-    await sweepExports(env.sql, env.blobs, new Date());
-    // Cloudflare's platform (cloud/src/edge/), after the purge and the sweep and each on its own: one that fails is
-    // logged and never keeps the others from running.
+    // Each job on its own: one that fails is logged and never keeps the others from running. The purge and the export sweep
+    // too (24 Dec 2026: before, a purge that failed as a whole skipped every retention job after it, that day).
     const edge = async (event: string, run: () => Promise<unknown>) => {
       try { await run(); } catch (e) { logEvent("error", event, { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // What this run deleted, as counts and nothing else: the one line that shows the deletion happened, and on which day.
+    const deleted = { companies: null as number | null, exports: null as number | null, spent_states: null as number | null };
+    await edge("purge_failed", async () => { deleted.companies = (await purgeExpired(env.sql, env.blobs, new Date(), env.engine)).length; });
+    await pilotEnds();
+    // Staged exports past their day lose their parts (a request for the company does the same on its way).
+    await edge("exports_sweep_failed", async () => { deleted.exports = await sweepExports(env.sql, env.blobs, new Date()); });
+    // Sign-ins and connections nobody finished (./spentStates.ts).
+    await edge("spent_states_prune_failed", async () => { deleted.spent_states = await pruneSpentStates(env.sql, new Date()); });
+    logEvent(Object.values(deleted).includes(null) ? "error" : "info", "retention_run", deleted);
+    // Cloudflare's platform (cloud/src/edge/), after the purge and the sweep.
     // Webhook secrets, alert targets and chat hooks written before they were sealed (30 Nov): sealed now, one row at a
     // time and only if unchanged since read (./sealedFields.ts). Without the key nothing changes.
     // 30 Nov (security review item 3): and every sealed value, the OAuth tokens too, sealed again under the current key
@@ -581,7 +593,7 @@ export default {
     // The access review due (./accessReviewSign.ts): 90 days after the last sign-off, every owner told once.
     await edge("access_review_remind_failed", async () => { await remindDueReviews({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // Last month's digest for every owner (./monthlyDigest.ts): kept in the portal, mailed where mail is set and on.
-    await edge("monthly_digest_failed", async () => { await runMonthlyDigests({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
+    await edge("monthly_digest_failed", async () => { await runMonthlyDigests({ sql: env.sql, origin: env.origin, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // An agent that runs another model than before (./agentModels.ts): every owner told once.
     await edge("model_change_notice_failed", async () => { await noticeModelChanges({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the

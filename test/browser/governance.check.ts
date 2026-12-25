@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { handle } from "../../cloud/src/app.js";
-import { EN } from "../fakes/apInvoices.js";
+import { EN, NL } from "../fakes/apInvoices.js";
 import { pdfOf } from "../fakes/pdf.js";
 import { addPerson, cloudAssertion, ORIGIN as TEST_ORIGIN, RP as TEST_RP, stepUpHeaders, testCloud } from "../support/cloud.js";
 import { accessReviewChallengeOf } from "../../src/lib/challengeDomain.js";
@@ -28,6 +28,8 @@ await c.env.sql.run("UPDATE tenants SET name = 'Northwind Outdoor', language = '
 const up = await c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: "bergtex.pdf", mime: "application/pdf", base64: (await pdfOf(EN)).toString("base64") } });
 ok(up.status === 200, "an invoice is read");
 ok((await c.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: t.session })).status === 200, "its payment is filed");
+// And one the checks hold: its supplier is not on file. The one above waits for a signature, which the month says apart from held.
+ok((await c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: "zeeland.pdf", mime: "application/pdf", base64: (await pdfOf(NL)).toString("base64") } })).status === 200, "a second invoice is read, and held");
 ok((await c.req("POST", "/v1/engine/sync", { key: t.session })).status === 200, "the read model is fed");
 await addPerson(c, "northwind-gov", t.session, "viewer", "Vera de Vries");
 const h = await stepUpHeaders(c, t.session, t.ownerPasskey);
@@ -67,14 +69,15 @@ await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
 
 /** The pages: where, what to wait for, what must be there, and the part to picture at 1440. */
 const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Promise<[boolean, string][]> }[] = [
-  { name: "why", hash: "#/invoices/AP-0001", wait: ".why-dossier:not([hidden]) dl", check: async (p) => {
+  { name: "why", hash: "#/invoices/AP-0001", wait: ".inv-rest", check: async (p) => {
+    await p.click("details.inv-rest > summary"); await p.waitForSelector(".why-dossier:not([hidden]) dl");
     const keys = await p.$$eval(".why-dossier dt", (xs) => xs.map((x) => x.textContent));
     return [[keys.join("|") === "What was read|What the checks found|Which rule applied|Who signed|What happened", `five lines (${keys.join(", ")})`],
       [(await p.locator(".why-dossier button").allTextContents()).join("|").includes("The full file (PDF)"), "the full file behind one button"]];
   } },
   { name: "access", hash: "#/records", wait: ".rec-rows li.rec-row", check: async (p) => {
     const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
-    return [[heads.join("|") === "People|API keys|Outside agents", `people, keys, outside agents (${heads.join(", ")})`],
+    return [[heads.join("|") === "People|API keys|Outside agents|For your auditor", `people, keys, outside agents (${heads.join(", ")})`],
       [/^Signed off on /.test((await p.locator(".rec-state").textContent()) ?? ""), "the last sign-off said"],
       [(await p.locator("#rec-sign.linkish").textContent()) === "Sign off again", "signed and unchanged: a quiet Sign off again"],
       [await sameLine(p), "the state stays on the first line, at the right"],
@@ -82,7 +85,7 @@ const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Pro
   } },
   { name: "monthly", hash: "#/records/monthly", wait: ".rec-month", check: async (p) => {
     const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
-    return [[heads.includes("Paid") && heads.includes("Held") && heads.includes("Kept monthly reports"), `paid, held, kept (${heads.join(", ")})`],
+    return [[!heads.includes("Paid") && heads.includes("Held, still open") && heads.includes("Kept monthly reports"), `held and kept; nothing was paid, so no empty Paid list (${heads.join(", ")})`],
       [(await p.locator("#rec-mail").count()) === 0 && /sends no e-mail yet/.test((await p.locator(".rec-state").first().textContent()) ?? ""), "no mail on this cloud: said, and no switch"],
       [await sameLine(p), "the amount stays on the first line, at the right"],
       [(await p.locator("#crumbs b").textContent()) === "Monthly report", "the line on top names the tab in words"],
@@ -90,7 +93,7 @@ const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Pro
   } },
   { name: "data", hash: "#/records/data", wait: ".rec-rows li.rec-row", check: async (p) => {
     const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
-    return [[heads.join("|") === "Suppliers' contact persons|Who processes it|How long it stays|What an erasure never touches", `who, how long, what stays (${heads.join(", ")})`],
+    return [[heads.join("|") === "Suppliers' contact persons|Who processes it|How it is encrypted|How long it stays|What an erasure never touches", `who, how long, what stays (${heads.join(", ")})`],
       [(await p.locator("#rec-mine").count()) === 1, "anyone downloads their own data"],
       [/anna\.weber@bergtex\.test/.test((await p.locator(".rec-rows").first().textContent()) ?? ""), "an owner sees the suppliers' contact persons, with their data and erasure"],
       [/No legal hold is set\./.test((await p.locator(".rec-sum").textContent()) ?? ""), "the owner reads whether a legal hold is set"],

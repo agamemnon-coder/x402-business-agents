@@ -5,7 +5,7 @@
 import { mergedWork } from "../growth/content.js";
 import type { Deadline } from "../company/api.js";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 /** What /policy is, for a link preview: the CFO changes an agent's limits there, signed with a passkey. */
 const POLICY_DESCRIPTION = "Purser's policy page: the CFO changes an agent's limits there, and every change is signed with a passkey.";
@@ -14,7 +14,7 @@ import { loadRecord } from "../redesign/run.js";
 import { proofData, RECEIPT_SAMPLE_FILE } from "../redesign/agentData.js";
 import { T0_READBACK_FILE } from "../accounting/t0Readback.js";
 import ts from "typescript";
-import { PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, MOVED, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP as DASHBOARD_CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE as DASHBOARD_PAGE, TRY_CSP, TRY_PAGE, TRY_SIGN_CSP, TRY_SIGN_PAGE, TRY_VERIFY_CSP, TRY_VERIFY_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, ADMIN_KEY_CSP, ADMIN_KEY_PAGE, INBOX_CSP, INBOX_PAGE, PROOF_SAMPLE_TEXT, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, NL_CSP, NL_PAGE, CONNECTIONS_CSP, CONNECTIONS_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, STATUS_CSP, STATUS_PAGE, ALTA_TX_TARGETS, LEGAL_PAGES, ANSWER_PAGES, LEGAL_TERMS } from "../servers/dashboard.js";
+import { PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, MOVED, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP as DASHBOARD_CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE as DASHBOARD_PAGE, TRY_CSP, TRY_PAGE, TRY_SIGN_CSP, TRY_SIGN_PAGE, TRY_VERIFY_CSP, TRY_VERIFY_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, ADMIN_KEY_CSP, ADMIN_KEY_PAGE, INBOX_CSP, INBOX_PAGE, PROOF_SAMPLE_TEXT, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, NL_CSP, NL_PAGE, CONNECTIONS_CSP, CONNECTIONS_PAGE, FAQ_CSP, FAQ_NL_CSP, FAQ_NL_PAGE, FAQ_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, STATUS_CSP, STATUS_PAGE, ALTA_TX_TARGETS, LEGAL_PAGES, ANSWER_PAGES, LEGAL_TERMS } from "../servers/dashboard.js";
 import { legalRouteFor } from "../lib/legalEntity.js";
 import { agentCard, llmsFull, pilotOffer } from "../redesign/forAgents.js";
 import { mcpCard, serverCard } from "../redesign/agentDiscovery.js";
@@ -34,6 +34,7 @@ import { APP_START_SCRIPT, appStartPage } from "../pwa/appPage.js";
 import { APP_ICON_PNGS } from "../pwa/icons.gen.js";
 import { ICON_VERSION } from "../ui/brand/mark.js";
 import type { AppFiles } from "../../worker/src/pwa.js";
+import { scheduledDeadlines } from "../compliance/fresh.js";
 import { inlinePhonePage } from "../approve/integrity.js";
 import { readIndexNowKey } from "../lib/indexNow.js";
 import { htmlToMarkdown } from "../lib/htmlMarkdown.js";
@@ -195,6 +196,9 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     onePager: flow(ONE_PAGER_PAGE),
     pilotScope: flow(PILOT_SCOPE_PAGE),
     connections: flow(CONNECTIONS_PAGE),
+    // /faq and /nl/faq (24 Dec 2026, src/redesign/faqPage.ts): what people ask first, from src/lib/faq.ts.
+    faq: flow(FAQ_PAGE),
+    faqNl: flow(FAQ_NL_PAGE),
     // /press (15 Dec 2026, src/redesign/press.ts): the award and the press contact.
     press: flow(PRESS_PAGE),
     // /trust (16 Dec 2026, src/redesign/trust.ts): a buyer's privacy and security questions, each routed to its record.
@@ -219,7 +223,9 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     // /inbox: the owner's pilot inbox (src/ops/inboxPage.ts).
     inbox: INBOX_PAGE,
     growthWork: mergedWork(read("../../CHANGELOG.md")),
-    deadlines: (JSON.parse(read("../../docs/evidence/company-deadlines.json")) as { deadlines: Deadline[] }).deadlines,
+    // The dated list, and the records a workflow makes again, read at build (src/compliance/fresh.ts scheduledDeadlines).
+    deadlines: [...(JSON.parse(read("../../docs/evidence/company-deadlines.json")) as { deadlines: Deadline[] }).deadlines,
+      ...scheduledDeadlines({ read: (f) => read(`../../${f}`), list: (d) => readdirSync(new URL(`../../${d}`, import.meta.url)) })],
     proofSamples: PROOF_SAMPLE_TEXT,
     trace: flow(TRACE_PAGE),
     runs: flow(RUNS_PAGE),
@@ -243,7 +249,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     images,
     versions: assetVersions(FONT, images),
     app: appFiles(css, images),
-    csp: { dashboard: DASHBOARD_CSP, month: MONTH_CSP, demo: DEMO_CSP, live: LIVE_CSP, film: FILM_CSP, try: TRY_CSP, lab: LAB_CSP, metal: METAL_CSP, metalReport: METAL_REPORT_CSP, visa: VISA_CSP, airwallex: AIRWALLEX_CSP, awxCalls: AWX_CALLS_CSP, partnersAirwallex: PARTNERS_AWX_CSP, claude: CLAUDE_CSP, security: SECURITY_CSP, docs: DOCS_CSP, privacy: PRIVACY_CSP, business: BUSINESS_CSP, onePager: ONE_PAGER_CSP, pilotScope: PILOT_SCOPE_CSP, connections: CONNECTIONS_CSP, press: PRESS_CSP, trust: TRUST_CSP, nl: NL_CSP, status: STATUS_CSP, books: BOOKS_CSP, home: HOME_CSP, watch: FILM_WATCH_CSP, replay: WATCH_CSP, proof: PROOF_CSP, verify: VERIFY_BUNDLE_CSP, adminKey: ADMIN_KEY_CSP, inbox: INBOX_CSP, trace: TRACE_CSP, runs: RUNS_CSP, notFound: NOT_FOUND_CSP, ...(trySign ? { trySign: TRY_SIGN_CSP, tryVerify: TRY_VERIFY_CSP } : {}), approve: phone.approve.csp, enrol: phone.enrol.csp, policy: phone.policy.csp },
+    csp: { dashboard: DASHBOARD_CSP, month: MONTH_CSP, demo: DEMO_CSP, live: LIVE_CSP, film: FILM_CSP, try: TRY_CSP, lab: LAB_CSP, metal: METAL_CSP, metalReport: METAL_REPORT_CSP, visa: VISA_CSP, airwallex: AIRWALLEX_CSP, awxCalls: AWX_CALLS_CSP, partnersAirwallex: PARTNERS_AWX_CSP, claude: CLAUDE_CSP, security: SECURITY_CSP, docs: DOCS_CSP, privacy: PRIVACY_CSP, business: BUSINESS_CSP, onePager: ONE_PAGER_CSP, pilotScope: PILOT_SCOPE_CSP, connections: CONNECTIONS_CSP, faq: FAQ_CSP, faqNl: FAQ_NL_CSP, press: PRESS_CSP, trust: TRUST_CSP, nl: NL_CSP, status: STATUS_CSP, books: BOOKS_CSP, home: HOME_CSP, watch: FILM_WATCH_CSP, replay: WATCH_CSP, proof: PROOF_CSP, verify: VERIFY_BUNDLE_CSP, adminKey: ADMIN_KEY_CSP, inbox: INBOX_CSP, trace: TRACE_CSP, runs: RUNS_CSP, notFound: NOT_FOUND_CSP, ...(trySign ? { trySign: TRY_SIGN_CSP, tryVerify: TRY_VERIFY_CSP } : {}), approve: phone.approve.csp, enrol: phone.enrol.csp, policy: phone.policy.csp },
   };
   // 21 Dec 2026 (Markdown for agents): each public page as Markdown, from the page the site serves (src/lib/htmlMarkdown.ts).
   pages.markdown = publicMarkdown(pages);
@@ -254,7 +260,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
 const PUBLIC_KEYS: Readonly<Record<string, keyof Pages>> = {
   "/home": "home", "/watch": "watch", "/proof": "proof", "/verify": "verify", "/runs": "runs", "/trace": "trace", "/security": "security", "/docs": "docs",
   "/books": "books", "/status": "status", "/airwallex": "airwallex", "/airwallex/calls": "awxCalls", "/alta": "metal", "/visa": "visa", "/claude": "claude",
-  "/business": "business", "/one-pager": "onePager", "/privacy": "privacy", "/partners/airwallex": "partnersAirwallex", "/pilot-scope": "pilotScope", "/connections": "connections",
+  "/business": "business", "/one-pager": "onePager", "/privacy": "privacy", "/partners/airwallex": "partnersAirwallex", "/pilot-scope": "pilotScope", "/connections": "connections", "/faq": "faq", "/nl/faq": "faqNl",
   "/press": "press", "/trust": "trust", "/nl": "nl",
 };
 
@@ -295,5 +301,9 @@ export function assetVersions(font: Buffer, images: Record<string, { data: strin
 }
 
 export function pagesModule(pages: Pages): string {
-  return `// Generated by npm run relay:deploy from src/ (src/relay/assets.ts). Do not edit; not in git.\nimport type { Pages } from "./core.js";\nexport const PAGES: Pages = ${JSON.stringify(pages)};\n`;
+  // A picture served under two names is stored once (24 Dec 2026: og.png and og-1221.png are the same 295 KB).
+  const seen = new Set<string>(), twice: string[] = [];
+  for (const { data } of Object.values(pages.images ?? {})) { if (data.length > 1000 && seen.has(data) && !twice.includes(data)) twice.push(data); seen.add(data); }
+  const body = twice.reduce((s, data, i) => s.replaceAll(JSON.stringify(data), () => `SAME[${i}]!`), JSON.stringify(pages));
+  return `// Generated by npm run relay:deploy from src/ (src/relay/assets.ts). Do not edit; not in git.\nimport type { Pages } from "./core.js";\nconst SAME: readonly string[] = ${JSON.stringify(twice)};\nexport const PAGES: Pages = ${body};\n`;
 }

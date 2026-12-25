@@ -95,7 +95,7 @@ async function look(o: { width: number; height: number; lang: "en" | "nl"; dark?
     const r = (e) => e.getBoundingClientRect();
     return {
       lang: document.documentElement.lang, wide: document.documentElement.scrollWidth, inner: innerWidth, h: innerHeight,
-      amountTop: r(amount).top, amountBottom: r(amount).bottom, payeeBottom: r(payee).bottom, amountText: amount.textContent, spoken: amount.getAttribute("aria-label"),
+      amountTop: r(amount).top, amountBottom: r(amount).bottom, payeeBottom: r(payee).bottom, amountText: amount.textContent, spoken: amount.nextElementSibling.textContent,
       paths: [...document.querySelectorAll("#av-terms .row")].map((e) => e.dataset.path), button: { h: r(b).height, w: r(b).width, text: b.textContent },
       order: [...document.querySelectorAll("#av > *")].map((e) => e.className),
       top: [...document.querySelectorAll("#av .head [data-role]")].map((e) => ({ path: e.dataset.path, role: e.dataset.role, text: e.textContent })),
@@ -111,7 +111,7 @@ async function look(o: { width: number; height: number; lang: "en" | "nl"; dark?
   ok(!small.length, `${o.name}: every link and button is at least 44 px tall${small.length ? `: ${small.map((t) => `${t.what} ${t.height} px`).join(", ")}` : ""}`);
   ok(JSON.stringify(m.paths) === JSON.stringify(signedPaths), `${o.name}: every signed field is listed under its own name, in canonical order, and nothing else (${m.paths.length} of ${signedPaths.length})`);
   ok(o.lang === "nl" ? /^EUR \d{1,3}(\.\d{3})*,\d{2}$/.test(m.amountText ?? "") : /^EUR \d{1,3}(,\d{3})*\.\d{2}$/.test(m.amountText ?? ""), `${o.name}: the amount in ${o.lang === "nl" ? "Dutch" : "English"} form (${m.amountText})`);
-  ok(o.lang === "nl" ? / euro( en \d+ cent)?$/.test(m.spoken ?? "") : / euro( and \d+ cents)?$/.test(m.spoken ?? ""), `${o.name}: the amount's spoken form for a screen reader (${m.spoken})`);
+  ok(o.lang === "nl" ? /^\d+ euro( en \d+ cent)?$/.test(m.spoken ?? "") : /^[\d,]+ euros?( and \d+ cents?)?$/.test(m.spoken ?? ""), `${o.name}: the amount's spoken form for a screen reader (${m.spoken})`);
   ok(m.button.h >= 48 && (o.width > 600 || m.button.w >= o.width - 40) && (m.button.text ?? "").includes(m.amountText ?? "?"), `${o.name}: the button is at least 48 px tall, full width on a phone, and says the amount (${Math.round(m.button.h)} px: ${m.button.text})`);
   if (shots) {
     await x.page.screenshot({ path: `${shots}/approve-view-${o.name}.png` });

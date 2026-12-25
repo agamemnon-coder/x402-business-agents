@@ -12,7 +12,7 @@
 //                              never a wipe (money-path review): refused while money is moving; otherwise the invoices
 //                              not yet paid are archived and nothing that makes a bill pay once, or approves, is touched
 import { z } from "zod";
-import { AuthError, type Caller } from "./auth.js";
+import { AuthError, withinRate, type Caller } from "./auth.js";
 import type { EngineApi, UploadResult } from "./engine/api.js";
 import { companyMode, PilotRefused, reserveIntake, type IntakeChannel } from "./pilot.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
@@ -47,6 +47,8 @@ export const GENERATE_MAX = 25;
  * minutes. Under the most Claude actions allowed at once across the pilots (./pilotReads.ts max_inflight).
  */
 export const GENERATE_LANES = 3;
+/** How many of a pilot's two papers one company can have drawn a minute. */
+export const PAPERS_PER_MINUTE = 12;
 
 /** Each item once, at most `lanes` at a time, in order; an item starts when what it comes `after` is done. The first failure stops the rest and is thrown. */
 export async function inLanes<T>(items: readonly T[], lanes: number, after: (x: T) => readonly T[], run: (x: T) => Promise<void>): Promise<void> {
@@ -190,7 +192,7 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       const t = c.caller!.tenantId, db = new TenantDb(c.env.sql, t);
       await requireSandbox(c.env.sql, t);
       const s = await savings(db, c.env.sql);
-      return json(200, { told: await readTold(db), savings: s && { ...s, rows: s.rows.slice(-ROWS_SHOWN) }, headline: s ? savedHeadline(s.month?.saved_minutes ?? 0, await langOf(c.env.sql, t)) : null });
+      return json(200, { told: await readTold(db), savings: s && { ...s, rows: s.rows.slice(-ROWS_SHOWN) }, headline: s?.month ? savedHeadline(s.month.saved_minutes, await langOf(c.env.sql, t)) : null });
     } },
     { method: "POST", path: "/v1/sandbox/time", summary: "A sandbox company only, a signed-in person: what invoices cost the company today: { invoices, invoices_per (week, month), hours, hours_per (week, month) }. Asked again, the new answer replaces the old one.", need: "ap", run: async (c) => {
       const who = c.caller!;
@@ -210,6 +212,19 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       const pdf = await savingsPdf({ company, lang: asked === "en" || asked === "nl" ? asked : await langOf(c.env.sql, t), asOf: c.now.toISOString(), s });
       return new Response(new Uint8Array(pdf), { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="purser-hours-saved-${c.now.toISOString().slice(0, 10)}.pdf"`, "cache-control": "no-store" } });
     } },
+    // The two papers a pilot ends with (./keepsReport.ts, ./keepsAccountant.ts), drawn when they are asked for (./keepsFile.ts).
+    ...(["report", "accountant"] as const).map((what): SandboxRoute<C> => ({ method: "GET", path: `/v1/sandbox/${what}.pdf`, need: "read",
+      summary: what === "report" ? "A sandbox company only: the pilot's report (PDF) for whoever decides: what came in, what was paid and by whose decision, what was held and why, what went wrong, and every payment with its fingerprint. ?lang= en or nl, else the company's language."
+        : "A sandbox company only: one page (PDF) for the company's accountant: what they get, how an invoice goes into the books, with one from the company's own ledger, and how to check it. ?lang= en or nl, else the company's language.",
+      run: async (c) => {
+        const t = c.caller!.tenantId, asked = c.url.searchParams.get("lang");
+        await requireSandbox(c.env.sql, t);
+        // Each paper reads all of the company's rows and its log, and draws a file: a few a minute are enough for people.
+        if (!(await withinRate(c.env.sql, `papers:${t}`, c.now, { windowSec: 60, max: PAPERS_PER_MINUTE }))) throw new AuthError(429, `at most ${PAPERS_PER_MINUTE} of these papers a minute for one company; try again in a minute`);
+        const { keepsFile } = await import("./keepsFile.js");
+        const pdf = await keepsFile(what, new TenantDb(c.env.sql, t), c.env.sql, c.now, asked === "en" || asked === "nl" ? asked : await langOf(c.env.sql, t));
+        return new Response(new Uint8Array(pdf), { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="purser-${what === "report" ? "pilot-report" : "for-the-accountant"}-${c.now.toISOString().slice(0, 10)}.pdf"`, "cache-control": "no-store" } });
+      } })),
     { method: "GET", path: "/v1/sandbox/claude", summary: "A sandbox company only: what Claude did for it, from its own audit log: calls and tokens for reading and for deciding, the cost at list price, the newest calls (never what was read), and the reads it has left.", need: "read", run: async (c) => {
       const t = c.caller!.tenantId;
       await requireSandbox(c.env.sql, t);

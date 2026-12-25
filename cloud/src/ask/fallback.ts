@@ -5,12 +5,14 @@
 // guard.ts) or anything a payment rests on.
 //
 // Off unless the owner set both: the Worker's Workers AI binding (wrangler: "ai": { "binding": "AI" }) and the plain var
-// AI_FALLBACK_WORKERS_AI_MODEL (a model id such as @cf/meta/llama-3.3-70b-instruct-fp8-fast). Only when Claude could
+// AI_FALLBACK_WORKERS_AI_MODEL (a model id such as @cf/meta/llama-3.3-70b-instruct-fp8-fast), and refused even then
+// while the service's row in the third-party register is incomplete (src/compliance/recordedServices.ts). Only when Claude could
 // not be reached at all (an HTTP 429/5xx/529, a timeout, the chain's own 503) and before Claude said a word; a refusal
 // is Claude's answer and is never handed to another model. The fallback gets no tools: it answers from what the round
 // was given (the docs passages and any reads already made). It is counted against the question's reservation at Haiku's
 // prices (./model.ts askCostMicros), so the caps hold as they do for Claude.
 import { z } from "zod";
+import { fallbackRecorded } from "../../../src/compliance/recordedServices.js";
 import { AI_EVENTS, aiUnavailable, breakerFailed, breakerState, breakerSucceeded, type AiLog } from "../../../src/lib/aiChain.js";
 import { minimiseForModel } from "../../../src/lib/modelMinimise.js";
 import { logEvent } from "../log.js";
@@ -37,6 +39,7 @@ export function workersAiFrom(env: { AI?: WorkersAi | undefined; AI_FALLBACK_WOR
   if (!raw?.trim()) return null;
   const m = ModelId.safeParse(raw);
   if (!m.success || typeof env.AI?.run !== "function") { log(AI_EVENTS.configRefused, { hop: "workers_ai", why: m.success ? "no_binding" : "model" }); return null; }
+  if (!fallbackRecorded("cloudflare-workers-ai")) { log(AI_EVENTS.configRefused, { hop: "workers_ai", why: "not_recorded" }); return null; }
   return { ai: env.AI, model: m.data };
 }
 

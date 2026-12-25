@@ -1,6 +1,6 @@
 // The people of a company in the tests that run the Worker in local workerd (test/cloud-*-workerd.test.ts), where no
 // test writes a row: an owner signed in with a passkey, and a platform admin who records the signed agreement in
-// person, each over the cloud's own routes. Made-up names and keys.
+// person, each over the cloud's own routes; only a final text has no route yet (./workerdSeed.ts). Made-up names and keys.
 import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { ADMIN_STEP_UP_HEADER } from "../../cloud/src/adminPasskeys.js";
 import { PRIVACY_NOTICE } from "../../cloud/src/privacy.js";
@@ -41,7 +41,9 @@ export function workerdPeople(req: Req) {
     /** The company's signed agreement recorded: before it, no own invoice goes in (docs/pilot/agreement-gate.md). */
     async agreement(tenantId: string): Promise<void> {
       const a = await (session ??= adminIn());
-      must(await req("POST", `/v1/admin/tenants/${tenantId}/agreement`, { ...a, body: { version: "1.0", signed_on: new Date().toISOString().slice(0, 10), signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true } }), 201, "agreement");
+      must(await req("POST", `/v1/admin/tenants/${tenantId}/agreement`, { ...a, body: { version: "0.2", language: "en", signed_on: new Date().toISOString().slice(0, 10), signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true, leak_contact: { name: "Test Contact", email: "privacy@firm.example", phone: "+31 20 000 0000" } } }), 201, "agreement");
+      // The text recorded above is a draft, which opens nothing: a final one, and Purser's own agreements (./workerdSeed.ts).
+      must(await req("POST", `/__test/agreement/${tenantId}`), 201, "final agreement");
     },
   };
 }

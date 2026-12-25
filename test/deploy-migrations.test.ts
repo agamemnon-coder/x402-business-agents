@@ -104,6 +104,16 @@ describe("the migrations on the database that is live now", () => {
     expect(db.prepare("SELECT practice FROM claude_reads").all()).toEqual([{ practice: 0 }]);
   });
 
+  it("keep a signed agreement, and the texts a Worker already recorded with it", () => {
+    const db = live();
+    db.exec(read("0001_init.sql"));
+    db.exec(`INSERT INTO pilot_agreement (tenant_id, version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until) VALUES ('t_a', '0.2', '2026-12-01', 'Test Signatory', 'Director', 'platform:x', '2026-12-02', '2033-12-31');
+      INSERT INTO pilot_agreement_texts (tenant_id, version, recorded_at, language, texts_json) VALUES ('t_a', '0.2', '2026-12-02', 'nl', '[1]')`);
+    db.exec(read("0085_agreement_texts.sql"));
+    expect(db.prepare("SELECT version, signatory_name FROM pilot_agreement").all()).toEqual([{ version: "0.2", signatory_name: "Test Signatory" }]);
+    expect(db.prepare("SELECT language, texts_json FROM pilot_agreement_texts").all()).toEqual([{ language: "nl", texts_json: "[1]" }]);
+  });
+
   it("leave the live version working after each one: a run that stopped half way, and a rollback, are safe", () => {
     const db = live(), before = tables(db);
     for (const f of PENDING) {

@@ -82,11 +82,15 @@ function bValue(path: string, param: string): string | null {
       ["/v1/engine/payees/", b.payee!],
       // A supplier's contact person (governance, 22 Dec 2026): an id of B's form (another company's real one: test/governance-contact-person.test.ts).
       ["/v1/engine/supplier-contacts/", "K-bravo-0001"],
+      // A call about a held bill (24 Dec 2026) names the bill: B's engine invoice.
+      ["/v1/engine/bill-calls/", b.engineInvoice!],
       ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/invoices/", b.invoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
       ["/v1/users/", B.owner], ["/v1/mail/", b.mail!], ["/v1/export/staged/", b.staged!], ["/v1/export/download/", b.staged!], ["/v1/sessions/", b.session!], ["/v1/changes/", b.change!],
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],
       // A payment's dispute evidence names B's engine proposal.
       ["/v1/payments/", b.proposal!],
+      // A data breach case: B was shown none here (one that B was shown: test/breach-desk.test.ts).
+      ["/v1/incident/", "BR-2026-001"],
       // Objects B holds none of here: an id of B's form, which must answer like a missing one.
       ["/v1/cards/actions/", "ca_bravo_0001"], ["/v1/security/guard/", "g_bravo_0001"], ["/v1/claude/connectors/", "cc_bravo_0001"],
       // An agent's id names one of the caller's own agents (payer, sourcing…), never another company's.

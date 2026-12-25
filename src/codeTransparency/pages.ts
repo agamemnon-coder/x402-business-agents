@@ -4,11 +4,12 @@
 //
 // kit11: the phone's approve, enrol and policy pages (their one script inline, under a CSP of its hash) and the installed
 // app's start page (one script from /assets/app.js, with its integrity attribute). purser-try: the console at /, where
-// an owner or CFO approves in the browser (its scripts inline under a per-response nonce: the nonce is an attribute,
-// not part of the script's text, so the text's hash is fixed at build), and the PDF frame /pdfview. purser-cloud: the same.
+// an owner or CFO approves in the browser (two short scripts inline under a per-response nonce, an attribute
+// and no part of their text, and the files they load, cloud/src/parts/page.ts, each by its address), and the PDF frame /pdfview. purser-cloud: the same.
 
 import { createHash } from "node:crypto";
 import { consolePage, pdfViewPage } from "../../cloud/src/console.js";
+import { portalOf, portalPage } from "../../cloud/src/parts/page.js";
 import { APP_START_SCRIPT, appStartPage } from "../pwa/appPage.js";
 import { phonePages } from "../relay/assets.js";
 import { ICON_VERSION } from "../ui/brand/mark.js";
@@ -27,7 +28,7 @@ export function pageScripts(html: string, served: Record<string, string>): PageS
 }
 
 /** The approval pages of a target, with their scripts. */
-export function approvalPages(target: string, origin: string): ManifestPage[] {
+export async function approvalPages(target: string, origin: string): Promise<ManifestPage[]> {
   if (target === "kit11") {
     const phone = phonePages();
     const served = { "/assets/app.js": APP_START_SCRIPT };
@@ -43,8 +44,10 @@ export function approvalPages(target: string, origin: string): ManifestPage[] {
   if (target === "purser-try" || target === "purser-cloud") {
     const o = new URL(origin);
     const cfg = { origin: o.origin, rpId: o.hostname, mailDomain: "", engine: true };
+    // The console's document (two short scripts) and every file it may load, each by its address and its bytes.
+    const page = (n: string) => consolePage(n, cfg), files = [...(await portalOf(page)).files.values()].filter((f) => f.type.startsWith("text/javascript"));
     return [
-      { path: "/", scripts: pageScripts(consolePage("NONCE", cfg), {}) },
+      { path: "/", scripts: [...pageScripts(await portalPage("NONCE", JSON.stringify(cfg), page), {}), ...files.map((f) => ({ src: f.path, sha384: sha384(String(f.body)) }))] },
       { path: "/pdfview", scripts: pageScripts(pdfViewPage("NONCE", o.origin), {}) },
     ];
   }

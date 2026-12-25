@@ -15,7 +15,7 @@
 //   --domain-fixture <file>                 the domain's answers from a recorded file (test/fixtures/domain/), no network
 //
 // Each layer is on, off or staged (built and partly set up: what is left is named), or wrong (an endpoint answers with
-// a key other than the one pinned; exit 1). Every value read from a file or an endpoint is parsed with zod first and
+// a key other than the one pinned; exit 1). The owners' mail not known to be on is exit 1 too, unless --offline. Every value read from a file or an endpoint is parsed with zod first and
 // treated as data.
 
 import { existsSync, readFileSync } from "node:fs";
@@ -37,6 +37,10 @@ import { COOLING_HOURS_KEY, SECOND_CHANNEL_KEY, SECURE_TIME_REQUIRED } from "../
 export const PUBLIC_VALUES_FILE = "ops/go-live/public-values.json";
 
 export type State = "on" | "off" | "staged" | "wrong" | "n/a";
+/** Purser Cloud's own health answer, which needs no key. */
+const CLOUD_HEALTH = "https://app.purseragent.com/v1/health";
+const CloudMail = z.object({ mail: z.object({ ok: z.boolean() }) });
+
 export interface Layer { id: string; name: string; state: State; detail: string }
 
 /** The only configuration read from the environment: not a secret. */
@@ -189,9 +193,22 @@ export async function goLiveStatus(o: StatusOptions): Promise<Layer[]> {
     const on = where.filter(([, v]) => isOn(v)).map(([w]) => w);
     layers.push({ id, name: `Payment control ${key}`, state: on.length ? "on" : "off", detail: on.length ? `on by default in ${on.join(" and ")}` : "off by default in Purser Cloud and /try; each company's CFO turns it on (a tightening, no Face ID needed); see ops/go-live/README.md, step 8" });
   }
+  layers.push(await ownerMailLayer(o));
   if (o.domain) layers.push(...(await domainLayers(o.domain)));
   return layers;
 }
+
+/** Whether Purser Cloud can mail a company's owners. Before a firm gets a key this must be on: else no owner is mailed about a new passkey, a recovery or the pilot's end. */
+async function ownerMailLayer(o: StatusOptions): Promise<Layer> {
+  const at = { id: "owner-mail", name: "Mail to a company's owners" };
+  const r = await get(o, CLOUD_HEALTH), said = r?.status === 200 ? CloudMail.safeParse(r.body) : null;
+  if (!said?.success) return { ...at, state: "staged", detail: `not checked: ${o.offline ? "--offline" : `${CLOUD_HEALTH} did not say whether mail is set`}` };
+  return said.data.mail.ok ? { ...at, state: "on", detail: "the live cloud has a mail provider" }
+    : { ...at, state: "off", detail: "the live cloud has no mail provider: each notice to an owner says no e-mail was sent; set RESEND_API_KEY and ALERT_EMAIL_FROM on purser-cloud" };
+}
+
+/** What makes the check fail (exit 1): a wrong key anywhere, or the owners' mail not known to be on. */
+export const notReady = (layers: Layer[]): Layer[] => layers.filter((l) => l.state === "wrong" || (l.id === "owner-mail" && l.state !== "on"));
 
 /** The security headers each Worker sends today on workers.dev, which a route on the domain must carry over. */
 export async function headerProblems(net: Net, host: string): Promise<string[]> {
@@ -258,7 +275,7 @@ if (process.argv[1]?.endsWith("status.ts")) {
       ...(a.domain ? { domain: { name: a.domain, hosts: a.hosts, noMail: a.noMail, dkimSelectors: a.dkim, net } } : {}),
     });
     process.stdout.write(`${a.json ? JSON.stringify(layers, null, 2) : render(layers)}\n`);
-    if (layers.some((l) => l.state === "wrong")) process.exitCode = 1;
+    if (notReady(layers).some((l) => !(a.offline && l.id === "owner-mail"))) process.exitCode = 1;
   } catch (e) {
     process.stderr.write(`go-live:status: ${(e as Error).message} (usage: npm run go-live:status -- [--offline] [--json] [--domain <domain> [--host <name>]... [--no-mail | --dkim-selector <s>] [--domain-fixture <file>]])\n`);
     process.exitCode = 2;

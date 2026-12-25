@@ -106,16 +106,6 @@ svg.chart .b.fin{fill:var(--sky)}.klegend i.fin,.chtip .sw.fin{background:var(--
 .isb{height:8px}
 .signed-in .chip[aria-pressed="true"]{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 24%,var(--surface)),color-mix(in srgb,var(--accent) 10%,var(--surface)));border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
 /* The sidebar: the page in a blue pill, each section's icons in its colour, the integrations' state as a dot. */
-/* Agents: each card's own colour under it, its limit as a ring, the figures above in colour. */
-.dk-item:has(.dk-meta[class*=" g"]){--agc:var(--ag)}
-.dk-meta[class*=" g"]{padding:10px 12px;border-radius:14px;border:1px solid color-mix(in srgb,var(--ag) 28%,var(--border));background:linear-gradient(150deg,color-mix(in srgb,var(--ag) 14%,var(--surface)),color-mix(in srgb,var(--ag) 3%,var(--surface)) 70%);box-shadow:inset 0 2px 0 var(--ag)}
-.dk-mw{display:flex;align-items:center;gap:12px;min-width:0}.dk-mw .dk-mt{flex:1;min-width:0}
-.dk-ring{--p:0;flex:none;position:relative;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:conic-gradient(var(--ag,var(--accent)) calc(var(--p)*1%),color-mix(in srgb,var(--ag,var(--accent)) 16%,transparent) 0)}
-.dk-ring::before{content:"";position:absolute;inset:5px;border-radius:50%;background:var(--surface)}
-.dk-ring b{position:relative;font-size:11.5px;font-weight:700;color:color-mix(in srgb,var(--ag,var(--accent)) 70%,var(--text))}
-.dk-ring.full{--ag:var(--bad)}
-.dk-meta[class*=" g"] .ac-bar{height:4px}.dk-meta[class*=" g"] .dk-st .dk-hon{color:var(--muted)}
-.dk-meta[class*=" g"] .dk-st>span:not(.dk-hon){color:color-mix(in srgb,var(--ag) 55%,var(--text))}
 .dk-stat:nth-child(1) b{color:color-mix(in srgb,var(--accent) 80%,var(--text))}.dk-stat:nth-child(2) b{color:color-mix(in srgb,var(--ok) 80%,var(--text))}.dk-stat:nth-child(3) b{color:color-mix(in srgb,var(--ind) 80%,var(--text))}
 .dk-tick{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 10%,var(--surface)),var(--surface) 60%);border-color:color-mix(in srgb,var(--accent) 28%,var(--border))}
 .dk-nego{background-image:radial-gradient(110% 80% at 100% 0,color-mix(in srgb,var(--accent) 12%,transparent),transparent 60%)}
@@ -146,8 +136,6 @@ section.dcard:has(.cl-list.no){--dc:var(--bad)}section.dcard.cl-addr{--dc:var(--
 #view .set-pol li .ic,#view .set-pol p .ic{color:var(--accent)}
 table.table.jt thead th,table.table.vat thead th,table.table.ctab thead th{color:color-mix(in srgb,var(--accent) 45%,var(--muted))}
 /* Agents: the card itself glows faintly in its agent's colour. */
-.dk-item:has(.dk-meta.g0){--agc:var(--g0)}.dk-item:has(.dk-meta.g1){--agc:var(--g1)}.dk-item:has(.dk-meta.g2){--agc:var(--g2)}.dk-item:has(.dk-meta.g3){--agc:var(--g3)}.dk-item:has(.dk-meta.g4){--agc:var(--g4)}.dk-item:has(.dk-meta.g5){--agc:var(--g5)}
-.dk-item:has(.dk-meta[class*=" g"]) button.dk-face{box-shadow:0 26px 46px -30px var(--agc),0 0 0 1px color-mix(in srgb,var(--agc) 30%,transparent)}
 /* The sign-up ("Set it up") and a passkey's enrolment: the steps in blue, done in green, test money in amber. */
 .auth p.tm-chip{display:inline-flex;align-items:center;gap:7px;margin:2px 0 4px;font-size:14px;color:var(--muted)}
 .auth p.tm-chip .ic,.auth p.tm-chip svg{width:13px;height:13px;display:inline-flex}
@@ -204,7 +192,6 @@ a.ovk.k-sky{--kc:var(--sky)}a.ovk.k-ok{--kc:var(--ok)}a.ovk.k-ind{--kc:var(--ind
 .ov-feed li{border-top:0;position:relative}.ov-feed li:not(:last-child)>a::after{content:"";position:absolute;left:13px;top:38px;bottom:-9px;width:2px;border-radius:2px;background:var(--line)}
 .ov-ai{background:var(--accent-soft);color:var(--accent)}a.ovk.k-sky svg.ovspark polyline{stroke:var(--sky)}
 .f-ok .ov-fi{background:var(--ok-soft)}.f-bad .ov-fi{background:var(--bad-soft)}.f-wait .ov-fi{background:var(--accent-soft)}
-.dk-meta[class*=" g"] .ac-bar>span{background:linear-gradient(90deg,color-mix(in srgb,var(--ag) 45%,transparent),var(--ag))}
 .acn{display:inline-block;padding:0 6px;border-radius:6px;font:600 12px/1.6 var(--mono);background:color-mix(in srgb,var(--h) 13%,transparent);color:color-mix(in srgb,var(--h) 82%,var(--text))}
 .bsr.k1 span::before,.bsr.k2 span::before,.bsr.k3 span::before,.bsr.k4 span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:8px;background:var(--h)}
 .bsb{display:grid;gap:5px;margin-top:12px}.bsb span{display:flex;gap:2px;height:8px;border-radius:99px;overflow:hidden;background:var(--sunken)}.bsb i{background:var(--h)}

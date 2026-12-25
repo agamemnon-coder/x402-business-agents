@@ -99,6 +99,8 @@ so quoted words are checked by hashing them (the words shown, after redaction) a
 
 - every Claude model Purser may name, the evaluated ones and which role runs on which;
 - the model behind Ask Purser;
+- every other place a model is used, with its file and when it is on: Sentinel Guard's triage, the demos, the Growth desk, the two fallbacks, the workstation;
+- the local open-weight models by the exact file: repository, commit, size and SHA-256;
 - the SHA-256 of the evaluation manifest those were measured in;
 - the recorded retirements;
 - every AI package in the lockfiles (`@anthropic-ai/*`, `@modelcontextprotocol/sdk`), with its version, its registry URL and the registry's sha512 integrity.

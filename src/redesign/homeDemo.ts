@@ -5,9 +5,6 @@
 // cloud/src/tryPage.ts), where a visitor signs with a passkey on the real engine.
 //
 // The seal rests on the sample invoice's own row; its right half, when refused, on the same row with one cent more.
-//
-// The window under it (windowHtml) shows the limit at work on the engine's own sample invoices. Its slider asks nobody:
-// it is the engine's rule (within the limit, from a supplier on file, needs nobody), and nothing is paid by moving it.
 
 import { createHash } from "node:crypto";
 import { SAMPLES } from "../../cloud/src/engine/samples.gen.js";
@@ -53,11 +50,6 @@ export const DEMO_COPY = {
   seal: { waiting: "An example: empty rings, before the payment is signed.", signing: "An example: the seal of a payment once it is signed.", refused: "An example: the seal in two halves, because one cent was changed." },
 } as const;
 
-/** The window's words: the limit, who decides, and why a held invoice is held. */
-export const WINDOW_COPY = {
-  limit: "Purser pays alone up to", raise: "Only you can raise it, with Face ID.", alone: "Pays by itself", asks: "Asks you", held: "Held", why: "Why", next: "What happens next",
-} as const;
-
 const FACE = "M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M9 15c1.7 1.3 4.3 1.3 6 0";
 
 /** The demo as served: complete and readable before any script runs. */
@@ -68,17 +60,6 @@ export function demoHtml(): string {
 <div class="pay"><p class="ex">${esc(C.example)}</p><p class="who">${esc(SIGNED.vendor)}</p><p class="am" id="d-am">${esc(euros(SIGNED.cents))}</p><p class="d"><span class="d-mk" aria-hidden="true">${svg(FACE)}${svg("M20 6 9 17l-5-5")}${svg("M18 6 6 18M6 6l12 12")}</span><span id="d-say">${esc(C.idle.replace("{limit}", euro(DEMO_LIMIT.start)))}</span></p></div></div>
 <div class="go"><a class="btn accent" id="d-go" href="${TRY_FULL_URL}">${esc(C.full)}</a></div>
 </div>`;
-}
-
-const verdict = (i: DemoInvoice, limit: number) => (i.held ? "held" : i.cents <= limit * 100 ? "alone" : "asks");
-/** The product window: the limit, and what Purser does with four invoices. */
-export function windowHtml(): string {
-  const W = WINDOW_COPY, at = DEMO_LIMIT.start;
-  const row = (i: DemoInvoice): string => {
-    const v = verdict(i, at), cells = `<span class="t"><b>${esc(i.vendor)}</b><small>${esc(i.held ? i.held.sub : `Invoice ${i.no}, due ${i.due}`)}</small></span><span class="n">${esc(euros(i.cents))}</span><span class="v ${v}" data-v>${esc(W[v])}</span>`;
-    return i.held ? `<details class="w-row" data-inv="${esc(i.key)}"><summary>${cells}</summary><div class="w-why"><p><b>${esc(W.why)}</b> ${esc(i.held.why)}</p><p><b>${esc(W.next)}</b> ${esc(i.held.next)}</p></div></details>` : `<div class="w-row" data-inv="${esc(i.key)}">${cells}</div>`;
-  };
-  return `<div class="win" id="window" data-rec="${SAMPLES_REC}"><div class="w-lim"><label for="w-range">${esc(W.limit)}</label><output for="w-range" id="w-out">${esc(euro(at))}</output><input type="range" id="w-range" aria-valuetext="${esc(euro(at))}" min="${DEMO_LIMIT.min}" max="${DEMO_LIMIT.max}" step="${DEMO_LIMIT.step}" value="${at}"><p>${esc(W.raise)}</p></div><div class="w-rows">${DEMO_INVOICES.map(row).join("")}</div></div>`;
 }
 
 export const DEMO_CSS = `
@@ -115,51 +96,7 @@ export const DEMO_CSS = `
   .go { position: relative; left: auto; top: auto; transform: none; display: flex; justify-content: center; margin-top: 12px; padding: 0 10px; } .go .btn { flex: 0 1 350px; height: 54px; font-size: 17px; }
 }
 
-/* The product window, on the night band. */
-.win { background: #fff; --text: #0b1c2c; --muted: #46596a; --line: #e2e9ec; color: var(--text); border-radius: 20px; overflow: hidden; display: grid; grid-template-columns: 330px minmax(0, 1fr); font-size: 17px; }
-.w-lim { background: #f3f6f7; padding: 34px 32px; border-right: 1px solid var(--line); }
-.w-lim label { display: block; } .w-lim p { margin: 0; font-size: 16px; color: var(--muted); }
-.w-lim output { display: block; font-size: 54px; font-stretch: 104%; font-weight: 740; letter-spacing: -.045em; line-height: 1.1; margin: 4px 0 14px; }
-.w-lim input { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0 0 10px; padding: 0; background: none; cursor: pointer; --f: ${(DEMO_LIMIT.start / DEMO_LIMIT.max) * 100}%; --rail: #cbd6da; --face: #fff; }
-/* The slider's track: two flat colours that meet at the thumb. */
-.w-lim input::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--text) var(--f), var(--rail) var(--f)); }
-.w-lim input::-moz-range-track { height: 8px; border-radius: 4px; background: var(--rail); }
-.w-lim input::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--text); }
-.w-lim input::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 30px; height: 30px; margin-top: -11px; border-radius: 50%; background: var(--text); border: 5px solid var(--face); box-shadow: 0 0 0 1.5px var(--text); }
-.w-lim input::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--text); border: 5px solid var(--face); box-shadow: 0 0 0 1.5px var(--text); }
-.w-lim input:focus-visible { outline: 3px solid var(--w-cobalt); outline-offset: 0; border-radius: 12px; }
-.win { --w-teal: #007f78; --w-cobalt: #1f3fd6; --w-bad: #c42f08; }
-.w-rows > * + * { border-top: 1px solid var(--line); }
-div.w-row, .w-row > summary { display: grid; grid-template-columns: minmax(0, 1fr) 130px 150px; gap: 20px; align-items: center; min-height: 86px; padding: 14px 34px; }
-.w-row > summary { list-style: none; cursor: pointer; } .w-row > summary::-webkit-details-marker { display: none; }
-.w-row > summary:focus-visible { outline-color: var(--w-cobalt); outline-offset: -4px; }
-.w-row b { display: block; } .w-row small { display: block; font-size: 15px; font-weight: 450; color: var(--muted); }
-.w-row .n { text-align: right; font-weight: 680; font-size: 19px; } .w-row .v { text-align: right; font-weight: 620; }
-.w-row .v.alone { color: var(--w-teal); } .w-row .v.asks { color: var(--w-cobalt); } .w-row .v.held { color: var(--w-bad); }
-.w-row > summary .v { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
-.w-why { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 40px; padding: 0 34px 26px; font-size: 16px; color: var(--muted); } .w-why p { margin: 0; } .w-why b { color: var(--text); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .win { background: #07121d; --text: #eef4f6; --muted: #a5b8c5; --line: #20344a; --w-teal: #3fd0bf; --w-cobalt: #8ea2ff; --w-bad: #ff7a52; } :root:not([data-theme="light"]) .w-lim { background: #0b1826; } :root:not([data-theme="light"]) .w-lim input { --rail: #2b4157; --face: #0b1826; } }
-:root[data-theme="dark"] .win { background: #07121d; --text: #eef4f6; --muted: #a5b8c5; --line: #20344a; --w-teal: #3fd0bf; --w-cobalt: #8ea2ff; --w-bad: #ff7a52; } :root[data-theme="dark"] .w-lim { background: #0b1826; } :root[data-theme="dark"] .w-lim input { --rail: #2b4157; --face: #0b1826; }
-@media (max-width: 820px) {
-  .win { grid-template-columns: 1fr; border-radius: 16px; }
-  .w-lim { border-right: 0; border-bottom: 1px solid var(--line); padding: 22px 20px 20px; } .w-lim output { font-size: 44px; margin-bottom: 4px; }
-  div.w-row, .w-row > summary { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 16px 20px; align-items: start; }
-  .w-row .v { grid-column: 1 / -1; text-align: left; font-size: 16px; }
-  .w-why { grid-template-columns: 1fr; padding: 0 20px 20px; }
-}
 `;
-
-/** The page's script for the window: the rows follow the limit at once, by the engine's rule. */
-export const WINDOW_JS = `(() => {
-  const root = document.getElementById("window"); if (!root) return;
-  const W = ${JSON.stringify({ alone: WINDOW_COPY.alone, asks: WINDOW_COPY.asks })}, INV = ${JSON.stringify(DEMO_INVOICES.filter((i) => !i.held).map((i) => ({ key: i.key, cents: i.cents })))}, range = document.getElementById("w-range"), out = document.getElementById("w-out");
-  const paint = () => {
-    const v = Number(range.value), words = "€" + v.toLocaleString("en-US");
-    out.textContent = words; range.setAttribute("aria-valuetext", words); range.style.setProperty("--f", v / ${DEMO_LIMIT.max} * 100 + "%");
-    for (const i of INV) { const k = i.cents <= v * 100 ? "alone" : "asks", e = root.querySelector('[data-inv="' + i.key + '"] [data-v]'); if (!e.classList.contains(k)) { e.className = "v " + k; e.textContent = W[k]; } }
-  };
-  range.addEventListener("input", paint); paint();
-})();`;
 
 /**
  * The page's script for the demo: it plays the example. The drawing (src/ui/plate.ts) reads root.seal and takes its place

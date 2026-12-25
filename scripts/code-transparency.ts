@@ -39,7 +39,7 @@ async function main(): Promise<void> {
     const dir = resolve(flagValue(argv, "--bundle") ?? fail("manifest --bundle <dir>"));
     const { manifestFor } = await import("../src/codeTransparency/publish.js");
     const report = readBuildReport(dir);
-    for (const t of targets) console.log(JSON.stringify(manifestFor(root, dir, report, t), null, 2));
+    for (const t of targets) console.log(JSON.stringify(await manifestFor(root, dir, report, t), null, 2));
     return;
   }
   if (cmd === "publish") {

@@ -11,6 +11,7 @@ import { challengeFor } from "../src/passkey/storedSignature.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { delegationChallenge } from "../cloud/src/headless/delegation.js";
 import { addPerson, cloudAssertion, ORIGIN, signIn, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { portalWhole } from "./support/portalWhole.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(9));
 const agentKey = { scheme: agent.scheme, key_id: agent.key_id, ed25519: agent.ed25519, ml_dsa_65: agent.ml_dsa_65 };
@@ -148,11 +149,13 @@ describe("voice (13 Dec 2026): a reader may talk, only the propose scope makes a
 
 describe("the console's microphone (13 Dec 2026)", () => {
   it("is on the console page only, allowed for its own origin, sends text to /v1/talk and builds no markup from strings", async () => {
-    const page = await c.fetch(`${ORIGIN}/`);
+    const { response: page, whole: html } = await portalWhole((path) => c.fetch(`${ORIGIN}${path}`));
     expect(page.headers.get("permissions-policy")).toContain("microphone=(self)");
-    const html = await page.text();
     const { VOICE_JS } = await import("../cloud/src/consoleVoice.js");
-    expect(html).toContain(VOICE_JS.trim().slice(0, 80));
+    // Its code as served: without its comments, and with this language's words (cloud/src/parts/page.ts).
+    const lines = VOICE_JS.split("\n").filter((l) => /^const (?!VW)\w+ = /.test(l) && !l.includes("//"));
+    expect(lines.length).toBeGreaterThan(1);
+    for (const l of lines) expect(html.includes(l), l).toBe(true);
     expect(VOICE_JS).toContain("api('/v1/talk'");
     expect(VOICE_JS).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|eval\(/);
     expect(VOICE_JS).not.toMatch(/\/approve|\/v1\/engine\/proposals/);

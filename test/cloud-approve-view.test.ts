@@ -22,14 +22,13 @@ interface Shown { path: string; role: "amount" | "currency" | "payee" | "account
 interface Model { kind: string; amounts: Amount[]; payee: { path: string; text: string; visible: string; flags: string[] } | null; account: { path: string; text: string; tail: number; last4_only: boolean } | null; shown: Shown[]; rows: Row[]; blocked: string[]; warnings: string[]; odd: string[]; test_money: boolean }
 interface Proposal { id: string; status: string; terms_sha256: string; challenge: string }
 interface TermsView { proposal_id: string; status: string; terms_sha256: string; canonical: string; expires_at: string | null }
-const H = new Function(`${APPROVE_TERMS_JS}\nreturn { avCheck, avModel, avRows, avFlags, avVisible, avAmount, avSpoken, avChallenge };`)() as {
+const H = new Function(`${APPROVE_TERMS_JS}\nreturn { avCheck, avModel, avRows, avFlags, avVisible, avAmount, avChallenge };`)() as {
   avCheck: (v: unknown, p: unknown) => Promise<{ ok: true; terms: Record<string, unknown>; hash: string; challenge: string } | { ok: false; why: string }>;
   avModel: (t: Record<string, unknown>, lang: "en" | "nl") => Model;
   avRows: (t: unknown) => Row[];
   avFlags: (s: string) => string[];
   avVisible: (s: string) => string;
   avAmount: (c: string, v: string, lang: "en" | "nl") => string | null;
-  avSpoken: (c: string, v: string, lang: "en" | "nl") => string | null;
   avChallenge: (hash: string) => Promise<string>;
 };
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -225,14 +224,11 @@ describe("the top of the screen: amount and currency, then payee and the whole s
 });
 
 describe("canonical amounts in English and Dutch, and what is not one (P06-046)", () => {
-  it("shows the signed decimal in each language's grouping, and says it without separators to a screen reader", () => {
+  it("shows the signed decimal in each language's grouping (its words for a screen reader: test/everyone-say.test.ts)", () => {
     expect(H.avAmount("EUR", "1234567.89", "en")).toBe("EUR 1,234,567.89");
     expect(H.avAmount("EUR", "1234567.89", "nl")).toBe("EUR 1.234.567,89");
     expect(H.avAmount("USD", "0.05", "nl")).toBe("USD 0,05");
     expect(H.avAmount("EUR", "999.00", "en")).toBe("EUR 999.00");
-    expect(H.avSpoken("EUR", "1234.56", "en")).toBe("1234 euro and 56 cents");
-    expect(H.avSpoken("EUR", "1234.56", "nl")).toBe("1234 euro en 56 cent");
-    expect(H.avSpoken("EUR", "1234.00", "nl")).toBe("1234 euro");
   });
 
   const terms = (amount: string, currency = "EUR") => ({ kind: "supplier_payment", amount, currency, beneficiary_name: "Bergtex GmbH", account: "DE89 3704 0044 0532 0130 00" });

@@ -18,6 +18,7 @@ import { cancelRecoveriesOf } from "../recovery.js";
 import { freshPasskey, StepUpRequired } from "../stepUp.js";
 import { boundText, clearCheckOther, HoldChallengeBody, HoldProof, startHoldAction, takeHoldAction, ownAccountText, type HoldStatement } from "../holdActions.js";
 import { BadRequest } from "../read.js";
+import { withEarlier, withUnsettled } from "../billState.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
@@ -174,14 +175,23 @@ const Cooldown = z.object({ minutes: z.union([z.literal(0), z.literal(5), z.lite
  * (test/cloud-callback-routes.test.ts holds them equal).
  */
 export const CALLBACK_CONTACT_SOURCES = ["master_data", "contract", "onboarding_call", "prior_correspondence"] as const;
+/** What a person may note of a call about a held bill (src/policy/billCall.ts BILL_CALL_OUTCOMES, held equal by test/cloud-bill-call.test.ts). */
+export const BILL_CALL_CODES = ["THEIRS", "NOT_THEIRS", "NO_ANSWER"] as const;
 export const CALLBACK_OUTCOME_CODES = ["CONFIRMED_ON_KNOWN_CONTACT", "NO_ANSWER", "DENIED_BY_SUPPLIER", "DETAILS_DIFFER", "CONTACT_UNREACHABLE"] as const;
 const CALLBACK_TASK_ID = /^CB-\d{4,9}$/;
 const ContactAdd = z.object({
   vendor: z.string().trim().min(2).max(200), kind: z.enum(["phone", "email"]), value: z.string().trim().min(5).max(200),
   source: z.enum(CALLBACK_CONTACT_SOURCES), source_ref: z.string().trim().max(120).optional(),
+  bill: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/).optional(),
 }).strict();
 const CallbackOpen = z.object({ account: z.string().regex(/^C-\d{4,9}$/, "the account's id in the queue, C-…"), contact_id: z.string().regex(/^K-\d{4,9}$/).optional() }).strict();
 const CallbackPhone = z.object({ value: z.string().trim().min(6).max(40), where: z.string().trim().min(3).max(120), printed: z.literal(true).optional() }).strict();
+const BillCallBody = z.object({
+  contact_id: z.string().regex(/^K-\d{4,9}$/), outcome: z.enum(BILL_CALL_CODES),
+  recorded_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/, "the recorded_at of the statement signed"),
+  credential: z.record(z.string(), z.unknown()),
+}).strict();
+const BillCallWithdraw = BillCallBody.omit({ contact_id: true, outcome: true }).extend({ note_id: z.string().regex(/^BC-\d{4,9}$/) }).strict();
 const CallbackOutcomeBody = z.object({
   outcome: z.enum(CALLBACK_OUTCOME_CODES),
   recorded_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/, "the recorded_at of the statement signed"),
@@ -219,7 +229,7 @@ export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/payment-stop": PaymentStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/proposals/{id}/own-bank-check": CheckCleared, "POST /v1/engine/invoices/{id}/pay": PayFrom,
-  "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/accounts/{id}/phone": CallbackPhone, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody,
+  "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/accounts/{id}/phone": CallbackPhone, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody, "POST /v1/engine/bill-calls/{id}/note": BillCallBody, "POST /v1/engine/bill-calls/{id}/withdraw": BillCallWithdraw,
   "POST /v1/engine/invoices/{id}/correction": CorrectionSchema, "POST /v1/engine/invoices/{id}/read-again": Nothing,
   "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/invoices/{id}/release-debit": DebitRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
 };
@@ -323,6 +333,12 @@ function callbackPerson(c: EngineCtx, write: boolean): string {
   if (!hasScope(who.scopes, "ap") && !hasScope(who.scopes, "approve")) throw new AuthError(403, "only an owner, the CFO or the AP clerk works the call-backs");
   return who.user;
 }
+/** Who withdraws a note of a call: an owner. That it is another one than who noted it is the engine's to check. */
+function withdrawingOwner(c: EngineCtx): string {
+  const user = callbackPerson(c, true);
+  if (c.caller!.role !== "owner") throw new AuthError(403, "only an owner withdraws a note, and another one than who noted it");
+  return user;
+}
 
 /**
  * Who stops all payments at once (src/policy/personStop.ts): an owner, or whoever may sign, signed in with their own
@@ -415,6 +431,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     return items.map((i) => (i.hold?.clear && /^\d{1,12}\.\d{2}$/.test(i.total) && Math.round(Number(i.total) * 100) > cap
       ? { ...i, hold: { ...i.hold, clear: false, because: "over_cap", next: null, refusal: `${i.id} is over this company's cap for one payment (${money(cap)} of test money): nobody can wave that through` } } : i));
   };
+  /** Each with `unsettled`, as the company's list has it (../billState.ts): a page that draws these (Welcome) says "waits for
+   *  your signature" only when no payment of the invoice may be out, and without this answer it says that nobody knows. */
+  const openSaid = async (c: C, items: InvoiceView[]) => (c.db ? withUnsettled(c.db, items.map((i) => ({ ...i, proposal_id: i.proposal?.id ?? null }))) : items);
   /** The hold a person is asked about, as the engine holds it now; throws the refusal in the engine's words. */
   const heldNow = async (c: C, e: EngineApi, id: string): Promise<NonNullable<InvoiceView["hold"]>> => {
     const inv = await e.invoice(id);
@@ -471,6 +490,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     const engine = c.env.engine?.(c.caller!.tenantId);
     return engine ? run(c, engine) : err(404, "the engine is not switched on for this cloud");
   };
+  /** What an older request of the same invoice is, beside the button that signs (../billState.ts). Display only: the engine decides about paying. */
+  const earlierSaid = async <T extends { id: string; kind: string; status: string }>(c: C, e: EngineApi, p: T): Promise<T> => (c.db ? withEarlier(c.db, p, () => e.invoices()) : p);
   return [
     { method: "GET", path: "/v1/engine", summary: "Where the company's engine stands: the mode (test_money: it pays on a stand-in bank), the approval passkey, the stand-in bank's balances, and whether the audit and ledger chains verify. 404 on every /v1/engine route when the cloud runs no engine.", need: "read", run: on(async (c, e) => {
       // The caller's own approval keys (2 Dec: a person may hold more than one), the one to sign with first (past its
@@ -569,14 +590,14 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     // payee.callback_verify on (a real company's default), every payment to such an account is refused by the execution
     // guard until a person recorded a CONFIRMED call-back with their passkey. These routes are the company's own
     // engine's (the caller's tenant, never one from the request); the engine's library decides every check.
-    { method: "POST", path: "/v1/engine/supplier-contacts", summary: "Add a contact to a supplier's master data (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { vendor, kind (phone or email), value, source (master_data, contract, onboarding_call or prior_correspondence; never the invoice or an e-mail), source_ref? }. A call-back uses only a contact added before the change it verifies, never one the change's own document carries, and only a phone number confirms: an e-mail address may bring a no. Answers 201 { contact }; every owner is told. 409 with the reason when it is refused (a value that is not a phone number or an address).", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/supplier-contacts", summary: "Add a contact to a supplier's master data (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { vendor, kind (phone or email), value, source (master_data, contract, onboarding_call or prior_correspondence; never the invoice or an e-mail), source_ref?, bill? }. With bill (an invoice held for its account, AP-…) the number is for a call about that bill, and one that may not be used for it is refused (409 not_usable) with nothing stored. A call-back uses only a contact added before the change it verifies, never one the change's own document carries, and only a phone number confirms: an e-mail address may bring a no. Answers 201 { contact }; every owner is told. 409 with the reason when it is refused (a value that is not a phone number or an address).", need: "admin", run: on(async (c, e) => {
       const who = c.caller!;
       if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner adds a supplier contact, from the company's own records; a key, an agent or a model cannot");
       if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to add a supplier contact");
       if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
       const b = await kit.body(c, ContactAdd, 2_000);
-      const out = await e.callbackContactAdd({ by: who.user, vendor: b.vendor, kind: b.kind, value: b.value, source: b.source, source_ref: b.source_ref ?? null });
-      if (!out.ok) return err(409, out.reason);
+      const out = await e.callbackContactAdd({ by: who.user, vendor: b.vendor, kind: b.kind, value: b.value, source: b.source, source_ref: b.source_ref ?? null, ...(b.bill ? { bill: b.bill } : {}) });
+      if (!out.ok) return out.code === "not_found" ? err(404, out.reason) : json(409, { error: out.reason, code: out.code ?? "conflict" });
       // The value is not in the notice: which supplier, which kind, from where, and the contact's id.
       await kit.tellOwners?.(c, "supplier_contact.added", { person: who.user, vendor: out.contact.vendor.slice(0, 120), kind: out.contact.kind, source: out.contact.source, contact: out.contact.contact_id });
       return json(201, { contact: out.contact });
@@ -703,7 +724,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const out = await e.callbackContactErase({ by: who.user, contact_id: c.params[0]! });
       if (!out.ok) return err(out.code === "not_found" ? 404 : 409, out.reason);
       await kit.tellOwners?.(c, "supplier_contact.erased", { person: who.user, contacts: out.erased.join(" ") });
-      return json(200, { erased: out.erased, found_in: out.found_in, found_stopped: out.found_stopped, not_opened: out.not_opened, stays: out.stays });
+      return json(200, { erased: out.erased, found_in: out.found_in, found_stopped: out.found_stopped, not_opened: out.not_opened, stays: out.stays, bill_calls: out.bill_calls ?? [] });
     }) },
     { method: "GET", path: "/v1/engine/callbacks", summary: "The call-backs (a signed-in owner, CFO or AP clerk; never a key): { on (payee.callback_verify), outcomes (the fixed codes), tasks (open: the supplier, the account's masked IBAN, the change, the contact to call from before the change), waiting (new or changed accounts with no call open or confirmed: the phone number to call, or how a person finds one; by_email when an e-mail confirmed it before, which no longer counts), done (the latest recorded), contacts (the master data) }. Reads only.", need: "read", run: on(async (c, e) => {
       callbackPerson(c, false);
@@ -750,7 +771,54 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "callback.recorded", { person: user, task: id, outcome: b.outcome, vendor: out.task.vendor.slice(0, 120), account: out.task.account_last4 });
       return json(200, { task: out.task, lifted: out.lifted, approves: false });
     }) },
-    { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; { items }.", need: "read", run: on(async (c, e) => json(200, { items: await withCap(c, await e.invoices()) })) },
+    // A note of a call about a bill that is held for its account (src/policy/billCall.ts): it stands apart from the
+    // call-back above, pays nothing, ends no hold, and no payment check reads it.
+    { method: "GET", path: "/v1/engine/bill-calls", summary: "The bills held because of their bank account, to call the supplier about (a signed-in owner, CFO or AP clerk; never a key): { outcomes (THEIRS, NOT_THEIRS, NO_ANSWER), bills: [{ invoice_id, invoice_no, vendor, account_last4, received_at, contacts (the numbers on file that may be called: from before the bill came, or put on file since with where else it was found and printed on no bill with this account), notes (for this very account, each with who, when and whether its signature stands), denied (the first time somebody said this account is not theirs) }] }. Reads only.", need: "read", run: on(async (c, e) => {
+      callbackPerson(c, false);
+      return json(200, await e.billCalls());
+    }) },
+    { method: "GET", path: "/v1/engine/bill-calls/{id}", summary: "One bill, as GET /v1/engine/bill-calls lists it (a signed-in owner, CFO or AP clerk; never a key): { bill }, null when it is not held for its bank account. 404 for no such invoice. Reads only.", need: "read", run: on(async (c, e) => {
+      callbackPerson(c, false);
+      const out = await e.billCall(c.params[0]!);
+      return out ? json(200, { bill: out.bill }) : err(404, "no invoice with this id");
+    }) },
+    { method: "GET", path: "/v1/engine/bill-calls/{id}/withdrawal", summary: "What to sign to withdraw a \"this is not our account\" that was noted by mistake (a signed-in owner, and another one than who noted it; never a key): ?note= (BC-…, denied.note_id of a bill that asks for that account). Answers { note_id, recorded_at, statement, statement_sha256, challenge (SHA-256(\"purser/bill-call-withdraw/v1\" || statement_sha256)), rp_id, allow }. 403 with the reason when this person may not.", need: "read", run: on(async (c, e) => {
+      const user = withdrawingOwner(c), note = c.url.searchParams.get("note") ?? "";
+      if (!/^BC-\d{4,9}$/.test(note)) throw new BadRequest("note is the id of a note, BC-…");
+      const out = await e.billCallWithdrawStatement({ person: user, invoice_id: c.params[0]!, note_id: note });
+      if (!out.ok) return err(out.code === "not_found" ? 404 : 403, out.reason);
+      return json(200, { note_id: out.note_id, recorded_at: out.recorded_at, statement: out.statement, statement_sha256: out.statement_sha256, challenge: out.challenge, rp_id: out.rp_id, allow: out.allow });
+    }) },
+    { method: "POST", path: "/v1/engine/bill-calls/{id}/withdraw", summary: "Withdraw a \"this is not our account\" that was noted by mistake, with the owner's own approval passkey (a signed-in owner, and another one than who noted it; never a key, an agent or a model): { note_id, recorded_at (the statement's), credential (the assertion over its challenge) }. The note is kept and shown with the withdrawal; it warns again when the withdrawal's key is revoked. Nothing becomes payable, no hold ends, and a denial recorded on a call-back stays. Answers 200 { denied (what the bill now says), approves: false }; every owner is told, also of a refusal (403).", need: "read", run: on(async (c, e) => {
+      const user = withdrawingOwner(c), b = await kit.body(c, BillCallWithdraw, 64_000);
+      const out = await e.billCallWithdraw({ person: user, invoice_id: c.params[0]!, note_id: b.note_id, recorded_at: b.recorded_at, credential: b.credential });
+      if (!out.ok) {
+        if (out.code === "refused") await kit.tellOwners?.(c, "bill_call.refused", { person: user, invoice: c.params[0]!, note: b.note_id, reason: out.reason.slice(0, 200) });
+        return out.code === "refused" ? json(403, { error: out.reason, code: "refused" }) : err(404, out.reason);
+      }
+      await kit.tellOwners?.(c, "bill_call.withdrawn", { person: user, note: b.note_id, invoice: c.params[0]! });
+      return json(200, { denied: out.denied, approves: false });
+    }) },
+    { method: "GET", path: "/v1/engine/bill-calls/{id}/statement", summary: "What to sign for a note of a call about one held bill, now (a signed-in owner, CFO or AP clerk; never a key): ?contact= (K-…) and ?outcome= (THEIRS, NOT_THEIRS or NO_ANSWER). Answers { outcome, recorded_at, statement (canonical: the bill, its document, the supplier, the account's SHA-256, the contact, the code, the time), statement_sha256, challenge (base64url SHA-256(\"purser/bill-call/v1\" || statement_sha256)), rp_id, allow (the person's own approval keys) }; good for 15 minutes. 403 with the reason when the bill is not held for its account, the number may not be called about it, or the person holds no approval key past its cooling-off; 404 for no invoice.", need: "read", run: on(async (c, e) => {
+      const user = callbackPerson(c, true), contact = c.url.searchParams.get("contact") ?? "", outcome = c.url.searchParams.get("outcome") ?? "";
+      if (!/^K-\d{4,9}$/.test(contact)) throw new BadRequest("contact is the id of a phone number on file, K-…");
+      if (!(BILL_CALL_CODES as readonly string[]).includes(outcome)) throw new BadRequest(`outcome is one of ${BILL_CALL_CODES.join(", ")}`);
+      const out = await e.billCallStatement({ person: user, invoice_id: c.params[0]!, contact_id: contact, outcome });
+      if (!out.ok) return err(out.code === "not_found" ? 404 : 403, out.reason);
+      return json(200, { outcome: out.outcome, recorded_at: out.recorded_at, statement: out.statement, statement_sha256: out.statement_sha256, challenge: out.challenge, rp_id: out.rp_id, allow: out.allow });
+    }) },
+    { method: "POST", path: "/v1/engine/bill-calls/{id}/note", summary: "Note what the supplier said on a call about one held bill, with the person's own approval passkey (a signed-in owner, CFO or AP clerk with their passkey; never a key, an agent or a model): { contact_id, outcome (a fixed code, no free text), recorded_at (the statement's), credential (the passkey's assertion over the statement's challenge) }. Answers 201 { note_id, bill, approves: false }. It is a note: the bill stays held, nothing becomes payable, and a payment later still needs its own call-back. NOT_THEIRS is named first on every bill that asks for the same account. Every owner is told. 403 refused with the reason; 404 for no invoice.", need: "read", run: on(async (c, e) => {
+      const user = callbackPerson(c, true);
+      const b = await kit.body(c, BillCallBody, 64_000);
+      const out = await e.billCallRecord({ person: user, invoice_id: c.params[0]!, contact_id: b.contact_id, outcome: b.outcome, recorded_at: b.recorded_at, credential: b.credential });
+      if (!out.ok) {
+        if (out.code === "refused") await kit.tellOwners?.(c, "bill_call.refused", { person: user, invoice: c.params[0]!, outcome: b.outcome, reason: out.reason.slice(0, 200) });
+        return out.code === "refused" ? json(403, { error: out.reason, code: "refused" }) : err(404, out.reason);
+      }
+      await kit.tellOwners?.(c, "bill_call.noted", { person: user, invoice: out.bill.invoice_id, outcome: b.outcome, vendor: out.bill.vendor.slice(0, 120), account: out.bill.account_last4 });
+      return json(201, { note_id: out.note_id, bill: out.bill, approves: false });
+    }) },
+    { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; unsettled as on GET /v1/invoices, for each that is not paid; { items }.", need: "read", run: on(async (c, e) => json(200, { items: await openSaid(c, await withCap(c, await e.invoices())) })) },
     { method: "POST", path: "/v1/engine/invoices/{id}/pay", summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone when a signed-in person files it (never for a key: what a key files always waits for the CFO): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves. Optional body { from: \"own_bank\" }: the payment is planned as a SEPA file for the company's own bank instead, always for a person's Face ID; refused when no own account is set, for a bill agreed by negotiation and for a payee with no BIC on file.", need: "propose", run: on(async (c, e) => {
       const inv = await e.invoice(c.params[0]!);
       if (!inv) return err(404, "no invoice");
@@ -766,9 +834,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const out = await e.propose(c.params[0]!, via, choice?.from);
       return out.ok ? json(200, { proposal: out.proposal, ...(out.alone ? { alone: out.alone, settled: out.settled ?? null, ...(out.airwallex_payout ? { airwallex_payout: out.airwallex_payout } : {}) } : {}), ...(out.alone_declined ? { alone_declined: out.alone_declined } : {}) }) : err(409, out.reason);
     }) },
-    { method: "GET", path: "/v1/engine/proposals/{id}", summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }.", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/engine/proposals/{id}", summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }. While it waits for a signature, `earlier` names what an older payment request of the same invoice (or of a batch line's) is, when there is one: out (at the bank, or in a file that was taken) or unknown, also when the company's own copy knows a payment by this very request.", need: "read", run: on(async (c, e) => {
       const proposal = await e.proposal(c.params[0]!);
-      return proposal ? json(200, { proposal }) : err(404, "no proposal");
+      return proposal ? json(200, { proposal: await earlierSaid(c, e, proposal) }) : err(404, "no proposal");
     }) },
     { method: "GET", path: "/v1/engine/proposals/{id}/bank-file", summary: "The SEPA credit transfer file (ISO 20022 pain.001.001.09) an approved bank file payment was executed as: { bank_file: { proposal_id, request_id, terms_sha256, msg_id, format, xml, xml_sha256, filed_at, warning? } }; 404 when none was filed. A signed-in person who may approve, never a key: the file holds both full account numbers. The file is made once, by execution after the CFO's passkey over the exact terms, and every read returns the same bytes and writes one audit row: who took it, for which payment. 409, with the reason, while the emergency stop is on, when the payee was blocked since, once any line of the bank's statement is on record for the payment (pending and answered ones too), and while Purser cannot note that the file was made. Only after an owner recorded that the bank did not pay is it handed out again, with a warning. Purser sends it to no bank; test money only.", need: "approve", run: on(async (c, e) => {
       const who = c.caller!;
@@ -1153,7 +1221,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         await pilotPrecheck(c.env.sql, c.caller!.tenantId, totals, c.now);
       }
       const out = await e.proposeBatch(b.invoice_ids);
-      return out.ok ? json(201, out) : json(409, { error: out.reason, not_planned: out.not_planned ?? [] });
+      return out.ok ? json(201, { ...out, proposal: await earlierSaid(c, e, out.proposal) }) : json(409, { error: out.reason, not_planned: out.not_planned ?? [] });
     }) },
     { method: "POST", path: "/v1/engine/deposit", summary: "Money in (a session only): { amount } up to 500.00 USD, a deposit on the bank's simulation into the company's USD account (the Airwallex sandbox's deposit simulation, or the simulated bank), recorded once and booked as a payment that names no invoice (held in suspense). Test money. Answers { deposit_id, status, amount, currency, settled }.", need: "admin", run: on(async (c, e) => {
       signedIn(c);

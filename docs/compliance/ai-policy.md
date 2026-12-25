@@ -6,7 +6,7 @@
 
 **How Purser uses AI: models read and propose, people and code decide, and no model output ever moves money.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#review)&nbsp;[![ISO/IEC 42001 A.2.2](https://img.shields.io/badge/ISO%2FIEC_42001-A.2.2-007f78?style=flat-square&labelColor=0b1c2c)](controls.md#isoiec-420012023-annex-a-reference-controls)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#scope)
+[![Version 1.1](https://img.shields.io/badge/version-1.1-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#review)&nbsp;[![ISO/IEC 42001 A.2.2](https://img.shields.io/badge/ISO%2FIEC_42001-A.2.2-007f78?style=flat-square&labelColor=0b1c2c)](controls.md#isoiec-420012023-annex-a-reference-controls)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#scope)
 
 [Principle](#the-principle-no-model-output-moves-money) · [Scope](#scope) · [Roles](#roles) · [Oversight](#human-oversight) · [Acceptable use](#acceptable-use-of-claude-agents) · [Suppliers](#ai-suppliers) · [Review](#review)
 
@@ -121,7 +121,8 @@ machines (EU AI Act Art. 50; [ai-act-classification.md](ai-act-classification.md
 3. Every model reading is logged with the model, request id, input hash and token use (PC-16); a spend cap stops it.
 4. A model, an effort, a turn limit or a system prompt or tool of an agent is changed only through a pull request with
    its eval run on the cases of [docs/agent-evals.md](../agent-evals.md), the default model chosen as the cheapest that
-   passed every case. How this is held: the eval scripts write [docs/evals/manifest.json](../evals/manifest.json) (per
+   passed every case. Three agents run on a model that did not: the Coder (24 of 35), Books (16 of 17) and Schedule
+   (15 of 16; [system card](../system-card.md)). How this is held: the eval scripts write [docs/evals/manifest.json](../evals/manifest.json) (per
    agent: the model, effort, turns, tokens, SHA-256 of the system prompt and tool schemas, and the eval's date, commit
    and scores), and `test/model-change-gate.test.ts`, run on every pull request, works the same hashes out from the code
    and fails when any differs. A hand edit of the manifest would get past the test; review of the pull request is what
@@ -134,7 +135,8 @@ machines (EU AI Act Art. 50; [ai-act-classification.md](ai-act-classification.md
 
 ## AI suppliers
 
-Anthropic is the only model supplier. Its service, data and location are in the [third-party
+Anthropic is the only model supplier switched on. The code can also call Claude at Amazon Bedrock and a model at Cloudflare
+Workers AI as a fallback; both are off, and the appliance can run open-weight models on the company's own machine. Anthropic's service, data and location are in the [third-party
 register](third-parties.md); what happens if it is unavailable is in the [exit plans](exit-plans.md#anthropic).
 As a downstream provider, Purser may ask Anthropic for the information a general-purpose model's provider must give
 the providers who build on it (EU AI Act Art. 53(1)(b) and Annex XII); the request has not been made yet (owner action).

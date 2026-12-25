@@ -192,8 +192,8 @@ try {
   await go(`invoices/${ready}`, "a.back");
   const now = (await seen("12-paid")).slice(0, 400).replace(/\s+/g, " ");
   ok(nl ? /betaald/i.test(now) : /\bpaid\b/i.test(now.replace(/Nothing real is paid\./, "")), `its page says so: ${now.slice(0, 200)}`);
-  await go("transactions", "main .card:visible"); await seen("13-payments");
-  await go("books", "main .card:visible"); await seen("14-books");
+  await go("transactions", "main .rows.tx"); await seen("13-payments");
+  await go("books", "main .balance .bsc"); await seen("14-books");
   await go("exit", ".xr-meta"); await seen("15-report");
 
   // 7. All her data in one file.
