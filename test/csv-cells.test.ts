@@ -40,8 +40,11 @@ describe("one cell guard for every CSV export", () => {
   it("holds in the exports themselves: bills for each product, journals, the GL, the books and the access review", async () => {
     const evil = "Acme;=1+1;B.V.";
     const invoices = [{ id: "AP-1", status: "ready", body_json: JSON.stringify({ vendor: evil, invoice_no: "7;@x", issue_date: "2026-11-02", due_date: "2026-11-16", currency: "EUR", subtotal: "100.00", tax: "21.00", total: "121.00" }) }];
-    const rows: Record<string, unknown[]> = { invoices, ledger_entries: [{ entry_id: 1, posting_date: "2026-11-02", description: evil }],
-      ledger_lines: [{ entry_id: 1, line_no: 1, account: "4000", currency: "EUR", debit_cents: 0, credit_cents: 12_100, vat_code: null }] };
+    const l = (line_no: number, account: string, debit_cents: number, credit_cents: number, vat_code: string | null = null, vat_cents: number | null = null) => ({ entry_id: 1, line_no, account, currency: "EUR", debit_cents, credit_cents, vat_code, vat_cents, cost_centre: null });
+    // Only a bill that is booked goes into the bills' files: this is its accrual.
+    const lines = [l(1, "6200", 10_000, 0, "P21", 2_100), l(2, "1510", 2_100, 0), l(3, "2100", 0, 12_100)];
+    const entry = { entry_id: 1, posting_date: "2026-11-02", doc_date: "2026-11-02", description: evil, source_key: "ap-accrual|AP-1", doc_ref: null, doc_sha256: null, created_by: "x", reverses: null, created_at: "2026-11-02", lines };
+    const rows: Record<string, unknown[]> = { invoices, ledger_entries: [{ ...entry, entry_json: JSON.stringify(entry) }], ledger_lines: lines };
     const db = { select: async (t: string) => rows[t] ?? [] } as unknown as TenantDb;
     const line = { date: "2026-11-02", source: "ap", ref: "P-1", description: evil, counterparty: evil, agent: "a", cost_centre: "", gl_account: "4000", gl_name: "x", bank_account: "1200", amount: "-121.00", currency: "EUR", proof: "", approval: "", rule: "" } as unknown as JournalLine;
     const posting = { entry: "E-1", date: "2026-11-02", account: "4000", account_name: "x", debit_cents: 12_100, credit_cents: 0, currency: "EUR", cost_centre: "", ref: "=1+1", description: evil, proof: "" } as unknown as Posting;
@@ -57,7 +60,7 @@ describe("one cell guard for every CSV export", () => {
       expect({ name, live: LIVE.exec(csv)?.[0] ?? null }).toEqual({ name, live: null });
     }
     expect(files.gl).toContain(",-121.00,");
-    expect(files.journals_xero).toContain(",-121.00\r\n");
+    expect((files.journals_xero as { text: string }).text).toContain(",-121.00\r\n");
   });
 
   it("no other file quotes a CSV cell of its own (DATEV's file, whose format is DATEV's, and SQL names aside)", () => {

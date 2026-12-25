@@ -26,6 +26,7 @@ export const WAYS_WORDS = {
     debit_done: "Recorded. {id} may be paid by you; its payment still needs a signature.",
     debit_done_copy: "Recorded. The other copy of this bill may be paid by you. It needs a new signature.",
     debit_of: "Your supplier collects this itself. Do not pay it. Invoice {of}, another copy of this bill, says so. If you must pay it after all, an owner releases it there.", debit_of_go: "Open {of}",
+    correct: "Its supplier sent this in place of another invoice with the same number, so it stays held while that one is open. Decide above which of the two is right.",
     reject: "This invoice cannot be paid as it is, and looking at it does not change that. If you owe it, ask the supplier for a new one.",
     copy: "You already have this invoice: it is {of}. Do not pay it a second time.", copy_go: "Open {of}", remind: "This is a reminder of {of}, which you already have. See there whether it is paid. The reminder itself is never paid.",
     country: "Read and checked. Purser does not pay to this country yet, so it will not pay this one. You can pay it at your own bank.",
@@ -55,6 +56,7 @@ export const WAYS_WORDS = {
     debit_done: "Vastgelegd. Je kunt {id} zelf betalen; de betaling vraagt nog een handtekening.",
     debit_done_copy: "Vastgelegd. Je kunt het andere exemplaar van deze factuur zelf betalen. Dat vraagt een nieuwe handtekening.",
     debit_of: "Je leverancier schrijft dit zelf af. Betaal het niet. Dat staat bij {of}, een ander exemplaar van deze factuur. Moet je het toch zelf betalen, dan geeft een eigenaar het daar vrij.", debit_of_go: "Ga naar {of}",
+    correct: "De leverancier stuurde deze in plaats van een andere factuur met hetzelfde nummer, dus hij blijft vastgehouden zolang die openstaat. Beslis hierboven welke van de twee klopt.",
     reject: "Deze factuur kan zo niet betaald worden, en nakijken verandert dat niet. Moet je hem wel betalen, vraag de leverancier dan om een nieuwe.",
     copy: "Deze factuur heb je al: het is {of}. Betaal hem niet nog een keer.", copy_go: "Open {of}", remind: "Dit is een herinnering van {of}, die heb je al. Kijk daar of hij betaald is. De herinnering zelf wordt nooit betaald.",
     country: "Gelezen en gecontroleerd. Purser betaalt nog niet naar dit land, dus deze betaalt het niet. Je kunt hem bij je eigen bank betalen.",
@@ -101,7 +103,10 @@ function waysOf(h,o){
 function waysCard(v,o){
   // One that waits for its signature when the mail came later has no hold of the checks: the page says it all the same.
   const d=v&&v.debit_hold,h=v&&v.hold||(d?{clear:false,next:'debit',because:'direct_debit',filed:true,reasons:[{code:'direct_debit',detail:d.says,of:null}]}:null);if(!h||(!h.next&&!h.reasons.length))return null;
-  const w=waysOf(h,Object.assign({},o,{debit:d,fix:!!(o.may&&v.fix&&v.fix.can),reminder:(v.findings||[]).some((f)=>f&&f.code==='reminder')})),box=el('section','card panel ways');box.id='ways';const form=holdForm(),no=el('div','ho-form');no.hidden=true;
+  const fixes=correctionShown(v).length>0,w=waysOf(h,Object.assign({},o,{debit:d,fix:!!(o.may&&v.fix&&v.fix.can),reminder:(v.findings||[]).some((f)=>f&&f.code==='reminder')})),box=el('section','card panel ways');box.id='ways';
+  // A supplier's own correction is decided on its card above, not as a copy or a plain no.
+  if(fixes&&(w.say==='reject'||w.say==='copy'))Object.assign(w,{say:'correct',go:null});
+  const form=holdForm(),no=el('div','ho-form');no.hidden=true;
   const at='/v1/engine/invoices/'+encodeURIComponent(v.id),acts=[];
   if(w.carry){const b=btn(wyw('carry'),'primary','check');b.dataset.act='clear_hold';acts.push(b);
     b.onclick=()=>{no.hidden=true;form.open(b,{kind:'clear_hold',action:'clear_hold',target:v.id,path:at+'/hold-cleared',body:(note)=>({note}),title:wyw('carry'),words:wyw('carry_s'),label:wyw('carry_f'),min:10,list:(x)=>x,
@@ -117,7 +122,8 @@ function waysCard(v,o){
     else if(c==='fix')b.onclick=()=>{const s=$('#fix'),open=s&&s.querySelector('.fx-b .acts .btn');if(open)open.click();if(s)s.scrollIntoView({block:'start'})};
     else b.onclick=()=>{const s=$('#same-invoice');if(s){s.tabIndex=-1;s.scrollIntoView({block:'start'});s.focus({preventScroll:true})}};
     b.dataset.act='go_'+c;acts.push(b)}
-  if(w.stop){const b=btn(wyw('stop'),'danger');b.dataset.act='do_not_pay';acts.push(b);b.onclick=()=>{form.shut();refuse(b)}}
+  // A supplier's own correction: saying no to it lets the old invoice be paid, so an owner decides it on its own card (correctionCard).
+  if(w.stop&&!fixes){const b=btn(wyw('stop'),'danger');b.dataset.act='do_not_pay';acts.push(b);b.onclick=()=>{form.shut();refuse(b)}}
   // Final, so it takes two taps and a reason; no passkey, since it can only stop money.
   function refuse(from){
     const i=el('textarea','field');i.id='ways-why';i.maxLength=300;i.rows=2;i.autocomplete='off';const err=el('div','ho-err');err.setAttribute('role','status');

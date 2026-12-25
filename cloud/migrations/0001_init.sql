@@ -856,3 +856,10 @@ CREATE TABLE IF NOT EXISTS headless_delegation_proofs (tenant_id TEXT NOT NULL, 
 -- 2026, 0053_book_codes.sql; cloud/src/bookCodes.ts).
 CREATE TABLE IF NOT EXISTS book_codes (tenant_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('account', 'cost_centre', 'vat')), theirs TEXT NOT NULL, ours TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, kind, theirs, ours));
 CREATE UNIQUE INDEX IF NOT EXISTS book_codes_ours ON book_codes (tenant_id, kind, ours) WHERE ours <> '';
+-- A supplier's agent's own corrections (24 Dec 2026, 0073_a2a_corrections.sql; cloud/src/a2aCorrections.ts): which of its
+-- tasks one replaces, with which, and its reason. While a row is not ended, the old invoice is not proposed or approved.
+CREATE TABLE IF NOT EXISTS a2a_corrections (tenant_id TEXT NOT NULL, id TEXT NOT NULL, counterparty TEXT NOT NULL, old_task_id TEXT NOT NULL, old_invoice_id TEXT NOT NULL, new_task_id TEXT NOT NULL, reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 200), created_at TEXT NOT NULL, ended_at TEXT, ended_by TEXT, PRIMARY KEY (tenant_id, id));
+CREATE UNIQUE INDEX IF NOT EXISTS a2a_corrections_one_open ON a2a_corrections (tenant_id, old_invoice_id) WHERE ended_at IS NULL;
+-- The hosted engine's business events (24 Dec 2026, 0074_engine_events.sql; cloud/src/engine/events.ts): one row per event,
+-- written before it is sent, so a repeated feed or two workers send it once. Ids, amounts and days; no name, no account.
+CREATE TABLE IF NOT EXISTS engine_events (tenant_id TEXT NOT NULL, id TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('payment.paid', 'approval.needed', 'books.closed')), invoice_id TEXT, data_json TEXT NOT NULL, created_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 3), tried_at TEXT NOT NULL DEFAULT '', sent_at TEXT, PRIMARY KEY (tenant_id, id));

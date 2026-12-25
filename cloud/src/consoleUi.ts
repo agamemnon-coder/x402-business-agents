@@ -328,7 +328,9 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const ways=mine?waysCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,stopped:stopOn(eng),moved:reread}):null;
   // Held for its account: the call, and its note (./consoleBillCall.ts). An earlier "that is not our account" goes first, for everyone.
   const denied=mine?billDenied(mine.account_denied,id,{vendor:mine.vendor,owner:who.kind==='session'&&who.role==='owner'&&!who.demo&&!who.via&&!!(eng&&eng.my_passkey)}):null,call=mine&&mine.hold&&mine.hold.next==='callback'&&who.kind==='session'&&!who.demo&&who.scopes.some((s)=>CB_WORK.includes(s))?billCallAt(id,{owner:who.scopes.includes('admin'),key:!!(eng&&eng.my_passkey),may:who.scopes.includes('approve')||who.scopes.includes('admin')}):null;
-  const kept=holdSaid(),twin=mine?holdsCard(mine.same_invoice,{owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:reread}):null;
+  const kept=holdSaid(),isOwner=who.kind==='session'&&who.role==='owner'&&!who.demo,twin=mine?holdsCard(mine.same_invoice,{owner:isOwner,also:correctionShown(mine),moved:reread}):null;
+  // Its own supplier says it is wrong, or sent it to put another one right (./consoleHolds.ts correctionCard).
+  const put=mine?correctionCard(mine,ev.items,{owner:isOwner,moved:reread}):null;
   const fs=i.findings||[],shut=openHold(i,mine,req);const fl=el('ul','findings');
   if(held())fl.append(el('li','review',[ic('triangle-alert'),el('span','',how('h')+'.')]));else if(shut){if(!fs.length||req&&(req.supplier_collects||req.payee_frozen))fl.append(el('li','review',[ic('triangle-alert'),el('span','',(req&&req.supplier_collects?tcw('c_debit'):req&&req.payee_frozen?tcw('c_frozen'):heldWhy(i))+'.')]))}else if(!fs.length)fl.append(el('li','ok',[ic('circle-check'),el('span','',t('cs.all_passed'))]));
   // What holds it stands in the card on top: here only what that card does not say.
@@ -353,7 +355,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),fixCard(i,mine,fix),copyCard(mine),stuck,pay,pay?noteAt:null,proof,whyBad?whyEl:null,clean?null:checks,booked,pay||proof||['paid','rejected'].includes(i.status)?null:note(t('cs.approved_on_phone')),mine?null:doc].filter(Boolean));
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',tcw('rest'))),el('div','split2',[hap,whyBad?null:whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,clean?checks:null,jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,mine?doc:null].filter(Boolean)),stack]);
-  view().replaceChildren(...[back,kept,top,denied,pay?null:noteAt,besides?null:ways,call,twin,split,rest].filter(Boolean));
+  view().replaceChildren(...[back,kept,top,denied,pay?null:noteAt,put,besides?null:ways,call,twin,split,rest].filter(Boolean));
   // Nobody signed it in its time: the invoice is free again (./everyone.ts ranOut).
   if(mine&&mine.status==='waiting_cfo')ranOut([mine.proposal],()=>top.isConnected,()=>route());
   readJournal();tellWhy();drawNote().then(()=>{if(live())redraw()}).catch(()=>{});drawHap().catch(()=>{});

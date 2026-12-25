@@ -73,11 +73,26 @@ An AI asks; the CFO decides with Face ID. A propose key can ask; nothing here ap
 
 ```python
 ask = purser.ask("payment", {"invoice_id": "AP-0004"})  # waiting, executed False, signing_link for the CFO
-purser.get_ask(ask["id"])                                # waiting, filed, rejected or expired
+purser.get_ask(ask["id"])                                # status_words, and payment once a person filed it
+done = purser.wait_for_ask(ask["id"], timeout=600)       # done["payment"]["paid"], or rejected, expired, cancelled, failed
 purser.talk("would €1,250 to a new supplier pass?")      # a dry run: who must act, and why
 purser.talk("wat staat er klaar")                        # Dutch too
 purser.brief()                                           # the day in a few sentences
 ```
+
+People decide in between: a person files the ask, then the CFO signs. `wait_for_ask` only reads; past its time it raises
+a `PurserError` with code `wait_timeout` and the ask goes on waiting. Give `ask` your own `idempotency_key` (an order id):
+the same request sent again within 24 hours answers with the same ask, never a second one.
+
+## Check a webhook
+
+```python
+from purser_client import verify_webhook
+ok = verify_webhook(raw_body, headers.get("x-purser-signature"), secret)  # the raw body, before json.loads
+```
+
+False for a changed byte, a missing header, another secret, or a time more than five minutes off. A webhook only tells:
+read the ask or the proposal before you act, and ignore an event you had before.
 
 ## It cannot approve
 

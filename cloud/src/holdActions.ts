@@ -20,6 +20,8 @@
 // and exactly the reasons shown, src/lib/holdClear.ts, so one more reason or a changed invoice makes it void).
 // And paying a bill yourself that its supplier says it collects (release_debit: bound to the latest notice shown, N-…, so
 // a mail that came since makes it void).
+// And setting a supplier's own correction aside where no invoice of it is left to reject (set_aside, 24 Dec 2026: bound to
+// that correction and to its invoice as it stands, ./a2aCorrections.ts setAsideNow).
 // A session only; the signer is the signed-in person, with their own sign-in passkey. Every query carries the tenant id.
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -29,7 +31,7 @@ import type { Sql } from "./store.js";
 export const HOLD_ACTION_TAG = "purser/hold-action/v1";
 export const HOLD_CHALLENGE_TTL_MS = 5 * 60_000;
 const MAX_OPEN = 8;
-export const HOLD_ACTIONS = ["reject", "release_copy", "ask_bank", "own_account", "clear_check", "clear_hold", "release_debit"] as const;
+export const HOLD_ACTIONS = ["reject", "release_copy", "ask_bank", "own_account", "clear_check", "clear_hold", "release_debit", "set_aside"] as const;
 export type HoldAction = (typeof HOLD_ACTIONS)[number];
 
 const Target = z.string().trim().regex(/^[A-Za-z0-9_.:-]{1,80}$/);

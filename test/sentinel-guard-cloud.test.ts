@@ -115,7 +115,7 @@ describe("the gate refuses, never gates a policy change that tightens, and holds
 
   it("the engine's approve, release, pay and batch routes all ask the gate", () => {
     const src = readFileSync("cloud/src/engine/routes.ts", "utf8");
-    for (const r of ['guarded(c, "approve", p)', 'guarded(c, "release", rp)', 'guarded(c, "pay")', 'guarded(c, "batch")']) expect(src).toContain(r);
+    for (const r of ['guarded(c, e, "approve", { proposal: p })', 'guarded(c, e, "release", { proposal: rp })', 'guarded(c, e, "pay", { invoices: [inv.id] })', 'guarded(c, e, "batch", { invoices: b.invoice_ids })', "kit.guard(c, route, of.proposal)"]) expect(src).toContain(r);
   });
 });
 

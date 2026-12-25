@@ -4,13 +4,12 @@
 // the session, never from the request), so it holds this company's records only; the demo company is never read here,
 // also not when nothing is found. It reads; it cannot pay, approve or change anything. A supplier's name or number is
 // shown as text the supplier wrote; no other invoice text is repeated.
-import { ALONE_EVENTS, ALONE_KEY, aloneFrom, type AloneRecord, type AloneRow } from "../../../src/lib/aloneRule.js";
+import { aloneLimit } from "../claude/insight.js";
 import { heldReason, STOPPED_BY, TODAY_WORDS, type HeldInvoice } from "../consoleToday.js";
 import { pilotMoney } from "../pilot.js";
 import { withAccess } from "../people.js";
 import { ON_ITS_WAY, standsOf, type Stand } from "../portalHome.js";
 import { listInvoices, oneInvoice, report } from "../read.js";
-import { changeBehind } from "../signedChange.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import type { AskContext } from "./context.js";
@@ -70,15 +69,6 @@ const STUCK_ROW: Record<string, Record<AskLang, string>> = {
   blocked: { en: ": stopped before it was sent. {why}", nl: ": tegengehouden voordat hij weg was. {why}" },
   unfinished: { en: ": it may have been paid already, look at the bank first", nl: ": hij kan al betaald zijn, kijk eerst bij de bank" },
 };
-
-/** The limit Purser may pay up to alone, by the ledger's own rule on this company's copy of its audit log. */
-async function aloneLimit(db: TenantDb): Promise<AloneRecord | null> {
-  const rows = await db.select<AloneRow>("audit_rows", { subject: ALONE_KEY, event: { in: [...ALONE_EVENTS] } }, { order: ["seq"] });
-  const last = rows.at(-1);
-  if (!last) return null;
-  const signed = await changeBehind(db, last);
-  return aloneFrom(rows, () => signed);
-}
 
 /** What left for each supplier, by currency, in cents: paid, and sent but not yet confirmed by the bank. No bank costs. */
 interface Out { vendor: string; currency: string; paid: number; sent: number }

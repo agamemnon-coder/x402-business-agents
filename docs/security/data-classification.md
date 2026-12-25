@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![443 tables, each once, by protection level](https://img.shields.io/badge/tables-443_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 251 tables](https://img.shields.io/badge/Restricted-251_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 158 tables](https://img.shields.io/badge/Internal-158_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![445 tables, each once, by protection level](https://img.shields.io/badge/tables-445_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 253 tables](https://img.shields.io/badge/Restricted-253_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 158 tables](https://img.shields.io/badge/Internal-158_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 251
+  "Restricted" : 253
   "Internal" : 158
   "Secret" : 34
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 443 tables, each named once; Restricted 251, Internal 158, Secret 34; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 445 tables, each named once; Restricted 253, Internal 158, Secret 34; none Public.</sub>
 
 ### Secret
 
@@ -198,6 +198,8 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `finder_answers` | Restricted | `cents` | Since 24 December: what a person answered to a finding of the Finder (right, or not this one), its kind and amount in integer cents, hashes of what it was about, who (an id) and when; no check reads it; D1 |
 | `agent_passports` | Restricted | `body_json` | Since 12 December (src/agentpass/, cloud/src/agentPass.ts): an agent's passport, the CFO's spending authority for one agent: its limits in integer cents, the payees' hashes, the CFO's name and passkey id, the company's and the agent's public keys, both signatures (JSON); its SHA-256, who issued it (an id), when, and when it was revoked. No secret: public keys and signatures only; D1 |
 | `a2a_tasks` | Restricted | none | Since 21 December (cloud/src/a2aCounterparty.ts): one task per invoice a supplier's own agent sends over A2A: which supplier, the id of the key it used, the message's id and SHA-256, whether it was filed and as which invoice, that invoice's number, and why one was refused; the invoice itself goes through the normal intake; D1 |
+| `engine_events` | Restricted | none | Since 24 December (cloud/src/engine/events.ts): one row per business event of the hosted engine (approval.needed, payment.paid, books.closed) before it is sent to the company's webhook: ids, amount, currency and days, and how often it was tried; no name and no account number; never restored into another company; D1 |
+| `a2a_corrections` | Restricted | none | Since 24 December (cloud/src/a2aCorrections.ts): one row per invoice a supplier's own agent corrected over A2A: which task it replaces and with which, the supplier's one-line reason, and how it ended (the id of the owner who rejected its invoice or set it aside, or that the old invoice was rejected, or never filed); never restored into another company; D1 |
 | `ai_outages`, `ai_bad_requests` | Internal | none | Since 22 December (cloud/src/aiOutage.ts): why an AI service refuses its calls: the service, "key", "bill" or "requests", since when and when it cleared; and how many plain refusals came in a row, with a hash of what the first was about; one row a service, for the whole platform; never a key, a company or an invoice's text; D1 |
 | `platform_freeze` | Internal | none | Since 21 December (cloud/src/platformFreeze.ts): the one row of the platform's freeze: since when, the id of the admin who set it, and why; D1 |
 | `agent_spend_nonces`, `agent_spend_days`, `agent_spend_months` | Restricted | `amount_cents`, `payee`, `cents`, `limit_cents` | Since 12 December: Purser's one spend counter for each passport: each spend request reserved once (its nonce, the amount in integer cents, when, and for its receipt: the request's SHA-256, the payee as the agent wrote it, the currency, and who allowed it), and what the passport spent in a UTC day and month against its limit; the limits are the tables' own CHECKs, so a reservation over one writes nothing. Not restored into another company; D1 |

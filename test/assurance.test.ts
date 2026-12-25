@@ -18,7 +18,7 @@ const target = (href: string) => posix.normalize(posix.join(posix.dirname(DOC), 
 
 describe("docs/assurance.md", () => {
   it("has one row per invariant, each with five cells", () => {
-    expect(rows.length).toBe(14);
+    expect(rows.length).toBe(15);
     for (const r of rows) expect(r.split(" | "), r.slice(0, 60)).toHaveLength(5);
   });
 
@@ -36,7 +36,7 @@ describe("docs/assurance.md", () => {
       expect(fns.length, r.slice(0, 60)).toBeGreaterThan(0);
       for (const [, name, href] of fns) {
         const file = target(href!);
-        expect(file).toMatch(/^src\/.+\.ts$/);
+        expect(file).toMatch(/^(cloud\/)?src\/.+\.ts$/);
         const defined = new RegExp(`(?:function\\*?|class|const|let)\\s+${name!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(read(file));
         expect({ name, file, defined }).toEqual({ name, file, defined: true });
         named++;

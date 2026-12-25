@@ -140,6 +140,27 @@ A KYA card, signed by the company (`purser.agent-kya/v1`), says:
 The passport hash is recomputed when the card is made. The card's owner key must be the key that signed it
 (`owner_key`), and that key must be one the owner published.
 
+A card says how things stood when it was signed. Give `verifyKya` a clock when you rely on it now: past the passport's
+end the card is refused (`expired`).
+
+```ts
+const card = await (await fetch(`${purser}/v1/kya/${company}/${passportSha256}`)).json();
+const known = verifyKya(card, trust.company.agent_keys, { now: new Date() });
+if (!known.ok || known.body.passport.status !== "active") return; // do not deal with this agent
+```
+
+## Who asks, and how an owner stops them
+
+- A passport carries this company's name and the name of the CFO who signs it, as they are now. A body with another name
+  is refused (`other_names`), also when the signature is right.
+- A sub-agent's request over its limit shows the CFO the sub-agent's own name, then the main agent it works for. The
+  names come from the company's register, not from the request. The agent's memo is shown as its own words, not checked.
+- Names, payees, memos and checkout sessions with hidden characters (control, zero-width, direction-changing, and every
+  filler or format character that is drawn as nothing) are refused at the draft, the passport, the sub-passport and the
+  spend check (`hidden_characters`). One written form after a Chinese or Japanese character is allowed: names need it.
+- At most 5 requests of one agent wait for the CFO, inside the 20 of its passport.
+- Revoking a passport or a sub-passport closes its waiting requests (`revoked`): a signature on one is refused.
+
 ## The owner's decision on limits
 
 The CFO alone may grant an agent any limits in a passport, for at most 90 days. That was the owner's choice on 12 December 2026, recorded in [assurance.md](../assurance.md). The company's limit to pay alone, four eyes and the cancel window apply to payments, not to the passport. Within the passport an agent's spend needs no further signature.

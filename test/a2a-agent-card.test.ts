@@ -3,6 +3,7 @@
 // that exist in the OpenAPI document, the auth scheme is a bearer key, and the card holds no company and no secret.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openApi } from "../cloud/src/app.js";
+import { A2A_SKILLS, COUNTERPARTY_SKILLS, NOT_A2A } from "../cloud/src/a2aSkills.js";
 import { AGENT_SKILLS, agentCard } from "../cloud/src/discovery.js";
 import { ORIGIN, testCloud, type TestCloud } from "./support/cloud.js";
 
@@ -39,7 +40,7 @@ describe("the A2A Agent Card", () => {
     expect(b.json).toEqual(a.json);
     const card = a.json as unknown as Card;
     expect(validate(card)).toEqual([]);
-    expect(card).toMatchObject({ name: "Purser", url: `${ORIGIN}/mcp`, documentationUrl: `${ORIGIN}/api` });
+    expect(card).toMatchObject({ name: "Purser", url: `${ORIGIN}/v1/agents/a2a`, preferredTransport: "JSONRPC", documentationUrl: `${ORIGIN}/api` });
   });
 
   it("finds a missing field (the validator itself)", () => {
@@ -51,27 +52,29 @@ describe("the A2A Agent Card", () => {
     const card = agentCard(ORIGIN) as Card;
     const doc = openApi(ORIGIN) as { paths: Record<string, Record<string, { operationId: string; "x-purser-needs": string }>> };
     const ops = new Map(Object.values(doc.paths).flatMap((m) => Object.values(m)).map((o) => [o.operationId, o["x-purser-needs"]]));
-    expect(AGENT_SKILLS.map((s) => s.id)).toEqual(["read-books", "pending-approvals", "propose-payment", "proposal-status", "agent-spend-check", "agent-kya", "agent-receipt", "agent-trust", "agent-permission-check", "agent-verify", "agent-status-list", "payment-simulate", "invoice-submit", "invoice-status"]);
+    expect(card.skills.map((s) => s.id)).toEqual([...A2A_SKILLS]);
+    expect(AGENT_SKILLS.map((s) => s.id)).toEqual([...COUNTERPARTY_SKILLS, ...A2A_SKILLS]);
     for (const s of AGENT_SKILLS) {
       for (const op of s["x-purser"].operations) {
         expect(ops.has(op), op).toBe(true);
         // The agent-to-agent skills are public (A2A message/send, the agent's own signature on a spend), never more; a
         // supplier's agent's skills (21 Dec 2026) take its supplier agent key, which has the read scope and that one route.
         const supplier = JSON.stringify(s.security ?? []).includes("supplierAgentKey");
-        const allowed = supplier ? ["read"] : s["x-purser"].a2a ? ["public"] : ["read", s["x-purser"].effect === "proposes" ? "propose" : "read"];
-        expect(allowed).toContain(ops.get(op));
+        expect(ops.get(op), op).toBe(supplier ? "read" : "public");
       }
       expect(JSON.stringify(s)).not.toMatch(/"approve|approve_|\/approve/);
     }
+    // What the company's own agents do over MCP and REST is not a skill of this address: named with its own.
+    for (const s of NOT_A2A) for (const op of s.operations) expect(["read", s.effect === "proposes" ? "propose" : "read"], op).toContain(ops.get(op));
     expect(card.capabilities).toMatchObject({ extensions: [{ params: { approves_payments: false, a2a_task_messaging: expect.stringMatching(/\/v1\/agents\/a2a$/) } }] });
   });
 
-  it("authenticates with a bearer key, and names no company and no secret", () => {
+  it("says what its own address asks for (nothing) and what the others ask for, and names no company and no secret", () => {
     const card = agentCard(ORIGIN) as Card;
     expect(card.securitySchemes.bearer).toMatchObject({ type: "http", scheme: "bearer" });
     expect(card.securitySchemes.supplierAgentKey).toMatchObject({ type: "http", scheme: "bearer" });
     for (const sk of card.skills) for (const req of (sk.security ?? []) as Record<string, string[]>[]) for (const name of Object.keys(req)) expect(card.securitySchemes[name], name).toBeDefined();
-    expect(card.security).toEqual([{ bearer: [] }]);
+    expect(card.security).toEqual([]);
     const text = JSON.stringify(card);
     expect(text).not.toMatch(/pck_[A-Za-z0-9]|pcs\.|purser-demo-read-only|"t_[A-Za-z0-9]/);
   });

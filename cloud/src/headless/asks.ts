@@ -10,6 +10,7 @@
 
 import { randomBytes } from "node:crypto";
 import { ASK_KINDS, ASK_SOURCES, askTermsSha256, parseTerms, type AskKind, type AskSource } from "../../../src/headless/terms.js";
+import { whyNotProposed } from "../a2aCorrections.js";
 import { withinRate, type Caller } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
 import type { Sql } from "../store.js";
@@ -23,7 +24,8 @@ export const ASKS_PER_MINUTE = 30;
 export const ASKS_PER_HOUR_PER_COMPANY = 300;
 
 export class HeadlessRefused extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+  /** retryAfter: how many seconds until a refused request may be sent again (a 429's Retry-After). */
+  constructor(readonly status: number, readonly code: string, message: string, readonly retryAfter = 60) { super(message); }
 }
 
 export interface AskRow {
@@ -47,6 +49,48 @@ export function askView(r: AskRow, origin: string, now: Date) {
   };
 }
 
+/** What an ask of each standing waits for, in words for the person the agent tells. */
+const ASK_WORDS: Record<string, string> = { waiting: "Waiting for a person to file it", filed: "Filed: the CFO decides", rejected: "Rejected; nothing was paid", expired: "Expired; nothing was paid" };
+/** Where a filed payment stands, as the engine says now: the code and its words. Only `paid` is money that left (test money). */
+export const PAYMENT_WORDS = {
+  waiting_for_cfo: "Waiting for the CFO's Face ID", being_paid: "Signed, being paid", paid: "Paid (test money)", rejected: "Rejected; nothing was paid", expired: "Expired; nothing was paid",
+  cancelled: "Cancelled; nothing was paid on this request", failed: "The payment failed; a person looks at it", unknown: "Not known now, ask again",
+} as const;
+export type PaymentStatus = keyof typeof PAYMENT_WORDS;
+export interface AskPayment { proposal_id: string; status: PaymentStatus; status_words: string; /** null: not known now, which never means "not paid". */ paid: boolean | null; checked_at: string }
+
+/**
+ * One ask with where its payment stands (24 Dec 2026), read from this company's own engine now; null before a person
+ * filed it, and for an ask that pays nothing. Paid only when the engine holds both the proposal as executed and the
+ * invoice as paid. One that was signed and cancelled, or replaced, is "cancelled" only once the engine gave its invoice
+ * back (src/ap/pay.ts syncPayments does so only when no payout of it can still be live); before that nobody knows, so it is
+ * "unknown". An engine that cannot be read is "unknown", never "not paid". The list of asks does not ask the engine.
+ */
+export async function askNow(r: AskRow, origin: string, now: Date, engine: EngineApi | null) {
+  const view = askView(r, origin, now);
+  let payment: AskPayment | null = null;
+  if (r.kind === "payment" && r.engine_proposal_id) {
+    let status: PaymentStatus = "unknown";
+    try {
+      const invoiceId = (JSON.parse(r.terms_json) as { invoice_id?: unknown }).invoice_id;
+      const p = engine ? await engine.proposal(r.engine_proposal_id) : null, pay = async () => (typeof invoiceId === "string" ? engine!.invoice(invoiceId) : null);
+      if (p?.status === "PENDING_APPROVAL") status = "waiting_for_cfo";
+      else if (p?.status === "APPROVED" || p?.status === "EXECUTING") status = "being_paid";
+      else if (p?.status === "REJECTED") status = "rejected";
+      else if (p?.status === "EXPIRED") status = "expired";
+      else if (p?.status === "FAILED") status = "failed";
+      else if (p?.status === "EXECUTED") status = (await pay())?.status === "paid" ? "paid" : "being_paid";
+      else if (p?.status === "NEEDS_REAPPROVAL" || p?.status === "SUPERSEDED") {
+        const v = await pay();
+        if (v && v.proposal?.id !== r.engine_proposal_id) status = "cancelled";
+        else if (v?.status === "paid") status = "paid";
+      }
+    } catch { status = "unknown"; }
+    payment = { proposal_id: r.engine_proposal_id, status, status_words: PAYMENT_WORDS[status], paid: status === "unknown" ? null : status === "paid", checked_at: now.toISOString() };
+  }
+  return { ...view, status_words: payment?.status_words ?? ASK_WORDS[view.status] ?? view.status, payment };
+}
+
 /** Who made an ask, for its row and its rate bucket: a key's or token's id, a person, or a channel's verified sender. */
 export const proposerOf = (caller: Caller | null, channel?: string): string => (caller ? `${caller.kind}:${caller.principal}` : `channel:${channel ?? "unknown"}`).slice(0, 120);
 
@@ -66,8 +110,8 @@ export async function createAsk(sql: Sql, a: { tenantId: string; kind: AskKind; 
   if (!(ASK_SOURCES as readonly string[]).includes(a.source)) throw new HeadlessRefused(400, "bad_source", "unknown channel");
   let terms: Record<string, unknown>;
   try { terms = parseTerms(a.kind, a.terms); } catch (e) { throw new HeadlessRefused(400, "invalid_terms", e instanceof Error ? e.message : "the terms do not fit"); }
-  if (!(await withinRate(sql, `headless:${a.tenantId}:${a.by}`, a.now, { windowSec: 60, max: ASKS_PER_MINUTE }))) throw new HeadlessRefused(429, "rate_limited", `at most ${ASKS_PER_MINUTE} asks a minute from one key or channel; nothing was proposed`);
-  if (!(await withinRate(sql, `headless-co:${a.tenantId}`, a.now, { windowSec: 3600, max: ASKS_PER_HOUR_PER_COMPANY }))) throw new HeadlessRefused(429, "rate_limited", `at most ${ASKS_PER_HOUR_PER_COMPANY} asks an hour for one company; nothing was proposed`);
+  if (!(await withinRate(sql, `headless:${a.tenantId}:${a.by}`, a.now, { windowSec: 60, max: ASKS_PER_MINUTE }))) throw new HeadlessRefused(429, "rate_limited", `at most ${ASKS_PER_MINUTE} asks a minute from one key or channel; nothing was proposed`, 60 - (Math.floor(a.now.getTime() / 1000) % 60));
+  if (!(await withinRate(sql, `headless-co:${a.tenantId}`, a.now, { windowSec: 3600, max: ASKS_PER_HOUR_PER_COMPANY }))) throw new HeadlessRefused(429, "rate_limited", `at most ${ASKS_PER_HOUR_PER_COMPANY} asks an hour for one company; nothing was proposed`, 3600 - (Math.floor(a.now.getTime() / 1000) % 3600));
   if (bringsOwnInvoice(a.kind, terms)) await requireOwnInvoicesOpen(sql, a.tenantId, a.now);
   const db = new TenantDb(sql, a.tenantId);
   const row: AskRow = {
@@ -129,6 +173,9 @@ export async function fileAsk(sql: Sql, caller: Caller | null, id: string, now: 
     const inv = await e.invoice(terms.invoice_id as string);
     if (!inv) no("no_invoice", "no such invoice in this company's engine");
     await f.beforePay([inv!.total]);
+    // Its own supplier says this invoice is wrong (../a2aCorrections.ts): a person decides first.
+    const corrected = await whyNotProposed(db, e, now, [inv!.id]);
+    if (corrected) no("correction_open", corrected);
     // An AI's ask is outside (claims review, 22 Dec 2026): filed for the CFO's Face ID, never paid alone, whatever the
     // limit; the ask's id is recorded as who asked.
     const out = await e.propose(terms.invoice_id as string, { channel: "ask", key_id: id });

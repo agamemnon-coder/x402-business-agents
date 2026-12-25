@@ -65,6 +65,22 @@ function goodRedirect(u: string): boolean {
   return url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]");
 }
 
+/** An http address on this computer, taken apart as text: its host, and what follows the port. Null for any other address. */
+function loopbackParts(u: string): { host: string; rest: string } | null {
+  const m = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::([1-9]\d{0,4}))?((?:[/?][^#]*)?)$/.exec(u);
+  return m && Number(m[2] ?? 80) <= 65_535 && goodRedirect(u) ? { host: m[1]!, rest: m[3]! } : null;
+}
+/**
+ * Whether the address a sign-in names is one the client registered: the same text, or, for an address on this computer
+ * only, the same but for its port (RFC 8252 section 7.3: a desktop client listens on whichever port is free). Compared as
+ * text, never as a normalised URL. The code is bound to the address actually used (exchange), and PKCE stays required.
+ */
+function registeredRedirect(registered: readonly string[], asked: string): boolean {
+  if (registered.includes(asked)) return true;
+  const a = loopbackParts(asked);
+  return a !== null && registered.some((r) => { const b = loopbackParts(r); return b !== null && b.host === a.host && b.rest === a.rest; });
+}
+
 /** n: the client's name; r: its redirect addresses; h: the host Purser fetched its metadata document from (CIMD only). */
 interface Client { n: string; r: string[]; h?: string }
 
@@ -170,7 +186,7 @@ export interface AuthorizeAsk { client_id: string; redirect_uri: string; state: 
 export async function authorizeAsk(secret: string, origin: string, q: URLSearchParams, fetchDoc?: FetchDoc, now?: Date): Promise<{ ask: AuthorizeAsk; client: Client }> {
   const client = await clientOf(secret, q.get("client_id") ?? "", fetchDoc, now);
   const redirect = q.get("redirect_uri") ?? (client.r.length === 1 ? client.r[0]! : "");
-  if (!client.r.includes(redirect)) throw new OAuthRefused(400, "invalid_request", "redirect_uri is not one this client registered");
+  if (!registeredRedirect(client.r, redirect)) throw new OAuthRefused(400, "invalid_request", "redirect_uri is not one this client registered");
   if (q.get("response_type") !== "code") throw new OAuthRefused(400, "unsupported_response_type", "response_type must be code");
   const challenge = q.get("code_challenge") ?? "";
   if (q.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) throw new OAuthRefused(400, "invalid_request", "PKCE is required: code_challenge with code_challenge_method S256");
