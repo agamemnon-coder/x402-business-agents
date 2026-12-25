@@ -22,8 +22,8 @@
 
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
-import { closedButHeld, payeeAtBankRefusal } from "../policy/payeeAtBank.js";
-import { replacementRequestId } from "../payouts/requestId.js";
+import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
+import { closedButHeld, replacementRequestId } from "../payouts/requestId.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
 import { negotiationOf, type InvoicePaymentTerms } from "../agents/euroBill.js";
