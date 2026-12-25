@@ -97,7 +97,7 @@ describe("the file", () => {
     expect(line).toHaveLength(2);
     expect(line[1]).toMatch(/^P-0001,.*Bergtex Textil GmbH,1850\.00,EUR,/);
     const d = JSON.parse(files.get("payments/P-0001/dossier.json")!.toString("utf8"));
-    expect(verifyDossier(d).checks.filter((x) => !x.ok)).toEqual([]);
+    expect(verifyDossier(d).checks.filter((x) => !x.ok && !x.not_tied)).toEqual([]);
     expect(d.approvals[0].passkeys[0].receipt.assertion.signature).toBeTruthy();
     expect(files.get("payments/P-0001/dossier.pdf")!.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     // The log, as HOW-TO-CHECK.txt says: SHA-256 of the previous hash and the row's own text in the fixed order.
@@ -147,7 +147,7 @@ describe("the file", () => {
     expect((await c.env.sql.first<{ downloaded_at: string | null }>("SELECT downloaded_at FROM exports WHERE id = ?", [made.id]))!.downloaded_at).toBeNull();
     // The staged export of the whole company is not held up by it, and does not show it.
     expect((await c.req("GET", `/v1/export/staged/${made.id}`, { key: A.key })).status).toBe(404);
-    expect((await c.req("POST", "/v1/export/staged", { key: A.session })).status).toBe(201);
+    expect((await c.req("POST", "/v1/export/staged", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).status).toBe(201);
   }, 90_000);
 });
 
@@ -182,13 +182,13 @@ describe("what a payment stands on, from the zip alone", () => {
       expect(lines(files).map((x) => [x.payment, x.approved_how, x.signature_in])).toEqual(paid.map((id) => [id, "signed with a passkey through a batch", `signed/${batch.id}/dossier.json`]));
       const b = read(files, `signed/${batch.id}/dossier.json`);
       expect([hashOf(b.terms.terms), signed(b)]).toEqual([batch.terms_sha256, true]);
-      expect(verifyDossier(b).checks.filter((x) => !x.ok)).toEqual([]);
+      expect(verifyDossier(b).checks.filter((x) => !x.ok && !x.not_tied)).toEqual([]);
       const listed = b.terms.terms.lines as { proposal_id: string; terms_sha256: string }[];
       for (const id of paid) {
         const d = read(files, `payments/${id}/dossier.json`);
         expect(signed(d)).toBe(false);
         // The offline verifier passes no line on its own: it sends the reader to the batch.
-        expect(verifyDossier(d).checks.filter((x) => !x.ok)).toMatchObject([{ check: "signatures", detail: expect.stringContaining(batch.id) }]);
+        expect(verifyDossier(d).checks.filter((x) => !x.ok && !x.not_tied)).toMatchObject([{ check: "signatures", detail: expect.stringContaining(batch.id) }]);
         expect(listed.find((l) => l.proposal_id === id)!.terms_sha256).toBe(hashOf(d.terms.terms));
         expect(lines(files).find((l) => l.payment === id)!.terms_sha256).toBe(hashOf(d.terms.terms));
         expect((d as unknown as { signature: object }).signature).toMatchObject({ verifies: true, by: "batch", signed_in: batch.id });

@@ -71,6 +71,9 @@ export const PERSON_ROWS: readonly Rows[] = [
   { table: "sync_channel_keys", person: "pinned_by", at: "pinned_at", show: [], what: "A key you pinned" },
   { table: "sync_channel_settings", person: "updated_by", at: "updated_at", show: [], what: "The sync setting you changed" },
   { table: "tenant_keys", person: "enabled_by", at: "enabled_at", show: ["mode"], what: "Your company's own key, switched on by you" },
+  { table: "finder_answers", person: "by_user", at: "at", show: [], what: "Findings you answered" },
+  { table: "book_codes", person: "updated_by", at: "updated_at", show: [], what: "Accounts and VAT codes you changed" },
+  { table: "a2a_corrections", person: "ended_by", at: "ended_at", show: [], what: "Corrections of a supplier you closed" },
   { table: "tenant_pq_policy", person: "set_by", at: "deks_hybrid_at", show: [], what: "The encryption setting you changed" },
 ];
 
@@ -87,6 +90,8 @@ export const PERSON_ELSEWHERE: Readonly<Record<string, string>> = {
   pilot_window: "the pilot's dates, extended by Purser's operator",
   pilot_kyb: "the identity check of the pilot company: names who signs for it, not an account; kept by Purser under the law's own term and given when they ask the privacy contact",
   pilot_agreement: "the signed pilot agreement: names who signed, not an account; the company has the agreement itself",
+  pilot_agreement_withdrawals: "that the pilot agreement was taken back: recorded by Purser's operator; the company has the letter itself",
+  pilot_leak_contacts: "whom Purser calls after a data leak: the company named them, not an account; who recorded it is Purser's operator",
   try_second_invites: "only in the demo company, which is deleted within a day",
   try_ask_rules: "only in the demo company, which is deleted within a day",
 };
@@ -158,7 +163,7 @@ const untold = (detail: string): string => {
 
 /** The person's whole file; the same company check as personalDataOf (another company's person is refused as unknown). */
 export async function personFile(sql: Sql, tenantId: string, userId: string, now: Date, o: { nl?: boolean; deployment?: Deployment } = {}): Promise<Record<string, unknown>> {
-  const lang = o.nl ? "nl" : "en", base = await personalDataOf(sql, tenantId, userId, now) as Record<string, unknown> & { person: Named; security_events: { at: string; kind: string; detail: string }[] };
+  const lang = o.nl ? "nl" : "en", base = await personalDataOf(sql, tenantId, userId, now) as Record<string, unknown> & { person: Named; security_events: { at: string; kind: string; detail: string }[]; feedback_sent: { at: string; text: string }[] };
   const mine = [tenantId, userId];
   const others = await sql.all<{ id: string; display_name: string; email: string | null }>("SELECT id, display_name, email FROM users WHERE tenant_id = ? AND id <> ?", mine);
   const keys = await sql.all<{ id: string }>("SELECT id FROM api_keys WHERE tenant_id = ? AND COALESCE(created_by_user, '') <> ? AND COALESCE(created_by, '') <> ?", [tenantId, userId, userId]);
@@ -177,7 +182,8 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
   const keys_made = (await rowsOf(sql, "SELECT name, purpose, scopes AS may, created_at, expires_at, last_used_at, revoked_at FROM api_keys WHERE tenant_id = ? AND (created_by_user = ? OR created_by = ?) ORDER BY created_at", [tenantId, userId, userId])).map(shown);
   const stand_ins = (await rowsOf<{ deputy_user: string; max_cents: number; currency: string; starts_at: string; ends_at: string; signed_at: string; revoked_at: string | null }>(sql, "SELECT deputy_user, max_cents, currency, starts_at, ends_at, signed_at, revoked_at FROM headless_delegations WHERE tenant_id = ? AND (deputy_user = ? OR cfo_user = ?) ORDER BY signed_at", [tenantId, userId, userId]))
     .map(({ deputy_user, ...r }) => ({ as: deputy_user === userId ? "stand_in" : "the_one_who_gave_it", ...r }));
-  const messages = (await rowsOf(sql, "SELECT at, text FROM pilot_feedback WHERE tenant_id = ? AND by_actor = ? ORDER BY at", mine)).map(shown);
+  // What they wrote to Purser, by themselves or with a key of theirs (./privacy.ts), a colleague taken out of it.
+  const messages = base.feedback_sent.map((n) => shown({ at: n.at, text: n.text }));
 
   // What someone else did to this person's account: the event stays, the other person's name does not.
   // Not the list of owners a notice went to (`owners_told`): being told of something is not something done to you, and an
@@ -196,7 +202,8 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
     const n = await sql.first<{ n: number }>(`SELECT COUNT(*) AS n FROM ${r.table} WHERE tenant_id = ? AND ${r.person} = ?`, mine);
     done[r.table] = { what: r.what, total: n?.n ?? rows.length, rows: rows.map(shown) };
   }
-  const { not_here, ...rest } = base;
+  // The same three things stand below with every text looked through (keys_made, messages, devices): never beside it unread.
+  const { not_here, api_keys_made: _keys, feedback_sent: _sent, push_devices: _devices, ...rest } = base;
   return {
     ...rest, security_events: base.security_events.map((e) => ({ ...e, detail: hide(untold(e.detail)) })),
     devices, alert_addresses, invites, keys_made, stand_ins, messages, about_you, about_you_total: about_all + erased.length, done, rows_capped_at: ROWS_MAX,

@@ -10,14 +10,14 @@ export const MAY_SAYS: Record<"en" | "nl", Record<May, string>> = {
   en: {
     approve: "Approves payments with their own passkey{second}.", approve_no_cfo: "Approves payments with their own passkey{second}, because no CFO can.",
     approve_no_key: "May approve payments, but not yet: has no approval key that works.",
-    manage: "Manages people, keys and settings.", work: "Handles invoices and prepares payments.", read: "Sees everything.",
+    manage: "Manages people, keys and settings.", work: "Handles invoices and prepares payments.", books: "Decides how a bill is booked.", read: "Sees everything.",
     not_approve: "May not approve a payment.", not_approve_cfo: "May not approve a payment: your CFO does.", read_only: "Changes nothing.",
     nothing: "May do nothing: no longer has access.", nothing_yet: "May do nothing yet: has not signed in.", no_passkey: "Only sees everything until they have a passkey.",
   },
   nl: {
     approve: "Keurt betalingen goed met een eigen passkey{second}.", approve_no_cfo: "Keurt betalingen goed met een eigen passkey{second}, omdat geen CFO dat kan.",
     approve_no_key: "Mag betalingen goedkeuren, maar nu nog niet: heeft geen goedkeursleutel die werkt.",
-    manage: "Beheert mensen, sleutels en instellingen.", work: "Werkt facturen af en zet betalingen klaar.", read: "Ziet alles.",
+    manage: "Beheert mensen, sleutels en instellingen.", work: "Werkt facturen af en zet betalingen klaar.", books: "Bepaalt hoe een factuur geboekt wordt.", read: "Ziet alles.",
     not_approve: "Mag geen betaling goedkeuren.", not_approve_cfo: "Mag geen betaling goedkeuren: dat doet je CFO.", read_only: "Verandert niets.",
     nothing: "Mag niets: heeft geen toegang meer.", nothing_yet: "Mag nog niets: is nog niet binnen geweest.", no_passkey: "Ziet alleen alles, tot er een passkey is.",
   },

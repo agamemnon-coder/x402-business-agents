@@ -25,8 +25,8 @@ const inHours = (h: number) => new Date(Date.now() + h * 3_600_000 + 60_000).toI
 const OWNER = { kind: "session", role: "owner", approves: true, scopes: ["admin", "ap", "approve"], tenant: { name: "Acme" }, user: { id: "u1" } };
 type Clocks = { hours: number; running: { id: string; due_at: string; source: string; again?: true }[] } | null;
 const top = (clocks: Clocks | undefined, items: object[] = [], lang: "en" | "nl" = "en") => {
-  const p = open<{ top(m: unknown, items: unknown, H: unknown, o: unknown): FakeElement[]; clock(m: unknown, c: unknown): unknown }>("({top:todayTop,clock:gvClock})", lang);
-  const out = p.top(OWNER, items, null, { now: Date.now(), pilot: null, stopped: false, breach: p.clock(OWNER, clocks) });
+  const p = open<{ top(m: unknown, items: unknown, H: unknown, o: unknown): { now: FakeElement[] }; clock(m: unknown, c: unknown): unknown }>("({top:todayTop,clock:gvClock})", lang);
+  const out = p.top(OWNER, items, null, { now: Date.now(), pilot: null, stopped: false, breach: p.clock(OWNER, clocks) }).now;
   return { h1: out.flatMap((e) => [e, ...e.descendants()]).find((e) => e.tagName === "h1")!.textContent, all: out.map((e) => e.textContent).join(" | "), links: out.flatMap((e) => e.descendants()).filter((e) => e.tagName === "a").map((a) => a.href) };
 };
 const one = (o: object = {}) => ({ hours: 72, running: [{ id: "inc_1", due_at: inHours(50), source: "company", ...o }] });
@@ -206,7 +206,7 @@ describe("what one person made less strict (cloud/src/consoleWait.ts)", () => {
   });
 
   it("on Home a data breach stands first, and the change that waits under it", () => {
-    const run = open<(breach: unknown) => FakeElement[]>("((b)=>{const w=el('div','');w.id='td-waiting';return todayTop({role:'owner',scopes:['admin'],tenant:{name:'Northwind'}},[],null,{now:new Date(),breach:b,waits:w})})");
+    const run = open<(breach: unknown) => FakeElement[]>("((b)=>{const w=el('div','');w.id='td-waiting';return todayTop({role:'owner',scopes:['admin'],tenant:{name:'Northwind'}},[],null,{now:new Date(),breach:b,waits:w}).now})");
     const ids = (b: unknown) => run(b).map((x) => x.id).filter((x) => x === "td-incident" || x === "td-waiting");
     expect(ids({ text: "Data breach: 52 hours left to report it" })).toEqual(["td-incident", "td-waiting"]);
     expect(ids({ text: "We could not see whether a data breach is open.", unread: true })).toEqual(["td-incident", "td-waiting"]);

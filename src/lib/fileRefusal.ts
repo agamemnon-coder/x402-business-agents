@@ -36,7 +36,7 @@ export type FileRefusal = keyof typeof FILE_REFUSED;
 
 /** Which refusal the scan's own finding (./fileScan.ts, ../ap/avScanner.ts) is. One not known here is still a refusal. */
 export function refusalOf(finding: string): FileRefusal {
-  if (/\(\/(EmbeddedFiles?|FileAttachment)\)/.test(finding)) return "inside";
+  if (/^a PDF with a file attached inside it/.test(finding)) return "inside";
   if (/active content/.test(finding)) return "active";
   if (/encrypted PDF/.test(finding)) return "locked";
   if (/EICAR|^the virus scanner found/.test(finding)) return "virus";
@@ -45,11 +45,11 @@ export function refusalOf(finding: string): FileRefusal {
 }
 
 /**
- * The scan's refusal in what the inbox threw (src/ap/inbox.ts: it ends in where the file is kept apart, so not in
- * "nothing was filed"), or null when it threw something else. The file's name comes first and anyone chooses it, so the
+ * The scan's refusal in what the inbox threw (src/ap/inbox.ts: where the file is kept
+ * apart, then "nothing was filed"), or null when it threw something else. The file's name comes first and anyone chooses it, so the
  * last finding counts. Pure.
  */
 export function scanRefusal(said: string): FileRefusal | null {
-  const m = /^[\s\S]*was refused by the malware scan: ([\s\S]*); nothing was filed \(kept apart for review as [^()]*\)$/.exec(said);
+  const m = /^[\s\S]*was refused by the malware scan: ([\s\S]*) \(kept apart for review as [^()]*\); nothing was filed$/.exec(said);
   return m ? refusalOf(m[1]!) : null;
 }

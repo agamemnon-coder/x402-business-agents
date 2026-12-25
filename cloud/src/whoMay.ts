@@ -12,7 +12,7 @@ import { TenantDb } from "./tenant.js";
 
 /** Each sentence and the right it needs: { has } it, { hasNot } it, or neither right of a person who can do nothing now. */
 export const MAY = {
-  approve: { has: "approve" }, approve_no_key: { has: "approve" }, approve_no_cfo: { has: "approve" }, manage: { has: "admin" }, work: { has: "ap" }, read: { has: "read" },
+  approve: { has: "approve" }, approve_no_key: { has: "approve" }, approve_no_cfo: { has: "approve" }, manage: { has: "admin" }, work: { has: "ap" }, books: { has: "books" }, read: { has: "read" },
   not_approve: { hasNot: "approve" }, not_approve_cfo: { hasNot: "approve" }, read_only: { hasNot: "admin" },
   nothing: null, nothing_yet: null, no_passkey: { has: "read" },
 } as const satisfies Record<string, { has: Scope } | { hasNot: Scope } | null>;
@@ -25,9 +25,10 @@ export function mayOf(role: Role, o: { companyHasCfo: boolean }): May[] {
   if (s.has("approve")) out.push(role === "owner" ? "approve_no_cfo" : "approve");
   if (s.has("admin")) out.push("manage");
   if (s.has("ap")) out.push("work");
+  if (s.has("books")) out.push("books");
   if (s.has("read")) out.push("read");
   if (!s.has("approve")) out.push(role === "owner" ? "not_approve_cfo" : "not_approve");
-  if (!s.has("admin") && !s.has("approve") && !s.has("ap")) out.push("read_only");
+  if (!s.has("admin") && !s.has("approve") && !s.has("ap") && !s.has("books")) out.push("read_only");
   return out;
 }
 

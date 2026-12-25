@@ -297,7 +297,7 @@ describe("an agreement with every subprocessor an invoice can reach", () => {
   it("a no is held to the code as well: only the files read for it reach that service, and GitHub's machines, which export the database, are a yes", () => {
     // Each file was read for what it sends. A new one that names the host fails here: read it, then change the answer or the list.
     const HOSTS: Record<string, { host: RegExp; read: string[] }> = {
-      apple: { host: /push\.apple\.com|appleid\.apple\.com/, read: ["cloud/src/headless/push.ts", "cloud/src/oidc.ts", "worker/src/webPush.ts"] },
+      apple: { host: /push\.apple\.com|appleid\.apple\.com/, read: ["cloud/src/headless/push.ts", "cloud/src/oidc.ts", "cloud/src/whoGets.ts", "worker/src/webPush.ts"] }, // whoGets names the host to the company, and calls nobody
       telegram: { host: /api\.telegram\.org/, read: ["worker/src/pilotDesk.ts"] },
       callmebot: { host: /api\.callmebot\.com/, read: ["worker/src/pilotDesk.ts"] },
       discord: { host: /discord(app)?\.com/, read: ["worker/src/pilotDesk.ts"] },

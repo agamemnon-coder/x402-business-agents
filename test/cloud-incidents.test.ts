@@ -224,7 +224,7 @@ describe("Purser tells a company whose data a breach at Purser touched", () => {
       await outbox();
       expect((await send(A.id)).json.note).toBeUndefined();
       const breakAt = (which: RegExp) => { c.env.sql = new Proxy(sql, { get: (t, k) => { const v = (t as unknown as Record<string | symbol, unknown>)[k]; return typeof v !== "function" ? v : (...a: unknown[]) => { if (which.test(JSON.stringify(a))) throw new Error("the database is away"); return (v as (...x: unknown[]) => unknown).apply(t, a); }; } }); };
-      const reads: [string, RegExp][] = [["the owners cannot be read", /FROM users WHERE[^"]*role/i], ["the event is not written", /INTO security_events/i]];
+      const reads: [string, RegExp][] = [["the owners cannot be read", /FROM users (?:u LEFT JOIN [^"]*)?WHERE[^"]*role/i], ["the event is not written", /INTO security_events/i]];
       let n = 2;
       for (const [why, which] of reads) {
         breakAt(which);

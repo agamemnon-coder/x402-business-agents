@@ -557,8 +557,7 @@ export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof
   let rows: Record<string, unknown>[];
   try {
     // The cards are at one shared account: only those this company issued leave (./cardOwnership.ts).
-    if (table === "agent_cards" || table === "card_actions") rows = await exportCardRows(sql, tenantId, table);
-    return await sql.all<Record<string, unknown>>(`SELECT ${cols} FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]);
+    rows = table === "agent_cards" || table === "card_actions" ? await exportCardRows(sql, tenantId, table) : await sql.all<Record<string, unknown>>(`SELECT ${cols} FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]);
   } catch (e) {
     if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
     return [];

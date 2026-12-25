@@ -17,7 +17,7 @@ import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 /** An invoice as Factur-X and ZUGFeRD make it: the page a person reads, and the same invoice as XML inside the PDF. */
 const facturX = (): Promise<Buffer> => render((d) => { for (const l of EN.split("\n")) d.text(l); d.file(Buffer.from("<rsm:CrossIndustryInvoice/>"), { name: "factur-x.xml", type: "text/xml" }); });
-const thrown = (finding: string, filename = "a.pdf") => new Error(`${filename} was refused by the malware scan: ${finding}; nothing was filed (kept apart for review as Q-x: npm run payables -- quarantine)`);
+const thrown = (finding: string, filename = "a.pdf") => new Error(`${filename} was refused by the malware scan: ${finding} (kept apart for review as Q-x); nothing was filed`);
 
 describe("an upload the scan refuses", () => {
   let c: TestCloud, A: TestTenant;
@@ -54,7 +54,7 @@ describe("an upload the scan refuses", () => {
       await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, ?, ?, ?, ?, ?, 'queued')", [A.id, id, `t/${A.id}/mail/${id}.eml`, id, 10, new Date().toISOString()]);
       return fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: () => ({ ...c.env.engine!(A.id), upload: async () => { throw x; } }) }, { tenant_id: A.id, mail_id: id }, 1);
     };
-    expect(await mail("m_inside", thrown("a PDF with active content (/EmbeddedFile)"))).toEqual({ outcome: "refused", note: FILE_REFUSED.inside.en });
+    expect(await mail("m_inside", thrown("a PDF with a file attached inside it (an e-invoice such as Factur-X): send the PDF without the attachment, or the XML on its own"))).toEqual({ outcome: "refused", note: FILE_REFUSED.inside.en });
     expect((await mail("m_away", thrown("the virus scanner did not answer; the file is not filed"))).outcome).toBe("retry");
   });
 });
