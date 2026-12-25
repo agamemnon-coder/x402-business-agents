@@ -197,6 +197,9 @@ describe("approving once a leg is bound: both signatures, or nothing", () => {
     const leg = new SoftLeg(), pin = new SoftLeg(-49, { uv: "pin" });
     // One post-quantum key that says how it was unlocked: the same credential, by PRF or by PIN.
     Object.assign(pin, { seed: leg.seed, credentialId: leg.credentialId, id: leg.id, publicKey: leg.publicKey, spkiSha256: leg.spkiSha256 });
+    // One key counts its signatures once, however it was unlocked: a count that goes back is refused.
+    const counts = leg as unknown as { count: number };
+    Object.defineProperty(pin, "count", { get: () => counts.count, set: (n: number) => { counts.count = n; } });
     expect(await bind(c, leg)).toMatchObject({ ok: true });
     /** A payment signed with the passkey and the PIN-unlocked key, both stored; the engine's own check of the PIN is skipped. */
     const signedByPin = async (id: string) => {
