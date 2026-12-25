@@ -5,7 +5,7 @@
 # history (seo:lastmod, assurance:trace), which writes wrong days in a shallow clone.
 set -euo pipefail
 python3 scripts/fit-test/recount.py # schema.ts from the SQL, and the counts in data-classification.md from its own rows
-for g in openapi cloud:ask-pack company:answers deadlines approval-page-record evidence:wall proof:index cbom ai-bom compliance:controls compliance-map; do
+for g in openapi cloud:ask-pack company:answers deadlines breach:pages approval-page-record evidence:wall proof:index cbom ai-bom compliance:controls compliance-map; do
   echo "$g"; npm run -s "$g" > /dev/null
 done
 # Both read the cbom just written, and keep the day they were made for.
