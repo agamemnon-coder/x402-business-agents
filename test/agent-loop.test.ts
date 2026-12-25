@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { audit, verifyAuditChain } from "../src/audit/log.js";
 import { openDb } from "../src/db/open.js";
-import { AGENT_KILLED, AGENT_TIME_CEILING_MS, agentsOn, apiInputSchema, killSwitch, runAgent, type AgentTool } from "../src/agents/loop.js";
+import { actionBudget, budgetedClient } from "../src/engine/budget.js";
+import { AGENT_KILLED, AGENT_TIME_CEILING_MS, agentsOn, apiInputSchema, killSwitch, RUN_CAP_MICROS, runAgent, type AgentTool } from "../src/agents/loop.js";
 
 type Block = { type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: unknown };
 type Reply = { content: Block[]; stop_reason: string; stop_details?: unknown };
@@ -268,5 +269,63 @@ describe("the kill switch and the budgets every agent run is held to", () => {
     expect(sent.length).toBe(1);
     expect(run.status).toBe("unavailable");
     expect(run.note).toMatch(/timeout: the run's 600000 ms are used up/);
+  });
+});
+
+// 24 Dec 2026: a cut-off answer ended the run.
+describe("a cut-off answer is asked for once more", () => {
+  const cut: Reply = { content: [{ type: "text", text: "Let me look at" }, { type: "tool_use", id: "t0", name: "verify_totals", input: {} }], stop_reason: "max_tokens" };
+  it("the second answer is used, and nothing of the cut-off one is run", async () => {
+    const db = openDb(":memory:");
+    const { client, sent } = fake([cut, say("5")]);
+    const run = await runAgent(db, spec([add]), client);
+    expect(run).toMatchObject({ status: "done", text: "5", calls: [], turns: 2 });
+    expect((sent[1] as { messages: { role: string; content: unknown }[] }).messages.map((m) => m.role)).toEqual(["user", "user"]);
+    expect(JSON.stringify(sent[1])).not.toContain("t0");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'agent.cut_off'").get()).toEqual({ n: 1 });
+  });
+  it("a second cut-off ends the run: never a third call", async () => {
+    const { client, sent } = fake([cut, cut, say("5")]);
+    expect(await runAgent(openDb(":memory:"), spec([add]), client)).toMatchObject({ status: "incomplete", note: "the answer was cut off twice" });
+    expect(sent).toHaveLength(2);
+  });
+  it("no second call without room for it in the action's budget: it is never sent, and the run ends without an answer", async () => {
+    const run = async (micros: number) => {
+      const { client, sent } = fake([cut, say("5")]), budget = actionBudget(micros);
+      const out = await runAgent(openDb(":memory:"), spec([add], { model: "claude-haiku-5-5", evaluatedModels: ["claude-haiku-5-5"] }), budgetedClient(client, budget));
+      return { out, sent, used: micros - budget.left() };
+    };
+    const both = await run(1_000_000);
+    expect(both.out.status).toBe("done");
+    const short = await run(Math.floor(both.used * 0.75));
+    expect(short.out).toMatchObject({ status: "unavailable", note: expect.stringMatching(/action_budget/) });
+    expect(short.sent).toHaveLength(1);
+  });
+});
+
+describe("the cap of all agents together", () => {
+  const spend = (db: ReturnType<typeof openDb>, micros: number, at: string) => audit(db, "support", "agent.run", "x", { cost_usd_micros: micros }, new Date(at));
+  const at = (iso: string) => () => Date.parse(iso);
+  const warned = (db: ReturnType<typeof openDb>) => (db.prepare("SELECT json_extract(payload_json, '$.percent') AS p FROM audit_log WHERE event = 'agent.cost_warning' AND json_extract(payload_json, '$.cap') = 'all' ORDER BY seq").all() as { p: number }[]).map((r) => r.p);
+
+  // The review of 24 Dec 2026: a new month gave a new cap, a looser limit that only the owner may decide.
+  it("a new month gives no new cap: what was spent before still counts", async () => {
+    const db = openDb(":memory:");
+    spend(db, RUN_CAP_MICROS, "2026-11-30T23:59:00Z");
+    const { client, sent } = fake([say("5")]);
+    expect(await runAgent(db, spec([add]), client, at("2027-02-01T00:01:00Z"))).toMatchObject({ status: "unavailable", note: expect.stringMatching(/^cost cap: the agents spent 8\.0000 USD on Claude in this world \(cap 8\.00\)/) });
+    expect(sent).toEqual([]);
+  });
+  it("warns once at 80 percent and once at the cap; at the cap no call is made", async () => {
+    const db = openDb(":memory:");
+    spend(db, RUN_CAP_MICROS * 0.8, "2026-12-02T10:00:00Z");
+    const one = fake([say("5"), say("5")]);
+    for (let i = 0; i < 2; i++) expect((await runAgent(db, spec([add]), one.client, at("2026-12-10T10:00:00Z"))).status).toBe("done");
+    expect(warned(db)).toEqual([80]);
+    spend(db, RUN_CAP_MICROS * 0.2, "2026-12-11T10:00:00Z");
+    const two = fake([say("5")]);
+    for (let i = 0; i < 2; i++) expect(await runAgent(db, spec([add]), two.client, at("2026-12-12T10:00:00Z"))).toMatchObject({ status: "unavailable" });
+    expect(two.sent).toEqual([]);
+    expect(warned(db)).toEqual([80, 100]);
   });
 });

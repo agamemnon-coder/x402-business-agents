@@ -27,7 +27,8 @@ because Claude gave nothing usable is held for a person.
 
 What happens at (d) for an invoice: with a key, Claude was asked, and it could not be reached on any configured hop
 (`ai_unavailable`), declined the document, or gave a reading that does not fit or came from another model than the one
-asked (`ai_reading_refused`). The parser's reading is filed with a `review` finding, **"AI unavailable, held for
+asked (`ai_reading_refused`). Since 24 December 2026 the same hold comes when two models read the invoice and neither reading
+matches the document's own lines; it then names the fields that differ. The parser's reading is filed with a `review` finding, **"AI unavailable, held for
 review"**: the invoice is `needs_review`, so nothing is proposed or paid on it until a person has looked
 (`src/ap/checkerCore.ts statusOf`; `payApInvoice` refuses it). The hold stays on every re-check (like an unverified
 sender), so a second look never makes the parser's reading payable on its own; a person decides. The audit log says so (`ap.ai_hold`, and `held` in the

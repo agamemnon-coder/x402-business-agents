@@ -370,6 +370,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     clearHold: async (id, twins) => host.clearHold(id, twins),
     rejectHold: async (id, credential) => host.rejectHold(id, credential),
     rejectInvoice: async (a) => host.rejectInvoice(a),
+    changeBooking: async (a) => host.changeBooking(a),
+    booking: async (a) => host.booking(a),
     rejectionFrees: async (id) => host.rejectionFrees(id),
     releaseCopyMatch: async (a) => host.releaseCopyMatch(a),
     // The clerk who corrects an invoice may not start a sync: the read model is fed here, so the page shows it at once.

@@ -39,8 +39,9 @@ decisions. `npm run judge` needs no key: it replays the main run's record, where
 
 [`src/agents/loop.ts`](../src/agents/loop.ts) caps what each agent may spend on Claude, read from the ledger before
 every call: USD 0.30 an hour for Sourcing, USD 0.60 for Support and USD 1.50 for Treasury, and USD 8.00 for all the
-agents in one world. At 80 % of its hourly cap an agent's warning row goes into the audit log; at the cap it makes no
-call and code's fallback decides, labelled. Each run also has a limit on turns.
+agents in one world, over all time. At 80 % of its hourly cap an agent's warning row goes into the audit log, and at 80 %
+and 100 % of the cap of all together; at a cap it makes no call and code's fallback decides, labelled. Each run also has a
+limit on turns.
 
 ## The main run: calls and cost (3 November)
 

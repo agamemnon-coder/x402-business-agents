@@ -258,6 +258,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       clearHold: async (id, twins) => (await host()).clearHold(id, twins),
       rejectHold: async (id, credential) => (await host()).rejectHold(id, credential),
       rejectInvoice: async (a) => (await host()).rejectInvoice(a),
+      changeBooking: async (a) => (await host()).changeBooking(a),
+      booking: async (a) => (await host()).booking(a),
       rejectionFrees: async (id) => (await host()).rejectionFrees(id),
       releaseCopyMatch: async (a) => (await host()).releaseCopyMatch(a),
       correctInvoice: async (a) => { const h = await host(), r = await h.correctInvoice(a); if (r.ok) await h.sync(); return r; },

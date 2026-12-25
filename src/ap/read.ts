@@ -1,7 +1,7 @@
 // Payables, part 2: reading an invoice. Claude through the existing reader (cached system prompt, audit, cost, and the
 // parser as its fallback when there is no key or the call fails); a reading is used only when it passes readingCheck.
 // One that does not is read once more by the stronger model (16 Dec 2026), under the same check; after that the
-// document's own lines, read by the parser, are used, and the audit log says why.
+// document's own lines, read by the parser, are used, the invoice waits for a person, and the audit log says why.
 
 import { audit } from "../audit/log.js";
 import type { ClaudeReader } from "../claude/reader.js";
@@ -54,15 +54,28 @@ const unsigned = (r: ApReading, text: string): ApReading => {
  * is proposed or paid on it until someone has looked (a "review" finding: src/ap/checkerCore.ts statusOf). Without a key,
  * with the company's Claude switched off, or over a budget or cap, the parser reads and code's checks decide, as before.
  */
-export type AiHold = "unavailable" | "refused" | "malformed";
-export const AI_HOLD_CODE = { unavailable: "ai_unavailable", refused: "ai_reading_refused", malformed: "ai_reading_refused" } as const;
-export function aiHoldFinding(why: AiHold): Finding {
+export type AiHold = "unavailable" | "refused" | "malformed" | "unmatched";
+export const AI_HOLD_CODE = { unavailable: "ai_unavailable", refused: "ai_reading_refused", malformed: "ai_reading_refused", unmatched: "ai_reading_refused" } as const;
+/**
+ * 24 Dec 2026, `unmatched`: two models read the document and code refused both readings, because they do not match its own
+ * lines. Either the parser or the document is odd there, so the parser's reading alone is not enough: `fields` names where
+ * the second reading differs, never a value (it is a model's and the document's words).
+ */
+export function aiHoldFinding(why: AiHold, fields: readonly string[] = []): Finding {
+  if (why === "unmatched") return { code: AI_HOLD_CODE.unmatched, level: "review", detail: `AI reading not used, held for review: Purser's AI read this invoice twice and both readings ${fields.length ? `differ from the document's own lines (${fields.join(", ")})` : "could not be checked against the document's own lines"}; Purser's parser read the invoice, and a person checks it before anything is proposed or paid` };
   return why === "unavailable"
     ? { code: AI_HOLD_CODE.unavailable, level: "review", detail: "AI unavailable, held for review: Claude could not be reached on any configured route (down, slow or rate-limited); Purser's parser read the invoice, and a person checks it before anything is proposed or paid" }
     : { code: AI_HOLD_CODE[why], level: "review", detail: `AI reading not used, held for review: the model ${why === "refused" ? "declined to read this document" : "gave no reading that fits, or another model answered"}; Purser's parser read the invoice, and a person checks it before anything is proposed or paid` };
 }
 
-export async function readDocument(db: DB, reader: Asker, text: string, docSha: string): Promise<{ reading: ApReading; readBy: string; aiHold?: AiHold }> {
+/** The fields code compares a reading on, as a person reads them. */
+const FIELD_WORDS = { vendor: "supplier", invoice_no: "invoice number", issue_date: "invoice date", due_date: "due date", currency: "currency", subtotal: "amount before VAT", tax: "VAT", total: "total", iban: "IBAN", account_number: "account number", routing_value: "bank code" } as const;
+const plain = (s: string) => s.replace(/\s+/g, "").toUpperCase();
+/** Where a refused reading differs from the parser's, in words; a field the parser did not read is not compared. */
+const fieldsOff = (r: ApReading, own: ApReading): string[] =>
+  (Object.keys(FIELD_WORDS) as (keyof typeof FIELD_WORDS)[]).filter((k) => own[k] && plain(own[k]) !== plain(r[k] ?? "")).map((k) => FIELD_WORDS[k]);
+
+export async function readDocument(db: DB, reader: Asker, text: string, docSha: string): Promise<{ reading: ApReading; readBy: string; aiHold?: AiHold; aiHoldFields?: string[] }> {
   const own = parseApFallback(text);
   if (!text.trim()) return { reading: own, readBy: "parser" };
   const instruction = apInstruction(EXPENSE_ACCOUNTS), document = text.slice(0, MODEL_TEXT_LIMIT);
@@ -105,7 +118,8 @@ export async function readDocument(db: DB, reader: Asker, text: string, docSha: 
   const whyAgain = readingCheck(second, text);
   if (whyAgain) {
     audit(db, "treasury", "ap.reading_not_used", docSha, { reason: whyAgain, model: again.model });
-    return { reading: own, readBy: "parser" };
+    audit(db, "treasury", "ap.ai_hold", docSha, { reason: "unmatched", step: "reread" });
+    return { reading: own, readBy: "parser", aiHold: "unmatched", aiHoldFields: fieldsOff(second, own) };
   }
   return used(second, again.model);
 }

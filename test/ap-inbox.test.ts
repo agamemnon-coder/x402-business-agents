@@ -156,13 +156,14 @@ describe("reading with Claude", () => {
     expect(count("ap.reading_not_used")).toBe(0);
   });
 
-  it("falls to the parser when the stronger model's reading does not match either: two asks, never a third", async () => {
+  it("falls to the parser when the stronger model's reading does not match either, held for a person: two asks, never a third", async () => {
     const r = readerOf(BAD, BAD);
     deps.reader = r.reader;
     await add(NL);
     expect(r.reads).toEqual(["ap.read/act", "ap.reread/review"]);
     expect(apInvoice(db, "AP-0001")).toMatchObject({ read_by: "parser" });
     expect(notUsedBy()).toEqual(["claude-opus-5-5"]);
+    expect(apInvoice(db, "AP-0001")!.findings.find((f) => f.code === "ai_reading_refused")?.detail).toContain("(IBAN)");
   });
 
   it("asks no second model when Claude was not asked at all (no key, a cap): the parser reads, as before", async () => {

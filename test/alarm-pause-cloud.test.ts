@@ -122,7 +122,7 @@ describe("lifting it early: an owner's fresh passkey assertion, checked again in
 
 describe("cloudPort.pausePayments", () => {
   const finding = (o: Partial<GuardFinding> = {}): GuardFinding => ({ id: "pq-verify-disagreement:x:all", kind: "pq-verify-disagreement", tenant: B.id, severity: "critical", at: c.clock.now.toISOString(), subject: {}, count: 1, evidence: ["audit:1"], summary: "1 post-quantum verifier disagreement(s)", synthetic: false, ...o });
-  const plan = { kind: "emergency_stop" as const, tenant: "", finding: "f", why: "w" };
+  const plan = { kind: "emergency_stop" as const, tenant: "", finding: "f", why: "w", alarms: [] };
 
   it("without an engine: unavailable, nothing armed", async () => {
     expect(await cloudPort({ sql: c.env.sql }, () => c.clock.now).pausePayments(B.id, finding(), plan)).toBe("unavailable");
@@ -200,7 +200,7 @@ describe("the limit's alert in Purser Cloud goes out once per window", () => {
     const engine = () => ({ alarmPause: async () => ({ ok: true as const, outcome: "limited" as const, pause_id: null, until: windowEnds }), guardHold: async () => ({ ok: true as const, cooldown_until: null }), guardFreeze: async () => ({ ok: true as const }), status: async () => ({}) as never });
     const port = cloudPort({ sql: c.env.sql, engine: engine as never, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: 0 }, () => c.clock.now);
     const f = (id: string): GuardFinding => ({ id, kind: "pq-verify-disagreement", tenant: A.id, severity: "critical", at: c.clock.now.toISOString(), subject: {}, count: 1, evidence: ["audit:1"], summary: "s", synthetic: false });
-    const plan = { kind: "emergency_stop" as const, tenant: A.id, finding: "f", why: "w" };
+    const plan = { kind: "emergency_stop" as const, tenant: A.id, finding: "f", why: "w", alarms: [] };
     const paged = () => mails.filter((m) => /NOT paused/.test(m)).length;
     const before = paged();
     expect(await port.pausePayments(A.id, f("pq-1"), plan)).toBe("limited");

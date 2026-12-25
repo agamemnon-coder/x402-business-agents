@@ -13,20 +13,23 @@ Now approving is its own scope, `approve`, and it belongs to the CFO:
 - **cfo**: `read` + `approve`. Approves and rejects payments with their own approval passkey, enrols that passkey
   (under the rules of [the approval key's life](#the-approval-keys-life)), registers their own security key, and reads
   the signing views (a proposal's exact terms). Manages nothing.
-- **accountant**, **viewer**: `read`.
+- **accountant**: `read` + `books` (since 22 December 2026). Keeps the company's own accounts, cost centres and VAT codes, and
+  changes how a bill is booked ([book-codes.md](../book-codes.md)). `books` opens three routes and no other: no amount, no
+  payee, no approval, no payment.
+- **viewer**: `read`.
 - **external auditor** (a key, not a person; since 11 December 2026): an owner makes it with a fresh passkey assertion
   (`POST /v1/security/auditor-keys`), every owner is told, and it ends by itself within 30 days. `read`, and the /v1
   read API's GETs only, for its own company: it never writes, proposes, pays, exports everything or makes a key
   (`test/cloud-auditor-key.test.ts`). It sees what any read key sees, a payment's evidence and documents included: what
   an auditor checks.
-- **clerk** (the AP clerk, since 30 November): `read` + `ap`. Uploads supplier invoices and works the held ones: sees the
+- **clerk** (the AP clerk, since 30 November): `read` + `ap` + `books`. Uploads supplier invoices and works the held ones: sees the
   exceptions queue (`GET /v1/engine/exceptions`: each held invoice with its reason codes), adds a note, asks for a
   supplier call-back, and records "bank details confirmed on a number on file". That record says who and when, and that
   the number was one already on file; the number itself is never sent nor stored, and the record approves nothing,
   releases nothing and changes no payee. A clerk never approves, signs, pays (files a payment), changes policy, adds or
   changes a payee, or touches alert targets, keys or people: every such route answers 403.
-- **API keys**: `read`, `sync`, `propose`, `admin`, never `approve` and never `ap` (`admin` covers `ap`, so an admin key
-  still uploads invoices). No key approves, whatever its scopes: approving is
+- **API keys**: `read`, `sync`, `propose`, `admin`, never `approve`, `ap` or `books` (`admin` covers `ap`, so an admin key
+  still uploads invoices; the `books` routes take a signed-in person only). No key approves, whatever its scopes: approving is
   a signed-in person's passkey over the exact terms. A key row that says `approve` is read without it.
 - **Since 5 December 2026 (controls A4f) an API key only proposes** a key, a person (with their role), a passkey
   invite or an erasure: the call answers `202` with a change that waits a day at most, every owner is told, and nothing
@@ -77,6 +80,9 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | The Finder: say a finding is right or not this one, or take that back (a signed-in person; a key is refused; 24 Dec) | `POST /v1/finder/answers` | yes | yes | no | no | no | yes | none (session only) |
 | Shadow mode: import the company's payments file, each row paid in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/import` | yes | yes | no | no | no | yes | none (session only) |
 | Bring the company's supplier list (never a full IBAN; on the list is not on file: a new supplier still waits for a person's check and the CFO's passkey; a signed-in person; 12 Dec) | `POST /v1/suppliers/import` | yes | yes | no | no | no | yes | none (session only) |
+| Keep the company's own ledger accounts, cost centres and VAT codes (a signed-in person; a key is refused; 22 Dec) | `POST /v1/books/codes` | yes | yes | no | yes | no | yes | none (session only) |
+| Bring those codes as a CSV from the company's package (a signed-in person; a key is refused; 22 Dec) | `POST /v1/books/codes/import` | yes | yes | no | yes | no | yes | none (session only) |
+| Change how a bill is booked: account, cost centre, VAT code; never an amount, a payee, an approval or a payment (a signed-in person; a key is refused; 22 Dec) | `POST /v1/engine/invoices/{id}/booking` | yes | yes | no | yes | no | yes | none (session only) |
 | Fetch the SEPA bank file a payment was executed as (it holds both full IBANs; v1.7.0) | `GET /v1/engine/proposals/{id}/bank-file` | no | yes | yes | no | no | no | never |
 | Read the company's own bank account, last four digits only (22 Dec) | `GET /v1/engine/own-account` | yes | yes | yes | yes | yes | yes | read |
 | Set the company's own bank account that a bank file is paid from (the passkey over exactly its name, IBAN and BIC; a published test IBAN only; 22 Dec) | `POST /v1/engine/own-account` | yes | yes | no | no | no | no | none (session only) |

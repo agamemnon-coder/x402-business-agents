@@ -28,12 +28,12 @@ import { currentOrigin, parseOrigin, type Origin } from "../provenance/origin.js
 import { bookable, dutchVat, foreignVat, SINK_TOOK } from "./books.js";
 import {
   answerCoderTool, buildCodingCase, CODER_EFFORT, CODER_MAX_TURNS, CODER_MODEL, CODER_SYSTEM, CODER_UNFINISHED, coderInputs, coderPrompt, coderTools, enforceCoding,
-  fallbackCoding, invoiceAmounts, vatIdCountry, WHOLE_INVOICE, type CaseVatCode, type ChartAccount, type Coding, type CodingCase, type CostCentre, type EnforcedCoding, type HistoryCoding,
+  fallbackCoding, invoiceAmounts, personsCoding, vatIdCountry, WHOLE_INVOICE, type CaseVatCode, type ChartAccount, type Coding, type CodingCase, type CostCentre, type EnforcedCoding, type HistoryCoding,
 } from "./coderCore.js";
 import { readDoc } from "./docStore.js";
 import { EXPENSE_ACCOUNTS } from "./read.js";
 import { cleanText } from "./reading.js";
-import { apInvoice, storedCoding, type ApInvoiceRow, type StoredCoding } from "./store.js";
+import { apInvoice, changedBookings, storedCoding, type ApInvoiceRow, type StoredCoding } from "./store.js";
 
 /**
  * Whether the payables agents run: only when KIT11_AP_AGENTS is exactly "on". The Coder here, and the Checker and the
@@ -48,8 +48,9 @@ const COMPANY_COUNTRY = "NL";
 /** The stored ledger's chart; only the expense accounts a supplier invoice may be booked to take purchase lines. */
 const CHART: ChartAccount[] = Object.entries(LEDGER_ACCOUNTS).map(([account, name]) => ({ account, name, purchase: Object.hasOwn(EXPENSE_ACCOUNTS, account) }));
 // The Coder's codes are the Dutch return's: a foreign code (13 Nov, PF_DE19) is set by the books from the supplier's own VAT
-// id (src/ap/books.ts foreignVat), never picked by a rate alone, which would guess the supplier's country.
-const VAT: CaseVatCode[] = Object.values(VAT_CODES).filter((v) => !v.foreign).map((v) => ({ code: v.code, label: v.label, kind: v.kind, rate: v.rate, reverse: v.reverse === true, deductible: v.deductible === true }));
+// id (src/ap/books.ts foreignVat), never picked by a rate alone, which would guess the supplier's country. That VAT may not
+// be claimed back is a person's word (src/ap/changeBooking.ts), so the agent is not offered those codes.
+const VAT: CaseVatCode[] = Object.values(VAT_CODES).filter((v) => !v.foreign && !v.notClaimed).map((v) => ({ code: v.code, label: v.label, kind: v.kind, rate: v.rate, reverse: v.reverse === true, deductible: v.deductible === true }));
 const COST_CENTRES: CostCentre[] = Object.entries(COST_CENTRE_NAMES).map(([code, name]) => ({ code, name }));
 /** The most earlier invoices of a supplier a case carries (the agent is shown the newest few). */
 const HISTORY_MAX = 20;
@@ -67,7 +68,9 @@ function historyOf(db: DB, inv: ApInvoiceRow): HistoryCoding[] {
   return same.map((r) => {
     const coding = storedCoding(db, r.id);
     if (coding && coding.lines.length > 0) {
-      return { invoice_id: r.id, invoice_no: r.invoice_no, date: r.issue_date, lines: coding.lines.map((l) => ({ description: l.description ?? WHOLE_INVOICE, account: l.account, vat_code: l.vat_code, cost_centre: l.cost_centre })) };
+      return { invoice_id: r.id, invoice_no: r.invoice_no, date: r.issue_date, lines: coding.lines.map((l) => ({ description: l.description ?? WHOLE_INVOICE, account: l.account,
+        // A booking a person changed may hold a code or cost centre of the firm's own: the agent is shown only its own lists.
+        vat_code: VAT.some((v) => v.code === l.vat_code) ? l.vat_code : null, ...(l.vat_code !== null && VAT_CODES[l.vat_code]?.notClaimed ? { not_claimed: true } : {}), cost_centre: Object.hasOwn(COST_CENTRE_NAMES, l.cost_centre) ? l.cost_centre : r.cost_centre })), ...(coding.changed ? { by_person: true } : {}) };
     }
     const total = MONEY.test(r.total) ? toCents(r.total) : 0;
     const tax = MONEY.test(r.tax) && toCents(r.tax) > 0 && toCents(r.tax) < total ? toCents(r.tax) : 0;
@@ -91,6 +94,37 @@ export function codingCaseFor(db: DB, inv: ApInvoiceRow, text: string, today: st
     engineDefault: { account: inv.gl_account, rule: inv.gl_rule, cost_centre: inv.cost_centre },
     today,
   });
+}
+
+/** The codes a person may book by and the agent is not offered: Dutch VAT that is not claimed back. */
+const NOT_CLAIMED: CaseVatCode[] = Object.values(VAT_CODES).filter((v) => !v.foreign && v.notClaimed).map((v) => ({ code: v.code, label: v.label, kind: v.kind, rate: v.rate, reverse: false, deductible: false }));
+
+/**
+ * What a person said about this supplier's bookings, on this bill (24 Dec 2026): the newest booking a person changed for
+ * the same supplier (its name, and its VAT id when both bills print one) and the same kind of line, laid on this bill by
+ * the same rules (coderCore.ts personsCoding). No model is asked, and an agent's own coding never comes before it. It
+ * comes only from a change a person made in this company's own ledger (src/ap/changeBooking.ts refuses everyone else),
+ * and decides nothing but the books. Null: the agent is asked as ever. Never throws.
+ */
+function personsBooking(db: DB, inv: ApInvoiceRow, c: CodingCase): StoredCoding | null {
+  try {
+    const vatId = (x: string | null | undefined) => (x ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase(), mine = vatId(inv.reading.vat_id);
+    if (!inv.vendor) return null;
+    for (const { invoice_id, coding } of changedBookings(db)) {
+      const was = invoice_id === inv.id ? null : apInvoice(db, invoice_id);
+      if (!was || was.status === "blocked" || was.status === "rejected" || skeleton(was.vendor) !== skeleton(inv.vendor)) continue;
+      const theirs = vatId(was.reading.vat_id);
+      if (mine && theirs && mine !== theirs) continue;
+      const own = coding.lines.map((l) => l.cost_centre).filter((x) => !Object.hasOwn(COST_CENTRE_NAMES, x)).map((code) => ({ code, name: code }));
+      const full = { ...c, vatCodes: [...c.vatCodes, ...NOT_CLAIMED], costCentres: [...c.costCentres, ...own] };
+      const e = personsCoding(full, { invoice_no: was.invoice_no, lines: coding.lines });
+      if (!e) continue;
+      const ownAccount = (l: StoredCoding["lines"][number]) => coding.lines.find((w) => w.account === l.account && w.vat_code === l.vat_code && w.cost_centre === l.cost_centre)?.own_account;
+      const stored = withDescriptions(c, e);
+      return { ...stored, lines: stored.lines.map((l) => { const a = ownAccount(l); return a ? { ...l, own_account: a } : l; }), remembered: { invoice_id, by: coding.changed!.by, at: coding.changed!.at } };
+    }
+  } catch { /* A booking that cannot be read is no word of a person: the agent is asked as ever. */ }
+  return null;
 }
 
 // ── The run, and what is stored ──
@@ -132,7 +166,8 @@ function uncodedRate(lines: StoredCoding["lines"], vatId: string | null | undefi
 }
 
 /** D24: who decided this coding. The agent's own code_invoice call, or code's fallback by its rule (with the agent's call when its answer was refused). */
-function originOf(e: EnforcedCoding, agent: Origin | null): Origin | null {
+function originOf(e: StoredCoding, agent: Origin | null): Origin | null {
+  if (e.remembered) return parseOrigin(JSON.stringify({ actor: "code", rule: "ap coder: as a person booked this supplier's earlier bill", agent: "treasury" }));
   if (e.source === "claude" && agent) return agent;
   const rule = e.source === "claude" ? "ap coder: the agent's coding, its call's origin was not recorded"
     : e.overridden_by ? `ap coder fallback: the agent's coding was refused (${e.overridden_by})` : "ap coder fallback: the agent gave no answer";
@@ -143,8 +178,7 @@ function originOf(e: EnforcedCoding, agent: Origin | null): Origin | null {
  * Stores the coding once and writes its decision row, in one transaction. When a coding is already stored (an earlier
  * call, another process), nothing is written and that one is returned.
  */
-function store(db: DB, inv: ApInvoiceRow, c: CodingCase, e: EnforcedCoding, raw: Coding | null, run: AgentRun | null, agent: Origin | null, model: string, at: Date): { coding: StoredCoding; fresh: boolean } {
-  const coding = withDescriptions(c, e);
+function store(db: DB, inv: ApInvoiceRow, coding: StoredCoding, raw: Coding | null, run: AgentRun | null, agent: Origin | null, model: string, at: Date): { coding: StoredCoding; fresh: boolean } {
   return db.transaction(() => {
     const had = storedCoding(db, inv.id);
     if (had) return { coding: had, fresh: false };
@@ -163,6 +197,7 @@ function store(db: DB, inv: ApInvoiceRow, c: CodingCase, e: EnforcedCoding, raw:
       // The agent's own coding when code refused it, so the override can be seen.
       agent_coding: coding.overridden_by && raw ? raw : null,
       run: { status: run?.status ?? "not_run", turns: run?.turns ?? 0, cost_usd_micros: run?.costMicros ?? 0, note: run?.note ?? null },
+      ...(coding.remembered ? { remembered: coding.remembered } : {}),
       origin: originOf(coding, agent),
     } as unknown as Json, at);
     return { coding, fresh: true };
@@ -211,6 +246,7 @@ async function runCoder(db: DB, built: CodingCase, task: string, deps: CoderDeps
 export function startCoder(db: DB, provisional: ApInvoiceRow, text: string, deps: CoderDeps = {}): Promise<CoderAnswer> {
   try {
     const c = codingCaseFor(db, provisional, text, (deps.now ?? (() => new Date()))().toISOString().slice(0, 10));
+    if (personsBooking(db, provisional, c)) return Promise.resolve({ raw: null, run: null, agent: null });
     return runCoder(db, c, `ap.code.${provisional.id}`, deps).catch(() => ({ raw: null, run: null, agent: null }));
   } catch {
     return Promise.resolve({ raw: null, run: null, agent: null });
@@ -232,6 +268,8 @@ export async function codeInvoice(db: DB, inv: ApInvoiceRow, text: string, deps:
     const had = storedCoding(db, inv.id);
     if (had) return { coding: had, fresh: false, raw: null, run: null };
     c = codingCaseFor(db, inv, text, at.toISOString().slice(0, 10));
+    const remembered = personsBooking(db, inv, c);
+    if (remembered) return { ...store(db, inv, remembered, null, null, null, model, at), raw: null, run: null };
     answer = deps.early ? await deps.early : await runCoder(db, c, `ap.code.${inv.id}`, deps);
   } catch {
     // Whatever went wrong (the case, the loop, the client): code's fallback decides below, labelled.
@@ -239,7 +277,7 @@ export async function codeInvoice(db: DB, inv: ApInvoiceRow, text: string, deps:
   const { raw: answered, run, agent } = answer;
   const enforced = c && answered ? enforceCoding(c, answered) : fallbackCoding(c as CodingCase);
   try {
-    const stored = store(db, inv, c ?? codingCaseFor(db, inv, text, at.toISOString().slice(0, 10)), enforced, answered, run, agent, model, at);
+    const stored = store(db, inv, withDescriptions(c ?? codingCaseFor(db, inv, text, at.toISOString().slice(0, 10)), enforced), answered, run, agent, model, at);
     return { ...stored, raw: answered, run };
   } catch {
     // The ledger refused the write (it is busy, or the invoice is gone): nothing is stored, and the caller books the engine's own coding.

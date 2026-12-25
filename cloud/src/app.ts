@@ -131,6 +131,7 @@ import { portalHomeRoutes } from "./portalHome.js";
 import { FINDER_BODIES, finderRoutes } from "./finder.js";
 import { VALUE_BODIES, valueRoutes } from "./valueRoutes.js";
 import { BREACH_BODIES, breachRoutes, hasIncident } from "./breach/desk.js";
+import { BOOK_BODIES, bookRoutes } from "./bookRoutes.js";
 import { AGENT_PASS_BODIES, agentPassRoutes, isCompanyDidPath } from "./agentPassRoutes.js";
 import { CounterpartyBody, CounterpartyKeyBody, counterpartyRoutes } from "./a2aCounterparty.js";
 import { TRY_AGENT_BODIES, tryAgentRoutes } from "./try/agentsDemo.js";
@@ -139,7 +140,7 @@ import { sandboxTreasury } from "./pilotTreasury.js";
 import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
-import { extendPilotWindow, pilotOver } from "./pilotWindow.js";
+import { extendPilotWindow, pilotOver, pilotWindow } from "./pilotWindow.js";
 import { recordSubprocessorAgreement, SubprocessorAgreementBody, subprocessorAgreements, withdrawSubprocessorAgreement } from "./subprocessorAgreements.js";
 import { AgreementBody, agreementOf, isGateRefusal, leakContacts, leakContactOf, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen, RUNNER_GATE_CODE, switchedOnServices, withdrawAgreement } from "./pilotAgreement.js";
 import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
@@ -468,7 +469,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
 /** Routes that answer without a body too (cloud/src/engine/routes.ts): the API description says so, so no program that sends none is told it is wrong. */
 const OPTIONAL_BODY = new Set(["POST /v1/engine/proposals/{id}/retry", "POST /v1/engine/invoices/{id}/pay"]);
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...FINDER_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES, ...BREACH_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...FINDER_BODIES, ...BOOK_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES, ...BREACH_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -1150,16 +1151,16 @@ export const ROUTES: Route[] = [
   // 2 Dec (speed): the same document for every caller, nothing personal in it: kept five minutes.
   { method: "GET", path: "/v1/openapi.json", summary: "This API, as OpenAPI 3.1.", need: "public", run: async (c) => { const r = json(200, openApi(c.env.origin)); r.headers.set("cache-control", "public, max-age=300"); return r; } },
   { method: "GET", path: "/v1/openapi.read.json", summary: "The read API alone (every GET a read-scoped key may call), as OpenAPI 3.1.", need: "public", run: async (c) => json(200, openApi(c.env.origin, { readOnly: true })) },
-  { method: "GET", path: "/v1/export/csv/{format}/{kind}", summary: "Supplier invoices (kind bills: xero, quickbooks, exact) or ledger journals (kind journals: xero, exact) as a CSV file in that product's import columns; from and to (days) narrow it. A format export, not a live integration: the file is imported by a person.", need: "read", run: async (c) => {
+  { method: "GET", path: "/v1/export/csv/{format}/{kind}", summary: "Supplier invoices as booked (kind bills: xero, quickbooks, exact, or lines, plain columns), one row per booked line, or ledger journals (kind journals: xero, exact) as a CSV file in that product's import columns, with the company's own accounts and VAT codes where it keeps a list (GET /v1/books/codes); from and to (days) narrow it. A VAT rate is the VAT code's own, never worked out; a bill or an entry with a line that has no code is left out as a whole, and the header x-purser-left-out says how many (x-purser-needs-code: the codes that are missing). A format export, not a live integration: the file is imported by a person.", need: "read", run: async (c) => {
     const [format, kind] = c.params as [string, string];
     // Own keys only: "__proto__" or "constructor" is a path segment the route table lets through.
     const allowed = Object.hasOwn(CSV_FORMATS, format) ? (CSV_FORMATS as Record<string, readonly string[]>)[format] : undefined;
-    if (!allowed) return err(404, `no CSV format ${format}: xero, quickbooks or exact`);
+    if (!allowed) return err(404, `no CSV format ${format}: xero, quickbooks, exact or lines`);
     if (!allowed.includes(kind)) return err(404, `${format} exports ${allowed.join(" and ")}`);
     const day = (k: string) => { const v = c.url.searchParams.get(k); if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new BadRequest(`${k} must be a day like 2026-11-30`); return v || null; };
     const from = day("from"), to = day("to");
-    const text = kind === "bills" ? await billsCsv(db(c), format as CsvFormat, from, to) : await journalsCsv(db(c), format as "xero" | "exact", from, to);
-    return new Response(text, { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-${kind}-${format}.csv"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    const f = kind === "bills" ? await billsCsv(db(c), format as CsvFormat, from, to) : await journalsCsv(db(c), format as "xero" | "exact", from, to);
+    return new Response(f.text, { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-${kind}-${format}.csv"`, "x-purser-left-out": String(f.left_out), "x-purser-needs-code": f.missing.join(","), "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   } },
   { method: "GET", path: "/v1/connections/mine", summary: "Your connections: every way this company is connected (API keys, MCP, the signed webhook, Slack, Teams, approval alerts, the e-mail inbox, Airwallex, Moneybird, Xero, QuickBooks Online, Exact Online, and the signed-in person's Google, Microsoft, GitHub and Apple sign-in), each connected, not_connected (the company switches it on itself in Settings) or not_available (the platform has not configured it). Never a secret.", need: "admin", run: async (c) =>
     json(200, await yourConnections(c.env.sql, { tenantId: c.caller!.tenantId, userId: c.caller!.user, now: c.now, connect: c.env.connect, oidc: c.env.oidc, mailDomain: c.env.mailDomain })) },
@@ -1413,19 +1414,27 @@ export const ROUTES: Route[] = [
     logEvent(mail.routed ? "info" : "warn", mail.routed ? "mail_route_made" : "mail_route_not_made", { tenant: tenantId, ...(mail.routed ? { created: mail.created } : { why: mail.why }) }, c.now);
     return json(200, { mail });
   } },
-  { method: "POST", path: "/v1/admin/tenants/{id}/pilot/window", summary: "For the platform owner, after a pilot company asked to go on: extends its window (a pilot runs 30 days and 100 of its own invoices, then stays readable with nothing new taken in, released or paid): { days (0 to 365: added from now, or from its end if that is later), invoices (0 to 10,000: added to its limit), reason (3 letters or more, kept in the company's log and the platform's; 400 reason_required without one) }. Answers { window }; every owner of the company is told. 404 for a company that is not a pilot.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/tenants/{id}/pilot/window", summary: "For the platform owner, after a pilot company asked to go on: extends its window (a pilot runs 30 days and 100 of its own invoices, then stays readable with nothing new taken in, released or paid): { days (0 to 365: added from now, or from its end if that is later), invoices (0 to 10,000: added to its limit; the invoices a month go up to that limit too, also when they were set lower on purpose), reason (3 letters or more, kept in the company's log and the platform's; 400 reason_required without one) }. Answers { window, invoice_quota }; every owner of the company is told. 404 for a company that is not a pilot.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ days: z.number().int().min(0).max(365), invoices: z.number().int().min(0).max(10_000), reason: z.string().trim().min(3).max(300).optional() }).strict(), 2_000);
     const tenantId = c.params[0]!;
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
     const tenant = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
-    if (!tenant || tenant.closed_at || !(await companyMode(c.env.sql, tenantId))?.pilot) return notFound("company");
+    const mode = await companyMode(c.env.sql, tenantId);
+    if (!tenant || tenant.closed_at || !mode?.pilot) return notFound("company");
     if (!b.reason) throw new PilotRefused(400, "reason_required", "more days or invoices for a pilot need a reason (3 letters or more); nothing was changed");
     const by = `platform:${c.audit.admin ?? "legacy"}`;
+    // 24 Dec 2026: more invoices need room in the month too, or the 101st is still refused. Raised first: if the extension
+    // then fails, the window's own limit still stops every extra one. Only this number goes up; the money caps stay.
+    let quota = mode.invoice_quota;
+    if (b.invoices > 0 && quota !== null) {
+      quota = Math.max(quota, (await pilotWindow(c.env.sql, tenantId, c.now))!.invoice_limit + b.invoices);
+      if (quota !== mode.invoice_quota) await setCompanyMode(c.env.sql, tenantId, { sandbox: mode.sandbox, pilot: mode.pilot, invoice_quota: quota }, by, c.now);
+    }
     const window = await extendPilotWindow(c.env.sql, tenantId, b, by, c.now);
-    c.audit.detail = { ...(c.audit.detail ?? {}), company: tenantId, days_added: b.days, invoices_added: b.invoices, change_reason: b.reason };
+    c.audit.detail = { ...(c.audit.detail ?? {}), company: tenantId, days_added: b.days, invoices_added: b.invoices, invoice_quota: quota, change_reason: b.reason };
     await tellEveryOwner(c.env, tenantId, { kind: "pilot.settings_changed", actor: by, hook: "pilot.settings_changed",
-      detail: { pilot_ends: window.ends_at.slice(0, 10), invoice_limit: String(window.invoice_limit), days_added: String(b.days), invoices_added: String(b.invoices), reason: b.reason } }, c.now);
-    return json(200, { window });
+      detail: { pilot_ends: window.ends_at.slice(0, 10), invoice_limit: String(window.invoice_limit), invoice_quota: quota === null ? "none" : String(quota), days_added: String(b.days), invoices_added: String(b.invoices), reason: b.reason } }, c.now);
+    return json(200, { window, invoice_quota: quota });
   } },
 
   { method: "POST", path: "/v1/admin/tenants/{id}/recovery", summary: "An owner lost their passkey. The first of two platform admins, after checking out of band who asks: { owner_id, check } (check: video_call, in_person or phone_callback). Answers 202 with the request (a day long, one open per owner); no key is issued until a second, different named admin key approves it. The legacy admin token takes no part. The company's webhook and security events record it.", need: "platform", run: async (c) => {
@@ -2434,6 +2443,8 @@ export const ROUTES: Route[] = [
   ...valueRoutes<Ctx>({ json, body }),
   // The breach desk (./breach/desk.ts): the owner's first hours of a possible data leak, and what a touched company reads.
   ...breachRoutes<Ctx>({ json, body }),
+  // The company's own accounts and VAT codes, and "Change booking" (cloud/src/bookRoutes.ts): the `books` scope only.
+  ...bookRoutes<Ctx>({ json, err, body }),
 
   // Agent passports (cloud/src/agentPassRoutes.ts): the CFO issues one with a passkey, an owner or the CFO revokes it; the
   // company's published trust, Know Your Agent and the spend check a receiving agent calls (public, reserved on one counter).

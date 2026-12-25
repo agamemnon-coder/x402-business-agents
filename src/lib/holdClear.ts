@@ -3,7 +3,8 @@
 // it). This file says which holds that can be, and what exactly is signed. Pure: no imports, so the route and the page's
 // words use the same list.
 //
-// Deny by default: only the reasons named here, and only at level "review". Everything else keeps its own way out:
+// Deny by default: only the reasons named here, and only at level "review"; of what blocks, only the Checker agent's own
+// refusal, which code's checks never give. Everything else keeps its own way out:
 //   - a changed account, or a change of bank or a doubtful bank code for a supplier not on file: the call-back (docs/security/fraud-defense.md);
 //   - another supplier's invoice with the same number and total: both are compared, and an owner rejects one or releases both;
 //   - an earlier invoice with the same number, written differently: never cleared (src/ap/inbox.ts clearPossibleDuplicate);
@@ -30,7 +31,13 @@ export interface HoldWays {
 /** The Checker agent's own hold (src/ap/checkerAgent.ts): code's checks never find it again by themselves. */
 export const CHECKER_HOLD = "checker_hold";
 /**
- * The reasons a person can answer by looking. Anything not named here is not: ksef_part_paid is left out on purpose, as
+ * The Checker agent's own refusal: it blocks, and an owner's passkey may end exactly that. Code's own blocks have no such way. */
+export const CHECKER_REJECT = "checker_reject";
+/** A note: what the agent said against the invoice earlier, and that it ended (src/ap/checkerAgent.ts standingWords). Nobody pays it alone. */
+export const CHECKER_ENDED = "checker_word_ended";
+/** What an ordinary invoice may mention in its small print. */
+export const WORDS_MENTIONED = ["reminder_words", "credit_words", "receipt_words"] as const;
+/** The reasons a person can answer by looking. Anything not named here is not: ksef_part_paid is left out on purpose, as
  * clearing it would pay the whole of an invoice that is partly paid.
  */
 export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
@@ -44,6 +51,9 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   // And what a person corrected or typed (src/ap/correct.ts): each field as it was read and as it is now is in the words
   // that are signed, so another correction is another reason. Its payment never goes without the approver's signature.
   "corrected",
+  // 24 Dec 2026: an invoice that only mentions a reminder, a credit note or a receipt (src/ap/classify.ts ruleSignals). One
+  // that is so by its own name or by the model is `reminder`, `credit_note` or `receipt`, which no look ends.
+  ...WORDS_MENTIONED,
   "peppol_direct_debit", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
 ]);
 /** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */
@@ -51,6 +61,8 @@ export const CLEARED_FINDING = "cleared_by_person";
 /** Blocks a sandbox company's invoice for its real account (src/engine/host.ts): no hold of the checks, and never cleared here. */
 export const REAL_IBAN_FINDING = "sandbox_real_iban";
 
+/** The level a reason stands at while nobody ended it. */
+export const heldLevel = (code: string): "block" | "review" => (code === CHECKER_REJECT ? "block" : "review");
 /** What stops the invoice: everything but a note, a supplier to add, and the sandbox's own block. A level not known stops it. */
 export const stopsPayment = (f: HeldFinding): boolean => f.level !== "warn" && f.level !== "wait" && f.code !== REAL_IBAN_FINDING;
 export const reasonOf = (f: HeldFinding): HoldReason => ({ code: f.code, detail: f.detail, of: f.twin_of ?? f.of ?? null });
@@ -61,6 +73,8 @@ function otherWay(f: HeldFinding, all: readonly HeldFinding[]): HoldNext | null 
   if (f.other_supplier) return "compare";
   // Its own release, of exactly the notices shown (src/ap/inbox.ts releaseDirectDebit): never one tick among other reasons.
   if (f.code === "direct_debit" && f.level === "review") return "debit";
+  // 24 Dec 2026: a wrong refusal by the agent had no way out but to "correct" a field that was read right.
+  if (f.code === CHECKER_REJECT && f.level === "block") return null;
   if (f.level !== "review" || !CLEARABLE_HOLDS.has(f.code)) return "reject";
   // The same number written differently: a person rejects it, or pays it by hand.
   if (f.code === "possible_duplicate" && !f.twin_of) return "reject";

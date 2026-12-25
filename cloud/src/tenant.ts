@@ -49,6 +49,8 @@ const COLUMNS = {
   people_access: ["user_id", "deactivated_at", "deactivated_by", "last_sign_in_at", "updated_at"],
   console_pages: ["id", "non_ap", "updated_at", "updated_by"],
   supplier_list: ["id", "name", "name_key", "country", "iban_last4", "iban_sha256", "imported_at", "imported_by"],
+  // The company's own accounts, cost centres and VAT codes (22 Dec; ./bookCodes.ts): one kind is replaced as a whole.
+  book_codes: ["kind", "theirs", "ours", "name", "updated_at", "updated_by"],
   shadow_marks: ["id", "source", "invoice_id", "invoice_no", "did", "amount_cents", "paid_on", "by_user", "at"],
   // The pilot's own record (12 Dec; cloud/src/pilotProgram.ts, pilotReads.ts, pilotFigures.ts): read through this layer
   // too, so the company's export, the demo's reset, the hands-on sweep and the purge take them with the rest. Not restored
@@ -120,7 +122,7 @@ export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
  *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired, an erased person's push devices, a leaving
  *  company's ask-mail senders; nothing else). */
 // pilot_feedback (24 Dec 2026): what a person wrote to Purser about the pilot is not bookkeeping; it goes with their erasure.
-const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders", "pilot_feedback"]);
+const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders", "pilot_feedback", "book_codes"]);
 
 export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] } | { has: string };
 export type Where = Record<string, Cond>;

@@ -23,7 +23,10 @@ const EICAR = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$" + "EICAR-STANDARD-ANTIVIRUS-TEST-F
 /** At most this many bytes inflated from one PDF's streams (an invoice is far smaller). */
 export const MAX_INFLATED = 64 * 1024 * 1024;
 
-const ACTIVE = ["JavaScript", "JS", "Launch", "EmbeddedFile", "EmbeddedFiles", "FileAttachment", "RichMedia", "XFA", "SubmitForm", "ImportData", "GoToR", "GoToE"];
+/** A file attached inside the PDF. A supplier's e-invoice (Factur-X) is one, so it is refused in words of its own; last, so what runs is named first. */
+const ATTACHED = ["EmbeddedFile", "EmbeddedFiles", "FileAttachment"];
+const ATTACHMENT = "a PDF with a file attached inside it (an e-invoice such as Factur-X): send the PDF without the attachment, or the XML on its own";
+const ACTIVE = ["JavaScript", "JS", "Launch", "RichMedia", "XFA", "SubmitForm", "ImportData", "GoToR", "GoToE", ...ATTACHED];
 
 const latin1 = (b: Uint8Array): string => {
   let s = "";
@@ -59,17 +62,18 @@ async function inflate(data: Uint8Array, budget: { left: number }): Promise<Uint
   }
 }
 
+/** The first active-content name in a text, or null. */
 function activeIn(text: string): string | null {
   const names = pdfNames(text);
-  const hit = ACTIVE.find((a) => names.has(a));
-  return hit ? `/${hit}` : null;
+  return ACTIVE.find((a) => names.has(a)) ?? null;
 }
 
 /** A PDF's own scan: active content in its body or in any inflated stream; fail closed on what cannot be read. */
 async function scanPdf(bytes: Uint8Array): Promise<ScanVerdict> {
   const text = latin1(bytes);
   const top = activeIn(text);
-  if (top) return { ok: false, finding: `a PDF with active content (${top})` };
+  let attached = top !== null && ATTACHED.includes(top);
+  if (top && !attached) return { ok: false, finding: `a PDF with active content (/${top})` };
   if (pdfNames(text).has("Encrypt")) return { ok: false, finding: "an encrypted PDF, which cannot be scanned (send an unencrypted copy)" };
   const budget = { left: MAX_INFLATED };
   for (let i = text.indexOf("stream"); i >= 0; i = text.indexOf("stream", i + 6)) {
@@ -105,9 +109,11 @@ async function scanPdf(bytes: Uint8Array): Promise<ScanVerdict> {
     for (const stop of [...new Set(tries)]) if ((out = await inflate(bytes.subarray(start, stop), budget))) break;
     if (!out) return { ok: false, finding: budget.left < 0 ? `a PDF that inflates to more than ${MAX_INFLATED / 1024 / 1024} MB, which is not scanned` : "a PDF stream that does not inflate, which cannot be scanned" };
     const inner = activeIn(latin1(out));
-    if (inner) return { ok: false, finding: `a PDF with active content in a compressed stream (${inner})` };
+    // An attachment is only named once every stream was looked at: a script in a later one is said before it.
+    if (inner && ATTACHED.includes(inner)) attached = true;
+    else if (inner) return { ok: false, finding: `a PDF with active content in a compressed stream (/${inner})` };
   }
-  return { ok: true };
+  return attached ? { ok: false, finding: ATTACHMENT } : { ok: true };
 }
 
 const startsWith = (b: Uint8Array, sig: number[], at = 0) => sig.every((v, i) => b[at + i] === v);

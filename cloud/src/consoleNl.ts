@@ -12,6 +12,7 @@
 // The page translates what it reads from a few read-only GETs (NL_DATA_PATHS) as it arrives, and an error's words
 // always. A name, a code, an id or an amount is never in here, so it stays as it is. The API stays English.
 
+import { BOOK_CODES_NL } from "./consoleBookCodes.js";
 import { AGENT_DISPLAY, AP_AGENT_DISPLAY } from "../../src/config/brand.js";
 import { MCC_WORDS } from "../../src/config/policy.js";
 import { RAIL_LABELS } from "../../src/money/registerShape.js";
@@ -329,12 +330,17 @@ const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen,
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The agreement gate, which names the provider (./pilotAgreement.ts SUBPROCESSOR_MISSING).
   ["^Your own invoices cannot come in yet: Purser has not recorded its agreement with (.+), a service the data processing agreement names\\. Nothing was taken in\\. This is for Purser to finish, not for you; until then you can work with practice invoices\\.$", "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft zijn overeenkomst met $1 nog niet vastgelegd, een dienst die de verwerkersovereenkomst noemt. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot die tijd kun je met oefenfacturen werken."],
+  ...BOOK_CODES_NL,
   // The pilot's end (./pilotWindow.ts endedWords).
   ["^This payment does not wait any more, so nothing was let go\\. It may be cancelled or paid already$", "Deze betaling wacht niet meer, dus er is niets vrijgegeven. Ze is misschien al geannuleerd of betaald"],
   ["^Purser is still telling your alert channels what was signed, so there is nothing to let go yet$", "Purser meldt nog aan je meldkanalen wat er is getekend, dus er is nog niets om vrij te geven"],
   ["^This payment is not held, so there is nothing to let go$", "Deze betaling wordt niet vastgehouden, dus er is niets om vrij te geven"],
   ["^Your pilot ended on (\\d{4}-\\d{2}-\\d{2}): (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "Je pilot is geëindigd op $1: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
   ["^Your pilot's (\\d+) invoices are used: (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "De $1 facturen van je pilot zijn gebruikt: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
+  // A file the scan refused at the upload (src/lib/fileScan.ts), said with what to send instead; then any other finding.
+  ["^(.+) was refused by the malware scan: an encrypted PDF, which cannot be scanned \\(send an unencrypted copy\\) \\(kept apart for review as (\\S+)\\); nothing was filed$", "$1 is geweigerd door de virusscan: de pdf is beveiligd. Stuur een kopie zonder beveiliging. Er is niets ingediend (apart gezet als $2)"],
+  ["^(.+) was refused by the malware scan: a PDF with a file attached inside it \\(an e-invoice such as Factur-X\\): send the PDF without the attachment, or the XML on its own \\(kept apart for review as (\\S+)\\); nothing was filed$", "$1 is geweigerd: er zit een bestand in de pdf (een e-factuur zoals Factur-X). Stuur de pdf zonder bijlage, of alleen de XML. Er is niets ingediend (apart gezet als $2)"],
+  ["^(.+) was refused by the malware scan: .+ \\(kept apart for review as (\\S+)\\); nothing was filed$", "$1 is geweigerd door de virusscan: er zit iets in dat niet in een factuur hoort, of het bestand is niet te scannen. Vraag de leverancier om een gewone pdf. Er is niets ingediend (apart gezet als $2)"],
   ["^(.+) is blocked by the CFO policy: the file is not handed out$", "$1 is geblokkeerd door het CFO-beleid: het bestand wordt niet uitgegeven"],
   ["^(.+) has no BIC on file, and a bank file needs one: it is read from the invoice when the supplier is added\\. Pay this bill on Purser's usual route$", "van $1 is geen BIC bekend, en een bankbestand heeft er een nodig: die wordt van de factuur gelezen als de leverancier wordt toegevoegd. Betaal deze factuur op Pursers gewone route"],
   ["^a payment from your own bank is in EUR; this invoice is in ([A-Z]{3})$", "een betaling via je eigen bank is in EUR; deze factuur is in $1"],

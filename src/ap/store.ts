@@ -22,7 +22,11 @@ interface Row {
 }
 
 /** The Coder's enforced coding as ap_codings keeps it: each line also carries the description code read for it. */
-export type StoredCoding = Omit<EnforcedCoding, "lines"> & { lines: (CodedLine & { description?: string })[] };
+export type StoredCoding = Omit<EnforcedCoding, "lines"> & { lines: (CodedLine & { description?: string; own_account?: string })[];
+  /** A person changed the booking (src/ap/changeBooking.ts): who, when and why. */
+  changed?: { by: string; at: string; reason: string };
+  /** Code booked it as a person booked an earlier bill of this supplier (src/ap/coderAgent.ts personsBooking): which bill, who and when. */
+  remembered?: { invoice_id: string; by: string; at: string } };
 
 /** `coding`: the Coder's stored coding (src/ap/coderAgent.ts), only on an invoice that has one; the gl_ fields stay the engine's own default. */
 export type ApInvoiceRow = Omit<Row, "reading_json" | "findings_json"> & { reading: ApReading; findings: Finding[]; coding?: StoredCoding };
@@ -43,6 +47,9 @@ const hasCodings = (db: DB) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE t
 // 22 Dec 2026: a coding made before a person corrected what was read (src/ap/correct.ts) codes other amounts: it stays on
 // record and is no longer this invoice's; the books take the engine's own default.
 const stands = (db: DB) => (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_corrections'").get() ? " NOT EXISTS (SELECT 1 FROM ap_corrections x WHERE x.invoice_id = ap_codings.invoice_id AND x.at >= ap_codings.coded_at)" : " 1");
+// 24 Dec 2026: the same for a booking a person changed (src/ap/changeBooking.ts), but only when the correction touched what
+// it was made on: an amount, the currency, the supplier or the kind of document. A corrected number or date leaves it.
+const changeStands = (db: DB) => (stands(db) === " 1" ? " 1" : " NOT EXISTS (SELECT 1 FROM ap_corrections x, json_each(x.changed_json) f WHERE x.invoice_id = ap_booking_changes.invoice_id AND x.at >= ap_booking_changes.changed_at AND f.value IN ('subtotal', 'tax', 'total', 'currency', 'vendor', 'credit_note'))");
 const parsed = (json: string): StoredCoding | null => {
   try {
     const c = JSON.parse(json) as StoredCoding;
@@ -52,8 +59,22 @@ const parsed = (json: string): StoredCoding | null => {
   }
 };
 
-/** The coding stored for one invoice, or null. */
+/** Every booking a person changed, the newest last: it stands before the Coder's. */
+interface Change { invoice_id: string; coding_json: string; changed_by: string; changed_at: string; reason: string }
+const hasChanges = (db: DB) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_booking_changes'").get();
+const changedCoding = (r: Change): StoredCoding | null => { const c = parsed(r.coding_json); return c && { ...c, changed: { by: r.changed_by, at: r.changed_at, reason: r.reason } }; };
+
+/** The bookings a person changed that still stand, one per invoice, the newest change first. */
+export function changedBookings(db: DB): { invoice_id: string; coding: StoredCoding }[] {
+  if (!hasChanges(db)) return [];
+  const rows = db.prepare(`SELECT * FROM ap_booking_changes WHERE id IN (SELECT MAX(id) FROM ap_booking_changes WHERE${changeStands(db)} GROUP BY invoice_id) ORDER BY id DESC`).all() as Change[];
+  return rows.flatMap((r) => { const coding = changedCoding(r); return coding ? [{ invoice_id: r.invoice_id, coding }] : []; });
+}
+
+/** The coding an invoice is booked by, or null: the last one a person changed, else the one the Coder stored. */
 export function storedCoding(db: DB, id: string): StoredCoding | null {
+  const own = hasChanges(db) ? db.prepare(`SELECT * FROM ap_booking_changes WHERE invoice_id = ? AND${changeStands(db)} ORDER BY id DESC LIMIT 1`).get(id) as Change | undefined : undefined;
+  if (own) return changedCoding(own);
   if (!hasCodings(db)) return null;
   const r = db.prepare(`SELECT coding_json FROM ap_codings WHERE invoice_id = ? AND${stands(db)}`).get(id) as { coding_json: string } | undefined;
   return r ? parsed(r.coding_json) : null;
@@ -69,6 +90,7 @@ export function apInvoices(db: DB, filter: { status?: ApStatus } = {}): ApInvoic
     ? db.prepare("SELECT * FROM ap_invoices WHERE status = ? ORDER BY received_at, id").all(filter.status)
     : db.prepare("SELECT * FROM ap_invoices ORDER BY received_at, id").all();
   const codings = new Map((hasCodings(db) ? db.prepare(`SELECT invoice_id, coding_json FROM ap_codings WHERE${stands(db)}`).all() as { invoice_id: string; coding_json: string }[] : []).map((c) => [c.invoice_id, parsed(c.coding_json)]));
+  for (const c of hasChanges(db) ? db.prepare(`SELECT * FROM ap_booking_changes WHERE${changeStands(db)} ORDER BY id`).all() as Change[] : []) codings.set(c.invoice_id, changedCoding(c));
   return (rows as Row[]).map((r) => shape(r, codings.get(r.id)));
 }
 

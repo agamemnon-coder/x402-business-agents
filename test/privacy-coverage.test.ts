@@ -64,6 +64,7 @@ const NOT_ERASED: Record<string, string> = {
   tenants: "a company's name, not a person's: the company's own record, purged with it",
   vendors: "a supplier's name is bookkeeping the company must keep seven years (Article 52 AWR); kept until the purge",
   supplier_list: "a supplier's name and account the company imported: bookkeeping, kept until the purge",
+  book_codes: "the name of a ledger account, a cost centre or a VAT code, never a person's",
   api_keys: "a key's name is the label its maker typed; the key is revoked on the erasure",
 };
 const PERSON_COLUMN = /^(email|display_name|user_agent|ip|phone|signatory_name|name)$/;

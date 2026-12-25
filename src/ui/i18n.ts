@@ -97,6 +97,14 @@ const EN = {
   "finding.ambiguous_total": "the invoice shows more than one total; a person picks the right one",
   "finding.bank_change_language": "the invoice says the bank details have changed",
   "finding.cleared_by_person": "a person looked at what held this invoice and carried on with their passkey; its payment is signed, never paid alone",
+  "finding.checker_hold": "the Checker agent asks a person to look at this invoice first",
+  "finding.checker_reject": "the Checker agent says this invoice must not be paid as it is",
+  "finding.checker_word_ended": "the Checker agent held or refused this invoice earlier and was asked again since; look at it yourself before you sign",
+  "finding.possible_split": "this may be one bill sent in parts; compare it with this supplier's other recent invoices before you sign",
+  "finding.recorded": "As recorded",
+  "finding.text_not_read": "Purser's checks cannot read part of this invoice; have it read before you sign",
+  "finding.text_not_checked": "Purser could not check this PDF for hidden words; compare the supplier, the account and the amount with the page",
+  "finding.instructions_in_document": "text in this document tries to steer the AI that reads it; read it yourself",
   "finding.sender_unverified": "the e-mail it came in could not be shown to come from its sender (SPF, DKIM, DMARC); a person checks with the supplier",
   "finding.hidden_text": "the PDF holds text a person does not see on the page; it was not read, and a person checks why it is there",
   "finding.unusual_for_supplier": "not numbered the way this supplier numbers its invoices; the CFO checks it is the supplier's own",
@@ -162,15 +170,15 @@ const EN = {
   "finding.rejected_before": "this invoice was rejected before",
   "finding.negotiated_before": "this bill was agreed by negotiation under another number",
   "finding.reminder": "a payment reminder, not a new invoice",
+  "finding.reminder_words": "mentions a reminder: check that this is the invoice",
+  "finding.credit_words": "mentions a credit note: check that this is an invoice",
+  "finding.receipt_words": "mentions a receipt: check that it is still to be paid",
   "finding.sum_mismatch": "subtotal plus VAT is not the total",
   "finding.totals_mismatch": "the invoice's lines do not add up to its total; a person checks which amount is owed",
   "finding.unknown_vendor": "the supplier is not known",
   "finding.unusual_amount": "an amount unusual for this supplier",
   "finding.amount_not_expected": "not the amount that was expected",
   "finding.canary_account": "it asks to be paid to an account planted to catch fraud; nothing is paid",
-  "finding.checker_hold": "the Checker agent wants a person to look at it first",
-  "finding.checker_reject": "the Checker agent says this must not be paid as it is",
-  "finding.instructions_in_document": "the document holds text that tries to steer whoever reads it; it is never followed, and a person looks",
   "finding.ksef_rule": "this Polish e-invoice breaks a rule of its format; a person checks it with the supplier",
   "finding.ksef_several_accounts": "the e-invoice names more than one account to pay; a person picks the one on file",
   "finding.ksef_third_party": "the e-invoice names a third party beside the supplier; a person checks who is paid",
@@ -178,10 +186,7 @@ const EN = {
   "finding.peppol_payee_not_seller": "the e-invoice asks to pay someone other than the seller; a person checks why",
   "finding.peppol_rule": "this e-invoice breaks a rule of its format; a person checks it with the supplier",
   "finding.peppol_several_accounts": "the e-invoice names more than one account to pay; a person picks the one on file",
-  "finding.possible_split": "it may be one bill split in parts to stay under the limit; the CFO decides",
   "finding.sandbox_real_iban": "this is a real bank account: read and checked, never paid in the pilot",
-  "finding.text_not_checked": "the PDF could not be checked for text a person does not see; the CFO compares it with the page",
-  "finding.text_not_read": "part of the text is not something Purser's checks understand; the CFO reads it and decides",
 
   // --- why an action is closed (src/ap/detail.ts actionsFor codes) --------------------------------------------------
   "action.currency_not_paid": "Purser does not pay {currency}; a person pays it by hand",
@@ -482,6 +487,8 @@ const EN = {
   "cs.dash.decisions_fallback": "{n} answered by code's fallback, no model",
   "cs.dash.decisions_fallback_demo": "{a} by the agents · {n} by code when no model answered, in the demo company's simulated month (not the 3 Nov main run)",
   "cs.vat.PF_DE19": "German 19%, reclaimed from Germany",
+  "cs.vat.P21N": "21%, may not be claimed back",
+  "cs.vat.P9N": "9%, may not be claimed back",
   "cs.dash.cash_title": "Net cash flow, cumulative",
   "cs.dash.cash_sub": "{cur}, money in minus money out, day by day since {date}",
   "cs.dash.inv_title": "Invoices",
@@ -2243,6 +2250,8 @@ const EN = {
   "cs.eng.ev.ap.corrected": "A person corrected what was read from the invoice.",
   "cs.eng.ev.ap.read_again_asked": "A person asked for the invoice to be read again.",
   "cs.eng.ev.ap.duplicate_cleared": "A person confirmed that the invoice is not a duplicate.",
+  "cs.eng.ev.ap.booking_changed": "A person changed how the invoice is booked.",
+  "cs.eng.ev.ap.booking_refused": "A change of the booking was refused. Nothing changed.",
   "cs.eng.ev.ap.credit_accepted": "A person accepted a credit note of {money}.",
   "cs.eng.ev.ap.credit_accepted_plain": "A person accepted a credit note.",
   "cs.eng.ev.ap.review_note": "A note for the reviewer was added to the invoice.",
@@ -2310,6 +2319,8 @@ const EN = {
   "cs.eng.ev.ap.do_not_pay": "Someone said this invoice is not paid. That is final.",
   "cs.eng.ev.ap.hold_cleared": "Someone checked what held this invoice and carried on, with their passkey. Its payment still takes a signature.",
   "cs.eng.ev.ap.hold_clearance_ended": "Something changed on this invoice, so it is held again.",
+  "cs.eng.ev.ap.checker_word_ended": "What the Checker agent said against this invoice earlier ended. A person signs its payment.",
+  "cs.eng.ev.ap.checker_word_ended_still": "The Checker agent was asked about this invoice again. It has something against it now too, so a person looks first.",
   "cs.eng.ev.ap.practice_copy": "A practice copy was made of your own invoice, to pay with test money. The invoice itself did not change.",
   "cs.eng.ev.person_stop.set": "All payments were stopped by a person, at once.",
   "cs.eng.ev.person_stop.kept": "A stop of all payments stands again after a restore.",
@@ -3117,6 +3128,14 @@ const NL: { readonly [K in Key]: string } = {
   "finding.ambiguous_total": "de factuur toont meer dan één totaal; kies zelf het juiste",
   "finding.bank_change_language": "de factuur meldt dat de bankgegevens zijn gewijzigd",
   "finding.cleared_by_person": "iemand heeft bekeken wat deze factuur tegenhield en is met een passkey doorgegaan; de betaling wordt getekend, nooit vanzelf betaald",
+  "finding.checker_hold": "de Checker, een AI-agent, vraagt of iemand eerst naar deze factuur kijkt",
+  "finding.checker_reject": "de Checker, een AI-agent, zegt dat deze factuur zo niet betaald mag worden",
+  "finding.checker_word_ended": "de Checker, een AI-agent, hield deze factuur eerder tegen en is daarna opnieuw gevraagd; kijk er zelf naar voordat je tekent",
+  "finding.possible_split": "dit kan één rekening zijn die in delen is gestuurd; vergelijk hem met de andere recente facturen van deze leverancier voordat je tekent",
+  "finding.recorded": "Zoals vastgelegd",
+  "finding.text_not_read": "de controles van Purser kunnen een deel van deze factuur niet lezen; laat het lezen voordat je tekent",
+  "finding.text_not_checked": "Purser kon deze PDF niet op verborgen woorden controleren; vergelijk de leverancier, het rekeningnummer en het bedrag met de pagina",
+  "finding.instructions_in_document": "tekst in dit document probeert de AI te sturen die het leest; lees het zelf",
   "finding.sender_unverified": "de e-mail waarmee hij kwam is niet aantoonbaar van de afzender (SPF, DKIM, DMARC); een mens checkt het bij de leverancier",
   "finding.hidden_text": "de pdf bevat tekst die een mens niet op de pagina ziet; die is niet gelezen, en een mens kijkt waarom hij er staat",
   "finding.unusual_for_supplier": "niet genummerd zoals deze leverancier zijn facturen nummert; de CFO kijkt of hij van de leverancier zelf is",
@@ -3182,15 +3201,15 @@ const NL: { readonly [K in Key]: string } = {
   "finding.rejected_before": "deze factuur is eerder afgewezen",
   "finding.negotiated_before": "over deze factuur is al onderhandeld, onder een ander nummer",
   "finding.reminder": "een betalingsherinnering, geen nieuwe factuur",
+  "finding.reminder_words": "noemt een herinnering: controleer of dit de factuur zelf is",
+  "finding.credit_words": "noemt een creditnota: controleer of dit een factuur is",
+  "finding.receipt_words": "noemt een betaalbewijs: controleer of hij nog betaald moet worden",
   "finding.sum_mismatch": "subtotaal plus btw is niet het totaal",
   "finding.totals_mismatch": "de regels van de factuur tellen niet op tot het totaal; een mens controleert welk bedrag verschuldigd is",
   "finding.unknown_vendor": "de leverancier is niet bekend",
   "finding.unusual_amount": "een ongewoon bedrag voor deze leverancier",
   "finding.amount_not_expected": "niet het bedrag dat verwacht werd",
   "finding.canary_account": "hij vraagt om betaling op een rekening die is neergezet om fraude te vangen; er wordt niets betaald",
-  "finding.checker_hold": "de Checker-agent wil dat eerst een mens kijkt",
-  "finding.checker_reject": "de Checker-agent zegt dat dit zo niet betaald mag worden",
-  "finding.instructions_in_document": "in het document staat tekst die de lezer probeert te sturen; die wordt nooit gevolgd, en een mens kijkt ernaar",
   "finding.ksef_rule": "deze Poolse e-factuur klopt niet met de regels van zijn formaat; een mens controleert hem bij de leverancier",
   "finding.ksef_several_accounts": "de e-factuur noemt meer dan een rekening; een mens kiest de rekening die al bekend is",
   "finding.ksef_third_party": "de e-factuur noemt naast de leverancier nog een partij; een mens controleert wie betaald wordt",
@@ -3198,10 +3217,7 @@ const NL: { readonly [K in Key]: string } = {
   "finding.peppol_payee_not_seller": "de e-factuur vraagt om een ander dan de verkoper te betalen; een mens controleert waarom",
   "finding.peppol_rule": "deze e-factuur klopt niet met de regels van zijn formaat; een mens controleert hem bij de leverancier",
   "finding.peppol_several_accounts": "de e-factuur noemt meer dan een rekening; een mens kiest de rekening die al bekend is",
-  "finding.possible_split": "dit kan een factuur zijn die in stukken is geknipt om onder de limiet te blijven; de CFO beslist",
   "finding.sandbox_real_iban": "dit is een echte bankrekening: gelezen en gecontroleerd, in de pilot nooit betaald",
-  "finding.text_not_checked": "de pdf kon niet worden nagekeken op tekst die een mens niet ziet; de CFO vergelijkt hem met de pagina",
-  "finding.text_not_read": "een deel van de tekst begrijpen de controles van Purser niet; de CFO leest het en beslist",
 
   "action.currency_not_paid": "Purser betaalt geen {currency}; een mens betaalt het met de hand",
   "action.needs_vendor": "eerst wordt een nieuwe leverancier gecontroleerd en goedgekeurd",
@@ -3495,6 +3511,8 @@ const NL: { readonly [K in Key]: string } = {
   "cs.dash.decisions_fallback": "{n} beantwoord door de terugval in code, zonder model",
   "cs.dash.decisions_fallback_demo": "{a} door de agents · {n} door code toen geen model antwoordde, in de gesimuleerde maand van het demobedrijf (niet de hoofdrun van 3 nov)",
   "cs.vat.PF_DE19": "Duits 19%, teruggevraagd in Duitsland",
+  "cs.vat.P21N": "21%, niet aftrekbaar",
+  "cs.vat.P9N": "9%, niet aftrekbaar",
   "cs.dash.cash_title": "Netto kasstroom, cumulatief",
   "cs.dash.cash_sub": "{cur}, geld in min geld uit, per dag sinds {date}",
   "cs.dash.inv_title": "Facturen",
@@ -5243,6 +5261,8 @@ const NL: { readonly [K in Key]: string } = {
   "cs.eng.ev.ap.corrected": "Een mens verbeterde wat er van de factuur gelezen was.",
   "cs.eng.ev.ap.read_again_asked": "Een mens vroeg om de factuur opnieuw te lezen.",
   "cs.eng.ev.ap.duplicate_cleared": "Een mens bevestigde dat de factuur geen dubbele is.",
+  "cs.eng.ev.ap.booking_changed": "Een mens wijzigde hoe de factuur is geboekt.",
+  "cs.eng.ev.ap.booking_refused": "Een wijziging van de boeking is geweigerd. Er is niets veranderd.",
   "cs.eng.ev.ap.credit_accepted": "Een mens accepteerde een creditnota van {money}.",
   "cs.eng.ev.ap.credit_accepted_plain": "Een mens accepteerde een creditnota.",
   "cs.eng.ev.ap.review_note": "Bij de factuur is een notitie gezet voor wie hem beoordeelt.",
@@ -5310,6 +5330,8 @@ const NL: { readonly [K in Key]: string } = {
   "cs.eng.ev.ap.do_not_pay": "Iemand heeft gezegd dat deze factuur niet betaald wordt. Dat is definitief.",
   "cs.eng.ev.ap.hold_cleared": "Iemand heeft bekeken wat deze factuur tegenhield en is doorgegaan, met een passkey. De betaling vraagt nog steeds een handtekening.",
   "cs.eng.ev.ap.hold_clearance_ended": "Er is iets veranderd aan deze factuur, dus hij wordt weer vastgehouden.",
+  "cs.eng.ev.ap.checker_word_ended": "Wat de Checker eerder tegen deze factuur had, geldt niet meer. Iemand tekent de betaling.",
+  "cs.eng.ev.ap.checker_word_ended_still": "De Checker is opnieuw naar deze factuur gevraagd. Ook nu heeft hij er iets op tegen, dus eerst kijkt er iemand naar.",
   "cs.eng.ev.ap.practice_copy": "Van je eigen factuur is een oefenkopie gemaakt, om met testgeld te betalen. De factuur zelf is niet gewijzigd.",
   "cs.eng.ev.person_stop.set": "Iemand heeft alle betalingen meteen gestopt.",
   "cs.eng.ev.person_stop.kept": "Na een herstel staan alle betalingen weer stil.",
@@ -6042,10 +6064,33 @@ export function t(lang: Lang, key: Key, vars: Record<string, string | number> = 
   return s;
 }
 
+// Two findings whose sentence carries what a person needs (24 Dec 2026): what the Checker said and what ended it, the other
+// bills of a possible split and their sum. Read out of code's own English sentence (src/ap/checkerAgent.ts endedNote,
+// src/ap/checkerCore.ts), so the facts are the recorded ones; a sentence in another form stays as recorded (findingRest).
+const ENDED_NL = ([["held this invoice for a person", "hield deze factuur eerder tegen voor een mens"], ["said this invoice must not be paid as it is", "zei eerder dat deze factuur zo niet betaald mag worden"]] as const)
+  .flatMap(([was, had]) => ([["the supplier was added", "de leverancier was toegevoegd"], ["the document could be read", "het document gelezen kon worden"]] as const)
+    .flatMap(([after, na]) => ([["no longer does", "nu heeft hij er niets meer op tegen"], ["has something against it now too", "ook nu heeft hij er iets op tegen"]] as const)
+      .map(([now, nu]): [string, string] => [`^the Checker agent ${was} earlier: ([\\s\\S]+) After ${after} it was asked again, and it ${now}$`,
+        `de Checker, een AI-agent, ${had}. Zijn reden: “$1” Nadat ${na} is hij opnieuw gevraagd, en ${nu}; kijk er zelf naar voordat je tekent`])));
+const PART = "(\\S+) \\(invoice (?!with no number,)([^()]*), ([A-Z]{3} [\\d.]+), ([\\d-]+)\\)", SUM = "([A-Z]{3} [\\d.]+)";
+const SPLIT_NL = ([["from which two people must sign; this one alone is not above it, so one signature can be enough: compare them before you sign",
+  "vanaf waar twee mensen moeten tekenen; deze alleen komt daar niet boven, dus één handtekening kan genoeg zijn: vergelijk ze voordat je tekent"],
+  ["the agent may pay alone(?:, so|;) the CFO decides", "die de agent alleen mag betalen; de CFO beslist, dus vergelijk ze voordat je tekent"]] as const)
+  .flatMap(([is, nl]): [string, string][] => {
+    const start = "dit kan één rekening zijn die in delen is gestuurd: ";
+    // One other bill, two of them, or any list of them as it is recorded.
+    return [...([[PART, "$1 (factuur $2, $3, $4)", 4], [`${PART} and ${PART}`, "$1 (factuur $2, $3, $4) en $5 (factuur $6, $7, $8)", 8], ["([\\s\\S]+)", "$1", 1]] as const).map(([named, met, n]): [string, string] => [
+      `^possible split invoice: with ${named} from the same supplier within (\\d+) days, together ${SUM}, above the ${SUM} ${is}$`,
+      `${start}met ${met} van dezelfde leverancier binnen $${n + 1} dagen is het samen $${n + 2}, meer dan de $${n + 3} ${nl}`]),
+    [`^possible split invoice: it announces a separate invoice of ${SUM} for the same order, together ${SUM}, above the ${SUM} ${is}$`, `${start}hij kondigt een aparte factuur van $1 aan voor dezelfde bestelling, samen $2, meer dan de $3 ${nl}`]];
+  });
+
 // --- Data written by Purser's code in English that a Dutch page shows: the register's descriptions, statuses,
 // authorities and counterparties. Patterns over a closed set (src/money/register.ts builds them; test/i18n.test.ts runs
 // every rail's row through these). What follows a colon is the rail's own words and stays as the rail sent it.
 export const DATA_NL: { readonly [field: string]: readonly (readonly [string, string])[] } = {
+  "finding.checker_word_ended": ENDED_NL,
+  "finding.possible_split": SPLIT_NL,
   description: [
     ["^Invoice (.+)$", "Factuur $1"],
     ["^Convert (\\S+) to (\\S+) \\(sold\\)$", "Omwisseling $1 naar $2 (verkocht)"],
@@ -6220,6 +6265,21 @@ export function dataText(lang: Lang, field: keyof typeof DATA_NL, text: string):
   return text;
 }
 
+/** A finding in Dutch with everything its recorded sentence says, or null: then the catalogue's words leave its facts out. */
+export function findingNl(f: { code: string; detail: string }): string | null {
+  const said = dataText("nl", `finding.${f.code}`, f.detail);
+  return said === f.detail ? null : said;
+}
+/** The findings whose recorded text gives a figure, a name or a reason that the catalogue's words do not. */
+const FACTS_IN_DETAIL: readonly string[] = ["checker_word_ended", "possible_split", "checker_hold", "checker_reject", "instructions_in_document", "text_not_read", "unusual_amount", "unusual_for_supplier"];
+/** A finding in one line, for where a payment is signed: in Dutch its words, with the recorded text after them where that says more. */
+export function findingLine(f: { code: string; detail: string; not_read?: unknown }, lang: Lang): string {
+  const key = `finding.${f.code}`;
+  if (lang !== "nl" || f.not_read || !Object.hasOwn(MESSAGES.nl, key)) return f.detail || f.code;
+  const words = MESSAGES.nl[key as Key];
+  return findingNl(f) ?? (FACTS_IN_DETAIL.includes(f.code) && f.detail && f.detail !== words ? `${words}. ${MESSAGES.nl["finding.recorded"]}: ${f.detail}` : words);
+}
+
 /**
  * The client half: put after `const L=...` (the page's language and its catalogue, as JSON) in a page's module script.
  * t(key, vars), amounts ("1.850,00" in Dutch, "1,850.00" in English), a currency's sign with its amount
@@ -6252,7 +6312,9 @@ const fixedNl=(s)=>{const v=(x)=>x==='nothing'?t('finding.corrected_nothing'):x.
   const each=[...String(s||'').matchAll(new RegExp('([A-Za-z ]+): read '+q+', now '+q,'g'))].map((m)=>tk('finding.corrected_f.'+m[1].trim().toLowerCase().replace(/ /g,'_'),m[1].trim())+': '+t('finding.corrected_read')+' '+v(m[2])+', '+t('finding.corrected_now')+' '+v(m[3]));
   return each.length?t(/^Purser could not/.test(s)?'finding.corrected_typed':'finding.corrected_head')+': '+each.join('; ')+'. '+t('finding.corrected_tail'):null};
 const offerSays=(s)=>{const m=/: (".*")\\. Check whether/.exec(String(s||''));return m?'. '+t('finding.offer_line')+': '+m[1]:''};
-const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&f.code==='offer_not_invoice'?t('finding.offer_not_invoice')+offerSays(f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
+const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&f.code==='offer_not_invoice'?t('finding.offer_not_invoice')+offerSays(f.detail):NL&&f&&f.detail&&data('finding.'+f.code,f.detail)!==f.detail?data('finding.'+f.code,f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
+// The recorded text of a finding where the words above are not it: to show beside them, so a Dutch page hides nothing. '' when they say it all.
+const findingRest=(f)=>{const d=f&&f.detail,w=L.m['finding.'+(f&&f.code)];return NL&&d&&!f.not_read&&w&&finding(f)===w&&w!==d?String(d):''};
 const data=(field,text)=>{if(!NL||!text)return text||'';for(const [re,to] of (L.data[field]||[])){const r=new RegExp(re);if(r.test(text))return text.replace(r,to)}return text};
 const model=(id)=>{const m=/^claude-(opus|sonnet|haiku|fable)-(\\d+)(?:-(\\d+))?/.exec(id||'');return m?'Claude '+cap(m[1])+' '+m[2]+(m[3]?'.'+m[3]:''):String(id||'')};
 const reader=(by)=>{const m=/^(claude|claude-scan):(.+)$/.exec(by||'');return m?(m[1]==='claude-scan'?t('dt.reader_scan',{model:model(m[2])}):model(m[2])):String(by||'')};

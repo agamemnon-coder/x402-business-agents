@@ -364,6 +364,24 @@ describe("AI unavailable: the parser reads, the invoice is held for review, noth
     await expect(payApInvoice(db, awx, inv.id, now, deps.reader)).rejects.toThrow(/needs review/);
   });
 
+  // 24 Dec 2026: two models read it, both readings contradicted the document, and it was ready to pay on the parser's alone.
+  it("a reading that does not match the document twice holds it, names the fields and no value, and stays on every later check", async () => {
+    const db = openDb(":memory:");
+    const bad = { ...parseApFallback(EN), iban: "GB29NWBK60161331926819", total: "1.00" };
+    const twice = { ask: async (a: { task: string }, fb: () => unknown) => (a.task.startsWith("ap.re") ? { value: bad, source: "claude", model: a.task.startsWith("ap.reread") ? MODELS.review : MODELS.act } : { value: fb(), source: "fallback", model: null, note: "not asked" }) } as unknown as Asker;
+    const deps: InboxDeps = { dir, reader: twice, now: () => now };
+    const out = await ingestDocument(db, deps, { bytes: await pdfOf(EN), filename: "twice.pdf", source: "upload" });
+    if (out.kind !== "invoice") throw new Error(out.kind);
+    const inv = apInvoice(db, out.invoice.id)!, held = inv.findings.find((f) => f.code === "ai_reading_refused");
+    expect(inv.read_by).toBe("parser");
+    expect(held).toMatchObject({ level: "review", detail: "AI reading not used, held for review: Purser's AI read this invoice twice and both readings differ from the document's own lines (total, IBAN); Purser's parser read the invoice, and a person checks it before anything is proposed or paid" });
+    expect(JSON.stringify(held)).not.toContain("GB29");
+    expect(rows(db, "ap.ai_hold").map((x) => x.reason)).toEqual(["unmatched"]);
+    const [again] = await recheck(db, { now: () => now }, [inv.id]);
+    expect(again!.findings.filter((f) => f.code === "ai_reading_refused")).toEqual([held]);
+    expect(again!.status).toBe("needs_review");
+  });
+
   it("a refused or malformed reading holds it too; the same invoice read by Claude is not held", async () => {
     for (const why of ["refused", "malformed"] as const) {
       const db = openDb(":memory:");

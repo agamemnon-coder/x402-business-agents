@@ -24,7 +24,8 @@ import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/s
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../policy/aloneLimit.js";
 import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDefaults.js";
 import { actionsFor } from "../ap/detail.js";
-import { SEEDED_PAID_REASON } from "../ap/books.js";
+import { bookable, SEEDED_PAID_REASON } from "../ap/books.js";
+import { bookedLines, bookingChanges, changeBooking, type BookedLine, type BookingLineInput, type BookingView } from "../ap/changeBooking.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
 import { checkHeldAgain, clearPossibleDuplicate, clearReasons, correctReading, debitAsked, holdClearRefusal, ingestDocument, nothingSent, releaseCloneMatch, releaseDirectDebit, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
@@ -37,6 +38,7 @@ import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from
 import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
 import { askPayeeBankAgain, vopOn, vopProviderFromNames, vopStanding, type VopProvider, type VopStanding, vopRefusal } from "../policy/vop.js";
+import { CHECKER_ENDED } from "../lib/holdClear.js";
 import { rejectionWords } from "../lib/holdWords.js";
 import { earlyPayer, namingIndex, namingInvoices, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
@@ -51,7 +53,7 @@ import { checkpointHealth, CheckpointConfigError, type CheckpointHealth } from "
 import { buildDisputePack, EvidenceRefusal, revealIntent, type EvidenceAnswer } from "../evidence/disputePack.js";
 import type { DB } from "../db/open.js";
 import { execute, type Rails } from "../executors/index.js";
-import { verifyLedger } from "../ledger/core.js";
+import { closedThrough, postingDay, verifyLedger } from "../ledger/core.js";
 import { syncLedger } from "../ledger/feed.js";
 import { fromCents } from "../lib/money.js";
 import { confirmPasskey, activePasskey, openEnrolment, openWindow, passkeyById, pendingPasskeys } from "../passkey/ledger.js";
@@ -81,7 +83,7 @@ import { proposeViaRefusal, withRequester, type ProposeVia } from "./requestedBy
 import { approvalRule, challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
 import { spcRequestOf, spcTermsOf, type SpcRequest } from "../passkey/spc.js";
 import { browserConfirmRequired } from "../policy/browserConfirmed.js";
-import { MESSAGES, phonePhrases, t } from "../ui/i18n.js";
+import { findingLine, phonePhrases, t } from "../ui/i18n.js";
 import { syncVault, type YearIndex } from "../vault/build.js";
 import { closedPeriods, invoiceDocs, receipts } from "../vault/data.js";
 import { yearIndexPath } from "../vault/layout.js";
@@ -633,7 +635,7 @@ const LOOSENS_NL = (w: string): string => (w.startsWith("This loosens ") ? `Dit 
 const hashIs = (terms: unknown, sha: unknown): boolean => { try { return termsHash(terms as Terms) === sha; } catch { return false; } };
 /** What a check found on an invoice, in the reader's language where the catalogue has it (the invoice's own page says the same). */
 const findingWords = (f: Finding, lang: "en" | "nl"): string => {
-  const w = lang === "nl" && !f.not_read && `finding.${f.code}` in MESSAGES.nl ? t("nl", `finding.${f.code}` as Parameters<typeof t>[1]) : f.detail || f.code;
+  const w = findingLine(f, lang);
   // The document's own line, which the Dutch words do not carry (src/ui/i18n.ts offerSays).
   const line = lang === "nl" && f.code === "offer_not_invoice" ? /: (".*")\. Check whether/.exec(f.detail)?.[1] : undefined;
   return `${w.charAt(0).toUpperCase()}${w.slice(1)}${line ? `. ${t("nl", "finding.offer_line")}: ${line}` : ""}`;
@@ -1431,10 +1433,12 @@ export class EngineHost {
     const debit = p.status === "PENDING_APPROVAL" || p.status === "APPROVED" ? directDebitWarnings(this.deps.db, p.proposal_id, collected) : [];
     // 24 Dec 2026: the earlier payments to the same payee that make this one need a second person, and the total (src/policy/fourEyes.ts).
     const split = (lang: "en" | "nl") => ((w) => (w ? [w] : []))(p.status === "PENDING_APPROVAL" ? splitWarning(this.deps.db, p, lang, this.now()) : null);
+    // 24 Dec 2026: what the Checker said against this bill earlier is read by whoever signs it (src/ap/pay.ts payAlone).
+    const noted = (lang: "en" | "nl") => (bill?.findings ?? []).filter((f) => f.code === CHECKER_ENDED).map((f) => findingWords(f, lang));
     const saidIn = (lang: "en" | "nl") => {
       const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang) : null;
       // Each line's own warnings stand at that line; a reader of text only finds them here too, with the line's invoice number.
-      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...split(lang), ...held, ...debit, ...strays(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
+      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...split(lang), ...held, ...debit, ...strays(lang), ...noted(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
     };
     const said = saidIn(this.deps.company.lang), saidOther = saidIn(other);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => this.passkeyBeside(p, r.credential_id)) : [];
@@ -3432,6 +3436,24 @@ export class EngineHost {
         return { ok: true as const, invoice: this.view(apInvoice(db, next.id) ?? next) };
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
     });
+  }
+
+  /** A person who does the books changes a bill's account, cost centre and VAT code (src/ap/changeBooking.ts); then the books follow. */
+  changeBooking(a: { person: string; invoice_id: string; reason: string; lines: BookingLineInput[] }): Promise<{ ok: true; posts_in: string; lines: BookedLine[] } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      try {
+        const out = changeBooking(this.deps.db, a.invoice_id, { by: a.person, actor: "human", reason: a.reason, lines: a.lines }, this.now());
+        await this.settle(null);
+        return { ok: true as const, ...out };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /** How a bill is booked now, and every booking before it; null for an id this company does not have. */
+  booking(a: { invoice_id: string }): BookingView | null {
+    const { db } = this.deps, inv = apInvoice(db, a.invoice_id);
+    if (!inv) return null;
+    return { invoice_id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, in_books: inv.doc_kind !== "credit_note" && bookable(inv), issued: (inv.issue_date || inv.received_at).slice(0, 7), posts_in: postingDay(db, (inv.issue_date || inv.received_at).slice(0, 10)).slice(0, 7), closed_through: closedThrough(db), lines: bookedLines(inv), changes: bookingChanges(db, inv.id) };
   }
 
   /** The invoices a rejection of this one would set free (holds and clone findings that name it), sorted. */

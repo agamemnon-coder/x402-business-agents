@@ -136,7 +136,11 @@ function transient(err: unknown): boolean {
   return /timeout|timed out|ECONNRESET|ENOTFOUND|socket|network/i.test((err as Error)?.message ?? "");
 }
 
-/** Cost caps per agent per hour and per run (the ledger), in micro-USD; an alert row at 80 %. */
+/**
+ * Cost caps per agent per hour, and for all agents of one ledger together over all time, in micro-USD; a warning row at
+ * 80 %, and for all of them together at 100 % too (24 Dec 2026: at that one the agents stop for good in that ledger, and
+ * nobody was told). A higher cap, or one that starts again each month, is the owner's decision.
+ */
 export const AGENT_HOURLY_CAP_MICROS: Record<string, number> = { sourcing: 300_000, support: 600_000, treasury: 1_500_000 };
 export const RUN_CAP_MICROS = 8_000_000;
 /** The most turns and the most output tokens a turn any run may ask for (the agents ask for at most 12 and 16,000). */
@@ -162,11 +166,15 @@ export function killSwitch(db: DB, agent: string): string | null {
 function overCap(db: DB, agent: string, nowMs: number): string | null {
   const since = new Date(nowMs - 3_600_000).toISOString();
   const sum = (where: string, ...args: string[]) => (db.prepare(`SELECT COALESCE(SUM(json_extract(payload_json, '$.cost_usd_micros')), 0) AS s FROM audit_log WHERE event = 'agent.run' ${where}`).get(...args) as { s: number }).s;
-  const hour = sum("AND actor = ? AND ts > ?", agent, since), run = sum("");
+  const hour = sum("AND actor = ? AND ts > ?", agent, since), all = sum("");
   const hourCap = AGENT_HOURLY_CAP_MICROS[agent] ?? 500_000;
+  const percent = all >= RUN_CAP_MICROS ? 100 : all >= RUN_CAP_MICROS * 0.8 ? 80 : 0;
+  if (percent && !db.prepare("SELECT 1 FROM audit_log WHERE event = 'agent.cost_warning' AND json_extract(payload_json, '$.cap') = 'all' AND json_extract(payload_json, '$.percent') >= ?").get(percent)) {
+    audit(db, agent as Actor, "agent.cost_warning", "all agents", { agent, cap: "all", percent, spent_usd_micros: all, cap_usd_micros: RUN_CAP_MICROS, note: `${percent} % of the Claude budget of all agents together` }, new Date(nowMs));
+  }
   if (hour >= hourCap) return `cost cap: the ${agent} agent spent ${(hour / 1e6).toFixed(4)} USD on Claude in the last hour (cap ${(hourCap / 1e6).toFixed(2)})`;
-  if (run >= RUN_CAP_MICROS) return `cost cap: the agents spent ${(run / 1e6).toFixed(4)} USD on Claude in this world (cap ${(RUN_CAP_MICROS / 1e6).toFixed(2)})`;
-  if (hour >= hourCap * 0.8 && !db.prepare("SELECT 1 FROM audit_log WHERE event = 'agent.cost_warning' AND actor = ? AND ts > ?").get(agent, since)) {
+  if (percent === 100) return `cost cap: the agents spent ${(all / 1e6).toFixed(4)} USD on Claude in this world (cap ${(RUN_CAP_MICROS / 1e6).toFixed(2)})`;
+  if (hour >= hourCap * 0.8 && !db.prepare("SELECT 1 FROM audit_log WHERE event = 'agent.cost_warning' AND actor = ? AND ts > ? AND json_extract(payload_json, '$.cap') IS NULL").get(agent, since)) {
     audit(db, agent as Actor, "agent.cost_warning", agent, { agent, spent_usd_micros: hour, cap_usd_micros: hourCap, note: "80 % of the hourly Claude budget" });
   }
   return null;
@@ -269,7 +277,7 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
   const byName = new Map(spec.tools.map((t) => [t.name, t]));
   if (!tools) tools = spec.tools.map((t) => ({ name: t.name, description: t.description, strict: true, input_schema: apiInputSchema(t.input) as Anthropic.Beta.BetaTool.InputSchema }));
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: prompt }];
-  let nudged = false;
+  let nudged = false, cut = false;
 
   const killed = (stage: string): AgentRun | null => {
     const why = killSwitch(db, String(spec.agent));
@@ -365,7 +373,16 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
       return finish("unavailable", words);
     }
     if (res.stop_reason !== "tool_use" || uses.length === 0) {
-      if (res.stop_reason === "max_tokens") return finish("incomplete", "the answer was cut off");
+      if (res.stop_reason === "max_tokens") {
+        // 24 Dec 2026: asked once more, within the same turns, caps and budget. Nothing of the cut-off answer is kept or
+        // run (a tool call in it may be half of one); a second one ends the run and code's fallback decides.
+        if (cut) return finish("incomplete", "the answer was cut off twice");
+        cut = true;
+        text = "";
+        audit(db, spec.agent, "agent.cut_off", spec.task, { agent: spec.agent, model: res.model, max_tokens: maxTokens });
+        messages.push({ role: "user", content: "Your last answer was cut off before it was complete. Answer again, shorter." });
+        continue;
+      }
       const reason = spec.unfinished?.() ?? null;
       if (reason && !nudged) {
         nudged = true;

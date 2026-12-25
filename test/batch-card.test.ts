@@ -14,6 +14,7 @@ import { BATCH_CARD_JS, MOVES_NOTHING } from "../cloud/src/batchCard.js";
 import { consolePage } from "../cloud/src/console.js";
 import { HELD_JS } from "../cloud/src/consoleHeld.js";
 import { KEY_STEP_JS } from "../cloud/src/keyStep.js";
+import { endedNote } from "../src/ap/checkerAgent.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost, parserOnly, termsFacts, type ProposalView } from "../src/engine/host.js";
 import { noticeFor, slackPayload } from "../src/integrations/approvalNotify.js";
@@ -131,7 +132,7 @@ const world = (lang: "en" | "nl" = "en") => {
   const file = (t: T, sha = termsHash(t as Terms)) => db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES (?, ?, ?, ?, 'treasury', 'PENDING_APPROVAL', ?, '2026-12-22T09:00:00Z')").run(t.proposal_id, t.kind, JSON.stringify(t), sha, at);
   const fileBatch = (t: T, sha?: string) => { const ls = t.lines as { proposal_id: string; terms_sha256: string; terms: T }[]; for (const l of ls) file(l.terms); file(t, sha);
     ls.forEach((l, i) => db.prepare("INSERT INTO batch_lines (batch_id, proposal_id, position, terms_sha256) VALUES (?, ?, ?, ?)").run(t.proposal_id, l.proposal_id, i, l.terms_sha256)); return () => host.proposal(String(t.proposal_id))!; };
-  return { db, host, fileBatch };
+  return { db, host, file, fileBatch };
 };
 /** An invoice as the inbox files it, for the payment `n`. */
 const invoice = (db: DB, n: number, o: { findings?: T[]; read_by?: string; total?: string } = {}) => {
@@ -143,6 +144,48 @@ const invoice = (db: DB, n: number, o: { findings?: T[]; read_by?: string; total
   const use = cols.map((c) => c.name).filter((c) => c in row);
   db.prepare(`INSERT INTO ap_invoices (${use.join(", ")}) VALUES (${use.map(() => "?").join(", ")})`).run(...use.map((k) => row[k]));
 };
+
+describe("what the checks noted on one invoice, where its payment is signed", () => {
+  const REASON = "This supplier never bills <b>consulting</b>.";
+  const NOTE = endedNote({ action: "hold", reason: REASON, decision_seq: 1, after: "supplier_added" }, false);
+  const SPLIT = { code: "possible_split", level: "warn", detail: "possible split invoice: with AP-0040 (invoice BTX-2026-40, EUR 990.00, 2026-11-16) from the same supplier within 27 days, together EUR 1850.00, above the EUR 1000.00 the agent may pay alone, so the CFO decides" };
+
+  it("one payment: the approver reads, in both languages and above the button, that the Checker held it before and why", async () => {
+    for (const lang of ["en", "nl"] as const) {
+      const w = world(lang), t = pay(1), other = lang === "en" ? "nl" : "en";
+      w.file(t);
+      invoice(w.db, 1);
+      const clean = w.host.proposal("P-101")!;
+      expect(clean.warnings.join(" ")).not.toContain("Checker");
+      w.db.prepare("UPDATE ap_invoices SET findings_json = ? WHERE id = 'AP-1'").run(JSON.stringify([NOTE]));
+      const p = w.host.proposal("P-101")!, said = { [lang]: p.warnings, [other]: p.other_language!.warnings } as Record<"en" | "nl", string[]>;
+      expect(p.warnings).toHaveLength(clean.warnings.length + 1);
+      expect(said.en.at(-1)).toBe(`The Checker agent held this invoice for a person earlier: ${REASON} After the supplier was added it was asked again, and it no longer does`);
+      expect(said.nl.at(-1)).toMatch(/^De Checker, een AI-agent, hield deze factuur eerder tegen/);
+      expect(said.nl.at(-1)).toContain(`“${REASON}”`);
+      // What is signed is the same: the note is beside the terms, never in them.
+      expect([p.terms_sha256, p.facts]).toEqual([clean.terms_sha256, clean.facts]);
+      const r = await approvePage(p, t, lang);
+      expect(r.button).toBe(true);
+      expect(r.text).toContain(p.warnings.at(-1));
+      expect(r.warn).toContain(p.warnings.at(-1));
+      // Signed, cancelled or paid: no longer a question to anyone.
+      w.db.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = 'P-101'").run();
+      expect(w.host.proposal("P-101")!.warnings.join(" ")).not.toContain("Checker");
+    }
+  });
+
+  it("a line of a batch, for a Dutch reader: the other bill's number, the sum, the Checker's reason and any figure the check gives", () => {
+    const w = world("nl"), get = w.fileBatch(batch([pay(1), pay(2)]));
+    const unusual = { code: "unusual_amount", level: "warn", detail: "EUR 1002.02 is more than 3 times this supplier's usual EUR 100.00 (the median of 4 earlier invoices)" };
+    invoice(w.db, 1, { findings: [NOTE as unknown as T, SPLIT] }); invoice(w.db, 2, { findings: [unusual] });
+    const [one, two] = get().batch_card!.lines;
+    expect(one!.warnings).toHaveLength(2);
+    expect(one!.warnings[0]).toContain(REASON);
+    for (const x of ["AP-0040", "BTX-2026-40", "EUR 1850.00", "samen"]) expect(one!.warnings[1]).toContain(x);
+    expect(two!.warnings).toEqual([`Een ongewoon bedrag voor deze leverancier. ${MESSAGES.nl["finding.recorded"]}: ${unusual.detail}`]);
+  });
+});
 
 describe("a batch, as the engine answers it", () => {
   it("one cent changed in what is stored, in the batch or in a line: no button, and why, in both languages", () => {
@@ -308,7 +351,7 @@ describe("what stands above the button", () => {
 });
 
 /** The approval page's whole script, run as the browser runs it, over the engine's own answer: what stands on the screen. */
-async function approvePage(p: ProposalView, t: T, lang: "en" | "nl"): Promise<{ text: string; button: boolean; bad: string[] }> {
+async function approvePage(p: ProposalView, t: T, lang: "en" | "nl"): Promise<{ text: string; button: boolean; bad: string[]; warn: string[] }> {
   class N { kids: (N | string)[] = []; dataset: T = {}; className = ""; id = ""; type = ""; dir = ""; isConnected = true; hidden = false; constructor(readonly tag: string) {}
     append(...k: (N | string)[]) { this.kids.push(...k); } replaceChildren(...k: (N | string)[]) { this.kids = k; } setAttribute() { /* not read here */ } removeAttribute() { /* not read here */ } addEventListener() { /* nothing is pressed here */ } querySelectorAll(): N[] { return []; } querySelector(): N | null { return null; } remove() { /* not read here */ }
     set textContent(v: string) { this.kids = [v]; } get textContent(): string { return this.kids.map((k) => (typeof k === "string" ? k : k.textContent)).join(" "); }
@@ -327,7 +370,7 @@ async function approvePage(p: ProposalView, t: T, lang: "en" | "nl"): Promise<{ 
   g.window = g; g.self = g; g.matchMedia = () => ({ matches: false }); g.MutationObserver = class { observe() { /* the focus and what is said: test/browser/everyone.check.ts */ } };
   runInNewContext(`(()=>{${cut('<script type="module" nonce="n">')}\n})()`, g);
   for (let n = 0; n < 200 && !main.all().some((e) => e.className === "act"); n++) await new Promise((r) => setTimeout(r, 5));
-  return { text: main.textContent, button: main.all().some((e) => e.id === "av-approve"), bad: main.all().filter((e) => e.className === "note bad").map((e) => e.textContent) };
+  return { text: main.textContent, button: main.all().some((e) => e.id === "av-approve"), bad: main.all().filter((e) => e.className === "note bad").map((e) => e.textContent), warn: main.all().filter((e) => e.className === "note warn").map((e) => e.textContent) };
 }
 
 describe("the approval page, by its own script", () => {

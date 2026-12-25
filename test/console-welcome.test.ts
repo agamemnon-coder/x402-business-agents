@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { TRACE_WORDS } from "../cloud/src/consoleTrace.js";
 import { NEXT, TODAY_WORDS, WHY } from "../cloud/src/consoleToday.js";
-import { CLEARED_FINDING } from "../src/lib/holdClear.js";
+import { CHECKER_ENDED, CLEARED_FINDING } from "../src/lib/holdClear.js";
 import { STEPS_DONE_JS, WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
 import { STARTER_WRITES } from "../cloud/src/auth.js";
 import { OPENING_CSS, OPENING_JS, OPENING_WORDS } from "../cloud/src/consoleOpening.js";
@@ -100,7 +100,9 @@ describe("the first steps of a sandbox company", () => {
     expect(asks.length).toBe(8);
     // And the one rule beside that list: text that tries to steer its reader is never paid without a person (src/ap/pay.ts).
     expect(readFileSync("src/ap/pay.ts", "utf8")).toContain('if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code"');
-    asks.push("instructions_in_document");
+    // Nor one the Checker held or refused before (24 Dec 2026).
+    expect(readFileSync("src/ap/pay.ts", "utf8")).toContain("if (inv.findings.some((f) => f.code === CHECKER_ENDED)) return { by: \"checker\"");
+    asks.push("instructions_in_document", CHECKER_ENDED);
     expect(JSON.parse(/const ASK_CODES=(\[[^\]]*\])/.exec(page)![1]!.replace(/'/g, '"')).sort()).toEqual([...asks].sort());
     // A check that always asks for a person says so before anything is pressed, within either limit; a note that asks for nobody does not.
     for (const code of asks) expect(why({ ...small, findings: [{ code, level: "warn" }] }, pl), code).toEqual({ alone: false, why: "n_check far more" });

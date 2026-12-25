@@ -23,7 +23,7 @@ export interface EventLine {
  * eventLineOf(m, money): m is a catalogue (key to words), money(currency, amount) writes an amount the reader's way.
  * It returns the function from an event to its line.
  *
- * The line: the first of cs.eng.ev.<event>_reread (read again), _afterfail (closed after it failed), cs.eng.ev.<event>_why, cs.eng.ev.<event>, cs.eng.ev.<event>_plain whose every {placeholder}
+ * The line: the first of cs.eng.ev.<event>_reread (read again), _afterfail (closed after it failed), _still (the agent still has something against it), cs.eng.ev.<event>_why, cs.eng.ev.<event>, cs.eng.ev.<event>_plain whose every {placeholder}
  * the event can fill; else cs.eng.step. A value from the event is only ever used as words: a code that is not a plain
  * code is left out, so JSON or markup in a field cannot reach the line.
  */
@@ -49,7 +49,7 @@ const eventLineOf=(m,money)=>{
     else if(e.actor==='human'){who=m['cs.eng.who.person'];tag=null}
     const v={money:amount(f),status:status(f.status),why:found(f.findings),model:code(f.model)?modelName(f.model):'',method:code(f.method)&&has('cs.eng.method.'+f.method)?m['cs.eng.method.'+f.method]:'',files:num(f.files),paid:num(f.paid),of:num(f.of)};
     let text=null;
-    for(const k of [f.read_again===true?'cs.eng.ev.'+name+'_reread':'',f.after_failure===true?'cs.eng.ev.'+name+'_afterfail':'','cs.eng.ev.'+name+'_why','cs.eng.ev.'+name,'cs.eng.ev.'+name+'_plain'])if(text===null&&has(k))text=fill(m[k],v);
+    for(const k of [f.read_again===true?'cs.eng.ev.'+name+'_reread':'',f.after_failure===true?'cs.eng.ev.'+name+'_afterfail':'',f.against_now===true?'cs.eng.ev.'+name+'_still':'','cs.eng.ev.'+name+'_why','cs.eng.ev.'+name,'cs.eng.ev.'+name+'_plain'])if(text===null&&has(k))text=fill(m[k],v);
     return {who:who,text:text===null?m['cs.eng.step']:text,tag:tag};
   };
 };

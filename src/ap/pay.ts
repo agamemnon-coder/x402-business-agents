@@ -26,13 +26,14 @@ import { vopBeforePaying, vopOn, vopProviderFromEnv, type VopProvider } from "..
 import { eurInFlightCents } from "../policy/available.js";
 import { fromCents } from "../lib/money.js";
 import { cashCheck } from "./cashCheck.js";
+import { CHECKER_ENDED } from "../lib/holdClear.js";
 import { cashRailOf } from "../payouts/sepa.js";
 import { aloneLimit } from "../world/settings.js";
 import { planPracticeAlone, practiceLimitInForce } from "../policy/practiceAlone.js";
 import { halt } from "../policy/rules.js";
 import { invoiceCase } from "./checks.js";
 import { cloneFinding, codeRequires, limitRule } from "./checkerCore.js";
-import { CHECKER_DECISION } from "./checkerAgent.js";
+import { lastChecked } from "./checkerAgent.js";
 import { readDoc } from "./docStore.js";
 import { PAY_LATER, paymentCase, payerGate, runPayer, type EarlyPayer } from "./payerAgent.js";
 import { documentText } from "./docText.js";
@@ -43,7 +44,6 @@ import { cleanText, totalLine, totalLineCurrency } from "./reading.js";
 import { scanTotalLine, scanTranscription, scanView } from "./detail.js";
 import { comparedWithCorrected, correctionOf, correctionView } from "./correct.js";
 import { asHeld } from "./holdClearance.js";
-import { CHECKER_HOLD } from "../lib/holdClear.js";
 import { apInvoice, apInvoices, setStatus, type ApInvoiceRow, type Finding } from "./store.js";
 import { commitmentsCents, inFlightCents, payoutBeneficiary, proposeSupplierPayment, type SupplierPaymentOutcome } from "../payouts/plan.js";
 import type { PlanGate, PlannedPayment } from "../payouts/planGate.js";
@@ -132,6 +132,10 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
   }
   const held = openCloneHolds(db, id)[0];
   if (held) throw new Error(`${id} is held as a possible copy of another supplier's invoice ${held.other_invoice_id} (${held.hold_id}): a person rejects one or releases the pair first`);
+  // 24 Dec 2026: nor is a reminder, or an invoice on which anything still stands, whatever its row says.
+  if (inv.doc_kind !== "invoice") throw new Error(`${id} is a ${inv.doc_kind.replace(/_/g, " ")}, not an invoice: it is never paid on its own`);
+  const stands = inv.findings.filter((f) => f.level !== "warn");
+  if (stands.length) throw new Error(`${id} is still held: ${stands.map((f) => f.detail).join("; ")}`);
   if (!payableCurrency(inv.currency)) throw new Error(`${id} is in ${inv.currency}; Purser does not pay that currency (pays EUR only in two-decimal currencies SWIFT carries), so a person pays it`);
   const doc = db.prepare("SELECT path FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string } | undefined;
   if (!doc) throw new Error(`${id}: its document is missing`);
@@ -242,6 +246,8 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // Text in the document that tries to steer its reader is only a warning to code's checks (src/ap/checkerCore.ts), but an
   // invoice that carries it is never paid without a person: the CFO signs it, whatever the agents said.
   if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code", why: "the document carries text that tries to steer its reader, so a person signs it" };
+  // What the Checker said against it ended by its own later answer, not by a person's look: a person signs, with that note.
+  if (inv.findings.some((f) => f.code === CHECKER_ENDED)) return { by: "checker", why: "the Checker agent held or refused this invoice earlier, so a person signs it" };
   // The bank may show this bill paid already, outside Purser (src/payouts/unmatchedLines.ts): a person decides that, never code.
   if (unmatchedLines(db, { ...inv, iban: inv.reading.iban }, { settled: false }).length) return { by: "code", why: "your bank statement shows a payment of this amount to this supplier without Purser's reference, so a person checks it first" };
   // 22 Dec 2026: a document with no text (a person typed it) is a scan too: nothing in it was read by code.
@@ -251,12 +257,12 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // The agents know of no limit in a company with the practice one only (it is not theirs to use), so on a practice
   // invoice they say "the CFO approves it": nothing is wrong. A hold, a refusal or a later day is theirs as ever.
   if (payer && practice) {
-    const checked = db.prepare("SELECT json_extract(payload_json, '$.outcome') AS outcome FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(CHECKER_DECISION, inv.id) as { outcome: string | null } | undefined;
+    const checked = lastChecked(db, inv.id);
     if (checked && checked.outcome !== "pay" && checked.outcome !== "ask_cfo") return { by: "checker", why: `the Checker agent's decision, as code enforced it, is ${String(checked.outcome).replace(/_/g, " ")}` };
     const last = payer.last?.() ?? null;
     if (!last || last.next !== "file_for_cfo" || (last.enforced.outcome !== "pay" && last.enforced.outcome !== "ask_cfo")) return { by: "payer", why: "the Payer agent did not propose to pay it today" };
   } else if (payer) {
-    const checked = db.prepare("SELECT json_extract(payload_json, '$.outcome') AS outcome FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(CHECKER_DECISION, inv.id) as { outcome: string | null } | undefined;
+    const checked = lastChecked(db, inv.id);
     if (checked?.outcome !== "pay") return { by: "checker", why: checked?.outcome ? `the Checker agent's decision, as code enforced it, is ${checked.outcome.replace(/_/g, " ")}, not pay` : "no Checker agent decision is on record for this invoice" };
     if (!payer.alone()) {
       const last = payer.last?.() ?? null;
@@ -469,7 +475,7 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       // "try again" until it expired, whatever a person decided about the invoice since. Paying it is a new signature.
       const close = () => { if (was === "FAILED") closeAsStale(db, pid, { error: `${inv.id} was given back after this payment failed: paying it is a new proposal and a new signature` }, {}, now); };
       // 22 Dec 2026 (src/ap/correct.ts): the invoice it was compared with was corrected meanwhile, and what a person said of
-      // the pair ended with that: checked again before it can be ready. An agent's own hold stays, as code does not find it again.
+      // the pair ended with that: checked again before it can be ready. What the Checker said of it stands (src/ap/inbox.ts recheck).
       const other = held ? null : comparedWithCorrected(db, inv.id);
       if (other) {
         const back = db.transaction(() => {
@@ -477,7 +483,7 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
           return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: asHeld(apInvoice(db, inv.id)?.findings ?? inv.findings), reason: `${pid} ${was.toLowerCase()}; ${other}, the invoice it was compared with, was corrected: checked again` }, now);
         }).immediate();
         clearStaleNote(db, inv.id);
-        const [next] = back.findings.some((f) => f.code === CHECKER_HOLD && f.level === "review") ? [back] : await recheck(db, { now: () => now, agents: false, ...(opts.sink ? { sink: opts.sink } : {}) }, [inv.id]);
+        const [next] = await recheck(db, { now: () => now, agents: false, ...(opts.sink ? { sink: opts.sink } : {}) }, [inv.id]);
         changed.push(next ?? back);
         continue;
       }

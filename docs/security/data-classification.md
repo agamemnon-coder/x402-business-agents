@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![441 tables, each once, by protection level](https://img.shields.io/badge/tables-441_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 250 tables](https://img.shields.io/badge/Restricted-250_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 157 tables](https://img.shields.io/badge/Internal-157_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![443 tables, each once, by protection level](https://img.shields.io/badge/tables-443_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 251 tables](https://img.shields.io/badge/Restricted-251_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 158 tables](https://img.shields.io/badge/Internal-158_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 250
-  "Internal" : 157
+  "Restricted" : 251
+  "Internal" : 158
   "Secret" : 34
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 441 tables, each named once; Restricted 250, Internal 157, Secret 34; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 443 tables, each named once; Restricted 251, Internal 158, Secret 34; none Public.</sub>
 
 ### Secret
 
@@ -157,6 +157,8 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `bank_files` | Restricted | `xml` | The bank file rail's SEPA credit transfer file (pain.001.001.09, src/payouts/bankFile.ts) an approved bank file payment was executed as: the debtor's and the creditor's names and full IBANs in the XML, its hash and the exact terms' hash; runner SQLite, kept with the proposal |
 | `bank_statement_clears` | Restricted | `reason`, `cleared_by` | A bank statement line an owner checked with the bank: which line and payment, what the bank said (paid or not; a "not paid" put right with "paid" keeps both rows), why, who and when (src/payouts/ownBank.ts); engine |
 | `bank_statements`, `bank_statement_entries` | Restricted | `iban_last4`, `iban_sha256`, `amount_cents`, `expected_amount_cents`, `remittance` | camt.053 reconciliation (src/payouts/statementRecon.ts): a bank statement imported (its hash, message id, the own account's last four, who imported it: a user or key id) and each of its lines matched to a bank file payout or flagged (the EndToEndId, the amount booked and the amount signed, the counterparty's last four and the SHA-256 of its account, the remittance text as the bank gave it, the outcome); no full IBAN; runner SQLite, engine DO, kept with the books |
+| `ap_booking_changes` | Restricted | `before_json`, `coding_json`, `changed_by`, `reason` | Each change of how a bill is booked (src/ap/changeBooking.ts): the lines before and after, who, when and why; append-only; runner SQLite, engine DO, kept with the books |
+| `book_codes` | Internal | `name` | The company's own ledger accounts, cost centres and VAT codes, their names, and which of Purser's codes each stands for (cloud/src/bookCodes.ts), and who last changed them (an id); D1 (cloud) |
 | `card_designs` | Internal | `logo` | A company's card design for its agents' cards: colour, initials, preset per agent and an optional small raster logo (no personal data, no card numbers, nothing that moves money); written by an owner or admin, purged with a closed company; D1 (cloud) |
 | `try_metrics`, `try_model`, `try_resv`, `try_spend`, `try_stage`, `try_status`, `try_switches`, `try_tally`, `try_admin_log`, `ts_spend`, `ts_talk`, `ts_chain`, `ts_policy`, `ts_proposals`, `ts_agent_runs`, `ts_tricks` | Internal | `amount`, `data` | The hands-on demo's metrics, switches, spend and stage (made-up companies, no visitor data); D1 (purser-try), relay DO |
 | `headless_auditor_links` | Internal | `label`, `created_by` | Headless Purser: an auditor's read-only link (its label and end; the token is never stored); D1 (cloud) |

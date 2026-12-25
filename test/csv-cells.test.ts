@@ -42,7 +42,7 @@ describe("one cell guard for every CSV export", () => {
     const invoices = [{ id: "AP-1", status: "ready", body_json: JSON.stringify({ vendor: evil, invoice_no: "7;@x", issue_date: "2026-11-02", due_date: "2026-11-16", currency: "EUR", subtotal: "100.00", tax: "21.00", total: "121.00" }) }];
     const rows: Record<string, unknown[]> = { invoices, ledger_entries: [{ entry_id: 1, posting_date: "2026-11-02", description: evil }],
       ledger_lines: [{ entry_id: 1, line_no: 1, account: "4000", currency: "EUR", debit_cents: 0, credit_cents: 12_100, vat_code: null }] };
-    const db = { select: async (t: string) => rows[t] } as unknown as TenantDb;
+    const db = { select: async (t: string) => rows[t] ?? [] } as unknown as TenantDb;
     const line = { date: "2026-11-02", source: "ap", ref: "P-1", description: evil, counterparty: evil, agent: "a", cost_centre: "", gl_account: "4000", gl_name: "x", bank_account: "1200", amount: "-121.00", currency: "EUR", proof: "", approval: "", rule: "" } as unknown as JournalLine;
     const posting = { entry: "E-1", date: "2026-11-02", account: "4000", account_name: "x", debit_cents: 12_100, credit_cents: 0, currency: "EUR", cost_centre: "", ref: "=1+1", description: evil, proof: "" } as unknown as Posting;
     const files = {
@@ -51,7 +51,8 @@ describe("one cell guard for every CSV export", () => {
       gl: journalCsv([line], [{ name: "x", value: () => evil }]), books: booksCsv([posting]),
       access: accessReviewCsv([{ id: "u", person: evil, role: "viewer", created: "2026-11-02", last_sign_in: null, passkeys: 1, status: "active", linked_accounts: [] } as unknown as Parameters<typeof accessReviewCsv>[0][number]]),
     };
-    for (const [name, csv] of Object.entries(files)) {
+    for (const [name, file] of Object.entries(files)) {
+      const csv = typeof file === "string" ? file : file.text;
       expect({ name, has: csv.includes("Acme") }).toEqual({ name, has: true });
       expect({ name, live: LIVE.exec(csv)?.[0] ?? null }).toEqual({ name, live: null });
     }
