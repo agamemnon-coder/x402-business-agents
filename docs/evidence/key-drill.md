@@ -1,6 +1,6 @@
 # The key drill
 
-**Passed on 2026-12-24**, on keys made for the run and thrown away. Made by `npm run drill:keys -- record`
+**Passed on 2026-12-25**, on keys made for the run and thrown away. Made by `npm run drill:keys -- record`
 ([src/ops/keyDrill.ts](../../src/ops/keyDrill.ts)); no key, share or value is in it. For a machine:
 [key-drill.json](key-drill.json).
 

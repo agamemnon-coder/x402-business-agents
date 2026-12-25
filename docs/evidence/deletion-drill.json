@@ -1,37 +1,37 @@
 {
   "format": "purser-deletion-drill/v1",
-  "date": "2026-12-24",
-  "commit": "e33424aec81d",
-  "node": "v22.24.0",
+  "date": "2026-12-25",
+  "commit": "80d23aa73f86",
+  "node": "v22.23.5",
   "pass": true,
   "counts": {
     "leaves": {
-      "rows_before": 121,
-      "files_before": 87,
+      "rows_before": 127,
+      "files_before": 92,
       "rows_after": 0,
       "files_after": 0
     },
     "held": {
-      "rows_before": 122,
-      "files_before": 87,
-      "rows_after": 122,
-      "files_after": 87
+      "rows_before": 128,
+      "files_before": 92,
+      "rows_after": 128,
+      "files_after": 92
     },
     "stays": {
-      "rows_before": 124,
-      "files_before": 87,
-      "rows_after": 124,
-      "files_after": 87
+      "rows_before": 130,
+      "files_before": 92,
+      "rows_after": 130,
+      "files_after": 92
     }
   },
-  "tables_read": 111,
-  "tables_filled": 17,
+  "tables_read": 116,
+  "tables_filled": 19,
   "steps": [
     {
       "id": "start",
       "what": "each company has rows and stored files",
       "pass": true,
-      "detail": "leaves: 121 rows, 87 files; held: 122 rows, 87 files; stays: 124 rows, 87 files"
+      "detail": "leaves: 127 rows, 92 files; held: 128 rows, 92 files; stays: 130 rows, 92 files"
     },
     {
       "id": "opens",
@@ -53,7 +53,7 @@
     },
     {
       "id": "gone",
-      "what": "no row and no file of it is left, but the four kinds of row kept on purpose",
+      "what": "no row and no file of it is left, but the five kinds of row kept on purpose",
       "pass": true,
       "detail": "0 rows, 0 files"
     },
@@ -61,13 +61,13 @@
       "id": "held",
       "what": "the company under a legal hold is whole",
       "pass": true,
-      "detail": "122 rows, 87 files"
+      "detail": "128 rows, 92 files"
     },
     {
       "id": "stays",
       "what": "the company that stayed is whole",
       "pass": true,
-      "detail": "124 rows, 87 files"
+      "detail": "130 rows, 92 files"
     },
     {
       "id": "shredded",

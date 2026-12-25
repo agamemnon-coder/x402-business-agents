@@ -1,8 +1,8 @@
 {
   "format": "purser-key-drill/v1",
-  "date": "2026-12-24",
-  "commit": "e33424aec81d",
-  "node": "v22.24.0",
+  "date": "2026-12-25",
+  "commit": "80d23aa73f86",
+  "node": "v22.23.5",
   "pass": true,
   "steps": [
     {
