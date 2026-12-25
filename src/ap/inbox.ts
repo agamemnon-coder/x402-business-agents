@@ -427,7 +427,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   if (canary) tripCanary(db, { agent: "reader", where: readCanary ? `reader_output (${readBy.slice(0, 40)})` : "document", documentSha256: sha, hit: canary, subject: sha }, now);
   // Text hidden on the page (src/ap/pdfHidden.ts): on record with its own words as data, and a hold below.
   if (hidden.length) audit(db, "system", "ap.hidden_text", sha, { document_sha256: sha, filename: doc.filename.slice(0, 200), runs: hidden.slice(0, 10).map((h) => ({ page: h.page, why: h.why, excerpt: cleanText(h.text, 120) })) }, now);
-  const ctx: CheckContext = { docSha: sha, now, ...(noText ? { noText } : {}), ...(scan ? { scan: true as const } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}), ...(again ? { selfId: again, arrivesNow: true } : {}) };
+  const ctx: CheckContext = { docSha: sha, now, ...(peppol ? { itemNotes: peppol.invoice.itemNotes } : {}), ...(noText ? { noText } : {}), ...(scan ? { scan: true as const } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}), ...(again ? { selfId: again, arrivesNow: true } : {}) };
   // The model's label or the keyword rules: either one saying credit note or reminder is enough (red team round 2: a
   // model that calls a "Gutschrift" or a reminder an invoice does not make it payable).
   const rules: RuleSignals = readFully ? ruleSignals(checkText) : { credit_note: null, reminder: null, receipt: null };
@@ -710,7 +710,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     if (links && familyConflict(db, [inv.id], undefined, links)) { out.push(inv); continue; }
     const doc = db.prepare("SELECT path, text_chars FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string; text_chars: number };
     let text: string;
-    let peppol: Pick<StructuredResult, "findings" | "collects"> | null = null;
+    let peppol: Pick<StructuredResult, "findings" | "collects" | "invoice"> | null = null;
     let hidden: HiddenText[] = [];
     let layered = false, unchecked = false;
     try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path), db) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; } catch (e) {
@@ -738,7 +738,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     forgetChangedPairs(db, inv, content);
     // A scan is checked on its transcription (red team 6); one read before transcriptions has none and needs a person.
     const codeChecks = (): CodeChecks => {
-      const on = scanned ? scanned.transcription ?? "" : text, about = { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings) };
+      const on = scanned ? scanned.transcription ?? "" : text, about = { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings), ...(peppol ? { itemNotes: peppol.invoice.itemNotes } : {}) };
       const c = invoiceCase(db, inv.reading, on, about);
       // Corrected by a person: held for one, and what the first reading was held for as a copy or another account stays.
       const findings = fixed ? withCorrection(db, inv, fixed, codeFindings(c), firstRead(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true }))), typedWithThisAccount(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true })))) : [...codeFindings(c)];

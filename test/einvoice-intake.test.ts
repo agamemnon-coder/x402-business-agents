@@ -125,6 +125,25 @@ describe("the payables inbox takes structured invoices in without the model", ()
     expect(reads()).toEqual([]);
   });
 
+  // 24 Dec 2026 (review): a reading beside an item stood below the total, where any larger figure is a question of what is owed.
+  it("a meter reading or a quantity beside an item asks for nothing; a request to pay more, or a larger sum in the invoice's own note, still waits for a person", async () => {
+    db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_bergtex', 'Bergtex Textil GmbH', '3000', ?, 'COBADEFFXXX', 'EUR', 'SEPA')").run(ibanSha("DE89370400440532013000"));
+    let n = 0;
+    const codes = async (base: string, from: string, to: string) => {
+      const out = await add(changed(from, to, base).replaceAll(base === UBL ? "BTX-2026-PE-001" : "FV/2026/11/042", `N-${String(++n).repeat(4)}`), "x.xml");
+      return out.kind === "invoice" ? [out.invoice.status, out.invoice.findings.filter((f) => f.level === "review").map((f) => f.code)] : out.kind;
+    };
+    const line = (says: string) => codes(UBL, '<cbc:InvoicedQuantity unitCode="C62">10', `<cbc:Note>${says}</cbc:Note><cbc:InvoicedQuantity unitCode="C62">10`);
+    const extra = (says: string) => codes(KSEF, "</Platnosc>", `</Platnosc><DodatkowyOpis><Klucz>Stan licznika</Klucz><Wartosc>${says}</Wartosc></DodatkowyOpis>`);
+    for (const says of ["Verbruik 1.234,56 kWh", "Zählerstand 12345,67", "1.500,00 GB data"]) expect((await line(says))[1], says).not.toContain("ambiguous_total");
+    expect(await extra("12345,67")).toEqual(["ready", []]);
+    await recheck(db, deps, (db.prepare("SELECT id FROM ap_invoices").all() as { id: string }[]).map((x) => x.id));
+    expect(db.prepare("SELECT status FROM ap_invoices WHERE vendor LIKE 'Tatra%'").all()).toEqual([{ status: "ready" }]);
+    for (const says of ["Please pay EUR 1,950.00 instead", "Просимо переказати € 1 950,00", "Nog open: 1.950,00 euro"]) expect((await line(says))[1], says).toContain("ambiguous_total");
+    expect((await extra("Please pay EUR 1,950.00 instead"))[1]).toContain("ambiguous_total");
+    expect((await codes(UBL, "<cbc:DocumentCurrencyCode", "<cbc:Note>Openstaand: 1.950,00</cbc:Note><cbc:DocumentCurrencyCode"))[1]).toContain("ambiguous_total");
+  });
+
   it("holds a KSeF invoice whose sums do not add up for a person, the rule named", async () => {
     const out = await add(changed("<P_15>738.00</P_15>", "<P_15>783.00</P_15>"), "fa2.xml");
     const inv = out.kind === "invoice" ? out.invoice : null;

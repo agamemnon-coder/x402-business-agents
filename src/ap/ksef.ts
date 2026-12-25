@@ -196,7 +196,7 @@ export function receiveKsef(bytes: Uint8Array | string): PeppolResult {
       address: [t(child(addr, KSEF_FA2_NS, "AdresL1")), t(child(addr, KSEF_FA2_NS, "AdresL2")), t(child(addr, KSEF_FA2_NS, "KodKraju"))].filter(Boolean).join(", ") },
     buyer: { name: t(at(root, "Podmiot2", "DaneIdentyfikacyjne", "Nazwa")) },
     payee: third ? { name: thirdName } : null,
-    payments, terms: "", notes: words.map(said).filter(Boolean), orderReference: "", ...(credits ? { credits } : {}), lines,
+    payments, terms: "", notes: words.map(said).filter(Boolean), itemNotes: words.filter((x) => x.local === "DodatkowyOpis").map(said).filter(Boolean), orderReference: "", ...(credits ? { credits } : {}), lines,
     totals: { lineExtension: money(net), taxExclusive: money(net), taxInclusive: F("P_15"), allowance: "", charge: "", prepaid: "", rounding: "", payable: F("P_15"), tax: money(tax) },
     vat: nets.map(([k, x]) => ({ category: GROUP[k]!.category, percent: GROUP[k]!.percent, taxable: x, tax: k.startsWith("P_13_") && TAX_FIELDS.includes(k.replace("P_13_", "P_14_")) ? F(k.replace("P_13_", "P_14_")) : "0.00" })),
   };

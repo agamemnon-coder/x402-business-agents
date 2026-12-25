@@ -47,6 +47,8 @@ export interface CheckContext {
   scan?: true;
   /** The values a person's correction replaced are being checked (src/ap/correct.ts): judged as when they came in. */
   asFirstRead?: boolean;
+  /** An e-invoice's notes beside its items (./peppol.ts itemNotes). */
+  itemNotes?: readonly string[];
   /** The company the invoice is read under, when it is not the runner's own (a /try test company, 20 Nov). */
   companyName?: string;
 }
@@ -143,7 +145,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const collects = ctx.docSha ? collectsOf(db, ctx.docSha) : null;
 
   return {
-    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256, ...(collects ? { collects } : {}),
+    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.itemNotes?.length ? { itemNotes: ctx.itemNotes } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256, ...(collects ? { collects } : {}),
       // A corrected one counts from its correction, not from its first arrival.
       ...(ctx.arrivesNow && self ? { firstReceivedAt: mine?.identityAt ?? self.received_at } : {}), ...(ctx.copyOf?.length ? { copyOf: ctx.copyOf } : {}),
       ...(mine?.identityAt ? { comparedAt: mine.identityAt } : {}), ...(mine?.unread ? { typedDate: r.issue_date } : {}),

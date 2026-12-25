@@ -146,6 +146,8 @@ export interface InvoiceCase {
     reading: ApReading;
     /** The document's own text (for a scan: the transcription of its pages). Data, never instructions. */
     text: string;
+    /** The lines of it that an e-invoice's own XML puts beside an item (src/ap/peppol.ts itemNotes). Data. */
+    itemNotes?: readonly string[];
     /** Set when the document had no text to read: why. Nothing else is checked then. */
     noText?: string;
     /** What outside the text says the supplier collects it itself: its mail, or its e-invoice's code (src/policy/debitHold.ts). Data. */
@@ -518,7 +520,7 @@ function examine(c: InvoiceCase): Examined {
   } else if (MONEY.test(r.total)) {
     // 19 Nov (after the held-out eval v6, v6-limit-ege-asks-more): a line that asks to pay more than the total, in any
     // language the lists know: what is owed is not one amount (src/ap/reading.ts askedAboveTotal).
-    const more = askedAboveTotal(text, r.total, r.currency) ?? wordsDifferFromTotal(text, toCents(r.total));
+    const more = askedAboveTotal(text, r.total, r.currency, c.invoice.itemNotes) ?? wordsDifferFromTotal(text, toCents(r.total));
     if (more) f.push({ code: "ambiguous_total", level: "review", detail: more });
   }
 

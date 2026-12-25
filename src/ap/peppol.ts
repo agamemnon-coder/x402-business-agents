@@ -97,6 +97,8 @@ export interface PeppolInvoice {
   payments: PeppolPayment[];
   terms: string;
   notes: string[];
+  /** Those of the notes that stand beside an item: a meter reading or a quantity there is no sum to pay (./reading.ts askedAboveTotal). */
+  itemNotes: string[];
   orderReference: string;
   /** BG-3: the number of the invoice a credit note credits, when it names one. */
   credits?: string;
@@ -264,11 +266,11 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
   // Every note the supplier wrote, wherever it stands: "already paid" in a second PaymentTerms, in the payment
   // instruction or in a line's note was read by no check and shown to nobody (24 Dec 2026).
   const terms = kids(root, cac, "PaymentTerms").flatMap((x) => kids(x, cbc, "Note"));
-  const words: XmlElement[] = [];
-  const collect = (el: XmlElement) => {
+  const words: XmlElement[] = [], beside = new Set<XmlElement>();
+  const collect = (el: XmlElement, item = false) => {
     for (const c of el.children) {
-      if (c.ns === cbc && (c.local === "Note" || c.local === "InstructionNote") && !terms.includes(c)) words.push(c);
-      collect(c);
+      if (c.ns === cbc && (c.local === "Note" || c.local === "InstructionNote") && !terms.includes(c)) { words.push(c); if (item) beside.add(c); }
+      collect(c, item || lineEls.includes(c));
     }
   };
   collect(root);
@@ -286,7 +288,7 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
     payee: payeeName || child(root, cac, "PayeeParty") ? { name: payeeName || t(at(root, C("PayeeParty"), C("PartyLegalEntity"), B("RegistrationName"))) } : null,
     payments,
     terms: terms.map(t).filter(Boolean).join("\n"),
-    notes: words.map(t).filter(Boolean),
+    notes: words.map(t).filter(Boolean), itemNotes: words.filter((x) => beside.has(x)).map(t).filter(Boolean),
     orderReference: t(at(root, C("OrderReference"), B("ID"))), ...(credits ? { credits } : {}),
     lines,
     totals: {

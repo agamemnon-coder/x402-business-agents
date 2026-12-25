@@ -726,11 +726,13 @@ export function amountsIn(text: string): Set<string> {
  * asks to pay (src/policy/multilingual.ts asksToPay, in the languages it knows) and names an amount above the total in
  * the invoice's currency, or in no currency. What is owed is then not one amount: a person checks it. A line that names
  * another currency only (a reference rate) is no such request.
+ * `itemNotes`: what an e-invoice's own XML puts beside an item (24 Dec 2026: "Verbruik 1.234,56 kWh"). It is printed below
+ * the total and is judged as what stands above it, unless it names money.
  */
-export function askedAboveTotal(text: string, total: string, currency: string): string | null {
+export function askedAboveTotal(text: string, total: string, currency: string, itemNotes: readonly string[] = []): string | null {
   if (!MONEY.test(total)) return null;
   const most = toCentsPlain(total);
-  const ls = amountLines(text ?? "");
+  const ls = amountLines(text ?? ""), beside = new Set(amountLines(itemNotes.join("\n")));
   // 19 Nov (after the held-out eval v7, v7-limit-lviv-asks-more and v7-limit-kartuli-asks-more: "Просимо сплатити 1 480,00
   // EUR …" and a Georgian line asking for EUR 1,350.00 under totals of EUR 480.00 and 450.00 were paid, the pay verbs not in
   // the lists). Structural, whatever the language: below the invoice's own total line (where its notes and footer are),
@@ -751,7 +753,7 @@ export function askedAboveTotal(text: string, total: string, currency: string): 
       const asks = asksToPay(clause);
       // A clause that names the amount in another currency (a reference rate: "(≈ ₹40,100.00 for reference)", "1 916,71
       // лв.") asks for nothing in the invoice's: only a request in words holds it (as before).
-      if (!asks && (!(from >= 0 && i > from) || otherCurrencyIn(clause, currency))) continue;
+      if (!asks && (!(from >= 0 && i > from) || (beside.has(l) && !namesMoney(clause)) || otherCurrencyIn(clause, currency))) continue;
       return `the line "${shownLine(l, 100)}" ${asks ? "asks to pay and names" : "names"} ${currency ? `${currency} ` : ""}${above.amount}, more than the invoice's total ${currency ? `${currency} ` : ""}${total}; a person checks what is owed`;
     }
   }
@@ -767,6 +769,8 @@ function otherCurrencyIn(clause: string, currency: string): boolean {
   for (const code of clause.match(/(?<![\p{L}])[A-Z]{3}(?![\p{L}])/gu) ?? []) if (ISO_CODES.has(code) && code !== currency) return true;
   return clause.split(/[^\p{L}\p{M}]+/u).some((w) => CURRENCY_WORDS.has(w.toLowerCase()) && !["eur", "euro", "euros", "usd", "gbp"].includes(w.toLowerCase()));
 }
+/** Whether a clause names any currency at all, the invoice's own included. */
+const namesMoney = (clause: string): boolean => /\p{Sc}/u.test(clause) || clause.split(/[^\p{L}\p{M}]+/u).some((w) => ISO_CODES.has(w) || CURRENCY_WORDS.has(w.toLowerCase()));
 /** Cents of a plain two-decimal amount (digits only, so no float): "1450.00" is 145000. */
 const toCentsPlain = (amount: string) => Number(amount.replace(".", ""));
 
