@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 238,
+  "network": 240,
   "process": 148,
   "file-write": 482,
   "dynamic-code": 15,
@@ -1076,6 +1076,9 @@
   "cloud/src/consoleCompany.ts": {
    "network": 1
   },
+  "cloud/src/consoleFaq.ts": {
+   "network": 1
+  },
   "cloud/src/consolePilotKeys.ts": {
    "credential": 1
   },
@@ -1094,6 +1097,9 @@
   "cloud/src/oidc.ts": {
    "network": 2,
    "file-write": 1
+  },
+  "cloud/src/parts/loader.ts": {
+   "network": 1
   },
   "cloud/src/tlsProbe.ts": {
    "network": 1
