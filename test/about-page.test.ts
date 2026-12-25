@@ -20,7 +20,7 @@ const PAGES = [["/about", ABOUT_PAGE, ABOUT_CSP], ["/nl/over-ons", ABOUT_NL_PAGE
 describe.each(PAGES)("%s", (path, html, csp) => {
   const nl = path.startsWith("/nl"), t = text(html), body = main(html);
   it("tells it in this order: the reason, how it is built, what it won, what is true today, what comes next, the two buttons", () => {
-    const heads = [...body.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, ""));
+    const heads = [...body.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => m[1]!.split(/<[^>]+>/).join(""));
     expect(heads).toEqual(nl
       ? ["Waarom Purser bestaat", "Hoe het is gebouwd", `${AWARDS.awards.length} prijzen op één hackathon`, "Wat vandaag waar is", "Wat nu komt", "Zie het werken."]
       : ["Why Purser exists", "How it is built", `${AWARDS.awards.length} awards at one hackathon`, "What is true today", "What comes next", "See it work."]);
