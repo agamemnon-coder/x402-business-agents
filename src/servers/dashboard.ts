@@ -535,7 +535,7 @@ export const REDIRECTS: Record<string, string> = { "/live": "/replay", "/demo": 
 // read (worker/src/tryEngine.ts). This line answers only where no engine is bound: the pilot form on /business.
 // 24 Dec 2026: /contact and /faq, which people type and assistants guess, go to the part that answers them; /about is a
 // page of its own (src/redesign/about.ts), and its other likely addresses lead to it.
-export const MOVED: Record<string, string> = { "/judge": "/home?tour=1#tour", "/metal": "/alta", "/t0": "/books", "/pilot": "/business#pilot", "/contact": "/business#pilot", "/faq": "/home#faq", "/about-us": "/about", "/over-ons": "/nl/over-ons" };
+export const MOVED: Record<string, string> = { "/judge": "/home?tour=1#tour", "/metal": "/alta", "/t0": "/books", "/pilot": "/business#pilot", "/contact": "/business#pilot", "/about-us": "/about", "/over-ons": "/nl/over-ons" };
 /** The label on the public evidence report: the customer in the 30 October case is simulated. */
 export const SIMULATED_CUSTOMER = "Summit Outfitters is a simulated customer run by us; we filed this claim on its behalf (30 October recorded run).";
 /** The evidence report the seller sends for the recorded case: no script at all, only its own style. */

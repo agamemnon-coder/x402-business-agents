@@ -161,7 +161,7 @@ describe("a payment whose answer never came", () => {
 
 describe("a payment that failed before it left", () => {
   it("sets its invoice free, so it is paid with a new signature only: the old one is not run again", async () => {
-    fake.createConversion = async () => { throw new AirwallexError(400, "invalid_argument", { code: "invalid_argument", message: "the bank refused the conversion" }, "/fx/conversions/create"); };
+    fake.createConversion = async () => { throw new AirwallexError(400, "balance_insufficient", { code: "balance_insufficient", message: "the bank refused the conversion" }, "/fx/conversions/create"); };
     const { id } = await signed();
     fake.createConversion = real.createConversion;
     // Closed at once, so its signature is good for nothing any more (joined review of 22 Dec, finding 18).

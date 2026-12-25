@@ -46,8 +46,8 @@ export const FAQ: readonly Faq[] = [
   // --- The hard ones -----------------------------------------------------------------------------------------------------
   { id: "money", group: "hard", also: "live go-live launch date when start pretend sandbox echt geld wanneer startdatum",
     q: { en: "Is it real money now?", nl: "Is het nu echt geld?" },
-    a: { en: ["No. Purser runs on test money only.", "A payment you sign goes to a test bank, so nothing leaves your real account and your supplier receives nothing. Keep paying your real invoices the way you do now. There is no date for real money: of the 19 things that must be ready first, 6 are done."],
-      nl: ["Nee. Purser werkt alleen met testgeld.", "Een betaling die je tekent, gaat naar een testbank. Er gaat dus niets van je echte rekening af en je leverancier krijgt niets: blijf je echte facturen betalen zoals je nu doet. Er is geen datum voor echt geld: van de 19 dingen die eerst klaar moeten zijn, zijn er 6 af."] },
+    a: { en: ["No. Purser runs on test money only.", "A payment you sign goes to a test bank, so nothing leaves your real account and your supplier receives nothing. Keep paying your real invoices the way you do now. There is no date for real money: of the 20 things that must be ready first, 6 are done."],
+      nl: ["Nee. Purser werkt alleen met testgeld.", "Een betaling die je tekent, gaat naar een testbank. Er gaat dus niets van je echte rekening af en je leverancier krijgt niets: blijf je echte facturen betalen zoals je nu doet. Er is geen datum voor echt geld: van de 20 dingen die eerst klaar moeten zijn, zijn er 6 af."] },
     check: { en: "the list of what must be ready", nl: "de lijst van wat klaar moet zijn (Engels)", url: `${DOC}docs/go-live.md` },
     ask: /\b(real|actual) money\b|\b(echt|echte)\b.{0,12}\b(geld|betaald|betalingen?|betalen)\b/i },
   { id: "customers", group: "hard", also: "references reviews who uses clients phone referentie klanten ervaringen",

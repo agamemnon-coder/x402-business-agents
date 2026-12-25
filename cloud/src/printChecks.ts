@@ -14,18 +14,18 @@ export const PRINT_CHECKS_WORDS = {
   },
 } as const;
 
-export const PRINT_CHECKS_JS = `const PC_W=${JSON.stringify(PRINT_CHECKS_WORDS).replace(/</g, "\\u003c")};` + String.raw`
-const pcw=(k,v)=>{const s=PC_W[L.lang==='nl'?'nl':'en'][k];return v?s.replace(/\{(\w+)\}/g,(m,x)=>v[x]!==undefined?String(v[x]):m):s};
+export const PRINT_CHECKS_JS = `const PCH_W=${JSON.stringify(PRINT_CHECKS_WORDS).replace(/</g, "\\u003c")};` + String.raw`
+const pchw=(k,v)=>{const s=PCH_W[L.lang==='nl'?'nl':'en'][k];return v?s.replace(/\{(\w+)\}/g,(m,x)=>v[x]!==undefined?String(v[x]):m):s};
 // d: i (the invoice), mine (the engine's view of it, or null), rows (happenedOf), state (the sentence under the title).
 function printSheet(d){const i=d.i,row=(k,v)=>v?[el('dt','',k),el('dd','',v)]:[],last4=String(i.iban_last4||(d.mine&&d.mine.account_ending)||'');
-  const ok=((d.mine&&d.mine.checks_passed)||[]).filter((k)=>PP_W.en['c_'+k]).map((k)=>pcw('passed')+': '+pmw('c_'+k)+'.'),bad=(i.findings||[]).map((f)=>{const e=el('li','',[pcw('found')+': ',finding(f)]);return e});
-  const none=!ok.length&&!bad.length?el('p','',pcw(d.passed?'all':'none')):null;
-  const s=el('section','pchecks',[el('h1','',pcw('h',{no:i.invoice_no||i.id})),el('dl','',[...row(pcw('supplier'),i.vendor||t('unknown_supplier')),...row(pcw('amount'),maI(i)),...row(pcw('account'),last4?pcw('ends',{last4}):''),...row(pcw('ours'),i.id),...row(pcw('stands'),d.state)]),
+  const ok=((d.mine&&d.mine.checks_passed)||[]).filter((k)=>PP_W.en['c_'+k]).map((k)=>pchw('passed')+': '+pmw('c_'+k)+'.'),bad=(i.findings||[]).map((f)=>{const e=el('li','',[pchw('found')+': ',finding(f)]);return e});
+  const none=!ok.length&&!bad.length?el('p','',pchw(d.passed?'all':'none')):null;
+  const s=el('section','pchecks',[el('h1','',pchw('h',{no:i.invoice_no||i.id})),el('dl','',[...row(pchw('supplier'),i.vendor||t('unknown_supplier')),...row(pchw('amount'),maI(i)),...row(pchw('account'),last4?pchw('ends',{last4}):''),...row(pchw('ours'),i.id),...row(pchw('stands'),d.state)]),
     el('h2','',t('dt.checks')),none||el('ul','',[...ok.map((x)=>el('li','',x)),...bad]),
-    el('h2','',pcw('happened')),d.rows.length?el('ol','',d.rows.map((r)=>el('li','',[String(r.at||'').slice(0,16).replace('T',' ')+' ',el('b','',r.b+'.'),r.s?' '+r.s:null]))):el('p','',pcw('nothing')),
-    CFG.engine?el('p','',pcw('test')):null,el('p','',pcw('at',{when:stamp(new Date().toISOString())}))]);
+    el('h2','',pchw('happened')),d.rows.length?el('ol','',d.rows.map((r)=>el('li','',[String(r.at||'').slice(0,16).replace('T',' ')+' ',el('b','',r.b+'.'),r.s?' '+r.s:null]))):el('p','',pchw('nothing')),
+    CFG.engine?el('p','',pchw('test')):null,el('p','',pchw('at',{when:stamp(new Date().toISOString())}))]);
   return s}
-function printChecksBtn(read){const b=btn(pcw('go'),'','file-text');b.id='print-checks';
+function printChecksBtn(read){const b=btn(pchw('go'),'','file-text');b.id='print-checks';
   b.onclick=()=>{const s=printSheet(read());document.body.append(s);document.body.classList.add('print-checks');
     const done=()=>{document.body.classList.remove('print-checks');s.remove();window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);window.print()};
   return el('div','acts',[b])}

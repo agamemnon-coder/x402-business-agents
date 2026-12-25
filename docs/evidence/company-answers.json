@@ -22,6 +22,51 @@
   },
   {
    "id": 10003,
+   "doc": "docs/growth/answers/betaald-op-vals-rekeningnummer.md",
+   "title": "Betaald op een vals rekeningnummer: moet je nog een keer betalen?",
+   "url": "https://purseragent.com/answers/betaald-op-vals-rekeningnummer",
+   "text": "In beginsel wel, ook als je zorgvuldig was. Je leverancier heeft zijn geld niet gekregen en mag er meestal om blijven vragen. Bel eerst meteen je bank, doe aangifte, en zoek dan uit hoe het kon gebeuren.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10004,
+   "doc": "docs/growth/answers/terugbelformulier-nieuw-rekeningnummer.md",
+   "title": "Terugbelformulier: een leverancier heeft een nieuw rekeningnummer",
+   "url": "https://purseragent.com/answers/terugbelformulier-nieuw-rekeningnummer",
+   "text": "Print deze pagina, bel de leverancier op een nummer dat je al had, en vul in wie het bevestigde. Bewaar het formulier bij de factuur. Gratis, zonder aanmelden.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10005,
+   "doc": "docs/growth/answers/dubbele-factuur-voorkomen.md",
+   "title": "Dubbele factuur: hoe voorkom je dat je twee keer betaalt?",
+   "url": "https://purseragent.com/answers/dubbele-factuur-voorkomen",
+   "text": "Gebruik één adres voor facturen, zet elke leverancier maar één keer in je systeem, en vergelijk vlak voor de betaling met wat al betaald is. Zoek niet alleen op factuurnummer: door één typefout zie je de dubbele niet.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10006,
+   "doc": "docs/growth/answers/may-ai-pay-your-invoices.md",
+   "title": "May AI pay your invoices? Who says yes, and the proof",
+   "url": "https://purseragent.com/answers/may-ai-pay-your-invoices",
+   "text": "Let AI read the invoice and prepare the payment. Let fixed rules check it. Let a named person say yes to the exact amount and bank account, at the start for every payment. Keep a record of all three.",
+   "lang": "en",
+   "whole": true
+  },
+  {
+   "id": 10007,
+   "doc": "docs/growth/answers/mag-ai-agent-facturen-betalen.md",
+   "title": "Mag een AI-agent facturen betalen voor mijn bedrijf?",
+   "url": "https://purseragent.com/answers/mag-ai-agent-facturen-betalen",
+   "text": "De Europese betaalrichtlijn noemt AI niet. Een betaling telt als jouw bedrijf ermee instemt, op de manier die je met je bank afsprak. Laat AI dus klaarzetten, en laat een mens ja zeggen, of een vaste regel die een mens instelde.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10008,
    "doc": "docs/growth/answers/ai-agents-pay-supplier-invoices-safely.md",
    "title": "How can AI agents pay supplier invoices safely?",
    "url": "https://purseragent.com/answers/ai-agents-pay-supplier-invoices-safely",
@@ -30,7 +75,7 @@
    "whole": true
   },
   {
-   "id": 10004,
+   "id": 10009,
    "doc": "docs/growth/answers/what-is-agentic-accounts-payable.md",
    "title": "What is agentic accounts payable?",
    "url": "https://purseragent.com/answers/what-is-agentic-accounts-payable",
@@ -39,7 +84,7 @@
    "whole": true
   },
   {
-   "id": 10005,
+   "id": 10010,
    "doc": "docs/growth/answers/cfo-passkey-signature-ai-payment.md",
    "title": "How does a CFO approve an AI payment with a passkey?",
    "url": "https://purseragent.com/answers/cfo-passkey-signature-ai-payment",
@@ -48,7 +93,7 @@
    "whole": true
   },
   {
-   "id": 10006,
+   "id": 10011,
    "doc": "docs/growth/answers/ai-agent-spending-limits.md",
    "title": "How do spending limits for AI agents work?",
    "url": "https://purseragent.com/answers/ai-agent-spending-limits",
@@ -57,7 +102,7 @@
    "whole": true
   },
   {
-   "id": 10007,
+   "id": 10012,
    "doc": "docs/growth/answers/x402-vs-card-payments-for-agents.md",
    "title": "x402 vs card payments for AI agents: which should an agent use?",
    "url": "https://purseragent.com/answers/x402-vs-card-payments-for-agents",
@@ -66,7 +111,7 @@
    "whole": true
   },
   {
-   "id": 10008,
+   "id": 10013,
    "doc": "docs/growth/answers/ai-agent-facturen-veilig-betalen.md",
    "title": "Hoe laat je een AI-agent veilig facturen betalen?",
    "url": "https://purseragent.com/answers/ai-agent-facturen-veilig-betalen",
@@ -75,7 +120,7 @@
    "whole": true
   },
   {
-   "id": 10009,
+   "id": 10014,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Wie",
    "url": "https://purseragent.com/privacy",
@@ -84,7 +129,7 @@
    "whole": true
   },
   {
-   "id": 10010,
+   "id": 10015,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Pilotaanvraag",
    "url": "https://purseragent.com/privacy",
@@ -93,7 +138,7 @@
    "whole": true
   },
   {
-   "id": 10011,
+   "id": 10016,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Hebben wij je bedrijf geschreven",
    "url": "https://purseragent.com/privacy",
@@ -102,7 +147,7 @@
    "whole": true
   },
   {
-   "id": 10012,
+   "id": 10017,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: De proef (/pilot)",
    "url": "https://purseragent.com/privacy",
@@ -111,7 +156,7 @@
    "whole": true
   },
   {
-   "id": 10013,
+   "id": 10018,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
    "url": "https://purseragent.com/privacy",
@@ -120,7 +165,7 @@
    "whole": true
   },
   {
-   "id": 10014,
+   "id": 10019,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Inloggen met GitHub, Google of Microsoft is optioneel",
    "url": "https://purseragent.com/privacy",
@@ -129,7 +174,7 @@
    "whole": true
   },
   {
-   "id": 10015,
+   "id": 10020,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
    "url": "https://purseragent.com/privacy",
@@ -138,7 +183,7 @@
    "whole": true
   },
   {
-   "id": 10016,
+   "id": 10021,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Serverlogs",
    "url": "https://purseragent.com/privacy",
@@ -147,7 +192,7 @@
    "whole": true
   },
   {
-   "id": 10017,
+   "id": 10022,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; voor die doorgifte noemen de voorwaarden van Anthropic de modelcontractbepalingen van de EU, en onze eigen beoordeling daarvan is nog een concept. Zet er geen echte persoonsgegevens in.",
    "url": "https://purseragent.com/privacy",
@@ -156,7 +201,7 @@
    "whole": true
   },
   {
-   "id": 10018,
+   "id": 10023,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Je rechten",
    "url": "https://purseragent.com/privacy",
@@ -165,7 +210,7 @@
    "whole": true
   },
   {
-   "id": 10019,
+   "id": 10024,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Klacht",
    "url": "https://purseragent.com/privacy",
@@ -174,7 +219,7 @@
    "whole": true
   },
   {
-   "id": 10020,
+   "id": 10025,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#the-pilot-sandbox",
@@ -182,7 +227,7 @@
    "lang": "en"
   },
   {
-   "id": 10021,
+   "id": 10026,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: What a pilot company is",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#what-a-pilot-company-is",
@@ -190,7 +235,7 @@
    "lang": "en"
   },
   {
-   "id": 10022,
+   "id": 10027,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: Invoices to try it with",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#invoices-to-try-it-with",
@@ -198,7 +243,7 @@
    "lang": "en"
   },
   {
-   "id": 10023,
+   "id": 10028,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: The first steps",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#the-first-steps",
@@ -206,7 +251,7 @@
    "lang": "en"
   },
   {
-   "id": 10024,
+   "id": 10029,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: Bring your own AI",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#bring-your-own-ai",
@@ -214,23 +259,23 @@
    "lang": "en"
   },
   {
-   "id": 10025,
+   "id": 10030,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: The pilot programme: 100 invoices over 30 days",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#the-pilot-programme-100-invoices-over-30-days",
-   "text": "Part 2, started 12 Dec 2026 (cloud/src/pilotProgram.ts, cloud/src/pilotReads.ts; the full reference:\ncloud.md, Sandbox mode).\n\n- Start it. The owner or the CFO, signed in, opens the console's Pilot programme page (#/pilot, linked from the SANDBOX\n banner) and starts it. 100 generated invoices are scheduled over 30 days; the first arrives at once. Each goes into\n the same inbox and through the same checks as any invoice, and does not count against the company's own 100.\n- The pace. Real time (30 days), 10x (3 days) or now (the rest at once). The clock never goes back.\n- Claude reads 100. Claude reads up to 100 of the company's invoices, the programme's and its own; 60 are kept for\n its own, so practice never uses them all up (OWN_RESERVED, cloud/src/pilotReads.ts). After that,\n Purser's parser and checks read the rest, each one marked, and the programme stops releasing.\n- Time saved, with its assumption shown. Invoices handled times the minutes a person would take by hand, minus\n the time Purser measured. The minutes by hand are an assumption (12 by default); the owner or the CFO changes it on\n the page. It is never presented as measured.\n- What the page shows. …",
+   "text": "Part 2, started 12 Dec 2026 (cloud/src/pilotProgram.ts, cloud/src/pilotReads.ts; the full reference:\ncloud.md, Sandbox mode).\n\n- Start it. The owner or the CFO, signed in, opens the console's Pilot programme page (#/pilot, linked from the SANDBOX\n banner) and starts it. 100 generated invoices are scheduled over 30 days; the first arrives at once. Each goes into\n the same inbox and through the same checks as any invoice, and does not count against the company's own 100.\n- The pace. Real time (30 days), 10x (3 days) or now (the rest at once). The clock never goes back.\n- Claude reads 100. Claude reads up to 100 of the company's invoices, the programme's and its own; 60 are kept for\n its own, so practice never uses them all up (OWN_RESERVED, cloud/src/pilotReads.ts). After that,\n Purser's parser and checks read the rest, each one marked, and the programme stops releasing.\n- Time saved, on practice invoices. By the company's own two answers when it gave them, as on the statement. Before\n that: the minutes by hand are an assumption (12 by default, changed on the page), less the time Purser measured. On the\n company's own invoices it is not measured yet, and the pages say so. …",
    "lang": "en"
   },
   {
-   "id": 10026,
+   "id": 10031,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: When it ends",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#when-it-ends",
-   "text": "The pilot runs 30 days, for up to 100 invoices of the company's own. At the hundredth no new invoice of its own is taken\nin; practice invoices and payments go on until the 30 days end. Only the platform extends it. The owners are told on day 25\nand at the end (e-mail where the deployment can send it, the company's own Slack, Teams or ntfy channel, and always the\nportal). Nobody extended it 14 days later: Purser closes the company, the books go after 30 days more, and the owners'\nreceipt page says the day they went (retention.md).",
+   "text": "The pilot runs 30 days, for up to 100 invoices of the company's own. At the hundredth no new invoice of its own is taken\nin; practice invoices and payments go on until the 30 days end. Only the platform extends it. The owners are told on day 25\nand at the end (e-mail where the deployment can send it, the company's own Slack, Teams or ntfy channel, and always the\nportal). Nobody extended it 14 days later: Purser closes the company, the books go after 30 days more, and the owners'\nreceipt page says the day they went (retention.md).\n\nA company that asked to go on or to talk is not closed while nobody answered it: it stays open to read, nothing is\ndeleted, and the platform's owner is told every 3 days. Once answered it has at least 7 days more. The upper limit is 60\ndays after the day it would have closed, however often it asks; its pages and the notice of the end say that day. A\nrequest still open at the limit stays on the Companies page until the company's data is deleted\n(pilotEnd.ts). If the person who asked is erased, their address and words go and the request\nitself waits on. …",
    "lang": "en"
   },
   {
-   "id": 10027,
+   "id": 10032,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Purser pilot: your one-page guide (X-591-074)",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#purser-pilot-your-one-page-guide-x-591-074",
