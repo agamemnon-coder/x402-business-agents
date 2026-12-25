@@ -8,8 +8,8 @@
 //     (FREEZE_THROUGH): signing in and out, the admin's own sign-in and the freeze route, and what only TIGHTENS, so a
 //     company can still protect itself while the clocks run (review 1.1): the emergency stop pulled (never lifted), its
 //     approval when the stored terms only tighten, a cancel in the cancel window, a passkey revoked or vetoed in its
-//     cooling-off, a recovery cancelled, a key or a session ended, a device reported lost, a card frozen. Enrolment, new
-//     companies, recovery approval and every other admin write wait (review 1.6).
+//     cooling-off, a recovery cancelled, a key or a session ended, a device reported lost, a card frozen; and the record of
+//     a data breach, with the notice of one to a company (the breach desk, ./incidents.ts). Enrolment, new companies, recovery approval and every other admin write wait (review 1.6).
 //   - The Worker's email, queue and scheduled handlers ask it too (./worker.ts): reads and the safety jobs go on.
 //   - A freeze that cannot be read counts as standing for every write and every bank call (review 1.4: fail closed);
 //     reads go on.
@@ -60,6 +60,9 @@ export const FREEZE_THROUGH: ReadonlySet<string> = new Set([
   // The breach desk (24 Dec 2026, ./breach/desk.ts): it sets the freeze, and must be able to go on under it. It only
   // writes its own record, signs out and revokes; the one thing it lifts is a freeze it set, as the route above may.
   "POST /v1/admin/breach", "POST /v1/admin/breach/{id}",
+  // Telling a company of a breach, and its own record with the 72 hours (./incidents.ts): the law's clock does not wait for
+  // a freeze. They write a record and a notice; no money, no access.
+  "POST /v1/admin/tenants/{id}/breach-notice", "POST /v1/incidents", "POST /v1/incidents/{id}/lines",
   // What only tightens.
   // An agreement withdrawn only closes the way in for new invoices (./pilotAgreement.ts); recording one waits.
   "POST /v1/admin/tenants/{id}/agreement/withdraw", "POST /v1/admin/subprocessor-agreements/{id}/withdraw",
