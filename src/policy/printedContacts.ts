@@ -9,6 +9,7 @@ import { ibanSha } from "../agents/invoice.js";
 import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
+import { fewMarks } from "../lib/marks.js";
 
 /**
  * The text with its real IBANs blanked out: a country code with a registered length, two check digits, then exactly that
@@ -56,12 +57,12 @@ const EMAIL = /[^\s@<>()"',;:]{1,64}@[^\s@<>()"',;:]{1,190}\.[a-z]{2,24}/gi;
  * whatever separator the document prints (a dash of any kind, a bar, a line break) joins nothing and hides nothing.
  */
 export function documentDigits(text: string): string {
-  return withoutIbans(text.normalize("NFKC"), true).replace(/\D/g, "");
+  return withoutIbans(fewMarks(text).normalize("NFKC"), true).replace(/\D/g, "");
 }
 
 /** The addresses a text names, in lower case. */
 export function addressesIn(text: string): string[] {
-  return (text.normalize("NFKC").match(EMAIL) ?? []).map((m) => m.trim().toLowerCase());
+  return (fewMarks(text).normalize("NFKC").match(EMAIL) ?? []).map((m) => m.trim().toLowerCase());
 }
 /** The text with its addresses out. */
 export const withoutAddresses = (text: string): string => text.replace(EMAIL, " ");

@@ -13,6 +13,7 @@
 // not: a choice or a condition ("if you pay by direct debit", "you can also pay by direct debit", "bij automatische
 // incasso ..."), a question and the answer that follows it, a denial, a collection that failed, a fee or discount for
 // paying that way, and the Dutch "incasso" that is debt collection ("incassokosten", "ter incasso").
+import { fewMarks } from "../lib/marks.js";
 
 /** The one sentence a person is told, first in the finding (src/ui/i18n.ts finding.direct_debit says it in Dutch). */
 export const DIRECT_DEBIT_SAYS = "Your supplier collects this itself. Do not pay it.";
@@ -35,7 +36,7 @@ export const DIRECT_DEBIT_CODES: ReadonlySet<string> = new Set(["49", "59"]);
 export const debitCode = (code: string): string | null => (DIRECT_DEBIT_CODES.has(code.trim()) ? `payment means code ${code.trim()}, direct debit, in the e-invoice` : null);
 
 /** Lower case, accents off, typographic quotes and dashes plain: what the patterns below read. */
-const fold = (s: string): string => s.normalize("NFKD").replace(/\p{M}+/gu, "").replace(/\u00AD/g, "").replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u2010-\u2015]/g, "-").replace(/\u00DF/g, "ss").toLowerCase();
+const fold = (s: string): string => fewMarks(s).normalize("NFKD").replace(/\p{M}+/gu, "").replace(/\u00AD/g, "").replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u2010-\u2015]/g, "-").replace(/\u00DF/g, "ss").toLowerCase();
 
 const re = (s: string): RegExp => new RegExp(s);
 
@@ -193,7 +194,7 @@ export function directDebitClaim(text: string): string | null {
     while (i < lines.length && i - from < 8 && run.length < MAX_SENTENCE) {
       const prev = lines[i - 1]!.s, next = lines[i]!.s;
       if (!prev || !next || /[.!?;:]$/.test(prev)) break;
-      const wraps = /^[a-z(]/.test(next) && /^\p{Ll}|^\(/u.test(lines[i]!.raw.normalize("NFKC")) || (prev.length >= 45 && !/^[a-z][\w .-]{0,30}:/.test(next));
+      const wraps = /^[a-z(]/.test(next) && /^\p{Ll}|^\(/u.test(fewMarks(lines[i]!.raw).normalize("NFKC")) || (prev.length >= 45 && !/^[a-z][\w .-]{0,30}:/.test(next));
       if (!wraps) break;
       run = /[a-z]-$/.test(prev) && /^[a-z]/.test(next) ? run.slice(0, -1) + next : `${run} ${next}`;
       i++;

@@ -62,6 +62,7 @@ import { imageInfo, imageToPdf, readScan, scanFinding, scanRefusal, type ScanRes
 import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "./store.js";
+import { fewMarks } from "../lib/marks.js";
 
 /** The months an invoice prints that it bills for, as stored with it (ap_invoices.period); null when none. */
 const periodOf = (text: string | null | undefined): string | null => {
@@ -332,7 +333,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   let scan: ScanResult | null = null;
   try {
     // A Peppol invoice's words are its rendering (the XML itself is kept as filed).
-    const read: PdfRead = peppol ? { text: peppol.text, pages: 1 } : await pdfText(bytes, { ledger: db });
+    const read: PdfRead = peppol ? { text: fewMarks(peppol.text), pages: 1 } : await pdfText(bytes, { ledger: db });
     text = read.text;
     hidden = read.hidden ?? [];
     layered = read.layered === true;
@@ -611,8 +612,8 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
   // The audit rows (which go to Purser Cloud) name the sender by the domain only; the document's own record keeps the
   // whole sender, on the runner (ap_documents.meta_json). Nothing reads the sender back from the audit.
   const sender = senderDomain(mail.from);
-  if (mail.attachments.length > taken.length) {
-    audit(db, "system", "ap.email_attachments_capped", null, { attached: mail.attachments.length, filed: taken.length, from: sender, subject: mail.subject.slice(0, 200) });
+  if (mail.attachments.length > taken.length || mail.cut) {
+    audit(db, "system", "ap.email_attachments_capped", null, { attached: mail.attachments.length, filed: taken.length, ...(mail.cut ? { more_parts: true } : {}), from: sender, subject: mail.subject.slice(0, 200) });
   }
   // An e-invoice beside the PDF (UBL or CII) that says the supplier collects speaks for the bill of this mail.
   const code = attachedDebit(mail.xml), says = mailSays(mail.from, mail.subject, mail.text);

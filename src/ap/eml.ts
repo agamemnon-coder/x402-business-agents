@@ -1,9 +1,10 @@
 // Payables: an e-mail as raw RFC 822 bytes (a saved .eml, or later a mailbox poller) into its sender, subject and PDF
 // attachments. Small on purpose: multipart (nested), base64 and quoted-printable, header folding. Nothing in a mail
 // is trusted: its attachments are filed and read like any other document.
+import { fewMarks } from "../lib/marks.js";
 
 export interface EmlAttachment { filename: string; mime: string; bytes: Buffer }
-export interface ParsedEml { from: string; to: string; subject: string; date: string; message_id: string; /** What the mail itself says, its plain and HTML parts as text: data, never instructions. */ text: string; attachments: EmlAttachment[]; /** XML files attached (an e-invoice beside its PDF): looked at for one payment code (src/policy/directDebit.ts attachedDebit), not filed from here. */ xml: { bytes: Buffer }[] }
+export interface ParsedEml { from: string; to: string; subject: string; date: string; message_id: string; /** What the mail itself says, its plain and HTML parts as text: data, never instructions. */ text: string; attachments: EmlAttachment[]; /** XML files attached (an e-invoice beside its PDF): looked at for one payment code (src/policy/directDebit.ts attachedDebit), not filed from here. */ xml: { bytes: Buffer }[]; /** It held more parts than are read (MAX_MIME_PARTS): what stood after them is not here. */ cut?: true }
 
 interface Part { headers: Map<string, string>; body: Buffer }
 
@@ -43,6 +44,8 @@ const MAX_MAIL_HTML = 4_000_000;
 const MAX_TEXT_PARTS = 100;
 /** The longest text that divides a mail's parts. */
 const MAX_BOUNDARY = 100;
+/** The most parts of one mail that are read, the nested ones counted; a real one holds a few dozen. */
+const MAX_MIME_PARTS = 5_000;
 
 /** HTML as the words a person sees, a line per block: tags, styles and scripts out, the common entities read. */
 function htmlText(html: string): string {
@@ -92,24 +95,26 @@ const accented = (name: string): string | null => { const m = /^([a-z])(uml|acut
 
 /** A message's text and HTML parts as the words a person reads (a mailbox's own reader hands them over decoded). */
 export function mailText(parts: readonly { mime: string; text: string }[], budget = { html: MAX_MAIL_HTML }): string {
-  return parts.slice(0, MAX_TEXT_PARTS).map((p) => {
+  return fewMarks(parts.slice(0, MAX_TEXT_PARTS).map((p) => {
     if (!/^text\/html/i.test(p.mime)) return p.text.slice(0, MAX_MAIL_TEXT);
     const html = p.text.slice(0, budget.html);
     budget.html -= html.length;
     return htmlText(html).slice(0, MAX_MAIL_TEXT);
-  }).join("\n\n").slice(0, 2 * MAX_MAIL_TEXT);
+  }).join("\n\n").slice(0, 2 * MAX_MAIL_TEXT));
 }
 
 /** A text part's words in the character set it names; UTF-8 when it names none the runtime knows. */
-function words(part: Part, type: string, budget: { html: number }): string {
+function words(part: Part, type: string, budget: { html: number; parts?: number }): string {
   const bytes = decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit");
   let text: string;
   try { text = new TextDecoder(param(type, "charset") || "utf-8").decode(bytes); } catch { text = new TextDecoder("utf-8").decode(bytes); }
   return mailText([{ mime: type, text }], budget);
 }
 
-function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], budget: { html: number }, depth = 0): void {
+function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], budget: { html: number; parts?: number }, depth = 0): void {
   if (depth > 8) return;
+  // A mail of a few MB can hold a million empty parts: the first ones are read, and the mail says it was cut.
+  if (budget.parts !== undefined && budget.parts-- <= 0) return;
   const type = part.headers.get("content-type") ?? "text/plain";
   const mime = type.split(";")[0]!.trim().toLowerCase();
   if (mime.startsWith("multipart/")) {
@@ -158,7 +163,8 @@ export function parseEml(raw: Buffer): ParsedEml {
   const attachments: EmlAttachment[] = [];
   const said: string[] = [];
   const xml: ParsedEml["xml"] = [];
-  walk(top, attachments, said, xml, { html: MAX_MAIL_HTML });
-  const h = (k: string) => top.headers.get(k) ?? "";
-  return { from: h("from"), to: h("to"), subject: h("subject"), date: h("date"), message_id: h("message-id"), text: said.join("\n\n"), attachments, xml };
+  const budget = { html: MAX_MAIL_HTML, parts: MAX_MIME_PARTS };
+  walk(top, attachments, said, xml, budget);
+  const h = (k: string) => fewMarks(top.headers.get(k) ?? "");
+  return { from: h("from"), to: h("to"), subject: h("subject"), date: h("date"), message_id: h("message-id"), text: said.join("\n\n"), attachments, xml, ...(budget.parts < 0 ? { cut: true as const } : {}) };
 }
