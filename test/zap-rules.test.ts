@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { INDEXABLE_PATHS } from "../src/lib/siteIndex.js";
 import { buildPages } from "../src/relay/assets.js";
+import { pilotFivePageResponse } from "../cloud/src/try/pilotFivePage.js";
 import { pageResponse } from "../worker/src/core.js";
 
 const lines = readFileSync(".zap/rules.tsv", "utf8").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
@@ -34,6 +35,23 @@ describe("the nightly ZAP rules file", () => {
     expect(filtered("10031", `${KIT11}/lab`)).toBe(false);
     expect(filtered("10031", `${KIT11}/try?run=all`)).toBe(false);
     expect(filtered("10031", `https://purser-try.max-31b.workers.dev/lab?run=all`)).toBe(false);
+  });
+
+  // 24 Dec 2026 (issue #728): ZAP sees lang=nl in the address and <html lang="nl"> in the page.
+  it("10031 on /pilot?lang=nl: that one address; any other value of lang gives the English page and is not in it", async () => {
+    expect(filtered("10031", `${KIT11}/pilot?lang=nl`)).toBe(true);
+    for (const u of ["/pilot", "/pilot?lang=en", "/pilot?lang=nl&x=1", "/pilot?lang=nl%22", "/pilot?signin=failed&lang=nl"]) expect(filtered("10031", KIT11 + u), u).toBe(false);
+    const html = async (lang: string) => {
+      const r = await pilotFivePageResponse(new URL(`${KIT11}/pilot?lang=${encodeURIComponent(lang)}`), { rpId: "purseragent.com", tryIt: {}, sql: null as never }, async () => true, async () => null);
+      expect(r?.status).toBe(200);
+      return r!.text();
+    };
+    expect(await html("nl")).toContain('<html lang="nl"');
+    for (const bad of ['zq"onload=zq1', "zq'><script>zq2</script>", "NLzq3", "nl zq4", "zq5"]) {
+      const page = await html(bad);
+      expect(page, bad).toContain('<html lang="en"');
+      expect(page, bad).not.toContain("zq");
+    }
   });
 
   it("10202 (an anonymous form whose endpoint refuses any other Origin): only the /business page", () => {

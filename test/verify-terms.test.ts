@@ -51,6 +51,7 @@ describe("verify the signed terms", () => {
 
   it("a shortened published copy says so and never shows a false mismatch", () => {
     const short = (runs["main-1"] ?? []).filter((s) => !s.terms);
+    expect(short.length).toBeGreaterThan(0);
     for (const s of short) expect(verifyItem(s)).toContain(VERIFY_WORDS.shortened);
   });
 

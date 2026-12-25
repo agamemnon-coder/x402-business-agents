@@ -282,7 +282,7 @@ describe("the workers.dev address: a redirect keeps the path and query only, to 
     for (const path of ["//evil.example/home", "/%2f%2fevil.example", "/\\evil.example", "/home/..%2f..%2fevil.example"]) {
       const r = await get(`${WORKERS_DEV}${path}`);
       const loc = r.headers.get("location");
-      if (loc !== null) expect(new URL(loc, SITE).origin, path).toBe(SITE);
+      expect(loc, path).toBeNull();
     }
   });
 });

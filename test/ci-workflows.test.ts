@@ -207,10 +207,12 @@ describe("egress blocked where the release, the packages and the deploys are mad
   const EXPECTED: Record<string, Record<string, string[]>> = {
     "release.yml": {
       gate: [...GITHUB, ...NODE],
+      build: [...GITHUB, "codeload.github.com:443", ...NODE, "registry.npmjs.org:443", ...ARTIFACTS],
       release: [...GITHUB, "uploads.github.com:443", "codeload.github.com:443", ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, ...SIGSTORE],
       publish: [...GITHUB, "uploads.github.com:443", ...ARTIFACTS],
     },
     "publish.yml": {
+      gate: [...GITHUB, ...NODE],
       build: [...GITHUB, ...NODE, "registry.npmjs.org:443", "pypi.org:443", "files.pythonhosted.org:443", ...ARTIFACTS],
       npm: [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, ...SIGSTORE],
     },
@@ -245,7 +247,7 @@ describe("egress blocked where the release, the packages and the deploys are mad
       for (const [name, j] of Object.entries(parsed(f).jobs)) if (j.steps) expect({ f, name, policy: harden(j)?.with?.["egress-policy"] }).toEqual({ f, name, policy: "block" });
     }
     const pub = parsed("publish.yml").jobs;
-    expect(Object.entries(pub).map(([n, j]) => [n, harden(j)?.with?.["egress-policy"]])).toEqual([["build", "block"], ["npm", "block"], ["pypi", "audit"]]);
+    expect(Object.entries(pub).map(([n, j]) => [n, harden(j)?.with?.["egress-policy"]])).toEqual([["gate", "block"], ["build", "block"], ["npm", "block"], ["pypi", "audit"]]);
     expect(read(`${WF}/publish.yml`)).toContain("# Audit, not block, for this job alone (30 November): pypa/gh-action-pypi-publish runs a container image");
   });
 });
@@ -256,7 +258,8 @@ describe("the release gate", () => {
 
   it("is release.yml's first job; the release waits for it; it reads the checks with a read-only token", () => {
     expect(Object.keys(rel.jobs)[0]).toBe("gate");
-    expect(rel.jobs.release!.needs).toBe("gate");
+    expect(rel.jobs.build!.needs).toBe("gate");
+    expect(rel.jobs.release!.needs).toEqual(["gate", "build"]);
     expect(rel.jobs.gate!.permissions).toEqual({ contents: "read", checks: "read" });
     const run = rel.jobs.gate!.steps!.map((s) => s.run ?? "").join("\n");
     expect(run).toContain('git merge-base --is-ancestor "$commit" origin/main');
@@ -334,6 +337,68 @@ describe("the release gate", () => {
     expect(step.run).toContain("gh workflow run release.yml --ref $TAG -f tag=$TAG");
     const gateSteps = rel.jobs.gate!.steps!.map((s) => s.name ?? s.uses ?? "");
     expect(gateSteps.indexOf(step.name!)).toBeLessThan(gateSteps.findIndex((s) => s.startsWith("actions/checkout@")));
+  });
+});
+
+// 24 Dec 2026: what can sign or publish runs no development tool, reads no shared cache, and starts on the tag.
+describe("the jobs that sign, publish or hold a secret", () => {
+  const runs = (j: Job) => (j.steps ?? []).map((s) => s.run ?? "").join("\n");
+  const rel = parsed("release.yml").jobs;
+
+  it("release.yml builds and scans in a job that can only read; the signing job installs no development package and checks the files against the tag", () => {
+    expect(rel.build!.permissions).toEqual({ contents: "read" });
+    expect(JSON.stringify(rel.build)).not.toContain("secrets.");
+    expect(runs(rel.build!)).toContain("npx tsx scripts/secret-scan-artifacts.ts");
+    const sign = runs(rel.release!);
+    expect(sign).not.toMatch(/\bnpx\b|\btsx\b/);
+    expect(sign.match(/npm ci[^\n]*/g)).toEqual(["npm ci --omit=dev --ignore-scripts --no-audit --no-fund"]);
+    expect(sign).toContain('cmp "$RUNNER_TEMP/again.tar.gz" "dist/x402-business-agents-$TAG.tar.gz"');
+    expect(sign).toContain('node scripts/sbom-reproducible.mjs compare docs/security/sbom.cdx.json "dist/x402-business-agents-$TAG.sbom.cdx.json"');
+    const names = rel.release!.steps!.map((s) => s.name ?? "");
+    expect(names.indexOf("Check both files against the tag")).toBeGreaterThan(-1);
+    expect(names.indexOf("Check both files against the tag")).toBeLessThan(names.findIndex((n) => n.startsWith("Post-quantum signature")));
+  });
+
+  const sh = (run: string, env: Record<string, string>) => spawnSync("bash", ["-e", "-c", run], { encoding: "utf8", env: { PATH: process.env.PATH!, ...env } }).status;
+
+  it("publish.yml refuses to publish from a branch, or one tag on a run of another; the registries wait for its gate", () => {
+    const { gate, build, npm, pypi } = parsed("publish.yml").jobs;
+    const step = gate!.steps!.find((s) => s.name?.startsWith("The run is on the version tag"))!.run!;
+    expect(sh(step, { GITHUB_REF: "refs/tags/v2.0.0", ASKED: "" })).toBe(0);
+    expect(sh(step, { GITHUB_REF: "refs/tags/v2.0.0", ASKED: "v2.0.0" })).toBe(0);
+    expect(sh(step, { GITHUB_REF: "refs/heads/main", ASKED: "v2.0.0" })).toBe(1);
+    expect(sh(step, { GITHUB_REF: "refs/heads/v2.0.0", ASKED: "refs/tags/v2.0.0" })).toBe(1);
+    expect(sh(step, { GITHUB_REF: "refs/tags/v2.0.0", ASKED: "v1.0.0" })).toBe(1);
+    expect(runs(gate!)).toContain('git merge-base --is-ancestor "$commit" origin/main');
+    expect(runs(gate!)).toContain("node scripts/release-gate.ts");
+    expect(gate!.permissions).toEqual({ contents: "read", checks: "read" });
+    expect((build as { if?: string }).if).toBe("${{ !cancelled() && (needs.gate.result == 'success' || (inputs.dry_run && needs.gate.result == 'skipped')) }}");
+    for (const j of [npm!, pypi!]) expect(j.needs).toEqual(["gate", "build"]);
+  });
+
+  it("mcp-publish.yml refuses a branch, and a called tag that is not the run's", () => {
+    const step = parsed("mcp-publish.yml").jobs.publish!.steps!.find((s) => s.name === "Started on the release tag")!.run!;
+    expect(sh(step, { GITHUB_REF: "refs/tags/v2.0.0", CALLED_TAG: "" })).toBe(0);
+    expect(sh(step, { GITHUB_REF: "refs/tags/v2.0.0", CALLED_TAG: "v2.0.0" })).toBe(0);
+    expect(sh(step, { GITHUB_REF: "refs/heads/main", CALLED_TAG: "" })).toBe(1);
+    expect(sh(step, { GITHUB_REF: "refs/tags/v2.0.0", CALLED_TAG: "v1.0.0" })).toBe(1);
+  });
+
+  it("no job that names a secret or can write reads the npm cache or runs install scripts", () => {
+    const bad: string[] = [];
+    for (const f of readdirSync(WF).filter((x) => x.endsWith(".yml"))) {
+      const wf = parsed(f) as unknown as { permissions?: unknown; jobs: Record<string, Job> };
+      for (const [name, j] of Object.entries(wf.jobs)) {
+        const text = JSON.stringify(j).replaceAll("secrets.GITHUB_TOKEN", "");
+        const writes = Object.entries((j.permissions ?? {}) as Record<string, string>).filter(([k, v]) => v === "write" && k !== "security-events").length > 0;
+        if (!text.includes("secrets.") && !writes) continue;
+        for (const s of j.steps ?? []) {
+          if (s.uses?.startsWith("actions/setup-node@") && s.with?.cache) bad.push(`${f} ${name}: npm cache`);
+          for (const line of (s.run ?? "").split("\n")) if (/\bnpm (--prefix \S+ )?ci\b/.test(line) && !line.includes("--ignore-scripts")) bad.push(`${f} ${name}: ${line.trim()}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });
 
@@ -531,7 +596,11 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     expect(last.run).toContain('v.result!=="success"');
     expect(last.run).toContain("process.exit(1)");
     const merge = t.steps!.find((s) => s.run?.includes("--merge-reports"))!.run!;
-    expect(merge).toContain('test "$(ls vitest-blob | wc -l)" = 4');
+    expect(merge).toContain('test "$(ls vitest-blob | wc -l)" = 5');
+    // 24 Dec: the shards leave the signature mathematics to test-extra, which runs it without coverage; both parts run.
+    expect(jobs["test-shard"]!.steps!.find((s) => s.run?.includes("--shard="))!.env!.PURSER_TEST_PART).toBe("rest");
+    const crypto = jobs["test-extra"]!.steps!.find((s) => s.env?.PURSER_TEST_PART === "crypto")!;
+    expect(crypto.run).toBe('npx vitest run --reporter=default --reporter=github-actions --reporter=blob --outputFile.blob="vitest-blob/blob-crypto.json"');
     // What the one test job ran is all still run somewhere.
     const everything = Object.values(jobs).flatMap((j) => j.steps ?? []).map((s) => s.run ?? "").join("\n");
     for (const cmd of ["npm run typecheck", "npm run lint", "npm run test:shim", "npm run -s ap-hostile-eval", "npm run relay:pages", "npm run test:d1", "npx tsx scripts/audit-check.ts", "npx tsc --noEmit && npm audit --audit-level=low"]) {
