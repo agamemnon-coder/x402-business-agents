@@ -151,7 +151,7 @@ class N {
   replaceChildren(...k: (N | string)[]) { for (const x of this.kids) if (x instanceof N) x.up = null; this.kids = []; this.append(...k); }
   setAttribute() { /* not read here */ } removeAttribute() { /* nor this */ }
   // The page keeps the focus and says what happened (cloud/src/everyone.ts); its own test is test/everyone*.test.ts.
-  addEventListener() { /* nobody clicks by it */ } querySelector() { return null; } querySelectorAll() { return []; } contains() { return true; } matches() { return true; } focus() { /* no focus here */ } get dataset(): T { return {}; }
+  addEventListener() { /* nobody clicks by it */ } querySelector() { return null; } querySelectorAll() { return []; } contains() { return true; } matches() { return true; } focus() { /* no focus here */ }
   remove() { if (this.up) { this.up.kids = this.up.kids.filter((x) => x !== this); this.up = null; } }
   get isConnected(): boolean { return this.tag === "main" || !!this.up?.isConnected; }
   set textContent(v: string) { this.replaceChildren(v); } get textContent(): string { return this.kids.map((k) => (typeof k === "string" ? k : k.textContent)).join(""); }
