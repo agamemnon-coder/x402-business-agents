@@ -180,7 +180,7 @@ Telecommunicatiewet's own rules on e-mail apply beside this ([marketing-outreach
 
 ## Not on (f)
 
-- **R3, R4, R7, R9** (the company's books, payments, alerts and receivables): contract (b) and bookkeeping (c).
+- **R3, R4, R7, R9, R21** (the company's books, payments, alerts, receivables and push messages): contract (b) and bookkeeping (c).
 - **R10** (pilot requests): steps at the person's request before a contract (b) ([src/business/pilotRequest.ts](../../src/business/pilotRequest.ts)).
 - **R13** (privacy questions and requests): answering a request under Arts. 12 to 22, a legal obligation (c).
 - **R15** (legal holds): a legal obligation to keep the records (c).

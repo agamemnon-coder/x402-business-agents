@@ -30,7 +30,7 @@
 | Column | What goes in it |
 |---|---|
 | **Id** | `BR-YYYY-NNN`, and the incident record's `INC-YYYY-NNN` |
-| **Role** | *Controller* (Purser's own activities: R6, R8, R10 to R18 in [gdpr.md](gdpr.md#purser-as-controller-art-301-and-art-13)) or *processor* (a company's data, R1 to R5, R7, R9) |
+| **Role** | *Controller* (Purser's own activities: R6, R8, R10 to R18 in [gdpr.md](gdpr.md#purser-as-controller-art-301-and-art-13)) or *processor* (a company's data, R1 to R5, R7, R9, R20, R21) |
 | **Aware at / occurred** | The UTC time Purser became aware; when the breach started and stopped, where known |
 | **What happened** | Plain words: confidentiality, integrity or availability; the cause |
 | **Data and people** | Categories of data and of people; approximate numbers of each |

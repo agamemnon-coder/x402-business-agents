@@ -21,6 +21,7 @@ export const SUBPROCESSORS = {
   microsoft: { reaches_invoices: true, why: "Invoices are read from its mailbox or folder and booked in Business Central; Teams carries approval alerts." },
   google: { reaches_invoices: true, why: "Invoices are read from its mailbox or folder." },
   apple: { reaches_invoices: false, why: "It is used to sign a person in; a push through its servers is encrypted and names no payee, amount or invoice." },
+  mozilla: { reaches_invoices: false, why: "It carries push messages to a person's own Firefox: encrypted, and they name no payee, amount or invoice." },
   slack: { reaches_invoices: true, why: "An approval alert there names the payee and the amount." },
   ntfy: { reaches_invoices: true, why: "An approval alert there names the payee and the amount." },
   telegram: { reaches_invoices: false, why: "It carries only notices to Purser's owner: a pilot request's reference, counts and a link." },
