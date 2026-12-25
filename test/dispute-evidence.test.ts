@@ -244,7 +244,7 @@ describe("an approval that does not stand gets no pack in the company's name", (
     writeCheckpoint(own);
     const pack = buildDisputePack(own, byDefault, now)!;
     expect(pack.body.mandate).toMatchObject({ kind: "policy_limit", limit: { currency: "EUR", amount: "2000.00" }, source: SYSTEM_DEFAULT_LABEL });
-    expect(readDossier(own, byDefault, now)!.signature).toEqual({ verifies: true, detail: `the approval on record stands on a limit to pay alone of EUR 2000.00, ${SYSTEM_DEFAULT_LABEL}` });
+    expect(readDossier(own, byDefault, now)!.signature).toMatchObject({ verifies: true, by: "code", signed_in: null, detail: `no person signed this payment: Purser's code approved it within a default limit that nobody signed (a limit to pay alone of EUR 2000.00, ${SYSTEM_DEFAULT_LABEL})` });
     const old = change("1500.00");
     change("100.00");
     forgeRow(own, "ap.alone_eur", "policy.changed", { key: "ap.alone_eur", label: "x", from: "100.00", to: "1500.00", proposal_id: old });

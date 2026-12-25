@@ -105,7 +105,7 @@ REC_PAGES.monthly=async function(body){
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.now',{month:recMonth(r.this_month.month)})),...recDigest(r.this_month,who)]),
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.kept')),kept.length?el('div','rec-months',kept):el('p','sub',t('cs.rec.mo.none_kept'))]));
 };
-REC_PAGES.incidents=(body)=>gvIncidents(body);
+REC_PAGES.incidents=async function(body){return gvIncidents(body)};
 const recMonth=(ym)=>{const d=new Date(ym+'-01T00:00:00Z');return isNaN(d)?ym:d.toLocaleDateString(NL?'nl-NL':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'})};
 // Your data: one's own export for everyone; the company's export and erasures where an owner already does them; who
 // processes it, how long it stays and what an erasure keeps, from the code's own sources.
