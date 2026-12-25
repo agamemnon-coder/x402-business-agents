@@ -1,5 +1,5 @@
-// The page a named platform admin registers their one passkey on (X-PLAN-002; cloud/src/adminPasskeys.ts). Production
-// requires every platform action to carry a fresh admin passkey assertion, so the owner needs a way to make that passkey
+// The page a named platform admin registers their one passkey on (X-PLAN-002; cloud/src/adminPasskeys.ts). Every
+// deployment has this page and its own passkeys, and requires every platform action to carry a fresh admin passkey assertion, so the owner needs a way to make that passkey
 // without a terminal. The admin key is typed into the page and used only as the Authorization header of the two calls
 // to this origin; it is never stored, logged or sent anywhere else. The passkey is made on the owner's device (Face ID,
 // ES256), then proves itself with an assertion over the cloud's register challenge, signed in the sign-in domain
@@ -28,9 +28,12 @@ input:focus{border-color:#3fd0bf;box-shadow:0 0 0 4px rgba(63, 208, 191,.16)}
 button{margin-top:16px;width:100%;min-height:52px;font:inherit;font-weight:500;border:0;border-radius:14px;color:#132536;background:linear-gradient(112deg,#e2eaec,#3fd0bf 60%,#3fd0bf);box-shadow:0 12px 30px -12px rgba(63, 208, 191,.6);cursor:pointer}
 #out{margin:16px 0 0;white-space:pre-wrap;font-size:14px;color:#e2eaec}#out:empty{display:none}`;
 
-const JS = `const b64u=(b)=>{let s='';for(const x of new Uint8Array(b))s+=String.fromCharCode(x);return btoa(s).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')};
+/** What a page needs to have a passkey sign in the sign-in domain: this page's and the owner's on /v1/try/ops (./try/adminPage.ts). */
+export const ADMIN_SIGN_JS = `const b64u=(b)=>{let s='';for(const x of new Uint8Array(b))s+=String.fromCharCode(x);return btoa(s).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')};
 const fromB64u=(s)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
-const signInCh=async(s)=>{const t=new TextEncoder().encode('purser/signin/v1'),n=fromB64u(s),u=new Uint8Array(t.length+n.length);u.set(t,0);u.set(n,t.length);return new Uint8Array(await crypto.subtle.digest('SHA-256',u))};
+const signInCh=async(s)=>{const t=new TextEncoder().encode('purser/signin/v1'),n=fromB64u(s),u=new Uint8Array(t.length+n.length);u.set(t,0);u.set(n,t.length);return new Uint8Array(await crypto.subtle.digest('SHA-256',u))};`;
+
+const JS = `${ADMIN_SIGN_JS}
 const out=document.getElementById('out');const say=(t)=>{out.textContent=t};
 const rpId=document.querySelector('meta[name="purser-rp"]').content;
 async function call(key,path,body){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+key},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch{}if(!r.ok)throw new Error((j&&j.error)||('HTTP '+r.status));return j}
@@ -51,7 +54,7 @@ document.getElementById('go').addEventListener('click',async()=>{
     const a=await navigator.credentials.get({publicKey:{rpId,challenge:await signInCh(ch.challenge),allowCredentials:[{type:'public-key',id:cred.rawId}],userVerification:'required',timeout:120000}});
     const done=await call(key,'/v1/admin/passkey',{challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),x:b64u(pt.slice(1,33)),y:b64u(pt.slice(33,65)),assertion:{authenticatorData:b64u(a.response.authenticatorData),clientDataJSON:b64u(a.response.clientDataJSON),signature:b64u(a.response.signature)}});
     say('Registered for admin '+done.admin+'. From now on every platform action asks this passkey (Face ID). Close this page.');
-  }catch(e){const m=e&&e.message?e.message:String(e);say(m==='platform admin only'?'Not registered: Purser Cloud does not know this key yet. Add its entry line to the ADMIN_KEYS secret of purser-cloud and deploy, then try again.':'Not registered: '+m)}
+  }catch(e){const m=e&&e.message?e.message:String(e);say(m==='platform admin only'?'Not registered: this Purser Cloud does not know this key yet. Add its entry line to the ADMIN_KEYS secret of the deployment at '+location.host+' and deploy, then try again.':'Not registered: '+m)}
 });`;
 
 export function adminPasskeyPage(n: string, cfg: { rpId: string }): string {

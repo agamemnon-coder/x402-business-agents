@@ -1,9 +1,11 @@
-// The owner's read-only page during judging (master list line 342), on purser-try: GET /v1/try/ops is the page itself,
-// with no figure in it; it asks for the platform admin token, keeps it in the tab only (sessionStorage), and fetches
-// POST /v1/try/ops with it. That route needs the token (the router's "platform" check, ./routes.ts): without it, 401
-// and no figure. Everything shown is an aggregate: starts and finishes, errors by kind, latency, Claude spend against
-// its caps, who read the invoices, the switches, and the feedback box. No address, no company id, no visitor.
-// It changes nothing: the switches are still set with POST /v1/try/admin.
+// The owner's page during judging (master list line 342), on purser-try: GET /v1/try/ops is the page itself, with no
+// figure in it; the admin signs in on it with their own passkey (Face ID; ../adminPasskeys.ts), and it reads POST
+// /v1/try/ops. That route needs the admin and their passkey (the router's "platform" check, ./routes.ts): without them
+// 401 or 403 and no figure. The session and its step-up stay in the page's memory, five minutes, and nowhere else.
+// Everything shown is an aggregate: starts and finishes, errors by kind, latency, Claude spend against its caps, who read
+// the invoices, the switches, and the feedback box. No address, no company id, no visitor. A switch is set here too: the
+// line POST /v1/try/admin takes (./admin.ts), sent as it is, since no terminal can hold the passkey (25 Dec 2026).
+import { ADMIN_PASSKEY_PATH, ADMIN_SIGN_JS } from "../adminPasskeyPage.js";
 import { ICON_LINKS } from "../brand.js";
 import type { Sql } from "../store.js";
 import { tallySince } from "./counter.js";
@@ -52,36 +54,39 @@ export async function adminStats(sql: Sql, now: Date): Promise<Record<string, un
   };
 }
 
-/** The page: no figure, no token; a script (with this response's nonce) asks for the token and draws the answer as text. */
-export function adminPageHtml(nonce: string): string {
+/** The page: no figure, no key; a script (with this response's nonce) asks for the passkey and draws the answer as text. `rpId`: the host the passkey is made for. */
+export function adminPageHtml(nonce: string, cfg: { rpId: string }): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>Purser try: owner's view</title>${ICON_LINKS}
+<meta name="robots" content="noindex"><meta name="purser-rp" content="${cfg.rpId.replace(/[^a-z0-9.-]/gi, "")}"><title>Purser try: owner's view</title>${ICON_LINKS}
 <style nonce="${nonce}">
 :root{color-scheme:light dark;--bg:#fbfaf7;--fg:#1d1c1a;--muted:#6b675f;--line:#e4e0d8;--bad:#a8321e}
 @media (prefers-color-scheme:dark){:root{--bg:#161513;--fg:#ece9e2;--muted:#a19c92;--line:#34312c;--bad:#f08a76}}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
 main{max-width:880px;margin:0 auto;padding:16px}
 h1{font-size:20px;margin:8px 0 4px}h2{font-size:15px;margin:20px 0 6px}
-p.m{color:var(--muted);margin:0 0 12px}
+p{margin:0 0 12px}
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 th{color:var(--muted);font-weight:500;width:45%}
 form{display:flex;gap:8px;flex-wrap:wrap}input{flex:1;min-width:0;font:inherit;padding:8px;border:1px solid var(--line);background:transparent;color:inherit;border-radius:6px}
 button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid var(--fg);background:var(--fg);color:var(--bg)}
-.bad{color:var(--bad)}
+.bad{color:var(--bad)}#said{white-space:pre-wrap;overflow-wrap:anywhere}a{color:inherit}
 </style></head>
 <body><main>
 <h1>Owner's view</h1>
-<p class="m">Read only. Aggregates of the hands-on deployment; no addresses, no ids. Switches change through the admin API.</p>
-<form id="f"><input id="t" type="password" autocomplete="off" placeholder="Admin token" aria-label="Admin token"><button>Show</button></form>
-<p id="s" class="m" role="status"></p>
+<p>Totals of the hands-on deployment; no addresses, no ids.</p>
+<p>Sign in with your admin passkey. First time on this address? <a href="${ADMIN_PASSKEY_PATH}">Register your passkey here</a>, once.</p>
+<button id="go" type="button">Show with Face ID</button>
+<p id="s" role="status"></p>
 <div id="out"></div>
+<h2>Change a switch</h2>
+<form id="f"><input id="op" autocomplete="off" spellcheck="false" aria-label="The change, as one line" placeholder='{"op":"set","key":"starts","value":"on"}'><button>Send</button></form>
+<p id="said" role="status"></p>
 </main>
-<script nonce="${nonce}">
-(function () {
-  var KEY = "purser-try-ops";
-  function get() { try { return sessionStorage.getItem(KEY) || ""; } catch (e) { return ""; } }
-  function put(v) { try { sessionStorage.setItem(KEY, v); } catch (e) { /* the tab forgets it */ } }
+<script type="module" nonce="${nonce}">
+${ADMIN_SIGN_JS}
+  const $ = (id) => document.getElementById(id);
+  const rpId = document.querySelector('meta[name="purser-rp"]').content;
   function el(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined) e.textContent = String(text); if (cls) e.className = cls; return e; }
   function flat(o, pre, rows) { Object.keys(o).forEach(function (k) { var v = o[k], n = pre ? pre + " · " + k : k; if (v && typeof v === "object" && !Array.isArray(v)) flat(v, n, rows); else rows.push([n, Array.isArray(v) ? v.map(function (x) { return typeof x === "object" ? JSON.stringify(x) : String(x); }).join("\\n") : v === null ? "not recorded" : String(v)]); }); return rows; }
   function draw(j) {
@@ -95,17 +100,34 @@ button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid var(--fg
     });
     document.getElementById("s").textContent = "As of " + j.at + ".";
   }
-  function load() {
-    var tok = get(); if (!tok) return;
-    document.getElementById("s").textContent = "Loading…";
-    fetch("/v1/try/ops", { method: "POST", headers: { authorization: "Bearer " + tok, "content-type": "application/json" }, body: "{}" })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-      .then(function (x) { if (!x.ok) { document.getElementById("s").textContent = x.j && x.j.error ? String(x.j.error) : "Refused."; return; } draw(x.j); })
-      .catch(function () { document.getElementById("s").textContent = "No answer. Try again."; });
+  let IN = null;
+  async function post(path, body, headers) {
+    const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }).catch(() => { throw new Error("No answer. Try again."); });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error ? String(j.error) : "HTTP " + r.status);
+    return j;
   }
-  document.getElementById("f").addEventListener("submit", function (e) { e.preventDefault(); var v = document.getElementById("t").value.trim(); if (v) { put(v); document.getElementById("t").value = ""; load(); } });
-  load();
-})();
+  /** The headers of a platform action: asked of the passkey once, good while its step-up lasts. */
+  async function signedIn() {
+    if (IN && IN.until > Date.now()) return IN.headers;
+    const ch = await post("/v1/admin/signin/challenge", {});
+    const cred = await navigator.credentials.get({ publicKey: { challenge: await signInCh(ch.challenge), rpId, userVerification: "required", timeout: 120000 } });
+    const a = cred.response;
+    const r = await post("/v1/admin/signin", { challenge_id: ch.challenge_id, credential_id: b64u(cred.rawId), assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } });
+    IN = { until: Date.now() + r.expires_in * 1000 - 10000, headers: { authorization: "Bearer " + r.session, [r.header]: r.step_up } };
+    return IN.headers;
+  }
+  async function show() {
+    $("s").textContent = "Loading…";
+    try { draw(await post("/v1/try/ops", {}, await signedIn())); } catch (e) { $("s").textContent = "Not shown: " + e.message; }
+  }
+  async function change(text) {
+    let op;
+    try { op = JSON.parse(text); } catch (e) { $("said").textContent = "This is not a line as in the example. Nothing was sent."; return; }
+    try { $("said").textContent = JSON.stringify(await post("/v1/try/admin", op, await signedIn()), null, 1); } catch (e) { $("said").textContent = "Not done: " + e.message; }
+  }
+  $("go").addEventListener("click", show);
+  $("f").addEventListener("submit", (e) => { e.preventDefault(); change($("op").value); });
 </script>
 </body></html>`;
 }
