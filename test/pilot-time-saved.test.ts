@@ -3,16 +3,21 @@
 // Held: no time saved is claimed for a held or turned-down invoice; nothing is said before the company answered; another
 // company's figures never show; an ordinary company has neither route; a body that is not the two questions is refused.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { consolePage } from "../cloud/src/console.js";
+import { WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
 import type { Invoice } from "../cloud/src/pilotFigures.js";
-import { claudeUse, savedHeadline, savingsOf, SIGN_MINUTES, TimeTold, toldOf } from "../cloud/src/savings.js";
+import { claudeUse, MIN_FINISHED, savedHeadline, savingsOf, SIGN_MINUTES, TimeTold, toldOf } from "../cloud/src/savings.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import type { FakeElement } from "./support/fakeDom.js";
+import { runPage } from "./support/pageScript.js";
 
 const inv = (id: string, status: string, o: { decided?: Invoice["decided"]; proposal?: string; code?: string; level?: string; total?: string } = {}): Invoice => ({
   row: { id, vendor: "Bergtex Textil GmbH", invoice_no: `R-${id}`, currency: "EUR", total: o.total ?? "100.00", status, received_at: `2026-12-2${id.length % 3}T10:00:00.000Z`, body_json: "{}" },
   body: { proposal_id: o.proposal }, status, findings: o.code ? [{ code: o.code, level: o.level ?? "block" }] : [], group: "yours", credit: false, bounced: null, failed: false, aside: false, decided: o.decided ?? null, let_go: false, released: false, copy_of: null,
 });
+const paid = (n: number, decided: Invoice["decided"] = "alone") => Array.from({ length: n }, (_, i) => inv(`p${i}`, "paid", { proposal: `P-p${i}`, decided }));
 const told = toldOf({ invoices: 60, invoices_per: "month", hours: 30, hours_per: "month" });
 
 describe("the figures", () => {
@@ -32,7 +37,20 @@ describe("the figures", () => {
   });
   it("nothing finished: no share and no month; an invoice faster than a signature saves nothing, never less than nothing", () => {
     expect(savingsOf(told, [inv("1", "ready")], null)).toMatchObject({ share: null, month: null, saved_minutes: 0, rows: [], period: null });
-    expect(savingsOf(toldOf({ invoices: 600, invoices_per: "month", hours: 5, hours_per: "month" }), [inv("1", "paid", { proposal: "P", decided: "signed" })], null)).toMatchObject({ saved_minutes: 0, month: { saved_minutes: 0 } });
+    expect(savingsOf(toldOf({ invoices: 600, invoices_per: "month", hours: 5, hours_per: "month" }), paid(MIN_FINISHED, "signed"), null)).toMatchObject({ saved_minutes: 0, month: { saved_minutes: 0 } });
+  });
+  it(`no month from ${MIN_FINISHED - 1} finished invoices of its own, a month from ${MIN_FINISHED}; what was saved in the test is counted either way`, () => {
+    for (const n of [1, MIN_FINISHED - 1]) expect(savingsOf(told, [...paid(n), inv("open", "ready")], null), `${n}`).toMatchObject({ month: null, share: 1, saved_minutes: n * 30, basis: "yours" });
+    expect(savingsOf(told, paid(MIN_FINISHED), null).month).toEqual({ before_minutes: 1800, after_minutes: 0, saved_minutes: 1800 });
+  });
+  it("Home's and the Welcome page's card names no month either, and says what it takes, in both languages", () => {
+    const page = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
+    for (const lang of ["en", "nl"] as const) {
+      const card = runPage<(T: unknown) => FakeElement>(page, "timeCard", { origin: ORIGIN, meta: "purser-cloud", stored: { "purser.cloud.language": lang } });
+      const says = (n: number) => card({ told: {}, savings: savingsOf(told, paid(n), null) }).textContent, w = WELCOME_WORDS[lang];
+      expect(says(MIN_FINISHED - 1)).toContain(w.t_none); expect(says(MIN_FINISHED - 1)).not.toContain(w.t_big);
+      expect(says(MIN_FINISHED)).toContain(w.t_big); expect(w.t_none).toMatch(lang === "en" ? /five/ : /vijf/);
+    }
   });
   it("the headline rounds down", () => {
     expect(savedHeadline(59.9, "en")).toEqual({ figure: "59", unit: "minutes" }); expect(savedHeadline(60, "en")).toEqual({ figure: "1", unit: "hour" });
