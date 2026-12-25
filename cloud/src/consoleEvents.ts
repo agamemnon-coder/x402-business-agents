@@ -43,6 +43,7 @@ const NL: Record<string, string> = {
   "key.created": "Er is een API-sleutel gemaakt",
   "person.deactivated": "Een persoon is gedeactiveerd: de sessies en sleutels zijn gestopt",
   "person.reactivated": "Een gedeactiveerde persoon is weer actief",
+  "person.name_left": "Een persoon is gewist, maar namen van API-sleutels of voorgestelde wijzigingen noemen diegene nog: kijk ze na",
   "person.role_changed": "De rol van een persoon is gewijzigd: de sessies en sleutels zijn gestopt",
   "person.contact_corrected": "De naam of het e-mailadres van een persoon is verbeterd",
   "change.proposed": "Een API-sleutel stelde een wijziging voor die op de passkey van een eigenaar wacht",

@@ -4,14 +4,14 @@
     "0.2": {
       "en": [
         { "doc": "docs/compliance/templates/pilot-agreement.md", "version": "0.2", "sha256": "fc11a00ea339e7599d08d9b500d248c27b0de22a6e27c9b5226bc65b45c7da34", "draft": true, "counsel_open": 4 },
-        { "doc": "docs/compliance/templates/dpa.md", "version": "1.1", "sha256": "11148b4dccbd14cbbea5b12bcf730f9b904485aa9168e78ba3f5353b2d5b62f5", "draft": false, "counsel_open": 4 },
+        { "doc": "docs/compliance/templates/dpa.md", "version": "1.1", "sha256": "0798904ec6b366f314470bf9f991656043498f81882f4b22207f038b20a5623f", "draft": false, "counsel_open": 4 },
         { "doc": "docs/compliance/templates/terms-of-service.md", "version": "0.2", "sha256": "3fe8c87fb610daccc8ed41aa66d294c69d9aa77eb1ab4f0b26cd9cdaa2e66e22", "draft": true, "counsel_open": 8 },
         { "doc": "docs/compliance/templates/acceptable-use.md", "version": "1.0", "sha256": "33a4d1ea1d5888cfa19a0d43ca4a8747d860d5f3c71e3c4bcd63ac02059f1d00", "draft": false, "counsel_open": 0 },
         { "doc": "docs/compliance/templates/service-levels.md", "version": "0.1", "sha256": "95264b2c702f72ba1594417a9547e52e743f8ecd03c0c45ff16fe44ba45f9d26", "draft": true, "counsel_open": 0 }
       ],
       "nl": [
         { "doc": "docs/compliance/templates/pilotovereenkomst.md", "version": "0.2", "sha256": "32d5b965659bac2da6cd157a2eba5f4a2cf2b3fb81d431bf031992688c8ae10a", "draft": true, "counsel_open": 1 },
-        { "doc": "docs/compliance/templates/verwerkersovereenkomst.md", "version": "1.1", "sha256": "197273d0d02fa02d64c291186a1bcb2bf32fc5bdad572f14c28a9a4ddda74307", "draft": false, "counsel_open": 3 },
+        { "doc": "docs/compliance/templates/verwerkersovereenkomst.md", "version": "1.1", "sha256": "86ca66b1cb988d25b5327c7924dacbc1cf482583463d474048654471998f71b0", "draft": false, "counsel_open": 3 },
         { "doc": "docs/compliance/templates/algemene-voorwaarden.md", "version": "0.2", "sha256": "b631bd55358df3b6d9404bb0e4bd764502981bc2282f10639e23871852f06d1b", "draft": true, "counsel_open": 8 },
         { "doc": "docs/compliance/templates/aanvaardbaar-gebruik.md", "version": "1.0", "sha256": "805bb3cf0e497aaeb08d1ff80cc1688962e7db752b62dcbb27f33d394fecf422", "draft": false, "counsel_open": 0 },
         { "doc": "docs/compliance/templates/serviceniveau.md", "version": "0.1", "sha256": "107b1b5ebaefc2bff7f71d79ce43ad22a1a8f1d4afd14532f852feb5108a45fd", "draft": true, "counsel_open": 0 }

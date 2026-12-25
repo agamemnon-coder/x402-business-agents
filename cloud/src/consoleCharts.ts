@@ -63,7 +63,6 @@ function chartPoint(o){
 // The page coordinates of an SVG's own point (its viewBox is W wide and H high), wherever CSS has scaled it.
 const svgAt=(g,W,H,x,y)=>{const r=g.getBoundingClientRect();return {x:r.left+x*r.width/W,y:r.top+y*r.height/H}};
 const svgX=(g,W,cx)=>{const r=g.getBoundingClientRect();return (cx-r.left)*W/(r.width||1)};
-const svgY=(g,H,cy)=>{const r=g.getBoundingClientRect();return (cy-r.top)*H/(r.height||1)};
 // A ring's part under the pointer: any angle round its centre (no dead zone in the hole or the corners).
 function ringPick(g,fr,cx,cy){const r=g.getBoundingClientRect();const dx=cx-(r.left+r.width/2),dy=cy-(r.top+r.height/2);let a=Math.atan2(dx,-dy)/(2*Math.PI);if(a<0)a+=1;a*=100;
   let s=0;for(let i=0;i<fr.length;i++){s+=fr[i];if(a<=s)return i}return fr.length-1}

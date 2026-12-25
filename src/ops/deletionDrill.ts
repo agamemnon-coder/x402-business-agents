@@ -32,6 +32,7 @@ export const STAYS_AFTER_PURGE: Readonly<Record<string, string>> = {
   tenants: "its closed address, so no other company ever gets it; the name reads [purged]",
   erasures: "the record of the deletion itself",
   pilot_agreement: "the contract: to 31 December of its seventh year",
+  pilot_agreement_texts: "the hashes of that contract's texts: they go with it",
   security_log: "the platform's security log: a year",
 };
 /** One-time sign-in questions: the daily job drops spent ones in every company, so they say nothing about a company being whole. */
@@ -112,7 +113,7 @@ export async function runDeletionDrill(purge: typeof purgeExpired = purgeExpired
     const after = {} as Record<Who, { rows: number; files: number }>;
     const rest: string[] = [];
     for (const w of WHO) { const m = await rowsOf(c, t[w].id); after[w] = { rows: sum(m, w === "leaves"), files: files(w).length }; if (w === "leaves") rest.push(...[...m].filter(([k, n]) => n > 0 && !(k in STAYS_AFTER_PURGE)).map(([k]) => k)); }
-    step("gone", "no row and no file of it is left, but the four kinds of row kept on purpose", after.leaves.rows === 0 && after.leaves.files === 0, rest.length ? `rows left in ${rest.join(", ")}` : "0 rows, 0 files");
+    step("gone", "no row and no file of it is left, but the five kinds of row kept on purpose", after.leaves.rows === 0 && after.leaves.files === 0, rest.length ? `rows left in ${rest.join(", ")}` : "0 rows, 0 files");
     step("held", "the company under a legal hold is whole", after.held.rows === before.held.rows && after.held.files === before.held.files.length, `${after.held.rows} rows, ${after.held.files} files`);
     step("stays", "the company that stayed is whole", after.stays.rows === before.stays.rows && after.stays.files === before.stays.files.length, `${after.stays.rows} rows, ${after.stays.files} files`);
 

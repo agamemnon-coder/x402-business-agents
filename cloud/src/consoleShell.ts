@@ -265,7 +265,6 @@ function agentStrip(agents){
 // In Dutch, the roster's words as cloud/src/consoleNl.ts has them (its ids, models, switches and paths stay).
 const ROSTER=nxOwn(` + json(ROSTER) + String.raw`);
 const REPO_BLOB=` + json(REPO_BLOB) + String.raw`;
-const TEAM_IC={sourcing:'link-2',payables:'receipt',treasury:'landmark',customers:'users',books:'file-check'};
 // A link to an agent's record (#/agents?a=id) opens its details and scrolls to it, once drawn.
 function openAgentFromQuery(q){const id=q&&q.get&&q.get('a');if(!id)return;
   const sec=[...view().querySelectorAll('.wagent')].find((s)=>{const p=s.querySelector('.wdetail');return p&&p.id==='agent-'+id.replace(/[^a-z0-9]+/gi,'-')+'-details'})||$('#roster-'+CSS.escape(id));
