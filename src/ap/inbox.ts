@@ -46,6 +46,7 @@ import { classifyDocument, ruleSignals, type DocKind, type RuleSignals } from ".
 import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./coderAgent.js";
 import { CLEARED_FINDING, WORDS_MENTIONED } from "../lib/holdClear.js";
 import { FREED_AFTER_UNREADABLE, PAYEE_AT_BANK, PAYEES_UNREADABLE, payeeAtBankFinding, payeesUnreadable } from "../policy/payeeAtBank.js";
+import { payoutUnderWay } from "../policy/signedApproval.js";
 import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import { asHeld, clearedBy, contentSha256, dropClearance, forgetChangedPairs, holdAsked, realIbanOf, recordClearance, settleClearance, standingClearance, withClearance } from "./holdClearance.js";
 import { needsNote, writeReviewNote } from "./review.js";
