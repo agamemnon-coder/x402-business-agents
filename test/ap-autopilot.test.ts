@@ -20,6 +20,7 @@ import type { Asker } from "../src/ap/read.js";
 import { apInvoices } from "../src/ap/store.js";
 import { executePayeeAdd, recordPayeeAddVerification } from "../src/ap/vendors.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { eicarForTests } from "../src/lib/fileScan.js";
 import type { ErpConnector } from "../src/erp/connector.js";
 import { AirwallexError } from "../src/airwallex/client.js";
 import { approvalOrigin } from "../src/executors/index.js";
@@ -37,7 +38,7 @@ import { DE, EN, NL } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { scriptedCoder } from "./fakes/coderClient.js";
 import { US } from "./fakes/fxInvoices.js";
-import { pdfOf, scanPdf } from "./fakes/pdf.js";
+import { emlWith, pdfOf, scanPdf } from "./fakes/pdf.js";
 import { approveHere } from "./support/signedApproval.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 
@@ -268,6 +269,24 @@ describe("nothing above the limit runs without the CFO", () => {
     expect(withinAloneLimit({ kind: "invoice_payment", amount: "1.00", currency: "EUR" }, null)).toBe(false);
     expect(withinAloneLimit({ kind: "invoice_payment", amount: "1.00", currency: "EUR" }, { currency: "EUR", amount: "five" })).toBe(false);
   });
+
+  // 24 Dec 2026 (review): an e-mail the virus check could not see was refused for good, with "nothing was filed".
+  it("a file or an e-mail in the folder waits while the virus check is away, and is filed once it answers; a refused one is refused once", async () => {
+    let at = Date.now();
+    const w = await world({ now: () => new Date(at) });
+    w.deps.inbox.avEnv = { PURSER_AV_URL: "nowhere" };
+    writeFileSync(join(w.folder, "a.eml"), emlWith(await pdfOf(SMALL)));
+    writeFileSync(join(w.folder, "b.pdf"), await pdfOf(LARGE));
+    await autopilotPass(w.db, w.deps);
+    expect(apInvoices(w.db)).toHaveLength(0);
+    expect(w.db.prepare("SELECT name FROM autopilot_files").all()).toEqual([]);
+    w.deps.inbox.avEnv = {};
+    writeFileSync(join(w.folder, "c.pdf"), eicarForTests());
+    at += 61_000;
+    await autopilotPass(w.db, w.deps);
+    expect(apInvoices(w.db)).toHaveLength(2);
+    expect(w.db.prepare("SELECT name FROM autopilot_files WHERE outcome LIKE 'refused%'").all()).toEqual([{ name: "c.pdf" }]);
+  }, 60_000);
 
   it("without a gate nothing executes before the CFO decides, and terms changed after the approval never run", async () => {
     const w = await world();
