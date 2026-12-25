@@ -34,7 +34,7 @@ import { batchLinesOf, BATCH_KIND, type BatchTerms } from "../policy/batchLines.
 import { eurInFlightCents } from "../policy/available.js";
 import { exclusive } from "../policy/payoutLock.js";
 import { originJson } from "../provenance/origin.js";
-import { closedButHeld, laterAttemptHeld, ledgerBehindWords, recordLedgerBehind, refuseIfLedgerBehind, replacementRequestId } from "../payouts/requestId.js";
+import { closedButHeld, laterAttemptHeld, ledgerBehindWords, recordLedgerBehind, replacementRequestId } from "../payouts/requestId.js";
 import type { AirwallexRail } from "../airwallex/port.js";
 import { batchTransferOn, BATCH_TRANSFER_FLAG, type AwxBatch, type AwxBatchItem, type BatchItemIn, type BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { describeTransferStatus } from "../airwallex/approvals.js";
@@ -45,7 +45,6 @@ import { guardHoldRefusal } from "../policy/guardHold.js";
 import { invoiceRefusal } from "../policy/letGo.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
 import { noteRefusedThere } from "../payouts/atBank.js";
-import { laterAttemptHeld, ledgerBehindWords } from "../payouts/requestId.js";
 import { BATCHES_UNREAD, batchCompanyTag, billRequestIds, IN_BATCH_WORDS, lineInUnknownBatch } from "../payouts/openBatches.js";
 import { recordBlocked } from "../policy/blocked.js";
 
@@ -224,19 +223,28 @@ export class LineSentBefore extends Error {}
 /**
  * The look-up a single payment makes, for every line before the batch is made (an outside reading, 24 Dec 2026): a
  * ledger restored to an earlier point forgot what it sent, and Airwallex takes an item under a request id it has paid.
- * The line's own request id, and its bill's later attempts, among the transfers and in every batch this ledger does not
+ * The line's own request id, its bill's closed payouts and later attempts, among the transfers and in every batch this ledger does not
  * know (src/payouts/openBatches.ts; `own`: this batch's own request id). Run line by line instead (./index.ts), the
  * line's own payment asks the same, adopts exactly this payout and holds anything else. A failed look-up throws, and
  * nothing is sent.
  */
-async function refuseIfLineSentBefore(db: DB, rails: { batches: BatchTransferRail; rail: AirwallexRail }, lines: { proposal_id: string; terms: unknown }[], own: string): Promise<void> {
+async function refuseIfLineSentBefore(db: DB, rails: { batches: BatchTransferRail; rail: AirwallexRail }, lines: { proposal_id: string; terms: unknown; terms_sha256: string }[], own: string, now: Date): Promise<void> {
   const { rail } = rails;
   for (const l of lines) {
     const id = (l.terms as InvoicePaymentTerms).transfer_request_id;
-    const own = await rail.findTransferByRequestIdStrict(id);
-    if (own) throw new LineSentBefore(`${l.proposal_id}: Airwallex already holds a payout under its request id (${own.status}), which this ledger does not know, perhaps restored from a backup; no batch is made`);
+    const there = await rail.findTransferByRequestIdStrict(id);
+    if (there) {
+      recordLedgerBehind(db, id, { requestId: id, status: there.status }, l.terms_sha256);
+      throw new LineSentBefore(`${l.proposal_id}: Airwallex already holds a payout under its request id (${there.status}), which this ledger does not know, perhaps restored from a backup; no batch is made`);
+    }
+    // A payout of this bill the ledger holds as closed, and that the bank holds after all, is this bill's payment too.
+    const closed = await closedButHeld(db, rail, l.terms as InvoicePaymentTerms, now);
+    if (closed) throw new LineSentBefore(`${l.proposal_id}: ${closed}`);
     const later = await laterAttemptHeld(rail, id);
-    if (later) throw new LineSentBefore(`${l.proposal_id}: ${ledgerBehindWords(later)}`);
+    if (later) {
+      recordLedgerBehind(db, id, later, l.terms_sha256);
+      throw new LineSentBefore(`${l.proposal_id}: ${ledgerBehindWords(later)}`);
+    }
   }
   let held: Awaited<ReturnType<typeof lineInUnknownBatch>>;
   try { held = await lineInUnknownBatch(db, rails.batches, lines.flatMap((l) => billRequestIds((l.terms as InvoicePaymentTerms).transfer_request_id)), own); } catch (cause) {
@@ -269,22 +277,6 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     if (own.terms_sha256 !== l.terms_sha256) throw new Error(`${l.proposal_id} is not approved on the terms signed in the batch`);
   }
 
-<<<<<<< ours
-  // Before a new batch: no bill in it has a later attempt at Airwallex, nor a transfer under a payout this ledger closed.
-  // One begun before is looked up first, below; that is asked again before anything is submitted.
-  const billsOf = (JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(batchId) as { terms_json: string }).terms_json) as BatchTerms).lines.map((l) => ({ sha: l.terms_sha256, terms: l.terms as unknown as InvoicePaymentTerms }));
-  // Each line's own request id too: a transfer there is this bill's payment already, which this ledger does not know of.
-  if (!prior) for (const l of billsOf) {
-    const id = l.terms.transfer_request_id, own = await rails.rail.findTransferByRequestIdStrict(id);
-    if (own) {
-      recordLedgerBehind(db, id, { requestId: id, status: own.status }, l.sha);
-      throw new Error(ledgerBehindWords({ requestId: id, status: own.status }));
-    }
-    await refuseIfLedgerBehind(db, rails.rail, id, l.sha, l.terms, { again: true });
-  }
-
-||||||| base
-=======
   // Was this already sent? The batch under its own request id first (adopted below, exactly as signed), then each line.
   // Asked before anything is written, so a refusal leaves the batch approved and nothing begun.
   let there = false;
@@ -293,7 +285,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     there = !!found;
     // Under way at Airwallex, this batch is adopted as signed; a draft of it, or one that ended unpaid, is not yet the answer.
     if (!found || !GOING.has(found.status)) {
-      try { await refuseIfLineSentBefore(db, rails, signedLines, requestId); } catch (e) {
+      try { await refuseIfLineSentBefore(db, rails, signedLines, requestId, now()); } catch (e) {
         if (!found || !(e instanceof LineSentBefore)) throw e;
         // Not deleted by Purser: the deletion frees each line's mark that it was sent (src/airwallex/routedRail.ts). Not run
         // line by line either: whoever submits the draft would pay those lines a second time.
@@ -305,7 +297,6 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     }
   }
 
->>>>>>> theirs
   // 1 and 2: every check, and in the same transaction the payout rows and the record of the Airwallex batch, under the
   // payout lock: from the moment the floor is judged, these rows count as money under way.
   const lines = await exclusive(db, async () => {
