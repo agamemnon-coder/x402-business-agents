@@ -113,7 +113,7 @@ describe("the file of a filed payment is not handed out again after a late warni
     const { db, id } = await filed();
     db.prepare("UPDATE beneficiaries SET status = 'REPLACED' WHERE beneficiary_id = 'ben-bf-1'").run();
     const why = fileReadRefusal(db, id, LATER);
-    expect(why).toMatch(/pays an account of Bergtex Textil GmbH ending 3000 that is no longer the one on file: the file is not handed out/);
+    expect(why).toMatch(/the signed account of Bergtex Textil GmbH is no longer the one on file: the file is not handed out again\. Do not upload a copy you already have/);
     expect(why).toMatch(/ask your bank to stop it/);
   });
 
@@ -127,7 +127,7 @@ describe("the file of a filed payment is not handed out again after a late warni
     const { db, id } = await filed();
     db.prepare("UPDATE passkeys SET status = 'REVOKED'").run();
     const why = fileReadRefusal(db, id, LATER);
-    expect(why).toMatch(/the key that signed this payment no longer counts .*: the file is not handed out/);
+    expect(why).toMatch(/approved as a passkey approval.*: the file is not handed out again\. Do not upload a copy you already have/);
     expect(why).toMatch(/ask your bank to stop it/);
   });
 });

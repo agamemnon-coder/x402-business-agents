@@ -52,14 +52,14 @@ describe("a signed bank file, asked for again", () => {
   it("is not handed out once the passkey that signed it was stopped, and no second payment comes of it", async () => {
     const e = c.env.engine!(A.id);
     expect((await e.forgetPasskey(A.owner, { why: "deactivation" })).revoked).toBe(1);
-    await refused(/^the passkey that signed this payment was stopped since/);
+    await refused(/^P-\d+: approved as a passkey approval.*: the file is not handed out again/);
     expect(db.prepare("SELECT status FROM transfers WHERE request_id = (SELECT request_id FROM bank_files WHERE proposal_id = ?)").get(id)).toEqual({ status: "FILED" });
   });
 
   it("is not handed out once the signed account is no longer the supplier's on file; it is again when it is", async () => {
     const b = (db.prepare("SELECT json_extract(terms_json, '$.creditor.beneficiary_id') AS b FROM proposals WHERE proposal_id = ?").get(id) as { b: string }).b;
     db.prepare("UPDATE beneficiaries SET status = 'REPLACED' WHERE beneficiary_id = ?").run(b);
-    await refused(/no longer the one on file: the file is not handed out$/);
+    await refused(/no longer the one on file: the file is not handed out again\./);
     db.prepare("UPDATE beneficiaries SET status = 'ACTIVE' WHERE beneficiary_id = ?").run(b);
     expect((await file()).status).toBe(200);
   });

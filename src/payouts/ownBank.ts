@@ -330,19 +330,17 @@ export function fileReadRefusal(db: DB, proposalId: string, now = new Date()): s
   if (thrownAway(db, proposalId)) return "an owner recorded that this file was not uploaded and is thrown away: it is not handed out again";
   if (halt(db, now)) return "the emergency stop is on: the file is not handed out until it is lifted";
   if (!counterpartyAllowed(db, t.creditor.name)) return `${t.creditor.name} is blocked by the CFO policy: the file is not handed out`;
-  // 24 Dec 2026: what the executor asks before it makes the file is asked again, since only now can the money leave.
-  if (signerStopped(db, proposalId)) return "the passkey that signed this payment was stopped since: the file is not handed out, so a lost phone's signature pays nothing. Check the bill with your supplier; if it is right, pay it at your bank yourself";
-  const payee = db.prepare("SELECT status, iban_sha256, bic FROM beneficiaries WHERE beneficiary_id = ?").get(t.creditor.beneficiary_id) as { status: string; iban_sha256: string; bic: string } | undefined;
-  if (!payee || payee.status !== "ACTIVE" || payee.iban_sha256 !== t.creditor.iban_sha256 || payee.bic !== t.creditor.bic) return `the account signed for ${t.creditor.name} is no longer the one on file: the file is not handed out`;
+  // What the executor asks before it makes the file is asked again, since only now can the money leave: first the two an
+  // owner can end (fileStopped, givesBack), so its words name the way out.
+  if (givenBack(db, proposalId)) return "an owner recorded that your bank has nothing of this file, and the bill was given back: the file is not handed out again";
+  const over = fileStopped(db, proposalId);
+  if (over) return `${over}: the file is not handed out again. Do not upload a copy you already have; if your bank has one, ask your bank to stop it. When your bank says it has nothing of it, an owner records that with their passkey; the bill can then be paid with a new signature`;
   const held = bankFileHoldReason(db, t, now);
   if (held) return `${held.replace(/; nothing is filed.*$/, "")}: the file is not handed out`;
   const guarded = guardHoldRefusal(db, proposalId, t);
   if (guarded) return `${guarded}: the file is not handed out until then`;
   const since = invoiceRefusal(db, proposalId, { replacement: true }) ?? callbackRefusal(db, t) ?? vopRefusal(db, t) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, proposalId, t, now);
   if (since) return `${since}: the file is not handed out`;
-  if (givenBack(db, proposalId)) return "an owner recorded that your bank has nothing of this file, and the bill was given back: the file is not handed out again";
-  const over = fileStopped(db, proposalId);
-  if (over) return `${over}: the file is not handed out again. When your bank says it has nothing of it, an owner records that with their passkey; the bill can then be paid with a new signature`;
   const lines = linesOf(db, proposalId);
   if (lines.some(asks)) return "your bank's statement shows something else than was signed: the file is not handed out until an owner has checked it";
   if (lines.some((l) => l.answer === "paid")) return "an owner recorded that your bank paid this: the file is not handed out again, so it is not paid twice";
