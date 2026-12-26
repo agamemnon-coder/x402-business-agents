@@ -27,7 +27,7 @@ jobs:
       contents: read # check out the repository, nothing more
     steps:
       - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           # GitHub (checkout, the Node download), npm, and the three sites.
@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - run: npm ci --ignore-scripts --no-audit --no-fund
@@ -69,7 +69,7 @@ jobs:
       deployments: read # the last deployment on record of each target
     steps:
       - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           # As the job above, and Cloudflare's API.
@@ -96,7 +96,7 @@ jobs:
         with:
           fetch-depth: 0 # each Worker is held to its config at the commit it runs, which must be on main
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.asked.outputs.go == 'yes'
         with:
           node-version-file: .nvmrc
